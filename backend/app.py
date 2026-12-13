@@ -116,6 +116,14 @@ from backend.routes.sections import register_sections_routes
 from backend.routes.agreements import register_agreements_routes
 from backend.routes.reference_data import register_reference_data_routes
 from backend.routes.tax_clauses import TaxClausesDeps, register_tax_clauses_routes
+from backend.routes.transaction_charts import (
+    TransactionChartsDeps,
+    register_transaction_charts_routes,
+)
+from backend.services.transaction_charts_service import (
+    chart_store_from_env,
+    transaction_charts_enabled,
+)
 from backend.routes.auth import register_auth_routes
 from backend.routes.favorites import FavoritesDeps, register_favorites_routes
 from backend.services.tax_clauses_service import TaxClausesServiceDeps
@@ -199,6 +207,7 @@ from backend.auth.session_runtime import (
 from backend.search_counts import (
     cached_exact_query_count as _search_counts_cached_exact_query_count,
 )
+from backend.services import agreements_service
 from backend.services import dumps as _dumps
 from backend.services import notifications as _notifications
 from backend.services.sections_service import (
@@ -681,6 +690,19 @@ def _register_blueprints(target_app: Flask) -> None:
     api_ext.register_blueprint(counsel_blp)
     api_ext.register_blueprint(dumps_blp)
     api_ext.register_blueprint(changelog_blp)
+    # Transaction structure charts are off unless TRANSACTION_CHARTS_ENABLED=1,
+    # so the public API and its OpenAPI spec do not change by default.
+    if transaction_charts_enabled():
+        api_ext.register_blueprint(
+            register_transaction_charts_routes(
+                deps=TransactionChartsDeps(
+                    chart_store=chart_store_from_env(db=db),
+                    agreement_metadata=lambda agreement_uuid: agreements_service.get_agreement_row(
+                        agreements_deps, agreement_uuid, include_xml=False
+                    ),
+                )
+            )
+        )
     target_app.register_blueprint(register_telemetry_routes())
     target_app.register_blueprint(
         register_mcp_routes(
