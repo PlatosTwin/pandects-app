@@ -8,6 +8,13 @@ updates:
     groups:
       frontend-minor-patch:
         update-types: ["minor", "patch"]
+    ignore:
+      # The frontend builds and runs on Node 24 (frontend/Dockerfile, the root
+      # .nvmrc, package.json engines, CI setup-node). @types/node
+      # must match that runtime, or the types allow Node APIs that do not
+      # exist in production. Raise this together with the Node version.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "npm"
     directory: "/docs"
