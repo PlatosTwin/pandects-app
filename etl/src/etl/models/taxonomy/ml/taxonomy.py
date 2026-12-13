@@ -45,7 +45,7 @@ from scipy.sparse import csr_matrix
 
 from optuna import Trial, create_study
 from optuna.exceptions import TrialPruned
-from optuna.integration import PyTorchLightningPruningCallback
+from optuna_integration import PyTorchLightningPruningCallback
 
 from transformers import AutoTokenizer
 from transformers.tokenization_utils_base import PreTrainedTokenizerBase

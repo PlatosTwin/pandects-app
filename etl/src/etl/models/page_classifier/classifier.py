@@ -42,7 +42,7 @@ from lightning.pytorch.loggers import TensorBoardLogger
 from optuna import Trial, create_study
 from optuna.study import Study
 from optuna.trial import FrozenTrial
-from optuna.integration import PyTorchLightningPruningCallback
+from optuna_integration import PyTorchLightningPruningCallback
 from sklearn.metrics import (
     accuracy_score,
     confusion_matrix,

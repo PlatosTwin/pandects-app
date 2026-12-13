@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, cast
 
 import numpy as np
 import optuna
-from optuna.integration import XGBoostPruningCallback
+from optuna_integration import XGBoostPruningCallback
 from optuna.samplers import TPESampler
 import pandas as pd
 import xgboost as xgb
