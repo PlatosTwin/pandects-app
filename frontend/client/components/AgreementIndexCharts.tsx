@@ -268,7 +268,6 @@ export function ProcessingStatusChart({
               stroke={CHART_REFERENCE_LINE_STROKE}
               strokeWidth={1.5}
               strokeDasharray="4 4"
-              isFront
               label={(props) => (
                 <SplitMarkerLabel
                   isMobile={isMobile}
@@ -463,7 +462,6 @@ export function DealTypesChart({
               stroke={CHART_REFERENCE_LINE_STROKE}
               strokeWidth={1.5}
               strokeDasharray="4 4"
-              isFront
               label={(props) => (
                 <SplitMarkerLabel
                   isMobile={isMobile}

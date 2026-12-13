@@ -1,11 +1,11 @@
+import type { CartesianGridProps } from "recharts";
+
+type VerticalCoordinatesGenerator = NonNullable<
+  CartesianGridProps["verticalCoordinatesGenerator"]
+>;
+
 type YearDatum = {
   year: number;
-};
-
-type CartesianGridGeneratorProps = {
-  xAxis?: {
-    scale?: ((value: number) => number) | undefined;
-  };
 };
 
 export type YearAxisGuides = {
@@ -43,14 +43,19 @@ export function buildYearAxisGuides(data: YearDatum[]): YearAxisGuides {
   };
 }
 
-export function buildVerticalYearCoordinatesGenerator(years: number[]) {
-  return ({ xAxis }: CartesianGridGeneratorProps): number[] => {
+export function buildVerticalYearCoordinatesGenerator(
+  years: number[],
+): VerticalCoordinatesGenerator {
+  return ({ xAxis }) => {
     const scale = xAxis?.scale;
-    if (typeof scale !== "function") {
+    if (!scale) {
       return [];
     }
     return years
-      .map((year) => scale(year))
-      .filter((value): value is number => Number.isFinite(value));
+      .map((year) => scale.map(year))
+      .filter(
+        (value): value is number =>
+          typeof value === "number" && Number.isFinite(value),
+      );
   };
 }
