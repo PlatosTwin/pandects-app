@@ -77,12 +77,54 @@ jobs:
 
       - name: Run basedpyright
         # Same command as etl/README.md; reads the root pyrightconfig.json.
+        # That config names backend/venv, which this job does not build, so
+        # basedpyright exits 3 (config warning) even with no errors. As in
+        # backend-quality.yml, the step reads the JSON report and fails on
+        # error diagnostics, or when the report is missing (a crash).
         # A larger Node heap: near the default limit, basedpyright drops
         # parse data to save memory and then crashed while reporting import
         # cycles (run 49058719113).
         env:
           NODE_OPTIONS: --max-old-space-size=6144
-        run: etl/.venv/bin/basedpyright --stats etl/src
+        run: |
+          etl/.venv/bin/basedpyright --outputjson etl/src > "$RUNNER_TEMP/basedpyright.json" || true
+          etl/.venv/bin/python - <<'PY'
+          import json
+          import os
+          import sys
+
+          path = os.path.join(os.environ["RUNNER_TEMP"], "basedpyright.json")
+          try:
+              with open(path, "r", encoding="utf-8") as f:
+                  report = json.load(f)
+          except (OSError, ValueError) as exc:
+              print(f"basedpyright did not write a JSON report: {exc}")
+              sys.exit(1)
+
+          errors = [
+              diag for diag in report.get("generalDiagnostics", [])
+              if diag.get("severity") == "error"
+          ]
+          summary = report.get("summary", {})
+          if errors:
+              for diag in errors[:50]:
+                  file = diag.get("file", "<unknown>")
+                  line = diag.get("range", {}).get("start", {}).get("line", -1) + 1
+                  message = diag.get("message", "")
+                  rule = diag.get("rule", "")
+                  print(f"{file}:{line}: {message} {f'[{rule}]' if rule else ''}".rstrip())
+              print(f"basedpyright found {len(errors)} error diagnostics.")
+              sys.exit(1)
+          if not summary.get("filesAnalyzed"):
+              print("basedpyright analyzed no files.")
+              sys.exit(1)
+
+          print(
+              f"basedpyright passed on {summary.get('filesAnalyzed')} files with "
+              f"{summary.get('errorCount', 0)} errors and "
+              f"{summary.get('warningCount', 0)} warnings."
+          )
+          PY
 
       - name: Run ETL unit tests
         # Some tests read files by paths relative to etl/.
