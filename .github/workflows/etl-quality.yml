@@ -77,7 +77,12 @@ jobs:
 
       - name: Run basedpyright
         # Same command as etl/README.md; reads the root pyrightconfig.json.
-        run: etl/.venv/bin/basedpyright etl/src
+        # A larger Node heap: near the default limit, basedpyright drops
+        # parse data to save memory and then crashed while reporting import
+        # cycles (run 49058719113).
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: etl/.venv/bin/basedpyright --stats etl/src
 
       - name: Run ETL unit tests
         # Some tests read files by paths relative to etl/.
