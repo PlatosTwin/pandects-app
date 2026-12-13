@@ -55,6 +55,8 @@ import { ReaderContents, buildSectionTypeOptions } from "@/components/reader/Rea
 import { useTaxonomy } from "@/hooks/use-taxonomy";
 import { indexClauseTypePaths } from "@/lib/clause-type-index";
 import { ReaderDetails } from "@/components/reader/ReaderDetails";
+import { useTransactionChart } from "@/hooks/use-transaction-chart";
+import { isTransactionChartsEnabled, transactionStructureHref } from "@/lib/transaction-charts";
 import { SectionActions } from "@/components/reader/SectionActions";
 import {
   isSmartReaderEnabled,
@@ -237,6 +239,9 @@ export function AgreementReader({
   const [stickyBottom, setStickyBottom] = useState(SITE_NAV_HEIGHT + 48);
   // ---- Smart reader (flagged) ---------------------------------------------
   const [smartReader] = useState(isSmartReaderEnabled);
+  // Off by default: the query only runs when structure charts are switched on.
+  const [structureChartsEnabled] = useState(isTransactionChartsEnabled);
+  const structureChart = useTransactionChart(agreementUuid, structureChartsEnabled);
   const [termMode, setTermModeState] = useState<TermHighlightMode>(readTermHighlightMode);
   const [overlay, setOverlay] = useState<ReaderOverlay | null>(null);
   const readerIndex = useReaderIndex(agreementUuid, focusSectionUuid, smartReader);
@@ -792,7 +797,15 @@ export function AgreementReader({
     />
   );
 
-  const details = <ReaderDetails metadata={metadata} filingUrl={agreement.url ?? null} />;
+  const details = (
+    <ReaderDetails
+      metadata={metadata}
+      filingUrl={agreement.url ?? null}
+      structureHref={
+        structureChart.data?.status === "ok" ? transactionStructureHref(agreementUuid) : null
+      }
+    />
+  );
   const shortcutHint = isMacPlatform() ? "⌘F" : "Ctrl F";
   const iconButtonClass = "h-10 w-10 shrink-0 text-muted-foreground hover:text-foreground";
   const labeledButtonClass =

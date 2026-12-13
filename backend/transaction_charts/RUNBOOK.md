@@ -62,6 +62,16 @@ The page is `/agreements/<agreement_uuid>/transaction-structure`.
 
 The serving store is the `transaction_charts` table (`transaction_charts.sql`), read by the backend when `TRANSACTION_CHARTS_SOURCE=table`. Loading the accepted files into the local database, and from there to production with the regular data push, is a separate step that needs the owner's go-ahead. Nothing in this folder writes to a database.
 
+Turning the feature on for the public site is also the owner's decision. It takes these steps, in one change:
+
+- set `TRANSACTION_CHARTS_ENABLED=1` and `TRANSACTION_CHARTS_SOURCE=table` on the backend, and build the frontend with `VITE_TRANSACTION_CHARTS=1`;
+- run `python -m backend.scripts.export_openapi` with the flag set, then `npm run gen:api` in `frontend/`, and commit the specs (the endpoint is left out of the specs while the flag is off);
+- add an `api` entry under `unreleased:` in `bulk/changelog/changelog.yml` and render the changelog.
+
+## Known limits of the packet
+
+`prepare` cuts each section's text at 30,000 characters and the packet at 160,000. A long definitions article can lose the defined terms that state the price per share. The agent then names the defined term in the consideration label and lists the missing amount under `uncertainty`. Read those charts in the review.
+
 ## Stop and ask the owner when
 
 - more than 1 chart in 10 is stuck after 3 attempts;

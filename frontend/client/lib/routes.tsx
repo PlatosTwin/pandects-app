@@ -63,6 +63,11 @@ export const ROUTES: ReadonlyArray<RouteEntry> = [
     component: lazyPage(() => import("@/pages/Agreement")),
     shell: "none",
   },
+  {
+    path: "/agreements/:agreementUuid/transaction-structure",
+    component: lazyPage(() => import("@/pages/TransactionStructure")),
+    shell: "docs",
+  },
   { path: "/bulk-data", component: lazyPage(() => import("@/pages/BulkData")) },
   {
     path: "/agreement-index",

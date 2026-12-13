@@ -43,6 +43,24 @@ function getRouteDefinition(pathname) {
     };
   }
 
+  if (/^\/agreements\/[^/]+\/transaction-structure$/.test(normalizedPath)) {
+    return {
+      pathname: "/agreements/:agreementUuid/transaction-structure",
+      title: "Transaction Structure | Pandects",
+      description:
+        "The structure chart of a merger agreement: entities, ownership, steps and consideration.",
+      pageType: "WebPage",
+      pageName: "Transaction Structure",
+      pageDescription:
+        "The structure chart of a merger agreement: entities, ownership, steps and consideration.",
+      robots: NOINDEX_FOLLOW,
+      renderStrategy: "runtime",
+      indexable: false,
+      queryRobots: NOINDEX_FOLLOW,
+      sitemap: false,
+    };
+  }
+
   return null;
 }
 

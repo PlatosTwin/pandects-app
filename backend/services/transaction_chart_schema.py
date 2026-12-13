@@ -335,7 +335,10 @@ def validate_chart(
     step_index: dict[str, int] = {}
     for index, entry in enumerate(_dict_list(out, data.get("steps"), where="steps")):
         where = f"steps[{index}]"
-        _unknown_keys(out, entry, {"id", "title", "description", "timing", "sections"}, where=where)
+        # ``order`` is accepted and recomputed, so a cleaned chart validates again.
+        _unknown_keys(
+            out, entry, {"id", "order", "title", "description", "timing", "sections"}, where=where
+        )
         step_id = entry.get("id")
         if not isinstance(step_id, str) or not _ID_RE.match(step_id):
             out.error(f"{where}.id: must match {_ID_RE.pattern}")
