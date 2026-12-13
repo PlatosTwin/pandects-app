@@ -49,20 +49,14 @@ jobs:
           # etl/pyproject.toml: requires-python = ">=3.11.5,<=3.13.3".
           python-version: "3.11"
 
+      # No dependency cache, on purpose. A cold `uv sync` downloads and
+      # installs all 154 packages in about 6 s on this runner, while
+      # restoring a cached venv plus the uv cache took about 27 s
+      # (runs 49059941007 attempts 1 and 2).
       - name: Set up uv
         uses: astral-sh/setup-uv@v10.4.2
-
-      # Cache the whole environment. The key holds the exact Python version,
-      # because the venv links to that interpreter. On a lockfile change
-      # (a Dependabot bump), the newest older venv is restored and
-      # `uv sync` installs only the packages that changed.
-      - name: Cache ETL environment
-        uses: actions/cache@v6
         with:
-          path: etl/.venv
-          key: etl-venv-${{ runner.os }}-${{ runner.arch }}-py${{ steps.python.outputs.python-version }}-${{ hashFiles('etl/uv.lock') }}
-          restore-keys: |
-            etl-venv-${{ runner.os }}-${{ runner.arch }}-py${{ steps.python.outputs.python-version }}-
+          enable-cache: false
 
       # mysqlclient is the MariaDB driver. It ships no macOS wheel, so it
       # would need MySQL client headers to build. No ETL code imports it
