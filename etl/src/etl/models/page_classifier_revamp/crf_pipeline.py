@@ -1596,7 +1596,9 @@ def predict_with_transition_overrides(
                 transitions + (emissions[page_index + 1] + beta[page_index + 1])[None, :],
                 axis=1,
             )
-        marginals = np.exp(alpha + beta - logsumexp(alpha[-1]))
+        # scipy types logsumexp as array-or-(array, sign) tuple; without return_sign it is a scalar.
+        log_partition = cast(float, logsumexp(alpha[-1]))
+        marginals = np.exp(alpha + beta - log_partition)
         marginal_sequences.append(
             [
                 {label: float(row[index]) for label, index in label_index.items()}
