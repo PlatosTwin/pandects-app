@@ -16,7 +16,7 @@ import random
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import TypedDict, cast
+from typing import Any, TypedDict, cast
 
 import requests
 
@@ -177,7 +177,8 @@ class JudgmentCache:
 
 
 def _request_judgment(session: requests.Session, api_key: str, state: dict[str, str]) -> PageJudgment:
-    body = {"model": TYPESAFE_MODEL, "state": state, "questions": QUESTIONS}
+    # Any: requests types `json=` as a recursive JSON type that nested dicts do not match.
+    body: dict[str, Any] = {"model": TYPESAFE_MODEL, "state": state, "questions": QUESTIONS}
     last_error = "no attempt made"
     for attempt in range(TYPESAFE_MAX_ATTEMPTS):
         try:

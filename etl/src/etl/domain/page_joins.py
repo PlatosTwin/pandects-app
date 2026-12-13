@@ -140,7 +140,8 @@ class _Edge:
 
 def _last_line(text: str) -> tuple[_Edge | None, str | None]:
     """The last content line and, when it is not joinable, why not."""
-    tail_start = _TAIL_MARKERS_RE.search(text).start()
+    tail = _TAIL_MARKERS_RE.search(text)
+    tail_start = tail.start() if tail is not None else len(text)  # The pattern always matches at the end.
     body = text[:tail_start]
     last = None
     for m in _LINE_RE.finditer(body):
