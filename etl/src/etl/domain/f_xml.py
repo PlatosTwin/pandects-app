@@ -1043,7 +1043,8 @@ def _toc_candidate_blocks(
     # Document order of every tag, so container runs merge with the blocks in place.
     order = {id(el): index for index, el in enumerate(soup.find_all(True))}
     entry_order = sorted(order.get(id(el), -1) for el in entry_elements)
-    blocks: list[tuple[int, int, tuple[str, ...]]] = []
+    # The order key is a float: a container run can sit between two tags.
+    blocks: list[tuple[float, int, tuple[str, ...]]] = []
     position = 0
     for el in candidates:
         if id(el) in entry_ids:

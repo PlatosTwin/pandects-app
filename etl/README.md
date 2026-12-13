@@ -27,6 +27,14 @@ Type check the ETL source:
 caffeinate -i etl/.venv/bin/basedpyright etl/src
 ```
 
+Run the ETL unit tests from `etl/` (some tests read files by relative path):
+
+```bash
+cd etl && .venv/bin/python -m unittest discover -s tests
+```
+
+The `ETL Quality` GitHub Actions workflow runs both checks on every pull request that touches `etl/`.
+
 ## Environment variables
 
 See:

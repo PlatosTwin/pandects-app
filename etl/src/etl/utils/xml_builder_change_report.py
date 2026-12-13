@@ -41,22 +41,22 @@ WHERE p.agreement_uuid = :u ORDER BY p.page_order
 """
 SERVED_SQL = "SELECT DISTINCT agreement_uuid FROM latest_sections_search ORDER BY agreement_uuid"
 
-_ENGINE: Any = None
+_engine_cache: Any = None
 
 
 def _engine() -> Any:
-    global _ENGINE
-    if _ENGINE is None:
+    global _engine_cache
+    if _engine_cache is None:
         from etl.defs.resources import DBResource
 
-        _ENGINE = DBResource(
+        _engine_cache = DBResource(
             host=os.environ["MARIADB_HOST"],
             port=os.environ.get("MARIADB_PORT", "3306"),
             user=os.environ["MARIADB_USER"],
             password=os.environ["MARIADB_PASSWORD"],
             database=os.environ["MARIADB_DATABASE"],
         ).get_engine()
-    return _ENGINE
+    return _engine_cache
 
 
 def _text_len(elem: ET.Element) -> int:

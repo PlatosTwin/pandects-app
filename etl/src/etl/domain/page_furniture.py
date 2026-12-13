@@ -145,7 +145,7 @@ Known limitations (each needs a coincidence the rules cannot see through):
 import difflib
 import html
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from functools import lru_cache
 
@@ -2314,7 +2314,7 @@ def strip_raw_edge_furniture(pages: list[RawEdgePage]) -> FurnitureStripResult:
 
     other_positions = {k: n for n, k in enumerate(k for k in range(len(pages)) if group(k) == "other")}
 
-    def repeated_enough(found: set[int] | dict[int, object]) -> tuple[bool, bool]:
+    def repeated_enough(found: Collection[int]) -> tuple[bool, bool]:
         """(repeated on the body pages, repeated on the sig/back pages).
 
         On the body pages the share is of all body pages. On the sig/back pages it
@@ -2402,7 +2402,8 @@ def strip_raw_edge_furniture(pages: list[RawEdgePage]) -> FurnitureStripResult:
         token = _page_token(printed)
         if token is None or token.value not in tagged[k] or printed.casefold() not in raw_edges[k]:
             return None
-        return _CLEAN_PAGE_TAG_RE.search(line).group(0)  # type: ignore[union-attr]
+        match = _CLEAN_PAGE_TAG_RE.search(line)
+        return match.group(0) if match is not None else None
 
     def is_residue_line(k: int, index: int, dropped: set[int]) -> bool:
         line = page_lines[k][index].strip()
