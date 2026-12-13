@@ -11,10 +11,11 @@ dependencies = [
     "torch>=2.14,<2.15",
     "pytorch-lightning>=2.5",
     "lightning>=2.5",
-    # Held below 1.9: 1.9 cannot unpickle the live page-classifier review model
-    # (GradientBoostingClassifier saved under 1.8; "No module named '_loss'").
-    # Lift only after retraining and re-saving that model.
-    "scikit-learn>=1.8,<1.9",
+    # 1.9 cannot unpickle review-model files saved under 1.8 ("No module named
+    # '_loss'"). The live review model was re-saved for 1.9 (see
+    # CLASSIFIER_REVIEW_MODEL_PATH); re-save any other 1.8 GradientBoosting pickle
+    # the same way before loading it.
+    "scikit-learn>=1.9.1,<1.10",
     "scipy>=1.17.1",
     "requests>=2.34.2",
     "joblib>=1.6.0",
