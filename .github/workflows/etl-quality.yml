@@ -1,0 +1,85 @@
+name: ETL Quality
+
+# Unit tests and typecheck for etl/. Needs no secrets, database, model files
+# or model API: the tests use fixtures and mocks only.
+#
+# The job runs on macOS (arm64). etl/uv.lock pins torch from PyPI, which on
+# Linux is the CUDA build (about 3 GB of nvidia-* and triton wheels) and on
+# macOS is the CPU build. macOS is also where the maintainer runs the ETL, so
+# CI installs exactly what the lockfile gives a local checkout.
+
+# Cancel superseded runs on the same ref (force-pushes, rapid commits).
+concurrency:
+  group: etl-quality-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  pull_request:
+    paths:
+      - "etl/**"
+      - ".github/workflows/etl-quality.yml"
+  push:
+    branches: [ main ]
+    paths:
+      - "etl/**"
+      - ".github/workflows/etl-quality.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
+jobs:
+  quality:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      UV_PYTHON_DOWNLOADS: never
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        id: python
+        uses: actions/setup-python@v7
+        with:
+          # etl/pyproject.toml: requires-python = ">=3.11.5,<=3.13.3".
+          python-version: "3.11"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.2
+
+      # Cache the whole environment. The key holds the exact Python version,
+      # because the venv links to that interpreter. On a lockfile change
+      # (a Dependabot bump), the newest older venv is restored and
+      # `uv sync` installs only the packages that changed.
+      - name: Cache ETL environment
+        uses: actions/cache@v6
+        with:
+          path: etl/.venv
+          key: etl-venv-${{ runner.os }}-${{ runner.arch }}-py${{ steps.python.outputs.python-version }}-${{ hashFiles('etl/uv.lock') }}
+          restore-keys: |
+            etl-venv-${{ runner.os }}-${{ runner.arch }}-py${{ steps.python.outputs.python-version }}-
+
+      # mysqlclient is the MariaDB driver. It ships no macOS wheel, so it
+      # would need MySQL client headers to build. No ETL code imports it
+      # directly (SQLAlchemy loads it only when an engine connects), and CI
+      # never connects to a database, so it is left out.
+      - name: Install ETL dependencies
+        working-directory: etl
+        run: |
+          uv sync --frozen \
+            --python "${{ steps.python.outputs.python-path }}" \
+            --no-install-package mysqlclient
+
+      - name: Run basedpyright
+        # Same command as etl/README.md; reads the root pyrightconfig.json.
+        run: etl/.venv/bin/basedpyright etl/src
+
+      - name: Run ETL unit tests
+        # Some tests read files by paths relative to etl/.
+        working-directory: etl
+        run: .venv/bin/python -m unittest discover -s tests
