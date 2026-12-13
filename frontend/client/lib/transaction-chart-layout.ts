@@ -468,6 +468,19 @@ function layoutPanel(
   survivorTerms: Map<string, string>,
   leaving: Set<string>,
 ): LayoutPanel {
+  // The validator rejects a chart with an empty panel; never crash on one.
+  if (entities.length === 0) {
+    return {
+      key,
+      kind,
+      step,
+      nodes: [],
+      ownership: [],
+      flows: [],
+      width: 0,
+      height: 0,
+    };
+  }
   const ids = entities.map((entity) => entity.id);
   const entityIndex = new Map(ids.map((id, index) => [id, index]));
   const entityById = new Map(entities.map((entity) => [entity.id, entity]));

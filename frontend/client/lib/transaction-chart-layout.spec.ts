@@ -209,6 +209,21 @@ describe("transaction chart layout", () => {
     });
   });
 
+  it("returns an empty panel, without throwing, when no entity is left", () => {
+    const [, chart] = charts[0];
+    const emptied: TransactionChart = {
+      ...chart,
+      entities: chart.entities.map((entity) => ({
+        ...entity,
+        ceases_in: entity.ceases_in ?? chart.steps[chart.steps.length - 1].id,
+      })),
+    };
+    const panels = buildChartPanels(emptied);
+    const post = panels[panels.length - 1];
+    expect(post.nodes).toHaveLength(0);
+    expect(post.width).toBe(0);
+  });
+
   it("shows the structure as each step begins", () => {
     const [, chart] = charts.find(([name]) => name.startsWith("d6c15dc7")) as [
       string,

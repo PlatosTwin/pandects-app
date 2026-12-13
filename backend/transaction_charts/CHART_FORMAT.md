@@ -75,6 +75,8 @@ Unknown fields are errors.
 
 A step is one legal event that changes the structure. Events that happen at the same moment are one step. `title` is 80 characters at most, `description` 700. `sections` lists the UUIDs of the sections that provide for the step. A step with no section draws a warning.
 
+The step id `post` is reserved. An action may not repeat an earlier action exactly.
+
 ## Ownership
 
 ```json
@@ -87,6 +89,7 @@ A step is one legal event that changes the structure. Events that happen at the 
 - An edge may not outlive its entities. If the child merges out in step `x`, the edge needs `until_step: "x"` or an earlier step.
 - `label` is short (40 characters at most): "100%", "Class A common stock", "about 15%". Leave it out when the agreement gives no figure.
 - No ownership cycle may exist at any time.
+- At least one entity must survive closing, so that a post-closing structure exists.
 
 ## Actions
 

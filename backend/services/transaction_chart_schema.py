@@ -235,7 +235,7 @@ def _text_list(
     items: list[str] = []
     for index, entry in enumerate(cast(list[object], value)):
         cleaned = _required_text(out, entry, where=f"{where}[{index}]", limit=limit)
-        if cleaned is not None:
+        if cleaned is not None and cleaned not in items:
             items.append(cleaned)
     if len(items) > max_items:
         out.error(f"{where}: {len(items)} items, limit {max_items}")
@@ -346,6 +346,10 @@ def validate_chart(
         if step_id in step_index:
             out.error(f"{where}.id: duplicate id {step_id!r}")
             continue
+        if step_id == "post":
+            # The page uses this name for the post-closing panel.
+            out.error(f"{where}.id: 'post' is reserved")
+            continue
         sections: list[str] = []
         raw_sections = entry.get("sections")
         if raw_sections is not None and not isinstance(raw_sections, list):
@@ -455,16 +459,18 @@ def validate_chart(
             out.error(f"{where}: a conversion has the same entity as from and to")
         if None in (step_id, kind, source, target, label):
             continue
-        actions.append(
-            {
-                "step": step_id,
-                "kind": kind,
-                "from": source,
-                "to": target,
-                "label": label,
-                "survivor_term": survivor_term,
-            }
-        )
+        action: dict[str, object] = {
+            "step": step_id,
+            "kind": kind,
+            "from": source,
+            "to": target,
+            "label": label,
+            "survivor_term": survivor_term,
+        }
+        if action in actions:
+            out.error(f"{where}: repeats an earlier action")
+            continue
+        actions.append(action)
 
     # A merger ends the merging entity. Derive ``ceases_in`` from it, and
     # reject a chart that says otherwise.
@@ -611,6 +617,9 @@ def validate_chart(
             out.error(f"ownership: the same parent and child appear twice in {name}")
         if _has_cycle(pairs):
             out.error(f"ownership: a cycle of ownership in {name}")
+
+    if entities and all(entity["ceases_in"] is not None for entity in entities):
+        out.error("entities: no entity survives closing, so there is no post-closing structure")
 
     # Every entity that survives closing should sit in the post-closing picture.
     post_pairs = edges_in_panel(len(steps))

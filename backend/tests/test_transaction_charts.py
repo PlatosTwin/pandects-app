@@ -139,6 +139,38 @@ class ChartValidatorTests(unittest.TestCase):
         errors = self._errors_after(change)
         self.assertTrue(any("merger" in error for error in errors), errors)
 
+    def test_rejects_a_chart_with_no_post_closing_structure(self) -> None:
+        def change(chart: dict[str, Any]) -> None:
+            last = chart["steps"][-1]["id"]
+            for entity in chart["entities"]:
+                entity["ceases_in"] = entity.get("ceases_in") or last
+
+        errors = self._errors_after(change)
+        self.assertTrue(any("survives closing" in error for error in errors), errors)
+
+    def test_rejects_a_repeated_action_and_a_step_named_post(self) -> None:
+        def repeat(chart: dict[str, Any]) -> None:
+            chart["actions"].append(copy.deepcopy(chart["actions"][0]))
+
+        errors = self._errors_after(repeat)
+        self.assertTrue(any("repeats" in error for error in errors), errors)
+
+        def rename(chart: dict[str, Any]) -> None:
+            old = chart["steps"][0]["id"]
+            text = json.dumps(chart).replace(f'"{old}"', '"post"')
+            chart.clear()
+            chart.update(json.loads(text))
+
+        errors = self._errors_after(rename)
+        self.assertTrue(any("reserved" in error for error in errors), errors)
+
+    def test_repeated_notes_are_kept_once(self) -> None:
+        chart = _load(_TWITTER_UUID)
+        chart["notes"] = ["Same note.", "Same note."]
+        result = validate_chart(chart, agreement_uuid=_TWITTER_UUID)
+        assert result.chart is not None
+        self.assertEqual(result.chart["notes"], ["Same note."])
+
     def test_rejects_a_section_the_agreement_does_not_have(self) -> None:
         chart = _load(_TWITTER_UUID)
         cited = [uuid for step in chart["steps"] for uuid in step.get("sections", [])]
@@ -179,6 +211,8 @@ class ChartStoreTests(unittest.TestCase):
             (directory / f"{_TWITTER_UUID}.json").write_text(json.dumps(broken), "utf-8")
             other = "11111111-1111-1111-1111-111111111111"
             (directory / f"{other}.json").write_text("{not json", "utf-8")
+            not_utf8 = "44444444-4444-4444-4444-444444444444"
+            (directory / f"{not_utf8}.json").write_bytes(b"\xff\xfe{}")
             store = DirectoryChartStore(directory)
             with self.assertLogs(
                 "backend.services.transaction_charts_service", level="WARNING"
@@ -187,10 +221,11 @@ class ChartStoreTests(unittest.TestCase):
                     get_chart_response(store, agreement_uuid=_TWITTER_UUID)["status"],
                     "not_available",
                 )
-                self.assertEqual(
-                    get_chart_response(store, agreement_uuid=other)["status"],
-                    "not_available",
-                )
+                for uuid in (other, not_utf8):
+                    self.assertEqual(
+                        get_chart_response(store, agreement_uuid=uuid)["status"],
+                        "not_available",
+                    )
 
     def test_table_store_reads_a_row_and_survives_a_missing_table(self) -> None:
         app = Flask(__name__)

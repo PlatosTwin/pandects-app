@@ -172,6 +172,8 @@ def _fetch_agreement(connection: Any, agreement_uuid: str) -> dict[str, object] 
             "SELECT a.target, a.acquirer, a.filing_date, a.deal_type, a.transaction_consideration, "
             "a.target_type, a.acquirer_type, a.url, x.xml, x.version "
             "FROM agreements a JOIN xml x ON x.agreement_uuid = a.agreement_uuid AND x.latest = 1 "
+            # Same rule as the served XML (XML_LATEST_OK_SQL in backend/models/main_db.py).
+            "AND x.status = 'verified' "
             "WHERE a.agreement_uuid = %s",
             (agreement_uuid,),
         )
@@ -354,7 +356,8 @@ def cmd_next(args: argparse.Namespace) -> int:
 def _validate_file(path: Path, *, agreement_uuid: str | None, known: set[str] | None) -> tuple[dict[str, object] | None, list[str], list[str]]:
     try:
         raw = cast(object, json.loads(path.read_text(encoding="utf-8")))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError) as exc:
+        # ValueError covers both bad JSON and bytes that are not UTF-8.
         return None, [f"not readable JSON: {exc}"], []
     result = validate_chart(raw, agreement_uuid=agreement_uuid, known_section_uuids=known)
     return result.chart, result.errors, result.warnings

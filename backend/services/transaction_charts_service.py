@@ -61,7 +61,8 @@ class DirectoryChartStore:
                 return cast(object, json.load(handle))
         except FileNotFoundError:
             return None
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, ValueError) as exc:
+            # ValueError covers both bad JSON and bytes that are not UTF-8.
             logger.warning("Transaction chart file %s is unreadable: %s", path, exc)
             return None
 
