@@ -1,0 +1,290 @@
+{
+  "schema_version": 2,
+  "agreement_uuid": "e6ef8e96-61a9-57cf-b90f-0f57cf7e7d12",
+  "structure_type": "two_step_merger",
+  "features": [
+    "holding_company_reorganization"
+  ],
+  "summary": "The Company first reorganizes under Holdco (First Merger) and converts into Verona Converted LLC. Merger Sub 2 then merges into Holdco for cash or Parent Common Stock at each holder's election (Second Merger), and Holdco merges into Merger Sub 3, which survives as Verona Surviving LLC, a wholly owned subsidiary of Parent (Third Merger).",
+  "entities": [
+    {
+      "id": "parent",
+      "name": "Broadcom Inc.",
+      "term": "Parent",
+      "role": "acquirer",
+      "entity_type": "corporation",
+      "jurisdiction": "Delaware",
+      "note": null,
+      "formed_in": null,
+      "ceases_in": null
+    },
+    {
+      "id": "ms2",
+      "name": "Barcelona Merger Sub 2, Inc.",
+      "term": "Merger Sub 2",
+      "role": "merger_sub",
+      "entity_type": "corporation",
+      "jurisdiction": "Delaware",
+      "note": null,
+      "formed_in": null,
+      "ceases_in": "second_merger"
+    },
+    {
+      "id": "ms3",
+      "name": "Barcelona Merger Sub 3, LLC",
+      "term": "Merger Sub 3",
+      "role": "merger_sub",
+      "entity_type": "llc",
+      "jurisdiction": "Delaware",
+      "note": "Survives the Third Merger as Verona Surviving LLC",
+      "formed_in": null,
+      "ceases_in": null
+    },
+    {
+      "id": "holders",
+      "name": "Company stockholders",
+      "term": "Company Stockholders",
+      "role": "target_holders",
+      "entity_type": "group",
+      "jurisdiction": null,
+      "note": "Holders of Company Common Stock; after the First Merger, the common stockholders of Holdco",
+      "formed_in": null,
+      "ceases_in": null
+    },
+    {
+      "id": "company",
+      "name": "VMware, Inc.",
+      "term": "Company",
+      "role": "target",
+      "entity_type": "corporation",
+      "jurisdiction": "Delaware",
+      "note": "Verona Surviving Company after the First Merger; Verona Converted LLC after the LLC Conversion",
+      "formed_in": null,
+      "ceases_in": null
+    },
+    {
+      "id": "holdco",
+      "name": "Verona Holdco, Inc.",
+      "term": "Holdco",
+      "role": "holdco",
+      "entity_type": "corporation",
+      "jurisdiction": "Delaware",
+      "note": "Holdco Surviving Company after the Second Merger",
+      "formed_in": null,
+      "ceases_in": "third_merger"
+    },
+    {
+      "id": "ms1",
+      "name": "Verona Merger Sub, Inc.",
+      "term": "Merger Sub 1",
+      "role": "merger_sub",
+      "entity_type": "corporation",
+      "jurisdiction": "Delaware",
+      "note": null,
+      "formed_in": null,
+      "ceases_in": "first_merger"
+    }
+  ],
+  "steps": [
+    {
+      "id": "first_merger",
+      "order": 1,
+      "title": "The First Merger (holding company reorganization)",
+      "description": "Merger Sub 1 merges with and into the Company. The Company survives as Verona Surviving Company and becomes a wholly owned subsidiary of Holdco. Each share of Company Common Stock converts into one share of Holdco Common Stock, and each share of Merger Sub 1 converts into one share of Verona Surviving Company.",
+      "timing": "Initial Effective Time (11:59 p.m. on the business day before the Closing Date)",
+      "sections": [
+        "68735852-060f-52d9-a037-ff3fb9ba393c",
+        "e1fb2760-cd78-5317-81db-d459b1f34990",
+        "e26e6a2e-14a5-53dc-b19b-4342a2669560",
+        "9143414b-a3a3-5485-9807-cc4f50975f5f"
+      ]
+    },
+    {
+      "id": "llc_conversion",
+      "order": 2,
+      "title": "The LLC Conversion",
+      "description": "Verona Surviving Company converts into a Delaware limited liability company, Verona Converted LLC, under Section 266 of the DGCL and Section 18-214 of the DLLCA. Verona Converted LLC is the same entity as the Company and adopts a single member limited liability company agreement.",
+      "timing": "Conversion Effective Time (12:01 a.m. on the Closing Date)",
+      "sections": [
+        "68735852-060f-52d9-a037-ff3fb9ba393c",
+        "e1fb2760-cd78-5317-81db-d459b1f34990",
+        "e26e6a2e-14a5-53dc-b19b-4342a2669560",
+        "6cebfecd-d65d-5751-af57-c899723feba6"
+      ]
+    },
+    {
+      "id": "second_merger",
+      "order": 3,
+      "title": "The Second Merger",
+      "description": "Merger Sub 2 merges with and into Holdco. Holdco survives as Holdco Surviving Company and becomes a wholly owned subsidiary of Parent. Each share of Holdco common stock (referred to as Company Common Stock) converts into $142.50 in cash or 0.25200 of a share of Parent Common Stock, at the holder's election and subject to proration under Section 3.4. Each share of Merger Sub 2 converts into one share of Holdco Surviving Company.",
+      "timing": "Closing Effective Time (8:30 a.m. on the Closing Date)",
+      "sections": [
+        "68735852-060f-52d9-a037-ff3fb9ba393c",
+        "e1fb2760-cd78-5317-81db-d459b1f34990",
+        "e26e6a2e-14a5-53dc-b19b-4342a2669560",
+        "2ee6963e-bf18-5e91-af1d-84da786147b3",
+        "2354e454-2d38-591b-bfd8-7d0d5ee1caf8"
+      ]
+    },
+    {
+      "id": "third_merger",
+      "order": 4,
+      "title": "The Third Merger",
+      "description": "Holdco Surviving Company merges with and into Merger Sub 3. Merger Sub 3 survives as Verona Surviving LLC, a wholly owned subsidiary of Parent. Each share of Holdco Surviving Company converts into one limited liability company interest of Merger Sub 3, and the interests of Merger Sub 3 remain outstanding.",
+      "timing": "Last Effective Time (at least one minute after the Closing Effective Time)",
+      "sections": [
+        "68735852-060f-52d9-a037-ff3fb9ba393c",
+        "e1fb2760-cd78-5317-81db-d459b1f34990",
+        "e26e6a2e-14a5-53dc-b19b-4342a2669560",
+        "159d5467-012e-5273-9fe9-9b9dd5ce006f"
+      ]
+    }
+  ],
+  "ownership": [
+    {
+      "parent": "holders",
+      "child": "company",
+      "label": "Company Common Stock",
+      "from_step": null,
+      "until_step": "first_merger"
+    },
+    {
+      "parent": "company",
+      "child": "holdco",
+      "label": "100%",
+      "from_step": null,
+      "until_step": "first_merger"
+    },
+    {
+      "parent": "holdco",
+      "child": "ms1",
+      "label": "100%",
+      "from_step": null,
+      "until_step": "first_merger"
+    },
+    {
+      "parent": "parent",
+      "child": "ms2",
+      "label": "100%",
+      "from_step": null,
+      "until_step": "second_merger"
+    },
+    {
+      "parent": "parent",
+      "child": "ms3",
+      "label": "100%",
+      "from_step": null,
+      "until_step": null
+    },
+    {
+      "parent": "holders",
+      "child": "holdco",
+      "label": "Holdco Common Stock",
+      "from_step": "first_merger",
+      "until_step": "second_merger"
+    },
+    {
+      "parent": "holdco",
+      "child": "company",
+      "label": "100%",
+      "from_step": "first_merger",
+      "until_step": "third_merger"
+    },
+    {
+      "parent": "parent",
+      "child": "holdco",
+      "label": "100%",
+      "from_step": "second_merger",
+      "until_step": "third_merger"
+    },
+    {
+      "parent": "holders",
+      "child": "parent",
+      "label": "Parent Common Stock (Stock Election)",
+      "from_step": "second_merger",
+      "until_step": null
+    },
+    {
+      "parent": "ms3",
+      "child": "company",
+      "label": "100%",
+      "from_step": "third_merger",
+      "until_step": null
+    }
+  ],
+  "actions": [
+    {
+      "step": "first_merger",
+      "kind": "merger",
+      "from": "ms1",
+      "to": "company",
+      "label": "Merger Sub 1 merges with and into the Company",
+      "survivor_term": "Verona Surviving Company"
+    },
+    {
+      "step": "llc_conversion",
+      "kind": "conversion",
+      "from": "company",
+      "to": "company",
+      "label": "Verona Surviving Company converts into a Delaware limited liability company, Verona Converted LLC",
+      "survivor_term": null
+    },
+    {
+      "step": "second_merger",
+      "kind": "merger",
+      "from": "ms2",
+      "to": "holdco",
+      "label": "Merger Sub 2 merges with and into Holdco",
+      "survivor_term": "Holdco Surviving Company"
+    },
+    {
+      "step": "third_merger",
+      "kind": "merger",
+      "from": "holdco",
+      "to": "ms3",
+      "label": "Holdco Surviving Company merges with and into Merger Sub 3",
+      "survivor_term": "Verona Surviving LLC"
+    }
+  ],
+  "consideration": [
+    {
+      "step": "first_merger",
+      "kind": "stock",
+      "from": "holdco",
+      "to": "holders",
+      "label": "One share of Holdco Common Stock per share of Company Common Stock"
+    },
+    {
+      "step": "second_merger",
+      "kind": "cash",
+      "from": "parent",
+      "to": "holders",
+      "label": "$142.50 per Cash Election Share (Per Share Cash Consideration)"
+    },
+    {
+      "step": "second_merger",
+      "kind": "stock",
+      "from": "parent",
+      "to": "holders",
+      "label": "0.25200 of a share of Parent Common Stock per Stock Election Share (Exchange Ratio)"
+    }
+  ],
+  "notes": [
+    "Non-Election Shares receive the Merger Consideration determined under the proration rules of Section 3.4.",
+    "Shares owned by the Company or Merger Sub 2, or held in treasury of Verona Surviving Company, are Cancelled Shares and receive nothing. Shares owned by wholly owned Company Subsidiaries receive the Stock Consideration.",
+    "Cash is paid in lieu of fractional shares of Parent Common Stock (Fractional Share Cash Amount).",
+    "The First Merger and the LLC Conversion are intended as an F reorganization, and the Second Merger and the Third Merger as an A reorganization.",
+    "Under Section 2.8, Parent may elect, with the Company's consent, an Alternative Transaction Structure that drops the First Merger and the LLC Conversion and merges Merger Sub 2 directly into the Company."
+  ],
+  "uncertainty": [
+    "The packet text does not say what happens to the Holdco shares that the Company holds before the First Merger. The chart ends that edge at the First Merger.",
+    "Section 3.3 says only that shares convert into the right to receive the Merger Consideration. The chart shows Parent as the payer.",
+    "The Second Merger section names the target shares as Company Common Stock, which after the First Merger means Holdco Common Stock under Section 3.3. Holders who receive only cash leave the structure, but the group stays because stock electors become Parent stockholders.",
+    "The text of Section 3.4 (proration) is not in the packet, so the proration mechanics are not shown."
+  ],
+  "provenance": {
+    "generator": "claude-code-subagent",
+    "brief_version": "2026-12-12",
+    "generated_at": "2026-12-13"
+  }
+}

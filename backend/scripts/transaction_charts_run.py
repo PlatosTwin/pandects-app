@@ -320,7 +320,7 @@ def _agent_prompt(run_dir: Path, agreement_uuid: str, attempt: int) -> str:
         f"Read the file {BRIEF_PATH} and do exactly what it says. "
         f"Packet: {run_dir / 'packets' / (agreement_uuid + '.md')}. "
         f"Write the chart to: {run_dir / 'out' / (agreement_uuid + '.json')}. "
-        f"Check it with: cd {REPO_ROOT} && backend/venv/bin/python -m backend.scripts.transaction_charts_run "
+        f"Check it with: cd {REPO_ROOT} && {sys.executable} -m backend.scripts.transaction_charts_run "
         f"validate --run-dir {run_dir} {run_dir / 'out' / (agreement_uuid + '.json')}"
     )
     if attempt > 0:

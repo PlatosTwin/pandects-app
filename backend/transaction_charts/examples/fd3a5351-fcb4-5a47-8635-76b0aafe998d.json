@@ -1,0 +1,237 @@
+{
+  "schema_version": 2,
+  "agreement_uuid": "fd3a5351-fcb4-5a47-8635-76b0aafe998d",
+  "structure_type": "de_spac",
+  "features": [
+    "domestication",
+    "up_c",
+    "pipe",
+    "tax_receivable_agreement",
+    "earnout"
+  ],
+  "summary": "Acquiror, a Cayman Islands SPAC, domesticates as a Delaware corporation. At the Closing it buys the Purchased Units from the Sellers for the Cash Consideration, contributes the Closing Contributions to the Company for Company Units, and issues Class B common stock to the Sellers for their Retained Units, in an Up-C structure with Acquiror as sole manager of the Company.",
+  "entities": [
+    {
+      "id": "spac_holders",
+      "name": "Acquiror shareholders (including the Sponsor)",
+      "term": null,
+      "role": "spac_holders",
+      "entity_type": "group",
+      "jurisdiction": null,
+      "note": null,
+      "formed_in": null,
+      "ceases_in": null
+    },
+    {
+      "id": "pipe",
+      "name": "PIPE investors",
+      "term": null,
+      "role": "investor",
+      "entity_type": "group",
+      "jurisdiction": null,
+      "note": "Investors under the Subscription Agreements",
+      "formed_in": null,
+      "ceases_in": null
+    },
+    {
+      "id": "acquiror",
+      "name": "Ascendant Digital Acquisition Corp.",
+      "term": "Acquiror",
+      "role": "spac",
+      "entity_type": "company",
+      "jurisdiction": "Cayman Islands",
+      "note": "Domesticates as a Delaware corporation and changes its name to Beacon Street Group, Inc.",
+      "formed_in": null,
+      "ceases_in": null
+    },
+    {
+      "id": "sellers",
+      "name": "Members of the Company party to the Agreement",
+      "term": "Sellers",
+      "role": "seller",
+      "entity_type": "group",
+      "jurisdiction": null,
+      "note": null,
+      "formed_in": null,
+      "ceases_in": null
+    },
+    {
+      "id": "company",
+      "name": "Beacon Street Group, LLC",
+      "term": "Company",
+      "role": "target",
+      "entity_type": "llc",
+      "jurisdiction": "Delaware",
+      "note": null,
+      "formed_in": null,
+      "ceases_in": null
+    }
+  ],
+  "steps": [
+    {
+      "id": "domestication",
+      "order": 1,
+      "title": "The Domestication",
+      "description": "Acquiror migrates to and domesticates as a Delaware corporation under Section 388 of the DGCL and changes its name to Beacon Street Group, Inc. Each Cayman Acquiror Class B Share converts one-for-one into a Cayman Acquiror Class A Share, and each Cayman Acquiror Class A Share then converts one-for-one into Domesticated Acquiror Class A Common Stock. Each Cayman Acquiror Warrant converts into a Domesticated Acquiror Warrant.",
+      "timing": "End of the Business Day immediately prior to the Closing Date",
+      "sections": [
+        "6ba0d3a6-ee0f-56ea-aa66-4b49d5dd6c8e",
+        "75ad7508-c970-5ca0-8c94-7c4c0359e764"
+      ]
+    },
+    {
+      "id": "closing",
+      "order": 2,
+      "title": "The Closing",
+      "description": "The PIPE Investment closes. Each Seller sells its Pro Rata Share of the Purchased Units to Acquiror for the Cash Consideration. Acquiror contributes the Closing Contributions to the Company, and the Company issues the Acquiror Subscribed Closing Units and Company Warrants to Acquiror. Acquiror issues Domesticated Acquiror Class B Common Stock to each Seller equal to its Retained Units, and the Company Third A&R Operating Agreement admits Acquiror as sole manager of the Company.",
+      "timing": "Closing",
+      "sections": [
+        "75ad7508-c970-5ca0-8c94-7c4c0359e764",
+        "abb5cac6-d7a5-5daa-8b94-444fb53ebf41",
+        "d395db91-5d2a-5000-a31e-3d691941b14a",
+        "c3d0d7a2-1422-5e1a-9047-00c9993abcaa"
+      ]
+    }
+  ],
+  "ownership": [
+    {
+      "parent": "spac_holders",
+      "child": "acquiror",
+      "label": "Cayman Acquiror Shares",
+      "from_step": null,
+      "until_step": "domestication"
+    },
+    {
+      "parent": "spac_holders",
+      "child": "acquiror",
+      "label": "Domesticated Class A Common Stock",
+      "from_step": "domestication",
+      "until_step": null
+    },
+    {
+      "parent": "sellers",
+      "child": "company",
+      "label": "100% of Company Units",
+      "from_step": null,
+      "until_step": "closing"
+    },
+    {
+      "parent": "pipe",
+      "child": "acquiror",
+      "label": "Domesticated Class A Common Stock",
+      "from_step": "closing",
+      "until_step": null
+    },
+    {
+      "parent": "sellers",
+      "child": "acquiror",
+      "label": "Domesticated Class B Common Stock",
+      "from_step": "closing",
+      "until_step": null
+    },
+    {
+      "parent": "acquiror",
+      "child": "company",
+      "label": "Purchased and subscribed units; manager",
+      "from_step": "closing",
+      "until_step": null
+    },
+    {
+      "parent": "sellers",
+      "child": "company",
+      "label": "Retained Units",
+      "from_step": "closing",
+      "until_step": null
+    }
+  ],
+  "actions": [
+    {
+      "step": "domestication",
+      "kind": "conversion",
+      "from": "acquiror",
+      "to": "acquiror",
+      "label": "Acquiror domesticates as a Delaware corporation (the Domestication)",
+      "survivor_term": null
+    },
+    {
+      "step": "closing",
+      "kind": "issuance",
+      "from": "acquiror",
+      "to": "pipe",
+      "label": "Acquiror issues Domesticated Acquiror Class A Common Stock in the PIPE Investment",
+      "survivor_term": null
+    },
+    {
+      "step": "closing",
+      "kind": "share_transfer",
+      "from": "sellers",
+      "to": "acquiror",
+      "label": "Each Seller sells its Pro Rata Share of the Purchased Units to Acquiror",
+      "survivor_term": null
+    },
+    {
+      "step": "closing",
+      "kind": "contribution",
+      "from": "acquiror",
+      "to": "company",
+      "label": "Acquiror contributes the Closing Contributions to the Company",
+      "survivor_term": null
+    },
+    {
+      "step": "closing",
+      "kind": "issuance",
+      "from": "company",
+      "to": "acquiror",
+      "label": "Company issues the Acquiror Subscribed Closing Units and Company Warrants to Acquiror",
+      "survivor_term": null
+    },
+    {
+      "step": "closing",
+      "kind": "issuance",
+      "from": "acquiror",
+      "to": "sellers",
+      "label": "Acquiror issues Domesticated Acquiror Class B Common Stock equal to each Seller's Retained Units",
+      "survivor_term": null
+    }
+  ],
+  "consideration": [
+    {
+      "step": "closing",
+      "kind": "cash",
+      "from": "acquiror",
+      "to": "sellers",
+      "label": "Cash Consideration for the Purchased Units, not more than $374,000,000"
+    },
+    {
+      "step": "closing",
+      "kind": "stock",
+      "from": "acquiror",
+      "to": "sellers",
+      "label": "One share of Domesticated Acquiror Class B Common Stock per Retained Unit, for par value"
+    },
+    {
+      "step": "closing",
+      "kind": "units",
+      "from": "company",
+      "to": "acquiror",
+      "label": "3,051,000 Sponsor Earnout Units, Common Units at $10.00 per unit, and Company Warrants"
+    }
+  ],
+  "notes": [
+    "Before the Closing, the Company makes the Recapitalization Distribution and a Recapitalization that converts all Class A Units and Class B Units into Common Units.",
+    "Cash Consideration is Available Acquiror Closing Cash minus Company Transaction Costs and Acquiror Transaction Costs, between $0 and $374,000,000.",
+    "Company Management Members may receive up to 2,000,000 Company Management Members Earn Out Shares under Article IV.",
+    "The Sellers, the Company and Acquiror enter into the Tax Receivable Agreement at the Closing.",
+    "Agreed Seller Equity Value is $2,910,923,000."
+  ],
+  "uncertainty": [
+    "The packet does not state the number of Purchased Units or Retained Units, so the ownership split of the Company after the Closing is not shown.",
+    "The PIPE Investment amount and the Subscription Amount are not stated in the packet.",
+    "The exchange rights of the Retained Units are in the Company Third A&R Operating Agreement, which is not in the packet; the Up-C reading rests on the Class B shares issued one-for-one with Retained Units."
+  ],
+  "provenance": {
+    "generator": "claude-code-subagent",
+    "brief_version": "2026-12-12",
+    "generated_at": "2026-12-13"
+  }
+}
