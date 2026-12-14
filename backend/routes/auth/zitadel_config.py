@@ -18,8 +18,8 @@ from backend.auth.mcp_runtime import (
     mcp_jwt_algorithms,
     mcp_oidc_audiences,
     mcp_oidc_issuer,
-    mcp_supported_scopes,
 )
+from backend.auth.mcp_scopes import mcp_supported_scopes
 from backend.core.deps import AuthDeps
 
 

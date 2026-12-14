@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import secrets
 from datetime import timedelta
 from functools import partial
@@ -19,6 +20,7 @@ from backend.auth.email_runtime import send_pandects_auth_email, verify_zitadel_
 from backend.auth.session_runtime import load_session_token as _load_session_token
 from backend.auth.mcp_runtime import McpAuthError
 from backend.routes.auth.cookies import (
+    _clear_oauth_browser_cookie,
     _clear_zitadel_link_cookie,
     _clear_zitadel_pending_cookie,
     _clear_zitadel_web_cookie,
@@ -59,6 +61,11 @@ _PASSWORD_MIN_LENGTH = account.PASSWORD_MIN_LENGTH
 _PASSWORD_MAX_LENGTH = account.PASSWORD_MAX_LENGTH
 _PASSWORD_LENGTH_MESSAGE = account.PASSWORD_LENGTH_MESSAGE
 _PASSWORD_MAX_LENGTH_MESSAGE = account.PASSWORD_MAX_LENGTH_MESSAGE
+
+# Ids from anonymous request bodies go into Zitadel API paths that the server
+# calls with its own service token, so they must stay one plain path segment.
+# Zitadel's own ids are numeric; ids this app creates are UUIDs.
+_ZITADEL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.@-]{0,199}$")
 
 
 def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
@@ -502,6 +509,8 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         user_id = data.get("user_id")
         has_oauth_code = isinstance(code, str) and bool(code.strip())
         has_intent = isinstance(intent_id, str) and bool(intent_id.strip()) and isinstance(intent_token, str) and bool(intent_token.strip())
+        if has_intent and not _ZITADEL_ID_RE.fullmatch(cast(str, intent_id).strip()):
+            abort(400, description="Missing auth provider callback payload.")
         if not has_oauth_code and not has_intent:
             abort(400, description="Missing auth provider callback payload.")
         if has_oauth_code and (not isinstance(state, str) or not state.strip()):
@@ -750,7 +759,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             deps._safe_next_path(data.get("next") if isinstance(data.get("next"), str) else None)
             or "/account"
         )
-        if not isinstance(user_id, str) or not user_id.strip():
+        if not isinstance(user_id, str) or not _ZITADEL_ID_RE.fullmatch(user_id.strip()):
             abort(400, description="User ID is required.")
         if not isinstance(code, str) or not code.strip():
             abort(400, description="Verification code is required.")
@@ -883,7 +892,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         user_id = data.get("user_id")
         code = data.get("code")
         password = data.get("password")
-        if not isinstance(user_id, str) or not user_id.strip():
+        if not isinstance(user_id, str) or not _ZITADEL_ID_RE.fullmatch(user_id.strip()):
             abort(400, description="User ID is required.")
         if not isinstance(code, str) or not code.strip():
             abort(400, description="Reset code is required.")
@@ -1064,6 +1073,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         resp = deps._status_response("deleted")
         resp.headers["Cache-Control"] = "no-store"
         deps._clear_auth_cookies(resp)
+        _clear_oauth_browser_cookie(resp)
         return resp
 
     @auth_blp.route("/captcha/site-key", methods=["GET"])
@@ -1117,6 +1127,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
                 )
             deps._revoke_session_token(token)
         deps._clear_auth_cookies(resp)
+        _clear_oauth_browser_cookie(resp)
         return resp
 
     @auth_blp.route("/flag-inaccurate", methods=["POST"])
