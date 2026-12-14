@@ -1,56 +1,18 @@
-import os
-import tempfile
 import unittest
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any, cast
 from unittest.mock import patch
 
-
-def _set_default_env() -> None:
-    os.environ.setdefault("SKIP_MAIN_DB_REFLECTION", "1")
-    os.environ.setdefault("TEMPORARY_ACCESS_LOCKDOWN", "0")
-    os.environ.setdefault("MARIADB_USER", "root")
-    os.environ.setdefault("MARIADB_PASSWORD", "password")
-    os.environ.setdefault("MARIADB_HOST", "127.0.0.1")
-    os.environ.setdefault("MARIADB_DATABASE", "pdx")
-    os.environ.setdefault("AUTH_SECRET_KEY", "test-auth-secret")
-    os.environ.setdefault("PUBLIC_API_BASE_URL", "http://localhost:5000")
-    os.environ.setdefault("PUBLIC_FRONTEND_BASE_URL", "http://localhost:8080")
-    os.environ.setdefault("GOOGLE_OAUTH_CLIENT_ID", "test-google-client-id")
-    os.environ.setdefault("GOOGLE_OAUTH_CLIENT_SECRET", "test-google-client-secret")
-    os.environ.setdefault("AUTH_SESSION_TRANSPORT", "bearer")
-    os.environ["TURNSTILE_ENABLED"] = "0"
-    os.environ.pop("TURNSTILE_SITE_KEY", None)
-    os.environ.pop("TURNSTILE_SECRET_KEY", None)
-
-
-_set_default_env()
-
-_AUTH_DB_TEMP = tempfile.NamedTemporaryFile(prefix="pandects_auth_", suffix=".sqlite", delete=False)
-_AUTH_DB_TEMP.close()
-os.environ.setdefault("AUTH_DATABASE_URI", f"sqlite:///{_AUTH_DB_TEMP.name}")
-
-
-from backend.app import create_test_app, db  # noqa: E402
-from backend.core.caching import TESTING_OPT_IN_CONFIG_KEY, clear_all_ttl_caches  # noqa: E402
-from backend.routes import reference_data  # noqa: E402
+from backend.tests.support.app_case import AuthDbTestCase
+from backend.core.caching import TESTING_OPT_IN_CONFIG_KEY, clear_all_ttl_caches
+from backend.routes import reference_data
 
 # The cached payload builders ignore their deps argument for keying.
 _ANY_DEPS = cast(Any, None)
 
 
-class ApiValidationTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        cls.app = create_test_app(
-            config_overrides={
-                "SQLALCHEMY_BINDS": {"auth": f"sqlite:///{_AUTH_DB_TEMP.name}"},
-            }
-        )
-        with cls.app.app_context():
-            db.create_all(bind_key="auth")
-
+class ApiValidationTests(AuthDbTestCase):
     def test_zitadel_start_rejects_unsupported_provider(self):
         client = self.app.test_client()
         res = client.get("/v1/auth/zitadel/start?provider=github")
@@ -280,9 +242,6 @@ class ApiValidationTests(unittest.TestCase):
                 res = client.get("/v1/changelog")
             self.assertEqual(res.get_json()["latest_version"], "2026-08-01")
 
-
-def tearDownModule() -> None:
-    os.unlink(_AUTH_DB_TEMP.name)
 
 
 if __name__ == "__main__":

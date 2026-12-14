@@ -17,7 +17,7 @@ production services:
 
 import os
 import sys
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from unittest.mock import patch
 
@@ -81,7 +81,7 @@ def _apply_test_env() -> None:
 
 
 @contextmanager
-def scoped_test_env() -> Iterator[None]:
+def scoped_test_env() -> Generator[None]:
     """Apply TEST_ENV for the block, then restore the whole environment."""
     with patch.dict(os.environ):
         _apply_test_env()
