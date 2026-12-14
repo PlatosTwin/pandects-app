@@ -17,11 +17,12 @@ RUN apt-get update \
       openssl \
     && rm -rf /var/lib/apt/lists/*
 
-# Install boto3 for S3/R2 interaction
-RUN pip install --no-cache-dir boto3
+# Install the pinned Python dependencies (restore_from_r2.py needs boto3)
+COPY requirements.txt /app/requirements.txt
+RUN pip install --no-cache-dir -r /app/requirements.txt
 
-# Copy the restore script
-COPY restore_from_r2.py /app/restore_from_r2.py
+# Copy the restore script and the table list reader it imports
+COPY restore_from_r2.py table_lists.py /app/
 COPY public_tables.txt private_restore_tables.txt /app/
 
 # Verify
