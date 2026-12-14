@@ -46,7 +46,7 @@ jobs:
         id: python
         uses: actions/setup-python@v7
         with:
-          # etl/pyproject.toml: requires-python = ">=3.11.5,<=3.13.3".
+          # Must satisfy requires-python in etl/pyproject.toml.
           python-version: "3.11"
 
       # No dependency cache, on purpose. A cold `uv sync` downloads and
