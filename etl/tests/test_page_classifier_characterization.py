@@ -149,13 +149,34 @@ INFERENCE_PAGES: list[tuple[str, int, str]] = [
     ("test-u", 3, EXHIBIT_BODY),
     ("test-u", 4, EXHIBIT_BODY),
     ("test-u", 5, EXHIBIT_BODY),
+    ("test-t", 0, COVER),
+    ("test-t", 1, BODY_FIRST),
+    ("test-t", 2, BODY_MIDDLE),
+    ("test-t", 3, BODY_MIDDLE),
+    ("test-t", 4, BODY_LAST),
+    ("test-t", 5, BODY_MIDDLE),
+    ("test-t", 6, BODY_MIDDLE),
+    ("test-t", 7, BODY_MIDDLE),
+    ("test-t", 8, SIG),
+    ("test-t", 9, SCHEDULE),
 ]
 # TypeSafe sees no signature or attachment in "test-w", so the back-matter guard must act.
 NO_EVIDENCE_AGREEMENTS = frozenset({"test-w"})
+_SIG_PART = {label: 0.9 if label == "sig" else 0.05 for label in PAGE_LABELS}
+_BACK_PART = {label: 0.8 if label == "back_matter" else 0.05 for label in PAGE_LABELS}
+# In "test-t" TypeSafe puts the main signature on page 5 and an attachment start on page 6, while
+# the text reads as body up to the attachment's own signature page, so the body-after-attachment
+# guard must act.
+JUDGMENT_OVERRIDES: dict[tuple[str, int], PageJudgment] = {
+    ("test-t", 5): {"part_probs": _SIG_PART, "main_sig": 0.95, "attachment_start": 0.02},
+    ("test-t", 6): {"part_probs": _BACK_PART, "main_sig": 0.02, "attachment_start": 0.9},
+    ("test-t", 7): {"part_probs": _BACK_PART, "main_sig": 0.02, "attachment_start": 0.05},
+    ("test-t", 8): {"part_probs": _BACK_PART, "main_sig": 0.02, "attachment_start": 0.05},
+}
 # A fixed shuffle of the rows above; the order column still holds each page's position.
 SHUFFLED_ROW_ORDER = [
-    5, 37, 28, 8, 33, 15, 19, 11, 27, 30, 12, 0, 36, 14, 10, 21, 34, 26, 31, 17, 22, 7, 35, 24, 13, 2,
-    29, 32, 16, 1, 18, 23, 6, 4, 3, 25, 9, 20,
+    17, 4, 24, 13, 46, 22, 10, 8, 3, 42, 26, 15, 45, 21, 33, 7, 36, 18, 1, 31, 16, 0, 25, 39, 27, 38,
+    23, 20, 14, 41, 34, 2, 5, 9, 19, 44, 6, 40, 30, 43, 11, 12, 37, 32, 47, 29, 35, 28,
 ]
 
 
@@ -184,8 +205,11 @@ def fake_judgment(text: str, *, no_evidence: bool = False) -> PageJudgment:
 def fake_fetch_page_judgments(documents: list[AgreementDocument]) -> list[list[PageJudgment]]:
     return [
         [
-            fake_judgment(text, no_evidence=document.agreement_uuid in NO_EVIDENCE_AGREEMENTS)
-            for text in document.page_texts
+            JUDGMENT_OVERRIDES.get(
+                (document.agreement_uuid, page_index),
+                fake_judgment(text, no_evidence=document.agreement_uuid in NO_EVIDENCE_AGREEMENTS),
+            )
+            for page_index, text in enumerate(document.page_texts)
         ]
         for document in documents
     ]
@@ -319,9 +343,15 @@ def compute_snapshot() -> dict[str, object]:
         typesafe_predictions = typesafe.classify(frame)
         with mock.patch.object(inference_module, "guard_page_sequence", side_effect=_identity_guard):
             unguarded_predictions = typesafe.classify(frame)
-        snapshot["guard_changed_labels"] = [
-            prediction["pred_class"] for prediction in typesafe_predictions
-        ] != [prediction["pred_class"] for prediction in unguarded_predictions]
+        snapshot["guard_changed_agreements"] = sorted(
+            {
+                str(agreement_uuid)
+                for agreement_uuid, guarded, unguarded in zip(
+                    frame["agreement_uuid"].tolist(), typesafe_predictions, unguarded_predictions, strict=True
+                )
+                if guarded["pred_class"] != unguarded["pred_class"]
+            }
+        )
 
         summaries = _summaries(frame, typesafe_predictions)
         review_frame = review_summaries_to_frame(cast(list[inference_module.AgreementReviewSummary], summaries))
@@ -329,7 +359,7 @@ def compute_snapshot() -> dict[str, object]:
         review_pipeline = Pipeline(
             [("scaler", StandardScaler()), ("model", LogisticRegression(C=1.0, max_iter=200))]
         )
-        _ = review_pipeline.fit(review_frame[feature_columns], np.array([0, 1, 1, 0, 1, 1]))
+        _ = review_pipeline.fit(review_frame[feature_columns], np.array([1, 0, 1, 1, 0, 1, 1]))
         review_path = Path(tmpdir) / "review.joblib"
         _ = joblib.dump(
             {
@@ -406,7 +436,10 @@ class PageClassifierCharacterizationTests(unittest.TestCase):
     def test_inputs_exercise_postprocessing_and_guards(self) -> None:
         rows = cast(list[dict[str, object]], self.snapshot["plain_predictions"])
         self.assertTrue(any(row["postprocess_modified"] for row in rows))
-        self.assertTrue(self.snapshot["guard_changed_labels"])
+        # test-w needs the back-matter-start guard; test-t needs the body-after-attachment guard.
+        changed = cast(list[str], self.snapshot["guard_changed_agreements"])
+        self.assertIn("test-t", changed)
+        self.assertIn("test-w", changed)
 
     def test_output_keeps_input_row_order(self) -> None:
         rows = cast(list[dict[str, object]], self.snapshot["typesafe_predictions"])
