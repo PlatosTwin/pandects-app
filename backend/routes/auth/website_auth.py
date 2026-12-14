@@ -765,7 +765,18 @@ class WebsiteAuthService:
         if not isinstance(idp_id, str) or not idp_id.strip():
             abort(502, description="ZITADEL did not return the Google provider identifier.")
 
-        resolved_user_id = user_id.strip() if isinstance(user_id, str) and user_id.strip() else None
+        # The account comes from ZITADEL's answer for the intent: it carries
+        # ``userId`` only when ZITADEL already links this Google identity to
+        # one of its users. A ``user_id`` from the request must match it.
+        linked_user_id = payload.get("userId")
+        resolved_user_id = (
+            linked_user_id.strip()
+            if isinstance(linked_user_id, str) and linked_user_id.strip()
+            else None
+        )
+        requested_user_id = user_id.strip() if isinstance(user_id, str) and user_id.strip() else None
+        if requested_user_id is not None and requested_user_id != resolved_user_id:
+            abort(400, description="Invalid authorization state.")
         if resolved_user_id is None:
             email = raw_user.get("email")
             email_verified = raw_user.get("email_verified")

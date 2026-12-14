@@ -835,7 +835,8 @@ class AuthFlowTests(unittest.TestCase):
                                 "family_name": "Google",
                             }
                         },
-                    }
+                    },
+                    "userId": "zitadel-user-google-123",
                 }
             self.fail(f"Unexpected ZITADEL API request: {url}")
 
@@ -1016,7 +1017,8 @@ class AuthFlowTests(unittest.TestCase):
                                 "name": "Linked Google",
                             }
                         },
-                    }
+                    },
+                    "userId": "zitadel-user-linked-123",
                 }
             self.fail(f"Unexpected ZITADEL API request: {url}")
 
