@@ -15,7 +15,6 @@ tests and tooling that still reach into this module.
 
 import os
 import random
-import re
 import time
 from pathlib import Path
 from threading import Lock
@@ -131,6 +130,7 @@ from backend.mcp.routes import McpDeps, register_mcp_routes
 from backend.routes.telemetry import register_telemetry_routes
 from backend.core import rate_limit as _rate_limit
 from backend.core.config import configure_app as _configure_app_core
+from backend.core.ids import SECTION_ID_RE, UUID_RE
 from backend.core.errors import (
     json_error as _json_error,
     register_error_handlers as _register_error_handlers,
@@ -251,13 +251,6 @@ _is_agreement_section_eligible = _notifications.is_agreement_section_eligible
 R2_BUCKET_NAME = _dumps.R2_BUCKET_NAME
 PUBLIC_DEV_BASE = _dumps.PUBLIC_DEV_BASE
 _r2_client: _dumps.S3Client | None = _dumps.build_r2_client()
-
-_SECTION_ID_RE = re.compile(
-    r"^(?:[0-9a-fA-F]{16}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
-)
-_UUID_RE = re.compile(
-    r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-)
 
 
 class _ApiExtension(Protocol):
@@ -428,7 +421,7 @@ def _build_route_deps() -> tuple[SectionsDeps, AgreementsDeps, ReferenceDataDeps
         TaxClauseTaxonomyL3=TaxClauseTaxonomyL3,
         ReaderIndex=ReaderIndex,
         XML=XML,
-        _SECTION_ID_RE=_SECTION_ID_RE,
+        _SECTION_ID_RE=SECTION_ID_RE,
         _agreement_latest_xml_join_condition=_agreement_latest_xml_join_condition,
         _agreement_year_expr=_agreement_year_expr,
         _coalesced_section_standard_ids=_coalesced_section_standard_ids,
@@ -522,7 +515,7 @@ def _build_route_deps() -> tuple[SectionsDeps, AgreementsDeps, ReferenceDataDeps
         LegalAcceptance=LegalAcceptance,
         _LEGAL_DOCS=_LEGAL_DOCS,
         _SESSION_COOKIE_NAME=_SESSION_COOKIE_NAME,
-        _UUID_RE=_UUID_RE,
+        _UUID_RE=UUID_RE,
         _auth_db_is_configured=_auth_db_is_configured,
         _auth_enumeration_delay=_auth_enumeration_delay,
         _check_account_login_rate_limit=_check_account_login_rate_limit,
