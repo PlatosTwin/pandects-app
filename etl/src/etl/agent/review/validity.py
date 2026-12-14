@@ -582,8 +582,9 @@ class ValidityContract(Contract):
                 f"duplicate_of {duplicate_of} is neither a duplicate hint of this filing nor a filing of this "
                 + "review folder: needs a second review"
             )
+        suffix = " FOR UPDATE" if lock else ""
         other = conn.execute(
-            text(f"SELECT status FROM {schema}.agreements WHERE agreement_uuid = :uuid"),
+            text(f"SELECT status FROM {schema}.agreements WHERE agreement_uuid = :uuid{suffix}"),
             {"uuid": duplicate_of},
         ).mappings().first()
         if other is None:

@@ -651,6 +651,20 @@ class ApplyTests(unittest.TestCase):
         outcome = contract.check_in_run(fake_runtime(db.conn), db.sa, NEW, judgment, self.manifest, [NEW])
         self.assertEqual(outcome, f"would set status invalid (duplicate); duplicate of {OTHER}")
 
+    def test_apply_locks_the_kept_copy_it_reads(self) -> None:
+        db = _DB([_agreement(NEW), _agreement(EXISTING, status="verified")])
+        _ = self._apply(db, self._judgment(verdict="invalid", category="duplicate", duplicate_of=EXISTING))
+        kept = [sql for sql, params in db.conn.executed if "SELECT status FROM" in sql and params["uuid"] == EXISTING]
+        self.assertEqual(len(kept), 1)
+        self.assertTrue(kept[0].endswith(" FOR UPDATE"), kept[0])
+        dry = _DB([_agreement(NEW), _agreement(EXISTING, status="verified")])
+        _ = ValidityContract().check_one(
+            fake_runtime(dry.conn), dry.sa, NEW,
+            self._judgment(verdict="invalid", category="duplicate", duplicate_of=EXISTING), self.manifest,
+        )
+        self.assertFalse(any("FOR UPDATE" in sql for sql in dry.conn.executed_sql))
+
+
 class RoundTripTests(unittest.TestCase):
     def test_validate_and_dry_run_apply(self) -> None:
         db = _DB([_agreement(NEW), _agreement(OTHER), _agreement(STRANGER)])
