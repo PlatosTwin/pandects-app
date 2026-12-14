@@ -36,7 +36,10 @@ class _FakeConn:
             return FakeResult([(table,) for table in self.engine.tables], spec=_RESULT)
         if "LEFT JOIN" in sql:
             self.engine.queue_params.append(params)
-            pending = [u for u in self.engine.queue if u > params["last_uuid"] and u not in self.engine.written]
+            if "auuids" in params:
+                pending = [u for u in self.engine.queue if u in params["auuids"] and u not in self.engine.written]
+            else:
+                pending = [u for u in self.engine.queue if u > params["last_uuid"] and u not in self.engine.written]
             return FakeResult([(uuid,) for uuid in pending[: params["lim"]]], spec=_RESULT)
         if sql.lstrip().startswith("SELECT x.agreement_uuid, x.version"):
             return FakeResult([{"agreement_uuid": u, "xml_version": 4, "xml": self.engine.xml[u]} for u in params["auuids"]], spec=_RESULT)
@@ -60,7 +63,7 @@ class _FakeEngine:
         yield _FakeConn(self)
 
 
-def _run(engine: _FakeEngine, batch_size: int = 1) -> list[str]:
+def _run(engine: _FakeEngine, batch_size: int = 1, target_agreement_uuids: list[str] | None = None) -> list[str]:
     db = SimpleNamespace(get_engine=lambda: engine, database="pdx")
     cfg = SimpleNamespace(xml_agreement_batch_size=batch_size, queue_run_mode=QueueRunMode.DRAIN, runs_single_batch=lambda: False)
     with build_op_context() as context:
@@ -69,6 +72,7 @@ def _run(engine: _FakeEngine, batch_size: int = 1) -> list[str]:
             cast(DBResource, cast(object, db)),
             cast(PipelineConfig, cast(object, cfg)),
             log_prefix="test",
+            target_agreement_uuids=target_agreement_uuids,
         )
 
 
@@ -98,6 +102,21 @@ class ReaderIndexAssetTests(unittest.TestCase):
         self.assertEqual(processed, ["a-1", "a-3"])
         self.assertEqual(sorted(engine.written), ["a-1", "a-3"])
         self.assertTrue(all(p["enricher_version"] == ENRICHER_VERSION for p in engine.queue_params))
+
+    def test_a_uuid_list_limits_the_run_to_those_agreements(self) -> None:
+        engine = _FakeEngine({"a-1": XML, "a-2": XML.replace("a-1", "a-2"), "a-3": XML.replace("a-1", "a-3")})
+        processed = _run(engine, target_agreement_uuids=["a-3", "a-1"])
+        self.assertEqual(processed, ["a-1", "a-3"])
+        self.assertEqual(sorted(engine.written), ["a-1", "a-3"])
+        # One scoped query, whatever the batch size; the unscoped queue is never read.
+        self.assertEqual(len(engine.queue_params), 1)
+        self.assertNotIn("last_uuid", engine.queue_params[0])
+        self.assertIn("x.agreement_uuid IN", reader_index_queue_sql("pdx", scoped=True))
+
+    def test_an_empty_uuid_list_does_nothing(self) -> None:
+        engine = _FakeEngine({"a-1": XML})
+        self.assertEqual(_run(engine, target_agreement_uuids=[]), [])
+        self.assertEqual(engine.queue_params, [])
 
     def test_an_enricher_error_skips_only_that_agreement(self) -> None:
         engine = _FakeEngine({"a-1": XML, "a-2": XML.replace("a-1", "a-2"), "a-3": XML.replace("a-1", "a-3")})

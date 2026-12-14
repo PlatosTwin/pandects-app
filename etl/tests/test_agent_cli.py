@@ -1,0 +1,135 @@
+# pyright: reportAny=false, reportPrivateUsage=false
+import io
+import json
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from typing import Any
+from unittest.mock import patch
+
+from agent_fakes import fake_runtime
+from fakes import FakeResult, RecordingConnection
+
+from etl.agent import cli
+from etl.agent.runtime import WriterBusyError
+from etl.agent.steps import StepResult
+
+
+def _main(argv: list[str]) -> tuple[int, str, str]:
+    out, err = io.StringIO(), io.StringIO()
+    with redirect_stdout(out), redirect_stderr(err):
+        try:
+            code = cli.main(argv)
+        except SystemExit as exc:  # argparse usage errors
+            code = int(exc.code or 0)
+    return code, out.getvalue(), err.getvalue()
+
+
+class UuidFileTests(unittest.TestCase):
+    def test_reads_lines_comments_and_json(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            lines = Path(tmp) / "u.txt"
+            _ = lines.write_text("a-1\n\n# note\na-2  # trailing\n")
+            self.assertEqual(cli.read_uuid_file(lines), ["a-1", "a-2"])
+            as_json = Path(tmp) / "u.json"
+            _ = as_json.write_text('["a-3", " a-4 "]')
+            self.assertEqual(cli.read_uuid_file(as_json), ["a-3", "a-4"])
+            bad = Path(tmp) / "bad.json"
+            _ = bad.write_text('[{"uuid": "a"}]')
+            with self.assertRaises(ValueError):
+                _ = cli.read_uuid_file(bad)
+
+
+class StepCommandTests(unittest.TestCase):
+    def _run(self, argv: list[str], result: StepResult | Exception) -> tuple[int, str, str, dict[str, Any]]:
+        seen: dict[str, Any] = {}
+
+        def fake_run_step(_runtime: object, step: str, uuids: list[str], **kwargs: Any) -> StepResult:
+            seen.update(step=step, uuids=list(uuids), **kwargs)
+            if isinstance(result, Exception):
+                raise result
+            return result
+
+        runtime = fake_runtime(RecordingConnection(lambda _sql, _params: FakeResult([("s-1",), ("s-2",)])))
+        with (
+            patch.object(cli, "build_runtime", return_value=runtime),
+            patch("etl.agent.steps.run_step", fake_run_step),
+            patch("etl.agent.steps.queued_uuids", return_value=["q-1"]),
+        ):
+            code, out, err = _main(argv)
+        return code, out, err, seen
+
+    def test_a_scope_is_required(self) -> None:
+        code, _, err, _ = self._run(["step", "tagging"], StepResult("tagging", True, 0))
+        self.assertEqual(code, cli.EXIT_USAGE)
+        self.assertIn("--uuids", err)
+
+    def test_dry_run_is_the_default(self) -> None:
+        code, out, _, seen = self._run(["step", "tagging", "--uuids", "b, a,a"], StepResult("tagging", True, 2))
+        self.assertEqual(code, cli.EXIT_OK)
+        self.assertTrue(seen["dry_run"])
+        self.assertEqual(seen["uuids"], ["a", "b"])
+        self.assertTrue(json.loads(out.split("RESULT ", 1)[1])["dry_run"])
+
+    def test_apply_runs_and_a_failure_sets_the_exit_code(self) -> None:
+        result = StepResult("sections", False, 2, done=["a"], failed={"b": "boom"})
+        code, out, _, seen = self._run(["step", "sections", "--uuids", "a,b", "--apply", "--wait-lock", "30"], result)
+        self.assertEqual(code, cli.EXIT_FAILED)
+        self.assertFalse(seen["dry_run"])
+        self.assertEqual(seen["wait_lock_seconds"], 30)
+        self.assertEqual(json.loads(out.split("RESULT ", 1)[1])["failed"], {"b": "boom"})
+
+    def test_since_selects_by_ingested_date(self) -> None:
+        _, _, _, seen = self._run(["step", "tagging", "--since", "2026-12-13"], StepResult("tagging", True, 2))
+        self.assertEqual(seen["uuids"], ["s-1", "s-2"])
+
+    def test_the_backlog_is_pulled_only_with_all_queued(self) -> None:
+        _, _, _, seen = self._run(["step", "tagging", "--all-queued"], StepResult("tagging", True, 1))
+        self.assertEqual(seen["uuids"], ["q-1"])
+
+    def test_result_file_holds_the_full_result(self) -> None:
+        result = StepResult("tagging", True, 1, would_run=["a"], skipped={"b": "why"})
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "out" / "r.json"
+            _, out, _, _ = self._run(["step", "tagging", "--uuids", "a,b", "--result", str(path)], result)
+            self.assertEqual(json.loads(path.read_text())["skipped"], {"b": "why"})
+        summary = json.loads(out.split("RESULT ", 1)[1])
+        self.assertNotIn("skipped", summary)
+        self.assertEqual(summary["counts"]["skipped"], 1)
+
+    def test_a_busy_writer_has_its_own_exit_code(self) -> None:
+        code, _, err, _ = self._run(["step", "tagging", "--uuids", "a", "--apply"], WriterBusyError("busy"))
+        self.assertEqual(code, cli.EXIT_BUSY)
+        self.assertIn("busy", err)
+
+    def test_an_unknown_step_is_a_usage_error(self) -> None:
+        code, _, err, _ = self._run(["step", "staging_everything", "--uuids", "a"], StepResult("x", True, 0))
+        self.assertEqual(code, cli.EXIT_USAGE)
+        self.assertIn("invalid choice", err)
+
+
+class OtherCommandTests(unittest.TestCase):
+    def test_steps_lists_the_registry(self) -> None:
+        code, out, _ = _main(["steps"])
+        listed = json.loads(out.split("RESULT ", 1)[1])["steps"]
+        self.assertEqual(code, cli.EXIT_OK)
+        self.assertIn("xml_verify", listed)
+
+    def test_refresh_dry_run_writes_nothing(self) -> None:
+        conn = RecordingConnection()  # any SQL fails the test
+        with patch.object(cli, "build_runtime", return_value=fake_runtime(conn)):
+            code, out, _ = _main(["refresh"])
+        self.assertEqual(code, cli.EXIT_OK)
+        self.assertEqual(conn.executed, [])
+        self.assertIn("PROGRESS refresh 0/2 dry_run=1", out)
+
+    def test_missing_database_settings_are_a_setup_error(self) -> None:
+        with patch.object(cli, "build_runtime", side_effect=RuntimeError("Missing database settings: MARIADB_USER")):
+            code, _, err = _main(["step", "tagging", "--uuids", "a"])
+        self.assertEqual(code, cli.EXIT_USAGE)
+        self.assertIn("MARIADB_USER", err)
+
+
+if __name__ == "__main__":
+    _ = unittest.main()
