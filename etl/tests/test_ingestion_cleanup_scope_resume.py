@@ -12,11 +12,13 @@ from etl.defs.d_ai_repair_asset import (
     ingestion_cleanup_a_ai_repair_enqueue_asset,
     ingestion_cleanup_b_ai_repair_enqueue_asset,
 )
-from etl.defs.e_reconcile_tags import ingestion_cleanup_a_reconcile_tags
+from etl.defs.e_reconcile_tags import ingestion_cleanup_a_reconcile_tags, ingestion_cleanup_b_reconcile_tags
 from etl.defs.f_xml_asset import ingestion_cleanup_a_xml_verify_asset
 from etl.defs.f_xml_repair_cycle_asset import (
     ingestion_cleanup_a_post_repair_build_xml_asset,
     ingestion_cleanup_a_post_repair_verify_xml_asset,
+    ingestion_cleanup_b_post_repair_build_xml_asset,
+    ingestion_cleanup_b_post_repair_verify_xml_asset,
 )
 from etl.defs.h_taxonomy_asset import ingestion_cleanup_a_taxonomy_llm_asset
 from etl.defs.k_tax_module_asset import ingestion_cleanup_a_tax_module_asset
@@ -28,6 +30,7 @@ from etl.defs.resources import (
     TaxonomyMode,
 )
 from etl.utils.batch_keys import agreement_batch_key
+from etl.utils.logical_job_runs import MANAGED_JOB_STAGE_SEQUENCE
 
 
 class _FakeLog:
@@ -152,6 +155,74 @@ def _fallback_scope(
 
 class _StageBodyRan(Exception):
     pass
+
+
+_CLEANUP_A_REPAIR_STAGES = (
+    ("ingestion_cleanup_a_reconcile_tags", ingestion_cleanup_a_reconcile_tags, ingestion_cleanup_b_reconcile_tags),
+    (
+        "ingestion_cleanup_a_post_repair_build_xml",
+        ingestion_cleanup_a_post_repair_build_xml_asset,
+        ingestion_cleanup_b_post_repair_build_xml_asset,
+    ),
+    (
+        "ingestion_cleanup_a_post_repair_verify_xml",
+        ingestion_cleanup_a_post_repair_verify_xml_asset,
+        ingestion_cleanup_b_post_repair_verify_xml_asset,
+    ),
+)
+
+
+class _CountingDB(_FakeDB):
+    def __init__(self) -> None:
+        super().__init__()
+        self.engine_requests = 0
+
+    def get_engine(self) -> _FakeEngine:
+        self.engine_requests += 1
+        return super().get_engine()
+
+
+def _logical_run_with_completed(job_name: str, failed_stage: str) -> dict[str, object]:
+    """An active logical run that completed every stage before failed_stage."""
+    stage_sequence = MANAGED_JOB_STAGE_SEQUENCE[job_name]
+    completed = list(stage_sequence[: stage_sequence.index(failed_stage)])
+    return {
+        "logical_run_id": "logical-run-1",
+        "current_stage": completed[-1] if completed else None,
+        "completed_stages": completed,
+    }
+
+
+def _run_stage_on_resume(asset: object, active_run: dict[str, object]) -> dict[str, object]:
+    """Run one repair-cycle asset against a resumed logical run and record its side effects."""
+    db = _CountingDB()
+    with (
+        patch("etl.utils.logical_job_runs.load_active_logical_run", return_value=active_run),
+        patch("etl.defs.e_reconcile_tags._reconcile_tags_for_requests", side_effect=_StageBodyRan),
+        patch("etl.defs.f_xml_repair_cycle_asset.load_active_scope_for_job", side_effect=_StageBodyRan),
+        patch("etl.defs.f_xml_repair_cycle_asset._oai_client") as oai_client,
+        patch("etl.utils.logical_job_runs.mark_logical_run_stage_completed") as wrapper_mark,
+        patch("etl.defs.f_xml_repair_cycle_asset.mark_logical_run_stage_completed") as asset_mark,
+    ):
+        decorated_fn = getattr(getattr(asset, "op").compute_fn, "decorated_fn")
+        try:
+            result = decorated_fn(
+                cast(AssetExecutionContext, cast(object, SimpleNamespace(log=_FakeLog()))),
+                cast(DBResource, cast(object, db)),
+                PipelineConfig(),
+                ["agreement-1"],
+            )
+            ran = False
+        except _StageBodyRan:
+            result = None
+            ran = True
+    return {
+        "ran": ran,
+        "result": result,
+        "engine_requests": db.engine_requests,
+        "marks": wrapper_mark.call_count + asset_mark.call_count,
+        "openai_clients": oai_client.call_count,
+    }
 
 
 class IngestionCleanupScopeResumeTests(unittest.TestCase):
@@ -360,6 +431,7 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
         )
 
         with (
+            patch("etl.defs.f_xml_repair_cycle_asset.should_skip_managed_stage", return_value=(False, None)),
             patch(
                 "etl.defs.f_xml_repair_cycle_asset.load_active_scope_for_job",
                 side_effect=_fallback_scope,
@@ -389,6 +461,7 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
         )
 
         with (
+            patch("etl.defs.f_xml_repair_cycle_asset.should_skip_managed_stage", return_value=(False, None)),
             patch("etl.defs.f_xml_repair_cycle_asset._oai_client", return_value=SimpleNamespace()),
             patch("etl.defs.f_xml_repair_cycle_asset.assert_tables_exist", return_value=None),
             patch(
@@ -522,41 +595,40 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
         self.assertEqual(fetch_batch.call_args.kwargs["batch_key"], expected_batch_key)
         self.assertEqual(create_lines.call_args.kwargs["batch_key"], expected_batch_key)
 
-    def test_ingestion_cleanup_a_unguarded_stages_still_run_when_marked_completed(self) -> None:
-        # These stages have no resume skip guard today. A separate change decides
-        # whether they should skip; until then they must run even when completed.
-        cases = (
-            ("ingestion_cleanup_a_reconcile_tags", ingestion_cleanup_a_reconcile_tags, "etl.defs.e_reconcile_tags._reconcile_tags_for_requests"),
-            (
-                "ingestion_cleanup_a_post_repair_build_xml",
-                ingestion_cleanup_a_post_repair_build_xml_asset,
-                "etl.defs.f_xml_repair_cycle_asset.load_active_scope_for_job",
-            ),
-            (
-                "ingestion_cleanup_a_post_repair_verify_xml",
-                ingestion_cleanup_a_post_repair_verify_xml_asset,
-                "etl.defs.f_xml_repair_cycle_asset.load_active_scope_for_job",
-            ),
-        )
-        for stage_name, asset, first_body_step in cases:
+    def test_ingestion_cleanup_a_repair_cycle_stages_skip_when_completed_on_resume(self) -> None:
+        later_failure = _logical_run_with_completed("ingestion_cleanup_a", "ingestion_cleanup_a_sections_from_repair_xml")
+        for stage_name, asset, sibling_asset in _CLEANUP_A_REPAIR_STAGES:
             with self.subTest(stage_name=stage_name):
-                with (
-                    patch("etl.utils.logical_job_runs.should_skip_managed_stage", return_value=(True, stage_name)),
-                    patch(
-                        "etl.defs.f_xml_repair_cycle_asset.should_skip_managed_stage",
-                        return_value=(True, stage_name),
-                    ),
-                    patch(first_body_step, side_effect=_StageBodyRan),
-                    self.assertRaises(_StageBodyRan),
-                ):
-                    decorated_fn = getattr(cast(object, asset.op.compute_fn), "decorated_fn")
-                    _ = decorated_fn(
-                        cast(AssetExecutionContext, cast(object, SimpleNamespace(log=_FakeLog()))),
-                        cast(DBResource, cast(object, _FakeDB())),
-                        PipelineConfig(),
-                        ["agreement-1"],
-                    )
+                outcome = _run_stage_on_resume(asset, later_failure)
+                self.assertEqual(
+                    outcome,
+                    {"ran": False, "result": [], "engine_requests": 0, "marks": 0, "openai_clients": 0},
+                )
+                sibling_outcome = _run_stage_on_resume(
+                    sibling_asset,
+                    _logical_run_with_completed("ingestion_cleanup_b", "ingestion_cleanup_b_sections_from_repair_xml"),
+                )
+                self.assertEqual(outcome, sibling_outcome)
 
+    def test_ingestion_cleanup_a_repair_cycle_stages_run_when_not_completed(self) -> None:
+        for stage_name, asset, _sibling_asset in _CLEANUP_A_REPAIR_STAGES:
+            with self.subTest(stage_name=stage_name):
+                outcome = _run_stage_on_resume(asset, _logical_run_with_completed("ingestion_cleanup_a", stage_name))
+                self.assertTrue(outcome["ran"])
+                self.assertEqual(outcome["marks"], 0)
+
+    def test_ingestion_cleanup_a_resume_after_later_failure_skips_exactly_the_completed_stages(self) -> None:
+        stage_names = [stage_name for stage_name, _asset, _sibling in _CLEANUP_A_REPAIR_STAGES]
+        for failed_stage in (*stage_names, "ingestion_cleanup_a_sections_from_repair_xml"):
+            with self.subTest(failed_stage=failed_stage):
+                active_run = _logical_run_with_completed("ingestion_cleanup_a", failed_stage)
+                completed = cast(list[str], active_run["completed_stages"])
+                ran = [
+                    stage_name
+                    for stage_name, asset, _sibling in _CLEANUP_A_REPAIR_STAGES
+                    if _run_stage_on_resume(asset, active_run)["ran"]
+                ]
+                self.assertEqual(ran, [stage_name for stage_name in stage_names if stage_name not in completed])
 
 if __name__ == "__main__":
     _ = unittest.main()
