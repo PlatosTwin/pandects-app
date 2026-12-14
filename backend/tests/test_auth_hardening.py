@@ -44,6 +44,7 @@ class _AuthAppTestCase(unittest.TestCase):
     def setUpClass(cls) -> None:
         auth_db = tempfile.NamedTemporaryFile(prefix="pandects_auth_hardening_", suffix=".sqlite", delete=False)
         auth_db.close()
+        cls.addClassCleanup(os.unlink, auth_db.name)
         cls.env = _base_env(auth_db_uri=f"sqlite:///{auth_db.name}")
         with patch.dict(os.environ, cls.env):
             from backend.app import create_test_app
@@ -57,6 +58,16 @@ class _AuthAppTestCase(unittest.TestCase):
             )
             with cls.app.app_context():
                 db.create_all(bind_key="auth")
+        # Class cleanups run last-in, first-out: the engines close before the file goes.
+        cls.addClassCleanup(cls._dispose_engines)
+
+    @classmethod
+    def _dispose_engines(cls) -> None:
+        from backend.extensions import db
+
+        with cls.app.app_context():
+            for engine in db.engines.values():
+                engine.dispose()
 
     def setUp(self) -> None:
         import backend.app as backend_app
@@ -71,7 +82,7 @@ class _AuthAppTestCase(unittest.TestCase):
 class ZitadelIdValidationTests(_AuthAppTestCase):
     """BE-MA-01: ids from anonymous request bodies must not reshape Zitadel API paths."""
 
-    _BAD_IDS = ("victim/../attacker", "abc?x=1", "abc#frag", "..", "abc/password", "a%2Fb", "a b")
+    _PATH_CHARACTER_IDS = ("one/../two", "abc?x=1", "abc#frag", "..", "abc/password", "a%2Fb", "a b")
 
     def _recording_fetch(self, calls: list[tuple[str, str | None]]):
         def _fake_oauth_fetch_json(url: str, *, method: str | None = None, **_kwargs: object) -> dict[str, object]:
@@ -84,13 +95,13 @@ class ZitadelIdValidationTests(_AuthAppTestCase):
         import backend.app as backend_app
 
         client = self.app.test_client()
-        for bad_id in self._BAD_IDS:
-            with self.subTest(user_id=bad_id):
+        for path_id in self._PATH_CHARACTER_IDS:
+            with self.subTest(user_id=path_id):
                 calls: list[tuple[str, str | None]] = []
                 with patch.object(backend_app, "_oauth_fetch_json", self._recording_fetch(calls)):
                     res = client.post(
                         "/v1/auth/email/verify/confirm",
-                        json={"user_id": bad_id, "code": "123456"},
+                        json={"user_id": path_id, "code": "123456"},
                     )
                 self.assertEqual(res.status_code, 400)
                 self.assertEqual(res.get_json()["message"], "User ID is required.")
@@ -100,13 +111,13 @@ class ZitadelIdValidationTests(_AuthAppTestCase):
         import backend.app as backend_app
 
         client = self.app.test_client()
-        for bad_id in self._BAD_IDS:
-            with self.subTest(user_id=bad_id):
+        for path_id in self._PATH_CHARACTER_IDS:
+            with self.subTest(user_id=path_id):
                 calls: list[tuple[str, str | None]] = []
                 with patch.object(backend_app, "_oauth_fetch_json", self._recording_fetch(calls)):
                     res = client.post(
                         "/v1/auth/password-reset/confirm",
-                        json={"user_id": bad_id, "code": "reset-code-123", "password": "N3wPassw0rd!"},
+                        json={"user_id": path_id, "code": "reset-code-123", "password": "N3wPassw0rd!"},
                     )
                 self.assertEqual(res.status_code, 400)
                 self.assertEqual(res.get_json()["message"], "User ID is required.")
@@ -131,8 +142,8 @@ class ZitadelIdValidationTests(_AuthAppTestCase):
         import backend.app as backend_app
 
         client = self.app.test_client()
-        for bad_id in self._BAD_IDS:
-            with self.subTest(intent_id=bad_id):
+        for path_id in self._PATH_CHARACTER_IDS:
+            with self.subTest(intent_id=path_id):
                 calls: list[tuple[str, str | None]] = []
 
                 def _fake_oauth_fetch_json(
@@ -148,7 +159,7 @@ class ZitadelIdValidationTests(_AuthAppTestCase):
                     self.assertEqual(start.status_code, 200)
                     res = client.post(
                         "/v1/auth/zitadel/complete",
-                        json={"intent_id": bad_id, "intent_token": "intent-token-123"},
+                        json={"intent_id": path_id, "intent_token": "intent-token-123"},
                     )
                 self.assertEqual(res.status_code, 400)
                 self.assertEqual(res.get_json()["message"], "Missing auth provider callback payload.")
