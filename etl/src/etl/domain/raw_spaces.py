@@ -102,7 +102,6 @@ _HARD_BLOCK_TAGS = frozenset(
         "section", "article", "header", "footer", "address", "hr", "form", "xmp", "listing",
     }
 )
-_PRE_STYLE_RE = re.compile(r"white-space\s*:\s*pre", re.IGNORECASE)
 # Layout the reader cannot be sure of: boxes placed side by side or anywhere.
 _SOFT_STYLE_RE = re.compile(
     r"(?:^|;)\s*(?:display\s*:\s*inline-block|position\s*:\s*(?:absolute|fixed)|float\s*:\s*(?:left|right))",

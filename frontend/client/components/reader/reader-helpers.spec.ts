@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildFindRegex, splitFindSegments } from "./find-highlight";
+import { splitFindSegments } from "@/lib/text-utils";
+import { buildFindRegex } from "./find-highlight";
 import { extractSectionPlainText, sectionShortLabel } from "./section-text";
 import { buildReaderMatchesQuery } from "./use-reader-data";
 import { buildSectionTypeOptions } from "./ReaderContents";

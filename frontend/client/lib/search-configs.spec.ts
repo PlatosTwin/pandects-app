@@ -5,7 +5,7 @@ import {
   buildSectionsApiParams,
   buildTaxClausesApiParams,
 } from "./search-configs";
-import { FULL_FILTERS, GOLDEN } from "./search-params-golden";
+import { FULL_FILTERS, GOLDEN } from "./search-params.fixture";
 import { createEmptySearchFilters } from "./url-params";
 
 describe("search API params per mode", () => {

@@ -1,7 +1,5 @@
 // @ts-check
 import type { SidebarsConfig } from "@docusaurus/plugin-content-docs";
-import fs from "fs";
-import path from "path";
 
 type SidebarDocItem = {
   type: "doc";
@@ -41,53 +39,7 @@ function withRouteLinkClass(className?: string): string {
   return [className, "sidebar-route-link"].filter(Boolean).join(" ");
 }
 
-function extractEndpointPathLabelFromApiDoc(docId: string): string | undefined {
-  if (!docId.startsWith("pandects/")) {
-    return undefined;
-  }
-
-  const basename = docId.slice("pandects/".length);
-  const mdxPath = path.join(__dirname, "docs", "pandects", `${basename}.api.mdx`);
-  if (!fs.existsSync(mdxPath)) {
-    return undefined;
-  }
-
-  const mdx = fs.readFileSync(mdxPath, "utf8");
-  const pathMatch = mdx.match(/path=\{"([^"]+)"\}/);
-  if (!pathMatch || !pathMatch[1]) {
-    return undefined;
-  }
-
-  return pathMatch[1];
-}
-
-function normalizeApiEndpointLabels(items: SidebarItem[]): SidebarItem[] {
-  return items.map((item) => {
-    if (isDocItem(item)) {
-      const normalizedLabel = extractEndpointPathLabelFromApiDoc(item.id);
-      if (!normalizedLabel) {
-        return item;
-      }
-      return {
-        ...item,
-        label: normalizedLabel,
-      };
-    }
-
-    if (isCategoryItem(item)) {
-      return {
-        ...item,
-        items: normalizeApiEndpointLabels(item.items),
-      };
-    }
-
-    return item;
-  });
-}
-
-const normalizedApiItems = normalizeApiEndpointLabels(rawApiItems);
-
-const apiReferenceItems = normalizedApiItems
+const apiReferenceItems = rawApiItems
   .filter(
   (item) => !(isDocItem(item) && item.id === "pandects/pandects-api"),
 )

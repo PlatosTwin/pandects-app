@@ -28,7 +28,19 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Any
 
+# ENRICHER_VERSION is stored on every reader_index row and is part of the
+# reader's ETag. The 12_reader_index asset (defs/l_reader_index_asset.py) builds
+# only latest verified XMLs that have no row at the current version, so a change
+# to this module's output reaches stored rows only through a bump. Bump it when a
+# change alters the payload of an agreement that already has a row. A bump
+# rebuilds every served agreement: about 20 to 30 minutes locally, with no API
+# spend. Bump once per release: while a version is not yet on prod, a later change
+# can keep it and rebuild only the changed agreements' local rows. A released
+# bump gets an entry in bulk/changelog/changelog.yml.
 ENRICHER_VERSION = "0.10.0"
+# PAYLOAD_SCHEMA is the payload's "schema" field: the shape of the JSON, not its
+# content. Raise it only for a shape change that a client built for the old shape
+# cannot read.
 PAYLOAD_SCHEMA = 1
 
 # Regions whose text is indexed for term uses and cross-references. The table of

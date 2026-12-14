@@ -11,6 +11,7 @@ Local docs commands:
 
 ```bash
 cd docs
-npm install
-caffeinate -i npm run dev:clean
+corepack enable
+yarn install --frozen-lockfile
+caffeinate -i yarn dev:clean
 ```

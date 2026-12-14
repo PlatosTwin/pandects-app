@@ -48,8 +48,6 @@ _ARTICLE_TOKEN_RE = re.compile(r"(?i)\barticle\s+(?:[IVXLCDM]+|\d+)[A-Za-z]")
 _EXHIBIT_TOKEN_RE = re.compile(
     r"(?i)\b(exhibit|annex|appendix|schedule)\s+[A-Z0-9]+[A-Za-z]"
 )
-_ARTICLE_HEADING_LABEL_RE = re.compile(r"(?i)^(?:[IVXLCDM]+|\d+)$")
-_EXHIBIT_HEADING_LABEL_RE = re.compile(r"^[A-Z0-9]+$")
 _ARTICLE_HEADING_PREFIX_RE = re.compile(r"(?i)^article\s+(?:[IVXLCDM]+|\d+)$")
 _EXHIBIT_HEADING_PREFIX_RE = re.compile(
     r"(?i)^(?:exhibit|annex|appendix|schedule)\s+[A-Z0-9]+$"
@@ -1896,7 +1894,7 @@ if __name__ == "__main__":
 
     clf_mdl = ClassifierInference(model_path=CLASSIFIER_CRF_PATH)
 
-    from etl.models.page_classifier_revamp.review_model import ReviewModelInference
+    from etl.models.page_classifier_revamp.inference import ReviewModelInference
 
     review_mdl = ReviewModelInference(page_classifier=clf_mdl)
 

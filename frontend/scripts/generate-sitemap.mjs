@@ -1,16 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import { SITEMAP_ROUTES } from "../shared/route-manifest.mjs";
-
-const DEFAULT_ORIGIN = "https://pandects.org";
-const origin = (process.env.PUBLIC_ORIGIN || DEFAULT_ORIGIN).replace(/\/+$/, "");
+import { PUBLIC_ORIGIN } from "./public-origin.mjs";
 
 const now = new Date();
 const lastmod = now.toISOString();
 
 const urls = SITEMAP_ROUTES
   .map((route) => {
-    const loc = route.pathname === "/" ? `${origin}/` : `${origin}${route.pathname}`;
+    const loc = route.pathname === "/" ? `${PUBLIC_ORIGIN}/` : `${PUBLIC_ORIGIN}${route.pathname}`;
     return [
       "  <url>",
       `    <loc>${escapeXml(loc)}</loc>`,

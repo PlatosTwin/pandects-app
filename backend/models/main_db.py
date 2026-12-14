@@ -7,6 +7,7 @@ from datetime import date, datetime
 from functools import lru_cache
 from typing import Any, ClassVar, cast
 
+from flask import current_app, has_app_context
 from sqlalchemy import (
     BINARY,
     CHAR,
@@ -50,6 +51,17 @@ def main_db_schema_from_env() -> str:
         return "pdx"
     value = raw.strip()
     return value or "pdx"
+
+
+def schema_prefix() -> str:
+    """Return the configured schema prefix (``"<schema>."``) for raw SQL assembly."""
+    if has_app_context():
+        config = cast(dict[str, object], current_app.config)
+        raw = config.get("MAIN_DB_SCHEMA", "")
+        value = raw.strip() if isinstance(raw, str) else ""
+    else:
+        value = main_db_schema_from_env()
+    return f"{value}." if value else ""
 
 
 def main_db_uri_from_env() -> str:
@@ -1076,6 +1088,7 @@ __all__ = [
     "expand_taxonomy_standard_ids_cached",
     "tax_clause_standard_id_filter_expr",
     "main_db_schema_from_env",
+    "schema_prefix",
     "main_db_uri_from_env",
     "parse_section_standard_ids",
     "schema_translate_map",

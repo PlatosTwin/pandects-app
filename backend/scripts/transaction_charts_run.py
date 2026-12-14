@@ -30,6 +30,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, cast
 
+from backend.core.ids import LOWER_UUID_RE
 from backend.services.transaction_chart_schema import validate_chart
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -42,7 +43,6 @@ MAX_PACKET_CHARS = 160_000
 MAX_SECTION_CHARS = 30_000
 MAX_SCORED_SECTIONS = 24
 MAX_ATTEMPTS = 3
-_UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 # Section titles that describe the mechanics of the deal. A strong match scores
 # 3 and a weak match 1. The highest-scoring sections go into the packet in full.
@@ -296,7 +296,7 @@ def cmd_prepare(args: argparse.Namespace) -> int:
     try:
         total = len(args.uuids)
         for position, agreement_uuid in enumerate(args.uuids, start=1):
-            if not _UUID_RE.match(agreement_uuid):
+            if not LOWER_UUID_RE.match(agreement_uuid):
                 print(f"SKIP {agreement_uuid}: not a UUID")
                 continue
             agreement = _fetch_agreement(connection, agreement_uuid)
@@ -434,7 +434,7 @@ def cmd_validate(args: argparse.Namespace) -> int:
     failures = 0
     for path in files:
         stem = path.stem
-        agreement_uuid = stem if _UUID_RE.match(stem) else None
+        agreement_uuid = stem if LOWER_UUID_RE.match(stem) else None
         known = _known_sections(run_dir, agreement_uuid) if agreement_uuid else None
         chart, errors, warnings = _validate_file(path, agreement_uuid=agreement_uuid, known=known)
         if chart is None:

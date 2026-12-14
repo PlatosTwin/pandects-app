@@ -22,7 +22,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol, cast
@@ -30,13 +29,10 @@ from typing import Any, Protocol, cast
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from backend.core.ids import LOWER_UUID_RE
 from backend.services.transaction_chart_schema import validate_chart
 
 logger = logging.getLogger(__name__)
-
-_UUID_RE = re.compile(
-    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-)
 
 
 class ChartStore(Protocol):
@@ -109,7 +105,7 @@ def chart_store_from_env(*, db: Any) -> ChartStore:
 
 
 def is_agreement_uuid(value: str) -> bool:
-    return bool(_UUID_RE.match(value))
+    return bool(LOWER_UUID_RE.match(value))
 
 
 def get_chart_response(store: ChartStore, *, agreement_uuid: str) -> dict[str, object]:
