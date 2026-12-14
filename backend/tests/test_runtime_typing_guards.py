@@ -6,7 +6,7 @@ import unittest
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _EXCLUDED_TOP_LEVEL_DIRS = {"tests", "migrations", "venv", "build"}
 # Ratchet: lower this when an inline suppression is removed; never raise it.
-_MAX_INLINE_SUPPRESSIONS = 1
+_MAX_INLINE_SUPPRESSIONS = 0
 
 
 def _backend_python_files() -> list[Path]:
