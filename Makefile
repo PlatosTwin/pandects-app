@@ -30,7 +30,7 @@ help:
 		'  make etl-test             Run ETL unit tests' \
 		'  make etl-lint             Run ruff on etl/' \
 		'  make changelog-render     Render the changelog and fail if the rendered files change' \
-		'  make ci-local             Run all the checks above, in CI order'
+		'  make ci-local             Run the main CI checks above, in CI order'
 
 backend-test:
 	$(CAFFEINATE) env SKIP_MAIN_DB_REFLECTION=1 $(BACKEND_PYTHON) -m unittest discover backend/tests -v

@@ -534,7 +534,9 @@ class GenerateXmlRawEdgeFurnitureTests(unittest.TestCase):
         xml_rows, failures = f_xml.generate_xml(df)
         self.assertEqual(failures, [])
         root = ET.fromstring(xml_rows[0].xml)
-        body_texts = [t.text for t in root.find("body").iter("text")]  # pyright: ignore[reportOptionalMemberAccess]
+        body = root.find("body")
+        assert body is not None
+        body_texts = [t.text for t in body.iter("text")]
         self.assertNotIn("- 66 -", body_texts)
         self.assertEqual(body_texts[-1], FILLER[-1])
         self.assertEqual([s.get("title") for s in root.iter("section")], ["10.10 Notices.", "10.11 Counterparts"])

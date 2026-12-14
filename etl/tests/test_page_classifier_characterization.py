@@ -13,8 +13,8 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
-from pathlib import Path
 from collections.abc import Mapping
+from pathlib import Path
 from typing import cast
 from unittest import mock
 
@@ -406,8 +406,8 @@ def compute_snapshot() -> dict[str, object]:
 
 
 class PageClassifierCharacterizationTests(unittest.TestCase):
-    snapshot: dict[str, object]  # pyright: ignore[reportUninitializedInstanceVariable]
-    expected: dict[str, object]  # pyright: ignore[reportUninitializedInstanceVariable]
+    snapshot: dict[str, object]
+    expected: dict[str, object]
 
     @classmethod
     def setUpClass(cls) -> None:

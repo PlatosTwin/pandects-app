@@ -53,12 +53,12 @@ class _FakeModel:
 
 class TaxonomyInferenceInitTests(unittest.TestCase):
     def setUp(self) -> None:
-        self._tmp = TemporaryDirectory()  # pyright: ignore[reportUninitializedInstanceVariable]
-        self.tmp = Path(self._tmp.name)  # pyright: ignore[reportUninitializedInstanceVariable]
-        self.vectorizer_path = self.tmp / "vectorizer.pkl"  # pyright: ignore[reportUninitializedInstanceVariable]
+        self._tmp = TemporaryDirectory()
+        self.tmp = Path(self._tmp.name)
+        self.vectorizer_path = self.tmp / "vectorizer.pkl"
         with self.vectorizer_path.open("wb") as f:
             pickle.dump({"fake": "vectorizer"}, f)
-        self.missing_rules_path = str(self.tmp / "no-rules.json")  # pyright: ignore[reportUninitializedInstanceVariable]
+        self.missing_rules_path = str(self.tmp / "no-rules.json")
 
     def tearDown(self) -> None:
         self._tmp.cleanup()

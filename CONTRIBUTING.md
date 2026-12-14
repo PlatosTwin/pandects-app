@@ -73,7 +73,7 @@ Run the narrowest relevant checks for what you touched.
 - Docs: `yarn install --frozen-lockfile` and then `yarn build` from `docs/`
 - ETL: `make etl-lint`, `make etl-typecheck` and `make etl-test`
 - Changelog: `make changelog-render` when you edit `bulk/changelog/changelog.yml`
-- Everything CI runs, in order: `make ci-local`
+- The main checks CI runs, in order: `make ci-local`. It leaves out the frontend `build:client` validators and size budget, the emails `typecheck` and `check:render`, and the backend live MCP transport tests (`MCP_ENABLE_LIVE_TRANSPORT_TESTS=1`).
 
 On macOS, the `make` targets wrap each command in `caffeinate -i` so the machine stays awake.
 

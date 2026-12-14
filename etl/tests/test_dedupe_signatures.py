@@ -310,12 +310,12 @@ class DecideDuplicateTests(unittest.TestCase):
         base = _text(0, 3000)
         near_copy = base + " " + _text(10000, 30)
         moderate_copy = " ".join([_text(0, 2700), _text(10000, 300)])
-        self.base_sig = _sig(base)  # pyright: ignore[reportUninitializedInstanceVariable]
-        self.near_sig = _sig(near_copy)  # pyright: ignore[reportUninitializedInstanceVariable]
-        self.moderate_sig = _sig(moderate_copy)  # pyright: ignore[reportUninitializedInstanceVariable]
-        self.dated = date(2021, 6, 21)  # pyright: ignore[reportUninitializedInstanceVariable]
-        self.newer_dated = date(2021, 9, 15)  # pyright: ignore[reportUninitializedInstanceVariable]
-        self.parties = frozenset({"BLACKSKY HOLDINGS", "OSPREY TECHNOLOGY ACQUISITION"})  # pyright: ignore[reportUninitializedInstanceVariable]
+        self.base_sig = _sig(base)
+        self.near_sig = _sig(near_copy)
+        self.moderate_sig = _sig(moderate_copy)
+        self.dated = date(2021, 6, 21)
+        self.newer_dated = date(2021, 9, 15)
+        self.parties = frozenset({"BLACKSKY HOLDINGS", "OSPREY TECHNOLOGY ACQUISITION"})
 
     def test_exact_fingerprint_auto_dedupes(self) -> None:
         decision = decide_duplicate(self.base_sig, _NO_COVER, self.base_sig, _NO_COVER)
