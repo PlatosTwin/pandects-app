@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `d69f537e`
+- Built from commit: `6728f9ed`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -518,14 +518,14 @@
 ## Surprising Connections (you probably didn't know these)
 - `basedpyright JSON Error Gate` --semantically_similar_to--> `Backend Testing Guardrails`  [INFERRED] [semantically similar]
   .github/workflows/backend-quality.yml → backend/ARCHITECTURE.md
-- `6.4 API` --references--> `get_section()`  [INFERRED]
-  docs/plans/smart-reader.md → backend/services/agreements/reads.py
-- `6.1 Enricher (ETL)` --references--> `text_hash()`  [INFERRED]
-  docs/plans/smart-reader.md → etl/src/etl/domain/reader_index.py
 - `10.9 Phase 3: the reader (2026-10-30)` --references--> `_collect_texts()`  [INFERRED]
   docs/plans/smart-reader.md → etl/src/etl/domain/reader_index.py
+- `6.4 API` --references--> `get_section()`  [INFERRED]
+  docs/plans/smart-reader.md → backend/services/agreements/reads.py
 - `6.3 Payload and the anchor contract` --references--> `normalizeXmlText()`  [INFERRED]
   docs/plans/smart-reader.md → frontend/client/lib/agreement-toc-text.ts
+- `6.1 Enricher (ETL)` --references--> `text_hash()`  [INFERRED]
+  docs/plans/smart-reader.md → etl/src/etl/domain/reader_index.py
 
 ## Import Cycles
 - None detected.
@@ -2063,13 +2063,13 @@ Nodes (4): block_level_soup_preserve_sequence(), _append_node_sequence(), _flush
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `10.21 Enricher 0.10.0: blind body sample, body clause rules and the second review (2026-11-20)` connect `reader_index.py` to `10. Phases`, `public_api.py`, `reader-index.ts`, `TableOfContents.tsx`?**
-  _High betweenness centrality (0.166) - this node is a cross-community bridge._
+  _High betweenness centrality (0.185) - this node is a cross-community bridge._
 - **What connects `Public dump table allowlist`, `Bulk tooling dependencies (boto3, PyMySQL, PyYAML)`, `etl` to the rest of the system?**
   _45 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `ner/config.py` be split into smaller, more focused modules?**
   _Cohesion score 0.05870020964360587 - nodes in this community are weakly interconnected._
 - **Why does `ReaderOutlineNode` connect `TableOfContents.tsx` to `ReaderOverlayLayer.spec.tsx`, `ReaderOverlayLayer.tsx`, `reader_index.py`, `cn`, `reader-index.ts`?**
-  _High betweenness centrality (0.148) - this node is a cross-community bridge._
+  _High betweenness centrality (0.166) - this node is a cross-community bridge._
 - **Should `Taxonomy.tsx` be split into smaller, more focused modules?**
   _Cohesion score 0.03638544582167133 - nodes in this community are weakly interconnected._
 
