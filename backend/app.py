@@ -15,7 +15,6 @@ tests and tooling that still reach into this module.
 
 import os
 import random
-import re
 import time
 from pathlib import Path
 from threading import Lock
@@ -24,7 +23,7 @@ from urllib.parse import urlencode
 
 import click
 from dotenv import load_dotenv
-from flask import Flask, Response, abort, has_app_context
+from flask import Flask, Response, abort
 from flask_smorest import Blueprint
 from marshmallow import Schema
 from sqlalchemy import text
@@ -96,22 +95,22 @@ from backend.models.main_db import (
     coalesced_section_standard_ids as _coalesced_section_standard_ids,
     expand_tax_clause_taxonomy_standard_ids_cached as _expand_tax_clause_taxonomy_standard_ids_cached,
     expand_taxonomy_standard_ids_cached as _expand_taxonomy_standard_ids_cached,
-    main_db_schema_from_env as _main_db_schema_from_env,
     metadata as _main_db_metadata,
     parse_section_standard_ids as _parse_section_standard_ids,
+    schema_prefix as _schema_prefix,
     section_latest_xml_join_condition as _section_latest_xml_join_condition,
     standard_id_filter_expr as _standard_id_filter_expr,
     standard_id_agreement_filter_expr as _standard_id_agreement_filter_expr,
     tax_clause_standard_id_filter_expr as _tax_clause_standard_id_filter_expr,
     year_from_filing_date_value as _year_from_filing_date_value,
 )
-from backend.routes.deps import (
+from backend.core.deps import (
     AgreementsDeps,
     AuthDeps,
     ReferenceDataDeps,
-    SectionsDeps,
     SectionsServiceDeps,
 )
+from backend.routes.deps import SectionsDeps
 from backend.routes.sections import register_sections_routes
 from backend.routes.agreements import register_agreements_routes
 from backend.routes.reference_data import register_reference_data_routes
@@ -130,10 +129,8 @@ from backend.services.tax_clauses_service import TaxClausesServiceDeps
 from backend.mcp.routes import McpDeps, register_mcp_routes
 from backend.routes.telemetry import register_telemetry_routes
 from backend.core import rate_limit as _rate_limit
-from backend.core.config import (
-    app_config_map as _app_config_map,
-    configure_app as _configure_app_core,
-)
+from backend.core.config import configure_app as _configure_app_core
+from backend.core.ids import SECTION_ID_RE, UUID_RE
 from backend.core.errors import (
     json_error as _json_error,
     register_error_handlers as _register_error_handlers,
@@ -146,7 +143,6 @@ from backend.core.hooks import (
     set_security_headers as _set_security_headers_core,
 )
 from backend.core.runtime_utils import (
-    current_app_object as _current_app_object,
     decode_agreements_cursor as _decode_agreements_cursor,
     dedupe_preserve_order as _dedupe_preserve_order,
     encode_agreements_cursor as _encode_agreements_cursor,
@@ -219,11 +215,6 @@ from backend.services.side_effects import record_request_usage as _record_reques
 # Retained for tests and modules that still import `metadata` from `backend.app`.
 metadata = _main_db_metadata
 
-_SKIP_MAIN_DB_REFLECTION = os.environ.get("SKIP_MAIN_DB_REFLECTION", "").strip() == "1"
-_ENABLE_MAIN_DB_REFLECTION = (
-    os.environ.get("ENABLE_MAIN_DB_REFLECTION", "1").strip() != "0"
-)
-
 # ── Re-exports (tests and app-module indirection) ─────────────────────────
 # Mutable state is the same object as in the owning module, so `.clear()` and
 # item assignment through `backend.app` still act on live state. Scalars
@@ -243,16 +234,13 @@ _record_account_login_success = _rate_limit.record_account_login_success
 _account_login_key = _rate_limit.account_login_key
 
 _api_key_last_used_touch_state = _api_keys.api_key_last_used_touch_state
-_DUMMY_API_KEY_HASH = _api_keys.DUMMY_API_KEY_HASH
 _lookup_api_key = _api_keys.lookup_api_key
 _create_api_key = _api_keys.create_api_key
 _permanently_delete_api_key = _api_keys.permanently_delete_api_key
 _should_touch_api_key_last_used = _api_keys.should_touch_api_key_last_used
 
 _current_access_context = _access.current_access_context
-_require_user = _access.require_user
 _require_verified_user = _access.require_verified_user
-_user_id_is_verified = _access.user_id_is_verified
 _access_account_predates_today = _access.access_account_predates_today
 _temporary_access_gate = _access.temporary_access_gate
 
@@ -261,25 +249,8 @@ _send_flag_notification_email = _notifications.send_flag_notification_email
 _is_agreement_section_eligible = _notifications.is_agreement_section_eligible
 
 R2_BUCKET_NAME = _dumps.R2_BUCKET_NAME
-R2_ENDPOINT = _dumps.R2_ENDPOINT
-PUBLIC_DEV_BASE = _dumps.PUBLIC_DEV_BASE
-_fetch_latest_dump_version = _dumps.fetch_latest_dump_version
+PUBLIC_BULK_BASE_URL = _dumps.PUBLIC_BULK_BASE_URL
 _r2_client: _dumps.S3Client | None = _dumps.build_r2_client()
-client = _r2_client
-
-# Contract surface consumed by `backend.routes.auth` via app_module indirection.
-_AUTH_SCHEMA_EXPORTS = (
-    AuthApiKeySchema,
-    AuthDeleteAccountSchema,
-    AuthExternalSubjectLinkSchema,
-    AuthFlagInaccurateSchema,
-)
-_SECTION_ID_RE = re.compile(
-    r"^(?:[0-9a-fA-F]{16}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
-)
-_UUID_RE = re.compile(
-    r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-)
 
 
 class _ApiExtension(Protocol):
@@ -326,17 +297,6 @@ def _cached_exact_query_count(query: object, *, cache_key: str | None) -> int:
 
 
 # ── Small adapters handed to route deps ───────────────────────────────────
-def _schema_prefix() -> str:
-    """Return the configured schema prefix for raw SQL assembly."""
-    if has_app_context():
-        config = _app_config_map(_current_app_object())
-        raw = config.get("MAIN_DB_SCHEMA", "")
-        value = raw.strip() if isinstance(raw, str) else ""
-    else:
-        value = _main_db_schema_from_env()
-    return f"{value}." if value else ""
-
-
 def _redact_agreement_xml(
     xml_content: str, *, focus_section_uuid: str | None, neighbor_sections: int
 ) -> str:
@@ -461,7 +421,7 @@ def _build_route_deps() -> tuple[SectionsDeps, AgreementsDeps, ReferenceDataDeps
         TaxClauseTaxonomyL3=TaxClauseTaxonomyL3,
         ReaderIndex=ReaderIndex,
         XML=XML,
-        _SECTION_ID_RE=_SECTION_ID_RE,
+        _SECTION_ID_RE=SECTION_ID_RE,
         _agreement_latest_xml_join_condition=_agreement_latest_xml_join_condition,
         _agreement_year_expr=_agreement_year_expr,
         _coalesced_section_standard_ids=_coalesced_section_standard_ids,
@@ -490,7 +450,7 @@ def _build_route_deps() -> tuple[SectionsDeps, AgreementsDeps, ReferenceDataDeps
         Counsel=Counsel,
         NaicsSector=NaicsSector,
         NaicsSubSector=NaicsSubSector,
-        PUBLIC_DEV_BASE=PUBLIC_DEV_BASE,
+        PUBLIC_BULK_BASE_URL=PUBLIC_BULK_BASE_URL,
         R2_BUCKET_NAME=R2_BUCKET_NAME,
         TaxClauseTaxonomyL1=TaxClauseTaxonomyL1,
         TaxClauseTaxonomyL2=TaxClauseTaxonomyL2,
@@ -555,7 +515,7 @@ def _build_route_deps() -> tuple[SectionsDeps, AgreementsDeps, ReferenceDataDeps
         LegalAcceptance=LegalAcceptance,
         _LEGAL_DOCS=_LEGAL_DOCS,
         _SESSION_COOKIE_NAME=_SESSION_COOKIE_NAME,
-        _UUID_RE=_UUID_RE,
+        _UUID_RE=UUID_RE,
         _auth_db_is_configured=_auth_db_is_configured,
         _auth_enumeration_delay=_auth_enumeration_delay,
         _check_account_login_rate_limit=_check_account_login_rate_limit,

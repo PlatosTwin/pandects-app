@@ -21,10 +21,7 @@ export function useTransactionChart(
   const { status } = useAuth();
   const signedIn = status === "authenticated";
   return useQuery({
-    queryKey: [
-      ...keys.agreement.transactionChart(agreementUuid ?? ""),
-      signedIn,
-    ],
+    queryKey: keys.agreement.transactionChart(agreementUuid ?? "", signedIn),
     queryFn: async ({ signal }) => {
       try {
         return await apiGet<TransactionChartResponse>(

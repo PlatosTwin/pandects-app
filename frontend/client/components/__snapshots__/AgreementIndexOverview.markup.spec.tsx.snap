@@ -1,0 +1,1468 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`AgreementIndexOverview markup > renders the same markup for data after the split with empty coverage 1`] = `
+"<div class="space-y-6">
+<section aria-labelledby="_r_e_" class="rounded-xl border border-border bg-card shadow-raised p-4 sm:p-6">
+<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+<div class="min-w-0">
+<h2 id="_r_e_" class="text-lg font-semibold tracking-tight text-foreground">Processing status</h2>
+<div class="mt-1 text-sm text-muted-foreground">
+<span id="_r_a_" class="prose-copy">Every ingested agreement by pipeline stage and filing year. Staged agreements have not finished processing. Agreements awaiting validation failed one of our automated checks or have not been checked yet. Search results and the API's <span class="font-mono text-foreground">/v1/sections/*</span> and <span class="font-mono text-foreground">/v1/agreements/*</span> routes include an agreement only when its latest XML has passed validation.</span>
+</div>
+</div>
+</div>
+<div class="mt-4 min-w-0">
+<div class="flex flex-col gap-4">
+<div>
+<div class="grid gap-2 sm:hidden">
+<dl class="rounded-lg border border-border p-3">
+<dt class="text-xs font-semibold text-muted-foreground">Staged</dt>
+<dd class="mt-1 text-base font-semibold text-foreground">40</dd>
+<dd class="text-xs text-muted-foreground">1.7% of total</dd>
+</dl>
+<dl class="rounded-lg border border-border p-3">
+<dt class="text-xs font-semibold text-muted-foreground">
+<span class="inline-flex items-center gap-1">
+<span>Awaiting validation</span>
+<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] max-w-[360px] overflow-y-auto text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] w-[min(24rem,calc(100vw-2rem))] max-w-[24rem] overflow-y-auto p-3 text-xs&quot;}" data-delay="0">
+<button type="button" aria-label="Awaiting validation details" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
+<span data-mock="tooltip-content">
+<div class="space-y-3">
+<p class="text-xs leading-relaxed prose-copy">The vast majority of agreements awaiting validation are awaiting <em>XML validation</em>, which happens when they fail either our hard validation rules or are rejected by the LLM validator.</p>
+<p class="text-xs leading-relaxed prose-copy">Not all agreements that fail validation are invalid, however. We've found that a non-negligible number of agreements awaiting XML validation accurately represent the original agreement, and it is the original agreement that fails validation.</p>
+<p class="text-xs leading-relaxed prose-copy">For instance, <a href="https://www.sec.gov/Archives/edgar/data/862861/000095017023013095/jan-ex10_95.htm" target="_blank" rel="noreferrer" class="text-foreground underline underline-offset-2">this agreement</a> progresses straight from 4.10 to 4.12. <a href="https://www.sec.gov/Archives/edgar/data/1863181/000114036123012443/ny20008306x2_ex2-1.htm" target="_blank" rel="noreferrer" class="text-foreground underline underline-offset-2">This one</a> has two sections labeled 12.1. <a href="https://www.sec.gov/Archives/edgar/data/1078799/000107997321000583/ex2x1.htm" target="_blank" rel="noreferrer" class="text-foreground underline underline-offset-2">This one</a> skips straight from 4.12 to 4.14. And <a href="https://www.sec.gov/Archives/edgar/data/1820143/000119312521053301/d102219dex21.htm" target="_blank" rel="noreferrer" class="text-foreground underline underline-offset-2">this one</a> skips straight from 8.07 to 8.09.</p>
+<p class="text-xs leading-relaxed prose-copy">We have implemented several measures to keep such agreements from being screened out, and are slowly running invalid agreements through this new system. In the meantime, only <span class="font-mono tabular-nums text-foreground">1.1%</span> of ingested agreements are awaiting XML validation.</p>
+</div>
+</span>
+</span>
+</span>
+</dt>
+<dd class="mt-1 text-base font-semibold text-foreground">34</dd>
+<dd class="text-xs text-muted-foreground">1.5% of total</dd>
+</dl>
+<dl class="rounded-lg border border-border p-3">
+<dt class="text-xs font-semibold text-muted-foreground">
+<span class="inline-flex items-center gap-1">
+<span>Complete</span>
+<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-w-[320px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;w-[min(20rem,calc(100vw-2rem))] p-3 text-xs&quot;}" data-delay="0">
+<button type="button" aria-label="Complete details" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
+<span data-mock="tooltip-content">Passed every pipeline stage: verified XML, sections stored, and no tags changed since the XML was built.</span>
+</span>
+</span>
+</dt>
+<dd class="mt-1 text-base font-semibold text-foreground">2,222</dd>
+<dd class="text-xs text-muted-foreground">96.8% of total</dd>
+</dl>
+<dl class="rounded-lg border border-border p-3">
+<dt class="text-xs font-semibold text-muted-foreground">Not paginated</dt>
+<dd class="mt-1 text-base font-semibold text-foreground">0</dd>
+<dd class="text-xs text-muted-foreground">0.0% of total</dd>
+</dl>
+<dl class="rounded-lg border border-border p-3">
+<dt class="text-xs font-semibold text-muted-foreground">
+<span class="inline-flex items-center gap-1">
+<span>Metadata coverage</span>
+<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] max-w-[340px] overflow-y-auto text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] w-[min(22rem,calc(100vw-2rem))] max-w-88 overflow-y-auto p-3 text-xs&quot;}" data-delay="0">
+<button type="button" aria-label="Metadata coverage details by field" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
+<span data-mock="tooltip-content">
+<div class="space-y-3">
+<div class="space-y-1">
+<p class="text-xs font-medium text-foreground">Coverage by field</p>
+<p class="text-xs prose-copy">Price fields count only deals they apply to; for example, cash price counts only cash or mixed deals.</p>
+</div>
+<div class="space-y-2">
+<p class="text-xs text-muted-foreground">Field-level coverage is unavailable.</p>
+</div>
+</div>
+</span>
+</span>
+</span>
+</dt>
+<dd class="mt-1 text-base font-semibold text-foreground">1,234</dd>
+<dd class="text-xs text-muted-foreground">—% of searchable</dd>
+</dl>
+<dl class="rounded-lg border border-border p-3">
+<dt class="text-xs font-semibold text-muted-foreground">Taxonomy coverage</dt>
+<dd class="mt-1 text-base font-semibold text-foreground">456,789</dd>
+<dd class="text-xs text-muted-foreground">12.3% of sections</dd>
+</dl>
+</div>
+<div class="hidden overflow-x-auto rounded-lg border border-border sm:grid">
+<div class="grid min-w-[520px] grid-cols-4">
+<div class="p-4">
+<div class="text-xs font-semibold text-muted-foreground">Staged</div>
+<div class="mt-2 text-base font-semibold text-foreground">40</div>
+<div class="text-xs text-muted-foreground">1.7% of total</div>
+</div>
+<div class="p-4 border-l border-border">
+<div class="text-xs font-semibold text-muted-foreground">
+<span class="inline-flex items-center gap-1">
+<span>Awaiting validation</span>
+<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] max-w-[360px] overflow-y-auto text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] w-[min(24rem,calc(100vw-2rem))] max-w-[24rem] overflow-y-auto p-3 text-xs&quot;}" data-delay="0">
+<button type="button" aria-label="Awaiting validation details" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
+<span data-mock="tooltip-content">
+<div class="space-y-3">
+<p class="text-xs leading-relaxed prose-copy">The vast majority of agreements awaiting validation are awaiting <em>XML validation</em>, which happens when they fail either our hard validation rules or are rejected by the LLM validator.</p>
+<p class="text-xs leading-relaxed prose-copy">Not all agreements that fail validation are invalid, however. We've found that a non-negligible number of agreements awaiting XML validation accurately represent the original agreement, and it is the original agreement that fails validation.</p>
+<p class="text-xs leading-relaxed prose-copy">For instance, <a href="https://www.sec.gov/Archives/edgar/data/862861/000095017023013095/jan-ex10_95.htm" target="_blank" rel="noreferrer" class="text-foreground underline underline-offset-2">this agreement</a> progresses straight from 4.10 to 4.12. <a href="https://www.sec.gov/Archives/edgar/data/1863181/000114036123012443/ny20008306x2_ex2-1.htm" target="_blank" rel="noreferrer" class="text-foreground underline underline-offset-2">This one</a> has two sections labeled 12.1. <a href="https://www.sec.gov/Archives/edgar/data/1078799/000107997321000583/ex2x1.htm" target="_blank" rel="noreferrer" class="text-foreground underline underline-offset-2">This one</a> skips straight from 4.12 to 4.14. And <a href="https://www.sec.gov/Archives/edgar/data/1820143/000119312521053301/d102219dex21.htm" target="_blank" rel="noreferrer" class="text-foreground underline underline-offset-2">this one</a> skips straight from 8.07 to 8.09.</p>
+<p class="text-xs leading-relaxed prose-copy">We have implemented several measures to keep such agreements from being screened out, and are slowly running invalid agreements through this new system. In the meantime, only <span class="font-mono tabular-nums text-foreground">1.1%</span> of ingested agreements are awaiting XML validation.</p>
+</div>
+</span>
+</span>
+</span>
+</div>
+<div class="mt-2 text-base font-semibold text-foreground">34</div>
+<div class="text-xs text-muted-foreground">1.5% of total</div>
+</div>
+<div class="p-4 border-l border-border">
+<div class="text-xs font-semibold text-muted-foreground">
+<span class="inline-flex items-center gap-1">
+<span>Complete</span>
+<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-w-[320px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;w-[min(20rem,calc(100vw-2rem))] p-3 text-xs&quot;}" data-delay="0">
+<button type="button" aria-label="Complete details" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
+<span data-mock="tooltip-content">Passed every pipeline stage: verified XML, sections stored, and no tags changed since the XML was built.</span>
+</span>
+</span>
+</div>
+<div class="mt-2 text-base font-semibold text-foreground">2,222</div>
+<div class="text-xs text-muted-foreground">96.8% of total</div>
+</div>
+<div class="p-4 border-l border-border">
+<div class="text-xs font-semibold text-muted-foreground">Not paginated</div>
+<div class="mt-2 text-base font-semibold text-foreground">0</div>
+<div class="text-xs text-muted-foreground">0.0% of total</div>
+</div>
+</div>
+<div class="grid min-w-[520px] grid-cols-2 border-t border-border">
+<div class="p-4">
+<div class="text-xs font-semibold text-muted-foreground">
+<span class="inline-flex items-center gap-1">
+<span>Metadata coverage</span>
+<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] max-w-[340px] overflow-y-auto text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] w-[min(22rem,calc(100vw-2rem))] max-w-88 overflow-y-auto p-3 text-xs&quot;}" data-delay="0">
+<button type="button" aria-label="Metadata coverage details by field" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
+<span data-mock="tooltip-content">
+<div class="space-y-3">
+<div class="space-y-1">
+<p class="text-xs font-medium text-foreground">Coverage by field</p>
+<p class="text-xs prose-copy">Price fields count only deals they apply to; for example, cash price counts only cash or mixed deals.</p>
+</div>
+<div class="space-y-2">
+<p class="text-xs text-muted-foreground">Field-level coverage is unavailable.</p>
+</div>
+</div>
+</span>
+</span>
+</span>
+</div>
+<div class="mt-2 text-base font-semibold text-foreground">1,234</div>
+<div class="text-xs text-muted-foreground">—% of searchable</div>
+</div>
+<div class="p-4 border-l border-border">
+<div class="text-xs font-semibold text-muted-foreground">Taxonomy coverage</div>
+<div class="mt-2 text-base font-semibold text-foreground">456,789</div>
+<div class="text-xs text-muted-foreground">12.3% of sections</div>
+</div>
+</div>
+</div>
+<div class="sr-only">
+<table>
+<caption>Summary totals for staged, awaiting validation, complete, and not paginated agreements, plus metadata coverage and taxonomy coverage.</caption>
+<thead>
+<tr>
+<th scope="col">Metric</th>
+<th scope="col">Value</th>
+<th scope="col">Detail</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">Staged</th>
+<td>40</td>
+<td>1.7% of total</td>
+</tr>
+<tr>
+<th scope="row">Awaiting validation</th>
+<td>34</td>
+<td>1.5% of total</td>
+</tr>
+<tr>
+<th scope="row">Complete</th>
+<td>2,222</td>
+<td>96.8% of total</td>
+</tr>
+<tr>
+<th scope="row">Not paginated</th>
+<td>0</td>
+<td>0.0% of total</td>
+</tr>
+<tr>
+<th scope="row">Metadata coverage</th>
+<td>1,234</td>
+<td>—% of searchable</td>
+</tr>
+<tr>
+<th scope="row">Taxonomy coverage</th>
+<td>456,789</td>
+<td>12.3% of sections</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<pre data-testid="processing-status-chart">{
+ "data": [
+  {
+   "year": 2021,
+   "processed": 0,
+   "staged": 40,
+   "awaiting": 34,
+   "notPaginated": 0
+  },
+  {
+   "year": 2022,
+   "processed": 2222,
+   "staged": 0,
+   "awaiting": 0,
+   "notPaginated": 0
+  }
+ ],
+ "describedBy": "_r_a_",
+ "isMobile": false,
+ "showSourceSplit": false,
+ "tableId": "_r_b_",
+ "yearRange": {
+  "minYear": 2021,
+  "maxYear": 2022
+ },
+ "yearTicks": [
+  2021,
+  2022
+ ]
+}</pre>
+<div>
+<div class="grid gap-2 sm:hidden">
+<dl class="rounded-lg border border-border p-3">
+<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+<span class="inline-flex items-center gap-1">
+<span>Staging</span>
+<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-[260px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;w-auto max-w-[260px] p-2 text-xs&quot;}" data-delay="0">
+<button type="button" aria-label="Staging stage details" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
+<span data-mock="tooltip-content">
+<p>Agreements awaiting pre-processing (splitting into pages, classifying, etc.).</p>
+</span>
+</span>
+</span>
+</dt>
+<div class="mt-2 grid grid-cols-2 gap-3">
+<div>
+<dd class="text-xs uppercase tracking-wide text-muted-foreground">Staged</dd>
+<dd class="text-base font-semibold text-foreground">0</dd>
+</div>
+<div>
+<dd class="text-xs uppercase tracking-wide text-muted-foreground">Awaiting validation</dd>
+<dd class="text-base font-semibold text-foreground">0</dd>
+</div>
+</div>
+</dl>
+<dl class="rounded-lg border border-border p-3">
+<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+<span class="inline-flex items-center gap-1">
+<span>Pre-processing</span>
+<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-[260px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;w-auto max-w-[260px] p-2 text-xs&quot;}" data-delay="0">
+<button type="button" aria-label="Pre-processing stage details" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
+<span data-mock="tooltip-content">
+<p>Agreements that have been pre-processed and are awaiting tagging by our named-entity recognition (NER) model.</p>
+</span>
+</span>
+</span>
+</dt>
+<div class="mt-2 grid grid-cols-2 gap-3">
+<div>
+<dd class="text-xs uppercase tracking-wide text-muted-foreground">Staged</dd>
+<dd class="text-base font-semibold text-foreground">40</dd>
+</div>
+<div>
+<dd class="text-xs uppercase tracking-wide text-muted-foreground">Awaiting validation</dd>
+<dd class="text-base font-semibold text-foreground">0</dd>
+</div>
+</div>
+</dl>
+<dl class="rounded-lg border border-border p-3">
+<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+<span class="inline-flex items-center gap-1">
+<span>Tagging</span>
+<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-[260px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;w-auto max-w-[260px] p-2 text-xs&quot;}" data-delay="0">
+<button type="button" aria-label="Tagging stage details" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
+<span data-mock="tooltip-content">
+<p>Agreements that have been tagged and are awaiting compilation into XML. The tags are checked when the XML is checked.</p>
+</span>
+</span>
+</span>
+</dt>
+<div class="mt-2 grid grid-cols-2 gap-3">
+<div>
+<dd class="text-xs uppercase tracking-wide text-muted-foreground">Staged</dd>
+<dd class="text-base font-semibold text-foreground">0</dd>
+</div>
+<div>
+<dd class="text-xs uppercase tracking-wide text-muted-foreground">Awaiting validation</dd>
+<dd class="text-base font-semibold text-foreground">0</dd>
+</div>
+</div>
+</dl>
+<dl class="rounded-lg border border-border p-3">
+<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+<span class="inline-flex items-center gap-1">
+<span>XML validation</span>
+<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-[260px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;w-auto max-w-[260px] p-2 text-xs&quot;}" data-delay="0">
+<button type="button" aria-label="XML validation stage details" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
+<span data-mock="tooltip-content">
+<p>Agreements that have been compiled into XML and are awaiting verification (via AI or manually, if that fails) before their sections are stored.</p>
+</span>
+</span>
+</span>
+</dt>
+<div class="mt-2 grid grid-cols-2 gap-3">
+<div>
+<dd class="text-xs uppercase tracking-wide text-muted-foreground">Staged</dd>
+<dd class="text-base font-semibold text-foreground">0</dd>
+</div>
+<div>
+<dd class="text-xs uppercase tracking-wide text-muted-foreground">Awaiting validation</dd>
+<dd class="text-base font-semibold text-foreground">25</dd>
+</div>
+</div>
+</dl>
+</div>
+<div class="hidden overflow-x-auto rounded-lg border border-border sm:block">
+<div class="relative w-full overflow-auto">
+<table class="w-full caption-bottom text-sm min-w-[520px]">
+<caption class="sr-only">Staged agreements and agreements awaiting validation, by pipeline stage.</caption>
+<thead class="[&amp;_tr]:border-b">
+<tr class="border-b border-border transition-colors hover:bg-muted/30 data-[state=selected]:bg-muted">
+<th class="h-12 px-4 text-left align-middle font-medium has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground" scope="col">Stage</th>
+<th class="h-12 px-4 text-left align-middle font-medium has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground" scope="col">Staged</th>
+<th class="h-12 px-4 text-left align-middle font-medium has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground" scope="col">Awaiting validation</th>
+</tr>
+</thead>
+<tbody class="[&amp;_tr:last-child]:border-0">
+<tr class="border-b border-border transition-colors hover:bg-muted/30 data-[state=selected]:bg-muted">
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-medium text-foreground">
+<span class="inline-flex items-center gap-1">
+<span>Staging</span>
+<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-[260px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;w-auto max-w-[260px] p-2 text-xs&quot;}" data-delay="0">
+<button type="button" aria-label="Staging stage details" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
+<span data-mock="tooltip-content">
+<p>Agreements awaiting pre-processing (splitting into pages, classifying, etc.).</p>
+</span>
+</span>
+</span>
+</td>
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-mono tabular-nums text-foreground">0</td>
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-mono tabular-nums text-foreground">0</td>
+</tr>
+<tr class="border-b border-border transition-colors hover:bg-muted/30 data-[state=selected]:bg-muted">
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-medium text-foreground">
+<span class="inline-flex items-center gap-1">
+<span>Pre-processing</span>
+<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-[260px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;w-auto max-w-[260px] p-2 text-xs&quot;}" data-delay="0">
+<button type="button" aria-label="Pre-processing stage details" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
+<span data-mock="tooltip-content">
+<p>Agreements that have been pre-processed and are awaiting tagging by our named-entity recognition (NER) model.</p>
+</span>
+</span>
+</span>
+</td>
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-mono tabular-nums text-foreground">40</td>
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-mono tabular-nums text-foreground">0</td>
+</tr>
+<tr class="border-b border-border transition-colors hover:bg-muted/30 data-[state=selected]:bg-muted">
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-medium text-foreground">
+<span class="inline-flex items-center gap-1">
+<span>Tagging</span>
+<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-[260px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;w-auto max-w-[260px] p-2 text-xs&quot;}" data-delay="0">
+<button type="button" aria-label="Tagging stage details" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
+<span data-mock="tooltip-content">
+<p>Agreements that have been tagged and are awaiting compilation into XML. The tags are checked when the XML is checked.</p>
+</span>
+</span>
+</span>
+</td>
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-mono tabular-nums text-foreground">0</td>
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-mono tabular-nums text-foreground">0</td>
+</tr>
+<tr class="border-b border-border transition-colors hover:bg-muted/30 data-[state=selected]:bg-muted">
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-medium text-foreground">
+<span class="inline-flex items-center gap-1">
+<span>XML validation</span>
+<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-[260px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;w-auto max-w-[260px] p-2 text-xs&quot;}" data-delay="0">
+<button type="button" aria-label="XML validation stage details" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
+<span data-mock="tooltip-content">
+<p>Agreements that have been compiled into XML and are awaiting verification (via AI or manually, if that fails) before their sections are stored.</p>
+</span>
+</span>
+</span>
+</td>
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-mono tabular-nums text-foreground">0</td>
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-mono tabular-nums text-foreground">25</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+<div class="sr-only">
+<table id="_r_b_">
+<caption>Complete, awaiting validation, staged, and not paginated agreements by filing year</caption>
+<thead>
+<tr>
+<th scope="col">Year</th>
+<th scope="col">Complete</th>
+<th scope="col">Awaiting validation</th>
+<th scope="col">Staged</th>
+<th scope="col">Not paginated</th>
+<th scope="col">Total</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">2021</th>
+<td>0</td>
+<td>34</td>
+<td>40</td>
+<td>0</td>
+<td>74</td>
+</tr>
+<tr>
+<th scope="row">2022</th>
+<td>2,222</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>2,222</td>
+</tr>
+<tr>
+<th scope="row">Total</th>
+<td>2,222</td>
+<td>34</td>
+<td>40</td>
+<td>0</td>
+<td>2,296</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+<div class="mt-3 sm:hidden">
+<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Processing status chart">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-maximize-2" aria-hidden="true">
+<path d="M15 3h6v6">
+</path>
+<path d="m21 3-7 7">
+</path>
+<path d="m3 21 7-7">
+</path>
+<path d="M9 21H3v-6">
+</path>
+</svg>Expand</button>
+</div>
+<div class="mt-4 text-xs text-muted-foreground">The dashed divider marks the 2020/2021 boundary: from 2000 through 2020 the data comes from the DMA Corpus; from 2021 we source it from EDGAR.</div>
+</section>
+<div>
+<section aria-labelledby="_r_f_" class="rounded-xl border border-border bg-card shadow-raised p-4 sm:p-6">
+<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+<div class="min-w-0">
+<h2 id="_r_f_" class="text-lg font-semibold tracking-tight text-foreground">Deal types</h2>
+<div class="mt-1 text-sm text-muted-foreground">
+<span id="_r_c_" class="prose-copy">Processed agreements by deal type and filing year.</span>
+</div>
+</div>
+<div class="flex flex-wrap items-center gap-2 sm:justify-end">
+<div dir="ltr" role="radiogroup" aria-label="Deal type chart mode" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-7 px-2.5 text-xs" tabindex="-1" data-radix-collection-item="">Counts</button>
+<button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-7 px-2.5 text-xs" tabindex="-1" data-radix-collection-item="">100%</button>
+</div>
+</div>
+</div>
+<div class="mt-4 min-w-0">
+<div class="flex flex-col gap-4">
+<div>
+<div class="grid gap-2 sm:hidden">
+<dl class="rounded-lg border border-border p-3">
+<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Merger</dt>
+<dd class="mt-1 text-base font-semibold text-foreground">1,005</dd>
+<dd class="text-xs text-muted-foreground">97.4% of total</dd>
+</dl>
+<dl class="rounded-lg border border-border p-3">
+<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Tender Offer</dt>
+<dd class="mt-1 text-base font-semibold text-foreground">20</dd>
+<dd class="text-xs text-muted-foreground">1.9% of total</dd>
+</dl>
+<dl class="rounded-lg border border-border p-3">
+<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Unclassified</dt>
+<dd class="mt-1 text-base font-semibold text-foreground">5</dd>
+<dd class="text-xs text-muted-foreground">0.5% of total</dd>
+</dl>
+<dl class="rounded-lg border border-border p-3">
+<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Alpha Type</dt>
+<dd class="mt-1 text-base font-semibold text-foreground">2</dd>
+<dd class="text-xs text-muted-foreground">0.2% of total</dd>
+</dl>
+</div>
+<div class="hidden overflow-x-auto rounded-lg border border-border sm:block">
+<div class="relative w-full overflow-auto">
+<table class="w-full caption-bottom text-sm min-w-[520px]">
+<caption class="sr-only">Deal counts by deal type across all filing years.</caption>
+<thead class="[&amp;_tr]:border-b">
+<tr class="border-b border-border transition-colors hover:bg-muted/30 data-[state=selected]:bg-muted">
+<th class="h-12 px-4 text-left align-middle font-medium has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground" scope="col">Merger</th>
+<th class="h-12 px-4 text-left align-middle font-medium has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground" scope="col">Tender Offer</th>
+<th class="h-12 px-4 text-left align-middle font-medium has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground" scope="col">Unclassified</th>
+<th class="h-12 px-4 text-left align-middle font-medium has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground" scope="col">Alpha Type</th>
+</tr>
+</thead>
+<tbody class="[&amp;_tr:last-child]:border-0">
+<tr class="border-b border-border transition-colors hover:bg-muted/30 data-[state=selected]:bg-muted">
+<td class="p-4 has-[[role=checkbox]]:pr-0 align-top">
+<div class="text-base font-semibold text-foreground">1,005</div>
+<div class="text-xs font-mono tabular-nums text-muted-foreground">97.4% of total</div>
+</td>
+<td class="p-4 has-[[role=checkbox]]:pr-0 align-top">
+<div class="text-base font-semibold text-foreground">20</div>
+<div class="text-xs font-mono tabular-nums text-muted-foreground">1.9% of total</div>
+</td>
+<td class="p-4 has-[[role=checkbox]]:pr-0 align-top">
+<div class="text-base font-semibold text-foreground">5</div>
+<div class="text-xs font-mono tabular-nums text-muted-foreground">0.5% of total</div>
+</td>
+<td class="p-4 has-[[role=checkbox]]:pr-0 align-top">
+<div class="text-base font-semibold text-foreground">2</div>
+<div class="text-xs font-mono tabular-nums text-muted-foreground">0.2% of total</div>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+<pre data-testid="deal-types-chart">{
+ "data": [
+  {
+   "year": 2021,
+   "dealType_merger": 900,
+   "dealType_unknown": 4,
+   "dealType_alpha_type": 2,
+   "dealType_tender_offer": 20
+  },
+  {
+   "year": 2022,
+   "dealType_merger": 105,
+   "dealType_unknown": 1,
+   "dealType_tender_offer": 0,
+   "dealType_alpha_type": 0
+  }
+ ],
+ "describedBy": "_r_c_",
+ "isMobile": false,
+ "mode": "count",
+ "series": [
+  {
+   "dealType": "merger",
+   "key": "dealType_merger",
+   "label": "Merger",
+   "color": "hsl(var(--chart-1))",
+   "total": 1005
+  },
+  {
+   "dealType": "tender_offer",
+   "key": "dealType_tender_offer",
+   "label": "Tender Offer",
+   "color": "hsl(var(--chart-4))",
+   "total": 20
+  },
+  {
+   "dealType": "unknown",
+   "key": "dealType_unknown",
+   "label": "Unclassified",
+   "color": "hsl(var(--chart-neutral))",
+   "total": 5
+  },
+  {
+   "dealType": "alpha_type",
+   "key": "dealType_alpha_type",
+   "label": "Alpha Type",
+   "color": "hsl(var(--chart-8))",
+   "total": 2
+  }
+ ],
+ "showSourceSplit": false,
+ "tableId": "_r_d_",
+ "yearRange": {
+  "minYear": 2021,
+  "maxYear": 2022
+ },
+ "yearTicks": [
+  2021,
+  2022
+ ]
+}</pre>
+<div class="sr-only">
+<table id="_r_d_">
+<caption>Deal type counts by filing year</caption>
+<thead>
+<tr>
+<th scope="col">Year</th>
+<th scope="col">Merger</th>
+<th scope="col">Tender Offer</th>
+<th scope="col">Unclassified</th>
+<th scope="col">Alpha Type</th>
+<th scope="col">Total</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">2021</th>
+<td>900</td>
+<td>20</td>
+<td>4</td>
+<td>2</td>
+<td>926</td>
+</tr>
+<tr>
+<th scope="row">2022</th>
+<td>105</td>
+<td>0</td>
+<td>1</td>
+<td>0</td>
+<td>106</td>
+</tr>
+<tr>
+<th scope="row">Total</th>
+<td>1,005</td>
+<td>20</td>
+<td>5</td>
+<td>2</td>
+<td>1,032</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+<div class="mt-3 sm:hidden">
+<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Deal types chart">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-maximize-2" aria-hidden="true">
+<path d="M15 3h6v6">
+</path>
+<path d="m21 3-7 7">
+</path>
+<path d="m3 21 7-7">
+</path>
+<path d="M9 21H3v-6">
+</path>
+</svg>Expand</button>
+</div>
+<div class="mt-4 text-xs text-muted-foreground">The dashed divider marks the 2020/2021 boundary between DMA Corpus and EDGAR-sourced data.</div>
+</section>
+</div>
+</div>"
+`;
+
+exports[`AgreementIndexOverview markup > renders the same markup for data that spans the 2020/2021 source split 1`] = `
+"<div class="space-y-6">
+<section aria-labelledby="_r_4_" class="rounded-xl border border-border bg-card shadow-raised p-4 sm:p-6">
+<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+<div class="min-w-0">
+<h2 id="_r_4_" class="text-lg font-semibold tracking-tight text-foreground">Processing status</h2>
+<div class="mt-1 text-sm text-muted-foreground">
+<span id="_r_0_" class="prose-copy">Every ingested agreement by pipeline stage and filing year. Staged agreements have not finished processing. Agreements awaiting validation failed one of our automated checks or have not been checked yet. Search results and the API's <span class="font-mono text-foreground">/v1/sections/*</span> and <span class="font-mono text-foreground">/v1/agreements/*</span> routes include an agreement only when its latest XML has passed validation.</span>
+</div>
+</div>
+</div>
+<div class="mt-4 min-w-0">
+<div class="flex flex-col gap-4">
+<div>
+<div class="grid gap-2 sm:hidden">
+<dl class="rounded-lg border border-border p-3">
+<dt class="text-xs font-semibold text-muted-foreground">Staged</dt>
+<dd class="mt-1 text-base font-semibold text-foreground">52</dd>
+<dd class="text-xs text-muted-foreground">1.1% of total</dd>
+</dl>
+<dl class="rounded-lg border border-border p-3">
+<dt class="text-xs font-semibold text-muted-foreground">
+<span class="inline-flex items-center gap-1">
+<span>Awaiting validation</span>
+<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] max-w-[360px] overflow-y-auto text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] w-[min(24rem,calc(100vw-2rem))] max-w-[24rem] overflow-y-auto p-3 text-xs&quot;}" data-delay="0">
+<button type="button" aria-label="Awaiting validation details" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
+<span data-mock="tooltip-content">
+<div class="space-y-3">
+<p class="text-xs leading-relaxed prose-copy">The vast majority of agreements awaiting validation are awaiting <em>XML validation</em>, which happens when they fail either our hard validation rules or are rejected by the LLM validator.</p>
+<p class="text-xs leading-relaxed prose-copy">Not all agreements that fail validation are invalid, however. We've found that a non-negligible number of agreements awaiting XML validation accurately represent the original agreement, and it is the original agreement that fails validation.</p>
+<p class="text-xs leading-relaxed prose-copy">For instance, <a href="https://www.sec.gov/Archives/edgar/data/862861/000095017023013095/jan-ex10_95.htm" target="_blank" rel="noreferrer" class="text-foreground underline underline-offset-2">this agreement</a> progresses straight from 4.10 to 4.12. <a href="https://www.sec.gov/Archives/edgar/data/1863181/000114036123012443/ny20008306x2_ex2-1.htm" target="_blank" rel="noreferrer" class="text-foreground underline underline-offset-2">This one</a> has two sections labeled 12.1. <a href="https://www.sec.gov/Archives/edgar/data/1078799/000107997321000583/ex2x1.htm" target="_blank" rel="noreferrer" class="text-foreground underline underline-offset-2">This one</a> skips straight from 4.12 to 4.14. And <a href="https://www.sec.gov/Archives/edgar/data/1820143/000119312521053301/d102219dex21.htm" target="_blank" rel="noreferrer" class="text-foreground underline underline-offset-2">this one</a> skips straight from 8.07 to 8.09.</p>
+<p class="text-xs leading-relaxed prose-copy">We have implemented several measures to keep such agreements from being screened out, and are slowly running invalid agreements through this new system. In the meantime, only <span class="font-mono tabular-nums text-foreground">1.1%</span> of ingested agreements are awaiting XML validation.</p>
+</div>
+</span>
+</span>
+</span>
+</dt>
+<dd class="mt-1 text-base font-semibold text-foreground">67</dd>
+<dd class="text-xs text-muted-foreground">1.4% of total</dd>
+</dl>
+<dl class="rounded-lg border border-border p-3">
+<dt class="text-xs font-semibold text-muted-foreground">
+<span class="inline-flex items-center gap-1">
+<span>Complete</span>
+<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-w-[320px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;w-[min(20rem,calc(100vw-2rem))] p-3 text-xs&quot;}" data-delay="0">
+<button type="button" aria-label="Complete details" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
+<span data-mock="tooltip-content">Passed every pipeline stage: verified XML, sections stored, and no tags changed since the XML was built.</span>
+</span>
+</span>
+</dt>
+<dd class="mt-1 text-base font-semibold text-foreground">4,722</dd>
+<dd class="text-xs text-muted-foreground">97.4% of total</dd>
+</dl>
+<dl class="rounded-lg border border-border p-3">
+<dt class="text-xs font-semibold text-muted-foreground">Not paginated</dt>
+<dd class="mt-1 text-base font-semibold text-foreground">7</dd>
+<dd class="text-xs text-muted-foreground">0.1% of total</dd>
+</dl>
+<dl class="rounded-lg border border-border p-3">
+<dt class="text-xs font-semibold text-muted-foreground">
+<span class="inline-flex items-center gap-1">
+<span>Metadata coverage</span>
+<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] max-w-[340px] overflow-y-auto text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] w-[min(22rem,calc(100vw-2rem))] max-w-88 overflow-y-auto p-3 text-xs&quot;}" data-delay="0">
+<button type="button" aria-label="Metadata coverage details by field" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
+<span data-mock="tooltip-content">
+<div class="space-y-3">
+<div class="space-y-1">
+<p class="text-xs font-medium text-foreground">Coverage by field</p>
+<p class="text-xs prose-copy">Price fields count only deals they apply to; for example, cash price counts only cash or mixed deals.</p>
+</div>
+<div class="space-y-2">
+<div class="rounded-md border border-border bg-background/70 p-2">
+<div class="text-xs font-medium text-foreground">Cash price</div>
+<div class="mt-1 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+<div class="min-w-0">999 / 1,000 processed deals</div>
+<div class="text-right font-mono tabular-nums">100.0%</div>
+<div class="min-w-0">1,500 / 2,000 ingested deals</div>
+<div class="text-right font-mono tabular-nums">75.0%</div>
+</div>
+<div class="mt-1 text-[11px] leading-relaxed prose-copy">Cash or mixed deals only.</div>
+</div>
+<div class="rounded-md border border-border bg-background/70 p-2">
+<div class="text-xs font-medium text-foreground">Target</div>
+<div class="mt-1 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+<div class="min-w-0">0 / 0 processed deals</div>
+<div class="text-right font-mono tabular-nums">—</div>
+<div class="min-w-0">0 / 3,000 ingested deals</div>
+<div class="text-right font-mono tabular-nums">—</div>
+</div>
+</div>
+</div>
+</div>
+</span>
+</span>
+</span>
+</dt>
+<dd class="mt-1 text-base font-semibold text-foreground">1,234</dd>
+<dd class="text-xs text-muted-foreground">87.7% of searchable</dd>
+</dl>
+<dl class="rounded-lg border border-border p-3">
+<dt class="text-xs font-semibold text-muted-foreground">Taxonomy coverage</dt>
+<dd class="mt-1 text-base font-semibold text-foreground">456,789</dd>
+<dd class="text-xs text-muted-foreground">—% of sections</dd>
+</dl>
+</div>
+<div class="hidden overflow-x-auto rounded-lg border border-border sm:grid">
+<div class="grid min-w-[520px] grid-cols-4">
+<div class="p-4">
+<div class="text-xs font-semibold text-muted-foreground">Staged</div>
+<div class="mt-2 text-base font-semibold text-foreground">52</div>
+<div class="text-xs text-muted-foreground">1.1% of total</div>
+</div>
+<div class="p-4 border-l border-border">
+<div class="text-xs font-semibold text-muted-foreground">
+<span class="inline-flex items-center gap-1">
+<span>Awaiting validation</span>
+<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] max-w-[360px] overflow-y-auto text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] w-[min(24rem,calc(100vw-2rem))] max-w-[24rem] overflow-y-auto p-3 text-xs&quot;}" data-delay="0">
+<button type="button" aria-label="Awaiting validation details" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
+<span data-mock="tooltip-content">
+<div class="space-y-3">
+<p class="text-xs leading-relaxed prose-copy">The vast majority of agreements awaiting validation are awaiting <em>XML validation</em>, which happens when they fail either our hard validation rules or are rejected by the LLM validator.</p>
+<p class="text-xs leading-relaxed prose-copy">Not all agreements that fail validation are invalid, however. We've found that a non-negligible number of agreements awaiting XML validation accurately represent the original agreement, and it is the original agreement that fails validation.</p>
+<p class="text-xs leading-relaxed prose-copy">For instance, <a href="https://www.sec.gov/Archives/edgar/data/862861/000095017023013095/jan-ex10_95.htm" target="_blank" rel="noreferrer" class="text-foreground underline underline-offset-2">this agreement</a> progresses straight from 4.10 to 4.12. <a href="https://www.sec.gov/Archives/edgar/data/1863181/000114036123012443/ny20008306x2_ex2-1.htm" target="_blank" rel="noreferrer" class="text-foreground underline underline-offset-2">This one</a> has two sections labeled 12.1. <a href="https://www.sec.gov/Archives/edgar/data/1078799/000107997321000583/ex2x1.htm" target="_blank" rel="noreferrer" class="text-foreground underline underline-offset-2">This one</a> skips straight from 4.12 to 4.14. And <a href="https://www.sec.gov/Archives/edgar/data/1820143/000119312521053301/d102219dex21.htm" target="_blank" rel="noreferrer" class="text-foreground underline underline-offset-2">this one</a> skips straight from 8.07 to 8.09.</p>
+<p class="text-xs leading-relaxed prose-copy">We have implemented several measures to keep such agreements from being screened out, and are slowly running invalid agreements through this new system. In the meantime, only <span class="font-mono tabular-nums text-foreground">1.1%</span> of ingested agreements are awaiting XML validation.</p>
+</div>
+</span>
+</span>
+</span>
+</div>
+<div class="mt-2 text-base font-semibold text-foreground">67</div>
+<div class="text-xs text-muted-foreground">1.4% of total</div>
+</div>
+<div class="p-4 border-l border-border">
+<div class="text-xs font-semibold text-muted-foreground">
+<span class="inline-flex items-center gap-1">
+<span>Complete</span>
+<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-w-[320px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;w-[min(20rem,calc(100vw-2rem))] p-3 text-xs&quot;}" data-delay="0">
+<button type="button" aria-label="Complete details" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
+<span data-mock="tooltip-content">Passed every pipeline stage: verified XML, sections stored, and no tags changed since the XML was built.</span>
+</span>
+</span>
+</div>
+<div class="mt-2 text-base font-semibold text-foreground">4,722</div>
+<div class="text-xs text-muted-foreground">97.4% of total</div>
+</div>
+<div class="p-4 border-l border-border">
+<div class="text-xs font-semibold text-muted-foreground">Not paginated</div>
+<div class="mt-2 text-base font-semibold text-foreground">7</div>
+<div class="text-xs text-muted-foreground">0.1% of total</div>
+</div>
+</div>
+<div class="grid min-w-[520px] grid-cols-2 border-t border-border">
+<div class="p-4">
+<div class="text-xs font-semibold text-muted-foreground">
+<span class="inline-flex items-center gap-1">
+<span>Metadata coverage</span>
+<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] max-w-[340px] overflow-y-auto text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] w-[min(22rem,calc(100vw-2rem))] max-w-88 overflow-y-auto p-3 text-xs&quot;}" data-delay="0">
+<button type="button" aria-label="Metadata coverage details by field" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
+<span data-mock="tooltip-content">
+<div class="space-y-3">
+<div class="space-y-1">
+<p class="text-xs font-medium text-foreground">Coverage by field</p>
+<p class="text-xs prose-copy">Price fields count only deals they apply to; for example, cash price counts only cash or mixed deals.</p>
+</div>
+<div class="space-y-2">
+<div class="rounded-md border border-border bg-background/70 p-2">
+<div class="text-xs font-medium text-foreground">Cash price</div>
+<div class="mt-1 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+<div class="min-w-0">999 / 1,000 processed deals</div>
+<div class="text-right font-mono tabular-nums">100.0%</div>
+<div class="min-w-0">1,500 / 2,000 ingested deals</div>
+<div class="text-right font-mono tabular-nums">75.0%</div>
+</div>
+<div class="mt-1 text-[11px] leading-relaxed prose-copy">Cash or mixed deals only.</div>
+</div>
+<div class="rounded-md border border-border bg-background/70 p-2">
+<div class="text-xs font-medium text-foreground">Target</div>
+<div class="mt-1 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+<div class="min-w-0">0 / 0 processed deals</div>
+<div class="text-right font-mono tabular-nums">—</div>
+<div class="min-w-0">0 / 3,000 ingested deals</div>
+<div class="text-right font-mono tabular-nums">—</div>
+</div>
+</div>
+</div>
+</div>
+</span>
+</span>
+</span>
+</div>
+<div class="mt-2 text-base font-semibold text-foreground">1,234</div>
+<div class="text-xs text-muted-foreground">87.7% of searchable</div>
+</div>
+<div class="p-4 border-l border-border">
+<div class="text-xs font-semibold text-muted-foreground">Taxonomy coverage</div>
+<div class="mt-2 text-base font-semibold text-foreground">456,789</div>
+<div class="text-xs text-muted-foreground">—% of sections</div>
+</div>
+</div>
+</div>
+<div class="sr-only">
+<table>
+<caption>Summary totals for staged, awaiting validation, complete, and not paginated agreements, plus metadata coverage and taxonomy coverage.</caption>
+<thead>
+<tr>
+<th scope="col">Metric</th>
+<th scope="col">Value</th>
+<th scope="col">Detail</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">Staged</th>
+<td>52</td>
+<td>1.1% of total</td>
+</tr>
+<tr>
+<th scope="row">Awaiting validation</th>
+<td>67</td>
+<td>1.4% of total</td>
+</tr>
+<tr>
+<th scope="row">Complete</th>
+<td>4,722</td>
+<td>97.4% of total</td>
+</tr>
+<tr>
+<th scope="row">Not paginated</th>
+<td>7</td>
+<td>0.1% of total</td>
+</tr>
+<tr>
+<th scope="row">Metadata coverage</th>
+<td>1,234</td>
+<td>87.7% of searchable</td>
+</tr>
+<tr>
+<th scope="row">Taxonomy coverage</th>
+<td>456,789</td>
+<td>—% of sections</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<pre data-testid="processing-status-chart">{
+ "data": [
+  {
+   "year": 2019,
+   "processed": 1000,
+   "staged": 12,
+   "awaiting": 30,
+   "notPaginated": 0
+  },
+  {
+   "year": 2020,
+   "processed": 1500,
+   "staged": 0,
+   "awaiting": 3,
+   "notPaginated": 7
+  },
+  {
+   "year": 2021,
+   "processed": 0,
+   "staged": 40,
+   "awaiting": 34,
+   "notPaginated": 0
+  },
+  {
+   "year": 2022,
+   "processed": 2222,
+   "staged": 0,
+   "awaiting": 0,
+   "notPaginated": 0
+  }
+ ],
+ "describedBy": "_r_0_",
+ "isMobile": false,
+ "showSourceSplit": true,
+ "tableId": "_r_1_",
+ "yearRange": {
+  "minYear": 2019,
+  "maxYear": 2022
+ },
+ "yearTicks": [
+  2020
+ ]
+}</pre>
+<div>
+<div class="grid gap-2 sm:hidden">
+<dl class="rounded-lg border border-border p-3">
+<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+<span class="inline-flex items-center gap-1">
+<span>Staging</span>
+<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-[260px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;w-auto max-w-[260px] p-2 text-xs&quot;}" data-delay="0">
+<button type="button" aria-label="Staging stage details" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
+<span data-mock="tooltip-content">
+<p>Agreements awaiting pre-processing (splitting into pages, classifying, etc.).</p>
+</span>
+</span>
+</span>
+</dt>
+<div class="mt-2 grid grid-cols-2 gap-3">
+<div>
+<dd class="text-xs uppercase tracking-wide text-muted-foreground">Staged</dd>
+<dd class="text-base font-semibold text-foreground">12</dd>
+</div>
+<div>
+<dd class="text-xs uppercase tracking-wide text-muted-foreground">Awaiting validation</dd>
+<dd class="text-base font-semibold text-foreground">0</dd>
+</div>
+</div>
+</dl>
+<dl class="rounded-lg border border-border p-3">
+<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+<span class="inline-flex items-center gap-1">
+<span>Pre-processing</span>
+<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-[260px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;w-auto max-w-[260px] p-2 text-xs&quot;}" data-delay="0">
+<button type="button" aria-label="Pre-processing stage details" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
+<span data-mock="tooltip-content">
+<p>Agreements that have been pre-processed and are awaiting tagging by our named-entity recognition (NER) model.</p>
+</span>
+</span>
+</span>
+</dt>
+<div class="mt-2 grid grid-cols-2 gap-3">
+<div>
+<dd class="text-xs uppercase tracking-wide text-muted-foreground">Staged</dd>
+<dd class="text-base font-semibold text-foreground">40</dd>
+</div>
+<div>
+<dd class="text-xs uppercase tracking-wide text-muted-foreground">Awaiting validation</dd>
+<dd class="text-base font-semibold text-foreground">0</dd>
+</div>
+</div>
+</dl>
+<dl class="rounded-lg border border-border p-3">
+<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+<span class="inline-flex items-center gap-1">
+<span>Tagging</span>
+<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-[260px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;w-auto max-w-[260px] p-2 text-xs&quot;}" data-delay="0">
+<button type="button" aria-label="Tagging stage details" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
+<span data-mock="tooltip-content">
+<p>Agreements that have been tagged and are awaiting compilation into XML. The tags are checked when the XML is checked.</p>
+</span>
+</span>
+</span>
+</dt>
+<div class="mt-2 grid grid-cols-2 gap-3">
+<div>
+<dd class="text-xs uppercase tracking-wide text-muted-foreground">Staged</dd>
+<dd class="text-base font-semibold text-foreground">0</dd>
+</div>
+<div>
+<dd class="text-xs uppercase tracking-wide text-muted-foreground">Awaiting validation</dd>
+<dd class="text-base font-semibold text-foreground">3</dd>
+</div>
+</div>
+</dl>
+<dl class="rounded-lg border border-border p-3">
+<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+<span class="inline-flex items-center gap-1">
+<span>XML validation</span>
+<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-[260px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;w-auto max-w-[260px] p-2 text-xs&quot;}" data-delay="0">
+<button type="button" aria-label="XML validation stage details" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
+<span data-mock="tooltip-content">
+<p>Agreements that have been compiled into XML and are awaiting verification (via AI or manually, if that fails) before their sections are stored.</p>
+</span>
+</span>
+</span>
+</dt>
+<div class="mt-2 grid grid-cols-2 gap-3">
+<div>
+<dd class="text-xs uppercase tracking-wide text-muted-foreground">Staged</dd>
+<dd class="text-base font-semibold text-foreground">0</dd>
+</div>
+<div>
+<dd class="text-xs uppercase tracking-wide text-muted-foreground">Awaiting validation</dd>
+<dd class="text-base font-semibold text-foreground">55</dd>
+</div>
+</div>
+</dl>
+</div>
+<div class="hidden overflow-x-auto rounded-lg border border-border sm:block">
+<div class="relative w-full overflow-auto">
+<table class="w-full caption-bottom text-sm min-w-[520px]">
+<caption class="sr-only">Staged agreements and agreements awaiting validation, by pipeline stage.</caption>
+<thead class="[&amp;_tr]:border-b">
+<tr class="border-b border-border transition-colors hover:bg-muted/30 data-[state=selected]:bg-muted">
+<th class="h-12 px-4 text-left align-middle font-medium has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground" scope="col">Stage</th>
+<th class="h-12 px-4 text-left align-middle font-medium has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground" scope="col">Staged</th>
+<th class="h-12 px-4 text-left align-middle font-medium has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground" scope="col">Awaiting validation</th>
+</tr>
+</thead>
+<tbody class="[&amp;_tr:last-child]:border-0">
+<tr class="border-b border-border transition-colors hover:bg-muted/30 data-[state=selected]:bg-muted">
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-medium text-foreground">
+<span class="inline-flex items-center gap-1">
+<span>Staging</span>
+<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-[260px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;w-auto max-w-[260px] p-2 text-xs&quot;}" data-delay="0">
+<button type="button" aria-label="Staging stage details" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
+<span data-mock="tooltip-content">
+<p>Agreements awaiting pre-processing (splitting into pages, classifying, etc.).</p>
+</span>
+</span>
+</span>
+</td>
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-mono tabular-nums text-foreground">12</td>
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-mono tabular-nums text-foreground">0</td>
+</tr>
+<tr class="border-b border-border transition-colors hover:bg-muted/30 data-[state=selected]:bg-muted">
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-medium text-foreground">
+<span class="inline-flex items-center gap-1">
+<span>Pre-processing</span>
+<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-[260px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;w-auto max-w-[260px] p-2 text-xs&quot;}" data-delay="0">
+<button type="button" aria-label="Pre-processing stage details" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
+<span data-mock="tooltip-content">
+<p>Agreements that have been pre-processed and are awaiting tagging by our named-entity recognition (NER) model.</p>
+</span>
+</span>
+</span>
+</td>
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-mono tabular-nums text-foreground">40</td>
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-mono tabular-nums text-foreground">0</td>
+</tr>
+<tr class="border-b border-border transition-colors hover:bg-muted/30 data-[state=selected]:bg-muted">
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-medium text-foreground">
+<span class="inline-flex items-center gap-1">
+<span>Tagging</span>
+<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-[260px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;w-auto max-w-[260px] p-2 text-xs&quot;}" data-delay="0">
+<button type="button" aria-label="Tagging stage details" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
+<span data-mock="tooltip-content">
+<p>Agreements that have been tagged and are awaiting compilation into XML. The tags are checked when the XML is checked.</p>
+</span>
+</span>
+</span>
+</td>
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-mono tabular-nums text-foreground">0</td>
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-mono tabular-nums text-foreground">3</td>
+</tr>
+<tr class="border-b border-border transition-colors hover:bg-muted/30 data-[state=selected]:bg-muted">
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-medium text-foreground">
+<span class="inline-flex items-center gap-1">
+<span>XML validation</span>
+<span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-[260px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;w-auto max-w-[260px] p-2 text-xs&quot;}" data-delay="0">
+<button type="button" aria-label="XML validation stage details" class="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4">?</button>
+<span data-mock="tooltip-content">
+<p>Agreements that have been compiled into XML and are awaiting verification (via AI or manually, if that fails) before their sections are stored.</p>
+</span>
+</span>
+</span>
+</td>
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-mono tabular-nums text-foreground">0</td>
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-mono tabular-nums text-foreground">55</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+<div class="sr-only">
+<table id="_r_1_">
+<caption>Complete, awaiting validation, staged, and not paginated agreements by filing year</caption>
+<thead>
+<tr>
+<th scope="col">Year</th>
+<th scope="col">Complete</th>
+<th scope="col">Awaiting validation</th>
+<th scope="col">Staged</th>
+<th scope="col">Not paginated</th>
+<th scope="col">Total</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">2019</th>
+<td>1,000</td>
+<td>30</td>
+<td>12</td>
+<td>0</td>
+<td>1,042</td>
+</tr>
+<tr>
+<th scope="row">2020</th>
+<td>1,500</td>
+<td>3</td>
+<td>0</td>
+<td>7</td>
+<td>1,510</td>
+</tr>
+<tr>
+<th scope="row">2021</th>
+<td>0</td>
+<td>34</td>
+<td>40</td>
+<td>0</td>
+<td>74</td>
+</tr>
+<tr>
+<th scope="row">2022</th>
+<td>2,222</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>2,222</td>
+</tr>
+<tr>
+<th scope="row">Total</th>
+<td>4,722</td>
+<td>67</td>
+<td>52</td>
+<td>7</td>
+<td>4,848</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+<div class="mt-3 sm:hidden">
+<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Processing status chart">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-maximize-2" aria-hidden="true">
+<path d="M15 3h6v6">
+</path>
+<path d="m21 3-7 7">
+</path>
+<path d="m3 21 7-7">
+</path>
+<path d="M9 21H3v-6">
+</path>
+</svg>Expand</button>
+</div>
+<div class="mt-4 text-xs text-muted-foreground">The dashed divider marks the 2020/2021 boundary: from 2000 through 2020 the data comes from the DMA Corpus; from 2021 we source it from EDGAR.</div>
+</section>
+<div>
+<section aria-labelledby="_r_5_" class="rounded-xl border border-border bg-card shadow-raised p-4 sm:p-6">
+<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+<div class="min-w-0">
+<h2 id="_r_5_" class="text-lg font-semibold tracking-tight text-foreground">Deal types</h2>
+<div class="mt-1 text-sm text-muted-foreground">
+<span id="_r_2_" class="prose-copy">Processed agreements by deal type and filing year.</span>
+</div>
+</div>
+<div class="flex flex-wrap items-center gap-2 sm:justify-end">
+<div dir="ltr" role="radiogroup" aria-label="Deal type chart mode" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-7 px-2.5 text-xs" tabindex="-1" data-radix-collection-item="">Counts</button>
+<button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-7 px-2.5 text-xs" tabindex="-1" data-radix-collection-item="">100%</button>
+</div>
+</div>
+</div>
+<div class="mt-4 min-w-0">
+<div class="flex flex-col gap-4">
+<div>
+<div class="grid gap-2 sm:hidden">
+<dl class="rounded-lg border border-border p-3">
+<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Merger</dt>
+<dd class="mt-1 text-base font-semibold text-foreground">1,805</dd>
+<dd class="text-xs text-muted-foreground">95.8% of total</dd>
+</dl>
+<dl class="rounded-lg border border-border p-3">
+<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Asset Acquisition</dt>
+<dd class="mt-1 text-base font-semibold text-foreground">50</dd>
+<dd class="text-xs text-muted-foreground">2.7% of total</dd>
+</dl>
+<dl class="rounded-lg border border-border p-3">
+<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Tender Offer</dt>
+<dd class="mt-1 text-base font-semibold text-foreground">20</dd>
+<dd class="text-xs text-muted-foreground">1.1% of total</dd>
+</dl>
+<dl class="rounded-lg border border-border p-3">
+<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Unclassified</dt>
+<dd class="mt-1 text-base font-semibold text-foreground">5</dd>
+<dd class="text-xs text-muted-foreground">0.3% of total</dd>
+</dl>
+<dl class="rounded-lg border border-border p-3">
+<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Alpha Type</dt>
+<dd class="mt-1 text-base font-semibold text-foreground">2</dd>
+<dd class="text-xs text-muted-foreground">0.1% of total</dd>
+</dl>
+<dl class="rounded-lg border border-border p-3">
+<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Zeta Type</dt>
+<dd class="mt-1 text-base font-semibold text-foreground">3</dd>
+<dd class="text-xs text-muted-foreground">0.2% of total</dd>
+</dl>
+</div>
+<div class="hidden overflow-x-auto rounded-lg border border-border sm:block">
+<div class="relative w-full overflow-auto">
+<table class="w-full caption-bottom text-sm min-w-[520px]">
+<caption class="sr-only">Deal counts by deal type across all filing years.</caption>
+<thead class="[&amp;_tr]:border-b">
+<tr class="border-b border-border transition-colors hover:bg-muted/30 data-[state=selected]:bg-muted">
+<th class="h-12 px-4 text-left align-middle font-medium has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground" scope="col">Merger</th>
+<th class="h-12 px-4 text-left align-middle font-medium has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground" scope="col">Asset Acquisition</th>
+<th class="h-12 px-4 text-left align-middle font-medium has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground" scope="col">Tender Offer</th>
+<th class="h-12 px-4 text-left align-middle font-medium has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground" scope="col">Unclassified</th>
+<th class="h-12 px-4 text-left align-middle font-medium has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground" scope="col">Alpha Type</th>
+<th class="h-12 px-4 text-left align-middle font-medium has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground" scope="col">Zeta Type</th>
+</tr>
+</thead>
+<tbody class="[&amp;_tr:last-child]:border-0">
+<tr class="border-b border-border transition-colors hover:bg-muted/30 data-[state=selected]:bg-muted">
+<td class="p-4 has-[[role=checkbox]]:pr-0 align-top">
+<div class="text-base font-semibold text-foreground">1,805</div>
+<div class="text-xs font-mono tabular-nums text-muted-foreground">95.8% of total</div>
+</td>
+<td class="p-4 has-[[role=checkbox]]:pr-0 align-top">
+<div class="text-base font-semibold text-foreground">50</div>
+<div class="text-xs font-mono tabular-nums text-muted-foreground">2.7% of total</div>
+</td>
+<td class="p-4 has-[[role=checkbox]]:pr-0 align-top">
+<div class="text-base font-semibold text-foreground">20</div>
+<div class="text-xs font-mono tabular-nums text-muted-foreground">1.1% of total</div>
+</td>
+<td class="p-4 has-[[role=checkbox]]:pr-0 align-top">
+<div class="text-base font-semibold text-foreground">5</div>
+<div class="text-xs font-mono tabular-nums text-muted-foreground">0.3% of total</div>
+</td>
+<td class="p-4 has-[[role=checkbox]]:pr-0 align-top">
+<div class="text-base font-semibold text-foreground">2</div>
+<div class="text-xs font-mono tabular-nums text-muted-foreground">0.1% of total</div>
+</td>
+<td class="p-4 has-[[role=checkbox]]:pr-0 align-top">
+<div class="text-base font-semibold text-foreground">3</div>
+<div class="text-xs font-mono tabular-nums text-muted-foreground">0.2% of total</div>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+<pre data-testid="deal-types-chart">{
+ "data": [
+  {
+   "year": 2020,
+   "dealType_merger": 800,
+   "dealType_asset_acquisition": 50,
+   "dealType_zeta_type": 3,
+   "dealType_tender_offer": 0,
+   "dealType_unknown": 0,
+   "dealType_alpha_type": 0
+  },
+  {
+   "year": 2021,
+   "dealType_merger": 900,
+   "dealType_unknown": 4,
+   "dealType_alpha_type": 2,
+   "dealType_tender_offer": 20,
+   "dealType_asset_acquisition": 0,
+   "dealType_zeta_type": 0
+  },
+  {
+   "year": 2022,
+   "dealType_merger": 105,
+   "dealType_unknown": 1,
+   "dealType_asset_acquisition": 0,
+   "dealType_tender_offer": 0,
+   "dealType_alpha_type": 0,
+   "dealType_zeta_type": 0
+  }
+ ],
+ "describedBy": "_r_2_",
+ "isMobile": false,
+ "mode": "count",
+ "series": [
+  {
+   "dealType": "merger",
+   "key": "dealType_merger",
+   "label": "Merger",
+   "color": "hsl(var(--chart-1))",
+   "total": 1805
+  },
+  {
+   "dealType": "asset_acquisition",
+   "key": "dealType_asset_acquisition",
+   "label": "Asset Acquisition",
+   "color": "hsl(var(--chart-3))",
+   "total": 50
+  },
+  {
+   "dealType": "tender_offer",
+   "key": "dealType_tender_offer",
+   "label": "Tender Offer",
+   "color": "hsl(var(--chart-4))",
+   "total": 20
+  },
+  {
+   "dealType": "unknown",
+   "key": "dealType_unknown",
+   "label": "Unclassified",
+   "color": "hsl(var(--chart-neutral))",
+   "total": 5
+  },
+  {
+   "dealType": "alpha_type",
+   "key": "dealType_alpha_type",
+   "label": "Alpha Type",
+   "color": "hsl(var(--chart-6))",
+   "total": 2
+  },
+  {
+   "dealType": "zeta_type",
+   "key": "dealType_zeta_type",
+   "label": "Zeta Type",
+   "color": "hsl(var(--chart-8))",
+   "total": 3
+  }
+ ],
+ "showSourceSplit": true,
+ "tableId": "_r_3_",
+ "yearRange": {
+  "minYear": 2020,
+  "maxYear": 2022
+ },
+ "yearTicks": [
+  2020
+ ]
+}</pre>
+<div class="sr-only">
+<table id="_r_3_">
+<caption>Deal type counts by filing year</caption>
+<thead>
+<tr>
+<th scope="col">Year</th>
+<th scope="col">Merger</th>
+<th scope="col">Asset Acquisition</th>
+<th scope="col">Tender Offer</th>
+<th scope="col">Unclassified</th>
+<th scope="col">Alpha Type</th>
+<th scope="col">Zeta Type</th>
+<th scope="col">Total</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">2020</th>
+<td>800</td>
+<td>50</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>3</td>
+<td>853</td>
+</tr>
+<tr>
+<th scope="row">2021</th>
+<td>900</td>
+<td>0</td>
+<td>20</td>
+<td>4</td>
+<td>2</td>
+<td>0</td>
+<td>926</td>
+</tr>
+<tr>
+<th scope="row">2022</th>
+<td>105</td>
+<td>0</td>
+<td>0</td>
+<td>1</td>
+<td>0</td>
+<td>0</td>
+<td>106</td>
+</tr>
+<tr>
+<th scope="row">Total</th>
+<td>1,805</td>
+<td>50</td>
+<td>20</td>
+<td>5</td>
+<td>2</td>
+<td>3</td>
+<td>1,885</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+<div class="mt-3 sm:hidden">
+<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Deal types chart">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-maximize-2" aria-hidden="true">
+<path d="M15 3h6v6">
+</path>
+<path d="m21 3-7 7">
+</path>
+<path d="m3 21 7-7">
+</path>
+<path d="M9 21H3v-6">
+</path>
+</svg>Expand</button>
+</div>
+<div class="mt-4 text-xs text-muted-foreground">The dashed divider marks the 2020/2021 boundary between DMA Corpus and EDGAR-sourced data.</div>
+</section>
+</div>
+</div>"
+`;

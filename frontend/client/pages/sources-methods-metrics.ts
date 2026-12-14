@@ -3,6 +3,7 @@ import type {
   NerEvalData,
   ExhibitEvalData,
 } from "@/lib/model-metrics-types";
+import { FINAL_CLASSIFIER_F1, VALIDATION_CLASSIFIER_F1 } from "./classifier-f1";
 
 export const classifierEvalData: ClassifierEvalData = {
   labels: ["front_matter", "toc", "body", "sig", "back_matter"],
@@ -17,7 +18,7 @@ export const classifierEvalData: ClassifierEvalData = {
         accuracy: 0.9815817109621132,
         precision: 0.9666234447247735,
         recall: 0.977302155826002,
-        f1: 0.9717501480803046,
+        f1: VALIDATION_CLASSIFIER_F1,
       },
       confusionMatrix: [
         [139, 1, 0, 0, 0],
@@ -75,7 +76,7 @@ export const classifierEvalData: ClassifierEvalData = {
         accuracy: 0.9967031060211695,
         precision: 0.9884518410138365,
         recall: 0.992414325340019,
-        f1: 0.9903998045841298,
+        f1: FINAL_CLASSIFIER_F1,
       },
       confusionMatrix: [
         [138, 1, 0, 0, 0],

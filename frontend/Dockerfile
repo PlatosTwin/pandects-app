@@ -23,10 +23,6 @@ ENV VITE_API_BASE_URL="${VITE_API_BASE_URL}"
 ARG VITE_SMART_READER
 ENV VITE_SMART_READER="${VITE_SMART_READER}"
 
-# Install packages needed to build node modules
-RUN apt-get update -qq && \
-    apt-get install --no-install-recommends -y build-essential node-gyp pkg-config python-is-python3
-
 # Install node modules
 COPY frontend/package-lock.json frontend/package.json ./
 RUN npm ci --include=dev
@@ -38,9 +34,6 @@ COPY branding /app/branding
 
 # Build application
 RUN npm run build
-
-# Remove development dependencies
-RUN npm prune --omit=dev
 
 
 # Final stage for app image

@@ -11,6 +11,8 @@ from typing import cast
 
 from boto3.session import Session as Boto3Session
 
+from table_lists import read_table_list
+
 # Configuration
 R2_BUCKET_NAME = "pandects-bulk"
 R2_ENDPOINT = "https://7b5e7846d94ee35b35e21999fc4fad5b.r2.cloudflarestorage.com"
@@ -96,11 +98,7 @@ def sha256_file(path: Path) -> str:
 
 
 def read_table_allowlist(path: Path) -> list[str]:
-    tables: list[str] = []
-    for raw_line in path.read_text().splitlines():
-        table = raw_line.split("#", 1)[0].strip()
-        if table:
-            tables.append(table)
+    tables = read_table_list(path)
     if not tables:
         raise Exception(f"Table allowlist is empty: {path}")
     if len(tables) != len(set(tables)):

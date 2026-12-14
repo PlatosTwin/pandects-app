@@ -7,6 +7,8 @@ import uuid
 from html import unescape
 from typing import Any, TypedDict
 
+from etl.domain.g_sections import parse_section_standard_ids
+
 
 _TAG_RE = re.compile(r"<[^>]+>")
 _SPACE_RE = re.compile(r"\s+")
@@ -98,24 +100,12 @@ class TaxModuleLLMRow(TypedDict):
 
 
 def strip_tags_to_text(xml_fragment: str) -> str:
+    """Collapse an XML/HTML fragment to plain text and unescape HTML entities.
+
+    h_taxonomy.strip_xml_tags_to_text is the same strip without unescaping.
+    """
     no_tags = _TAG_RE.sub(" ", xml_fragment)
     return _SPACE_RE.sub(" ", unescape(no_tags)).strip()
-
-
-def parse_standard_ids(raw_value: object) -> list[str]:
-    if raw_value is None:
-        return []
-    if isinstance(raw_value, list):
-        return [str(item).strip() for item in raw_value if str(item).strip()]
-    if isinstance(raw_value, str):
-        stripped = raw_value.strip()
-        if stripped == "":
-            return []
-        parsed = json.loads(stripped)
-        if not isinstance(parsed, list):
-            raise ValueError("Expected JSON list of standard IDs.")
-        return [str(item).strip() for item in parsed if str(item).strip()]
-    raise TypeError(f"Unsupported standard-id payload type: {type(raw_value)!r}")
 
 
 def context_type_for_article(article_title_normed: str | None) -> str:
@@ -159,8 +149,8 @@ def is_tax_related_section(row: TaxSectionRow, *, tax_standard_ids: set[str]) ->
         return True
 
     standard_ids = (
-        parse_standard_ids(row.get("section_standard_id_gold_label"))
-        or parse_standard_ids(row.get("section_standard_id"))
+        parse_section_standard_ids(row.get("section_standard_id_gold_label"))
+        or parse_section_standard_ids(row.get("section_standard_id"))
     )
     return any(standard_id in tax_standard_ids for standard_id in standard_ids)
 

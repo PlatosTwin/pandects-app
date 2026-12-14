@@ -7,6 +7,8 @@ from datetime import date, datetime
 from pathlib import Path
 
 from etl.domain.dedupe_signatures import (
+    CONTAINMENT_DUPLICATE_THRESHOLD,
+    JACCARD_DUPLICATE_THRESHOLD,
     CoverIdentity,
     DuplicateAction,
     SurvivorCandidate,
@@ -17,7 +19,6 @@ from etl.domain.dedupe_signatures import (
     extract_cover_identity,
     extract_dated_as_of,
     extract_party_tokens,
-    is_content_duplicate,
     normalize_party_name,
     normalized_shingles,
     party_metadata_conflict,
@@ -71,7 +72,7 @@ class SimilarityTests(unittest.TestCase):
         scores = similarity_scores(_sig(inner), _sig(wrapper))
         self.assertLess(scores.jaccard, 0.5)
         self.assertGreater(scores.containment, 0.9)
-        self.assertTrue(is_content_duplicate(_sig(inner), _sig(wrapper)))
+        self.assertGreaterEqual(scores.containment, CONTAINMENT_DUPLICATE_THRESHOLD)
 
     def test_distinct_documents_are_not_duplicates(self) -> None:
         left = _sig(_text(0, 2000))
@@ -79,7 +80,8 @@ class SimilarityTests(unittest.TestCase):
         scores = similarity_scores(left, right)
         self.assertLess(scores.jaccard, 0.05)
         self.assertLess(scores.containment, 0.1)
-        self.assertFalse(is_content_duplicate(left, right))
+        self.assertLess(scores.jaccard, JACCARD_DUPLICATE_THRESHOLD)
+        self.assertLess(scores.containment, CONTAINMENT_DUPLICATE_THRESHOLD)
 
     def test_shingles_ignore_page_numbers_and_punctuation(self) -> None:
         base_words = _text(0, 200)

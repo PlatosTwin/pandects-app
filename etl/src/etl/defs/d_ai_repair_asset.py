@@ -27,6 +27,10 @@ import time
 from etl.defs.resources import DBResource, PipelineConfig
 from etl.defs.resources import AIRepairAttemptPriority
 from etl.defs.f_xml_asset import (
+    ingestion_cleanup_a_xml_verify_asset,
+    regular_ingest_xml_verify_asset,
+)
+from etl.domain.xml_hard_rules import (
     SECTION_NONSEQ_DETAIL_RE,
     XML_REASON_BODY_STARTS_NON_ARTICLE,
     XML_REASON_FIRST_ARTICLE_NOT_ONE,
@@ -37,9 +41,7 @@ from etl.defs.f_xml_asset import (
     article_heading_first_page_uuid,
     article_number_from_title,
     extract_body_page_uuid_article_map,
-    ingestion_cleanup_a_xml_verify_asset,
     extract_toc_section_sequences,
-    regular_ingest_xml_verify_asset,
     section_heading_first_page_uuid,
 )
 from etl.utils.post_asset_refresh import run_post_asset_refresh

@@ -8,7 +8,7 @@ from flask import g
 from flask_smorest import Blueprint
 from flask.views import MethodView
 
-from backend.routes.deps import AccessContextProtocol
+from backend.core.deps import AccessContextProtocol
 from backend.schemas.tax_clauses import (
     TaxClausesArgsPayload,
     TaxClausesQueryArgsSchema,

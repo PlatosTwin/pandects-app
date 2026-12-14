@@ -1,6 +1,7 @@
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
 from __future__ import annotations
 
+import json
 import re
 import unicodedata
 import uuid
@@ -59,6 +60,58 @@ _PRE_ARTICLE_AGREEMENT_OPENING_RE = re.compile(
     r"^(?:WHEREAS\b|RECITALS?\b|BACKGROUND\s*:?$|NOW,?\s+THEREFORE\b|THIS\s"
     r"|This\s[^.]{0,80}\bAgreement\b.{0,120}\b(?:made|entered|executed|dated|by\s+and|between|among)\b)"
 )
+
+
+def parse_section_standard_ids(raw: object) -> list[str]:
+    """Parse a stored `section_standard_id` value into a list of taxonomy ids.
+
+    The sections columns hold a JSON list of ids (as
+    h_taxonomy.serialize_taxonomy_labels writes it), a JSON string, or a bare
+    scalar id; a Python list is also accepted. List items must be strings or
+    numbers; null, bool, list and dict items raise. Each id is stripped, and empty
+    ids and repeats are dropped, keeping the first occurrence: the same
+    normalization the writer applies. backend/models/main_db.py keeps its own
+    stricter parser for served data.
+    """
+    if raw is None:
+        return []
+    if isinstance(raw, list):
+        items: list[object] = list(raw)
+    elif isinstance(raw, str):
+        serialized = raw.strip()
+        if not serialized:
+            return []
+        try:
+            parsed: object = json.loads(serialized)
+        except json.JSONDecodeError:
+            # A taxonomy id never starts with a bracket, so this is broken JSON.
+            if serialized[0] in "[{":
+                raise ValueError("section_standard_id holds malformed JSON.") from None
+            return [serialized]
+        if isinstance(parsed, list):
+            items = list(parsed)
+        elif isinstance(parsed, str):
+            items = [parsed]
+        elif isinstance(parsed, (int, float)) and not isinstance(parsed, bool):
+            return [serialized]
+        else:
+            raise ValueError(
+                "section_standard_id must be an id, a JSON string or a JSON list of ids."
+            )
+    else:
+        raise TypeError(f"Unsupported section_standard_id value: {type(raw)!r}")
+
+    ids: list[str] = []
+    seen: set[str] = set()
+    for item in items:
+        if isinstance(item, bool) or not isinstance(item, (str, int, float)):
+            raise ValueError("section_standard_id list items must be ids (strings or numbers).")
+        standard_id = str(item).strip()
+        if not standard_id or standard_id in seen:
+            continue
+        seen.add(standard_id)
+        ids.append(standard_id)
+    return ids
 
 
 def _local_tag_name(tag: str) -> str:
