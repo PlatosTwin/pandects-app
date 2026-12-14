@@ -5,6 +5,7 @@ interface ImportMetaEnv {
   readonly VITE_GA_DEBUG_MODE?: string;
   readonly VITE_GA_MEASUREMENT_ID?: string;
   readonly VITE_SMART_READER?: string;
+  readonly VITE_TRANSACTION_CHARTS?: string;
 }
 
 declare global {

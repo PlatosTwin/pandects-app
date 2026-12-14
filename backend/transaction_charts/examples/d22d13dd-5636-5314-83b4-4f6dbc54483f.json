@@ -1,0 +1,158 @@
+{
+  "schema_version": 2,
+  "agreement_uuid": "d22d13dd-5636-5314-83b4-4f6dbc54483f",
+  "structure_type": "asset_purchase",
+  "features": [],
+  "summary": "The Buyer buys the Transferred Assets of the Business (the Planters and related snack nut business) from the Seller Parent and its Subsidiaries that hold Transferred Assets, and assumes the Assumed Liabilities, for $3,350,000,000 in cash.",
+  "entities": [
+    {
+      "id": "seller_parent",
+      "name": "The Kraft Heinz Company",
+      "term": "Seller Parent",
+      "role": "seller",
+      "entity_type": "corporation",
+      "jurisdiction": "Delaware",
+      "note": null,
+      "formed_in": null,
+      "ceases_in": null
+    },
+    {
+      "id": "seller_subs",
+      "name": "Subsidiaries of the Seller Parent that hold Transferred Assets",
+      "term": "Sellers",
+      "role": "seller",
+      "entity_type": "group",
+      "jurisdiction": null,
+      "note": "Includes KFGB, KH Canada and KHFC (Kraft Heinz Foods Company), as the agreement names them",
+      "formed_in": null,
+      "ceases_in": null
+    },
+    {
+      "id": "business",
+      "name": "The Business (Transferred Assets)",
+      "term": "Business",
+      "role": "target",
+      "entity_type": "business",
+      "jurisdiction": null,
+      "note": "Products sold under the Brands (Planters, Corn Nuts, Cheez-Balls) and private-label snack nuts",
+      "formed_in": null,
+      "ceases_in": null
+    },
+    {
+      "id": "buyer",
+      "name": "Hormel Foods Corporation",
+      "term": "Buyer",
+      "role": "acquirer",
+      "entity_type": "corporation",
+      "jurisdiction": "Delaware",
+      "note": null,
+      "formed_in": null,
+      "ceases_in": null
+    }
+  ],
+  "steps": [
+    {
+      "id": "closing",
+      "order": 1,
+      "title": "Purchase and sale of the Transferred Assets at the Closing",
+      "description": "Each Seller sells, assigns, transfers, conveys and delivers to the Buyer all of its right, title and interest in the Transferred Assets, free and clear of Encumbrances other than Permitted Encumbrances. The Buyer assumes the Assumed Liabilities. The Sellers keep the Excluded Assets and the Excluded Liabilities. The Buyer pays $3,350,000,000 in cash and the Working Capital Amount to the Sellers.",
+      "timing": "Closing (12:01 a.m. Eastern time on the Closing Date)",
+      "sections": [
+        "254169cd-047c-5267-9ce6-4ea7ccff45c2",
+        "cf526eaa-f43f-5f6a-923a-b59e64713ed9",
+        "e08eace7-9bdc-525b-b47e-e07f84a0b9d6",
+        "dfc82596-84e6-57c3-85cb-339489353488",
+        "857abb6f-1082-527a-b564-a56655f570fc",
+        "1cc3493e-cec8-5672-823b-abe225f2d13c",
+        "d3bf3968-1062-5297-b505-045f1b8f1114"
+      ]
+    }
+  ],
+  "ownership": [
+    {
+      "parent": "seller_parent",
+      "child": "seller_subs",
+      "label": "Subsidiaries",
+      "from_step": null,
+      "until_step": null
+    },
+    {
+      "parent": "seller_parent",
+      "child": "business",
+      "label": null,
+      "from_step": null,
+      "until_step": "closing"
+    },
+    {
+      "parent": "seller_subs",
+      "child": "business",
+      "label": null,
+      "from_step": null,
+      "until_step": "closing"
+    },
+    {
+      "parent": "buyer",
+      "child": "business",
+      "label": "Transferred Assets",
+      "from_step": "closing",
+      "until_step": null
+    }
+  ],
+  "actions": [
+    {
+      "step": "closing",
+      "kind": "asset_transfer",
+      "from": "seller_parent",
+      "to": "buyer",
+      "label": "Seller Parent sells its Transferred Assets to the Buyer; the Buyer assumes the Assumed Liabilities",
+      "survivor_term": null
+    },
+    {
+      "step": "closing",
+      "kind": "asset_transfer",
+      "from": "seller_subs",
+      "to": "buyer",
+      "label": "Each other Seller sells its Transferred Assets to the Buyer",
+      "survivor_term": null
+    }
+  ],
+  "consideration": [
+    {
+      "step": "closing",
+      "kind": "cash",
+      "from": "buyer",
+      "to": "seller_parent",
+      "label": "$3,350,000,000 in cash, paid to the Sellers (Purchase Price)"
+    },
+    {
+      "step": "closing",
+      "kind": "cash",
+      "from": "buyer",
+      "to": "seller_parent",
+      "label": "Working Capital Amount of $80,000,000 in cash, paid to the Sellers"
+    },
+    {
+      "step": "closing",
+      "kind": "assumed_liabilities",
+      "from": "buyer",
+      "to": "seller_parent",
+      "label": "Assumption of the Assumed Liabilities (part of the Purchase Price)"
+    }
+  ],
+  "notes": [
+    "The Purchase Price is $3,350,000,000 in cash plus the assumption of the Assumed Liabilities.",
+    "After Closing, the Actual Inventory Amount is compared with the Inventory Lower Limit ($163,000,000) and Inventory Upper Limit ($169,000,000), and the difference is paid in cash by the Seller Parent or the Buyer.",
+    "Equity interests in any other Person are Excluded Assets; no entity is transferred.",
+    "The Purchase Price is allocated among the Sellers as set forth in Section 2.9 of the Disclosure Schedules."
+  ],
+  "uncertainty": [
+    "The agreement does not list every Seller. It names KFGB, KH Canada and KHFC as Subsidiaries of the Seller Parent, and KHFC signs the Deeds; which other Subsidiaries hold Transferred Assets is not stated.",
+    "The cash is paid to the Sellers through an account the Seller Parent designates; the chart shows the Seller Parent as the recipient.",
+    "The agreement does not state the percentage of each Seller that the Seller Parent owns, other than that each is a Subsidiary."
+  ],
+  "provenance": {
+    "generator": "claude-code-subagent",
+    "brief_version": "2026-12-12",
+    "generated_at": "2026-12-13"
+  }
+}

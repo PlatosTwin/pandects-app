@@ -43,6 +43,29 @@ function getRouteDefinition(pathname) {
     };
   }
 
+  // Only a UUID-shaped segment matches; any other path stays a 404.
+  if (
+    /^\/agreements\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/transaction-structure$/i.test(
+      normalizedPath,
+    )
+  ) {
+    return {
+      pathname: "/agreements/:agreementUuid/transaction-structure",
+      title: "Transaction Structure | Pandects",
+      description:
+        "The structure chart of a merger agreement: entities, ownership, steps and consideration.",
+      pageType: "WebPage",
+      pageName: "Transaction Structure",
+      pageDescription:
+        "The structure chart of a merger agreement: entities, ownership, steps and consideration.",
+      robots: NOINDEX_FOLLOW,
+      renderStrategy: "runtime",
+      indexable: false,
+      queryRobots: NOINDEX_FOLLOW,
+      sitemap: false,
+    };
+  }
+
   return null;
 }
 

@@ -42,6 +42,8 @@ export const keys = {
     /** Smart-reader index; anonymous callers get it redacted around the focus. */
     readerIndex: (uuid: string, focusSectionUuid?: string | null) =>
       ["agreement", uuid, "reader-index", focusSectionUuid ?? null] as const,
+    /** Stored transaction structure chart (`v1/agreements/<uuid>/transaction-chart`). */
+    transactionChart: (uuid: string) => ["agreement", uuid, "transaction-chart"] as const,
   },
   agreements: {
     summary: ["agreements", "summary"] as const,
