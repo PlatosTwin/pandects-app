@@ -137,6 +137,12 @@ class PrepareTests(_Case):
         self.assertTrue(self.rdir.out_dir.is_dir())
         self.assertEqual(result["prepared"], ["a"])
 
+    def test_nothing_to_review_writes_no_folder(self) -> None:
+        result = self._prepare(["gated"])
+
+        self.assertEqual(result["counts"], {"requested": 1, "prepared": 0, "skipped": 1})
+        self.assertFalse(self.rdir.root.exists())
+
     def test_no_scope_means_the_whole_backlog(self) -> None:
         self.assertEqual(self._prepare(None, dry_run=True)["would_prepare"], ["b-1", "b-2"])
 

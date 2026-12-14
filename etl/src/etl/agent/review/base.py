@@ -327,11 +327,15 @@ def run_prepare(
         if dry_run:
             emit(f"PROGRESS review_{contract.name}_prepare 0/{len(taken)} dry_run=1 skipped={len(skipped)}")
             return result
+        if not taken:
+            # Nothing to review: write no folder, so a later run can use the same path.
+            emit(f"PROGRESS review_{contract.name}_prepare 0/0 skipped={len(skipped)}")
+            return result
         if rdir.manifest_path.exists():
             raise ValueError(f"{rdir.manifest_path} exists: use a new folder for each review run.")
         rdir.in_dir.mkdir(parents=True, exist_ok=True)
         rdir.out_dir.mkdir(parents=True, exist_ok=True)
-        body = contract.prepare(runtime, conn, taken, rdir, emit) if taken else {"items": {}}
+        body = contract.prepare(runtime, conn, taken, rdir, emit)
     manifest: dict[str, Any] = {
         "contract": contract.name,
         "manifest_version": MANIFEST_VERSION,
