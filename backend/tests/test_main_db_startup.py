@@ -286,8 +286,8 @@ class MainDbStartupTests(unittest.TestCase):
 
 
 def tearDownModule() -> None:
-    for path in _TEMP_DB_PATHS:
-        os.unlink(path)
+    while _TEMP_DB_PATHS:
+        os.unlink(_TEMP_DB_PATHS.pop())
 
 
 if __name__ == "__main__":
