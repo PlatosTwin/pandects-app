@@ -397,6 +397,40 @@ def canonical_post_repair_verify_queue_sql(schema: str, *, scoped: bool = False)
     """
 
 
+# Marks an XML version that ingestion_cleanup_b has re-queued for verification once.
+# The row lives in xml_status_reasons while the version's status is still NULL, and
+# setting the status (verified or invalid) replaces the version's reason rows.
+XML_REASON_VERIFY_REQUEUED = "verify_requeued"
+
+
+def canonical_unverified_repaired_xml_requeue_sql(schema: str) -> str:
+    """Repaired latest XML that verification left without a status and that was never re-queued.
+
+    No managed job's scope selection picks such a row on its own, so
+    ingestion_cleanup_b adds it to a new run's scope once per XML version.
+    Rows with stale body tags are left to the fresh XML build queue, which
+    rebuilds them.
+    """
+    xml_status_reasons_table = _table_names(schema)["xml_status_reasons"]
+    return f"""
+    {canonical_components_cte_sql(schema)}
+    SELECT s.agreement_uuid, s.latest_xml_version AS xml_version
+    FROM state_components s
+    WHERE s.has_latest_xml = 1
+      AND s.latest_xml_status IS NULL
+      AND s.latest_xml_ai_repair_attempted = 1
+      AND s.has_stale_body_tags = 0
+      AND NOT EXISTS (
+            SELECT 1
+            FROM {xml_status_reasons_table} r
+            WHERE r.agreement_uuid = s.agreement_uuid
+              AND r.xml_version = s.latest_xml_version
+              AND r.reason_code = '{XML_REASON_VERIFY_REQUEUED}'
+      )
+    ORDER BY s.agreement_uuid ASC
+    """
+
+
 def canonical_ai_repair_enqueue_queue_sql(schema: str, *, scoped: bool = False) -> str:
     tables = _table_names(schema)
     xml_table = tables["xml"]

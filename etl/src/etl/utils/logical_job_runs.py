@@ -697,6 +697,26 @@ def load_logical_run_scope(conn: Any, *, schema: str, logical_run_id: str) -> li
     ]
 
 
+def fetch_agreement_uuids_in_unfinished_logical_runs(conn: Any, *, schema: str) -> set[str]:
+    """Agreements in the scope of any managed job's RUNNING or FAILED logical run.
+
+    Such a run can still resume, and may have a batch in flight for these agreements.
+    """
+    rows = conn.execute(
+        text(
+            f"""
+            SELECT DISTINCT a.agreement_uuid
+            FROM {_job_run_agreements_table(schema, conn)} a
+            JOIN {_job_runs_table(schema, conn)} r
+                ON r.logical_run_id = a.logical_run_id
+            WHERE r.status IN :statuses
+            """
+        ).bindparams(bindparam("statuses", expanding=True)),
+        {"statuses": [LOGICAL_RUN_STATUS_RUNNING, LOGICAL_RUN_STATUS_FAILED]},
+    ).scalars().all()
+    return {str(row) for row in rows}
+
+
 def _abandon_active_runs(
     conn: Any,
     *,

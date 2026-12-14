@@ -396,6 +396,7 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
 
         with (
             patch("etl.defs.d_ai_repair_asset._select_ai_repair_scope", return_value=["agreement-1"]),
+            patch("etl.defs.d_ai_repair_asset._select_unverified_repaired_xml_for_requeue", return_value=[]),
             patch(
                 "etl.defs.d_ai_repair_asset.start_or_resume_logical_run",
                 return_value=SimpleNamespace(

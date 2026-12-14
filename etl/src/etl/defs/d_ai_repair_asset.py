@@ -27,6 +27,8 @@ import time
 from etl.defs.resources import DBResource, PipelineConfig
 from etl.defs.resources import AIRepairAttemptPriority
 from etl.defs.f_xml_asset import (
+    XML_VERIFY_BATCH_SCOPE_REPAIR,
+    _fetch_unpulled_xml_verify_batch,
     ingestion_cleanup_a_xml_verify_asset,
     regular_ingest_xml_verify_asset,
 )
@@ -44,7 +46,11 @@ from etl.domain.xml_hard_rules import (
     extract_toc_section_sequences,
     section_heading_first_page_uuid,
 )
-from etl.utils.pipeline_state_sql import canonical_ai_repair_enqueue_queue_sql
+from etl.utils.pipeline_state_sql import (
+    XML_REASON_VERIFY_REQUEUED,
+    canonical_ai_repair_enqueue_queue_sql,
+    canonical_unverified_repaired_xml_requeue_sql,
+)
 from etl.utils.batch_keys import agreement_batch_key
 from etl.utils.openai_batch import (
     extract_output_text_from_batch_body,
@@ -52,6 +58,7 @@ from etl.utils.openai_batch import (
 )
 from etl.utils.logical_job_runs import (
     build_logical_batch_scope_tag,
+    fetch_agreement_uuids_in_unfinished_logical_runs,
     load_active_logical_run,
     load_active_scope_for_job,
     run_managed_stage,
@@ -1528,6 +1535,102 @@ def _select_ai_repair_scope(
     )
 
 
+def _select_unverified_repaired_xml_for_requeue(
+    context: AssetExecutionContext,
+    db: DBResource,
+    pipeline_config: PipelineConfig,
+) -> list[tuple[str, int]]:
+    """Pick repaired latest XML that verification left with status NULL, for one more verify pass.
+
+    ingestion_cleanup_b adds these agreements to a new run's scope, and its
+    post-repair verify stage selects them. Each XML version is re-queued at most
+    once (XML_REASON_VERIFY_REQUEUED). A row whose verify batch may still be in
+    flight is never picked: nothing is picked while any repair-scope verify batch
+    is unpulled, and no agreement in a RUNNING or FAILED logical run is picked.
+    """
+    engine = db.get_engine()
+    schema = db.database
+    with engine.begin() as conn:
+        assert_tables_exist(conn, schema=schema, table_names=("xml_verify_batches", "xml_status_reasons"))
+        unpulled_batch = _fetch_unpulled_xml_verify_batch(conn, schema, batch_scope=XML_VERIFY_BATCH_SCOPE_REPAIR)
+        if unpulled_batch is not None:
+            context.log.info(
+                "ingestion_cleanup_b_ai_repair_enqueue_asset: re-queued no unverified repaired XML "
+                + "because repair verify batch %s is unpulled.",
+                unpulled_batch["batch_id"],
+            )
+            return []
+        rows = conn.execute(text(canonical_unverified_repaired_xml_requeue_sql(schema))).mappings().fetchall()
+        held_by_unfinished_runs = fetch_agreement_uuids_in_unfinished_logical_runs(conn, schema=schema)
+    candidates = [
+        (str(row["agreement_uuid"]), int(row["xml_version"]))
+        for row in rows
+        if str(row["agreement_uuid"]) not in held_by_unfinished_runs
+    ]
+    selected = candidates[: pipeline_config.xml_agreement_batch_size]
+    if rows:
+        context.log.info(
+            "ingestion_cleanup_b_ai_repair_enqueue_asset: unverified repaired XML never re-queued=%s, "
+            + "held by unfinished logical runs=%s, re-queued now=%s.",
+            len(rows),
+            len(rows) - len(candidates),
+            len(selected),
+        )
+    return selected
+
+
+def _mark_unverified_repaired_xml_requeued(
+    context: AssetExecutionContext,
+    db: DBResource,
+    *,
+    rows: list[tuple[str, int]],
+    logical_run_id: str,
+) -> int:
+    """Record that each XML version in rows was re-queued, so it is never re-queued again."""
+    if not rows:
+        return 0
+    engine = db.get_engine()
+    schema = db.database
+    insert_q = text(
+        f"""
+        INSERT INTO {schema}.xml_status_reasons (
+            agreement_uuid,
+            xml_version,
+            reason_code,
+            reason_detail,
+            page_uuid,
+            created_at
+        )
+        SELECT x.agreement_uuid, x.version, :reason_code, :reason_detail, NULL, UTC_TIMESTAMP()
+        FROM {schema}.xml x
+        WHERE x.agreement_uuid = :agreement_uuid
+          AND x.version = :version
+          AND x.latest = 1
+          AND x.status IS NULL
+        """
+    )
+    marked = 0
+    with engine.begin() as conn:
+        for agreement_uuid, version in rows:
+            marked += int(
+                conn.execute(
+                    insert_q,
+                    {
+                        "reason_code": XML_REASON_VERIFY_REQUEUED,
+                        "reason_detail": f"re-queued for verification by ingestion_cleanup_b logical run {logical_run_id}",
+                        "agreement_uuid": agreement_uuid,
+                        "version": version,
+                    },
+                ).rowcount
+                or 0
+            )
+    context.log.info(
+        "ingestion_cleanup_b_ai_repair_enqueue_asset: re-queued %s unverified repaired XML rows for verification.",
+        marked,
+    )
+    return marked
+
+
 @dg.asset(name="05-01_ai_repair_enqueue_asset")
 def ai_repair_enqueue_asset(
     context: AssetExecutionContext,
@@ -1638,14 +1741,23 @@ def ingestion_cleanup_b_ai_repair_enqueue_asset(
     pipeline_config: PipelineConfig,
 ) -> List[str]:
     selected_scope = _select_ai_repair_scope(context, db, pipeline_config)
+    requeue_rows = _select_unverified_repaired_xml_for_requeue(context, db, pipeline_config)
     logical_run = start_or_resume_logical_run(
         context,
         db=db,
         pipeline_config=pipeline_config,
         job_name="ingestion_cleanup_b",
         initial_stage="ingestion_cleanup_b_ai_repair_enqueue",
-        selected_agreement_uuids=selected_scope,
+        selected_agreement_uuids=sorted({*selected_scope, *(agreement_uuid for agreement_uuid, _ in requeue_rows)}),
     )
+    if logical_run is not None and not logical_run.resumed_existing:
+        run_scope = set(logical_run.agreement_uuids)
+        _ = _mark_unverified_repaired_xml_requeued(
+            context,
+            db,
+            rows=[row for row in requeue_rows if row[0] in run_scope],
+            logical_run_id=logical_run.logical_run_id,
+        )
     scope_uuids = logical_run.agreement_uuids if logical_run is not None else []
 
     return run_managed_stage(
