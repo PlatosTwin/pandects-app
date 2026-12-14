@@ -168,59 +168,6 @@ class ZitadelIdValidationTests(_AuthAppTestCase):
                 self.assertEqual(calls, [(f"{_ZITADEL_ISSUER}/v2/idp_intents", "POST")])
 
 
-class OAuthBrowserCookieClearTests(_AuthAppTestCase):
-    """BE-MA-02: logout and account delete must drop the OAuth browser-session cookie."""
-
-    _COOKIE = "pdcts_oauth_browser"
-    _COOKIE_PATH = "/v1/auth/oauth"
-
-    def _verified_user_with_browser_cookie(self, client, *, email: str) -> str:
-        import backend.app as backend_app
-        from backend.extensions import db
-        from backend.models.auth import AuthUser
-        from backend.routes.auth.cookies import _oauth_browser_cookie_serializer
-
-        with self.app.app_context():
-            user = AuthUser()
-            user.email = email
-            user.password_hash = backend_app.generate_password_hash("password123")
-            user.email_verified_at = backend_app._utc_now()
-            db.session.add(user)
-            db.session.commit()
-            user_id = user.id
-            with self.app.test_request_context("/v1/auth/zitadel/complete", method="POST"):
-                token = backend_app._issue_session_token(user_id)
-            value = _oauth_browser_cookie_serializer().dumps({"user_id": user_id})
-        client.set_cookie(self._COOKIE, value, path=self._COOKIE_PATH)
-        self.assertIsNotNone(client.get_cookie(self._COOKIE, path=self._COOKIE_PATH))
-        return token
-
-    def test_logout_clears_oauth_browser_cookie(self) -> None:
-        client = self.app.test_client()
-        token = self._verified_user_with_browser_cookie(client, email="browser-logout@example.com")
-
-        res = client.post("/v1/auth/logout", headers={"Authorization": f"Bearer {token}"})
-
-        self.assertEqual(res.status_code, 200)
-        self.assertIsNone(client.get_cookie(self._COOKIE, path=self._COOKIE_PATH))
-
-    def test_account_delete_clears_oauth_browser_cookie(self) -> None:
-        import backend.app as backend_app
-
-        client = self.app.test_client()
-        token = self._verified_user_with_browser_cookie(client, email="browser-delete@example.com")
-
-        with patch.object(backend_app, "_oauth_fetch_json", lambda *_args, **_kwargs: {"details": {}}):
-            res = client.post(
-                "/v1/auth/account/delete",
-                json={"confirm": "Delete"},
-                headers={"Authorization": f"Bearer {token}"},
-            )
-
-        self.assertEqual(res.status_code, 200)
-        self.assertIsNone(client.get_cookie(self._COOKIE, path=self._COOKIE_PATH))
-
-
 class McpAuthUnavailableMessageTests(_AuthAppTestCase):
     """BE-MA-03: a 503 from MCP auth must not echo config names or upstream error text."""
 

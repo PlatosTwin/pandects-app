@@ -26,7 +26,6 @@ The backend runs its own OAuth 2.0 authorization server under `/v1/auth/oauth`. 
 | `POST /v1/auth/oauth/token` | Grants `authorization_code` and `refresh_token`. |
 | `GET /v1/auth/oauth/jwks.json` | Public keys of the active signing keys. |
 | `GET /v1/auth/oauth/consent/client`, `POST /v1/auth/oauth/consent` | Consent data and consent record for the web app's `/oauth/consent` page. |
-| `POST /v1/auth/oauth/browser-session` | Links the signed-in web session to the authorize flow. |
 
 The flow:
 
