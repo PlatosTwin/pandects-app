@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Protocol, TypedDict, cast
 from urllib.parse import urlparse
 
-from datasketch import MinHash, MinHashLSH
+from datasketch import MinHashLSH
 
 import requests
 from bs4 import BeautifulSoup
@@ -29,8 +29,8 @@ from etl.domain.dedupe_signatures import (
     DocumentSignature,
     DuplicateAction,
     LSH_INDEX_THRESHOLD,
+    MINHASH_NUM_PERM,
     SurvivorCandidate,
-    compute_content_fingerprint,
     compute_document_signature,
     decide_duplicate,
     extract_cover_identity,
@@ -136,14 +136,6 @@ class StagedFiling:
     cover_identity: CoverIdentity | None
 
 
-@dataclass(frozen=True)
-class ExhibitSignature:
-    page_count: int
-    auto_status_verified: bool
-    content_fingerprint: str
-    minhash: MinHash
-
-
 class SecDailyIndexUnavailable(Exception):
     """Raised when a requested SEC daily index is unavailable to the ingest job."""
 
@@ -160,9 +152,6 @@ class IndexFiling(TypedDict):
     file_name: str
 
 
-# MinHash parameters for near-duplicate detection
-_MINHASH_NUM_PERM = 128  # Number of permutations (higher = more accurate, slower)
-_MINHASH_SHINGLE_SIZE = 5  # Size of word shingles
 _AUTO_VERIFY_FIRST_CHARS = 500
 _AUTO_VERIFY_MIN_PAGES = 15
 _AUTO_VERIFY_INCLUDE_PHRASES = (
@@ -171,42 +160,6 @@ _AUTO_VERIFY_INCLUDE_PHRASES = (
     "membership interest purchase",
 )
 _AUTO_VERIFY_EXCLUDE_PHRASES = ("amend", "restate")
-
-
-def _compute_minhash(rendered_text: str) -> MinHash:
-    """Compute a MinHash signature for near-duplicate detection.
-    
-    Uses only the first 20,000 characters to focus on the main agreement content
-    (roughly the first N pages equivalent) and ignore exhibit sections that may 
-    differ between filings.
-    Uses word-level shingles (n-grams) for robustness against minor text differences.
-    For very short texts (fewer words than shingle size), falls back to individual words.
-    """
-    # Use only the first 20,000 characters (roughly first N pages equivalent)
-    text = rendered_text[:20000]
-    
-    mh = MinHash(num_perm=_MINHASH_NUM_PERM)
-    words = text.lower().split()
-    
-    if len(words) < _MINHASH_SHINGLE_SIZE:
-        # Fallback for very short documents: use individual words
-        for word in words:
-            mh.update(word.encode("utf-8"))
-    else:
-        # Create shingles (word n-grams)
-        for i in range(len(words) - _MINHASH_SHINGLE_SIZE + 1):
-            shingle = " ".join(words[i:i + _MINHASH_SHINGLE_SIZE])
-            mh.update(shingle.encode("utf-8"))
-    return mh
-
-
-def _compute_content_fingerprint(rendered_text: str) -> str:
-    """Compute a stable fingerprint for exact duplicate detection.
-
-    Delegates to dedupe_signatures.compute_content_fingerprint (kept as a
-    module-level name for the legacy ExhibitSignature path and tests).
-    """
-    return compute_content_fingerprint(rendered_text)
 
 
 def fetch_document_signature(
@@ -227,22 +180,6 @@ def fetch_document_signature(
     return (
         compute_document_signature(agreement_text, page_count=page_count),
         extract_cover_identity(agreement_text),
-    )
-
-
-def fetch_exhibit_signature(exhibit_url: str, *, user_agent: str = SEC_USER_AGENT) -> ExhibitSignature | None:
-    fetch_result = _fetch_exhibit_content(exhibit_url, user_agent=user_agent)
-    if fetch_result is None:
-        return None
-    content, is_txt, is_html = fetch_result
-    agreement_text, page_count = _render_agreement_text_and_page_count(
-        content, is_txt=is_txt, is_html=is_html
-    )
-    return ExhibitSignature(
-        page_count=page_count,
-        auto_status_verified=should_auto_verify_agreement(agreement_text, page_count),
-        content_fingerprint=_compute_content_fingerprint(agreement_text),
-        minhash=_compute_minhash(agreement_text),
     )
 
 
@@ -515,7 +452,7 @@ def fetch_new_filings_sec_index(
     # LSH over FULL-TEXT minhashes at a low threshold: a copy embedded in a
     # larger wrapper can have low Jaccard despite near-total containment, so
     # the index only surfaces candidates and _should_merge_batch_pair decides.
-    lsh = MinHashLSH(threshold=LSH_INDEX_THRESHOLD, num_perm=_MINHASH_NUM_PERM)
+    lsh = MinHashLSH(threshold=LSH_INDEX_THRESHOLD, num_perm=MINHASH_NUM_PERM)
     fingerprint_first_seen: dict[str, int] = {}
 
     for idx, candidate in enumerate(ma_candidates):
