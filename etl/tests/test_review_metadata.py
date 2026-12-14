@@ -122,7 +122,7 @@ class SelectionTests(unittest.TestCase):
             _flags(U6, counsel_missing=1, has_stale_tags=1),
             _flags(U7, has_verified_xml=0, metadata_missing=1),
         ]
-        unknown = "88888888-8888-8888-8888-888888888888"
+        unknown = "abcdef88-8888-8888-8888-88888888888a"
         conn = _conn({"AS has_stale_tags": FakeResult(rows)})
         states = {
             U7: AgreementState(
@@ -135,7 +135,7 @@ class SelectionTests(unittest.TestCase):
                 cast(Connection, cast(object, conn)), "pdx", [U1, U2, U3, U4, U5, U6, U7, unknown.upper()]
             )
         fetched.assert_called_once()
-        self.assertEqual(sorted(fetched.call_args.args[2]), [U7, unknown])
+        self.assertEqual(sorted(fetched.call_args.args[2]), [U7, unknown.upper()])
         self.assertNotIn(U1, skipped)
         self.assertIn("already set", skipped[U2])
         self.assertIn("gated or not paginated", skipped[U3])
@@ -143,8 +143,16 @@ class SelectionTests(unittest.TestCase):
         self.assertIn("no notices (counsel) section", skipped[U5])
         self.assertIn("re-tagged after the latest XML", skipped[U6])
         self.assertIn("not verified", skipped[U7])
-        self.assertEqual(skipped[unknown], "unknown agreement uuid")
+        self.assertEqual(skipped[unknown.upper()], "unknown agreement uuid")
+        self.assertNotIn(unknown, skipped)
         self.assertIn("a.agreement_uuid IN", conn.executed_sql[0])
+
+    def test_eligible_keys_reasons_by_the_uuid_as_given(self) -> None:
+        lower = "abcdef11-1111-1111-1111-11111111111a"
+        conn = _conn({"AS has_stale_tags": FakeResult([_flags(lower)])})
+        skipped = C.eligible(cast(Connection, cast(object, conn)), "pdx", [lower.upper()])
+        self.assertEqual(list(skipped), [lower.upper()])
+        self.assertIn("already set", skipped[lower.upper()])
 
 
 class PrepareTests(_TempDir):
@@ -322,6 +330,38 @@ class ValidateTests(unittest.TestCase):
         _, notes = self._ok(_output(), _manifest(empty_fields=["acquirer_counsel"]))
         self.assertIn("already set, not used: target, acquirer, deal_type, target_counsel", notes)
 
+    def test_placeholders_are_rejected_in_every_field(self) -> None:
+        for key in M.OUTPUT_KEYS:
+            for junk in ("N/A", "none", "Unknown", "not stated", "In-House", "-", "TBD", "null"):
+                with self.subTest(key=key, junk=junk):
+                    self.assertIn("placeholder", self._bad(_output(**{key: junk})))
+        _, notes = self._ok(_output(notes="none"))
+        self.assertEqual(notes, [])
+
+    def test_counsel_firm_count_and_length_are_capped(self) -> None:
+        nine = "; ".join(f"Firm {i} LLP" for i in range(9))
+        self.assertIn("9 firms, the limit is 8", self._bad(_output(target_counsel=nine)))
+        eight = "; ".join(f"Firm {i} LLP" for i in range(8))
+        judgment, _ = self._ok(_output(target_counsel=eight))
+        self.assertEqual(judgment["counsel"]["target_counsel"], eight)
+        long_firm = "A" * 513 + " LLP"
+        self.assertIn("the limit is 512", self._bad(_output(acquirer_counsel=long_firm)))
+        self.assertIn("placeholder", self._bad(_output(acquirer_counsel="Wachtell LLP; N/A")))
+
+    def test_agreement_uuid_key_must_match_the_file(self) -> None:
+        judgment, _ = self._ok(_output(agreement_uuid=U1.upper()))
+        self.assertNotIn("agreement_uuid", judgment)
+        self.assertIn("does not match the file name", self._bad(_output(agreement_uuid=U2)))
+        self.assertIn("agreement_uuid: must be a string", self._bad(_output(agreement_uuid=1)))
+
+    def test_values_for_a_request_the_agreement_was_not_selected_for_are_noted(self) -> None:
+        _, notes = self._ok(_output(), _manifest(needs_metadata=False))
+        self.assertIn(
+            "not used: target, acquirer, deal_type (the agreement was not selected for the metadata request)", notes
+        )
+        _, notes = self._ok(_output(), _manifest(needs_counsel=False))
+        self.assertTrue(any("not selected for the counsel request" in n for n in notes))
+
     def test_whatever_the_pipeline_builders_reject_is_rejected(self) -> None:
         with patch.object(M, "build_offline_update_params", side_effect=TypeError("target must be a string or null.")):
             self.assertIn("metadata: target must be a string", self._bad(_output()))
@@ -350,9 +390,12 @@ def _judgment(**overrides: Any) -> dict[str, Any]:
 
 
 class ApplyTests(unittest.TestCase):
-    def _apply_conn(self, current: dict[str, Any], *, rowcount: int = 1) -> RecordingConnection:
+    def _apply_conn(
+        self, current: dict[str, Any], *, rowcount: int = 1, flags: dict[str, Any] | None = None
+    ) -> RecordingConnection:
         return _conn(
             {
+                "AS has_stale_tags": FakeResult([flags or _flags(U1, metadata_missing=1, counsel_missing=1)]),
                 "FOR UPDATE": FakeResult([current]),
                 "agent_review_log": FakeResult(),
                 "target = COALESCE(target, :target)": FakeResult(rowcount=rowcount),
@@ -467,7 +510,7 @@ class ApplyTests(unittest.TestCase):
             _ = self._run(conn, nulls)
 
     def test_a_deleted_agreement_skips(self) -> None:
-        conn = _conn({"FOR UPDATE": FakeResult([])})
+        conn = _conn({"AS has_stale_tags": FakeResult([]), "FOR UPDATE": FakeResult([])})
         with self.assertRaisesRegex(SkipApply, "no longer exists"):
             _ = self._run(conn, _judgment())
 
@@ -476,6 +519,7 @@ class ApplyTests(unittest.TestCase):
         synced = {"target_counsel": "Dinsmore & Shohl LLP", "acquirer_counsel": "Bowles Rice LLP"}
         conn = _conn(
             {
+                "AS has_stale_tags": FakeResult([_flags(U1, metadata_missing=1, counsel_missing=1)]),
                 "FOR UPDATE": FakeResult([current]),
                 "agent_review_log": FakeResult(),
                 "target = COALESCE(target, :target)": FakeResult(rowcount=1),
@@ -502,16 +546,48 @@ class ApplyTests(unittest.TestCase):
         self.assertEqual({row["side"] for row in mappings[0]}, {"target", "acquirer"})
 
     def test_check_one_reports_without_writing(self) -> None:
-        conn = _conn({"FROM pdx.agreements": FakeResult([_current()])})
+        flags = FakeResult([_flags(U1, metadata_missing=1, counsel_missing=1)])
+        conn = _conn({"AS has_stale_tags": flags, "FROM pdx.agreements": FakeResult([_current()])})
         message = C.check_one(fake_runtime(conn), cast(Connection, cast(object, conn)), U1, _judgment(), _manifest())
         self.assertEqual(message, "would set target, deal_type, target_counsel, announce_date")
-        self.assertEqual(len(conn.executed_sql), 1)
-        self.assertNotIn("FOR UPDATE", conn.executed_sql[0])
-        conn = _conn(
-            {"FROM pdx.agreements": FakeResult([_current(target="T", deal_type="merger", target_counsel="A", announce_date=date(2026, 1, 1))])}
-        )
+        self.assertEqual(len(conn.executed_sql), 2)
+        self.assertFalse(any("FOR UPDATE" in s or "UPDATE pdx" in s for s in conn.executed_sql))
+        full = _current(target="T", deal_type="merger", target_counsel="A", announce_date=date(2026, 1, 1))
+        conn = _conn({"AS has_stale_tags": flags, "FROM pdx.agreements": FakeResult([full])})
         with self.assertRaises(SkipApply):
             _ = C.check_one(fake_runtime(conn), cast(Connection, cast(object, conn)), U1, _judgment(), _manifest())
+
+
+class ApplyRecheckTests(ApplyTests):
+    """Apply writes only the field groups the agreement qualifies for now."""
+
+    def test_counsel_only_agreement_never_gets_metadata_or_announce_date(self) -> None:
+        flags = _flags(U1, metadata_missing=1, metadata_gate_ok=0, counsel_missing=1)
+        conn = self._apply_conn(_current(), flags=flags)
+        outcome, log, _, sync = self._run(conn, _judgment())
+        self.assertEqual(outcome, "set target_counsel")
+        self.assertFalse(any("target = COALESCE(target, :target)" in s for s in conn.executed_sql))
+        self.assertFalse(any("SET announce_date" in s for s in conn.executed_sql))
+        self.assertTrue(any("target_counsel = COALESCE" in s for s in conn.executed_sql))
+        logged = [p for s, p in conn.executed if "agent_review_log" in s]
+        self.assertEqual(json.loads(logged[0]["after_json"]), {"target_counsel": "Dinsmore & Shohl LLP"})
+        self.assertEqual(log.rows_written, 1)
+        sync.assert_called_once()
+
+    def test_metadata_only_agreement_never_gets_counsel(self) -> None:
+        flags = _flags(U1, metadata_missing=1, counsel_missing=1, has_stale_tags=1)
+        conn = self._apply_conn(_current(), flags=flags)
+        outcome, _, _, sync = self._run(conn, _judgment())
+        self.assertEqual(outcome, "set target, deal_type, announce_date")
+        self.assertFalse(any("target_counsel = COALESCE" in s for s in conn.executed_sql))
+        sync.assert_not_called()
+
+    def test_an_agreement_that_no_longer_qualifies_skips(self) -> None:
+        flags = _flags(U1, metadata_missing=1, metadata_gate_ok=0, counsel_missing=1, has_counsel_section=0)
+        conn = self._apply_conn(_current(), flags=flags)
+        with self.assertRaisesRegex(SkipApply, "no longer qualifies"):
+            _ = self._run(conn, _judgment())
+        self.assertFalse(any("agent_review_log" in s or "UPDATE pdx" in s for s in conn.executed_sql))
 
 
 class _InsertResult(FakeResult):
@@ -577,6 +653,7 @@ class JudgeBilledTests(_TempDir):
             provider = C.judge_billed(fake_runtime(conn), self.rdir, manifest, lambda _s: None)
 
         self.assertEqual(provider, "billed:gpt-5.4-mini")
+        self.assertEqual(provider, C.billed_label(fake_runtime(RecordingConnection())))
         self.assertEqual(json.loads(self.rdir.output_path(U3).read_text()), existing)
         out1 = json.loads(self.rdir.output_path(U1).read_text())
         self.assertEqual(
@@ -591,6 +668,7 @@ class JudgeBilledTests(_TempDir):
             },
         )
         self.assertIn("billed:gpt-5.4-mini", out1["notes"])
+        self.assertEqual(out1["agreement_uuid"], U1)
         # The output passes this contract's own validation.
         _ = C.validate_one(U1, out1, _manifest())
         out2 = json.loads(self.rdir.output_path(U2).read_text())
@@ -605,6 +683,13 @@ class JudgeBilledTests(_TempDir):
         self.assertIn("Acquirer name: A Corp.", responses.bodies[2]["input"][0]["content"])
         pages_sql = [p for s, p in conn.executed if "candidate_pages" in s]
         self.assertEqual(pages_sql[0]["agreement_uuids"], (U1, U2))
+
+    def test_billed_label_builds_no_client_and_reads_nothing(self) -> None:
+        conn = RecordingConnection()
+        with patch("etl.defs.i_tx_metadata_asset._oai_client") as client:
+            self.assertEqual(C.billed_label(fake_runtime(conn)), "billed:gpt-5.4-mini")
+        client.assert_not_called()
+        self.assertEqual(conn.executed, [])
 
     def test_judge_refuses_while_billed_providers_are_off(self) -> None:
         billed.reset()

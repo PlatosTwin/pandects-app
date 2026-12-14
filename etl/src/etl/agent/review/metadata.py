@@ -22,14 +22,24 @@ Input    in/<uuid>.md      header (uuid, filing date, URL, empty fields), the
                            first page and the first two body pages, and the
                            notices section(s), where counsel is named
 Output   out/<uuid>.json   {"target", "acquirer", "deal_type", "target_counsel",
-                            "acquirer_counsel", "agreement_date", "notes"}
+                            "acquirer_counsel", "agreement_date", "notes"};
+                           an optional "agreement_uuid" must match the file name
 Apply    the asset's own offline UPDATE statements (COALESCE: fill only NULL
          fields, never overwrite), `announce_date` from `agreement_date` when
          it is NULL and the date is 0 to 400 days before the filing date, the
          asset's `latest_sections_search` refresh, and the asset's counsel
          mapping sync (`agreement_counsel`, `counsel`), all in one transaction
-         per agreement. Afterwards `python -m etl.agent refresh --apply`
-         recomputes the summary tables.
+         per agreement. Apply rechecks the selection rules against the
+         database: it writes target, acquirer, deal_type and announce_date
+         only while the agreement qualifies for the metadata request, and the
+         counsel fields only while it qualifies for the counsel request.
+         `agent_review_log` holds one row per agreement with the old and new
+         values of the `agreements` columns that changed. The counsel mapping
+         rows (`counsel`, `agreement_counsel`) and the `latest_sections_search`
+         refresh are derived writes and are not logged row by row: both are
+         rebuilt from `agreements`. Afterwards `python -m etl.agent refresh
+         --apply` recomputes the summary tables (a command, not a step, so
+         `next_steps` is empty).
 """
 # pyright: reportAny=false, reportExplicitAny=false, reportPrivateUsage=false
 
@@ -57,6 +67,7 @@ from etl.agent.review.base import (
 )
 from etl.agent.runtime import Runtime
 from etl.agent.state import chunked, fetch_states, not_in_pipeline_reason, verified_xml_reason
+from etl.domain.counsel import split_counsel_names
 from etl.domain.i_tx_metadata_offline import (
     build_offline_counsel_update_params,
     build_offline_update_params,
@@ -70,7 +81,14 @@ METADATA_FIELDS = ("target", "acquirer", "deal_type")
 COUNSEL_FIELDS = ("target_counsel", "acquirer_counsel")
 FIELDS = METADATA_FIELDS + COUNSEL_FIELDS
 OUTPUT_KEYS = (*FIELDS, "agreement_date")
-OPTIONAL_KEYS = ("notes",)
+OPTIONAL_KEYS = ("notes", "agreement_uuid")
+# counsel.canonical_name is varchar(512); the counsel sync splits a value into firms.
+COUNSEL_FIRM_MAX_CHARS = 512
+COUNSEL_MAX_FIRMS = 8
+# Values that mean "not found". The judge writes null instead.
+PLACEHOLDERS = frozenset(
+    {"n/a", "na", "none", "null", "unknown", "not stated", "not applicable", "in-house", "-", "tbd"}
+)
 # agreements.target and agreements.acquirer are varchar(2048).
 NAME_MAX_CHARS = 2048
 ANNOUNCE_WINDOW_DAYS = 400
@@ -102,9 +120,10 @@ no web search, no outside knowledge, no database access.
   before you start the next.
 
 ## What to write
-One JSON object with exactly these keys. Every value is a string or null:
+One JSON object with these keys. Every value is a string or null:
 ```json
-{"target": "Main Street Financial Services Corp.",
+{"agreement_uuid": "<the uuid of the file name>",
+ "target": "Main Street Financial Services Corp.",
  "acquirer": "First Community Bankshares, Inc.",
  "deal_type": "merger",
  "target_counsel": "Dinsmore & Shohl LLP",
@@ -114,6 +133,10 @@ One JSON object with exactly these keys. Every value is a string or null:
 ```
 Fill every key, also for fields that are already set: the apply step only fills empty fields
 and never overwrites a stored value. A null is better than a wrong value.
+- `agreement_uuid` is optional but recommended: when present it must equal the uuid of the file name,
+  so a file written under the wrong name is caught.
+- Null is the only way to say "not found". Never write a placeholder such as "N/A", "none",
+  "unknown", "not stated", "in-house", "-" or "TBD": validation rejects it.
 
 ## Fields
 1. `target`: the full legal or customary name of the company being acquired. Use null if the text
@@ -132,6 +155,7 @@ and never overwrites a stored value. A null is better than a wrong value.
    leaves the date blank or does not state it. The pipeline uses it as the announcement date only
    when it is 0 to 400 days before the filing date.
 7. `notes`: optional. Short evidence quotes, and anything unusual.
+8. `agreement_uuid`: optional, recommended. The uuid of the file name.
 
 ## The owner's rules
 - Use what is printed. Never infer, derive or invent a name. Keep the printed legal form
@@ -308,19 +332,20 @@ class MetadataContract(Contract):
         return sorted(u for u, row in rows.items() if any(_needs(row)))
 
     def eligible(self, conn: Connection, schema: str, agreement_uuids: Sequence[str] | None) -> dict[str, str]:
-        uuids = sorted({u.lower() for u in (agreement_uuids or ())})
-        rows = _flag_rows(conn, schema, uuids)
+        # Rows are looked up in lower case; reasons are keyed by the uuid as the caller gave it.
+        given = list(dict.fromkeys(agreement_uuids or ()))
+        rows = _flag_rows(conn, schema, given)
         skipped: dict[str, str] = {}
         need_state: list[str] = []
-        for u in uuids:
-            row = rows.get(u)
+        for u in given:
+            row = rows.get(u.lower())
             if row is None or not row["has_verified_xml"]:
                 need_state.append(u)
             elif not any(_needs(row)):
                 skipped[u] = _skip_reason(row)
         states = fetch_states(conn, schema, need_state) if need_state else {}
         for u in need_state:
-            state = states[u]
+            state = states[u.lower()]
             reason = not_in_pipeline_reason(state)
             skipped[u] = reason if reason is not None else verified_xml_reason(state)
         return skipped
@@ -492,9 +517,26 @@ class MetadataContract(Contract):
             if isinstance(value, str) and value != value.strip():
                 notes.append(f"{key}: removed spaces at the start or end")
             values[key] = value.strip() if isinstance(value, str) and value.strip() else None
+        if (given_uuid := values.get("agreement_uuid")) is not None and given_uuid.lower() != agreement_uuid.lower():
+            errors.append(f"agreement_uuid {given_uuid!r} does not match the file name {agreement_uuid!r}")
+        for key in OUTPUT_KEYS:
+            if (value := values.get(key)) is not None and value.lower() in PLACEHOLDERS:
+                errors.append(f"{key}: {value!r} is a placeholder; write null when the text does not show a value")
         for key in ("target", "acquirer"):
             if (value := values.get(key)) is not None and len(value) > NAME_MAX_CHARS:
                 errors.append(f"{key}: {len(value)} characters, the column holds {NAME_MAX_CHARS}")
+        for key in COUNSEL_FIELDS:
+            if (value := values.get(key)) is None:
+                continue
+            firms = split_counsel_names(value)
+            if len(firms) > COUNSEL_MAX_FIRMS:
+                errors.append(f"{key}: {len(firms)} firms, the limit is {COUNSEL_MAX_FIRMS}")
+            if long := [f for f in firms if len(f) > COUNSEL_FIRM_MAX_CHARS]:
+                errors.append(
+                    f"{key}: a firm name of {len(long[0])} characters, the limit is {COUNSEL_FIRM_MAX_CHARS}"
+                )
+            if junk := [f for f in firms if f.strip().lower() in PLACEHOLDERS]:
+                errors.append(f"{key}: {junk[0]!r} is a placeholder; write null when no firm is shown")
         if errors:
             raise problems(errors)
 
@@ -538,6 +580,15 @@ class MetadataContract(Contract):
         ignored = [f for f in FIELDS if values[f] is not None and f not in empty]
         if ignored:
             notes.append(f"already set, not used: {', '.join(ignored)}")
+        for group, fields, flag in (
+            ("metadata", METADATA_FIELDS, "needs_metadata"),
+            ("counsel", COUNSEL_FIELDS, "needs_counsel"),
+        ):
+            unused = [f for f in fields if values[f] is not None and f in empty]
+            if unused and not item.get(flag, True):
+                notes.append(
+                    f"not used: {', '.join(unused)} (the agreement was not selected for the {group} request)"
+                )
         judgment = {
             "metadata": {k: meta_params[k] for k in METADATA_FIELDS},
             "counsel": {k: counsel_params[k] for k in COUNSEL_FIELDS},
@@ -562,25 +613,39 @@ class MetadataContract(Contract):
             raise SkipApply("the agreement no longer exists")
         return dict(row)
 
-    def _plan(self, current: dict[str, Any], judgment: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
-        """(before, after) of every column that would change; both empty when nothing would."""
+    def _plan(
+        self, conn: Connection, schema: str, agreement_uuid: str, judgment: dict[str, Any], *, lock: bool
+    ) -> tuple[tuple[bool, bool], dict[str, Any], dict[str, Any]]:
+        """((metadata allowed, counsel allowed), before, after) for the columns that would change.
+
+        The selection rules are rechecked against the database now: the metadata
+        columns and announce_date are written only while the agreement qualifies
+        for the metadata request, the counsel columns only while it qualifies for
+        the counsel request. Raises `SkipApply` when nothing would change.
+        """
+        current = self._current(conn, schema, agreement_uuid, lock=lock)
+        row = _flag_rows(conn, schema, [agreement_uuid]).get(agreement_uuid.lower())
+        allowed = _needs(row) if row is not None else (False, False)
+        writable = (METADATA_FIELDS if allowed[0] else ()) + (COUNSEL_FIELDS if allowed[1] else ())
         before: dict[str, Any] = {}
         after: dict[str, Any] = {}
         proposed = {**judgment["metadata"], **judgment["counsel"]}
-        for column in FIELDS:
+        for column in writable:
             # COALESCE(column, :value): only a NULL column takes a value.
             if current[column] is None and proposed[column] is not None:
                 before[column] = None
                 after[column] = proposed[column]
-        announce = self._announce_date(current, judgment)
+        announce = self._announce_date(current, judgment) if allowed[0] else None
         if announce is not None:
             before["announce_date"] = None
             after["announce_date"] = announce.isoformat()
         if not after:
             if all(current[c] is not None for c in FIELDS):
                 raise SkipApply("all fields already set")
+            if not any(allowed):
+                raise SkipApply("the agreement no longer qualifies for the metadata or counsel request")
             raise SkipApply("all fields already set or left null by the judgment")
-        return before, after
+        return allowed, before, after
 
     def _announce_date(self, current: dict[str, Any], judgment: dict[str, Any]) -> date | None:
         """The agreement date, when announce_date is empty and the date is 0 to 400 days before filing."""
@@ -595,8 +660,7 @@ class MetadataContract(Contract):
     def check_one(
         self, runtime: Runtime, conn: Connection, agreement_uuid: str, judgment: Any, manifest: dict[str, Any]
     ) -> str:
-        current = self._current(conn, runtime.db.database, agreement_uuid, lock=False)
-        _, after = self._plan(current, judgment)
+        _, _, after = self._plan(conn, runtime.db.database, agreement_uuid, judgment, lock=False)
         return f"would set {', '.join(after)}"
 
     def apply_one(
@@ -616,8 +680,9 @@ class MetadataContract(Contract):
 
         schema = runtime.db.database
         agreements_table = f"{schema}.agreements"
-        current = self._current(conn, schema, agreement_uuid, lock=True)
-        before, after = self._plan(current, judgment)
+        (metadata_allowed, counsel_allowed), before, after = self._plan(
+            conn, schema, agreement_uuid, judgment, lock=True
+        )
         log.record(
             agreement_uuid=agreement_uuid,
             target_table="agreements",
@@ -627,14 +692,16 @@ class MetadataContract(Contract):
             after=after,
         )
         changed = 0
-        meta = conn.execute(
-            _metadata_offline_update_sql(agreements_table), {"uuid": agreement_uuid, **judgment["metadata"]}
-        )
-        changed += int(meta.rowcount or 0)
-        counsel = conn.execute(
-            _counsel_offline_update_sql(agreements_table), {"uuid": agreement_uuid, **judgment["counsel"]}
-        )
-        changed += int(counsel.rowcount or 0)
+        if metadata_allowed:
+            meta = conn.execute(
+                _metadata_offline_update_sql(agreements_table), {"uuid": agreement_uuid, **judgment["metadata"]}
+            )
+            changed += int(meta.rowcount or 0)
+        if counsel_allowed:
+            counsel = conn.execute(
+                _counsel_offline_update_sql(agreements_table), {"uuid": agreement_uuid, **judgment["counsel"]}
+            )
+            changed += int(counsel.rowcount or 0)
         if "announce_date" in after:
             announce = conn.execute(
                 text(
@@ -664,6 +731,13 @@ class MetadataContract(Contract):
 
     # ---- billed provider -----------------------------------------------------
 
+    def billed_label(self, runtime: Runtime) -> str:
+        """The provider label `judge_billed` records. Builds no client and reads nothing."""
+        from etl.domain.i_tx_metadata_offline import build_offline_tx_metadata_request_body
+
+        _ = runtime
+        return "billed:" + str(build_offline_tx_metadata_request_body("", "")["body"]["model"])
+
     def judge_billed(self, runtime: Runtime, rdir: ReviewDir, manifest: dict[str, Any], emit: Printer) -> str:
         """The asset's own offline prompts, one synchronous request each, same output files.
 
@@ -678,19 +752,17 @@ class MetadataContract(Contract):
             _build_offline_metadata_lines,
             _oai_client,
         )
-        from etl.domain.i_tx_metadata_offline import (
-            build_offline_counsel_request_body,
-            build_offline_tx_metadata_request_body,
-        )
+        from etl.domain.i_tx_metadata_offline import build_offline_counsel_request_body
 
         client = _oai_client()
-        model = str(build_offline_tx_metadata_request_body("", "")["body"]["model"])
+        label = self.billed_label(runtime)
+        model = label.removeprefix("billed:")
         schema = runtime.db.database
         engine = runtime.db.get_engine()
         pending = [u for u in sorted(manifest["items"]) if not rdir.output_path(u).exists()]
         emit(f"PROGRESS review_metadata_judge 0/{len(pending)}")
         if not pending:
-            return f"billed:{model}"
+            return label
 
         metadata_lines = {
             str(line["custom_id"]): line
@@ -746,7 +818,7 @@ class MetadataContract(Contract):
         written = 0
         for index, agreement_uuid in enumerate(pending, start=1):
             output: dict[str, Any] = {k: None for k in OUTPUT_KEYS}
-            notes = [f"billed:{model}, the pipeline's offline prompts"]
+            notes = [f"{label}, the pipeline's offline prompts"]
             try:
                 line = metadata_lines.get(agreement_uuid)
                 if line is not None:
@@ -770,10 +842,11 @@ class MetadataContract(Contract):
                 emit(f"review_metadata_judge: {agreement_uuid}: parse error, no output written: {exc}")
                 continue
             output["notes"] = "; ".join(notes)
+            output["agreement_uuid"] = agreement_uuid
             write_json(rdir.output_path(agreement_uuid), output)
             written += 1
             emit(f"PROGRESS review_metadata_judge {index}/{len(pending)} written={written}")
-        return f"billed:{model}"
+        return label
 
 
 CONTRACT = MetadataContract()
