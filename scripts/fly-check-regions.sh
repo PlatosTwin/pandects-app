@@ -25,11 +25,11 @@ fi
 
 machines="$(flyctl machines list --app "$app" --json)"
 stray="$(jq -r --arg r "$region" \
-  '.[] | select(.region != $r) | "\(.id) \(.region) \(.state)"' <<<"$machines")"
+  '.[] | select(.region != $r) | "  \(.id) \(.region) \(.state)"' <<<"$machines")"
 
 if [[ -n "$stray" ]]; then
   echo "error: $app has Machines outside primary_region $region:" >&2
-  echo "$stray" | sed 's/^/  /' >&2
+  echo "$stray" >&2
   echo "Destroy them (flyctl machine destroy <id> --app $app --force)," >&2
   echo "or change primary_region in $config if the app should move." >&2
   exit 1
