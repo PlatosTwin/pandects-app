@@ -3,7 +3,6 @@ import ResizeObserverPolyfill from "resize-observer-polyfill";
 import { DocsTableOfContents } from "@/components/DocsTableOfContents";
 import { PageShell } from "@/components/PageShell";
 import { scheduleWhenBrowserIdle } from "@/lib/idle";
-import { prefersReducedMotion } from "@/lib/scroll";
 import { GapsSection } from "./sources-methods/GapsSection";
 import {
   MlModelsSection,
@@ -56,6 +55,10 @@ export default function SourcesMethods() {
     const el = document.getElementById(id);
     if (!el) return;
 
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+
     // Calculate target position manually to avoid scrollIntoView inconsistencies
     // with scroll-margin-top during concurrent re-renders
     const rect = el.getBoundingClientRect();
@@ -65,7 +68,7 @@ export default function SourcesMethods() {
 
     window.scrollTo({
       top: targetY,
-      behavior: instant || prefersReducedMotion() ? "auto" : "smooth",
+      behavior: instant || prefersReducedMotion ? "auto" : "smooth",
     });
   };
 
