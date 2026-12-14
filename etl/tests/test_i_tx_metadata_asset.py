@@ -26,7 +26,7 @@ from etl.defs.i_tx_metadata_asset import (
     regular_ingest_tx_metadata_web_search_asset,
     tx_metadata_asset,
 )
-from etl.domain.i_tx_metadata import (
+from etl.domain.i_tx_metadata_offline import (
     build_offline_counsel_update_params,
     parse_offline_counsel_response_text,
 )
@@ -1690,7 +1690,7 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
         pipeline_config = PipelineConfig()
 
         with (
-            patch("etl.defs.i_tx_metadata_asset.ensure_single_batch_run", return_value=None),
+            patch.object(PipelineConfig, "require_single_batch", return_value=None),
             patch("etl.defs.i_tx_metadata_asset.should_skip_managed_stage", return_value=(False, None)),
             patch("etl.defs.i_tx_metadata_asset.load_active_scope_for_job", return_value=[]),
             patch(
@@ -1724,7 +1724,7 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
         pipeline_config = PipelineConfig()
 
         with (
-            patch("etl.defs.i_tx_metadata_asset.ensure_single_batch_run", return_value=None),
+            patch.object(PipelineConfig, "require_single_batch", return_value=None),
             patch("etl.defs.i_tx_metadata_asset.should_skip_managed_stage", return_value=(False, None)),
             patch("etl.defs.i_tx_metadata_asset.load_active_scope_for_job", return_value=[]),
             patch(
@@ -1774,7 +1774,7 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
         fake_db = _FakeDbResource()
 
         with (
-            patch("etl.defs.i_tx_metadata_asset.ensure_single_batch_run", return_value=None),
+            patch.object(PipelineConfig, "require_single_batch", return_value=None),
             patch("etl.defs.i_tx_metadata_asset.should_skip_managed_stage", return_value=(False, None)),
             patch("etl.defs.i_tx_metadata_asset.load_active_scope_for_job", return_value=["scope-1"]),
             patch(
@@ -1812,7 +1812,7 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
         fake_db = _FakeDbResource()
 
         with (
-            patch("etl.defs.i_tx_metadata_asset.ensure_single_batch_run", return_value=None),
+            patch.object(PipelineConfig, "require_single_batch", return_value=None),
             patch("etl.defs.i_tx_metadata_asset.should_skip_managed_stage", return_value=(False, None)),
             patch("etl.defs.i_tx_metadata_asset.load_active_scope_for_job", return_value=["scope-1"]),
             patch(

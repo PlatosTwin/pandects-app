@@ -5,16 +5,17 @@ from typing import cast
 
 import sklearn_crfsuite
 
-from etl.models.page_classifier_revamp.crf_pipeline import (
+from etl.models.page_classifier_revamp.decoding import (
     LABEL_TO_INDEX,
     DecodableCRFProtocol,
-    attachment_after_main_signature,
-    build_feature_sequences,
-    fit_tfidf_vectorizer,
-    guard_back_matter_start,
-    guard_body_after_attachment,
     monotonic_transition_overrides,
     predict_with_transition_overrides,
+)
+from etl.models.page_classifier_revamp.features import build_feature_sequences, fit_tfidf_vectorizer
+from etl.models.page_classifier_revamp.postprocess import (
+    attachment_after_main_signature,
+    guard_back_matter_start,
+    guard_body_after_attachment,
 )
 from etl.models.page_classifier_revamp.page_types import PAGE_LABELS, AgreementDocument, FeatureDict
 from etl.models.page_classifier_revamp.typesafe_judgments import PageJudgment

@@ -1,188 +1,114 @@
-# MCP Setup
+# MCP Server
 
-This backend exposes a read-only authenticated MCP server at `/mcp` and protected-resource metadata at `/.well-known/oauth-protected-resource`.
+The backend serves an MCP server at `POST /mcp` (JSON-RPC). Every tool is read-only except `submit_feedback`, which stores feedback rows in the auth database. `GET /mcp` answers with a one-event SSE stream that tells the client to retry, and `DELETE /mcp` answers 204. The server is an OAuth protected resource. Every request must send `Authorization: Bearer <access-token>`. Browser sessions and `X-API-Key` do not work on `/mcp`.
 
-The MCP server is an OAuth protected resource. Browser sessions and `X-API-Key` auth do not work on `/mcp`. MCP requests must send `Authorization: Bearer <access-token>`.
+Code:
 
-For Codex specifically, `codex mcp add ...` only registers the server. The login attempt starts with `codex mcp login <name>`. If Codex reports `Dynamic client registration not supported`, the identity provider backing Pandects MCP is not yet exposing the OAuth dynamic client registration support Codex expects.
+| Path | What it owns |
+|---|---|
+| `backend/mcp/routes/` | `/mcp` and the `/.well-known/*` metadata routes |
+| `backend/mcp/tools/` | Tool specs, argument and output schemas, handlers, the `initialize` instructions |
+| `backend/auth/mcp_runtime.py` | Bearer token checks and the MCP principal |
+| `backend/auth/mcp_oauth_runtime.py` | Issuer, endpoint URLs, token lifetimes and metadata of the built-in OAuth server |
+| `backend/routes/auth/mcp_oauth.py` | The OAuth server routes |
 
-## ZITADEL Config
+## Built-in OAuth server
 
-For ZITADEL, configure these backend env vars:
+The backend runs its own OAuth 2.0 authorization server under `/v1/auth/oauth`. MCP clients find it through discovery and register themselves (Dynamic Client Registration). No identity-provider setup is needed for a client to connect.
+
+| Route | Purpose |
+|---|---|
+| `GET /.well-known/oauth-protected-resource` | Resource metadata. `authorization_servers` names the built-in issuer. |
+| `GET /.well-known/oauth-authorization-server` (also with the issuer path as a suffix) and `GET /.well-known/openid-configuration` | Authorization server metadata at the root. |
+| `GET /v1/auth/oauth/.well-known/oauth-authorization-server`, `GET /v1/auth/oauth/.well-known/openid-configuration` | The same metadata under the issuer. |
+| `POST /v1/auth/oauth/register` | Dynamic Client Registration. Clients are public (`token_endpoint_auth_method` `none`). |
+| `GET /v1/auth/oauth/authorize` | Authorization code flow with PKCE (`S256` only). |
+| `POST /v1/auth/oauth/token` | Grants `authorization_code` and `refresh_token`. |
+| `GET /v1/auth/oauth/jwks.json` | Public keys of the active signing keys. |
+| `GET /v1/auth/oauth/consent/client`, `POST /v1/auth/oauth/consent` | Consent data and consent record for the web app's `/oauth/consent` page. |
+| `POST /v1/auth/oauth/browser-session` | Links the signed-in web session to the authorize flow. |
+
+The flow:
+
+1. The client reads the resource metadata, then the authorization server metadata, and registers.
+2. `/authorize` sends a signed-out user to the web app's `/login` page with a `next` link back to `/authorize`.
+3. A signed-in user who has not granted the client the requested scopes goes to `/oauth/consent`. The page records the grant and returns to `/authorize`.
+4. `/authorize` redirects to the client with a code. The client trades the code at `/token` for an access token and a refresh token.
+
+Users sign in to the web app through Zitadel or with email and password (see "Auth" in `backend/ARCHITECTURE.md`). The OAuth server issues tokens for the local Pandects user.
+
+State lives in the auth database: tables `auth_oauth_clients`, `auth_oauth_user_grants`, `auth_oauth_authorization_codes`, `auth_oauth_refresh_tokens` and `auth_oauth_signing_keys`. The server creates an RSA signing key on first use when no active key exists.
+
+## How `/mcp` checks a token
+
+`authenticate_mcp_request` in `backend/auth/mcp_runtime.py`:
+
+1. It tries each active signing key of the built-in server. The token audience must be `MCP_RESOURCE_URL`. The subject must be a verified Pandects user.
+2. If no key matches, it asks the external identity provider named by `MCP_IDENTITY_PROVIDER` (`oidc` or `zitadel`) to check the token with the `MCP_OIDC_*` settings. The token's issuer and subject must be linked to a verified Pandects user (table `auth_external_subjects`).
+
+A failed check answers 401 with a `WWW-Authenticate: Bearer` challenge that names the resource metadata URL. A server-side configuration error answers 503.
+
+## Environment variables
+
+`ENVIRONMENT.md` ("MCP server and MCP OAuth") lists every variable with its default. For local work with the built-in server you need none of them: the issuer defaults to `{PUBLIC_API_BASE_URL}/v1/auth/oauth` and the resource to `{MCP_PUBLIC_BASE_URL}/mcp`.
+
+Set these only to change the defaults:
 
 ```env
-MCP_IDENTITY_PROVIDER=zitadel
-
-MCP_PUBLIC_BASE_URL=https://api.pandects.org
-MCP_RESOURCE_URL=https://api.pandects.org/mcp
-MCP_SERVER_NAME=pandects-mcp
-MCP_SERVER_VERSION=0.1.0
-
-MCP_OIDC_ISSUER=https://<your-zitadel-domain>
-MCP_OIDC_AUTHORIZATION_SERVER_URL=https://<your-zitadel-domain>
-MCP_OIDC_AUDIENCE=https://api.pandects.org/mcp
-
-# Prefer discovery in production unless you have a strong reason to pin JWKS directly.
-MCP_OIDC_DISCOVERY_URL=https://<your-zitadel-domain>/.well-known/openid-configuration
-# Optional alternative to discovery:
-# MCP_OIDC_JWKS_URL=https://<your-zitadel-domain>/oauth/v2/keys
-
+MCP_PUBLIC_BASE_URL=
+MCP_RESOURCE_URL=
+MCP_OAUTH_ISSUER=
+MCP_OAUTH_ACCESS_TOKEN_TTL_SECONDS=600
+MCP_OAUTH_AUTHORIZATION_CODE_TTL_SECONDS=180
+MCP_OAUTH_REFRESH_TOKEN_TTL_SECONDS=2592000
 MCP_SUPPORTED_SCOPES=sections:search,agreements:search,agreements:read,agreements:read_fulltext
 ```
 
-Notes:
-
-- `MCP_OIDC_AUDIENCE` must match the resource/audience ZITADEL includes in the access token for MCP.
-- `MCP_RESOURCE_URL` should be the exact MCP resource URL you want clients to use.
-- `MCP_OIDC_ISSUER` and `MCP_OIDC_AUTHORIZATION_SERVER_URL` are usually the same for ZITADEL.
-- If access tokens are not signed with the default algorithms already accepted by the backend, set `MCP_OIDC_SIGNING_ALGORITHMS`.
-
-## Website Auth Cutover
-
-Pandects website auth now uses Pandects-owned browser pages backed by the same ZITADEL identity that authenticates MCP. On first successful sign-in:
-
-1. Pandects validates the ZITADEL token server-side.
-2. If `issuer + subject` is already linked in `auth_external_subjects`, that local user is reused.
-3. Otherwise, Pandects auto-links an existing verified local user by verified email, or creates a new local user and links it immediately.
-4. If current Pandects legal acceptance is missing, the frontend is sent through a final legal-acceptance step before the local session is issued.
-
-Website auth endpoints:
-
-- `GET /v1/auth/zitadel/google/start`
-- `POST /v1/auth/login/password`
-- `POST /v1/auth/signup/password`
-- `POST /v1/auth/password-reset/request`
-- `POST /v1/auth/password-reset/confirm`
-- `POST /v1/auth/zitadel/complete`
-- `POST /v1/auth/zitadel/finalize`
-
-Optional backend env for website auth:
+To also accept tokens from an external identity provider (step 2 above). Website sign-in through Zitadel reads `MCP_OIDC_ISSUER`, `MCP_OIDC_AUDIENCE`, `MCP_OIDC_AUTHORIZATION_ENDPOINT`, `MCP_OIDC_TOKEN_ENDPOINT` and the `MCP_ZITADEL_*` client settings too, so production needs them even when no external MCP token is used:
 
 ```env
-# Default callback target is {PUBLIC_FRONTEND_BASE_URL}/auth/zitadel/callback
-AUTH_ZITADEL_REDIRECT_URI=
-
-# Optional: if set, "Continue with Google" can jump straight to the upstream
-# Google IdP inside ZITADEL.
-AUTH_ZITADEL_GOOGLE_IDP_HINT=
-
-# Optional static bearer token for Google start + email/password signup/reset APIs.
-AUTH_ZITADEL_API_TOKEN=
-
-# Preferred long-term option: mint the ZITADEL API token from a service-app key.
-AUTH_ZITADEL_API_CLIENT_ID=
-AUTH_ZITADEL_API_KEY_ID=
-AUTH_ZITADEL_API_PRIVATE_KEY=
-
-# Optional explicit Google IdP ID. If omitted, the backend falls back to
-# AUTH_ZITADEL_GOOGLE_IDP_HINT for the same value.
-AUTH_ZITADEL_GOOGLE_IDP_ID=
+MCP_IDENTITY_PROVIDER=zitadel
+MCP_OIDC_ISSUER=https://<your-zitadel-domain>
+MCP_OIDC_AUDIENCE=<audience the provider puts in MCP tokens>
+# Discovery is the default source of the JWKS and introspection URLs.
+MCP_OIDC_DISCOVERY_URL=
+MCP_OIDC_JWKS_URL=
+MCP_OIDC_INTROSPECTION_ENDPOINT=
+MCP_OIDC_INTROSPECTION_CLIENT_ID=
+MCP_OIDC_INTROSPECTION_CLIENT_SECRET=
+MCP_OIDC_SIGNING_ALGORITHMS=
+MCP_ZITADEL_ROLE_SCOPE_MAP=
 ```
 
-### Pandects-Rendered Auth Emails
+The `zitadel` provider checks the JWT first and falls back to token introspection.
 
-Pandects exposes a signed notification endpoint for ZITADEL, but website auth email delivery should remain ZITADEL-owned to avoid duplicate sends.
+## Manual identity linking
 
-Configure a ZITADEL **Email HTTP provider** that points to:
-
-- `POST {PUBLIC_API_BASE_URL}/v1/auth/zitadel/notifications/email`
-
-Set these backend env vars:
-
-```env
-AUTH_ZITADEL_NOTIFICATION_SIGNING_KEY=
-AUTH_ZITADEL_NOTIFICATION_MAX_AGE_SECONDS=300
-
-RESEND_API_KEY=
-RESEND_FROM_EMAIL=
-RESEND_FROM_NAME=Pandects
-```
-
-Implementation notes:
-
-- The backend verifies the `Zitadel-Signature` header using the provider signing key.
-- Website auth flows should rely on ZITADEL for verification and password-reset email delivery.
-
-For the frontend website-auth flow, set these frontend env vars:
-
-```env
-VITE_ZITADEL_AUTHORITY=https://<your-zitadel-domain>
-VITE_ZITADEL_CLIENT_ID=<your-public-zitadel-client-id>
-VITE_ZITADEL_REDIRECT_URI=https://app.pandects.org/auth/zitadel/callback
-VITE_ZITADEL_SCOPES=openid profile email offline_access sections:search agreements:search agreements:read
-
-# Optional if your ZITADEL setup expects them explicitly
-VITE_ZITADEL_RESOURCE=https://api.pandects.org/mcp
-VITE_ZITADEL_AUDIENCE=https://api.pandects.org/mcp
-
-# Optional overrides if you do not want the default /oauth/v2 paths
-VITE_ZITADEL_AUTHORIZATION_ENDPOINT=
-VITE_ZITADEL_TOKEN_ENDPOINT=
-```
-
-Pandects now owns the user-facing auth pages:
-
-- `/login`
-- `/signup`
-- `/reset-password`
-- `/reset-password/confirm`
-
-`Continue with Google` uses the custom Google-start route, while email sign-in, account creation, and password reset use Pandects backend endpoints directly. The callback page still completes/finalizes Google sign-in with the backend. There is no separate MCP-specific connect flow in the website UI after cutover.
-
-## Legacy Manual Linking
-
-The low-level linking API still exists for migration or admin use:
+These routes link an external (Zitadel) identity to a Pandects account by hand:
 
 - `GET /v1/auth/external-subjects`
 - `POST /v1/auth/external-subjects`
 - `DELETE /v1/auth/external-subjects/<id>`
 
-Example manual link call:
+## Tool surface
 
-```bash
-curl -X POST https://api.pandects.org/v1/auth/external-subjects \
-  -H 'Authorization: Bearer <pandects-session-token>' \
-  -H 'Content-Type: application/json' \
-  -d '{
-    "provider": "zitadel",
-    "access_token": "<zitadel-access-token>"
-  }'
-```
+This file does not list the tools. The list is what `tools/list` returns, and the maintained description is in `docs/docs/mcp/technical-details.md`.
 
-Example MCP initialize call:
+The surface is built for progressive tool discovery: some hosts show the model only tool names and the `initialize` instructions, and load a definition on demand. See "Progressive Tool Discovery" in that file. When you add a tool:
 
-```bash
-curl -X POST https://api.pandects.org/mcp \
-  -H 'Authorization: Bearer <zitadel-access-token>' \
-  -H 'Content-Type: application/json' \
-  -d '{
-    "jsonrpc": "2.0",
-    "id": 1,
-    "method": "initialize"
-  }'
-```
+- give it a `title` and a description that starts with the words a search would match;
+- give it a `selection_hint` and `negative_guidance` (both are appended to the description that `tools/list` serves);
+- name it under the right job in `backend/mcp/tools/instructions.py`.
 
-## Current Tool Surface
+Tests fail when a description or the instructions pass 4,096 characters, or when the instructions miss a tool.
 
-This file deliberately does not list the tools: a hand-maintained inventory here
-fell 20 tools behind the server before anyone noticed. The authoritative list is
-whatever `tools/list` returns, and the maintained prose description lives in
-`docs/docs/mcp/technical-details.md`.
+Each tool declares its required scopes in `backend/mcp/tools/__init__.py`. The four scopes:
 
-The surface is built for progressive tool discovery (hosts that show the model only
-tool names plus the `initialize` instructions and load a definition on demand); see
-"Progressive Tool Discovery" in that file. When adding a tool: give it a `title`, a
-description that leads with the words a search would match, a `selection_hint` and
-`negative_guidance` (both are appended to the description `tools/list` serves), and
-name it under the right job in `backend/mcp/tools/instructions.py`. Tests fail if a
-description or the instructions pass 4,096 characters, or if the instructions miss a tool.
-
-Every tool declares its own required scopes in `backend/mcp/tools/__init__.py`; the
-four scopes are:
-
-- `agreements:search` — agreement discovery and listing
-- `agreements:read` — fetching a single agreement's metadata
-- `sections:search` — all section, snippet, taxonomy, and reference-data tools
-- `agreements:read_fulltext` — receive unredacted XML from agreement-fetch tools
+- `agreements:search`: agreement discovery and listing
+- `agreements:read`: one agreement's metadata
+- `sections:search`: section, snippet, taxonomy and reference-data tools
+- `agreements:read_fulltext`: unredacted XML from the agreement-fetch tools
 
 Without `agreements:read_fulltext`, agreement XML stays redacted.
+
+A change to the tool surface needs an entry in `bulk/changelog/changelog.yml` (`changelog-guard.yml` checks it) and an update to `docs/docs/mcp/`.

@@ -176,6 +176,7 @@ class TaxModuleAssetTests(unittest.TestCase):
                     enable_tax_taxonomy=True,
                     resume_openai_batches=True,
                     queue_run_mode="SINGLE_BATCH",
+                    runs_single_batch=lambda: True,
                 ),
             ),
         )
@@ -183,7 +184,6 @@ class TaxModuleAssetTests(unittest.TestCase):
 
         with (
             patch("etl.defs.k_tax_module_asset.assert_tables_exist", return_value=None),
-            patch("etl.defs.k_tax_module_asset.runs_single_batch", return_value=True),
             patch("etl.defs.k_tax_module_asset.should_skip_managed_stage", return_value=(False, None)),
             patch(
                 "etl.defs.k_tax_module_asset.load_active_scope_for_job",
@@ -216,7 +216,6 @@ class TaxModuleAssetTests(unittest.TestCase):
                 return_value=SimpleNamespace(files=_FakeBatchFiles(), batches=_FakeBatchAPI()),
             ),
             patch("etl.defs.k_tax_module_asset._resume_and_apply_tax_module_batch", return_value=None),
-            patch("etl.defs.k_tax_module_asset.run_post_asset_refresh", return_value=None),
         ):
             decorated_fn = getattr(cast(object, regular_ingest_tax_module_asset.op.compute_fn), "decorated_fn")
             _ = decorated_fn(
@@ -242,6 +241,7 @@ class TaxModuleAssetTests(unittest.TestCase):
                     tax_module_llm_model="gpt-5.4-mini",
                     resume_openai_batches=True,
                     queue_run_mode="SINGLE_BATCH",
+                    runs_single_batch=lambda: True,
                 ),
             ),
         )
@@ -259,7 +259,6 @@ class TaxModuleAssetTests(unittest.TestCase):
                 "etl.defs.k_tax_module_asset._create_llm_lines",
                 side_effect=AssertionError("empty scoped run should not create tax-module requests"),
             ),
-            patch("etl.defs.k_tax_module_asset.run_post_asset_refresh", return_value=None),
         ):
             decorated_fn = getattr(cast(object, regular_ingest_tax_module_asset.op.compute_fn), "decorated_fn")
             result = decorated_fn(
@@ -285,6 +284,7 @@ class TaxModuleAssetTests(unittest.TestCase):
                     enable_tax_taxonomy=False,
                     resume_openai_batches=True,
                     queue_run_mode="SINGLE_BATCH",
+                    runs_single_batch=lambda: True,
                 ),
             ),
         )
@@ -331,6 +331,7 @@ class TaxModuleAssetTests(unittest.TestCase):
                     tax_module_llm_model="gpt-5.4-mini",
                     resume_openai_batches=True,
                     queue_run_mode="SINGLE_BATCH",
+                    runs_single_batch=lambda: True,
                 ),
             ),
         )
@@ -417,7 +418,6 @@ class TaxModuleAssetTests(unittest.TestCase):
 
         with (
             patch("etl.defs.k_tax_module_asset.assert_tables_exist", return_value=None),
-            patch("etl.defs.k_tax_module_asset.runs_single_batch", return_value=True),
             patch("etl.defs.k_tax_module_asset._fetch_unapplied_tax_module_batch", return_value=None),
             patch("etl.defs.k_tax_module_asset._fetch_tax_section_standard_ids", return_value={"tax"}),
             patch(
@@ -441,7 +441,6 @@ class TaxModuleAssetTests(unittest.TestCase):
             ),
             patch("etl.defs.k_tax_module_asset._oai_client", return_value=client),
             patch("etl.defs.k_tax_module_asset._resume_and_apply_tax_module_batch", return_value=None),
-            patch("etl.defs.k_tax_module_asset.run_post_asset_refresh", return_value=None),
         ):
             result = _run_tax_module_for_agreements(
                 cast(AssetExecutionContext, cast(object, context)),

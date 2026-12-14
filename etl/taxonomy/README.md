@@ -100,6 +100,37 @@ The groups are the default level for browsing and filtering. A label on a concep
 
 `party` (`target` or `buyer`) records which party-specific older leaf the link came from. A new representation concept that replaces a target leaf and a buyer leaf links to both, each as `exact` with its party. An entry has no other keys.
 
+## Legacy snapshots
+
+The three files in `legacy/` were taken once, read-only, from the local `pdx` database on 2026-11-22. They are frozen on purpose, and no script regenerates them. Each file holds `scheme` and a `nodes` list. Each node has these keys:
+
+| Key | Value |
+|---|---|
+| `id` | `standard_id` of the row. |
+| `level` | `l1`, `l2` or `l3`: the table that the row comes from. |
+| `label` | `label` of the row. |
+| `parent` | `parent_id` of the row; `null` for a level 1 node. |
+| `leaf` | `true` when no node in the file names this node as its `parent`. |
+
+The section files list the nodes by level, then by label. The tax file lists them by level, then by id.
+
+| File | Tables |
+|---|---|
+| `section_v1.yaml` | `taxonomy_l1`, `taxonomy_l2`, `taxonomy_l3` |
+| `section_v2.yaml` | `taxonomy_l1_new`, `taxonomy_l2_new`, `taxonomy_l3_new` |
+| `tax_v1.yaml` | `tax_clause_taxonomy_l1`, `tax_clause_taxonomy_l2`, `tax_clause_taxonomy_l3` |
+
+To compare a snapshot with the database, run this read-only query with the three tables of the file:
+
+```sql
+SELECT standard_id AS id, 'l1' AS level, label, NULL AS parent FROM pdx.taxonomy_l1
+UNION ALL
+SELECT standard_id, 'l2', label, parent_id FROM pdx.taxonomy_l2
+UNION ALL
+SELECT standard_id, 'l3', label, parent_id FROM pdx.taxonomy_l3
+ORDER BY level, label;
+```
+
 ## Rules for changes
 
 1. Never reuse or rename a released id. To retire a node, set `deprecated_in` and `replaced_by`.

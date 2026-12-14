@@ -47,6 +47,7 @@ class TaggingModelTests(unittest.TestCase):
         self.assertIs(first, fake_inference)
         self.assertIs(second, fake_inference)
         inference_cls.assert_called_once()
+        self.assertEqual(inference_cls.call_args.kwargs["review_threshold"], 0.80)
 
 
 class PipelineConfigResourceTests(unittest.TestCase):
@@ -147,6 +148,17 @@ class PipelineConfigResourceTests(unittest.TestCase):
                 "Unknown keys in resources.pipeline_config.config: resume_open_batches, scope",
             ):
                 _ = get_resources()
+
+    def test_require_single_batch_rejects_drain_mode(self) -> None:
+        PipelineConfig(queue_run_mode=QueueRunMode.SINGLE_BATCH).require_single_batch("tx_metadata_asset")
+
+        with self.assertRaises(ValueError) as raised:
+            PipelineConfig(queue_run_mode=QueueRunMode.DRAIN).require_single_batch("tx_metadata_asset")
+
+        self.assertEqual(
+            str(raised.exception),
+            "tx_metadata_asset requires pipeline_config.queue_run_mode='single_batch'.",
+        )
 
 
 if __name__ == "__main__":

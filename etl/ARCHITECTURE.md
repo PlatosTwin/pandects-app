@@ -1,0 +1,118 @@
+# ETL Architecture
+
+The ETL is a Dagster project (`etl/src/etl/`). It reads filings from SEC EDGAR and writes the main MariaDB dataset that the backend serves. The backend reads the tables the ETL writes, and `bulk/` publishes them.
+
+## Layers
+
+```
+definitions.py    Dagster entry point (re-exports defs)
+defs/             assets, jobs, resources (Dagster code)
+domain/           stage logic, no Dagster
+models/           model code and inference
+utils/            DB, SEC, batch and run-state helpers
+```
+
+| Layer | Owns | Import rules |
+|---|---|---|
+| `defs/` | Assets (one module per stage), `jobs.py` (jobs and `defs`), `resources.py` (`DBResource`, `PipelineConfig`, the model resources) | May import everything below it. |
+| `domain/` | The logic of each stage: parsing, rules, prompt building, output parsing | Does not import `dagster`. Imports `models/` and `utils/`. One exception today: `domain/a_staging.py` imports `PipelineConfig` from `defs/resources.py`. |
+| `models/` | Model code, training scripts and inference wrappers | Does not import `defs/`. |
+| `utils/` | Shared helpers and operator tools | Some operator tools import `defs/` (for example `post_asset_refresh.py`, `logical_job_runs.py`). |
+
+Put logic that a test can call without Dagster in `domain/`. Keep `defs/` to database reads and writes, batching, run state and Dagster wiring.
+
+## Stages
+
+Asset modules carry a letter. The letter names the module; it is not the run order. The managed jobs run their stages in the order of `MANAGED_JOB_STAGE_SEQUENCE` in `utils/logical_job_runs.py`, which is the source of truth. For example, `regular_ingest` builds and verifies XML (f) before AI repair (d) and reconcile (e), and runs the tax module (k) before transaction metadata (i). Embeddings (j) and the reader index (l) are in no managed job. Most assets also have numbered Dagster names (`01_staging_asset`, ...). Most stages have several assets: a main one plus `regular_ingest_*` and `ingestion_cleanup_*` copies for those jobs.
+
+| Module in `defs/` | Stage | Paid API |
+|---|---|---|
+| `a_staging_asset.py` | Find new filings, stage them, guard against duplicate agreements | no |
+| `b_pre_processing_asset.py` | Split agreements into pages, classify page types, format text | TypeSafe (page classifier) |
+| `c_tagging_asset.py` | NER tagging of pages | no |
+| `d_ai_repair_asset.py` | Repair uncertain NER tags with OpenAI batches | OpenAI |
+| `e_reconcile_tags.py` | Merge repaired tags back into the tagged output | no |
+| `f_xml_asset.py` | Build agreement XML from tagged pages and verify it | OpenAI when LLM verification is on (`xml_enable_llm_verification`) |
+| `f_xml_repair_cycle_asset.py` | Rebuild and verify XML after repair | OpenAI |
+| `g_sections_asset.py` | Split verified XML into sections | no |
+| `h_taxonomy_asset.py` | Assign taxonomy ids to sections | OpenAI in `llm` mode |
+| `i_tx_metadata_asset.py` | Transaction metadata (offline or web-search mode) | OpenAI |
+| `j_embed_sections_asset.py` | Section embeddings | Voyage |
+| `k_tax_module_asset.py` | Extract and classify tax clauses from sections | OpenAI |
+| `l_reader_index_asset.py` | Reader index: outline, defined terms, cross-references | no |
+| `gating_asset.py` | Manual maintenance: gating rules and summary refresh (`99_gating`) | no |
+
+Never materialize an asset with a paid API without the maintainer.
+
+Jobs are defined in `defs/jobs.py`: `regular_ingest`, `xml_fresh_pipeline`, `xml_repair_cycle_pipeline`, and `ingestion_cleanup_a` through `ingestion_cleanup_d`. Default run config is in `etl/configs/pipeline_config.yaml`.
+
+## Models
+
+The tables below come from an import scan of `etl/src/etl` and `backend/`. **Production** means that Dagster imports the module when it loads `etl.definitions`, directly or through another module in the table. Imports under `if TYPE_CHECKING:` do not run, so they do not count. Nothing in `backend/` imports `etl.models`. Every module is imported by another module or runs as a script, so none is unused. Paths in the table are relative to `etl/src/etl/models/`.
+
+| Module | What it is | Use |
+|---|---|---|
+| `exhibit_classifier/exhibit_classifier.py` | Exhibit classifier: features, model, `ExhibitClassifier.load` | Production: `defs/a_staging_asset.py`, `domain/a_staging.py` |
+| `exhibit_classifier/exhibit_classifier_train.py` | Trains the exhibit classifier | Training only: script (`__main__`) |
+| `exhibit_classifier/create_agreement_data.py` | Builds exhibit training data from EDGAR exhibit links | Training only: script (`__main__`) |
+| `ner/__init__.py` | Package marker | Runs when any `ner` module is imported |
+| `ner/ner_inference.py` | Sliding-window NER inference (`NERInference`) | Production: `defs/resources.py` (`TaggingModel`) |
+| `ner/ner_constants.py` | NER constants and the checkpoint path | Production: `defs/resources.py` |
+| `ner/ner_classes.py` | Lightning tagger, loss and CRF decoder (`NERTagger`) | Production, through `ner/ner_inference.py` |
+| `ner/torch_device.py` | Torch device choice | Production, through `ner/ner_inference.py` |
+| `ner/bioes.py` | BIOES tag helpers | Production, through `ner/ner_classes.py` |
+| `ner/paths.py` | NER root folder and its subfolders | Production, through `ner/ner_constants.py` |
+| `ner/ner.py` | NER training CLI: tuning, grid runs, final training, audits | Training only: script (`__main__`), run by `run-ner.sbatch` and `run-ner-final.sbatch` |
+| `ner/run_from_grid.py` | Runs one row of `configs/grid.csv` | Training only: script (`__main__`), run by `run-ner-grid-array.sbatch` |
+| `ner/ner_trainer.py` | Data splits, Optuna search, Lightning training | Training only: imported by `ner/ner.py` |
+| `ner/ner_datasets.py` | Training and validation datasets | Training only: imported by `ner/ner.py`, `ner/ner_trainer.py` |
+| `ner/config.py` | Experiment configuration helpers | Training only: imported by `ner/ner.py`, `ner/ner_trainer.py` |
+| `ner/entity_audit.py` | Exports problem entity cases from a checkpoint | Training only: imported by `ner/ner.py` |
+| `ner/configs/` | `grid.csv`, `frozen_experiment_config.yaml`, `optuna_best_config.yaml` | Training only: read by `ner/ner.py`, `ner/config.py`, `ner/run_from_grid.py` and the sbatch files |
+| `ner/*.sbatch` | Slurm jobs for NER training | Training only: submitted by hand; no file refers to them |
+| `page_classifier_revamp/__init__.py` | Package marker | Runs when any `page_classifier_revamp` module is imported |
+| `page_classifier_revamp/inference.py` | `ClassifierInference` (CRF page classifier) and `ReviewModelInference` | Production: `defs/resources.py` (`ClassifierModel`, `ReviewModel`), `domain/b_pre_processing.py` |
+| `page_classifier_revamp/page_classifier_constants.py` | Paths of the page classifier files | Production: `defs/resources.py`, `domain/b_pre_processing.py` |
+| `page_classifier_revamp/decoding.py` | Viterbi decoding and marginals | Production, through `page_classifier_revamp/inference.py`, `page_classifier_revamp/postprocess.py` |
+| `page_classifier_revamp/features.py` | Page features: text patterns, per-page features, TF-IDF | Production, through `page_classifier_revamp/inference.py` |
+| `page_classifier_revamp/postprocess.py` | Postprocessing and TypeSafe guards on decoded labels | Production, through `page_classifier_revamp/inference.py` |
+| `page_classifier_revamp/typesafe_judgments.py` | TypeSafe page judgments used as CRF features | Production, through `page_classifier_revamp/inference.py`, `page_classifier_revamp/postprocess.py` |
+| `page_classifier_revamp/page_types.py` | Page labels and document types | Production, through `page_classifier_revamp/inference.py` and the modules above |
+| `page_classifier_revamp/crf_pipeline.py` | CRF training, evaluation and tuning CLI | Training only: script (`__main__`), also imported by `page_classifier_revamp/review_model.py`. `inference.py` imports it for type checking only. |
+| `page_classifier_revamp/splits.py` | Train, validation and test split manifests | Training only: imported by `page_classifier_revamp/crf_pipeline.py`, `page_classifier_revamp/review_model.py` |
+| `page_classifier_revamp/review_model.py` | Trains the agreement-level review model | Training only: script (`__main__`) |
+| `page_classifier_revamp/resave_review_model_sk19.py` | Writes a copy of the review model file that scikit-learn 1.9 can load | Script (`__main__`): `python -m etl.models.page_classifier_revamp.resave_review_model_sk19` |
+| `taxonomy/ml/inference.py` | `TaxonomyInference` | Production: `defs/resources.py` (`TaxonomyModel`) |
+| `taxonomy/ml/taxonomy_constants.py` | Paths of the taxonomy model files | Production: `defs/resources.py` |
+| `taxonomy/ml/taxonomy_classes.py` | Taxonomy models and datasets | Production, through `taxonomy/ml/inference.py` |
+| `taxonomy/ml/title_rules.py` | Title-rule lookup | Production, through `taxonomy/ml/inference.py` |
+| `taxonomy/ml/taxonomy_text.py` | Text helpers | Production, through `taxonomy/ml/inference.py`, `taxonomy/ml/taxonomy_classes.py`, `taxonomy/ml/title_rules.py` |
+| `taxonomy/ml/model_score.py` | Model-score weights | Production, through `taxonomy/ml/taxonomy_classes.py` |
+| `taxonomy/ml/taxonomy.py` | Taxonomy trainer and its CLI | Training only: script (`__main__`) |
+| `taxonomy/deepseek/` | Offline DeepSeek taxonomy labeling and evaluation scripts (see its `README.md`) | Training or evaluation only: 16 of its 18 Python files are scripts (`__main__`); `run_inference.sbatch` runs `batch_inference.py`; `encoding_dsv4.py` and `enrichment_lib.py` are imported only by scripts in the folder. Nothing outside the folder imports it. |
+
+Files that production loads at run time. Every `model_files/` folder is git-ignored (`etl/**/model_files/` in `.gitignore`), so each machine that runs the pipeline needs its own copy.
+
+| Loaded by | File | Path set in |
+|---|---|---|
+| `ClassifierModel` | `page_classifier_revamp/model_files/page-classifier-crf-typesafe_final_test.joblib` | `CLASSIFIER_CRF_PATH`, `page_classifier_revamp/page_classifier_constants.py` |
+| `ReviewModel` | `page_classifier_revamp/model_files/page-classifier-review-model_dev_val-typesafe-sk19.joblib` | `CLASSIFIER_REVIEW_MODEL_PATH`, same file |
+| `TaggingModel` | `ner/model_files/ner-model-latest-revamp.ckpt`, plus the tokenizer named by the checkpoint's `model_name` (`AutoTokenizer.from_pretrained`) | `NER_CKPT_PATH`, `ner/ner_constants.py`. The folder is `<NER root>/model_files`, where `ner/paths.py` takes the NER root from `PANDECTS_NER_ROOT` or `PANDECTS_REPO_ROOT`, else the folder that holds `ner.py`. |
+| `TaxonomyModel` | `taxonomy/ml/model_files/dev-taxonomy-model.ckpt`; `taxonomy-tfidf.pkl` for a TF-IDF checkpoint, or the tokenizer named by the checkpoint for a transformer checkpoint; `taxonomy-title-rules.json` if it exists | `TAXONOMY_CKPT_PATH`, `TAXONOMY_VECTORIZER_PATH`, `TAXONOMY_TITLE_RULES_PATH`, `taxonomy/ml/taxonomy_constants.py` |
+| `defs/a_staging_asset.py` (no resource) | `exhibit_classifier/model_files/exhibit-classifier.joblib` | `_get_exhibit_classifier_path()`, `defs/a_staging_asset.py` |
+
+Saved model files are loaded by path from the `*_constants.py` modules (`NER_CKPT_PATH`, `CLASSIFIER_CRF_PATH`, `TAXONOMY_CKPT_PATH`, and others). A pickle or checkpoint can name a class by its module path. Do not move or rename a class or function in `models/` before you check how each saved file is loaded.
+
+## Contracts
+
+- The tables and columns the backend reads, and the tables in `bulk/public_tables.txt`. A change to a public table needs a `bulk/changelog/changelog.yml` entry and updated `bulk/schema_docs/table_docs.yml`.
+- The data shape rules in `etl/README.md` (`section_standard_id` can hold a JSON list).
+- Schema changes go through `etl/sql/migrations/`. Asset code runs no DDL for new tables.
+- The reader index output offsets, pinned by `etl/tests/test_reader_offset_contract.py`.
+
+## How to add an asset
+
+1. Put the logic in a `domain/` module and test it in `etl/tests/`.
+2. Add the asset to the stage's module in `defs/`. Use `DBResource` and `PipelineConfig` from `defs/resources.py`. Check the tables you need with `assert_tables_exist`.
+3. Add the asset to a job's selection in `defs/jobs.py` if a job runs it.
+4. Run the unit tests, `make etl-typecheck` and `make etl-lint`.

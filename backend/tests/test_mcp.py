@@ -219,8 +219,10 @@ class McpTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         main_db = tempfile.NamedTemporaryFile(prefix="pandects_mcp_main_", suffix=".sqlite", delete=False)
         main_db.close()
+        cls.addClassCleanup(os.unlink, main_db.name)
         auth_db = tempfile.NamedTemporaryFile(prefix="pandects_mcp_auth_", suffix=".sqlite", delete=False)
         auth_db.close()
+        cls.addClassCleanup(os.unlink, auth_db.name)
         _set_default_env(f"sqlite:///{main_db.name}", f"sqlite:///{auth_db.name}")
 
         import backend.app as app_module
@@ -654,11 +656,14 @@ class McpTests(unittest.TestCase):
             def get_signing_key_from_jwt(self, _token: str):
                 return type("SigningKey", (), {"key": "test-signing-secret"})()
 
-        cls.mcp_runtime._mcp_jwk_client = DummyJwkClient()
-        cls.mcp_runtime._mcp_identity_provider = None
+        for name, value in (("_mcp_jwk_client", DummyJwkClient()), ("_mcp_identity_provider", None)):
+            runtime_patch = patch.object(cls.mcp_runtime, name, value)
+            runtime_patch.start()
+            cls.addClassCleanup(runtime_patch.stop)
 
     def setUp(self) -> None:
         get_mcp_metrics_registry().reset()
+        self.mcp_runtime._oidc_discovery_document.cache_clear()
         # MCP routes share the same rate-limit / login-throttle dicts as
         # the rest of the Flask app. Clear them so a previous test's
         # state can't make this one flap on the rate-limiter.
@@ -3526,42 +3531,32 @@ class McpTests(unittest.TestCase):
         self.assertEqual(payload["error"]["message"], "You do not have permission to call this tool.")
 
     def test_zitadel_provider_falls_back_to_introspection_for_opaque_tokens(self):
-        original_provider = os.environ.get("MCP_IDENTITY_PROVIDER")
-        original_decode = self.mcp_runtime._decode_access_token
-        original_introspect = self.mcp_runtime._introspect_access_token
-        self.mcp_runtime._mcp_identity_provider = None
-        os.environ["MCP_IDENTITY_PROVIDER"] = "zitadel"
-        try:
-            def _fail_decode(_token: str):
-                raise RuntimeError("not a jwt")
+        def _fail_decode(_token: str):
+            raise RuntimeError("not a jwt")
 
-            def _fake_introspect(token: str):
-                self.assertEqual(token, "opaque-zitadel-token")
-                return {
-                    "active": True,
-                    "iss": "https://issuer.example.com",
-                    "sub": "sub-123",
-                    "aud": ["pandects-mcp"],
-                    "scope": "agreements:read",
-                }
+        def _fake_introspect(token: str):
+            self.assertEqual(token, "opaque-zitadel-token")
+            return {
+                "active": True,
+                "iss": "https://issuer.example.com",
+                "sub": "sub-123",
+                "aud": ["pandects-mcp"],
+                "scope": "agreements:read",
+            }
 
-            self.mcp_runtime._decode_access_token = _fail_decode
-            self.mcp_runtime._introspect_access_token = _fake_introspect
+        with (
+            patch.dict(os.environ, {"MCP_IDENTITY_PROVIDER": "zitadel"}),
+            patch.object(self.mcp_runtime, "_mcp_identity_provider", None),
+            patch.object(self.mcp_runtime, "_decode_access_token", _fail_decode),
+            patch.object(self.mcp_runtime, "_introspect_access_token", _fake_introspect),
+        ):
             identity = self.mcp_runtime.authenticate_external_identity(
                 access_token="opaque-zitadel-token",
                 provider_name="zitadel",
             )
-            self.assertEqual(identity.issuer, "https://issuer.example.com")
-            self.assertEqual(identity.subject, "sub-123")
-            self.assertEqual(identity.scopes, frozenset({"agreements:read"}))
-        finally:
-            self.mcp_runtime._decode_access_token = original_decode
-            self.mcp_runtime._introspect_access_token = original_introspect
-            self.mcp_runtime._mcp_identity_provider = None
-            if original_provider is None:
-                os.environ.pop("MCP_IDENTITY_PROVIDER", None)
-            else:
-                os.environ["MCP_IDENTITY_PROVIDER"] = original_provider
+        self.assertEqual(identity.issuer, "https://issuer.example.com")
+        self.assertEqual(identity.subject, "sub-123")
+        self.assertEqual(identity.scopes, frozenset({"agreements:read"}))
 
     def test_unlinked_subject_is_401(self):
         client = self.app.test_client()
@@ -3644,27 +3639,16 @@ class McpTests(unittest.TestCase):
         )
 
     def test_identity_provider_name_defaults_to_oidc(self):
-        previous = os.environ.pop("MCP_IDENTITY_PROVIDER", None)
-        try:
+        with patch.dict(os.environ):
+            os.environ.pop("MCP_IDENTITY_PROVIDER", None)
             self.assertEqual(self.mcp_runtime.mcp_identity_provider_name(), "oidc")
-        finally:
-            if previous is not None:
-                os.environ["MCP_IDENTITY_PROVIDER"] = previous
 
     def test_identity_provider_name_is_normalized(self):
-        previous = os.environ.get("MCP_IDENTITY_PROVIDER")
-        os.environ["MCP_IDENTITY_PROVIDER"] = " ZITADEL "
-        try:
+        with patch.dict(os.environ, {"MCP_IDENTITY_PROVIDER": " ZITADEL "}):
             self.assertEqual(self.mcp_runtime.mcp_identity_provider_name(), "zitadel")
-        finally:
-            if previous is None:
-                os.environ.pop("MCP_IDENTITY_PROVIDER", None)
-            else:
-                os.environ["MCP_IDENTITY_PROVIDER"] = previous
 
     def test_identity_provider_can_be_selected_by_env(self):
         runtime = self.mcp_runtime
-        previous = os.environ.get("MCP_IDENTITY_PROVIDER")
 
         class StubProvider(runtime.McpIdentityProvider):
             seen_token: str | None = None
@@ -3680,47 +3664,30 @@ class McpTests(unittest.TestCase):
                 )
 
         runtime.register_mcp_identity_provider("stub", StubProvider)
-        runtime._mcp_identity_provider = None
-        os.environ["MCP_IDENTITY_PROVIDER"] = "stub"
-        try:
+        with (
+            patch.dict(os.environ, {"MCP_IDENTITY_PROVIDER": "stub"}),
+            patch.object(runtime, "_mcp_identity_provider", None),
+        ):
             provider = runtime._identity_provider()
-            self.assertIsInstance(provider, StubProvider)
-        finally:
-            runtime._mcp_identity_provider = None
-            if previous is None:
-                os.environ.pop("MCP_IDENTITY_PROVIDER", None)
-            else:
-                os.environ["MCP_IDENTITY_PROVIDER"] = previous
+        self.assertIsInstance(provider, StubProvider)
 
     def test_zitadel_identity_provider_can_be_selected_by_env(self):
         runtime = self.mcp_runtime
-        previous = os.environ.get("MCP_IDENTITY_PROVIDER")
-        runtime._mcp_identity_provider = None
-        os.environ["MCP_IDENTITY_PROVIDER"] = "zitadel"
-        try:
+        with (
+            patch.dict(os.environ, {"MCP_IDENTITY_PROVIDER": "zitadel"}),
+            patch.object(runtime, "_mcp_identity_provider", None),
+        ):
             provider = runtime._identity_provider()
-            self.assertIsInstance(provider, runtime.ZitadelMcpIdentityProvider)
-        finally:
-            runtime._mcp_identity_provider = None
-            if previous is None:
-                os.environ.pop("MCP_IDENTITY_PROVIDER", None)
-            else:
-                os.environ["MCP_IDENTITY_PROVIDER"] = previous
+        self.assertIsInstance(provider, runtime.ZitadelMcpIdentityProvider)
 
     def test_unknown_identity_provider_raises_runtime_error(self):
         runtime = self.mcp_runtime
-        previous = os.environ.get("MCP_IDENTITY_PROVIDER")
-        runtime._mcp_identity_provider = None
-        os.environ["MCP_IDENTITY_PROVIDER"] = "missing-provider"
-        try:
+        with (
+            patch.dict(os.environ, {"MCP_IDENTITY_PROVIDER": "missing-provider"}),
+            patch.object(runtime, "_mcp_identity_provider", None),
+        ):
             with self.assertRaises(RuntimeError):
                 runtime._identity_provider()
-        finally:
-            runtime._mcp_identity_provider = None
-            if previous is None:
-                os.environ.pop("MCP_IDENTITY_PROVIDER", None)
-            else:
-                os.environ["MCP_IDENTITY_PROVIDER"] = previous
 
     # -- P0: filed_after/filed_before were advertised and validated but never applied --
 

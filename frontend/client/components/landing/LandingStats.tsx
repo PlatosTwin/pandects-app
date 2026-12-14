@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useHydrated } from "@/components/landing/use-hydrated";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAgreementSummary } from "@/hooks/use-agreement-summary";
 import { formatNumber } from "@/lib/format-utils";

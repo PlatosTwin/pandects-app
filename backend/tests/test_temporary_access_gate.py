@@ -1,35 +1,13 @@
 import os
-import tempfile
 import unittest
 from datetime import datetime, timedelta
 from unittest.mock import patch
 
 from sqlalchemy.exc import OperationalError
 
-
-def _set_default_env() -> None:
-    os.environ.setdefault("SKIP_MAIN_DB_REFLECTION", "1")
-    os.environ.setdefault("MARIADB_USER", "root")
-    os.environ.setdefault("MARIADB_PASSWORD", "password")
-    os.environ.setdefault("MARIADB_HOST", "127.0.0.1")
-    os.environ.setdefault("MARIADB_DATABASE", "pdx")
-    os.environ.setdefault("AUTH_SECRET_KEY", "test-auth-secret")
-    os.environ.setdefault("PUBLIC_API_BASE_URL", "http://localhost:5000")
-    os.environ.setdefault("PUBLIC_FRONTEND_BASE_URL", "http://localhost:8080")
-    os.environ.setdefault("GOOGLE_OAUTH_CLIENT_ID", "test-google-client-id")
-    os.environ.setdefault("GOOGLE_OAUTH_CLIENT_SECRET", "test-google-client-secret")
-    os.environ.setdefault("AUTH_SESSION_TRANSPORT", "bearer")
-
-
-_set_default_env()
-
-_AUTH_DB_TEMP = tempfile.NamedTemporaryFile(prefix="pandects_gate_", suffix=".sqlite", delete=False)
-_AUTH_DB_TEMP.close()
-os.environ.setdefault("AUTH_DATABASE_URI", f"sqlite:///{_AUTH_DB_TEMP.name}")
-
-
-from backend.app import create_test_app, db  # noqa: E402
-import backend.app as backend_app  # noqa: E402
+from backend.tests.support.app_case import AuthDbTestCase
+from backend.app import db
+import backend.app as backend_app
 
 
 # The gate reads TEMPORARY_ACCESS_LOCKDOWN per-request, so each test forces the
@@ -37,17 +15,7 @@ import backend.app as backend_app  # noqa: E402
 _LOCKDOWN_ON = {"TEMPORARY_ACCESS_LOCKDOWN": "1"}
 
 
-class TemporaryAccessGateTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        cls.app = create_test_app(
-            config_overrides={
-                "SQLALCHEMY_BINDS": {"auth": f"sqlite:///{_AUTH_DB_TEMP.name}"},
-            }
-        )
-        with cls.app.app_context():
-            db.create_all(bind_key="auth")
-
+class TemporaryAccessGateTests(AuthDbTestCase):
     def _seed_user(self, *, user_id: str, email: str, created_at: datetime) -> None:
         with self.app.app_context():
             user = backend_app.AuthUser()
@@ -172,6 +140,7 @@ class TemporaryAccessGateTests(unittest.TestCase):
             self.assertTrue(backend_app._access_account_predates_today(existing_ctx))
             self.assertFalse(backend_app._access_account_predates_today(today_ctx))
             self.assertFalse(backend_app._access_account_predates_today(anon_ctx))
+
 
 
 if __name__ == "__main__":
