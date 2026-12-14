@@ -24,7 +24,7 @@ from urllib.parse import urlencode
 
 import click
 from dotenv import load_dotenv
-from flask import Flask, Response, abort, has_app_context
+from flask import Flask, Response, abort
 from flask_smorest import Blueprint
 from marshmallow import Schema
 from sqlalchemy import text
@@ -96,9 +96,9 @@ from backend.models.main_db import (
     coalesced_section_standard_ids as _coalesced_section_standard_ids,
     expand_tax_clause_taxonomy_standard_ids_cached as _expand_tax_clause_taxonomy_standard_ids_cached,
     expand_taxonomy_standard_ids_cached as _expand_taxonomy_standard_ids_cached,
-    main_db_schema_from_env as _main_db_schema_from_env,
     metadata as _main_db_metadata,
     parse_section_standard_ids as _parse_section_standard_ids,
+    schema_prefix as _schema_prefix,
     section_latest_xml_join_condition as _section_latest_xml_join_condition,
     standard_id_filter_expr as _standard_id_filter_expr,
     standard_id_agreement_filter_expr as _standard_id_agreement_filter_expr,
@@ -130,10 +130,7 @@ from backend.services.tax_clauses_service import TaxClausesServiceDeps
 from backend.mcp.routes import McpDeps, register_mcp_routes
 from backend.routes.telemetry import register_telemetry_routes
 from backend.core import rate_limit as _rate_limit
-from backend.core.config import (
-    app_config_map as _app_config_map,
-    configure_app as _configure_app_core,
-)
+from backend.core.config import configure_app as _configure_app_core
 from backend.core.errors import (
     json_error as _json_error,
     register_error_handlers as _register_error_handlers,
@@ -146,7 +143,6 @@ from backend.core.hooks import (
     set_security_headers as _set_security_headers_core,
 )
 from backend.core.runtime_utils import (
-    current_app_object as _current_app_object,
     decode_agreements_cursor as _decode_agreements_cursor,
     dedupe_preserve_order as _dedupe_preserve_order,
     encode_agreements_cursor as _encode_agreements_cursor,
@@ -218,10 +214,6 @@ from backend.services.side_effects import record_request_usage as _record_reques
 
 # Retained for tests and modules that still import `metadata` from `backend.app`.
 metadata = _main_db_metadata
-
-_ENABLE_MAIN_DB_REFLECTION = (
-    os.environ.get("ENABLE_MAIN_DB_REFLECTION", "1").strip() != "0"
-)
 
 # ── Re-exports (tests and app-module indirection) ─────────────────────────
 # Mutable state is the same object as in the owning module, so `.clear()` and
@@ -312,17 +304,6 @@ def _cached_exact_query_count(query: object, *, cache_key: str | None) -> int:
 
 
 # ── Small adapters handed to route deps ───────────────────────────────────
-def _schema_prefix() -> str:
-    """Return the configured schema prefix for raw SQL assembly."""
-    if has_app_context():
-        config = _app_config_map(_current_app_object())
-        raw = config.get("MAIN_DB_SCHEMA", "")
-        value = raw.strip() if isinstance(raw, str) else ""
-    else:
-        value = _main_db_schema_from_env()
-    return f"{value}." if value else ""
-
-
 def _redact_agreement_xml(
     xml_content: str, *, focus_section_uuid: str | None, neighbor_sections: int
 ) -> str:
