@@ -444,9 +444,9 @@ class WebsiteAuthService:
 
         existing_user = self._local_user_by_email(email=email)
         if existing_user is not None and self._zitadel_link_for_user(user=existing_user) is not None:
-            # Aborts with 400 when this account is pending (unverified email /
-            # missing legal), after a delay so the abort-vs-Zitadel timing is
-            # indistinguishable. Otherwise continue to the real Zitadel call
+            # Aborts with 400 when this account's email is unverified, after a
+            # delay so the abort-vs-Zitadel timing is indistinguishable. Missing
+            # legal acceptances do not block here; they get the inline prompt. Otherwise continue to the real Zitadel call
             # without an artificial delay.
             self._pending_login_block(user=existing_user)
 

@@ -638,7 +638,8 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
                         400,
                         description=(
                             "We could not send a verification email for this account. "
-                            "Contact support to finish setting it up."
+                            "To finish setting it up, please contact Nikita Bogdanov at "
+                            "nmbogdan [at] alumni [dot] stanford [dot] edu."
                         ),
                     )
                 deps.db.session.commit()
