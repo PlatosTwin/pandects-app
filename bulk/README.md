@@ -137,12 +137,31 @@ Failure recovery:
 
 ## Environment variables
 
-See:
-
-- `bulk/.env.example`
-- root `ENVIRONMENT.md`
-
 This directory expects private MariaDB and Cloudflare R2 credentials for real use.
+
+`push_to_r2.sh` and the two Python tools it runs:
+
+| Key | Source | Default |
+|---|---|---|
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | `bulk/.env` (see `bulk/.env.example`) or the shell | none; required for a full push |
+| `MARIADB_HOST`, `MARIADB_USER`, `MARIADB_PASSWORD`, `MARIADB_DATABASE` | `backend/.env` or the shell | none; required |
+| `MARIADB_PORT` | `backend/.env` or the shell | `3306` |
+| `MYDUMPER_THREADS` | `backend/.env` or the shell | `6` |
+| `MYDUMPER_ROWS` | `backend/.env` or the shell | `100000` |
+| `BULK_ARTIFACT_ROOT` | the shell | `/tmp/db_sync_artifacts` |
+
+`push_to_r2.sh` reads only the two R2 keys from `bulk/.env` and ignores every
+other line there. It sources `backend/.env` after start-up, so a value there
+wins over the same key in the shell.
+
+`restore_from_r2.py` reads its settings from the machine's environment.
+`restore_prod.sh` passes the `MARIADB_*` settings and `MYLOADER_THREADS` with
+`--env`; it does not pass the R2 keys, so they must already be set on the
+`pandects-bulk` app. `MYLOADER_THREADS` defaults to `2` in
+`restore_from_r2.py` and to `4` in `restore_prod.sh`. The other
+`restore_prod.sh` overrides are listed in the comment at the top of that script.
+
+See also the root `ENVIRONMENT.md`.
 
 ## Maintainer-only dependencies and quirks
 
