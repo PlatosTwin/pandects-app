@@ -1,13 +1,13 @@
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
 from __future__ import annotations
 
-import json
 from collections.abc import Sequence
 
 from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Connection
 from sqlalchemy import inspect
 
+from etl.domain.g_sections import parse_section_standard_ids
 from etl.utils.section_text_search import prune_section_text_search
 
 
@@ -15,36 +15,6 @@ def _qualified_table(schema: str, table_name: str) -> str:
     if not schema:
         return table_name
     return f"{schema}.{table_name}"
-
-
-def _parse_serialized_standard_ids(raw: object) -> list[str]:
-    if raw is None:
-        return []
-    if not isinstance(raw, str):
-        raise TypeError(f"Unsupported section_standard_ids value: {type(raw)!r}")
-
-    serialized = raw.strip()
-    if not serialized:
-        return []
-
-    try:
-        parsed = json.loads(serialized)
-    except json.JSONDecodeError:
-        return [serialized]
-
-    if isinstance(parsed, str):
-        return [parsed]
-    if not isinstance(parsed, list) or not all(isinstance(item, str) for item in parsed):
-        raise ValueError("section_standard_ids must be a string or JSON list of strings.")
-
-    deduped_ids: list[str] = []
-    seen: set[str] = set()
-    for item in parsed:
-        if item in seen:
-            continue
-        seen.add(item)
-        deduped_ids.append(item)
-    return deduped_ids
 
 
 def _assert_latest_sections_search_columns(conn: Connection, schema: str) -> None:
@@ -244,7 +214,7 @@ def refresh_latest_sections_search(
     for row in standard_id_source_rows:
         section_uuid = str(row["section_uuid"])
         agreement_uuid = str(row["agreement_uuid"])
-        for standard_id in _parse_serialized_standard_ids(row["section_standard_ids"]):
+        for standard_id in parse_section_standard_ids(row["section_standard_ids"]):
             standard_id_rows.append(
                 {
                     "standard_id": standard_id,
