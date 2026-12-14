@@ -12,7 +12,8 @@ def get_repo_root() -> Path:
     """
     Resolve the NER root that contains the configs/data/eval/log/model layout.
     """
-    env_root = os.environ.get("PANDECTS_NER_ROOT")
+    # PANDECTS_REPO_ROOT is the older name, kept for existing cluster scripts.
+    env_root = os.environ.get("PANDECTS_NER_ROOT") or os.environ.get("PANDECTS_REPO_ROOT")
     if env_root:
         return Path(env_root).expanduser().resolve()
 

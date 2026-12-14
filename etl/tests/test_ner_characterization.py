@@ -507,8 +507,19 @@ class NerPathTests(unittest.TestCase):
         self.assertEqual(NER_CKPT_PATH, str(NER_DIR / "model_files" / "ner-model-latest-revamp.ckpt"))
 
     def test_env_var_overrides_ner_root(self) -> None:
-        with patch.dict(os.environ, {"PANDECTS_NER_ROOT": "/tmp/ner-root-test"}):
-            self.assertEqual(ner_paths.get_repo_root(), Path("/tmp/ner-root-test").resolve())
+        env = {k: v for k, v in os.environ.items() if k not in ("PANDECTS_NER_ROOT", "PANDECTS_REPO_ROOT")}
+        with patch.dict(os.environ, {**env, "PANDECTS_NER_ROOT": "/tmp/ner-root-new"}, clear=True):
+            self.assertEqual(ner_paths.get_repo_root(), Path("/tmp/ner-root-new").resolve())
+
+    def test_old_env_var_name_still_overrides_ner_root(self) -> None:
+        env = {k: v for k, v in os.environ.items() if k not in ("PANDECTS_NER_ROOT", "PANDECTS_REPO_ROOT")}
+        with patch.dict(os.environ, {**env, "PANDECTS_REPO_ROOT": "/tmp/ner-root-old"}, clear=True):
+            self.assertEqual(ner_paths.get_repo_root(), Path("/tmp/ner-root-old").resolve())
+
+    def test_new_env_var_name_wins_when_both_are_set(self) -> None:
+        both = {"PANDECTS_NER_ROOT": "/tmp/ner-root-new", "PANDECTS_REPO_ROOT": "/tmp/ner-root-old"}
+        with patch.dict(os.environ, both):
+            self.assertEqual(ner_paths.get_repo_root(), Path("/tmp/ner-root-new").resolve())
 
     def test_job_id_defaults_to_local(self) -> None:
         with patch.dict(os.environ, {}, clear=True):
