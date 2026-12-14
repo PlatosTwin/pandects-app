@@ -1329,7 +1329,7 @@ class MainRoutesTests(unittest.TestCase):
         self.assertEqual(total("year_min=2011&year_max=2011"), 1)
 
     def _sections_total_count(self, **kwargs: object) -> tuple[int, bool]:
-        from backend.services.sections_service import sections_total_count_metadata
+        from backend.services.search_count_policy import sections_total_count_metadata
 
         total_count, is_approximate, _method = sections_total_count_metadata(
             self.app_module._build_sections_service_deps(),
@@ -1657,17 +1657,17 @@ class MainRoutesTests(unittest.TestCase):
         # prod gets the table with a later push; until then the model is None and the endpoint 404s
         from dataclasses import replace
 
-        from backend.services import agreements_service
+        from backend.services.agreements import reads
 
         _ = self._seed_reader_index()
         with self.app.app_context():
             deps = self.app_module._build_route_deps()[1]
             self.assertIsNotNone(
-                agreements_service.get_reader_index_row(deps, "a1", include_payload=False, include_xml=False)
+                reads.get_reader_index_row(deps, "a1", include_payload=False, include_xml=False)
             )
             no_table = replace(deps, ReaderIndex=None)
             self.assertIsNone(
-                agreements_service.get_reader_index_row(no_table, "a1", include_payload=True, include_xml=True)
+                reads.get_reader_index_row(no_table, "a1", include_payload=True, include_xml=True)
             )
 
     def test_reader_index_full_for_authenticated_callers(self):
@@ -2976,7 +2976,7 @@ class MainRoutesTests(unittest.TestCase):
 
         @contextlib.contextmanager
         def active():
-            from backend.services.sections_service import reset_text_plan_cache
+            from backend.services.text_search_plans import reset_text_plan_cache
 
             reset_text_plan_cache()
             with self.app.app_context():
@@ -2985,7 +2985,7 @@ class MainRoutesTests(unittest.TestCase):
                 engine.dispose()
             try:
                 with patch(
-                    "backend.services.agreements_service.build_section_text_candidate_expression",
+                    "backend.services.agreements.search.build_section_text_candidate_expression",
                     fake_candidate,
                 ):
                     yield
@@ -3060,7 +3060,7 @@ class MainRoutesTests(unittest.TestCase):
             "SELECT 1", {}, Exception(1969, "Query execution was interrupted (max_statement_time exceeded)")
         )
         with patch(
-            "backend.services.agreements_service._search_agreements_by_text", side_effect=timeout
+            "backend.services.agreements.search._search_agreements_by_text", side_effect=timeout
         ):
             res = self.app.test_client().get("/v1/search/agreements?text_query=material+adverse+effect")
         self.assertEqual(res.status_code, 422)
@@ -3070,7 +3070,7 @@ class MainRoutesTests(unittest.TestCase):
         self._seed_text_search_rows()
         try:
             with self._sqlite_text_search(), patch(
-                "backend.services.agreements_service.budgeted_exact_count", return_value=None
+                "backend.services.agreements.search.budgeted_exact_count", return_value=None
             ):
                 res = self.app.test_client().get(
                     "/v1/search/agreements?text_query=termination+fee&text_match_mode=all_terms"
@@ -3099,7 +3099,7 @@ class MainRoutesTests(unittest.TestCase):
 
         client = self.app.test_client()
         with (
-            patch("backend.services.agreements_service.fulltext_slot", busy),
+            patch("backend.services.agreements.search.fulltext_slot", busy),
             patch("backend.services.sections_service.fulltext_slot", busy),
         ):
             for path in (
