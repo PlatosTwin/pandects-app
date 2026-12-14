@@ -83,6 +83,8 @@ MAX_REASONS_SHOWN = 3
 # A text fix may change at most this many characters of the text with tags stripped:
 # heading numbers and a few words. Adding or removing tags alone changes none.
 MAX_TEXT_FIX_UNTAGGED_CHANGE = 80
+# All text fixes of one page together. Without it, many small fixes could delete a paragraph.
+MAX_PAGE_UNTAGGED_CHANGE = 160
 # A label fix may move a body page out of body only when the page has no heading
 # tag and at most this many words. Anything more removes served text: the owner decides.
 MAX_WORDS_RELABELED_OUT_OF_BODY = 150
@@ -319,7 +321,8 @@ For each agreement, write `out/<uuid>.json`:
   under its new label. `old` must occur exactly once in that text: copy it from `pages.json` and
   include enough context to make it unique. Several text fixes on one page apply in order.
 - Fixes must be small and local. With tags stripped, `old` and `new` may differ by at most
-  {{MAX_TEXT}} characters: heading tags, heading numbers and a few words. A larger change is rejected.
+  {{MAX_TEXT}} characters: heading tags, heading numbers and a few words. A larger change is rejected,
+  and so are fixes that together change more than {{MAX_PAGE}} characters on one page.
 - A label fix may move a page out of body only when that page has no `<section>` or `<article>` tag
   and at most {{MAX_WORDS}} words. Anything more removes served text, and apply refuses it as
   "needs the owner". Write such a case as `leave` with medium confidence and say why.
@@ -369,6 +372,8 @@ For each agreement, write `out/<uuid>.json`:
 def brief_text() -> str:
     """The brief with the fix limits filled in."""
     return BRIEF.replace("{{MAX_TEXT}}", str(MAX_TEXT_FIX_UNTAGGED_CHANGE)).replace(
+        "{{MAX_PAGE}}", str(MAX_PAGE_UNTAGGED_CHANGE)
+    ).replace(
         "{{MAX_WORDS}}", str(MAX_WORDS_RELABELED_OUT_OF_BODY)
     )
 
@@ -668,6 +673,7 @@ class XmlRepairContract(Contract):
             label_fixes.append({"page_uuid": page_uuid, "label": str(label)})
 
         text_fixes: list[dict[str, str]] = []
+        changed_on_page: dict[str, int] = {}
         raw_texts: Any = output.get("text_fixes", [])
         if not isinstance(raw_texts, list):
             errors.append("text_fixes must be a list")
@@ -699,7 +705,14 @@ class XmlRepairContract(Contract):
                 )
                 continue
             text_fixes.append({"page_uuid": page_uuid, "old": old, "new": new})
+            changed_on_page[page_uuid] = changed_on_page.get(page_uuid, 0) + changed
 
+        for page_uuid, changed in sorted(changed_on_page.items()):
+            if changed > MAX_PAGE_UNTAGGED_CHANGE:
+                errors.append(
+                    f"text_fixes on page {page_uuid}: together they change {changed} characters of the text "
+                    + f"without tags; the limit for one page is {MAX_PAGE_UNTAGGED_CHANGE}"
+                )
         if action == "fix" and not label_fixes and not text_fixes:
             errors.append("fix needs at least one label fix or text fix")
         if action == "leave" and (label_fixes or text_fixes):

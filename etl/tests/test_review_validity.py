@@ -490,14 +490,17 @@ class ApplyTests(unittest.TestCase):
         self.assertEqual(json.loads(log_params["after_json"])["duplicate_of"], EXISTING)
         _no_delete(self, db.conn)
 
-    def test_a_duplicate_of_a_filing_judged_valid_in_the_folder(self) -> None:
-        # NEW sorts before OTHER, so NEW is applied while OTHER's status is still NULL
+    def test_a_judgment_in_the_folder_does_not_stand_in_for_a_verified_copy(self) -> None:
+        # OTHER is judged valid in the folder but not applied: NEW must not go invalid yet.
         self._write_output(OTHER)
         db = _DB([_agreement(NEW), _agreement(OTHER)])
-        outcome = self._apply(db, self._judgment(verdict="invalid", category="duplicate", duplicate_of=OTHER))
-        self.assertIn("set status invalid", outcome)
-        outcome = self._apply(db, self._judgment(), uuid=OTHER)
-        self.assertIn("set status verified", outcome)
+        with self.assertRaisesRegex(SkipApply, "is not verified: apply that filing first"):
+            _ = self._apply(db, self._judgment(verdict="invalid", category="duplicate", duplicate_of=OTHER))
+        self.assertFalse(any(s.lstrip().startswith("UPDATE") for s in db.conn.executed_sql))
+
+    def test_duplicates_are_applied_after_the_filings_they_point_to(self) -> None:
+        accepted = {"a": {"duplicate_of": "z"}, "m": {"duplicate_of": None}, "z": {"duplicate_of": None}}
+        self.assertEqual(ValidityContract().apply_order(["a", "m", "z"], accepted), ["m", "z", "a"])
 
     def test_two_filings_that_name_each_other_are_both_skipped(self) -> None:
         self._write_output(OTHER, verdict="invalid", category="duplicate", duplicate_of=NEW)

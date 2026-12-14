@@ -279,6 +279,13 @@ class ApplyTests(unittest.TestCase):
         self.assertEqual(json.loads(status_log[0]["after_json"]), {"status": "invalid"})
         _no_delete(self, db.conn)
 
+    def test_never_sets_invalid_while_the_kept_copy_is_not_verified(self) -> None:
+        # The kept copy still waits at the validity gate: if it is rejected later, no copy is left.
+        db = _DB([_agreement(NEW), _agreement(OLD_A), *_verified(OLD_B)], [_pair(5, NEW, OLD_A), _pair(6, NEW, OLD_B)])
+        with self.assertRaisesRegex(SkipApply, f"{OLD_A} is not verified yet: judge its validity first"):
+            _ = self._apply(db, _out((5, "same_document", "existing"), (6, "same_document", "existing")))
+        self.assertEqual(self._updates(db), [])
+
     def test_a_verified_or_paged_copy_is_named_for_the_owner(self) -> None:
         for row in (_agreement(NEW, status="verified", page_count=40), _agreement(NEW, page_count=12)):
             with self.subTest(status=row["status"]):

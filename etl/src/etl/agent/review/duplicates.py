@@ -483,6 +483,16 @@ class DuplicatesContract(Contract):
             else:
                 new_status = row["status"]
                 pages = int(row["page_count"] or 0)
+                unverified = sorted(
+                    {p["existing_uuid"] for p in copy_of if states[p["existing_uuid"]]["status"] != "verified"}
+                )
+                if new_status is None and pages == 0 and unverified:
+                    # Never retire a copy in favor of one that has not passed the validity gate:
+                    # if that one is rejected later, the deal has no valid copy left.
+                    raise SkipApply(
+                        f"the kept existing side {', '.join(unverified)} is not verified yet: "
+                        + "judge its validity first, then apply this pair"
+                    )
                 if new_status is None and pages == 0:
                     set_invalid = True
                 elif new_status != "invalid":

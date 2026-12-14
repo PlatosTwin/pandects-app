@@ -706,6 +706,17 @@ class FixLimitTests(unittest.TestCase):
             + "(fix heading tags, numbers and a few words only)",
         )
 
+    def test_validate_rejects_many_small_fixes_that_together_delete_text(self) -> None:
+        # Each fix is under the per-fix limit; together they would delete a paragraph.
+        pieces = [f"{n:02d}" + "x" * 68 for n in range(5)]
+        output = {"action": "fix", "confidence": "high", "category": "c", "explanation": "e",
+                  "text_fixes": [{"page_uuid": "p0", "old": piece, "new": ""} for piece in pieces]}
+        with self.assertRaisesRegex(ValueError, "together they change 350 characters .* one page is 160"):
+            _ = CONTRACT.validate_one(AGREEMENT, output, _manifest([_page("p0", 0, "body", "".join(pieces))]))
+        output["text_fixes"] = output["text_fixes"][:2]
+        judgment, _ = CONTRACT.validate_one(AGREEMENT, output, _manifest([_page("p0", 0, "body", "".join(pieces))]))
+        self.assertEqual(len(judgment["text_fixes"]), 2)
+
     def test_validate_accepts_moving_tags_around_long_text(self) -> None:
         long_title = "Representations and Warranties of the Company " * 5
         judgment, _ = self._validate(f"<section>4.1 {long_title}</section>", f"4.1 {long_title}")

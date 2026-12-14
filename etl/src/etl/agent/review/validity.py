@@ -537,8 +537,12 @@ class ValidityContract(Contract):
             raise SkipApply(f"status is already '{row['status']}'")
         duplicate_of = judgment["duplicate_of"]
         if duplicate_of is not None:
-            self._check_kept_copy(conn, schema, agreement_uuid, duplicate_of, manifest, folder)
+            self._check_kept_copy(conn, schema, agreement_uuid, duplicate_of, manifest, folder, dry_run=not lock)
         return "verified" if judgment["verdict"] == "valid" else "invalid"
+
+    def apply_order(self, agreement_uuids: list[str], accepted: dict[str, Any]) -> list[str]:
+        """Duplicates last: the copy a duplicate points to must be verified before the duplicate goes invalid."""
+        return sorted(agreement_uuids, key=lambda u: (bool(accepted[u].get("duplicate_of")), u))
 
     def _check_kept_copy(
         self,
@@ -548,11 +552,16 @@ class ValidityContract(Contract):
         duplicate_of: str,
         manifest: dict[str, Any],
         folder: Path | None,
+        *,
+        dry_run: bool,
     ) -> None:
-        """The copy that stays must be a hint or a filing of this folder, and valid.
+        """The copy that stays must be a hint or a filing of this folder, and `verified` in the database.
 
-        Valid means `verified` in the database, or judged valid at high confidence in this
-        folder (its output file is read from the folder), so the apply order does not matter.
+        A judgment in the folder is not enough: the kept copy may never be applied (a partial
+        apply, a failed write), and then the deal would have no valid copy. `apply_order`
+        takes the duplicates last, so in one run the kept copy is verified first. Only the dry
+        run, which writes nothing, accepts a kept copy that is judged valid at high confidence
+        in the folder: that is what a full apply of the folder would do.
         """
         item = manifest["items"].get(agreement_uuid, {})
         hinted = {str(h["other_uuid"]) for h in item.get("hints", [])}
@@ -572,7 +581,7 @@ class ValidityContract(Contract):
             raise SkipApply(f"the agreement it duplicates, {duplicate_of}, is invalid: needs a second review")
         if other["status"] == "verified":
             return
-        if in_folder and folder is not None:
+        if dry_run and in_folder and folder is not None:
             try:
                 judged, _ = self.validate_one(duplicate_of, ReviewDir(folder).read_output(duplicate_of), manifest)
             except (OutputMissing, ValueError, TypeError, KeyError):
@@ -580,8 +589,8 @@ class ValidityContract(Contract):
             if judged is not None and judged["verdict"] == "valid" and judged["confidence"] == "high":
                 return
         raise SkipApply(
-            f"the agreement it duplicates, {duplicate_of}, is not verified and is not judged valid at high "
-            + "confidence in this folder: apply that filing first, or give it a second review"
+            f"the agreement it duplicates, {duplicate_of}, is not verified: apply that filing first, "
+            + "or give it a second review"
         )
 
     @staticmethod

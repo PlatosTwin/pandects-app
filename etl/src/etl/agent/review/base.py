@@ -282,6 +282,11 @@ class Contract(ABC):
         _ = (runtime, conn, agreement_uuid, judgment, manifest)
         return "would apply"
 
+    def apply_order(self, agreement_uuids: list[str], accepted: dict[str, Any]) -> list[str]:
+        """The order `apply` takes the accepted judgments in. Sorted unless a contract needs another."""
+        _ = accepted
+        return agreement_uuids
+
     def billed_label(self, runtime: Runtime) -> str:
         """The provider label `judge` records, for example `billed:gpt-5.4-mini`. Builds no client."""
         _ = runtime
@@ -435,7 +440,9 @@ def run_apply(
     schema = runtime.db.database
     engine = runtime.db.get_engine()
     only_set = None if only is None else {u.lower() for u in only}
-    wanted = sorted(u for u in validation.accepted if only_set is None or u in only_set)
+    wanted = contract.apply_order(
+        sorted(u for u in validation.accepted if only_set is None or u in only_set), validation.accepted
+    )
     applied: dict[str, str] = {}
     skipped: dict[str, str] = {}
     for agreement_uuid in sorted(only_set or ()):
