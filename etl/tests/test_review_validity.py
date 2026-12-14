@@ -11,8 +11,9 @@ import requests
 from agent_fakes import fake_runtime
 from fakes import FakeResult, RecordingConnection
 from sqlalchemy.engine import Connection
+from typing_extensions import override
 
-from etl.agent.review import validity
+from etl.agent.review import base, validity
 from etl.agent.review.base import ReviewDir, ReviewLog, SkipApply, run_apply, run_prepare, run_validate
 from etl.agent.review.validity import BRIEF, FetchRefused, ValidityContract
 from etl.agent.state import AgreementState
@@ -108,6 +109,29 @@ class _DB:
         if "SELECT a.agreement_uuid" in sql:  # backlog
             return FakeResult([(u,) for u, a in self.agreements.items() if a["status"] is None])
         return None
+
+
+class _ApplyingDB(_DB):
+    """A `_DB` whose status UPDATE changes the row, and that answers the writer lock and the table check."""
+
+    def __init__(self, agreements: Sequence[dict[str, Any]]) -> None:
+        super().__init__(agreements)
+        self.updated: list[str] = []
+
+    @override
+    def answer(self, sql: str, params: Any) -> FakeResult | None:
+        if "GET_LOCK" in sql or "RELEASE_LOCK" in sql or "IS_USED_LOCK" in sql:
+            return FakeResult([(1,)])
+        if "information_schema.tables" in sql:
+            return FakeResult([{"table_name": base.REVIEW_LOG_TABLE}])
+        if sql.lstrip().startswith("UPDATE") and "SET status = :status" in sql:
+            row = self.agreements[params["uuid"]]
+            if row["status"] is not None:
+                return FakeResult(rowcount=0)
+            row["status"] = params["status"]
+            self.updated.append(params["uuid"])
+            return FakeResult(rowcount=1)
+        return super().answer(sql, params)
 
 
 def _output(**values: Any) -> dict[str, Any]:
@@ -501,6 +525,26 @@ class ApplyTests(unittest.TestCase):
     def test_duplicates_are_applied_after_the_filings_they_point_to(self) -> None:
         accepted = {"a": {"duplicate_of": "z"}, "m": {"duplicate_of": None}, "z": {"duplicate_of": None}}
         self.assertEqual(ValidityContract().apply_order(["a", "m", "z"], accepted), ["m", "z", "a"])
+
+    def test_run_apply_verifies_the_kept_copy_before_its_duplicate(self) -> None:
+        # NEW (the duplicate) sorts before OTHER (the copy it keeps). Only `apply_order`
+        # puts OTHER first, so that NEW finds it verified and goes invalid in the same run.
+        self.assertLess(NEW, OTHER)
+        db = _ApplyingDB([_agreement(NEW), _agreement(OTHER)])
+        rdir = ReviewDir(self.folder)
+        base.write_json(rdir.manifest_path, {**self.manifest, "contract": "validity"})
+        self._write_output(NEW, verdict="invalid", category="duplicate", duplicate_of=OTHER)
+        self._write_output(OTHER)
+        result, ok = run_apply(ValidityContract(), fake_runtime(db.conn), rdir, dry_run=False, run_tag="t",
+                               emit=lambda _l: None)
+        self.assertTrue(ok)
+        self.assertEqual(result["skipped"], {})
+        self.assertEqual(
+            result["applied"],
+            {OTHER: "set status verified (merger)", NEW: f"set status invalid (duplicate); duplicate of {OTHER}"},
+        )
+        self.assertEqual(db.updated, [OTHER, NEW])
+        self.assertEqual((db.agreements[OTHER]["status"], db.agreements[NEW]["status"]), ("verified", "invalid"))
 
     def test_two_filings_that_name_each_other_are_both_skipped(self) -> None:
         self._write_output(OTHER, verdict="invalid", category="duplicate", duplicate_of=NEW)
