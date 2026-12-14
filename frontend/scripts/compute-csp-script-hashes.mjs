@@ -21,6 +21,7 @@ import { fileURLToPath } from "node:url";
 
 import { buildSeoPage, injectSeoDocument } from "../shared/seo-helpers.mjs";
 import { PRERENDER_ROUTES } from "../shared/route-manifest.mjs";
+import { PUBLIC_ORIGIN } from "./public-origin.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -30,8 +31,6 @@ const check = process.argv.includes("--check");
 const repoRoot = path.resolve(__dirname, "..");
 const indexHtmlPath = path.join(repoRoot, "index.html");
 const outputPath = path.join(repoRoot, "shared", "csp-script-hashes.generated.json");
-
-const PRODUCTION_ORIGIN = "https://pandects.org";
 
 // CSP hashes everything between <script ...> and </script> byte-for-byte. Inline
 // <script> elements are those without a `src=` attribute. We deliberately ignore
@@ -83,7 +82,7 @@ for (const { attrs, body, hash } of baseInline) {
 }
 
 for (const route of PRERENDER_ROUTES) {
-  const seo = buildSeoPage(route.pathname, "", PRODUCTION_ORIGIN);
+  const seo = buildSeoPage(route.pathname, "", PUBLIC_ORIGIN);
   const rendered = injectSeoDocument(indexHtml, seo);
   for (const { attrs, hash } of inlineScriptHashes(rendered)) {
     if (describeAttrs(attrs) !== "jsonld") continue;
@@ -93,7 +92,7 @@ for (const route of PRERENDER_ROUTES) {
 }
 
 const manifest = {
-  origin: PRODUCTION_ORIGIN,
+  origin: PUBLIC_ORIGIN,
   hashes: Array.from(hashSet).sort(),
   byScript,
 };
