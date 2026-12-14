@@ -397,6 +397,53 @@ def canonical_post_repair_verify_queue_sql(schema: str, *, scoped: bool = False)
     """
 
 
+# Marks an XML version that ingestion_cleanup_b has re-queued for verification once.
+# The row lives in xml_status_reasons while the version's status is still NULL, and
+# setting the status (verified or invalid) replaces the version's reason rows.
+XML_REASON_VERIFY_REQUEUED = "verify_requeued"
+
+
+def canonical_unverified_repaired_xml_requeue_sql(schema: str) -> str:
+    """Repaired latest XML that verification left without a status and that was never re-queued.
+
+    No managed job's scope selection picks such a row on its own, so
+    ingestion_cleanup_b adds it to a new run's scope once per XML version.
+    It applies the same gates as canonical_components_cte_sql: the agreement
+    is not rejected, and rows with body tags newer than the XML are left to
+    the fresh XML build queue, which rebuilds them. It reads xml directly, so
+    the index on xml (latest, status, ...) serves it without a corpus scan.
+    """
+    tables = _table_names(schema)
+    return f"""
+    SELECT x.agreement_uuid, x.version AS xml_version
+    FROM {tables["xml"]} x
+    JOIN {tables["agreements"]} a
+        ON a.agreement_uuid = x.agreement_uuid
+    WHERE x.latest = 1
+      AND x.status IS NULL
+      AND x.ai_repair_attempted = 1
+      AND x.agreement_uuid IS NOT NULL
+      AND COALESCE(LOWER(a.status), '') <> 'invalid'
+      AND NOT EXISTS (
+            SELECT 1
+            FROM {tables["pages"]} p
+            JOIN {tables["tagged_outputs"]} t
+                ON t.page_uuid = p.page_uuid
+            WHERE p.agreement_uuid = x.agreement_uuid
+              AND COALESCE(p.gold_label, p.source_page_type) = 'body'
+              AND t.updated_date > x.created_date
+      )
+      AND NOT EXISTS (
+            SELECT 1
+            FROM {tables["xml_status_reasons"]} r
+            WHERE r.agreement_uuid = x.agreement_uuid
+              AND r.xml_version = x.version
+              AND r.reason_code = '{XML_REASON_VERIFY_REQUEUED}'
+      )
+    ORDER BY x.agreement_uuid ASC
+    """
+
+
 def canonical_ai_repair_enqueue_queue_sql(schema: str, *, scoped: bool = False) -> str:
     tables = _table_names(schema)
     xml_table = tables["xml"]
