@@ -32,3 +32,5 @@ NER_LABEL_LIST = [
     "S-PAGE",
 ]
 SPECIAL_TOKENS_TO_ADD: list[str] = []
+# Tokens whose top class probability is below this are counted for review.
+NER_REVIEW_THRESHOLD = 0.80
