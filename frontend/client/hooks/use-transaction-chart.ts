@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { TransactionChartResponse } from "@shared/transaction-chart";
+import { useAuth } from "@/hooks/use-auth";
 import { ApiError, apiGet } from "@/lib/api/client";
 import { IS_SERVER_RENDER } from "@/lib/query-client";
 import { keys } from "@/lib/query-keys";
@@ -15,8 +16,15 @@ export function useTransactionChart(
   agreementUuid: string | null | undefined,
   enabled: boolean,
 ) {
+  // A signed-out reader gets a preview, so the answer depends on who asks:
+  // wait until that is known, and keep one cache entry for each.
+  const { status } = useAuth();
+  const signedIn = status === "authenticated";
   return useQuery({
-    queryKey: keys.agreement.transactionChart(agreementUuid ?? ""),
+    queryKey: [
+      ...keys.agreement.transactionChart(agreementUuid ?? ""),
+      signedIn,
+    ],
     queryFn: async ({ signal }) => {
       try {
         return await apiGet<TransactionChartResponse>(
@@ -29,7 +37,11 @@ export function useTransactionChart(
         throw error;
       }
     },
-    enabled: !IS_SERVER_RENDER && enabled && Boolean(agreementUuid),
+    enabled:
+      !IS_SERVER_RENDER &&
+      enabled &&
+      Boolean(agreementUuid) &&
+      status !== "loading",
     staleTime: STALE_TIME_MS,
     retry: false,
   });

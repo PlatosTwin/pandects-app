@@ -6,7 +6,7 @@ import {
   useState,
   type MutableRefObject,
 } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Lock } from "lucide-react";
 import {
   Link,
   useLocation,
@@ -31,6 +31,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAgreementSections } from "@/hooks/use-agreement";
 import { useTransactionChart } from "@/hooks/use-transaction-chart";
 import { buildAgreementHref } from "@/lib/agreement-links";
+import { buildAccountPathWithNext } from "@/lib/auth-next";
 import { formatDateValue } from "@/lib/format-utils";
 import {
   buildChartPanels,
@@ -239,6 +240,9 @@ function FigureDeck({
         target === document.body ||
         (target !== null && Boolean(rootRef.current?.contains(target)));
       if (!free) return;
+      // A drawing that scrolls sideways keeps the arrow keys while it has focus.
+      if (target instanceof Element && target.closest("[data-scroll-region]"))
+        return;
       event.preventDefault();
       go(indexRef.current + (event.key === "ArrowRight" ? 1 : -1));
     };
@@ -324,8 +328,41 @@ function FigureDeck({
   );
 }
 
+/** What a signed-out reader is missing, and the way to sign in. */
+function PreviewNotice({ hiddenSteps }: { hiddenSteps: number }) {
+  const location = useLocation();
+  const missing =
+    hiddenSteps > 0
+      ? `the other ${hiddenSteps} ${hiddenSteps === 1 ? "step" : "steps"}, the structure after the closing and the notes`
+      : "the structure after the closing and the notes";
+  return (
+    <aside
+      aria-label="Preview"
+      className="flex flex-col gap-3 rounded-lg border border-border bg-muted/40 p-4 sm:flex-row sm:items-center sm:justify-between"
+    >
+      <p className="flex items-start gap-2 text-sm text-foreground/80">
+        <Lock
+          className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
+          aria-hidden="true"
+        />
+        <span>This is a preview. Sign in to see {missing}.</span>
+      </p>
+      <Button asChild size="sm" className="shrink-0">
+        <Link
+          to={buildAccountPathWithNext(
+            `${location.pathname}${location.search}`,
+          )}
+        >
+          Sign in
+        </Link>
+      </Button>
+    </aside>
+  );
+}
+
 function ChartBody({
   chart,
+  hiddenSteps,
   agreementUuid,
   view,
   figureKey,
@@ -334,6 +371,11 @@ function ChartBody({
   scrollTargetRef,
 }: {
   chart: TransactionChart;
+  /**
+   * Null for the whole chart. For a signed-out preview, how many steps the
+   * server left out; the preview never shows the structure after the closing.
+   */
+  hiddenSteps: number | null;
   agreementUuid: string;
   view: ChartView;
   /** Key of the figure the figures view shows; null or unknown = the first. */
@@ -347,7 +389,11 @@ function ChartBody({
   scrollTargetRef: MutableRefObject<string | null>;
 }) {
   const location = useLocation();
-  const panels = useMemo(() => buildChartPanels(chart), [chart]);
+  const isPreview = hiddenSteps !== null;
+  const panels = useMemo(() => {
+    const all = buildChartPanels(chart);
+    return isPreview ? all.filter((panel) => panel.kind !== "post") : all;
+  }, [chart, isPreview]);
   const { sections } = useAgreementSections(agreementUuid);
   const sectionTitle = useMemo(() => {
     const titles = new Map<string, string>();
@@ -362,7 +408,10 @@ function ChartBody({
     READING_MEASURE,
     ...panels.map((panel) => panel.width),
   );
-  const stepCount = chart.steps.length;
+  const stepCount = chart.steps.length + (hiddenSteps ?? 0);
+  const previewNotice = isPreview ? (
+    <PreviewNotice hiddenSteps={hiddenSteps} />
+  ) : null;
 
   useEffect(() => {
     if (view !== "text") return;
@@ -443,6 +492,7 @@ function ChartBody({
           takeFocusRef={takeFocusRef}
           renderSections={sectionLinks}
         />
+        {previewNotice}
         {disclaimer}
       </div>
     );
@@ -478,6 +528,8 @@ function ChartBody({
           </section>
         );
       })}
+
+      {previewNotice}
 
       <section aria-labelledby="chart-parties" className="space-y-3">
         <h2 id="chart-parties">Parties</h2>
@@ -617,6 +669,7 @@ export default function TransactionStructurePage() {
     body = (
       <ChartBody
         chart={data.chart}
+        hiddenSteps={data.is_redacted ? data.hidden_steps : null}
         agreementUuid={agreementUuid}
         view={view}
         figureKey={figureKey}

@@ -127,7 +127,77 @@ def get_chart_response(store: ChartStore, *, agreement_uuid: str) -> dict[str, o
     return {"agreement_uuid": agreement_uuid, "status": "not_available", "chart": None}
 
 
+# Signed-out readers see this many steps; sign-in shows the rest.
+PREVIEW_STEPS = 1
+
+
+def _dict_list(value: object) -> list[dict[str, object]]:
+    """The dict entries of a chart list; anything else is skipped."""
+    if not isinstance(value, list):
+        return []
+    return [cast("dict[str, object]", entry) for entry in value if isinstance(entry, dict)]
+
+
+def preview_chart(chart: dict[str, object]) -> tuple[dict[str, object], int]:
+    """The part of a valid chart that a signed-out reader gets, and how many
+    steps it leaves out.
+
+    The preview keeps the summary, the features and the first step: the
+    entities and ownership as that step begins, and what moves in it. It leaves
+    out the later steps, the ownership that any step creates (so the structure
+    after the closing cannot be drawn), the notes and the uncertainty. None of
+    that leaves the server for a signed-out reader. A step id that the preview
+    leaves out is not sent either."""
+    steps = _dict_list(chart.get("steps"))
+    shown = steps[:PREVIEW_STEPS]
+    hidden = len(steps) - len(shown)
+    shown_ids = {step.get("id") for step in shown}
+
+    actions = [e for e in _dict_list(chart.get("actions")) if e.get("step") in shown_ids]
+    consideration = [
+        e for e in _dict_list(chart.get("consideration")) if e.get("step") in shown_ids
+    ]
+    # Only the ownership that exists as the first step begins. An edge that a
+    # later step ends stays open, so no hidden step id is sent.
+    ownership: list[dict[str, object]] = []
+    for edge in _dict_list(chart.get("ownership")):
+        if edge.get("from_step") is not None:
+            continue
+        until = edge.get("until_step")
+        ownership.append({**edge, "until_step": until if until in shown_ids else None})
+    used: set[object] = set()
+    for edge in ownership:
+        used.update((edge.get("parent"), edge.get("child")))
+    for entry in [*actions, *consideration]:
+        used.update((entry.get("from"), entry.get("to")))
+    def shown_step(value: object) -> object:
+        return value if value in shown_ids else None
+
+    entities = [
+        {
+            **entity,
+            "formed_in": shown_step(entity.get("formed_in")),
+            "ceases_in": shown_step(entity.get("ceases_in")),
+        }
+        for entity in _dict_list(chart.get("entities"))
+        if entity.get("id") in used
+    ]
+    preview = {
+        **chart,
+        "entities": entities,
+        "steps": shown,
+        "ownership": ownership,
+        "actions": actions,
+        "consideration": consideration,
+        "notes": [],
+        "uncertainty": [],
+    }
+    return preview, hidden
+
+
 __all__ = [
+    "PREVIEW_STEPS",
+    "preview_chart",
     "ChartStore",
     "DirectoryChartStore",
     "NullChartStore",

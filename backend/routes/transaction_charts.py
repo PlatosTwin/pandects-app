@@ -12,6 +12,7 @@ from backend.services.transaction_charts_service import (
     ChartStore,
     get_chart_response,
     is_agreement_uuid,
+    preview_chart,
 )
 
 
@@ -20,6 +21,8 @@ class TransactionChartsDeps:
     chart_store: ChartStore
     # Metadata of one publicly eligible agreement, or None.
     agreement_metadata: Callable[[str], dict[str, object] | None]
+    # True when the request comes from a signed-in user.
+    is_authenticated: Callable[[], bool]
 
 
 def _text_or_none(value: object) -> str | None:
@@ -45,7 +48,9 @@ def register_transaction_charts_routes(*, deps: TransactionChartsDeps) -> Bluepr
                 "Returns the stored structure chart: entities, ownership over time, the "
                 "legal steps in order and the consideration that moves. Charts are written "
                 "offline and validated; this endpoint only reads them. `status` is "
-                "`not_available` when the agreement has no valid stored chart."
+                "`not_available` when the agreement has no valid stored chart. A "
+                "signed-out request gets a preview: the summary and the first step. "
+                "`is_redacted` is then true and `hidden_steps` counts the steps left out."
             ),
             tags=["transaction-charts"],
         )
@@ -58,6 +63,12 @@ def register_transaction_charts_routes(*, deps: TransactionChartsDeps) -> Bluepr
             if metadata is None:
                 abort(404)
             payload = get_chart_response(deps.chart_store, agreement_uuid=agreement_uuid)
+            payload["is_redacted"] = False
+            payload["hidden_steps"] = 0
+            chart = payload.get("chart")
+            if isinstance(chart, dict) and not deps.is_authenticated():
+                payload["chart"], payload["hidden_steps"] = preview_chart(chart)
+                payload["is_redacted"] = True
             payload["agreement"] = {
                 "target": _text_or_none(metadata.get("target")),
                 "acquirer": _text_or_none(metadata.get("acquirer")),
@@ -65,6 +76,13 @@ def register_transaction_charts_routes(*, deps: TransactionChartsDeps) -> Bluepr
                 "deal_type": _text_or_none(metadata.get("deal_type")),
             }
             return payload
+
+    @transaction_charts_blp.after_request
+    def _no_shared_cache(response):  # type: ignore[no-untyped-def]
+        # The body depends on who asks, so no shared cache may keep it.
+        response.headers["Cache-Control"] = "private, no-cache"
+        response.headers["Vary"] = "Cookie, Authorization"
+        return response
 
     return transaction_charts_blp
 

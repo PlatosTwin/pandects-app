@@ -18,6 +18,10 @@ class TransactionChartResponseSchema(Schema):
     # backend/services/transaction_chart_schema.py (schema version 2).
     chart = fields.Dict(allow_none=True)
     agreement = fields.Nested(TransactionChartAgreementSchema, required=True)
+    # True when a signed-out request got a preview of the chart.
+    is_redacted = fields.Bool(required=True)
+    # How many steps the preview leaves out.
+    hidden_steps = fields.Int(required=True)
 
 
 __all__ = ["TransactionChartResponseSchema"]

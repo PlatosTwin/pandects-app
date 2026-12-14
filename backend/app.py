@@ -700,6 +700,7 @@ def _register_blueprints(target_app: Flask) -> None:
                     agreement_metadata=lambda agreement_uuid: agreements_service.get_agreement_row(
                         agreements_deps, agreement_uuid, include_xml=False
                     ),
+                    is_authenticated=lambda: _current_access_context().is_authenticated,
                 )
             )
         )
