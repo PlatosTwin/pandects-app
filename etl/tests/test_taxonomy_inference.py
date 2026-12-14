@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from etl.models.taxonomy.ml.taxonomy import TaxonomyInference
 from etl.models.taxonomy.ml.taxonomy_classes import TaxonomyClassifier
+from etl.models.taxonomy.ml.title_rules import resolve_title_rule_label, sort_prefix_rules
 
 
 class _FakeModel:
@@ -136,6 +137,31 @@ class TaxonomyInferenceInitTests(unittest.TestCase):
             inference._resolve_title_rule_label("Other", "Governing Law and Venue"), "b"
         )
         self.assertIsNone(inference._resolve_title_rule_label("Other", "Survival"))
+
+
+class TitleRulesTests(unittest.TestCase):
+    def _resolve(self, article_title: str, section_title: str) -> str | None:
+        return resolve_title_rule_label(
+            article_title,
+            section_title,
+            article_section_rules={("miscellaneous", "notices"): "pair"},
+            section_rules={"notices": "exact"},
+            prefix_rules_sorted=sort_prefix_rules({"gov": "short", "governing law": "long"}),
+        )
+
+    def test_pair_rule_wins_over_exact_section_rule(self) -> None:
+        self.assertEqual(self._resolve("ARTICLE IX Miscellaneous.", "Section 9.2 Notices"), "pair")
+        self.assertEqual(self._resolve("General", "Notices"), "exact")
+
+    def test_longest_prefix_wins_and_needs_a_word_break(self) -> None:
+        self.assertEqual(self._resolve("General", "Governing Law; Venue"), "long")
+        self.assertEqual(self._resolve("General", "Gov approvals"), "short")
+        self.assertIsNone(self._resolve("General", "Governing"))
+        self.assertIsNone(self._resolve("General", "Governing Law"))
+
+    def test_empty_section_title_has_no_rule(self) -> None:
+        self.assertIsNone(self._resolve("Miscellaneous", ""))
+        self.assertIsNone(self._resolve("Miscellaneous", "Section 9.2"))
 
 
 if __name__ == "__main__":

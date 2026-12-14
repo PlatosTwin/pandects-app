@@ -69,6 +69,7 @@ from .taxonomy_text import (
     clean_section_title,
     combine_taxonomy_text,
 )
+from .title_rules import resolve_title_rule_label, sort_prefix_rules
 
 _ = seed_everything(42, workers=True, verbose=False)
 torch.set_float32_matmul_precision("high")
@@ -403,10 +404,8 @@ class TaxonomyTrainer:
         self.section_title_rules = section_rules
         self.article_section_title_rules = article_section_rules
         self.section_title_prefix_rules = section_prefix_rules
-        self.section_title_prefix_rules_sorted = sorted(
-            self.section_title_prefix_rules.items(),
-            key=lambda item: len(item[0]),
-            reverse=True,
+        self.section_title_prefix_rules_sorted = sort_prefix_rules(
+            self.section_title_prefix_rules
         )
         self.title_rules_payload = {
             "created_at_utc": datetime.now(timezone.utc).isoformat(),
@@ -446,20 +445,13 @@ class TaxonomyTrainer:
         article_title: str,
         section_title: str,
     ) -> str | None:
-        section_key = clean_section_title(section_title or "")
-        if not section_key:
-            return None
-        article_key = clean_article_title(article_title or "")
-        pair_label = self.article_section_title_rules.get((article_key, section_key))
-        if pair_label is not None:
-            return pair_label
-        exact_label = self.section_title_rules.get(section_key)
-        if exact_label is not None:
-            return exact_label
-        for prefix, prefix_label in self.section_title_prefix_rules_sorted:
-            if section_key.startswith(f"{prefix} "):
-                return prefix_label
-        return None
+        return resolve_title_rule_label(
+            article_title,
+            section_title,
+            article_section_rules=self.article_section_title_rules,
+            section_rules=self.section_title_rules,
+            prefix_rules_sorted=self.section_title_prefix_rules_sorted,
+        )
 
     def _apply_title_rule_boost(
         self,
@@ -2104,10 +2096,8 @@ class TaxonomyInference:
             boost_obj = config_obj.get("boost_probability")
             if isinstance(boost_obj, (int, float)) and 0.0 < float(boost_obj) < 1.0:
                 self.title_rule_boost_probability = float(boost_obj)
-        self.section_title_prefix_rules_sorted = sorted(
-            self.section_title_prefix_rules.items(),
-            key=lambda item: len(item[0]),
-            reverse=True,
+        self.section_title_prefix_rules_sorted = sort_prefix_rules(
+            self.section_title_prefix_rules
         )
 
     def _resolve_title_rule_label(
@@ -2115,20 +2105,13 @@ class TaxonomyInference:
         article_title: str,
         section_title: str,
     ) -> str | None:
-        section_key = clean_section_title(section_title or "")
-        if not section_key:
-            return None
-        article_key = clean_article_title(article_title or "")
-        pair_label = self.article_section_title_rules.get((article_key, section_key))
-        if pair_label is not None:
-            return pair_label
-        exact_label = self.section_title_rules.get(section_key)
-        if exact_label is not None:
-            return exact_label
-        for prefix, prefix_label in self.section_title_prefix_rules_sorted:
-            if section_key.startswith(f"{prefix} "):
-                return prefix_label
-        return None
+        return resolve_title_rule_label(
+            article_title,
+            section_title,
+            article_section_rules=self.article_section_title_rules,
+            section_rules=self.section_title_rules,
+            prefix_rules_sorted=self.section_title_prefix_rules_sorted,
+        )
 
     def _apply_title_rule_boost_to_batch(
         self,
