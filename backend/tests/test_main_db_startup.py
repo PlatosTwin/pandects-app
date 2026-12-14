@@ -12,16 +12,9 @@ from unittest.mock import patch
 from sqlalchemy import create_engine
 from sqlalchemy.exc import SAWarning
 
+from backend.tests.support import env as env  # noqa: F401  (installs the env guard)
 
 _MAIN_DB_PATH = Path(__file__).resolve().parents[1] / "models" / "main_db.py"
-
-
-def _set_default_env() -> None:
-    os.environ.setdefault("SKIP_MAIN_DB_REFLECTION", "1")
-    os.environ.setdefault("MARIADB_USER", "root")
-    os.environ.setdefault("MARIADB_PASSWORD", "password")
-    os.environ.setdefault("MARIADB_HOST", "127.0.0.1")
-    os.environ.setdefault("MARIADB_DATABASE", "pdx")
 
 
 def _load_main_db_module_isolated(module_name: str):
@@ -43,8 +36,6 @@ def _load_main_db_module_isolated(module_name: str):
     _ = sys.modules.pop(module_name, None)
     return module
 
-
-_set_default_env()
 
 _NULL_FALLBACK_COLUMNS = ("transaction_price_rollover", "transaction_price_buyer_owned")
 

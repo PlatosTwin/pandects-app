@@ -2,7 +2,7 @@
 
 ## Purpose
 
-`frontend/` contains the Vite + React single-page app, the prerender step that writes static HTML for public pages, an Express server bundle, and types shared with the backend. `frontend/ARCHITECTURE.md` describes the layers.
+`frontend/` contains the Vite + React single-page app, the prerender step that writes static HTML for public pages, and types shared with the backend. Production serves the built `dist/spa` folder from nginx (`Dockerfile`, `nginx.conf`); there is no Node server at runtime. `frontend/ARCHITECTURE.md` describes the layers.
 
 ## What outside contributors can do here
 
@@ -55,13 +55,9 @@ npm run build
 
 ## Build and deploy
 
-`npm run build` runs, in order:
+`npm run build` runs `build:client`, which runs, in order: `vite build` into `dist/spa`, the sitemap (`scripts/generate-sitemap.mjs`), the prerendered pages (`vite.config.prerender.ts` and `scripts/render-prerendered.mjs`, written to `dist/spa/prerender/`), then three checks: SEO output, CSP hashes (`scripts/compute-csp-script-hashes.mjs --check` fails when `shared/csp-script-hashes.generated.json` is out of date, then `scripts/validate-csp.mjs`), and the asset size budget (`scripts/check-asset-budgets.mjs`).
 
-1. `build:client`: `vite build` into `dist/spa`, the sitemap (`scripts/generate-sitemap.mjs`), the prerendered pages (`vite.config.prerender.ts` and `scripts/render-prerendered.mjs`, written to `dist/spa/prerender/`), then three checks: SEO output, CSP hashes (`scripts/compute-csp-script-hashes.mjs --check` fails when `shared/csp-script-hashes.generated.json` is out of date, then `scripts/validate-csp.mjs`), and the asset size budget (`scripts/check-asset-budgets.mjs`).
-2. `build:server`: the Express server bundle (`server/`, `vite.config.server.ts`) into `dist/server`.
-3. `validate:server`: imports that bundle and checks that it builds an Express app.
-
-Production does not run the Express server. `Dockerfile` builds the app and copies `dist/spa` into an nginx image, configured by `nginx.conf`. The security headers have three copies: `nginx.conf`, `netlify.toml` and `server/security-headers.ts`. `scripts/validate-csp.mjs` fails the build when the CSP in `nginx.conf` or `netlify.toml` misses a hash from `shared/csp-script-hashes.generated.json` or allows `'unsafe-inline'` scripts.
+There is no Node server at runtime. `Dockerfile` builds the app and copies `dist/spa` into an nginx image, configured by `nginx.conf`. `nginx.conf` is the only source of the CSP and HSTS headers. Its six other security headers must equal `shared/security-headers.ts`, which the dev server also sends; `shared/security-headers.spec.ts` fails when they differ. `scripts/validate-csp.mjs` fails the build when the CSP in `nginx.conf` misses a hash from `shared/csp-script-hashes.generated.json` or allows `'unsafe-inline'` scripts.
 
 The Docker build runs from the repo root, copies `branding/` and `LICENSE.md`, and uses the root `.dockerignore`. `VITE_*` build values come from `[build.args]` in `fly.toml`. What a merge deploys and which CI checks run are in the root `ARCHITECTURE.md`.
 
@@ -99,7 +95,6 @@ Current overrides:
 
 | Override | Pulled in by | Reason |
 |---|---|---|
-| `qs` `^6.15.1` | `express` 5 and `body-parser` | Patched parser version. |
 | `cross-spawn` `^7.1.1` | `eslint` and other build tools | Fixes GHSA-w3gc-668g-rf8f (Windows command injection). `7.1.0` was the first fix for GHSA-ghv9-86vm-4v8m. |
 | `recharts` > `react-is` `^19.3.1` | `recharts` | Older `react-is` does not recognize React 19 elements. |
 | `eslint-plugin-jsx-a11y` > `eslint` `$eslint` | `eslint-plugin-jsx-a11y` | Its latest release declares `eslint` peers only up to 9. The override lets it use the project's ESLint 10. |
@@ -108,7 +103,7 @@ Current overrides:
 When reviewing npm vulnerabilities or refreshing dependencies:
 
 1. Run `npm audit`.
-2. Run `npm ls qs cross-spawn react-is postcss-selector-parser`.
+2. Run `npm ls cross-spawn react-is postcss-selector-parser`.
 3. Check whether each package in the table now resolves a patched or compatible version without its override.
 4. Remove any override that is no longer needed, then run `npm install`, `npm audit`, `npm test`, `npm run typecheck`, and `npm run build`.
 

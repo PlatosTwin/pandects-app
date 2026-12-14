@@ -4,6 +4,7 @@ import base64
 import os
 import secrets
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from typing import TypedDict, cast
 
 from typing_extensions import NotRequired
@@ -14,6 +15,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey, RSAPublicKey
 
 from backend.auth.email_runtime import public_api_base_url
+from backend.auth.mcp_scopes import mcp_supported_scopes
 
 
 class McpOAuthMetadata(TypedDict):
@@ -133,12 +135,7 @@ def mcp_oauth_metadata() -> McpOAuthMetadata:
         "grant_types_supported": ["authorization_code", "refresh_token"],
         "token_endpoint_auth_methods_supported": ["none"],
         "code_challenge_methods_supported": ["S256"],
-        "scopes_supported": [
-            "sections:search",
-            "agreements:search",
-            "agreements:read",
-            "agreements:read_fulltext",
-        ],
+        "scopes_supported": list(mcp_supported_scopes()),
     }
 
 
@@ -195,6 +192,9 @@ def decode_access_token(*, token: str, public_key_pem: str, audience: str) -> Ac
     return cast(AccessTokenClaims, cast(object, payload_obj))
 
 
+# MCP auth calls this for every active key on every request; an RSA
+# private-key parse is slow, and the result depends only on the PEM.
+@lru_cache(maxsize=8)
 def public_pem_from_private_pem(private_pem: str) -> str:
     private_key = cast(
         RSAPrivateKey,

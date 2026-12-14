@@ -110,4 +110,4 @@ jobs:
         run: backend/venv/bin/python -m backend.scripts.export_openapi --check
 
       - name: Run backend unit tests
-        run: backend/venv/bin/python -m unittest discover backend/tests -v
+        run: backend/venv/bin/python -m unittest discover -s backend/tests -t . -v

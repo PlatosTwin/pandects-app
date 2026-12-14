@@ -30,7 +30,22 @@ cp backend/.env.example backend/.env
 Run tests:
 
 ```bash
-caffeinate -i env SKIP_MAIN_DB_REFLECTION=1 backend/venv/bin/python -m unittest discover backend/tests -v
+caffeinate -i env SKIP_MAIN_DB_REFLECTION=1 backend/venv/bin/python -m unittest discover -s backend/tests -t . -v
+```
+
+`backend/tests/support/env.py` keeps the tests away from `backend/.env` and from every database except SQLite. It loads when Python imports the `backend.tests` package. These commands, run from the repository root, always load it:
+
+- `make backend-test` and the full-suite command above.
+- `make backend-test-one T=...`, and any `python -m unittest backend.tests.<module>[.<Class>.<test>]`.
+- Any `discover` with `-s backend/tests -t .`, including one with `-p test_x.py`.
+
+Without `-t .`, or from inside `backend/tests` (for example `discover -s backend/tests -p test_x.py` or `cd backend/tests && python -m unittest test_x`), Python imports the test file as a top-level module and `backend.tests` is not imported. Most test files import `backend.tests.support` first, which loads the guard anyway. `test_auth.py`, `test_mcp.py` and `test_database_uri.py` do not yet: in these forms they read `backend/.env`. `test_support_imports.py` checks that every other test file loads the guard first.
+
+Run one file, or one test:
+
+```bash
+make backend-test-one T=backend.tests.test_favorites
+make backend-test-one T=backend.tests.test_favorites.FavoritesRoutesTests.test_patch_note_and_delete
 ```
 
 Run the backend without touching the main MariaDB reflection path:

@@ -1,38 +1,18 @@
 """One taxonomy builder, cached labels, and the corpus-count endpoints."""
 
-import os
-import tempfile
 import unittest
 
 from sqlalchemy import text
 
-from backend.tests.test_main_routes import _set_default_env
+from backend.tests.support.app_case import MainDbTestCase
 
 
-class TaxonomyServiceTests(unittest.TestCase):
+class TaxonomyServiceTests(MainDbTestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        main_db = tempfile.NamedTemporaryFile(prefix="pandects_taxonomy_", suffix=".sqlite", delete=False)
-        main_db.close()
-        auth_db = tempfile.NamedTemporaryFile(prefix="pandects_taxonomy_auth_", suffix=".sqlite", delete=False)
-        auth_db.close()
-        cls._db_paths = (main_db.name, auth_db.name)
-        _set_default_env(f"sqlite:///{main_db.name}", f"sqlite:///{auth_db.name}")
-
-        import backend.app as app_module
-
-        cls.app_module = app_module
-        cls.app = app_module.create_test_app(
-            config_overrides={
-                "MAIN_DB_SCHEMA": "",
-                "SQLALCHEMY_DATABASE_URI": f"sqlite:///{main_db.name}",
-                "SQLALCHEMY_BINDS": {"auth": f"sqlite:///{auth_db.name}"},
-            }
-        )
+        super().setUpClass()
         with cls.app.app_context():
-            engine = app_module.db.engine
-            app_module.metadata.create_all(engine)
-            app_module.db.create_all(bind_key="auth")
+            engine = cls.app_module.db.engine
             statements = [
                 "INSERT INTO taxonomy_l1 (standard_id, label) VALUES ('t1', 'Termination'), ('d1', 'Deal Protection')",
                 "INSERT INTO taxonomy_l2 (standard_id, label, parent_id) VALUES "
@@ -85,15 +65,8 @@ class TaxonomyServiceTests(unittest.TestCase):
                 for statement in statements:
                     conn.execute(text(statement))
 
-    @classmethod
-    def tearDownClass(cls) -> None:
-        for path in cls._db_paths:
-            try:
-                os.unlink(path)
-            except FileNotFoundError:
-                pass
-
     def setUp(self) -> None:
+        super().setUp()
         from backend.core.caching import clear_all_ttl_caches
         from backend.services.taxonomy_service import clear_reference_caches
 
