@@ -651,6 +651,22 @@ class ApplyTests(unittest.TestCase):
         outcome = contract.check_in_run(fake_runtime(db.conn), db.sa, NEW, judgment, self.manifest, [NEW])
         self.assertEqual(outcome, f"would set status invalid (duplicate); duplicate of {OTHER}")
 
+    def test_the_dry_run_reports_the_skip_when_the_run_would_skip_the_kept_copy(self) -> None:
+        # OTHER is judged valid at high confidence and comes first, but its own check skips it:
+        # its status is already set. The real apply would leave NEW waiting, so the dry run says so.
+        self._write_output(OTHER)
+        db = _DB([_agreement(NEW), _agreement(OTHER, status="needs_review")])
+        judgment = self._judgment(verdict="invalid", category="duplicate", duplicate_of=OTHER)
+        with self.assertRaises(SkipApply) as caught:
+            _ = ValidityContract().check_in_run(
+                fake_runtime(db.conn), db.sa, NEW, judgment, self.manifest, [OTHER, NEW]
+            )
+        self.assertEqual(
+            str(caught.exception),
+            f"the agreement it duplicates, {OTHER}, is not verified, and this run would skip it (status is already "
+            + "'needs_review'): apply that filing first, or give it a second review",
+        )
+
     def test_apply_locks_the_kept_copy_it_reads(self) -> None:
         db = _DB([_agreement(NEW), _agreement(EXISTING, status="verified")])
         _ = self._apply(db, self._judgment(verdict="invalid", category="duplicate", duplicate_of=EXISTING))

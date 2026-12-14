@@ -604,6 +604,15 @@ class ValidityContract(Contract):
             except (OutputMissing, ValueError, TypeError, KeyError):
                 judged = None
             if judged is not None and judged["verdict"] == "valid" and judged["confidence"] == "high":
+                # The kept copy's own dry-run check: when this run would skip it, the
+                # duplicate is skipped too, as in the real apply.
+                try:
+                    _ = self._plan(conn, schema, duplicate_of, judged, manifest, folder, lock=False, run_order=run_order)
+                except SkipApply as exc:
+                    raise SkipApply(
+                        f"the agreement it duplicates, {duplicate_of}, is not verified, and this run would skip it "
+                        + f"({exc}): apply that filing first, or give it a second review"
+                    ) from exc
                 return f"only if {duplicate_of} is applied first"
         raise SkipApply(
             f"the agreement it duplicates, {duplicate_of}, is not verified: apply that filing first, "
