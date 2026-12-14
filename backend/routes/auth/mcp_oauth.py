@@ -39,12 +39,7 @@ from backend.auth.mcp_oauth_runtime import (
 from backend.auth.mcp_runtime import mcp_resource_url
 from backend.auth.mcp_scopes import mcp_supported_scopes
 from backend.core.errors import oauth_error
-from backend.routes.auth.cookies import (
-    _clear_oauth_authorize_cookie,
-    _clear_oauth_browser_cookie,
-    _load_oauth_browser_cookie,
-    _set_oauth_browser_cookie,
-)
+from backend.routes.auth.cookies import _clear_oauth_authorize_cookie
 from backend.routes.auth.zitadel_config import _build_pkce_challenge
 from backend.core.deps import AuthDeps
 
@@ -387,13 +382,6 @@ window.location.replace({json.dumps(login_url)});
         return resp
 
     def _oauth_authenticated_user():
-        cookie_payload = _load_oauth_browser_cookie()
-        if cookie_payload is not None:
-            user_id = cookie_payload.get("user_id")
-            if isinstance(user_id, str) and user_id.strip():
-                user = deps.db.session.get(deps.AuthUser, user_id.strip())
-                if user is not None and cast(object, user.email_verified_at) is not None:
-                    return user
         try:
             user, _ctx = deps._require_verified_user()
             return user
@@ -636,15 +624,6 @@ window.location.replace({json.dumps(login_url)});
         resp.headers["Cache-Control"] = "no-store"
         return resp
 
-    @auth_blp.post("/oauth/browser-session")
-    def oauth_browser_session():
-        deps._require_auth_db()
-        user, _ctx = deps._require_verified_user()
-        resp = make_response(jsonify({"status": "ok"}), 200)
-        _set_oauth_browser_cookie(resp, {"user_id": user.id})
-        resp.headers["Cache-Control"] = "no-store"
-        return resp
-
     @auth_blp.get("/oauth/authorize")
     def oauth_authorize():
         deps._require_auth_db()
@@ -747,7 +726,6 @@ window.location.replace({json.dumps(login_url)});
         if state:
             _params["state"] = state
         resp = redirect(_oauth_redirect_location(redirect_uri, _params), code=302)
-        _clear_oauth_browser_cookie(resp)
         _clear_oauth_authorize_cookie(resp)
         return resp
 
