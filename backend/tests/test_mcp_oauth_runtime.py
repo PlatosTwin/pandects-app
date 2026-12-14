@@ -28,6 +28,7 @@ class McpOAuthRuntimeTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         auth_db = tempfile.NamedTemporaryFile(prefix="pandects_mcp_oauth_", suffix=".sqlite", delete=False)
         auth_db.close()
+        cls.addClassCleanup(os.unlink, auth_db.name)
         _set_default_env(auth_db_uri=f"sqlite:///{auth_db.name}")
         import backend.auth.mcp_oauth_runtime as mcp_oauth_runtime
         from backend.app import create_test_app

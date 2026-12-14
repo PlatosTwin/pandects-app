@@ -83,10 +83,14 @@ print(json.dumps({"status": res.status_code, "body": res.get_json()}))
 """
 
 
+_TEMP_DB_PATHS: list[str] = []
+
+
 def _sqlite_main_db_engine(*, include_section_text_search: bool):
     fallback = _load_main_db_module_isolated("_main_db_probe_fallback_schema")
     db_file = tempfile.NamedTemporaryFile(prefix="pandects_reflect_", suffix=".sqlite", delete=False)
     db_file.close()
+    _TEMP_DB_PATHS.append(db_file.name)
     engine = create_engine(
         f"sqlite:///{db_file.name}",
         execution_options={"schema_translate_map": {fallback.MAIN_SCHEMA_TOKEN: None}},
@@ -183,6 +187,7 @@ class MainDbStartupTests(unittest.TestCase):
         # backend.app binds the models at import, so the route check needs a fresh interpreter.
         auth_db = tempfile.NamedTemporaryFile(prefix="pandects_auth_", suffix=".sqlite", delete=False)
         auth_db.close()
+        self.addCleanup(os.unlink, auth_db.name)
         env = {
             **os.environ,
             "ENABLE_MAIN_DB_REFLECTION": "1",
@@ -278,6 +283,11 @@ class MainDbStartupTests(unittest.TestCase):
             self.assertFalse(mod.ENABLE_MAIN_DB_REFLECTION)
             self.assertTrue(mod.SKIP_MAIN_DB_REFLECTION)
             self.assertIsNone(mod.engine)
+
+
+def tearDownModule() -> None:
+    while _TEMP_DB_PATHS:
+        os.unlink(_TEMP_DB_PATHS.pop())
 
 
 if __name__ == "__main__":

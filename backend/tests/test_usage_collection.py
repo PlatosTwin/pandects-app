@@ -565,5 +565,9 @@ class UsageCollectionTests(unittest.TestCase):
         self.assertEqual(_claim_client_id({"azp": "zitadel-app"}), "zitadel-app")
 
 
+def tearDownModule() -> None:
+    os.unlink(_AUTH_DB_TEMP.name)
+
+
 if __name__ == "__main__":
     unittest.main()
