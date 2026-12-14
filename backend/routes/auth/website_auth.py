@@ -365,10 +365,11 @@ class WebsiteAuthService:
     def confirm_email_verification(self, *, user_id: str, code: str, next_path: str) -> Response:
         deps = self.deps
         try:
-            _ = self.zitadel_api.json(
-                path=f"/v2/users/{user_id}/email/verify",
-                json_body={"verificationCode": code},
-            )
+            with deps._account_code_attempt(user_id):
+                _ = self.zitadel_api.json(
+                    path=f"/v2/users/{user_id}/email/verify",
+                    json_body={"verificationCode": code},
+                )
             external_identity = self.zitadel_api.user_identity(user_id=user_id)
             return self.complete_website_auth_for_identity(
                 external_identity=external_identity,

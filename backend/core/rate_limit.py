@@ -5,7 +5,9 @@ Three layers, all fixed one-minute windows held in process memory:
 - a per-caller bucket keyed by access tier (API key, user, or anonymous IP);
   paginated search reads get their own higher-ceiling bucket;
 - per-endpoint, per-IP limits for abuse-prone POSTs (sign-up, login, ...);
-- a per-account login-failure throttle with a back-off window.
+- a per-account failure throttle with a back-off window, for password login
+  (keyed on the email) and for the emailed-code confirm endpoints (keyed on
+  the identity-provider user id).
 
 Counts are local to each process: on a horizontally scaled deployment the
 effective limit is N times the per-process threshold.
@@ -16,9 +18,12 @@ from __future__ import annotations
 import hashlib
 import os
 import time
+from collections.abc import Generator
+from contextlib import contextmanager
 from threading import Lock
 
 from flask import abort, request
+from werkzeug.exceptions import HTTPException
 
 from backend.auth.session_runtime import AccessContext, request_ip_address
 from backend.core.errors import json_error
@@ -64,10 +69,12 @@ ENDPOINT_RATE_LIMITS: dict[tuple[str, str], int] = {
     ("POST", "/v1/auth/oauth/register"): 10,
 }
 
-# Per-account login-failure throttle. Layers on top of the per-IP endpoint
-# limit so an attacker can't spread credential-stuffing attempts across many
-# IPs against the same email. Keyed on SHA-256(email) so plaintext addresses
-# never sit in process memory or logs.
+# Per-account failure throttle. Layers on top of the per-IP endpoint limit so
+# an attacker can't spread guesses across many IPs against one account.
+# Password login keys on SHA-256(email), so plaintext addresses never sit in
+# process memory or logs. The code-confirm endpoints (email verification,
+# password reset) key on "code:<user id>" and share the same state, limit,
+# window and back-off.
 account_login_failure_lock = Lock()
 account_login_failure_state: dict[str, dict[str, float | int]] = {}
 ACCOUNT_LOGIN_FAILURE_WINDOW_SECONDS = 15 * 60
@@ -215,26 +222,25 @@ def _prune_account_login_state_locked(now: float) -> None:
             _ = account_login_failure_state.pop(existing_key, None)
 
 
-def check_account_login_rate_limit(email_normalized: str) -> None:
-    key = account_login_key(email_normalized)
+def account_code_key(user_id: str) -> str:
+    return f"code:{user_id}"
+
+
+def _account_backoff_retry_after(key: str) -> int | None:
+    """Return Retry-After seconds while ``key`` is backed off, else None."""
     now = time.time()
     with account_login_failure_lock:
         _prune_account_login_state_locked(now)
         state = account_login_failure_state.get(key)
         if state is None:
-            return
+            return None
         blocked_until = float(state.get("blocked_until", 0))
         if blocked_until <= now:
-            return
-        retry_after = max(1, int(blocked_until - now))
-    _abort_rate_limited(
-        "Too many failed sign-in attempts for this account. Please retry shortly.",
-        retry_after=retry_after,
-    )
+            return None
+        return max(1, int(blocked_until - now))
 
 
-def record_account_login_failure(email_normalized: str) -> None:
-    key = account_login_key(email_normalized)
+def _record_account_failure(key: str) -> None:
     now = time.time()
     with account_login_failure_lock:
         state = account_login_failure_state.get(key)
@@ -255,10 +261,54 @@ def record_account_login_failure(email_normalized: str) -> None:
             state["blocked_until"] = now + ACCOUNT_LOGIN_BACKOFF_SECONDS
 
 
-def record_account_login_success(email_normalized: str) -> None:
-    key = account_login_key(email_normalized)
+def _clear_account_failures(key: str) -> None:
     with account_login_failure_lock:
         _ = account_login_failure_state.pop(key, None)
+
+
+def check_account_login_rate_limit(email_normalized: str) -> None:
+    retry_after = _account_backoff_retry_after(account_login_key(email_normalized))
+    if retry_after is None:
+        return
+    _abort_rate_limited(
+        "Too many failed sign-in attempts for this account. Please retry shortly.",
+        retry_after=retry_after,
+    )
+
+
+def record_account_login_failure(email_normalized: str) -> None:
+    _record_account_failure(account_login_key(email_normalized))
+
+
+def record_account_login_success(email_normalized: str) -> None:
+    _clear_account_failures(account_login_key(email_normalized))
+
+
+@contextmanager
+def account_code_attempt(user_id: str) -> Generator[None]:
+    """Guard one emailed-code check against the identity provider for ``user_id``.
+
+    Refuses with 429 while the id is backed off. A 4xx from the provider (wrong,
+    expired or used code, or unknown id) counts as a failure; a normal exit
+    clears the count. Other errors (provider down, 5xx) do not count. Unknown
+    ids count like known ones, so a block does not reveal whether an id exists.
+    """
+    key = account_code_key(user_id)
+    retry_after = _account_backoff_retry_after(key)
+    if retry_after is not None:
+        minutes = -(-retry_after // 60)
+        unit = "minute" if minutes == 1 else "minutes"
+        _abort_rate_limited(
+            f"Too many failed attempts. Please try again in {minutes} {unit}.",
+            retry_after=retry_after,
+        )
+    try:
+        yield
+    except HTTPException as exc:
+        if exc.code is not None and 400 <= exc.code < 500:
+            _record_account_failure(key)
+        raise
+    _clear_account_failures(key)
 
 
 def reset_rate_limit_state() -> None:
