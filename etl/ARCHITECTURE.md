@@ -44,7 +44,7 @@ Asset modules carry a letter. The letter names the module; it is not the run ord
 
 Never materialize an asset with a paid API without the maintainer.
 
-`ingestion_cleanup_b` also re-queues repaired XML that verification left with `status IS NULL` (its batch failed, or its answer was missing or unparseable). It adds such an agreement to a new run's scope once per XML version, and its post-repair verify stage verifies the XML again. When that stage uses the model, this costs one more OpenAI verify request per row. A `verify_requeued` row in `xml_status_reasons` records the re-queue, and setting the status removes it.
+`ingestion_cleanup_b` also re-queues repaired XML that verification left with `status IS NULL` (its batch failed, or its answer was missing or unparseable). It adds such an agreement to a new run's scope once per XML version, and its post-repair verify stage verifies the XML again. When that stage uses the model, this costs one more OpenAI verify request per row. A `verify_requeued` row in `xml_status_reasons` records the re-queue, and setting the status removes it. It re-queues nothing while a repair verify batch made in the last 30 hours (the 24-hour batch window plus a 6-hour margin) is unpulled, or while resume mode will continue an unfinished `ingestion_cleanup_b` run.
 
 Jobs are defined in `defs/jobs.py`: `regular_ingest`, `xml_fresh_pipeline`, `xml_repair_cycle_pipeline`, and `ingestion_cleanup_a` through `ingestion_cleanup_d`. Default run config is in `etl/configs/pipeline_config.yaml`.
 
