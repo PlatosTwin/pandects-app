@@ -15,7 +15,11 @@ from etl.utils.summary_data import (
     _refresh_agreement_trends_summary_tables,
     refresh_summary_data,
 )
-from fakes import FakeDB, FakeResult, RecordingConnection
+from fakes import FakeDB, FakeResult, RecordingConnection, result_spec
+
+# The old hand-written results offered only these methods.
+_LOCK_RESULT = result_spec("scalar", "mappings", "all")
+_TRENDS_RESULT = result_spec("mappings", "all")
 
 
 def _lock_free(sql: str, _params: object) -> FakeResult:
@@ -63,7 +67,7 @@ class SummaryDataTests(unittest.TestCase):
                 self.assertEqual(_coerce_float(value), expected)
 
     def test_refresh_summary_data_updates_deal_type_summary(self) -> None:
-        conn = RecordingConnection(_lock_free)
+        conn = RecordingConnection(_lock_free, result_spec=_LOCK_RESULT)
         db = FakeDB(conn)
 
         refresh_summary_data(None, cast(DBResource, cast(object, db)))
@@ -270,7 +274,7 @@ class SummaryDataTests(unittest.TestCase):
         )
 
     def test_refresh_summary_data_uses_canonical_stage_sql(self) -> None:
-        conn = RecordingConnection(_lock_free)
+        conn = RecordingConnection(_lock_free, result_spec=_LOCK_RESULT)
         db = FakeDB(conn)
         refresh_summary_data(None, cast(DBResource, cast(object, db)))
 
@@ -292,7 +296,7 @@ class SummaryDataTests(unittest.TestCase):
 
 class RefreshSummaryTablesTests(unittest.TestCase):
     def test_truncates_every_summary_table_once_in_order(self) -> None:
-        conn = RecordingConnection(_lock_free)
+        conn = RecordingConnection(_lock_free, result_spec=_LOCK_RESULT)
         db = FakeDB(conn)
         context = Mock()
         context.instance.get_runs = Mock(side_effect=AssertionError("should not inspect other runs"))
@@ -331,7 +335,9 @@ class RefreshSummaryTablesTests(unittest.TestCase):
         self.assertLess(conn.executed_sql.index(truncates[-1]), first_temp_table)
 
     def test_busy_lock_skips_the_refresh(self) -> None:
-        conn = RecordingConnection(lambda _sql, _params: FakeResult([{"got_lock": 0}]))
+        conn = RecordingConnection(
+            lambda _sql, _params: FakeResult([{"got_lock": 0}]), result_spec=_LOCK_RESULT
+        )
         db = FakeDB(conn)
         context = Mock()
 
@@ -378,7 +384,7 @@ class _TrendsConn(RecordingConnection):
         ownership_count_rows: list[dict[str, object]],
         buyer_count_rows: list[dict[str, object]],
     ) -> None:
-        super().__init__()
+        super().__init__(result_spec=_TRENDS_RESULT)
         self._value_rows = value_rows
         self._ownership_count_rows = ownership_count_rows
         self._buyer_count_rows = buyer_count_rows

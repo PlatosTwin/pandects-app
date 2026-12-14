@@ -16,7 +16,7 @@ from etl.defs.d_ai_repair_asset import (
     _validate_full_page_tag_spans,
 )
 from etl.defs.resources import AIRepairAttemptPriority
-from fakes import FakeResult, RecordingConnection
+from fakes import FakeResult, RecordingConnection, result_spec
 
 
 class _FakeConn(RecordingConnection):
@@ -27,7 +27,8 @@ class _FakeConn(RecordingConnection):
         completed_request_rows: Sequence[Mapping[str, object]],
         page_rows: Sequence[Mapping[str, object]],
     ) -> None:
-        super().__init__()
+        # The old hand-written fake offered only these result methods.
+        super().__init__(result_spec=result_spec("mappings", "fetchall", "scalars", scalars=result_spec("all")))
         self._invalid_rows = [dict(row) for row in invalid_rows]
         self._existing_request_rows = [dict(row) for row in existing_request_rows]
         self._completed_request_rows = [dict(row) for row in completed_request_rows]

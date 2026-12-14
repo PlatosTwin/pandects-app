@@ -9,12 +9,12 @@ from etl.utils.db_utils import (
     update_pages_by_uuid,
     upsert_agreements,
 )
-from fakes import FakeResult, RecordingConnection
+from fakes import FakeResult, RecordingConnection, result_spec
 
 
 class _FakeConnection(RecordingConnection):
     def __init__(self, existing_uuids: list[str] | None = None) -> None:
-        super().__init__()
+        super().__init__(result_spec=result_spec("scalars", "all"))
         self.existing_uuids = set(existing_uuids or [])
 
     def respond(self, sql: str, params: object) -> FakeResult:
@@ -141,7 +141,7 @@ class InsertNewTagsTests(unittest.TestCase):
 
 class _FakePagesConnection(RecordingConnection):
     def __init__(self, existing_keys: set[tuple[str, int]] | None = None) -> None:
-        super().__init__()
+        super().__init__(result_spec=result_spec("mappings", "fetchall"))
         self.existing_keys = existing_keys or set()
 
     def respond(self, sql: str, params: object) -> FakeResult:

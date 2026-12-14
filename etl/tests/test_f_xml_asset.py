@@ -48,13 +48,31 @@ from etl.domain.xml_tag_repairs import (
     split_combined_missing_section_tags,
 )
 
-from fakes import FakeDB, FakeEngine, FakeLog, FakeOpenAIClient, FakeResult, RecordingConnection
+from fakes import FakeDB, FakeEngine, FakeLog, FakeOpenAIClient, FakeResult, RecordingConnection, result_spec
 
 
 def _reason_select_then_one_row(sql: str, _params: object) -> FakeResult:
     if "SELECT reason_code, reason_detail, page_uuid" in sql:
         return FakeResult()
     return FakeResult(rowcount=1)
+
+
+def _verify_batch_output_conn() -> RecordingConnection:
+    """The connection for `_apply_xml_verify_batch_output`.
+
+    As the old hand-written fake did, it fails a statement run without
+    params and offers only `rowcount` and `mappings().fetchall()`.
+    """
+    return RecordingConnection(
+        _reason_select_then_one_row,
+        require_params=True,
+        result_spec=result_spec("rowcount", "mappings", mappings=result_spec("fetchall")),
+    )
+
+
+def _verify_batch_output_client(out_text: str) -> FakeOpenAIClient:
+    # The old hand-written client offered only files.content(), with a text() method.
+    return FakeOpenAIClient(output_text=out_text, offer=("files.content",), text_as_method=True)
 
 
 def _xml_verify_queue_conn(agreement_uuid: str, *, version: int, xml: str) -> RecordingConnection:
@@ -69,7 +87,11 @@ def _xml_verify_queue_conn(agreement_uuid: str, *, version: int, xml: str) -> Re
             return FakeResult()
         return FakeResult(rowcount=1)
 
-    return RecordingConnection(respond)
+    # The old hand-written result offered only these methods.
+    return RecordingConnection(
+        respond,
+        result_spec=result_spec("rowcount", "mappings", "fetchall", "scalars", scalars=result_spec("all")),
+    )
 
 class XMLVerifyAssetTests(unittest.TestCase):
     def _xml_build_df(self, tagged_output: str) -> pd.DataFrame:
@@ -2295,9 +2317,9 @@ class XMLVerifyAssetTests(unittest.TestCase):
             },
         }
         out_text = json.dumps(response_payload)
-        conn = RecordingConnection(_reason_select_then_one_row)
+        conn = _verify_batch_output_conn()
         engine = FakeEngine(conn)
-        client = FakeOpenAIClient(output_text=out_text)
+        client = _verify_batch_output_client(out_text)
 
         context = SimpleNamespace(log=FakeLog())
         batch = SimpleNamespace(output_file_id="file-1")
@@ -2325,8 +2347,9 @@ class XMLVerifyAssetTests(unittest.TestCase):
         self.assertEqual(params["status"], "verified")
         self.assertIsNone(params["reason_code"])
         self.assertIsNone(params["reason_detail"])
-        delete_sql, _ = conn.executed[2]
+        delete_sql, delete_params = conn.executed[2]
         self.assertIn("DELETE FROM pdx.xml_status_reasons", delete_sql)
+        self.assertEqual(delete_params, {"agreement_uuid": "agreement-1", "version": 3})
 
     def test_apply_xml_verify_batch_output_sets_llm_invalid_reason_code(self) -> None:
         response_payload = {
@@ -2344,9 +2367,9 @@ class XMLVerifyAssetTests(unittest.TestCase):
             },
         }
         out_text = json.dumps(response_payload)
-        conn = RecordingConnection(_reason_select_then_one_row)
+        conn = _verify_batch_output_conn()
         engine = FakeEngine(conn)
-        client = FakeOpenAIClient(output_text=out_text)
+        client = _verify_batch_output_client(out_text)
 
         context = SimpleNamespace(log=FakeLog())
         batch = SimpleNamespace(output_file_id="file-2")
@@ -2374,8 +2397,12 @@ class XMLVerifyAssetTests(unittest.TestCase):
         insert_sql, insert_params = conn.executed[3]
         self.assertIn("INSERT INTO pdx.xml_status_reasons", insert_sql)
         self.assertEqual(insert_params["reason_code"], XML_REASON_LLM_INVALID)
-        reset_sql, _ = conn.executed[4]
+        delete_sql, delete_params = conn.executed[2]
+        self.assertIn("DELETE FROM pdx.xml_status_reasons", delete_sql)
+        self.assertEqual(delete_params, {"agreement_uuid": "agreement-2", "version": 4})
+        reset_sql, reset_params = conn.executed[4]
         self.assertIn("SET ai_repair_attempted = 0", reset_sql)
+        self.assertEqual(reset_params, {"agreement_uuid": "agreement-2", "version": 4})
 
     def test_xml_verify_asset_hard_invalid_sets_status_source_to_asset(self) -> None:
         conn = _xml_verify_queue_conn(

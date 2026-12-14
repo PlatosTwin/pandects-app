@@ -9,7 +9,17 @@ from dagster import AssetExecutionContext
 
 from etl.defs.d_ai_repair_asset import ai_repair_poll_asset
 from etl.defs.resources import DBResource, PipelineConfig
-from fakes import FakeDB, FakeLog, FakeOpenAIClient, FakeResult, RecordingConnection
+from fakes import FakeDB, FakeLog, FakeOpenAIClient, FakeResult, RecordingConnection, result_spec
+
+def _poll_client(*, output_text: str, retrieved: list[object]) -> FakeOpenAIClient:
+    # The old hand-written client offered only files.content() and
+    # batches.retrieve(), and its file content had a text() method.
+    return FakeOpenAIClient(
+        output_text=output_text,
+        retrieved=retrieved,
+        offer=("files.content", "batches.retrieve"),
+        text_as_method=True,
+    )
 
 
 _TWO_EXCERPT_REQUESTS = [("rid-1", "page-1", "excerpt"), ("rid-2", "page-2", "excerpt")]
@@ -19,7 +29,7 @@ class _PollConn(RecordingConnection):
     """One batch, `batch-1`, whose requests are `(request_id, page_uuid, mode)`."""
 
     def __init__(self, requests: list[tuple[str, str, str]] | None = None) -> None:
-        super().__init__()
+        super().__init__(result_spec=result_spec("mappings", "fetchall", "scalar_one"))
         self._requests = requests if requests is not None else _TWO_EXCERPT_REQUESTS
         self._list_batches_calls = 0
         self.rulings_insert_params: list[dict[str, object]] = []
@@ -173,7 +183,7 @@ class AIRepairPollAssetTests(unittest.TestCase):
         with (
             patch(
                 "etl.defs.d_ai_repair_asset._oai_client",
-                return_value=FakeOpenAIClient(
+                return_value=_poll_client(
                     output_text=json.dumps(output_line), retrieved=[_EXPIRED_BATCH]
                 ),
             ),
@@ -221,7 +231,7 @@ class AIRepairPollAssetTests(unittest.TestCase):
         for status in ("failed", "cancelled", "expired"):
             with self.subTest(status=status):
                 conn = _PollConn()
-                client = FakeOpenAIClient(
+                client = _poll_client(
                     output_text=excerpt_output,
                     retrieved=[_batch(status, total=2, failed=1)],
                 )
@@ -239,7 +249,7 @@ class AIRepairPollAssetTests(unittest.TestCase):
     def test_completed_batch_returns_the_parsed_full_page_request_ids_sorted(self) -> None:
         request_ids = ["rid-5", "rid-2", "rid-6", "rid-1", "rid-4", "rid-3"]
         conn = _PollConn([(rid, f"page-{rid}", "full") for rid in request_ids])
-        client = FakeOpenAIClient(
+        client = _poll_client(
             output_text="\n".join(
                 _output_line(rid, {"spans": [], "warnings": []}) for rid in request_ids
             ),

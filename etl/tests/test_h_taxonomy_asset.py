@@ -11,12 +11,12 @@ import etl.defs.h_taxonomy_asset as taxonomy_asset_module
 from etl.defs.h_taxonomy_asset import regular_ingest_taxonomy_llm_asset, taxonomy_asset
 from etl.defs.resources import QueueRunMode, TaxonomyMode
 from etl.utils.batch_keys import agreement_batch_key
-from fakes import FakeDB, FakeLog, FakeOpenAIClient, FakeResult, RecordingConnection
+from fakes import FakeDB, FakeLog, FakeOpenAIClient, FakeResult, RecordingConnection, result_spec
 
 
 class _TaxonomyConn(RecordingConnection):
     def __init__(self, sec_rows: list[dict[str, object]]) -> None:
-        super().__init__()
+        super().__init__(result_spec=result_spec("rowcount", "mappings", "fetchall", "first"))
         self._sec_rows = sec_rows
         self.update_payloads: list[dict[str, object]] = []
         self.gold_update_payloads: list[dict[str, object]] = []
@@ -275,7 +275,9 @@ class TaxonomyAssetTests(unittest.TestCase):
             ),
             patch(
                 "etl.defs.h_taxonomy_asset._oai_client",
-                return_value=FakeOpenAIClient(output_text=output_text),
+                return_value=FakeOpenAIClient(
+                    output_text=output_text, offer=("files.create", "files.content", "batches.create")
+                ),
             ),
             patch(
                 "etl.defs.h_taxonomy_asset._create_taxonomy_llm_lines",

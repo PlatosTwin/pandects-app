@@ -11,7 +11,7 @@ from etl.utils.backfill_auto_verify_edgar import (
     apply_status_updates,
     collect_matching_agreement_uuids,
 )
-from fakes import FakeResult, RecordingConnection
+from fakes import FakeResult, RecordingConnection, result_spec
 
 
 def _rowcount_is_uuid_count(_sql: str, params: object) -> FakeResult:
@@ -61,7 +61,9 @@ class BackfillAutoVerifyEdgarTests(unittest.TestCase):
         self.assertEqual(outcome.failed, 1)
 
     def test_apply_status_updates_batches_and_updates_only_input_ids(self) -> None:
-        conn = RecordingConnection(_rowcount_is_uuid_count)
+        conn = RecordingConnection(
+            _rowcount_is_uuid_count, require_params=True, result_spec=result_spec("rowcount")
+        )
         uuids = [f"agreement-{index}" for index in range(205)]
 
         updated = apply_status_updates(cast(object, conn), "pdx", uuids)  # type: ignore[arg-type]

@@ -13,7 +13,10 @@ from etl.defs import l_reader_index_asset
 from etl.defs.l_reader_index_asset import _run_reader_index, reader_index_queue_sql
 from etl.defs.resources import DBResource, PipelineConfig, QueueRunMode
 from etl.domain.reader_index import ENRICHER_VERSION, reader_index_row
-from fakes import FakeResult
+from fakes import FakeResult, result_spec
+
+# The old hand-written result offered only these methods.
+_RESULT = result_spec("scalars", "mappings", "all", "fetchall")
 
 XML = (
     '<document uuid="a-1"><body><article uuid="art1" title="ARTICLE I GENERAL">'
@@ -30,17 +33,17 @@ class _FakeConn:
     def execute(self, stmt: Any, params: Any = None) -> FakeResult:
         sql = str(stmt)
         if "information_schema.tables" in sql:
-            return FakeResult([(table,) for table in self.engine.tables])
+            return FakeResult([(table,) for table in self.engine.tables], spec=_RESULT)
         if "LEFT JOIN" in sql:
             self.engine.queue_params.append(params)
             pending = [u for u in self.engine.queue if u > params["last_uuid"] and u not in self.engine.written]
-            return FakeResult([(uuid,) for uuid in pending[: params["lim"]]])
+            return FakeResult([(uuid,) for uuid in pending[: params["lim"]]], spec=_RESULT)
         if sql.lstrip().startswith("SELECT x.agreement_uuid, x.version"):
-            return FakeResult([{"agreement_uuid": u, "xml_version": 4, "xml": self.engine.xml[u]} for u in params["auuids"]])
+            return FakeResult([{"agreement_uuid": u, "xml_version": 4, "xml": self.engine.xml[u]} for u in params["auuids"]], spec=_RESULT)
         if "INSERT INTO" in sql:
             for row in params:
                 self.engine.written[row["agreement_uuid"]] = row
-            return FakeResult()
+            return FakeResult(spec=_RESULT)
         raise AssertionError(f"unexpected SQL: {sql}")
 
 

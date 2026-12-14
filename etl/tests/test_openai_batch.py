@@ -19,6 +19,7 @@ class OpenAIBatchUtilsTests(unittest.TestCase):
     def test_poll_batch_logs_progress_counts_when_available(self) -> None:
         context = SimpleNamespace(log=FakeLog())
         client = FakeOpenAIClient(
+            offer=("batches.retrieve",),
             retrieved=[
                 SimpleNamespace(
                     id="batch-1",
@@ -63,6 +64,7 @@ class OpenAIBatchUtilsTests(unittest.TestCase):
     def test_poll_batch_logs_terminal_without_request_counts(self) -> None:
         context = SimpleNamespace(log=FakeLog())
         client = FakeOpenAIClient(
+            offer=("batches.retrieve",),
             retrieved=[
                 SimpleNamespace(id="batch-2", status="in_progress"),
                 SimpleNamespace(id="batch-2", status="failed"),
