@@ -82,6 +82,37 @@ cd etl
 
 Steps: `pre_processing`, `tagging`, `xml_build`, `xml_verify` (hard rules only), `sections`, `taxonomy_gold_backfill`, `reader_index`. `refresh` recomputes the gating flags and summary data for the whole table. To add a step, add a `StepSpec` to `STEPS` in `agent/steps.py`: the queue SQL that says which uuids the stage takes, the helper call, and the reason function in `agent/state.py`.
 
+### Review contracts
+
+A judgment step is a review contract in `etl/src/etl/agent/review/`: one file format in, one file format out, and one apply step, whoever judges. An agent and a billed model are two providers of the same contract.
+
+```bash
+.venv/bin/python -m etl.agent review list
+.venv/bin/python -m etl.agent review taxonomy prepare --dir RUN --since 2026-12-13 --apply
+.venv/bin/python -m etl.agent review taxonomy validate --dir RUN
+.venv/bin/python -m etl.agent review taxonomy apply --dir RUN --apply
+```
+
+| Contract | Gate or step | What apply writes |
+|---|---|---|
+| `validity` | `agreements.status` is NULL | `agreements.status` (verified or invalid), high-confidence verdicts only |
+| `duplicates` | open `agreement_dedupe_review` pairs | `resolved = 1`; a new copy with no pages is set invalid; anything else is named for the owner. It never deletes. |
+| `page-labels` | page review | `pages.gold_label` for every page |
+| `xml-repair` | invalid XML | label and tag-text fixes that pass a simulated rebuild, or a hand-accept (`status_source = manual`). It never takes an XML a person set invalid. |
+| `taxonomy` | sections without a gold label | `sections.section_standard_id_gold_label`, with `gold_label_model = agent` or the billed model name |
+| `metadata` | empty deal fields or counsel | the pipeline's own offline metadata and counsel updates (fills empty fields only) |
+
+| Rule | Detail |
+|---|---|
+| Folder | `prepare` writes `manifest.json`, `BRIEF.md` (the rules for the judge) and `in/<uuid>.*`. The judge writes `out/<uuid>.json`. Use a new folder for each run, outside the repo and outside any worktree. |
+| Dry run | `prepare` and `apply` change nothing without `--apply`. `validate` only reads files. |
+| Validator | `validate` checks every output file against the contract and lists accepted, rejected and missing agreements. `apply` runs the same checks and applies only accepted files. |
+| Backup and log | `apply` writes each changed row to `agent_review_log` with the old and the new values, in the same transaction as the change, one transaction per agreement, under the writer lock. The table comes from `etl/sql/migrations/20261214_agent_review.sql`; `apply` never creates it. |
+| After apply | The result names the steps to run next (`next_steps`), and `applied_uuids.txt` in the folder is the uuid file for them. |
+| Billed provider | `judge` fills `out/` with the billed model where the pipeline has one (`taxonomy`, `metadata`). It is refused while billed providers are off. `PROVIDER.json` records who judged. |
+
+To add a contract, subclass `Contract` in a new module and add it to `CONTRACTS` in `review/__init__.py`.
+
 ## Models
 
 The tables below come from an import scan of `etl/src/etl` and `backend/`. **Production** means that Dagster imports the module when it loads `etl.definitions`, directly or through another module in the table. Imports under `if TYPE_CHECKING:` do not run, so they do not count. Nothing in `backend/` imports `etl.models`. Every module is imported by another module or runs as a script, so none is unused. Paths in the table are relative to `etl/src/etl/models/`.
