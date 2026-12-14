@@ -28,11 +28,10 @@ from requests.sessions import Session
 
 from etl.defs.resources import DBResource, PipelineConfig
 from etl.domain.a_staging import (
-    _FETCH_MAX_RETRIES,
-    _FETCH_RETRY_BACKOFF_BASE,
     _render_agreement_text_and_page_count,
     should_auto_verify_agreement,
 )
+from etl.domain.a_staging_sec_fetch import _FETCH_MAX_RETRIES, _FETCH_RETRY_BACKOFF_BASE
 from etl.utils.sec_utils import SEC_USER_AGENT
 
 

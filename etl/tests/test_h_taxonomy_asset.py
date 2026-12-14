@@ -11,54 +11,26 @@ import etl.defs.h_taxonomy_asset as taxonomy_asset_module
 from etl.defs.h_taxonomy_asset import regular_ingest_taxonomy_llm_asset, taxonomy_asset
 from etl.defs.resources import QueueRunMode, TaxonomyMode
 from etl.utils.batch_keys import agreement_batch_key
+from fakes import FakeDB, FakeLog, FakeOpenAIClient, FakeResult, RecordingConnection, result_spec
 
 
-class _FakeResult:
-    def __init__(self, *, rowcount: int = 0, rows: list[dict[str, object]] | None = None) -> None:
-        self.rowcount = rowcount
-        self._rows = rows or []
-
-    def mappings(self) -> "_FakeResult":
-        return self
-
-    def fetchall(self) -> list[dict[str, object]]:
-        return self._rows
-
-    def first(self) -> dict[str, object] | None:
-        return self._rows[0] if self._rows else None
-
-
-class _FakeBeginContext:
-    def __init__(self, conn: object) -> None:
-        self._conn = conn
-
-    def __enter__(self) -> object:
-        return self._conn
-
-    def __exit__(self, *_exc: object) -> None:
-        return None
-
-
-class _FakeConn:
+class _TaxonomyConn(RecordingConnection):
     def __init__(self, sec_rows: list[dict[str, object]]) -> None:
+        super().__init__(result_spec=result_spec("rowcount", "mappings", "fetchall", "first"))
         self._sec_rows = sec_rows
-        self.executed_sql: list[str] = []
         self.update_payloads: list[dict[str, object]] = []
         self.gold_update_payloads: list[dict[str, object]] = []
 
-    def execute(self, statement: object, params: object | None = None) -> _FakeResult:
-        sql = str(statement)
-        self.executed_sql.append(sql)
-
+    def respond(self, sql: str, params: object) -> FakeResult | None:
         if "SELECT DISTINCT s.agreement_uuid" in sql:
-            return _FakeResult(rows=[{"agreement_uuid": "agreement-1"}])
+            return FakeResult([{"agreement_uuid": "agreement-1"}])
 
         if "SELECT\n            s.section_uuid," in sql or "SELECT\n                s.section_uuid," in sql:
-            return _FakeResult(rows=self._sec_rows)
+            return FakeResult(self._sec_rows)
 
         if "SELECT section_uuid, agreement_uuid" in sql and "WHERE section_uuid IN" in sql:
-            return _FakeResult(
-                rows=[
+            return FakeResult(
+                [
                     {
                         "section_uuid": row["section_uuid"],
                         "agreement_uuid": row["agreement_uuid"],
@@ -72,18 +44,18 @@ class _FakeConn:
                 for payload in cast(list[object], params):
                     if isinstance(payload, dict):
                         self.gold_update_payloads.append(cast(dict[str, object], payload))
-            return _FakeResult(rowcount=1)
+            return FakeResult(rowcount=1)
 
         if "UPDATE pdx.sections" in sql and "section_standard_id =" in sql:
             if isinstance(params, list):
                 for payload in cast(list[object], params):
                     if isinstance(payload, dict):
                         self.update_payloads.append(cast(dict[str, object], payload))
-            return _FakeResult(rowcount=1)
+            return FakeResult(rowcount=1)
 
         if "SELECT m.agreement_uuid, m.xml, m.version" in sql:
-            return _FakeResult(
-                rows=[
+            return FakeResult(
+                [
                     {
                         "agreement_uuid": "agreement-1",
                         "xml": "<document />",
@@ -93,58 +65,12 @@ class _FakeConn:
             )
 
         if "INSERT INTO pdx.taxonomy_llm_batches" in sql:
-            return _FakeResult(rowcount=1)
+            return FakeResult(rowcount=1)
 
         if "UPDATE pdx.taxonomy_llm_batches" in sql:
-            return _FakeResult(rowcount=1)
+            return FakeResult(rowcount=1)
 
-        raise AssertionError(f"Unexpected SQL in test: {sql}")
-
-
-class _FakeEngine:
-    def __init__(self, conn: object) -> None:
-        self._conn = conn
-
-    def begin(self) -> _FakeBeginContext:
-        return _FakeBeginContext(self._conn)
-
-
-class _FakeLog:
-    def info(self, *args: object, **kwargs: object) -> None:
-        _ = args
-        _ = kwargs
-
-    def warning(self, *args: object, **kwargs: object) -> None:
-        _ = args
-        _ = kwargs
-
-
-class _FakeBatchFiles:
-    def __init__(self, output_text: str) -> None:
-        self.output_text = output_text
-
-    def create(self, *, purpose: str, file: object) -> SimpleNamespace:
-        _ = purpose
-        _ = file
-        return SimpleNamespace(id="file-1")
-
-    def content(self, _file_id: str) -> SimpleNamespace:
-        return SimpleNamespace(text=self.output_text)
-
-
-class _FakeBatchClient:
-    def __init__(self, output_text: str) -> None:
-        def _create_batch(**_kwargs: object) -> SimpleNamespace:
-            return SimpleNamespace(
-                id="batch-1",
-                status="in_progress",
-                input_file_id="file-1",
-                output_file_id="file-out-1",
-                error_file_id=None,
-            )
-
-        self.files = _FakeBatchFiles(output_text)
-        self.batches = SimpleNamespace(create=_create_batch)
+        return None
 
 
 def _fallback_scope(
@@ -161,7 +87,7 @@ def _fallback_scope(
 
 class TaxonomyAssetTests(unittest.TestCase):
     def test_ml_mode_serializes_label_array_and_applies_regex_filter(self) -> None:
-        conn = _FakeConn(
+        conn = _TaxonomyConn(
             sec_rows=[
                 {
                     "section_uuid": "section-1",
@@ -175,8 +101,8 @@ class TaxonomyAssetTests(unittest.TestCase):
                 }
             ]
         )
-        context = SimpleNamespace(log=_FakeLog())
-        db = SimpleNamespace(database="pdx", get_engine=lambda: _FakeEngine(conn))
+        context = SimpleNamespace(log=FakeLog())
+        db = FakeDB(conn)
         taxonomy_model = SimpleNamespace(model=lambda: object())
         pipeline_config = SimpleNamespace(
             taxonomy_agreement_batch_size=10,
@@ -221,7 +147,7 @@ class TaxonomyAssetTests(unittest.TestCase):
         self.assertTrue(any("REGEXP :section_title_regex" in sql for sql in conn.executed_sql))
 
     def test_gold_backfill_ignores_regex_and_does_not_update_sections(self) -> None:
-        conn = _FakeConn(
+        conn = _TaxonomyConn(
             sec_rows=[
                 {
                     "section_uuid": "section-1",
@@ -230,8 +156,8 @@ class TaxonomyAssetTests(unittest.TestCase):
                 }
             ]
         )
-        context = SimpleNamespace(log=_FakeLog())
-        db = SimpleNamespace(database="pdx", get_engine=lambda: _FakeEngine(conn))
+        context = SimpleNamespace(log=FakeLog())
+        db = FakeDB(conn)
         taxonomy_model = SimpleNamespace(
             model=lambda: (_ for _ in ()).throw(
                 AssertionError("taxonomy model should not be loaded in gold_backfill mode")
@@ -273,7 +199,7 @@ class TaxonomyAssetTests(unittest.TestCase):
         self.assertFalse(any("REGEXP :section_title_regex" in sql for sql in conn.executed_sql))
 
     def test_llm_mode_creates_batch_and_applies_json_array_gold_labels(self) -> None:
-        conn = _FakeConn(
+        conn = _TaxonomyConn(
             sec_rows=[
                 {
                     "section_uuid": "section-1",
@@ -289,8 +215,8 @@ class TaxonomyAssetTests(unittest.TestCase):
                 }
             ]
         )
-        context = SimpleNamespace(log=_FakeLog())
-        db = SimpleNamespace(database="pdx", get_engine=lambda: _FakeEngine(conn))
+        context = SimpleNamespace(log=FakeLog())
+        db = FakeDB(conn)
         taxonomy_model = SimpleNamespace(model=lambda: object())
         pipeline_config = SimpleNamespace(
             taxonomy_agreement_batch_size=10,
@@ -349,7 +275,9 @@ class TaxonomyAssetTests(unittest.TestCase):
             ),
             patch(
                 "etl.defs.h_taxonomy_asset._oai_client",
-                return_value=_FakeBatchClient(output_text),
+                return_value=FakeOpenAIClient(
+                    output_text=output_text, offer=("files.create", "files.content", "batches.create")
+                ),
             ),
             patch(
                 "etl.defs.h_taxonomy_asset._create_taxonomy_llm_lines",
@@ -426,9 +354,9 @@ class TaxonomyAssetTests(unittest.TestCase):
         self.assertNotIn("general provisions", prompt_text)
 
     def test_llm_mode_resumes_existing_batch_before_selecting_new_work(self) -> None:
-        conn = _FakeConn(sec_rows=[])
-        context = SimpleNamespace(log=_FakeLog())
-        db = SimpleNamespace(database="pdx", get_engine=lambda: _FakeEngine(conn))
+        conn = _TaxonomyConn(sec_rows=[])
+        context = SimpleNamespace(log=FakeLog())
+        db = FakeDB(conn)
         taxonomy_model = SimpleNamespace(model=lambda: object())
         pipeline_config = SimpleNamespace(
             taxonomy_agreement_batch_size=10,
@@ -472,7 +400,7 @@ class TaxonomyAssetTests(unittest.TestCase):
         resume_batch.assert_called_once()
 
     def test_regular_ingest_llm_mode_uses_full_scope_batch_key_for_create_and_resume(self) -> None:
-        conn = _FakeConn(
+        conn = _TaxonomyConn(
             sec_rows=[
                 {
                     "section_uuid": "section-1",
@@ -488,8 +416,8 @@ class TaxonomyAssetTests(unittest.TestCase):
                 }
             ]
         )
-        context = SimpleNamespace(log=_FakeLog())
-        db = SimpleNamespace(database="pdx", get_engine=lambda: _FakeEngine(conn))
+        context = SimpleNamespace(log=FakeLog())
+        db = FakeDB(conn)
         taxonomy_model = SimpleNamespace(model=lambda: object())
         pipeline_config = SimpleNamespace(
             taxonomy_agreement_batch_size=10,
@@ -538,9 +466,9 @@ class TaxonomyAssetTests(unittest.TestCase):
         self.assertEqual(create_batch.call_args.kwargs["batch_key_override"], expected_scope_key)
 
     def test_regular_ingest_llm_mode_noops_for_explicit_empty_scope(self) -> None:
-        conn = _FakeConn(sec_rows=[])
-        context = SimpleNamespace(log=_FakeLog())
-        db = SimpleNamespace(database="pdx", get_engine=lambda: _FakeEngine(conn))
+        conn = _TaxonomyConn(sec_rows=[])
+        context = SimpleNamespace(log=FakeLog())
+        db = FakeDB(conn)
         taxonomy_model = SimpleNamespace(model=lambda: object())
         pipeline_config = SimpleNamespace(
             taxonomy_agreement_batch_size=10,
@@ -581,8 +509,8 @@ class TaxonomyAssetTests(unittest.TestCase):
         self.assertEqual(result, [])
 
     def test_regular_ingest_llm_mode_skips_when_section_taxonomy_disabled(self) -> None:
-        context = SimpleNamespace(log=_FakeLog())
-        db = SimpleNamespace(database="pdx", get_engine=lambda: _FakeEngine(_FakeConn(sec_rows=[])))
+        context = SimpleNamespace(log=FakeLog())
+        db = FakeDB(_TaxonomyConn(sec_rows=[]))
         taxonomy_model = SimpleNamespace(model=lambda: object())
         pipeline_config = SimpleNamespace(
             taxonomy_agreement_batch_size=10,

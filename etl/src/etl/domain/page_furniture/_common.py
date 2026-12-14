@@ -43,7 +43,7 @@ class FurnitureStripResult:
 
 
 @dataclass
-class _Candidate:  # pyright: ignore[reportUnusedClass]
+class _Candidate:
     page_index: int
     line_index: int
     kind: str
