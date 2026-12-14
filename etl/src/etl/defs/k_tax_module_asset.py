@@ -676,7 +676,10 @@ def _run_tax_module_for_agreements(
                     db=db,
                     batch_row=existing_batch,
                 )
-                if single_batch_run:
+                # A scoped run handles its whole scope in one pass. Its chunks commit one by one,
+                # so a stranded batch can sit beside chunks that never reached OpenAI: keep going
+                # until no stranded batch is left, then enqueue the rest.
+                if single_batch_run and not scoped_uuids:
                     break
                 continue
 
@@ -690,16 +693,20 @@ def _run_tax_module_for_agreements(
                 tax_section_standard_ids=tax_section_standard_ids,
                 scoped_uuids=scoped_uuids or None,
             )
-            if not agreement_uuids:
-                break
+        if not agreement_uuids:
+            break
 
-            agreement_uuid_chunks = _chunk_agreement_uuids(
-                agreement_uuids,
-                chunk_size=TAX_MODULE_MAX_AGREEMENTS_PER_OPENAI_BATCH,
-            )
-            taxonomy_json: list[dict[str, Any]] | None = None
-            batch_rows: list[dict[str, Any]] = []
-            for agreement_uuid_chunk in agreement_uuid_chunks:
+        agreement_uuid_chunks = _chunk_agreement_uuids(
+            agreement_uuids,
+            chunk_size=TAX_MODULE_MAX_AGREEMENTS_PER_OPENAI_BATCH,
+        )
+        taxonomy_json: list[dict[str, Any]] | None = None
+        batch_rows: list[dict[str, Any]] = []
+        for agreement_uuid_chunk in agreement_uuid_chunks:
+            # One transaction per chunk: the clause rows and the batch row that refers to them
+            # commit together, right after OpenAI accepts the batch, so a later chunk's failure
+            # cannot roll back the record of a batch that OpenAI already runs and bills.
+            with engine.begin() as conn:
                 section_rows = _fetch_sections_for_agreements(
                     conn,
                     schema=schema,
@@ -778,7 +785,7 @@ def _run_tax_module_for_agreements(
                     }
                 )
 
-            last_uuid = agreement_uuids[-1]
+        last_uuid = agreement_uuids[-1]
 
         for batch_row in batch_rows:
             _resume_and_apply_tax_module_batch(

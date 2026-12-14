@@ -455,5 +455,236 @@ class TaxModuleAssetTests(unittest.TestCase):
         self.assertEqual(result, scoped_uuids)
 
 
+class _TransactionalConn:
+    def __init__(self) -> None:
+        self.pending: list[tuple[str, ...]] = []
+
+
+class _TransactionalBegin:
+    def __init__(self, committed: list[tuple[str, ...]]) -> None:
+        self._committed = committed
+        self._conn = _TransactionalConn()
+
+    def __enter__(self) -> _TransactionalConn:
+        return self._conn
+
+    def __exit__(self, exc_type: object, *_exc: object) -> None:
+        if exc_type is None:
+            self._committed.extend(self._conn.pending)
+
+
+class _TransactionalEngine:
+    """Keeps a write only when the engine.begin() block that made it exits without an error."""
+
+    def __init__(self) -> None:
+        self.committed: list[tuple[str, ...]] = []
+
+    def begin(self) -> _TransactionalBegin:
+        return _TransactionalBegin(self.committed)
+
+
+class _TransactionalDB:
+    def __init__(self) -> None:
+        self.database = "pdx"
+        self.engine = _TransactionalEngine()
+
+    def get_engine(self) -> _TransactionalEngine:
+        return self.engine
+
+
+_CHUNKED_SCOPE = ["agreement-1", "agreement-2"]
+_CHUNKED_BATCH_KEY = "logical-run-1:regular_ingest_tax_module:scope"
+
+
+class _ChunkedOpenAI:
+    def __init__(self, *, fail_on_batch_create: int | None = None, batch_prefix: str = "batch") -> None:
+        self.created_batches: list[str] = []
+        self._fail_on_batch_create = fail_on_batch_create
+        self._batch_prefix = batch_prefix
+        self.files = SimpleNamespace(create=self._create_file)
+        self.batches = SimpleNamespace(create=self._create_batch)
+
+    def _create_file(self, **_kwargs: object) -> object:
+        return SimpleNamespace(id=f"file-{len(self.created_batches) + 1}")
+
+    def _create_batch(self, **_kwargs: object) -> object:
+        if len(self.created_batches) + 1 == self._fail_on_batch_create:
+            raise RuntimeError("batch create failed")
+        batch_id = f"{self._batch_prefix}-{len(self.created_batches) + 1}"
+        self.created_batches.append(batch_id)
+        return SimpleNamespace(id=batch_id, status="validating", input_file_id="file", output_file_id=None, error_file_id=None)
+
+
+def _run_chunked_tax_module(db: _TransactionalDB, client: _ChunkedOpenAI, resumed: list[str]) -> list[str]:
+    committed = db.engine.committed
+
+    def _clause_agreements() -> set[str]:
+        return {row[2] for row in committed if row[0] == "tax_clauses"}
+
+    def _fake_select(_conn: object, *, last_uuid: str, scoped_uuids: list[str] | None, **_kwargs: object) -> list[str]:
+        # The real query returns scoped agreements that have no tax clause rows yet.
+        return [uuid for uuid in scoped_uuids or [] if uuid > last_uuid and uuid not in _clause_agreements()]
+
+    def _fake_fetch_sections(_conn: object, *, schema: str, agreement_uuids: list[str]) -> list[dict[str, object]]:
+        _ = schema
+        return [
+            {
+                "agreement_uuid": agreement_uuid,
+                "section_uuid": f"section-{agreement_uuid}",
+                "article_title": "ARTICLE I",
+                "article_title_normed": "tax matters",
+                "section_title": "Section 1.1 Taxes",
+                "section_title_normed": "taxes",
+                "xml_content": "<section>Tax text</section>",
+                "xml_version": 2,
+                "section_standard_id": None,
+                "section_standard_id_gold_label": None,
+            }
+            for agreement_uuid in agreement_uuids
+        ]
+
+    def _fake_extract(section_row: dict[str, object]) -> list[dict[str, object]]:
+        agreement_uuid = str(section_row["agreement_uuid"])
+        return [
+            {
+                "clause_uuid": f"clause-{agreement_uuid}",
+                "agreement_uuid": agreement_uuid,
+                "section_uuid": str(section_row["section_uuid"]),
+                "module": "tax",
+                "clause_text": "Tax clause",
+                "anchor_label": "tax",
+                "context_type": "body",
+                "xml_version": 2,
+            }
+        ]
+
+    def _fake_replace_clauses(
+        rows: list[dict[str, object]],
+        *,
+        agreement_uuids: list[str],
+        module: str,
+        schema: str,
+        conn: _TransactionalConn,
+    ) -> None:
+        _ = (agreement_uuids, module, schema)
+        conn.pending.extend(("tax_clauses", str(row["clause_uuid"]), str(row["agreement_uuid"])) for row in rows)
+
+    def _fake_upsert_batch(
+        conn: _TransactionalConn,
+        _schema: str,
+        *,
+        batch: SimpleNamespace,
+        completion_window: str,
+        request_total: int,
+        model_name: str,
+        batch_key: str,
+    ) -> None:
+        _ = (completion_window, model_name)
+        conn.pending.append(("tax_module_llm_batches", str(batch.id), batch_key, str(request_total)))
+
+    def _fake_fetch_unapplied(_conn: object, _schema: str, *, batch_key: str | None = None) -> dict[str, object] | None:
+        applied = {row[1] for row in committed if row[0] == "applied"}
+        for row in committed:
+            if row[0] == "tax_module_llm_batches" and row[2] == batch_key and row[1] not in applied:
+                return {"batch_id": row[1], "batch_key": row[2]}
+        return None
+
+    def _fake_resume_and_apply(_context: object, *, batch_row: dict[str, object], **_kwargs: object) -> None:
+        resumed.append(str(batch_row["batch_id"]))
+        committed.append(("applied", str(batch_row["batch_id"])))
+
+    pipeline_config = cast(
+        PipelineConfig,
+        cast(
+            object,
+            SimpleNamespace(
+                tax_module_agreement_batch_size=10,
+                tax_module_llm_clauses_per_request=5,
+                tax_module_llm_model="gpt-5.4-mini",
+                resume_openai_batches=True,
+                runs_single_batch=lambda: True,
+            ),
+        ),
+    )
+    with (
+        patch("etl.defs.k_tax_module_asset.TAX_MODULE_MAX_AGREEMENTS_PER_OPENAI_BATCH", 1),
+        patch("etl.defs.k_tax_module_asset.assert_tables_exist", return_value=None),
+        patch("etl.defs.k_tax_module_asset._fetch_unapplied_tax_module_batch", side_effect=_fake_fetch_unapplied),
+        patch("etl.defs.k_tax_module_asset._fetch_tax_section_standard_ids", return_value={"tax"}),
+        patch("etl.defs.k_tax_module_asset._select_agreement_batch", side_effect=_fake_select),
+        patch("etl.defs.k_tax_module_asset._fetch_sections_for_agreements", side_effect=_fake_fetch_sections),
+        patch("etl.defs.k_tax_module_asset.is_tax_related_section", return_value=True),
+        patch("etl.defs.k_tax_module_asset.extract_tax_clauses", side_effect=_fake_extract),
+        patch("etl.defs.k_tax_module_asset.replace_module_clauses", side_effect=_fake_replace_clauses),
+        patch("etl.defs.k_tax_module_asset._fetch_taxonomy_json", return_value=[]),
+        patch("etl.defs.k_tax_module_asset._oai_client", return_value=client),
+        patch("etl.defs.k_tax_module_asset._upsert_tax_module_batch_row", side_effect=_fake_upsert_batch),
+        patch("etl.defs.k_tax_module_asset._resume_and_apply_tax_module_batch", side_effect=_fake_resume_and_apply),
+    ):
+        return _run_tax_module_for_agreements(
+            cast(AssetExecutionContext, cast(object, SimpleNamespace(log=_FakeLog()))),
+            cast(DBResource, cast(object, db)),
+            pipeline_config,
+            target_agreement_uuids=_CHUNKED_SCOPE,
+            batch_key_override=_CHUNKED_BATCH_KEY,
+            log_prefix="regular_ingest_tax_module_asset",
+        )
+
+
+class TaxModuleBatchCommitTests(unittest.TestCase):
+    def test_success_writes_the_same_rows_as_one_transaction(self) -> None:
+        db = _TransactionalDB()
+        resumed: list[str] = []
+
+        result = _run_chunked_tax_module(db, _ChunkedOpenAI(), resumed)
+
+        self.assertEqual(result, _CHUNKED_SCOPE)
+        self.assertEqual(resumed, ["batch-1", "batch-2"])
+        self.assertEqual(
+            sorted(db.engine.committed),
+            sorted(
+                [
+                    ("tax_clauses", "clause-agreement-1", "agreement-1"),
+                    ("tax_module_llm_batches", "batch-1", _CHUNKED_BATCH_KEY, "1"),
+                    ("tax_clauses", "clause-agreement-2", "agreement-2"),
+                    ("tax_module_llm_batches", "batch-2", _CHUNKED_BATCH_KEY, "1"),
+                    ("applied", "batch-1"),
+                    ("applied", "batch-2"),
+                ]
+            ),
+        )
+
+    def test_failed_second_batch_create_keeps_the_first_chunk_and_its_batch_row(self) -> None:
+        db = _TransactionalDB()
+
+        with self.assertRaisesRegex(RuntimeError, "batch create failed"):
+            _ = _run_chunked_tax_module(db, _ChunkedOpenAI(fail_on_batch_create=2), [])
+
+        self.assertEqual(
+            db.engine.committed,
+            [
+                ("tax_clauses", "clause-agreement-1", "agreement-1"),
+                ("tax_module_llm_batches", "batch-1", _CHUNKED_BATCH_KEY, "1"),
+            ],
+        )
+
+    def test_rerun_after_failed_batch_create_resumes_first_batch_and_enqueues_only_the_rest(self) -> None:
+        db = _TransactionalDB()
+        with self.assertRaisesRegex(RuntimeError, "batch create failed"):
+            _ = _run_chunked_tax_module(db, _ChunkedOpenAI(fail_on_batch_create=2), [])
+
+        rerun_client = _ChunkedOpenAI(batch_prefix="rerun-batch")
+        resumed: list[str] = []
+        result = _run_chunked_tax_module(db, rerun_client, resumed)
+
+        # The rerun applies the stranded first batch, then submits one batch for agreement-2 only.
+        self.assertEqual(rerun_client.created_batches, ["rerun-batch-1"])
+        self.assertEqual(resumed, ["batch-1", "rerun-batch-1"])
+        self.assertEqual(result, ["agreement-2"])
+        self.assertEqual(
+            sorted(row[2] for row in db.engine.committed if row[0] == "tax_clauses"),
+            _CHUNKED_SCOPE,
+        )
+
 if __name__ == "__main__":
     _ = unittest.main()
