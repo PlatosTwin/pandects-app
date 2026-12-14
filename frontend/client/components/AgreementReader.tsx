@@ -161,9 +161,22 @@ function placeOfAnchor(overlay: ReaderOverlay, key: string): string | null {
   return outlineNodeName(place);
 }
 
-function errorFromMessage(message: string | null) {
-  const status = message?.match(/HTTP (\d{3})/)?.[1];
-  return { status: status ? Number(status) : undefined, message: message ?? undefined };
+/** Selector for a rendered article or section; uuids are escaped. */
+export function sectionSelector(uuid: string): string {
+  return `[data-section-uuid="${CSS.escape(uuid)}"]`;
+}
+
+/**
+ * `location.state` as reader history state: the same object (other keys
+ * kept) when the reader's own fields have their types, else null.
+ */
+export function readHistoryState(state: unknown): ReaderHistoryState | null {
+  if (typeof state !== "object" || state === null) return null;
+  const { readerY, readerJump, readerBack } = state as Record<string, unknown>;
+  if (readerY !== undefined && typeof readerY !== "number") return null;
+  if (readerJump !== undefined && typeof readerJump !== "string") return null;
+  if (readerBack !== undefined && typeof readerBack !== "string") return null;
+  return state as ReaderHistoryState;
 }
 
 function isMacPlatform() {
@@ -248,7 +261,7 @@ export function AgreementReader({
   const navigate = useNavigate();
   const location = useLocation();
   const navigationType = useNavigationType();
-  const historyState = (location.state ?? null) as ReaderHistoryState | null;
+  const historyState = readHistoryState(location.state);
   // The document renders in a transition so a 500-section agreement doesn't
   // freeze the header while it mounts; the skeleton stays up meanwhile.
   const [renderedXml, setRenderedXml] = useState<string | null>(null);
@@ -401,7 +414,7 @@ export function AgreementReader({
       // body-only view) land on its section or region instead.
       const fallback = REGION_CONTAINERS.has(container)
         ? `#agreement-region-${container}`
-        : `[data-section-uuid="${CSS.escape(container)}"]`;
+        : sectionSelector(container);
       revealSeqRef.current += 1;
       setRevealRequest({ uuid: container, seq: revealSeqRef.current });
       setJumpingUuid(container);
@@ -431,7 +444,7 @@ export function AgreementReader({
 
   const scrollToSection = useCallback(
     (sectionUuid: string, options?: { instant?: boolean }) =>
-      scrollToTarget(`[data-section-uuid="${sectionUuid}"]`, sectionUuid, options),
+      scrollToTarget(sectionSelector(sectionUuid), sectionUuid, options),
     [scrollToTarget],
   );
 
@@ -450,7 +463,7 @@ export function AgreementReader({
         scrollToTarget(
           REGION_CONTAINERS.has(node.anchor.s)
             ? `#agreement-region-${node.anchor.s}`
-            : `[data-section-uuid="${CSS.escape(node.anchor.s)}"]`,
+            : sectionSelector(node.anchor.s),
           node.anchor.s,
           options,
         );
@@ -677,7 +690,7 @@ export function AgreementReader({
         <ErrorState
           // The query's own error keeps its status, so a missing agreement
           // reads as "not found" and an outage as retryable.
-          error={agreementQuery.error ?? errorFromMessage(error)}
+          error={agreementQuery.error}
           title="Agreement unavailable"
           onRetry={() => void agreementQuery.refetch()}
           action={
@@ -1163,7 +1176,6 @@ export function AgreementReader({
                 {docReady && renderedXml !== null ? (
                   <XMLRenderer
                     xmlContent={renderedXml}
-                    mode="agreement"
                     isMobile={isMobile}
                     className={cn(
                       // No leading-*: each text size brings its own line height.

@@ -1,10 +1,6 @@
-import { decodeXmlEntities } from "@/lib/text-utils";
+import { decodeXmlEntities, escapeRegExp } from "@/lib/text-utils";
 
 const NON_BREAKING_CHARS_RE = new RegExp("[\\u00a0\\u2007\\u202f\\u2060\\ufeff]", "g");
-
-function escapeRegex(value: string) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
 
 /**
  * Plain text of one `<section>` for "copy text": the title, a blank line,
@@ -13,7 +9,7 @@ function escapeRegex(value: string) {
  */
 export function extractSectionPlainText(xml: string, sectionUuid: string): string | null {
   const pattern = new RegExp(
-    `<section\\b([^>]*\\buuid="${escapeRegex(sectionUuid)}"[^>]*)>([\\s\\S]*?)</section>`,
+    `<section\\b([^>]*\\buuid="${escapeRegExp(sectionUuid)}"[^>]*)>([\\s\\S]*?)</section>`,
   );
   const match = xml.match(pattern);
   if (!match) return null;
