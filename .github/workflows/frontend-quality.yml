@@ -44,11 +44,24 @@ jobs:
       - name: Run frontend lint
         run: npm run lint
 
+      # The deploy passes [build.args] from fly.toml to the Docker build, so
+      # the client build here uses the same values from the same file.
+      - name: Read build args from frontend/fly.toml
+        run: |
+          python3 - >> "$GITHUB_ENV" <<'PY'
+          import sys
+          import tomllib
+
+          with open("fly.toml", "rb") as f:
+              args = tomllib.load(f).get("build", {}).get("args")
+          if not args:
+              sys.exit("frontend/fly.toml has no [build.args]; the client build needs them.")
+          for key, value in args.items():
+              print(f"{key}={value}")
+          PY
+
       - name: Build client and run build-time validators
-        # Same build args as frontend/fly.toml. build:client runs the sitemap,
-        # prerender, and the SEO, CSP and asset budget validators, which would
-        # otherwise first run in the deploy's Docker build, after merge.
-        env:
-          VITE_API_BASE_URL: https://api.pandects.org
-          VITE_SMART_READER: "1"
+        # build:client runs the sitemap, prerender, and the SEO, CSP and asset
+        # budget validators, which would otherwise first run in the deploy's
+        # Docker build, after merge.
         run: npm run build:client
