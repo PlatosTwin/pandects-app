@@ -3,9 +3,6 @@ import type { components } from "./api.gen";
 
 type Schemas = components["schemas"];
 
-/** A matched-section preview on a `GET /v1/search/agreements` result. */
-export type TransactionSearchMatchedSection = Schemas["AgreementSearchMatchedSection"];
-
 /** One `GET /v1/search/agreements` result. */
 export type TransactionSearchResult = Schemas["AgreementSearchResult"] & {
   /** Not returned by the API yet; the deals table shows the column when present. */

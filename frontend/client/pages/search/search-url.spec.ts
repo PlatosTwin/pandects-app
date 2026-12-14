@@ -5,7 +5,7 @@ import {
   buildSectionsApiParams,
   buildTaxClausesApiParams,
 } from "@/lib/search-configs";
-import { GOLDEN } from "@/lib/search-params-golden";
+import { GOLDEN } from "@/lib/search-params.fixture";
 import {
   buildSearchStateParams,
   createEmptySearchFilters,

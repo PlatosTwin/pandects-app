@@ -28,6 +28,9 @@ import pymysql
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO_ROOT / "bulk"))
+from table_lists import read_table_list  # pyright: ignore[reportMissingImports]
+
 ALLOWLIST_PATH = REPO_ROOT / "bulk" / "public_tables.txt"
 TABLE_DOCS_PATH = REPO_ROOT / "bulk" / "schema_docs" / "table_docs.yml"
 DBML_OUT_PATH = REPO_ROOT / "bulk" / "schema_docs" / "pandects.dbml"
@@ -41,11 +44,7 @@ MANIFEST_URL = "https://bulk.pandects.org/dumps/latest.json"
 
 
 def load_allowlist() -> list[str]:
-    tables: list[str] = []
-    for line in ALLOWLIST_PATH.read_text().splitlines():
-        line = line.strip()
-        if line and not line.startswith("#"):
-            tables.append(line)
+    tables = read_table_list(ALLOWLIST_PATH)
     if not tables:
         raise SystemExit(f"No tables found in {ALLOWLIST_PATH}")
     return tables
