@@ -5341,5 +5341,9 @@ class AuthFlowTests(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
 
 
+def tearDownModule() -> None:
+    os.unlink(_AUTH_DB_TEMP.name)
+
+
 if __name__ == "__main__":
     unittest.main()

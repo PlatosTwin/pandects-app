@@ -626,6 +626,7 @@ class FavoritesAgreementMetadataTests(unittest.TestCase):
             prefix="pandects_fav_main_", suffix=".sqlite", delete=False
         )
         main_db.close()
+        cls.addClassCleanup(os.unlink, main_db.name)
         cls.app = create_test_app(
             config_overrides={
                 "MAIN_DB_SCHEMA": "",
@@ -757,6 +758,7 @@ class FavoritesSectionDetailsTests(unittest.TestCase):
             prefix="pandects_fav_sec_main_", suffix=".sqlite", delete=False
         )
         main_db.close()
+        cls.addClassCleanup(os.unlink, main_db.name)
         cls.app = create_test_app(
             config_overrides={
                 "MAIN_DB_SCHEMA": "",
@@ -887,6 +889,10 @@ class FavoritesSectionDetailsTests(unittest.TestCase):
             json={},
         )
         self.assertEqual(res.status_code, 400)
+
+
+def tearDownModule() -> None:
+    os.unlink(_AUTH_DB_TEMP.name)
 
 
 if __name__ == "__main__":

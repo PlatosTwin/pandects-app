@@ -219,8 +219,10 @@ class McpTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         main_db = tempfile.NamedTemporaryFile(prefix="pandects_mcp_main_", suffix=".sqlite", delete=False)
         main_db.close()
+        cls.addClassCleanup(os.unlink, main_db.name)
         auth_db = tempfile.NamedTemporaryFile(prefix="pandects_mcp_auth_", suffix=".sqlite", delete=False)
         auth_db.close()
+        cls.addClassCleanup(os.unlink, auth_db.name)
         _set_default_env(f"sqlite:///{main_db.name}", f"sqlite:///{auth_db.name}")
 
         import backend.app as app_module

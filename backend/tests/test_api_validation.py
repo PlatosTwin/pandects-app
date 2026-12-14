@@ -271,5 +271,9 @@ class ApiValidationTests(unittest.TestCase):
             self.assertEqual(res.get_json()["latest_version"], "2026-08-01")
 
 
+def tearDownModule() -> None:
+    os.unlink(_AUTH_DB_TEMP.name)
+
+
 if __name__ == "__main__":
     unittest.main()

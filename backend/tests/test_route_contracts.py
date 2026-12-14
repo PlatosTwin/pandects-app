@@ -96,5 +96,9 @@ class RouteContractTests(unittest.TestCase):
         self.assertEqual(paths["/v1/dumps"]["get"]["operationId"], "listDumps")
 
 
+def tearDownModule() -> None:
+    os.unlink(_AUTH_DB_TEMP.name)
+
+
 if __name__ == "__main__":
     unittest.main()
