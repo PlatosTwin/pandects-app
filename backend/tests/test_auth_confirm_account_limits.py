@@ -4,14 +4,28 @@ from __future__ import annotations
 
 from backend.tests.support import env as env  # noqa: F401  (installs the env guard)
 
+import io
+import json
 import os
 import tempfile
 import unittest
 from collections.abc import Callable
+from email.message import Message
 from typing import TYPE_CHECKING
 from unittest.mock import patch
+from urllib.error import HTTPError
+from urllib.request import Request
 
-from werkzeug.exceptions import BadGateway, BadRequest, NotFound
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+from werkzeug.exceptions import (
+    BadGateway,
+    BadRequest,
+    Forbidden,
+    NotFound,
+    TooManyRequests,
+    Unauthorized,
+)
 
 if TYPE_CHECKING:
     from flask import Flask
@@ -225,6 +239,105 @@ class ConfirmAccountLimitTests(unittest.TestCase):
                 _VERIFY_PATH, _USER_ID, _raise(BadGateway("identity provider is down"))
             )
             self.assertEqual((status, len(calls)), (502, 1))
+
+    def test_backend_access_errors_do_not_count(self) -> None:
+        # 401, 403 and 429 are about the backend's own access to the provider
+        # (revoked key, missing permission, the provider throttling us), not
+        # about the user's code.
+        from backend.core.rate_limit import ACCOUNT_LOGIN_FAILURE_LIMIT, reset_rate_limit_state
+
+        for path in (_RESET_PATH, _VERIFY_PATH):
+            for exc, status in ((Unauthorized(), 401), (Forbidden(), 403), (TooManyRequests(), 429)):
+                with self.subTest(path=path, status=status):
+                    reset_rate_limit_state()
+                    for _ in range(ACCOUNT_LOGIN_FAILURE_LIMIT + 2):
+                        got, calls, _payload, _retry = self._post(path, _USER_ID, _raise(exc))
+                        self.assertEqual((got, len(calls)), (status, 1))
+
+    def test_failing_service_token_fetch_does_not_count(self) -> None:
+        from backend.core.rate_limit import ACCOUNT_LOGIN_FAILURE_LIMIT, reset_rate_limit_state
+        from backend.routes.auth.zitadel_api import _TOKEN_CACHE
+
+        private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        pem = private_key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        ).decode("ascii")
+        self.enterContext(
+            patch.dict(
+                os.environ,
+                {
+                    "AUTH_ZITADEL_API_TOKEN": "",
+                    "AUTH_ZITADEL_API_CLIENT_ID": "test-service-client",
+                    "AUTH_ZITADEL_API_KEY_ID": "test-key-id",
+                    "AUTH_ZITADEL_API_PRIVATE_KEY": pem,
+                },
+            )
+        )
+
+        def _token_endpoint_refuses(exc: Exception) -> Callable[[str], dict[str, object]]:
+            def _provider(url: str) -> dict[str, object]:
+                if url.endswith("/oauth/v2/token"):
+                    raise exc
+                raise AssertionError(f"code check ran without a service token: {url}")
+
+            return _provider
+
+        for path in (_RESET_PATH, _VERIFY_PATH):
+            # An OAuth token endpoint answers a bad client assertion with 400 or 401.
+            for exc, status in ((BadRequest("invalid_client"), 400), (Unauthorized("invalid_client"), 401)):
+                with self.subTest(path=path, status=status):
+                    reset_rate_limit_state()
+                    _TOKEN_CACHE.clear()
+                    self.addCleanup(_TOKEN_CACHE.clear)
+                    for _ in range(ACCOUNT_LOGIN_FAILURE_LIMIT + 2):
+                        got, calls, _payload, _retry = self._post(
+                            path, _USER_ID, _token_endpoint_refuses(exc)
+                        )
+                        self.assertEqual(got, status)
+                        self.assertEqual(len(calls), 1)
+                        self.assertTrue(calls[0].endswith("/oauth/v2/token"))
+
+    def _post_through_transport(self, path: str, user_id: str, status: int, message: str) -> tuple[int, int, dict[str, object] | None]:
+        """POST with the real transport; the provider answers with a ZITADEL-style error."""
+        urls: list[str] = []
+
+        def _http_error(req: Request, **_kwargs: object) -> bytes:
+            urls.append(req.full_url)
+            body = json.dumps({"code": 3, "message": message}).encode("utf-8")
+            raise HTTPError(req.full_url, status, "error", Message(), io.BytesIO(body))
+
+        client = self.app.test_client()
+        with patch("backend.auth.oauth_runtime._urlopen_read_bytes", _http_error):
+            res = client.post(path, json=_body(path, user_id), environ_base={"REMOTE_ADDR": self._fresh_ip()})
+        return res.status_code, len(urls), res.get_json(silent=True)
+
+    def test_wrong_code_counts_through_real_transport(self) -> None:
+        from backend.core.rate_limit import ACCOUNT_LOGIN_FAILURE_LIMIT
+
+        for _ in range(ACCOUNT_LOGIN_FAILURE_LIMIT):
+            status, calls, payload = self._post_through_transport(
+                _RESET_PATH, _USER_ID, 400, "Code is invalid (COMMAND-eis9R)"
+            )
+            self.assertEqual((status, calls), (400, 1))
+            self.assertEqual(payload, {"error": "bad_request", "message": "Code is invalid"})
+        self._assert_blocked(_RESET_PATH, _USER_ID)
+
+    def test_password_policy_refusal_does_not_count(self) -> None:
+        # ZITADEL checks the password policy only after it accepted the code,
+        # so a refused password is not a wrong guess.
+        from backend.core.rate_limit import ACCOUNT_LOGIN_FAILURE_LIMIT
+
+        for _ in range(ACCOUNT_LOGIN_FAILURE_LIMIT + 2):
+            status, calls, payload = self._post_through_transport(
+                _RESET_PATH, _USER_ID, 400, "Password must contain lower case (DOMAIN-co3Xw)"
+            )
+            self.assertEqual((status, calls), (400, 1))
+            # The id is stripped from what the client sees, as before.
+            self.assertEqual(
+                payload, {"error": "bad_request", "message": "Password must contain lower case"}
+            )
 
     def test_per_ip_limit_still_applies(self) -> None:
         from backend.core.rate_limit import ENDPOINT_RATE_LIMITS

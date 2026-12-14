@@ -26,7 +26,7 @@ from flask import abort, request
 from werkzeug.exceptions import HTTPException
 
 from backend.auth.session_runtime import AccessContext, request_ip_address
-from backend.core.errors import json_error
+from backend.core.errors import json_error, remote_error_id
 
 RATE_LIMIT_WINDOW_SECONDS = 60.0
 RATE_LIMIT_MAX_KEYS = int(os.environ.get("RATE_LIMIT_MAX_KEYS", "50000"))
@@ -81,6 +81,26 @@ ACCOUNT_LOGIN_FAILURE_WINDOW_SECONDS = 15 * 60
 ACCOUNT_LOGIN_FAILURE_LIMIT = 8
 ACCOUNT_LOGIN_BACKOFF_SECONDS = 15 * 60
 ACCOUNT_LOGIN_STATE_MAX_KEYS = int(os.environ.get("ACCOUNT_LOGIN_STATE_MAX_KEYS", "50000"))
+
+# ZITADEL answers to a code check that mean "this code or this user id is
+# wrong". Wrong code: InvalidArgument (CODE-woT0xc, COMMAND-eis9R). Expired
+# code: FailedPrecondition (CODE-QvUQ4P). Unknown user: NotFound (COMMAND-ieJ2e,
+# email verify) or FailedPrecondition (COMMAND-G8dh3, set password). ZITADEL's
+# HTTP layer sends InvalidArgument and FailedPrecondition as 400 and NotFound
+# as 404. 401, 403 and 429 are about the backend's own access and never count.
+CODE_FAILURE_STATUSES = frozenset({400, 404})
+# Errors ZITADEL raises only after it accepted the code: the new password fails
+# the complexity policy, or equals the old one. They are not a wrong code.
+CODE_ACCEPTED_ERROR_IDS = frozenset(
+    {
+        "DOMAIN-HuJf6",
+        "DOMAIN-co3Xw",
+        "DOMAIN-VoaRj",
+        "DOMAIN-ZBv4H",
+        "DOMAIN-ZDLwA",
+        "COMMAND-Aesh5",
+    }
+)
 
 
 def _abort_rate_limited(message: str, *, retry_after: int) -> None:
@@ -288,10 +308,13 @@ def record_account_login_success(email_normalized: str) -> None:
 def account_code_attempt(user_id: str) -> Generator[None]:
     """Guard one emailed-code check against the identity provider for ``user_id``.
 
-    Refuses with 429 while the id is backed off. A 4xx from the provider (wrong,
-    expired or used code, or unknown id) counts as a failure; a normal exit
-    clears the count. Other errors (provider down, 5xx) do not count. Unknown
-    ids count like known ones, so a block does not reveal whether an id exists.
+    Refuses with 429 while the id is backed off. An answer in
+    CODE_FAILURE_STATUSES (wrong or expired code, unknown id) counts as a
+    failure, unless its error id is in CODE_ACCEPTED_ERROR_IDS; a normal exit
+    clears the count. Other errors (401, 403, 429, 5xx, network) do not count.
+    The block guards only the code-check call: the caller fetches its service
+    token before entering. Unknown ids count like known ones, so a block does
+    not reveal whether an id exists.
     """
     key = account_code_key(user_id)
     retry_after = _account_backoff_retry_after(key)
@@ -305,7 +328,10 @@ def account_code_attempt(user_id: str) -> Generator[None]:
     try:
         yield
     except HTTPException as exc:
-        if exc.code is not None and 400 <= exc.code < 500:
+        if (
+            exc.code in CODE_FAILURE_STATUSES
+            and remote_error_id(exc) not in CODE_ACCEPTED_ERROR_IDS
+        ):
             _record_account_failure(key)
         raise
     _clear_account_failures(key)

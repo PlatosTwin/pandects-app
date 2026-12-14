@@ -901,9 +901,14 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             abort(400, description=_PASSWORD_LENGTH_MESSAGE)
 
         try:
+            # The service token is fetched outside the limiter, so a failure of
+            # the backend's own credentials never counts against the user id.
+            token = zitadel_api.access_token()
             with deps._account_code_attempt(user_id.strip()):
-                zitadel_api.json(
+                zitadel_api.request_with_token(
                     path=f"/v2/users/{user_id.strip()}/password",
+                    method="POST",
+                    token=token,
                     json_body={
                         "verificationCode": code.strip(),
                         "newPassword": {
