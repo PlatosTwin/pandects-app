@@ -272,6 +272,14 @@ class Contract(ABC):
         Raise `SkipApply` when the database no longer matches what was reviewed.
         """
 
+    def validate_inputs(self, agreement_uuid: str, judgment: Any, rdir: ReviewDir, manifest: dict[str, Any]) -> list[str]:
+        """Check one judgment that `validate_one` accepted against the folder's `in/` files. Reads no database.
+
+        Return the problems; any problem rejects the output file. Most contracts need no such check.
+        """
+        _ = (agreement_uuid, judgment, rdir, manifest)
+        return []
+
     def check_one(
         self, runtime: Runtime, conn: Connection, agreement_uuid: str, judgment: Any, manifest: dict[str, Any]
     ) -> str:
@@ -309,6 +317,8 @@ def validate(contract: Contract, rdir: ReviewDir, manifest: dict[str, Any]) -> V
         try:
             output = rdir.read_output(agreement_uuid)
             judgment, notes = contract.validate_one(agreement_uuid, output, manifest)
+            if found := contract.validate_inputs(agreement_uuid, judgment, rdir, manifest):
+                raise problems(found)
         except OutputMissing:
             result.missing.append(agreement_uuid)
         except (ValueError, TypeError, KeyError) as exc:

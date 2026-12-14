@@ -12,6 +12,8 @@ Input   in/<uuid>.md          the case: deal header, latest XML status and store
         in/<uuid>.pages.json  page uuid -> {order, label, text, text_if_relabeled}:
                               the full text the builder reads, so a text fix can
                               quote an exact substring
+        in/<uuid>.build.json  the page rows the builder reads, so `validate` can build
+                              the XML before and after the fixes without a database
 Output  out/<uuid>.json       {"action": "fix" | "hand_accept" | "leave",
                                "confidence": "high" | "medium" | "low",
                                "category": "...", "explanation": "...",
@@ -19,6 +21,10 @@ Output  out/<uuid>.json       {"action": "fix" | "hand_accept" | "leave",
                                "text_fixes": [{"page_uuid", "old", "new"}]}
 Apply   only high confidence, and only while the latest XML is the version that
         was reviewed and no tag changed since it was built.
+        Fixes must keep the body text: the XML built after them may not lose
+          more than the named limits of text outside heading titles, or hold
+          an over-long heading title (`body_text_problems`). `validate` runs
+          the same check on `in/<uuid>.build.json`.
         fix: the simulated rebuild must pass the hard rules. Label fixes set
           `pages.gold_label`. Text fixes go to the column the builder reads: a
           body page's `tagged_outputs.tagged_text_gold` when set, else its
@@ -27,7 +33,8 @@ Apply   only high confidence, and only while the latest XML is the version that
           changed body tag rows get `updated_date = UTC_TIMESTAMP()`, so the
           scoped `xml_build` step takes the agreement.
         hand_accept: the latest XML becomes `status='verified'`,
-          `status_source='manual'`, with the reason columns cleared. The
+          `status_source='manual'`, with the reason columns cleared. It is
+          refused when a heading title of that XML is over-long. The
           `xml_status_reasons` rows stay as the record of why it failed, as for
           the earlier hand-accepts. With fixes, the fixes are written as for
           `fix`; the agreement is then rebuilt and accepted in a second review.
@@ -57,10 +64,13 @@ of `f_xml_asset._run_xml_build_for_agreements`; keep the two in step.
 
 from __future__ import annotations
 
+import json
 import re
 import xml.etree.ElementTree as ET
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
 from typing import Any, cast
 
 from sqlalchemy import bindparam, text
@@ -88,6 +98,22 @@ MAX_PAGE_UNTAGGED_CHANGE = 160
 # A label fix may move a body page out of body only when the page has no heading
 # tag and at most this many words. Anything more removes served text: the owner decides.
 MAX_WORDS_RELABELED_OUT_OF_BODY = 150
+# The caps above count characters of the fix text, so a fix that only moves a tag
+# counts 0. Yet a closing tag moved past a paragraph puts that paragraph in a heading
+# title, and the hard rules do not see it. The limits below are measured on the XML
+# built before and after the fixes. Body text is the served text outside article and
+# section titles, counted without whitespace. A legit fix (a missing heading tag, a tag
+# moved around a heading, a heading number) moves at most a heading into a title, and
+# served headings stay under about 250 characters.
+# Body text the fixes may take out around one page: the page and its two neighbors,
+# because the builder moves a paragraph cut by a page break onto the earlier page.
+MAX_PAGE_BODY_TEXT_LOSS = 300
+# Body text the fixes may take out of the whole agreement: stops a loss spread thin.
+MAX_AGREEMENT_BODY_TEXT_LOSS = 1000
+# No served heading title was longer than 257 characters (local sections table,
+# 2026-12-14, 1.2 million rows). A longer title holds body text.
+MAX_HEADING_TITLE_CHARS = 300
+BUILD_INPUT_SUFFIX = ".build.json"
 PARSE_FAILURE = "xml_parse_failure"
 NO_SECTIONS_REASON = (
     "the XML to accept yields no section rows: the build queue would rebuild an accepted XML "
@@ -95,6 +121,7 @@ NO_SECTIONS_REASON = (
 )
 _TAG_RE = re.compile(r"</?[A-Za-z][^<>]*>")
 _HEADING_TAG_RE = re.compile(r"<(?:section|article)\b", re.IGNORECASE)
+_HEADING_SPAN_RE = re.compile(r"<(section|article)\b[^<>]*>(.*?)</\1\s*>", re.IGNORECASE | re.DOTALL)
 
 
 def strip_tags(value: str) -> str:
@@ -123,6 +150,138 @@ def section_count(xml_text: str) -> int:
     except ET.ParseError:
         return 0
 
+
+def _chars(value: str | None) -> int:
+    """Characters of a text without its whitespace."""
+    return len("".join(value.split())) if value else 0
+
+
+@dataclass(frozen=True)
+class BodyText:
+    """The served text of a built XML outside the heading titles."""
+
+    # page uuid -> characters without whitespace; text after the last page marker is under ""
+    by_page: dict[str, int]
+    # article and section titles longer than MAX_HEADING_TITLE_CHARS
+    long_titles: list[str]
+
+    @property
+    def total(self) -> int:
+        return sum(self.by_page.values())
+
+
+def body_text(xml_text: str) -> BodyText | None:
+    """Measure the body text of a built XML, per page. None when the XML does not parse.
+
+    Every zone counts (front matter, TOC, body, sig pages, back matter), so a
+    label fix that moves a page to another zone keeps its text. Titles are
+    attributes, so the text a heading tag holds does not count. A page's text
+    is the text before its `<pageUUID>` marker.
+    """
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError:
+        return None
+    by_page: dict[str, int] = {}
+    long_titles: list[str] = []
+    pending = 0
+
+    def visit(element: ET.Element) -> None:
+        nonlocal pending
+        title = element.get("title") or ""
+        if element.tag in ("article", "section") and len(title) > MAX_HEADING_TITLE_CHARS:
+            long_titles.append(title)
+        if element.tag == "pageUUID":
+            key = (element.text or "").strip()
+            by_page[key] = by_page.get(key, 0) + pending
+            pending = 0
+        elif element.tag != "page":
+            pending += _chars(element.text)
+        for child in element:
+            if child.tag != "metadata":
+                visit(child)
+            pending += _chars(child.tail)
+
+    visit(root)
+    if pending:
+        by_page[""] = by_page.get("", 0) + pending
+    return BodyText(by_page=by_page, long_titles=long_titles)
+
+
+def long_title_problem(titles: Sequence[str]) -> str:
+    return (
+        f"{len(titles)} heading title(s) longer than {MAX_HEADING_TITLE_CHARS} characters, so they hold body text, "
+        + f"for example {titles[0][:80]!r}: fix the tags first"
+    )
+
+
+def source_body_text(pages: Sequence[dict[str, Any]]) -> BodyText:
+    """Measure the body text of the page texts the builder reads, per page.
+
+    The fallback when the current pages build no XML that parses (a parse
+    failure is a fault a fix may cure). Text inside a closed `<section>` or
+    `<article>` tag is a title and does not count; other tags are stripped.
+    """
+    by_page: dict[str, int] = {}
+    long_titles: list[str] = []
+    for page in pages:
+        page_text = str(page.get("tagged_output") or "")
+        for match in _HEADING_SPAN_RE.finditer(page_text):
+            title = strip_tags(match.group(2)).strip()
+            if len(title) > MAX_HEADING_TITLE_CHARS:
+                long_titles.append(title)
+        by_page[str(page["page_uuid"])] = _chars(strip_tags(_HEADING_SPAN_RE.sub(" ", page_text)))
+    return BodyText(by_page=by_page, long_titles=long_titles)
+
+
+def body_text_problems(
+    before_xml: str | None,
+    after_xml: str | None,
+    pages: Sequence[dict[str, Any]],
+    fixed: Sequence[dict[str, Any]],
+) -> list[str]:
+    """What the fixes take out of the served body text, as problems. Empty when they keep it.
+
+    `before_xml` is the build of the current `pages` and `after_xml` the
+    build of the `fixed` pages. An `after_xml` that does not parse gives no
+    problem here: the hard rules and the parse check refuse it. When
+    `before_xml` does not parse, both sides are measured on the page texts.
+    """
+    built_after = None if after_xml is None else body_text(after_xml)
+    if built_after is None:
+        return []
+    found = [long_title_problem(built_after.long_titles)] if built_after.long_titles else []
+    built_before = None if before_xml is None else body_text(before_xml)
+    if built_before is None:
+        before, after = source_body_text(pages), source_body_text(fixed)
+    else:
+        before, after = built_before, built_after
+    ordered = sorted(pages, key=lambda p: (int(p["page_order"]), str(p["page_uuid"])))
+    uuids = [str(p["page_uuid"]) for p in ordered]
+
+    def loss(window: Sequence[str]) -> int:
+        return sum(before.by_page.get(u, 0) - after.by_page.get(u, 0) for u in window)
+
+    worst: tuple[int, int, int] | None = None
+    for index, page_uuid in enumerate(uuids):
+        key = (loss(uuids[max(0, index - 1) : index + 2]), loss([page_uuid]), index)
+        if worst is None or key[:2] > worst[:2]:
+            worst = key
+    if worst is not None and worst[0] > MAX_PAGE_BODY_TEXT_LOSS:
+        page = ordered[worst[2]]
+        found.append(
+            f"the fixes take {worst[0]} characters of body text (text outside heading titles, without spaces) "
+            + f"out of the XML around page {page['page_order']} ({page['page_uuid']}); the limit for a page and its "
+            + f"two neighbors is {MAX_PAGE_BODY_TEXT_LOSS}. A tag moved past body text puts that text in a title"
+        )
+    if (total := before.total - after.total) > MAX_AGREEMENT_BODY_TEXT_LOSS:
+        found.append(
+            f"the fixes take {total} characters of body text (text outside heading titles, without spaces) "
+            + f"out of the XML; the limit for the agreement is {MAX_AGREEMENT_BODY_TEXT_LOSS}"
+        )
+    return found
+
+
 # The columns `generate_xml` reads, in the order the XML build query selects them.
 BUILD_COLUMNS = (
     "agreement_uuid",
@@ -136,6 +295,26 @@ BUILD_COLUMNS = (
     "source_is_txt",
     "source_is_html",
 )
+# What `in/<uuid>.build.json` holds per page: the builder's columns and what `apply_fixes` reads.
+BUILD_INPUT_KEYS = (*BUILD_COLUMNS, "processed_page_content", "body_text")
+
+
+def build_input(pages: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The page rows that `validate` builds the XML from, for `in/<uuid>.build.json`."""
+    return [{key: page.get(key) for key in BUILD_INPUT_KEYS} for page in pages]
+
+
+def read_build_input(path: Path) -> list[dict[str, Any]]:
+    """Read `in/<uuid>.build.json` back. JSON holds the filing date as text; the builder needs a date."""
+    pages = cast("list[dict[str, Any]]", json.loads(path.read_text()))
+    for page in pages:
+        value = page.get("filing_date")
+        if isinstance(value, str):
+            try:
+                page["filing_date"] = datetime.fromisoformat(value)
+            except ValueError:
+                pass
+    return pages
 
 
 def page_sql(schema: str) -> str:
@@ -278,15 +457,40 @@ def simulate_fix(
     """Read-only: apply proposed fixes in memory and simulate the rebuild.
 
     `fixes` holds `label_fixes` and `text_fixes` as in an output file.
-    Returns (hard-rule violations of the rebuilt XML, fixes that did not apply).
-    Both empty means the fix would pass.
+    Returns (hard-rule violations of the rebuilt XML and the body text the
+    fixes take out, fixes that did not apply). Both empty means the fix would pass.
     """
     pages = load_pages(conn, schema, agreement_uuid)
     if not pages:
         return [], [f"agreement {agreement_uuid} has no pages"]
+    trial = try_fixes(pages, fixes)
+    return trial.violations + trial.body_text_problems, trial.found
+
+
+@dataclass
+class _Trial:
+    """The fixed pages, their simulated build and what is wrong with it."""
+
+    fixed: list[dict[str, Any]]
+    # fixes that did not apply
+    found: list[str]
+    xml_text: str | None
+    violations: list[str]
+    body_text_problems: list[str]
+
+
+def try_fixes(pages: Sequence[dict[str, Any]], fixes: dict[str, Any]) -> _Trial:
+    """Apply fixes in memory, build the XML before and after them, and compare the body text."""
     fixed, found = apply_fixes(pages, fixes)
-    _, violations = simulate(fixed)
-    return violations, found
+    xml_text, violations = simulate(fixed)
+    before_xml, _ = simulate(pages)
+    return _Trial(
+        fixed=fixed,
+        found=found,
+        xml_text=xml_text,
+        violations=violations,
+        body_text_problems=body_text_problems(before_xml, xml_text, pages, fixed),
+    )
 
 
 BRIEF = """# Brief: settle agreements whose XML failed the hard rules
@@ -323,6 +527,12 @@ For each agreement, write `out/<uuid>.json`:
 - Fixes must be small and local. With tags stripped, `old` and `new` may differ by at most
   {{MAX_TEXT}} characters: heading tags, heading numbers and a few words. A larger change is rejected,
   and so are fixes that together change more than {{MAX_PAGE}} characters on one page.
+- Fixes must keep the body text. Validate and apply build the XML before and after your fixes and
+  count the text outside article and section titles, without spaces. They refuse fixes that take
+  more than {{MAX_PAGE_LOSS}} characters out around one page (the page and its two neighbors), more
+  than {{MAX_AGREEMENT_LOSS}} out of the whole agreement, or that leave any heading title longer
+  than {{MAX_TITLE}} characters. Moving a closing tag past a paragraph puts the paragraph in a
+  title: never do that. A hand-accept of an XML with such a title is refused too.
 - A label fix may move a page out of body only when that page has no `<section>` or `<article>` tag
   and at most {{MAX_WORDS}} words. Anything more removes served text, and apply refuses it as
   "needs the owner". Write such a case as `leave` with medium confidence and say why.
@@ -333,8 +543,8 @@ For each agreement, write `out/<uuid>.json`:
   must also build an XML that parses.
 - Only `high` confidence is applied. Use `medium` or `low` to send a case back to a person.
 - Test a fix before you write it: `simulate_fix(conn, schema, uuid, fixes)` in
-  `etl.agent.review.xml_repair` returns the violations of the rebuilt XML and the fixes that did not
-  apply. A `fix` is applied only when both are empty.
+  `etl.agent.review.xml_repair` returns the violations of the rebuilt XML (with any loss of body
+  text) and the fixes that did not apply. A `fix` is applied only when both are empty.
 - Work one agreement at a time and write its file before you start the next.
 - Check your files with `python -m etl.agent review xml-repair validate --dir <this folder>`.
 
@@ -371,11 +581,18 @@ For each agreement, write `out/<uuid>.json`:
 
 def brief_text() -> str:
     """The brief with the fix limits filled in."""
-    return BRIEF.replace("{{MAX_TEXT}}", str(MAX_TEXT_FIX_UNTAGGED_CHANGE)).replace(
-        "{{MAX_PAGE}}", str(MAX_PAGE_UNTAGGED_CHANGE)
-    ).replace(
-        "{{MAX_WORDS}}", str(MAX_WORDS_RELABELED_OUT_OF_BODY)
-    )
+    values = {
+        "{{MAX_TEXT}}": MAX_TEXT_FIX_UNTAGGED_CHANGE,
+        "{{MAX_PAGE}}": MAX_PAGE_UNTAGGED_CHANGE,
+        "{{MAX_WORDS}}": MAX_WORDS_RELABELED_OUT_OF_BODY,
+        "{{MAX_PAGE_LOSS}}": MAX_PAGE_BODY_TEXT_LOSS,
+        "{{MAX_AGREEMENT_LOSS}}": MAX_AGREEMENT_BODY_TEXT_LOSS,
+        "{{MAX_TITLE}}": MAX_HEADING_TITLE_CHARS,
+    }
+    brief = BRIEF
+    for placeholder, value in values.items():
+        brief = brief.replace(placeholder, f"{value:,}")
+    return brief
 
 
 def _latest_invalid_xml(conn: Connection, schema: str) -> list[str]:
@@ -516,15 +733,18 @@ class XmlRepairContract(Contract):
         total = len(agreement_uuids)
         emit(f"PROGRESS review_{self.name}_prepare 0/{total}")
         for index, agreement_uuid in enumerate(agreement_uuids, start=1):
-            case, pages_json, item = self._case(conn, schema, agreement_uuid)
+            case, pages_json, build, item = self._case(conn, schema, agreement_uuid)
             _ = rdir.input_path(agreement_uuid).write_text(case)
             write_json(rdir.input_path(agreement_uuid, ".pages.json"), pages_json)
+            write_json(rdir.input_path(agreement_uuid, BUILD_INPUT_SUFFIX), build)
             items[agreement_uuid] = item
             emit(f"PROGRESS review_{self.name}_prepare {index}/{total}")
         return {"items": items}
 
-    def _case(self, conn: Connection, schema: str, agreement_uuid: str) -> tuple[str, dict[str, Any], dict[str, Any]]:
-        """The case file text, the pages file and the manifest item of one agreement."""
+    def _case(
+        self, conn: Connection, schema: str, agreement_uuid: str
+    ) -> tuple[str, dict[str, Any], list[dict[str, Any]], dict[str, Any]]:
+        """The case file text, the pages file, the build input file and the manifest item of one agreement."""
         deal = conn.execute(
             text(
                 f"""
@@ -616,7 +836,7 @@ class XmlRepairContract(Contract):
                 for p in pages
             ],
         }
-        return "\n".join(lines) + "\n", pages_json, item
+        return "\n".join(lines) + "\n", pages_json, build_input(pages), item
 
     def validate_one(self, agreement_uuid: str, output: Any, manifest: dict[str, Any]) -> tuple[Any, list[str]]:
         if not isinstance(output, dict):
@@ -729,6 +949,21 @@ class XmlRepairContract(Contract):
         }
         return judgment, notes
 
+    def validate_inputs(self, agreement_uuid: str, judgment: Any, rdir: ReviewDir, manifest: dict[str, Any]) -> list[str]:
+        """Build the XML from `in/<uuid>.build.json` before and after the fixes; refuse a loss of body text.
+
+        Apply checks the same against the database. This check shows the agent the
+        refusal early. A folder without the file (made before it existed) is not checked here.
+        """
+        _ = manifest
+        path = rdir.input_path(agreement_uuid, BUILD_INPUT_SUFFIX)
+        if not _has_fixes(judgment) or not path.is_file():
+            return []
+        trial = try_fixes(read_build_input(path), judgment)
+        if trial.found:
+            return ["fixes do not apply: " + "; ".join(trial.found[:MAX_REASONS_SHOWN])]
+        return trial.body_text_problems
+
     def _plan(self, conn: Connection, schema: str, agreement_uuid: str, judgment: Any, manifest: dict[str, Any]) -> _Plan:
         """Check a judgment against the database. Raises `SkipApply` when apply must not write."""
         action = judgment["action"]
@@ -766,6 +1001,9 @@ class XmlRepairContract(Contract):
             ).scalar()
             if section_count(str(stored or "")) == 0:
                 raise SkipApply(NO_SECTIONS_REASON)
+            measured = body_text(str(stored))
+            if measured is not None and measured.long_titles:
+                raise SkipApply("the XML to accept has body text in its titles: " + long_title_problem(measured.long_titles))
             return _Plan(xml_version=reviewed, pages=[], fixed=[])
         pages = load_pages(conn, schema, agreement_uuid)
         reviewed_labels = {str(p["page_uuid"]): p["label"] for p in manifest["items"][agreement_uuid]["pages"]}
@@ -787,10 +1025,12 @@ class XmlRepairContract(Contract):
                     + "; a page may leave body only without heading tags and with at most "
                     + f"{MAX_WORDS_RELABELED_OUT_OF_BODY} words"
                 )
-        fixed, found = apply_fixes(pages, judgment)
+        trial = try_fixes(pages, judgment)
+        fixed, found, xml_text, violations = trial.fixed, trial.found, trial.xml_text, trial.violations
         if found:
             raise SkipApply("fixes do not apply: " + "; ".join(found[:MAX_REASONS_SHOWN]))
-        xml_text, violations = simulate(fixed)
+        if trial.body_text_problems:
+            raise SkipApply("the fixes damage the body text: " + "; ".join(trial.body_text_problems))
         if action == "fix":
             if violations:
                 raise SkipApply(

@@ -761,6 +761,163 @@ class FixLimitTests(unittest.TestCase):
         self.assertIn(f"at most {xml_repair.MAX_WORDS_RELABELED_OUT_OF_BODY} words", brief)
         self.assertIn("A page you relabel to body gets no tags", brief)
         self.assertIn("add the `<article>` or `<section>` tag yourself with a text fix", brief)
+        self.assertIn(f"more than {xml_repair.MAX_PAGE_BODY_TEXT_LOSS:,} characters out around one page", brief)
+        self.assertIn(f"than {xml_repair.MAX_AGREEMENT_BODY_TEXT_LOSS:,} out of the whole agreement", brief)
+        self.assertIn(f"longer\n  than {xml_repair.MAX_HEADING_TITLE_CHARS:,} characters", brief)
+
+
+PARAGRAPH = " ".join(["The Seller shall indemnify the Buyer for all Losses."] * 32)
+
+
+def _article_three_with_paragraph(heading: str = "<section>3.1 Item 3</section>") -> str:
+    """Six valid articles; section 3.1 holds a paragraph of about 1,650 characters."""
+    return (
+        _articles([1, 2])
+        + f"<article>ARTICLE III</article>{heading} Text 3. {PARAGRAPH} \n\n<section>3.2 More 3</section> More 3.\n\n"
+        + _articles([4, 5, 6])
+    )
+
+
+# The reproduced case: each fix passes the character caps, and the hard rules pass,
+# but the paragraph of section 3.1 becomes its title.
+TAG_MOVE_PAST_PARAGRAPH = [
+    {"page_uuid": "p0", "old": "<section>3.1 Item 3</section> Text 3.", "new": "<section>3.1 Item 3 Text 3."},
+    {"page_uuid": "p0", "old": "Losses. \n\n<section>3.2", "new": "Losses. </section>\n\n<section>3.2"},
+]
+
+
+class BodyTextTests(unittest.TestCase):
+    """Fixes are measured on the XML built before and after them: they must keep the body text."""
+
+    def _check(self, pages: Sequence[dict[str, Any]], judgment: dict[str, Any]) -> str:
+        db = _Db(pages)
+        with patch.object(xml_repair, "fetch_states", lambda *_args: {AGREEMENT: _state()}):
+            outcome = CONTRACT.check_one(fake_runtime(db.conn), _c(db.conn), AGREEMENT, judgment, _manifest(pages))
+        self.assertEqual(db.writes(), [])
+        return outcome
+
+    def _skip(self, pages: Sequence[dict[str, Any]], judgment: dict[str, Any]) -> str:
+        with self.assertRaises(SkipApply) as caught:
+            _ = self._check(pages, judgment)
+        return str(caught.exception)
+
+    def _validate_folder(self, pages: Sequence[dict[str, Any]], output: dict[str, Any]) -> dict[str, Any]:
+        """Run `validate` on a folder whose `in/` holds the build input file, as prepare writes it."""
+        with tempfile.TemporaryDirectory() as tmp:
+            rdir = ReviewDir(Path(tmp))
+            base.write_json(rdir.manifest_path, _manifest(pages))
+            base.write_json(rdir.input_path(AGREEMENT, xml_repair.BUILD_INPUT_SUFFIX), xml_repair.build_input(pages))
+            base.write_json(rdir.output_path(AGREEMENT), output)
+            result, _ = base.run_validate(CONTRACT, rdir, emit=lambda _line: None)
+        return result
+
+    def test_a_tag_moved_past_a_paragraph_is_refused(self) -> None:
+        pages = [_page("p0", 0, "body", _article_three_with_paragraph())]
+        judgment = _judgment(text_fixes=TAG_MOVE_PAST_PARAGRAPH)
+        output = {**judgment, "category": "ner_tag"}
+        # The old checks let it through: no characters change, and the hard rules pass.
+        _ = CONTRACT.validate_one(AGREEMENT, output, _manifest(pages))
+        fixed, _ = apply_fixes(pages, judgment)
+        self.assertEqual(simulate(fixed)[1], [])
+        reason = self._skip(pages, judgment)
+        self.assertTrue(reason.startswith("the fixes damage the body text: 1 heading title(s) longer than 300"), reason)
+        self.assertIn("around page 0 (p0); the limit for a page and its two neighbors is 300", reason)
+        self.assertIn("the limit for the agreement is 1000", reason)
+        result = self._validate_folder(pages, output)
+        self.assertEqual(result["counts"]["accepted"], 0)
+        self.assertIn("heading title(s) longer than 300", result["rejected"][AGREEMENT][0])
+        violations, found = simulate_fix(_c(_Db(pages).conn), "pdx", AGREEMENT, judgment)
+        self.assertEqual(found, [])
+        self.assertTrue(any("characters of body text" in v for v in violations))
+
+    def test_a_loss_spread_over_many_pages_is_refused(self) -> None:
+        # One page per section. Each fix moves a closing tag past one sentence: a short title,
+        # and less than the limit around any page, but too much for the whole agreement.
+        sentence = "The Buyer shall pay the Purchase Price to the Seller at the Closing in cash."
+        count = 18
+        pages = [
+            _page(f"p{k:02d}", k, "body", ("<article>ARTICLE I</article>" if k == 1 else "")
+                  + f"<section>1.{k} Item {k}</section> {sentence}\n\n")
+            for k in range(1, count + 1)
+        ]
+        fixes = [
+            {"page_uuid": f"p{k:02d}", "old": f"Item {k}</section> {sentence}", "new": f"Item {k} {sentence}</section>"}
+            for k in range(1, count + 1)
+        ]
+        per_page = len("".join(sentence.split()))
+        self.assertLessEqual(3 * per_page, xml_repair.MAX_PAGE_BODY_TEXT_LOSS)
+        self.assertGreater(count * per_page, xml_repair.MAX_AGREEMENT_BODY_TEXT_LOSS)
+        judgment = _judgment("hand_accept", text_fixes=fixes)
+        reason = self._skip(pages, judgment)
+        self.assertEqual(
+            reason,
+            f"the fixes damage the body text: the fixes take {count * per_page} characters of body text (text outside "
+            + "heading titles, without spaces) out of the XML; the limit for the agreement is 1000",
+        )
+        # The same fixes on a few pages pass.
+        few = _judgment("hand_accept", text_fixes=fixes[:3])
+        self.assertIn("needs a rebuild and a second review", self._check(pages, few))
+
+    def test_a_hand_accept_of_an_xml_with_a_long_title_is_refused(self) -> None:
+        pages = [_page("p0", 0, "body", _article_three_with_paragraph())]
+        fixed, _ = apply_fixes(pages, {"text_fixes": TAG_MOVE_PAST_PARAGRAPH})
+        stored, _ = simulate(fixed)
+        db = _Db(_valid_pages(), stored_xml=stored)
+        with patch.object(xml_repair, "fetch_states", lambda *_args: {AGREEMENT: _state()}):
+            with self.assertRaises(SkipApply) as caught:
+                _ = CONTRACT.check_one(
+                    fake_runtime(db.conn), _c(db.conn), AGREEMENT, _judgment("hand_accept"), _manifest(_valid_pages())
+                )
+        self.assertTrue(
+            str(caught.exception).startswith(
+                "the XML to accept has body text in its titles: 1 heading title(s) longer than 300 characters"
+            ),
+            str(caught.exception),
+        )
+
+    def test_legit_tag_fixes_next_to_a_long_paragraph_pass(self) -> None:
+        cases = [
+            # a heading left untagged gets its tag
+            ("3.1 Item 3", {"old": "3.1 Item 3 Text 3.", "new": "<section>3.1 Item 3</section> Text 3."}),
+            # a closing tag moves around a heading, so the paragraph stays body text
+            ("<section>3.1 Item</section> 3", {"old": "<section>3.1 Item</section> 3", "new": "<section>3.1 Item 3</section>"}),
+            # a misprinted heading number
+            ("<section>3.7 Item 3</section>", {"old": "<section>3.7 Item", "new": "<section>3.1 Item"}),
+        ]
+        for heading, fix in cases:
+            with self.subTest(heading=heading):
+                pages = [_page("p0", 0, "body", _article_three_with_paragraph(heading))]
+                judgment = _judgment(text_fixes=[{"page_uuid": "p0", **fix}])
+                self.assertEqual(
+                    self._check(pages, judgment),
+                    "would write 0 label and 1 text fixes; the simulated rebuild passes the hard rules",
+                )
+                result = self._validate_folder(pages, {**judgment, "category": "ner_tag"})
+                self.assertEqual(result["counts"]["accepted"], 1, result["rejected"])
+
+    def test_body_text_counts_every_zone_and_leaves_out_titles(self) -> None:
+        pages = [
+            _page("p0", 0, "front_matter", "AGREEMENT AND PLAN OF MERGER"),
+            _page("p1", 1, "body", _articles([1, 2, 3, 4, 5, 6])),
+            _page("p2", 2, "sig", "IN WITNESS WHEREOF"),
+        ]
+        xml_text, violations = simulate(pages)
+        self.assertEqual(violations, [])
+        measured = xml_repair.body_text(str(xml_text))
+        assert measured is not None
+        body = sum(len(f"Text{n}.More{n}.") for n in range(1, 7))
+        self.assertEqual(measured.by_page, {"p0": len("AGREEMENTANDPLANOFMERGER"), "p1": body, "p2": len("INWITNESSWHEREOF")})
+        self.assertEqual(measured.long_titles, [])
+        self.assertIsNone(xml_repair.body_text("not xml"))
+
+    def test_without_a_parsing_build_before_the_fixes_the_page_texts_are_compared(self) -> None:
+        pages = [_page("p0", 0, "body", _article_three_with_paragraph())]
+        fixed, _ = apply_fixes(pages, {"text_fixes": TAG_MOVE_PAST_PARAGRAPH})
+        after_xml, _ = simulate(fixed)
+        found = xml_repair.body_text_problems(None, after_xml, pages, fixed)
+        self.assertEqual(len(found), 3)
+        self.assertIn("around page 0 (p0)", found[1])
+        self.assertEqual(xml_repair.body_text_problems(None, _valid_xml(), _valid_pages(), _valid_pages()), [])
 
 
 class ConcurrentChangeTests(unittest.TestCase):
@@ -917,7 +1074,15 @@ class PrepareTests(unittest.TestCase):
             body = CONTRACT.prepare(fake_runtime(conn), _c(conn), [AGREEMENT], rdir, lines.append)
             case = rdir.input_path(AGREEMENT).read_text()
             pages_json = json.loads(rdir.input_path(AGREEMENT, ".pages.json").read_text())
+            build_path = rdir.input_path(AGREEMENT, xml_repair.BUILD_INPUT_SUFFIX)
+            build = xml_repair.read_build_input(build_path)
             brief = rdir.brief_path.read_text()
+        self.assertEqual([p["page_uuid"] for p in build], ["p0", "p1", "p2"])
+        self.assertEqual(set(build[0]), set(xml_repair.BUILD_INPUT_KEYS))
+        self.assertEqual(build[1]["filing_date"], datetime(2024, 1, 1))
+        self.assertEqual(
+            simulate(build)[0], simulate(pages)[0], "validate builds the same XML from the file as apply from the database"
+        )
         self.assertEqual(lines, ["PROGRESS review_xml-repair_prepare 0/1", "PROGRESS review_xml-repair_prepare 1/1"])
         self.assertEqual(
             body["items"][AGREEMENT],
