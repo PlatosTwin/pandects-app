@@ -19,7 +19,7 @@ from pathlib import Path
 
 from sqlalchemy import bindparam, text
 
-from etl.defs.f_xml_asset import (
+from etl.domain.xml_hard_rules import (
     extract_body_section_sequences,
     extract_toc_section_sequences,
     find_hard_rule_violations,
