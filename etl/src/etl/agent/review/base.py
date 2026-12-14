@@ -332,7 +332,7 @@ def run_prepare(
         rdir.in_dir.mkdir(parents=True, exist_ok=True)
         rdir.out_dir.mkdir(parents=True, exist_ok=True)
         body = contract.prepare(runtime, conn, taken, rdir, emit) if taken else {"items": {}}
-    manifest = {
+    manifest: dict[str, Any] = {
         "contract": contract.name,
         "manifest_version": MANIFEST_VERSION,
         "schema": schema,
