@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import json
 import os
+import signal
 import subprocess
 import time
 import uuid
@@ -171,34 +172,46 @@ def render_react_email_template(*, template_name: str, props: dict[str, str]) ->
         abort(503, description="Email rendering is not configured on this server.")
 
     try:
-        proc = subprocess.run(
+        # tsx starts node, which starts an esbuild service. A new session puts
+        # them all in one process group, so a timeout can kill every one.
+        proc = subprocess.Popen(
             [str(tsx_bin), str(script_path), template_name],
             cwd=str(emails_dir),
-            input=json.dumps(props),
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
-            capture_output=True,
-            check=False,
-            timeout=EMAIL_RENDER_TIMEOUT_SECONDS,
+            start_new_session=True,
+        )
+    except OSError:
+        current_app.logger.exception("React Email render failed to start.")
+        abort(503, description="Email rendering is unavailable right now.")
+
+    try:
+        stdout, stderr = proc.communicate(
+            input=json.dumps(props), timeout=EMAIL_RENDER_TIMEOUT_SECONDS
         )
     except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        _ = proc.communicate()
         current_app.logger.error(
             "React Email render timed out after %ss for %s.",
             EMAIL_RENDER_TIMEOUT_SECONDS,
             template_name,
         )
         abort(503, description="Email rendering is unavailable right now.")
-    except OSError:
-        current_app.logger.exception("React Email render failed to start.")
-        abort(503, description="Email rendering is unavailable right now.")
 
     if proc.returncode != 0:
         current_app.logger.error(
             "React Email render failed for %s: %s",
             template_name,
-            proc.stderr.strip(),
+            stderr.strip(),
         )
         abort(503, description="Email rendering is unavailable right now.")
-    html = proc.stdout.strip()
+    html = stdout.strip()
     if not html:
         abort(503, description="Email rendering is unavailable right now.")
     return html
