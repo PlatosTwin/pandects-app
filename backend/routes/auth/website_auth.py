@@ -393,23 +393,24 @@ class WebsiteAuthService:
     # -- password login -------------------------------------------------------
 
     def _pending_login_block(self, *, user: Any) -> None:
-        has_legal = self.deps._user_has_current_legal_acceptances(user_id=user.id)
-        blocked_reason: str | None = None
-        if user.email_verified_at is None and not has_legal:
-            blocked_reason = "You need to accept the terms and verify your email before signing in."
-        elif user.email_verified_at is None:
-            blocked_reason = "Verify your email before signing in."
-        elif not has_legal:
-            blocked_reason = "You need to accept the terms before signing in."
-        if blocked_reason is not None:
-            # All three abort branches reveal "account exists with a Zitadel
-            # link" via a local fast-path. Delay so the timing matches a real
-            # Zitadel round-trip. Pay the delay only on the abort path —
-            # adding it to the pass-through (verified + legal user) would slow
-            # the legitimate login by ~250ms and create a new timing oracle
-            # vs. the no-link path.
-            self.deps._auth_enumeration_delay()
-            abort(400, description=blocked_reason)
+        # Only an unverified email blocks here, and the answer is always "verify
+        # your email": the sign-in page then offers to resend the email, and
+        # the verify link shows the inline terms prompt if terms are missing.
+        # A verified account that only lacks current legal acceptances (a
+        # pre-provisioned account, or one whose terms changed) continues to
+        # Zitadel: a correct password then gets the inline `legal_required`
+        # prompt from complete_website_auth_for_identity, and a wrong one gets
+        # the usual 401. Neither case may point the user at /signup, which
+        # the access lockdown disables.
+        if user.email_verified_at is not None:
+            return
+        # This abort reveals "account exists with a Zitadel link" via a local
+        # fast-path. Delay so the timing matches a real Zitadel round-trip.
+        # Pay the delay only on the abort path: adding it to the pass-through
+        # (verified user) would slow the legitimate login by ~250ms and create
+        # a new timing oracle vs. the no-link path.
+        self.deps._auth_enumeration_delay()
+        abort(400, description="Verify your email before signing in.")
 
     def _password_identity(self, *, email: str, password: str):
         deps = self.deps
@@ -443,9 +444,9 @@ class WebsiteAuthService:
 
         existing_user = self._local_user_by_email(email=email)
         if existing_user is not None and self._zitadel_link_for_user(user=existing_user) is not None:
-            # Aborts with 400 when this account is pending (unverified email /
-            # missing legal), after a delay so the abort-vs-Zitadel timing is
-            # indistinguishable. Otherwise continue to the real Zitadel call
+            # Aborts with 400 when this account's email is unverified, after a
+            # delay so the abort-vs-Zitadel timing is indistinguishable. Missing
+            # legal acceptances do not block here; they get the inline prompt. Otherwise continue to the real Zitadel call
             # without an artificial delay.
             self._pending_login_block(user=existing_user)
 

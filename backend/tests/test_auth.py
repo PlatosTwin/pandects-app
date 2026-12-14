@@ -1462,6 +1462,116 @@ class AuthFlowTests(unittest.TestCase):
             assert link is not None
             self.assertEqual(link.user_id, existing_user_id)
 
+    def test_password_login_verified_user_without_legal_gets_inline_prompt_under_lockdown(self):
+        # A pre-provisioned account (verified email, no legal acceptances) must
+        # reach the inline legal prompt at password sign-in, with or without a
+        # Zitadel link, even while the access lockdown disables /signup.
+        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
+        os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"
+        email = "preprovisioned@example.com"
+
+        def _fake_oauth_fetch_json(
+            url: str,
+            *,
+            data: dict[str, str] | None = None,
+            json_body: dict[str, object] | None = None,
+            headers: dict[str, str] | None = None,
+            method: str | None = None,
+        ):
+            if url == "https://pandects-test-zitadel.example.com/v2/sessions":
+                return {"sessionId": "session-pre"}
+            if url == "https://pandects-test-zitadel.example.com/v2/sessions/session-pre":
+                if method == "PATCH":
+                    return {"sessionToken": "zitadel-session-token"}
+                return {
+                    "session": {
+                        "factors": {
+                            "user": {"id": "zitadel-user-pre", "loginName": email},
+                            "password": {"verifiedAt": "2026-04-04T00:00:00Z"},
+                        }
+                    }
+                }
+            if url == "https://pandects-test-zitadel.example.com/v2/users/zitadel-user-pre":
+                return {"user": {"human": {"email": {"email": email, "isVerified": True}}}}
+            self.fail(f"Unexpected URL: {url}")
+
+        original_oauth_fetch_json = backend_app._oauth_fetch_json
+        for linked in (True, False):
+            with self.subTest(linked=linked):
+                with self.app.app_context():
+                    db.session.query(AuthExternalSubject).delete()
+                    db.session.query(AuthUser).filter_by(email=email).delete()
+                    db.session.commit()
+                    user = AuthUser()
+                    user.email = email
+                    user.password_hash = None
+                    user.email_verified_at = backend_app._utc_now()
+                    db.session.add(user)
+                    db.session.flush()
+                    if linked:
+                        db.session.add(
+                            self._auth_external_subject(
+                                user_id=user.id,
+                                issuer="https://pandects-test-zitadel.example.com",
+                                subject="zitadel-user-pre",
+                            )
+                        )
+                    db.session.commit()
+                    user_id = user.id
+
+                def _reject_password(url, *, data=None, json_body=None, headers=None, method=None):
+                    if url.endswith("/v2/sessions"):
+                        raise Unauthorized(description="Invalid credentials.")
+                    self.fail(f"Unexpected URL: {url}")
+
+                client = self.app.test_client()
+                os.environ["TEMPORARY_ACCESS_LOCKDOWN"] = "1"
+                try:
+                    # A wrong password gets the same 401 as an unknown email.
+                    backend_app._oauth_fetch_json = _reject_password
+                    wrong = client.post(
+                        "/v1/auth/login/password",
+                        json={"email": email, "password": "wrong-password"},
+                    )
+                    self.assertEqual(wrong.status_code, 401, wrong.get_json())
+                    self.assertEqual(wrong.get_json()["message"], "Invalid email or password.")
+
+                    backend_app._oauth_fetch_json = _fake_oauth_fetch_json
+                    res = client.post(
+                        "/v1/auth/login/password",
+                        json={"email": email, "password": "password123", "next": "/search"},
+                    )
+                    self.assertEqual(res.status_code, 200, res.get_json())
+                    payload = res.get_json()
+                    self.assertEqual(payload["status"], "legal_required")
+                    self.assertEqual(payload["user"]["id"], user_id)
+                    # No session before the terms are accepted.
+                    self.assertNotIn("session_token", payload)
+
+                    finalize = client.post(
+                        "/v1/auth/zitadel/finalize",
+                        json={
+                            "legal": {
+                                "checked_at_ms": 1700000000000,
+                                "docs": ["tos", "privacy", "license"],
+                            }
+                        },
+                    )
+                    self.assertEqual(finalize.status_code, 200, finalize.get_json())
+                    self.assertEqual(finalize.get_json()["status"], "authenticated")
+                finally:
+                    os.environ["TEMPORARY_ACCESS_LOCKDOWN"] = "0"
+                    backend_app._oauth_fetch_json = original_oauth_fetch_json
+
+                with self.app.app_context():
+                    self.assertTrue(
+                        backend_app._user_has_current_legal_acceptances(user_id=user_id)
+                    )
+                    link = AuthExternalSubject.query.filter_by(subject="zitadel-user-pre").first()
+                    assert link is not None
+                    self.assertEqual(link.user_id, user_id)
+                    self.assertEqual(AuthUser.query.filter_by(email=email).count(), 1)
+
     def test_password_login_migrates_existing_local_password_user_when_zitadel_user_missing(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
         os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"
@@ -2552,6 +2662,61 @@ class AuthFlowTests(unittest.TestCase):
         self.assertIsInstance(payload.get("session_token"), str)
         self.assertEqual([method for _url, method in calls], ["POST", "GET"])
 
+    def test_email_verify_confirm_without_legal_gets_inline_prompt_under_lockdown(self):
+        # An unverified, linked account with no legal acceptances is told to
+        # verify its email at sign-in. The verify link must then reach the
+        # inline legal prompt and finish sign-in while /signup is disabled.
+        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
+        os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"
+        client = self.app.test_client()
+        with self.app.app_context():
+            user_id = self._create_local_user(
+                email="verify-no-legal@example.com", verified=False, legal=False
+            )
+            db.session.add(
+                self._auth_external_subject(
+                    user_id=user_id,
+                    issuer="https://pandects-test-zitadel.example.com",
+                    subject="zitadel-verify-no-legal-user",
+                )
+            )
+            db.session.commit()
+
+        fake_fetch, _calls = self._verify_confirm_fake_fetch(
+            subject="zitadel-verify-no-legal-user", email="verify-no-legal@example.com"
+        )
+        original_oauth_fetch_json = backend_app._oauth_fetch_json
+        backend_app._oauth_fetch_json = fake_fetch
+        os.environ["TEMPORARY_ACCESS_LOCKDOWN"] = "1"
+        try:
+            res = client.post(
+                "/v1/auth/email/verify/confirm",
+                json={"user_id": "zitadel-verify-no-legal-user", "code": "123456", "next": "/search"},
+            )
+            self.assertEqual(res.status_code, 200, res.get_json())
+            payload = res.get_json()
+            self.assertEqual(payload["status"], "legal_required")
+            self.assertNotIn("session_token", payload)
+
+            finalize = client.post(
+                "/v1/auth/zitadel/finalize",
+                json={
+                    "legal": {
+                        "checked_at_ms": 1700000000000,
+                        "docs": ["tos", "privacy", "license"],
+                    }
+                },
+            )
+            self.assertEqual(finalize.status_code, 200, finalize.get_json())
+            self.assertEqual(finalize.get_json()["status"], "authenticated")
+            self.assertIsInstance(finalize.get_json().get("session_token"), str)
+        finally:
+            os.environ["TEMPORARY_ACCESS_LOCKDOWN"] = "0"
+            backend_app._oauth_fetch_json = original_oauth_fetch_json
+
+        with self.app.app_context():
+            self.assertTrue(backend_app._user_has_current_legal_acceptances(user_id=user_id))
+
     def test_email_verify_confirm_propagates_zitadel_rejection(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
         os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"
@@ -2687,10 +2852,10 @@ class AuthFlowTests(unittest.TestCase):
             backend_app._oauth_fetch_json = original_oauth_fetch_json
 
         self.assertEqual(res.status_code, 400)
-        self.assertEqual(
-            res.get_json()["message"],
-            "You need to accept the terms and verify your email before signing in.",
-        )
+        # Verification comes first; the verify link then shows the terms
+        # prompt. The message must not send the user to /signup, which the
+        # access lockdown disables.
+        self.assertEqual(res.get_json()["message"], "Verify your email before signing in.")
 
     def test_password_reset_confirm_updates_password_via_zitadel(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
@@ -5014,15 +5179,15 @@ class AuthFlowTests(unittest.TestCase):
         self.assertEqual(res.status_code, 404)
 
     def test_password_login_pending_block_path_invokes_enumeration_delay(self):
-        # Verified-but-no-legal user with a Zitadel link triggers the local
-        # fast-path that reveals account existence. We need the randomized
-        # delay to fire so its timing matches a real Zitadel round-trip.
+        # Unverified user with a Zitadel link triggers the local fast-path
+        # that reveals account existence. We need the randomized delay to
+        # fire so its timing matches a real Zitadel round-trip.
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
         client = self.app.test_client()
         with self.app.app_context():
             user_id = self._create_local_user(
                 email="pending-block@example.com",
-                verified=True,
+                verified=False,
                 legal=False,
             )
             db.session.add(
@@ -5046,7 +5211,7 @@ class AuthFlowTests(unittest.TestCase):
             )
 
         self.assertEqual(res.status_code, 400)
-        self.assertIn("terms", (res.get_json() or {}).get("message", "").lower())
+        self.assertIn("verify", (res.get_json() or {}).get("message", "").lower())
         sleep_mock.assert_called()
 
     def test_password_reset_request_fails_closed_when_turnstile_unconfigured_on_fly(self):

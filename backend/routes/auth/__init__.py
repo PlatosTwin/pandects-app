@@ -636,7 +636,11 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
                 if not website_auth.send_email_verification_for_user(user=user):
                     abort(
                         400,
-                        description="Resume account setup from signup so we can send your verification email.",
+                        description=(
+                            "We could not send a verification email for this account. "
+                            "To finish setting it up, please contact Nikita Bogdanov at "
+                            "nmbogdan [at] alumni [dot] stanford [dot] edu."
+                        ),
                     )
                 deps.db.session.commit()
                 resp = website_auth.verification_required_response(user=user, next_path=next_path)

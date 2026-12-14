@@ -225,16 +225,6 @@ export default function Login() {
             <AlertDescription>
               <div className="grid gap-3">
                 <div>{error}</div>
-                {email && error.toLowerCase().includes("accept the terms") ? (
-                  <div>
-                    <Link
-                      to={`/signup?email=${encodeURIComponent(email)}&next=${encodeURIComponent(nextPath)}`}
-                      className="text-primary underline underline-offset-4 hover:text-primary/80"
-                    >
-                      Resume account setup
-                    </Link>
-                  </div>
-                ) : null}
                 {canResendVerification ? (
                   <div>
                     <Button
@@ -290,14 +280,7 @@ export default function Login() {
                 </Button>
               </div>
               <div className="text-sm text-muted-foreground">
-                Need to restart setup?{" "}
-                <Link
-                  to={`/signup?email=${encodeURIComponent(state.email)}&next=${encodeURIComponent(nextPath)}`}
-                  className="text-primary underline underline-offset-4 hover:text-primary/80"
-                >
-                  Resume account setup
-                </Link>
-                . Already verified?{" "}
+                Already verified?{" "}
                 <button
                   type="button"
                   className="text-primary underline underline-offset-4 hover:text-primary/80"
