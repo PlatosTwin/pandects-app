@@ -249,7 +249,7 @@ _send_flag_notification_email = _notifications.send_flag_notification_email
 _is_agreement_section_eligible = _notifications.is_agreement_section_eligible
 
 R2_BUCKET_NAME = _dumps.R2_BUCKET_NAME
-PUBLIC_DEV_BASE = _dumps.PUBLIC_DEV_BASE
+PUBLIC_BULK_BASE_URL = _dumps.PUBLIC_BULK_BASE_URL
 _r2_client: _dumps.S3Client | None = _dumps.build_r2_client()
 
 
@@ -450,7 +450,7 @@ def _build_route_deps() -> tuple[SectionsDeps, AgreementsDeps, ReferenceDataDeps
         Counsel=Counsel,
         NaicsSector=NaicsSector,
         NaicsSubSector=NaicsSubSector,
-        PUBLIC_DEV_BASE=PUBLIC_DEV_BASE,
+        PUBLIC_BULK_BASE_URL=PUBLIC_BULK_BASE_URL,
         R2_BUCKET_NAME=R2_BUCKET_NAME,
         TaxClauseTaxonomyL1=TaxClauseTaxonomyL1,
         TaxClauseTaxonomyL2=TaxClauseTaxonomyL2,

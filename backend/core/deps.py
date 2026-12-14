@@ -247,7 +247,7 @@ class ReferenceDataDeps:
     Counsel: Any
     NaicsSector: Any
     NaicsSubSector: Any
-    PUBLIC_DEV_BASE: str
+    PUBLIC_BULK_BASE_URL: str
     R2_BUCKET_NAME: str
     TaxClauseTaxonomyL1: Any
     TaxClauseTaxonomyL2: Any
