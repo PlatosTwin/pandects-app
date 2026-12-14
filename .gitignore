@@ -22,6 +22,8 @@ CLAUDE.md
 
 # Frontend / email tooling
 frontend/.cert/
+# Vite's dependency pre-bundle cache.
+frontend/.vite/
 emails/.react-email/
 
 
