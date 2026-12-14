@@ -1750,7 +1750,9 @@ def ingestion_cleanup_b_ai_repair_enqueue_asset(
         initial_stage="ingestion_cleanup_b_ai_repair_enqueue",
         selected_agreement_uuids=sorted({*selected_scope, *(agreement_uuid for agreement_uuid, _ in requeue_rows)}),
     )
-    if logical_run is not None and not logical_run.resumed_existing:
+    if logical_run is not None:
+        # A resumed run keeps its stored scope. That scope holds none of these rows,
+        # because the selection skips agreements in RUNNING or FAILED runs.
         run_scope = set(logical_run.agreement_uuids)
         _ = _mark_unverified_repaired_xml_requeued(
             context,

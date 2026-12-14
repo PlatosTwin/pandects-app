@@ -17,6 +17,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.pool import StaticPool
 
 from etl.defs.d_ai_repair_asset import (
+    _mark_unverified_repaired_xml_requeued,
     _select_unverified_repaired_xml_for_requeue,
     ingestion_cleanup_b_ai_repair_enqueue_asset,
 )
@@ -358,6 +359,17 @@ class RequeueUnverifiedRepairedXmlTests(unittest.TestCase):
 
         custom_ids = sorted(json.loads(line)["custom_id"] for line in uploaded[0].splitlines())
         self.assertEqual(custom_ids, [f"{uuid}|{version}" for uuid, version in ELIGIBLE])
+
+    def test_the_marker_is_written_only_while_the_status_is_still_null(self) -> None:
+        marked = _mark_unverified_repaired_xml_requeued(
+            self.context,
+            self.db,
+            rows=[(STUCK, 3), (VERIFIED, 2), (INVALID, 2), (DONE_RUNS, 2)],
+            logical_run_id="run-x",
+        )
+
+        self.assertEqual(marked, 1)
+        self.assertEqual(_markers(self.engine), [(STUCK, 3), (OLD_MARK, 2), (MARKED, 2)])
 
     def test_setting_a_status_removes_the_marker(self) -> None:
         _ = self._enqueue(PipelineConfig(xml_agreement_batch_size=10))
