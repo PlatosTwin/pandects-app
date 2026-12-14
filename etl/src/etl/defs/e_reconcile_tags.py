@@ -24,9 +24,9 @@ def _stored_repair_request_ids_for_scope(
 ) -> set[str]:
     """Completed full-page and source-text requests for the scope's current invalid XML.
 
-    The managed jobs hand reconcile only the request ids that the poll applied in
-    the same Dagster run, so output applied before a failure or a resume would
-    never be merged. These are the requests the poll would have handed over:
+    The poll hands reconcile only the request ids it stored in the same Dagster
+    run, so output that an earlier, failed attempt stored would never be merged.
+    These are the requests the poll would have handed over:
     completed, for an agreement in scope, at that agreement's latest XML version
     (the version in the request id), while that XML is still invalid.
     """
