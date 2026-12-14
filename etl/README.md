@@ -94,5 +94,6 @@ Three taxonomy trees exist. Each has its own source and its own readers.
 ## Related docs
 
 - `etl/ARCHITECTURE.md`
+- `etl/AGENT_RUNBOOK.md`: how an agent runs a full ingest with the agent commands
 - root [README.md](../README.md) and [ENVIRONMENT.md](../ENVIRONMENT.md)
 - [backend/README.md](../backend/README.md)

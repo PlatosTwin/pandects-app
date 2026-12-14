@@ -188,6 +188,7 @@ ETL work needs private data. Most variables are `maintainer`.
 | `VOYAGE_API_KEY` | Voyage embeddings. Billed. Used only when billed providers are on. | none | yes |
 | `ANTHROPIC_API_KEY` | Read by `etl.utils.billed.anthropic_client`. No ETL step uses it today. Billed. Used only when billed providers are on. | none | yes |
 | `TYPESAFE_API_KEY` | TypeSafe page judgments in the page classifier. Billed. | none | yes |
+| `TYPESAFE_JUDGMENT_CACHE_PATH` | A JSONL file where page classification keeps each TypeSafe judgment it paid for. With it set, a second classification of the same page text costs nothing. Use an absolute path, and keep the file outside the repository. | none (no cache) | no |
 | `DEEPSEEK_API_KEY` | Taxonomy experiment scripts under `etl/src/etl/models/taxonomy/deepseek/`. Billed. Used only when billed providers are on. | none | yes |
 | `ETL_HTML_FORMATTER_MODE` | `legacy` or `rendered` HTML-to-text mode in pre-processing. | `legacy` | no |
 | `CHROME_BIN` | Chrome binary for the `rendered` mode. | the macOS Chrome path | no |

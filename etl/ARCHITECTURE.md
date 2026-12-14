@@ -82,6 +82,39 @@ cd etl
 
 Steps: `pre_processing`, `tagging`, `xml_build`, `xml_verify` (hard rules only), `sections`, `taxonomy_gold_backfill`, `reader_index`. `refresh` recomputes the gating flags and summary data for the whole table. To add a step, add a `StepSpec` to `STEPS` in `agent/steps.py`: the queue SQL that says which uuids the stage takes, the helper call, and the reason function in `agent/state.py`.
 
+`scan` is read-only. It looks in the latest XML and the page text for defects that pass the hard rules: a skipped article number (`article_gaps`), an untagged section heading after the last section of an article (`last_section`) and a section heading on a signature page (`sig_swallow`). Run it after `sections` on every new agreement; `scan --list` names the scans. `AGENT_RUNBOOK.md` gives the order of commands for a full ingest.
+
+### Review contracts
+
+A judgment step is a review contract in `etl/src/etl/agent/review/`: one file format in, one file format out, and one apply step, whoever judges. An agent and a billed model are two providers of the same contract.
+
+```bash
+.venv/bin/python -m etl.agent review list
+.venv/bin/python -m etl.agent review taxonomy prepare --dir RUN --since 2026-12-13 --apply
+.venv/bin/python -m etl.agent review taxonomy validate --dir RUN
+.venv/bin/python -m etl.agent review taxonomy apply --dir RUN --apply
+```
+
+| Contract | Gate or step | What apply writes |
+|---|---|---|
+| `validity` | `agreements.status` is NULL | `agreements.status` (verified or invalid), high-confidence verdicts only |
+| `duplicates` | open `agreement_dedupe_review` pairs | `resolved = 1`; a new copy with no pages is set invalid; anything else is named for the owner. It never deletes. |
+| `page-labels` | page review | `pages.gold_label` for every page |
+| `xml-repair` | invalid XML | label and tag-text fixes that pass a simulated rebuild and keep the body text, or a hand-accept (`status_source = manual`). It never takes an XML a person set invalid. A text fix may change only the heading tags `<section>`, `</section>`, `<article>`, `</article>`, never a page marker or other tag-like text, may add no Unicode format character, and may leave no heading tag without its partner on the page; all text fixes together change at most 400 characters. Body text a label fix moves in or out of the body counts in full. When the current pages build no XML that parses, fixes go to the owner. Validate and apply build the XML before and after the fixes and compare, word by word, the text outside heading titles and page markers: every deleted, replaced or inserted character counts, with no credit for gains. They refuse a change of more than 300 characters around one page (the page and its two neighbors), more than 1,000 in the agreement (earlier applies count, from the `body_text_change` log row each apply writes), any heading title over 300 characters and any new `<page>` marker over 20 characters; a hand-accept of an XML with such a title or marker is refused too. |
+| `taxonomy` | sections without a gold label | `sections.section_standard_id_gold_label`, with `gold_label_model = agent` or the billed model name |
+| `metadata` | empty deal fields or counsel | the pipeline's own offline metadata and counsel updates (fills empty fields only) |
+
+| Rule | Detail |
+|---|---|
+| Folder | `prepare` writes `manifest.json`, `BRIEF.md` (the rules for the judge) and `in/<uuid>.*`. The judge writes `out/<uuid>.json`. Use a new folder for each run, outside the repo and outside any worktree. |
+| Dry run | `prepare` and `apply` change nothing without `--apply`. `validate` only reads files. |
+| Validator | `validate` checks every output file against the contract (and, where a contract needs it, against its `in/` files through `Contract.validate_inputs`) and lists accepted, rejected and missing agreements. `apply` runs the same checks and applies only accepted files. |
+| Backup and log | `apply` writes each row a judgment changes to `agent_review_log` with the old and the new values (rows the pipeline derives from them, such as the counsel mapping and the search tables, are rebuilt and not logged), in the same transaction as the change, one transaction per agreement, under the writer lock. The table comes from `etl/sql/migrations/20261214_agent_review.sql`; `apply` never creates it. |
+| After apply | The result names the steps to run next (`next_steps`), and `applied_uuids.txt` in the folder is the uuid file for them. |
+| Billed provider | `judge` fills `out/` with the billed model where the pipeline has one (`taxonomy`, `metadata`). It is refused while billed providers are off. `PROVIDER.json` records, per output file, which ones the billed provider wrote; every other file counts as `agent`. |
+
+To add a contract, subclass `Contract` in a new module and add it to `CONTRACTS` in `review/__init__.py`.
+
 ## Models
 
 The tables below come from an import scan of `etl/src/etl` and `backend/`. **Production** means that Dagster imports the module when it loads `etl.definitions`, directly or through another module in the table. Imports under `if TYPE_CHECKING:` do not run, so they do not count. Nothing in `backend/` imports `etl.models`. Every module is imported by another module or runs as a script, so none is unused. Paths in the table are relative to `etl/src/etl/models/`.

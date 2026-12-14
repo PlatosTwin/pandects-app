@@ -11,7 +11,7 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-4 changes: 2 notable, 2 minor.
+5 changes: 2 notable, 3 minor.
 
 ### Notable (2)
 
@@ -55,7 +55,15 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`, `latest_sections_search`
 
-### Minor (2)
+### Minor (3)
+
+- **Schema:** sections.gold_label_model has a new value, agent, for section taxonomy labels written by an AI agent.
+
+  The column says who produced section_standard_id_gold_label. Until now every value named a language model (gpt-5.1, gpt-5-mini, gpt-5.4, gpt-5.4-mini, deepseek-v4-pro). The new value agent marks a label that an AI agent wrote from the article and section titles, under the same labeling rules the models follow.
+
+  About 14,250 labels in 137 agreements ingested in December 2026 carry the new value. In the working data they had a label and a NULL gold_label_model; none of them was in a published dump before. A query that lists or filters the known model names should allow for the new value.
+
+  **Tables:** `sections`
 
 - **API:** ReaderOutlineNode has a new optional boolean field, inferred, for outline numbers the filed text does not print.
 
