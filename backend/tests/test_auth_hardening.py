@@ -7,6 +7,8 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
+from backend.tests.support import env as env  # noqa: F401  (installs the env guard)
+
 if TYPE_CHECKING:
     from flask import Flask
 
