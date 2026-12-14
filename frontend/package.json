@@ -26,8 +26,6 @@
     "validate:performance": "node scripts/check-asset-budgets.mjs",
     "validate:seo": "node scripts/validate-seo-output.mjs",
     "validate:server": "node scripts/validate-built-server.mjs",
-    "render:emails": "node scripts/render-email-templates.mjs",
-    "render:emails:sync": "npm run render:emails && ../backend/venv/bin/python ../backend/resend_templates_sync.py sync",
     "start": "node dist/server/node-build.mjs",
     "test": "vitest --run",
     "gen:api": "node scripts/gen-api-types.mjs",
