@@ -25,6 +25,7 @@ from backend.routes.transaction_charts import (
 )
 from backend.services.transaction_chart_schema import SCHEMA_VERSION, validate_chart
 from backend.services.transaction_charts_service import (
+    preview_chart,
     DirectoryChartStore,
     NullChartStore,
     TableChartStore,
@@ -35,6 +36,7 @@ from backend.services.transaction_charts_service import (
 
 _EXAMPLES_DIR = Path(__file__).resolve().parents[1] / "transaction_charts" / "examples"
 _TWITTER_UUID = "d6c15dc7-cda7-5d37-8117-b09110544323"
+_BEACON_UUID = "fd3a5351-fcb4-5a47-8635-76b0aafe998d"
 
 
 def _load(uuid: str) -> dict[str, Any]:
@@ -197,12 +199,21 @@ class ChartValidatorTests(unittest.TestCase):
         self.assertTrue(any("becomes: unknown field(s) color" in e for e in errors), errors)
         self.assertTrue(any("becomes.entity_type" in e for e in errors), errors)
         self.assertTrue(any("only a conversion changes" in e for e in errors), errors)
+        # The invalid type has its own error; it is not reported a second time.
+        self.assertFalse(any("at least one of" in e for e in errors), errors)
 
         def empty(chart: dict[str, Any]) -> None:
             conv = next(a for a in chart["actions"] if a["kind"] == "conversion")
             conv["becomes"] = {}
 
         errors = validate_chart(_changed(uuid, empty), agreement_uuid=uuid).errors
+        self.assertTrue(any("at least one of" in e for e in errors), errors)
+
+        def blank(chart: dict[str, Any]) -> None:
+            conv = next(a for a in chart["actions"] if a["kind"] == "conversion")
+            conv["becomes"] = {"name": "   ", "term": ""}
+
+        errors = validate_chart(_changed(uuid, blank), agreement_uuid=uuid).errors
         self.assertTrue(any("at least one of" in e for e in errors), errors)
 
         def missing(chart: dict[str, Any]) -> None:
@@ -340,6 +351,9 @@ class ChartStoreTests(unittest.TestCase):
 
 
 class ChartRouteTests(unittest.TestCase):
+    # Whether the fake access context reports a signed-in reader.
+    signed_in: bool
+
     def setUp(self) -> None:
         app = Flask(__name__)
         app.config.update(
@@ -355,9 +369,12 @@ class ChartRouteTests(unittest.TestCase):
             # Public agreement that has no stored chart.
             "33333333-3333-3333-3333-333333333333": {"target": "No Chart Co."},
         }
+        public[_BEACON_UUID] = {"target": "Beacon Street Group, LLC"}
+        self.signed_in = True
         deps = TransactionChartsDeps(
             chart_store=DirectoryChartStore(_EXAMPLES_DIR),
             agreement_metadata=lambda uuid: cast("dict[str, object] | None", public.get(uuid)),
+            is_authenticated=lambda: self.signed_in,
         )
         Api(app).register_blueprint(register_transaction_charts_routes(deps=deps))
         self.client = app.test_client()
@@ -370,6 +387,82 @@ class ChartRouteTests(unittest.TestCase):
         self.assertEqual(body["agreement"]["target"], "Twitter, Inc.")
         self.assertEqual(body["chart"]["structure_type"], "reverse_triangular_merger")
         self.assertTrue(body["chart"]["entities"])
+
+    def test_a_signed_in_reader_gets_the_whole_chart(self) -> None:
+        response = self.client.get(f"/v1/agreements/{_BEACON_UUID}/transaction-chart")
+        body = cast(dict[str, Any], response.get_json())
+        stored = json.loads((_EXAMPLES_DIR / f"{_BEACON_UUID}.json").read_text())
+        self.assertFalse(body["is_redacted"])
+        self.assertEqual(body["hidden_steps"], 0)
+        self.assertEqual(len(body["chart"]["steps"]), len(stored["steps"]))
+        self.assertTrue(body["chart"]["notes"])
+        self.assertIn("private", response.headers["Cache-Control"])
+
+    def test_a_signed_out_reader_gets_only_the_first_step(self) -> None:
+        self.signed_in = False
+        response = self.client.get(f"/v1/agreements/{_BEACON_UUID}/transaction-chart")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("private", response.headers["Cache-Control"])
+        self.assertIn("Cookie", response.headers["Vary"])
+        body = cast(dict[str, Any], response.get_json())
+        stored = json.loads((_EXAMPLES_DIR / f"{_BEACON_UUID}.json").read_text())
+        chart = body["chart"]
+        first = stored["steps"][0]["id"]
+        later = {step["id"] for step in stored["steps"][1:]}
+        self.assertTrue(later)
+        self.assertTrue(body["is_redacted"])
+        self.assertEqual(body["hidden_steps"], len(later))
+        self.assertEqual([step["id"] for step in chart["steps"]], [first])
+        self.assertEqual(chart["summary"], "")
+        self.assertTrue(all(entity["note"] is None for entity in chart["entities"]))
+        self.assertEqual(chart["notes"], [])
+        self.assertEqual(chart["uncertainty"], [])
+        # Nothing about a later step leaves the server.
+        text = json.dumps(chart)
+        for step_id in later:
+            self.assertNotIn(f'"{step_id}"', text)
+        self.assertTrue(all(a["step"] == first for a in chart["actions"]))
+        self.assertTrue(all(c["step"] == first for c in chart["consideration"]))
+        self.assertTrue(all(e["from_step"] is None for e in chart["ownership"]))
+        # Every entity the preview names is one it draws.
+        ids = {entity["id"] for entity in chart["entities"]}
+        for edge in chart["ownership"]:
+            self.assertLessEqual({edge["parent"], edge["child"]}, ids)
+        for entry in [*chart["actions"], *chart["consideration"]]:
+            self.assertLessEqual({entry["from"], entry["to"]}, ids)
+
+    def test_a_one_step_preview_leaves_out_the_structure_after_closing(self) -> None:
+        self.signed_in = False
+        body = cast(
+            dict[str, Any],
+            self.client.get(f"/v1/agreements/{_TWITTER_UUID}/transaction-chart").get_json(),
+        )
+        stored = json.loads((_EXAMPLES_DIR / f"{_TWITTER_UUID}.json").read_text())
+        self.assertEqual(len(stored["steps"]), 1)
+        self.assertTrue(body["is_redacted"])
+        self.assertEqual(body["hidden_steps"], 0)
+        self.assertEqual(len(body["chart"]["steps"]), 1)
+        self.assertTrue(any(e["from_step"] for e in stored["ownership"]))
+        self.assertTrue(all(e["from_step"] is None for e in body["chart"]["ownership"]))
+
+    def test_no_preview_names_a_step_it_leaves_out(self) -> None:
+        for path in sorted(_EXAMPLES_DIR.glob("*.json")):
+            stored = json.loads(path.read_text())
+            uuid = stored["agreement_uuid"]
+            with self.subTest(uuid=uuid):
+                chart = validate_chart(stored, agreement_uuid=uuid).chart
+                preview, hidden = preview_chart(chart)
+                self.assertEqual(hidden, len(stored["steps"]) - 1)
+                text = json.dumps(preview)
+                for step in stored["steps"][1:]:
+                    self.assertNotIn(f'"{step["id"]}"', text)
+                # Free text that can describe the whole deal is not sent.
+                self.assertEqual(preview["summary"], "")
+                entities = cast("list[dict[str, Any]]", preview["entities"])
+                self.assertTrue(all(e["note"] is None for e in entities))
+                for entity in stored["entities"]:
+                    if entity.get("note"):
+                        self.assertNotIn(entity["note"], text)
 
     def test_accepts_an_uppercase_uuid(self) -> None:
         response = self.client.get(

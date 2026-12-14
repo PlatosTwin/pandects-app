@@ -15,7 +15,7 @@ import {
   screen,
 } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
   TransactionChart,
@@ -47,11 +47,47 @@ const response: TransactionChartResponse = {
     filing_date: "2022-05-26",
     deal_type: null,
   },
+  is_redacted: false,
+  hidden_steps: 0,
 };
 
+/** What a signed-out reader gets: the first step, as the server cuts it. */
+function previewOf(full: TransactionChart): TransactionChartResponse {
+  const first = [...full.steps].sort((a, b) => a.order - b.order)[0];
+  const shown = (id: string | null) => (id === first.id ? id : null);
+  return {
+    ...response,
+    is_redacted: true,
+    hidden_steps: full.steps.length - 1,
+    chart: {
+      ...full,
+      steps: [first],
+      summary: "",
+      entities: full.entities.map((entity) => ({
+        ...entity,
+        note: null,
+        formed_in: shown(entity.formed_in),
+        ceases_in: shown(entity.ceases_in),
+      })),
+      ownership: full.ownership
+        .filter((edge) => edge.from_step === null)
+        .map((edge) => ({ ...edge, until_step: shown(edge.until_step) })),
+      actions: full.actions.filter((action) => action.step === first.id),
+      consideration: full.consideration.filter(
+        (item) => item.step === first.id,
+      ),
+      notes: [],
+      uncertainty: [],
+    },
+  };
+}
+
+const served = vi.hoisted(() => ({
+  current: null as TransactionChartResponse | null,
+}));
 vi.mock("@/hooks/use-transaction-chart", () => ({
   useTransactionChart: () => ({
-    data: response,
+    data: served.current,
     isPending: false,
     error: null,
     refetch: () => undefined,
@@ -71,6 +107,9 @@ vi.mock("@/pages/NotFound", () => ({
 import TransactionStructurePage from "./TransactionStructure";
 
 afterEach(cleanup);
+beforeEach(() => {
+  served.current = response;
+});
 
 /** Shows the address's query, so a test can read it. */
 function LocationProbe() {
@@ -176,6 +215,59 @@ describe("TransactionStructure page", () => {
     } finally {
       Element.prototype.scrollIntoView = original;
       window.scrollTo = originalScrollTo;
+    }
+  });
+
+  it("shows a signed-out reader the first step and a way to sign in", () => {
+    served.current = previewOf(chart);
+    renderPage();
+
+    expect(drawings()).toHaveLength(1);
+    expect(
+      screen.getByText(`Step 1 of ${steps.length}`, { exact: false }),
+    ).toBeTruthy();
+    expect(document.getElementById("panel-post")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Notes" })).toBeNull();
+    expect(screen.queryByText(chart.summary)).toBeNull();
+    const notice = screen.getByRole("complementary", { name: "Preview" });
+    expect(notice.textContent).toContain(
+      `the other ${steps.length - 1} steps and the structure after the closing`,
+    );
+    const signIn = screen.getByRole("link", { name: "Sign in" });
+    expect(signIn.getAttribute("href")).toMatch(/^\/account/);
+  });
+
+  it("keeps the preview to one figure in the figures view", () => {
+    served.current = previewOf(chart);
+    renderPage("?view=figures");
+
+    expect(drawings()).toHaveLength(1);
+    press("ArrowRight");
+    expect(figureHeading()).toBe(steps[0].title);
+    expect(screen.getByRole("complementary", { name: "Preview" })).toBeTruthy();
+  });
+
+  it("lets a wide drawing keep the arrow keys while it has focus", () => {
+    const widths = vi
+      .spyOn(HTMLElement.prototype, "scrollWidth", "get")
+      .mockReturnValue(2000);
+    const columns = vi
+      .spyOn(HTMLElement.prototype, "clientWidth", "get")
+      .mockReturnValue(500);
+    try {
+      renderPage("?view=figures");
+      const region = screen.getByRole("region", {
+        name: "Drawing, scrolls sideways",
+      });
+      expect(region.getAttribute("tabindex")).toBe("0");
+      region.focus();
+      press("ArrowRight", region);
+      expect(figureHeading()).toBe(steps[0].title);
+      press("ArrowRight");
+      expect(figureHeading()).toBe(steps[1].title);
+    } finally {
+      widths.mockRestore();
+      columns.mockRestore();
     }
   });
 

@@ -262,6 +262,7 @@ def _becomes(out: _Collector, value: object, *, where: str) -> dict[str, object]
         return None
     entry = cast(dict[str, object], value)
     _unknown_keys(out, entry, set(_BECOMES_FIELDS), where=where)
+    errors_before = len(out.errors)
     entity_type = entry.get("entity_type")
     becomes: dict[str, object] = {
         "name": _optional_text(out, entry.get("name"), where=f"{where}.name", limit=MAX_NAME),
@@ -274,7 +275,10 @@ def _becomes(out: _Collector, value: object, *, where: str) -> dict[str, object]
         ),
     }
     if all(becomes[name] is None for name in _BECOMES_FIELDS):
-        out.error(f"{where}: give at least one of {', '.join(_BECOMES_FIELDS)}, or leave it out")
+        # An invalid field already has its own error. Otherwise nothing was
+        # given: no field, or only blank text.
+        if len(out.errors) == errors_before:
+            out.error(f"{where}: give at least one of {', '.join(_BECOMES_FIELDS)}, or leave it out")
         return None
     return becomes
 

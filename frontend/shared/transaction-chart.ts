@@ -174,6 +174,10 @@ export interface TransactionChartResponse {
     filing_date: string | null;
     deal_type: string | null;
   };
+  /** True when a signed-out request got a preview: the first step only. */
+  is_redacted: boolean;
+  /** How many steps the preview leaves out. */
+  hidden_steps: number;
 }
 
 export const STRUCTURE_TYPE_LABELS: Record<StructureType, string> = {

@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { TransactionChartHint } from "@/components/TransactionChartHint";
 import { cn } from "@/lib/utils";
@@ -231,11 +231,48 @@ export function TransactionChartDiagram({
   const names = shortNames(panel);
   const markerId = reactId.replace(/[^a-zA-Z0-9_-]/g, "");
   const descriptionId = `${markerId}-description`;
+  // A drawing wider than its column scrolls sideways. Then it takes keyboard
+  // focus, so a reader without a mouse can scroll it with the arrow keys.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [overflows, setOverflows] = useState(false);
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element) return;
+    // A region that has focus keeps it until the reader moves on, even when
+    // the drawing stops overflowing.
+    const measure = () =>
+      setOverflows(
+        (was) =>
+          element.scrollWidth > element.clientWidth + 1 ||
+          (was && document.activeElement === element),
+      );
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [panel]);
   const termOf = new Map(
     panel.nodes.map((node) => [node.id, entityCaption(node)]),
   );
   return (
-    <div className={cn("overflow-x-auto", className)}>
+    <div
+      ref={scrollRef}
+      className={cn(
+        "overflow-x-auto",
+        overflows &&
+          "rounded-md outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
+        className,
+      )}
+      {...(overflows
+        ? {
+            tabIndex: 0,
+            role: "region",
+            "aria-label": "Drawing, scrolls sideways",
+            "data-scroll-region": "",
+          }
+        : {})}
+    >
       {/* The drawing is one image to a screen reader; this says what it shows. */}
       <ul id={descriptionId} className="sr-only">
         {panel.nodes.map((node) => (
