@@ -210,5 +210,31 @@ class TaxModuleDomainTests(unittest.TestCase):
         self.assertIn("transfer taxes", clauses[1]["clause_text"])
 
 
+    def _untitled_row(self, standard_id: object, gold_label: object) -> TaxSectionRow:
+        row = {
+            "agreement_uuid": "agreement-1",
+            "section_uuid": "section-9",
+            "article_title": "ARTICLE IX MISCELLANEOUS",
+            "article_title_normed": "miscellaneous",
+            "section_title": "Section 9.1 Notices",
+            "section_title_normed": "notices",
+            "xml_content": "<text>All notices shall be in writing.</text>",
+            "xml_version": 1,
+            "section_standard_id": standard_id,
+            "section_standard_id_gold_label": gold_label,
+        }
+        return cast(TaxSectionRow, cast(object, row))
+
+    def test_standard_id_match_accepts_scalar_and_json_list_values(self) -> None:
+        tax_ids = {"tax"}
+        self.assertTrue(is_tax_related_section(self._untitled_row("tax", None), tax_standard_ids=tax_ids))
+        self.assertTrue(is_tax_related_section(self._untitled_row('["ip", "tax"]', None), tax_standard_ids=tax_ids))
+        self.assertFalse(is_tax_related_section(self._untitled_row('["ip"]', None), tax_standard_ids=tax_ids))
+
+    def test_gold_label_ids_take_precedence_over_model_ids(self) -> None:
+        row = self._untitled_row('["tax"]', '["ip"]')
+        self.assertFalse(is_tax_related_section(row, tax_standard_ids={"tax"}))
+
+
 if __name__ == "__main__":
     _ = unittest.main()

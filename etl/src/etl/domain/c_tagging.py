@@ -2,6 +2,8 @@
 from dataclasses import dataclass
 from typing import Protocol, TypedDict
 
+from etl.domain.protocols import ContextProtocol
+
 
 @dataclass
 class TagData:
@@ -27,14 +29,6 @@ class TaggedOutput(TypedDict):
 
 class TaggingModelProtocol(Protocol):
     def label(self, texts: list[str]) -> list[TaggedOutput]: ...
-
-
-class LoggerProtocol(Protocol):
-    def info(self, msg: str) -> None: ...
-
-
-class ContextProtocol(Protocol):
-    log: LoggerProtocol
 
 
 def tag(
@@ -65,7 +59,8 @@ def tag(
     tagged_texts = tagging_model.label(texts)
 
     staged_tagged: list[TagData] = []
-    for page_uuid, tagged in zip(page_uuids, tagged_texts):
+    # strict: a model that returns fewer outputs than pages must fail, not drop pages.
+    for page_uuid, tagged in zip(page_uuids, tagged_texts, strict=True):
         staged_tagged.append(
             TagData(
                 page_uuid=page_uuid,
