@@ -176,6 +176,7 @@ class TaxModuleAssetTests(unittest.TestCase):
                     enable_tax_taxonomy=True,
                     resume_openai_batches=True,
                     queue_run_mode="SINGLE_BATCH",
+                    runs_single_batch=lambda: True,
                 ),
             ),
         )
@@ -183,7 +184,6 @@ class TaxModuleAssetTests(unittest.TestCase):
 
         with (
             patch("etl.defs.k_tax_module_asset.assert_tables_exist", return_value=None),
-            patch("etl.defs.k_tax_module_asset.runs_single_batch", return_value=True),
             patch("etl.defs.k_tax_module_asset.should_skip_managed_stage", return_value=(False, None)),
             patch(
                 "etl.defs.k_tax_module_asset.load_active_scope_for_job",
@@ -241,6 +241,7 @@ class TaxModuleAssetTests(unittest.TestCase):
                     tax_module_llm_model="gpt-5.4-mini",
                     resume_openai_batches=True,
                     queue_run_mode="SINGLE_BATCH",
+                    runs_single_batch=lambda: True,
                 ),
             ),
         )
@@ -283,6 +284,7 @@ class TaxModuleAssetTests(unittest.TestCase):
                     enable_tax_taxonomy=False,
                     resume_openai_batches=True,
                     queue_run_mode="SINGLE_BATCH",
+                    runs_single_batch=lambda: True,
                 ),
             ),
         )
@@ -329,6 +331,7 @@ class TaxModuleAssetTests(unittest.TestCase):
                     tax_module_llm_model="gpt-5.4-mini",
                     resume_openai_batches=True,
                     queue_run_mode="SINGLE_BATCH",
+                    runs_single_batch=lambda: True,
                 ),
             ),
         )
@@ -415,7 +418,6 @@ class TaxModuleAssetTests(unittest.TestCase):
 
         with (
             patch("etl.defs.k_tax_module_asset.assert_tables_exist", return_value=None),
-            patch("etl.defs.k_tax_module_asset.runs_single_batch", return_value=True),
             patch("etl.defs.k_tax_module_asset._fetch_unapplied_tax_module_batch", return_value=None),
             patch("etl.defs.k_tax_module_asset._fetch_tax_section_standard_ids", return_value={"tax"}),
             patch(

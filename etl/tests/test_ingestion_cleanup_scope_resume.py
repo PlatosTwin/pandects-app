@@ -424,6 +424,7 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
             taxonomy_llm_sections_per_request=1,
             enable_section_taxonomy=True,
             queue_run_mode=QueueRunMode.SINGLE_BATCH,
+            runs_single_batch=lambda: True,
             resume_openai_batches=True,
         )
         expected_scope_key = agreement_batch_key(["agreement-1", "agreement-2"])
@@ -469,6 +470,7 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
                     enable_tax_taxonomy=True,
                     resume_openai_batches=True,
                     queue_run_mode="SINGLE_BATCH",
+                    runs_single_batch=lambda: True,
                 ),
             ),
         )
@@ -476,7 +478,6 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
 
         with (
             patch("etl.defs.k_tax_module_asset.assert_tables_exist", return_value=None),
-            patch("etl.defs.k_tax_module_asset.runs_single_batch", return_value=True),
             patch("etl.defs.k_tax_module_asset.should_skip_managed_stage", return_value=(False, None)),
             patch(
                 "etl.defs.k_tax_module_asset.load_active_scope_for_job",

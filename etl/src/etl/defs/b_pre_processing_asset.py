@@ -34,7 +34,6 @@ from etl.utils.logical_job_runs import (
     run_managed_stage,
     start_or_resume_logical_run,
 )
-from etl.utils.run_config import is_pre_processing_cleanup_mode, runs_single_batch
 
 
 def _run_pre_processing_from_scratch(
@@ -59,7 +58,7 @@ def _run_pre_processing_from_scratch(
         ReviewModelProtocol,
         cast(object, review_model.model(page_classifier=raw_inference_model)),
     )
-    single_batch_run = runs_single_batch(context, pipeline_config)
+    single_batch_run = pipeline_config.runs_single_batch()
     batch_size = pipeline_config.pre_processing_agreement_batch_size
     schema = db.database
     agreements_table = f"{schema}.agreements"
@@ -208,8 +207,8 @@ def pre_processing_asset(
         cast(object, review_model.model(page_classifier=raw_inference_model)),
     )
 
-    is_cleanup = is_pre_processing_cleanup_mode(context, pipeline_config)
-    single_batch_run = runs_single_batch(context, pipeline_config)
+    is_cleanup = pipeline_config.is_pre_processing_cleanup_mode()
+    single_batch_run = pipeline_config.runs_single_batch()
 
     batch_size = pipeline_config.pre_processing_agreement_batch_size
     schema = db.database
@@ -384,7 +383,7 @@ def regular_ingest_pre_processing_asset(
     pipeline_config: PipelineConfig,
     staged_agreement_uuids: list[str],
 ) -> list[str]:
-    if is_pre_processing_cleanup_mode(context, pipeline_config):
+    if pipeline_config.is_pre_processing_cleanup_mode():
         raise ValueError("regular_ingest_pre_processing_asset requires FROM_SCRATCH pre_processing_mode.")
     logical_run = start_or_resume_logical_run(
         context,

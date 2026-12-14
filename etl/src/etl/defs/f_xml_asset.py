@@ -51,7 +51,6 @@ from etl.utils.pipeline_state_sql import (
     canonical_fresh_xml_build_queue_sql,
     canonical_fresh_xml_verify_queue_sql,
 )
-from etl.utils.run_config import runs_single_batch
 from etl.utils.schema_guards import assert_tables_exist
 
 if TYPE_CHECKING:
@@ -759,7 +758,7 @@ def _run_xml_build_for_agreements(
     log_prefix: str,
 ) -> List[str]:
     agreement_batch_size = pipeline_config.xml_agreement_batch_size
-    single_batch_run = runs_single_batch(context, pipeline_config)
+    single_batch_run = pipeline_config.runs_single_batch()
 
     engine = db.get_engine()
     schema = db.database
@@ -963,13 +962,12 @@ def xml_asset(
 
 
 def _select_cleanup_c_scope(
-    context: AssetExecutionContext,
     *,
     db: DBResource,
     pipeline_config: PipelineConfig,
 ) -> List[str]:
     agreement_batch_size = pipeline_config.xml_agreement_batch_size
-    single_batch_run = runs_single_batch(context, pipeline_config)
+    single_batch_run = pipeline_config.runs_single_batch()
     engine = db.get_engine()
     schema = db.database
     last_uuid = ""
@@ -1082,7 +1080,6 @@ def ingestion_cleanup_c_xml_asset(
     pipeline_config: PipelineConfig,
 ) -> List[str]:
     selected_scope = _select_cleanup_c_scope(
-        context,
         db=db,
         pipeline_config=pipeline_config,
     )

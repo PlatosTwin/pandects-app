@@ -25,7 +25,6 @@ from etl.utils.logical_job_runs import (
     start_or_resume_logical_run,
 )
 from etl.utils.pipeline_state_sql import canonical_tagging_queue_sql
-from etl.utils.run_config import runs_single_batch
 
 
 def _run_tagging_for_agreements(
@@ -43,7 +42,7 @@ def _run_tagging_for_agreements(
     )
 
     agreement_batch_size = pipeline_config.tagging_agreement_batch_size
-    single_batch_run = runs_single_batch(context, pipeline_config)
+    single_batch_run = pipeline_config.runs_single_batch()
 
     last_uuid = ""
     engine = db.get_engine()
@@ -145,13 +144,12 @@ def _run_tagging_for_agreements(
 
 
 def _select_tagging_scope(
-    context: AssetExecutionContext,
     *,
     db: DBResource,
     pipeline_config: PipelineConfig,
 ) -> list[str]:
     agreement_batch_size = pipeline_config.tagging_agreement_batch_size
-    single_batch_run = runs_single_batch(context, pipeline_config)
+    single_batch_run = pipeline_config.runs_single_batch()
     engine = db.get_engine()
     schema = db.database
     last_uuid = ""
@@ -253,7 +251,6 @@ def ingestion_cleanup_a_tagging_asset(
     pipeline_config: PipelineConfig,
 ) -> list[str]:
     selected_scope = _select_tagging_scope(
-        context,
         db=db,
         pipeline_config=pipeline_config,
     )

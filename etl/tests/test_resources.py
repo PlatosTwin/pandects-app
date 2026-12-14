@@ -148,6 +148,17 @@ class PipelineConfigResourceTests(unittest.TestCase):
             ):
                 _ = get_resources()
 
+    def test_require_single_batch_rejects_drain_mode(self) -> None:
+        PipelineConfig(queue_run_mode=QueueRunMode.SINGLE_BATCH).require_single_batch("tx_metadata_asset")
+
+        with self.assertRaises(ValueError) as raised:
+            PipelineConfig(queue_run_mode=QueueRunMode.DRAIN).require_single_batch("tx_metadata_asset")
+
+        self.assertEqual(
+            str(raised.exception),
+            "tx_metadata_asset requires pipeline_config.queue_run_mode='single_batch'.",
+        )
+
 
 if __name__ == "__main__":
     _ = unittest.main()

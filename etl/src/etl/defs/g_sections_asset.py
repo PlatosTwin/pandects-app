@@ -28,18 +28,16 @@ from etl.utils.logical_job_runs import (
 )
 from etl.utils.latest_sections_search import refresh_latest_sections_search
 from etl.utils.pipeline_state_sql import canonical_fresh_sections_queue_sql
-from etl.utils.run_config import runs_single_batch
 from etl.utils.section_text_search import refresh_section_text_search
 
 
 def _select_sections_cleanup_scope(
-    context: AssetExecutionContext,
     *,
     db: DBResource,
     pipeline_config: PipelineConfig,
 ) -> List[str]:
     agreement_batch_size = pipeline_config.xml_agreement_batch_size
-    single_batch_run = runs_single_batch(context, pipeline_config)
+    single_batch_run = pipeline_config.runs_single_batch()
     engine = db.get_engine()
     schema = db.database
     last_uuid = ""
@@ -76,7 +74,7 @@ def _run_sections_for_agreements(
     log_prefix: str,
 ) -> List[str]:
     agreement_batch_size = pipeline_config.xml_agreement_batch_size
-    single_batch_run = runs_single_batch(context, pipeline_config)
+    single_batch_run = pipeline_config.runs_single_batch()
 
     engine = db.get_engine()
     schema = db.database
@@ -479,7 +477,6 @@ def ingestion_cleanup_d_sections_asset(
     pipeline_config: PipelineConfig,
 ) -> list[str]:
     selected_scope = _select_sections_cleanup_scope(
-        context,
         db=db,
         pipeline_config=pipeline_config,
     )

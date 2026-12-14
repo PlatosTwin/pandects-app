@@ -48,7 +48,6 @@ from etl.utils.openai_batch import (
     poll_batch_until_terminal,
     read_openai_file_text,
 )
-from etl.utils.run_config import runs_single_batch
 from etl.utils.schema_guards import assert_tables_exist
 
 if TYPE_CHECKING:
@@ -630,7 +629,7 @@ def _run_tax_module_for_agreements(
     if clauses_per_request <= 0:
         raise ValueError("tax_module_llm_clauses_per_request must be > 0.")
 
-    single_batch_run = runs_single_batch(context, pipeline_config)
+    single_batch_run = pipeline_config.runs_single_batch()
     engine = db.get_engine()
     schema = db.database
     last_uuid = ""

@@ -145,7 +145,7 @@ class RegularIngestScopeResumeTests(unittest.TestCase):
         review_model = cast(object, SimpleNamespace())
 
         with (
-            patch("etl.defs.b_pre_processing_asset.is_pre_processing_cleanup_mode", return_value=False),
+            patch.object(PipelineConfig, "is_pre_processing_cleanup_mode", return_value=False),
             patch("etl.defs.b_pre_processing_asset.start_or_resume_logical_run", return_value=None),
             patch("etl.utils.logical_job_runs.should_skip_managed_stage", return_value=(False, None)),
             patch(
@@ -180,7 +180,7 @@ class RegularIngestScopeResumeTests(unittest.TestCase):
         review_model = cast(object, SimpleNamespace())
 
         with (
-            patch("etl.defs.b_pre_processing_asset.is_pre_processing_cleanup_mode", return_value=False),
+            patch.object(PipelineConfig, "is_pre_processing_cleanup_mode", return_value=False),
             patch(
                 "etl.defs.b_pre_processing_asset.start_or_resume_logical_run",
                 return_value=SimpleNamespace(agreement_uuids=["agreement-1"], resumed_existing=True),
