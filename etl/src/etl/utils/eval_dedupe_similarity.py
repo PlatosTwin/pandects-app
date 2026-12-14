@@ -38,7 +38,7 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
-from datasketch import MinHash, MinHashLSH
+from datasketch import MinHashLSH
 from sqlalchemy.engine import Connection
 
 if __package__ in {None, ""}:
@@ -46,6 +46,7 @@ if __package__ in {None, ""}:
     if str(src_root) not in sys.path:
         sys.path.insert(0, str(src_root))
 
+from etl.domain.a_staging import _compute_minhash
 from etl.domain.dedupe_signatures import (
     CONTAINMENT_DUPLICATE_THRESHOLD,
     JACCARD_DUPLICATE_THRESHOLD,
@@ -70,38 +71,6 @@ from etl.utils.dedupe_eval_dataset import (
 
 _SCHEMA = "pdx"
 _OLD_THRESHOLD = 0.85
-
-# The OLD metric: the first-20k-char MinHash that staging used before full-text
-# signatures. Kept here because this eval is its only user.
-_MINHASH_NUM_PERM = 128  # Number of permutations (higher = more accurate, slower)
-_MINHASH_SHINGLE_SIZE = 5  # Size of word shingles
-
-
-def _compute_minhash(rendered_text: str) -> MinHash:
-    """Compute a MinHash signature for near-duplicate detection.
-    
-    Uses only the first 20,000 characters to focus on the main agreement content
-    (roughly the first N pages equivalent) and ignore exhibit sections that may 
-    differ between filings.
-    Uses word-level shingles (n-grams) for robustness against minor text differences.
-    For very short texts (fewer words than shingle size), falls back to individual words.
-    """
-    # Use only the first 20,000 characters (roughly first N pages equivalent)
-    text = rendered_text[:20000]
-    
-    mh = MinHash(num_perm=_MINHASH_NUM_PERM)
-    words = text.lower().split()
-    
-    if len(words) < _MINHASH_SHINGLE_SIZE:
-        # Fallback for very short documents: use individual words
-        for word in words:
-            mh.update(word.encode("utf-8"))
-    else:
-        # Create shingles (word n-grams)
-        for i in range(len(words) - _MINHASH_SHINGLE_SIZE + 1):
-            shingle = " ".join(words[i:i + _MINHASH_SHINGLE_SIZE])
-            mh.update(shingle.encode("utf-8"))
-    return mh
 
 
 @dataclass(frozen=True)
