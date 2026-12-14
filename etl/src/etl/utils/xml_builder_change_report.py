@@ -71,7 +71,8 @@ def build_record(agreement_uuid: str) -> dict[str, Any]:
     import pandas as pd
     from sqlalchemy import text
 
-    from etl.defs.f_xml_asset import _apply_safe_xml_tag_repairs_to_df, find_hard_rule_violations
+    from etl.domain.xml_df_repairs import apply_safe_xml_tag_repairs_to_df
+    from etl.domain.xml_hard_rules import find_hard_rule_violations
     from etl.domain.f_xml import generate_xml
 
     with _engine().connect() as conn:
@@ -82,7 +83,7 @@ def build_record(agreement_uuid: str) -> dict[str, Any]:
         record["error"] = "no pages"
         return record
     try:
-        repaired = _apply_safe_xml_tag_repairs_to_df(df.copy(), context=None, log_prefix="report")
+        repaired = apply_safe_xml_tag_repairs_to_df(df.copy(), context=None, log_prefix="report")
         xml_rows, failures = generate_xml(repaired, {})
     except Exception as exc:  # noqa: BLE001 - report and keep going
         record["error"] = f"{type(exc).__name__}: {exc}"[:300]

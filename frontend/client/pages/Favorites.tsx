@@ -52,6 +52,7 @@ import {
   type FavoriteProject,
   type FavoriteTag,
 } from "@/lib/favorites-api";
+import { keys } from "@/lib/query-keys";
 
 const EMPTY_AGREEMENTS: Record<string, AgreementMetadata | null> = {};
 const EMPTY_SECTIONS: Record<string, SectionDetails | null> = {};
@@ -115,7 +116,7 @@ export default function FavoritesPage() {
     return Array.from(unique).sort();
   }, [favorites]);
   const { data: agreementByUuid = EMPTY_AGREEMENTS } = useQuery({
-    queryKey: ["favorites-agreement-metadata", agreementUuids],
+    queryKey: keys.favorites.agreementMetadata(agreementUuids),
     queryFn: () => fetchAgreementMetadataBatch(agreementUuids),
     enabled:
       status === "authenticated" && !!user && agreementUuids.length > 0,
@@ -133,7 +134,7 @@ export default function FavoritesPage() {
     return Array.from(unique).sort();
   }, [favorites]);
   const { data: sectionByUuid = EMPTY_SECTIONS } = useQuery({
-    queryKey: ["favorites-section-details", sectionUuids],
+    queryKey: keys.favorites.sectionDetails(sectionUuids),
     queryFn: () => fetchSectionDetailsBatch(sectionUuids),
     enabled: status === "authenticated" && !!user && sectionUuids.length > 0,
     staleTime: 5 * 60 * 1000,

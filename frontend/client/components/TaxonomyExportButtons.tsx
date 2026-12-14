@@ -2,6 +2,7 @@ import { Check, Copy, Download } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { useCopyToClipboard } from "@/components/ui/copy-button";
+import { downloadBlob } from "@/lib/csv-export";
 
 export interface TaxonomyExportButtonsProps {
   /** Built lazily so the tree text is only rendered when a button is used. */
@@ -26,14 +27,7 @@ export function TaxonomyExportButtons({
 
   const handleDownload = () => {
     const blob = new Blob([getText()], { type: "text/plain;charset=utf-8;" });
-    const objectUrl = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = objectUrl;
-    link.download = fileName;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
+    downloadBlob(blob, fileName);
   };
 
   const copyLabel =

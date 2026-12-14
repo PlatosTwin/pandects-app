@@ -41,7 +41,7 @@ Every response includes the sha256 hash of the public database dump the data was
 X-Pandects-Dump-Hash: 3a7f9b2c...
 ```
 
-**Response body** (present by default on `/v1/sections`, `/v1/agreements`, and `/v1/agreements/search`):
+**Response body** (present by default on `/v1/sections`, `/v1/agreements`, and `/v1/search/agreements`):
 
 ```json
 {

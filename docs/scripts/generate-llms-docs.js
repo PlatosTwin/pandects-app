@@ -8,7 +8,7 @@ const STATIC = path.join(ROOT, "static");
 const STATIC_LLMS = path.join(STATIC, "llms", "pandects");
 const STATIC_GUIDES = path.join(STATIC, "llms", "guides");
 const DOCS_DIR = path.join(ROOT, "docs");
-const SITE_URL = "https://docs.pandects.org";
+const SITE_URL = require("../../branding/links.json").docsSiteUrl;
 
 fs.mkdirSync(STATIC_LLMS, { recursive: true });
 fs.mkdirSync(STATIC_GUIDES, { recursive: true });
@@ -33,7 +33,13 @@ const readGuide = (relPath) => {
   }
   // Heading ids are written as MDX comments ("### Minor (2) {/* #id */}");
   // they mean nothing outside the docs site.
-  const body = stripFrontmatter(raw).replace(/[ \t]*\{\/\* #[^\s*]+ \*\/\}$/gm, "").trim();
+  // Standalone MDX comments (possibly several lines) are dropped outside
+  // fenced code blocks; the split keeps fenced blocks at odd indexes.
+  const withoutComments = stripFrontmatter(raw)
+    .split(/(^```[\s\S]*?^```[^\n]*$)/m)
+    .map((part, i) => (i % 2 ? part : part.replace(/^\{\/\*[\s\S]*?\*\/\}[ \t]*\n+/gm, "")))
+    .join("");
+  const body = withoutComments.replace(/[ \t]*\{\/\* #[^\s*]+ \*\/\}$/gm, "").trim();
   return { relPath, title, description, body };
 };
 
@@ -43,6 +49,7 @@ const GUIDES = [
   readGuide("guides/request-patterns.md"),
   readGuide("guides/error-model.md"),
   readGuide("guides/changelog.md"),
+  readGuide("guides/bulk-data-schema.md"),
   readGuide("mcp/setup.md"),
   readGuide("mcp/using.md"),
   readGuide("mcp/technical-details.md"),

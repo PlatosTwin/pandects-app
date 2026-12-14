@@ -29,6 +29,7 @@ from etl.domain.dedupe_signatures import (
     DocumentSignature,
     DuplicateAction,
     LSH_INDEX_THRESHOLD,
+    MINHASH_NUM_PERM,
     SurvivorCandidate,
     compute_content_fingerprint,
     compute_document_signature,
@@ -515,7 +516,7 @@ def fetch_new_filings_sec_index(
     # LSH over FULL-TEXT minhashes at a low threshold: a copy embedded in a
     # larger wrapper can have low Jaccard despite near-total containment, so
     # the index only surfaces candidates and _should_merge_batch_pair decides.
-    lsh = MinHashLSH(threshold=LSH_INDEX_THRESHOLD, num_perm=_MINHASH_NUM_PERM)
+    lsh = MinHashLSH(threshold=LSH_INDEX_THRESHOLD, num_perm=MINHASH_NUM_PERM)
     fingerprint_first_seen: dict[str, int] = {}
 
     for idx, candidate in enumerate(ma_candidates):

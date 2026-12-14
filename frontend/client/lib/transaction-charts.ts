@@ -1,3 +1,5 @@
+import { readLocalStorage } from "@/lib/storage";
+
 const TRANSACTION_CHARTS_KEY = "pandects.transactionCharts";
 
 /**
@@ -9,11 +11,7 @@ const TRANSACTION_CHARTS_KEY = "pandects.transactionCharts";
  */
 export function isTransactionChartsEnabled(): boolean {
   if (import.meta.env.VITE_TRANSACTION_CHARTS === "1") return true;
-  try {
-    return window.localStorage.getItem(TRANSACTION_CHARTS_KEY) === "1";
-  } catch {
-    return false;
-  }
+  return readLocalStorage(TRANSACTION_CHARTS_KEY) === "1";
 }
 
 export function transactionStructureHref(agreementUuid: string): string {

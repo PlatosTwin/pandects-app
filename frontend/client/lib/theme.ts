@@ -7,6 +7,8 @@
  * shared/csp-script-hashes.generated.json and the nginx/netlify CSP headers).
  */
 
+import { readLocalStorage, removeLocalStorage, writeLocalStorage } from "@/lib/storage";
+
 export type ThemePreference = "light" | "dark" | "system";
 export type ResolvedTheme = "light" | "dark";
 
@@ -42,13 +44,9 @@ function notifyListeners(): void {
 }
 
 export function getThemePreference(): ThemePreference {
-  try {
-    const stored = localStorage.getItem(THEME_STORAGE_KEY);
-    if (stored === "light" || stored === "dark") {
-      return stored;
-    }
-  } catch {
-    // localStorage unavailable (private mode / SSR) — fall through to system.
+  const stored = readLocalStorage(THEME_STORAGE_KEY);
+  if (stored === "light" || stored === "dark") {
+    return stored;
   }
   return "system";
 }
@@ -76,14 +74,10 @@ export function applyTheme(): void {
 }
 
 export function setThemePreference(preference: ThemePreference): void {
-  try {
-    if (preference === "system") {
-      localStorage.removeItem(THEME_STORAGE_KEY);
-    } else {
-      localStorage.setItem(THEME_STORAGE_KEY, preference);
-    }
-  } catch {
-    // Persistence failed; still apply for this session.
+  if (preference === "system") {
+    removeLocalStorage(THEME_STORAGE_KEY);
+  } else {
+    writeLocalStorage(THEME_STORAGE_KEY, preference);
   }
   applyTheme();
   notifyListeners();

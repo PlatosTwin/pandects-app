@@ -5,6 +5,7 @@ import { formatDumpTimestamp } from "@/lib/dump-timestamp";
 import { useDumps } from "@/hooks/use-insights";
 import type { DumpInfo } from "@shared/insights";
 import { trackEvent } from "@/lib/analytics";
+import { downloadBlob } from "@/lib/csv-export";
 import { logger } from "@/lib/logger";
 import { PageShell } from "@/components/PageShell";
 import { Button } from "@/components/ui/button";
@@ -34,15 +35,7 @@ const downloadManifest = async (url: string) => {
       throw new Error(`HTTP ${res.status}`);
     }
     const blob = await res.blob();
-    const filename = url.split("/").pop()!;
-    const link = document.createElement("a");
-    const objectUrl = URL.createObjectURL(blob);
-    link.href = objectUrl;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
+    downloadBlob(blob, url.split("/").pop()!);
   } catch (e) {
     if (import.meta.env.DEV) {
       logger.error("Failed to download manifest", e);

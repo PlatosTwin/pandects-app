@@ -2,13 +2,14 @@
   "name": "pandects-docs",
   "version": "1.0.0",
   "private": true,
+  "packageManager": "yarn@1.22.22",
   "engines": {
     "node": ">=24 <25"
   },
   "scripts": {
     "docusaurus": "docusaurus",
     "start": "docusaurus start --port 3001",
-    "build": "npm run gen-api && npm run gen-llms && docusaurus build",
+    "build": "yarn gen-api && yarn gen-llms && docusaurus build",
     "swizzle": "docusaurus swizzle",
     "deploy": "docusaurus deploy",
     "clear": "docusaurus clear",
@@ -18,7 +19,7 @@
     "gen-api": "docusaurus gen-api-docs pandects && node scripts/postprocess-openapi.js",
     "gen-llms": "node scripts/generate-llms-docs.js",
     "clean-api": "docusaurus clean-api-docs pandects",
-    "dev:clean": "npm run clear && docusaurus start --port 3001"
+    "dev:clean": "yarn clear && docusaurus start --port 3001"
   },
   "resolutions": {
     "qs": "^6.15.2",
@@ -40,12 +41,12 @@
   },
   "dependencies": {
     "@docusaurus/core": "^3.10.2",
-    "@docusaurus/faster": "^3.10.2",
     "@docusaurus/preset-classic": "^3.10.2",
     "@mdx-js/react": "^3.0.0",
     "clsx": "^2.0.0",
     "docusaurus-plugin-openapi-docs": "4.7.1",
     "docusaurus-theme-openapi-docs": "4.7.1",
+    "js-yaml": "^4.1.0",
     "prism-react-renderer": "^2.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

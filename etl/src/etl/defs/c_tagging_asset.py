@@ -15,9 +15,9 @@ from etl.defs.resources import DBResource, PipelineConfig, TaggingModel
 from etl.domain.c_tagging import (
     TaggingModelProtocol,
     TaggingRow,
-    ContextProtocol as TaggingContext,
     tag,
 )
+from etl.domain.protocols import ContextProtocol as TaggingContext
 from etl.utils.db_utils import insert_new_tags
 from etl.utils.logical_job_runs import (
     load_active_scope_for_job,

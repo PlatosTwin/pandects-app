@@ -51,7 +51,7 @@ import {
   prewarmAuthBackend,
   withAuthWakeRetry,
 } from "@/lib/auth-wake";
-import { getDocsUrl } from "@/lib/docs-url";
+import { DOCS_HOME_URL, DOCS_MCP_URL, PUBLIC_MCP_URL } from "@/components/navigation-links";
 
 type UsageChartPoint = {
   day: string;
@@ -96,10 +96,9 @@ const usageDayTooltipFormatter = new Intl.DateTimeFormat(undefined, {
 });
 
 const USAGE_DAY_MS = 24 * 60 * 60 * 1000;
-const PANDECTS_MCP_URL = "https://api.pandects.org/mcp";
-const CODEX_MCP_COMMAND = `codex mcp add pandects --url ${PANDECTS_MCP_URL}`;
+const CODEX_MCP_COMMAND = `codex mcp add pandects --url ${PUBLIC_MCP_URL}`;
 const CODEX_MCP_LOGIN_COMMAND = "codex mcp login pandects";
-const CLAUDE_MCP_COMMAND = `claude mcp add --transport http pandects ${PANDECTS_MCP_URL}`;
+const CLAUDE_MCP_COMMAND = `claude mcp add --transport http pandects ${PUBLIC_MCP_URL}`;
 
 type McpClientCardProps = {
   id: string;
@@ -329,8 +328,6 @@ export default function Account() {
 
   const accountDataBootstrapping = !!user && !accountDataLoaded && !accountDataError;
   const accountWakeLoading = authWakePending && !accountDataLoaded && !accountDataError;
-  const docsUrl = getDocsUrl();
-  const gettingStartedDocsUrl = `${docsUrl}/docs/guides/getting-started`;
   const activeApiKeys = useMemo(() => apiKeys.filter((key) => !key.revoked_at), [apiKeys]);
   const revokedApiKeys = useMemo(() => apiKeys.filter((key) => !!key.revoked_at), [apiKeys]);
   const usageKeyOptions = useMemo(() => {
@@ -502,7 +499,7 @@ export default function Account() {
                   Use <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">X-API-Key</code> for API access. Keep keys secret — you can view
                   a newly created key only once. Full API examples and reference are on the{" "}
                   <a
-                    href={gettingStartedDocsUrl}
+                    href={DOCS_HOME_URL}
                     target="_blank"
                     rel="noreferrer"
                     className="text-primary underline underline-offset-4"
@@ -834,7 +831,7 @@ export default function Account() {
               <div className="rounded-lg border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">
                 Full walkthrough:{" "}
                 <ExternalLink
-                  href={`${docsUrl}/docs/mcp/using`}
+                  href={DOCS_MCP_URL}
                   className="text-primary underline underline-offset-4"
                 >
                   MCP guide

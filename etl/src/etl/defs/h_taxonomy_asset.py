@@ -24,7 +24,6 @@ from etl.defs.g_sections_asset import (
 from etl.defs.resources import DBResource, PipelineConfig, TaxonomyModel, TaxonomyMode
 from etl.domain.f_xml import XMLData
 from etl.domain.h_taxonomy import (
-    ContextProtocol as TaxonomyContext,
     TaxonomyLLMRow,
     TaxonomyPredictor,
     TaxonomyRow,
@@ -35,6 +34,7 @@ from etl.domain.h_taxonomy import (
     predict_taxonomy,
     serialize_taxonomy_labels,
 )
+from etl.domain.protocols import ContextProtocol as TaxonomyContext
 from etl.utils.batch_keys import agreement_batch_key
 from etl.utils.db_utils import upsert_xml
 from etl.utils.latest_sections_search import refresh_latest_sections_search
