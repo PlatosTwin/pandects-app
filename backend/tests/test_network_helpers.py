@@ -191,7 +191,7 @@ class FetchLatestDumpVersionTests(_NetworkCase):
             return _ManifestResponse(b'{"sha256": "abc123", "timestamp": "2026-12-01T00:00:00Z"}')
 
         self.assertEqual(self._fetch(_urlopen), {"hash": "abc123", "dump_ts": "2026-12-01T00:00:00Z"})
-        self.assertEqual(seen[0].full_url, f"{dumps.PUBLIC_DEV_BASE}/dumps/latest.json")
+        self.assertEqual(seen[0].full_url, "https://bulk.pandects.org/dumps/latest.json")
 
     def test_bad_manifests_and_errors_give_none(self) -> None:
         bodies = (
