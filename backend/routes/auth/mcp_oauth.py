@@ -36,7 +36,8 @@ from backend.auth.mcp_oauth_runtime import (
     mcp_oauth_refresh_token_ttl_seconds,
     public_jwk_from_private_pem,
 )
-from backend.auth.mcp_runtime import mcp_resource_url, mcp_supported_scopes
+from backend.auth.mcp_runtime import mcp_resource_url
+from backend.auth.mcp_scopes import mcp_supported_scopes
 from backend.core.errors import oauth_error
 from backend.routes.auth.cookies import (
     _clear_oauth_authorize_cookie,
