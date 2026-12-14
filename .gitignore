@@ -89,6 +89,13 @@ etl/**/_t.*
 # Various backfill and ad hoc utilities
 ############################
 
+# One-off scripts, their tests and their outputs go in etl/scratch/ (see
+# etl/scratch/README.md). Only the README there is committed.
+/etl/scratch/*
+!/etl/scratch/README.md
+
+# Old locations of local one-off scripts. These rules go away once those
+# files move to etl/scratch/.
 etl/backfills/**
 etl/src/etl/utils/backfill_*.py
 !etl/src/etl/utils/backfill_auto_verify_edgar.py
@@ -123,7 +130,7 @@ etl/tmp/
 etl/**/tb_logs/
 etl/**/logs/
 etl/**/lightning_logs/
-**/*.tmp_dagster*
+/etl/.tmp_dagster*/
 
 
 ############################
