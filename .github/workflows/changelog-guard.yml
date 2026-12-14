@@ -61,7 +61,10 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Validate changelog.yml
+      # render validates changelog.yml first, then rewrites the two derived
+      # files. A diff means someone edited changelog.yml without rendering.
+      - name: Validate changelog.yml and check the rendered files are current
         run: |
           pip install pyyaml >/dev/null
-          python3 bulk/changelog/render_changelog.py validate
+          python3 bulk/changelog/render_changelog.py render
+          git diff --exit-code bulk/changelog/CHANGELOG.md docs/docs/guides/changelog.md

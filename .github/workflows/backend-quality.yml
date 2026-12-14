@@ -13,13 +13,17 @@ on:
     paths:
       - "backend/**"
       - "emails/**"
+      # backend/tests read bulk/public_tables.txt, bulk/push_to_r2.sh and
+      # bulk/changelog/*.
+      - "bulk/**"
       - ".github/workflows/backend-quality.yml"
   # Pushes to main that touch backend/** or emails/** run this workflow via
-  # the gated Deploy Backend workflow (workflow_call), so the push trigger
-  # only needs to cover changes to this file itself.
+  # the gated Deploy Backend workflow (workflow_call). bulk/** does not
+  # deploy the backend, so the push trigger lists it here.
   push:
     branches: [ main ]
     paths:
+      - "bulk/**"
       - ".github/workflows/backend-quality.yml"
   workflow_call:
 
