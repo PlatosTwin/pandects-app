@@ -9,8 +9,10 @@ sidebar_position: 2
 
 ## Search by year and clause type
 
+`standard_id` takes the opaque 16-character hex IDs from `/v1/taxonomy`, not dotted numbers. The ID below is Governing Law. The API ignores IDs it does not recognize.
+
 ```bash
-curl "https://api.pandects.org/v1/sections?year=2023&standard_id=1.1&page=1&page_size=25"
+curl "https://api.pandects.org/v1/sections?year=2023&standard_id=5e59453aaa9255c4&page=1&page_size=25"
 ```
 
 ## Drill into an agreement
@@ -33,14 +35,14 @@ Every response carries the dump hash in the `X-Pandects-Dump-Hash` header and in
 
 ```bash
 # Capture the hash alongside results
-curl -si "https://api.pandects.org/v1/sections?standard_id=1.1&page=1" \
+curl -si "https://api.pandects.org/v1/sections?standard_id=5e59453aaa9255c4&page=1" \
   | grep -E "X-Pandects-Dump-Hash|dump_version"
 ```
 
 To omit `dump_version` from the JSON body (e.g., for strict schema parsers):
 
 ```bash
-curl "https://api.pandects.org/v1/sections?standard_id=1.1&include_dump=false"
+curl "https://api.pandects.org/v1/sections?standard_id=5e59453aaa9255c4&include_dump=false"
 ```
 
 ## Taxonomy bootstrap
