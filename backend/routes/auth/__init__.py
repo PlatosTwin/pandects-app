@@ -20,6 +20,7 @@ from backend.auth.email_runtime import send_pandects_auth_email, verify_zitadel_
 from backend.auth.session_runtime import load_session_token as _load_session_token
 from backend.auth.mcp_runtime import McpAuthError
 from backend.routes.auth.cookies import (
+    _clear_oauth_browser_cookie,
     _clear_zitadel_link_cookie,
     _clear_zitadel_pending_cookie,
     _clear_zitadel_web_cookie,
@@ -1063,6 +1064,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         resp = deps._status_response("deleted")
         resp.headers["Cache-Control"] = "no-store"
         deps._clear_auth_cookies(resp)
+        _clear_oauth_browser_cookie(resp)
         return resp
 
     @auth_blp.route("/captcha/site-key", methods=["GET"])
@@ -1116,6 +1118,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
                 )
             deps._revoke_session_token(token)
         deps._clear_auth_cookies(resp)
+        _clear_oauth_browser_cookie(resp)
         return resp
 
     @auth_blp.route("/flag-inaccurate", methods=["POST"])
