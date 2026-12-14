@@ -208,7 +208,7 @@ class R2ConstantsTests(unittest.TestCase):
         }
         self.assertEqual(push_values["R2_BUCKET_NAME"], dumps.R2_BUCKET_NAME)
         self.assertEqual(push_values["R2_ENDPOINT"], dumps.R2_ENDPOINT)
-        self.assertEqual(push_values["PUBLIC_DEV_BASE"], dumps.PUBLIC_DEV_BASE)
+        self.assertEqual(push_values["PUBLIC_DEV_BASE"], dumps.PUBLIC_BULK_BASE_URL)
         self.assertEqual(_RESTORE_MODULE.R2_BUCKET_NAME, dumps.R2_BUCKET_NAME)
         self.assertEqual(_RESTORE_MODULE.R2_ENDPOINT, dumps.R2_ENDPOINT)
 
