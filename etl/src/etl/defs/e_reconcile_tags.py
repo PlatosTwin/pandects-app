@@ -28,11 +28,15 @@ def _stored_repair_request_ids_for_scope(
     run, so output that an earlier, failed attempt stored would never be merged.
     These are the requests the poll would have handed over:
     completed, for an agreement in scope, at that agreement's latest XML version
-    (the version in the request id), while that XML is still invalid.
+    (the version in the request id), while that XML is still invalid. A stored
+    full-page output is also skipped when its page's tags were written after
+    that XML was built: the output was made from older text, and local backfill
+    scripts rewrite tagged_text_corrected without touching ai_repair_full_pages.
     """
     ai_repair_requests_table = f"{schema}.ai_repair_requests"
     ai_repair_source_verdicts_table = f"{schema}.ai_repair_source_verdicts"
     pages_table = f"{schema}.pages"
+    tagged_outputs_table = f"{schema}.tagged_outputs"
     xml_table = f"{schema}.xml"
     full_request_ids = (
         conn.execute(
@@ -42,6 +46,8 @@ def _stored_repair_request_ids_for_scope(
                 FROM {ai_repair_requests_table} r
                 JOIN {pages_table} p
                     ON p.page_uuid = r.page_uuid
+                JOIN {tagged_outputs_table} t
+                    ON t.page_uuid = r.page_uuid
                 JOIN {xml_table} x
                     ON x.agreement_uuid = p.agreement_uuid
                    AND x.latest = 1
@@ -50,6 +56,7 @@ def _stored_repair_request_ids_for_scope(
                   AND r.mode = 'full'
                   AND x.status = 'invalid'
                   AND CAST(SUBSTRING_INDEX(r.request_id, '::', -1) AS UNSIGNED) = x.version
+                  AND (t.updated_date IS NULL OR t.updated_date <= x.created_date)
                 """
             ).bindparams(bindparam("auuids", expanding=True)),
             {"auuids": agreement_uuids},
@@ -70,6 +77,7 @@ def _stored_repair_request_ids_for_scope(
                    AND x.latest = 1
                 WHERE v.agreement_uuid IN :auuids
                   AND r.status = 'completed'
+                  -- Defensive: a verdict row is written only for a source request.
                   AND r.mode = 'source'
                   AND x.status = 'invalid'
                   AND v.xml_version = x.version

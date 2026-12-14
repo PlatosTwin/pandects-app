@@ -48,17 +48,21 @@ REPAIRED = "agr-repaired"  # latest XML v2 invalid, two completed full-page requ
 BYPASS = "agr-bypass"  # latest XML v3 invalid, only a source verdict that allows a bypass
 VERIFIED = "agr-verified"  # latest XML already verified: stored output must not touch it
 STALE = "agr-stale"  # tags already newer than its latest XML: a rebuild is pending
+# Body tags exactly as old as its latest XML, and a newer non-body page: no rebuild is pending.
+EDGE = "agr-edge"
+REQUEUED = "agr-requeued"  # its source request was sent again and that retry failed to parse
 # Not in scope.
 OUTSIDE = "agr-outside"
 
-SCOPE = [BYPASS, REPAIRED, STALE, VERIFIED]
+SCOPE = [BYPASS, EDGE, REPAIRED, REQUEUED, STALE, VERIFIED]
 
 FULL_P1 = "page-r1::full::2"
 FULL_P2 = "page-r2::full::2"
 SOURCE_REPAIRED = f"{REPAIRED}::source::2"
 SOURCE_BYPASS = f"{BYPASS}::source::3"
 SOURCE_STALE = f"{STALE}::source::4"
-SELECTED = {FULL_P1, FULL_P2, SOURCE_REPAIRED, SOURCE_BYPASS, SOURCE_STALE}
+SOURCE_EDGE = f"{EDGE}::source::1"
+SELECTED = {FULL_P1, FULL_P2, SOURCE_REPAIRED, SOURCE_BYPASS, SOURCE_STALE, SOURCE_EDGE}
 # What a poll hands over in a normal run. Enqueue skips agreements with stale tags,
 # so the stale agreement's verdict can only come from the stored rows.
 POLL_OUTPUT = sorted(SELECTED - {SOURCE_STALE})
@@ -72,6 +76,7 @@ NOT_SELECTED = {
     f"{BYPASS}::source::2": "source verdict for an older XML version",
     f"{VERIFIED}::source::5": "source verdict for an XML that is already verified",
     f"{OUTSIDE}::source::1": "source verdict outside the run's scope",
+    f"{REQUEUED}::source::1": "source request retried and not completed; its verdict row is from an earlier attempt",
 }
 
 _JOBS: tuple[tuple[str, object, object], ...] = (
@@ -168,15 +173,18 @@ def _seed(engine: Engine) -> None:
     """One logical run whose AI-repair output is stored but not merged yet."""
     with engine.begin() as conn:
         pages = (
-            ("page-r1", REPAIRED, "body"),
-            ("page-r2", REPAIRED, "body"),
-            ("page-r3", REPAIRED, "body"),
-            ("page-b1", BYPASS, "body"),
-            ("page-v1", VERIFIED, "body"),
-            ("page-s1", STALE, "body"),
-            ("page-o1", OUTSIDE, "body"),
+            ("page-r1", REPAIRED, "body", _TAGS_BEFORE),
+            ("page-r2", REPAIRED, "body", _TAGS_BEFORE),
+            ("page-r3", REPAIRED, "body", _TAGS_BEFORE),
+            ("page-b1", BYPASS, "body", _TAGS_BEFORE),
+            ("page-v1", VERIFIED, "body", _TAGS_BEFORE),
+            ("page-s1", STALE, "body", _TAGS_CHANGED_AT),
+            ("page-e1", EDGE, "body", _XML_BUILT_AT),
+            ("page-e2", EDGE, "sig", _TAGS_CHANGED_AT),
+            ("page-q1", REQUEUED, "body", _TAGS_BEFORE),
+            ("page-o1", OUTSIDE, "body", _TAGS_BEFORE),
         )
-        for page_uuid, agreement_uuid, page_type in pages:
+        for page_uuid, agreement_uuid, page_type, tags_updated_at in pages:
             _insert(conn, "pdx.pages", {
                 "page_uuid": page_uuid, "agreement_uuid": agreement_uuid, "gold_label": None,
                 "source_page_type": page_type, "processed_page_content": f"text of {page_uuid}",
@@ -184,7 +192,7 @@ def _seed(engine: Engine) -> None:
             _insert(conn, "pdx.tagged_outputs", {
                 "page_uuid": page_uuid, "tagged_text": f"tags of {page_uuid}", "tagged_text_corrected": None,
                 "tagged_text_gold": None,
-                "updated_date": _TAGS_CHANGED_AT if agreement_uuid == STALE else _TAGS_BEFORE,
+                "updated_date": tags_updated_at,
             })
         xml_rows = (
             (REPAIRED, 1, 0, "invalid"),
@@ -193,6 +201,8 @@ def _seed(engine: Engine) -> None:
             (BYPASS, 3, 1, "invalid"),
             (VERIFIED, 5, 1, "verified"),
             (STALE, 4, 1, "invalid"),
+            (EDGE, 1, 1, "invalid"),
+            (REQUEUED, 1, 1, "invalid"),
             (OUTSIDE, 1, 1, "invalid"),
         )
         for agreement_uuid, version, latest, status in xml_rows:
@@ -205,6 +215,8 @@ def _seed(engine: Engine) -> None:
             (REPAIRED, 2, "page-r1"),
             (BYPASS, 3, "page-b1"),
             (STALE, 4, "page-s1"),
+            (EDGE, 1, "page-e1"),
+            (REQUEUED, 1, "page-q1"),
             (OUTSIDE, 1, "page-o1"),
         ):
             _insert(conn, "pdx.xml_status_reasons", {
@@ -232,6 +244,8 @@ def _seed(engine: Engine) -> None:
             (f"{BYPASS}::source::2", "page-b1", "source", "completed", "batch-good"),
             (f"{VERIFIED}::source::5", "page-v1", "source", "completed", "batch-good"),
             (SOURCE_STALE, "page-s1", "source", "completed", "batch-good"),
+            (SOURCE_EDGE, "page-e1", "source", "completed", "batch-good"),
+            (f"{REQUEUED}::source::1", "page-q1", "source", "parse_error", "batch-good"),
             (f"{OUTSIDE}::source::1", "page-o1", "source", "completed", "batch-good"),
         )
         for request_id, page_uuid, mode, status, batch_id in requests:
@@ -329,6 +343,21 @@ class _Harness:
                 for table in tables
             }
 
+    def rewrite_tags(self, page_uuid: str, tagged_text: str) -> None:
+        """What a local backfill script does: rewrite the corrected tags, nothing else."""
+        with self.engine.begin() as conn:
+            _ = conn.execute(
+                text("UPDATE pdx.tagged_outputs SET tagged_text_corrected = :txt WHERE page_uuid = :pid"),
+                {"txt": tagged_text, "pid": page_uuid},
+            )
+
+    def run_body(self, polled: list[str], job_name: str | None) -> list[str]:
+        from etl.defs.e_reconcile_tags import _reconcile_tags_for_requests
+
+        return _reconcile_tags_for_requests(
+            self.context, self.db, PipelineConfig(), polled, log_prefix="test", managed_job_name=job_name
+        )
+
     def corrected(self, page_uuid: str) -> str | None:
         with self.engine.begin() as conn:
             value = conn.execute(
@@ -359,13 +388,15 @@ class ReconcileResumeTests(unittest.TestCase):
         self.assertEqual(harness.latest_status(REPAIRED), "invalid")
         self.assertEqual(harness.latest_status(BYPASS), "verified")
         self.assertEqual(harness.latest_status(STALE), "invalid")
+        self.assertEqual(harness.latest_status(EDGE), "verified")
         self.assert_rows_outside_the_rule_untouched(harness)
 
     def assert_rows_outside_the_rule_untouched(self, harness: _Harness) -> None:
-        for page_uuid in ("page-r3", "page-v1", "page-o1", "page-s1", "page-b1"):
+        for page_uuid in ("page-r3", "page-v1", "page-o1", "page-s1", "page-b1", "page-e1", "page-e2", "page-q1"):
             self.assertIsNone(harness.corrected(page_uuid), page_uuid)
         self.assertEqual(harness.latest_status(VERIFIED), "verified")
         self.assertEqual(harness.latest_status(OUTSIDE), "invalid")
+        self.assertEqual(harness.latest_status(REQUEUED), "invalid")
 
     def test_selection_rule_picks_exactly_the_scope_requests_at_the_latest_invalid_xml(self) -> None:
         from etl.defs.e_reconcile_tags import _stored_repair_request_ids_for_scope
@@ -469,7 +500,9 @@ class ReconcileResumeTests(unittest.TestCase):
                     self.assertEqual(state, states[0])
 
     def test_unmanaged_asset_still_merges_only_the_ids_it_is_given(self) -> None:
-        harness = _Harness()
+        # An active logical run with stored output in its scope: the manual asset must not read it.
+        harness = _Harness("regular_ingest")
+        harness.complete_stages_through("regular_ingest_ai_repair_poll")
         before = harness.data_state()
         self.assertEqual(harness.run(reconcile_tags, []), [])
         self.assertEqual(harness.data_state(), before)
@@ -478,6 +511,50 @@ class ReconcileResumeTests(unittest.TestCase):
         self.assertEqual(harness.corrected("page-r1"), f"repaired tags from {FULL_P1}")
         self.assertIsNone(harness.corrected("page-r2"))
         self.assertEqual(harness.latest_status(BYPASS), "invalid")
+
+    def test_stored_output_never_overwrites_tags_written_after_the_xml_build(self) -> None:
+        for job_name, _poll_asset, _reconcile_asset in _JOBS:
+            with self.subTest(job_name=job_name, case="rewritten before the first merge"):
+                harness = _Harness(job_name)
+                harness.rewrite_tags("page-r2", "whitespace backfill")
+                self.assertEqual(harness.run_body([], job_name), [REPAIRED])
+                self.assertEqual(harness.corrected("page-r1"), f"repaired tags from {FULL_P1}")
+                self.assertEqual(harness.corrected("page-r2"), "whitespace backfill")
+            with self.subTest(job_name=job_name, case="rewritten after one merge"):
+                harness = _Harness(job_name)
+                self.assertEqual(harness.run_body(POLL_OUTPUT, job_name), [REPAIRED])
+                harness.rewrite_tags("page-r2", "whitespace backfill")
+                self.assertEqual(harness.run_body([], job_name), [])
+                self.assertEqual(harness.corrected("page-r1"), f"repaired tags from {FULL_P1}")
+                self.assertEqual(harness.corrected("page-r2"), "whitespace backfill")
+
+    def test_failed_pass_rolls_back_and_the_next_pass_merges_everything(self) -> None:
+        # Reconcile writes in one transaction: a failure after the tag updates leaves nothing behind.
+        for job_name, _poll_asset, _reconcile_asset in _JOBS:
+            with self.subTest(job_name=job_name):
+                harness = _Harness(job_name)
+                before = harness.data_state()
+                with (
+                    patch(
+                        "etl.defs.e_reconcile_tags.apply_source_text_bypasses_for_agreements",
+                        side_effect=RuntimeError("lost connection"),
+                    ),
+                    self.assertRaises(RuntimeError),
+                ):
+                    _ = harness.run_body([], job_name)
+                self.assertEqual(harness.data_state(), before)
+
+                self.assertEqual(harness.run_body([], job_name), [REPAIRED])
+                self.assert_scope_output_merged(harness)
+
+    def test_pages_left_by_an_earlier_partial_merge_are_still_merged(self) -> None:
+        # An earlier pass merged page-r1 only; page-r2's output is still stored.
+        for job_name, _poll_asset, _reconcile_asset in _JOBS:
+            with self.subTest(job_name=job_name):
+                harness = _Harness(job_name)
+                self.assertEqual(harness.run_body([FULL_P1], None), [REPAIRED])
+                self.assertEqual(harness.run_body([], job_name), [REPAIRED])
+                self.assert_scope_output_merged(harness)
 
     def test_managed_stage_without_an_active_logical_run_uses_only_the_poll_ids(self) -> None:
         harness = _Harness()
