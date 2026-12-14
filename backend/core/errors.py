@@ -170,6 +170,18 @@ def register_error_handlers(target_app: Flask) -> None:
     target_app.register_error_handler(ValidationError, handle_validation_error)
 
 
+# Attribute on an HTTPException raised for an identity-provider error. It keeps
+# the error id ZITADEL put at the end of its message (for example
+# "CODE-woT0xc"); the id is stripped from the description that clients see.
+REMOTE_ERROR_ID_ATTR = "remote_error_id"
+
+
+def remote_error_id(exc: BaseException) -> str | None:
+    """The ZITADEL error id carried by an exception from ``oauth_fetch_json``."""
+    value = cast(object, getattr(exc, REMOTE_ERROR_ID_ATTR, None))
+    return value if isinstance(value, str) else None
+
+
 def json_error(
     status: int, *, error: str, message: str, headers: dict[str, str] | None = None
 ) -> Response:

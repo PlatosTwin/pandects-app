@@ -1,0 +1,256 @@
+"""Command line for the agent commands: `python -m etl.agent <command>`.
+
+Output contract, the same for every command:
+- stdout carries `PROGRESS <name> n/total ...` lines while the command works and
+  one final `RESULT <json>` line (`status` also prints `STATUS` summary lines);
+- stderr carries the log;
+- `--result PATH` also writes the full result as JSON;
+- a command that writes does nothing without `--apply` (a dry run is the default);
+- exit code 0 = finished clean, 1 = some agreements failed, 2 = usage or setup
+  error, 3 = another step holds the writer lock, 4 = the command stopped early
+  (the RESULT line says what did not run).
+"""
+# pyright: reportAny=false, reportExplicitAny=false
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from collections.abc import Callable, Sequence
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy import text
+
+from etl.agent.runtime import Runtime, WriterBusyError, build_runtime, writer_lock
+
+EXIT_OK = 0
+EXIT_FAILED = 1
+EXIT_USAGE = 2
+EXIT_BUSY = 3
+EXIT_ABORTED = 4
+
+Printer = Callable[[str], None]
+
+
+def _emit(line: str) -> None:
+    print(line, flush=True)
+
+
+def read_uuid_file(path: Path) -> list[str]:
+    """One uuid per line, or a JSON list. Blank lines and `#` comments are skipped."""
+    raw = path.read_text().strip()
+    if raw.startswith("["):
+        loaded = json.loads(raw)
+        if not isinstance(loaded, list) or not all(isinstance(item, str) for item in loaded):
+            raise ValueError(f"{path}: a JSON uuid file must hold a list of strings")
+        return [item.strip().lower() for item in loaded if item.strip()]
+    return [
+        line.split("#", 1)[0].strip().lower()
+        for line in raw.splitlines()
+        if line.split("#", 1)[0].strip()
+    ]
+
+
+def uuids_ingested_since(runtime: Runtime, since: date) -> list[str]:
+    with runtime.db.get_engine().connect() as conn:
+        rows = conn.execute(
+            text(
+                f"""
+                SELECT agreement_uuid
+                FROM {runtime.db.database}.agreements
+                WHERE ingested_date >= :since
+                ORDER BY agreement_uuid
+                """
+            ),
+            {"since": since},
+        ).scalars().all()
+        return [str(u) for u in rows]
+
+
+def add_common_arguments(parser: argparse.ArgumentParser) -> None:
+    _ = parser.add_argument("--env-file", type=Path, help="etl/.env to read database settings from")
+    _ = parser.add_argument("--result", type=Path, help="also write the full result JSON to this file")
+    _ = parser.add_argument("--quiet", action="store_true", help="log warnings and errors only")
+
+
+def add_scope_arguments(
+    parser: argparse.ArgumentParser, *, allow_queue: bool = False, allow_all: bool = False
+) -> None:
+    scope = parser.add_mutually_exclusive_group(required=True)
+    _ = scope.add_argument("--uuids", help="comma-separated agreement uuids")
+    _ = scope.add_argument("--uuids-file", type=Path, help="file with one uuid per line, or a JSON list")
+    _ = scope.add_argument(
+        "--since", type=date.fromisoformat, help="every agreement with ingested_date on or after YYYY-MM-DD"
+    )
+    if allow_all:
+        _ = scope.add_argument("--all", action="store_true", help="every agreement in the table")
+    if allow_queue:
+        _ = scope.add_argument(
+            "--all-queued",
+            action="store_true",
+            help="the stage's whole queue, old backlog included; never the default",
+        )
+
+
+def resolve_scope(args: argparse.Namespace, runtime: Runtime) -> list[str] | None:
+    """The uuid list a command was given. None means `--all-queued` or `--all`."""
+    if getattr(args, "all_queued", False) or getattr(args, "all", False):
+        return None
+    if args.uuids:
+        return sorted({u.strip() for u in str(args.uuids).split(",") if u.strip()})
+    if args.uuids_file:
+        return sorted(set(read_uuid_file(args.uuids_file)))
+    return uuids_ingested_since(runtime, args.since)
+
+
+def finish(result: dict[str, Any], *, result_path: Path | None, ok: bool, emit: Printer = _emit) -> int:
+    """Print the RESULT line, write the result file, and return the exit code."""
+    if result_path is not None:
+        result_path.parent.mkdir(parents=True, exist_ok=True)
+        _ = result_path.write_text(json.dumps(result, indent=1, default=str) + "\n")
+        summary = {k: v for k, v in result.items() if not isinstance(v, (list, dict)) or k == "counts"}
+        summary["result_file"] = str(result_path)
+        emit("RESULT " + json.dumps(summary, default=str))
+    else:
+        emit("RESULT " + json.dumps(result, default=str))
+    return EXIT_OK if ok else EXIT_FAILED
+
+
+def _cmd_steps(_args: argparse.Namespace) -> int:
+    from etl.agent.steps import STEPS
+
+    _emit("RESULT " + json.dumps({"steps": {name: spec.summary for name, spec in STEPS.items()}}))
+    return EXIT_OK
+
+
+def _cmd_step(args: argparse.Namespace) -> int:
+    from etl.agent.steps import queued_uuids, run_step
+
+    runtime = build_runtime(args.name, env_file=args.env_file, quiet=args.quiet)
+    scope = resolve_scope(args, runtime)
+    if scope is None:
+        scope = queued_uuids(runtime, args.name)
+    result = run_step(
+        runtime,
+        args.name,
+        scope,
+        dry_run=not args.apply,
+        chunk_size=args.chunk_size,
+        wait_lock_seconds=args.wait_lock,
+        emit=_emit,
+    )
+    code = finish(result.to_json(), result_path=args.result, ok=result.ok)
+    return EXIT_ABORTED if result.aborted else code
+
+
+def _cmd_status(args: argparse.Namespace) -> int:
+    """Read-only: positions, gates and reasons for the agreements in scope."""
+    from etl.agent.status import build_status, status_lines
+
+    runtime = build_runtime("status", env_file=args.env_file, quiet=args.quiet)
+    scope = resolve_scope(args, runtime)
+    with runtime.db.get_engine().connect() as conn:
+        _ = conn.execute(text("SET SESSION TRANSACTION READ ONLY"))
+        status = build_status(conn, runtime.db.database, scope, _emit)
+    for line in status_lines(status):
+        _emit(line)
+    return finish(status, result_path=args.result, ok=True)
+
+
+def _cmd_refresh(args: argparse.Namespace) -> int:
+    """Table-wide gating flags and summary data. The one command with no uuid scope."""
+    from etl.domain.gating import apply_gating
+    from etl.utils.summary_data import refresh_summary_data
+
+    runtime = build_runtime("refresh", env_file=args.env_file, quiet=args.quiet)
+    if not args.apply:
+        _emit("PROGRESS refresh 0/2 dry_run=1")
+        return finish(
+            {"command": "refresh", "dry_run": True, "would_run": ["gating", "summary_data"]},
+            result_path=args.result,
+            ok=True,
+        )
+    with writer_lock(runtime.db, holder="refresh", wait_seconds=args.wait_lock):
+        _emit("PROGRESS refresh 0/2")
+        with runtime.db.get_engine().begin() as conn:
+            counts = apply_gating(conn, runtime.db.database)
+        _emit("PROGRESS refresh 1/2 gating")
+        refresh_summary_data(None, runtime.db)
+        _emit("PROGRESS refresh 2/2 summary_data")
+    return finish(
+        {
+            "command": "refresh",
+            "dry_run": False,
+            "gating_rows_changed": {
+                "agreements": counts.agreements_gated,
+                "pages": counts.pages_gated,
+                "tagged_outputs": counts.tagged_outputs_gated,
+                "xml": counts.xml_gated,
+            },
+        },
+        result_path=args.result,
+        ok=True,
+    )
+
+
+def build_parser() -> argparse.ArgumentParser:
+    from etl.agent.steps import STEPS
+
+    parser = argparse.ArgumentParser(
+        prog="python -m etl.agent",
+        description="Run the Pandects ETL one step at a time on an explicit list of agreements.",
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    steps = commands.add_parser("steps", help="list the steps `step` can run")
+    steps.set_defaults(handler=_cmd_steps)
+
+    step = commands.add_parser(
+        "step",
+        help="run one pipeline step on a list of agreements",
+        description="Run one pipeline step. Without --apply the command only reports "
+        + "which agreements the step would take and why it would skip the others.",
+    )
+    _ = step.add_argument("name", choices=sorted(STEPS))
+    add_scope_arguments(step, allow_queue=True)
+    _ = step.add_argument("--apply", action="store_true", help="run the step; the default is a dry run")
+    _ = step.add_argument("--chunk-size", type=int, help="agreements per transaction")
+    _ = step.add_argument("--wait-lock", type=int, default=0, help="seconds to wait for the writer lock")
+    add_common_arguments(step)
+    step.set_defaults(handler=_cmd_step)
+
+    status = commands.add_parser(
+        "status",
+        help="read-only: what waits at each gate, and why",
+        description="Read-only report of where each agreement stands: one position per agreement, "
+        + "and for each gate (validity, pagination, page review, invalid XML, duplicates) the "
+        + "agreements it holds and the reason.",
+    )
+    add_scope_arguments(status, allow_all=True)
+    add_common_arguments(status)
+    status.set_defaults(handler=_cmd_status)
+
+    refresh = commands.add_parser(
+        "refresh", help="recompute the gating flags and summary data (table-wide)"
+    )
+    _ = refresh.add_argument("--apply", action="store_true", help="write; the default is a dry run")
+    _ = refresh.add_argument("--wait-lock", type=int, default=0, help="seconds to wait for the writer lock")
+    add_common_arguments(refresh)
+    refresh.set_defaults(handler=_cmd_refresh)
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        return int(args.handler(args))
+    except WriterBusyError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_BUSY
+    except (FileNotFoundError, ValueError, RuntimeError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_USAGE

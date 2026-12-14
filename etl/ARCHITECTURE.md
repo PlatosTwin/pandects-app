@@ -7,6 +7,7 @@ The ETL is a Dagster project (`etl/src/etl/`). It reads filings from SEC EDGAR a
 ```
 definitions.py    Dagster entry point (re-exports defs)
 defs/             assets, jobs, resources (Dagster code)
+agent/            plain commands that run one step on a uuid list
 domain/           stage logic, no Dagster
 models/           model code and inference
 utils/            DB, SEC, batch and run-state helpers
@@ -15,6 +16,7 @@ utils/            DB, SEC, batch and run-state helpers
 | Layer | Owns | Import rules |
 |---|---|---|
 | `defs/` | Assets (one module per stage), `jobs.py` (jobs and `defs`), `resources.py` (`DBResource`, `PipelineConfig`, the model resources) | May import everything below it. |
+| `agent/` | `python -m etl.agent`: one command per step, scoped to a list of agreement uuids. See "Agent commands" below. | Imports `defs/` and everything below it. Nothing imports `agent/`. |
 | `domain/` | The logic of each stage: parsing, rules, prompt building, output parsing | Does not import `dagster`. Imports `models/` and `utils/`. One exception today: `domain/a_staging.py` imports `PipelineConfig` from `defs/resources.py`. |
 | `models/` | Model code, training scripts and inference wrappers | Does not import `defs/`. |
 | `utils/` | Shared helpers and operator tools | Some operator tools import `defs/` (for example `post_asset_refresh.py`, `logical_job_runs.py`). |
@@ -38,7 +40,7 @@ Asset modules carry a letter. The letter names the module; it is not the run ord
 | `h_taxonomy_asset.py` | Assign taxonomy ids to sections | OpenAI in `llm` mode |
 | `i_tx_metadata_asset.py` | Transaction metadata (offline or web-search mode) | OpenAI |
 | `j_embed_sections_asset.py` | Section embeddings | Voyage |
-| `k_tax_module_asset.py` | Extract and classify tax clauses from sections | OpenAI |
+| `k_tax_module_asset.py` | Extract and classify tax clauses from sections | OpenAI when `enable_tax_taxonomy` is on (every job asset; the manual `08_tax_module_asset` ignores it) |
 | `l_reader_index_asset.py` | Reader index: outline, defined terms, cross-references | no |
 | `gating_asset.py` | Manual maintenance: gating rules and summary refresh (`99_gating`) | no |
 
@@ -47,6 +49,36 @@ XML verification runs the hard rules (`domain/xml_hard_rules.py`) on every new X
 Never materialize an asset with a paid API without the maintainer.
 
 Jobs are defined in `defs/jobs.py`: `regular_ingest`, `xml_fresh_pipeline`, `xml_repair_cycle_pipeline`, and `ingestion_cleanup_a` through `ingestion_cleanup_d`. Default run config is in `etl/configs/pipeline_config.yaml`.
+
+## Agent commands
+
+`etl/src/etl/agent/` lets an agent run the pipeline one step at a time with no Dagster run, no logical run and no config file. A step calls the same helper as the Dagster asset of that stage, always with an explicit list of agreement uuids.
+
+```bash
+cd etl
+.venv/bin/python -m etl.agent steps
+.venv/bin/python -m etl.agent step tagging --uuids-file run.txt
+.venv/bin/python -m etl.agent step tagging --uuids-file run.txt --apply
+```
+
+| Rule | Detail |
+|---|---|
+| Scope | `--uuids`, `--uuids-file` or `--since YYYY-MM-DD` (by `ingested_date`). A step takes old backlog only with `--all-queued`. |
+| Dry run | The default. It reports which agreements the step would take and gives a reason for every other one. `--apply` runs the step. |
+| Output | stdout: `PROGRESS <step> n/total` lines and one final `RESULT <json>` line. stderr: the log. `--result PATH` writes the full JSON. |
+| Result | Every requested uuid is in exactly one of `done`, `skipped` (with the reason) or `failed`. For a stage with a queue, `done` means the agreement left that queue. |
+| Exit code | 0 clean, 1 some agreements failed, 2 usage or setup error, 3 another step holds the writer lock, 4 the step stopped early (lost writer lock; the result says what did not run). |
+| One writer | A step holds a MariaDB named lock while it writes. A second step is refused, because two writers at once end in lock wait timeouts. The step checks the lock before each chunk and stops if it is gone. The lock only keeps agent commands apart: a Dagster run never takes it, so do not run a Dagster job and an agent step at the same time. |
+| Settings | `--env-file`, else `PANDECTS_ETL_ENV_FILE`, else `etl/.env`. A git worktree has no `etl/.env` and no model files, so run from the main checkout. |
+
+`status` is read-only. It gives every agreement in scope one position (`gate:validity`, `gate:pagination`, `waiting:pre_processing`, `gate:page_review`, `waiting:tagging`, `waiting:xml_build`, `waiting:xml_verify`, `waiting:post_repair_verify`, `gate:invalid_xml`, `retired_xml`, `waiting:sections`, `processed` or `invalid_agreement`), so the counts add up to the scope. For each gate it lists the agreements held, the reason for each, and what clears the gate. It also lists the open duplicate-review pairs and the staging cursor. Notes on the positions: `processed` means the agreement has sections, and the later stages (taxonomy labels, metadata, reader index) are not part of this report; `retired_xml` is an XML a person set invalid (`status_source = manual`, for example a duplicate or a superseded version), which no repair may bring back; `waiting:post_repair_verify` is an XML the model repair cycle rebuilt, which only the Dagster post-repair verify asset takes; the page gate is reported as two gates, `page_review` (labels to review) and `few_body_pages` (fewer than 5 body pages); a duplicate pair is marked `moot` when one side no longer exists or both sides are invalid. The command prints `PROGRESS status n/3`, then `STATUS` summary lines, then the `RESULT` line.
+
+```bash
+.venv/bin/python -m etl.agent status --since 2026-12-13
+.venv/bin/python -m etl.agent status --all --result status.json
+```
+
+Steps: `pre_processing`, `tagging`, `xml_build`, `xml_verify` (hard rules only), `sections`, `taxonomy_gold_backfill`, `reader_index`. `refresh` recomputes the gating flags and summary data for the whole table. To add a step, add a `StepSpec` to `STEPS` in `agent/steps.py`: the queue SQL that says which uuids the stage takes, the helper call, and the reason function in `agent/state.py`.
 
 ## Models
 
