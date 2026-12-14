@@ -11,7 +11,7 @@ from requests.models import Response
 
 from etl.defs.a_staging_asset import staging_asset
 from etl.defs.resources import DBResource, PipelineConfig
-from etl.domain.a_staging import (
+from etl.domain.a_staging_sec_fetch import (
     SecDailyIndexUnavailable,
     parse_index_file,
 )

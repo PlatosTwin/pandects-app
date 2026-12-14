@@ -95,19 +95,20 @@ Run the checks for each area you change. Each command runs from the repo root un
 
 | Area | Command |
 |---|---|
-| Backend tests | `SKIP_MAIN_DB_REFLECTION=1 backend/venv/bin/python -m unittest discover backend/tests -v` |
+| Backend tests | `SKIP_MAIN_DB_REFLECTION=1 backend/venv/bin/python -m unittest discover -s backend/tests -t . -v` |
 | Backend types | `backend/venv/bin/python -m basedpyright -p backend/pyrightconfig.json` |
 | OpenAPI specs | `backend/venv/bin/python -m backend.scripts.export_openapi --check` |
 | Frontend | `cd frontend && npm ci && npm run check:api && npm test && npm run typecheck && npm run lint && npm run build` |
 | ETL tests | `cd etl && .venv/bin/python -m unittest discover -s tests` |
-| ETL types | `etl/.venv/bin/basedpyright etl/src` |
+| ETL types | `cd etl && .venv/bin/basedpyright -p .` (settings in `[tool.basedpyright]` in `etl/pyproject.toml`) |
+| ETL lint | `uv tool run ruff@0.17.7 check etl` (settings in the root `ruff.toml`) |
 | Docs | `cd docs && yarn install --frozen-lockfile && yarn build` |
 | Email templates | `cd emails && npm ci && npm run check` |
 | Env docs | `python3 scripts/check_env_docs.py` |
 
-The backend venv uses Python 3.11. `backend/requirements.txt` holds the runtime packages only. Install `backend/requirements-dev.txt` (runtime plus test and type-check tools) to run the backend checks. The ETL venv is built from `etl/uv.lock`. `make help` lists short forms of some of these.
+The backend venv uses Python 3.11. `backend/requirements.txt` holds the runtime packages only. Install `backend/requirements-dev.txt` (runtime plus test and type-check tools) to run the backend checks. The ETL venv is built from `etl/uv.lock`. `make help` lists short forms of these, and `make ci-local` runs the main ones in CI order.
 
-CI: `Backend Quality` runs on pull requests that touch `backend/`, `emails/`, `bulk/` or a few other files its tests read (the workflow lists them), and before each backend deploy. `Frontend Quality` runs before each frontend deploy and in `OSS Quality`. It builds the client with the `[build.args]` from `frontend/fly.toml`. `OSS Quality` also builds the docs site, type-checks and renders the email templates, and runs `scripts/check_env_docs.py`. `ETL Quality` runs on pull requests and pushes that touch `etl/`, and runs the same `check_env_docs.py` step. `Changelog Guard` fails a change to the public dataset files, `backend/schemas/public_api.py`, `backend/mcp/` or `frontend/public/openapi.yaml` that has no changelog entry. No CI check runs the code in `db/`.
+CI: `Backend Quality` runs on pull requests that touch `backend/`, `emails/`, `bulk/` or a few other files its tests read (the workflow lists them), and before each backend deploy. `Frontend Quality` runs before each frontend deploy and in `OSS Quality`. It builds the client with the `[build.args]` from `frontend/fly.toml`. `OSS Quality` also builds the docs site, type-checks and renders the email templates, and runs `scripts/check_env_docs.py`. `ETL Quality` runs on pull requests and pushes that touch `etl/` or `ruff.toml`. It runs the same `check_env_docs.py` step, ruff, basedpyright and the ETL unit tests. `Changelog Guard` fails a change to the public dataset files, `backend/schemas/public_api.py`, `backend/mcp/` or `frontend/public/openapi.yaml` that has no changelog entry. No CI check runs the code in `db/`.
 
 ## Commands
 

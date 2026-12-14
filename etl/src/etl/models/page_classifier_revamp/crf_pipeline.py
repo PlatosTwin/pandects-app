@@ -338,7 +338,7 @@ def load_page_dataframe(data_path: Path) -> pd.DataFrame:
     working["label"] = working["label"].astype(str)
     order_array = np.asarray(pd.to_numeric(working["order"], errors="raise"), dtype=np.int64)
     working["order"] = order_array.tolist()
-    if (working["order"] < 0).any():
+    if cast(bool, (working["order"] < 0).any()):
         raise ValueError("Page `order` values must be non-negative.")
 
     unknown_labels = sorted(set(working["label"]) - set(PAGE_LABELS))

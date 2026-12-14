@@ -1,0 +1,14 @@
+# Minimal lint: real errors only (undefined names, unused imports and
+# variables, syntax errors, mutable or call defaults). No formatter and no
+# import sorting.
+target-version = "py311"
+extend-exclude = [
+    "graphify-out",
+    "paper",
+    "**/node_modules",
+    "**/venv",
+    "**/.venv",
+]
+
+[lint]
+select = ["F", "E9", "B006", "B008"]
