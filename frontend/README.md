@@ -57,13 +57,13 @@ npm run build
 
 `npm run build` runs, in order:
 
-1. `build:client`: `vite build` into `dist/spa`, the sitemap (`scripts/generate-sitemap.mjs`), the prerendered pages (`vite.config.prerender.ts` and `scripts/render-prerendered.mjs`, written to `dist/spa/prerender/`), then three checks: SEO output, CSP hashes (`scripts/compute-csp-script-hashes.mjs` rewrites `shared/csp-script-hashes.generated.json`, then `scripts/validate-csp.mjs`), and the asset size budget (`scripts/check-asset-budgets.mjs`).
+1. `build:client`: `vite build` into `dist/spa`, the sitemap (`scripts/generate-sitemap.mjs`), the prerendered pages (`vite.config.prerender.ts` and `scripts/render-prerendered.mjs`, written to `dist/spa/prerender/`), then three checks: SEO output, CSP hashes (`scripts/compute-csp-script-hashes.mjs --check` fails when `shared/csp-script-hashes.generated.json` is out of date, then `scripts/validate-csp.mjs`), and the asset size budget (`scripts/check-asset-budgets.mjs`).
 2. `build:server`: the Express server bundle (`server/`, `vite.config.server.ts`) into `dist/server`.
 3. `validate:server`: imports that bundle and checks that it builds an Express app.
 
 Production does not run the Express server. `Dockerfile` builds the app and copies `dist/spa` into an nginx image, configured by `nginx.conf`. The security headers have three copies: `nginx.conf`, `netlify.toml` and `server/security-headers.ts`. `scripts/validate-csp.mjs` fails the build when the CSP in `nginx.conf` or `netlify.toml` misses a hash from `shared/csp-script-hashes.generated.json` or allows `'unsafe-inline'` scripts.
 
-A push to `main` that touches `frontend/` runs `.github/workflows/deploy-frontend.yml`: the Frontend Quality checks (`check:api`, tests, typecheck, lint), then a Fly deploy with `fly.toml`. `VITE_*` build values come from `[build.args]` in `fly.toml`.
+A push to `main` that touches `frontend/`, `branding/` or `LICENSE.md` runs `.github/workflows/deploy-frontend.yml`: the Frontend Quality checks (`check:api`, tests, typecheck, lint, and `build:client` with the `[build.args]` from `fly.toml`), then a Fly deploy with `fly.toml`. The Docker build copies `branding/` and `LICENSE.md` from the repo root, and the root `.dockerignore` decides what the build sees. `VITE_*` build values come from `[build.args]` in `fly.toml`.
 
 ## API types
 
@@ -105,8 +105,6 @@ Current overrides:
 | Override | Pulled in by | Reason |
 |---|---|---|
 | `qs` `^6.15.1` | `express` 5 and `body-parser` | Patched parser version. |
-| `diff` `^8.0.3` | `@flydotio/dockerfile` (a dev dependency that no script calls) | Patched version. |
-| `shell-quote` `^1.9.0` | `@flydotio/dockerfile` | Patched version. |
 | `cross-spawn` `^7.1.1` | `eslint` and other build tools | Fixes GHSA-w3gc-668g-rf8f (Windows command injection). `7.1.0` was the first fix for GHSA-ghv9-86vm-4v8m. |
 | `recharts` > `react-is` `^19.3.1` | `recharts` | Older `react-is` does not recognize React 19 elements. |
 | `eslint-plugin-jsx-a11y` > `eslint` `$eslint` | `eslint-plugin-jsx-a11y` | Its latest release declares `eslint` peers only up to 9. The override lets it use the project's ESLint 10. |

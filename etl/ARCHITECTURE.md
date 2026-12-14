@@ -51,8 +51,8 @@ Jobs are defined in `defs/jobs.py`: `regular_ingest`, `xml_fresh_pipeline`, `xml
 | Folder | Contents | Used by the pipeline |
 |---|---|---|
 | `models/page_classifier_revamp/` | CRF page classifier, review model, TypeSafe page judgments | yes (`ClassifierModel`, `ReviewModel`) |
-| `models/ner/` | NER tagger (training and `NERInference`) | yes (`TaggingModel`) |
-| `models/taxonomy/ml/` | Section taxonomy classifier | yes (`TaxonomyModel`) |
+| `models/ner/` | NER tagger. The pipeline loads `NERInference` from `ner_inference.py`. `ner.py` (with `ner_trainer.py` and `ner_datasets.py`) is the training CLI only. | yes (`TaggingModel`) |
+| `models/taxonomy/ml/` | Section taxonomy classifier. The pipeline loads `TaxonomyInference` from `inference.py`. `taxonomy.py` is the trainer and its CLI. | yes (`TaxonomyModel`) |
 | `models/exhibit_classifier/` | Exhibit classifier used in staging | yes |
 | `models/taxonomy/deepseek/` | Offline taxonomy experiment scripts | no |
 
@@ -62,15 +62,17 @@ Saved model files are loaded by path from the `*_constants.py` modules (`NER_CKP
 
 | Module | Owns |
 |---|---|
-| `defs/f_xml_asset.py` | XML build and verify assets |
-| `defs/d_ai_repair_asset.py` | AI repair batch assets |
-| `defs/i_tx_metadata_asset.py` | Transaction metadata assets |
-| `domain/f_xml.py` | XML assembly logic |
 | `domain/page_furniture.py` | Removal of running page headers and footers |
+| `defs/d_ai_repair_asset.py` | AI repair batch assets |
 | `domain/reader_index.py` | Reader index builder |
-| `models/ner/ner.py`, `models/ner/ner_classes.py` | NER model, data and inference |
+| `domain/f_xml.py` | XML assembly logic |
+| `defs/i_tx_metadata_asset.py` | Transaction metadata assets |
+| `models/taxonomy/ml/taxonomy.py` | Taxonomy classifier training and its CLI |
+| `defs/f_xml_repair_cycle_asset.py`, `defs/f_xml_asset.py` | XML build, verify and repair-cycle assets |
+| `domain/b_pre_processing.py` | Page splitting and text formatting |
+| `models/ner/ner_classes.py` | NER model, loss and constrained CRF decoder |
 | `models/page_classifier_revamp/crf_pipeline.py` | CRF page classifier pipeline |
-| `models/taxonomy/ml/taxonomy.py` | Taxonomy model and inference |
+| `domain/xml_hard_rules.py` | Hard rules that decide whether an agreement XML tree is valid |
 
 ## Contracts
 

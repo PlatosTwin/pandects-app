@@ -19,14 +19,14 @@ mcp/*             MCP routes and tools
 |---|---|---|
 | `app.py` | `create_app`, the typed deps builders, request hooks and blueprint registration, CLI commands, the exact search-count cache | everything |
 | `routes/` | One blueprint module per resource. Parses arguments, applies route caches, shapes responses. | `services`, `schemas`, `core`, `auth`, `models`, the top-level helper modules |
-| `services/` | Queries and side effects shared by REST and MCP | `models`, `schemas`, `core`, `auth`, the top-level helper modules |
+| `services/` | Queries and side effects shared by REST and MCP | `models`, `schemas`, `core` (including deps types from `core/deps.py`), `auth`, the top-level helper modules |
 | `models/` | `auth.py` (auth DB models), `main_db.py` (main DB reflection and connection) | `extensions` |
 | `schemas/` | Request and response schemas, the OpenAPI source | `filtering`, `text_search`, `services` (labels only) |
-| `core/` | Shared runtime plumbing | `models`, `extensions`, `auth` (rate limits only) |
-| `auth/` | Auth runtimes | `core`, `models`, `extensions` |
+| `core/` | Shared runtime plumbing and the deps contracts (`core/deps.py`) | `models`, `extensions`, `auth` (rate limits only) |
+| `auth/` | Auth runtimes | `core` (including `AuthDeps` from `core/deps.py`), `models`, `extensions` |
 | `mcp/` | `/mcp`, its metadata routes, and the tools | `services`, `auth`, `core`, `schemas`, `models`, deps types from `routes/deps.py` |
 
-Two exceptions to "lower layers never import `routes/`" exist today. `services/agreements_service.py`, `sections_service.py`, `favorites_service.py` and `tax_clauses_service.py` import deps types and protocols from `backend/routes/deps.py`. `auth/account.py` and `auth/identity_links.py` import `AuthDeps` from there. Do not add more.
+Services, core, models, auth and MCP never import `backend.app` or `backend/routes/`. Core and models also stay below services, MCP and auth. `backend/tests/test_import_layering.py` enforces this. Its allowlist names the only exceptions: four MCP modules still take deps types through the re-export in `backend/routes/deps.py`, and `core/rate_limit.py` imports `auth/session_runtime.py`. The test also fails when an allowlist entry is no longer needed.
 
 Top-level helper modules:
 
@@ -56,11 +56,11 @@ Top-level helper modules:
 
 Other services: `dumps.py` (R2 client, active dump version), `notifications.py` (maintainer emails), `side_effects.py` (background workers, usage recorder), `async_tasks.py` (the queue behind async side effects), `snippets.py` (XML excerpts for search), `reference_labels.py` (labels next to raw codes), `taxonomy_service.py` (taxonomy trees, labels, counts), `tax_clauses_service.py`, `counsel_leaderboards.py`, `transaction_charts_service.py` and `transaction_chart_schema.py` (stored transaction structure charts).
 
-`core/`: `config.py`, `errors.py`, `hooks.py`, `rate_limit.py`, `caching.py` (`ttl_cached`), `fulltext_slots.py` (server-wide cap on concurrent full-text searches), `pagination.py`, `runtime_utils.py`.
+`core/`: `config.py`, `deps.py` (deps contracts), `ids.py` (shared UUID patterns), `errors.py`, `hooks.py`, `rate_limit.py`, `caching.py` (`ttl_cached`), `fulltext_slots.py` (server-wide cap on concurrent full-text searches), `pagination.py`, `runtime_utils.py`.
 
 ## Route dependency injection
 
-- Route registration is explicit and typed. The deps dataclasses and protocols are in `backend/routes/deps.py`. `TaxClausesDeps` is in `backend/routes/tax_clauses.py`, `TransactionChartsDeps` in `backend/routes/transaction_charts.py`, `FavoritesDeps` in `backend/services/favorites_service.py`, and `McpDeps` in `backend/mcp/routes/deps.py`.
+- Route registration is explicit and typed. `backend/core/deps.py` holds the protocols and the deps that services and auth helpers take (`SectionsServiceDeps`, `AgreementsDeps`, `ReferenceDataDeps`, `AuthDeps`). `backend/routes/deps.py` holds the route-only wrapper `SectionsDeps` and re-exports some core names for `backend/mcp/**`. `TaxClausesDeps` is in `backend/routes/tax_clauses.py`, `TransactionChartsDeps` in `backend/routes/transaction_charts.py`, `FavoritesDeps` in `backend/services/favorites_service.py`, and `McpDeps` in `backend/mcp/routes/deps.py`.
 - `backend.app._build_route_deps()` builds `SectionsDeps`, `AgreementsDeps`, `ReferenceDataDeps`, `TaxClausesDeps` and `AuthDeps` once per app. `_build_favorites_deps()` builds `FavoritesDeps`.
 - `McpDeps` reuses the sections, agreements, reference-data and tax-clauses deps.
 - `AccessContextProtocol` is the shared typed access-context contract for route and service calls.
@@ -150,7 +150,8 @@ Auth DB schema changes go through Alembic only (`backend/alembic.ini`, `backend/
 
 - `backend/tests/test_route_contracts.py`: route and operationId stability.
 - `backend/tests/test_auth_dependencies.py`: auth deps wiring.
-- `backend/tests/test_runtime_typing_guards.py`: blocks broad file-level pyright suppressions in runtime files and guards `Callable[..., Any]` use in `backend/routes/deps.py`.
+- `backend/tests/test_runtime_typing_guards.py`: blocks broad file-level pyright suppressions in runtime files and guards `Callable[..., Any]` use in `backend/core/deps.py`.
+- `backend/tests/test_import_layering.py`: the import layering described under Layers.
 - `backend/tests/test_core_caching.py`: `ttl_cached`. `backend/tests/test_api_validation.py`: error envelope codes.
 - Run the backend tests with `SKIP_MAIN_DB_REFLECTION=1`. No test needs the main dataset.
 

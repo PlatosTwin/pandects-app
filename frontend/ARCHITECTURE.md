@@ -19,8 +19,8 @@ scripts/                   build, codegen, checks
 
 | Folder | Owns |
 |---|---|
-| `client/pages/` | Route components, loaded lazily from `client/lib/routes.tsx`. `pages/search/` holds parts of the search page. |
-| `client/components/` | Shared UI. `components/ui/` holds the primitives. Feature folders: `auth/`, `favorites/`, `landing/`, `reader/`, `taxonomy/`, `eval-metrics/`. |
+| `client/pages/` | Route components, loaded lazily from `client/lib/routes.tsx`. Subfolders hold parts of one page: `search/`, `taxonomy/` and `trends/`. |
+| `client/components/` | Shared UI. `components/ui/` holds the primitives. Feature folders: `agreement-index/`, `auth/`, `favorites/`, `landing/`, `reader/`, `taxonomy/`, `eval-metrics/`. |
 | `client/hooks/` | Data hooks over React Query, plus `use-toast` and `use-mobile` |
 | `client/contexts/` | `AuthContext`, `FavoritesContext` |
 | `client/lib/` | API client (`lib/api/`), auth fetch, query client and keys, the `ROUTES` table, analytics, parsing and formatting helpers |
@@ -36,11 +36,12 @@ Path aliases (`tsconfig.json`): `@/*` is `client/*` and `@shared/*` is `shared/*
 | Module | Owns |
 |---|---|
 | `client/pages/SourcesMethods.tsx` | The sources and methods page |
-| `client/pages/Account.tsx` | Account, API keys and usage |
-| `client/components/AgreementReader.tsx` | The agreement reader |
-| `client/components/AgreementIndexOverview.tsx` | The agreement index overview |
-| `client/components/XMLRenderer.tsx` | Rendering agreement XML |
 | `client/lib/transaction-chart-layout.ts` | Layout of transaction structure charts |
+| `client/components/AgreementReader.tsx` | The agreement reader |
+| `client/pages/Account.tsx` | Account, API keys and usage |
+| `client/components/XMLRenderer.tsx` | Rendering agreement XML |
+| `client/pages/Search.tsx` | The search page |
+| `client/pages/TransactionStructure.tsx` | The transaction structure chart page |
 
 ## Data fetching
 
@@ -60,7 +61,7 @@ Path aliases (`tsconfig.json`): `@/*` is `client/*` and `@shared/*` is `shared/*
 ## Contracts
 
 - `shared/api.gen.ts` is generated from `backend/openapi/ui-openapi.json` (`npm run gen:api`). Never edit it by hand. Response types in `shared/*.ts` alias its schemas. `npm run check:api` fails in CI when it is stale.
-- `shared/csp-script-hashes.generated.json` is rewritten by `npm run compute:csp` (part of `npm run build`). The CSP in `nginx.conf` and `netlify.toml` must carry its hashes.
+- `shared/csp-script-hashes.generated.json` is rewritten by `npm run compute:csp`. `npm run build` only checks it and fails when it is out of date. The CSP in `nginx.conf` and `netlify.toml` must carry its hashes.
 - The entry JavaScript and CSS have size budgets in `scripts/check-asset-budgets.mjs`. The build fails when one is over.
 - Brand, typography and font loading follow `STYLEGUIDE.md`. Do not change them as part of other work.
 - Google Analytics setup in `index.html`, pageview timing, event names and event parameters are the measurement contract. Do not change them as part of other work.

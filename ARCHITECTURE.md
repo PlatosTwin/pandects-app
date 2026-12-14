@@ -15,7 +15,7 @@ Each area has its own guide: `backend/ARCHITECTURE.md`, `frontend/ARCHITECTURE.m
 | `backend/` | Flask API (`/v1`), auth, MCP server, OpenAPI source | Fly |
 | `frontend/` | Vite + React web app, served by nginx | Fly |
 | `docs/` | Docusaurus guides and API reference | Fly |
-| `emails/` | React Email templates and Resend sync | The maintainer's machine |
+| `emails/` | React Email templates and Resend sync | Inside the backend image, which renders the templates at runtime; the Resend sync runs on the maintainer's machine |
 | `branding/` | Shared brand links, tokens and logos | Build input for `frontend/` and `docs/` |
 | `examples/` | Public notebooks that call the API | Anywhere |
 | `marketplace/` | Listing material for MCP directories | Not deployed |
@@ -66,7 +66,7 @@ docs/ renders frontend/public/openapi.yaml
 | Public dataset changes | `bulk/public_tables.txt`, `bulk/schema_docs/table_docs.yml`, and an entry in `bulk/changelog/changelog.yml` |
 | Public guides | `docs/docs/` |
 | Repo-wide checks | `scripts/` |
-| Local one-off scripts and scratch data | Git-ignored folders only, for example `etl/tmp/`. Never commit them. |
+| Local one-off scripts and scratch data | Git-ignored folders only. For ETL work use `etl/scratch/` (see its README). Never commit them. |
 | Design notes and plans | `docs/plans/` |
 
 `CLAUDE.md` and `AGENTS.md` files are git-ignored. They hold local instructions and are never committed.
@@ -79,9 +79,9 @@ Never edit these by hand. Change the source and run the command.
 |---|---|---|
 | `frontend/public/openapi.yaml`, `backend/openapi/ui-openapi.json` | `python -m backend.scripts.export_openapi` (from the repo root, backend venv) | `backend/schemas/`, the Flask routes |
 | `frontend/shared/api.gen.ts` | `npm run gen:api` in `frontend/` | `backend/openapi/ui-openapi.json` |
-| `frontend/shared/csp-script-hashes.generated.json` | `npm run compute:csp` in `frontend/` (also part of `npm run build`) | Inline scripts in the built HTML |
-| `docs/docs/pandects/*` (API reference pages) | `npm run gen-api` in `docs/` (part of the docs build) | `frontend/public/openapi.yaml` |
-| `docs/static/llms*` (git-ignored) | `npm run gen-llms` in `docs/` (part of the docs build) | Docs pages and the API spec |
+| `frontend/shared/csp-script-hashes.generated.json` | `npm run compute:csp` in `frontend/` (`npm run build` fails when it is out of date) | Inline scripts in the built HTML |
+| `docs/docs/pandects/*` (API reference pages) | `yarn gen-api` in `docs/` (part of the docs build) | `frontend/public/openapi.yaml` |
+| `docs/static/llms*` (git-ignored) | `yarn gen-llms` in `docs/` (part of the docs build) | Docs pages and the API spec |
 | `bulk/changelog/CHANGELOG.md`, `docs/docs/guides/changelog.md` | `python3 bulk/changelog/render_changelog.py render` (needs PyYAML) | `bulk/changelog/changelog.yml` |
 | `bulk/schema_docs/pandects.dbml`, `docs/docs/guides/bulk-data-schema.md` | `bulk/schema_docs/generate_schema_docs.py` (needs the live database; maintainer only) | `bulk/schema_docs/table_docs.yml` and the database schema |
 | `etl/tests/fixtures/reader_offset_contract/expected.json` | `REGEN_READER_CONTRACT=1` with `tests.test_reader_offset_contract`, from `etl/` | `etl/src/etl/domain/reader_index.py` |
@@ -102,11 +102,12 @@ Run the checks for each area you change. Each command runs from the repo root un
 | ETL tests | `cd etl && .venv/bin/python -m unittest discover -s tests` |
 | ETL types | `etl/.venv/bin/basedpyright etl/src` |
 | Docs | `cd docs && yarn install --frozen-lockfile && yarn build` |
+| Email templates | `cd emails && npm ci && npm run check` |
 | Env docs | `python3 scripts/check_env_docs.py` |
 
-The backend venv uses Python 3.11 (`backend/requirements.txt`). The ETL venv is built from `etl/uv.lock`. `make help` lists short forms of some of these.
+The backend venv uses Python 3.11. `backend/requirements.txt` holds the runtime packages only. Install `backend/requirements-dev.txt` (runtime plus test and type-check tools) to run the backend checks. The ETL venv is built from `etl/uv.lock`. `make help` lists short forms of some of these.
 
-CI: `Backend Quality` runs on pull requests that touch `backend/`. `Frontend Quality` runs before each frontend deploy and in `OSS Quality`. `ETL Quality` runs on pull requests that touch `etl/`. `Changelog Guard` fails a change to the public dataset files, `backend/schemas/public_api.py` or `backend/mcp/` that has no changelog entry. No CI check runs for `db/` or most of `bulk/`.
+CI: `Backend Quality` runs on pull requests that touch `backend/`, `emails/`, `bulk/` or a few other files its tests read (the workflow lists them), and before each backend deploy. `Frontend Quality` runs before each frontend deploy and in `OSS Quality`. It builds the client with the `[build.args]` from `frontend/fly.toml`. `OSS Quality` also builds the docs site and type-checks and renders the email templates. `ETL Quality` runs on pull requests and pushes that touch `etl/`. `Changelog Guard` fails a change to the public dataset files, `backend/schemas/public_api.py`, `backend/mcp/` or `frontend/public/openapi.yaml` that has no changelog entry. No CI check runs the code in `db/`.
 
 ## Commands
 
@@ -114,7 +115,7 @@ Safe to run at any time:
 
 - every command in "Checks";
 - `python -m backend.scripts.export_openapi`, `npm run gen:api`, `npm run compute:csp`, `python3 bulk/changelog/render_changelog.py render`;
-- the local dev servers: `make dev-backend-safe`, `npm run dev` in `frontend/`, `npm run start` in `docs/`.
+- the local dev servers: `make dev-backend-safe`, `npm run dev` in `frontend/`, `yarn start` in `docs/`.
 
 Never run without the maintainer:
 
@@ -130,11 +131,11 @@ Never run without the maintainer:
 
 | Paths changed | Workflow | Result |
 |---|---|---|
-| `backend/**` | `deploy-backend.yml` | Backend Quality, then a Fly deploy of the API. The release command runs the Alembic migrations on the production auth database. |
-| `frontend/**` | `deploy-frontend.yml` | Frontend Quality, then a Fly deploy of the web app |
+| `backend/**`, `emails/**` (not `.md` files) | `deploy-backend.yml` | Backend Quality, then a Fly deploy of the API. The release command runs the Alembic migrations on the production auth database. |
+| `frontend/**`, `branding/**`, `LICENSE.md` | `deploy-frontend.yml` | Frontend Quality, then a Fly deploy of the web app |
 | `docs/**`, `branding/**`, `frontend/public/openapi.yaml` | `deploy-docs.yml` | Fly deploy of the docs site |
 | `db/**` (not `.md` or `.sql` files) | `deploy-db.yml` | Fly deploy of the production MariaDB |
 | `bulk/schema_docs/pandects.dbml` | `publish-dbdocs.yml` | Publishes the schema to dbdocs.io |
 | most code folders | `graphify-graph.yml` | Rebuilds `graphify-out/` and pushes it to `main` |
 
-A doc-only change inside `backend/` or `frontend/` still deploys that service. Nothing deploys `etl/`, `bulk/` scripts, `emails/` or `pg/`.
+A doc-only change inside `backend/` or `frontend/` still deploys that service. Nothing deploys `etl/`, `bulk/` scripts or `pg/`.

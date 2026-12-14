@@ -63,7 +63,7 @@ The ETL writes to the main MariaDB dataset. Schema changes are SQL files in `sql
 
 ## Scratch and one-off work
 
-Keep local one-off scripts, notebooks and data out of `src/etl/`. These paths are ignored by `.gitignore` and are the place for them: `etl/tmp/`, `etl/src/etl/tmp/` and `etl/backfills/`. Never commit a file from them.
+Keep local one-off scripts, notebooks and data out of `src/etl/`. Put them in `etl/scratch/`. Git ignores everything there except its README, which gives the folder layout and how to run a script. The older ignored folders `etl/tmp/`, `etl/src/etl/tmp/` and `etl/backfills/` still exist. Never commit a file from these folders.
 
 A one-off tool that stays useful goes to `src/etl/utils/` with a test.
 

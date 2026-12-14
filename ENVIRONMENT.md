@@ -168,8 +168,6 @@ Vite reads `VITE_*` values at build time from `frontend/.env.local` or the shell
 | `VITE_PANDA_END_STYLE` | Easter egg end style. | default style | public |
 | `VITE_DEV_HOST` | Dev server host. | `localhost` | public |
 | `VITE_DEV_HTTPS_CERT`, `VITE_DEV_HTTPS_KEY` | TLS files for `npm run dev:https`. | generated with OpenSSL | public |
-| `VITE_ZITADEL_AUTHORITY`, `VITE_ZITADEL_CLIENT_ID` | Zitadel website sign-in. Sign-in through Zitadel is off when either is unset. | none | maintainer |
-| `VITE_ZITADEL_REDIRECT_URI`, `VITE_ZITADEL_SCOPES`, `VITE_ZITADEL_RESOURCE`, `VITE_ZITADEL_AUDIENCE`, `VITE_ZITADEL_AUTHORIZATION_ENDPOINT`, `VITE_ZITADEL_TOKEN_ENDPOINT` | Optional Zitadel request settings. | defaults in `frontend/client/lib/zitadel-link.ts` | maintainer |
 | `PUBLIC_ORIGIN` | Site origin for the sitemap, prerendered pages and the Node server's SEO tags. | `https://pandects.org` | public |
 | `PUBLIC_DOCS_URL` | Docs site URL for the Node server. | `https://docs.pandects.org` | public |
 
@@ -188,8 +186,7 @@ ETL work needs private data. Most variables are `maintainer`.
 | `DEEPSEEK_API_KEY` | Taxonomy experiment scripts under `etl/src/etl/models/taxonomy/deepseek/`. Billed. | none | yes |
 | `ETL_HTML_FORMATTER_MODE` | `legacy` or `rendered` HTML-to-text mode in pre-processing. | `legacy` | no |
 | `CHROME_BIN` | Chrome binary for the `rendered` mode. | the macOS Chrome path | no |
-| `PANDECTS_REPO_ROOT` | Repo root for NER model paths. | found from the file location | no |
-| `PAGE_CLASSIFIER_XGB_*` | Training settings of the XGBoost page classifier in `etl/src/etl/models/page_classifier/classifier_xgb.py` (trials, boost rounds, early stopping, mode and the `MOE_*` settings). See that file for each default. | in code | no |
+| `PANDECTS_NER_ROOT` | Root of the NER folder (configs, data, eval metrics, logs, model files) in `etl/src/etl/models/ner/paths.py`. The older name `PANDECTS_REPO_ROOT` is still accepted. | found from the file location | no |
 | `SKIP_MAIN_DB_REFLECTION` | Set to `1` when ETL tools import backend modules. | unset | no |
 
 Test switch: `REGEN_READER_CONTRACT=1` rewrites the expected fixture of `etl/tests/test_reader_offset_contract.py`.
