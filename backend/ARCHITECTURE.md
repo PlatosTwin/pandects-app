@@ -150,7 +150,7 @@ Auth DB schema changes go through Alembic only (`backend/alembic.ini`, `backend/
 
 - `backend/tests/test_route_contracts.py`: route and operationId stability.
 - `backend/tests/test_auth_dependencies.py`: auth deps wiring.
-- `backend/tests/test_runtime_typing_guards.py`: blocks broad file-level pyright suppressions in runtime files and guards `Callable[..., Any]` use in `backend/core/deps.py`.
+- `backend/tests/test_runtime_typing_guards.py`: blocks broad file-level pyright suppressions in every tracked backend runtime file, allows no inline `type: ignore` or `pyright: ignore`, and guards `Callable[..., Any]` use in `backend/core/deps.py`.
 - `backend/tests/test_import_layering.py`: the import layering described under Layers.
 - `backend/tests/test_core_caching.py`: `ttl_cached`. `backend/tests/test_api_validation.py`: error envelope codes.
 - Run the backend tests with `SKIP_MAIN_DB_REFLECTION=1`. No test needs the main dataset.

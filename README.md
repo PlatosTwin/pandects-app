@@ -52,7 +52,8 @@ For `etl/`, `bulk/`, `db/`, `pg/`, and credential-backed parts of `emails/`, con
 
 - Python 3.11
 - Node.js 24.x
-- npm 10+
+- npm 10+ (for `frontend/` and `emails/`)
+- Yarn 1.22 for `docs/` (`corepack enable` provides it)
 - `caffeinate` if you want to use the repo's preferred long-running command style on macOS
 
 Optional maintainer tooling:
@@ -121,15 +122,16 @@ You can point the frontend at:
 
 ```bash
 cd docs
-npm install
-npm run build
+corepack enable
+yarn install --frozen-lockfile
+yarn build
 ```
 
 For local docs development:
 
 ```bash
 cd docs
-npm run dev:clean
+yarn dev:clean
 ```
 
 Default local docs URL: `http://localhost:3001`
