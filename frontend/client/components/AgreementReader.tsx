@@ -1163,7 +1163,6 @@ export function AgreementReader({
                 {docReady && renderedXml !== null ? (
                   <XMLRenderer
                     xmlContent={renderedXml}
-                    mode="agreement"
                     isMobile={isMobile}
                     className={cn(
                       // No leading-*: each text size brings its own line height.

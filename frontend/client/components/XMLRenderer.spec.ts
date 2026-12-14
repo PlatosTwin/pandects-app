@@ -110,10 +110,9 @@ describe("normalizeAgreementTableOfContentsText", () => {
 });
 
 describe("XMLRenderer table of contents rendering", () => {
-  it("normalizes TOC rows from nested text tags in agreement mode", () => {
+  it("normalizes TOC rows from nested text tags", () => {
     const markup = renderToStaticMarkup(
       createElement(XMLRenderer, {
-        mode: "agreement",
         xmlContent: `
           <document>
             <tableOfContents>
@@ -137,7 +136,6 @@ describe("XMLRenderer table of contents rendering", () => {
   it("renders a deduplicated heading and aligned entry rows", () => {
     const markup = renderToStaticMarkup(
       createElement(XMLRenderer, {
-        mode: "agreement",
         xmlContent: `
           <document>
             <tableOfContents>
@@ -186,10 +184,9 @@ const AGREEMENT_FIXTURE = `<?xml version="1.0"?>
   <sigPages><text>Signatures here</text></sigPages>
 </document>`;
 
-describe("XMLRenderer agreement mode anchors and structure", () => {
+describe("XMLRenderer anchors and structure", () => {
   const markup = renderToStaticMarkup(
     createElement(XMLRenderer, {
-      mode: "agreement",
       xmlContent: AGREEMENT_FIXTURE,
     }),
   );
@@ -225,7 +222,6 @@ describe("XMLRenderer agreement mode anchors and structure", () => {
   it("renders only body content when showBodyOnly is set", () => {
     const bodyOnly = renderToStaticMarkup(
       createElement(XMLRenderer, {
-        mode: "agreement",
         xmlContent: AGREEMENT_FIXTURE,
         showBodyOnly: true,
       }),
@@ -236,26 +232,10 @@ describe("XMLRenderer agreement mode anchors and structure", () => {
   });
 });
 
-describe("XMLRenderer search mode", () => {
-  it("renders tag markers and collapsible text content", () => {
-    const markup = renderToStaticMarkup(
-      createElement(XMLRenderer, {
-        mode: "search",
-        xmlContent:
-          "<result><text>Some snippet with a <definition>Defined Term</definition> inside.</text></result>",
-      }),
-    );
-    expect(markup).toContain("&lt;result&gt;");
-    expect(markup).toContain("&lt;definition&gt;");
-    expect(markup).toContain("Defined Term");
-    expect(markup).toContain('data-collapse-toggle="true"');
-  });
-});
-
 describe("XMLRenderer unparseable content fallback", () => {
   const expectFallback = (xmlContent: string) => {
     const markup = renderToStaticMarkup(
-      createElement(XMLRenderer, { mode: "agreement", xmlContent }),
+      createElement(XMLRenderer, { xmlContent }),
     );
     expect(markup).toContain("Unable to render this document");
     expect(markup).toContain('role="alert"');
@@ -275,10 +255,7 @@ describe("XMLRenderer unparseable content fallback", () => {
 
   it("still renders recoverable malformed content as text", () => {
     const markup = renderToStaticMarkup(
-      createElement(XMLRenderer, {
-        mode: "search",
-        xmlContent: "<text>abc",
-      }),
+      createElement(XMLRenderer, { xmlContent: "<text>abc" }),
     );
     expect(markup).not.toContain("Unable to render this document");
     expect(markup).toContain("&lt;text&gt;abc");
@@ -312,7 +289,6 @@ describe("XMLRenderer memoized subtree rendering", () => {
             Profiler,
             { id: "xml", onRender },
             createElement(XMLRenderer, {
-              mode: "agreement",
               xmlContent: xml,
               currentMatchUuid: current,
               revealRequest: reveal ?? null,
@@ -372,7 +348,6 @@ describe("XMLRenderer reader markers", () => {
     const html = renderToStaticMarkup(
       createElement(XMLRenderer, {
         xmlContent: xml,
-        mode: "agreement",
         matchedSectionUuids: new Set(["s1", "s3"]),
         currentMatchUuid: "s3",
       }),
@@ -392,7 +367,6 @@ describe("XMLRenderer reader markers", () => {
     renderToStaticMarkup(
       createElement(XMLRenderer, {
         xmlContent: xml,
-        mode: "agreement",
         renderSectionActions: ({ uuid }) => {
           seen.push(uuid);
           return null;
@@ -404,7 +378,7 @@ describe("XMLRenderer reader markers", () => {
 
   it("highlights find hits only where the query occurs", () => {
     const html = renderToStaticMarkup(
-      createElement(XMLRenderer, { xmlContent: xml, mode: "agreement", findQuery: "beta" }),
+      createElement(XMLRenderer, { xmlContent: xml, findQuery: "beta" }),
     );
     expect(html.match(/<mark /g)).toHaveLength(1);
     expect(html).toContain(">Beta</mark>");

@@ -31,7 +31,6 @@ import type { TermHighlightMode } from "@/components/reader/reader-preferences";
 interface XMLRendererProps {
   xmlContent: string;
   className?: string;
-  mode?: "search" | "agreement";
   isMobile?: boolean;
   showBodyOnly?: boolean;
   /**
@@ -49,10 +48,10 @@ interface XMLRendererProps {
    * same section after the user collapsed it again.
    */
   revealRequest?: { uuid: string; seq: number } | null;
-  /** Per-section heading actions (agreement mode, `<section>` nodes only). Must be stable. */
+  /** Per-section heading actions (`<section>` nodes only). Must be stable. */
   renderSectionActions?: (section: { uuid: string; title: string }) => ReactNode;
   /**
-   * Smart-reader index for this XML (agreement mode). Term uses and
+   * Smart-reader index for this XML. Term uses and
    * cross-references render as `.reader-term` / `.reader-xref` spans; the
    * reader handles their events by delegation.
    */
@@ -70,13 +69,7 @@ interface NormalizedAgreementTocRow {
   pageNumber?: string;
 }
 
-const XML_TAG_COLORS = {
-  text: "text-info",
-  definition: "text-success",
-} as const;
-
-const SEARCH_COLLAPSIBLE_TAGS = new Set(["text", "definition"]);
-const AGREEMENT_COLLAPSIBLE_TAGS = new Set(["article", "section"]);
+const COLLAPSIBLE_TAGS = new Set(["article", "section"]);
 const NON_BREAKING_CHARS_RE = /[\u00a0\u2007\u202f\u2060\ufeff]/g;
 const TOC_HEADER_LINE_RE = /^(?:TABLE OF CONTENTS|\(continued\)|Page)$/i;
 const TOC_HEADING_LINE_RE = /^TABLE OF /i;
@@ -147,7 +140,6 @@ export function normalizeAgreementTableOfContentsText(
 // document (or showBodyOnly) changes, and `onToggleCollapse` is stable, so
 // the memo comparator only has to reason about the three stateful props.
 interface SharedNodeProps {
-  mode: "search" | "agreement";
   isMobile: boolean;
   meta: Map<XMLNode, XmlNodeMeta>;
   collapsedTags: ReadonlySet<string>;
@@ -277,7 +269,6 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
     depth,
     siblings,
     parentTagName,
-    mode,
     isMobile,
     meta,
     collapsedTags,
@@ -317,19 +308,13 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
       ? node.uuid
       : undefined;
   const isCollapsed = collapsedTags.has(tagId);
-  const collapsibleTags =
-    mode === "agreement" ? AGREEMENT_COLLAPSIBLE_TAGS : SEARCH_COLLAPSIBLE_TAGS;
-  const isCollapsible = collapsibleTags.has(node.tagName || "");
-  const colorClass =
-    XML_TAG_COLORS[node.tagName as keyof typeof XML_TAG_COLORS] ||
-    "text-muted-foreground";
+  const isCollapsible = COLLAPSIBLE_TAGS.has(node.tagName || "");
 
   const dataAttributes = sectionUuid
     ? { "data-section-uuid": sectionUuid }
     : {};
 
   const shared: SharedNodeProps = {
-    mode,
     isMobile,
     meta,
     collapsedTags,
@@ -345,75 +330,41 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
     termMode,
   };
 
-  if (mode === "agreement" && node.tagName === "metadata") {
+  if (node.tagName === "metadata") {
     return null;
   }
 
-  // Handle text tags - remove tags and just render content
   if (node.tagName === "text") {
-    if (mode === "search") {
-      // In search mode, keep text collapsible
-      return (
-        <div className="my-1">
-          <div className="flex items-start">
-            <div className="w-4 shrink-0">
-              <button
-                type="button"
-                onClick={() => onToggleCollapse(tagId)}
-                data-collapse-toggle="true"
-                className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-md p-0.5 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:min-h-0 sm:min-w-0"
-                aria-expanded={!isCollapsed}
-                aria-label={isCollapsed ? "Expand section" : "Collapse section"}
-              >
-                {isCollapsed ? (
-                  <ChevronRight className="w-3 h-3" aria-hidden="true" />
-                ) : (
-                  <ChevronDown className="w-3 h-3" aria-hidden="true" />
-                )}
-              </button>
-            </div>
-            <div className="min-w-0 flex-1">
-              {!isCollapsed && node.children && (
-                <div className="leading-relaxed">
-                  {renderNodeList(node.children, depth + 1, node.tagName, shared)}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      );
-    } else {
-      // In agreement mode, just render content without tags. With a reader
-      // index the leading text gets its term and cross-reference spans,
-      // except while find is open (find marks win).
-      const anchor = anchorKeys?.get(node);
-      const ranges = anchor && !findRegex ? overlay?.rangesByKey.get(anchor) : undefined;
-      const [first, ...rest] = node.children ?? [];
-      if (ranges && first?.type === "text") {
-        return (
-          <div className="my-1 leading-relaxed" data-anchor={anchor}>
-            <span
-              className={
-                isMobile
-                  ? "whitespace-pre-line wrap-break-word wrap-anywhere"
-                  : "whitespace-pre-wrap wrap-break-word wrap-anywhere"
-              }
-            >
-              {renderOverlayText(anchorText(first.content), ranges, overlay!, termMode)}
-            </span>
-            {renderNodeList(rest, depth + 1, node.tagName, shared)}
-          </div>
-        );
-      }
+    // Text renders without its tags. With a reader index the leading text
+    // gets its term and cross-reference spans, except while find is open
+    // (find marks win).
+    const anchor = anchorKeys?.get(node);
+    const ranges = anchor && !findRegex ? overlay?.rangesByKey.get(anchor) : undefined;
+    const [first, ...rest] = node.children ?? [];
+    if (ranges && first?.type === "text") {
       return (
         <div className="my-1 leading-relaxed" data-anchor={anchor}>
-          {renderNodeList(node.children, depth + 1, node.tagName, shared)}
+          <span
+            className={
+              isMobile
+                ? "whitespace-pre-line wrap-break-word wrap-anywhere"
+                : "whitespace-pre-wrap wrap-break-word wrap-anywhere"
+            }
+          >
+            {renderOverlayText(anchorText(first.content), ranges, overlay!, termMode)}
+          </span>
+          {renderNodeList(rest, depth + 1, node.tagName, shared)}
         </div>
       );
     }
+    return (
+      <div className="my-1 leading-relaxed" data-anchor={anchor}>
+        {renderNodeList(node.children, depth + 1, node.tagName, shared)}
+      </div>
+    );
   }
 
-  if (mode === "agreement" && node.tagName) {
+  if (node.tagName) {
     const regionLabel = AGREEMENT_REGION_LABELS.get(node.tagName);
     if (regionLabel) {
       return (
@@ -442,11 +393,9 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
   // Handle pageUUID and page tags - render page separators
   if (node.tagName === "pageUUID" || node.tagName === "page") {
     if (node.tagName === "page") return null;
-    if (mode === "agreement") {
-      if (isAdjacentToAgreementRegionBreak(siblings, index)) return null;
-      if (isAgreementRegionBoundaryPageBreak(siblings, index, parentTagName)) {
-        return null;
-      }
+    if (isAdjacentToAgreementRegionBreak(siblings, index)) return null;
+    if (isAgreementRegionBoundaryPageBreak(siblings, index, parentTagName)) {
+      return null;
     }
 
     return (
@@ -454,11 +403,7 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
     );
   }
 
-  // Handle article and section tags in agreement mode
-  if (
-    mode === "agreement" &&
-    (node.tagName === "article" || node.tagName === "section")
-  ) {
+  if (node.tagName === "article" || node.tagName === "section") {
     const title =
       node.title !== undefined
         ? decodeXmlEntities(node.title)
@@ -586,57 +531,9 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
     );
   }
 
-  if (mode === "agreement") {
-    return (
-      <div className="my-1 min-w-0 scroll-mt-3" {...dataAttributes}>
-        {renderNodeList(node.children, depth + 1, node.tagName, shared)}
-      </div>
-    );
-  }
-
-  // For other tags in search mode or non-collapsible tags
   return (
-    <div className="my-1 scroll-mt-3" {...dataAttributes}>
-      <div className="flex items-start gap-1">
-        <div className="shrink-0">
-          {isCollapsible && (
-            <button
-              type="button"
-              onClick={() => onToggleCollapse(tagId)}
-              data-collapse-toggle="true"
-              className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-md p-0.5 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:min-h-0 sm:min-w-0"
-              aria-expanded={!isCollapsed}
-              aria-label={isCollapsed ? "Expand section" : "Collapse section"}
-            >
-              {isCollapsed ? (
-                <ChevronRight className="w-3 h-3" aria-hidden="true" />
-              ) : (
-                <ChevronDown className="w-3 h-3" aria-hidden="true" />
-              )}
-            </button>
-          )}
-        </div>
-
-        <div className="min-w-0 flex-1">
-          <span className={cn("text-xs font-light", colorClass)}>
-            &lt;{node.tagName}&gt;
-          </span>
-
-          {!isCollapsed && node.children && node.children.length > 0 && (
-            <div className="ml-4 mt-1 min-w-0">
-              {renderNodeList(node.children, depth + 1, node.tagName, shared)}
-            </div>
-          )}
-
-          {!isCollapsed && (
-            <div className="mt-1">
-              <span className={cn("text-xs font-light", colorClass)}>
-                &lt;/{node.tagName}&gt;
-              </span>
-            </div>
-          )}
-        </div>
-      </div>
+    <div className="my-1 min-w-0 scroll-mt-3" {...dataAttributes}>
+      {renderNodeList(node.children, depth + 1, node.tagName, shared)}
     </div>
   );
 }
@@ -729,7 +626,6 @@ function xmlNodeViewPropsEqual(
     prev.depth !== next.depth ||
     prev.siblings !== next.siblings ||
     prev.parentTagName !== next.parentTagName ||
-    prev.mode !== next.mode ||
     prev.isMobile !== next.isMobile ||
     prev.meta !== next.meta ||
     prev.onToggleCollapse !== next.onToggleCollapse ||
@@ -777,7 +673,6 @@ const XMLNodeView = memo(XMLNodeViewInner, xmlNodeViewPropsEqual);
 export function XMLRenderer({
   xmlContent,
   className,
-  mode = "search",
   isMobile = false,
   showBodyOnly = false,
   findQuery = "",
@@ -804,13 +699,13 @@ export function XMLRenderer({
 
   // Anchors follow the whole document, so the body-only view keeps them.
   const { overlay, anchorKeys } = useMemo(() => {
-    if (!readerIndex || mode !== "agreement") return { overlay: null, anchorKeys: null };
+    if (!readerIndex) return { overlay: null, anchorKeys: null };
     const anchors = collectTextAnchors(parsedDocument);
     return {
       overlay: buildReaderOverlay(readerIndex, anchors),
       anchorKeys: anchors.keyByNode,
     };
-  }, [mode, parsedDocument, readerIndex]);
+  }, [parsedDocument, readerIndex]);
 
   useEffect(() => {
     onOverlayChange?.(overlay);
@@ -879,7 +774,6 @@ export function XMLRenderer({
   }
 
   const shared: SharedNodeProps = {
-    mode,
     isMobile,
     meta,
     // While find is active every section renders expanded so every hit is in
