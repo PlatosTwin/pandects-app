@@ -22,8 +22,12 @@ Output  out/<uuid>.json       {"action": "fix" | "hand_accept" | "leave",
 Apply   only high confidence, and only while the latest XML is the version that
         was reviewed and no tag changed since it was built.
         A text fix may change only the heading tags the builder reads, never
-          a page marker or other tag-like text, and add no Unicode format
-          character. Fixes must keep the body text: compared word by word with
+          a page marker or other tag-like text, add no Unicode format
+          character, and leave no heading tag without its partner on the page
+          (unless the page had that same unpaired tag). Body text that a label
+          fix moves in or out of the body counts in full. When the current
+          pages build no XML that parses, fixes go to the owner. Fixes must
+          keep the body text: compared word by word with
           the XML built before them, the XML built after them may not change
           more than the named limits of text outside heading titles and page
           markers (every earlier apply of the agreement counts, from the
@@ -157,7 +161,6 @@ _TAG_RE = re.compile(r"</?[A-Za-z][^<>]*>")
 _HEADING_TAG_RE = re.compile(r"<(?:section|article)\b", re.IGNORECASE)
 # The heading tags the builder reads (`f_xml.convert_to_xml`): exact, lower case, no attributes.
 _BUILDER_HEADING_TAG_RE = re.compile(r"</?(?:section|article)>")
-_HEADING_SPAN_RE = re.compile(r"<(section|article)>(.*?)</\1>", re.DOTALL)
 # The page markers the builder takes out of the text (`f_xml.INLINE_MARKER_RE`).
 _PAGE_MARKER_RE = re.compile(r"<pageUUID>.*?</pageUUID>|<page>.*?</page>", re.DOTALL)
 # Any piece of a page marker tag, complete or not.
@@ -303,30 +306,31 @@ def long_marker_problem(markers: Sequence[str]) -> str:
     )
 
 
-def source_body_text(pages: Sequence[dict[str, Any]]) -> BodyText:
-    """Measure the body text of the page texts the builder reads, per page.
+# Why a fix is refused when the current pages build no XML that parses. The builder
+# joins the body pages and moves text across page breaks before it reads headings, so
+# a measure on the page texts alone can miss text a fix moves into a title.
+UNMEASURABLE_REASON = (
+    "needs the owner: the current pages build no XML that parses, so the body text the fixes change "
+    + "cannot be measured the way the builder reads it"
+)
 
-    The fallback when the current pages build no XML that parses (a parse
-    failure is a fault a fix may cure). The page markers go first, as the
-    builder takes them out; the text inside a closed heading tag is a title.
-    Any other tag-like text stays, as the builder serves it.
+
+def _unclosed_headings(page_text: str) -> list[str]:
+    """The heading tags of one page text that have no partner on the page, in order.
+
+    A closing tag with no opening tag before it, and an opening tag with no
+    closing tag after it, are unclosed: the builder pairs them across pages.
     """
-    by_page: dict[str, list[str]] = {}
-    long_titles: list[str] = []
-    long_markers: list[str] = []
-    for page in pages:
-        page_text = str(page.get("tagged_output") or "")
-        for marker in _PAGE_MARKER_RE.findall(page_text):
-            inner = re.sub(r"^<page>|</page>$", "", marker).strip()
-            if marker.startswith("<page>") and len(inner) > MAX_PAGE_MARKER_TEXT_CHARS:
-                long_markers.append(inner)
-        page_text = _PAGE_MARKER_RE.sub(" ", page_text)
-        for match in _HEADING_SPAN_RE.finditer(page_text):
-            title = strip_heading_tags(match.group(2)).strip()
-            if len(title) > MAX_HEADING_TITLE_CHARS:
-                long_titles.append(title)
-        by_page[str(page["page_uuid"])] = _words(strip_heading_tags(_HEADING_SPAN_RE.sub(" ", page_text)))
-    return BodyText(by_page=by_page, long_titles=long_titles, long_markers=long_markers)
+    unmatched: list[str] = []
+    open_tags: list[str] = []
+    for tag in _BUILDER_HEADING_TAG_RE.findall(page_text):
+        if not tag.startswith("</"):
+            open_tags.append(tag)
+        elif open_tags and open_tags[-1] == tag.replace("/", ""):
+            _ = open_tags.pop()
+        else:
+            unmatched.append(tag)
+    return unmatched + open_tags
 
 
 # A run of changed pages whose changed middle holds more words than this is not diffed
@@ -399,9 +403,14 @@ def measure_body_text_change(
     `before_xml` is the build of the current `pages` and `after_xml` the
     build of the `fixed` pages. An `after_xml` that does not parse gives no
     problem here: the hard rules and the parse check refuse it. When
-    `before_xml` does not parse, both sides are measured on the page texts.
-    `earlier_total` is what earlier applies of this contract changed in the
-    agreement; it counts against the agreement limit.
+    `before_xml` does not parse, nothing is measured: the fixes go to the
+    owner (`UNMEASURABLE_REASON`). `earlier_total` is what earlier applies of
+    this contract changed in the agreement; it counts against the agreement
+    limit.
+
+    Every zone of the XML counts, so a label fix that moves a page between
+    zones changes no text there. Body text that leaves the body zone, or
+    enters it, through a label fix counts as changed in full, on that page.
     """
     built_after = None if after_xml is None else body_text(after_xml)
     if built_after is None:
@@ -409,9 +418,8 @@ def measure_body_text_change(
     found = [long_title_problem(built_after.long_titles)] if built_after.long_titles else []
     built_before = None if before_xml is None else body_text(before_xml)
     if built_before is None:
-        before, after = source_body_text(pages), source_body_text(fixed)
-    else:
-        before, after = built_before, built_after
+        return BodyTextChange(window=0, window_page=None, total=0, problems=[*found, UNMEASURABLE_REASON])
+    before, after = built_before, built_after
     if new_markers := _new_items(before.long_markers, after.long_markers):
         found.append(long_marker_problem(new_markers))
     ordered = sorted(pages, key=lambda p: (int(p["page_order"]), str(p["page_uuid"])))
@@ -421,16 +429,28 @@ def measure_body_text_change(
     def words(text_: BodyText, window: Sequence[str]) -> list[str]:
         return [word for key in window for word in text_.by_page.get(key, [])]
 
+    # Characters that leave or enter the body zone through a label fix, by page.
+    was_body = {str(p["page_uuid"]): p["source_page_type"] == "body" for p in pages}
+    zone_moved: dict[str, int] = {}
+    for page in fixed:
+        key = str(page["page_uuid"])
+        if key in was_body and was_body[key] != (page["source_page_type"] == "body"):
+            moved = before.by_page.get(key, []) if was_body[key] else after.by_page.get(key, [])
+            zone_moved[key] = sum(len(word) for word in moved)
+
     differs = [before.by_page.get(k, []) != after.by_page.get(k, []) for k in keys]
     worst = (0, -1)
     for index, changed in enumerate(differs):
-        if not changed:
+        if not changed and keys[index] not in zone_moved:
             continue
         window = keys[max(0, index - 1) : index + 2]
-        worst = max(worst, (changed_chars(words(before, window), words(after, window)), index))
+        in_window = changed_chars(words(before, window), words(after, window)) + sum(
+            zone_moved.get(key, 0) for key in window
+        )
+        worst = max(worst, (in_window, index))
     # Runs of pages that differ: a page whose text did not change bounds a run, so
     # no text moved across it, and each run is compared as one text.
-    total = 0
+    total = sum(zone_moved.values())
     index = 0
     while index < len(keys):
         if not differs[index]:
@@ -453,8 +473,9 @@ def measure_body_text_change(
     if worst[0] > MAX_PAGE_BODY_TEXT_CHANGE and window_page is not None:
         found.append(
             f"the fixes change {worst[0]} characters of body text (text outside heading titles and page markers, "
-            + f"without spaces) around page {window_page[0]} ({window_page[1]}); the limit for a page and its two "
-            + f"neighbors is {MAX_PAGE_BODY_TEXT_CHANGE}. A tag moved past body text puts that text in a title"
+            + "without spaces, and body text a label fix moves in or out of the body) around page "
+            + f"{window_page[0]} ({window_page[1]}); the limit for a page and its two neighbors is "
+            + f"{MAX_PAGE_BODY_TEXT_CHANGE}. A tag moved past body text puts that text in a title"
         )
     if total + earlier_total > MAX_AGREEMENT_BODY_TEXT_CHANGE:
         earlier = f" plus {earlier_total} in earlier xml-repair applies" if earlier_total else ""
@@ -476,19 +497,36 @@ def body_text_problems(
 
 
 def marker_problems(pages: Sequence[dict[str, Any]], fixed: Sequence[dict[str, Any]], text_fixed: set[str]) -> list[str]:
-    """Pages whose text fixes changed a `<page>` or `<pageUUID>` marker: its text, number or place among the markers."""
+    """Pages whose text fixes changed a page marker or left a heading tag without its partner on the page.
+
+    A changed marker is one whose text, number or place among the markers
+    changed. A text fix is compared with the text the builder reads for the
+    page under its new label, before any text fix.
+    """
     found: list[str] = []
     after = {str(p["page_uuid"]): p for p in fixed}
     for page in pages:
         page_uuid = str(page["page_uuid"])
         if page_uuid not in text_fixed:
             continue
-        old_text, new_text = str(page["tagged_output"] or ""), str(after[page_uuid]["tagged_output"] or "")
+        fixed_page = after[page_uuid]
+        if fixed_page["source_page_type"] == page["source_page_type"]:
+            old_text = str(page["tagged_output"] or "")
+        elif fixed_page["source_page_type"] == "body":
+            old_text = str(page["body_text"] or "")
+        else:
+            old_text = str(page["processed_page_content"] or "")
+        new_text = str(fixed_page["tagged_output"] or "")
         if _PAGE_MARKER_RE.findall(old_text) != _PAGE_MARKER_RE.findall(new_text) or (
             _PAGE_TOKEN_RE.findall(old_text) != _PAGE_TOKEN_RE.findall(new_text)
         ):
             found.append(
                 f"text fixes on {page_uuid} change a <page> or <pageUUID> marker; markers must stay as they are"
+            )
+        if _unclosed_headings(old_text) != _unclosed_headings(new_text):
+            found.append(
+                f"text fixes on {page_uuid} leave a <section> or <article> tag without its partner on the page; "
+                + "the builder would pair it with a tag on another page"
             )
     return found
 
@@ -749,7 +787,9 @@ For each agreement, write `out/<uuid>.json`:
   and `</article>`, written exactly so. Any other tag-like text (`<page>`, `<pageUUID>`, any other
   tag, a stray `<` or `>`) must stay exactly as it is, and a fix may not add Unicode format
   characters such as zero-width spaces. Page markers (`<page>...</page>`, `<pageUUID>...</pageUUID>`)
-  keep their text, number and order on every page you fix.
+  keep their text, number and order on every page you fix. Every heading tag you add or move must
+  have its partner on the same page: the builder pairs a tag left open on one page with a tag on a
+  later page.
 - Fixes must be small and local. Without the heading tags, `old` and `new` may differ by at most
   {{MAX_TEXT}} characters: heading numbers and a few words. A larger change is rejected, and so are
   fixes that together change more than {{MAX_PAGE}} characters on one page or more than
@@ -763,6 +803,9 @@ For each agreement, write `out/<uuid>.json`:
   longer than {{MAX_TITLE}} characters and any new `<page>` marker with more than
   {{MAX_MARKER}} characters of text. Moving a closing tag past a paragraph puts the paragraph in a
   title: never do that. A hand-accept of an XML with such a title or marker is refused too.
+- Body text that a label fix moves out of the body (or into it) counts in full against the same
+  limits. When the current pages build no XML that parses, fixes cannot be measured, and apply
+  refuses them as "needs the owner": write such a case as `leave` with medium confidence.
 - A label fix may move a page out of body only when that page has no `<section>` or `<article>` tag
   and at most {{MAX_WORDS}} words. Anything more removes served text, and apply refuses it as
   "needs the owner". Write such a case as `leave` with medium confidence and say why.
