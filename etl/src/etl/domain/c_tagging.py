@@ -65,7 +65,8 @@ def tag(
     tagged_texts = tagging_model.label(texts)
 
     staged_tagged: list[TagData] = []
-    for page_uuid, tagged in zip(page_uuids, tagged_texts):
+    # strict: a model that returns fewer outputs than pages must fail, not drop pages.
+    for page_uuid, tagged in zip(page_uuids, tagged_texts, strict=True):
         staged_tagged.append(
             TagData(
                 page_uuid=page_uuid,
