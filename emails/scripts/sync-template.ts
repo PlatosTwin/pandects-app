@@ -6,7 +6,7 @@ import React from 'react';
 import { render } from '@react-email/render';
 import { Resend } from 'resend';
 
-type TemplateComponent = (props: Record<string, unknown>) => JSX.Element & {
+type TemplateComponent = ((props: Record<string, unknown>) => React.JSX.Element) & {
   PreviewProps?: Record<string, unknown>;
 };
 

@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import React from 'react';
 import { render } from '@react-email/render';
 
-type TemplateComponent = (props: Record<string, unknown>) => JSX.Element & {
+type TemplateComponent = ((props: Record<string, unknown>) => React.JSX.Element) & {
   PreviewProps?: Record<string, unknown>;
 };
 
