@@ -25,11 +25,10 @@ import { SectionHeader } from "@/components/SectionHeader";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAgreementSummary } from "@/hooks/use-agreement-summary";
 import { formatDateValue } from "@/lib/format-utils";
-import { getDocsUrl } from "@/lib/docs-url";
+import { DOCS_HOME_URL, GITHUB_URL } from "@/components/navigation-links";
 import { Link } from "react-router-dom";
 import { useIsLockedOut } from "@/components/NavLinkParts";
 
-const docsUrl = `${getDocsUrl()}/docs/guides/getting-started`;
 const ssrnUrl = "https://papers.ssrn.com/sol3/papers.cfm?abstract_id=6653778";
 const pandectsBibtex = String.raw`@article{Bogdanov2026Pandects,
   author  = {Bogdanov, Nikita},
@@ -279,14 +278,14 @@ export default function About() {
               research agent of your choice. To aid adoption of both the API and
               MCP server, we've put together a small collection of{" "}
               <ExternalLink
-                href="https://github.com/PlatosTwin/pandects-app/tree/main/examples"
+                href={`${GITHUB_URL}/tree/main/examples`}
                 className="underline underline-offset-2"
               >
                 Jupyter Notebook examples
               </ExternalLink>{" "}
               as well as built out a{" "}
               <ExternalLink
-                href={docsUrl}
+                href={DOCS_HOME_URL}
                 className="underline underline-offset-2"
               >
                 documentation site
@@ -314,7 +313,7 @@ export default function About() {
               This is an open-source project, and contributions are welcome. See
               the{" "}
               <ExternalLink
-                href="https://github.com/PlatosTwin/pandects-app"
+                href={GITHUB_URL}
                 className="underline underline-offset-2"
               >
                 GitHub repository
