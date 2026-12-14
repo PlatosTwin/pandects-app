@@ -21,8 +21,8 @@ on:
       - "branding/**"
       - "bulk/**"
       - "db/**"
-      # etl/**, scripts/** and update.sh are here for the env-docs check.
-      - "etl/**"
+      # scripts/** and update.sh are here for the env-docs check: it lives in
+      # scripts/ and scans update.sh. ETL Quality runs the same check on etl/**.
       - "scripts/**"
       - "update.sh"
       - ".github/workflows/oss-quality.yml"
@@ -47,8 +47,8 @@ on:
       - "examples/**"
       - "bulk/**"
       - "db/**"
-      # etl/**, scripts/** and update.sh are here for the env-docs check.
-      - "etl/**"
+      # scripts/** and update.sh are here for the env-docs check: it lives in
+      # scripts/ and scans update.sh. ETL Quality runs the same check on etl/**.
       - "scripts/**"
       - "update.sh"
       - ".github/workflows/oss-quality.yml"
