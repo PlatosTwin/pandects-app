@@ -12,7 +12,7 @@ RUFF := uv tool run ruff@0.17.7
 
 .PHONY: help backend-test backend-typecheck api-check dev-backend-safe \
 	frontend-test frontend-typecheck frontend-lint dev-frontend docs-build \
-	etl-typecheck etl-test etl-lint changelog-render ci-local
+	etl-typecheck etl-test etl-lint env-docs-check changelog-render ci-local
 
 help:
 	@printf '%s\n' \
@@ -29,6 +29,7 @@ help:
 		'  make etl-typecheck        Run ETL basedpyright checks' \
 		'  make etl-test             Run ETL unit tests' \
 		'  make etl-lint             Run ruff on etl/' \
+		'  make env-docs-check       Check ENVIRONMENT.md against the code' \
 		'  make changelog-render     Render the changelog and fail if the rendered files change' \
 		'  make ci-local             Run the main CI checks above, in CI order'
 
@@ -71,9 +72,12 @@ etl-test:
 etl-lint:
 	$(CAFFEINATE) $(RUFF) check etl
 
+env-docs-check:
+	python3 scripts/check_env_docs.py
+
 changelog-render:
 	$(CAFFEINATE) $(BACKEND_PYTHON) bulk/changelog/render_changelog.py render
 	git diff --exit-code bulk/changelog/CHANGELOG.md docs/docs/guides/changelog.md
 
-ci-local: backend-typecheck api-check backend-test frontend-lint frontend-typecheck frontend-test \
+ci-local: env-docs-check backend-typecheck api-check backend-test frontend-lint frontend-typecheck frontend-test \
 	etl-lint etl-typecheck etl-test changelog-render docs-build

@@ -47,7 +47,7 @@ graphify affected "PipelineConfig" --depth 2 # what depends on this — run befo
 
 `graphify-out/GRAPH_REPORT.md` is the readable summary. Two caveats: edges are tagged `EXTRACTED` (explicit in source) or `INFERRED` (model-reasoned), so confirm inferred ones against the code, and the graph describes structure rather than runtime behavior.
 
-`graphify-out/` is generated — never hand-edit it, and leave it out of your PR. CI refreshes it on `main` once your change merges. If you want your local copy to stay current as you commit, run `graphify hook install` once; that also registers the merge driver that keeps `graph.json` from producing conflict markers.
+Leave `graphify-out/` out of your PR: it is generated (see "Generated files" in [ARCHITECTURE.md](ARCHITECTURE.md)). If you want your local copy to stay current as you commit, run `graphify hook install` once; that also registers the merge driver that keeps `graph.json` from producing conflict markers.
 
 ## Branches and pull requests
 
@@ -66,16 +66,14 @@ Useful PR content:
 
 ## Validation expectations
 
-Run the narrowest relevant checks for what you touched.
+Run the checks for the areas you touched:
 
 - Backend: `make backend-test`, `make backend-typecheck` and `make api-check`
 - Frontend: `npm test`, `npm run typecheck`, `npm run lint` and `npm run check:api` from `frontend/`
 - Docs: `yarn install --frozen-lockfile` and then `yarn build` from `docs/`
 - ETL: `make etl-lint`, `make etl-typecheck` and `make etl-test`
-- Changelog: `make changelog-render` when you edit `bulk/changelog/changelog.yml`
-- The main checks CI runs, in order: `make ci-local`. It leaves out the frontend `build:client` validators and size budget, the emails `typecheck` and `check:render`, and the backend live MCP transport tests (`MCP_ENABLE_LIVE_TRANSPORT_TESTS=1`).
 
-On macOS, the `make` targets wrap each command in `caffeinate -i` so the machine stays awake.
+`make ci-local` runs the main CI checks in order. It leaves out the frontend `build:client` validators and size budget, the emails checks, and the backend live MCP transport tests. "Checks" in [ARCHITECTURE.md](ARCHITECTURE.md) lists every command and which workflow runs it.
 
 If a workflow requires private data or credentials you do not have, say that explicitly in the PR rather than guessing.
 
@@ -133,10 +131,10 @@ Write the summary for a data consumer, not a code reviewer: say what changed in 
    python3 bulk/changelog/render_changelog.py render
    ```
 
-   This needs only PyYAML (`pip install pyyaml`), no database access, and rewrites `bulk/changelog/CHANGELOG.md` and `docs/docs/guides/changelog.md`.
+   This needs only PyYAML. `make changelog-render` runs it and fails if the rendered files changed.
 3. Hand-edit **only** `unreleased:`. Never edit `releases:` (stamped by the maintainer's release script), `bulk/changelog/CHANGELOG.md`, or `docs/docs/guides/changelog.md` (both generated).
 
-**How this is enforced.** CI fails the PR if a schema/API-surface path changes without a `bulk/changelog/changelog.yml` edit (`.github/workflows/changelog-guard.yml`), and a backend test (`backend/tests/test_changelog.py`) fails if the rendered files don't match the yml — that failure means you skipped step 2. At the next bulk release the maintainer's push script rolls `unreleased:` into a stamped release and publishes it as `dumps/changelog.json`, `GET /v1/changelog`, and the docs-site changelog page.
+**How this is enforced.** See `Changelog Guard` and `test_changelog.py` in [ARCHITECTURE.md](ARCHITECTURE.md). A failing `test_changelog.py` means you skipped step 2. At the next bulk release the maintainer's push script rolls `unreleased:` into a stamped release and publishes it as `dumps/changelog.json`, `GET /v1/changelog`, and the docs-site changelog page.
 
 ## Security issues
 

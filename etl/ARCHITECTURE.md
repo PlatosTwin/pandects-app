@@ -70,4 +70,4 @@ Saved model files are loaded by path from the `*_constants.py` modules (`NER_CKP
 1. Put the logic in a `domain/` module and test it in `etl/tests/`.
 2. Add the asset to the stage's module in `defs/`. Use `DBResource` and `PipelineConfig` from `defs/resources.py`. Check the tables you need with `assert_tables_exist`.
 3. Add the asset to a job's selection in `defs/jobs.py` if a job runs it.
-4. Run the unit tests and `etl/.venv/bin/basedpyright etl/src`.
+4. Run the unit tests, `make etl-typecheck` and `make etl-lint`.
