@@ -20,6 +20,8 @@ UUID = "aaaaaaaa-0000-0000-0000-000000000001"
 
 # Ten pages: 0 front_matter, 1 toc, 2-7 body, 8 sig, 9 back_matter.
 MODEL = ["front_matter", "toc"] + ["body"] * 6 + ["sig", "back_matter"]
+FLAGGED = {3, 8}  # review-flagged pages
+KEEP_ALL = "2 of 2 review-flagged pages keep the model label"
 GOOD_RUNS: list[dict[str, Any]] = [
     {"from": 0, "to": 0, "label": "front_matter"},
     {"from": 1, "to": 1, "label": "toc"},
@@ -40,7 +42,8 @@ def _manifest(gold: dict[int, str] | None = None) -> dict[str, Any]:
         "items": {
             UUID: {
                 "pages": [
-                    {"order": o, "page_uuid": _page_uuid(o), "model": MODEL[o], "gold": gold.get(o)}
+                    {"order": o, "page_uuid": _page_uuid(o), "model": MODEL[o], "gold": gold.get(o),
+                     "flagged": o in FLAGGED}
                     for o in range(len(MODEL))
                 ]
             }
@@ -78,6 +81,17 @@ class EligibleTests(unittest.TestCase):
         self.assertIn("validity gate", skipped["u-validity"])
         self.assertIn("not held by the page-review gate (pipeline position: waiting:tagging)", skipped["u-free"])
         self.assertEqual(len(skipped), 6)
+
+    def test_uppercase_uuids_keep_their_case_in_the_reasons(self) -> None:
+        upper_held, upper_unknown = "AAAA-HELD", "BBBB-UNKNOWN"
+        states = {
+            "aaaa-held": _state(page_count=20, body_page_count=3, page_is_gated=True),
+            "bbbb-unknown": AgreementState(agreement_uuid="bbbb-unknown"),
+        }
+        with patch.object(page_labels, "fetch_states", return_value=states) as fetch:
+            skipped = CONTRACT.eligible(RecordingConnection(), "pdx", [upper_held, upper_unknown])  # pyright: ignore[reportArgumentType]
+        self.assertEqual(skipped, {upper_unknown: "unknown agreement uuid"})
+        self.assertEqual(sorted(fetch.call_args.args[2]), [upper_held, upper_unknown])
 
     def test_backlog_is_the_status_gate_position(self) -> None:
         states = {
@@ -137,8 +151,8 @@ class PrepareTests(unittest.TestCase):
         self.assertEqual(
             body["items"][UUID]["pages"],
             [
-                {"order": 0, "page_uuid": _page_uuid(0), "model": "toc", "gold": None},
-                {"order": 1, "page_uuid": _page_uuid(1), "model": "body", "gold": "body"},
+                {"order": 0, "page_uuid": _page_uuid(0), "model": "toc", "gold": None, "flagged": True},
+                {"order": 1, "page_uuid": _page_uuid(1), "model": "body", "gold": "body", "flagged": False},
             ],
         )
         self.assertEqual(body["page_orders_start_at"], 0)
@@ -166,7 +180,10 @@ class ValidateTests(unittest.TestCase):
         self.assertEqual(judgment["labels"]["8"], "body")
         self.assertEqual(len(judgment["labels"]), 10)
         self.assertEqual(judgment["notes"], "ok")
-        self.assertEqual(notes, ["1 of 10 pages differ from the model label"])
+        self.assertEqual(
+            notes,
+            ["1 of 10 pages differ from the model label", "1 of 2 review-flagged pages keep the model label"],
+        )
 
     def test_gap(self) -> None:
         runs = [GOOD_RUNS[0], GOOD_RUNS[1], {"from": 3, "to": 7, "label": "body"}, *GOOD_RUNS[3:]]
@@ -247,6 +264,24 @@ class ValidateTests(unittest.TestCase):
         self.assertIn("only 4 body pages: the agreement stays at the page gate (needs 5)", notes)
         self.assertIn("labels are not in the usual order front_matter, toc, body, sig, back_matter", notes)
 
+    def test_a_judgment_equal_to_the_model_everywhere_is_accepted_with_a_plain_note(self) -> None:
+        judgment, notes = self._check({"usable": True, "runs": GOOD_RUNS})
+        self.assertTrue(judgment["usable"])
+        self.assertEqual(
+            notes,
+            [
+                "0 of 10 pages differ from the model label",
+                "the judgment equals the model label on every page: confirm that each flagged page was read",
+                KEEP_ALL,
+            ],
+        )
+
+    def test_agreement_uuid_in_the_file_matches_without_case(self) -> None:
+        manifest = _manifest()
+        manifest["items"] = {UUID.upper(): manifest["items"][UUID]}
+        judgment, _ = CONTRACT.validate_one(UUID.upper(), {"usable": True, "runs": GOOD_RUNS, "agreement_uuid": UUID}, manifest)
+        self.assertTrue(judgment["usable"])
+
     def test_toc_then_front_matter_then_body_is_the_usual_order(self) -> None:
         runs = [
             {"from": 0, "to": 0, "label": "toc"},
@@ -254,7 +289,7 @@ class ValidateTests(unittest.TestCase):
             *GOOD_RUNS[2:],
         ]
         _, notes = self._check({"usable": True, "runs": runs})
-        self.assertEqual(notes, ["2 of 10 pages differ from the model label"])
+        self.assertEqual(notes, ["2 of 10 pages differ from the model label", KEEP_ALL])
 
     def test_run_validate_reads_the_folder(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -271,9 +306,10 @@ class ValidateTests(unittest.TestCase):
 class _PagesConn(RecordingConnection):
     """Answers the apply step's page read; every other SELECT is unexpected, writes are recorded."""
 
-    def __init__(self, rows: list[dict[str, Any]]) -> None:
+    def __init__(self, rows: list[dict[str, Any]], *, update_rowcount: int = 1) -> None:
         super().__init__()
         self.rows: list[dict[str, Any]] = rows
+        self.update_rowcount: int = update_rowcount
 
     def respond(self, sql: str, params: object) -> FakeResult | None:
         if "FROM pdx.pages p" in sql and "LEFT JOIN pdx.tagged_outputs" in sql:
@@ -281,7 +317,7 @@ class _PagesConn(RecordingConnection):
         if sql.lstrip().startswith(("UPDATE pdx.pages", "INSERT INTO pdx.agent_review_log")):
             if not isinstance(params, dict):
                 raise AssertionError(f"write without params: {sql}")
-            return FakeResult(rowcount=1)
+            return FakeResult(rowcount=self.update_rowcount if sql.lstrip().startswith("UPDATE") else 1)
         if sql == "SET SESSION TRANSACTION READ ONLY":
             return FakeResult()
         return None
@@ -311,7 +347,7 @@ class ApplyTests(unittest.TestCase):
     def test_writes_every_page_and_logs_each_changed_page(self) -> None:
         conn = _PagesConn(_rows(gold={0: "front_matter"}))
         outcome = self._apply(conn, _judgment(gold={0: "front_matter"}), gold={0: "front_matter"})
-        self.assertEqual(outcome, "set gold labels on 9 of 10 pages; 6 body pages")
+        self.assertEqual(outcome, f"set gold labels on 9 of 10 pages; 6 body pages; {KEEP_ALL}")
         updates = [(sql, p) for sql, p in conn.executed if sql.lstrip().startswith("UPDATE")]
         logs = [p for sql, p in conn.executed if "agent_review_log" in sql]
         self.assertEqual(len(updates), 9)
@@ -341,7 +377,7 @@ class ApplyTests(unittest.TestCase):
     def test_check_one_writes_nothing(self) -> None:
         conn = _PagesConn(_rows())
         outcome = CONTRACT.check_one(fake_runtime(conn), conn, UUID, _judgment(), _manifest())  # pyright: ignore[reportArgumentType]
-        self.assertEqual(outcome, "would set gold labels on 10 of 10 pages; 6 body pages")
+        self.assertEqual(outcome, f"would set gold labels on 10 of 10 pages; 6 body pages; {KEEP_ALL}")
         self.assertTrue(all(sql.lstrip().startswith("SELECT") for sql in conn.executed_sql))
 
     def test_outcome_warns_about_few_body_pages_and_tagged_pages_leaving_body(self) -> None:
@@ -351,7 +387,8 @@ class ApplyTests(unittest.TestCase):
         ]
         conn = _PagesConn(_rows(tags={2, 3, 4, 5, 6}))
         outcome = self._apply(conn, _judgment(runs))
-        self.assertIn("3 body pages; stays at the page gate: fewer than 5 body pages", outcome)
+        self.assertIn("3 body pages; 1 of 2 review-flagged pages keep the model label", outcome)
+        self.assertIn("stays at the page gate: fewer than 5 body pages", outcome)
         self.assertIn("2 tagged pages leave body", outcome)
 
     def test_skip_when_not_usable(self) -> None:
@@ -386,6 +423,44 @@ class ApplyTests(unittest.TestCase):
             _ = self._apply(conn, _judgment())
         self.assertIn("different gold label after prepare", str(ctx.exception))
 
+    def test_apply_locks_the_pages_and_writes_only_while_the_old_value_holds(self) -> None:
+        conn = _PagesConn(_rows(gold={0: "front_matter"}))
+        _ = self._apply(conn, _judgment(gold={0: "front_matter"}), gold={0: "front_matter"})
+        reads = [sql for sql in conn.executed_sql if sql.lstrip().startswith("SELECT")]
+        self.assertEqual(len(reads), 1)
+        self.assertIn("FOR UPDATE", reads[0])
+        updates = [(sql, p) for sql, p in conn.executed if sql.lstrip().startswith("UPDATE")]
+        self.assertTrue(all("AND gold_label <=> :old" in sql for sql, _ in updates))
+        self.assertEqual(updates[0][1]["old"], None)
+        logs = [p for sql, p in conn.executed if "agent_review_log" in sql]
+        self.assertEqual([json.loads(p["before_json"])["gold_label"] for p in logs], [u[1]["old"] for u in updates])
+
+    def test_dry_run_does_not_lock(self) -> None:
+        conn = _PagesConn(_rows())
+        _ = CONTRACT.check_one(fake_runtime(conn), conn, UUID, _judgment(), _manifest())  # pyright: ignore[reportArgumentType]
+        self.assertFalse(any("FOR UPDATE" in sql for sql in conn.executed_sql))
+
+    def test_a_page_changed_during_apply_raises_so_the_transaction_rolls_back(self) -> None:
+        conn = _PagesConn(_rows(), update_rowcount=0)
+        with self.assertRaises(SkipApply) as ctx:
+            _ = self._apply(conn, _judgment())
+        self.assertIn("changed during apply", str(ctx.exception))
+        self.assertIn("nothing was written", str(ctx.exception))
+        self.assertEqual(sum(1 for sql in conn.executed_sql if sql.lstrip().startswith("UPDATE")), 1)
+
+    def test_a_second_apply_skips_as_already_applied(self) -> None:
+        applied = {o: MODEL[o] for o in range(len(MODEL))}
+        for check in (False, True):
+            conn = _PagesConn(_rows(gold=applied))
+            with self.assertRaises(SkipApply) as ctx:
+                if check:
+                    _ = CONTRACT.check_one(fake_runtime(conn), conn, UUID, _judgment(), _manifest())  # pyright: ignore[reportArgumentType]
+                else:
+                    _ = self._apply(conn, _judgment())
+            self.assertIn("already applied", str(ctx.exception))
+            self.assertNotIn("different gold label", str(ctx.exception))
+            self.assertFalse(any(sql.lstrip().startswith(("UPDATE", "INSERT")) for sql in conn.executed_sql))
+
     def test_run_apply_dry_run_lists_not_usable_for_the_owner(self) -> None:
         conn = _PagesConn(_rows())
         with tempfile.TemporaryDirectory() as tmp:
@@ -397,7 +472,7 @@ class ApplyTests(unittest.TestCase):
             write_json(rdir.output_path("bbbbbbbb-0000-0000-0000-000000000002"), {"usable": False, "notes": "scrambled"})
             result, ok = run_apply(CONTRACT, fake_runtime(conn), rdir, dry_run=True, run_tag="t", emit=lambda _l: None)
         self.assertTrue(ok)
-        self.assertEqual(result["would_apply"], {UUID: "would set gold labels on 10 of 10 pages; 6 body pages"})
+        self.assertEqual(result["would_apply"], {UUID: f"would set gold labels on 10 of 10 pages; 6 body pages; {KEEP_ALL}"})
         self.assertIn("scrambled", result["skipped"]["bbbbbbbb-0000-0000-0000-000000000002"])
         self.assertEqual(result["next_steps"], ["tagging", "xml_build", "xml_verify", "sections"])
 

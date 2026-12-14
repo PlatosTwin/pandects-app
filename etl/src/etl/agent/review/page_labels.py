@@ -28,6 +28,22 @@ Apply   sets `pages.gold_label` for every page of the agreement and logs each pa
         the agreement leaves the gate when it also has at least 5 body pages. A
         judgment with `usable: false` writes nothing and is listed for the owner.
         Then run tagging, xml_build, xml_verify and sections.
+
+Apply reads the pages with `FOR UPDATE` and writes each page only while its
+gold label still holds the value it read (`gold_label <=> :old`). If another
+writer changed a page in between, the agreement's transaction rolls back.
+
+Agent gold labels and the owner's own gold labels share `pages.gold_label`.
+The only record of which pages an agent labeled is `agent_review_log`
+(target_table `pages`, action `gold_label`, target_key the page uuid).
+Training or evaluation code that needs owner-only gold must exclude those
+pages by joining that log.
+
+The rule "never write CRF-only page labels" applies here: the agreement is
+held because its model labels are uncertain. A judgment that equals the
+model label on every page is still accepted (the model can be right), but
+validate says so plainly, and validate and apply both report how many
+review-flagged pages keep the model label.
 """
 # pyright: reportAny=false, reportExplicitAny=false
 
@@ -268,6 +284,7 @@ class PageLabelsContract(Contract):
                         "page_uuid": str(p["page_uuid"]),
                         "model": _label_or_none(p.get("source_page_type")),
                         "gold": _label_or_none(p.get("gold_label")),
+                        "flagged": bool(p.get("review_flag")),
                     }
                     for p in pages
                 ]
@@ -288,7 +305,7 @@ class PageLabelsContract(Contract):
         errors: list[str] = []
         if extra := sorted(str(k) for k in output if k not in OUTPUT_KEYS):
             errors.append(f"unknown keys {', '.join(extra)}: use only usable, runs and notes")
-        if "agreement_uuid" in output and str(output["agreement_uuid"]).lower() != agreement_uuid:
+        if "agreement_uuid" in output and str(output["agreement_uuid"]).lower() != agreement_uuid.lower():
             errors.append(f"agreement_uuid {output['agreement_uuid']!r} does not match the file name")
         usable = output.get("usable")
         notes = output.get("notes")
@@ -317,6 +334,11 @@ class PageLabelsContract(Contract):
         model = {int(p["order"]): p.get("model") for p in pages}
         differ = sum(1 for o, label in labels.items() if label != model[o])
         result_notes = [f"{differ} of {len(orders)} pages differ from the model label"]
+        if differ == 0:
+            result_notes.append(
+                "the judgment equals the model label on every page: confirm that each flagged page was read"
+            )
+        result_notes.append(_flagged_note(pages, labels))
         if body < MIN_BODY_PAGES:
             result_notes.append(
                 f"only {body} body pages: the agreement stays at the page gate (needs {MIN_BODY_PAGES})"
@@ -329,9 +351,19 @@ class PageLabelsContract(Contract):
     # --- apply -----------------------------------------------------------
 
     def _plan(
-        self, conn: Connection, schema: str, agreement_uuid: str, judgment: dict[str, Any], manifest: dict[str, Any]
-    ) -> tuple[list[dict[str, Any]], dict[str, int]]:
-        """The pages whose gold label changes (with old and new), and counts for the outcome."""
+        self,
+        conn: Connection,
+        schema: str,
+        agreement_uuid: str,
+        judgment: dict[str, Any],
+        manifest: dict[str, Any],
+        *,
+        for_update: bool = False,
+    ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        """The pages whose gold label changes (with old and new), and facts for the outcome.
+
+        `for_update` locks the page rows for the rest of the apply transaction.
+        """
         if not judgment["usable"]:
             raise SkipApply(f"judged not usable, nothing written: {judgment['notes']}")
         reviewed: list[dict[str, Any]] = manifest["items"][agreement_uuid]["pages"]
@@ -345,6 +377,7 @@ class PageLabelsContract(Contract):
                   ON t.page_uuid = p.page_uuid
                 WHERE p.agreement_uuid = :agreement_uuid
                 ORDER BY p.page_order
+                {"FOR UPDATE" if for_update else ""}
                 """
             ),
             {"agreement_uuid": agreement_uuid},
@@ -357,7 +390,10 @@ class PageLabelsContract(Contract):
                 f"the page set changed since prepare ({len(then_pages)} pages reviewed, {len(now_pages)} now): "
                 + "the agreement was re-paginated. Prepare it again."
             )
-        moved = [p["page_uuid"] for p in reviewed if _label_or_none(current[p["page_uuid"]]["gold_label"]) != p["gold"]]
+        now_gold = {p["page_uuid"]: _label_or_none(current[p["page_uuid"]]["gold_label"]) for p in reviewed}
+        if all(now_gold[p["page_uuid"]] == judgment["labels"][str(p["order"])] for p in reviewed):
+            raise SkipApply("already applied: every page's gold label already equals this judgment")
+        moved = [p["page_uuid"] for p in reviewed if now_gold[p["page_uuid"]] != p["gold"]]
         if moved:
             raise SkipApply(
                 f"{len(moved)} pages got a different gold label after prepare (first: {moved[0]}). Prepare it again."
@@ -378,11 +414,15 @@ class PageLabelsContract(Contract):
             "pages": len(reviewed),
             "body": sum(1 for label in judgment["labels"].values() if label == "body"),
             "tagged_leaving_body": tagged_leaving_body,
+            "flagged_note": _flagged_note(reviewed, {int(o): label for o, label in judgment["labels"].items()}),
         }
         return changes, counts
 
-    def _outcome(self, verb: str, changes: list[dict[str, Any]], counts: dict[str, int]) -> str:
-        parts = [f"{verb} gold labels on {len(changes)} of {counts['pages']} pages; {counts['body']} body pages"]
+    def _outcome(self, verb: str, changes: list[dict[str, Any]], counts: dict[str, Any]) -> str:
+        parts = [
+            f"{verb} gold labels on {len(changes)} of {counts['pages']} pages; {counts['body']} body pages",
+            counts["flagged_note"],
+        ]
         if counts["body"] < MIN_BODY_PAGES:
             parts.append(f"stays at the page gate: fewer than {MIN_BODY_PAGES} body pages")
         if counts["tagged_leaving_body"]:
@@ -408,13 +448,14 @@ class PageLabelsContract(Contract):
         log: ReviewLog,
     ) -> str:
         schema = runtime.db.database
-        changes, counts = self._plan(conn, schema, agreement_uuid, judgment, manifest)
+        changes, counts = self._plan(conn, schema, agreement_uuid, judgment, manifest, for_update=True)
         update = text(
             f"""
             UPDATE {schema}.pages
             SET gold_label = :gold_label
             WHERE page_uuid = :page_uuid
               AND agreement_uuid = :agreement_uuid
+              AND gold_label <=> :old
             """
         )
         for change in changes:
@@ -426,11 +467,29 @@ class PageLabelsContract(Contract):
                 before={"gold_label": change["old"]},
                 after={"gold_label": change["new"]},
             )
-            _ = conn.execute(
+            result = conn.execute(
                 update,
-                {"gold_label": change["new"], "page_uuid": change["page_uuid"], "agreement_uuid": agreement_uuid},
+                {
+                    "gold_label": change["new"],
+                    "page_uuid": change["page_uuid"],
+                    "agreement_uuid": agreement_uuid,
+                    "old": change["old"],
+                },
             )
+            if result.rowcount != 1:
+                # Raised inside the apply transaction: every write for this agreement rolls back.
+                raise SkipApply(
+                    f"page {change['page_uuid']} changed during apply (updated {result.rowcount} rows, "
+                    + "expected 1): nothing was written for this agreement. Prepare it again."
+                )
         return self._outcome("set", changes, counts)
+
+
+def _flagged_note(pages: Sequence[dict[str, Any]], labels: dict[int, str]) -> str:
+    """How many review-flagged pages keep the model label (the CRF-only check)."""
+    flagged = [p for p in pages if p.get("flagged")]
+    same = sum(1 for p in flagged if labels[int(p["order"])] == p.get("model"))
+    return f"{same} of {len(flagged)} review-flagged pages keep the model label"
 
 
 def _is_int(value: Any) -> bool:
