@@ -62,14 +62,20 @@ if [ -f "${REPO_ROOT}/backend/.env" ]; then
     set +a
 fi
 
-if [ -f "${SCRIPT_DIR}/.env" ]; then
+# Exports only the two R2 keys from an env file and ignores every other line.
+load_r2_env() {
+    local key value
     while IFS='=' read -r key value; do
         case "$key" in
             R2_ACCESS_KEY_ID|R2_SECRET_ACCESS_KEY)
                 export "$key=$value"
                 ;;
         esac
-    done < <(grep -E '^(R2_ACCESS_KEY_ID|R2_SECRET_ACCESS_KEY)=' "${SCRIPT_DIR}/.env" || true)
+    done < <(grep -E '^(R2_ACCESS_KEY_ID|R2_SECRET_ACCESS_KEY)=' "$1" || true)
+}
+
+if [ -f "${SCRIPT_DIR}/.env" ]; then
+    load_r2_env "${SCRIPT_DIR}/.env"
 fi
 
 # R2 Credentials should be exported in the environment:
