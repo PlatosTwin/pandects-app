@@ -50,7 +50,7 @@ jobs:
         run: |
           python -m venv backend/venv
           backend/venv/bin/python -m pip install --upgrade pip
-          backend/venv/bin/python -m pip install -r backend/requirements.txt
+          backend/venv/bin/python -m pip install -r backend/requirements-dev.txt
 
       - name: Run basedpyright
         run: |
