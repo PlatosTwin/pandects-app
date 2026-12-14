@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { AdaptiveTooltip } from "@/components/ui/adaptive-tooltip";
 import { Badge, badgeVariants } from "@/components/ui/badge";
 import { DocsTableOfContents } from "@/components/DocsTableOfContents";
+import { GITHUB_URL } from "@/components/navigation-links";
 import { PageShell } from "@/components/PageShell";
 import { Card } from "@/components/ui/card";
 import { Eyebrow } from "@/components/ui/eyebrow";
@@ -518,7 +519,7 @@ export default function SourcesMethods() {
               </ExternalLink>{" "}
               to orchestrate the pipeline, which is defined in full on{" "}
               <ExternalLink
-                href="https://github.com/PlatosTwin/pandects-app/tree/main/etl/"
+                href={`${GITHUB_URL}/tree/main/etl/`}
                 className="text-primary underline underline-offset-2 hover:underline"
               >
                 GitHub
@@ -937,7 +938,7 @@ export default function SourcesMethods() {
               data processing pipeline. The full training code for each model is
               available on{" "}
               <ExternalLink
-                href="https://github.com/PlatosTwin/pandects-app/blob/main/etl/src/etl/models/"
+                href={`${GITHUB_URL}/blob/main/etl/src/etl/models/`}
                 className="text-primary underline underline-offset-2 hover:underline"
               >
                 GitHub
