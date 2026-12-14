@@ -42,6 +42,7 @@ from etl.utils.logical_job_runs import (
     start_or_resume_logical_run,
 )
 from etl.utils.openai_batch import (
+    create_responses_batch_once,
     extract_output_text_from_batch_body,
     poll_batch_until_terminal,
     read_openai_file_text,
@@ -1412,9 +1413,9 @@ def xml_verify_asset(
 
     input_file = client.files.create(purpose="batch", file=jsonl_bytes)
     completion_window = "24h"
-    batch = client.batches.create(
+    batch = create_responses_batch_once(
+        client,
         input_file_id=input_file.id,
-        endpoint="/v1/responses",
         completion_window=completion_window,
     )
     with engine.begin() as conn:
@@ -1736,9 +1737,9 @@ def _run_scoped_fresh_xml_verify(
 
         input_file = client.files.create(purpose="batch", file=jsonl_bytes)
         completion_window = "24h"
-        batch = client.batches.create(
+        batch = create_responses_batch_once(
+            client,
             input_file_id=input_file.id,
-            endpoint="/v1/responses",
             completion_window=completion_window,
         )
         with engine.begin() as conn:

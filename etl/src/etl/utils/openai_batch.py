@@ -2,14 +2,42 @@
 from __future__ import annotations
 
 import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from dagster import AssetExecutionContext
+from openai import APIConnectionError, InternalServerError
 
 if TYPE_CHECKING:
     from openai import OpenAI
 
 TERMINAL_BATCH_STATUSES = ("completed", "failed", "cancelled", "expired")
+
+
+def create_responses_batch_once(
+    client: "OpenAI",
+    *,
+    input_file_id: str,
+    completion_window: Literal["24h"],
+) -> Any:
+    """Create a /v1/responses batch with one HTTP attempt and no SDK retry.
+
+    The SDK retries a failed request twice by default, and the OpenAI client
+    sends no idempotency key. If a create times out after OpenAI accepted it,
+    a retry makes a second batch that runs and is billed but is never recorded.
+    With no retry, the failure reaches the caller, which records nothing.
+    """
+    try:
+        return client.with_options(max_retries=0).batches.create(
+            input_file_id=input_file_id,
+            endpoint="/v1/responses",
+            completion_window=completion_window,
+        )
+    except (APIConnectionError, InternalServerError) as exc:
+        exc.add_note(
+            "OpenAI may have created this batch anyway. Before a rerun, look for a batch "
+            + f"with input_file_id={input_file_id} in the OpenAI batch list and cancel it."
+        )
+        raise
 
 
 def extract_output_text_from_batch_body(body: dict[str, Any]) -> str:

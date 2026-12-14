@@ -17,6 +17,7 @@ from etl.defs.k_tax_module_asset import (
 )
 from etl.defs.resources import DBResource, PipelineConfig
 from etl.utils.batch_keys import agreement_batch_key
+from fakes import FakeOpenAIShell
 
 
 class _FakeResult:
@@ -213,7 +214,7 @@ class TaxModuleAssetTests(unittest.TestCase):
             patch("etl.defs.k_tax_module_asset._create_llm_lines", return_value=[{"custom_id": "line-1"}]) as create_lines,
             patch(
                 "etl.defs.k_tax_module_asset._oai_client",
-                return_value=SimpleNamespace(files=_FakeBatchFiles(), batches=_FakeBatchAPI()),
+                return_value=FakeOpenAIShell(files=_FakeBatchFiles(), batches=_FakeBatchAPI()),
             ),
             patch("etl.defs.k_tax_module_asset._resume_and_apply_tax_module_batch", return_value=None),
         ):
@@ -399,7 +400,7 @@ class TaxModuleAssetTests(unittest.TestCase):
                     error_file_id=None,
                 )
 
-        client = SimpleNamespace(files=_RecordingBatchFiles(), batches=_RecordingBatchAPI())
+        client = FakeOpenAIShell(files=_RecordingBatchFiles(), batches=_RecordingBatchAPI())
 
         def _fake_create_llm_lines(
             *,
@@ -452,6 +453,7 @@ class TaxModuleAssetTests(unittest.TestCase):
 
         self.assertEqual(fetch_sections_chunk_sizes, [250, 250, 48])
         self.assertEqual(len(batch_create_calls), 3)
+        self.assertEqual(client.with_options_calls, [{"max_retries": 0}] * 3)
         self.assertEqual(result, scoped_uuids)
 
 

@@ -44,6 +44,7 @@ from etl.utils.logical_job_runs import (
     should_skip_managed_stage,
 )
 from etl.utils.openai_batch import (
+    create_responses_batch_once,
     extract_output_text_from_batch_body,
     poll_batch_until_terminal,
     read_openai_file_text,
@@ -747,9 +748,9 @@ def _run_tax_module_for_agreements(
                 jsonl_bytes.name = TAX_MODULE_LLM_REQUEST_FILENAME
                 client = _oai_client()
                 input_file = client.files.create(purpose="batch", file=jsonl_bytes)
-                batch = client.batches.create(
+                batch = create_responses_batch_once(
+                    client,
                     input_file_id=input_file.id,
-                    endpoint="/v1/responses",
                     completion_window=TAX_MODULE_LLM_COMPLETION_WINDOW,
                 )
                 _upsert_tax_module_batch_row(
