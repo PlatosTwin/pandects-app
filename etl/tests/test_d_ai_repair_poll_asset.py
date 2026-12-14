@@ -12,12 +12,20 @@ from etl.defs.resources import DBResource, PipelineConfig
 from fakes import FakeDB, FakeLog, FakeOpenAIClient, FakeResult, RecordingConnection
 
 
+_TWO_EXCERPT_REQUESTS = [("rid-1", "page-1", "excerpt"), ("rid-2", "page-2", "excerpt")]
+
+
 class _PollConn(RecordingConnection):
-    def __init__(self) -> None:
+    """One batch, `batch-1`, whose requests are `(request_id, page_uuid, mode)`."""
+
+    def __init__(self, requests: list[tuple[str, str, str]] | None = None) -> None:
         super().__init__()
+        self._requests = requests if requests is not None else _TWO_EXCERPT_REQUESTS
         self._list_batches_calls = 0
         self.rulings_insert_params: list[dict[str, object]] = []
+        self.full_page_insert_params: list[dict[str, object]] = []
         self.usage_update_params: list[dict[str, object]] = []
+        self.request_status: dict[str, str] = {}
 
     def respond(self, sql: str, params: object) -> FakeResult | None:
         safe_params = cast(dict[str, object], params or {})
@@ -32,26 +40,13 @@ class _PollConn(RecordingConnection):
         if "FROM pdx.ai_repair_requests WHERE batch_id = :bid" in sql:
             return FakeResult(
                 [
-                    SimpleNamespace(
-                        request_id="rid-1",
-                        page_uuid="page-1",
-                        mode="excerpt",
-                        excerpt_start=0,
-                    ),
-                    SimpleNamespace(
-                        request_id="rid-2",
-                        page_uuid="page-2",
-                        mode="excerpt",
-                        excerpt_start=0,
-                    ),
+                    SimpleNamespace(request_id=rid, page_uuid=page, mode=mode, excerpt_start=0)
+                    for rid, page, mode in self._requests
                 ]
             )
         if "SELECT page_uuid, processed_page_content AS text" in sql:
             return FakeResult(
-                [
-                    {"page_uuid": "page-1", "text": "alpha"},
-                    {"page_uuid": "page-2", "text": "beta"},
-                ]
+                [{"page_uuid": page, "text": f"text of {page}"} for _rid, page, _mode in self._requests]
             )
         if "UPDATE pdx.ai_repair_requests SET token_usage = :usage" in sql:
             self.usage_update_params.append(dict(safe_params))
@@ -59,9 +54,59 @@ class _PollConn(RecordingConnection):
         if "INSERT INTO pdx.ai_repair_rulings" in sql:
             self.rulings_insert_params.append(dict(safe_params))
             return FakeResult()
+        if "INSERT INTO pdx.ai_repair_full_pages" in sql:
+            self.full_page_insert_params.append(dict(safe_params))
+            return FakeResult()
+        if "UPDATE pdx.ai_repair_requests SET status = " in sql:
+            status = "completed" if "status = 'completed'" in sql else cast(str, safe_params["st"])
+            for rid in cast(list[str], safe_params["ids"]):
+                self.request_status[rid] = status
+            return FakeResult()
+        if "UPDATE pdx.ai_repair_processed_spans SET status = " in sql:
+            return FakeResult()
         if "SELECT COUNT(*)" in sql and "r.status IN ('queued', 'running')" in sql:
             return FakeResult([{"open_requests": 0}])
         return None
+
+
+def _output_line(request_id: str, model_output: dict[str, object]) -> str:
+    return json.dumps(
+        {
+            "custom_id": request_id,
+            "response": {
+                "status_code": 200,
+                "body": {
+                    "usage": {"input_tokens": 7, "output_tokens": 3, "total_tokens": 10},
+                    "output": [
+                        {"type": "message", "content": [{"text": json.dumps(model_output)}]}
+                    ],
+                },
+            },
+        }
+    )
+
+
+def _batch(status: str, *, total: int, failed: int) -> SimpleNamespace:
+    return SimpleNamespace(
+        status=status,
+        output_file_id="output-file-1",
+        error_file_id=None,
+        request_counts=SimpleNamespace(total=total, failed=failed, completed=total - failed),
+    )
+
+
+def _run_poll(conn: _PollConn, client: FakeOpenAIClient) -> list[str]:
+    poll_fn = getattr(ai_repair_poll_asset.op.compute_fn, "decorated_fn")
+    with patch("etl.defs.d_ai_repair_asset._oai_client", return_value=client):
+        return cast(
+            list[str],
+            poll_fn(
+                cast(AssetExecutionContext, cast(object, SimpleNamespace(log=FakeLog()))),
+                cast(DBResource, cast(object, FakeDB(conn))),
+                cast(PipelineConfig, cast(object, SimpleNamespace())),
+                ["agreement-1"],
+            ),
+        )
 
 
 _EXPIRED_BATCH = SimpleNamespace(
@@ -165,6 +210,48 @@ class AIRepairPollAssetTests(unittest.TestCase):
                     "bid": "batch-1",
                 }
             ],
+        )
+
+
+    def test_each_terminal_failed_status_stops_the_run_after_saving_parsed_output(self) -> None:
+        excerpt_output = _output_line(
+            "rid-1",
+            {"rulings": [{"start_char": 0, "end_char": 4, "label": "page"}], "warnings": []},
+        )
+        for status in ("failed", "cancelled", "expired"):
+            with self.subTest(status=status):
+                conn = _PollConn()
+                client = FakeOpenAIClient(
+                    output_text=excerpt_output,
+                    retrieved=[_batch(status, total=2, failed=1)],
+                )
+
+                with self.assertRaises(RuntimeError) as raised:
+                    _ = _run_poll(conn, client)
+
+                self.assertIn(
+                    "terminal failed/cancelled/expired batches detected", str(raised.exception)
+                )
+                self.assertIn(f"batch-1[{status} total=2 failed=1]", str(raised.exception))
+                self.assertEqual([p["rid"] for p in conn.rulings_insert_params], ["rid-1"])
+                self.assertEqual(conn.request_status, {"rid-1": "completed", "rid-2": "failed"})
+
+    def test_completed_batch_returns_the_parsed_full_page_request_ids_sorted(self) -> None:
+        request_ids = ["rid-5", "rid-2", "rid-6", "rid-1", "rid-4", "rid-3"]
+        conn = _PollConn([(rid, f"page-{rid}", "full") for rid in request_ids])
+        client = FakeOpenAIClient(
+            output_text="\n".join(
+                _output_line(rid, {"spans": [], "warnings": []}) for rid in request_ids
+            ),
+            retrieved=[_batch("completed", total=6, failed=0)],
+        )
+
+        result = _run_poll(conn, client)
+
+        self.assertEqual(result, sorted(request_ids))
+        self.assertEqual(conn.request_status, {rid: "completed" for rid in request_ids})
+        self.assertEqual(
+            sorted(cast(str, p["rid"]) for p in conn.full_page_insert_params), sorted(request_ids)
         )
 
 
