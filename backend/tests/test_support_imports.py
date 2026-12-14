@@ -23,10 +23,9 @@ REPO_ROOT = TESTS_DIR.parent.parent
 # alone as top-level modules they read backend/.env. Other open PRs edit them,
 # so they were left unchanged:
 # - test_auth.py and test_mcp.py import backend.app; PR 319 edits them.
-# - test_database_uri.py imports backend.nuke_auth_postgres; PR 378 edits it.
 # The exemption ends when each file imports backend.tests.support first: then
 # remove it from this set (the test below fails while a listed file passes).
-ALLOWLIST = frozenset({"test_auth.py", "test_mcp.py", "test_database_uri.py"})
+ALLOWLIST = frozenset({"test_auth.py", "test_mcp.py"})
 
 GUARD_LINE = "from backend.tests.support import env as env  # noqa: F401  (installs the env guard)"
 

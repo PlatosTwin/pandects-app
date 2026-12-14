@@ -7,6 +7,8 @@ from pathlib import Path
 from types import ModuleType
 from unittest import mock
 
+from backend.tests.support import env as env  # noqa: F401  (installs the env guard)
+
 from sqlalchemy import create_engine
 from sqlalchemy.engine import make_url
 
