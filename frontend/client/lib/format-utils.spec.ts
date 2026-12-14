@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDateValue } from "@/lib/format-utils";
+import { formatCount, formatDateValue, formatPercent } from "@/lib/format-utils";
 
 describe("formatDateValue", () => {
   it("formats date-only strings without timezone drift", () => {
@@ -21,5 +21,22 @@ describe("formatDateValue", () => {
 
   it("returns an em dash for invalid values", () => {
     expect(formatDateValue("not-a-date")).toBe("—");
+  });
+});
+
+describe("formatCount", () => {
+  it("rounds to a whole number with en-US grouping and reads null as 0", () => {
+    expect(formatCount(1234.5)).toBe("1,235");
+    expect(formatCount(1_000_000)).toBe("1,000,000");
+    expect(formatCount(null)).toBe("0");
+    expect(formatCount(undefined)).toBe("0");
+  });
+});
+
+describe("formatPercent", () => {
+  it("shows one decimal by default and more when asked", () => {
+    expect(formatPercent(12.34)).toBe("12.3%");
+    expect(formatPercent(0)).toBe("0.0%");
+    expect(formatPercent(97.176, 2)).toBe("97.18%");
   });
 });

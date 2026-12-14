@@ -3,16 +3,15 @@ import { Suspense, useId, useMemo, useState } from "react";
 import { ChartPanel } from "@/components/ChartPanel";
 import { Badge } from "@/components/ui/badge";
 import { SECTOR_CONCENTRATION_LINE_COLOR } from "@/lib/chart-palette";
+import { formatCount, formatPercent } from "@/lib/format-utils";
 import type { AgreementTrendsResponse } from "@shared/insights";
 import { TrendsHeatmapTable } from "./TrendsHeatmapTable";
 import {
   buildConcentrationTrend,
   buildIndustryComposition,
   buildPairingsHeatmap,
-  formatCount,
   formatIndustryLabel,
   formatMoney,
-  formatPercent,
   type OwnershipMetric,
 } from "./trends-data";
 import {

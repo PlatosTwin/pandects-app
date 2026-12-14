@@ -32,6 +32,7 @@ import {
   sumStagedTotals,
 } from "@/lib/agreement-index-overview";
 import { spansSourceSplit } from "@/lib/chart-palette";
+import { formatPercent } from "@/lib/format-utils";
 import { cn } from "@/lib/utils";
 import { buildYearAxisGuides } from "@/lib/year-axis";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -329,7 +330,7 @@ export function AgreementIndexOverview() {
               {metric.value.toLocaleString("en-US")}
             </dd>
             <dd className="text-xs text-muted-foreground">
-              {metric.pct.toFixed(1)}% of total
+              {formatPercent(metric.pct)} of total
             </dd>
           </dl>
         ))}
@@ -360,7 +361,7 @@ export function AgreementIndexOverview() {
                     {metric.value.toLocaleString("en-US")}
                   </div>
                   <div className="text-xs font-mono tabular-nums text-muted-foreground">
-                    {metric.pct.toFixed(1)}% of total
+                    {formatPercent(metric.pct)} of total
                   </div>
                 </TableCell>
               ))}

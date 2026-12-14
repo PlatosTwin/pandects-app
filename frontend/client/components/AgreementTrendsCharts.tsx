@@ -9,6 +9,7 @@ import {
   YAxis,
 } from "recharts";
 
+import { formatPercent } from "@/lib/format-utils";
 import { cn } from "@/lib/utils";
 import {
   CHART_GRID_STROKE,
@@ -277,7 +278,7 @@ export function TrendsStackedShareAreaChart({
                         {valueFormatter(rawValue)}
                       </span>
                       <span className="shrink-0 text-right font-mono text-xs tabular-nums text-muted-foreground">
-                        {Number(value).toFixed(1)}% of year
+                        {formatPercent(Number(value))} of year
                       </span>
                     </div>
                   );
@@ -508,7 +509,7 @@ export function TrendsPercentLineChart({
                 }}
                 formatter={(value) => (
                   <span className="font-mono font-medium tabular-nums text-foreground">
-                    {Number(value).toFixed(1)}%
+                    {formatPercent(Number(value))}
                   </span>
                 )}
               />

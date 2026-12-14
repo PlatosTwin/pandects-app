@@ -8,6 +8,7 @@ import {
   YAxis,
 } from "recharts";
 
+import { formatPercent } from "@/lib/format-utils";
 import { cn } from "@/lib/utils";
 import {
   CHART_MARKER_FILL,
@@ -222,7 +223,7 @@ export function ProcessingStatusChart({
                         {countValue.toLocaleString()}
                       </span>
                       <span className="text-right font-mono text-xs tabular-nums text-muted-foreground">
-                        {pct.toFixed(1)}%
+                        {formatPercent(pct)}
                       </span>
                     </div>
                   );
@@ -411,12 +412,12 @@ export function DealTypesChart({
                   const valueNumber = Number(value);
                   const valueLabel =
                     mode === "percent"
-                      ? `${valueNumber.toFixed(1)}%`
+                      ? formatPercent(valueNumber)
                       : rawCount.toLocaleString();
                   const metaLabel =
                     mode === "percent"
                       ? rawCount.toLocaleString()
-                      : `${rawPct.toFixed(1)}%`;
+                      : formatPercent(rawPct);
 
                   return (
                     <div className="grid grid-cols-[auto_3rem_minmax(0,1fr)] items-center gap-x-3">

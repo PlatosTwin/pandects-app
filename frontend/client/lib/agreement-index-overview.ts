@@ -6,7 +6,7 @@ import {
   DEAL_TYPE_COLORS,
   DEAL_TYPE_FALLBACK_COLORS,
 } from "@/lib/chart-palette";
-import { formatEnumValue } from "@/lib/format-utils";
+import { formatEnumValue, formatPercent } from "@/lib/format-utils";
 
 const DEAL_TYPE_DISPLAY_ORDER = [
   "merger",
@@ -136,31 +136,31 @@ export function buildStagedSummaryMetrics({
   ) =>
     value === null
       ? `—% of ${denominatorLabel}`
-      : `${value.toFixed(1)}% of ${denominatorLabel}`;
+      : `${formatPercent(value)} of ${denominatorLabel}`;
   return [
     {
       key: "staged",
       label: "Staged",
       value: stagedTotals.staged,
-      detail: `${pctOfTotal(stagedTotals.staged).toFixed(1)}% of total`,
+      detail: `${formatPercent(pctOfTotal(stagedTotals.staged))} of total`,
     },
     {
       key: "awaiting",
       label: "Awaiting validation",
       value: stagedTotals.awaiting,
-      detail: `${pctOfTotal(stagedTotals.awaiting).toFixed(1)}% of total`,
+      detail: `${formatPercent(pctOfTotal(stagedTotals.awaiting))} of total`,
     },
     {
       key: "processed",
       label: "Complete",
       value: stagedTotals.processed,
-      detail: `${pctOfTotal(stagedTotals.processed).toFixed(1)}% of total`,
+      detail: `${formatPercent(pctOfTotal(stagedTotals.processed))} of total`,
     },
     {
       key: "not-paginated",
       label: "Not paginated",
       value: stagedTotals.notPaginated,
-      detail: `${pctOfTotal(stagedTotals.notPaginated).toFixed(1)}% of total`,
+      detail: `${formatPercent(pctOfTotal(stagedTotals.notPaginated))} of total`,
     },
     {
       key: "metadata-coverage",

@@ -2,7 +2,11 @@ import {
   CHART_NEUTRAL_SERIES_COLOR,
   INDUSTRY_CHART_PALETTE,
 } from "@/lib/chart-palette";
-import { formatCompactCurrencyValue, formatEnumValue } from "@/lib/format-utils";
+import {
+  formatCompactCurrencyValue,
+  formatCount,
+  formatEnumValue,
+} from "@/lib/format-utils";
 import type { AgreementTrendsResponse } from "@shared/insights";
 
 export type OwnershipMetric = "deal_count" | "total_transaction_value";
@@ -18,16 +22,6 @@ const INDUSTRY_COLORS = INDUSTRY_CHART_PALETTE;
 
 export function formatMoney(value: number | null | undefined) {
   return formatCompactCurrencyValue(value ?? null);
-}
-
-export function formatCount(value: number | null | undefined) {
-  return new Intl.NumberFormat("en-US", {
-    maximumFractionDigits: 0,
-  }).format(value ?? 0);
-}
-
-export function formatPercent(value: number) {
-  return `${value.toFixed(1)}%`;
 }
 
 export function formatIndustryLabel(value: string) {

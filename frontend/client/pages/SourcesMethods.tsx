@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { ExternalLink } from "@/components/ui/external-link";
 import { HelpTooltip } from "@/components/ui/help-tooltip";
+import { formatPercent } from "@/lib/format-utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FINAL_CLASSIFIER_F1, VALIDATION_CLASSIFIER_F1 } from "./classifier-f1";
 import type {
@@ -410,7 +411,7 @@ export default function SourcesMethods() {
     };
   }, []);
 
-  const formatMetric = (value: number) => `${(value * 100).toFixed(2)}%`;
+  const formatMetric = (value: number) => formatPercent(value * 100, 2);
 
   return (
     <PageShell

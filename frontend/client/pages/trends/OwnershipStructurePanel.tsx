@@ -3,13 +3,13 @@ import { Suspense, useId, useMemo, useState } from "react";
 import type { TrendsChartSeries } from "@/components/AgreementTrendsCharts";
 import { ChartPanel } from "@/components/ChartPanel";
 import { OWNERSHIP_SERIES_COLORS } from "@/lib/chart-palette";
+import { formatCount } from "@/lib/format-utils";
 import type { AgreementTrendsResponse } from "@shared/insights";
 import { TrendsHeatmapTable } from "./TrendsHeatmapTable";
 import {
   buildBuyerTypeMatrix,
   buildDealSizeChartData,
   buildMixChartData,
-  formatCount,
   formatMoney,
   type HeatmapMetric,
   type OwnershipMetric,

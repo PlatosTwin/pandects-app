@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { HelpTooltip } from "@/components/ui/help-tooltip";
 import type { MetadataFieldCoverageRow } from "@shared/insights";
 import type { StageSummaryRow } from "@/lib/agreement-index-overview";
-import { formatNumberValue } from "@/lib/format-utils";
+import { formatNumberValue, formatPercent } from "@/lib/format-utils";
 
 const STAGE_TOOLTIP_COPY = {
   "0_staging":
@@ -36,7 +36,7 @@ const formatCoverageRatio = (
   )} ${label}`;
 
 const formatCoveragePct = (pct: number | null) =>
-  pct === null ? "—" : `${pct.toFixed(1)}%`;
+  pct === null ? "—" : formatPercent(pct);
 
 function MetadataFieldCoverageTooltip({
   statusSummaryMetadataFieldCoverage,
@@ -165,7 +165,7 @@ function AwaitingValidationTooltip({
         <span className="font-mono tabular-nums text-foreground">
           {xmlAwaitingValidationPct === null
             ? "—"
-            : `${xmlAwaitingValidationPct.toFixed(1)}%`}
+            : formatPercent(xmlAwaitingValidationPct)}
         </span>{" "}
         of ingested agreements are awaiting XML validation.
       </p>

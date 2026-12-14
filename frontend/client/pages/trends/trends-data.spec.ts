@@ -12,9 +12,7 @@ import {
   buildIndustryComposition,
   buildMixChartData,
   buildPairingsHeatmap,
-  formatCount,
   formatMoney,
-  formatPercent,
 } from "./trends-data";
 
 // Hand-computed expectations. The Trends page shows these numbers publicly.
@@ -102,12 +100,9 @@ const industries = {
 } as unknown as Industries;
 
 describe("trends formatters", () => {
-  it("formats counts, money and percents", () => {
-    expect(formatCount(1234.5)).toBe("1,235");
-    expect(formatCount(null)).toBe("0");
+  it("formats money compactly and a missing value as a dash", () => {
     expect(formatMoney(2_500_000)).toBe("$2.5M");
     expect(formatMoney(null)).toBe("—");
-    expect(formatPercent(12.34)).toBe("12.3%");
   });
 });
 
