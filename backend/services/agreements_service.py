@@ -28,7 +28,7 @@ from backend.filtering import (
     apply_agreement_filters,
     has_agreement_filters,
 )
-from backend.routes.deps import AccessContextProtocol, AgreementsDeps
+from backend.core.deps import AccessContextProtocol, AgreementsDeps
 from backend.schemas.public_api import AgreementsBulkArgsPayload
 from backend.schemas.sections import SectionsArgsPayload
 from backend.search_counts import build_search_count_cache_key

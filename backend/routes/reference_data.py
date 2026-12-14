@@ -18,7 +18,7 @@ from flask.views import MethodView
 from flask_smorest import Blueprint
 
 from backend.core.caching import ttl_cached
-from backend.routes.deps import ReferenceDataDeps
+from backend.core.deps import ReferenceDataDeps
 from backend.services import taxonomy_service
 from backend.schemas.public_api import (
     ChangelogArgsSchema,

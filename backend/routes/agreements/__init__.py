@@ -25,7 +25,7 @@ from backend.routes.agreements.helpers import (
     _cacheable_json_response,
     _to_float_or_none,
 )
-from backend.routes.deps import AgreementsDeps
+from backend.core.deps import AgreementsDeps
 from backend.schemas.public_api import (
     AgreementArgsPayload,
     AgreementArgsSchema,

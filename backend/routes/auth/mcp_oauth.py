@@ -45,7 +45,7 @@ from backend.routes.auth.cookies import (
     _set_oauth_browser_cookie,
 )
 from backend.routes.auth.zitadel_config import _build_pkce_challenge
-from backend.routes.deps import AuthDeps
+from backend.core.deps import AuthDeps
 
 _OAUTH_LOOPBACK_REDIRECT_HOSTS = {"localhost", "127.0.0.1", "::1"}
 # DCR clients are world-registerable. Sweep clients that were registered but

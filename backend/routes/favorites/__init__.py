@@ -17,7 +17,7 @@ from typing import TypeVar, cast
 from flask import Blueprint, Flask, Response, abort, jsonify, make_response, request
 from sqlalchemy.exc import SQLAlchemyError
 
-from backend.routes.deps import UserLikeProtocol
+from backend.core.deps import UserLikeProtocol
 from backend.schemas.favorites import (
     ITEM_TYPES,
     TAG_COLORS,

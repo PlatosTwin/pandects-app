@@ -105,13 +105,13 @@ from backend.models.main_db import (
     tax_clause_standard_id_filter_expr as _tax_clause_standard_id_filter_expr,
     year_from_filing_date_value as _year_from_filing_date_value,
 )
-from backend.routes.deps import (
+from backend.core.deps import (
     AgreementsDeps,
     AuthDeps,
     ReferenceDataDeps,
-    SectionsDeps,
     SectionsServiceDeps,
 )
+from backend.routes.deps import SectionsDeps
 from backend.routes.sections import register_sections_routes
 from backend.routes.agreements import register_agreements_routes
 from backend.routes.reference_data import register_reference_data_routes
