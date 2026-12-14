@@ -682,13 +682,19 @@ def _linked_verified_user(*, issuer: str, subject: str) -> AuthUser:
     return cast(AuthUser, user)
 
 
+_AUTH_UNAVAILABLE_MESSAGE = "Authentication is temporarily unavailable."
+
+
 def authenticate_mcp_request() -> McpPrincipal:
     try:
         _ = mcp_authorization_server_url()
     except RuntimeError as exc:
+        # The detail names config variables or repeats upstream error text:
+        # log it, and send unauthenticated callers a fixed message.
+        logger.warning("mcp_auth_unavailable: %s", exc, exc_info=exc)
         raise McpAuthError(
             status_code=503,
-            message=str(exc),
+            message=_AUTH_UNAVAILABLE_MESSAGE,
             www_authenticate=_bearer_challenge(),
             reason="invalid_token",
             action="contact_support",
@@ -735,9 +741,10 @@ def authenticate_mcp_request() -> McpPrincipal:
     except McpAuthError:
         raise
     except RuntimeError as exc:
+        logger.warning("mcp_auth_unavailable: %s", exc, exc_info=exc)
         raise McpAuthError(
             status_code=503,
-            message=str(exc),
+            message=_AUTH_UNAVAILABLE_MESSAGE,
             www_authenticate=_bearer_challenge(),
             reason="invalid_token",
             action="contact_support",

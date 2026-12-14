@@ -219,5 +219,44 @@ class OAuthBrowserCookieClearTests(_AuthAppTestCase):
         self.assertIsNone(client.get_cookie(self._COOKIE, path=self._COOKIE_PATH))
 
 
+class McpAuthUnavailableMessageTests(_AuthAppTestCase):
+    """BE-MA-03: a 503 from MCP auth must not echo config names or upstream error text."""
+
+    _CLIENT_MESSAGE = (
+        "Authentication is temporarily unavailable. Retry shortly or contact support if the issue persists."
+    )
+
+    def _assert_generic_503(self, *, detail: str, patch_target: str, headers: dict[str, str]) -> None:
+        import backend.auth.mcp_runtime as mcp_runtime
+
+        with self.app.test_request_context("/mcp", method="POST", headers=headers):
+            with patch.object(mcp_runtime, patch_target, side_effect=RuntimeError(detail)):
+                with self.assertLogs(mcp_runtime.logger, level="WARNING") as logs:
+                    with self.assertRaises(mcp_runtime.McpAuthError) as caught:
+                        _ = mcp_runtime.authenticate_mcp_request()
+        exc = caught.exception
+        self.assertEqual(exc.status_code, 503)
+        self.assertEqual(exc.message, "Authentication is temporarily unavailable.")
+        self.assertNotIn(detail, exc.message)
+        self.assertEqual(exc.client_message, self._CLIENT_MESSAGE)
+        self.assertEqual(exc.reason, "invalid_token")
+        self.assertEqual(exc.action, "contact_support")
+        self.assertIn(detail, "\n".join(logs.output))
+
+    def test_missing_config_message_is_not_returned(self) -> None:
+        self._assert_generic_503(
+            detail="MCP_OIDC_ISSUER is required for MCP auth.",
+            patch_target="mcp_authorization_server_url",
+            headers={},
+        )
+
+    def test_upstream_introspection_error_text_is_not_returned(self) -> None:
+        self._assert_generic_503(
+            detail="MCP token introspection failed: upstream detail from the identity provider",
+            patch_target="_authenticate_pandects_access_token",
+            headers={"Authorization": "Bearer opaque-token"},
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
