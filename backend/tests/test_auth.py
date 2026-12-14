@@ -4,6 +4,7 @@ import unittest
 import hashlib
 import hmac
 import json
+import threading
 import time
 import uuid
 from base64 import urlsafe_b64encode
@@ -51,6 +52,7 @@ import backend.app as backend_app  # noqa: E402
 from backend.auth import api_keys as api_keys_module  # noqa: E402
 from backend.auth import email_runtime as email_runtime_module  # noqa: E402
 from backend.services import notifications as notifications_module  # noqa: E402
+from backend.services.async_tasks import AsyncTaskRunner  # noqa: E402
 from backend.services import side_effects as side_effects_module  # noqa: E402
 import backend.routes.auth as auth_routes  # noqa: E402
 from werkzeug.exceptions import Conflict, NotFound, Unauthorized  # noqa: E402
@@ -76,6 +78,7 @@ class AuthFlowTests(unittest.TestCase):
             db.create_all(bind_key="auth")
 
     def setUp(self) -> None:
+        self._drain_async_side_effects()
         env_patch = patch.dict(os.environ)
         env_patch.start()
         self.addCleanup(env_patch.stop)
@@ -105,6 +108,19 @@ class AuthFlowTests(unittest.TestCase):
         backend_app._account_login_failure_state.clear()
         backend_app._api_key_last_used_touch_state.clear()
         auth_routes._ZITADEL_API_TOKEN_CACHE.clear()
+
+    def _drain_async_side_effects(self) -> None:
+        # Signup notifications run on the app's background thread and look up
+        # email_runtime.send_resend_text_email only when they run. A task left
+        # over from an earlier test could reach the sender that this test
+        # patches, so wait until the queue is empty. The runner is FIFO with one
+        # thread: once this marker task runs, every earlier task has finished.
+        runner = cast("AsyncTaskRunner | None", self.app.extensions.get("async_task_runner"))
+        if runner is None:
+            return
+        drained = threading.Event()
+        if runner.enqueue(drained.set):
+            self.assertTrue(drained.wait(timeout=10), "The async side-effect queue did not drain.")
 
     def _csrf_cookie_value(self, client) -> str:
         cookie = client.get_cookie("pdcts_csrf")
