@@ -206,7 +206,7 @@ from backend.search_counts import (
 from backend.services import agreements_service
 from backend.services import dumps as _dumps
 from backend.services import notifications as _notifications
-from backend.services.sections_service import (
+from backend.services.search_count_policy import (
     estimated_latest_sections_search_table_rows as _svc_estimated_latest_sections_search_table_rows,
     estimated_query_row_count as _svc_estimated_query_row_count,
 )
