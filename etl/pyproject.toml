@@ -54,3 +54,21 @@ directory_type = "project"
 
 [tool.dg.project]
 root_module = "etl"
+
+[tool.basedpyright]
+venvPath = "."
+venv = ".venv"
+pythonVersion = "3.11"
+useLibraryCodeForTypes = true
+extraPaths = ["src"]
+include = ["src", "tests"]
+reportMissingTypeStubs = "none"
+reportImplicitRelativeImport = "none"
+reportImplicitOverride = "none"
+reportUnannotatedClassAttribute = "none"
+
+# Open PR 379 edits this test file. Remove this override once that PR merges
+# and line 91 annotates `listed` as `set[str]`.
+[[tool.basedpyright.executionEnvironments]]
+root = "tests/test_utils_import_smoke.py"
+reportOperatorIssue = "none"

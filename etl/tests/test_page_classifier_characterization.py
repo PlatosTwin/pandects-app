@@ -14,6 +14,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from collections.abc import Mapping
 from typing import cast
 from unittest import mock
 
@@ -287,7 +288,7 @@ def _prediction_rows(frame: pd.DataFrame, predictions: list[ClassifierPrediction
         {
             "page_uuid": str(page_uuid),
             "pred_class": prediction["pred_class"],
-            "pred_probs": {label: _round(prob) for label, prob in prediction["pred_probs"].items()},
+            "pred_probs": {label: _round(cast(float, prob)) for label, prob in prediction["pred_probs"].items()},
             "postprocess_modified": prediction["postprocess_modified"],
         }
         for page_uuid, prediction in zip(frame["page_uuid"].tolist(), predictions, strict=True)
@@ -307,13 +308,13 @@ def _summaries(frame: pd.DataFrame, predictions: list[ClassifierPrediction]) -> 
             build_agreement_review_summary(
                 agreement_uuid,
                 [prediction["pred_class"] for prediction in ordered],
-                [dict(prediction["pred_probs"]) for prediction in ordered],
+                [cast(dict[str, float], dict(prediction["pred_probs"])) for prediction in ordered],
             )
         )
     return cast(list[dict[str, object]], summaries)
 
 
-def _rounded_record(record: dict[str, object]) -> dict[str, object]:
+def _rounded_record(record: Mapping[str, object]) -> dict[str, object]:
     return {
         key: (_round(value) if isinstance(value, float) else value) for key, value in record.items()
     }
@@ -387,7 +388,7 @@ def compute_snapshot() -> dict[str, object]:
         _rounded_record(cast(dict[str, object], record)) for record in review_frame.to_dict("records")
     ]
     snapshot["review_predictions"] = [
-        _rounded_record(cast(dict[str, object], prediction)) for prediction in review_predictions
+        _rounded_record(prediction) for prediction in review_predictions
     ]
     page_texts = [COVER, TOC, BODY_FIRST, BODY_LAST, SIG, EXHIBIT_START, SCHEDULE, ""]
     snapshot["page_features"] = [
@@ -405,8 +406,8 @@ def compute_snapshot() -> dict[str, object]:
 
 
 class PageClassifierCharacterizationTests(unittest.TestCase):
-    snapshot: dict[str, object]
-    expected: dict[str, object]
+    snapshot: dict[str, object]  # pyright: ignore[reportUninitializedInstanceVariable]
+    expected: dict[str, object]  # pyright: ignore[reportUninitializedInstanceVariable]
 
     @classmethod
     def setUpClass(cls) -> None:

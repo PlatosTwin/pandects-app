@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import torch
@@ -52,12 +53,12 @@ class _FakeModel:
 
 class TaxonomyInferenceInitTests(unittest.TestCase):
     def setUp(self) -> None:
-        self._tmp = TemporaryDirectory()
-        self.tmp = Path(self._tmp.name)
-        self.vectorizer_path = self.tmp / "vectorizer.pkl"
+        self._tmp = TemporaryDirectory()  # pyright: ignore[reportUninitializedInstanceVariable]
+        self.tmp = Path(self._tmp.name)  # pyright: ignore[reportUninitializedInstanceVariable]
+        self.vectorizer_path = self.tmp / "vectorizer.pkl"  # pyright: ignore[reportUninitializedInstanceVariable]
         with self.vectorizer_path.open("wb") as f:
             pickle.dump({"fake": "vectorizer"}, f)
-        self.missing_rules_path = str(self.tmp / "no-rules.json")
+        self.missing_rules_path = str(self.tmp / "no-rules.json")  # pyright: ignore[reportUninitializedInstanceVariable]
 
     def tearDown(self) -> None:
         self._tmp.cleanup()
@@ -258,7 +259,7 @@ class TitleRulesTests(unittest.TestCase):
 
 class ModelScoreParityTests(unittest.TestCase):
     def test_trainer_and_classifier_compute_the_same_score(self) -> None:
-        weights = {
+        weights: dict[str, Any] = {
             "model_score_macro_weight": 0.5,
             "model_score_weighted_weight": 0.3,
             "model_score_micro_weight": 0.15,

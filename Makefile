@@ -32,4 +32,4 @@ docs-build:
 	cd docs && caffeinate -i npm run build
 
 etl-typecheck:
-	caffeinate -i etl/.venv/bin/basedpyright etl/src
+	cd etl && caffeinate -i .venv/bin/basedpyright -p .

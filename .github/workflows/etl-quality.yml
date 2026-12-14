@@ -70,19 +70,20 @@ jobs:
             --no-install-package mysqlclient
 
       - name: Run basedpyright
-        # Same command as etl/README.md; reads the root pyrightconfig.json.
-        # That config names backend/venv, which this job does not build, so
-        # basedpyright exits 3 (config warning) even with no errors. As in
+        # Same command as `make etl-typecheck`; reads [tool.basedpyright] in
+        # etl/pyproject.toml (Python 3.11, src and tests). As in
         # backend-quality.yml, the step reads the JSON report and fails on
         # error diagnostics, or when the report is missing (a crash).
+        # Warnings do not fail the step.
         # A larger Node heap: near the default limit, basedpyright drops
         # parse data to save memory and then crashed while reporting import
         # cycles (run 49058719113).
+        working-directory: etl
         env:
           NODE_OPTIONS: --max-old-space-size=6144
         run: |
-          etl/.venv/bin/basedpyright --outputjson etl/src > "$RUNNER_TEMP/basedpyright.json" || true
-          etl/.venv/bin/python - <<'PY'
+          .venv/bin/basedpyright -p . --outputjson > "$RUNNER_TEMP/basedpyright.json" || true
+          .venv/bin/python - <<'PY'
           import json
           import os
           import sys
