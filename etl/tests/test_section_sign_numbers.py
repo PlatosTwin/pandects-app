@@ -1,9 +1,9 @@
 import unittest
 import xml.etree.ElementTree as ET
 
-from etl.defs.f_xml_asset import (
+from etl.domain.xml_hard_rules import (
     XML_REASON_SECTION_TITLE_INVALID_NUMBERING,
-    _extract_section_numbers,
+    extract_section_numbers,
     extract_toc_section_sequences,
     find_hard_rule_violations,
 )
@@ -11,22 +11,22 @@ from etl.defs.f_xml_asset import (
 
 class SectionSignNumberTests(unittest.TestCase):
     def test_section_sign_numbers_parse(self) -> None:
-        self.assertEqual(_extract_section_numbers("§4.9 Taxes"), (4, 9))
-        self.assertEqual(_extract_section_numbers("§ 4.9 Taxes"), (4, 9))
-        self.assertEqual(_extract_section_numbers("  §12.01. Notices"), (12, 1))
+        self.assertEqual(extract_section_numbers("§4.9 Taxes"), (4, 9))
+        self.assertEqual(extract_section_numbers("§ 4.9 Taxes"), (4, 9))
+        self.assertEqual(extract_section_numbers("  §12.01. Notices"), (12, 1))
 
     def test_existing_forms_unchanged(self) -> None:
-        self.assertEqual(_extract_section_numbers("Section 4.9 Taxes"), (4, 9))
-        self.assertEqual(_extract_section_numbers("SECTIONS 4.9 and 4.10"), (4, 9))
-        self.assertEqual(_extract_section_numbers("4.9 Taxes"), (4, 9))
+        self.assertEqual(extract_section_numbers("Section 4.9 Taxes"), (4, 9))
+        self.assertEqual(extract_section_numbers("SECTIONS 4.9 and 4.10"), (4, 9))
+        self.assertEqual(extract_section_numbers("4.9 Taxes"), (4, 9))
         # A prefix glued to the number is still not a section number.
-        self.assertIsNone(_extract_section_numbers("SECTION4.9 Taxes"))
+        self.assertIsNone(extract_section_numbers("SECTION4.9 Taxes"))
 
     def test_section_sign_negatives(self) -> None:
-        self.assertIsNone(_extract_section_numbers("§4.9.1 Sub-clause"))
-        self.assertIsNone(_extract_section_numbers("§§ 4.9 Taxes"))
-        self.assertIsNone(_extract_section_numbers("Taxes §4.9"))
-        self.assertIsNone(_extract_section_numbers("§ Taxes"))
+        self.assertIsNone(extract_section_numbers("§4.9.1 Sub-clause"))
+        self.assertIsNone(extract_section_numbers("§§ 4.9 Taxes"))
+        self.assertIsNone(extract_section_numbers("Taxes §4.9"))
+        self.assertIsNone(extract_section_numbers("§ Taxes"))
 
     def test_section_sign_titles_pass_hard_rules(self) -> None:
         root = ET.fromstring(
