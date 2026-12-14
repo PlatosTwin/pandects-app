@@ -42,8 +42,12 @@ export const keys = {
     /** Smart-reader index; anonymous callers get it redacted around the focus. */
     readerIndex: (uuid: string, focusSectionUuid?: string | null) =>
       ["agreement", uuid, "reader-index", focusSectionUuid ?? null] as const,
-    /** Stored transaction structure chart (`v1/agreements/<uuid>/transaction-chart`). */
-    transactionChart: (uuid: string) => ["agreement", uuid, "transaction-chart"] as const,
+    /**
+     * Stored transaction structure chart (`v1/agreements/<uuid>/transaction-chart`).
+     * Signed-out readers get a preview, so each auth state has its own entry.
+     */
+    transactionChart: (uuid: string, signedIn: boolean) =>
+      ["agreement", uuid, "transaction-chart", signedIn] as const,
   },
   agreements: {
     summary: ["agreements", "summary"] as const,
@@ -58,6 +62,10 @@ export const keys = {
     statusSummary: ["agreements", "status-summary"] as const,
     dealTypesSummary: ["agreements", "deal-types-summary"] as const,
     trends: ["agreements", "trends"] as const,
+  },
+  reader: {
+    /** Every match of the originating search inside one agreement. */
+    matches: (queryString: string | null) => ["reader-matches", queryString] as const,
   },
   counselLeaderboards: ["counsel-leaderboards"] as const,
   dumps: ["dumps"] as const,
@@ -77,5 +85,11 @@ export const keys = {
     all: ["favorites"] as const,
     tags: ["favorites", "tags"] as const,
     projects: ["favorites", "projects"] as const,
+    /** Batched agreement metadata for the Favorites page. */
+    agreementMetadata: (agreementUuids: readonly string[]) =>
+      ["favorites", "agreement-metadata", agreementUuids] as const,
+    /** Batched section details for the Favorites page. */
+    sectionDetails: (sectionUuids: readonly string[]) =>
+      ["favorites", "section-details", sectionUuids] as const,
   },
 } as const;
