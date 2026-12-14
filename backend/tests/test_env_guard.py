@@ -24,7 +24,7 @@ class EnvGuardTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             dotenv_path = Path(tmp) / ".env"
             dotenv_path.write_text(
-                f"DATABASE_URL=postgresql://u:{_SENTINEL}@auth-db.invalid/auth\n"
+                f"DATABASE_URL=postgresql://u:{_SENTINEL}@{_SENTINEL}.invalid/auth\n"
                 f"RESEND_API_KEY=re_{_SENTINEL}\n"
                 f"ADMIN_NOTIFICATION_EMAIL=admin@{_SENTINEL}.invalid\n"
                 f"CORS_ORIGINS=https://{_SENTINEL}.invalid\n",
@@ -49,8 +49,8 @@ class EnvGuardTests(unittest.TestCase):
 
     def test_engines_refuse_non_sqlite_servers_before_the_driver_connects(self) -> None:
         for url in (
-            "mysql+pymysql://root:password@main-db.invalid:3306/pdx",
-            "postgresql+psycopg2://user:secret@auth-db.invalid:5432/auth",
+            "mysql+pymysql://root:password@guard-check.example:3306/pdx",
+            "postgresql+psycopg2://user:secret@guard-check.example:5432/auth",
         ):
             engine = create_engine(url)
             with self.subTest(dialect=engine.dialect.name):
