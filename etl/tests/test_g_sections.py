@@ -259,6 +259,19 @@ class ParseSectionStandardIdsTests(unittest.TestCase):
     def test_python_list_is_accepted(self) -> None:
         self.assertEqual(parse_section_standard_ids(["tax", "tax", " ip "]), ["tax", "ip"])
 
+    def test_numeric_list_items_become_ids(self) -> None:
+        self.assertEqual(parse_section_standard_ids('["a", 1]'), ["a", "1"])
+
+    def test_non_id_list_items_raise(self) -> None:
+        for raw in ("[null]", '[["a"]]', '[{"a": 1}]', "[true]", [None], [["a"]]):
+            with self.assertRaises(ValueError, msg=repr(raw)):
+                _ = parse_section_standard_ids(raw)
+
+    def test_malformed_json_raises(self) -> None:
+        for raw in ('["a",', '{"a": 1'):
+            with self.assertRaises(ValueError, msg=raw):
+                _ = parse_section_standard_ids(raw)
+
     def test_other_json_values_and_types_raise(self) -> None:
         for raw in ("null", "true", '{"a": 1}'):
             with self.assertRaises(ValueError, msg=raw):

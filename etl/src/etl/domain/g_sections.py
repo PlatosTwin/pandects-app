@@ -67,7 +67,8 @@ def parse_section_standard_ids(raw: object) -> list[str]:
 
     The sections columns hold a JSON list of ids (as
     h_taxonomy.serialize_taxonomy_labels writes it), a JSON string, or a bare
-    scalar id; a Python list is also accepted. Each id is stripped, and empty
+    scalar id; a Python list is also accepted. List items must be strings or
+    numbers; null, bool, list and dict items raise. Each id is stripped, and empty
     ids and repeats are dropped, keeping the first occurrence: the same
     normalization the writer applies. backend/models/main_db.py keeps its own
     stricter parser for served data.
@@ -83,6 +84,9 @@ def parse_section_standard_ids(raw: object) -> list[str]:
         try:
             parsed: object = json.loads(serialized)
         except json.JSONDecodeError:
+            # A taxonomy id never starts with a bracket, so this is broken JSON.
+            if serialized[0] in "[{":
+                raise ValueError("section_standard_id holds malformed JSON.") from None
             return [serialized]
         if isinstance(parsed, list):
             items = list(parsed)
@@ -100,6 +104,8 @@ def parse_section_standard_ids(raw: object) -> list[str]:
     ids: list[str] = []
     seen: set[str] = set()
     for item in items:
+        if isinstance(item, bool) or not isinstance(item, (str, int, float)):
+            raise ValueError("section_standard_id list items must be ids (strings or numbers).")
         standard_id = str(item).strip()
         if not standard_id or standard_id in seen:
             continue

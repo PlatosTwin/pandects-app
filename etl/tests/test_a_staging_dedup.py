@@ -8,12 +8,12 @@ from unittest.mock import Mock, patch
 from etl.defs.resources import PipelineConfig
 from etl.domain.a_staging import (
     AgreementCandidateResult,
+    _compute_content_fingerprint,
     fetch_new_filings_sec_index,
     should_auto_verify_agreement,
 )
 from etl.domain.dedupe_signatures import (
     CoverIdentity,
-    compute_content_fingerprint,
     compute_document_signature,
     extract_cover_identity,
 )
@@ -110,8 +110,8 @@ class StagingDedupTests(unittest.TestCase):
         left = "Agreement and Plan of Merger\n\nSection 1.1   The Merger"
         right = "agreement and plan of merger Section 1.1 the merger"
         self.assertEqual(
-            compute_content_fingerprint(left),
-            compute_content_fingerprint(right),
+            _compute_content_fingerprint(left),
+            _compute_content_fingerprint(right),
         )
 
     def test_fetch_new_filings_sec_index_dedupes_exact_matches_keeping_most_recent(self) -> None:
