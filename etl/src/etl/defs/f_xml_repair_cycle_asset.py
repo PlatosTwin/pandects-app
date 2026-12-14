@@ -19,16 +19,12 @@ from etl.defs.e_reconcile_tags import (
     regular_ingest_reconcile_tags,
 )
 from etl.defs.f_xml_asset import (
-    XML_REASON_TAG_TREE_RENDER_FAILURE,
-    XML_REASON_XML_PARSE_FAILURE,
     XML_VERIFY_BATCH_SCOPE_REPAIR,
     _apply_xml_verify_batch_output,
-    _apply_safe_xml_tag_repairs_to_df,
     _build_xml_verify_batch_request_body,
     _fetch_latest_verified_agreement_uuids,
     _fetch_unpulled_xml_verify_batch,
     _load_xml_verify_batch_agreement_uuids,
-    find_hard_rule_violations,
     _mark_xml_verify_batch_pulled,
     _oai_client,
     _parse_custom_id,
@@ -39,6 +35,12 @@ from etl.defs.f_xml_asset import (
 )
 from etl.defs.resources import DBResource, PipelineConfig
 from etl.domain.f_xml import generate_xml
+from etl.domain.xml_df_repairs import apply_safe_xml_tag_repairs_to_df
+from etl.domain.xml_hard_rules import (
+    XML_REASON_TAG_TREE_RENDER_FAILURE,
+    XML_REASON_XML_PARSE_FAILURE,
+    find_hard_rule_violations,
+)
 from etl.utils.db_utils import upsert_xml
 from etl.utils.batch_keys import agreement_version_batch_key
 from etl.utils.logical_job_runs import (
@@ -185,7 +187,7 @@ def post_repair_build_xml_asset(
             for row in existing_versions
         }
 
-        df = _apply_safe_xml_tag_repairs_to_df(
+        df = apply_safe_xml_tag_repairs_to_df(
             df,
             context=context,
             log_prefix="post_repair_build_xml_asset",
@@ -704,7 +706,7 @@ def regular_ingest_post_repair_build_xml_asset(
             for row in existing_versions
         }
 
-        df = _apply_safe_xml_tag_repairs_to_df(
+        df = apply_safe_xml_tag_repairs_to_df(
             df,
             context=context,
             log_prefix="regular_ingest_post_repair_build_xml_asset",
@@ -1160,7 +1162,7 @@ def ingestion_cleanup_a_post_repair_build_xml_asset(
             for row in existing_versions
         }
 
-        df = _apply_safe_xml_tag_repairs_to_df(
+        df = apply_safe_xml_tag_repairs_to_df(
             df,
             context=context,
             log_prefix="ingestion_cleanup_a_post_repair_build_xml_asset",
@@ -1633,7 +1635,7 @@ def ingestion_cleanup_b_post_repair_build_xml_asset(
             for row in existing_versions
         }
 
-        df = _apply_safe_xml_tag_repairs_to_df(
+        df = apply_safe_xml_tag_repairs_to_df(
             df,
             context=context,
             log_prefix="ingestion_cleanup_b_post_repair_build_xml_asset",
