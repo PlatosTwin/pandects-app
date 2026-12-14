@@ -14,7 +14,8 @@ _PUBLIC_API_SOURCE_PATHS = (
     _REPO_ROOT / "backend" / "routes" / "agreements" / "__init__.py",
     _REPO_ROOT / "backend" / "routes" / "agreements" / "helpers.py",
     _REPO_ROOT / "backend" / "routes" / "reference_data.py",
-    _REPO_ROOT / "backend" / "services" / "agreements_service.py",
+    *sorted((_REPO_ROOT / "backend" / "services" / "agreements").glob("*.py")),
+    _REPO_ROOT / "backend" / "services" / "tax_clauses_service.py",
     _REPO_ROOT / "backend" / "services" / "sections_service.py",
 )
 # Reference-data services read the models directly (cached, no deps), so the tables
