@@ -1,4 +1,5 @@
 import { FactCard } from "@/components/FactCard";
+import { GITHUB_URL } from "@/components/navigation-links";
 import { PageShell } from "@/components/PageShell";
 import { SectionHeader } from "@/components/SectionHeader";
 import { trackEvent } from "@/lib/analytics";
@@ -44,14 +45,14 @@ export default function Feedback() {
             eyebrow="GitHub"
             title="Open an issue"
             description="Best for reproducible bugs and scoped feature requests."
-            href="https://github.com/PlatosTwin/pandects-app/issues"
+            href={`${GITHUB_URL}/issues`}
           />
           <FactCard
             icon={GitPullRequest}
             eyebrow="Contributions"
             title="Open a PR"
             description="Best when the fix or improvement is already in code."
-            href="https://github.com/PlatosTwin/pandects-app/compare"
+            href={`${GITHUB_URL}/compare`}
           />
         </div>
       </section>

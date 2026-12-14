@@ -42,6 +42,7 @@ import {
   FavoritesProvider,
   useFavorites,
 } from "@/contexts/FavoritesContext";
+import { keys } from "@/lib/query-keys";
 
 const api = vi.mocked(favoritesApi);
 
@@ -66,12 +67,13 @@ function makeTag(overrides: Partial<FavoriteTag> = {}): FavoriteTag {
   return { id: "tag-1", name: "alpha", color: "slate", ...overrides };
 }
 
-function createWrapper() {
-  const queryClient = new QueryClient({
+function createWrapper(
+  queryClient = new QueryClient({
     defaultOptions: {
       queries: { refetchOnWindowFocus: false, retry: false, staleTime: 0 },
     },
-  });
+  }),
+) {
   return function Wrapper({ children }: { children: ReactNode }) {
     return createElement(
       QueryClientProvider,
@@ -211,6 +213,23 @@ describe("FavoritesContext star flow", () => {
     await waitFor(() =>
       expect(result.current.isStarred("section", "uuid-1")).toBe(false),
     );
+  });
+  it("drops the Favorites page's batched queries when the user changes", async () => {
+    const queryClient = new QueryClient();
+    const { rerender } = renderHook(() => useFavorites(), {
+      wrapper: createWrapper(queryClient),
+    });
+    const metadataKey = keys.favorites.agreementMetadata(["agreement-1"]);
+    const sectionsKey = keys.favorites.sectionDetails(["section-1"]);
+    queryClient.setQueryData(metadataKey, { "agreement-1": null });
+    queryClient.setQueryData(sectionsKey, { "section-1": null });
+
+    mockUseAuth.mockReturnValue({ user: { id: "user-2" } });
+    rerender();
+    await waitFor(() => {
+      expect(queryClient.getQueryData(metadataKey)).toBeUndefined();
+      expect(queryClient.getQueryData(sectionsKey)).toBeUndefined();
+    });
   });
 });
 

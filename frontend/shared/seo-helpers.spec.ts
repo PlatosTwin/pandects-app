@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSeoPage, injectSeoDocument } from "../shared/seo-helpers.mjs";
+import { buildSeoPage, injectSeoDocument } from "./seo-helpers.mjs";
 
 describe("SEO routing policy", () => {
   const origin = "https://pandects.org";
@@ -21,10 +21,14 @@ describe("SEO routing policy", () => {
     expect(seo.robots).toBe("noindex,nofollow");
   });
 
-  it("keeps auth flow routes noindexed", () => {
-    const seo = buildSeoPage("/auth/reset-password", "", origin);
-    expect(seo.robots).toBe("noindex,nofollow");
-  });
+  it.each(["/login", "/signup", "/reset-password", "/verify-email"])(
+    "keeps the auth flow route %s noindexed",
+    (pathname) => {
+      const seo = buildSeoPage(pathname, "", origin);
+      expect(seo.status).toBe(200);
+      expect(seo.robots).toBe("noindex,nofollow");
+    },
+  );
 
   it("returns a noindex 404 policy for unknown routes", () => {
     const seo = buildSeoPage("/does-not-exist", "", origin);

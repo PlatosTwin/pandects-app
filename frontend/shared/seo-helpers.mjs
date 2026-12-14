@@ -1,8 +1,6 @@
 import { NOINDEX_FOLLOW, ROUTE_DEFINITION_BY_PATH } from "./route-manifest.mjs";
 
 const DEFAULT_TITLE = "Pandects";
-const DEFAULT_DESCRIPTION =
-  "Open-source M&A research platform with structured agreement data, clause taxonomy, API access, and downloadable SEC EDGAR merger agreement datasets.";
 const OG_IMAGE_WIDTH = 1536;
 const OG_IMAGE_HEIGHT = 806;
 const OG_IMAGE_TYPE = "image/jpeg";
@@ -108,10 +106,6 @@ function getSeoConfigForLocation(pathname, search = "", origin) {
       ? effectiveRobots.replaceAll(",", ", ")
       : undefined,
   };
-}
-
-function getSeoConfigForPath(pathname, origin) {
-  return getSeoConfigForLocation(pathname, "", origin);
 }
 
 function buildJsonLd({ origin, canonical, pageType, pageName, pageDescription }) {
@@ -341,7 +335,6 @@ function escapeJsonForHtmlScript(value) {
 }
 
 export {
-  DEFAULT_DESCRIPTION,
   DEFAULT_TITLE,
   OG_IMAGE_HEIGHT,
   OG_IMAGE_TYPE,
@@ -351,7 +344,6 @@ export {
   buildSeoPage,
   getRouteDefinition,
   getSeoConfigForLocation,
-  getSeoConfigForPath,
   injectSeoDocument,
   normalizePathname,
 };

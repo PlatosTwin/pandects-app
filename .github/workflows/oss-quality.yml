@@ -76,6 +76,31 @@ jobs:
   frontend:
     uses: ./.github/workflows/frontend-quality.yml
 
+  emails:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: emails
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: "emails/package-lock.json"
+
+      - name: Install email dependencies
+        run: npm ci
+
+      - name: Typecheck templates and scripts
+        run: npm run typecheck
+
+      - name: Render every template
+        run: npm run check:render
+
   docs:
     runs-on: ubuntu-latest
     defaults:
