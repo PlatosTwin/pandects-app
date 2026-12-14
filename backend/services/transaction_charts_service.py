@@ -35,7 +35,6 @@ from backend.services.transaction_chart_schema import validate_chart
 logger = logging.getLogger(__name__)
 
 
-
 class ChartStore(Protocol):
     """Where stored charts come from. Returns the raw, unvalidated chart."""
 
