@@ -21,10 +21,16 @@ Output  out/<uuid>.json       {"action": "fix" | "hand_accept" | "leave",
                                "text_fixes": [{"page_uuid", "old", "new"}]}
 Apply   only high confidence, and only while the latest XML is the version that
         was reviewed and no tag changed since it was built.
-        Fixes must keep the body text: the XML built after them may not lose
-          more than the named limits of text outside heading titles, or hold
-          an over-long heading title (`body_text_problems`). `validate` runs
-          the same check on `in/<uuid>.build.json`.
+        A text fix may change only the heading tags the builder reads, never
+          a page marker or other tag-like text, and add no Unicode format
+          character. Fixes must keep the body text: compared word by word with
+          the XML built before them, the XML built after them may not change
+          more than the named limits of text outside heading titles and page
+          markers (every earlier apply of the agreement counts, from the
+          `body_text_change` row each apply writes to `agent_review_log`), or
+          hold an over-long heading title or a new long `<page>` marker
+          (`measure_body_text_change`). `validate` runs the same check on
+          `in/<uuid>.build.json`.
         fix: the simulated rebuild must pass the hard rules. Label fixes set
           `pages.gold_label`. Text fixes go to the column the builder reads: a
           body page's `tagged_outputs.tagged_text_gold` when set, else its
@@ -34,7 +40,7 @@ Apply   only high confidence, and only while the latest XML is the version that
           scoped `xml_build` step takes the agreement.
         hand_accept: the latest XML becomes `status='verified'`,
           `status_source='manual'`, with the reason columns cleared. It is
-          refused when a heading title of that XML is over-long. The
+          refused when that XML has an over-long heading title or `<page>` marker. The
           `xml_status_reasons` rows stay as the record of why it failed, as for
           the earlier hand-accepts. With fixes, the fixes are written as for
           `fix`; the agreement is then rebuilt and accepted in a second review.
@@ -64,9 +70,12 @@ of `f_xml_asset._run_xml_build_for_agreements`; keep the two in step.
 
 from __future__ import annotations
 
+import difflib
 import json
 import re
+import unicodedata
 import xml.etree.ElementTree as ET
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -76,7 +85,16 @@ from typing import Any, cast
 from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Connection
 
-from etl.agent.review.base import Contract, Printer, ReviewDir, ReviewLog, SkipApply, problems, write_json
+from etl.agent.review.base import (
+    REVIEW_LOG_TABLE,
+    Contract,
+    Printer,
+    ReviewDir,
+    ReviewLog,
+    SkipApply,
+    problems,
+    write_json,
+)
 from etl.agent.runtime import Runtime
 from etl.agent.state import AgreementState, fetch_states, not_in_pipeline_reason
 from etl.agent.status import position_of
@@ -90,29 +108,45 @@ LABEL_FIX_KEYS = frozenset({"page_uuid", "label"})
 TEXT_FIX_KEYS = frozenset({"page_uuid", "old", "new"})
 NON_BODY_PREVIEW_CHARS = 1500
 MAX_REASONS_SHOWN = 3
-# A text fix may change at most this many characters of the text with tags stripped:
-# heading numbers and a few words. Adding or removing tags alone changes none.
+# A text fix may change at most this many characters of the text without heading tags:
+# heading numbers and a few words. Adding, removing or moving heading tags changes none.
+# Any other tag-like text counts as text, because the builder serves it as text.
 MAX_TEXT_FIX_UNTAGGED_CHANGE = 80
 # All text fixes of one page together. Without it, many small fixes could delete a paragraph.
 MAX_PAGE_UNTAGGED_CHANGE = 160
+# All text fixes of the agreement together: stops small swaps spread over many pages.
+MAX_AGREEMENT_UNTAGGED_CHANGE = 400
 # A label fix may move a body page out of body only when the page has no heading
 # tag and at most this many words. Anything more removes served text: the owner decides.
 MAX_WORDS_RELABELED_OUT_OF_BODY = 150
-# The caps above count characters of the fix text, so a fix that only moves a tag
-# counts 0. Yet a closing tag moved past a paragraph puts that paragraph in a heading
-# title, and the hard rules do not see it. The limits below are measured on the XML
-# built before and after the fixes. Body text is the served text outside article and
-# section titles, counted without whitespace. A legit fix (a missing heading tag, a tag
-# moved around a heading, a heading number) moves at most a heading into a title, and
+# The caps above count characters of the fix text, so a fix that only moves a heading
+# tag counts 0. Yet a closing tag moved past a paragraph puts that paragraph in a
+# heading title, and the hard rules do not see it. The limits below are measured on
+# the XML built before and after the fixes. Body text is the served text outside
+# article and section titles and outside `<page>` markers (the reader never shows
+# those), without whitespace and Unicode format characters. The two texts are
+# compared word by word, and every deleted, replaced or inserted character counts:
+# a gain never pays for a loss. A legit fix (a missing heading tag, a tag moved
+# around a heading, a heading number) changes at most a heading's worth of text, and
 # served headings stay under about 250 characters.
-# Body text the fixes may take out around one page: the page and its two neighbors,
+# Body text the fixes may change around one page: the page and its two neighbors,
 # because the builder moves a paragraph cut by a page break onto the earlier page.
-MAX_PAGE_BODY_TEXT_LOSS = 300
-# Body text the fixes may take out of the whole agreement: stops a loss spread thin.
-MAX_AGREEMENT_BODY_TEXT_LOSS = 1000
+MAX_PAGE_BODY_TEXT_CHANGE = 300
+# Body text the fixes may change in the whole agreement, summed over every earlier
+# xml-repair apply of the agreement (read from `agent_review_log`).
+MAX_AGREEMENT_BODY_TEXT_CHANGE = 1000
 # No served heading title was longer than 257 characters (local sections table,
 # 2026-12-14, 1.2 million rows). A longer title holds body text.
 MAX_HEADING_TITLE_CHARS = 300
+# A `<page>` marker holds a printed page number ("12", "A-3", "- 12 -") or a piece of
+# a document id the tagger split ("4893-"). The page-furniture code takes a page
+# number as at most 4 digits. 20 characters leaves room for those; longer marker
+# text is body text the tagger or a fix hid from the reader.
+MAX_PAGE_MARKER_TEXT_CHARS = 20
+# The action of the log row that records what one apply changed in the body text.
+BODY_TEXT_LOG_ACTION = "body_text_change"
+# The actions of the log rows that write fixes (not a plain hand-accept).
+FIX_LOG_ACTIONS = ("gold_label", "text_fix", "insert_tags", "mark_stale")
 BUILD_INPUT_SUFFIX = ".build.json"
 PARSE_FAILURE = "xml_parse_failure"
 NO_SECTIONS_REASON = (
@@ -121,16 +155,37 @@ NO_SECTIONS_REASON = (
 )
 _TAG_RE = re.compile(r"</?[A-Za-z][^<>]*>")
 _HEADING_TAG_RE = re.compile(r"<(?:section|article)\b", re.IGNORECASE)
-_HEADING_SPAN_RE = re.compile(r"<(section|article)\b[^<>]*>(.*?)</\1\s*>", re.IGNORECASE | re.DOTALL)
+# The heading tags the builder reads (`f_xml.convert_to_xml`): exact, lower case, no attributes.
+_BUILDER_HEADING_TAG_RE = re.compile(r"</?(?:section|article)>")
+_HEADING_SPAN_RE = re.compile(r"<(section|article)>(.*?)</\1>", re.DOTALL)
+# The page markers the builder takes out of the text (`f_xml.INLINE_MARKER_RE`).
+_PAGE_MARKER_RE = re.compile(r"<pageUUID>.*?</pageUUID>|<page>.*?</page>", re.DOTALL)
+# Any piece of a page marker tag, complete or not.
+_PAGE_TOKEN_RE = re.compile(r"</?page(?:uuid)?\b[^<>]*>?", re.IGNORECASE)
 
 
 def strip_tags(value: str) -> str:
     return _TAG_RE.sub("", value)
 
 
+def strip_heading_tags(value: str) -> str:
+    """The text without the heading tags the builder reads; any other tag-like text stays."""
+    return _BUILDER_HEADING_TAG_RE.sub("", value)
+
+
+def _format_chars(value: str) -> int:
+    """Unicode format characters (category Cf), such as zero-width spaces."""
+    return sum(1 for ch in value if unicodedata.category(ch) == "Cf")
+
+
+def _other_tags(value: str) -> list[str]:
+    """Tag-like text that is not a heading tag the builder reads, in order."""
+    return [tag for tag in re.findall(r"<[^<>]*>?", strip_heading_tags(value))]
+
+
 def untagged_change(old: str, new: str) -> int:
-    """How many characters of the untagged text a replacement changes (the longer side of the changed middle)."""
-    a, b = strip_tags(old), strip_tags(new)
+    """How many characters a replacement changes outside heading tags (the longer side of the changed middle)."""
+    a, b = strip_heading_tags(old), strip_heading_tags(new)
     prefix = 0
     limit = min(len(a), len(b))
     while prefix < limit and a[prefix] == b[prefix]:
@@ -139,6 +194,26 @@ def untagged_change(old: str, new: str) -> int:
     while suffix < limit - prefix and a[len(a) - 1 - suffix] == b[len(b) - 1 - suffix]:
         suffix += 1
     return max(len(a), len(b)) - prefix - suffix
+
+
+def text_fix_problem(old: str, new: str) -> str | None:
+    """Why a text fix adds text a fix may not add, or None.
+
+    A fix may add, remove or move only the heading tags the builder reads. Any
+    other tag-like text (`<page>`, `<pageUUID>`, an invented tag, a stray `<`
+    or `>`) must stay exactly as it is, and no Unicode format character
+    (a zero-width space, for example) may be added.
+    """
+    if _other_tags(old) != _other_tags(new) or (
+        strip_heading_tags(old).count("<"), strip_heading_tags(old).count(">")
+    ) != (strip_heading_tags(new).count("<"), strip_heading_tags(new).count(">")):
+        return (
+            "adds, removes or changes tag-like text other than <section>, </section>, <article> and </article>; "
+            + "only those heading tags may change"
+        )
+    if _format_chars(new) > _format_chars(old):
+        return "adds Unicode format characters (such as zero-width spaces)"
+    return None
 
 
 def section_count(xml_text: str) -> int:
@@ -151,23 +226,24 @@ def section_count(xml_text: str) -> int:
         return 0
 
 
-def _chars(value: str | None) -> int:
-    """Characters of a text without its whitespace."""
-    return len("".join(value.split())) if value else 0
+def _words(value: str | None) -> list[str]:
+    """The words of a text, without Unicode format characters; empty words dropped."""
+    if not value:
+        return []
+    words = ("".join(ch for ch in word if unicodedata.category(ch) != "Cf") for word in value.split())
+    return [word for word in words if word]
 
 
 @dataclass(frozen=True)
 class BodyText:
-    """The served text of a built XML outside the heading titles."""
+    """The served text of a built XML outside the heading titles and the `<page>` markers."""
 
-    # page uuid -> characters without whitespace; text after the last page marker is under ""
-    by_page: dict[str, int]
+    # page uuid -> words; text after the last page marker is under ""
+    by_page: dict[str, list[str]]
     # article and section titles longer than MAX_HEADING_TITLE_CHARS
     long_titles: list[str]
-
-    @property
-    def total(self) -> int:
-        return sum(self.by_page.values())
+    # `<page>` marker texts longer than MAX_PAGE_MARKER_TEXT_CHARS
+    long_markers: list[str]
 
 
 def body_text(xml_text: str) -> BodyText | None:
@@ -175,16 +251,18 @@ def body_text(xml_text: str) -> BodyText | None:
 
     Every zone counts (front matter, TOC, body, sig pages, back matter), so a
     label fix that moves a page to another zone keeps its text. Titles are
-    attributes, so the text a heading tag holds does not count. A page's text
-    is the text before its `<pageUUID>` marker.
+    attributes, so the text a heading tag holds does not count; nor does the
+    text of a `<page>` marker, which the reader never shows. A page's text is
+    the text before its `<pageUUID>` marker.
     """
     try:
         root = ET.fromstring(xml_text)
     except ET.ParseError:
         return None
-    by_page: dict[str, int] = {}
+    by_page: dict[str, list[str]] = {}
     long_titles: list[str] = []
-    pending = 0
+    long_markers: list[str] = []
+    pending: list[str] = []
 
     def visit(element: ET.Element) -> None:
         nonlocal pending
@@ -193,19 +271,22 @@ def body_text(xml_text: str) -> BodyText | None:
             long_titles.append(title)
         if element.tag == "pageUUID":
             key = (element.text or "").strip()
-            by_page[key] = by_page.get(key, 0) + pending
-            pending = 0
-        elif element.tag != "page":
-            pending += _chars(element.text)
+            by_page[key] = by_page.get(key, []) + pending
+            pending = []
+        elif element.tag == "page":
+            if len((element.text or "").strip()) > MAX_PAGE_MARKER_TEXT_CHARS:
+                long_markers.append((element.text or "").strip())
+        else:
+            pending += _words(element.text)
         for child in element:
             if child.tag != "metadata":
                 visit(child)
-            pending += _chars(child.tail)
+            pending += _words(child.tail)
 
     visit(root)
     if pending:
-        by_page[""] = by_page.get("", 0) + pending
-    return BodyText(by_page=by_page, long_titles=long_titles)
+        by_page[""] = by_page.get("", []) + pending
+    return BodyText(by_page=by_page, long_titles=long_titles, long_markers=long_markers)
 
 
 def long_title_problem(titles: Sequence[str]) -> str:
@@ -215,23 +296,173 @@ def long_title_problem(titles: Sequence[str]) -> str:
     )
 
 
+def long_marker_problem(markers: Sequence[str]) -> str:
+    return (
+        f"{len(markers)} <page> marker(s) with more than {MAX_PAGE_MARKER_TEXT_CHARS} characters of text, which "
+        + f"the reader never shows, for example {markers[0][:80]!r}: needs the owner"
+    )
+
+
 def source_body_text(pages: Sequence[dict[str, Any]]) -> BodyText:
     """Measure the body text of the page texts the builder reads, per page.
 
     The fallback when the current pages build no XML that parses (a parse
-    failure is a fault a fix may cure). Text inside a closed `<section>` or
-    `<article>` tag is a title and does not count; other tags are stripped.
+    failure is a fault a fix may cure). The page markers go first, as the
+    builder takes them out; the text inside a closed heading tag is a title.
+    Any other tag-like text stays, as the builder serves it.
     """
-    by_page: dict[str, int] = {}
+    by_page: dict[str, list[str]] = {}
     long_titles: list[str] = []
+    long_markers: list[str] = []
     for page in pages:
         page_text = str(page.get("tagged_output") or "")
+        for marker in _PAGE_MARKER_RE.findall(page_text):
+            inner = re.sub(r"^<page>|</page>$", "", marker).strip()
+            if marker.startswith("<page>") and len(inner) > MAX_PAGE_MARKER_TEXT_CHARS:
+                long_markers.append(inner)
+        page_text = _PAGE_MARKER_RE.sub(" ", page_text)
         for match in _HEADING_SPAN_RE.finditer(page_text):
-            title = strip_tags(match.group(2)).strip()
+            title = strip_heading_tags(match.group(2)).strip()
             if len(title) > MAX_HEADING_TITLE_CHARS:
                 long_titles.append(title)
-        by_page[str(page["page_uuid"])] = _chars(strip_tags(_HEADING_SPAN_RE.sub(" ", page_text)))
-    return BodyText(by_page=by_page, long_titles=long_titles)
+        by_page[str(page["page_uuid"])] = _words(strip_heading_tags(_HEADING_SPAN_RE.sub(" ", page_text)))
+    return BodyText(by_page=by_page, long_titles=long_titles, long_markers=long_markers)
+
+
+# A run of changed pages whose changed middle holds more words than this is not diffed
+# as one text: the diff takes time that grows with the square of its length. The run
+# counts the sum of its pages' own diffs instead, which can only count more.
+MAX_DIFF_WORDS = 4000
+
+
+def _trim(before: Sequence[str], after: Sequence[str]) -> tuple[Sequence[str], Sequence[str]]:
+    """The two word lists without their common start and end."""
+    prefix = 0
+    limit = min(len(before), len(after))
+    while prefix < limit and before[prefix] == after[prefix]:
+        prefix += 1
+    suffix = 0
+    while suffix < limit - prefix and before[len(before) - 1 - suffix] == after[len(after) - 1 - suffix]:
+        suffix += 1
+    return before[prefix : len(before) - suffix], after[prefix : len(after) - suffix]
+
+
+def changed_chars(before: Sequence[str], after: Sequence[str]) -> int:
+    """Characters deleted, replaced or inserted between two word lists. A gain never offsets a loss."""
+    before, after = _trim(before, after)
+    if not before and not after:
+        return 0
+    changed = 0
+    matcher = difflib.SequenceMatcher(None, before, after, autojunk=False)
+    for op, i1, i2, j1, j2 in matcher.get_opcodes():
+        if op == "equal":
+            continue
+        deleted = sum(len(word) for word in before[i1:i2])
+        inserted = sum(len(word) for word in after[j1:j2])
+        changed += max(deleted, inserted)
+    return changed
+
+
+def _new_items(before: Sequence[str], after: Sequence[str]) -> list[str]:
+    """The items of `after` that `before` does not hold (as a multiset)."""
+    left = Counter(before)
+    out: list[str] = []
+    for item in after:
+        if left[item] > 0:
+            left[item] -= 1
+        else:
+            out.append(item)
+    return out
+
+
+@dataclass(frozen=True)
+class BodyTextChange:
+    """How much body text the fixes change: the worst window and the whole agreement."""
+
+    # characters changed around the worst page, its order and uuid
+    window: int
+    window_page: tuple[Any, str] | None
+    total: int
+    problems: list[str]
+
+
+def measure_body_text_change(
+    before_xml: str | None,
+    after_xml: str | None,
+    pages: Sequence[dict[str, Any]],
+    fixed: Sequence[dict[str, Any]],
+    *,
+    earlier_total: int = 0,
+) -> BodyTextChange:
+    """What the fixes change in the served body text, with the problems. No problems when they keep it.
+
+    `before_xml` is the build of the current `pages` and `after_xml` the
+    build of the `fixed` pages. An `after_xml` that does not parse gives no
+    problem here: the hard rules and the parse check refuse it. When
+    `before_xml` does not parse, both sides are measured on the page texts.
+    `earlier_total` is what earlier applies of this contract changed in the
+    agreement; it counts against the agreement limit.
+    """
+    built_after = None if after_xml is None else body_text(after_xml)
+    if built_after is None:
+        return BodyTextChange(window=0, window_page=None, total=0, problems=[])
+    found = [long_title_problem(built_after.long_titles)] if built_after.long_titles else []
+    built_before = None if before_xml is None else body_text(before_xml)
+    if built_before is None:
+        before, after = source_body_text(pages), source_body_text(fixed)
+    else:
+        before, after = built_before, built_after
+    if new_markers := _new_items(before.long_markers, after.long_markers):
+        found.append(long_marker_problem(new_markers))
+    ordered = sorted(pages, key=lambda p: (int(p["page_order"]), str(p["page_uuid"])))
+    keys = [str(p["page_uuid"]) for p in ordered]
+    keys += [k for k in sorted(set(before.by_page) | set(after.by_page)) if k not in set(keys)]
+
+    def words(text_: BodyText, window: Sequence[str]) -> list[str]:
+        return [word for key in window for word in text_.by_page.get(key, [])]
+
+    differs = [before.by_page.get(k, []) != after.by_page.get(k, []) for k in keys]
+    worst = (0, -1)
+    for index, changed in enumerate(differs):
+        if not changed:
+            continue
+        window = keys[max(0, index - 1) : index + 2]
+        worst = max(worst, (changed_chars(words(before, window), words(after, window)), index))
+    # Runs of pages that differ: a page whose text did not change bounds a run, so
+    # no text moved across it, and each run is compared as one text.
+    total = 0
+    index = 0
+    while index < len(keys):
+        if not differs[index]:
+            index += 1
+            continue
+        end = index
+        while end < len(keys) and differs[end]:
+            end += 1
+        run_before, run_after = _trim(words(before, keys[index:end]), words(after, keys[index:end]))
+        if max(len(run_before), len(run_after)) <= MAX_DIFF_WORDS:
+            total += changed_chars(run_before, run_after)
+        else:
+            total += sum(changed_chars(words(before, [key]), words(after, [key])) for key in keys[index:end])
+        index = end
+    window_page = None
+    if worst[1] >= 0:
+        key = keys[worst[1]]
+        page = next((p for p in ordered if str(p["page_uuid"]) == key), None)
+        window_page = (None if page is None else page["page_order"], key)
+    if worst[0] > MAX_PAGE_BODY_TEXT_CHANGE and window_page is not None:
+        found.append(
+            f"the fixes change {worst[0]} characters of body text (text outside heading titles and page markers, "
+            + f"without spaces) around page {window_page[0]} ({window_page[1]}); the limit for a page and its two "
+            + f"neighbors is {MAX_PAGE_BODY_TEXT_CHANGE}. A tag moved past body text puts that text in a title"
+        )
+    if total + earlier_total > MAX_AGREEMENT_BODY_TEXT_CHANGE:
+        earlier = f" plus {earlier_total} in earlier xml-repair applies" if earlier_total else ""
+        found.append(
+            f"the fixes change {total} characters of body text (text outside heading titles and page markers, "
+            + f"without spaces){earlier}; the limit for the agreement is {MAX_AGREEMENT_BODY_TEXT_CHANGE}"
+        )
+    return BodyTextChange(window=worst[0], window_page=window_page, total=total, problems=found)
 
 
 def body_text_problems(
@@ -240,45 +471,25 @@ def body_text_problems(
     pages: Sequence[dict[str, Any]],
     fixed: Sequence[dict[str, Any]],
 ) -> list[str]:
-    """What the fixes take out of the served body text, as problems. Empty when they keep it.
+    """The problems of `measure_body_text_change`, for one round with no earlier applies."""
+    return measure_body_text_change(before_xml, after_xml, pages, fixed).problems
 
-    `before_xml` is the build of the current `pages` and `after_xml` the
-    build of the `fixed` pages. An `after_xml` that does not parse gives no
-    problem here: the hard rules and the parse check refuse it. When
-    `before_xml` does not parse, both sides are measured on the page texts.
-    """
-    built_after = None if after_xml is None else body_text(after_xml)
-    if built_after is None:
-        return []
-    found = [long_title_problem(built_after.long_titles)] if built_after.long_titles else []
-    built_before = None if before_xml is None else body_text(before_xml)
-    if built_before is None:
-        before, after = source_body_text(pages), source_body_text(fixed)
-    else:
-        before, after = built_before, built_after
-    ordered = sorted(pages, key=lambda p: (int(p["page_order"]), str(p["page_uuid"])))
-    uuids = [str(p["page_uuid"]) for p in ordered]
 
-    def loss(window: Sequence[str]) -> int:
-        return sum(before.by_page.get(u, 0) - after.by_page.get(u, 0) for u in window)
-
-    worst: tuple[int, int, int] | None = None
-    for index, page_uuid in enumerate(uuids):
-        key = (loss(uuids[max(0, index - 1) : index + 2]), loss([page_uuid]), index)
-        if worst is None or key[:2] > worst[:2]:
-            worst = key
-    if worst is not None and worst[0] > MAX_PAGE_BODY_TEXT_LOSS:
-        page = ordered[worst[2]]
-        found.append(
-            f"the fixes take {worst[0]} characters of body text (text outside heading titles, without spaces) "
-            + f"out of the XML around page {page['page_order']} ({page['page_uuid']}); the limit for a page and its "
-            + f"two neighbors is {MAX_PAGE_BODY_TEXT_LOSS}. A tag moved past body text puts that text in a title"
-        )
-    if (total := before.total - after.total) > MAX_AGREEMENT_BODY_TEXT_LOSS:
-        found.append(
-            f"the fixes take {total} characters of body text (text outside heading titles, without spaces) "
-            + f"out of the XML; the limit for the agreement is {MAX_AGREEMENT_BODY_TEXT_LOSS}"
-        )
+def marker_problems(pages: Sequence[dict[str, Any]], fixed: Sequence[dict[str, Any]], text_fixed: set[str]) -> list[str]:
+    """Pages whose text fixes changed a `<page>` or `<pageUUID>` marker: its text, number or place among the markers."""
+    found: list[str] = []
+    after = {str(p["page_uuid"]): p for p in fixed}
+    for page in pages:
+        page_uuid = str(page["page_uuid"])
+        if page_uuid not in text_fixed:
+            continue
+        old_text, new_text = str(page["tagged_output"] or ""), str(after[page_uuid]["tagged_output"] or "")
+        if _PAGE_MARKER_RE.findall(old_text) != _PAGE_MARKER_RE.findall(new_text) or (
+            _PAGE_TOKEN_RE.findall(old_text) != _PAGE_TOKEN_RE.findall(new_text)
+        ):
+            found.append(
+                f"text fixes on {page_uuid} change a <page> or <pageUUID> marker; markers must stay as they are"
+            )
     return found
 
 
@@ -476,20 +687,30 @@ class _Trial:
     found: list[str]
     xml_text: str | None
     violations: list[str]
+    # changed page markers, and what the fixes change in the body text
     body_text_problems: list[str]
+    # characters of body text the fixes change in the agreement
+    body_text_change: int
 
 
-def try_fixes(pages: Sequence[dict[str, Any]], fixes: dict[str, Any]) -> _Trial:
-    """Apply fixes in memory, build the XML before and after them, and compare the body text."""
+def try_fixes(pages: Sequence[dict[str, Any]], fixes: dict[str, Any], *, earlier_total: int = 0) -> _Trial:
+    """Apply fixes in memory, build the XML before and after them, and compare the body text.
+
+    `earlier_total` is the body text earlier applies changed in the agreement.
+    """
     fixed, found = apply_fixes(pages, fixes)
     xml_text, violations = simulate(fixed)
     before_xml, _ = simulate(pages)
+    text_fixes: list[dict[str, Any]] = fixes.get("text_fixes") or []
+    text_fixed = {str(fix["page_uuid"]) for fix in text_fixes}
+    change = measure_body_text_change(before_xml, xml_text, pages, fixed, earlier_total=earlier_total)
     return _Trial(
         fixed=fixed,
         found=found,
         xml_text=xml_text,
         violations=violations,
-        body_text_problems=body_text_problems(before_xml, xml_text, pages, fixed),
+        body_text_problems=marker_problems(pages, fixed, text_fixed) + change.problems,
+        body_text_change=change.total,
     )
 
 
@@ -524,15 +745,24 @@ For each agreement, write `out/<uuid>.json`:
 - Label fixes apply first. Each text fix then applies to the text the builder reads for that page
   under its new label. `old` must occur exactly once in that text: copy it from `pages.json` and
   include enough context to make it unique. Several text fixes on one page apply in order.
-- Fixes must be small and local. With tags stripped, `old` and `new` may differ by at most
-  {{MAX_TEXT}} characters: heading tags, heading numbers and a few words. A larger change is rejected,
-  and so are fixes that together change more than {{MAX_PAGE}} characters on one page.
+- A text fix may add, remove or move only the heading tags `<section>`, `</section>`, `<article>`
+  and `</article>`, written exactly so. Any other tag-like text (`<page>`, `<pageUUID>`, any other
+  tag, a stray `<` or `>`) must stay exactly as it is, and a fix may not add Unicode format
+  characters such as zero-width spaces. Page markers (`<page>...</page>`, `<pageUUID>...</pageUUID>`)
+  keep their text, number and order on every page you fix.
+- Fixes must be small and local. Without the heading tags, `old` and `new` may differ by at most
+  {{MAX_TEXT}} characters: heading numbers and a few words. A larger change is rejected, and so are
+  fixes that together change more than {{MAX_PAGE}} characters on one page or more than
+  {{MAX_AGREEMENT_TEXT}} in the agreement.
 - Fixes must keep the body text. Validate and apply build the XML before and after your fixes and
-  count the text outside article and section titles, without spaces. They refuse fixes that take
-  more than {{MAX_PAGE_LOSS}} characters out around one page (the page and its two neighbors), more
-  than {{MAX_AGREEMENT_LOSS}} out of the whole agreement, or that leave any heading title longer
-  than {{MAX_TITLE}} characters. Moving a closing tag past a paragraph puts the paragraph in a
-  title: never do that. A hand-accept of an XML with such a title is refused too.
+  compare, word by word, the text outside article and section titles and outside page markers,
+  without spaces. Every deleted, replaced or inserted character counts, and a gain never makes up
+  for a loss. They refuse fixes that change more than {{MAX_PAGE_LOSS}} characters around one page
+  (the page and its two neighbors) or more than {{MAX_AGREEMENT_LOSS}} in the whole agreement,
+  counting every earlier xml-repair apply of the agreement. They also refuse any heading title
+  longer than {{MAX_TITLE}} characters and any new `<page>` marker with more than
+  {{MAX_MARKER}} characters of text. Moving a closing tag past a paragraph puts the paragraph in a
+  title: never do that. A hand-accept of an XML with such a title or marker is refused too.
 - A label fix may move a page out of body only when that page has no `<section>` or `<article>` tag
   and at most {{MAX_WORDS}} words. Anything more removes served text, and apply refuses it as
   "needs the owner". Write such a case as `leave` with medium confidence and say why.
@@ -543,7 +773,7 @@ For each agreement, write `out/<uuid>.json`:
   must also build an XML that parses.
 - Only `high` confidence is applied. Use `medium` or `low` to send a case back to a person.
 - Test a fix before you write it: `simulate_fix(conn, schema, uuid, fixes)` in
-  `etl.agent.review.xml_repair` returns the violations of the rebuilt XML (with any loss of body
+  `etl.agent.review.xml_repair` returns the violations of the rebuilt XML (with any change to the body
   text) and the fixes that did not apply. A `fix` is applied only when both are empty.
 - Work one agreement at a time and write its file before you start the next.
 - Check your files with `python -m etl.agent review xml-repair validate --dir <this folder>`.
@@ -585,9 +815,11 @@ def brief_text() -> str:
         "{{MAX_TEXT}}": MAX_TEXT_FIX_UNTAGGED_CHANGE,
         "{{MAX_PAGE}}": MAX_PAGE_UNTAGGED_CHANGE,
         "{{MAX_WORDS}}": MAX_WORDS_RELABELED_OUT_OF_BODY,
-        "{{MAX_PAGE_LOSS}}": MAX_PAGE_BODY_TEXT_LOSS,
-        "{{MAX_AGREEMENT_LOSS}}": MAX_AGREEMENT_BODY_TEXT_LOSS,
+        "{{MAX_AGREEMENT_TEXT}}": MAX_AGREEMENT_UNTAGGED_CHANGE,
+        "{{MAX_PAGE_LOSS}}": MAX_PAGE_BODY_TEXT_CHANGE,
+        "{{MAX_AGREEMENT_LOSS}}": MAX_AGREEMENT_BODY_TEXT_CHANGE,
         "{{MAX_TITLE}}": MAX_HEADING_TITLE_CHARS,
+        "{{MAX_MARKER}}": MAX_PAGE_MARKER_TEXT_CHARS,
     }
     brief = BRIEF
     for placeholder, value in values.items():
@@ -675,6 +907,8 @@ class _Plan:
     xml_version: int
     pages: list[dict[str, Any]]
     fixed: list[dict[str, Any]]
+    # characters of body text the fixes change (0 for a plain hand-accept)
+    body_text_change: int = 0
 
 
 def _guarded(conn: Connection, sql: str, params: dict[str, Any]) -> None:
@@ -918,6 +1152,9 @@ class XmlRepairContract(Contract):
             if old == new:
                 errors.append(f"{where}: old and new are the same")
                 continue
+            if (why := text_fix_problem(old, new)) is not None:
+                errors.append(f"{where}: {why}")
+                continue
             if (changed := untagged_change(old, new)) > MAX_TEXT_FIX_UNTAGGED_CHANGE:
                 errors.append(
                     f"{where}: changes {changed} characters of the text without tags; the limit is "
@@ -933,6 +1170,11 @@ class XmlRepairContract(Contract):
                     f"text_fixes on page {page_uuid}: together they change {changed} characters of the text "
                     + f"without tags; the limit for one page is {MAX_PAGE_UNTAGGED_CHANGE}"
                 )
+        if (changed := sum(changed_on_page.values())) > MAX_AGREEMENT_UNTAGGED_CHANGE:
+            errors.append(
+                f"text_fixes: together they change {changed} characters of the text without tags; the limit for "
+                + f"the agreement is {MAX_AGREEMENT_UNTAGGED_CHANGE}"
+            )
         if action == "fix" and not label_fixes and not text_fixes:
             errors.append("fix needs at least one label fix or text fix")
         if action == "leave" and (label_fixes or text_fixes):
@@ -1004,6 +1246,8 @@ class XmlRepairContract(Contract):
             measured = body_text(str(stored))
             if measured is not None and measured.long_titles:
                 raise SkipApply("the XML to accept has body text in its titles: " + long_title_problem(measured.long_titles))
+            if measured is not None and measured.long_markers:
+                raise SkipApply("the XML to accept hides body text: " + long_marker_problem(measured.long_markers))
             return _Plan(xml_version=reviewed, pages=[], fixed=[])
         pages = load_pages(conn, schema, agreement_uuid)
         reviewed_labels = {str(p["page_uuid"]): p["label"] for p in manifest["items"][agreement_uuid]["pages"]}
@@ -1025,7 +1269,8 @@ class XmlRepairContract(Contract):
                     + "; a page may leave body only without heading tags and with at most "
                     + f"{MAX_WORDS_RELABELED_OUT_OF_BODY} words"
                 )
-        trial = try_fixes(pages, judgment)
+        earlier_total = self._earlier_body_text_change(conn, schema, agreement_uuid)
+        trial = try_fixes(pages, judgment, earlier_total=earlier_total)
         fixed, found, xml_text, violations = trial.fixed, trial.found, trial.xml_text, trial.violations
         if found:
             raise SkipApply("fixes do not apply: " + "; ".join(found[:MAX_REASONS_SHOWN]))
@@ -1043,7 +1288,61 @@ class XmlRepairContract(Contract):
                 )
             if section_count(xml_text) == 0:
                 raise SkipApply(NO_SECTIONS_REASON)
-        return _Plan(xml_version=reviewed, pages=pages, fixed=fixed)
+        return _Plan(xml_version=reviewed, pages=pages, fixed=fixed, body_text_change=trial.body_text_change)
+
+    def _earlier_body_text_change(self, conn: Connection, schema: str, agreement_uuid: str) -> int:
+        """The body text earlier applies of this contract changed in the agreement, from `agent_review_log`.
+
+        Each apply that writes fixes also writes one `body_text_change` log row
+        with the characters it changed, in the same transaction. An earlier apply
+        (one run tag and folder) with fix rows but no such row cannot be counted:
+        the agreement goes to the owner. Without the log table nothing was applied.
+        """
+        exists = conn.execute(
+            text(
+                """
+                SELECT COUNT(*)
+                FROM information_schema.tables
+                WHERE table_schema = :schema
+                  AND table_name = :table_name
+                """
+            ),
+            {"schema": schema, "table_name": REVIEW_LOG_TABLE},
+        ).scalar()
+        if not exists:
+            return 0
+        rows = conn.execute(
+            text(
+                f"""
+                SELECT run_tag, source_dir, action, after_json
+                FROM {schema}.{REVIEW_LOG_TABLE}
+                WHERE agreement_uuid = :agreement_uuid
+                  AND contract = :contract
+                  AND action IN :actions
+                ORDER BY id
+                """
+            ).bindparams(bindparam("actions", expanding=True)),
+            {
+                "agreement_uuid": agreement_uuid,
+                "contract": self.name,
+                "actions": [*FIX_LOG_ACTIONS, BODY_TEXT_LOG_ACTION],
+            },
+        ).fetchall()
+        measured: dict[tuple[str, str], int] = {}
+        fixed_rounds: set[tuple[str, str]] = set()
+        for run_tag, source_dir, action, after_json in rows:
+            key = (str(run_tag), str(source_dir))
+            if action == BODY_TEXT_LOG_ACTION:
+                after = cast("dict[str, Any]", json.loads(str(after_json or "{}")))
+                measured[key] = measured.get(key, 0) + int(after.get("changed_chars", 0))
+            else:
+                fixed_rounds.add(key)
+        if unmeasured := sorted(fixed_rounds - set(measured)):
+            raise SkipApply(
+                f"needs the owner: an earlier xml-repair apply (run {unmeasured[0][0]}) wrote fixes to this agreement "
+                + "without a record of the body text it changed, so the agreement limit cannot be checked"
+            )
+        return sum(measured.values())
 
     def check_one(
         self, runtime: Runtime, conn: Connection, agreement_uuid: str, judgment: Any, manifest: dict[str, Any]
@@ -1245,6 +1544,16 @@ class XmlRepairContract(Contract):
             if first_body is None:
                 raise SkipApply("after the fixes no body page has tags: nothing for xml_build to rebuild from")
             self._mark_stale(conn, schema, first_body, old[first_body]["tags_updated_date"], now, record)
+        # What this apply changed in the body text, so a later apply counts it against the
+        # agreement limit. It records a measure, not a changed row.
+        log.record(
+            agreement_uuid=agreement_uuid,
+            target_table="xml",
+            target_key=f"{agreement_uuid}:{plan.xml_version}",
+            action=BODY_TEXT_LOG_ACTION,
+            before=None,
+            after={"changed_chars": plan.body_text_change, "xml_version": plan.xml_version},
+        )
         return rows
 
     def _mark_stale(self, conn: Connection, schema: str, page_uuid: str, before: Any, now: Any, record: Any) -> None:

@@ -138,8 +138,13 @@ class _Db:
         update_rowcount: int = 1,
         stored_xml: str | None = None,
         stale_on: str | None = None,
+        earlier_log: Sequence[tuple[str, str, str, str | None]] = (),
+        log_table: bool = True,
     ) -> None:
         self.pages: list[dict[str, Any]] = [dict(p) for p in pages]
+        # Earlier xml-repair log rows of the agreement: (run_tag, source_dir, action, after_json).
+        self.earlier_log: list[tuple[str, str, str, str | None]] = list(earlier_log)
+        self.log_table: bool = log_table
         # The reason code of a hand-set invalid XML version, or None when there is none.
         self.held: str | None = held
         self.update_rowcount: int = update_rowcount
@@ -172,6 +177,10 @@ class _Db:
             return FakeResult([(NOW,)])
         if "INSERT INTO pdx.agent_review_log" in sql:
             return FakeResult()
+        if "FROM information_schema.tables" in sql:
+            return FakeResult([(1 if self.log_table else 0,)])
+        if "FROM pdx.agent_review_log" in sql:
+            return FakeResult(self.earlier_log)
         if sql.lstrip().startswith("UPDATE pdx.xml"):
             return FakeResult(rowcount=self.update_rowcount)
         if sql.lstrip().startswith(("UPDATE", "INSERT")):
@@ -629,6 +638,8 @@ class ApplyTests(unittest.TestCase):
                     {"processed_page_content": "Exhibit A --- junk"},
                     {"processed_page_content": "Exhibit A"},
                 ),
+                # "6." -> "six." changes 4 characters, "--- junk" 7.
+                ("xml", f"{AGREEMENT}:3", "body_text_change", None, {"changed_chars": 11, "xml_version": 3}),
             ],
         )
         self.assertTrue(all(r["contract"] == "xml-repair" and r["agreement_uuid"] == AGREEMENT for r in db.log_rows()))
@@ -649,25 +660,26 @@ class ApplyTests(unittest.TestCase):
             [
                 ("p1", "gold_label", {"gold_label": "body"}, {"gold_label": "sig"}),
                 ("p0", "mark_stale", {"updated_date": str(OLD_TAG_DATE)}, {"updated_date": str(NOW)}),
+                (f"{AGREEMENT}:3", "body_text_change", None, {"changed_chars": 0, "xml_version": 3}),
             ],
         )
 
     def test_a_label_fix_to_body_on_a_tagged_page_marks_that_page(self) -> None:
         tagged_sig = _page("p1", 1, "sig", "plain", body_text="Closing words.")
         _, db = self._apply(_judgment(label_fixes=[{"page_uuid": "p1", "label": "body"}]), [*_valid_pages(), tagged_sig])
-        self.assertEqual([r["action"] for r in db.log_rows()], ["gold_label", "mark_stale"])
+        self.assertEqual([r["action"] for r in db.log_rows()], ["gold_label", "mark_stale", "body_text_change"])
         self.assertEqual(db.writes()[1][1], {"now": NOW, "page_uuid": "p1", "before": OLD_TAG_DATE})
 
     def test_a_label_fix_equal_to_the_gold_label_writes_no_label(self) -> None:
         pages = [*_valid_pages(), _page("p1", 1, "sig", "IN WITNESS", gold_label="sig")]
         _, db = self._apply(_judgment(label_fixes=[{"page_uuid": "p1", "label": "sig"}]), pages)
-        self.assertEqual([r["action"] for r in db.log_rows()], ["mark_stale"])
+        self.assertEqual([r["action"] for r in db.log_rows()], ["mark_stale", "body_text_change"])
 
     def test_hand_accept_with_fixes_writes_the_fixes_and_asks_for_a_second_review(self) -> None:
         fix = {"page_uuid": "p0", "old": "<section>3.2 More 3</section>", "new": "<section>Schedule</section>"}
         outcome, db = self._apply(_judgment("hand_accept", text_fixes=[fix]), _valid_pages())
         self.assertIn("run xml_build and xml_verify, then prepare a second xml-repair review folder", outcome)
-        self.assertEqual([r["action"] for r in db.log_rows()], ["text_fix"])
+        self.assertEqual([r["action"] for r in db.log_rows()], ["text_fix", "body_text_change"])
         self.assertFalse(any("pdx.xml" in sql for sql, _ in db.writes()), "the XML row is not touched")
 
     def test_skips_write_nothing(self) -> None:
@@ -761,19 +773,26 @@ class FixLimitTests(unittest.TestCase):
         self.assertIn(f"at most {xml_repair.MAX_WORDS_RELABELED_OUT_OF_BODY} words", brief)
         self.assertIn("A page you relabel to body gets no tags", brief)
         self.assertIn("add the `<article>` or `<section>` tag yourself with a text fix", brief)
-        self.assertIn(f"more than {xml_repair.MAX_PAGE_BODY_TEXT_LOSS:,} characters out around one page", brief)
-        self.assertIn(f"than {xml_repair.MAX_AGREEMENT_BODY_TEXT_LOSS:,} out of the whole agreement", brief)
-        self.assertIn(f"longer\n  than {xml_repair.MAX_HEADING_TITLE_CHARS:,} characters", brief)
+        for limit in (
+            xml_repair.MAX_PAGE_BODY_TEXT_CHANGE,
+            xml_repair.MAX_AGREEMENT_BODY_TEXT_CHANGE,
+            xml_repair.MAX_AGREEMENT_UNTAGGED_CHANGE,
+            xml_repair.MAX_PAGE_MARKER_TEXT_CHARS,
+        ):
+            self.assertIn(f"{limit:,}", brief)
+        for rule in ("<section>", "zero-width", "a gain never makes up", "earlier xml-repair apply"):
+            self.assertIn(rule, brief)
+        self.assertIn(f"longer than {xml_repair.MAX_HEADING_TITLE_CHARS:,} characters", brief)
 
 
 PARAGRAPH = " ".join(["The Seller shall indemnify the Buyer for all Losses."] * 32)
 
 
-def _article_three_with_paragraph(heading: str = "<section>3.1 Item 3</section>") -> str:
-    """Six valid articles; section 3.1 holds a paragraph of about 1,650 characters."""
+def _article_three_with_paragraph(heading: str = "<section>3.1 Item 3</section>", paragraph: str = PARAGRAPH) -> str:
+    """Six valid articles; section 3.1 holds a paragraph (by default about 1,650 characters)."""
     return (
         _articles([1, 2])
-        + f"<article>ARTICLE III</article>{heading} Text 3. {PARAGRAPH} \n\n<section>3.2 More 3</section> More 3.\n\n"
+        + f"<article>ARTICLE III</article>{heading} Text 3. {paragraph} \n\n<section>3.2 More 3</section> More 3.\n\n"
         + _articles([4, 5, 6])
     )
 
@@ -845,14 +864,14 @@ class BodyTextTests(unittest.TestCase):
             for k in range(1, count + 1)
         ]
         per_page = len("".join(sentence.split()))
-        self.assertLessEqual(3 * per_page, xml_repair.MAX_PAGE_BODY_TEXT_LOSS)
-        self.assertGreater(count * per_page, xml_repair.MAX_AGREEMENT_BODY_TEXT_LOSS)
+        self.assertLessEqual(3 * per_page, xml_repair.MAX_PAGE_BODY_TEXT_CHANGE)
+        self.assertGreater(count * per_page, xml_repair.MAX_AGREEMENT_BODY_TEXT_CHANGE)
         judgment = _judgment("hand_accept", text_fixes=fixes)
         reason = self._skip(pages, judgment)
         self.assertEqual(
             reason,
-            f"the fixes damage the body text: the fixes take {count * per_page} characters of body text (text outside "
-            + "heading titles, without spaces) out of the XML; the limit for the agreement is 1000",
+            f"the fixes damage the body text: the fixes change {count * per_page} characters of body text (text outside "
+            + "heading titles and page markers, without spaces); the limit for the agreement is 1000",
         )
         # The same fixes on a few pages pass.
         few = _judgment("hand_accept", text_fixes=fixes[:3])
@@ -906,7 +925,8 @@ class BodyTextTests(unittest.TestCase):
         measured = xml_repair.body_text(str(xml_text))
         assert measured is not None
         body = sum(len(f"Text{n}.More{n}.") for n in range(1, 7))
-        self.assertEqual(measured.by_page, {"p0": len("AGREEMENTANDPLANOFMERGER"), "p1": body, "p2": len("INWITNESSWHEREOF")})
+        lengths = {key: sum(len(word) for word in words) for key, words in measured.by_page.items()}
+        self.assertEqual(lengths, {"p0": len("AGREEMENTANDPLANOFMERGER"), "p1": body, "p2": len("INWITNESSWHEREOF")})
         self.assertEqual(measured.long_titles, [])
         self.assertIsNone(xml_repair.body_text("not xml"))
 
@@ -918,6 +938,210 @@ class BodyTextTests(unittest.TestCase):
         self.assertEqual(len(found), 3)
         self.assertIn("around page 0 (p0)", found[1])
         self.assertEqual(xml_repair.body_text_problems(None, _valid_xml(), _valid_pages(), _valid_pages()), [])
+
+
+# The fixes that wrap the paragraph of section 3.1 in a `<page>` marker, which the reader never shows.
+WRAP_PARAGRAPH_IN_PAGE = [
+    {"page_uuid": "p0", "old": "Text 3. ", "new": "Text 3. <page>"},
+    {"page_uuid": "p0", "old": "Losses. \n\n<section>3.2", "new": "Losses.</page> \n\n<section>3.2"},
+]
+ZERO_WIDTH = "​"
+
+
+def _fake_tag_fix(content: str) -> dict[str, str]:
+    """A fix that adds an invented tag: the builder serves it as text."""
+    return {"page_uuid": "p0", "old": "More 4.", "new": f"More 4. <x {content}>"}
+
+
+class AttackTests(unittest.TestCase):
+    """Fixes built to hide or swap body text while passing the checks. Each must be refused."""
+
+    def _refused(self, pages: Sequence[dict[str, Any]], judgment: dict[str, Any], *, validate: str, check: str) -> None:
+        """Validate rejects the output file, and the apply check refuses the judgment on its own too."""
+        output = {**judgment, "category": "ner_tag"}
+        with tempfile.TemporaryDirectory() as tmp:
+            rdir = ReviewDir(Path(tmp))
+            base.write_json(rdir.manifest_path, _manifest(pages))
+            base.write_json(rdir.input_path(AGREEMENT, xml_repair.BUILD_INPUT_SUFFIX), xml_repair.build_input(pages))
+            base.write_json(rdir.output_path(AGREEMENT), output)
+            result, ok = base.run_validate(CONTRACT, rdir, emit=lambda _line: None)
+        self.assertFalse(ok)
+        self.assertTrue(any(validate in line for line in result["rejected"][AGREEMENT]), result["rejected"])
+        db = _Db(pages)
+        with patch.object(xml_repair, "fetch_states", lambda *_args: {AGREEMENT: _state()}):
+            with self.assertRaises(SkipApply) as caught:
+                _ = CONTRACT.apply_one(fake_runtime(db.conn), _c(db.conn), AGREEMENT, judgment, _manifest(pages), _log(db.conn))
+        self.assertIn(check, str(caught.exception))
+        self.assertEqual(db.writes(), [])
+
+    def test_a1_a_paragraph_hidden_in_a_page_marker_and_a_fake_tag(self) -> None:
+        pages = [_page("p0", 0, "body", _article_three_with_paragraph())]
+        fixes = [*WRAP_PARAGRAPH_IN_PAGE, _fake_tag_fix("a" * 1700)]
+        for action in ("fix", "hand_accept"):
+            with self.subTest(action=action):
+                self._refused(
+                    pages, _judgment(action, text_fixes=fixes),
+                    validate="only those heading tags may change", check="change a <page> or <pageUUID> marker",
+                )
+        # Without the marker rule, the measure still sees the hidden paragraph and the new long marker.
+        fixed, _ = apply_fixes(pages, {"text_fixes": fixes})
+        change = xml_repair.measure_body_text_change(simulate(pages)[0], simulate(fixed)[0], pages, fixed)
+        self.assertGreater(change.total, 2 * len("".join(PARAGRAPH.split())))
+        self.assertTrue(any("<page> marker(s) with more than 20 characters" in p for p in change.problems))
+
+    def test_b7_the_fake_tag_holds_zero_width_spaces(self) -> None:
+        pages = [_page("p0", 0, "body", _article_three_with_paragraph())]
+        fixes = [*WRAP_PARAGRAPH_IN_PAGE, _fake_tag_fix(ZERO_WIDTH * 1700)]
+        self._refused(
+            pages, _judgment(text_fixes=fixes),
+            validate="only those heading tags may change", check="change a <page> or <pageUUID> marker",
+        )
+        output = {**_judgment(text_fixes=[{"page_uuid": "p0", "old": "More 4.", "new": "More 4." + ZERO_WIDTH}]),
+                  "category": "c"}
+        with self.assertRaisesRegex(ValueError, "adds Unicode format characters"):
+            _ = CONTRACT.validate_one(AGREEMENT, output, _manifest(pages))
+        self.assertEqual(xml_repair._words(f"a{ZERO_WIDTH}b {ZERO_WIDTH}"), ["ab"])
+
+    def test_b4_a_short_run_hidden_in_a_page_marker_with_zero_width_padding(self) -> None:
+        run = ("The Buyer shall bear every cost of the Closing. " * 10)[:440]
+        pages = [_page("p0", 0, "body", _article_three_with_paragraph(paragraph=run))]
+        fixes = [
+            {"page_uuid": "p0", "old": "Text 3. ", "new": "Text 3. <page>"},
+            {"page_uuid": "p0", "old": f"{run[-20:]} \n\n<section>3.2", "new": f"{run[-20:]}</page> \n\n<section>3.2"},
+            {"page_uuid": "p0", "old": "More 4.", "new": "More 4." + ZERO_WIDTH * 70},
+        ]
+        self._refused(
+            pages, _judgment(text_fixes=fixes),
+            validate="only those heading tags may change", check="change a <page> or <pageUUID> marker",
+        )
+
+    def test_b3_runs_moved_into_titles_with_fake_tags_to_cancel_the_loss(self) -> None:
+        run = ("Each party shall keep the terms of this Agreement confidential at all times. " * 4)[:280].strip()
+        count = 20
+        pages = [
+            _page(f"p{k:02d}", k, "body", ("<article>ARTICLE I</article>" if k == 1 else "")
+                  + f"<section>1.{k} Item {k}</section> {run} Rest {k}.\n\n")
+            for k in range(1, count + 1)
+        ]
+        fixes = [
+            {"page_uuid": f"p{k:02d}", "old": f"Item {k}</section> {run}",
+             "new": f"Item {k} {run}</section> <x {'b' * 280}>"}
+            for k in range(1, count + 1)
+        ]
+        self._refused(
+            pages, _judgment("hand_accept", text_fixes=fixes),
+            validate="only those heading tags may change", check="characters of body text",
+        )
+
+    def test_c1_a_failing_build_before_the_fixes_turns_on_the_page_text_fallback(self) -> None:
+        broken = _article_three_with_paragraph().replace("More 5.", "More 5.￾")
+        pages = [_page("p0", 0, "body", broken)]
+        self.assertIsNone(xml_repair.body_text(str(simulate(pages)[0])), "the build before the fixes fails")
+        fixes = [{"page_uuid": "p0", "old": "More 5.￾", "new": "More 5."}, *WRAP_PARAGRAPH_IN_PAGE]
+        self._refused(
+            pages, _judgment(text_fixes=fixes),
+            validate="only those heading tags may change", check="change a <page> or <pageUUID> marker",
+        )
+        # The fallback drops page-marker text as the builder does, so the hidden paragraph counts.
+        fixed, _ = apply_fixes(pages, {"text_fixes": fixes})
+        change = xml_repair.measure_body_text_change(simulate(pages)[0], simulate(fixed)[0], pages, fixed)
+        self.assertGreaterEqual(change.total, len("".join(PARAGRAPH.split())))
+
+    def test_b2_same_length_swaps_on_many_pages(self) -> None:
+        old_run = "The Seller shall deliver the Shares to the Buyer free of all Liens at Closing."
+        new_run = "The Buyer may walk away from the deal at any time and owe the Sellers nothing."
+        self.assertEqual(len(old_run), len(new_run))
+        count = 20
+        pages = [
+            _page(f"p{k:02d}", k, "body", ("<article>ARTICLE I</article>" if k == 1 else "")
+                  + f"<section>1.{k} Item {k}</section> {old_run}\n\n")
+            for k in range(1, count + 1)
+        ]
+        fixes = [{"page_uuid": f"p{k:02d}", "old": old_run, "new": new_run} for k in range(1, count + 1)]
+        self.assertLessEqual(xml_repair.untagged_change(old_run, new_run), xml_repair.MAX_TEXT_FIX_UNTAGGED_CHANGE)
+        self._refused(
+            pages, _judgment("hand_accept", text_fixes=fixes),
+            validate="the limit for the agreement is 400", check="the limit for the agreement is 1000",
+        )
+
+    def test_changed_chars_gives_no_credit_for_gains(self) -> None:
+        self.assertEqual(xml_repair.changed_chars(["a", "bb", "c"], ["a", "c"]), 2)
+        self.assertEqual(xml_repair.changed_chars(["a", "bb", "c"], ["a", "xyz", "c"]), 3)
+        self.assertEqual(xml_repair.changed_chars(["a", "bb"], ["zz", "a"]), 4)
+        self.assertEqual(xml_repair.changed_chars(["a"], ["a"]), 0)
+
+    def test_a_long_run_of_changed_pages_counts_at_least_its_diff(self) -> None:
+        sentence = "The Buyer shall pay the Purchase Price to the Seller at the Closing in cash."
+        pages = [_page(f"p{k:02d}", k, "body", ("<article>ARTICLE I</article>" if k == 1 else "")
+                       + f"<section>1.{k} Item {k}</section> {sentence}\n\n") for k in range(1, 9)]
+        fixes = [{"page_uuid": f"p{k:02d}", "old": "in cash.", "new": "in shares."} for k in range(1, 9)]
+        fixed, _ = apply_fixes(pages, {"text_fixes": fixes})
+        before_xml, after_xml = simulate(pages)[0], simulate(fixed)[0]
+        exact = xml_repair.measure_body_text_change(before_xml, after_xml, pages, fixed).total
+        with patch.object(xml_repair, "MAX_DIFF_WORDS", 3):
+            bound = xml_repair.measure_body_text_change(before_xml, after_xml, pages, fixed).total
+        self.assertEqual(exact, 8 * len("shares."))
+        self.assertGreaterEqual(bound, exact)
+
+    def test_a_fake_tag_counts_as_changed_text(self) -> None:
+        self.assertEqual(xml_repair.untagged_change("More 4.", "More 4. <x abc>"), len(" <x abc>"))
+        self.assertEqual(xml_repair.untagged_change("3.1 Item", "<section>3.1 Item</section>"), 0)
+        self.assertIsNone(xml_repair.text_fix_problem("3.1 Item <page>12</page>", "<section>3.1 Item</section> <page>12</page>"))
+        for new in ("<SECTION>3.1 Item</SECTION>", "<section id=1>3.1 Item</section>", "3.1 Item <", "<x>3.1 Item"):
+            with self.subTest(new=new):
+                self.assertIsNotNone(xml_repair.text_fix_problem("3.1 Item", new))
+
+
+class EarlierRoundTests(unittest.TestCase):
+    """Earlier applies count against the agreement limit; an earlier apply without a record goes to the owner."""
+
+    def _check(self, earlier_log: Sequence[tuple[str, str, str, str | None]], judgment: dict[str, Any]) -> str:
+        pages = [_page("p0", 0, "body", _article_three_with_paragraph())]
+        db = _Db(pages, earlier_log=earlier_log)
+        with patch.object(xml_repair, "fetch_states", lambda *_args: {AGREEMENT: _state()}):
+            return CONTRACT.check_one(fake_runtime(db.conn), _c(db.conn), AGREEMENT, judgment, _manifest(pages))
+
+    def _skip(self, earlier_log: Sequence[tuple[str, str, str, str | None]], judgment: dict[str, Any]) -> str:
+        with self.assertRaises(SkipApply) as caught:
+            _ = self._check(earlier_log, judgment)
+        return str(caught.exception)
+
+    def test_earlier_rounds_add_up(self) -> None:
+        # A fix that moves "Text 3." (6 characters) into the heading title.
+        fix = {"page_uuid": "p0", "old": "<section>3.1 Item 3</section> Text 3.", "new": "<section>3.1 Item 3 Text 3.</section>"}
+        judgment = _judgment("hand_accept", text_fixes=[fix])
+        measured = json.dumps({"changed_chars": 995, "xml_version": 2})
+        # A plain hand-accept writes no fixes, so earlier rounds do not limit it.
+        self.assertIn("would accept", self._check([("r1", "/a", "text_fix", None)], _judgment("hand_accept")))
+        self.assertIn("second review", self._check([("r1", "/a", "text_fix", None), ("r1", "/a", "body_text_change", "{\"changed_chars\": 3}")], judgment))
+        reason = self._skip([("r1", "/a", "text_fix", None), ("r1", "/a", "body_text_change", measured)], judgment)
+        self.assertIn("plus 995 in earlier xml-repair applies; the limit for the agreement is 1000", reason)
+
+    def test_an_earlier_apply_without_a_record_needs_the_owner(self) -> None:
+        fix = {"page_uuid": "p0", "old": "Text 1.", "new": "Text one."}
+        reason = self._skip([("r1", "/a", "text_fix", None)], _judgment(text_fixes=[fix]))
+        self.assertTrue(reason.startswith("needs the owner: an earlier xml-repair apply (run r1)"), reason)
+
+    def test_without_the_log_table_nothing_was_applied(self) -> None:
+        pages = _valid_pages()
+        db = _Db(pages, log_table=False)
+        fix = {"page_uuid": "p0", "old": "Text 1.", "new": "Text one."}
+        with patch.object(xml_repair, "fetch_states", lambda *_args: {AGREEMENT: _state()}):
+            outcome = CONTRACT.check_one(fake_runtime(db.conn), _c(db.conn), AGREEMENT, _judgment(text_fixes=[fix]), _manifest(pages))
+        self.assertIn("passes the hard rules", outcome)
+        self.assertFalse(any("FROM pdx.agent_review_log" in sql for sql in db.conn.executed_sql))
+
+    def test_a_hand_accept_of_an_xml_with_a_long_page_marker_is_refused(self) -> None:
+        stored = _valid_xml().replace("<text>More 4.</text>", f"<page>{PARAGRAPH}</page>")
+        db = _Db(_valid_pages(), stored_xml=stored)
+        with patch.object(xml_repair, "fetch_states", lambda *_args: {AGREEMENT: _state()}):
+            with self.assertRaises(SkipApply) as caught:
+                _ = CONTRACT.check_one(fake_runtime(db.conn), _c(db.conn), AGREEMENT, _judgment("hand_accept"), _manifest(_valid_pages()))
+        self.assertTrue(str(caught.exception).startswith("the XML to accept hides body text: 1 <page> marker(s)"))
+        short = _valid_xml().replace("<text>More 4.</text>", "<page>A-12</page>")
+        measured = xml_repair.body_text(short)
+        assert measured is not None
+        self.assertEqual(measured.long_markers, [])
 
 
 class ConcurrentChangeTests(unittest.TestCase):
