@@ -25,7 +25,7 @@ from dagster import AssetExecutionContext
 from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Connection
 
-from etl.agent.runtime import Runtime, run_with_lock_retry, writer_lock
+from etl.agent.runtime import Runtime, WriterLockLost, run_with_lock_retry, writer_lock
 from etl.agent.state import (
     AgreementState,
     chunked,
@@ -50,6 +50,7 @@ from etl.utils.pipeline_state_sql import (
 
 AGENT_JOB_NAME = "agent_cli"  # not a managed job: no logical-run state is read or written
 ALL_ROWS = 10_000_000
+STILL_QUEUED = "still in the stage's queue after the step ran; see the log"
 
 EligibleFn = Callable[[Connection, str, "Sequence[str] | None"], list[str]]
 RunFn = Callable[[Runtime, list[str]], list[str]]
@@ -71,15 +72,39 @@ def _canonical_queue(
             rows = conn.execute(
                 text(sql_for(schema)), {"last_uuid": "", limit_param: ALL_ROWS}
             ).scalars().all()
-            return [str(u) for u in rows]
+            return [str(u).lower() for u in rows]
         found: list[str] = []
         query = text(sql_for(schema, scoped=True)).bindparams(bindparam("auuids", expanding=True))
         for chunk in chunked(sorted(set(uuids))):
             rows = conn.execute(query, {"auuids": tuple(chunk), limit_param: ALL_ROWS}).scalars().all()
-            found.extend(str(u) for u in rows)
+            found.extend(str(u).lower() for u in rows)
         return found
 
     return eligible
+
+
+def _waits_for_verify(state: AgreementState) -> bool:
+    """A built XML that only needs `xml_verify`: not yet verified and no tag changed since."""
+    return (
+        state.has_latest_xml
+        and state.latest_xml_status is None
+        and not state.latest_xml_ai_repair_attempted
+        and not state.has_stale_body_tags
+    )
+
+
+def _xml_build_eligible(conn: Connection, schema: str, uuids: Sequence[str] | None) -> list[str]:
+    """The XML build queue without the agreements whose XML is built and waits for verify.
+
+    The Dagster queue keeps those because one Dagster run builds and verifies
+    together. An agent runs the two as separate steps, so a second build would
+    only add another unverified version.
+    """
+    queued = _canonical_queue(canonical_fresh_xml_build_queue_sql, "limit")(conn, schema, uuids)
+    if not queued:
+        return []
+    states = fetch_states(conn, schema, queued)
+    return [u for u in queued if not _waits_for_verify(states[u])]
 
 
 def _reader_index_eligible(conn: Connection, schema: str, uuids: Sequence[str] | None) -> list[str]:
@@ -91,14 +116,14 @@ def _reader_index_eligible(conn: Connection, schema: str, uuids: Sequence[str] |
             text(reader_index_queue_sql(schema)),
             {"enricher_version": ENRICHER_VERSION, "last_uuid": "", "lim": ALL_ROWS},
         ).scalars().all()
-        return [str(u) for u in rows]
+        return [str(u).lower() for u in rows]
     found: list[str] = []
     query = text(reader_index_queue_sql(schema, scoped=True)).bindparams(bindparam("auuids", expanding=True))
     for chunk in chunked(sorted(set(uuids))):
         rows = conn.execute(
             query, {"enricher_version": ENRICHER_VERSION, "auuids": tuple(chunk), "lim": ALL_ROWS}
         ).scalars().all()
-        found.extend(str(u) for u in rows)
+        found.extend(str(u).lower() for u in rows)
     return found
 
 
@@ -253,6 +278,8 @@ class StepSpec:
     queue_drains: bool = True
     # What the step left behind for one agreement, read after the run.
     outcome: ReasonFn | None = None
+    # Why an agreement is still in the queue after the run, when the step can say more.
+    still_queued: ReasonFn | None = None
 
 
 STEPS: dict[str, StepSpec] = {
@@ -278,10 +305,16 @@ STEPS: dict[str, StepSpec] = {
         StepSpec(
             name="xml_build",
             summary="Build agreement XML from the tagged pages.",
-            eligible=_canonical_queue(canonical_fresh_xml_build_queue_sql, "limit"),
+            eligible=_xml_build_eligible,
             run=_run_xml_build,
             reason=xml_build_reason,
             chunk_size=lambda c: max(c.xml_agreement_batch_size, 50),
+            outcome=lambda s: f"XML version {s.latest_xml_version} built; run xml_verify next",
+            still_queued=lambda s: (
+                "no XML was built; see the log"
+                if not s.has_latest_xml
+                else "the XML was not rebuilt; see the log"
+            ),
         ),
         StepSpec(
             name="xml_verify",
@@ -300,6 +333,11 @@ STEPS: dict[str, StepSpec] = {
             reason=sections_reason,
             chunk_size=lambda c: max(c.xml_agreement_batch_size, 50),
             outcome=lambda s: f"{s.latest_section_count} sections",
+            still_queued=lambda s: (
+                "the verified XML gave no sections; see the log"
+                if s.latest_xml_status == "verified" and s.latest_section_count == 0
+                else STILL_QUEUED
+            ),
         ),
         StepSpec(
             name="taxonomy_gold_backfill",
@@ -348,6 +386,8 @@ class StepResult:
     failed: dict[str, str] = field(default_factory=dict)
     # What the step left behind, for the steps that report it (for example the XML status).
     outcomes: dict[str, str] = field(default_factory=dict)
+    # Set when the step stopped before it reached every chunk.
+    aborted: str | None = None
     started_at: str = ""
     finished_at: str = ""
 
@@ -375,6 +415,7 @@ class StepResult:
             "skipped": self.skipped,
             "failed": self.failed,
             "outcomes": self.outcomes,
+            "aborted": self.aborted,
             "started_at": self.started_at,
             "finished_at": self.finished_at,
         }
@@ -391,9 +432,14 @@ def queued_uuids(runtime: Runtime, step: str) -> list[str]:
         return sorted(spec.eligible(conn, runtime.db.database, None))
 
 
+def normalize_uuids(agreement_uuids: Sequence[str]) -> list[str]:
+    """Lowercase, trimmed, unique and sorted. The database compares uuids without case."""
+    return sorted({u.strip().lower() for u in agreement_uuids if u.strip()})
+
+
 def plan_step(runtime: Runtime, spec: StepSpec, agreement_uuids: Sequence[str]) -> tuple[list[str], dict[str, str]]:
     """Split the uuids into those the stage would take and those it would not, with reasons."""
-    uuids = sorted(set(agreement_uuids))
+    uuids = normalize_uuids(agreement_uuids)
     schema = runtime.db.database
     with runtime.db.get_engine().connect() as conn:
         eligible = set(spec.eligible(conn, schema, uuids)) if uuids else set()
@@ -414,7 +460,8 @@ def run_step(
     emit: Printer = print,
 ) -> StepResult:
     spec = STEPS[step]
-    result = StepResult(step=step, dry_run=dry_run, requested=len(set(agreement_uuids)), started_at=_now())
+    agreement_uuids = normalize_uuids(agreement_uuids)
+    result = StepResult(step=step, dry_run=dry_run, requested=len(agreement_uuids), started_at=_now())
     eligible, result.skipped = plan_step(runtime, spec, agreement_uuids)
     total = len(eligible)
     if dry_run:
@@ -430,9 +477,21 @@ def run_step(
     size = max(1, chunk_size or spec.chunk_size(runtime.pipeline_config))
     log = runtime.context.log
     processed = 0
-    with writer_lock(runtime.db, holder=f"step {step}", wait_seconds=wait_lock_seconds):
+    with writer_lock(runtime.db, holder=f"step {step}", wait_seconds=wait_lock_seconds) as lock:
+        # Plan again under the lock: another step may have moved agreements while this one waited.
+        eligible, result.skipped = plan_step(runtime, spec, agreement_uuids)
+        total = len(eligible)
         emit(f"PROGRESS {step} 0/{total}")
-        for chunk in chunked(eligible, size):
+        chunks = list(chunked(eligible, size))
+        for index, chunk in enumerate(chunks):
+            try:
+                lock.ensure_held()
+            except WriterLockLost as exc:
+                log.error("step %s stopped: %s", step, exc)
+                result.aborted = str(exc)
+                not_run = [u for later in chunks[index:] for u in later]
+                result.failed.update({u: f"not run: {exc}" for u in not_run})
+                break
             try:
                 done = run_with_lock_retry(
                     lambda chunk=chunk: spec.run(runtime, chunk), log=log, what=f"step {step}"
@@ -442,7 +501,16 @@ def run_step(
                 message = f"{type(exc).__name__}: {exc}"[:500]
                 result.failed.update({u: message for u in chunk})
             else:
-                result.failed.update(_settle_chunk(runtime, spec, chunk, set(done), result))
+                try:
+                    result.failed.update(_settle_chunk(runtime, spec, chunk, set(done), result))
+                except Exception as exc:  # noqa: BLE001 - the chunk's work is committed; keep the record
+                    log.exception("step %s: could not check the result of a chunk of %s", step, len(chunk))
+                    message = (
+                        "the step ran but its result could not be checked "
+                        + f"({type(exc).__name__}: {exc}); run `status` on this agreement"
+                    )[:500]
+                    settled = set(result.done)
+                    result.failed.update({u: message for u in chunk if u not in settled})
             processed += len(chunk)
             emit(f"PROGRESS {step} {processed}/{total} done={len(result.done)} failed={len(result.failed)}")
     result.finished_at = _now()
@@ -458,7 +526,10 @@ def _settle_chunk(
         if spec.queue_drains:
             still = set(spec.eligible(conn, schema, chunk))
             done = [u for u in chunk if u not in still]
-            failed = {u: "still in the stage's queue after the step ran; see the log" for u in chunk if u in still}
+            failed = {u: STILL_QUEUED for u in chunk if u in still}
+            if spec.still_queued is not None and failed:
+                states = fetch_states(conn, schema, sorted(failed))
+                failed = {u: spec.still_queued(states[u]) for u in failed}
         else:
             done = [u for u in chunk if u in returned]
             failed = {u: "the step returned without processing this agreement; see the log" for u in chunk if u not in returned}

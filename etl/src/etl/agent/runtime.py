@@ -166,13 +166,38 @@ class WriterBusyError(RuntimeError):
     """Another agent command holds the writer lock."""
 
 
+class WriterLockLost(RuntimeError):
+    """The connection that held the writer lock closed while the step was running."""
+
+
+@dataclass
+class WriterLock:
+    """The held lock. `ensure_held` also keeps the lock connection alive."""
+
+    conn: Connection
+    name: str
+
+    def ensure_held(self) -> None:
+        try:
+            held = self.conn.execute(
+                text("SELECT IS_USED_LOCK(:name) = CONNECTION_ID()"), {"name": self.name}
+            ).scalar()
+        except Exception as exc:
+            raise WriterLockLost(f"writer lock {self.name}: the lock connection failed ({exc})") from exc
+        if held != 1:
+            raise WriterLockLost(f"writer lock {self.name} is no longer held by this command")
+
+
 @contextmanager
-def writer_lock(db: DBResource, *, holder: str, wait_seconds: int = 0) -> Generator[None]:
+def writer_lock(db: DBResource, *, holder: str, wait_seconds: int = 0) -> Generator[WriterLock]:
     """Hold the one-writer lock for the length of a step.
 
     Two writing steps at once ended in `Lock wait timeout exceeded` in the
     December 2026 ingest: each batch is one long transaction. The lock is a
     MariaDB named lock on its own connection, so a crash releases it.
+
+    The lock keeps agent commands apart from each other. A Dagster run never
+    takes it, so do not run a Dagster job and an agent step at the same time.
     """
     lock_name = f"{db.database}.{WRITER_LOCK_SUFFIX}"
     engine = db.get_engine()
@@ -186,7 +211,7 @@ def writer_lock(db: DBResource, *, holder: str, wait_seconds: int = 0) -> Genera
                 + "Run steps one at a time, or pass --wait-lock SECONDS."
             )
         try:
-            yield
+            yield WriterLock(conn=conn, name=lock_name)
         finally:
             _release_lock(conn, lock_name)
 

@@ -7,7 +7,8 @@ Output contract, the same for every command:
 - `--result PATH` also writes the full result as JSON;
 - a command that writes does nothing without `--apply` (a dry run is the default);
 - exit code 0 = finished clean, 1 = some agreements failed, 2 = usage or setup
-  error, 3 = another step holds the writer lock.
+  error, 3 = another step holds the writer lock, 4 = the command stopped early
+  (the RESULT line says what did not run).
 """
 # pyright: reportAny=false, reportExplicitAny=false
 
@@ -29,6 +30,7 @@ EXIT_OK = 0
 EXIT_FAILED = 1
 EXIT_USAGE = 2
 EXIT_BUSY = 3
+EXIT_ABORTED = 4
 
 Printer = Callable[[str], None]
 
@@ -44,8 +46,12 @@ def read_uuid_file(path: Path) -> list[str]:
         loaded = json.loads(raw)
         if not isinstance(loaded, list) or not all(isinstance(item, str) for item in loaded):
             raise ValueError(f"{path}: a JSON uuid file must hold a list of strings")
-        return [item.strip() for item in loaded if item.strip()]
-    return [line.split("#", 1)[0].strip() for line in raw.splitlines() if line.split("#", 1)[0].strip()]
+        return [item.strip().lower() for item in loaded if item.strip()]
+    return [
+        line.split("#", 1)[0].strip().lower()
+        for line in raw.splitlines()
+        if line.split("#", 1)[0].strip()
+    ]
 
 
 def uuids_ingested_since(runtime: Runtime, since: date) -> list[str]:
@@ -132,7 +138,8 @@ def _cmd_step(args: argparse.Namespace) -> int:
         wait_lock_seconds=args.wait_lock,
         emit=_emit,
     )
-    return finish(result.to_json(), result_path=args.result, ok=result.ok)
+    code = finish(result.to_json(), result_path=args.result, ok=result.ok)
+    return EXIT_ABORTED if result.aborted else code
 
 
 def _cmd_refresh(args: argparse.Namespace) -> int:

@@ -49,8 +49,19 @@ class _Queue:
         return StepSpec(**values)
 
 
-def _lock_conn(got: int = 1) -> RecordingConnection:
-    return RecordingConnection(lambda sql, _params: FakeResult([(got,)]) if "GET_LOCK" in sql else FakeResult())
+def _lock_conn(got: int = 1, *, held_checks: int = 1000) -> RecordingConnection:
+    """A lock connection. The lock reads as held for the first `held_checks` checks."""
+    checks = {"n": 0}
+
+    def answer(sql: str, _params: object) -> FakeResult:
+        if "GET_LOCK" in sql:
+            return FakeResult([(got,)])
+        if "IS_USED_LOCK" in sql:
+            checks["n"] += 1
+            return FakeResult([(1 if checks["n"] <= held_checks else 0,)])
+        return FakeResult()
+
+    return RecordingConnection(answer)
 
 
 def _states(uuids: Sequence[str]) -> dict[str, AgreementState]:
@@ -145,6 +156,101 @@ class RunStepTests(unittest.TestCase):
         self.assertEqual(sorted([*payload["done"], *payload["skipped"], *payload["failed"]]), ["a", "b", "c"])
         self.assertEqual(payload["counts"]["requested"], 3)
         self.assertFalse(payload["ok"])
+
+
+    def test_uuids_are_matched_without_case(self) -> None:
+        queue = _Queue(["a", "b"])
+        result, _ = self._run(queue, ["A", " b ", "C"], dry_run=False)
+
+        self.assertEqual(result.requested, 3)
+        self.assertEqual(result.done, ["a", "b"])
+        self.assertEqual(list(result.skipped), ["c"])
+
+    def test_a_lost_writer_lock_stops_the_step_and_names_what_did_not_run(self) -> None:
+        queue = _Queue(["a", "b", "c", "d", "e"])
+        result, lines = self._run(queue, ["a", "b", "c", "d", "e"], dry_run=False, conn=_lock_conn(held_checks=1))
+
+        self.assertEqual(queue.run_calls, [["a", "b"]])
+        self.assertEqual(result.done, ["a", "b"])
+        self.assertEqual(sorted(result.failed), ["c", "d", "e"])
+        self.assertTrue(all(reason.startswith("not run: ") for reason in result.failed.values()))
+        self.assertIn("no longer held", result.aborted or "")
+        self.assertEqual(result.to_json()["aborted"], result.aborted)
+        self.assertEqual(lines[-1], "PROGRESS fake 2/5 done=2 failed=0")
+
+    def test_a_failed_result_check_keeps_the_record_of_earlier_chunks(self) -> None:
+        queue = _Queue(["a", "b", "c", "d"])
+        real_eligible = queue.eligible
+        calls = {"n": 0}
+
+        def flaky(conn: object, schema: str, uuids: Sequence[str] | None) -> list[str]:
+            calls["n"] += 1
+            if calls["n"] == 4:  # plan, plan under the lock, settle chunk 1, settle chunk 2
+                raise RuntimeError("connection dropped")
+            return real_eligible(conn, schema, uuids)
+
+        result, _ = self._run(queue, ["a", "b", "c", "d"], dry_run=False, eligible=flaky)
+
+        self.assertEqual(result.done, ["a", "b"])
+        self.assertEqual(sorted(result.failed), ["c", "d"])
+        self.assertIn("could not be checked", result.failed["c"])
+        self.assertIsNone(result.aborted)
+
+    def test_the_plan_is_made_again_under_the_lock(self) -> None:
+        queue = _Queue(["a", "b"])
+        real_eligible = queue.eligible
+        calls = {"n": 0}
+
+        def moving(conn: object, schema: str, uuids: Sequence[str] | None) -> list[str]:
+            calls["n"] += 1
+            if calls["n"] == 2:  # another step took "b" while this one waited for the lock
+                queue.queued.discard("b")
+            return real_eligible(conn, schema, uuids)
+
+        result, _ = self._run(queue, ["a", "b"], dry_run=False, eligible=moving)
+
+        self.assertEqual(queue.run_calls, [["a"]])
+        self.assertEqual(result.done, ["a"])
+        self.assertEqual(result.skipped, {"b": "not queued"})
+
+    def test_a_still_queued_agreement_gets_the_steps_own_reason(self) -> None:
+        queue = _Queue(["a", "b"], stuck=["b"])
+        result, _ = self._run(queue, ["a", "b"], dry_run=False, still_queued=lambda _state: "no XML was built")
+
+        self.assertEqual(result.failed, {"b": "no XML was built"})
+
+
+class XmlBuildEligibleTests(unittest.TestCase):
+    """A built XML that waits for verify is in the Dagster build queue but not the agent's."""
+
+    def _eligible(self, states: dict[str, AgreementState]) -> list[str]:
+        with (
+            patch.object(steps, "_canonical_queue", lambda *_a: lambda _c, _s, _u: sorted(states)),
+            patch.object(steps, "fetch_states", lambda _c, _s, uuids: {u: states[u] for u in uuids}),
+        ):
+            return steps._xml_build_eligible(object(), "pdx", sorted(states))  # pyright: ignore[reportArgumentType]
+
+    def test_keeps_agreements_that_need_a_build_and_drops_the_ones_that_wait_for_verify(self) -> None:
+        def state(u: str, **values: Any) -> AgreementState:
+            return AgreementState(u, exists=True, in_pipeline=True, **values)
+
+        states = {
+            "no-xml": state("no-xml"),
+            "built": state("built", has_latest_xml=True),
+            "stale": state("stale", has_latest_xml=True, has_stale_body_tags=True),
+            "no-sections": state("no-sections", has_latest_xml=True, latest_xml_status="verified"),
+        }
+
+        self.assertEqual(self._eligible(states), ["no-sections", "no-xml", "stale"])
+
+    def test_a_built_agreement_leaves_the_agent_queue_so_the_step_reports_it_done(self) -> None:
+        self.assertIs(STEPS["xml_build"].eligible, steps._xml_build_eligible)
+        self.assertTrue(STEPS["xml_build"].queue_drains)
+        built = AgreementState("u", exists=True, in_pipeline=True, has_latest_xml=True, latest_xml_version=3)
+        self.assertEqual(self._eligible({"u": built}), [])
+        outcome = STEPS["xml_build"].outcome
+        assert outcome is not None
+        self.assertEqual(outcome(built), "XML version 3 built; run xml_verify next")
 
 
 class RegistryTests(unittest.TestCase):

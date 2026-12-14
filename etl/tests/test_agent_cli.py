@@ -80,6 +80,12 @@ class StepCommandTests(unittest.TestCase):
         self.assertEqual(seen["wait_lock_seconds"], 30)
         self.assertEqual(json.loads(out.split("RESULT ", 1)[1])["failed"], {"b": "boom"})
 
+    def test_a_step_that_stopped_early_has_its_own_exit_code(self) -> None:
+        result = StepResult("sections", False, 2, done=["a"], failed={"b": "not run: lock lost"}, aborted="lock lost")
+        code, out, _, _ = self._run(["step", "sections", "--uuids", "a,b", "--apply"], result)
+        self.assertEqual(code, cli.EXIT_ABORTED)
+        self.assertEqual(json.loads(out.split("RESULT ", 1)[1])["aborted"], "lock lost")
+
     def test_since_selects_by_ingested_date(self) -> None:
         _, _, _, seen = self._run(["step", "tagging", "--since", "2026-12-13"], StepResult("tagging", True, 2))
         self.assertEqual(seen["uuids"], ["s-1", "s-2"])

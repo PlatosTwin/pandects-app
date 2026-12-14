@@ -48,7 +48,7 @@ class FetchStatesTests(unittest.TestCase):
                     ]
                 )
             if "review_flagged_pages" in sql:
-                return FakeResult([{"agreement_uuid": "a-1", "review_flagged_pages": 40, "pages_without_gold_label": 40}])
+                return FakeResult([{"agreement_uuid": "A-1", "review_flagged_pages": 40, "pages_without_gold_label": 40}])
             return FakeResult(
                 [
                     {"agreement_uuid": "a-1", "status": "verified", "source": "edgar", "paginated": 1},
@@ -57,7 +57,8 @@ class FetchStatesTests(unittest.TestCase):
             )
 
         conn = RecordingConnection(respond)
-        states = fetch_states(conn, "pdx", ["a-2", "a-1", "a-3", "a-1"])  # pyright: ignore[reportArgumentType]
+        # Upper case in the request and in a row: the database compares uuids without case.
+        states = fetch_states(conn, "pdx", ["a-2", "A-1", "a-3", "a-1"])  # pyright: ignore[reportArgumentType]
 
         self.assertEqual(sorted(states), ["a-1", "a-2", "a-3"])
         self.assertTrue(states["a-1"].page_review_pending)
@@ -108,6 +109,14 @@ class ReasonTests(unittest.TestCase):
         self.assertIn("no sections are cut", sections_reason(_state(has_latest_xml=True, latest_xml_status="invalid")))
         self.assertIn("run xml_build", sections_reason(_state(has_latest_xml=True, latest_xml_status="verified", has_stale_body_tags=True)))
         self.assertIn("already has 88 sections", sections_reason(_state(has_latest_xml=True, latest_xml_status="verified", latest_section_count=88)))
+
+    def test_the_pagination_gate_is_named_only_when_it_is_the_true_reason(self) -> None:
+        processed = {"has_latest_xml": True, "latest_xml_status": "verified", "latest_section_count": 88}
+        self.assertIn("already has 88 sections", sections_reason(_state(paginated=False, **processed)))
+        self.assertIn("already has status 'verified'", xml_verify_reason(_state(paginated=False, **processed)))
+        for reason in (xml_build_reason, xml_verify_reason, sections_reason):
+            self.assertEqual(reason(_state(paginated=False)), PAGINATION_GATE_REASON)
+
 
 
 if __name__ == "__main__":

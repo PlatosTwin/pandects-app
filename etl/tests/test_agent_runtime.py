@@ -14,6 +14,7 @@ from etl.agent import runtime
 from etl.agent.runtime import (
     AgentContext,
     WriterBusyError,
+    WriterLockLost,
     agent_pipeline_config,
     db_resource_from_env,
     is_retryable_lock_error,
@@ -101,6 +102,29 @@ class WriterLockTests(unittest.TestCase):
             with writer_lock(db, holder="step tagging"):
                 raise KeyError("boom")
         self.assertIn("RELEASE_LOCK", conn.executed_sql[-1])
+
+    def test_ensure_held_passes_while_this_connection_owns_the_lock(self) -> None:
+        conn = RecordingConnection(lambda _sql, _params: FakeResult([(1,)]))
+        db = cast(DBResource, cast(object, AgentFakeDB(conn)))
+        with writer_lock(db, holder="step tagging") as lock:
+            lock.ensure_held()
+        self.assertIn("IS_USED_LOCK", conn.executed_sql[1])
+
+    def test_ensure_held_raises_when_the_lock_is_gone_or_the_connection_fails(self) -> None:
+        db, _ = self._db(1)  # every query but GET_LOCK answers with no row
+        with writer_lock(db, holder="step tagging") as lock:
+            with self.assertRaisesRegex(WriterLockLost, "no longer held"):
+                lock.ensure_held()
+
+        def broken(sql: str, _params: object) -> FakeResult:
+            if "IS_USED_LOCK" in sql:
+                raise OSError("server has gone away")
+            return FakeResult([(1,)])
+
+        failing = cast(DBResource, cast(object, AgentFakeDB(RecordingConnection(broken))))
+        with writer_lock(failing, holder="step tagging") as lock:
+            with self.assertRaisesRegex(WriterLockLost, "gone away"):
+                lock.ensure_held()
 
 
 class LockRetryTests(unittest.TestCase):

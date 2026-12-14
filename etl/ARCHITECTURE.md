@@ -65,8 +65,8 @@ cd etl
 | Dry run | The default. It reports which agreements the step would take and gives a reason for every other one. `--apply` runs the step. |
 | Output | stdout: `PROGRESS <step> n/total` lines and one final `RESULT <json>` line. stderr: the log. `--result PATH` writes the full JSON. |
 | Result | Every requested uuid is in exactly one of `done`, `skipped` (with the reason) or `failed`. For a stage with a queue, `done` means the agreement left that queue. |
-| Exit code | 0 clean, 1 some agreements failed, 2 usage or setup error, 3 another step holds the writer lock. |
-| One writer | A step holds a MariaDB named lock while it writes. A second step is refused, because two writers at once end in lock wait timeouts. |
+| Exit code | 0 clean, 1 some agreements failed, 2 usage or setup error, 3 another step holds the writer lock, 4 the step stopped early (lost writer lock; the result says what did not run). |
+| One writer | A step holds a MariaDB named lock while it writes. A second step is refused, because two writers at once end in lock wait timeouts. The step checks the lock before each chunk and stops if it is gone. The lock only keeps agent commands apart: a Dagster run never takes it, so do not run a Dagster job and an agent step at the same time. |
 | Settings | `--env-file`, else `PANDECTS_ETL_ENV_FILE`, else `etl/.env`. A git worktree has no `etl/.env` and no model files, so run from the main checkout. |
 
 Steps: `pre_processing`, `tagging`, `xml_build`, `xml_verify` (hard rules only), `sections`, `taxonomy_gold_backfill`, `reader_index`. `refresh` recomputes the gating flags and summary data for the whole table. To add a step, add a `StepSpec` to `STEPS` in `agent/steps.py`: the queue SQL that says which uuids the stage takes, the helper call, and the reason function in `agent/state.py`.
