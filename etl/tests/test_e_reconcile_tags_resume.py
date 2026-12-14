@@ -512,6 +512,17 @@ class ReconcileResumeTests(unittest.TestCase):
         self.assertIsNone(harness.corrected("page-r2"))
         self.assertEqual(harness.latest_status(BYPASS), "invalid")
 
+    def test_unmanaged_repeat_does_not_verify_an_xml_that_waits_for_its_rebuild(self) -> None:
+        # Re-materializing the manual asset with the same poll output: the agreement's tags
+        # changed in the first pass, so its old XML must stay invalid until the rebuild.
+        harness = _Harness()
+        polled = [FULL_P1, FULL_P2, SOURCE_REPAIRED]
+        self.assertEqual(harness.run(reconcile_tags, polled), [REPAIRED])
+        after_first = harness.data_state()
+        self.assertEqual(harness.run(reconcile_tags, polled), [])
+        self.assertEqual(harness.latest_status(REPAIRED), "invalid")
+        self.assertEqual(harness.data_state(), after_first)
+
     def test_stored_output_never_overwrites_tags_written_after_the_xml_build(self) -> None:
         for job_name, _poll_asset, _reconcile_asset in _JOBS:
             with self.subTest(job_name=job_name, case="rewritten before the first merge"):

@@ -244,15 +244,13 @@ def _reconcile_tags_for_requests(
             )
             return []
 
-        pending_rebuild_agreement_uuids: set[str] = set()
-        if managed_job_name is not None:
-            # A request merged by an earlier attempt leaves no row changed now, so
-            # updated_agreements misses its agreement; its stale tags still show it.
-            pending_rebuild_agreement_uuids = _agreements_with_tags_newer_than_latest_xml(
-                conn,
-                schema,
-                sorted(source_verdict_agreement_uuids),
-            )
+        # A request merged by an earlier pass leaves no row changed now, so
+        # updated_agreements misses its agreement; its stale tags still show it.
+        pending_rebuild_agreement_uuids = _agreements_with_tags_newer_than_latest_xml(
+            conn,
+            schema,
+            sorted(source_verdict_agreement_uuids),
+        )
 
         update_corrected = text(
             f"""
