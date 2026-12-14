@@ -29,7 +29,11 @@ from backend.routes.auth.cookies import (
     _set_zitadel_web_cookie,
 )
 from backend.routes.auth.mcp_oauth import register_mcp_oauth_routes
-from backend.routes.auth.website_auth import WebsiteAuthService, website_auth_error_response
+from backend.routes.auth.website_auth import (
+    WebsiteAuthService,
+    pending_identity_proven,
+    website_auth_error_response,
+)
 from backend.routes.auth.zitadel_api import ZitadelApiClient
 from backend.routes.auth.zitadel_api import _TOKEN_CACHE
 from backend.routes.auth.zitadel_config import (
@@ -631,6 +635,11 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             user = deps.db.session.get(deps.AuthUser, user_id)
             if user is None:
                 abort(401, description="Pending account no longer exists.")
+            if user.email_verified_at is not None and not pending_identity_proven(pending):
+                # The sign-up form starts this prompt without proof of who the
+                # caller is. That can lead to a verification email, never to
+                # a session or to terms recorded for the account.
+                abort(400, description="No pending auth flow to complete.")
             deps._ensure_current_legal_acceptances(user_id=user.id, checked_at=checked_at)
             if user.email_verified_at is None:
                 if not website_auth.send_email_verification_for_user(user=user):
