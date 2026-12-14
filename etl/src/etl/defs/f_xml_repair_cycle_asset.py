@@ -4,7 +4,7 @@
 import io
 import json
 import xml.etree.ElementTree as ET
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Tuple
 
 import dagster as dg
 import pandas as pd
@@ -25,6 +25,7 @@ from etl.defs.f_xml_asset import (
     _fetch_latest_verified_agreement_uuids,
     _fetch_unpulled_xml_verify_batch,
     _load_xml_verify_batch_agreement_uuids,
+    _mark_xml_rows_verified,
     _mark_xml_verify_batch_pulled,
     _oai_client,
     _parse_custom_id,
@@ -32,6 +33,7 @@ from etl.defs.f_xml_asset import (
     _resume_xml_verify_batch,
     _set_xml_status_with_reasons,
     _upsert_xml_verify_batch_row,
+    _xml_llm_verification_enabled,
 )
 from etl.defs.resources import DBResource, PipelineConfig
 from etl.domain.f_xml import generate_xml
@@ -57,6 +59,97 @@ from etl.utils.pipeline_state_sql import (
     canonical_post_repair_verify_queue_sql,
 )
 from etl.utils.schema_guards import assert_tables_exist
+
+
+def _verify_post_repair_rows_without_llm(
+    context: AssetExecutionContext,
+    engine: Any,
+    *,
+    schema: str,
+    direct_verify_rows: List[Tuple[str, int]],
+    hard_invalid_updated: int,
+    log_prefix: str,
+) -> int:
+    """Mark rebuilt XML that passed the hard rules verified, with no model call.
+
+    This is the post-repair half of xml_enable_llm_verification=false. It gives a
+    repaired XML the same status the fresh path gives a fresh XML with the
+    setting off (_run_scoped_fresh_xml_verify in f_xml_asset.py).
+    """
+    verified = 0
+    if direct_verify_rows:
+        with engine.begin() as conn:
+            verified = _mark_xml_rows_verified(
+                conn,
+                f"{schema}.xml",
+                f"{schema}.xml_status_reasons",
+                rows=direct_verify_rows,
+            )
+    context.log.info(
+        "%s: bypassed LLM verification by config; directly verified=%s, hard_invalid_updated=%s",
+        log_prefix,
+        verified,
+        hard_invalid_updated,
+    )
+    return verified
+
+
+def _close_unpulled_verify_batches_of_stage(
+    context: AssetExecutionContext,
+    db: DBResource,
+    *,
+    job_name: str,
+    stage_name: str,
+    log_prefix: str,
+) -> list[str]:
+    """Mark pulled the logical run's own unpulled verify batches for this stage, unapplied.
+
+    Used only with xml_enable_llm_verification off: the hard rules have just decided
+    the stage's rows, so an earlier batch's answers must not be applied over them,
+    and the batch must not stay unpulled.
+    """
+    active_run = load_active_logical_run(context=context, db=db, job_name=job_name)
+    if active_run is None:
+        return []
+    key_prefix = build_logical_batch_key(
+        logical_run_id=str(active_run["logical_run_id"]),
+        stage_name=stage_name,
+        default_key=None,
+    )
+    assert key_prefix is not None
+    engine = db.get_engine()
+    schema = db.database
+    with engine.begin() as conn:
+        batch_ids = [
+            str(batch_id)
+            for batch_id in conn.execute(
+                text(
+                    f"""
+                    SELECT batch_id
+                    FROM {schema}.xml_verify_batches
+                    WHERE pulled = 0
+                      AND batch_scope = :batch_scope
+                      AND (batch_key = :key_prefix OR batch_key LIKE :key_like)
+                    ORDER BY created_at ASC
+                    """
+                ),
+                {
+                    "batch_scope": XML_VERIFY_BATCH_SCOPE_REPAIR,
+                    "key_prefix": key_prefix,
+                    "key_like": f"{key_prefix}:%",
+                },
+            ).scalars()
+        ]
+        for batch_id in batch_ids:
+            _mark_xml_verify_batch_pulled(conn, schema, batch_id)
+    for batch_id in batch_ids:
+        context.log.warning(
+            "%s: marked verify batch %s pulled without applying its result, because LLM verification is off "
+            + "and the hard rules decided its rows.",
+            log_prefix,
+            batch_id,
+        )
+    return batch_ids
 
 
 @dg.asset(
@@ -96,7 +189,9 @@ def post_repair_build_xml_asset(
     tagged_outputs_table = f"{schema}.tagged_outputs"
     xml_table = f"{schema}.xml"
 
-    if pipeline_config.resume_openai_batches:
+    # With LLM verification off no verify asset pulls a repair batch, so a leftover
+    # one must not hold back the rebuilds.
+    if pipeline_config.resume_openai_batches and _xml_llm_verification_enabled(pipeline_config):
         with engine.begin() as conn:
             stranded_verify_batch = _fetch_unpulled_xml_verify_batch(
                 conn,
@@ -265,19 +360,21 @@ def post_repair_verify_xml_asset(
     Verify only latest XML rows that came through the AI-repair cycle.
     """
     agreement_batch_size = pipeline_config.xml_agreement_batch_size
-    resume_openai_batches = pipeline_config.resume_openai_batches
+    llm_verification_enabled = _xml_llm_verification_enabled(pipeline_config)
+    resume_openai_batches = pipeline_config.resume_openai_batches and llm_verification_enabled
     target_agreement_uuids = sorted(set(rebuilt_agreement_uuids))
     scoped_limit = max(agreement_batch_size, len(target_agreement_uuids))
 
     engine = db.get_engine()
     schema = db.database
     xml_table = f"{schema}.xml"
-    client = _oai_client()
+    client = _oai_client() if llm_verification_enabled else None
 
     with engine.begin() as conn:
         assert_tables_exist(conn, schema=schema, table_names=("xml_verify_batches", "xml_status_reasons"))
 
     if resume_openai_batches:
+        assert client is not None
         with engine.begin() as conn:
             stranded_batch = _fetch_unpulled_xml_verify_batch(
                 conn,
@@ -356,6 +453,7 @@ def post_repair_verify_xml_asset(
     selected_for_verify = [str(row["agreement_uuid"]) for row in rows]
 
     lines: List[Dict[str, Any]] = []
+    direct_verify_rows: List[Tuple[str, int]] = []
     hard_invalid_rows: List[Dict[str, Any]] = []
     for row in rows:
         agreement_uuid = str(row["agreement_uuid"])
@@ -409,6 +507,9 @@ def post_repair_verify_xml_asset(
             )
             continue
 
+        if not llm_verification_enabled:
+            direct_verify_rows.append((agreement_uuid, version))
+            continue
         try:
             tag_tree = _render_tag_tree_from_root(root)
         except Exception as e:
@@ -462,6 +563,17 @@ def post_repair_verify_xml_asset(
             source_bypassed,
         )
 
+    if not llm_verification_enabled:
+        _ = _verify_post_repair_rows_without_llm(
+            context,
+            engine,
+            schema=schema,
+            direct_verify_rows=direct_verify_rows,
+            hard_invalid_updated=hard_invalid_updated,
+            log_prefix="post_repair_verify_xml_asset",
+        )
+        return selected_for_verify
+
     if not lines:
         context.log.info(
             "post_repair_verify_xml_asset: no LLM submissions required after hard-rule checks; hard_invalid_updated=%s",
@@ -469,6 +581,7 @@ def post_repair_verify_xml_asset(
         )
         return selected_for_verify
 
+    assert client is not None
     llm_targets = sorted({_parse_custom_id(str(line["custom_id"])) for line in lines})
     if not llm_targets:
         raise ValueError(
@@ -783,7 +896,8 @@ def regular_ingest_post_repair_verify_xml_asset(
         )
         return []
     agreement_batch_size = pipeline_config.xml_agreement_batch_size
-    resume_openai_batches = pipeline_config.resume_openai_batches
+    llm_verification_enabled = _xml_llm_verification_enabled(pipeline_config)
+    resume_openai_batches = pipeline_config.resume_openai_batches and llm_verification_enabled
     target_agreement_uuids = load_active_scope_for_job(
         context,
         db=db,
@@ -796,7 +910,7 @@ def regular_ingest_post_repair_verify_xml_asset(
     engine = db.get_engine()
     schema = db.database
     xml_table = f"{schema}.xml"
-    client = _oai_client()
+    client = _oai_client() if llm_verification_enabled else None
 
     with engine.begin() as conn:
         assert_tables_exist(conn, schema=schema, table_names=("xml_verify_batches", "xml_status_reasons"))
@@ -836,6 +950,7 @@ def regular_ingest_post_repair_verify_xml_asset(
 
     selected_for_verify = [str(row["agreement_uuid"]) for row in rows]
     lines: List[Dict[str, Any]] = []
+    direct_verify_rows: List[Tuple[str, int]] = []
     hard_invalid_rows: List[Dict[str, Any]] = []
     for row in rows:
         agreement_uuid = str(row["agreement_uuid"])
@@ -886,6 +1001,9 @@ def regular_ingest_post_repair_verify_xml_asset(
                     "reason_rows": reason_rows,
                 }
             )
+            continue
+        if not llm_verification_enabled:
+            direct_verify_rows.append((agreement_uuid, version))
             continue
         try:
             tag_tree = _render_tag_tree_from_root(root)
@@ -938,6 +1056,35 @@ def regular_ingest_post_repair_verify_xml_asset(
             source_bypassed,
         )
 
+    if not llm_verification_enabled:
+        _ = _verify_post_repair_rows_without_llm(
+            context,
+            engine,
+            schema=schema,
+            direct_verify_rows=direct_verify_rows,
+            hard_invalid_updated=hard_invalid_updated,
+            log_prefix="regular_ingest_post_repair_verify_xml_asset",
+        )
+        _ = _close_unpulled_verify_batches_of_stage(
+            context,
+            db,
+            job_name="regular_ingest",
+            stage_name="regular_ingest_post_repair_verify_xml",
+            log_prefix="regular_ingest_post_repair_verify_xml_asset",
+        )
+        mark_logical_run_stage_completed(
+            context=context,
+            db=db,
+            job_name="regular_ingest",
+            stage_name="regular_ingest_post_repair_verify_xml",
+        )
+        with engine.begin() as conn:
+            return _fetch_latest_verified_agreement_uuids(
+                conn,
+                xml_table=xml_table,
+                agreement_uuids=selected_for_verify,
+            )
+
     if not lines:
         with engine.begin() as conn:
             return _fetch_latest_verified_agreement_uuids(
@@ -946,6 +1093,7 @@ def regular_ingest_post_repair_verify_xml_asset(
                 agreement_uuids=selected_for_verify,
             )
 
+    assert client is not None
     llm_targets = sorted({_parse_custom_id(str(line["custom_id"])) for line in lines})
     active_run = load_active_logical_run(context=context, db=db, job_name="regular_ingest")
     verify_batch_key = build_logical_batch_key(
@@ -1252,7 +1400,8 @@ def ingestion_cleanup_a_post_repair_verify_xml_asset(
         )
         return []
     agreement_batch_size = pipeline_config.xml_agreement_batch_size
-    resume_openai_batches = pipeline_config.resume_openai_batches
+    llm_verification_enabled = _xml_llm_verification_enabled(pipeline_config)
+    resume_openai_batches = pipeline_config.resume_openai_batches and llm_verification_enabled
     target_agreement_uuids = load_active_scope_for_job(
         context,
         db=db,
@@ -1265,7 +1414,7 @@ def ingestion_cleanup_a_post_repair_verify_xml_asset(
     engine = db.get_engine()
     schema = db.database
     xml_table = f"{schema}.xml"
-    client = _oai_client()
+    client = _oai_client() if llm_verification_enabled else None
 
     with engine.begin() as conn:
         assert_tables_exist(conn, schema=schema, table_names=("xml_verify_batches", "xml_status_reasons"))
@@ -1305,6 +1454,7 @@ def ingestion_cleanup_a_post_repair_verify_xml_asset(
 
     selected_for_verify = [str(row["agreement_uuid"]) for row in rows]
     lines: List[Dict[str, Any]] = []
+    direct_verify_rows: List[Tuple[str, int]] = []
     hard_invalid_rows: List[Dict[str, Any]] = []
     for row in rows:
         agreement_uuid = str(row["agreement_uuid"])
@@ -1358,6 +1508,9 @@ def ingestion_cleanup_a_post_repair_verify_xml_asset(
             )
             continue
 
+        if not llm_verification_enabled:
+            direct_verify_rows.append((agreement_uuid, version))
+            continue
         try:
             tag_tree = _render_tag_tree_from_root(root)
         except Exception as e:
@@ -1410,6 +1563,35 @@ def ingestion_cleanup_a_post_repair_verify_xml_asset(
             source_bypassed,
         )
 
+    if not llm_verification_enabled:
+        _ = _verify_post_repair_rows_without_llm(
+            context,
+            engine,
+            schema=schema,
+            direct_verify_rows=direct_verify_rows,
+            hard_invalid_updated=hard_invalid_updated,
+            log_prefix="ingestion_cleanup_a_post_repair_verify_xml_asset",
+        )
+        _ = _close_unpulled_verify_batches_of_stage(
+            context,
+            db,
+            job_name="ingestion_cleanup_a",
+            stage_name="ingestion_cleanup_a_post_repair_verify_xml",
+            log_prefix="ingestion_cleanup_a_post_repair_verify_xml_asset",
+        )
+        mark_logical_run_stage_completed(
+            context=context,
+            db=db,
+            job_name="ingestion_cleanup_a",
+            stage_name="ingestion_cleanup_a_post_repair_verify_xml",
+        )
+        with engine.begin() as conn:
+            return _fetch_latest_verified_agreement_uuids(
+                conn,
+                xml_table=xml_table,
+                agreement_uuids=selected_for_verify,
+            )
+
     if not lines:
         with engine.begin() as conn:
             return _fetch_latest_verified_agreement_uuids(
@@ -1418,6 +1600,7 @@ def ingestion_cleanup_a_post_repair_verify_xml_asset(
                 agreement_uuids=selected_for_verify,
             )
 
+    assert client is not None
     llm_targets = sorted({_parse_custom_id(str(line["custom_id"])) for line in lines})
     if not llm_targets:
         raise ValueError("ingestion_cleanup_a_post_repair_verify_xml_asset: no (agreement_uuid, version) targets derived from LLM lines.")
@@ -1726,7 +1909,8 @@ def ingestion_cleanup_b_post_repair_verify_xml_asset(
         )
         return []
     agreement_batch_size = pipeline_config.xml_agreement_batch_size
-    resume_openai_batches = pipeline_config.resume_openai_batches
+    llm_verification_enabled = _xml_llm_verification_enabled(pipeline_config)
+    resume_openai_batches = pipeline_config.resume_openai_batches and llm_verification_enabled
     target_agreement_uuids = load_active_scope_for_job(
         context,
         db=db,
@@ -1739,7 +1923,7 @@ def ingestion_cleanup_b_post_repair_verify_xml_asset(
     engine = db.get_engine()
     schema = db.database
     xml_table = f"{schema}.xml"
-    client = _oai_client()
+    client = _oai_client() if llm_verification_enabled else None
 
     with engine.begin() as conn:
         assert_tables_exist(conn, schema=schema, table_names=("xml_verify_batches", "xml_status_reasons"))
@@ -1779,6 +1963,7 @@ def ingestion_cleanup_b_post_repair_verify_xml_asset(
 
     selected_for_verify = [str(row["agreement_uuid"]) for row in rows]
     lines: List[Dict[str, Any]] = []
+    direct_verify_rows: List[Tuple[str, int]] = []
     hard_invalid_rows: List[Dict[str, Any]] = []
     for row in rows:
         agreement_uuid = str(row["agreement_uuid"])
@@ -1832,6 +2017,9 @@ def ingestion_cleanup_b_post_repair_verify_xml_asset(
             )
             continue
 
+        if not llm_verification_enabled:
+            direct_verify_rows.append((agreement_uuid, version))
+            continue
         try:
             tag_tree = _render_tag_tree_from_root(root)
         except Exception as e:
@@ -1884,6 +2072,35 @@ def ingestion_cleanup_b_post_repair_verify_xml_asset(
             source_bypassed,
         )
 
+    if not llm_verification_enabled:
+        _ = _verify_post_repair_rows_without_llm(
+            context,
+            engine,
+            schema=schema,
+            direct_verify_rows=direct_verify_rows,
+            hard_invalid_updated=hard_invalid_updated,
+            log_prefix="ingestion_cleanup_b_post_repair_verify_xml_asset",
+        )
+        _ = _close_unpulled_verify_batches_of_stage(
+            context,
+            db,
+            job_name="ingestion_cleanup_b",
+            stage_name="ingestion_cleanup_b_post_repair_verify_xml",
+            log_prefix="ingestion_cleanup_b_post_repair_verify_xml_asset",
+        )
+        mark_logical_run_stage_completed(
+            context=context,
+            db=db,
+            job_name="ingestion_cleanup_b",
+            stage_name="ingestion_cleanup_b_post_repair_verify_xml",
+        )
+        with engine.begin() as conn:
+            return _fetch_latest_verified_agreement_uuids(
+                conn,
+                xml_table=xml_table,
+                agreement_uuids=selected_for_verify,
+            )
+
     if not lines:
         with engine.begin() as conn:
             return _fetch_latest_verified_agreement_uuids(
@@ -1892,6 +2109,7 @@ def ingestion_cleanup_b_post_repair_verify_xml_asset(
                 agreement_uuids=selected_for_verify,
             )
 
+    assert client is not None
     llm_targets = sorted({_parse_custom_id(str(line["custom_id"])) for line in lines})
     if not llm_targets:
         raise ValueError("ingestion_cleanup_b_post_repair_verify_xml_asset: no (agreement_uuid, version) targets derived from LLM lines.")
