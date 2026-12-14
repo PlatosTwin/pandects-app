@@ -94,6 +94,64 @@ def _verify_post_repair_rows_without_llm(
     return verified
 
 
+def _close_unpulled_verify_batches_of_stage(
+    context: AssetExecutionContext,
+    db: DBResource,
+    *,
+    job_name: str,
+    stage_name: str,
+    log_prefix: str,
+) -> list[str]:
+    """Mark pulled the logical run's own unpulled verify batches for this stage, unapplied.
+
+    Used only with xml_enable_llm_verification off: the hard rules have just decided
+    the stage's rows, so an earlier batch's answers must not be applied over them,
+    and the batch must not stay unpulled.
+    """
+    active_run = load_active_logical_run(context=context, db=db, job_name=job_name)
+    if active_run is None:
+        return []
+    key_prefix = build_logical_batch_key(
+        logical_run_id=str(active_run["logical_run_id"]),
+        stage_name=stage_name,
+        default_key=None,
+    )
+    assert key_prefix is not None
+    engine = db.get_engine()
+    schema = db.database
+    with engine.begin() as conn:
+        batch_ids = [
+            str(batch_id)
+            for batch_id in conn.execute(
+                text(
+                    f"""
+                    SELECT batch_id
+                    FROM {schema}.xml_verify_batches
+                    WHERE pulled = 0
+                      AND batch_scope = :batch_scope
+                      AND (batch_key = :key_prefix OR batch_key LIKE :key_like)
+                    ORDER BY created_at ASC
+                    """
+                ),
+                {
+                    "batch_scope": XML_VERIFY_BATCH_SCOPE_REPAIR,
+                    "key_prefix": key_prefix,
+                    "key_like": f"{key_prefix}:%",
+                },
+            ).scalars()
+        ]
+        for batch_id in batch_ids:
+            _mark_xml_verify_batch_pulled(conn, schema, batch_id)
+    for batch_id in batch_ids:
+        context.log.warning(
+            "%s: marked verify batch %s pulled without applying its result, because LLM verification is off "
+            + "and the hard rules decided its rows.",
+            log_prefix,
+            batch_id,
+        )
+    return batch_ids
+
+
 @dg.asset(
     name="05-04_post_repair_build_xml",
     ins={"reconciled_agreement_uuids": dg.AssetIn(key=reconcile_tags.key)},
@@ -131,7 +189,9 @@ def post_repair_build_xml_asset(
     tagged_outputs_table = f"{schema}.tagged_outputs"
     xml_table = f"{schema}.xml"
 
-    if pipeline_config.resume_openai_batches:
+    # With LLM verification off no verify asset pulls a repair batch, so a leftover
+    # one must not hold back the rebuilds.
+    if pipeline_config.resume_openai_batches and _xml_llm_verification_enabled(pipeline_config):
         with engine.begin() as conn:
             stranded_verify_batch = _fetch_unpulled_xml_verify_batch(
                 conn,
@@ -1005,6 +1065,13 @@ def regular_ingest_post_repair_verify_xml_asset(
             hard_invalid_updated=hard_invalid_updated,
             log_prefix="regular_ingest_post_repair_verify_xml_asset",
         )
+        _ = _close_unpulled_verify_batches_of_stage(
+            context,
+            db,
+            job_name="regular_ingest",
+            stage_name="regular_ingest_post_repair_verify_xml",
+            log_prefix="regular_ingest_post_repair_verify_xml_asset",
+        )
         mark_logical_run_stage_completed(
             context=context,
             db=db,
@@ -1503,6 +1570,13 @@ def ingestion_cleanup_a_post_repair_verify_xml_asset(
             schema=schema,
             direct_verify_rows=direct_verify_rows,
             hard_invalid_updated=hard_invalid_updated,
+            log_prefix="ingestion_cleanup_a_post_repair_verify_xml_asset",
+        )
+        _ = _close_unpulled_verify_batches_of_stage(
+            context,
+            db,
+            job_name="ingestion_cleanup_a",
+            stage_name="ingestion_cleanup_a_post_repair_verify_xml",
             log_prefix="ingestion_cleanup_a_post_repair_verify_xml_asset",
         )
         mark_logical_run_stage_completed(
@@ -2005,6 +2079,13 @@ def ingestion_cleanup_b_post_repair_verify_xml_asset(
             schema=schema,
             direct_verify_rows=direct_verify_rows,
             hard_invalid_updated=hard_invalid_updated,
+            log_prefix="ingestion_cleanup_b_post_repair_verify_xml_asset",
+        )
+        _ = _close_unpulled_verify_batches_of_stage(
+            context,
+            db,
+            job_name="ingestion_cleanup_b",
+            stage_name="ingestion_cleanup_b_post_repair_verify_xml",
             log_prefix="ingestion_cleanup_b_post_repair_verify_xml_asset",
         )
         mark_logical_run_stage_completed(

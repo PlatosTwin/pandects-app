@@ -34,8 +34,6 @@ Asset modules carry a letter. The letter names the module; it is not the run ord
 | `e_reconcile_tags.py` | Merge repaired tags back into the tagged output | no |
 | `f_xml_asset.py` | Build agreement XML from tagged pages and verify it | OpenAI when LLM verification is on (`xml_enable_llm_verification`) |
 | `f_xml_repair_cycle_asset.py` | Rebuild and verify XML after repair | OpenAI when LLM verification is on (`xml_enable_llm_verification`) |
-
-XML verification runs the hard rules (`domain/xml_hard_rules.py`) on every new XML version, fresh or rebuilt after repair. A version that fails them is `invalid`. With `xml_enable_llm_verification` off (the committed config), a version that passes them is `verified` with no model call. With it on, each passing version goes to an OpenAI batch, and the model's answer sets the status. A version stays `status IS NULL` when its batch fails or its answer is missing or unparseable. Sections and the served dataset use only `latest = 1 AND status = 'verified'`.
 | `g_sections_asset.py` | Split verified XML into sections | no |
 | `h_taxonomy_asset.py` | Assign taxonomy ids to sections | OpenAI in `llm` mode |
 | `i_tx_metadata_asset.py` | Transaction metadata (offline or web-search mode) | OpenAI |
@@ -43,6 +41,8 @@ XML verification runs the hard rules (`domain/xml_hard_rules.py`) on every new X
 | `k_tax_module_asset.py` | Extract and classify tax clauses from sections | OpenAI |
 | `l_reader_index_asset.py` | Reader index: outline, defined terms, cross-references | no |
 | `gating_asset.py` | Manual maintenance: gating rules and summary refresh (`99_gating`) | no |
+
+XML verification runs the hard rules (`domain/xml_hard_rules.py`) on every new XML version, fresh or rebuilt after repair. A version that fails them is `invalid`. With `xml_enable_llm_verification` off (the committed config), a version that passes them is `verified` with no model call. With it on, each passing version goes to an OpenAI batch, and the model's answer sets the status. A version stays `status IS NULL` when its batch fails or its answer is missing or unparseable. With the setting off, a managed post-repair verify stage marks its own run's leftover verify batch pulled without applying it. Sections and the served dataset use only `latest = 1 AND status = 'verified'`.
 
 Never materialize an asset with a paid API without the maintainer.
 

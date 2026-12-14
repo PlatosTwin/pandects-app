@@ -18,6 +18,7 @@ from sqlalchemy.pool import StaticPool
 
 from etl.defs.f_xml_repair_cycle_asset import (
     ingestion_cleanup_a_post_repair_verify_xml_asset,
+    post_repair_build_xml_asset,
     ingestion_cleanup_b_post_repair_verify_xml_asset,
     post_repair_verify_xml_asset,
     regular_ingest_post_repair_verify_xml_asset,
@@ -96,6 +97,10 @@ def _engine() -> Engine:
             """CREATE TABLE pdx.xml_status_reasons (
                 id INTEGER PRIMARY KEY, agreement_uuid TEXT, xml_version INTEGER, reason_code TEXT,
                 reason_detail TEXT, page_uuid TEXT, created_at TEXT)""",
+            """CREATE TABLE pdx.xml_verify_batches (
+                batch_id TEXT PRIMARY KEY, status TEXT, input_file_id TEXT, output_file_id TEXT,
+                error_file_id TEXT, completion_window TEXT, request_total INTEGER, batch_scope TEXT,
+                batch_key TEXT, pulled INTEGER, pulled_at TEXT, created_at TEXT)""",
         ):
             _ = conn.execute(text(statement))
         for uuid, attempted in ((PASSES, 1), (FAILS, 1), (FRESH, 0)):
@@ -251,6 +256,102 @@ class PostRepairVerifyLlmFlagTests(unittest.TestCase):
 
         self.assertEqual(out["stranded_checks"], 0)
         self.assertEqual(out["oai_client_calls"], 0)
+
+
+_RUN_ID = "run-1"
+_STAGE = "ingestion_cleanup_b_post_repair_verify_xml"
+
+
+def _add_batch(engine: Engine, batch_id: str, *, scope: str, key: str) -> None:
+    with engine.begin() as conn:
+        _ = conn.execute(
+            text(
+                "INSERT INTO pdx.xml_verify_batches (batch_id, status, completion_window, request_total, "
+                + "batch_scope, batch_key, pulled, created_at) "
+                + "VALUES (:b, 'in_progress', '24h', 1, :s, :k, 0, '2026-12-13 00:00:00')"
+            ),
+            {"b": batch_id, "s": scope, "k": key},
+        )
+
+
+def _pulled(engine: Engine) -> dict[str, int]:
+    with engine.begin() as conn:
+        rows = conn.execute(text("SELECT batch_id, pulled FROM pdx.xml_verify_batches")).fetchall()
+    return {str(row[0]): int(row[1]) for row in rows}
+
+
+class LeftoverVerifyBatchTests(unittest.TestCase):
+    def test_resumed_managed_run_with_setting_off_closes_its_own_unpulled_batch(self) -> None:
+        engine = _engine()
+        _add_batch(engine, "batch-own", scope="repair", key=f"{_RUN_ID}:{_STAGE}:abc123")
+        _add_batch(engine, "batch-other-run", scope="repair", key=f"run-2:{_STAGE}:abc123")
+        _add_batch(engine, "batch-other-stage", scope="repair", key=f"{_RUN_ID}:ingestion_cleanup_b_verify_xml:abc")
+        _add_batch(engine, "batch-default", scope="default", key=f"{_RUN_ID}:{_STAGE}:abc123")
+        db = SimpleNamespace(database="pdx", get_engine=lambda: engine)
+        log = _FakeLog()
+        module = "etl.defs.f_xml_repair_cycle_asset"
+        with ExitStack() as stack:
+            oai_client = stack.enter_context(
+                patch(f"{module}._oai_client", side_effect=AssertionError("setting off must not make a client"))
+            )
+            _ = stack.enter_context(patch(f"{module}.assert_tables_exist", return_value=None))
+            _ = stack.enter_context(patch(f"{module}.find_hard_rule_violations", side_effect=_hard_rule_violations))
+            _ = stack.enter_context(patch(f"{module}.apply_source_text_bypasses_for_agreements", return_value=0))
+            _ = stack.enter_context(patch(f"{module}.should_skip_managed_stage", return_value=(False, None)))
+            _ = stack.enter_context(patch(f"{module}.load_active_scope_for_job", return_value=SCOPE))
+            _ = stack.enter_context(
+                patch(f"{module}.load_active_logical_run", return_value={"logical_run_id": _RUN_ID})
+            )
+            mark = stack.enter_context(patch(f"{module}.mark_logical_run_stage_completed"))
+            decorated_fn = getattr(ingestion_cleanup_b_post_repair_verify_xml_asset.op.compute_fn, "decorated_fn")
+            result = decorated_fn(
+                cast(AssetExecutionContext, cast(object, SimpleNamespace(log=log))),
+                cast(DBResource, cast(object, db)),
+                PipelineConfig(xml_enable_llm_verification=False),
+                SCOPE,
+            )
+
+        self.assertEqual(result, [PASSES])
+        self.assertEqual(oai_client.call_count, 0)
+        self.assertEqual(
+            _pulled(engine),
+            {"batch-own": 1, "batch-other-run": 0, "batch-other-stage": 0, "batch-default": 0},
+        )
+        xml = _xml_rows(engine)
+        self.assertEqual(xml[PASSES][0], "verified")
+        self.assertEqual(xml[FAILS][0], "invalid")
+        self.assertEqual(mark.call_count, 1)
+        self.assertTrue(
+            any("batch-own pulled without applying its result, because LLM verification is off" in m for m in log.messages)
+        )
+
+    def _build(self, *, llm_on: bool) -> tuple[object, int]:
+        engine = _engine()
+        _add_batch(engine, "batch-leftover", scope="repair", key="abc123")
+        db = SimpleNamespace(database="pdx", get_engine=lambda: engine)
+        module = "etl.defs.f_xml_repair_cycle_asset"
+
+        class _BuildQueueReached(Exception):
+            pass
+
+        with patch(f"{module}.canonical_post_repair_build_queue_sql", side_effect=_BuildQueueReached):
+            decorated_fn = getattr(post_repair_build_xml_asset.op.compute_fn, "decorated_fn")
+            try:
+                result = decorated_fn(
+                    cast(AssetExecutionContext, cast(object, SimpleNamespace(log=_FakeLog()))),
+                    cast(DBResource, cast(object, db)),
+                    PipelineConfig(xml_enable_llm_verification=llm_on, resume_openai_batches=True),
+                    [PASSES],
+                )
+            except _BuildQueueReached:
+                result = "build queue reached"
+        return result, _pulled(engine)["batch-leftover"]
+
+    def test_unmanaged_build_ignores_a_leftover_repair_batch_with_the_setting_off(self) -> None:
+        self.assertEqual(self._build(llm_on=False), ("build queue reached", 0))
+
+    def test_unmanaged_build_still_defers_on_a_leftover_repair_batch_with_the_setting_on(self) -> None:
+        self.assertEqual(self._build(llm_on=True), ([], 0))
 
 
 if __name__ == "__main__":
