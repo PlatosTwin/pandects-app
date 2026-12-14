@@ -174,5 +174,9 @@ class TemporaryAccessGateTests(unittest.TestCase):
             self.assertFalse(backend_app._access_account_predates_today(anon_ctx))
 
 
+def tearDownModule() -> None:
+    os.unlink(_AUTH_DB_TEMP.name)
+
+
 if __name__ == "__main__":
     unittest.main()
