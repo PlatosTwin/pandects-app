@@ -34,6 +34,12 @@ const sidebar: SidebarsConfig = {
         },
         {
           type: "doc",
+          id: "pandects/get-agreement-reader-index",
+          label: "/v1/agreements/{agreement_uuid}/reader-index",
+          className: "api-method get",
+        },
+        {
+          type: "doc",
           id: "pandects/get-agreement-tax-clauses",
           label: "/v1/agreements/{agreement_uuid}/tax-clauses",
           className: "api-method get",
