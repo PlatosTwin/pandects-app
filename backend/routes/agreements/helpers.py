@@ -1,6 +1,6 @@
 """HTTP-level helpers for the agreements blueprint.
 
-Query logic lives in ``backend.services.agreements_service`` and the shared
+Query logic lives in ``backend.services.agreements`` and the shared
 filter/eligibility builders in ``backend.filtering``.
 """
 

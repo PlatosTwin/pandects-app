@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import torch
@@ -258,7 +259,7 @@ class TitleRulesTests(unittest.TestCase):
 
 class ModelScoreParityTests(unittest.TestCase):
     def test_trainer_and_classifier_compute_the_same_score(self) -> None:
-        weights = {
+        weights: dict[str, Any] = {
             "model_score_macro_weight": 0.5,
             "model_score_weighted_weight": 0.3,
             "model_score_micro_weight": 0.15,
