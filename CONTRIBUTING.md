@@ -69,6 +69,9 @@ Useful PR content:
 Run the checks for the areas you touched:
 
 - Backend: `make backend-test`, `make backend-typecheck` and `make api-check`
+  - One file: `make backend-test-one T=backend.tests.test_x`
+  - One test: `make backend-test-one T=backend.tests.test_x.SomeTests.test_name`
+  - Always name a test by its dotted path (`backend.tests.test_x`), or run `discover` from the repository root with `-s backend/tests -t .`. Other forms can skip the guard that keeps tests away from `backend/.env` (see [backend/README.md](backend/README.md)).
 - Frontend: `npm test`, `npm run typecheck`, `npm run lint` and `npm run check:api` from `frontend/`
 - Docs: `yarn install --frozen-lockfile` and then `yarn build` from `docs/`
 - ETL: `make etl-lint`, `make etl-typecheck` and `make etl-test`
