@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from typing import cast
 
 from dagster import AssetExecutionContext
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 
 from etl.defs.resources import DBResource, PipelineConfig
 from etl.utils.logical_job_runs import (
@@ -20,6 +20,7 @@ from etl.utils.logical_job_runs import (
     LOGICAL_RUN_STATUS_RUNNING,
     MANAGED_JOB_STAGE_SEQUENCE,
     _claim_logical_run_row,  # pyright: ignore[reportPrivateUsage]
+    _insert_agreement_scope,  # pyright: ignore[reportPrivateUsage]
     load_active_logical_run,
     load_active_scope_for_job,
     mark_logical_run_failed,
@@ -1839,6 +1840,56 @@ class RunManagedStageTests(unittest.TestCase):
 
         self.assertEqual(result, ["processed"])
         self.assertEqual(body_calls, ["body"])
+
+
+class InsertAgreementScopeTests(unittest.TestCase):
+    def _insert(self, db: _FakeDB, agreement_uuids: list[str]) -> list[tuple[int, int]]:
+        statements: list[tuple[int, int]] = []
+
+        def _record(_conn: object, _cursor: object, statement: str, parameters: object, _context: object, executemany: bool) -> None:
+            if "pipeline_job_run_agreements" in statement:
+                statements.append((int(executemany), len(cast(list[object], parameters)) if executemany else 1))
+
+        engine = db.get_engine()
+        event.listen(engine, "before_cursor_execute", _record)
+        try:
+            with engine.begin() as conn:
+                _insert_agreement_scope(conn, schema="pdx", logical_run_id="run-1", agreement_uuids=agreement_uuids)
+        finally:
+            event.remove(engine, "before_cursor_execute", _record)
+        return statements
+
+    def _rows(self, db: _FakeDB) -> list[tuple[str, int]]:
+        with db.get_engine().begin() as conn:
+            return [
+                (str(row[0]), int(row[1]))
+                for row in conn.execute(
+                    text(
+                        "SELECT agreement_uuid, scope_position FROM pipeline_job_run_agreements "
+                        "WHERE logical_run_id = 'run-1' ORDER BY scope_position"
+                    )
+                ).all()
+            ]
+
+    def test_large_scope_is_inserted_in_chunks_of_one_thousand(self) -> None:
+        db = _FakeDB()
+        agreement_uuids = [f"agreement-{idx:05d}" for idx in range(2_501)]
+        # A repeated uuid keeps its first position, as one INSERT per row did.
+        agreement_uuids.insert(1_500, "agreement-00007")
+
+        statements = self._insert(db, agreement_uuids)
+
+        self.assertEqual(statements, [(1, 1_000), (1, 1_000), (1, 502)])
+        rows = self._rows(db)
+        self.assertEqual(len(rows), 2_501)
+        self.assertEqual(rows[7], ("agreement-00007", 7))
+        self.assertEqual(rows[-1], ("agreement-02500", 2_501))
+
+    def test_empty_scope_runs_no_insert(self) -> None:
+        db = _FakeDB()
+
+        self.assertEqual(self._insert(db, []), [])
+        self.assertEqual(self._rows(db), [])
 
 
 if __name__ == "__main__":

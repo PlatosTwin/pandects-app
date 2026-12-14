@@ -22,6 +22,8 @@ LOGICAL_RUN_STATUS_COMPLETED = "COMPLETED"
 LOGICAL_RUN_STATUS_FAILED = "FAILED"
 LOGICAL_RUN_STATUS_ABANDONED = "ABANDONED"
 
+_SCOPE_INSERT_CHUNK_SIZE = 1000
+
 MANAGED_LOGICAL_JOB_NAMES = {
     "regular_ingest",
     "ingestion_cleanup_a",
@@ -295,15 +297,16 @@ def _insert_agreement_scope(
             """
         )
 
-    for idx, agreement_uuid in enumerate(agreement_uuids):
-        _ = conn.execute(
-            insert_sql,
-            {
-                "logical_run_id": logical_run_id,
-                "agreement_uuid": agreement_uuid,
-                "scope_position": idx,
-            },
-        )
+    rows = [
+        {
+            "logical_run_id": logical_run_id,
+            "agreement_uuid": agreement_uuid,
+            "scope_position": idx,
+        }
+        for idx, agreement_uuid in enumerate(agreement_uuids)
+    ]
+    for start in range(0, len(rows), _SCOPE_INSERT_CHUNK_SIZE):
+        _ = conn.execute(insert_sql, rows[start : start + _SCOPE_INSERT_CHUNK_SIZE])
 
 
 def assert_logical_job_run_tables_exist(conn: Any, *, schema: str) -> None:
