@@ -4661,16 +4661,30 @@ class AuthFlowTests(unittest.TestCase):
 
         res = client.get("/v1/auth/csrf")
         csrf = self._csrf_cookie_value(client)
-        self._create_local_user(email="delete-me@example.com")
+        user_id = self._create_local_user(email="delete-me@example.com")
         self._set_cookie_session(client, email="delete-me@example.com")
 
         csrf = self._csrf_cookie_value(client)
+        res = client.post(
+            "/v1/auth/api-keys",
+            json={"name": "doomed"},
+            headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(res.status_code, 200)
+        api_key = (res.get_json() or {}).get("api_key_plaintext")
+        if not isinstance(api_key, str):
+            self.fail("Expected api_key_plaintext in the create response.")
+        with self.app.app_context():
+            self.assertIsNotNone(api_keys_module.lookup_api_key(api_key))
+
         res = client.post(
             "/v1/auth/account/delete",
             json={"confirm": "nope"},
             headers={"X-CSRF-Token": csrf},
         )
         self.assertEqual(res.status_code, 400)
+        with self.app.app_context():
+            self.assertIsNotNone(api_keys_module.lookup_api_key(api_key))
 
         res = client.post(
             "/v1/auth/account/delete",
@@ -4681,6 +4695,12 @@ class AuthFlowTests(unittest.TestCase):
 
         res = client.get("/v1/auth/me")
         self.assertEqual(res.status_code, 401)
+
+        with self.app.app_context():
+            self.assertIsNone(api_keys_module.lookup_api_key(api_key))
+            rows = ApiKey.query.filter_by(user_id=user_id).all()
+            self.assertEqual(len(rows), 1)
+            self.assertTrue(all(row.revoked_at is not None for row in rows))
 
     def test_delete_account_removes_linked_zitadel_user(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "cookie"
