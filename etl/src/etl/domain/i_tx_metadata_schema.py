@@ -1,10 +1,10 @@
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
-"""Field lists, JSON response schemas and prompt text for transaction metadata."""
+"""Field lists, JSON response schemas, prompt text and the shared enum validator for transaction metadata."""
 
 from __future__ import annotations
 
 import copy
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 
 DEAL_TYPE_ALLOWED = (
@@ -355,6 +355,18 @@ TX_METADATA_OFFLINE_INSTRUCTIONS = (
     "Be precise: use names as they appear in the document (e.g. in the introductory recitals or header). "
     "Return only valid JSON matching the schema; no commentary."
 )
+
+
+def _validate_nullable_enum_standalone(  # pyright: ignore[reportUnusedFunction]
+    v: object | None, *, field_name: str, allowed: tuple[str, ...]
+) -> Optional[str]:
+    if v is None:
+        return None
+    if not isinstance(v, str):
+        raise TypeError(f"{field_name} must be a string or null.")
+    if v not in allowed:
+        raise TypeError(f"{field_name} must be one of {allowed} or null.")
+    return v
 
 
 def json_schema_offline_counsel() -> Dict[str, Any]:

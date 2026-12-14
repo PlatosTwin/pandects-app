@@ -4,13 +4,14 @@
 from __future__ import annotations
 
 import json
-from typing import Any, Dict, Optional
+from typing import Any, Dict
 
 from etl.domain.i_tx_metadata_schema import (
     DEAL_TYPE_ALLOWED,
     TX_METADATA_OFFLINE_COUNSEL_INSTRUCTIONS,
     TX_METADATA_OFFLINE_INSTRUCTIONS,
     json_schema_offline_counsel,
+    _validate_nullable_enum_standalone,  # pyright: ignore[reportPrivateUsage]
     json_schema_offline_metadata,
 )
 
@@ -64,18 +65,6 @@ def parse_offline_tx_metadata_response_text(raw_text: str) -> Dict[str, Any]:
             deal_type_raw, field_name="deal_type", allowed=DEAL_TYPE_ALLOWED
         ),
     }
-
-
-def _validate_nullable_enum_standalone(
-    v: object | None, *, field_name: str, allowed: tuple[str, ...]
-) -> Optional[str]:
-    if v is None:
-        return None
-    if not isinstance(v, str):
-        raise TypeError(f"{field_name} must be a string or null.")
-    if v not in allowed:
-        raise TypeError(f"{field_name} must be one of {allowed} or null.")
-    return v
 
 
 def build_offline_update_params(

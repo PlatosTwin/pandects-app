@@ -9,13 +9,13 @@ import re
 from datetime import date, datetime
 from typing import Any, Dict, Optional
 
-from etl.domain.i_tx_metadata_offline import _validate_nullable_enum_standalone  # pyright: ignore[reportPrivateUsage]
 from etl.domain.i_tx_metadata_schema import (
     CITABLE_FIELDS_WITH_DEAL_TYPE,
     DEAL_TYPE_ALLOWED,
     NON_CORE_CITATION_OPTIONAL_FIELDS,
     TOKEN_USAGE_REQUIRED_FIELDS,
     _no_answer_if_non_positive,  # pyright: ignore[reportPrivateUsage]
+    _validate_nullable_enum_standalone,  # pyright: ignore[reportPrivateUsage]
 )
 
 
