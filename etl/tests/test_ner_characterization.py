@@ -7,6 +7,8 @@ behavior, not correctness: a change in any value means the NER output changed.
 
 import os
 import re
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -15,6 +17,7 @@ from unittest.mock import MagicMock, patch
 
 import torch
 
+import etl.models.ner.ner as ner_cli
 from etl.models.ner.ner import NERInference, NERTrainer
 from etl.models.ner.ner_classes import (
     NERTagger,
@@ -514,6 +517,55 @@ class NerPathTests(unittest.TestCase):
             self.assertEqual(ner_paths.get_job_id(), "local")
         with patch.dict(os.environ, {"SLURM_JOB_ID": "991"}):
             self.assertEqual(ner_paths.get_job_id(), "991")
+
+
+IMPORT_CHECK = """
+import os, sys
+import torch
+before_path = list(sys.path)
+before_seed = torch.initial_seed()
+import {module}
+assert sys.path == before_path, "sys.path changed"
+assert torch.initial_seed() == before_seed, "torch was reseeded"
+assert "PL_GLOBAL_SEED" not in os.environ, "lightning seed was set"
+"""
+
+
+class NerImportSideEffectTests(unittest.TestCase):
+    def test_import_leaves_sys_path_and_rng_alone(self) -> None:
+        for module in ["etl.models.ner.ner"]:
+            with self.subTest(module=module):
+                result = subprocess.run(
+                    [sys.executable, "-c", IMPORT_CHECK.format(module=module)],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    env={k: v for k, v in os.environ.items() if not k.startswith("PL_")},
+                )
+                self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+
+    def test_cli_main_seeds_before_running_a_command(self) -> None:
+        calls: list[object] = []
+        with (
+            patch.object(
+                ner_cli, "seed_everything", side_effect=lambda *a, **k: calls.append(("seed", a, k))
+            ),
+            patch.object(
+                ner_cli,
+                "recover_experiment_row_from_run_dir",
+                side_effect=lambda **k: calls.append(("recover", k)),
+            ),
+            patch.object(sys, "argv", ["ner.py", "recover-run", "--run-dir", "/x"]),
+        ):
+            ner_cli.main()
+
+        self.assertEqual(
+            calls,
+            [
+                ("seed", (42,), {"workers": True, "verbose": False}),
+                ("recover", {"run_dir": "/x", "experiments_csv": None}),
+            ],
+        )
 
 
 if __name__ == "__main__":

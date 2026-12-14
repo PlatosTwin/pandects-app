@@ -15,18 +15,12 @@ import importlib
 import json
 import math
 import os
-from pathlib import Path
-import sys
 import time
 import yaml
 from typing import Callable, Literal, TYPE_CHECKING, TypeAlias, cast
 
 # Environment config
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
-
-CURRENT_DIR = Path(__file__).resolve().parent
-if str(CURRENT_DIR) not in sys.path:
-    sys.path.insert(0, str(CURRENT_DIR))
 
 # Data manipulation
 import pandas as pd
@@ -152,9 +146,6 @@ def _load_entity_audit_builders() -> tuple[
 PrecisionInput = Literal["bf16-mixed", "32-true"]
 EvalSplit = Literal["val", "test"]
 WindowItem: TypeAlias = dict[str, list[int]]
-
-# Reproducibility
-_ = seed_everything(42, workers=True, verbose=False)
 
 SPLITS_DIR = CONFIG_NER_DIR / "splits"
 
@@ -2391,6 +2382,9 @@ def _build_cli() -> argparse.ArgumentParser:
 
 
 def main() -> None:
+    # Seeded here, not at import, so the pipeline can import this package without
+    # reseeding every RNG. `tune` and the audit commands rely on this seed.
+    _ = seed_everything(42, workers=True, verbose=False)
     parser = _build_cli()
     args = parser.parse_args()
 
