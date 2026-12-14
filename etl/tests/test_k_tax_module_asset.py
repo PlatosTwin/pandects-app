@@ -1491,8 +1491,19 @@ class TaxModuleRetryAndRelabelTests(unittest.TestCase):
                 _ = _TaxRun(store, rerun, real_apply=True).call(tax_module_from_fresh_xml_asset, _SCOPE)
                 self.assertEqual(rerun.uploaded_clause_uuids, [])
 
-    def test_line_errors_retry_only_429_and_5xx(self) -> None:
-        cases: tuple[tuple[int, bool], ...] = ((400, False), (429, True), (500, True))
+    def test_line_errors_retry_all_but_a_rejected_request(self) -> None:
+        cases: tuple[tuple[int, bool], ...] = (
+            (400, False),
+            (413, False),
+            (422, False),
+            (401, True),
+            (403, True),
+            (404, True),
+            (408, True),
+            (409, True),
+            (429, True),
+            (500, True),
+        )
         for status_code, retried in cases:
             with self.subTest(status_code=status_code):
                 store = _TaxStore(_THREE)

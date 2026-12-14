@@ -7,11 +7,11 @@ Stored clause rows mean "labeled, or waiting in a batch that can still be applie
 Retries. A batch is applied once: the apply locks the batch row and skips a batch that is
 already applied. The apply reads the batch's output and error files whatever its status, and
 applies every label they give. A request that did not reach the model (no line in either file,
-as in a failed, expired or cancelled batch, or a line with a 429, a 5xx or an error with no
-response) makes the apply delete ALL tax clause rows and tax assignments of each agreement
+as in a failed, expired or cancelled batch, or a line with an error with no response or any
+error status other than 400, 413 and 422) makes the apply delete ALL tax clause rows and tax assignments of each agreement
 that had a clause in it, so the next run sends those agreements again. A clause that the
 model left out of an answer, an answer that did not parse, and a request that OpenAI rejected
-with another 4xx keep their rows and are not sent again: the run logs a WARNING with the
+with a 400, 413 or 422 keep their rows and are not sent again: the run logs a WARNING with the
 agreement uuids. If the batch's input file is gone at OpenAI (files expire after 30 days) or
 does not parse, the apply logs an ERROR, applies the labels that the output file gives and
 marks the batch applied; its unlabeled clauses keep their rows and are not sent again.
@@ -878,15 +878,19 @@ class _TaxBatchResults:
         self.labels_by_clause_uuid: dict[str, list[str]] = {}
         # Requests the model answered (status 200). An answer may still leave clauses out.
         self.answered: set[str] = set()
-        # Requests OpenAI rejected with a 4xx other than 429. Such a request fails the same way
-        # on every try, so it is not sent again.
+        # Requests OpenAI rejected because of the request itself (400, 413 or 422). Such a request
+        # fails the same way on every try, so it is not sent again. Every other error status
+        # (408, 409, 429, an auth or account error, a 5xx) can pass on a later try.
         self.rejected: set[str] = set()
+
+
+_REJECTED_REQUEST_STATUS_CODES = frozenset({400, 413, 422})
 
 
 def _is_rejected_request(raw: dict[str, Any]) -> bool:
     response = raw.get("response")
     status_code = response.get("status_code") if isinstance(response, dict) else None
-    return isinstance(status_code, int) and 400 <= status_code < 500 and status_code != 429
+    return status_code in _REJECTED_REQUEST_STATUS_CODES
 
 
 def _read_tax_module_batch_results(
@@ -1010,7 +1014,7 @@ def _resume_and_apply_tax_module_batch(
     # Stored clause rows mean "labeled or waiting in an unapplied batch". A request that did not
     # reach the model makes its agreements lose all their tax clause rows, in the same
     # transaction as the applied mark, so the next run sends them again. A clause the model left
-    # out of an answer, or a request OpenAI rejected with a 4xx, keeps its row: sending it again
+    # out of an answer, or a request OpenAI rejected with a 400, 413 or 422, keeps its row: sending it again
     # would fail or be billed the same way on every run.
     failed_clause_uuids: set[str] = set()
     kept_clause_uuids: set[str] = set()
@@ -1074,7 +1078,7 @@ def _resume_and_apply_tax_module_batch(
     if kept_clause_uuids:
         context.log.warning(
             "tax_module_asset: batch %s: %s clauses of %s agreements got no label (the model left them out, "
-            + "the answer did not parse, or OpenAI rejected the request with a 4xx). They keep their rows "
+            + "the answer did not parse, or OpenAI rejected the request with a 400, 413 or 422). They keep their rows "
             + "and are not sent again: %s.",
             batch.id,
             len(kept_clause_uuids),
