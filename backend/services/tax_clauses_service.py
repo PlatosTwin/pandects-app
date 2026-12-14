@@ -4,13 +4,14 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Protocol, cast
 
-from sqlalchemy import and_, asc, desc
+from sqlalchemy import and_, asc, desc, false
 
 from backend.core.pagination import clamp_page_size, search_max_page_size
 from backend.filtering import agreement_is_public_eligible_expr, apply_agreement_filters
 from backend.models.main_db import xml_latest_ok_filter
 from backend.core.deps import (
     AccessContextProtocol,
+    AgreementsDeps,
     CachedExactQueryCountProtocol,
     PaginationMetadataProtocol,
     RowMappingAsDictProtocol,
@@ -279,6 +280,179 @@ def run_tax_clauses(
         },
         **meta,
     }
+
+
+
+# ---------------------------------------------------------------------------
+# Tax-module clauses for one agreement or section
+# ---------------------------------------------------------------------------
+
+
+def _tax_clause_id_query(
+    deps: AgreementsDeps,
+    *,
+    agreement_uuid: str | None = None,
+    section_uuid: str | None = None,
+    tax_standard_id: list[str] | None = None,
+) -> Any:
+    """Ordered, distinct tax-module clause ids matching the filters.
+
+    Kept separate from the row fetch so callers can count and paginate on whole
+    clauses. Paginating the joined row set instead would slice mid-clause and
+    silently drop taxonomy assignments from the boundary clause.
+    """
+    agreements = deps.Agreements
+    clauses = deps.Clauses
+    agreement_cols = agreements.__table__.c
+    clause_cols = clauses.__table__.c
+
+    query = (
+        deps.db.session.query(clause_cols["clause_uuid"].label("clause_uuid"))
+        .join(agreements, agreement_cols["agreement_uuid"] == clause_cols["agreement_uuid"])
+        .filter(
+            clause_cols["module"] == "tax",
+            agreement_is_public_eligible_expr(agreements),
+        )
+    )
+    if agreement_uuid is not None:
+        query = query.filter(clause_cols["agreement_uuid"] == agreement_uuid)
+    if section_uuid is not None:
+        query = query.filter(clause_cols["section_uuid"] == section_uuid)
+    if tax_standard_id:
+        expanded = list(
+            deps._expand_tax_clause_taxonomy_standard_ids_cached(
+                tuple(sorted({value for value in tax_standard_id if value}))
+            )
+        )
+        if not expanded:
+            return query.filter(false())
+        query = query.filter(deps._tax_clause_standard_id_filter_expr(expanded))
+    return query.order_by(
+        asc(clause_cols["agreement_uuid"]),
+        asc(clause_cols["section_uuid"]),
+        asc(clause_cols["clause_order"]),
+    )
+
+
+def tax_clause_count(
+    deps: AgreementsDeps,
+    *,
+    agreement_uuid: str | None = None,
+    section_uuid: str | None = None,
+    tax_standard_id: list[str] | None = None,
+) -> int:
+    id_query = _tax_clause_id_query(
+        deps,
+        agreement_uuid=agreement_uuid,
+        section_uuid=section_uuid,
+        tax_standard_id=tax_standard_id,
+    )
+    return cast(int, id_query.count())
+
+
+def tax_clause_rows(
+    deps: AgreementsDeps,
+    *,
+    agreement_uuid: str | None = None,
+    section_uuid: str | None = None,
+    tax_standard_id: list[str] | None = None,
+    limit: int | None = None,
+    offset: int = 0,
+) -> list[dict[str, object]]:
+    agreements = deps.Agreements
+    clauses = deps.Clauses
+    assignments = deps.TaxClauseAssignment
+    sections = deps.Sections
+    agreement_cols = agreements.__table__.c
+    clause_cols = clauses.__table__.c
+    section_cols = sections.__table__.c
+
+    page_clause_uuids: list[str] | None = None
+    if limit is not None or offset or tax_standard_id:
+        id_query = _tax_clause_id_query(
+            deps,
+            agreement_uuid=agreement_uuid,
+            section_uuid=section_uuid,
+            tax_standard_id=tax_standard_id,
+        )
+        if offset:
+            id_query = id_query.offset(offset)
+        if limit is not None:
+            id_query = id_query.limit(limit)
+        page_clause_uuids = [str(row.clause_uuid) for row in id_query.all()]
+        if not page_clause_uuids:
+            return []
+
+    query = (
+        deps.db.session.query(
+            clause_cols["clause_uuid"].label("clause_uuid"),
+            clause_cols["agreement_uuid"].label("agreement_uuid"),
+            clause_cols["section_uuid"].label("section_uuid"),
+            section_cols["article_title"].label("article_title"),
+            section_cols["section_title"].label("section_title"),
+            clause_cols["anchor_label"].label("anchor_label"),
+            clause_cols["start_char"].label("start_char"),
+            clause_cols["end_char"].label("end_char"),
+            clause_cols["clause_text"].label("clause_text"),
+            clause_cols["context_type"].label("context_type"),
+            assignments.standard_id.label("standard_id"),
+        )
+        .join(agreements, agreement_cols["agreement_uuid"] == clause_cols["agreement_uuid"])
+        .join(
+            sections,
+            and_(
+                section_cols["section_uuid"] == clause_cols["section_uuid"],
+                section_cols["agreement_uuid"] == clause_cols["agreement_uuid"],
+                section_cols["xml_version"] == clause_cols["xml_version"],
+            ),
+        )
+        .join(deps.XML, deps._section_latest_xml_join_condition())
+        .outerjoin(assignments, assignments.clause_uuid == clause_cols["clause_uuid"])
+        .filter(
+            clause_cols["module"] == "tax",
+            agreement_is_public_eligible_expr(agreements),
+        )
+    )
+    if agreement_uuid is not None:
+        query = query.filter(clause_cols["agreement_uuid"] == agreement_uuid)
+    if section_uuid is not None:
+        query = query.filter(clause_cols["section_uuid"] == section_uuid)
+    if page_clause_uuids is not None:
+        query = query.filter(clause_cols["clause_uuid"].in_(page_clause_uuids))
+
+    rows = query.order_by(
+        asc(clause_cols["agreement_uuid"]),
+        asc(clause_cols["section_uuid"]),
+        asc(clause_cols["clause_order"]),
+        asc(assignments.standard_id),
+    ).all()
+
+    grouped: dict[str, dict[str, object]] = {}
+    for row in rows:
+        row_map = deps._row_mapping_as_dict(cast(object, row))
+        clause_uuid = str(row_map["clause_uuid"])
+        grouped_row = grouped.get(clause_uuid)
+        if grouped_row is None:
+            grouped_row = {
+                "clause_uuid": clause_uuid,
+                "agreement_uuid": row_map.get("agreement_uuid"),
+                "section_uuid": row_map.get("section_uuid"),
+                "article_title": row_map.get("article_title"),
+                "section_title": row_map.get("section_title"),
+                "anchor_label": row_map.get("anchor_label"),
+                "start_char": row_map.get("start_char"),
+                "end_char": row_map.get("end_char"),
+                "clause_text": row_map.get("clause_text"),
+                "context_type": row_map.get("context_type"),
+                "standard_ids": [],
+            }
+            grouped[clause_uuid] = grouped_row
+        standard_id = row_map.get("standard_id")
+        if isinstance(standard_id, str) and standard_id:
+            standard_ids = cast(list[str], grouped_row["standard_ids"])
+            if standard_id not in standard_ids:
+                standard_ids.append(standard_id)
+    return list(grouped.values())
 
 
 __all__ = [

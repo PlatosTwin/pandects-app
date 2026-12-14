@@ -1,13 +1,13 @@
 # pyright: reportAny=false, reportPrivateUsage=false
 import unittest
 from decimal import Decimal
-from types import SimpleNamespace
 from typing import cast
 from unittest.mock import Mock
 
 from sqlalchemy.engine import Connection
 
 from etl.defs.resources import DBResource
+from etl.utils.pipeline_state_sql import canonical_stage_state_sql
 from etl.utils.summary_data import (
     _coerce_float,
     _coerce_int,
@@ -15,6 +15,18 @@ from etl.utils.summary_data import (
     _refresh_agreement_trends_summary_tables,
     refresh_summary_data,
 )
+from fakes import FakeDB, FakeResult, RecordingConnection, result_spec
+
+# The old hand-written results offered only these methods.
+_LOCK_RESULT = result_spec("scalar", "mappings", "all")
+_TRENDS_RESULT = result_spec("mappings", "all")
+
+
+def _lock_free(sql: str, _params: object) -> FakeResult:
+    """GET_LOCK succeeds; every other statement returns no rows."""
+    if "GET_LOCK" in sql:
+        return FakeResult([{"got_lock": 1}])
+    return FakeResult()
 
 
 class SummaryDataTests(unittest.TestCase):
@@ -55,50 +67,8 @@ class SummaryDataTests(unittest.TestCase):
                 self.assertEqual(_coerce_float(value), expected)
 
     def test_refresh_summary_data_updates_deal_type_summary(self) -> None:
-        class _ScalarResult:
-            def __init__(self, value: object):
-                self._value = value
-
-            def scalar(self) -> object:
-                return self._value
-
-            def mappings(self) -> "_ScalarResult":
-                return self
-
-            def all(self) -> list[object]:
-                return []
-
-        class _FakeConn:
-            def __init__(self) -> None:
-                self.executed_sql: list[str] = []
-
-            def execute(self, statement: object, *_args: object, **_kwargs: object) -> _ScalarResult:
-                sql = str(statement)
-                self.executed_sql.append(sql)
-                if "GET_LOCK" in sql:
-                    return _ScalarResult(1)
-                return _ScalarResult(None)
-
-        class _BeginContext:
-            def __init__(self, conn: _FakeConn):
-                self._conn = conn
-
-            def __enter__(self) -> _FakeConn:
-                return self._conn
-
-            def __exit__(self, *_exc: object) -> None:
-                return None
-
-        class _FakeEngine:
-            def __init__(self, conn: _FakeConn):
-                self._conn = conn
-
-            def begin(self) -> _BeginContext:
-                return _BeginContext(self._conn)
-
-        conn = _FakeConn()
-        engine = _FakeEngine(conn)
-        db = SimpleNamespace(database="pdx", get_engine=lambda: engine)
+        conn = RecordingConnection(_lock_free, result_spec=_LOCK_RESULT)
+        db = FakeDB(conn)
 
         refresh_summary_data(None, cast(DBResource, cast(object, db)))
 
@@ -304,98 +274,30 @@ class SummaryDataTests(unittest.TestCase):
         )
 
     def test_refresh_summary_data_uses_canonical_stage_sql(self) -> None:
-        class _ScalarResult:
-            def __init__(self, value: object):
-                self._value = value
-
-            def scalar(self) -> object:
-                return self._value
-
-            def mappings(self) -> "_ScalarResult":
-                return self
-
-            def all(self) -> list[object]:
-                return []
-
-        class _FakeConn:
-            def __init__(self) -> None:
-                self.executed_sql: list[str] = []
-
-            def execute(self, statement: object, *_args: object, **_kwargs: object) -> _ScalarResult:
-                sql = str(statement)
-                self.executed_sql.append(sql)
-                if "GET_LOCK" in sql:
-                    return _ScalarResult(1)
-                return _ScalarResult(None)
-
-        class _BeginContext:
-            def __init__(self, conn: _FakeConn):
-                self._conn = conn
-
-            def __enter__(self) -> _FakeConn:
-                return self._conn
-
-            def __exit__(self, *_exc: object) -> None:
-                return None
-
-        class _FakeEngine:
-            def __init__(self, conn: _FakeConn):
-                self._conn = conn
-
-            def begin(self) -> _BeginContext:
-                return _BeginContext(self._conn)
-
-        conn = _FakeConn()
-        engine = _FakeEngine(conn)
-        db = SimpleNamespace(database="pdx", get_engine=lambda: engine)
+        conn = RecordingConnection(_lock_free, result_spec=_LOCK_RESULT)
+        db = FakeDB(conn)
         refresh_summary_data(None, cast(DBResource, cast(object, db)))
 
         stage_sql = next(
             sql for sql in conn.executed_sql if "CREATE TEMPORARY TABLE tmp_stage_state AS" in sql
         )
-        self.assertIn("WITH page_counts AS", stage_sql)
-        self.assertIn("WHEN latest_xml_status IS NULL THEN 'red'", stage_sql)
-        self.assertIn("WHEN latest_xml_status = 'invalid' THEN 'red'", stage_sql)
-        self.assertIn("WHEN body_page_count = 0 THEN 'red'", stage_sql)
-
-
-class _RefreshResult:
-    def __init__(self, scalar: object = None) -> None:
-        self._scalar = scalar
-
-    def scalar(self) -> object:
-        return self._scalar
-
-    def mappings(self) -> "_RefreshResult":
-        return self
-
-    def all(self) -> list[object]:
-        return []
-
-
-class _RefreshConn:
-    def __init__(self) -> None:
-        self.executed_sql: list[str] = []
-
-    def execute(self, statement: object, *_args: object) -> _RefreshResult:
-        sql = str(statement)
-        self.executed_sql.append(sql)
-        return _RefreshResult(1 if "GET_LOCK" in sql else None)
-
-    def begin(self) -> "_RefreshConn":
-        return self
-
-    def __enter__(self) -> "_RefreshConn":
-        return self
-
-    def __exit__(self, *_exc: object) -> None:
-        return None
+        # The stage query itself runs on SQLite in test_pipeline_state_sql; here
+        # it must be embedded unchanged, so the summary cannot drift from it.
+        self.assertEqual(
+            " ".join(stage_sql.split()),
+            " ".join(
+                (
+                    "CREATE TEMPORARY TABLE tmp_stage_state AS "
+                    + canonical_stage_state_sql("pdx", include_year=True)
+                ).split()
+            ),
+        )
 
 
 class RefreshSummaryTablesTests(unittest.TestCase):
     def test_truncates_every_summary_table_once_in_order(self) -> None:
-        conn = _RefreshConn()
-        db = SimpleNamespace(database="pdx", get_engine=lambda: conn)
+        conn = RecordingConnection(_lock_free, result_spec=_LOCK_RESULT)
+        db = FakeDB(conn)
         context = Mock()
         context.instance.get_runs = Mock(side_effect=AssertionError("should not inspect other runs"))
 
@@ -433,13 +335,10 @@ class RefreshSummaryTablesTests(unittest.TestCase):
         self.assertLess(conn.executed_sql.index(truncates[-1]), first_temp_table)
 
     def test_busy_lock_skips_the_refresh(self) -> None:
-        class _BusyLockConn(_RefreshConn):
-            def execute(self, statement: object, *_args: object) -> _RefreshResult:
-                self.executed_sql.append(str(statement))
-                return _RefreshResult(0)
-
-        conn = _BusyLockConn()
-        db = SimpleNamespace(database="pdx", get_engine=lambda: conn)
+        conn = RecordingConnection(
+            lambda _sql, _params: FakeResult([{"got_lock": 0}]), result_spec=_LOCK_RESULT
+        )
+        db = FakeDB(conn)
         context = Mock()
 
         refresh_summary_data(context, cast(DBResource, cast(object, db)))
@@ -475,18 +374,7 @@ class QuantileTests(unittest.TestCase):
             )
 
 
-class _TrendsResult:
-    def __init__(self, rows: list[dict[str, object]]) -> None:
-        self._rows = rows
-
-    def mappings(self) -> "_TrendsResult":
-        return self
-
-    def all(self) -> list[dict[str, object]]:
-        return self._rows
-
-
-class _TrendsConn:
+class _TrendsConn(RecordingConnection):
     """Answers the three SELECTs of the trends refresh and records every call."""
 
     def __init__(
@@ -496,24 +384,22 @@ class _TrendsConn:
         ownership_count_rows: list[dict[str, object]],
         buyer_count_rows: list[dict[str, object]],
     ) -> None:
+        super().__init__(result_spec=_TRENDS_RESULT)
         self._value_rows = value_rows
         self._ownership_count_rows = ownership_count_rows
         self._buyer_count_rows = buyer_count_rows
-        self.calls: list[tuple[str, object]] = []
 
-    def execute(self, statement: object, params: object | None = None) -> _TrendsResult:
-        sql = str(statement)
-        self.calls.append((sql, params))
+    def respond(self, sql: str, params: object) -> FakeResult:
         if "CAST(transaction_price_total AS DOUBLE)" in sql:
-            return _TrendsResult(self._value_rows)
+            return FakeResult(self._value_rows)
         if "FROM pdx.agreement_ownership_mix_summary" in sql:
-            return _TrendsResult(self._ownership_count_rows)
+            return FakeResult(self._ownership_count_rows)
         if "GROUP BY target_bucket, buyer_bucket" in sql:
-            return _TrendsResult(self._buyer_count_rows)
-        return _TrendsResult([])
+            return FakeResult(self._buyer_count_rows)
+        return FakeResult()
 
     def params_for(self, table: str) -> list[dict[str, object]]:
-        matches = [params for sql, params in self.calls if f"INSERT INTO {table}" in sql]
+        matches = [params for sql, params in self.executed if f"INSERT INTO {table}" in sql]
         if len(matches) != 1:
             raise AssertionError(f"expected one INSERT into {table}, got {len(matches)}")
         return cast(list[dict[str, object]], matches[0])

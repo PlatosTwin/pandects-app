@@ -13,7 +13,7 @@ from sqlalchemy import Column, MetaData, Table, Text, select
 from sqlalchemy.dialects import mysql
 
 from backend.core.config import bounded_statement
-from backend.services.sections_service import (
+from backend.services.text_search_plans import (
     build_section_text_candidate_expression,
     build_section_text_match_expression,
 )
