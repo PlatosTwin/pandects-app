@@ -8,6 +8,7 @@ import { PageShell } from "@/components/PageShell";
 import { Card } from "@/components/ui/card";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { ExternalLink } from "@/components/ui/external-link";
+import { HelpTooltip } from "@/components/ui/help-tooltip";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FINAL_CLASSIFIER_F1, VALIDATION_CLASSIFIER_F1 } from "./classifier-f1";
 import type {
@@ -15,6 +16,10 @@ import type {
   ClassifierEvalData,
   ExhibitEvalData,
 } from "@/lib/model-metrics-types";
+
+/** Content panel shared by every tooltip on this page. */
+const TOOLTIP_PANEL_CLASS =
+  "max-w-xs border-border bg-popover text-xs text-foreground shadow-overlay";
 
 const LazyClassifierEvalMetrics = lazy(() =>
   import("@/components/ClassifierEvalMetrics").then((mod) => ({
@@ -570,16 +575,8 @@ export default function SourcesMethods() {
                       <span className="font-mono text-sm font-semibold text-foreground">
                         Normalization
                       </span>
-                      <AdaptiveTooltip
-                        trigger={
-                          <button
-                            type="button"
-                            aria-label="Why we split and classify pages"
-                            className="tooltip-help-trigger-compact"
-                          >
-                            ?
-                          </button>
-                        }
+                      <HelpTooltip
+                        label="Why we split and classify pages"
                         content={
                           <>
                             Why split agreements into pages? Because our NER
@@ -595,14 +592,12 @@ export default function SourcesMethods() {
                         }
                         tooltipProps={{
                           side: "top",
-                          className:
-                            "max-w-xs border-border bg-popover text-xs text-foreground shadow-overlay",
+                          className: TOOLTIP_PANEL_CLASS,
                         }}
                         delayDuration={300}
                         popoverProps={{
                           side: "top",
-                          className:
-                            "max-w-xs border-border bg-popover text-xs text-foreground shadow-overlay",
+                          className: TOOLTIP_PANEL_CLASS,
                         }}
                       />
                       <a
@@ -922,14 +917,12 @@ export default function SourcesMethods() {
                 }
                 tooltipProps={{
                   side: "top",
-                  className:
-                    "max-w-xs border-border bg-popover text-xs text-foreground shadow-overlay",
+                  className: TOOLTIP_PANEL_CLASS,
                 }}
                 delayDuration={300}
                 popoverProps={{
                   side: "top",
-                  className:
-                    "max-w-xs border-border bg-popover text-xs text-foreground shadow-overlay",
+                  className: TOOLTIP_PANEL_CLASS,
                 }}
               />{" "}
               still made too many mistakes for us to be comfortable using them
@@ -1141,14 +1134,12 @@ export default function SourcesMethods() {
                       }
                       tooltipProps={{
                         side: "top",
-                        className:
-                          "max-w-xs border-border bg-popover text-xs text-foreground shadow-overlay",
+                        className: TOOLTIP_PANEL_CLASS,
                       }}
                       delayDuration={300}
                       popoverProps={{
                         side: "top",
-                        className:
-                          "max-w-xs border-border bg-popover text-xs text-foreground shadow-overlay",
+                        className: TOOLTIP_PANEL_CLASS,
                       }}
                     />{" "}
                     manually labeled pages across 606 agreements, grouped by
@@ -1266,14 +1257,12 @@ export default function SourcesMethods() {
                       }
                       tooltipProps={{
                         side: "top",
-                        className:
-                          "max-w-xs border-border bg-popover text-xs text-foreground shadow-overlay",
+                        className: TOOLTIP_PANEL_CLASS,
                       }}
                       delayDuration={300}
                       popoverProps={{
                         side: "top",
-                        className:
-                          "max-w-xs border-border bg-popover text-xs text-foreground shadow-overlay",
+                        className: TOOLTIP_PANEL_CLASS,
                       }}
                     />
                     . We split the corpus by <strong>agreement</strong>, not by

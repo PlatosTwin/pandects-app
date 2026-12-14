@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { AdaptiveTooltip } from "@/components/ui/adaptive-tooltip";
+import { HelpTooltip } from "@/components/ui/help-tooltip";
 import type { MetadataFieldCoverageRow } from "@shared/insights";
 import type { StageSummaryRow } from "@/lib/agreement-index-overview";
 import { formatNumberValue } from "@/lib/format-utils";
@@ -14,6 +14,10 @@ const STAGE_TOOLTIP_COPY = {
   "3_xml":
     "Agreements that have been compiled into XML and are awaiting verification (via AI or manually, if that fails) before their sections are stored.",
 } as const;
+
+/** Larger tap target below `sm`, the standard compact size above it. */
+const HELP_TRIGGER_CLASS =
+  "tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4";
 
 /** The green bucket of the status summary (`color = 'green'` in the ETL). */
 const COMPLETE_STAGE_TOOLTIP =
@@ -185,16 +189,9 @@ export function OverviewMetricLabel({
     return (
       <span className="inline-flex items-center gap-1">
         <span>{label}</span>
-        <AdaptiveTooltip
-          trigger={
-            <button
-              type="button"
-              aria-label="Complete details"
-              className="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4"
-            >
-              ?
-            </button>
-          }
+        <HelpTooltip
+          label="Complete details"
+          triggerClassName={HELP_TRIGGER_CLASS}
           content={COMPLETE_STAGE_TOOLTIP}
           tooltipProps={{ side: "top", align: "start", className: "max-w-[320px] text-xs" }}
           popoverProps={{
@@ -211,16 +208,9 @@ export function OverviewMetricLabel({
     return (
       <span className="inline-flex items-center gap-1">
         <span>{label}</span>
-        <AdaptiveTooltip
-          trigger={
-            <button
-              type="button"
-              aria-label="Metadata coverage details by field"
-              className="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4"
-            >
-              ?
-            </button>
-          }
+        <HelpTooltip
+          label="Metadata coverage details by field"
+          triggerClassName={HELP_TRIGGER_CLASS}
           content={
             <MetadataFieldCoverageTooltip
               statusSummaryMetadataFieldCoverage={statusSummaryMetadataFieldCoverage}
@@ -247,16 +237,9 @@ export function OverviewMetricLabel({
     return (
       <span className="inline-flex items-center gap-1">
         <span>{label}</span>
-        <AdaptiveTooltip
-          trigger={
-            <button
-              type="button"
-              aria-label="Awaiting validation details"
-              className="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4"
-            >
-              ?
-            </button>
-          }
+        <HelpTooltip
+          label="Awaiting validation details"
+          triggerClassName={HELP_TRIGGER_CLASS}
           content={
             <AwaitingValidationTooltip xmlAwaitingValidationPct={xmlAwaitingValidationPct} />
           }
@@ -285,16 +268,9 @@ export function StageLabel({ row }: { row: StageSummaryRow }) {
   return (
     <span className="inline-flex items-center gap-1">
       <span>{row.label}</span>
-      <AdaptiveTooltip
-        trigger={
-          <button
-            type="button"
-            aria-label={`${row.label} stage details`}
-            className="tooltip-help-trigger-compact min-h-[24px] min-w-[24px] sm:min-h-4 sm:min-w-4"
-          >
-            ?
-          </button>
-        }
+      <HelpTooltip
+        label={`${row.label} stage details`}
+        triggerClassName={HELP_TRIGGER_CLASS}
         content={<p>{STAGE_TOOLTIP_COPY[row.key]}</p>}
         tooltipProps={{
           side: "top",
