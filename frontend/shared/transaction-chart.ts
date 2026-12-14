@@ -257,3 +257,55 @@ export const ENTITY_ROLE_LABELS: Record<EntityRole, string> = {
   operating_company: "Operating company",
   other: "Party",
 };
+
+/**
+ * One plain sentence or two for each structure type, shown when a reader
+ * points at the chip. The wording follows the table in
+ * `backend/transaction_charts/CHART_FORMAT.md`. Null: the label says it all.
+ */
+export const STRUCTURE_TYPE_DEFINITIONS: Record<StructureType, string | null> =
+  {
+    reverse_triangular_merger:
+      "A subsidiary of the acquirer merges into the target. The target survives as a subsidiary of the acquirer.",
+    forward_triangular_merger:
+      "The target merges into a subsidiary of the acquirer. The subsidiary survives, and the target ceases to exist.",
+    direct_merger:
+      "The target and the acquirer merge with each other. No merger subsidiary takes part.",
+    two_step_merger:
+      "A first merger, followed by a second merger of the company that survives the first.",
+    tender_offer_and_merger:
+      "The acquirer offers to buy the target's shares from its holders. A merger then takes out the shares that were not tendered.",
+    double_dummy_merger:
+      "A new holding company forms two merger subsidiaries. One merges with each side, and both sides end up under the holding company.",
+    stock_purchase:
+      "The acquirer buys the shares of a corporation from its holders.",
+    equity_purchase:
+      "The acquirer buys the interests of an LLC or a partnership from its holders.",
+    asset_purchase:
+      "The acquirer buys stated assets and takes on stated liabilities. It does not buy the seller itself.",
+    de_spac:
+      "A special purpose acquisition company (SPAC) is a listed shell that raised cash to buy a business. It combines with a private company, which becomes public as a result.",
+    scheme_of_arrangement:
+      "A transaction that takes effect under a plan approved by a court and by the target's holders.",
+    multi_step: null,
+    other: null,
+  };
+
+/** The same for each feature chip. */
+export const STRUCTURE_FEATURE_DEFINITIONS: Record<StructureFeature, string> = {
+  up_c: "A public corporation holds its business through an LLC or a partnership. The earlier owners keep units of that entity, which they can later exchange for the corporation's shares.",
+  domestication:
+    "A company changes its place of incorporation, for example from the Cayman Islands to Delaware, and remains the same legal entity.",
+  holding_company_reorganization:
+    "A new parent company is placed above an existing company. The existing company's holders become holders of the new parent.",
+  rollover:
+    "Some existing holders keep or exchange their equity for equity in the buyer's structure, in place of cash.",
+  cvr: "Contingent value right: a right to a further payment if a stated event occurs after closing.",
+  earnout:
+    "Further consideration that is paid or issued only if stated targets are met after closing.",
+  pipe: "Private investment in public equity: investors buy shares of the public company in a private sale that closes with the transaction.",
+  tax_receivable_agreement:
+    "The company agrees to pay earlier owners a share of the tax savings that it realizes from the transaction.",
+  spin_off:
+    "A company distributes the shares of a subsidiary or business to its own holders.",
+};

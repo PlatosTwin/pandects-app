@@ -1,5 +1,18 @@
-import { useMemo } from "react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MutableRefObject,
+} from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  Link,
+  useLocation,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
 
 import { PageShell } from "@/components/PageShell";
 import { EmptyState, ErrorState } from "@/components/StateMessage";
@@ -9,9 +22,11 @@ import {
   TransactionChartLegend,
   entityTypeLine,
 } from "@/components/TransactionChartDiagram";
-import { Badge } from "@/components/ui/badge";
+import { TransactionChartHint } from "@/components/TransactionChartHint";
+import { Badge, badgeVariants } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Eyebrow } from "@/components/ui/eyebrow";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAgreementSections } from "@/hooks/use-agreement";
 import { useTransactionChart } from "@/hooks/use-transaction-chart";
@@ -22,12 +37,23 @@ import {
   type LayoutPanel,
 } from "@/lib/transaction-chart-layout";
 import { isTransactionChartsEnabled } from "@/lib/transaction-charts";
+import { cn } from "@/lib/utils";
 import {
   ENTITY_ROLE_LABELS,
+  STRUCTURE_FEATURE_DEFINITIONS,
   STRUCTURE_FEATURE_LABELS,
+  STRUCTURE_TYPE_DEFINITIONS,
   STRUCTURE_TYPE_LABELS,
   type TransactionChart,
 } from "@shared/transaction-chart";
+
+/** How the page shows a chart: every step with its text, or one figure at a time. */
+type ChartView = "text" | "figures";
+
+const VIEW_OPTIONS = [
+  { value: "text", label: "Text" },
+  { value: "figures", label: "Figures" },
+] as const;
 
 /** The page's reading measure (PageShell "docs"). Drawings may be wider. */
 const READING_MEASURE = 720;
@@ -36,10 +62,14 @@ function PanelFrame({
   panel,
   label,
   frameWidth,
+  activeFlow,
+  onActiveFlowChange,
 }: {
   panel: LayoutPanel;
   label: string;
   frameWidth: number;
+  activeFlow: string | null;
+  onActiveFlowChange: (key: string | null) => void;
 }) {
   return (
     <div
@@ -48,7 +78,12 @@ function PanelFrame({
       className="relative left-1/2 -translate-x-1/2 rounded-lg border border-border bg-card shadow-raised"
       style={{ width: `min(${frameWidth}px, calc(100vw - 2rem))` }}
     >
-      <TransactionChartDiagram panel={panel} label={label} />
+      <TransactionChartDiagram
+        panel={panel}
+        label={label}
+        activeFlow={activeFlow}
+        onActiveFlowChange={onActiveFlowChange}
+      />
       <div className="border-t border-border/50 px-4 py-2.5">
         <TransactionChartKey showFlows={panel.kind === "step"} />
       </div>
@@ -56,12 +91,255 @@ function PanelFrame({
   );
 }
 
+/** What the page calls one panel. */
+function panelText(panel: LayoutPanel, stepCount: number) {
+  const step = panel.step;
+  if (!step) {
+    return {
+      eyebrow: "After closing",
+      heading: "Post-closing structure",
+      label: "Post-closing structure",
+      short: "After closing",
+    };
+  }
+  return {
+    eyebrow: `Step ${step.order} of ${stepCount}${step.timing ? ` · ${step.timing}` : ""}`,
+    heading: step.title,
+    label: `Step ${step.order}: ${step.title}`,
+    short: String(step.order),
+  };
+}
+
+/**
+ * One drawing with its lettered legend. Pointing at an arrow, its letter or
+ * its legend line marks the same arrow in both places.
+ */
+function PanelFigure({
+  panel,
+  label,
+  frameWidth,
+}: {
+  panel: LayoutPanel;
+  label: string;
+  frameWidth: number;
+}) {
+  const [activeFlow, setActiveFlow] = useState<string | null>(null);
+  return (
+    <>
+      <PanelFrame
+        panel={panel}
+        label={label}
+        frameWidth={frameWidth}
+        activeFlow={activeFlow}
+        onActiveFlowChange={setActiveFlow}
+      />
+      <TransactionChartLegend
+        panel={panel}
+        activeFlow={activeFlow}
+        onActiveFlowChange={setActiveFlow}
+      />
+    </>
+  );
+}
+
+/** A structure chip. One with a definition explains its term on hover or tap. */
+function StructureChip({
+  label,
+  definition,
+  variant,
+}: {
+  label: string;
+  definition: string | null;
+  variant: "outline" | "secondary";
+}) {
+  if (!definition) return <Badge variant={variant}>{label}</Badge>;
+  return (
+    <TransactionChartHint
+      label={label}
+      trigger={
+        <button
+          type="button"
+          className={cn(badgeVariants({ variant }), "cursor-help")}
+        >
+          {label}
+        </button>
+      }
+    >
+      {definition}
+    </TransactionChartHint>
+  );
+}
+
+const DECK_ARROW_CLASS =
+  "h-8 w-8 aria-disabled:pointer-events-none aria-disabled:opacity-40";
+
+/**
+ * The figures view: one drawing at a time. The step control and the previous
+ * and next buttons sit above the frame and never move, and the left and right
+ * arrow keys do the same as the buttons.
+ */
+function FigureDeck({
+  panels,
+  stepCount,
+  frameWidth,
+  activeKey,
+  onSelect,
+  takeFocusRef,
+  renderSections,
+}: {
+  panels: LayoutPanel[];
+  stepCount: number;
+  frameWidth: number;
+  activeKey: string | null;
+  onSelect: (key: string) => void;
+  /** Set when the reader has just switched to this view. */
+  takeFocusRef: MutableRefObject<boolean>;
+  renderSections: (panel: LayoutPanel) => React.ReactNode;
+}) {
+  const rootRef = useRef<HTMLElement>(null);
+  const found = panels.findIndex((panel) => panel.key === activeKey);
+  const index = found === -1 ? 0 : found;
+  const panel = panels[index];
+  const text = panelText(panel, stepCount);
+
+  // The reader who has just pressed "Figures" can use the arrow keys at once.
+  useEffect(() => {
+    if (!takeFocusRef.current) return;
+    takeFocusRef.current = false;
+    rootRef.current?.focus({ preventScroll: true });
+  }, [takeFocusRef]);
+
+  // The address changes at once but the page draws a moment later. The ref
+  // holds the figure the reader has reached, so quick presses each count.
+  const indexRef = useRef(index);
+  useEffect(() => {
+    indexRef.current = index;
+  }, [index]);
+  const go = useCallback(
+    (next: number) => {
+      const target = panels[next];
+      if (!target || next === indexRef.current) return;
+      indexRef.current = next;
+      onSelect(target.key);
+    },
+    [panels, onSelect],
+  );
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      if (event.defaultPrevented) return;
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+        return;
+      // Only when nothing else has the keyboard: the page itself, or a
+      // control of this view. Menus and other controls keep their arrow keys.
+      const target = event.target as Node | null;
+      const free =
+        target === document.body ||
+        (target !== null && Boolean(rootRef.current?.contains(target)));
+      if (!free) return;
+      event.preventDefault();
+      go(indexRef.current + (event.key === "ArrowRight" ? 1 : -1));
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [go]);
+
+  const atStart = index === 0;
+  const atEnd = index === panels.length - 1;
+
+  return (
+    <section
+      ref={rootRef}
+      tabIndex={-1}
+      aria-label="Figures"
+      className="space-y-4 outline-hidden"
+    >
+      <div className="flex items-center justify-between gap-3">
+        <nav aria-label="Figure">
+          <ol className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-muted/50 p-0.5">
+            {panels.map((item, itemIndex) => {
+              const itemText = panelText(item, stepCount);
+              const current = itemIndex === index;
+              return (
+                <li key={item.key} className="flex">
+                  <button
+                    type="button"
+                    aria-current={current ? "step" : undefined}
+                    aria-label={itemText.label}
+                    title={itemText.label}
+                    onClick={() => go(itemIndex)}
+                    className={cn(
+                      "inline-flex h-7 min-w-7 items-center justify-center whitespace-nowrap rounded-md px-2.5 text-xs font-medium tabular-nums text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                      current && "bg-background text-foreground shadow-raised",
+                    )}
+                  >
+                    {itemText.short}
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        </nav>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            className={DECK_ARROW_CLASS}
+            aria-label="Previous figure"
+            aria-keyshortcuts="ArrowLeft"
+            aria-disabled={atStart}
+            onClick={() => go(indexRef.current - 1)}
+          >
+            <ChevronLeft aria-hidden="true" />
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            className={DECK_ARROW_CLASS}
+            aria-label="Next figure"
+            aria-keyshortcuts="ArrowRight"
+            aria-disabled={atEnd}
+            onClick={() => go(indexRef.current + 1)}
+          >
+            <ChevronRight aria-hidden="true" />
+          </Button>
+        </div>
+      </div>
+      <div aria-live="polite" aria-atomic="true">
+        <Eyebrow className="mb-1">{text.eyebrow}</Eyebrow>
+        <h2 id="figure-heading">{text.heading}</h2>
+      </div>
+      <PanelFigure
+        key={panel.key}
+        panel={panel}
+        label={text.label}
+        frameWidth={frameWidth}
+      />
+      {renderSections(panel)}
+    </section>
+  );
+}
+
 function ChartBody({
   chart,
   agreementUuid,
+  view,
+  onViewChange,
+  figureKey,
+  onFigureChange,
+  takeFocusRef,
 }: {
   chart: TransactionChart;
   agreementUuid: string;
+  view: ChartView;
+  onViewChange: (view: ChartView) => void;
+  /** Key of the figure the figures view shows; null or unknown = the first. */
+  figureKey: string | null;
+  onFigureChange: (key: string) => void;
+  takeFocusRef: MutableRefObject<boolean>;
 }) {
   const location = useLocation();
   const panels = useMemo(() => buildChartPanels(chart), [chart]);
@@ -81,28 +359,93 @@ function ChartBody({
   );
   const stepCount = chart.steps.length;
 
+  const chips = (
+    <div className="flex flex-col items-start gap-3 sm:flex-row sm:justify-between sm:gap-4">
+      <div className="flex min-h-7 flex-wrap items-center gap-2">
+        <StructureChip
+          variant="outline"
+          label={STRUCTURE_TYPE_LABELS[chart.structure_type]}
+          definition={STRUCTURE_TYPE_DEFINITIONS[chart.structure_type]}
+        />
+        {chart.features.map((feature) => (
+          <StructureChip
+            key={feature}
+            variant="secondary"
+            label={STRUCTURE_FEATURE_LABELS[feature]}
+            definition={STRUCTURE_FEATURE_DEFINITIONS[feature]}
+          />
+        ))}
+      </div>
+      <SegmentedControl
+        aria-label="View"
+        size="sm"
+        className="shrink-0"
+        value={view}
+        onValueChange={onViewChange}
+        options={VIEW_OPTIONS}
+      />
+    </div>
+  );
+  const sectionLinks = (panel: LayoutPanel) => {
+    const step = panel.step;
+    if (!step || step.sections.length === 0) return null;
+    return (
+      <p className="text-xs text-muted-foreground">
+        Provided for in:{" "}
+        {step.sections.map((sectionUuid, index) => (
+          <span key={sectionUuid}>
+            {index > 0 ? "; " : ""}
+            <Link
+              className="text-primary underline-offset-2 hover:underline"
+              to={buildAgreementHref({
+                agreementUuid,
+                sectionUuid,
+                from: location,
+              })}
+            >
+              {sectionTitle.get(sectionUuid) ?? `Section ${index + 1}`}
+            </Link>
+          </span>
+        ))}
+      </p>
+    );
+  };
+  const disclaimer = (
+    <p className="border-t border-border/50 pt-4 text-xs text-muted-foreground">
+      This chart was prepared from the agreement text by an AI model and checked
+      by software for internal consistency. It is not legal advice. Read the
+      cited sections before you rely on it.
+    </p>
+  );
+
+  if (view === "figures") {
+    return (
+      <div className="space-y-8">
+        <section aria-label="Summary">{chips}</section>
+        <FigureDeck
+          panels={panels}
+          stepCount={stepCount}
+          frameWidth={frameWidth}
+          activeKey={figureKey}
+          onSelect={onFigureChange}
+          takeFocusRef={takeFocusRef}
+          renderSections={sectionLinks}
+        />
+        {disclaimer}
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-12">
       <section aria-label="Summary">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="outline">
-            {STRUCTURE_TYPE_LABELS[chart.structure_type]}
-          </Badge>
-          {chart.features.map((feature) => (
-            <Badge key={feature} variant="secondary">
-              {STRUCTURE_FEATURE_LABELS[feature]}
-            </Badge>
-          ))}
-        </div>
+        {chips}
         <p className="mt-3 text-base text-foreground">{chart.summary}</p>
       </section>
 
       {panels.map((panel) => {
         const step = panel.step;
-        const heading = step ? step.title : "Post-closing structure";
-        const eyebrow = step
-          ? `Step ${step.order} of ${stepCount}${step.timing ? ` · ${step.timing}` : ""}`
-          : "After closing";
+        const { eyebrow, heading, label } = panelText(panel, stepCount);
         return (
           <section
             key={panel.key}
@@ -118,36 +461,8 @@ function ChartBody({
                 </p>
               ) : null}
             </div>
-            <PanelFrame
-              panel={panel}
-              frameWidth={frameWidth}
-              label={
-                step
-                  ? `Step ${step.order}: ${step.title}`
-                  : "Post-closing structure"
-              }
-            />
-            <TransactionChartLegend panel={panel} />
-            {step && step.sections.length > 0 ? (
-              <p className="text-xs text-muted-foreground">
-                Provided for in:{" "}
-                {step.sections.map((sectionUuid, index) => (
-                  <span key={sectionUuid}>
-                    {index > 0 ? "; " : ""}
-                    <Link
-                      className="text-primary underline-offset-2 hover:underline"
-                      to={buildAgreementHref({
-                        agreementUuid,
-                        sectionUuid,
-                        from: location,
-                      })}
-                    >
-                      {sectionTitle.get(sectionUuid) ?? `Section ${index + 1}`}
-                    </Link>
-                  </span>
-                ))}
-              </p>
-            ) : null}
+            <PanelFigure panel={panel} label={label} frameWidth={frameWidth} />
+            {sectionLinks(panel)}
           </section>
         );
       })}
@@ -206,11 +521,7 @@ function ChartBody({
         </section>
       ) : null}
 
-      <p className="border-t border-border/50 pt-4 text-xs text-muted-foreground">
-        This chart was prepared from the agreement text by an AI model and
-        checked by software for internal consistency. It is not legal advice.
-        Read the cited sections before you rely on it.
-      </p>
+      {disclaimer}
     </div>
   );
 }
@@ -218,6 +529,37 @@ function ChartBody({
 /** `/agreements/:agreementUuid/transaction-structure` */
 export default function TransactionStructurePage() {
   const { agreementUuid } = useParams<{ agreementUuid: string }>();
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  // The view and the figure live in the address, so a link opens the same
+  // figure: `?view=figures&step=<step id>`, or `step=post` for the last one.
+  const view: ChartView =
+    searchParams.get("view") === "figures" ? "figures" : "text";
+  const figureKey = searchParams.get("step");
+  const takeFocusRef = useRef(false);
+  const updateSearch = (change: (params: URLSearchParams) => void) => {
+    const next = new URLSearchParams(searchParams);
+    change(next);
+    // Replace, so the Back button leaves the page in one press, and keep the
+    // state that says where the reader came from.
+    setSearchParams(next, { replace: true, state: location.state });
+  };
+  const setView = (next: ChartView) => {
+    takeFocusRef.current = next === "figures";
+    updateSearch((params) => {
+      if (next === "figures") {
+        params.set("view", "figures");
+      } else {
+        params.delete("view");
+        params.delete("step");
+      }
+    });
+  };
+  const setFigure = (key: string) =>
+    updateSearch((params) => {
+      params.set("view", "figures");
+      params.set("step", key);
+    });
   const enabled = isTransactionChartsEnabled();
   const query = useTransactionChart(agreementUuid, enabled);
   const data = query.data ?? null;
@@ -257,7 +599,17 @@ export default function TransactionStructurePage() {
       <ErrorState error={query.error} onRetry={() => void query.refetch()} />
     );
   } else if (data?.status === "ok" && data.chart && agreementUuid) {
-    body = <ChartBody chart={data.chart} agreementUuid={agreementUuid} />;
+    body = (
+      <ChartBody
+        chart={data.chart}
+        agreementUuid={agreementUuid}
+        view={view}
+        onViewChange={setView}
+        figureKey={figureKey}
+        onFigureChange={setFigure}
+        takeFocusRef={takeFocusRef}
+      />
+    );
   } else {
     body = (
       <EmptyState

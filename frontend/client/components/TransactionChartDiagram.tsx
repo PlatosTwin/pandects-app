@@ -1,5 +1,6 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 
+import { TransactionChartHint } from "@/components/TransactionChartHint";
 import { cn } from "@/lib/utils";
 import {
   BADGE_R,
@@ -154,11 +155,47 @@ function FlowBadge({
   );
 }
 
+/** The name a legend line or a hint uses for an entity of the panel. */
+function shortNames(panel: LayoutPanel): Map<string, string> {
+  return new Map(
+    panel.nodes.map((node) => [node.id, node.entity.term ?? node.entity.name]),
+  );
+}
+
+/** What one lettered arrow is: its kind, its text, and its two ends. */
+function FlowText({
+  flow,
+  names,
+}: {
+  flow: LayoutFlow;
+  names: Map<string, string>;
+}) {
+  return (
+    <>
+      <span className="font-medium text-foreground">
+        {flowKindLabel(flow)}.
+      </span>{" "}
+      <span className="text-foreground/80">{flow.label}</span>
+      {flow.from !== flow.to ? (
+        <span className="block text-xs text-muted-foreground">
+          {names.get(flow.from)} → {names.get(flow.to)}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
 export interface TransactionChartDiagramProps {
   panel: LayoutPanel;
   /** Accessible name of the drawing, e.g. "Step 1: The Offer". */
   label: string;
   className?: string;
+  /**
+   * Letter of the arrow to draw strongly while the others fade. Pass it with
+   * `onActiveFlowChange` to share the highlight with the legend.
+   */
+  activeFlow?: string | null;
+  onActiveFlowChange?: (key: string | null) => void;
 }
 
 /**
@@ -170,8 +207,30 @@ export function TransactionChartDiagram({
   panel,
   label,
   className,
+  activeFlow,
+  onActiveFlowChange,
 }: TransactionChartDiagramProps) {
   const reactId = useId();
+  // The arrow a reader points at, in the drawing or (through the props) in
+  // the legend. `hintFlow` is the arrow whose hint is open; pointing at a
+  // legend line highlights an arrow without opening its hint.
+  const [ownActive, setOwnActive] = useState<string | null>(null);
+  const [hintFlow, setHintFlow] = useState<string | null>(null);
+  const active = activeFlow !== undefined ? activeFlow : ownActive;
+  const setActive = (key: string | null) => {
+    setOwnActive(key);
+    onActiveFlowChange?.(key);
+  };
+  const showHint = (key: string, open: boolean) => {
+    if (open) {
+      setHintFlow(key);
+      setActive(key);
+    } else if (hintFlow === key) {
+      setHintFlow(null);
+      setActive(null);
+    }
+  };
+  const names = shortNames(panel);
   const markerId = reactId.replace(/[^a-zA-Z0-9_-]/g, "");
   const descriptionId = `${markerId}-description`;
   const termOf = new Map(
@@ -193,114 +252,162 @@ export function TransactionChartDiagram({
         ))}
       </ul>
       <div
-        role="img"
-        aria-label={label}
-        aria-describedby={descriptionId}
         className="relative mx-auto"
         style={{ width: panel.width, height: panel.height }}
       >
-        <svg
-          width={panel.width}
-          height={panel.height}
-          viewBox={`0 0 ${panel.width} ${panel.height}`}
+        {/* The drawing itself. The arrow letters sit outside it, below,
+            because an image cannot hold buttons. */}
+        <div
+          role="img"
+          aria-label={label}
+          aria-describedby={descriptionId}
           className="absolute inset-0"
-          aria-hidden="true"
         >
-          <defs>
-            <marker
-              id={`${markerId}-action`}
-              viewBox="0 0 10 10"
-              refX="9"
-              refY="5"
-              markerWidth="6"
-              markerHeight="6"
-              orient="auto-start-reverse"
-            >
-              <path d="M 0 0 L 10 5 L 0 10 z" className="fill-foreground" />
-            </marker>
-            <marker
-              id={`${markerId}-consideration`}
-              viewBox="0 0 10 10"
-              refX="9"
-              refY="5"
-              markerWidth="6"
-              markerHeight="6"
-              orient="auto-start-reverse"
-            >
-              <path d="M 0 0 L 10 5 L 0 10 z" className="fill-success" />
-            </marker>
-          </defs>
-          {panel.ownership.map((edge) => (
-            <path
-              key={edge.key}
-              data-ownership={edge.key}
-              d={polylinePath(edge.points)}
-              fill="none"
-              strokeWidth={1.25}
-              strokeLinejoin="round"
-              className="stroke-foreground/45"
-            />
-          ))}
-          {panel.flows.map((flow) =>
-            flow.points ? (
+          <svg
+            width={panel.width}
+            height={panel.height}
+            viewBox={`0 0 ${panel.width} ${panel.height}`}
+            className="absolute inset-0"
+            aria-hidden="true"
+          >
+            <defs>
+              <marker
+                id={`${markerId}-action`}
+                viewBox="0 0 10 10"
+                refX="9"
+                refY="5"
+                markerWidth="6"
+                markerHeight="6"
+                orient="auto-start-reverse"
+              >
+                <path d="M 0 0 L 10 5 L 0 10 z" className="fill-foreground" />
+              </marker>
+              <marker
+                id={`${markerId}-consideration`}
+                viewBox="0 0 10 10"
+                refX="9"
+                refY="5"
+                markerWidth="6"
+                markerHeight="6"
+                orient="auto-start-reverse"
+              >
+                <path d="M 0 0 L 10 5 L 0 10 z" className="fill-success" />
+              </marker>
+            </defs>
+            {panel.ownership.map((edge) => (
               <path
-                key={flow.key}
-                data-flow={flow.key}
-                d={flowPath(flow)}
+                key={edge.key}
+                data-ownership={edge.key}
+                d={polylinePath(edge.points)}
                 fill="none"
-                strokeWidth={flow.kind === "merger" ? 2.25 : 1.75}
-                strokeDasharray={
-                  flow.type === "consideration" ? "5 4" : undefined
-                }
+                strokeWidth={1.25}
                 strokeLinejoin="round"
-                markerEnd={`url(#${markerId}-${flow.type})`}
-                className={
-                  flow.type === "action"
-                    ? "stroke-foreground"
-                    : "stroke-success"
-                }
+                className="stroke-foreground/45"
               />
+            ))}
+            {panel.flows.map((flow) =>
+              flow.points ? (
+                <path
+                  key={flow.key}
+                  data-flow={flow.key}
+                  data-active={active === flow.key ? "" : undefined}
+                  d={flowPath(flow)}
+                  fill="none"
+                  strokeWidth={
+                    (flow.kind === "merger" ? 2.25 : 1.75) +
+                    (active === flow.key ? 0.75 : 0)
+                  }
+                  strokeDasharray={
+                    flow.type === "consideration" ? "5 4" : undefined
+                  }
+                  strokeLinejoin="round"
+                  markerEnd={`url(#${markerId}-${flow.type})`}
+                  className={cn(
+                    "transition-opacity duration-150",
+                    flow.type === "action"
+                      ? "stroke-foreground"
+                      : "stroke-success",
+                    active && active !== flow.key && "opacity-20",
+                  )}
+                />
+              ) : null,
+            )}
+            {/* A wide unseen line over each arrow, so a mouse can point at it. */}
+            {panel.flows.map((flow) =>
+              flow.points ? (
+                <path
+                  key={flow.key}
+                  data-flow-hit={flow.key}
+                  d={flowPath(flow)}
+                  fill="none"
+                  stroke="transparent"
+                  strokeWidth={14}
+                  pointerEvents="stroke"
+                  onPointerEnter={(event) => {
+                    if (event.pointerType === "mouse") showHint(flow.key, true);
+                  }}
+                  onPointerLeave={(event) => {
+                    if (event.pointerType === "mouse")
+                      showHint(flow.key, false);
+                  }}
+                />
+              ) : null,
+            )}
+          </svg>
+          {panel.nodes.map((node) => (
+            <EntityBox key={node.id} node={node} />
+          ))}
+          {panel.ownership.map((edge) =>
+            edge.label ? (
+              <span
+                key={edge.key}
+                title={edge.label.fullText}
+                style={{
+                  left: edge.label.x,
+                  top: edge.label.y,
+                  width: edge.label.w,
+                  height: edge.label.h,
+                  lineHeight: `${BOX_TEXT.pill.line}px`,
+                }}
+                className={cn(
+                  "absolute flex flex-col items-center justify-center whitespace-nowrap border border-border bg-background text-center text-[11px] text-muted-foreground",
+                  edge.label.lines.length > 1 ? "rounded-lg" : "rounded-full",
+                )}
+              >
+                {edge.label.lines.map((line, index) => (
+                  <span key={index}>{line}</span>
+                ))}
+              </span>
             ) : null,
           )}
-        </svg>
-        {panel.nodes.map((node) => (
-          <EntityBox key={node.id} node={node} />
-        ))}
-        {panel.ownership.map((edge) =>
-          edge.label ? (
-            <span
-              key={edge.key}
-              title={edge.label.fullText}
-              style={{
-                left: edge.label.x,
-                top: edge.label.y,
-                width: edge.label.w,
-                height: edge.label.h,
-                lineHeight: `${BOX_TEXT.pill.line}px`,
-              }}
-              className={cn(
-                "absolute flex flex-col items-center justify-center whitespace-nowrap border border-border bg-background text-center text-[11px] text-muted-foreground",
-                edge.label.lines.length > 1 ? "rounded-lg" : "rounded-full",
-              )}
-            >
-              {edge.label.lines.map((line, index) => (
-                <span key={index}>{line}</span>
-              ))}
-            </span>
-          ) : null,
-        )}
+        </div>
         {panel.flows.map((flow) => (
-          <span
+          <TransactionChartHint
             key={flow.key}
-            title={`${flowKindLabel(flow)}: ${flow.label}`}
-            className="absolute"
-            style={{
-              left: flow.badge.x - BADGE_R,
-              top: flow.badge.y - BADGE_R,
-            }}
+            label={`Arrow ${flow.key}`}
+            open={hintFlow === flow.key}
+            onOpenChange={(open) => showHint(flow.key, open)}
+            trigger={
+              <button
+                type="button"
+                data-flow-badge={flow.key}
+                aria-label={`Arrow ${flow.key}`}
+                // The unseen margin makes the letter easier to tap.
+                className={cn(
+                  "absolute rounded-full transition-opacity duration-150 before:absolute before:-inset-1.5 before:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                  active && active !== flow.key && "opacity-30",
+                )}
+                style={{
+                  left: flow.badge.x - BADGE_R,
+                  top: flow.badge.y - BADGE_R,
+                }}
+              >
+                <FlowBadge flow={flow} className="ring-2 ring-card" />
+              </button>
+            }
           >
-            <FlowBadge flow={flow} className="ring-2 ring-card" />
-          </span>
+            <FlowText flow={flow} names={names} />
+          </TransactionChartHint>
         ))}
       </div>
     </div>
@@ -308,26 +415,39 @@ export function TransactionChartDiagram({
 }
 
 /** What each lettered arrow of a step panel is. */
-export function TransactionChartLegend({ panel }: { panel: LayoutPanel }) {
+export function TransactionChartLegend({
+  panel,
+  activeFlow = null,
+  onActiveFlowChange,
+}: {
+  panel: LayoutPanel;
+  /** Letter of the arrow a reader points at in the drawing. */
+  activeFlow?: string | null;
+  onActiveFlowChange?: (key: string | null) => void;
+}) {
   if (panel.flows.length === 0) return null;
-  const nameOf = new Map(
-    panel.nodes.map((node) => [node.id, node.entity.term ?? node.entity.name]),
-  );
+  const names = shortNames(panel);
   return (
-    <ol className="space-y-2">
+    <ol className="space-y-1">
       {panel.flows.map((flow) => (
-        <li key={flow.key} className="flex gap-2.5 text-sm">
+        <li
+          key={flow.key}
+          data-legend-flow={flow.key}
+          data-active={activeFlow === flow.key ? "" : undefined}
+          onPointerEnter={(event) => {
+            if (event.pointerType === "mouse") onActiveFlowChange?.(flow.key);
+          }}
+          onPointerLeave={(event) => {
+            if (event.pointerType === "mouse") onActiveFlowChange?.(null);
+          }}
+          className={cn(
+            "-mx-2 flex gap-2.5 rounded-md px-2 py-0.5 text-sm transition-colors duration-150",
+            activeFlow === flow.key && "bg-muted",
+          )}
+        >
           <FlowBadge flow={flow} className="mt-px" />
           <div className="min-w-0">
-            <span className="font-medium text-foreground">
-              {flowKindLabel(flow)}.
-            </span>{" "}
-            <span className="text-foreground/80">{flow.label}</span>
-            {flow.from !== flow.to ? (
-              <span className="block text-xs text-muted-foreground">
-                {nameOf.get(flow.from)} → {nameOf.get(flow.to)}
-              </span>
-            ) : null}
+            <FlowText flow={flow} names={names} />
           </div>
         </li>
       ))}
