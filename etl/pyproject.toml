@@ -72,3 +72,9 @@ reportUnannotatedClassAttribute = "none"
 [[tool.basedpyright.executionEnvironments]]
 root = "tests/test_utils_import_smoke.py"
 reportOperatorIssue = "none"
+
+# The deepseek scripts run as standalone files and import their siblings by
+# bare name (`from retrieval import ...`), so that folder is on the path.
+[[tool.basedpyright.executionEnvironments]]
+root = "src/etl/models/taxonomy/deepseek"
+extraPaths = ["src/etl/models/taxonomy/deepseek", "src"]
