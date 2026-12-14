@@ -1397,11 +1397,25 @@ def _enqueue_ai_repair_for_agreements(
                 context.log.info("%s: nothing to enqueue.", log_prefix)
                 should_exit_after_tx = True
             else:
+                # Check every mapping before the first upload, so this cannot fail after OpenAI
+                # accepted a batch.
+                agreement_uuids_by_model: Dict[str, Set[str]] = {}
+                for model, model_metas in lines_meta_by_model.items():
+                    batch_agreement_uuids: Set[str] = set()
+                    for meta in model_metas:
+                        request_id = str(meta["request_id"])
+                        if request_id not in candidate_agreement_by_request_id:
+                            raise ValueError(
+                                f"Missing agreement mapping for request_id={request_id} while marking XML AI-repair attempts."
+                            )
+                        batch_agreement_uuids.add(candidate_agreement_by_request_id[request_id])
+                    agreement_uuids_by_model[model] = batch_agreement_uuids
                 client = _oai_client()
                 llm_agreement_uuids = sorted(
                     {
-                        str(candidate_agreement_by_request_id[str(meta["request_id"])])
-                        for meta in all_lines_meta
+                        agreement_uuid
+                        for model_agreement_set in agreement_uuids_by_model.values()
+                        for agreement_uuid in model_agreement_set
                     }
                 )
                 if not llm_agreement_uuids:
@@ -1412,6 +1426,7 @@ def _enqueue_ai_repair_for_agreements(
                     dict(sorted(request_count_by_model.items())),
                 )
 
+                marked_rows = 0
                 for model, model_lines in sorted(request_lines_by_model.items()):
                     model_metas = lines_meta_by_model[model]
                     model_batch_key = _ai_repair_batch_key(
@@ -1432,15 +1447,24 @@ def _enqueue_ai_repair_for_agreements(
                     )
 
                     request_total = len(model_metas)
-                    _insert_batch_row(
-                        conn,
-                        db.database,
-                        batch,
-                        batch_completion_window,
-                        request_total,
-                        model_batch_key,
-                    )
-                    _insert_requests(conn, db.database, batch.id, model_metas)
+                    batch_agreement_uuids = agreement_uuids_by_model[model]
+                    # OpenAI now runs and bills this batch, so commit its record at once: a later
+                    # model's failure must not roll it back. The queued request rows keep a rerun
+                    # from enqueueing these pages again.
+                    with engine.begin() as batch_conn:
+                        _insert_batch_row(
+                            batch_conn,
+                            db.database,
+                            batch,
+                            batch_completion_window,
+                            request_total,
+                            model_batch_key,
+                        )
+                        _insert_requests(batch_conn, db.database, batch.id, model_metas)
+                        marked_rows += _mark_xml_ai_repair_attempted(
+                            batch_conn, db.database, batch_agreement_uuids
+                        )
+                    enqueued_agreement_uuids.update(batch_agreement_uuids)
                     context.log.info(
                         "Enqueued OpenAI Batch %s (full, model=%s) with %s requests; input_file_id=%s",
                         batch.id,
@@ -1448,17 +1472,6 @@ def _enqueue_ai_repair_for_agreements(
                         request_total,
                         in_file.id,
                     )
-
-                    for meta in model_metas:
-                        request_id = str(meta["request_id"])
-                        if request_id not in candidate_agreement_by_request_id:
-                            raise ValueError(
-                                f"Missing agreement mapping for request_id={request_id} while marking XML AI-repair attempts."
-                            )
-                        enqueued_agreement_uuids.add(candidate_agreement_by_request_id[request_id])
-                marked_rows = _mark_xml_ai_repair_attempted(
-                    conn, db.database, enqueued_agreement_uuids
-                )
                 context.log.info(
                     "%s: marked ai_repair_attempted=1 on %s latest XML rows for %s agreements.",
                     log_prefix,
