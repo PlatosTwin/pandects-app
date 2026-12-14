@@ -19,6 +19,7 @@ resources:
       taxonomy_llm_model: gpt-5.4-mini
       taxonomy_llm_sections_per_request: 5
       enable_tax_taxonomy: false
+      tax_module_relabel_on_model_change: false
       tx_metadata_agreement_batch_size: 10
       tx_metadata_mode: offline
       tx_metadata_web_search_verify_recent_pending: false

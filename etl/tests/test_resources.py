@@ -69,6 +69,7 @@ class PipelineConfigResourceTests(unittest.TestCase):
                 "enable_tax_taxonomy": True,
                 "tax_module_llm_model": "gpt-5.4-mini",
                 "tax_module_llm_clauses_per_request": 3,
+                "tax_module_relabel_on_model_change": True,
             },
         ):
             resources = get_resources()
@@ -90,6 +91,7 @@ class PipelineConfigResourceTests(unittest.TestCase):
         self.assertTrue(pipeline_config.enable_tax_taxonomy)
         self.assertEqual(pipeline_config.tax_module_llm_model, "gpt-5.4-mini")
         self.assertEqual(pipeline_config.tax_module_llm_clauses_per_request, 3)
+        self.assertTrue(pipeline_config.tax_module_relabel_on_model_change)
 
     def test_pipeline_config_defaults_taxonomy_to_llm(self) -> None:
         config = PipelineConfig()
@@ -103,6 +105,7 @@ class PipelineConfigResourceTests(unittest.TestCase):
         self.assertFalse(config.enable_tax_taxonomy)
         self.assertEqual(config.tax_module_llm_model, "gpt-5.4-mini")
         self.assertEqual(config.tax_module_llm_clauses_per_request, 5)
+        self.assertFalse(config.tax_module_relabel_on_model_change)
 
     def test_get_resources_accepts_repo_pipeline_config_yaml(self) -> None:
         # Loads the real etl/configs/pipeline_config.yaml — the exact path the
