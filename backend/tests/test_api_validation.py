@@ -69,9 +69,19 @@ class ApiValidationTests(unittest.TestCase):
 
     def test_legacy_register_route_is_not_registered(self):
         client = self.app.test_client()
-        res = client.post("/v1/auth/register", json={})
-        self.assertEqual(res.status_code, 404)
-        self.assertEqual((res.get_json() or {}).get("error"), "not_found")
+        for path in (
+            "/v1/auth/register",
+            "/v1/auth/login",
+            "/v1/auth/password/forgot",
+            "/v1/auth/password/reset",
+            "/v1/auth/email/resend",
+            "/v1/auth/email/verify",
+            "/v1/auth/google/credential",
+        ):
+            with self.subTest(path=path):
+                res = client.post(path, json={})
+                self.assertEqual(res.status_code, 404)
+                self.assertEqual((res.get_json() or {}).get("error"), "not_found")
 
     def test_generic_errors_use_machine_codes_in_envelope(self):
         client = self.app.test_client()

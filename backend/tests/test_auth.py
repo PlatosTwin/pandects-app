@@ -234,10 +234,6 @@ class AuthFlowTests(unittest.TestCase):
         res = client.get("/v1/auth/csrf")
         self.assertEqual(res.status_code, 200)
         csrf = self._csrf_cookie_value(client)
-        res = client.post("/v1/auth/register", json={})
-        self.assertEqual(res.status_code, 404)
-        res = client.post("/v1/auth/login", json={})
-        self.assertEqual(res.status_code, 404)
 
         self._create_local_user(email="a@example.com")
         self._set_cookie_session(client, email="a@example.com")
@@ -265,27 +261,6 @@ class AuthFlowTests(unittest.TestCase):
 
         res = client.get("/v1/auth/me")
         self.assertEqual(res.status_code, 401)
-
-    def test_register_and_login_record_signon_events(self):
-        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
-        client = self.app.test_client()
-        res = client.post("/v1/auth/register", json={})
-        self.assertEqual(res.status_code, 404)
-        res = client.post("/v1/auth/login", json={})
-        self.assertEqual(res.status_code, 404)
-
-    def test_register_persists_account_when_verification_email_delivery_fails(self):
-        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
-        client = self.app.test_client()
-        res = client.post("/v1/auth/register", json={})
-        self.assertEqual(res.status_code, 404)
-
-    def test_register_existing_user_still_succeeds_when_verification_email_delivery_fails(self):
-        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
-        client = self.app.test_client()
-        self._create_local_user(email="existing-unverified@example.com", verified=False, legal=False)
-        res = client.post("/v1/auth/register", json={})
-        self.assertEqual(res.status_code, 404)
 
     def test_logout_revokes_bearer_session(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
@@ -4621,48 +4596,6 @@ class AuthFlowTests(unittest.TestCase):
             assert row is not None
             self.assertIsNotNone(row.last_used_at)
             self.assertGreaterEqual(row.last_used_at, after_authorize)
-
-    def test_legacy_password_reset_routes_are_disabled(self):
-        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
-        client = self.app.test_client()
-        forgot = client.post("/v1/auth/password/forgot", json={"email": "reset@example.com"})
-        self.assertEqual(forgot.status_code, 404)
-
-        reset = client.post(
-            "/v1/auth/password/reset",
-            json={"token": "unused", "password": "newpassword123"},
-        )
-        self.assertEqual(reset.status_code, 404)
-
-    def test_legacy_email_verification_routes_are_disabled(self):
-        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
-        client = self.app.test_client()
-
-        resend = client.post("/v1/auth/email/resend", json={"email": "resend-fail@example.com"})
-        self.assertEqual(resend.status_code, 404)
-
-        verify = client.post("/v1/auth/email/verify", json={"token": "unused"})
-        self.assertEqual(verify.status_code, 404)
-
-    def test_legacy_google_credential_route_is_not_registered(self):
-        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
-        client = self.app.test_client()
-        res = client.post("/v1/auth/google/credential", json={"credential": "fake"})
-        self.assertEqual(res.status_code, 404)
-
-    def test_register_requires_captcha_when_enabled(self):
-        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
-        os.environ["TURNSTILE_ENABLED"] = "1"
-        os.environ["TURNSTILE_SITE_KEY"] = "test-site-key"
-        os.environ["TURNSTILE_SECRET_KEY"] = "test-secret-key"
-        client = self.app.test_client()
-        try:
-            res = client.post("/v1/auth/register", json={})
-            self.assertEqual(res.status_code, 404)
-        finally:
-            os.environ.pop("TURNSTILE_ENABLED", None)
-            os.environ.pop("TURNSTILE_SITE_KEY", None)
-            os.environ.pop("TURNSTILE_SECRET_KEY", None)
 
     def test_bearer_transport_issues_session_tokens(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
