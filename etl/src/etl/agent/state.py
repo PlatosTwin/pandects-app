@@ -17,6 +17,9 @@ from sqlalchemy.engine import Connection
 from etl.utils.pipeline_state_sql import canonical_components_cte_sql
 
 IN_LIST_CHUNK = 1000
+# Past this many uuids one read of the whole corpus is faster than chunked reads:
+# each chunk runs the full components query before its uuid filter applies.
+WHOLE_CORPUS_READ_FROM = 3 * IN_LIST_CHUNK
 MIN_BODY_PAGES = 5  # page gate in pipeline_state_sql.page_gating_agreements
 
 
@@ -40,6 +43,8 @@ class AgreementState:
     latest_xml_version: int | None = None
     latest_xml_status: str | None = None
     latest_xml_reason_code: str | None = None
+    # 'manual' on an invalid XML means a person retired it (duplicate, superseded version).
+    latest_xml_status_source: str | None = None
     latest_xml_ai_repair_attempted: bool = False
     latest_section_count: int = 0
     has_stale_body_tags: bool = False
@@ -49,6 +54,10 @@ class AgreementState:
     @property
     def is_not_paginated(self) -> bool:
         return self.paginated is False
+
+    @property
+    def xml_is_retired(self) -> bool:
+        return self.latest_xml_status == "invalid" and self.latest_xml_status_source == "manual"
 
     @property
     def page_review_pending(self) -> bool:
@@ -80,6 +89,10 @@ def fetch_states(
         _read_states(conn, schema, fields, where="", params={})
         return {u: AgreementState(agreement_uuid=u, **values) for u, values in fields.items()}
     uuids = sorted({u.lower() for u in agreement_uuids})
+    if len(uuids) > WHOLE_CORPUS_READ_FROM:
+        everything: dict[str, dict[str, Any]] = {}
+        _read_states(conn, schema, everything, where="", params={})
+        return {u: AgreementState(agreement_uuid=u, **everything.get(u, {})) for u in uuids}
     fields = {u: {} for u in uuids}
     for chunk in chunked(uuids):
         _read_states(conn, schema, fields, where="WHERE agreement_uuid IN :auuids", params={"auuids": tuple(chunk)})
@@ -124,6 +137,13 @@ def _read_states(
         GROUP BY agreement_uuid
         """
     )
+    invalid_xml_q = query(
+        f"""
+        SELECT agreement_uuid, status_source
+        FROM {schema}.xml
+        {where or 'WHERE agreement_uuid IS NOT NULL'} AND latest = 1 AND status = 'invalid'
+        """
+    )
     for row in conn.execute(agreements_q, params).mappings().fetchall():
         paginated = row["paginated"]
         fields.setdefault(str(row["agreement_uuid"]).lower(), {}).update(
@@ -149,6 +169,10 @@ def _read_states(
             latest_section_count=_int(row["latest_section_count"]),
             has_stale_body_tags=bool(row["has_stale_body_tags"]),
         )
+    for row in conn.execute(invalid_xml_q, params).mappings().fetchall():
+        key = str(row["agreement_uuid"]).lower()
+        if key in fields:
+            fields[key].update(latest_xml_status_source=row["status_source"])
     for row in conn.execute(pages_q, params).mappings().fetchall():
         key = str(row["agreement_uuid"]).lower()
         if key in fields:
@@ -221,6 +245,11 @@ def xml_build_reason(state: AgreementState) -> str:
     if state.has_latest_xml and not state.has_stale_body_tags:
         if state.latest_xml_status == "verified" and state.latest_section_count > 0:
             return "latest XML is verified, has sections, and no tag changed since it was built"
+        if state.xml_is_retired:
+            return (
+                f"latest XML was set invalid by hand ({state.latest_xml_reason_code}): it is retired, "
+                + "not waiting for a repair"
+            )
         if state.latest_xml_status == "invalid":
             return (
                 f"latest XML is invalid ({state.latest_xml_reason_code}) and no tag changed since: "

@@ -2,7 +2,7 @@
 
 Output contract, the same for every command:
 - stdout carries `PROGRESS <name> n/total ...` lines while the command works and
-  one final `RESULT <json>` line;
+  one final `RESULT <json>` line (`status` also prints `STATUS` summary lines);
 - stderr carries the log;
 - `--result PATH` also writes the full result as JSON;
 - a command that writes does nothing without `--apply` (a dry run is the default);
@@ -154,7 +154,7 @@ def _cmd_status(args: argparse.Namespace) -> int:
     scope = resolve_scope(args, runtime)
     with runtime.db.get_engine().connect() as conn:
         _ = conn.execute(text("SET SESSION TRANSACTION READ ONLY"))
-        status = build_status(conn, runtime.db.database, scope)
+        status = build_status(conn, runtime.db.database, scope, _emit)
     for line in status_lines(status):
         _emit(line)
     return finish(status, result_path=args.result, ok=True)

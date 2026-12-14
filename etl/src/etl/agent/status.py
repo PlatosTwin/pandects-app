@@ -10,7 +10,7 @@ Nothing in this module writes.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from sqlalchemy import bindparam, text
@@ -33,7 +33,9 @@ POSITION_ORDER = (
     "waiting:tagging",
     "waiting:xml_build",
     "waiting:xml_verify",
+    "waiting:post_repair_verify",
     "gate:invalid_xml",
+    "retired_xml",
     "waiting:sections",
     "processed",
 )
@@ -51,16 +53,23 @@ GATES: dict[str, dict[str, str]] = {
     },
     "page_review": {
         "what": "the page classifier's labels are too uncertain (review_flag = 1 with pages lacking "
-        + "gold_label), or fewer than 5 pages are labeled body. Tagging does not run.",
+        + "gold_label). Tagging does not run.",
         "next": "review contract `page-labels`: a gold label for every page of the agreement",
     },
+    "few_body_pages": {
+        "what": "every page has a label, but fewer than 5 pages are labeled body. Tagging does not run.",
+        "next": "review contract `page-labels` only if body pages are mislabeled; otherwise the "
+        + "document is not a full agreement: review contract `validity`, or ask the owner",
+    },
     "invalid_xml": {
-        "what": "the latest XML failed the hard rules. No sections are cut from it.",
+        "what": "the latest XML failed the hard rules. No sections are cut from it. An XML that a "
+        + "person set invalid (status_source = manual) is not here: see the position retired_xml.",
         "next": "review contract `xml-repair`: a tag or label fix that passes the rules, or a hand-accept",
     },
     "duplicates": {
         "what": "pairs the dedupe guard could not decide (agreement_dedupe_review.resolved = 0). "
-        + "This list holds nothing back: both agreements keep moving through the pipeline.",
+        + "This list holds nothing back: both agreements keep moving through the pipeline. A pair is "
+        + "moot when one side no longer exists or both sides are invalid; `count` leaves those out.",
         "next": "review contract `duplicates`: keep both, or name the copy to retire",
     },
 }
@@ -79,9 +88,10 @@ def position_of(state: AgreementState) -> str:
     if not state.has_latest_xml or state.has_stale_body_tags:
         return "waiting:xml_build"
     if state.latest_xml_status is None:
-        return "waiting:xml_verify"
+        # The xml_verify step takes only an XML the model repair cycle has not rebuilt.
+        return "waiting:post_repair_verify" if state.latest_xml_ai_repair_attempted else "waiting:xml_verify"
     if state.latest_xml_status != "verified":
-        return "gate:invalid_xml"
+        return "retired_xml" if state.xml_is_retired else "gate:invalid_xml"
     if state.latest_section_count == 0:
         return "waiting:sections"
     return "processed"
@@ -115,15 +125,28 @@ def _open_duplicate_pairs(conn: Connection, schema: str, scope: set[str] | None)
     rows = conn.execute(
         text(
             f"""
-            SELECT review_id, new_agreement_uuid, existing_agreement_uuid, reason,
-                   jaccard, containment, fingerprint_match, created_at
-            FROM {schema}.agreement_dedupe_review
-            WHERE resolved = 0
-            ORDER BY review_id
+            SELECT r.review_id, r.new_agreement_uuid, r.existing_agreement_uuid, r.reason,
+                   r.jaccard, r.containment, r.fingerprint_match, r.created_at,
+                   n.agreement_uuid IS NOT NULL AS new_exists, n.status AS new_status,
+                   e.agreement_uuid IS NOT NULL AS existing_exists, e.status AS existing_status
+            FROM {schema}.agreement_dedupe_review r
+            LEFT JOIN {schema}.agreements n ON n.agreement_uuid = r.new_agreement_uuid
+            LEFT JOIN {schema}.agreements e ON e.agreement_uuid = r.existing_agreement_uuid
+            WHERE r.resolved = 0
+            ORDER BY r.review_id
             """
         )
     ).mappings().fetchall()
     pairs = [dict(row) for row in rows]
+    for pair in pairs:
+        new_exists, existing_exists = bool(pair.get("new_exists")), bool(pair.get("existing_exists"))
+        pair["new_exists"], pair["existing_exists"] = new_exists, existing_exists
+        both_invalid = pair.get("new_status") == "invalid" and pair.get("existing_status") == "invalid"
+        pair["moot"] = (
+            "one side no longer exists"
+            if not (new_exists and existing_exists)
+            else "both sides are invalid agreements" if both_invalid else None
+        )
     if scope is None:
         return pairs
     return [
@@ -148,9 +171,21 @@ def _staging_cursor(conn: Connection, schema: str) -> dict[str, Any]:
     return dict(row) if row is not None else {}
 
 
-def build_status(conn: Connection, schema: str, agreement_uuids: Sequence[str] | None) -> dict[str, Any]:
+def build_status(
+    conn: Connection,
+    schema: str,
+    agreement_uuids: Sequence[str] | None,
+    emit: Callable[[str], None] | None = None,
+) -> dict[str, Any]:
     """The status report for the given uuids, or for every agreement when None."""
+
+    def progress(done: int) -> None:
+        if emit is not None:
+            emit(f"PROGRESS status {done}/3")
+
+    progress(0)
     states = fetch_states(conn, schema, agreement_uuids)
+    progress(1)
     positions: dict[str, list[str]] = {name: [] for name in POSITION_ORDER}
     for uuid in sorted(states):
         positions[position_of(states[uuid])].append(uuid)
@@ -161,7 +196,14 @@ def build_status(conn: Connection, schema: str, agreement_uuids: Sequence[str] |
         "validity": {u: "status is NULL; no verdict yet" for u in positions["gate:validity"]},
         "pagination": {u: PAGINATION_GATE_REASON for u in positions["gate:pagination"]},
         "page_review": {
-            u: page_gate_reason(states[u]) or "held by the page gate" for u in positions["gate:page_review"]
+            u: page_gate_reason(states[u]) or "held by the page gate"
+            for u in positions["gate:page_review"]
+            if states[u].page_review_pending or not states[u].too_few_body_pages
+        },
+        "few_body_pages": {
+            u: page_gate_reason(states[u]) or "held by the page gate"
+            for u in positions["gate:page_review"]
+            if states[u].too_few_body_pages and not states[u].page_review_pending
         },
         "invalid_xml": {
             u: (xml_reasons.get(u) or str(states[u].latest_xml_reason_code or "no stored reason"))
@@ -169,12 +211,23 @@ def build_status(conn: Connection, schema: str, agreement_uuids: Sequence[str] |
             for u in invalid_xml
         },
     }
+    progress(2)
     pairs = _open_duplicate_pairs(conn, schema, None if agreement_uuids is None else set(states))
+    open_pairs = [pair for pair in pairs if pair["moot"] is None]
+    retired = {
+        u: str(states[u].latest_xml_reason_code or "no stored reason") for u in positions["retired_xml"]
+    }
 
     gates: dict[str, dict[str, Any]] = {
         name: {**GATES[name], "count": len(items), "items": items} for name, items in gate_items.items()
     }
-    gates["duplicates"] = {**GATES["duplicates"], "count": len(pairs), "pairs": pairs}
+    gates["duplicates"] = {
+        **GATES["duplicates"],
+        "count": len(open_pairs),
+        "moot": len(pairs) - len(open_pairs),
+        "pairs": pairs,
+    }
+    progress(3)
     unknown = sorted(u for u, state in states.items() if not state.exists)
     return {
         "command": "status",
@@ -185,6 +238,7 @@ def build_status(conn: Connection, schema: str, agreement_uuids: Sequence[str] |
         },
         "gates": gates,
         "positions": positions,
+        "retired_xml": retired,
         "unknown_uuids": unknown,
         "staging_cursor": _staging_cursor(conn, schema),
     }

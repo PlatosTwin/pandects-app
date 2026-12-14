@@ -34,6 +34,10 @@ _CASES: dict[str, AgreementState] = {
     "waiting:tagging": _state(**_PAGES, tagged_body_page_count=12),
     "waiting:xml_build": _state(**_TAGGED),
     "waiting:xml_verify": _state(**_XML),
+    "waiting:post_repair_verify": _state(**_XML, latest_xml_ai_repair_attempted=True),
+    "retired_xml": _state(
+        **_XML, latest_xml_status="invalid", latest_xml_reason_code="superseded_version", latest_xml_status_source="manual"
+    ),
     "gate:invalid_xml": _state(**_XML, latest_xml_status="invalid", latest_xml_reason_code="section_non_sequential"),
     "waiting:sections": _state(**_XML, latest_xml_status="verified"),
     "processed": _state(**_XML, latest_xml_status="verified", latest_section_count=90),
@@ -72,8 +76,10 @@ def _conn() -> RecordingConnection:
         if "agreement_dedupe_review" in sql:
             return FakeResult(
                 [
-                    {"review_id": 1, "new_agreement_uuid": "processed", "existing_agreement_uuid": "elsewhere", "reason": "cover conflict"},
-                    {"review_id": 2, "new_agreement_uuid": "x", "existing_agreement_uuid": "y", "reason": "other"},
+                    {"review_id": 1, "new_agreement_uuid": "processed", "existing_agreement_uuid": "elsewhere", "reason": "cover conflict", "new_exists": 1, "existing_exists": 1, "new_status": "verified", "existing_status": "verified"},
+                    {"review_id": 2, "new_agreement_uuid": "x", "existing_agreement_uuid": "y", "reason": "other", "new_exists": 1, "existing_exists": 1, "new_status": None, "existing_status": "verified"},
+                    {"review_id": 3, "new_agreement_uuid": "processed", "existing_agreement_uuid": "gone", "reason": "other", "new_exists": 1, "existing_exists": 0, "new_status": "verified", "existing_status": None},
+                    {"review_id": 4, "new_agreement_uuid": "processed", "existing_agreement_uuid": "bad", "reason": "other", "new_exists": 1, "existing_exists": 1, "new_status": "invalid", "existing_status": "invalid"},
                 ]
             )
         if "pipeline_runs" in sql:
@@ -96,7 +102,7 @@ class BuildStatusTests(unittest.TestCase):
         status, _ = _build(sorted(_CASES))
         counts = status["counts"]
         self.assertEqual(sum(counts["positions"].values()), counts["agreements"])
-        self.assertEqual(counts["gates"], {"validity": 1, "pagination": 1, "page_review": 1, "invalid_xml": 1, "duplicates": 1})
+        self.assertEqual(counts["gates"], {"validity": 1, "pagination": 1, "page_review": 1, "few_body_pages": 0, "invalid_xml": 1, "duplicates": 1})
         gates = status["gates"]
         self.assertEqual(set(gates), set(GATES))
         self.assertIn("status is NULL", gates["validity"]["items"]["gate:validity"])
@@ -112,9 +118,37 @@ class BuildStatusTests(unittest.TestCase):
 
     def test_duplicate_pairs_are_limited_to_the_scope(self) -> None:
         scoped, _ = _build(sorted(_CASES))
-        self.assertEqual([pair["review_id"] for pair in scoped["gates"]["duplicates"]["pairs"]], [1])
+        self.assertEqual([pair["review_id"] for pair in scoped["gates"]["duplicates"]["pairs"]], [1, 3, 4])
         everything, _ = _build(None)
-        self.assertEqual([pair["review_id"] for pair in everything["gates"]["duplicates"]["pairs"]], [1, 2])
+        self.assertEqual([pair["review_id"] for pair in everything["gates"]["duplicates"]["pairs"]], [1, 2, 3, 4])
+
+    def test_moot_duplicate_pairs_are_flagged_and_not_counted(self) -> None:
+        status, _ = _build(None)
+        gate = status["gates"]["duplicates"]
+        self.assertEqual((gate["count"], gate["moot"]), (2, 2))
+        self.assertEqual(
+            {pair["review_id"]: pair["moot"] for pair in gate["pairs"]},
+            {1: None, 2: None, 3: "one side no longer exists", 4: "both sides are invalid agreements"},
+        )
+
+    def test_a_hand_retired_xml_is_not_sent_to_repair(self) -> None:
+        status, _ = _build(sorted(_CASES))
+        self.assertNotIn("retired_xml", status["gates"]["invalid_xml"]["items"])
+        self.assertEqual(status["retired_xml"], {"retired_xml": "superseded_version"})
+
+    def test_too_few_body_pages_is_its_own_gate(self) -> None:
+        few = _state("few", page_count=6, body_page_count=2, page_is_gated=True, review_flagged_pages=6)
+        with patch("etl.agent.status.fetch_states", return_value={"few": few}):
+            status = build_status(_conn(), "pdx", ["few"])  # pyright: ignore[reportArgumentType]
+        self.assertEqual(status["counts"]["positions"]["gate:page_review"], 1)
+        self.assertEqual(status["gates"]["page_review"]["items"], {})
+        self.assertIn("only 2 body pages", status["gates"]["few_body_pages"]["items"]["few"])
+
+    def test_progress_lines_are_emitted(self) -> None:
+        lines: list[str] = []
+        with patch("etl.agent.status.fetch_states", return_value={}):
+            _ = build_status(_conn(), "pdx", [], lines.append)  # pyright: ignore[reportArgumentType]
+        self.assertEqual(lines, [f"PROGRESS status {n}/3" for n in range(4)])
 
     def test_only_selects_are_issued(self) -> None:
         _, conn = _build(sorted(_CASES))
