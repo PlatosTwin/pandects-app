@@ -2,60 +2,80 @@
 
 ## Purpose
 
-`etl/` contains the Dagster jobs, assets, ML code, and data processing utilities used to ingest and enrich M&A agreements.
+`etl/` holds the Dagster pipelines that ingest M&A agreements from SEC EDGAR and turn them into the Pandects dataset: page classification, tagging, XML, sections, taxonomy, transaction metadata, embeddings and the reader index. `etl/ARCHITECTURE.md` describes the stages and the layers.
 
 ## What outside contributors can do here
 
 - review and improve the code
 - add tests and type-checking coverage
 - improve docs and developer ergonomics
-- make carefully scoped reviewed changes that do not require the maintainer's private data environment
+- make scoped changes that do not need the private data environment
 
-This directory is partially public but operationally maintainer-gated.
+The code is public, but running the pipeline needs the private MariaDB dataset and paid API keys.
 
 ## Required tools
 
-- Python 3.11
-- ETL virtualenv at `etl/.venv`
-- Dagster tooling for local pipeline work
+- Python 3.11 (see `etl/.python-version`)
+- the ETL virtualenv at `etl/.venv`, built from `etl/pyproject.toml` and `etl/uv.lock`
 
-## Public-safe checks
+## Layout
 
-Type check the ETL source:
+| Path | Contents |
+|---|---|
+| `src/etl/definitions.py` | Re-exports `defs`, the Dagster entry point |
+| `src/etl/defs/` | Dagster assets (one module per stage), `jobs.py` (jobs and `defs`), `resources.py` (DB, model and config resources) |
+| `src/etl/domain/` | Stage logic with no Dagster code. See `src/etl/domain/README.md`. |
+| `src/etl/models/` | Model code: NER tagger, page classifier, exhibit classifier, taxonomy models |
+| `src/etl/utils/` | Shared helpers (DB, SEC, batches, run state) and operator tools |
+| `configs/pipeline_config.yaml` | Default run config for `PipelineConfig` |
+| `sql/migrations/` | Hand-applied MariaDB migrations |
+| `taxonomy/` | Taxonomy packs (YAML). See `taxonomy/README.md`. |
+| `data/dedupe_eval/` | Small labeled set for the duplicate-detection eval |
+| `tests/` | Unit tests and `tests/fixtures/` |
 
-```bash
-caffeinate -i etl/.venv/bin/basedpyright etl/src
-```
+## Tests
 
-Run the ETL unit tests from `etl/` (some tests read files by relative path):
+Run the tests from `etl/`, because some tests read fixtures by relative path:
 
 ```bash
 cd etl && .venv/bin/python -m unittest discover -s tests
+cd etl && .venv/bin/python -m unittest tests.test_resources -v
 ```
 
-The `ETL Quality` GitHub Actions workflow runs both checks on every pull request that touches `etl/`.
+Type check the source from the repo root:
+
+```bash
+etl/.venv/bin/basedpyright etl/src
+```
+
+CI runs these checks (see "Checks" in the root `ARCHITECTURE.md`). CI sets no database or API credentials, so a new test must run without them. Tests use `unittest`. Put fixtures in `tests/fixtures/`.
+
+## Migrations
+
+The ETL writes to the main MariaDB dataset. Schema changes are SQL files in `sql/migrations/`, named `YYYYMMDD_<what>.sql` and written with `IF NOT EXISTS` so a second run does no harm. The maintainer applies them by hand. Assets check their tables with `assert_tables_exist` (`src/etl/utils/schema_guards.py`). New code follows that pattern: put a new table, column or index in a migration, not in asset code.
+
+`.gitignore` ignores `*.sql`. A new migration file needs its own `!` line there before `git add` works.
+
+## Data shape rules
+
+- `sections.section_standard_id` and `sections.section_standard_id_gold_label` often hold a JSON list of ids, not one id. A filter for one id must match both shapes: a plain value, and a member of the JSON list. `COALESCE(section_standard_id_gold_label, section_standard_id) = :id` alone is not enough.
+- In Python, parse these values with `parse_section_standard_ids` in `src/etl/domain/g_sections.py`. Do not write a new parser.
+
+## Scratch and one-off work
+
+Keep local one-off scripts, notebooks and data out of `src/etl/`. Put them in `etl/scratch/`. Git ignores everything there except its README, which gives the folder layout and how to run a script. The older ignored folders `etl/tmp/`, `etl/src/etl/tmp/` and `etl/backfills/` still exist. Never commit a file from these folders.
+
+A one-off tool that stays useful goes to `src/etl/utils/` with a test.
 
 ## Environment variables
 
-See:
+See `etl/.env.example` and the root `ENVIRONMENT.md` ("ETL"). Real ETL runs need `MARIADB_*` and the paid keys `OPENAI_API_KEY`, `VOYAGE_API_KEY` and `TYPESAFE_API_KEY`.
 
-- `etl/.env.example`
-- root `ENVIRONMENT.md`
+## Maintainer-only work
 
-Real ETL execution generally requires private MariaDB access and provider credentials such as `OPENAI_API_KEY` and `VOYAGE_API_KEY`.
-
-## Maintainer-only dependencies and quirks
-
-- many ETL assets assume the real main MariaDB dataset
-- some utilities read local env files directly for operational workflows
-- bulk backfills and repair flows are not part of normal outside-contributor onboarding
-- running Dagster jobs against real data is maintainer-only
-
-## Architecture notes
-
-- canonical Dagster definitions live in `etl/src/etl/defs/jobs.py`
-- `etl/src/etl/definitions.py` re-exports the canonical `defs`
-- default run config lives in `etl/configs/pipeline_config.yaml`
+- Running Dagster jobs or assets against real data. Several assets call paid APIs (see `etl/ARCHITECTURE.md`).
+- Bulk backfills and repair flows.
+- The local Dagster UI: `cd etl && .venv/bin/dg dev`.
 
 ## Taxonomy
 
@@ -71,6 +91,6 @@ Three taxonomy trees exist. Each has its own source and its own readers.
 
 ## Related docs
 
-- root [README.md](../README.md)
-- root [ENVIRONMENT.md](../ENVIRONMENT.md)
+- `etl/ARCHITECTURE.md`
+- root [README.md](../README.md) and [ENVIRONMENT.md](../ENVIRONMENT.md)
 - [backend/README.md](../backend/README.md)

@@ -1,0 +1,46 @@
+# ETL domain logic
+
+This folder holds the logic of each pipeline stage, apart from Dagster. The assets in `etl/src/etl/defs/` read and write the database and call these modules. No module here imports `dagster`.
+
+"Pure" below means the module does no I/O: no database, network, subprocess or file access. A pure module can be tested with plain inputs.
+
+"Used by" lists the non-test modules under `etl/src/etl/` that import each module, by folder. A split of a module into a package keeps its row.
+
+| Module | Used by | Pure | What it does |
+|---|---|---|---|
+| `a_staging.py` | defs: `a_staging_asset`; utils: `backfill_auto_verify_edgar`, `eval_dedupe_similarity` | no: SEC requests, exhibit classifier | Find new filings in the SEC index, pick exhibit candidates, fetch documents and signatures |
+| `b_pre_processing.py` | domain: `a_staging`; defs: `b_pre_processing_asset`; models: `exhibit_classifier/create_agreement_data` | no: SEC requests, Chrome subprocess, page classifier (TypeSafe) | Pull agreement content, split pages, classify page types, normalize text |
+| `c_tagging.py` | defs: `c_tagging_asset` | yes | NER tagging over pages through a model protocol |
+| `d_ai_repair.py` | defs: `d_ai_repair_asset` | yes | AI repair of NER tags: window choice, prompts, batch lines, strict output parsing |
+| `f_xml.py` | domain: `xml_df_repairs`; defs: `f_xml_asset`, `f_xml_repair_cycle_asset`, `h_taxonomy_asset`; utils: `xml_builder_change_report` | yes | Assemble agreement XML from tagged pages |
+| `g_sections.py` | domain: `f_xml`, `tax_module`; defs: `g_sections_asset`; utils: `latest_sections_search`, `section_text_search` | yes | Extract sections and their search text from XML |
+| `h_taxonomy.py` | defs: `h_taxonomy_asset` | yes | Taxonomy prompts, request bodies and label serialization |
+| `i_tx_metadata.py` | defs: `i_tx_metadata_asset` | yes | Transaction metadata schemas, prompts and response parsing |
+| `counsel.py` | defs: `i_tx_metadata_asset` | yes | Split, clean and name law-firm counsel |
+| `tax_module.py` | defs: `k_tax_module_asset` | yes | Find tax sections, extract tax clauses, build tax prompts |
+| `reader_index.py` | defs: `l_reader_index_asset`; utils: `reader_gold` | yes | Reader index: outline, defined terms and cross-references for one agreement XML |
+| `gating.py` | defs: `gating_asset`; utils: `post_asset_refresh` | no: runs SQL | Apply gating rules to the database |
+| `dedupe_signatures.py` | domain: `a_staging`; defs: `a_staging_asset`; utils: `agreement_signature_store`, `backfill_agreement_signatures`, `eval_dedupe_similarity` | yes | Content signatures and duplicate detection |
+| `taxonomy_pack.py` | no pipeline code (tests and `docs/plans/` scripts) | no: reads YAML files | Load and validate the taxonomy packs in `etl/taxonomy/` |
+| `xml_hard_rules.py` | domain: `xml_df_repairs`; defs: `d_ai_repair_asset`, `f_xml_asset`, `f_xml_repair_cycle_asset`; utils: `toc_validation_audit`, `xml_builder_change_report` | yes | Hard rules that decide whether an agreement XML tree is valid, and the reason codes for a failure |
+| `xml_df_repairs.py` | defs: `f_xml_asset`, `f_xml_repair_cycle_asset`; utils: `xml_builder_change_report` | yes | Safe tag repairs on the XML build DataFrames, kept only when they improve the hard-rule result |
+| `protocols.py` | domain: `c_tagging`, `h_taxonomy`; defs: `c_tagging_asset`, `h_taxonomy_asset` | yes | Shared structural types (`ContextProtocol`, `LoggerProtocol`) for domain functions that log through a Dagster context |
+
+XML text-repair helpers, all pure:
+
+| Module | Used by | What it does |
+|---|---|---|
+| `edgar_sgml.py` | domain: `f_xml` | Strip EDGAR SGML markup from pages of `.txt` filings |
+| `heading_titles.py` | domain: `f_xml`, `raw_spaces` | Restore the space between a heading number and its title |
+| `inline_tag_splits.py` | domain: `f_xml` | Rejoin ordinals and possessives split by an inline tag |
+| `page_furniture.py` | domain: `f_xml` | Strip running page headers and footers |
+| `page_joins.py` | domain: `f_xml` | Join a paragraph cut by a page break |
+| `raw_block_joins.py` | domain: `b_pre_processing`, `f_xml`, `raw_spaces` | Join paragraphs that the raw HTML prints as one block; parses HTML strings |
+| `raw_spaces.py` | domain: `f_xml` | Restore lost word spaces and drop added ones, using the filed page |
+| `txt_underlines.py` | domain: `f_xml` | Remove underline dash runs fused into `.txt` page text |
+| `xml_tag_repairs.py` | domain: `sentence_split_titles`, `xml_df_repairs` | Tag-boundary repairs for XML generation |
+| `sentence_split_titles.py` | domain: `xml_df_repairs` | Move a section's closing tag out of the clause's first sentence |
+
+Names: the letter prefix matches the asset module in `defs/`. Two modules have no prefix: `tax_module.py` serves `k_tax_module_asset.py`, and `reader_index.py` serves `l_reader_index_asset.py`. `h_taxonomy.py` (LLM taxonomy prompts), `tax_module.py` (tax clauses) and `taxonomy_pack.py` (taxonomy pack files) are three different things.
+
+A new module goes here when it holds stage logic that a test can call without Dagster. Keep it pure when you can, and add its row to this file.

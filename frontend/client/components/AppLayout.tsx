@@ -9,10 +9,10 @@ import { applySeoForLocation } from "@/lib/seo";
 import {
   installOutboundLinkTracking,
   sanitizeAnalyticsPath,
-  scheduleWhenBrowserIdle,
   trackPageview,
   trackTimeOnPage,
 } from "@/lib/analytics";
+import { scheduleWhenBrowserIdle } from "@/lib/idle";
 import {
   captureAttributionOnce,
   recordFirstPartyPageView,

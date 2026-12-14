@@ -1,127 +1,152 @@
 # Backend API Architecture
 
-## Overview
-- `backend/app.py` is the application composition layer: `create_app`, typed route deps (`_build_route_deps`, `_build_favorites_deps`), request-hook and blueprint registration, and the CLI commands. It holds no request logic. It still re-exports names tests reach for (`backend.app._create_api_key`, `_rate_limit_state`, ...); mutable state is re-exported by identity, but scalar tunables must be patched on the owning module.
-- `backend/routes/*` own HTTP resource wiring and response shaping.
-- `backend/services/*` own query orchestration and side-effect orchestration:
-  - `notifications.py` for maintainer emails (sign-ups, issue reports); the recipient is `ADMIN_NOTIFICATION_EMAIL`
-  - `dumps.py` for the R2 client and the active dump version (`X-Pandects-Dump-Hash`)
-  - `side_effects.py` for the per-app async task runner, usage buffer, and the after-request usage recorder
-  - `favorites_service.py` for favorites, projects, and tags (plus `FavoritesDeps`)
-- `backend/models/*` own ORM/reflection surfaces.
-- `backend/schemas/*` own request/response validation and serialization.
-- `backend/core/*` owns shared runtime plumbing:
-  - `config.py` for app/bootstrap config composition
-  - `errors.py` for the API error envelope and error handlers
-  - `hooks.py` for request hook wiring and header policy
-  - `rate_limit.py` for per-tier, per-endpoint, and per-account rate limits
-  - `caching.py` for `ttl_cached`, the in-process TTL cache
-- Auth runtime logic is split by domain in `backend/auth/`:
-  - `session_runtime.py` for session transport, cookies, auth DB/mock store, session tokens, request identity helpers
-  - `access.py` for resolving a request into an `AccessContext`, the `require_user` / `require_verified_user` gates, and the temporary lockdown gate
-  - `api_keys.py` for API key issuance, lookup, and last-used throttling
-  - `account.py` for account self-service (API key listings, usage rollups, issue-report validation, password policy)
-  - `identity_links.py` for linking external (Zitadel) identities to local users and parsing Zitadel notifications
-  - `email_runtime.py` for email normalization and Resend delivery helpers
-  - `oauth_runtime.py` for provider token exchange / JSON fetch helpers
-  - `captcha_runtime.py` for Turnstile verification helpers
-  - `legal_runtime.py` for legal acceptance validation/persistence and sign-on event logging
-  - `mcp_runtime.py` / `mcp_oauth_runtime.py` for MCP bearer-token identity and the MCP OAuth server
+The backend is a Flask app (`backend/app.py`) that serves the `/v1` REST API, the web client's internal UI routes, the auth routes, and the MCP server. It reads the main MariaDB dataset (schema `pdx` by default) and keeps users, sessions, API keys, favorites, usage, legal acceptances, MCP feedback and OAuth state in a separate auth database (SQLite locally, Postgres in production).
 
-## Runtime Flow
-```mermaid
-flowchart LR
-    A["backend/app.py (composition)"] --> B["Route deps"]
-    B --> C["backend/routes/*"]
-    C --> D["backend/services/*"]
-    D --> E["backend/models/*"]
+## Layers
+
+```
+app.py            composition: config, deps, hooks, blueprints
+  routes/*        HTTP wiring, argument parsing, response shaping
+    services/*    query and side-effect orchestration
+      models/*    ORM models and main-DB reflection
+schemas/*         request/response schemas (marshmallow)
+core/*            config, errors, hooks, rate limits, caches
+auth/*            session, API key, OAuth, email, captcha runtimes
+mcp/*             MCP routes and tools
 ```
 
-## Auth Flow
-```mermaid
-flowchart LR
-    R["backend/routes/auth/"] --> D["AuthDeps (built in backend/app.py)"]
-    R --> I["auth/identity_links"]
-    R --> A["auth/account"]
-    D --> S["session_runtime"]
-    D --> X["auth/access"]
-    D --> K["auth/api_keys"]
-    D --> E["email_runtime"]
-    D --> O["oauth_runtime"]
-    D --> C["captcha_runtime"]
-    D --> L["legal_runtime"]
-```
+| Layer | Owns | May import |
+|---|---|---|
+| `app.py` | `create_app`, the typed deps builders, request hooks and blueprint registration, CLI commands, the exact search-count cache | everything |
+| `routes/` | One blueprint module per resource. Parses arguments, applies route caches, shapes responses. | `services`, `schemas`, `core`, `auth`, `models`, the top-level helper modules |
+| `services/` | Queries and side effects shared by REST and MCP | `models`, `schemas`, `core` (including deps types from `core/deps.py`), `auth`, the top-level helper modules |
+| `models/` | `auth.py` (auth DB models), `main_db.py` (main DB reflection and connection) | `extensions` |
+| `schemas/` | Request and response schemas, the OpenAPI source | `filtering`, `text_search`, `services` (labels only) |
+| `core/` | Shared runtime plumbing and the deps contracts (`core/deps.py`) | `models`, `extensions`, `auth` (rate limits only) |
+| `auth/` | Auth runtimes | `core` (including `AuthDeps` from `core/deps.py`), `models`, `extensions` |
+| `mcp/` | `/mcp`, its metadata routes, and the tools | `services`, `auth`, `core`, `schemas`, `models`, `filtering`, `text_search`, `extensions`, deps types from `routes/deps.py` |
 
-## Route Dependency Injection
-- Dependency contracts are explicit and typed. `backend/core/deps.py` holds the protocols and the deps that services and auth helpers take (`SectionsServiceDeps`, `AgreementsDeps`, `ReferenceDataDeps`, `AuthDeps`). `backend/routes/deps.py` holds the route-only wrapper `SectionsDeps`; it also re-exports three core names for `backend/mcp/**` until those modules import `backend.core.deps` directly.
-- `backend.app._build_route_deps()` constructs, once per app:
-  - `SectionsDeps`
-  - `AgreementsDeps`
-  - `ReferenceDataDeps`
-  - `TaxClausesDeps` (defined in `backend/routes/tax_clauses.py`)
-  - `AuthDeps`
-- `backend.app._build_favorites_deps()` constructs `FavoritesDeps` (defined in `backend/services/favorites_service.py`).
-- `McpDeps` reuses the sections, agreements, reference-data, and tax-clauses deps.
-- Routes consume these dependency objects rather than dynamic module lookups.
-- `AccessContextProtocol` is the shared typed access-context contract for runtime route/service calls.
-- Keep dependency typing strict for helper call signatures; keep reflected SQLAlchemy model handles pragmatic where strict typing would add fragile casts.
+Services, core, models, auth and MCP never import `backend.app` or `backend/routes/`. Core and models also stay below services, MCP and auth. `backend/tests/test_import_layering.py` enforces this. Its allowlist names the only exceptions: four MCP modules still take deps types through the re-export in `backend/routes/deps.py`, and `core/rate_limit.py` imports `auth/session_runtime.py`. The test also fails when an allowlist entry is no longer needed.
 
-## Runtime Contracts
-- Refactors keep public paths, operationIds, payloads, and status codes stable (`test_route_contracts.py`); an intentional public change gets a `bulk/changelog/changelog.yml` entry.
-- Internal contracts are explicit:
-  - `register_sections_routes(*, deps: SectionsDeps) -> Blueprint`
-  - `register_agreements_routes(target_app: Flask, *, deps: AgreementsDeps) -> tuple[Blueprint, Blueprint, Blueprint]`
-  - `register_reference_data_routes(*, deps: ReferenceDataDeps) -> tuple[Blueprint, ...]` (taxonomy, NAICS, counsel, dumps, tax-clause taxonomy, changelog)
-  - `register_tax_clauses_routes(*, deps: TaxClausesDeps) -> Blueprint`
-  - `register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint`
-  - `register_favorites_routes(target_app: Flask, *, deps: FavoritesDeps) -> Blueprint`
+Top-level helper modules:
 
-## API Contract (OpenAPI)
-- The OpenAPI spec is the source of truth for every `/v1` route the web client calls. `backend/scripts/export_openapi.py` writes two committed files from the app (no database):
-  - `frontend/public/openapi.yaml`: the public spec (flask-smorest resources). The docs site renders it.
-  - `backend/openapi/ui-openapi.json`: the public spec plus the internal UI routes. `frontend/shared/api.gen.ts` is generated from it (`npm run gen:api`), and the response types in `frontend/shared/*.ts` alias it.
-- Public routes document their body with `@blp.response(status, Schema)`. Internal routes that are plain Flask views (summaries, filter options, page views, auth, favorites) are listed as `UiOperation`s in `backend/schemas/ui_api.py` (with `ui_auth.py`, `ui_favorites.py`); those schemas are documentation only and never serialize a response.
-- Schemas must match what the route returns: `required=True` when the key is always present, `allow_none=True` when it can be null. Response schemas only dump (marshmallow ignores `required`/`validate` on dump), so these flags change the spec, not the payload. A `@blp.response` schema does drop undeclared keys, so a new response field needs a schema field. When a route returns a `Response` object, flask-smorest passes it through and the schema is documentation only.
-- Errors are documented as `Error` (`backend/schemas/errors.py`, the `{"error", "message"}` envelope) through `PandectsApi.ERROR_SCHEMA` in `backend/extensions.py`; UI operations reference the same `DEFAULT_ERROR` response.
-- Workflow when a response changes: update the schema in `backend/schemas/`, run `backend/venv/bin/python -m backend.scripts.export_openapi`, then `npm run gen:api` in `frontend/`, and commit all three. CI fails otherwise: `export_openapi --check` (Backend Quality) and `npm run check:api` (Frontend Quality).
-- `backend/tests/test_openapi_spec.py` fails when a `/v1` Flask rule is in neither spec (or the short `UNDOCUMENTED_V1_RULES` allowlist: MCP OAuth server endpoints and the Zitadel webhook), or when a `UiOperation` names a route that no longer exists.
+| Module | Owns |
+|---|---|
+| `filtering.py` | The agreement metadata filter chain and the public-eligibility rule. Every REST route and MCP tool that filters agreements uses it. |
+| `search_counts.py` | Exact counts and the search-count cache key |
+| `text_search.py` | Parsing and compiling full-text search queries |
+| `redaction.py` | Redaction of agreement XML and of the reader index |
+| `summary_specs.py` | Metadata field-coverage specs for the summaries |
+| `extensions.py` | The SQLAlchemy `db` and the flask-smorest `api` |
+| `init_auth_db.py` | The Alembic entry point for the auth DB (the Fly release command) |
 
-## Error Envelope
-- Every `/v1` error body is `{"error": <code>, "message": <text>}` (`backend/core/errors.py`). `error` is a stable snake_case machine code; `message` is human text.
-- Generic errors (`abort(status, description=...)`, routing errors, marshmallow `ValidationError`, webargs 422s, SQLAlchemy failures) get the code for their status from `ERROR_CODES_BY_STATUS`: `bad_request`, `unauthorized`, `forbidden`, `not_found`, `method_not_allowed`, `conflict`, `payload_too_large`, `unsupported_media_type`, `validation_error` (422), `rate_limited`, `internal_error`, `bad_gateway`, `service_unavailable`, `gateway_timeout`; any other status uses its snake_case reason phrase.
-- A route with a more specific condition returns `json_error(status, error=<code>, message=...)` (for example `validation_error` from `load_json`, `rate_limited`, `captcha_required`, `legal_required`, `auth_failed`). Pass the response to `abort(...)` to raise it.
-- `/mcp` keeps JSON-RPC 2.0 error objects; the MCP OAuth metadata endpoints outside `/v1` are not covered.
+`services/`: agreement queries (the `agreements/` package: `metadata.py` holds the one agreement metadata projection, `listing.py` the list and index, `search.py` agreement search, `reads.py` single-agreement and single-section reads, `summaries.py`, `trends.py` and `filter_options.py` their payloads), section search (`sections_service.py`, which runs `run_sections`), the text-search plan engine shared by section and agreement search (`text_search_plans.py`: the plan race, its remembered-plan cache and `budgeted_exact_count`), the section-search count policy and planner estimates (`search_count_policy.py`), favorites (`favorites_service.py`), usage events (`usage.py`), `dumps.py` (R2 client, active dump version), `notifications.py` (maintainer emails), `side_effects.py` (background workers, usage recorder), `async_tasks.py` (the queue behind async side effects), `snippets.py` (XML excerpts for search), `reference_labels.py` (labels next to raw codes), `taxonomy_service.py` (taxonomy trees, labels, counts), `tax_clauses_service.py` (tax-clause search and the tax-clause reads for one agreement or section), `counsel_leaderboards.py`, `transaction_charts_service.py` and `transaction_chart_schema.py` (stored transaction structure charts). `agreements_service.py` is a temporary facade that re-exports 10 names (`agreement_metadata_columns`, `get_agreement_row`, `get_section`, `row_to_agreement_metadata`, `tax_clause_count`, `tax_clause_rows`, `industry_pairings`, `naics_label_by_code`, `ownership_trends`, `target_industries_by_year`) for the frozen MCP code and `app.py`; delete it when the MCP freeze ends, and import new code from `agreements/`.
+
+`core/`: `config.py`, `deps.py` (deps contracts), `ids.py` (shared UUID patterns), `errors.py`, `hooks.py`, `rate_limit.py`, `caching.py` (`ttl_cached`), `fulltext_slots.py` (server-wide cap on concurrent full-text searches), `pagination.py`, `runtime_utils.py`.
+
+## Route dependency injection
+
+- Route registration is explicit and typed. `backend/core/deps.py` holds the protocols and the deps that services and auth helpers take (`SectionsServiceDeps`, `AgreementsDeps`, `ReferenceDataDeps`, `AuthDeps`). `backend/routes/deps.py` holds the route-only wrapper `SectionsDeps` and re-exports some core names for `backend/mcp/**`. `TaxClausesDeps` is in `backend/routes/tax_clauses.py`, `TransactionChartsDeps` in `backend/routes/transaction_charts.py`, `FavoritesDeps` in `backend/services/favorites_service.py`, and `McpDeps` in `backend/mcp/routes/deps.py`.
+- `backend.app._build_route_deps()` builds `SectionsDeps`, `AgreementsDeps`, `ReferenceDataDeps`, `TaxClausesDeps` and `AuthDeps` once per app. `_build_favorites_deps()` builds `FavoritesDeps`.
+- `McpDeps` reuses the sections, agreements, reference-data and tax-clauses deps.
+- `AccessContextProtocol` is the shared typed access-context contract for route and service calls.
+
+Registration functions (called in `backend.app._register_blueprints`):
+
+| Function | Returns |
+|---|---|
+| `register_sections_routes(*, deps: SectionsDeps)` | `Blueprint` |
+| `register_agreements_routes(target_app, *, deps: AgreementsDeps)` | 3 blueprints |
+| `register_reference_data_routes(*, deps: ReferenceDataDeps)` | 6 blueprints: taxonomy, NAICS, counsel, dumps, tax-clause taxonomy, changelog |
+| `register_tax_clauses_routes(*, deps: TaxClausesDeps)` | `Blueprint` |
+| `register_transaction_charts_routes(...)` | `Blueprint`, registered only when `TRANSACTION_CHARTS_ENABLED=1` |
+| `register_telemetry_routes()` | `Blueprint` (`POST /v1/page-views`) |
+| `register_mcp_routes(...)` | `Blueprint` |
+| `register_auth_routes(app, *, deps: AuthDeps)` | `Blueprint` (prefix `/v1/auth`) |
+| `register_favorites_routes(target_app, *, deps: FavoritesDeps)` | `Blueprint` (prefix `/v1/me`) |
+
+## How to add a route
+
+1. Put the query logic in `backend/services/`. Use `filtering.py` for agreement filters.
+2. Add the handler to the resource's module in `backend/routes/`. Take what it needs from its deps object, not from module lookups.
+3. A public route documents its body with `@blp.response(status, Schema)` from `backend/schemas/`. An internal UI route adds a `UiOperation` in `backend/schemas/ui_api.py` (or `ui_auth.py`, `ui_favorites.py`).
+4. A new blueprint gets a `register_*` function and a call in `backend.app._register_blueprints`.
+5. Regenerate the specs and the frontend types (root `ARCHITECTURE.md`, "Generated files"). Commit the generated files.
+6. A change to the public API or the MCP tool surface needs an entry in `bulk/changelog/changelog.yml`.
+
+## Contracts that must not change by accident
+
+- Public paths, operationIds, payloads and status codes (`backend/tests/test_route_contracts.py`).
+- The MCP tool names, arguments, outputs and descriptions (snapshot fixtures in `backend/tests/`).
+- The error envelope (below).
+- Search counts: `/v1/sections`, `/v1/search/agreements` and `/v1/tax-clauses` never return a current-page lower bound such as `(page * page_size) + 1` as `total_count`. They return an exact count or a database or planner estimate that stays meaningful across pages. Sections search is the reference.
+
+## API contract (OpenAPI)
+
+- `backend/scripts/export_openapi.py` writes the public spec (`frontend/public/openapi.yaml`, rendered by the docs site) and the UI spec (`backend/openapi/ui-openapi.json`, the public spec plus the internal UI routes) from the app, with no database. The root `ARCHITECTURE.md` ("Generated files") lists what is generated from them.
+- Internal routes that are plain Flask views (summaries, filter options, page views, auth, favorites) are listed as `UiOperation`s. Those schemas are documentation only and never serialize a response.
+- Schemas must match what the route returns: `required=True` when the key is always present, `allow_none=True` when it can be null. Response schemas only dump, so these flags change the spec, not the payload. A `@blp.response` schema drops undeclared keys, so a new response field needs a schema field. When a route returns a `Response` object, the schema is documentation only.
+- Errors are documented as `Error` (`backend/schemas/errors.py`) through `PandectsApi.ERROR_SCHEMA` in `backend/extensions.py`.
+- `backend/tests/test_openapi_spec.py` fails when a `/v1` Flask rule is in neither spec nor the short `UNDOCUMENTED_V1_RULES` allowlist, or when a `UiOperation` names a route that does not exist.
+
+## Error envelope
+
+- Every `/v1` error body is `{"error": <code>, "message": <text>}` (`backend/core/errors.py`). `error` is a stable snake_case code. `message` is text for people.
+- Generic errors get the code for their status from `ERROR_CODES_BY_STATUS` (`bad_request`, `unauthorized`, `forbidden`, `not_found`, `validation_error` for 422, `rate_limited`, `internal_error`, and others).
+- A route with a more specific condition returns `json_error(status, error=<code>, message=...)`, for example `captcha_required` or `legal_required`. Pass the response to `abort(...)` to raise it.
+- `/mcp` keeps JSON-RPC 2.0 error objects.
 - Public docs: `docs/docs/guides/error-model.md`.
 
 ## Caching
-- `backend/core/caching.py` provides `ttl_cached(seconds, *, key=None, max_keys=None, retry_none_after=None)`. The decorated function is thread-safe, keyed by its arguments (or `key(...)`), bounded by `max_keys`, and exposes `.cache_clear()`, `.cache_set(value, *args)`, and `.cache_len()`. `clear_all_ttl_caches()` clears every instance.
-- It is bypassed when the current app has `testing = True`, so tests never see a payload cached by an earlier test; a test of caching itself sets `app.config["TTL_CACHE_IN_TESTS"] = True`.
-- `retry_none_after` treats a `None` result as an upstream failure: the last good value keeps serving and the call is not retried for that many seconds (used by `services/dumps.fetch_latest_dump_version`).
-- Route payload caches are module-level `ttl_cached` functions next to the routes that serve them, each with its TTL constant (read from the same env var as before) that also sets the response's `Cache-Control: max-age`: `routes/agreements` (agreements summary, status / deal-types summaries, counsel leaderboards, agreement trends, the default `/v1/filter-options` payload; a `fields=` subset is never cached) and `routes/reference_data.py` (NAICS, counsel, dumps list, dump manifests keyed by key + ETag, changelog with a 60 s `retry_none_after` negative cache). A deps-only payload uses a single slot (`_single_slot` ignores the deps argument). Tests seed one with `.cache_set(value, <any deps>)` under `TTL_CACHE_IN_TESTS`.
-- `services/taxonomy_service.py` keeps its own per-database cache for taxonomy trees and counts (`clear_reference_caches()`); `TAXONOMY_TTL_SECONDS` there also sets the taxonomy routes' `max-age`. `mcp/tools/changelog_info.py` keeps its own cache (it serves null, not stale, after a failed fetch). New caches use `ttl_cached`.
-- The paginated-search exact-count cache (`backend.app._cached_exact_query_count` over `backend/search_counts.py`) is a separate keyed memo scoped to the dump version.
 
-## Agreements Domain
-- `backend/filtering.py` owns the agreement metadata filter chain and the public-eligibility rule:
-  - `agreement_filter_predicates(cols, args, ...)` / `apply_agreement_filters(query, cols, args, ...)` build every agreement metadata filter (year and filing-date ranges, parties, price buckets, types, counsel, industries, deal fields, PE flags, `agreement_uuid`). `cols` is either `agreements` or `latest_sections_search`, which carry the same column names. Every REST route and MCP tool that filters agreements goes through it.
-  - `agreement_is_public_eligible_expr(agreements)` is the gated/unverified rule; `ineligible_agreement_uuids_query(...)` finds gated, unverified agreements that have rows in `latest_sections_search`; section search runs it once per request and adds an `agreement_uuid NOT IN (...)` exclusion only when it returns any, so the normal-case query plan is unchanged.
-- The `backend/services/agreements/` package owns agreement query logic for REST and MCP: `metadata.py` (`AGREEMENT_METADATA_COLUMNS` / `agreement_metadata_columns()` / `row_to_agreement_metadata()`, the one metadata projection), `listing.py` (list and index), `search.py`, `reads.py` (single reads), `summaries.py`, `trends.py`, and `filter_options.py`. Tax-clause reads live in `backend/services/tax_clauses_service.py`. `backend/services/agreements_service.py` only re-exports the old names for existing importers. `backend/routes/agreements/*` only parses arguments, applies caches, and shapes responses.
-- `backend/services/snippets.py` owns XML text extraction and match-focused snippets shared by agreement search and the MCP snippet tools.
-- `backend/services/text_search_plans.py` holds the text-search plan race (`fetch_with_text_plan_race`), its remembered-plan cache, and the budgeted exact count (`budgeted_exact_count`) that section and agreement text search share. `backend/services/search_count_policy.py` holds the section-search count policy (`sections_total_count_metadata`) and the planner estimates. `backend/services/sections_service.py` runs section search (`run_sections`).
-- Services, core, models, auth helpers, and MCP never import `backend.app` or route modules; they take their deps types from `backend/core/deps.py`. Core and models also stay below services, MCP, and auth. `backend/tests/test_import_layering.py` enforces this; its allowlist names the only exceptions (MCP still imports `backend.routes.deps`, and `core/rate_limit.py` imports `auth.session_runtime`).
+- `backend/core/caching.py` provides `ttl_cached(seconds, *, key=None, max_keys=None, retry_none_after=None)`. The decorated function is thread-safe, keyed by its arguments, bounded by `max_keys`, and has `.cache_clear()`, `.cache_set(value, *args)` and `.cache_len()`. `clear_all_ttl_caches()` clears every instance.
+- It is bypassed when the app has `testing = True`. A test of caching itself sets `app.config["TTL_CACHE_IN_TESTS"] = True`.
+- `retry_none_after` treats a `None` result as an upstream failure: the last good value keeps serving and the call is not retried for that many seconds.
+- Route payload caches are module-level `ttl_cached` functions next to their routes in `routes/agreements` and `routes/reference_data.py`. Each TTL constant also sets the response's `Cache-Control: max-age`. The TTLs come from env vars (see `ENVIRONMENT.md`).
+- `services/taxonomy_service.py` and `mcp/tools/changelog_info.py` keep their own caches. The exact search-count cache lives in `app.py` over `search_counts.py`. The text-plan cache lives in `services/text_search_plans.py`.
+- Use `ttl_cached` for a new cache.
 
-## Testing Guardrails
-- `backend/tests/test_route_contracts.py` checks route and operationId stability.
-- `backend/tests/test_auth_dependencies.py` checks auth dependency wiring.
-- `backend/tests/test_runtime_typing_guards.py` blocks broad file-level pyright suppressions in runtime files.
-- `backend/tests/test_import_layering.py` checks the import layering above.
-- `backend/tests/test_runtime_typing_guards.py` also guards narrow `Callable[..., Any]` usage in `backend/core/deps.py` (allowed only where SQLAlchemy expression typing is still dynamic).
-- `backend/tests/test_core_caching.py` covers `ttl_cached`; `backend/tests/test_api_validation.py` covers the error envelope codes.
+## Auth
 
-## Where New Code Should Live
-- New endpoint logic: `backend/routes/*` + `backend/services/*`.
-- New request/response schema: `backend/schemas/*`.
-- New DB model/reflection logic: `backend/models/*`.
-- Request-scoped plumbing shared across routes (limits, caches, error shapes): `backend/core/*`.
-- Auth/account behavior: `backend/auth/*`, wired into routes through `AuthDeps`.
-- App bootstrap/config-only changes and new route deps wiring: `backend/app.py`.
+`backend/auth/`:
+
+| Module | Owns |
+|---|---|
+| `session_runtime.py` | Session transport, cookies, auth DB and mock store, session tokens |
+| `access.py` | Resolving a request into an `AccessContext`, the `require_user` and `require_verified_user` gates, the temporary lockdown gate |
+| `api_keys.py` | API key issuance, lookup, last-used throttling |
+| `account.py` | Account self-service |
+| `identity_links.py` | Linking Zitadel identities to local users, parsing Zitadel notifications |
+| `email_runtime.py` | Email normalization and Resend delivery |
+| `oauth_runtime.py` | Provider token exchange and JSON fetch |
+| `captcha_runtime.py` | Turnstile checks |
+| `legal_runtime.py` | Legal acceptance and sign-on event logging |
+| `mcp_runtime.py`, `mcp_oauth_runtime.py` | MCP bearer-token identity and the built-in OAuth server (see `backend/MCP.md`) |
+
+Website sign-in uses pages in the web app backed by Zitadel. On the first successful sign-in the backend checks the Zitadel token. It reuses the local user linked to that issuer and subject (`auth_external_subjects`), or links a verified local user with the same verified email, or creates a user and links it. If current legal acceptance is missing, the web app shows a legal-acceptance step before the session is issued.
+
+The main website auth routes (prefix `/v1/auth`) are the Zitadel start, complete and finalize routes, password sign-in and sign-up, email verification and password reset. `backend/routes/auth/__init__.py` lists them all. A Zitadel email HTTP provider can call `POST /zitadel/notifications/email`. The backend checks the `Zitadel-Signature` header with `AUTH_ZITADEL_NOTIFICATION_SIGNING_KEY`. The variables are in `ENVIRONMENT.md` ("Website auth, email and other services").
+
+Auth DB schema changes go through Alembic only (`backend/alembic.ini`, `backend/migrations/`). Never add DDL at startup.
+
+## Testing guardrails
+
+- `backend/tests/test_route_contracts.py`: route and operationId stability.
+- `backend/tests/test_auth_dependencies.py`: auth deps wiring.
+- `backend/tests/test_runtime_typing_guards.py`: blocks broad file-level pyright suppressions in every tracked backend runtime file, allows no inline `type: ignore` or `pyright: ignore`, and guards `Callable[..., Any]` use in `backend/core/deps.py`.
+- `backend/tests/test_import_layering.py`: the import layering described under Layers.
+- `backend/tests/test_core_caching.py`: `ttl_cached`. `backend/tests/test_api_validation.py`: error envelope codes.
+- Run the backend tests with `SKIP_MAIN_DB_REFLECTION=1`. No test needs the main dataset.
+
+## Where new code goes
+
+| Code | Place |
+|---|---|
+| Endpoint logic | `backend/routes/*` and `backend/services/*` |
+| Request or response schema | `backend/schemas/*` |
+| DB model or reflection | `backend/models/*` |
+| Plumbing shared across routes (limits, caches, error shapes) | `backend/core/*` |
+| Auth or account behavior | `backend/auth/*`, wired into routes through `AuthDeps` |
+| New deps wiring and app config | `backend/app.py` |
+| Developer and CI scripts | `backend/scripts/` (run as `python -m backend.scripts.<name>`) |
+| Tests | `backend/tests/` (`unittest`) |
