@@ -2,9 +2,14 @@
 
 public_tables.txt, private_restore_tables.txt and dump_row_filters.txt share
 one format: everything after # is a comment, and blank lines are skipped.
-bulk/push_to_r2.sh reads the same files in bash with the same rules
-(read_table_file and the row filter loop); backend/tests/test_bulk_sync_metadata.py
-checks that the readers agree.
+bulk/push_to_r2.sh also reads these files in bash (read_table_file and the
+row filter loop), with the same comment and blank-line rules. It differs in
+two ways. The bash row filter loop stops the push when a line names a table
+but no condition, while read_row_filters skips that line. The bash
+read_table_file deletes all whitespace in a line, so "foo bar" becomes
+"foobar", while read_table_list keeps inner whitespace.
+backend/tests/test_bulk_sync_metadata.py checks that the table readers agree
+on a fixture without inner whitespace.
 """
 
 from __future__ import annotations

@@ -173,6 +173,8 @@ class PushScriptSourceTests(unittest.TestCase):
 
     def test_push_script_separates_public_and_private_restore_tables(self) -> None:
         script = _PUSH_TO_R2_PATH.read_text()
+        self.assertIn('PRIVATE_RESTORE_TABLES_FILE=', script)
+        self.assertIn('table allowlist not found:', script)
         self.assertIn('run_logical_dump "$LOGICAL_DIR" "${RESTORE_TABLES[@]}"', script)
         self.assertIn('run_public_sql_dump "$SQL_DUMP_FILE" "${PUBLIC_TABLES[@]}"', script)
         self.assertIn('"private_restore_tables"', script)
