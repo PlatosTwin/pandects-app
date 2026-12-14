@@ -1,6 +1,10 @@
 # pyright: reportPrivateUsage=false, reportAny=false
 import json
+import os
 import pickle
+import subprocess
+import sys
+import textwrap
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -9,7 +13,8 @@ from unittest.mock import patch
 
 import torch
 
-from etl.models.taxonomy.ml.taxonomy import TaxonomyConfig, TaxonomyInference, TaxonomyTrainer
+from etl.models.taxonomy.ml.inference import TaxonomyInference
+from etl.models.taxonomy.ml.taxonomy import TaxonomyConfig, TaxonomyTrainer
 from etl.models.taxonomy.ml.taxonomy_classes import TaxonomyClassifier
 from etl.models.taxonomy.ml.title_rules import resolve_title_rule_label, sort_prefix_rules
 
@@ -270,6 +275,56 @@ class ModelScoreParityTests(unittest.TestCase):
                     model_score_micro_weight=-0.1,
                 )
             )
+
+
+def _run_python(code: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "-c", textwrap.dedent(code)],
+        capture_output=True,
+        text=True,
+        env=os.environ.copy(),
+        timeout=600,
+        check=False,
+    )
+
+
+class ModuleImportSideEffectTests(unittest.TestCase):
+    """Run in a fresh interpreter: this test process has already imported the trainer."""
+
+    def test_importing_inference_skips_optuna_and_rng_seeding(self) -> None:
+        result = _run_python(
+            """
+            import random, sys
+            import numpy as np
+            import torch
+
+            def rng_state():
+                return (
+                    random.getstate(),
+                    np.random.get_state()[1].tobytes(),
+                    torch.random.get_rng_state().numpy().tobytes(),
+                    torch.get_float32_matmul_precision(),
+                )
+
+            before = rng_state()
+            import etl.models.taxonomy.ml.inference
+            assert rng_state() == before, "importing inference changed RNG or matmul state"
+            assert "optuna" not in sys.modules, "importing inference imported optuna"
+            assert "etl.models.taxonomy.ml.taxonomy" not in sys.modules, "inference imported the trainer"
+            """
+        )
+        self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+
+    def test_importing_the_trainer_still_seeds_at_import(self) -> None:
+        result = _run_python(
+            """
+            import torch
+            import etl.models.taxonomy.ml.taxonomy
+            assert torch.initial_seed() == 42, torch.initial_seed()
+            assert torch.get_float32_matmul_precision() == "high"
+            """
+        )
+        self.assertEqual(result.returncode, 0, result.stderr[-2000:])
 
 
 if __name__ == "__main__":
