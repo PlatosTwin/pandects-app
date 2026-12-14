@@ -13,6 +13,8 @@ on:
       - "bulk/schema_docs/table_docs.yml"
       - "backend/schemas/public_api.py"
       - "backend/mcp/**"
+      # Generated from the REST routes, so it changes with the public API.
+      - "frontend/public/openapi.yaml"
   push:
     branches: [ main ]
     paths:
@@ -20,6 +22,8 @@ on:
       - "bulk/schema_docs/table_docs.yml"
       - "backend/schemas/public_api.py"
       - "backend/mcp/**"
+      # Generated from the REST routes, so it changes with the public API.
+      - "frontend/public/openapi.yaml"
 
 permissions:
   contents: read
