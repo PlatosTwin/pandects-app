@@ -485,235 +485,42 @@ def _build_review_training_dataset(
         feature_columns=feature_columns,
     )
 
+REVIEW_LOGREG_C_VALUES = ("1.0", "0.5", "0.25", "0.15", "0.10", "0.05")
+# (learning_rate, max_depth, n_estimators); the name spells each value as written here.
+REVIEW_GBDT_SETTINGS = (("0.05", 2, 100), ("0.10", 2, 100), ("0.05", 3, 150), ("0.10", 3, 100))
+
+
 def _build_review_model_candidates() -> dict[str, Pipeline]:
-    return {
-        "logreg_balanced_l2_c1.0": Pipeline(
-            steps=[
-                ("scaler", StandardScaler()),
-                (
-                    "logreg",
-                    LogisticRegression(
-                        class_weight="balanced",
-                        max_iter=5000,
-                        random_state=2718,
-                        C=1.0,
-                    ),
-                ),
-            ]
-        ),
-        "logreg_balanced_l2_c0.5": Pipeline(
-            steps=[
-                ("scaler", StandardScaler()),
-                (
-                    "logreg",
-                    LogisticRegression(
-                        class_weight="balanced",
-                        max_iter=5000,
-                        random_state=2718,
-                        C=0.5,
-                    ),
-                ),
-            ]
-        ),
-        "logreg_balanced_l2_c0.25": Pipeline(
-            steps=[
-                ("scaler", StandardScaler()),
-                (
-                    "logreg",
-                    LogisticRegression(
-                        class_weight="balanced",
-                        max_iter=5000,
-                        random_state=2718,
-                        C=0.25,
-                    ),
-                ),
-            ]
-        ),
-        "logreg_balanced_l2_c0.15": Pipeline(
-            steps=[
-                ("scaler", StandardScaler()),
-                (
-                    "logreg",
-                    LogisticRegression(
-                        class_weight="balanced",
-                        max_iter=5000,
-                        random_state=2718,
-                        C=0.15,
-                    ),
-                ),
-            ]
-        ),
-        "logreg_balanced_l2_c0.10": Pipeline(
-            steps=[
-                ("scaler", StandardScaler()),
-                (
-                    "logreg",
-                    LogisticRegression(
-                        class_weight="balanced",
-                        max_iter=5000,
-                        random_state=2718,
-                        C=0.10,
-                    ),
-                ),
-            ]
-        ),
-        "logreg_balanced_l2_c0.05": Pipeline(
-            steps=[
-                ("scaler", StandardScaler()),
-                (
-                    "logreg",
-                    LogisticRegression(
-                        class_weight="balanced",
-                        max_iter=5000,
-                        random_state=2718,
-                        C=0.05,
-                    ),
-                ),
-            ]
-        ),
-        "logreg_unweighted_l2_c1.0": Pipeline(
-            steps=[
-                ("scaler", StandardScaler()),
-                (
-                    "logreg",
-                    LogisticRegression(
-                        max_iter=5000,
-                        random_state=2718,
-                        C=1.0,
-                    ),
-                ),
-            ]
-        ),
-        "logreg_unweighted_l2_c0.5": Pipeline(
-            steps=[
-                ("scaler", StandardScaler()),
-                (
-                    "logreg",
-                    LogisticRegression(
-                        max_iter=5000,
-                        random_state=2718,
-                        C=0.5,
-                    ),
-                ),
-            ]
-        ),
-        "logreg_unweighted_l2_c0.25": Pipeline(
-            steps=[
-                ("scaler", StandardScaler()),
-                (
-                    "logreg",
-                    LogisticRegression(
-                        max_iter=5000,
-                        random_state=2718,
-                        C=0.25,
-                    ),
-                ),
-            ]
-        ),
-        "logreg_unweighted_l2_c0.15": Pipeline(
-            steps=[
-                ("scaler", StandardScaler()),
-                (
-                    "logreg",
-                    LogisticRegression(
-                        max_iter=5000,
-                        random_state=2718,
-                        C=0.15,
-                    ),
-                ),
-            ]
-        ),
-        "logreg_unweighted_l2_c0.10": Pipeline(
-            steps=[
-                ("scaler", StandardScaler()),
-                (
-                    "logreg",
-                    LogisticRegression(
-                        max_iter=5000,
-                        random_state=2718,
-                        C=0.10,
-                    ),
-                ),
-            ]
-        ),
-        "logreg_unweighted_l2_c0.05": Pipeline(
-            steps=[
-                ("scaler", StandardScaler()),
-                (
-                    "logreg",
-                    LogisticRegression(
-                        max_iter=5000,
-                        random_state=2718,
-                        C=0.05,
-                    ),
-                ),
-            ]
-        ),
-        "gbdt_depth2_lr0.05_n100": Pipeline(
+    candidates: dict[str, Pipeline] = {}
+    for weighting in ("balanced", "unweighted"):
+        for c_value in REVIEW_LOGREG_C_VALUES:
+            logreg = LogisticRegression(
+                class_weight="balanced" if weighting == "balanced" else None,
+                max_iter=5000,
+                random_state=2718,
+                C=float(c_value),
+            )
+            candidates[f"logreg_{weighting}_l2_c{c_value}"] = Pipeline(
+                steps=[("scaler", StandardScaler()), ("logreg", logreg)]
+            )
+    for learning_rate, max_depth, n_estimators in REVIEW_GBDT_SETTINGS:
+        candidates[f"gbdt_depth{max_depth}_lr{learning_rate}_n{n_estimators}"] = Pipeline(
             steps=[
                 ("scaler", "passthrough"),
                 (
                     "gbdt",
                     GradientBoostingClassifier(
-                        learning_rate=0.05,
-                        max_depth=2,
+                        learning_rate=float(learning_rate),
+                        max_depth=max_depth,
                         min_samples_leaf=5,
-                        n_estimators=100,
+                        n_estimators=n_estimators,
                         random_state=2718,
                         subsample=0.8,
                     ),
                 ),
             ]
-        ),
-        "gbdt_depth2_lr0.10_n100": Pipeline(
-            steps=[
-                ("scaler", "passthrough"),
-                (
-                    "gbdt",
-                    GradientBoostingClassifier(
-                        learning_rate=0.10,
-                        max_depth=2,
-                        min_samples_leaf=5,
-                        n_estimators=100,
-                        random_state=2718,
-                        subsample=0.8,
-                    ),
-                ),
-            ]
-        ),
-        "gbdt_depth3_lr0.05_n150": Pipeline(
-            steps=[
-                ("scaler", "passthrough"),
-                (
-                    "gbdt",
-                    GradientBoostingClassifier(
-                        learning_rate=0.05,
-                        max_depth=3,
-                        min_samples_leaf=5,
-                        n_estimators=150,
-                        random_state=2718,
-                        subsample=0.8,
-                    ),
-                ),
-            ]
-        ),
-        "gbdt_depth3_lr0.10_n100": Pipeline(
-            steps=[
-                ("scaler", "passthrough"),
-                (
-                    "gbdt",
-                    GradientBoostingClassifier(
-                        learning_rate=0.10,
-                        max_depth=3,
-                        min_samples_leaf=5,
-                        n_estimators=100,
-                        random_state=2718,
-                        subsample=0.8,
-                    ),
-                ),
-            ]
-        ),
-    }
+        )
+    return candidates
 
 
 def _select_best_review_model(
