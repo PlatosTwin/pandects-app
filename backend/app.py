@@ -219,7 +219,6 @@ from backend.services.side_effects import record_request_usage as _record_reques
 # Retained for tests and modules that still import `metadata` from `backend.app`.
 metadata = _main_db_metadata
 
-_SKIP_MAIN_DB_REFLECTION = os.environ.get("SKIP_MAIN_DB_REFLECTION", "").strip() == "1"
 _ENABLE_MAIN_DB_REFLECTION = (
     os.environ.get("ENABLE_MAIN_DB_REFLECTION", "1").strip() != "0"
 )
@@ -243,16 +242,13 @@ _record_account_login_success = _rate_limit.record_account_login_success
 _account_login_key = _rate_limit.account_login_key
 
 _api_key_last_used_touch_state = _api_keys.api_key_last_used_touch_state
-_DUMMY_API_KEY_HASH = _api_keys.DUMMY_API_KEY_HASH
 _lookup_api_key = _api_keys.lookup_api_key
 _create_api_key = _api_keys.create_api_key
 _permanently_delete_api_key = _api_keys.permanently_delete_api_key
 _should_touch_api_key_last_used = _api_keys.should_touch_api_key_last_used
 
 _current_access_context = _access.current_access_context
-_require_user = _access.require_user
 _require_verified_user = _access.require_verified_user
-_user_id_is_verified = _access.user_id_is_verified
 _access_account_predates_today = _access.access_account_predates_today
 _temporary_access_gate = _access.temporary_access_gate
 
@@ -261,19 +257,9 @@ _send_flag_notification_email = _notifications.send_flag_notification_email
 _is_agreement_section_eligible = _notifications.is_agreement_section_eligible
 
 R2_BUCKET_NAME = _dumps.R2_BUCKET_NAME
-R2_ENDPOINT = _dumps.R2_ENDPOINT
 PUBLIC_DEV_BASE = _dumps.PUBLIC_DEV_BASE
-_fetch_latest_dump_version = _dumps.fetch_latest_dump_version
 _r2_client: _dumps.S3Client | None = _dumps.build_r2_client()
-client = _r2_client
 
-# Contract surface consumed by `backend.routes.auth` via app_module indirection.
-_AUTH_SCHEMA_EXPORTS = (
-    AuthApiKeySchema,
-    AuthDeleteAccountSchema,
-    AuthExternalSubjectLinkSchema,
-    AuthFlagInaccurateSchema,
-)
 _SECTION_ID_RE = re.compile(
     r"^(?:[0-9a-fA-F]{16}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
 )
