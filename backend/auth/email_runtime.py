@@ -154,6 +154,11 @@ def verify_zitadel_signature(*, raw_body: bytes, signature_header: str | None) -
     return hmac.compare_digest(computed, signature)
 
 
+# Well under gunicorn's 60 s worker timeout, so a hung render frees its thread
+# with a 503 before the worker is killed.
+EMAIL_RENDER_TIMEOUT_SECONDS = 20
+
+
 def _emails_workspace_dir() -> Path:
     return Path(__file__).resolve().parents[2] / "emails"
 
@@ -173,7 +178,15 @@ def render_react_email_template(*, template_name: str, props: dict[str, str]) ->
             text=True,
             capture_output=True,
             check=False,
+            timeout=EMAIL_RENDER_TIMEOUT_SECONDS,
         )
+    except subprocess.TimeoutExpired:
+        current_app.logger.error(
+            "React Email render timed out after %ss for %s.",
+            EMAIL_RENDER_TIMEOUT_SECONDS,
+            template_name,
+        )
+        abort(503, description="Email rendering is unavailable right now.")
     except OSError:
         current_app.logger.exception("React Email render failed to start.")
         abort(503, description="Email rendering is unavailable right now.")
