@@ -5,7 +5,7 @@ import {
   createEmptySearchFilters,
   parseSearchFilters,
 } from "./url-params";
-import { FULL_FILTERS, GOLDEN } from "./search-params-golden";
+import { FULL_FILTERS, GOLDEN } from "./search-params.fixture";
 
 describe("buildSearchStateParams", () => {
   it("omits default search state from the public search URL", () => {
