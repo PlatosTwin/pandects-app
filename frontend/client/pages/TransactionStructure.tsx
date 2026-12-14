@@ -642,9 +642,9 @@ export default function TransactionStructurePage() {
       description={description || undefined}
       actions={
         data?.status === "ok" ? (
-          // The view switch sits under the button, in the same place in both
-          // views, and leaves the chip row its full width.
-          <div className="flex flex-col items-end gap-2">
+          // The view switch sits under the button (beside it on a phone), in the
+          // same place in both views, and leaves the chip row its full width.
+          <div className="flex flex-row items-center gap-2 sm:flex-col sm:items-end">
             {openAgreement}
             <SegmentedControl
               aria-label="View"
