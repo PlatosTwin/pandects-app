@@ -6,7 +6,9 @@ This repo is open to outside contributions, but not every subsystem is equally a
 
 ## Repo layout
 
-- `frontend/`: Vite + React client, SSR/prerender server, shared frontend types
+[ARCHITECTURE.md](ARCHITECTURE.md) maps the areas, the data flow, where new files go, the generated files, the checks, and what each merge deploys.
+
+- `frontend/`: Vite + React client, prerender step, shared frontend types
 - `backend/`: Flask API, auth/session logic, MCP routes, OpenAPI source
 - `docs/`: Docusaurus guides and API reference site
 - `etl/`: Dagster pipelines and ML/data processing code
@@ -16,6 +18,10 @@ This repo is open to outside contributions, but not every subsystem is equally a
 - `branding/`: Shared brand links, tokens, and logo assets
 - `examples/`: public notebooks and API usage examples
 - `pg/`: maintainer notes for Fly Postgres auth DB access
+- `marketplace/`: listing material for MCP server directories
+- `paper/`: the Pandects paper (LaTeX) and its plots
+- `scripts/`: repo-wide checks such as `check_env_docs.py`
+- `graphify-out/`: generated code graph of the repo, rebuilt by CI on `main`; never edit or commit it from a branch
 
 ## Supported contribution paths
 
@@ -141,7 +147,6 @@ A small contributor-focused `Makefile` is provided:
 - `make docs-build`
 - `make etl-typecheck`
 
-`dev-all.sh` still exists, but it is a maintainer-oriented full-stack script. It assumes a much richer local environment than most outside contributors will have.
 
 ## Environment files
 
@@ -154,7 +159,7 @@ Each subsystem that reads env vars now has a colocated example file where that m
 - `emails/.env.example`
 - `db/.env.example`
 
-The high-level variable matrix lives in [ENVIRONMENT.md](ENVIRONMENT.md).
+[ENVIRONMENT.md](ENVIRONMENT.md) lists every variable the code reads. `python3 scripts/check_env_docs.py` checks that it stays complete.
 
 ## Maintainer-only infrastructure
 

@@ -205,6 +205,8 @@ Test switch: `REGEN_READER_CONTRACT=1` rewrites the expected fixture of `etl/tes
 | `MYDUMPER_THREADS`, `MYDUMPER_ROWS` | Dump tuning in `push_to_r2.sh`. | see the script | no |
 | `MYLOADER_THREADS` | Restore tuning. | `2` in `restore_from_r2.py` | no |
 
+`bulk/restore_prod.sh` also takes overrides for the Fly app names, machine sizes and timeouts. The comment at the top of the script lists them.
+
 ## Emails
 
 | Variable | Purpose | Secret |
