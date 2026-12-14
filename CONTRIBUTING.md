@@ -68,10 +68,14 @@ Useful PR content:
 
 Run the narrowest relevant checks for what you touched.
 
-- Backend: `caffeinate -i backend/venv/bin/python -m unittest discover backend/tests -v`
-- Frontend: `caffeinate -i npm test` and `caffeinate -i npm run typecheck` from `frontend/`
-- Docs: `caffeinate -i npm run build` from `docs/`
-- ETL: use the documented `basedpyright` or targeted ETL test commands when the change is genuinely ETL-scoped
+- Backend: `make backend-test`, `make backend-typecheck` and `make api-check`
+- Frontend: `npm test`, `npm run typecheck`, `npm run lint` and `npm run check:api` from `frontend/`
+- Docs: `yarn install --frozen-lockfile` and then `yarn build` from `docs/`
+- ETL: `make etl-lint`, `make etl-typecheck` and `make etl-test`
+- Changelog: `make changelog-render` when you edit `bulk/changelog/changelog.yml`
+- Everything CI runs, in order: `make ci-local`
+
+On macOS, the `make` targets wrap each command in `caffeinate -i` so the machine stays awake.
 
 If a workflow requires private data or credentials you do not have, say that explicitly in the PR rather than guessing.
 

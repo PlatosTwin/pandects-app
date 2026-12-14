@@ -21,7 +21,7 @@ This directory is partially public but operationally maintainer-gated.
 
 ## Public-safe checks
 
-Type check the ETL source and tests (the settings are in `[tool.basedpyright]` in `etl/pyproject.toml`):
+Type check the ETL source:
 
 ```bash
 cd etl && .venv/bin/basedpyright -p .
