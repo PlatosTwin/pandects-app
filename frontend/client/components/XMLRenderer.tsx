@@ -73,7 +73,6 @@ export { normalizeXmlText } from "@/lib/agreement-toc-text";
 
 const EMPTY_SET: ReadonlySet<string> = new Set<string>();
 
-const COLLAPSIBLE_TAGS = new Set(["article", "section"]);
 const AGREEMENT_REGION_LABELS = new Map([
   ["frontMatter", "Front Matter"],
   ["tableOfContents", "Table of Contents"],
@@ -208,6 +207,31 @@ function renderAgreementTableOfContents(
   );
 }
 
+function CollapseToggle({
+  collapsed,
+  onToggle,
+}: {
+  collapsed: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      data-collapse-toggle="true"
+      className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-md p-0.5 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:min-h-0 sm:min-w-0"
+      aria-expanded={!collapsed}
+      aria-label={collapsed ? "Expand section" : "Collapse section"}
+    >
+      {collapsed ? (
+        <ChevronRight className="w-4 h-4" aria-hidden="true" />
+      ) : (
+        <ChevronDown className="w-4 h-4" aria-hidden="true" />
+      )}
+    </button>
+  );
+}
+
 function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
   const {
     node,
@@ -254,7 +278,6 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
       ? node.uuid
       : undefined;
   const isCollapsed = collapsedTags.has(tagId);
-  const isCollapsible = COLLAPSIBLE_TAGS.has(node.tagName || "");
 
   const dataAttributes = sectionUuid
     ? { "data-section-uuid": sectionUuid }
@@ -401,22 +424,10 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
       return (
         <div {...containerProps}>
           <div className="group/heading flex items-start gap-2" data-section-heading="">
-            {isCollapsible && (
-              <button
-                type="button"
-                onClick={() => onToggleCollapse(tagId)}
-                data-collapse-toggle="true"
-                className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-md p-0.5 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:min-h-0 sm:min-w-0"
-                aria-expanded={!isCollapsed}
-                aria-label={isCollapsed ? "Expand section" : "Collapse section"}
-              >
-                {isCollapsed ? (
-                  <ChevronRight className="w-4 h-4" aria-hidden="true" />
-                ) : (
-                  <ChevronDown className="w-4 h-4" aria-hidden="true" />
-                )}
-              </button>
-            )}
+            <CollapseToggle
+              collapsed={isCollapsed}
+              onToggle={() => onToggleCollapse(tagId)}
+            />
 
             <HeadingTag className={cn(headerLevel, "min-w-0 flex-1 wrap-break-word text-foreground wrap-anywhere")}>
               {renderFindHighlights(title, findRegex)}
@@ -437,22 +448,10 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
       <div {...containerProps}>
         <div className="flex items-start gap-1.5">
           <div className="shrink-0">
-            {isCollapsible && (
-              <button
-                type="button"
-                onClick={() => onToggleCollapse(tagId)}
-                data-collapse-toggle="true"
-                className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-md p-0.5 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:min-h-0 sm:min-w-0"
-                aria-expanded={!isCollapsed}
-                aria-label={isCollapsed ? "Expand section" : "Collapse section"}
-              >
-                {isCollapsed ? (
-                  <ChevronRight className="w-4 h-4" aria-hidden="true" />
-                ) : (
-                  <ChevronDown className="w-4 h-4" aria-hidden="true" />
-                )}
-              </button>
-            )}
+            <CollapseToggle
+              collapsed={isCollapsed}
+              onToggle={() => onToggleCollapse(tagId)}
+            />
           </div>
 
           <div className="min-w-0 flex-1">
