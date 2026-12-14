@@ -1,14 +1,15 @@
-# pyright: reportAny=false, reportUnknownMemberType=false, reportUnknownArgumentType=false
+# pyright: reportAny=false, reportExplicitAny=false, reportUnknownMemberType=false, reportUnknownArgumentType=false
 import ast
+import importlib
 import json
 import unittest
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
-from typing import cast
+from typing import Any, cast
 from unittest.mock import patch
 
-import httpx
+import openai
 from dagster import AssetExecutionContext
 from openai import (
     APIStatusError,
@@ -186,6 +187,10 @@ class ReadOpenAIFileTextTests(unittest.TestCase):
             _ = read_openai_file_text(SimpleNamespace(text=lambda: b"bytes"))
 
 
+# The SDK's own HTTP package: openai 3 sends requests through httpx2, openai 2
+# through httpx. The mock transport and responses must come from that package.
+_http: Any = importlib.import_module("httpx2" if int(openai.__version__.split(".")[0]) >= 3 else "httpx")
+
 _BATCH_JSON = {
     "id": "batch_abc",
     "object": "batch",
@@ -197,31 +202,31 @@ _BATCH_JSON = {
 }
 
 
-def _sdk_client(handler: Callable[[httpx.Request], httpx.Response]) -> tuple[OpenAI, list[httpx.Request]]:
+def _sdk_client(handler: Callable[[Any], Any]) -> tuple[OpenAI, list[Any]]:
     """A real `openai.OpenAI` whose HTTP calls go to `handler`, never to the network."""
-    sent: list[httpx.Request] = []
+    sent: list[Any] = []
 
-    def record(request: httpx.Request) -> httpx.Response:
+    def record(request: Any) -> Any:
         sent.append(request)
         return handler(request)
 
     client = OpenAI(
         api_key="test-key",
         base_url="http://openai.test/v1",
-        http_client=httpx.Client(transport=httpx.MockTransport(record)),
+        http_client=_http.Client(transport=_http.MockTransport(record)),
     )
     return client, sent
 
 
-def _read_timeout(request: httpx.Request) -> httpx.Response:
-    raise httpx.ReadTimeout("no response", request=request)
+def _read_timeout(request: Any) -> Any:
+    raise _http.ReadTimeout("no response", request=request)
 
 
-def _responses(*responses: httpx.Response) -> Callable[[httpx.Request], httpx.Response]:
+def _responses(*responses: Any) -> Callable[[Any], Any]:
     """Answer each request with the next response in order."""
     queue = list(responses)
 
-    def handler(_request: httpx.Request) -> httpx.Response:
+    def handler(_request: Any) -> Any:
         if not queue:
             raise AssertionError("more batch create requests than the test expects")
         return queue.pop(0)
@@ -229,8 +234,8 @@ def _responses(*responses: httpx.Response) -> Callable[[httpx.Request], httpx.Re
     return handler
 
 
-def _error(status: int, headers: dict[str, str] | None = None) -> httpx.Response:
-    return httpx.Response(status, json={"error": {"message": "no"}}, headers=headers)
+def _error(status: int, headers: dict[str, str] | None = None) -> Any:
+    return _http.Response(status, json={"error": {"message": "no"}}, headers=headers)
 
 
 def _notes(exc: BaseException) -> str:
@@ -296,7 +301,7 @@ class CreateResponsesBatchOnceTests(unittest.TestCase):
 
     def test_rate_limited_create_is_retried_and_returns_the_batch(self) -> None:
         client, sent = _sdk_client(
-            _responses(_error(429, {"retry-after-ms": "1500"}), httpx.Response(200, json=_BATCH_JSON))
+            _responses(_error(429, {"retry-after-ms": "1500"}), _http.Response(200, json=_BATCH_JSON))
         )
         batch = self._create(client)
         self.assertEqual(getattr(batch, "id"), "batch_abc")
@@ -313,7 +318,7 @@ class CreateResponsesBatchOnceTests(unittest.TestCase):
 
     def test_conflict_on_create_is_retried_like_a_rate_limit(self) -> None:
         client, sent = _sdk_client(
-            _responses(_error(409, {"retry-after": "3"}), httpx.Response(200, json=_BATCH_JSON))
+            _responses(_error(409, {"retry-after": "3"}), _http.Response(200, json=_BATCH_JSON))
         )
         _ = self._create(client)
         self.assertEqual(len(sent), 2)
@@ -327,13 +332,13 @@ class CreateResponsesBatchOnceTests(unittest.TestCase):
 
     def test_retry_wait_is_capped(self) -> None:
         client, _sent = _sdk_client(
-            _responses(_error(429, {"retry-after": "3600"}), httpx.Response(200, json=_BATCH_JSON))
+            _responses(_error(429, {"retry-after": "3600"}), _http.Response(200, json=_BATCH_JSON))
         )
         _ = self._create(client)
         self.assertEqual(self.waits, [60.0])
 
     def test_success_sends_the_same_request_and_returns_the_batch(self) -> None:
-        client, sent = _sdk_client(_responses(httpx.Response(200, json=_BATCH_JSON)))
+        client, sent = _sdk_client(_responses(_http.Response(200, json=_BATCH_JSON)))
         batch = self._create(client)
         self.assertEqual(getattr(batch, "id"), "batch_abc")
         self.assertEqual(getattr(batch, "status"), "validating")

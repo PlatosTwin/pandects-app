@@ -2,10 +2,9 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any, Literal
 
-import httpx
 from dagster import AssetExecutionContext
 from openai import (
     APIConnectionError,
@@ -27,7 +26,7 @@ BATCH_CREATE_RETRY_BASE_SECONDS = 2.0
 BATCH_CREATE_RETRY_MAX_SECONDS = 60.0
 
 
-def _rejected_create_wait_seconds(headers: httpx.Headers, retries_done: int) -> float:
+def _rejected_create_wait_seconds(headers: Mapping[str, str], retries_done: int) -> float:
     for name, scale in (("retry-after-ms", 1000.0), ("retry-after", 1.0)):
         value = headers.get(name)
         if value is None:
