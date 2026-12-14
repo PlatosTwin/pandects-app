@@ -34,13 +34,23 @@ XML text-repair helpers, all pure:
 | `edgar_sgml.py` | domain: `f_xml` | Strip EDGAR SGML markup from pages of `.txt` filings |
 | `heading_titles.py` | domain: `f_xml`, `raw_spaces` | Restore the space between a heading number and its title |
 | `inline_tag_splits.py` | domain: `f_xml` | Rejoin ordinals and possessives split by an inline tag |
-| `page_furniture.py` | domain: `f_xml` | Strip running page headers and footers |
+| `f_xml_toc.py` | domain: `f_xml`, `f_xml_signature` | Format a printed table of contents as a browser shows it, and find its running lines |
+| `f_xml_signature.py` | domain: `f_xml` | Format signature pages as a browser shows them |
+| `page_furniture/` | domain: `f_xml`, `f_xml_toc` | Strip running page headers and footers (a package; modules below) |
 | `page_joins.py` | domain: `f_xml` | Join a paragraph cut by a page break |
 | `raw_block_joins.py` | domain: `b_pre_processing`, `f_xml`, `raw_spaces` | Join paragraphs that the raw HTML prints as one block; parses HTML strings |
 | `raw_spaces.py` | domain: `f_xml` | Restore lost word spaces and drop added ones, using the filed page |
 | `txt_underlines.py` | domain: `f_xml` | Remove underline dash runs fused into `.txt` page text |
 | `xml_tag_repairs.py` | domain: `sentence_split_titles`, `xml_df_repairs` | Tag-boundary repairs for XML generation |
 | `sentence_split_titles.py` | domain: `xml_df_repairs` | Move a section's closing tag out of the clause's first sentence |
+
+The `page_furniture/` package, one module per rule set. Importers use `etl.domain.page_furniture`:
+
+- `body_lines.py`: whole-line headers, footers and page numbers on body pages, before the pages are joined.
+- `fused.py`: furniture glued to the first or last body line of a page.
+- `nonbody.py`: page numbers and running lines on signature and back-matter pages.
+- `raw_edge.py`: furniture that the page as filed confirms, on all pages.
+- `_common.py`: tuning constants, result types and the helpers the other modules share.
 
 Names: the letter prefix matches the asset module in `defs/`. Two modules have no prefix: `tax_module.py` serves `k_tax_module_asset.py`, and `reader_index.py` serves `l_reader_index_asset.py`. `h_taxonomy.py` (LLM taxonomy prompts), `tax_module.py` (tax clauses) and `taxonomy_pack.py` (taxonomy pack files) are three different things.
 
