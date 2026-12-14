@@ -67,10 +67,6 @@ interface XMLRendererProps {
   onOverlayChange?: (overlay: ReaderOverlay | null) => void;
 }
 
-// Only the unused lib/agreement-search.ts imports this from here; drop the
-// re-export when that file is deleted.
-export { normalizeXmlText } from "@/lib/agreement-toc-text";
-
 const EMPTY_SET: ReadonlySet<string> = new Set<string>();
 
 const AGREEMENT_REGION_LABELS = new Map([
