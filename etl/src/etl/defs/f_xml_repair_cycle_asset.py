@@ -597,6 +597,18 @@ def regular_ingest_post_repair_build_xml_asset(
     pipeline_config: PipelineConfig,
     reconciled_agreement_uuids: List[str],
 ) -> List[str]:
+    should_skip, current_stage = should_skip_managed_stage(
+        context=context,
+        db=db,
+        job_name="regular_ingest",
+        stage_name="regular_ingest_post_repair_build_xml",
+    )
+    if should_skip:
+        context.log.info(
+            "regular_ingest_post_repair_build_xml_asset: skipping because logical run already reached %s.",
+            current_stage,
+        )
+        return []
     agreement_batch_size = pipeline_config.xml_agreement_batch_size
     target_agreement_uuids = load_active_scope_for_job(
         context,
@@ -758,6 +770,18 @@ def regular_ingest_post_repair_verify_xml_asset(
     pipeline_config: PipelineConfig,
     rebuilt_agreement_uuids: List[str],
 ) -> List[str]:
+    should_skip, current_stage = should_skip_managed_stage(
+        context=context,
+        db=db,
+        job_name="regular_ingest",
+        stage_name="regular_ingest_post_repair_verify_xml",
+    )
+    if should_skip:
+        context.log.info(
+            "regular_ingest_post_repair_verify_xml_asset: skipping because logical run already reached %s.",
+            current_stage,
+        )
+        return []
     agreement_batch_size = pipeline_config.xml_agreement_batch_size
     resume_openai_batches = pipeline_config.resume_openai_batches
     target_agreement_uuids = load_active_scope_for_job(
@@ -1042,6 +1066,18 @@ def ingestion_cleanup_a_post_repair_build_xml_asset(
     pipeline_config: PipelineConfig,
     reconciled_agreement_uuids: List[str],
 ) -> List[str]:
+    should_skip, current_stage = should_skip_managed_stage(
+        context=context,
+        db=db,
+        job_name="ingestion_cleanup_a",
+        stage_name="ingestion_cleanup_a_post_repair_build_xml",
+    )
+    if should_skip:
+        context.log.info(
+            "ingestion_cleanup_a_post_repair_build_xml_asset: skipping because logical run already reached %s.",
+            current_stage,
+        )
+        return []
     agreement_batch_size = pipeline_config.xml_agreement_batch_size
     target_agreement_uuids = load_active_scope_for_job(
         context,
@@ -1203,6 +1239,18 @@ def ingestion_cleanup_a_post_repair_verify_xml_asset(
     pipeline_config: PipelineConfig,
     rebuilt_agreement_uuids: List[str],
 ) -> List[str]:
+    should_skip, current_stage = should_skip_managed_stage(
+        context=context,
+        db=db,
+        job_name="ingestion_cleanup_a",
+        stage_name="ingestion_cleanup_a_post_repair_verify_xml",
+    )
+    if should_skip:
+        context.log.info(
+            "ingestion_cleanup_a_post_repair_verify_xml_asset: skipping because logical run already reached %s.",
+            current_stage,
+        )
+        return []
     agreement_batch_size = pipeline_config.xml_agreement_batch_size
     resume_openai_batches = pipeline_config.resume_openai_batches
     target_agreement_uuids = load_active_scope_for_job(

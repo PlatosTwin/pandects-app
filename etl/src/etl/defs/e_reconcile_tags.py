@@ -333,8 +333,7 @@ def regular_ingest_reconcile_tags(
         job_name="regular_ingest",
         stage_name="regular_ingest_reconcile_tags",
         log_prefix="regular_ingest_reconcile_tags",
-        # This stage re-runs on resume today; a separate change decides whether it should skip.
-        skip_if_completed=False,
+        skip_if_completed=True,
         skip_value=[],
         body=lambda: _reconcile_tags_for_requests(
             context,
@@ -363,8 +362,7 @@ def ingestion_cleanup_a_reconcile_tags(
         job_name="ingestion_cleanup_a",
         stage_name="ingestion_cleanup_a_reconcile_tags",
         log_prefix="ingestion_cleanup_a_reconcile_tags",
-        # This stage re-runs on resume today; a separate change decides whether it should skip.
-        skip_if_completed=False,
+        skip_if_completed=True,
         skip_value=[],
         body=lambda: _reconcile_tags_for_requests(
             context,
