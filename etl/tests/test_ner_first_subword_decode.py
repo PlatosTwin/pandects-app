@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import torch
 
-from etl.models.ner.ner import NERInference
+from etl.models.ner.ner_inference import NERInference
 from etl.models.ner.ner_classes import NERTagger, build_bioes_constraints
 
 ID2LABEL = {

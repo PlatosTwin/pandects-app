@@ -18,7 +18,8 @@ from unittest.mock import MagicMock, patch
 import torch
 
 import etl.models.ner.ner as ner_cli
-from etl.models.ner.ner import NERInference, NERTrainer
+from etl.models.ner.ner_inference import NERInference
+from etl.models.ner.ner_trainer import NERTrainer
 from etl.models.ner.ner_classes import (
     NERTagger,
     TrainDataset,
@@ -321,9 +322,9 @@ class NerInferenceInitTests(unittest.TestCase):
             patch("torch.backends.mps.is_available", return_value=mps),
             patch("torch.cuda.is_available", return_value=cuda),
             patch(
-                "etl.models.ner.ner.NERTagger.load_from_checkpoint", return_value=ckpt_model
+                "etl.models.ner.ner_inference.NERTagger.load_from_checkpoint", return_value=ckpt_model
             ) as load,
-            patch("etl.models.ner.ner.AutoTokenizer.from_pretrained", return_value=hf_tok) as tok,
+            patch("etl.models.ner.ner_inference.AutoTokenizer.from_pretrained", return_value=hf_tok) as tok,
         ):
             inference = NERInference(
                 ckpt_path="/fake.ckpt", label_list=label_list, review_threshold=0.8
@@ -533,7 +534,7 @@ assert "PL_GLOBAL_SEED" not in os.environ, "lightning seed was set"
 
 class NerImportSideEffectTests(unittest.TestCase):
     def test_import_leaves_sys_path_and_rng_alone(self) -> None:
-        for module in ["etl.models.ner.ner"]:
+        for module in ["etl.models.ner.ner", "etl.models.ner.ner_inference"]:
             with self.subTest(module=module):
                 result = subprocess.run(
                     [sys.executable, "-c", IMPORT_CHECK.format(module=module)],
