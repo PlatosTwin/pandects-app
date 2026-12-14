@@ -23,8 +23,19 @@ Apply   sets `agreements.status` to `verified` or `invalid` where it is still
         Then run the `pre_processing` step on the verified agreements.
 
 `prepare` fetches every filing from sec.gov, one request at a time, through
-the rate limiter of `domain/b_pre_processing`. A refusal (for example 403)
-stops `prepare` with an error; it is never read as an empty document.
+the rate limiter of `domain/b_pre_processing`.
+- A rerun into the same folder resumes: `run_prepare` refuses only a folder that
+  already has a manifest, and an `in/<uuid>.md` that is already there is reused,
+  not fetched again. Input files are written whole (temp file, then rename).
+- A 404 or 410 for one filing writes no input file. The filing is listed under
+  `not_fetched` in the manifest, with the reason, and is left out of `items`.
+- A refusal (403, 429), a server error after retries, a connection error, an
+  SEC block or notice page, or a document under `MIN_WORDS` words stops
+  `prepare` with an error that names the URL. It is never read as a document.
+
+Apply writes the status, category, links and reason to `agent_review_log`, and
+appends every decision left to the owner (a superseded uuid) to
+`owner_actions.json` in the review folder.
 """
 # pyright: reportAny=false, reportExplicitAny=false
 
@@ -34,15 +45,17 @@ import os
 import re
 from collections.abc import Callable, Sequence
 from datetime import date
+from pathlib import Path
 from typing import Any, cast
 from urllib.parse import urlparse
 
 from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Connection
 
-from etl.agent.review.base import Contract, Printer, ReviewDir, ReviewLog, SkipApply, problems
+from etl.agent.review.base import Contract, OutputMissing, Printer, ReviewDir, ReviewLog, SkipApply, problems
 from etl.agent.review.duplicates import (
     agreement_rows,
+    record_owner_actions,
     describe_agreement,
     excerpt_lines,
     open_pairs,
@@ -88,6 +101,16 @@ UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 FetchFn = Callable[[str], str]
+# A filing with fewer words than this after formatting is a notice or error page, not an agreement.
+MIN_WORDS = 200
+# Phrases of the pages sec.gov serves with status 200 when it blocks a client.
+SEC_BLOCK_PHRASES = (
+    "Request Rate Threshold Exceeded",
+    "Undeclared Automated Tool",
+    "Your Request Originates from an Undeclared Automated Tool",
+)
+GONE_STATUSES = (404, 410)
+HINT_RE = re.compile(r"^### Hint (\d+): possible duplicate of (\S+)$")
 
 
 class FetchRefused(RuntimeError):
@@ -99,6 +122,47 @@ def sec_fetch(url: str) -> str:
     from etl.domain.b_pre_processing import pull_agreement_content
 
     return pull_agreement_content(url)
+
+
+def http_status(exc: BaseException) -> int | None:
+    """The HTTP status of a failed fetch, when the error carries a response."""
+    response = getattr(exc, "response", None)
+    status = getattr(response, "status_code", None)
+    return status if isinstance(status, int) else None
+
+
+def block_phrase(content: str) -> str | None:
+    """The SEC block phrase in a fetched page, if any."""
+    lowered = content.lower()
+    return next((p for p in SEC_BLOCK_PHRASES if p.lower() in lowered), None)
+
+
+def _write_whole(path: Path, body: str) -> None:
+    tmp = path.with_name(path.name + ".tmp")
+    _ = tmp.write_text(body)
+    _ = tmp.replace(path)
+
+
+def item_from_input(path: Path) -> dict[str, Any] | None:
+    """The manifest item of an input file written by an earlier run; None if it cannot be read."""
+    url: str | None = None
+    words: int | None = None
+    pages: int | None = None
+    hints: list[dict[str, Any]] = []
+    for line in path.read_text().splitlines():
+        if line == "## Filing text":
+            break
+        if line.startswith("URL: ") and url is None:
+            url = line[5:].strip()
+        elif line.startswith("WORDS: "):
+            words = int(line[7:]) if line[7:].strip().isdigit() else None
+        elif line.startswith("PAGES: "):
+            pages = int(line[7:]) if line[7:].strip().isdigit() else None
+        elif match := HINT_RE.match(line):
+            hints.append({"review_id": int(match.group(1)), "other_uuid": match.group(2)})
+    if url is None or words is None or pages is None:
+        return None
+    return {"url": url, "words": words, "pages": pages, "hints": hints}
 
 
 def source_kind(url: str) -> tuple[str, bool, bool] | None:
@@ -212,7 +276,8 @@ For each input file, write `out/<uuid>.json`:
   when the document has none (for example a form).
 - `agreement_date`: `YYYY-MM-DD`, or null when the date is blank or missing.
 - `duplicate_of`: the uuid this filing duplicates, only with verdict invalid and category `duplicate`.
-  Category `duplicate` needs it.
+  Category `duplicate` needs it. It must be a duplicate hint of this filing or another filing of this folder,
+  and the copy that stays must be verified, or judged valid at high confidence in this folder.
 - `supersedes`: the uuid of the earlier version this filing replaces, only with verdict valid.
 - `reason`: one or two sentences with the deciding facts you read.
 - Decide each filing by reading, as a lawyer would. Do not write a keyword script that decides verdicts.
@@ -283,9 +348,18 @@ class ValidityContract(Contract):
         other_rows = agreement_rows(conn, schema, sorted(others - set(rows))) if others - set(rows) else {}
         all_rows = {**other_rows, **rows}
         items: dict[str, Any] = {}
+        not_fetched: dict[str, str] = {}
+        reused = 0
         total = len(agreement_uuids)
         emit(f"PROGRESS review_validity_prepare 0/{total}")
         for index, agreement_uuid in enumerate(agreement_uuids, start=1):
+            done = f"stopped after {index - 1} of {total}; no manifest was written. A rerun into this folder resumes."
+            input_path = rdir.input_path(agreement_uuid)
+            if input_path.is_file() and (item := item_from_input(input_path)) is not None:
+                items[agreement_uuid] = item
+                reused += 1
+                emit(f"PROGRESS review_validity_prepare {index}/{total} reused={reused}")
+                continue
             row = rows.get(agreement_uuid)
             if row is None:
                 raise ValueError(f"{agreement_uuid}: no agreements row")
@@ -296,17 +370,29 @@ class ValidityContract(Contract):
             try:
                 content = self.fetch(url)
             except Exception as exc:
+                status = http_status(exc)
+                if status in GONE_STATUSES:
+                    not_fetched[agreement_uuid] = f"HTTP {status} from {url}: the filing is not there"
+                    emit(f"PROGRESS review_validity_prepare {index}/{total} not_fetched={len(not_fetched)}")
+                    continue
                 raise FetchRefused(
-                    f"{agreement_uuid}: fetching {url} failed ({type(exc).__name__}: {exc}). "
-                    + f"Stopped after {index - 1} of {total}; no manifest was written. "
-                    + "If sec.gov refused (403), wait and run one fetch job at a time; do not retry in a loop."
+                    f"{agreement_uuid}: fetching {url} failed ({type(exc).__name__}: {exc}); {done} "
+                    + "If sec.gov refused (403 or 429), wait and run one fetch job at a time; do not retry in a loop."
                 ) from exc
             if not content or not content.strip():
-                raise FetchRefused(f"{agreement_uuid}: {url} returned an empty document; stopped after {index - 1} of {total}")
+                raise FetchRefused(f"{agreement_uuid}: {url} returned an empty document; {done}")
+            if (phrase := block_phrase(content)) is not None:
+                raise FetchRefused(
+                    f"{agreement_uuid}: {url} returned an SEC block page ({phrase!r}); {done} "
+                    + "Wait, and run one fetch job at a time."
+                )
             pages = filing_text(content, is_html=is_html, is_txt=is_txt)
             words = sum(len(p.split()) for p in pages)
-            if words == 0:
-                raise FetchRefused(f"{agreement_uuid}: {url} has no text after formatting; stopped after {index - 1} of {total}")
+            if words < MIN_WORDS:
+                raise FetchRefused(
+                    f"{agreement_uuid}: {url} has {words} words after formatting (the floor is {MIN_WORDS}): "
+                    + f"a notice or error page, not a filing; {done}"
+                )
             my_pairs = [p for p in pairs if agreement_uuid in (p["new_agreement_uuid"], p["existing_agreement_uuid"])]
             lines = [
                 f"# {agreement_uuid}",
@@ -335,14 +421,15 @@ class ValidityContract(Contract):
                     hints.append({"review_id": int(pair["review_id"]), "other_uuid": other})
                     lines += ["", f"### Hint {int(pair['review_id'])}: possible duplicate of {other}"]
                     lines += pair_lines(pair)
-                    lines += [""] + describe_agreement("Other agreement", other, other_row)
+                    other_url = pair["existing_url"] if other == pair["existing_agreement_uuid"] else pair["new_url"]
+                    lines += [""] + describe_agreement("Other agreement", other, other_row, pair_url=str(other_url))
                     lines += [""] + excerpt_lines(conn, schema, "Other agreement", other, other_row)
             lines += ["", "## Filing text", ""]
             lines.append(f"\n\n{PAGE_BREAK}\n\n".join(pages))
-            _ = rdir.input_path(agreement_uuid).write_text("\n".join(lines) + "\n")
+            _write_whole(input_path, "\n".join(lines) + "\n")
             items[agreement_uuid] = {"url": url, "words": words, "pages": len(pages), "hints": hints}
             emit(f"PROGRESS review_validity_prepare {index}/{total}")
-        return {"items": items}
+        return {"items": items, "not_fetched": not_fetched, "review_dir": str(rdir.root)}
 
     def validate_one(self, agreement_uuid: str, output: Any, manifest: dict[str, Any]) -> tuple[Any, list[str]]:
         if not isinstance(output, dict):
@@ -425,7 +512,17 @@ class ValidityContract(Contract):
         }
         return judgment, notes
 
-    def _plan(self, conn: Connection, schema: str, agreement_uuid: str, judgment: dict[str, Any], *, lock: bool) -> str:
+    def _plan(
+        self,
+        conn: Connection,
+        schema: str,
+        agreement_uuid: str,
+        judgment: dict[str, Any],
+        manifest: dict[str, Any],
+        folder: Path | None,
+        *,
+        lock: bool,
+    ) -> str:
         """The new status; raises `SkipApply` when apply must not write."""
         if judgment["confidence"] != "high":
             raise SkipApply(f"needs a second review (confidence {judgment['confidence']})")
@@ -440,15 +537,58 @@ class ValidityContract(Contract):
             raise SkipApply(f"status is already '{row['status']}'")
         duplicate_of = judgment["duplicate_of"]
         if duplicate_of is not None:
-            other = conn.execute(
-                text(f"SELECT status FROM {schema}.agreements WHERE agreement_uuid = :uuid"),
-                {"uuid": duplicate_of},
-            ).mappings().first()
-            if other is None:
-                raise SkipApply(f"the agreement it duplicates, {duplicate_of}, does not exist: needs a second review")
-            if other["status"] == "invalid":
-                raise SkipApply(f"the agreement it duplicates, {duplicate_of}, is invalid: needs a second review")
+            self._check_kept_copy(conn, schema, agreement_uuid, duplicate_of, manifest, folder)
         return "verified" if judgment["verdict"] == "valid" else "invalid"
+
+    def _check_kept_copy(
+        self,
+        conn: Connection,
+        schema: str,
+        agreement_uuid: str,
+        duplicate_of: str,
+        manifest: dict[str, Any],
+        folder: Path | None,
+    ) -> None:
+        """The copy that stays must be a hint or a filing of this folder, and valid.
+
+        Valid means `verified` in the database, or judged valid at high confidence in this
+        folder (its output file is read from the folder), so the apply order does not matter.
+        """
+        item = manifest["items"].get(agreement_uuid, {})
+        hinted = {str(h["other_uuid"]) for h in item.get("hints", [])}
+        in_folder = duplicate_of in manifest["items"]
+        if duplicate_of not in hinted and not in_folder:
+            raise SkipApply(
+                f"duplicate_of {duplicate_of} is neither a duplicate hint of this filing nor a filing of this "
+                + "review folder: needs a second review"
+            )
+        other = conn.execute(
+            text(f"SELECT status FROM {schema}.agreements WHERE agreement_uuid = :uuid"),
+            {"uuid": duplicate_of},
+        ).mappings().first()
+        if other is None:
+            raise SkipApply(f"the agreement it duplicates, {duplicate_of}, does not exist: needs a second review")
+        if other["status"] == "invalid":
+            raise SkipApply(f"the agreement it duplicates, {duplicate_of}, is invalid: needs a second review")
+        if other["status"] == "verified":
+            return
+        if in_folder and folder is not None:
+            try:
+                judged, _ = self.validate_one(duplicate_of, ReviewDir(folder).read_output(duplicate_of), manifest)
+            except (OutputMissing, ValueError, TypeError, KeyError):
+                judged = None
+            if judged is not None and judged["verdict"] == "valid" and judged["confidence"] == "high":
+                return
+        raise SkipApply(
+            f"the agreement it duplicates, {duplicate_of}, is not verified and is not judged valid at high "
+            + "confidence in this folder: apply that filing first, or give it a second review"
+        )
+
+    @staticmethod
+    def _owner_lines(agreement_uuid: str, judgment: dict[str, Any]) -> list[str]:
+        if judgment["supersedes"] is None:
+            return []
+        return [f"owner: {judgment['supersedes']} is superseded by {agreement_uuid} (version to serve)"]
 
     @staticmethod
     def _outcome(judgment: dict[str, Any], status: str, *, dry_run: bool) -> str:
@@ -463,7 +603,8 @@ class ValidityContract(Contract):
     def check_one(
         self, runtime: Runtime, conn: Connection, agreement_uuid: str, judgment: Any, manifest: dict[str, Any]
     ) -> str:
-        status = self._plan(conn, runtime.db.database, agreement_uuid, judgment, lock=False)
+        folder = Path(manifest["review_dir"]) if manifest.get("review_dir") else None
+        status = self._plan(conn, runtime.db.database, agreement_uuid, judgment, manifest, folder, lock=False)
         return self._outcome(judgment, status, dry_run=True)
 
     def apply_one(
@@ -475,15 +616,27 @@ class ValidityContract(Contract):
         manifest: dict[str, Any],
         log: ReviewLog,
     ) -> str:
+        """Write inside the open transaction; then append the owner lines to `owner_actions.json`.
+
+        The framework passes no folder path to `apply_one`. `log.source_dir` holds the review
+        folder (cut to 512 characters by `ReviewLog`), so the folder is read and written there.
+        """
         schema = runtime.db.database
-        status = self._plan(conn, schema, agreement_uuid, judgment, lock=True)
+        folder = Path(log.source_dir)
+        status = self._plan(conn, schema, agreement_uuid, judgment, manifest, folder, lock=True)
         log.record(
             agreement_uuid=agreement_uuid,
             target_table="agreements",
             target_key=agreement_uuid,
             action="set_status",
             before={"status": None},
-            after={"status": status},
+            after={
+                "status": status,
+                "category": judgment["category"],
+                "duplicate_of": judgment["duplicate_of"],
+                "supersedes": judgment["supersedes"],
+                "reason": judgment["reason"],
+            },
         )
         result = conn.execute(
             text(f"UPDATE {schema}.agreements SET status = :status WHERE agreement_uuid = :uuid AND status IS NULL"),
@@ -491,8 +644,11 @@ class ValidityContract(Contract):
         )
         if result.rowcount != 1:
             raise SkipApply("the status changed during apply")
+        _ = record_owner_actions(
+            folder, contract=self.name, agreement_uuid=agreement_uuid,
+            lines=self._owner_lines(agreement_uuid, judgment), run_tag=log.run_tag,
+        )
         return self._outcome(judgment, status, dry_run=False)
-
 
 def _text(value: Any) -> str:
     return "(not stored)" if value is None or str(value).strip() == "" else str(value)
@@ -515,7 +671,10 @@ __all__ = [
     "CONTRACT",
     "FetchRefused",
     "ValidityContract",
+    "block_phrase",
     "filing_text",
+    "http_status",
+    "item_from_input",
     "sec_fetch",
     "source_kind",
 ]

@@ -14,29 +14,43 @@ Output  out/<new uuid>.json {"pairs": [{"review_id": N, "verdict":
                             "same_document"|"same_deal_new_version"|"different",
                             "keep": "new"|"existing"|"both", "reason": "..."}]}
                             with every open review_id of that agreement once
-Apply   sets `agreement_dedupe_review.resolved = 1` on each judged pair. For a
+Apply   sets `agreement_dedupe_review.resolved = 1` on each judged pair, and logs the
+        verdict, keep, other uuid and reason with it. A pair whose kept side is gone or
+        invalid is not applied. For a
         `same_document` pair that keeps the existing agreement, sets the new
         agreement's `status` to `invalid` while it is still NULL and has no
         pages. Everything else that would retire an agreement (a verified or
         paged copy, a superseded version, an existing copy) is only named in
-        the outcome: a permanent delete is the owner's decision. Nothing is
-        ever deleted.
+        the outcome and in `owner_actions.json` of the review folder: a
+        permanent delete is the owner's decision. Nothing is ever deleted.
 """
 # pyright: reportAny=false, reportExplicitAny=false
 
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any, cast
 
 from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Connection
 
-from etl.agent.review.base import Contract, Printer, ReviewDir, ReviewLog, SkipApply, problems
+from etl.agent.review.base import (
+    Contract,
+    Printer,
+    ReviewDir,
+    ReviewLog,
+    SkipApply,
+    now_utc,
+    problems,
+    write_json,
+)
 from etl.agent.runtime import Runtime
 from etl.agent.state import chunked
 
 REVIEW_TABLE = "agreement_dedupe_review"
+OWNER_ACTIONS_FILE = "owner_actions.json"
 VERDICTS = ("same_document", "same_deal_new_version", "different")
 KEEPS = ("new", "existing", "both")
 PAIR_KEYS = frozenset({"review_id", "verdict", "keep", "reason"})
@@ -125,15 +139,52 @@ def _value(value: Any) -> str:
     return str(value)
 
 
+def record_owner_actions(
+    folder: Path, *, contract: str, agreement_uuid: str, lines: Sequence[str], run_tag: str
+) -> int:
+    """Append owner decisions to `owner_actions.json` in the review folder; return how many were new.
+
+    A line already in the file for the same agreement is not added again, so a retried
+    transaction does not write it twice.
+    """
+    if not lines:
+        return 0
+    path = folder / OWNER_ACTIONS_FILE
+    entries: list[dict[str, Any]] = json.loads(path.read_text()) if path.is_file() else []
+    known = {(e.get("agreement_uuid"), e.get("action")) for e in entries}
+    added = 0
+    for line in lines:
+        if (agreement_uuid, line) in known:
+            continue
+        entries.append(
+            {"contract": contract, "agreement_uuid": agreement_uuid, "action": line, "run_tag": run_tag,
+             "recorded_at": now_utc()}
+        )
+        known.add((agreement_uuid, line))
+        added += 1
+    if added:
+        write_json(path, entries)
+    return added
+
+
 def _number(value: Any) -> str:
     return "(none)" if value is None else f"{float(value):.3f}"
 
 
-def describe_agreement(label: str, agreement_uuid: str, row: dict[str, Any] | None) -> list[str]:
-    """Markdown lines with the stored facts of one agreement."""
+def describe_agreement(
+    label: str, agreement_uuid: str, row: dict[str, Any] | None, *, pair_url: str | None = None
+) -> list[str]:
+    """Markdown lines with the stored facts of one agreement.
+
+    `pair_url` is the URL the dedupe pair stored for this side: the only fact left when the
+    agreements row is gone.
+    """
     lines = [f"### {label}: {agreement_uuid}"]
     if row is None:
-        return lines + ["- no agreements row: the agreement was deleted"]
+        return lines + [
+            f"- URL (from the dedupe pair): {_value(pair_url)}",
+            "- no agreements row: the agreement was deleted. Judge this side from its URL.",
+        ]
     lines += [
         f"- URL: {_value(row.get('url'))}",
         f"- Filing date: {_value(row.get('filing_date'))}",
@@ -213,6 +264,8 @@ For each input file, write `out/<new uuid>.json`:
   - for `same_deal_new_version`: the side that holds the version to serve, `new` or `existing`. Serve the
     version in force at closing (for example the executed amended and restated agreement). If the deal did not
     close, serve the latest version before termination.
+- The pairs of one file must agree: if one `same_document` or `same_deal_new_version` pair keeps `existing`,
+  none may keep `new`, and the reverse. Decide which single copy or version stays.
 - `reason`: one or two sentences with the deciding facts you read: the parties and dates of each side.
 - Compare parties and dates, not only text. Blank or bracketed dates do not make an agreement invalid.
 - Decide each pair by reading, as a lawyer would. Do not write a script that decides from the numbers.
@@ -277,14 +330,16 @@ class DuplicatesContract(Contract):
         for index, (new_uuid, new_pairs) in enumerate(sorted(by_new.items()), start=1):
             new_row = rows.get(new_uuid)
             lines = [f"# New agreement {new_uuid}: {len(new_pairs)} open pairs", ""]
-            lines += describe_agreement("New agreement", new_uuid, new_row)
+            lines += describe_agreement("New agreement", new_uuid, new_row, pair_url=str(new_pairs[0]["new_url"]))
             lines += [""] + excerpt_lines(conn, schema, "New agreement", new_uuid, new_row)
             for pair in new_pairs:
                 existing_uuid = pair["existing_agreement_uuid"]
                 existing_row = rows.get(existing_uuid)
                 lines += ["", f"## Pair {int(pair['review_id'])}", ""]
                 lines += pair_lines(pair)
-                lines += [""] + describe_agreement("Existing agreement", existing_uuid, existing_row)
+                lines += [""] + describe_agreement(
+                    "Existing agreement", existing_uuid, existing_row, pair_url=str(pair["existing_url"])
+                )
                 lines += [""] + excerpt_lines(conn, schema, "Existing agreement", existing_uuid, existing_row)
             _ = rdir.input_path(new_uuid).write_text("\n".join(lines) + "\n")
             items[new_uuid] = {
@@ -342,6 +397,14 @@ class DuplicatesContract(Contract):
             judged[key] = {"verdict": verdict, "keep": keep, "reason": reason.strip()}
         if missing_ids := sorted(set(expected) - set(judged) - _mentioned(entries), key=int):
             errors.append(f"{len(missing_ids)} open pairs have no entry: review_id {', '.join(missing_ids)}")
+        keeps = {key: j["keep"] for key, j in judged.items() if j["verdict"] != "different"}
+        if {"new", "existing"} <= set(keeps.values()):
+            keeps_new = ", ".join(sorted((k for k, v in keeps.items() if v == "new"), key=int))
+            keeps_existing = ", ".join(sorted((k for k, v in keeps.items() if v == "existing"), key=int))
+            errors.append(
+                f"the pairs contradict each other: review_id {keeps_new} keep the new agreement, "
+                + f"review_id {keeps_existing} keep the existing one. Decide which single copy or version stays."
+            )
         if errors:
             raise problems(errors)
         judgment = [
@@ -385,25 +448,38 @@ class DuplicatesContract(Contract):
         if not todo:
             raise SkipApply(f"all {len(judgment)} pairs are already resolved")
 
+        sides = sorted({agreement_uuid} | {p["existing_uuid"] for p in todo})
+        status_rows = conn.execute(
+            _in_query(
+                f"""
+                SELECT a.agreement_uuid, a.status,
+                       (SELECT COUNT(*) FROM {schema}.pages p WHERE p.agreement_uuid = a.agreement_uuid) AS page_count
+                FROM {schema}.agreements a
+                WHERE a.agreement_uuid IN :auuids{suffix}
+                """
+            ),
+            {"auuids": tuple(sides)},
+        ).mappings().fetchall()
+        states = {str(r["agreement_uuid"]).lower(): dict(r) for r in status_rows}
+        for p in todo:
+            if p["verdict"] == "different":
+                continue
+            kept = agreement_uuid if p["keep"] == "new" else p["existing_uuid"]
+            side = "new" if p["keep"] == "new" else "existing"
+            if kept not in states:
+                raise SkipApply(f"pair {p['review_id']}: the kept {side} side {kept} no longer exists: needs a second review")
+            if states[kept]["status"] == "invalid":
+                raise SkipApply(f"pair {p['review_id']}: the kept {side} side {kept} is invalid: needs a second review")
+
         copy_of = [p for p in todo if p["verdict"] == "same_document" and p["keep"] == "existing"]
         set_invalid = False
         new_status: str | None = None
         owner: list[str] = []
         if copy_of:
             existing_list = ", ".join(sorted({p["existing_uuid"] for p in copy_of}))
-            row = conn.execute(
-                text(
-                    f"""
-                    SELECT a.status,
-                           (SELECT COUNT(*) FROM {schema}.pages p WHERE p.agreement_uuid = a.agreement_uuid) AS page_count
-                    FROM {schema}.agreements a
-                    WHERE a.agreement_uuid = :uuid{suffix}
-                    """
-                ),
-                {"uuid": agreement_uuid},
-            ).mappings().first()
+            row = states.get(agreement_uuid)
             if row is None:
-                owner.append(f"new agreement {agreement_uuid} no longer exists (copy of {existing_list})")
+                owner.append(f"owner: new agreement {agreement_uuid} no longer exists (copy of {existing_list})")
             else:
                 new_status = row["status"]
                 pages = int(row["page_count"] or 0)
@@ -454,6 +530,11 @@ class DuplicatesContract(Contract):
         manifest: dict[str, Any],
         log: ReviewLog,
     ) -> str:
+        """Write inside the open transaction; then append the owner lines to `owner_actions.json`.
+
+        The framework passes no folder path to `apply_one`. `log.source_dir` holds the review
+        folder (cut to 512 characters by `ReviewLog`), so the owner file is written there.
+        """
         schema = runtime.db.database
         plan = self._plan(conn, schema, agreement_uuid, judgment, lock=True)
         resolve = text(f"UPDATE {schema}.{REVIEW_TABLE} SET resolved = 1 WHERE review_id = :review_id AND resolved = 0")
@@ -464,7 +545,13 @@ class DuplicatesContract(Contract):
                 target_key=str(pair["review_id"]),
                 action="resolve",
                 before={"resolved": 0},
-                after={"resolved": 1},
+                after={
+                    "resolved": 1,
+                    "verdict": pair["verdict"],
+                    "keep": pair["keep"],
+                    "other_uuid": pair["existing_uuid"],
+                    "reason": pair["reason"],
+                },
             )
             result = conn.execute(resolve, {"review_id": pair["review_id"]})
             if result.rowcount != 1:
@@ -487,8 +574,11 @@ class DuplicatesContract(Contract):
             )
             if result.rowcount != 1:
                 raise SkipApply(f"the status of {agreement_uuid} changed during apply")
+        _ = record_owner_actions(
+            Path(log.source_dir), contract=self.name, agreement_uuid=agreement_uuid, lines=plan["owner"],
+            run_tag=log.run_tag,
+        )
         return self._outcome(plan, dry_run=False)
-
 
 CONTRACT = DuplicatesContract()
 
@@ -500,4 +590,5 @@ __all__ = [
     "excerpt_lines",
     "open_pairs",
     "pair_lines",
+    "record_owner_actions",
 ]

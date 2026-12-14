@@ -18,6 +18,7 @@ NEW2 = "44444444-4444-5444-8444-444444444444"
 OLD_A = "22222222-2222-5222-8222-222222222222"
 OLD_B = "33333333-3333-5333-8333-333333333333"
 URL = "https://www.sec.gov/Archives/edgar/data/1/000/ex2-1.htm"
+OLD_B_URL = "https://www.sec.gov/Archives/edgar/data/2/000/old-b.htm"
 
 
 def _agreement(uuid: str, *, status: str | None = None, page_count: int = 0) -> dict[str, Any]:
@@ -40,12 +41,12 @@ def _agreement(uuid: str, *, status: str | None = None, page_count: int = 0) -> 
 
 def _pair(review_id: int, new: str, existing: str, *, resolved: int = 0) -> dict[str, Any]:
     return {
+        "existing_url": OLD_B_URL if existing == OLD_B else URL,
         "review_id": review_id,
         "created_at": "2026-12-12 00:00:00",
         "new_agreement_uuid": new,
         "new_url": URL,
         "existing_agreement_uuid": existing,
-        "existing_url": URL,
         "jaccard": 0.75,
         "containment": None,
         "fingerprint_match": 1,
@@ -92,9 +93,15 @@ class _DB:
             return FakeResult([p for p in hit if not p["resolved"]])
         if "processed_page_content" in sql:
             return FakeResult([{"content": c} for c in self.pages.get(params["uuid"], [])])
-        if "SELECT a.status" in sql:
-            row = self.agreements.get(params["uuid"])
-            return FakeResult([] if row is None else [{"status": row["status"], "page_count": row["page_count"]}])
+        if "SELECT a.agreement_uuid, a.status" in sql:
+            wanted = set(params["auuids"])
+            return FakeResult(
+                [
+                    {"agreement_uuid": u, "status": a["status"], "page_count": a["page_count"]}
+                    for u, a in self.agreements.items()
+                    if u in wanted
+                ]
+            )
         if "a.secondary_filing_url" in sql:
             return FakeResult([a for u, a in self.agreements.items() if u in set(params["auuids"])])
         return None
@@ -150,6 +157,7 @@ class PrepareTests(unittest.TestCase):
             self.assertIn("OLD A PAGE ONE", body)
             self.assertIn("This agreement has no pages in the database", body)  # the new side
             self.assertIn("no agreements row", body)  # OLD_B
+            self.assertIn(f"- URL (from the dedupe pair): {OLD_B_URL}", body)
             self.assertIn("Stored target: Target Corp.", body)
             self.assertIn("version in force at closing", (root / "BRIEF.md").read_text())
         self.assertIn("PROGRESS review_duplicates_prepare 1/1", lines)
@@ -192,6 +200,8 @@ class ValidateTests(unittest.TestCase):
             (_out((5, "same_deal_new_version", "both"), (6, "different", "both")), "keeps one side"),
             ({"pairs": [{**good, "reason": " "}, {**good, "review_id": 5}]}, "reason must be a non-empty string"),
             (_out((6, "different", "both")), "1 open pairs have no entry: review_id 5"),
+            (_out((5, "same_document", "existing"), (6, "same_document", "new")), "contradict each other"),
+            (_out((5, "same_deal_new_version", "new"), (6, "same_document", "existing")), "contradict each other"),
         ]
         for output, expected in cases:
             with self.subTest(expected=expected):
@@ -202,11 +212,26 @@ class ValidateTests(unittest.TestCase):
         self.assertNotIn("have no entry", errors)
 
 
+def _verified(*uuids: str) -> list[dict[str, Any]]:
+    return [_agreement(u, status="verified", page_count=30) for u in uuids]
+
+
 class ApplyTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp: tempfile.TemporaryDirectory[str] = tempfile.TemporaryDirectory()
+        self.folder: Path = Path(self._tmp.name)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
     def _apply(self, db: _DB, output: dict[str, Any], *, manifest: dict[str, Any] = MANIFEST) -> str:
         judgment, _ = DuplicatesContract().validate_one(NEW, output, manifest)
-        log = ReviewLog(db.sa, "pdx", contract="duplicates", provider="agent", run_tag="t", source_dir="/r")
+        log = ReviewLog(db.sa, "pdx", contract="duplicates", provider="agent", run_tag="t", source_dir=str(self.folder))
         return DuplicatesContract().apply_one(fake_runtime(db.conn), db.sa, NEW, judgment, manifest, log)
+
+    def _owner_file(self) -> list[dict[str, Any]]:
+        path = self.folder / "owner_actions.json"
+        return json.loads(path.read_text()) if path.is_file() else []
 
     @staticmethod
     def _logs(db: _DB) -> list[dict[str, Any]]:
@@ -224,7 +249,11 @@ class ApplyTests(unittest.TestCase):
         self.assertEqual([(lg["target_table"], lg["target_key"], lg["action"]) for lg in logs],
                          [("agreement_dedupe_review", "5", "resolve"), ("agreement_dedupe_review", "6", "resolve")])
         self.assertEqual(json.loads(logs[0]["before_json"]), {"resolved": 0})
-        self.assertEqual(json.loads(logs[0]["after_json"]), {"resolved": 1})
+        self.assertEqual(
+            json.loads(logs[0]["after_json"]),
+            {"resolved": 1, "verdict": "different", "keep": "both", "other_uuid": OLD_A,
+             "reason": "parties and dates compared"},
+        )
         updates = self._updates(db)
         self.assertEqual(len(updates), 2)
         self.assertIn("SET resolved = 1", updates[0][0])
@@ -232,10 +261,12 @@ class ApplyTests(unittest.TestCase):
         self.assertEqual(updates[0][1], {"review_id": 5})
         self.assertFalse(any("agreements SET" in u[0] for u in updates))
         self.assertTrue(any("FOR UPDATE" in s for s in db.conn.executed_sql))
+        self.assertEqual(self._owner_file(), [])
+        self.assertFalse((self.folder / "owner_actions.json").exists())
         _no_delete(self, db.conn)
 
     def test_copy_of_existing_sets_the_new_agreement_invalid_once(self) -> None:
-        db = _DB([_agreement(NEW)], [_pair(5, NEW, OLD_A), _pair(6, NEW, OLD_B)])
+        db = _DB([_agreement(NEW), *_verified(OLD_A, OLD_B)], [_pair(5, NEW, OLD_A), _pair(6, NEW, OLD_B)])
         outcome = self._apply(db, _out((5, "same_document", "existing"), (6, "same_document", "existing")))
         self.assertIn("set the new agreement's status to invalid", outcome)
         status_updates = [u for u in self._updates(db) if "agreements SET status" in u[0]]
@@ -251,16 +282,28 @@ class ApplyTests(unittest.TestCase):
     def test_a_verified_or_paged_copy_is_named_for_the_owner(self) -> None:
         for row in (_agreement(NEW, status="verified", page_count=40), _agreement(NEW, page_count=12)):
             with self.subTest(status=row["status"]):
-                db = _DB([row], [_pair(5, NEW, OLD_A), _pair(6, NEW, OLD_B)])
+                db = _DB([row, *_verified(OLD_A)], [_pair(5, NEW, OLD_A), _pair(6, NEW, OLD_B)])
                 outcome = self._apply(db, _out((5, "same_document", "existing"), (6, "different", "both")))
                 self.assertIn(f"owner: retire {NEW}, a copy of {OLD_A}", outcome)
                 self.assertIn("left unchanged", outcome)
                 self.assertFalse(any("agreements SET" in u[0] for u in self._updates(db)))
                 self.assertEqual(len(self._updates(db)), 2)
                 _no_delete(self, db.conn)
+        owner = self._owner_file()
+        # one line per subtest: the two lines differ in the status and page count they name
+        self.assertEqual(len([e for e in owner if f"retire {NEW}, a copy of {OLD_A}" in e["action"]]), 2)
+        self.assertEqual({e["contract"] for e in owner}, {"duplicates"})
+        self.assertEqual({e["agreement_uuid"] for e in owner}, {NEW})
+
+    def test_owner_lines_are_not_written_twice(self) -> None:
+        for _ in range(2):
+            db = _DB([_agreement(NEW, status="verified", page_count=40), *_verified(OLD_A)],
+                     [_pair(5, NEW, OLD_A), _pair(6, NEW, OLD_B)])
+            _ = self._apply(db, _out((5, "same_document", "existing"), (6, "different", "both")))
+        self.assertEqual(len(self._owner_file()), 1)
 
     def test_an_invalid_copy_needs_nothing(self) -> None:
-        db = _DB([_agreement(NEW, status="invalid")], [_pair(5, NEW, OLD_A), _pair(6, NEW, OLD_B)])
+        db = _DB([_agreement(NEW, status="invalid"), *_verified(OLD_A)], [_pair(5, NEW, OLD_A), _pair(6, NEW, OLD_B)])
         outcome = self._apply(db, _out((5, "same_document", "existing"), (6, "different", "both")))
         self.assertNotIn("owner", outcome)
         self.assertFalse(any("agreements SET" in u[0] for u in self._updates(db)))
@@ -271,10 +314,14 @@ class ApplyTests(unittest.TestCase):
         self.assertIn(f"owner: {OLD_A} is superseded by {NEW}", outcome)
         self.assertIn(f"owner: retire {OLD_B}, a copy of the new agreement {NEW}", outcome)
         self.assertFalse(any("agreements SET" in u[0] for u in self._updates(db)))
-        db = _DB([_agreement(NEW)], [_pair(5, NEW, OLD_A), _pair(6, NEW, OLD_B)])
+        actions = [e["action"] for e in self._owner_file()]
+        self.assertEqual(len(actions), 2)
+        self.assertTrue(any(f"{OLD_A} is superseded by {NEW}" in a for a in actions))
+        db = _DB([_agreement(NEW), *_verified(OLD_A)], [_pair(5, NEW, OLD_A), _pair(6, NEW, OLD_B)])
         outcome = self._apply(db, _out((5, "same_deal_new_version", "existing"), (6, "different", "both")))
         self.assertIn(f"owner: {NEW} is superseded by {OLD_A}", outcome)
         self.assertFalse(any("agreements SET" in u[0] for u in self._updates(db)))
+        self.assertEqual(len(self._owner_file()), 3)
         _no_delete(self, db.conn)
 
     def test_some_pairs_already_resolved(self) -> None:
@@ -286,23 +333,41 @@ class ApplyTests(unittest.TestCase):
     def test_skips(self) -> None:
         both = _out((5, "different", "both"), (6, "different", "both"))
         copy = _out((5, "same_document", "existing"), (6, "different", "both"))
+        version_new = _out((5, "same_deal_new_version", "new"), (6, "different", "both"))
+        pairs = [_pair(5, NEW, OLD_A), _pair(6, NEW, OLD_B)]
         cases: list[tuple[_DB, dict[str, Any], str]] = [
             (_DB([], [_pair(5, NEW, OLD_A, resolved=1), _pair(6, NEW, OLD_B, resolved=1)]), both, "already resolved"),
             (_DB([], [_pair(6, NEW, OLD_B)]), both, "pair 5 no longer exists"),
             (_DB([], [_pair(5, NEW2, OLD_A), _pair(6, NEW, OLD_B)]), both, "now names other agreements"),
             (_DB([], [_pair(5, NEW, OLD_B), _pair(6, NEW, OLD_B)]), both, "now names other agreements"),
-            (_DB([], [_pair(5, NEW, OLD_A), _pair(6, NEW, OLD_B)], rowcount=0), both, "changed during apply"),
-            (_DB([_agreement(NEW)], [_pair(5, NEW, OLD_A), _pair(6, NEW, OLD_B)], rowcount=0), copy, "changed"),
+            (_DB([], pairs, rowcount=0), both, "changed during apply"),
+            (_DB([_agreement(NEW), *_verified(OLD_A)], pairs, rowcount=0), copy, "changed"),
+            (_DB([_agreement(NEW)], pairs), copy, f"the kept existing side {OLD_A} no longer exists"),
+            (_DB([_agreement(NEW), _agreement(OLD_A, status="invalid")], pairs), copy,
+             f"the kept existing side {OLD_A} is invalid: needs a second review"),
+            (_DB([], pairs), version_new, f"the kept new side {NEW} no longer exists"),
+            (_DB([_agreement(NEW, status="invalid")], pairs), version_new, f"the kept new side {NEW} is invalid"),
         ]
         for db, output, expected in cases:
             with self.subTest(expected=expected):
                 with self.assertRaises(SkipApply) as caught:
                     _ = self._apply(db, output)
                 self.assertIn(expected, str(caught.exception))
+                if "changed" not in expected:
+                    self.assertEqual(self._updates(db), [])
                 _no_delete(self, db.conn)
+        self.assertEqual(self._owner_file(), [])
+
+    def test_never_sets_invalid_for_a_gone_or_invalid_existing_side(self) -> None:
+        for existing in ([], [_agreement(OLD_A, status="invalid")]):
+            db = _DB([_agreement(NEW), *existing], [_pair(5, NEW, OLD_A), _pair(6, NEW, OLD_B)])
+            with self.assertRaises(SkipApply):
+                _ = self._apply(db, _out((5, "same_document", "existing"), (6, "different", "both")))
+            self.assertEqual(self._updates(db), [])
+            self.assertEqual(self._logs(db), [])
 
     def test_a_deleted_new_agreement_is_named(self) -> None:
-        db = _DB([], [_pair(5, NEW, OLD_A), _pair(6, NEW, OLD_B)])
+        db = _DB(_verified(OLD_A), [_pair(5, NEW, OLD_A), _pair(6, NEW, OLD_B)])
         outcome = self._apply(db, _out((5, "same_document", "existing"), (6, "different", "both")))
         self.assertIn("no longer exists", outcome)
         self.assertFalse(any("agreements SET" in u[0] for u in self._updates(db)))
@@ -310,7 +375,7 @@ class ApplyTests(unittest.TestCase):
 
 class RoundTripTests(unittest.TestCase):
     def test_validate_and_dry_run_apply(self) -> None:
-        db = _DB([_agreement(NEW)], [_pair(5, NEW, OLD_A), _pair(6, NEW, OLD_B)])
+        db = _DB([_agreement(NEW), *_verified(OLD_A)], [_pair(5, NEW, OLD_A), _pair(6, NEW, OLD_B)])
         contract = DuplicatesContract()
         runtime = fake_runtime(db.conn)
         with tempfile.TemporaryDirectory() as tmp:
@@ -320,6 +385,7 @@ class RoundTripTests(unittest.TestCase):
             result, ok = run_validate(contract, rdir, emit=lambda _l: None)
             self.assertTrue(ok, result)
             applied, ok = run_apply(contract, runtime, rdir, dry_run=True, run_tag="t", emit=lambda _l: None)
+            self.assertFalse((rdir.root / "owner_actions.json").exists())
         self.assertTrue(ok)
         self.assertEqual(
             applied["would_apply"][NEW],
@@ -328,6 +394,19 @@ class RoundTripTests(unittest.TestCase):
         self.assertEqual(applied["next_steps"], [])
         self.assertFalse(any(s.lstrip().startswith(("UPDATE", "INSERT", "DELETE")) for s in db.conn.executed_sql))
         self.assertFalse(any("FOR UPDATE" in s for s in db.conn.executed_sql))
+
+    def test_dry_run_owner_lines_go_to_no_file(self) -> None:
+        db = _DB([_agreement(NEW, status="verified", page_count=40), *_verified(OLD_A)],
+                 [_pair(5, NEW, OLD_A), _pair(6, NEW, OLD_B)])
+        contract = DuplicatesContract()
+        runtime = fake_runtime(db.conn)
+        with tempfile.TemporaryDirectory() as tmp:
+            rdir = ReviewDir(Path(tmp) / "run")
+            _ = run_prepare(contract, runtime, [NEW], rdir, dry_run=False, emit=lambda _l: None)
+            _ = rdir.output_path(NEW).write_text(json.dumps(_out((5, "same_document", "existing"), (6, "different", "both"))))
+            applied, _ = run_apply(contract, runtime, rdir, dry_run=True, run_tag="t", emit=lambda _l: None)
+            self.assertIn("owner: retire", applied["would_apply"][NEW])
+            self.assertFalse((rdir.root / "owner_actions.json").exists())
 
 
 class BriefTests(unittest.TestCase):
