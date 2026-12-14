@@ -2662,6 +2662,61 @@ class AuthFlowTests(unittest.TestCase):
         self.assertIsInstance(payload.get("session_token"), str)
         self.assertEqual([method for _url, method in calls], ["POST", "GET"])
 
+    def test_email_verify_confirm_without_legal_gets_inline_prompt_under_lockdown(self):
+        # An unverified, linked account with no legal acceptances is told to
+        # verify its email at sign-in. The verify link must then reach the
+        # inline legal prompt and finish sign-in while /signup is disabled.
+        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
+        os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"
+        client = self.app.test_client()
+        with self.app.app_context():
+            user_id = self._create_local_user(
+                email="verify-no-legal@example.com", verified=False, legal=False
+            )
+            db.session.add(
+                self._auth_external_subject(
+                    user_id=user_id,
+                    issuer="https://pandects-test-zitadel.example.com",
+                    subject="zitadel-verify-no-legal-user",
+                )
+            )
+            db.session.commit()
+
+        fake_fetch, _calls = self._verify_confirm_fake_fetch(
+            subject="zitadel-verify-no-legal-user", email="verify-no-legal@example.com"
+        )
+        original_oauth_fetch_json = backend_app._oauth_fetch_json
+        backend_app._oauth_fetch_json = fake_fetch
+        os.environ["TEMPORARY_ACCESS_LOCKDOWN"] = "1"
+        try:
+            res = client.post(
+                "/v1/auth/email/verify/confirm",
+                json={"user_id": "zitadel-verify-no-legal-user", "code": "123456", "next": "/search"},
+            )
+            self.assertEqual(res.status_code, 200, res.get_json())
+            payload = res.get_json()
+            self.assertEqual(payload["status"], "legal_required")
+            self.assertNotIn("session_token", payload)
+
+            finalize = client.post(
+                "/v1/auth/zitadel/finalize",
+                json={
+                    "legal": {
+                        "checked_at_ms": 1700000000000,
+                        "docs": ["tos", "privacy", "license"],
+                    }
+                },
+            )
+            self.assertEqual(finalize.status_code, 200, finalize.get_json())
+            self.assertEqual(finalize.get_json()["status"], "authenticated")
+            self.assertIsInstance(finalize.get_json().get("session_token"), str)
+        finally:
+            os.environ["TEMPORARY_ACCESS_LOCKDOWN"] = "0"
+            backend_app._oauth_fetch_json = original_oauth_fetch_json
+
+        with self.app.app_context():
+            self.assertTrue(backend_app._user_has_current_legal_acceptances(user_id=user_id))
+
     def test_email_verify_confirm_propagates_zitadel_rejection(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
         os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"
@@ -2797,10 +2852,10 @@ class AuthFlowTests(unittest.TestCase):
             backend_app._oauth_fetch_json = original_oauth_fetch_json
 
         self.assertEqual(res.status_code, 400)
-        self.assertEqual(
-            res.get_json()["message"],
-            "You need to accept the terms and verify your email before signing in.",
-        )
+        # Verification comes first; the verify link then shows the terms
+        # prompt. The message must not send the user to /signup, which the
+        # access lockdown disables.
+        self.assertEqual(res.get_json()["message"], "Verify your email before signing in.")
 
     def test_password_reset_confirm_updates_password_via_zitadel(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
@@ -5156,7 +5211,7 @@ class AuthFlowTests(unittest.TestCase):
             )
 
         self.assertEqual(res.status_code, 400)
-        self.assertIn("terms", (res.get_json() or {}).get("message", "").lower())
+        self.assertIn("verify", (res.get_json() or {}).get("message", "").lower())
         sleep_mock.assert_called()
 
     def test_password_reset_request_fails_closed_when_turnstile_unconfigured_on_fly(self):
