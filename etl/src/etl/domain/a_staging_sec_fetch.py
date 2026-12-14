@@ -273,7 +273,9 @@ def _get_daily_index(
     return response
 
 
-def parse_company_index_text(text: str) -> list[IndexFiling]:
+def parse_company_index_text(
+    text: str, target_forms: frozenset[str] = _TARGET_FORMS
+) -> list[IndexFiling]:
     """Parse a company.YYYYMMDD.idx body into the rows parse_index_file returns.
 
     The company name fills the first 62 columns. The rest of the line holds the
@@ -292,7 +294,7 @@ def parse_company_index_text(text: str) -> list[IndexFiling]:
         if len(tail) < 4:
             continue
         form_type = " ".join(tail[:-3])
-        if form_type not in _TARGET_FORMS:
+        if form_type not in target_forms:
             continue
         filings.append(
             {

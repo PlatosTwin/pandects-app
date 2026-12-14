@@ -748,7 +748,7 @@ def _staging_stop_message(
 ) -> str:
     return (
         f"Staging stopped at {index_date}: {problem}. The cursor stays at "
-        f"{last_good_day}, the last fully processed day, so a rerun resumes at {index_date}."
+        + f"{last_good_day}, the last fully processed day, so a rerun resumes at {index_date}."
     )
 
 
