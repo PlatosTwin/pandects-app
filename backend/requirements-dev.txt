@@ -1,0 +1,3 @@
+-r requirements.txt
+basedpyright==1.40.2
+nodejs-wheel-binaries==24.19.0

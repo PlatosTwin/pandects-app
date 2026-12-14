@@ -47,6 +47,7 @@ class TaggingModelTests(unittest.TestCase):
         self.assertIs(first, fake_inference)
         self.assertIs(second, fake_inference)
         inference_cls.assert_called_once()
+        self.assertEqual(inference_cls.call_args.kwargs["review_threshold"], 0.80)
 
 
 class PipelineConfigResourceTests(unittest.TestCase):

@@ -23,9 +23,11 @@ on:
       - "db/**"
       - ".github/workflows/oss-quality.yml"
       - ".github/workflows/frontend-quality.yml"
-  # frontend/** is intentionally absent from the push paths: pushes to main
-  # that touch frontend/** run the same checks via the gated Deploy Frontend
-  # workflow, so listing it here would only duplicate the run.
+  # frontend/** and branding/** are intentionally absent from the push
+  # paths: pushes to main that touch them (or LICENSE.md) run the same
+  # frontend checks via the gated Deploy Frontend workflow, so listing them
+  # here would only duplicate the run. Deploy Docs also builds the docs on a
+  # branding/** push.
   push:
     branches: [ main ]
     paths:
@@ -39,7 +41,6 @@ on:
       - "docs/**"
       - "emails/**"
       - "examples/**"
-      - "branding/**"
       - "bulk/**"
       - "db/**"
       - ".github/workflows/oss-quality.yml"
