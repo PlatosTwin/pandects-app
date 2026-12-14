@@ -13,7 +13,7 @@ set -euo pipefail
 config="${1:?usage: $0 <path/to/fly.toml>}"
 
 read_key() {
-  sed -nE "s/^$1[[:space:]]*=[[:space:]]*['\"]([^'\"]+)['\"].*/\1/p" "$config" | head -1
+  sed -nE "/^$1[[:space:]]*=/{s/^$1[[:space:]]*=[[:space:]]*['\"]([^'\"]+)['\"].*/\1/p;q;}" "$config"
 }
 
 app="$(read_key app)"
