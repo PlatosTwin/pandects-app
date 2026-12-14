@@ -11,10 +11,11 @@ import { PRERENDER_ROUTES } from "../shared/route-manifest.mjs";
 const frontendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const nginxConf = fs.readFileSync(path.join(frontendRoot, "nginx.conf"), "utf8");
 
-// Matches `location = /path {` up to the block's try_files line, so it reads
-// both the one-line blocks and the multi-line `location = /` block.
+// Matches `location = /path {` at the start of a line up to the block's
+// try_files line, so it reads both the one-line blocks and the multi-line
+// `location = /` block, and skips commented-out lines.
 const PRERENDER_LOCATION =
-  /location = (\/[^\s{]*) \{[^}]*?try_files \/prerender\/([^\s;]+) \/index\.html;/g;
+  /^[ \t]*location = (\/[^\s{]*) \{[^}]*?try_files \/prerender\/([^\s;]+) \/index\.html;/gm;
 
 function nginxPrerenderLocations(text) {
   return Object.fromEntries(
@@ -41,5 +42,11 @@ describe("nginx.conf prerender locations", () => {
       "/": "index.html",
       "/license/data": "license-data.html",
     });
+  });
+
+  it("does not count a commented-out location", () => {
+    const text = `  # location = /feedback { try_files /prerender/feedback.html /index.html; }
+  location = /support { try_files /prerender/support.html /index.html; }`;
+    expect(nginxPrerenderLocations(text)).toEqual({ "/support": "support.html" });
   });
 });
