@@ -9,32 +9,20 @@ from etl.utils.db_utils import (
     update_pages_by_uuid,
     upsert_agreements,
 )
+from fakes import FakeResult, RecordingConnection, result_spec
 
 
-class _FakeScalarResult:
-    def __init__(self, values: list[str]) -> None:
-        self._values = values
-
-    def scalars(self) -> "_FakeScalarResult":
-        return self
-
-    def all(self) -> list[str]:
-        return self._values
-
-
-class _FakeConnection:
+class _FakeConnection(RecordingConnection):
     def __init__(self, existing_uuids: list[str] | None = None) -> None:
+        super().__init__(result_spec=result_spec("scalars", "all"))
         self.existing_uuids = set(existing_uuids or [])
-        self.executions: list[tuple[str, object]] = []
 
-    def execute(self, statement: object, params: object | None = None) -> _FakeScalarResult:
-        sql = str(statement)
-        self.executions.append((sql, params))
+    def respond(self, sql: str, params: object) -> FakeResult:
         if "SELECT agreement_uuid" in sql:
             query_params = cast(dict[str, object], params or {})
             uuids = cast(list[str], query_params.get("uuids", []))
-            return _FakeScalarResult([uuid for uuid in uuids if uuid in self.existing_uuids])
-        return _FakeScalarResult([])
+            return FakeResult([(uuid,) for uuid in uuids if uuid in self.existing_uuids])
+        return FakeResult()
 
 
 @dataclass
@@ -74,7 +62,7 @@ class UpsertAgreementsTests(unittest.TestCase):
 
         upsert_agreements(cast(object, [filing]), "pdx", cast(object, conn))  # type: ignore[arg-type]
 
-        insert_sql, insert_params = conn.executions[1]
+        insert_sql, insert_params = conn.executed[1]
         insert_rows = cast(list[dict[str, object]], insert_params)
         self.assertIn("status", insert_sql)
         self.assertEqual(insert_rows[0]["status"], "verified")
@@ -90,7 +78,7 @@ class UpsertAgreementsTests(unittest.TestCase):
 
         upsert_agreements(cast(object, [filing]), "pdx", cast(object, conn))  # type: ignore[arg-type]
 
-        _, insert_params = conn.executions[1]
+        _, insert_params = conn.executed[1]
         insert_rows = cast(list[dict[str, object]], insert_params)
         self.assertIsNone(insert_rows[0]["status"])
         self.assertFalse(cast(bool, insert_rows[0]["auto_status_verified"]))
@@ -105,7 +93,7 @@ class UpsertAgreementsTests(unittest.TestCase):
 
         upsert_agreements(cast(object, [filing]), "pdx", cast(object, conn))  # type: ignore[arg-type]
 
-        update_sql, update_params = conn.executions[1]
+        update_sql, update_params = conn.executed[1]
         update_rows = cast(list[dict[str, object]], update_params)
         self.assertIn("WHEN status IS NULL AND :auto_status_verified THEN 'verified'", update_sql)
         self.assertIn("OR (status IS NULL AND :auto_status_verified)", update_sql)
@@ -121,7 +109,7 @@ class UpsertAgreementsTests(unittest.TestCase):
 
         upsert_agreements(cast(object, [filing]), "pdx", cast(object, conn))  # type: ignore[arg-type]
 
-        update_sql, update_params = conn.executions[1]
+        update_sql, update_params = conn.executed[1]
         update_rows = cast(list[dict[str, object]], update_params)
         self.assertFalse(cast(bool, update_rows[0]["auto_status_verified"]))
         self.assertIn("WHEN status IS NULL AND :auto_status_verified THEN 'verified'", update_sql)
@@ -140,8 +128,8 @@ class InsertNewTagsTests(unittest.TestCase):
 
         insert_new_tags(cast(object, [tag]), "pdx", cast(object, conn))  # type: ignore[arg-type]
 
-        self.assertEqual(len(conn.executions), 1)
-        insert_sql, insert_params = conn.executions[0]
+        self.assertEqual(len(conn.executed), 1)
+        insert_sql, insert_params = conn.executed[0]
         insert_rows = cast(list[dict[str, object]], insert_params)
         self.assertIn("INSERT INTO pdx.tagged_outputs", insert_sql)
         self.assertIn("ON DUPLICATE KEY UPDATE", insert_sql)
@@ -151,40 +139,27 @@ class InsertNewTagsTests(unittest.TestCase):
         self.assertEqual(insert_rows[0]["tokens"], "[]")
 
 
-class _FakeMappingsResult:
-    def __init__(self, rows: list[dict[str, object]]) -> None:
-        self._rows = rows
-
-    def mappings(self) -> "_FakeMappingsResult":
-        return self
-
-    def fetchall(self) -> list[dict[str, object]]:
-        return self._rows
-
-
-class _FakePagesConnection:
+class _FakePagesConnection(RecordingConnection):
     def __init__(self, existing_keys: set[tuple[str, int]] | None = None) -> None:
+        super().__init__(result_spec=result_spec("mappings", "fetchall"))
         self.existing_keys = existing_keys or set()
-        self.executions: list[tuple[str, object]] = []
 
-    def execute(self, statement: object, params: object | None = None) -> _FakeMappingsResult:
-        sql = str(statement)
-        self.executions.append((sql, params))
+    def respond(self, sql: str, params: object) -> FakeResult:
         if "SELECT agreement_uuid, page_order" in sql:
             uuids = cast(list[str], cast(dict[str, object], params)["agreement_uuids"])
-            return _FakeMappingsResult(
+            return FakeResult(
                 [
                     {"agreement_uuid": uuid, "page_order": order}
                     for uuid, order in sorted(self.existing_keys)
                     if uuid in uuids
                 ]
             )
-        return _FakeMappingsResult([])
+        return FakeResult()
 
     def writes(self, prefix: str) -> list[list[dict[str, object]]]:
         return [
             cast(list[dict[str, object]], params)
-            for sql, params in self.executions
+            for sql, params in self.executed
             if sql.lstrip().startswith(prefix)
         ]
 
@@ -220,7 +195,7 @@ class InsertOrUpdatePagesByOrderTests(unittest.TestCase):
 
         insert_or_update_pages_by_order(cast(object, pages), "pdx", cast(object, conn))  # type: ignore[arg-type]
 
-        select_sql, select_params = conn.executions[0]
+        select_sql, select_params = conn.executed[0]
         self.assertIn("FROM pdx.pages", select_sql)
         self.assertEqual(select_params, {"agreement_uuids": ["agreement-1", "agreement-2"]})
         inserts = conn.writes("INSERT INTO pdx.pages")
@@ -232,7 +207,7 @@ class InsertOrUpdatePagesByOrderTests(unittest.TestCase):
         )
         self.assertEqual([row["raw_page_content"] for row in updates[0]], ["existing page"])
         self.assertNotIn("page_uuid", inserts[0][0])
-        update_sql = next(sql for sql, _ in conn.executions if sql.lstrip().startswith("UPDATE"))
+        update_sql = next(sql for sql, _ in conn.executed if sql.lstrip().startswith("UPDATE"))
         self.assertIn("WHERE agreement_uuid = :agreement_uuid", update_sql)
         self.assertIn("AND page_order = :page_order", update_sql)
 
@@ -254,7 +229,7 @@ class InsertOrUpdatePagesByOrderTests(unittest.TestCase):
 
         insert_or_update_pages_by_order(cast(object, pages), "pdx", cast(object, conn))  # type: ignore[arg-type]
 
-        self.assertEqual(conn.executions, [])
+        self.assertEqual(conn.executed, [])
 
     def test_a_null_agreement_uuid_row_in_a_mixed_batch_goes_to_insert(self) -> None:
         conn = _FakePagesConnection()
@@ -262,7 +237,7 @@ class InsertOrUpdatePagesByOrderTests(unittest.TestCase):
 
         insert_or_update_pages_by_order(cast(object, pages), "pdx", cast(object, conn))  # type: ignore[arg-type]
 
-        _, select_params = conn.executions[0]
+        _, select_params = conn.executed[0]
         self.assertEqual(select_params, {"agreement_uuids": ["agreement-1"]})
         inserts = conn.writes("INSERT INTO pdx.pages")
         self.assertEqual([row["agreement_uuid"] for row in inserts[0]], ["agreement-1", None])
@@ -285,8 +260,8 @@ class UpdatePagesByUuidTests(unittest.TestCase):
 
         update_pages_by_uuid(cast(object, pages), "pdx", cast(object, conn))  # type: ignore[arg-type]
 
-        self.assertEqual(len(conn.executions), 1)
-        update_sql, update_params = conn.executions[0]
+        self.assertEqual(len(conn.executed), 1)
+        update_sql, update_params = conn.executed[0]
         self.assertIn("UPDATE pdx.pages", update_sql)
         self.assertIn("WHERE page_uuid = :page_uuid", update_sql)
         self.assertNotIn("raw_page_content", update_sql)
@@ -304,7 +279,7 @@ class UpdatePagesByUuidTests(unittest.TestCase):
         update_pages_by_uuid(cast(object, pages), "pdx", cast(object, conn))  # type: ignore[arg-type]
 
         self.assertEqual(
-            [len(cast(list[object], params)) for _, params in conn.executions], [250, 250, 1]
+            [len(cast(list[object], params)) for _, params in conn.executed], [250, 250, 1]
         )
 
 

@@ -2,19 +2,12 @@ import unittest
 
 from etl.domain.c_tagging import TaggedOutput, TaggingRow, tag
 from etl.domain.protocols import LoggerProtocol
-
-
-class _Logger:
-    def __init__(self) -> None:
-        self.messages: list[str] = []
-
-    def info(self, msg: str) -> None:
-        self.messages.append(msg)
+from fakes import FakeLog
 
 
 class _Context:
     def __init__(self) -> None:
-        self.logger: _Logger = _Logger()
+        self.logger: FakeLog = FakeLog()
         self.log: LoggerProtocol = self.logger
 
 
@@ -57,7 +50,7 @@ class TagTests(unittest.TestCase):
         result = tag(rows, _FakeModel(), context)
 
         self.assertEqual([r.page_uuid for r in result], ["page-1", "page-2"])
-        self.assertEqual(context.logger.messages, ["Skipping page page-long because it is too long"])
+        self.assertEqual(context.logger.infos, ["Skipping page page-long because it is too long"])
 
 
 if __name__ == "__main__":
