@@ -8,7 +8,7 @@ import sqlite3
 import unittest
 from contextlib import ExitStack
 from types import SimpleNamespace
-from typing import cast
+from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 from dagster import AssetExecutionContext
@@ -30,7 +30,11 @@ from etl.utils.logical_job_runs import (
     LOGICAL_RUN_STATUS_FAILED,
     LOGICAL_RUN_STATUS_RUNNING,
 )
-from etl.utils.pipeline_state_sql import XML_REASON_VERIFY_REQUEUED
+from etl.utils.pipeline_state_sql import (
+    XML_REASON_VERIFY_REQUEUED,
+    canonical_components_cte_sql,
+    canonical_unverified_repaired_xml_requeue_sql,
+)
 
 _XML_BUILT_AT = "2026-12-01 00:00:00"
 _TAGS_BEFORE = "2026-11-30 00:00:00"
@@ -50,6 +54,7 @@ INVALID = "agr-7-invalid"
 VERIFIED = "agr-8-verified"
 HELD_RUNNING = "agr-9-held-running"  # in a RUNNING logical run: its batch may be in flight
 HELD_FAILED = "agr-10-held-failed"  # in a FAILED logical run, which can resume
+REJECTED = "agr-11-rejected"  # agreements.status = 'invalid': out of the pipeline
 
 _DAGSTER_RUN_ID = "dagster-run-1"
 
@@ -137,10 +142,12 @@ def _agreement(
     status: str | None,
     attempted: int,
     tagged_at: str = _TAGS_BEFORE,
+    agreement_status: str = "verified",
 ) -> None:
     with engine.begin() as conn:
         _ = conn.execute(
-            text("INSERT INTO pdx.agreements VALUES (:u, '2026-01-01', 'edgar', 'verified', 1)"), {"u": uuid}
+            text("INSERT INTO pdx.agreements VALUES (:u, '2026-01-01', 'edgar', :s, 1)"),
+            {"u": uuid, "s": agreement_status},
         )
         _ = conn.execute(
             text("INSERT INTO pdx.pages VALUES (:p, :u, NULL, 'body', 0)"), {"p": f"{uuid}-page", "u": uuid}
@@ -201,6 +208,7 @@ def _seed(engine: Engine) -> None:
     _agreement(engine, VERIFIED, version=2, status="verified", attempted=1)
     _agreement(engine, HELD_RUNNING, version=2, status=None, attempted=1)
     _agreement(engine, HELD_FAILED, version=2, status=None, attempted=1)
+    _agreement(engine, REJECTED, version=2, status=None, attempted=1, agreement_status="invalid")
     _logical_run(engine, "run-running", job_name="regular_ingest", status=LOGICAL_RUN_STATUS_RUNNING, scope=[HELD_RUNNING])
     _logical_run(engine, "run-failed", job_name="ingestion_cleanup_a", status=LOGICAL_RUN_STATUS_FAILED, scope=[HELD_FAILED])
     _logical_run(engine, "run-done", job_name="ingestion_cleanup_b", status=LOGICAL_RUN_STATUS_COMPLETED, scope=[DONE_RUNS])
@@ -250,10 +258,10 @@ class RequeueUnverifiedRepairedXmlTests(unittest.TestCase):
             AssetExecutionContext, cast(object, SimpleNamespace(log=self.log, run_id=_DAGSTER_RUN_ID))
         )
 
-    def _select(self, batch_size: int = 10) -> list[tuple[str, int]]:
+    def _select(self, batch_size: int = 10, **config: Any) -> list[tuple[str, int]]:
         with patch("etl.defs.d_ai_repair_asset.assert_tables_exist", return_value=None):
             return _select_unverified_repaired_xml_for_requeue(
-                self.context, self.db, PipelineConfig(xml_agreement_batch_size=batch_size)
+                self.context, self.db, PipelineConfig(xml_agreement_batch_size=batch_size, **config)
             )
 
     def _enqueue(self, config: PipelineConfig) -> object:
@@ -281,8 +289,10 @@ class RequeueUnverifiedRepairedXmlTests(unittest.TestCase):
                 text(
                     "INSERT INTO pdx.xml_verify_batches (batch_id, status, batch_scope, batch_key, pulled, created_at, "
                     + "completion_window, request_total) VALUES "
-                    + "('batch-default', 'in_progress', 'default', 'k1', 0, '2026-12-13', '24h', 1), "
-                    + "('batch-pulled', 'completed', 'repair', 'k2', 1, '2026-12-13', '24h', 1)"
+                    + "('batch-default', 'in_progress', 'default', 'k1', 0, '2026-12-13 12:00:00', '24h', 1), "
+                    + "('batch-pulled', 'completed', 'repair', 'k2', 1, '2026-12-13 12:00:00', '24h', 1), "
+                    # Unpulled, but created 30h 1s before UTC_TIMESTAMP(): past the window and margin.
+                    + "('batch-abandoned', 'in_progress', 'repair', 'k4', 0, '2026-12-12 17:59:59', '24h', 1)"
                 )
             )
         self.assertEqual(self._select(), ELIGIBLE)
@@ -292,11 +302,14 @@ class RequeueUnverifiedRepairedXmlTests(unittest.TestCase):
                 text(
                     "INSERT INTO pdx.xml_verify_batches (batch_id, status, batch_scope, batch_key, pulled, created_at, "
                     + "completion_window, request_total) VALUES "
-                    + "('batch-in-flight', 'in_progress', 'repair', 'k3', 0, '2026-12-14', '24h', 1)"
+                    # Created exactly 30h before UTC_TIMESTAMP(): still counted as in flight.
+                    + "('batch-in-flight', 'in_progress', 'repair', 'k3', 0, '2026-12-12 18:00:00', '24h', 1)"
                 )
             )
         self.assertEqual(self._select(), [])
-        self.assertTrue(any("repair verify batch batch-in-flight is unpulled" in m for m in self.log.messages))
+        self.assertTrue(
+            any("repair verify batch batch-in-flight may still be in flight" in m for m in self.log.messages)
+        )
 
     def test_a_new_cleanup_b_run_takes_each_row_once(self) -> None:
         config = PipelineConfig(xml_agreement_batch_size=10)
@@ -312,7 +325,7 @@ class RequeueUnverifiedRepairedXmlTests(unittest.TestCase):
                 text("DELETE FROM pdx.xml_status_reasons WHERE xml_version = 3 AND reason_code = :c"),
                 {"c": XML_REASON_VERIFY_REQUEUED},
             )
-        self.assertEqual(self._select(), [])
+        self.assertEqual(self._select(resume_logical_runs=False), [])
         _marker(self.engine, STUCK, 3)
         _marker(self.engine, DONE_RUNS, 3)
         _marker(self.engine, OLD_MARK, 3)
@@ -378,6 +391,39 @@ class RequeueUnverifiedRepairedXmlTests(unittest.TestCase):
 
         self.assertEqual(marked, 1)
         self.assertEqual(_markers(self.engine), [(STUCK, 3), (OLD_MARK, 2), (MARKED, 2)])
+
+    def test_nothing_is_selected_while_resume_mode_will_continue_an_unfinished_cleanup_b_run(self) -> None:
+        _logical_run(
+            self.engine, "run-resumable", job_name="ingestion_cleanup_b", status=LOGICAL_RUN_STATUS_FAILED, scope=[INVALID]
+        )
+        self.assertEqual(self._select(), [])
+        self.assertEqual(self._select(force_new_logical_run=True), ELIGIBLE)
+        self.assertEqual(self._select(resume_logical_runs=False), ELIGIBLE)
+
+    def test_the_direct_query_applies_the_gates_of_the_components_cte(self) -> None:
+        cte_sql = (
+            canonical_components_cte_sql("pdx")
+            + """
+            SELECT s.agreement_uuid, s.latest_xml_version
+            FROM state_components s
+            WHERE s.has_latest_xml = 1
+              AND s.latest_xml_status IS NULL
+              AND s.latest_xml_ai_repair_attempted = 1
+              AND s.has_stale_body_tags = 0
+              AND NOT EXISTS (
+                SELECT 1 FROM pdx.xml_status_reasons r
+                WHERE r.agreement_uuid = s.agreement_uuid
+                  AND r.xml_version = s.latest_xml_version
+                  AND r.reason_code = 'verify_requeued')
+            ORDER BY s.agreement_uuid
+            """
+        )
+        with self.engine.begin() as conn:
+            direct = [tuple(row) for row in conn.execute(text(canonical_unverified_repaired_xml_requeue_sql("pdx")))]
+            via_cte = [tuple(row) for row in conn.execute(text(cte_sql))]
+        self.assertEqual(direct, via_cte)
+        self.assertNotIn(REJECTED, [row[0] for row in direct])
+        self.assertIn(HELD_RUNNING, [row[0] for row in direct])
 
     def test_setting_a_status_removes_the_marker(self) -> None:
         _ = self._enqueue(PipelineConfig(xml_agreement_batch_size=10))

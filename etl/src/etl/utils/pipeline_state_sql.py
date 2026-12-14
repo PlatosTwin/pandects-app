@@ -408,26 +408,39 @@ def canonical_unverified_repaired_xml_requeue_sql(schema: str) -> str:
 
     No managed job's scope selection picks such a row on its own, so
     ingestion_cleanup_b adds it to a new run's scope once per XML version.
-    Rows with stale body tags are left to the fresh XML build queue, which
-    rebuilds them.
+    It applies the same gates as canonical_components_cte_sql: the agreement
+    is not rejected, and rows with body tags newer than the XML are left to
+    the fresh XML build queue, which rebuilds them. It reads xml directly, so
+    the index on xml (latest, status, ...) serves it without a corpus scan.
     """
-    xml_status_reasons_table = _table_names(schema)["xml_status_reasons"]
+    tables = _table_names(schema)
     return f"""
-    {canonical_components_cte_sql(schema)}
-    SELECT s.agreement_uuid, s.latest_xml_version AS xml_version
-    FROM state_components s
-    WHERE s.has_latest_xml = 1
-      AND s.latest_xml_status IS NULL
-      AND s.latest_xml_ai_repair_attempted = 1
-      AND s.has_stale_body_tags = 0
+    SELECT x.agreement_uuid, x.version AS xml_version
+    FROM {tables["xml"]} x
+    JOIN {tables["agreements"]} a
+        ON a.agreement_uuid = x.agreement_uuid
+    WHERE x.latest = 1
+      AND x.status IS NULL
+      AND x.ai_repair_attempted = 1
+      AND x.agreement_uuid IS NOT NULL
+      AND COALESCE(LOWER(a.status), '') <> 'invalid'
       AND NOT EXISTS (
             SELECT 1
-            FROM {xml_status_reasons_table} r
-            WHERE r.agreement_uuid = s.agreement_uuid
-              AND r.xml_version = s.latest_xml_version
+            FROM {tables["pages"]} p
+            JOIN {tables["tagged_outputs"]} t
+                ON t.page_uuid = p.page_uuid
+            WHERE p.agreement_uuid = x.agreement_uuid
+              AND COALESCE(p.gold_label, p.source_page_type) = 'body'
+              AND t.updated_date > x.created_date
+      )
+      AND NOT EXISTS (
+            SELECT 1
+            FROM {tables["xml_status_reasons"]} r
+            WHERE r.agreement_uuid = x.agreement_uuid
+              AND r.xml_version = x.version
               AND r.reason_code = '{XML_REASON_VERIFY_REQUEUED}'
       )
-    ORDER BY s.agreement_uuid ASC
+    ORDER BY x.agreement_uuid ASC
     """
 
 

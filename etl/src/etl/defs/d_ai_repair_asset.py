@@ -23,12 +23,12 @@ from sqlalchemy import text, bindparam
 from sqlalchemy.engine import Connection
 import os
 import time
+from datetime import datetime, timedelta
 
 from etl.defs.resources import DBResource, PipelineConfig
 from etl.defs.resources import AIRepairAttemptPriority
 from etl.defs.f_xml_asset import (
     XML_VERIFY_BATCH_SCOPE_REPAIR,
-    _fetch_unpulled_xml_verify_batch,
     ingestion_cleanup_a_xml_verify_asset,
     regular_ingest_xml_verify_asset,
 )
@@ -59,6 +59,7 @@ from etl.utils.openai_batch import (
 from etl.utils.logical_job_runs import (
     build_logical_batch_scope_tag,
     fetch_agreement_uuids_in_unfinished_logical_runs,
+    has_unfinished_logical_run,
     load_active_logical_run,
     load_active_scope_for_job,
     run_managed_stage,
@@ -1535,6 +1536,19 @@ def _select_ai_repair_scope(
     )
 
 
+# An OpenAI batch finishes or expires within its 24h completion window. A verify
+# batch still unpulled after the window plus this margin is not in flight any more:
+# its run was abandoned or its poll died, and nothing will apply it in that run.
+VERIFY_BATCH_COMPLETION_WINDOW = timedelta(hours=24)
+VERIFY_BATCH_IN_FLIGHT_MARGIN = timedelta(hours=6)
+
+
+def _as_datetime(value: object) -> datetime:
+    if isinstance(value, datetime):
+        return value
+    return datetime.fromisoformat(str(value))
+
+
 def _select_unverified_repaired_xml_for_requeue(
     context: AssetExecutionContext,
     db: DBResource,
@@ -1545,19 +1559,47 @@ def _select_unverified_repaired_xml_for_requeue(
     ingestion_cleanup_b adds these agreements to a new run's scope, and its
     post-repair verify stage selects them. Each XML version is re-queued at most
     once (XML_REASON_VERIFY_REQUEUED). A row whose verify batch may still be in
-    flight is never picked: nothing is picked while any repair-scope verify batch
-    is unpulled, and no agreement in a RUNNING or FAILED logical run is picked.
+    flight is never picked: nothing is picked while a repair-scope verify batch
+    created within its completion window plus VERIFY_BATCH_IN_FLIGHT_MARGIN is
+    unpulled, and no agreement in a RUNNING or FAILED logical run is picked.
+    In resume mode, an unfinished ingestion_cleanup_b run is continued with its
+    stored scope, so nothing is selected then.
     """
     engine = db.get_engine()
     schema = db.database
     with engine.begin() as conn:
         assert_tables_exist(conn, schema=schema, table_names=("xml_verify_batches", "xml_status_reasons"))
-        unpulled_batch = _fetch_unpulled_xml_verify_batch(conn, schema, batch_scope=XML_VERIFY_BATCH_SCOPE_REPAIR)
-        if unpulled_batch is not None:
+        if (
+            pipeline_config.resume_logical_runs
+            and not pipeline_config.force_new_logical_run
+            and has_unfinished_logical_run(conn, schema=schema, job_name="ingestion_cleanup_b")
+        ):
+            return []
+        # created_at is written with UTC_TIMESTAMP(), so compare with the same clock.
+        now = _as_datetime(conn.execute(text("SELECT UTC_TIMESTAMP()")).scalar_one())
+        in_flight_since = now - VERIFY_BATCH_COMPLETION_WINDOW - VERIFY_BATCH_IN_FLIGHT_MARGIN
+        unpulled_batches = conn.execute(
+            text(
+                f"""
+                SELECT batch_id, created_at
+                FROM {schema}.xml_verify_batches
+                WHERE pulled = 0
+                  AND batch_scope = :batch_scope
+                ORDER BY created_at ASC
+                """
+            ),
+            {"batch_scope": XML_VERIFY_BATCH_SCOPE_REPAIR},
+        ).mappings().fetchall()
+        in_flight = [
+            str(row["batch_id"])
+            for row in unpulled_batches
+            if row["created_at"] is None or _as_datetime(row["created_at"]) >= in_flight_since
+        ]
+        if in_flight:
             context.log.info(
                 "ingestion_cleanup_b_ai_repair_enqueue_asset: re-queued no unverified repaired XML "
-                + "because repair verify batch %s is unpulled.",
-                unpulled_batch["batch_id"],
+                + "because repair verify batch %s may still be in flight.",
+                in_flight[0],
             )
             return []
         rows = conn.execute(text(canonical_unverified_repaired_xml_requeue_sql(schema))).mappings().fetchall()

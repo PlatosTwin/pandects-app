@@ -717,6 +717,23 @@ def fetch_agreement_uuids_in_unfinished_logical_runs(conn: Any, *, schema: str) 
     return {str(row) for row in rows}
 
 
+def has_unfinished_logical_run(conn: Any, *, schema: str, job_name: str) -> bool:
+    """Whether the job has a RUNNING or FAILED logical run, which resume mode continues."""
+    row = conn.execute(
+        text(
+            f"""
+            SELECT 1
+            FROM {_job_runs_table(schema, conn)}
+            WHERE job_name = :job_name
+              AND status IN :statuses
+            LIMIT 1
+            """
+        ).bindparams(bindparam("statuses", expanding=True)),
+        {"job_name": job_name, "statuses": [LOGICAL_RUN_STATUS_RUNNING, LOGICAL_RUN_STATUS_FAILED]},
+    ).first()
+    return row is not None
+
+
 def _abandon_active_runs(
     conn: Any,
     *,
