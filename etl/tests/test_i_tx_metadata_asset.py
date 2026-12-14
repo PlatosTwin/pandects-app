@@ -26,7 +26,7 @@ from etl.defs.i_tx_metadata_asset import (
     regular_ingest_tx_metadata_web_search_asset,
     tx_metadata_asset,
 )
-from etl.domain.i_tx_metadata import (
+from etl.domain.i_tx_metadata_offline import (
     build_offline_counsel_update_params,
     parse_offline_counsel_response_text,
 )
