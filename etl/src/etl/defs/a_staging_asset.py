@@ -729,7 +729,7 @@ def _update_pipeline_run_progress(
 
 def _latest_sec_index_date_available(today: date | None = None) -> date:
     """Return the most recent date whose daily SEC index we should expect."""
-    reference_date = today if today is not None else date.today()
+    reference_date = today if today is not None else _today_eastern()
     return reference_date - timedelta(days=1)
 
 

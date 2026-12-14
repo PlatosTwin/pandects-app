@@ -280,7 +280,7 @@ def classify_exhibit_candidates(
                 error = sec_fetch_error_for(candidate.exhibit_url, e)
                 if error is not None:
                     raise error from e
-                context.log.info(f"Failed to fetch {candidate.exhibit_url}: {e}")
+                context.log.warning(f"Skipping exhibit {candidate.exhibit_url}: {e}")
                 continue
 
             if fetch_result is None:

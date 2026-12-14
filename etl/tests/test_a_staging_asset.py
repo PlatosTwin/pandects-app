@@ -1,5 +1,6 @@
 # pyright: reportAny=false, reportPrivateUsage=false
 import datetime
+import threading
 import unittest
 from collections.abc import Callable
 from types import SimpleNamespace
@@ -7,10 +8,10 @@ from typing import cast
 from unittest.mock import MagicMock, patch
 
 from dagster import AssetExecutionContext
-from requests.exceptions import HTTPError, Timeout
+from requests.exceptions import HTTPError, InvalidURL, MissingSchema, Timeout
 from requests.models import Response
 
-from etl.defs.a_staging_asset import staging_asset
+from etl.defs.a_staging_asset import _latest_sec_index_date_available, staging_asset
 from etl.defs.resources import DBResource, PipelineConfig
 from etl.domain.a_staging import classify_exhibit_candidates
 from etl.domain.a_staging_sec_fetch import (
@@ -27,6 +28,7 @@ from etl.domain.a_staging_sec_fetch import (
     get_exhibit_links_from_index_page,
     parse_company_index_text,
     parse_daily_index_listing,
+    parse_form_index_text,
     parse_index_file,
 )
 
@@ -80,12 +82,14 @@ def _listing_payload(*names: str) -> dict[str, object]:
 class _FakeLog:
     def __init__(self) -> None:
         self.messages: list[str] = []
+        self.warnings: list[str] = []
 
     def info(self, msg: str) -> None:
         self.messages.append(msg)
 
     def warning(self, msg: str) -> None:
         self.messages.append(msg)
+        self.warnings.append(msg)
 
     def error(self, msg: str) -> None:
         self.messages.append(msg)
@@ -282,10 +286,57 @@ class StagingAssetTests(unittest.TestCase):
         self.assertEqual(caught.exception.url, f"{_QTR1}/company.20260312.idx")
         self.assertIn("2 data lines and none parse", caught.exception.detail)
 
-    def test_parse_company_index_text_raises_on_unknown_date_format(self) -> None:
-        body = _COMPANY_IDX_SAMPLE.replace("20261207    edgar/data/111222", "12/07/2026  edgar/data/111222")
+    def test_parse_index_file_skips_one_bad_date_line_with_a_warning(self) -> None:
+        body = _COMPANY_IDX_SAMPLE.replace(
+            "20261207    edgar/data/111222", "12/07/2026  edgar/data/111222"
+        )
+
+        def _get(url: str, **_kwargs: object) -> Response:
+            if "/form." in url:
+                raise _http_error(404)
+            return _ok_response(text=body)
+
+        context = _ParseContext()
+        filings = parse_index_file(
+            index_url=f"{_QTR1}/form.20260312.idx",
+            user_agent="test-agent",
+            context=context,
+            rate_limited_get=_get,
+        )
+
+        self.assertEqual([filing["company_name"] for filing in filings], ["ACME HOLDINGS, INC."])
+        self.assertTrue(
+            any("Skipped 1 index line(s) with an unknown date format" in m for m in context.log.messages)
+        )
+
+    def test_parse_company_index_text_raises_when_every_date_is_unknown(self) -> None:
+        body = _COMPANY_IDX_SAMPLE.replace("20261207    ", "12/07/2026  ")
         with self.assertRaises(ValueError):
             _ = parse_company_index_text(body)
+
+    def test_parse_index_file_raises_on_unparseable_form_index(self) -> None:
+        bodies = {
+            "html page": "<html><body>Request rate exceeded</body></html>",
+            "empty body": "",
+            "no row parses": "Form Type   Company Name\n" + "-" * 80 + "\ngarbage\nmore garbage\n",
+        }
+        for label, body in bodies.items():
+
+            def _get(_url: str, _body: str = body, **_kwargs: object) -> Response:
+                return _ok_response(text=_body)
+
+            with self.subTest(label), self.assertRaises(SecIndexUnparseable) as caught:
+                _ = parse_index_file(
+                    index_url=f"{_QTR1}/form.20260312.idx",
+                    user_agent="test-agent",
+                    context=_ParseContext(),
+                    rate_limited_get=_get,
+                )
+            self.assertEqual(caught.exception.url, f"{_QTR1}/form.20260312.idx")
+
+    def test_parse_form_index_text_keeps_an_index_with_no_rows(self) -> None:
+        body = "Form Type   Company Name\n" + "-" * 80 + "\n\n"
+        self.assertEqual(parse_form_index_text(body), [])
 
     def test_parse_company_index_text_reads_long_names_and_normalizes_dates(self) -> None:
         long_name = "INTERCONTINENTAL TRANSPORTATION AND LOGISTICS HOLDINGS, INC. / DE"
@@ -296,6 +347,9 @@ class StagingAssetTests(unittest.TestCase):
             f"{long_name:<62}{'8-K':<12}{'5550001':<12}{'20261207':<12}edgar/data/5550001/a.txt",
             f"{'ACME CORP':<62}{'NT 10-K':<12}{'5550002':<12}{'2026-12-07':<12}edgar/data/5550002/b.txt",
             f"{'B' * 62}{'10-K':<12}{'5550003':<12}{'20261207':<12}edgar/data/5550003/c.txt",
+            # A long name with a space at the form column edge: "...SERIES 1510-D".
+            f"{'C' * 61 + ' SERIES 15':<62}{'10-D':<12}{'5550004':<12}{'20261207':<12}"
+            + "edgar/data/5550004/d.txt",
         ]
         body = "\n".join([header, "-" * 141, *rows])
 
@@ -303,7 +357,11 @@ class StagingAssetTests(unittest.TestCase):
 
         self.assertEqual(
             [(f["company_name"], f["form_type"], f["date_filed"]) for f in filings],
-            [(long_name, "8-K", "20261207"), ("B" * 62, "10-K", "20261207")],
+            [
+                (long_name, "8-K", "20261207"),
+                ("B" * 62, "10-K", "20261207"),
+                ("C" * 61 + " SERIES 15", "10-D", "20261207"),
+            ],
         )
         # NT 10-K parses as its own form type, not as 10-K.
         all_forms = parse_company_index_text(body, target_forms=frozenset({"NT 10-K"}))
@@ -362,7 +420,11 @@ class StagingAssetTests(unittest.TestCase):
 
     def test_parse_daily_index_listing_collects_dates_from_file_names(self) -> None:
         payload = _listing_payload(
-            "company.20260312.idx", "form.20260313.idx.gz", "master.20260313.idx", "index.json"
+            "company.20260312.idx",
+            "form.20260313.idx.gz",
+            "master.20260316.idx",
+            "sitemap.20260317.xml",
+            "index.json",
         )
         self.assertEqual(
             parse_daily_index_listing(payload), frozenset({"20260312", "20260313"})
@@ -441,6 +503,13 @@ class StagingAssetTests(unittest.TestCase):
             check_filing_for_keywords("edgar/data/1/a.txt", "ua", _ParseContext(), _missing)
         )
 
+        def _gone(*_args: object, **_kwargs: object) -> Response:
+            raise _http_error(410)
+
+        context = _ParseContext()
+        self.assertFalse(check_filing_for_keywords("edgar/data/1/a.txt", "ua", context, _gone))
+        self.assertIn("Skipping filing edgar/data/1/a.txt", context.log.warnings[0])
+
     def test_get_exhibit_links_raises_on_403_and_skips_404(self) -> None:
         path = "edgar/data/1234567/0001234567-26-000001.txt"
 
@@ -458,6 +527,13 @@ class StagingAssetTests(unittest.TestCase):
             get_exhibit_links_from_index_page(path, "ua", _ParseContext(), _missing), []
         )
 
+        def _bad_link(*_args: object, **_kwargs: object) -> Response:
+            raise MissingSchema("no scheme")
+
+        self.assertEqual(
+            get_exhibit_links_from_index_page(path, "ua", _ParseContext(), _bad_link), []
+        )
+
     def test_classify_exhibit_candidates_raises_on_403_and_skips_404(self) -> None:
         candidates = [
             ExhibitCandidate(
@@ -469,7 +545,13 @@ class StagingAssetTests(unittest.TestCase):
                 exhibit_type="2",
             )
         ]
-        for status in (403, 404):
+        errors: list[tuple[str, Exception]] = [
+            ("403", _http_error(403)),
+            ("404", _http_error(404)),
+            ("410", _http_error(410)),
+            ("invalid url", InvalidURL("bad link")),
+        ]
+        for label, error in errors:
             with (
                 patch(
                     "etl.domain.a_staging.fetch_material_exhibit_links",
@@ -477,7 +559,7 @@ class StagingAssetTests(unittest.TestCase):
                 ),
                 patch(
                     "etl.domain.a_staging._fetch_exhibit_content",
-                    side_effect=_http_error(status),
+                    side_effect=error,
                 ),
             ):
                 call = lambda: classify_exhibit_candidates(  # noqa: E731
@@ -487,11 +569,12 @@ class StagingAssetTests(unittest.TestCase):
                     pipeline_config=PipelineConfig(),
                     days_override=1,
                 )
-                if status == 403:
-                    with self.assertRaises(SecRequestRefused):
-                        _ = call()
-                else:
-                    self.assertEqual(call(), [])
+                with self.subTest(label):
+                    if label == "403":
+                        with self.assertRaises(SecRequestRefused):
+                            _ = call()
+                    else:
+                        self.assertEqual(call(), [])
 
     def test_fetch_material_exhibit_links_fails_day_on_first_worker_error(self) -> None:
         filings: list[IndexFiling] = [
@@ -502,14 +585,26 @@ class StagingAssetTests(unittest.TestCase):
                 "date_filed": "20260312",
                 "file_name": f"edgar/data/{i}/0000000000-26-00000{i}.txt",
             }
-            for i in range(6)
+            for i in range(10)
         ]
-        refused = SecRequestRefused("https://www.sec.gov/Archives/edgar/data/0/x.txt", 403)
+        started: list[str] = []
+        started_lock = threading.Lock()
+        never = threading.Event()
+
+        def _keyword_check(file_path: str, *_args: object) -> bool:
+            with started_lock:
+                started.append(file_path)
+            if file_path == filings[0]["file_name"]:
+                raise SecRequestRefused(f"https://www.sec.gov/Archives/{file_path}", 403)
+            # Hold the worker so queued filings stay queued until they are cancelled.
+            _ = never.wait(0.3)
+            return False
+
         with (
             patch("etl.domain.a_staging_sec_fetch.parse_index_file", return_value=filings),
             patch(
                 "etl.domain.a_staging_sec_fetch.check_filing_for_keywords",
-                side_effect=refused,
+                side_effect=_keyword_check,
             ),
             patch("etl.domain.a_staging_sec_fetch.get_exhibit_links_from_index_page") as links,
         ):
@@ -522,6 +617,12 @@ class StagingAssetTests(unittest.TestCase):
                     max_workers=2,
                 )
         links.assert_not_called()
+        # Two workers: the failing one, the one running beside it, and at most
+        # one more taken before the cancel. The other queued filings never run.
+        self.assertLessEqual(len(started), 3)
+        self.assertTrue(
+            set(started) <= {filing["file_name"] for filing in filings[:3]}, started
+        )
 
     def test_classify_exhibit_candidates_prints_fetch_progress(self) -> None:
         # .pdf exhibits are skipped before any request, so nothing is fetched.
@@ -600,7 +701,7 @@ class StagingAssetTests(unittest.TestCase):
             ),
             patch(
                 "etl.defs.a_staging_asset._today_eastern",
-                return_value=datetime.date(2026, 4, 30),
+                return_value=datetime.date(2027, 12, 31),
             ),
             patch(
                 "etl.defs.a_staging_asset.fetch_new_filings_sec_index",
@@ -708,7 +809,7 @@ class StagingAssetTests(unittest.TestCase):
         )
 
         def _listing_get(_url: str, **_kwargs: object) -> Response:
-            return _ok_response(payload=_listing_payload("master.20260312.idx"))
+            return _ok_response(payload=_listing_payload("company.20260312.idx"))
 
         outcome, conn, _, _ = self._run_asset(
             target_date="2026-03-13",
@@ -907,6 +1008,69 @@ class StagingAssetTests(unittest.TestCase):
         self.assertEqual(requested, [_LISTING_Q1])
         self.assertEqual(conn.progress_updates, [])
         self.assertFalse(conn.failed)
+
+    def test_daily_index_listing_treats_404_as_empty(self) -> None:
+        def _missing(*_args: object, **_kwargs: object) -> Response:
+            raise _http_error(404)
+
+        listing = DailyIndexListing("test-agent", _ParseContext(), rate_limited_get=_missing)
+        self.assertEqual(listing.dates_with_files(datetime.date(2027, 1, 1)), frozenset())
+
+    def test_staging_asset_quarter_start_holiday_with_404_listing_stops_cleanly(self) -> None:
+        # 2027-01-01 is a Friday holiday; SEC has no 2027/QTR1 directory yet.
+        base = "https://www.sec.gov/Archives/edgar/daily-index/2027/QTR1"
+        unavailable = SecDailyIndexUnavailable(
+            f"{base}/form.20270101.idx", f"{base}/company.20270101.idx", (404, 404)
+        )
+        requested: list[str] = []
+
+        def _listing_get(url: str, **_kwargs: object) -> Response:
+            requested.append(url)
+            raise _http_error(404)
+
+        outcome, conn, log, _ = self._run_asset(
+            target_date="2027-01-01",
+            fetch_side_effect=[unavailable],
+            cutoff=datetime.date(2027, 1, 4),
+            listing_get=_listing_get,
+            last_run=datetime.datetime(2026, 12, 31),
+        )
+
+        self.assertEqual(outcome, 0)
+        self.assertEqual(requested, [f"{base}/index.json"])
+        self.assertEqual(conn.progress_updates, [])
+        self.assertFalse(conn.failed)
+        success_update = cast(dict[str, object], conn.success_update)
+        self.assertEqual(success_update["pulled_to"], datetime.datetime(2026, 12, 31))
+        self.assertTrue(any("index may be late" in message for message in log.messages))
+
+    def test_staging_asset_quarter_end_with_404_next_quarter_listing_stops_cleanly(self) -> None:
+        unavailable = SecDailyIndexUnavailable(
+            f"{_QTR1}/form.20260331.idx", f"{_QTR1}/company.20260331.idx"
+        )
+
+        def _listing_get(url: str, **_kwargs: object) -> Response:
+            if "QTR1" in url:
+                return _ok_response(payload=_listing_payload("form.20260330.idx"))
+            raise _http_error(404)
+
+        outcome, conn, _, _ = self._run_asset(
+            target_date="2026-03-31",
+            fetch_side_effect=[unavailable],
+            cutoff=datetime.date(2026, 4, 2),
+            listing_get=_listing_get,
+            last_run=datetime.datetime(2026, 3, 30),
+        )
+
+        self.assertEqual(outcome, 0)
+        self.assertEqual(conn.progress_updates, [])
+        self.assertFalse(conn.failed)
+
+    def test_latest_sec_index_date_uses_eastern_today(self) -> None:
+        with patch(
+            "etl.defs.a_staging_asset._today_eastern", return_value=datetime.date(2026, 3, 10)
+        ):
+            self.assertEqual(_latest_sec_index_date_available(), datetime.date(2026, 3, 9))
 
     def test_staging_asset_stops_before_unavailable_day_at_or_past_cutoff(self) -> None:
         unavailable = SecDailyIndexUnavailable(

@@ -128,18 +128,30 @@ _TARGET_FORMS = frozenset(
 # Missing daily index files answer 404, and sometimes 403.
 _MISSING_INDEX_STATUSES = frozenset({403, 404})
 
+# A missing or removed document skips only that document.
+_GONE_DOCUMENT_STATUSES = frozenset({404, 410})
+_BAD_LINK_ERRORS = (
+    requests.exceptions.InvalidURL,
+    requests.exceptions.MissingSchema,
+    requests.exceptions.InvalidSchema,
+    requests.exceptions.URLRequired,
+)
+
 
 def sec_fetch_error_for(url: str, exc: Exception) -> SecFetchError | None:
     """Map a request error to the error that fails the staging day.
 
-    Returns None for a 404 (the caller skips that one document) and for errors
-    that are not request errors (a parse problem of one document).
+    Returns None for a problem of one document, which the caller skips: a 404
+    or 410, a malformed link, and errors that are not request errors (a parse
+    problem of one document).
     """
     if isinstance(exc, SecFetchError):
         return exc
+    if isinstance(exc, _BAD_LINK_ERRORS):
+        return None
     if isinstance(exc, requests.exceptions.HTTPError):
         status_code = exc.response.status_code if exc.response is not None else None
-        if status_code == 404:
+        if status_code in _GONE_DOCUMENT_STATUSES:
             return None
         if status_code is not None and status_code in _REFUSAL_STATUSES:
             return SecRequestRefused(url, status_code)
@@ -268,41 +280,93 @@ def parse_index_file(
                 (cast(int, form_status), cast(int, company_status)),
             )
         try:
-            filings = parse_company_index_text(company_response.text)
+            filings, bad_dates = _parse_company_index(company_response.text, _TARGET_FORMS)
         except ValueError as exc:
             raise SecIndexUnparseable(company_url, f"company index cannot be parsed ({exc})") from exc
+        _warn_bad_dates(context, company_url, bad_dates)
         context.log.info(
             f"company.idx fallback: {len(filings)} target filings from {company_url}"
         )
         return filings
 
-    filings: list[IndexFiling] = []
-    lines = response.text.splitlines()
-    found_separator = False
-
-    for line in lines:
-        if line.startswith("---"):
-            found_separator = True
-            continue
-        if not found_separator:
-            continue
-
-        parts = line.split()
-        if len(parts) < 5:
-            continue
-
-        form_type = parts[0]
-        if form_type in _TARGET_FORMS:
-            filing_entry: IndexFiling = {
-                "form_type": form_type,
-                "company_name": " ".join(parts[1:-3]),
-                "cik": parts[-3],
-                "date_filed": parts[-2],
-                "file_name": parts[-1],
-            }
-            filings.append(filing_entry)
-
+    try:
+        filings, bad_dates = _parse_form_index(response.text, _TARGET_FORMS)
+    except ValueError as exc:
+        raise SecIndexUnparseable(index_url, f"form index cannot be parsed ({exc})") from exc
+    _warn_bad_dates(context, index_url, bad_dates)
     return filings
+
+
+def _warn_bad_dates(context: _Context, url: str, bad_dates: list[str]) -> None:
+    if bad_dates:
+        context.log.warning(
+            f"Skipped {len(bad_dates)} index line(s) with an unknown date format in {url}; "
+            + f"first: {bad_dates[0]!r}"
+        )
+
+
+def _lines_after_separator(text: str) -> tuple[list[str], list[str]]:
+    """Split an index body at its '---' separator line. Raise when there is none."""
+    lines = text.splitlines()
+    separator_index = next(
+        (index for index, line in enumerate(lines) if line.startswith("---")), None
+    )
+    if separator_index is None:
+        raise ValueError("no header separator line")
+    return lines[:separator_index], lines[separator_index + 1 :]
+
+
+def _check_parsed(data_lines: int, parsed_lines: int) -> None:
+    if data_lines and not parsed_lines:
+        raise ValueError(f"{data_lines} data lines and none parse")
+
+
+def _parse_form_index(
+    text: str, target_forms: frozenset[str]
+) -> tuple[list[IndexFiling], list[str]]:
+    """Parse a form.YYYYMMDD.idx body. Return the target rows and bad-date lines."""
+    _, data = _lines_after_separator(text)
+    filings: list[IndexFiling] = []
+    bad_dates: list[str] = []
+    data_lines = 0
+    parsed_lines = 0
+    for line in data:
+        if not line.strip():
+            continue
+        data_lines += 1
+        parts = line.split()
+        if len(parts) < 5 or not parts[-3].isdigit():
+            continue
+        try:
+            date_filed = _normalize_idx_date(parts[-2])
+        except ValueError:
+            bad_dates.append(line)
+            continue
+        parsed_lines += 1
+        form_type = parts[0]
+        if form_type in target_forms:
+            filings.append(
+                {
+                    "form_type": form_type,
+                    "company_name": " ".join(parts[1:-3]),
+                    "cik": parts[-3],
+                    "date_filed": date_filed,
+                    "file_name": parts[-1],
+                }
+            )
+    _check_parsed(data_lines, parsed_lines)
+    return filings, bad_dates
+
+
+def parse_form_index_text(
+    text: str, target_forms: frozenset[str] = _TARGET_FORMS
+) -> list[IndexFiling]:
+    """Parse a form.YYYYMMDD.idx body into filing rows.
+
+    Lines with an unknown date format are skipped. Raises ValueError when the
+    separator line is missing, or when the body has data lines and none parse.
+    """
+    return _parse_form_index(text, target_forms)[0]
 
 
 def company_index_url_for(form_index_url: str) -> str:
@@ -369,21 +433,22 @@ def parse_company_index_text(
     starts past the header's "CIK" column, the split moves right by the same
     amount. A form type with spaces (SC 13D, NT 10-K) stays whole.
 
-    Raises ValueError when the header is missing, when a date has an unknown
-    format, or when the body has data lines and none of them parse.
+    Lines with an unknown date format are skipped. Raises ValueError when the
+    separator or header is missing, or when the body has data lines and none
+    of them parse.
     """
-    lines = text.splitlines()
-    separator_index = next(
-        (index for index, line in enumerate(lines) if line.startswith("---")), None
-    )
-    if separator_index is None:
-        if any(line.strip() for line in lines):
-            raise ValueError("no header separator line")
-        return []
+    return _parse_company_index(text, target_forms)[0]
+
+
+def _parse_company_index(
+    text: str, target_forms: frozenset[str]
+) -> tuple[list[IndexFiling], list[str]]:
+    """Parse a company.YYYYMMDD.idx body. Return the target rows and bad-date lines."""
+    head, data = _lines_after_separator(text)
     header = next(
         (
             line
-            for line in reversed(lines[:separator_index])
+            for line in reversed(head)
             if all(column in line for column in _COMPANY_IDX_HEADER_COLUMNS)
         ),
         None,
@@ -394,9 +459,10 @@ def parse_company_index_text(
     cik_start = header.index("CIK")
 
     filings: list[IndexFiling] = []
+    bad_dates: list[str] = []
     data_lines = 0
     parsed_lines = 0
-    for line in lines[separator_index + 1 :]:
+    for line in data:
         if not line.strip():
             continue
         data_lines += 1
@@ -406,9 +472,10 @@ def parse_company_index_text(
         cik_pos = match.start("cik")
         split_at = form_start
         shift = cik_pos - cik_start
-        # A row whose name fits keeps a space before the form column. Only a
-        # long name runs into it, and then the split moves with the CIK.
-        if shift > 0 and not (line[form_start - 1] == " " and line[form_start] != " "):
+        # A name that fits its column leaves at least two spaces before the
+        # form column. Otherwise a long name ran into it, and the split moves
+        # right with the CIK.
+        if shift > 0 and line[form_start - 2 : form_start] != "  ":
             split_at = form_start + shift
         if cik_pos <= split_at:
             continue
@@ -416,7 +483,11 @@ def parse_company_index_text(
         company_name = " ".join(line[:split_at].split())
         if not form_type or not company_name:
             continue
-        date_filed = _normalize_idx_date(match.group("date"))
+        try:
+            date_filed = _normalize_idx_date(match.group("date"))
+        except ValueError:
+            bad_dates.append(line)
+            continue
         parsed_lines += 1
         if form_type not in target_forms:
             continue
@@ -429,9 +500,8 @@ def parse_company_index_text(
                 "file_name": match.group("file"),
             }
         )
-    if data_lines and not parsed_lines:
-        raise ValueError(f"{data_lines} data lines and none parse")
-    return filings
+    _check_parsed(data_lines, parsed_lines)
+    return filings, bad_dates
 
 
 def next_quarter_start(day: datetime.date) -> datetime.date:
@@ -448,11 +518,12 @@ def daily_index_listing_url(day: datetime.date) -> str:
     return f"https://www.sec.gov/Archives/edgar/daily-index/{day.year}/QTR{quarter}/index.json"
 
 
-_LISTING_DATE_PATTERN = re.compile(r"(?<!\d)(\d{8})(?!\d)")
+# Only form and company index files show that SEC published an index for a day.
+_LISTING_INDEX_NAME = re.compile(r"^(?:form|company)\.(\d{8})\.idx(?:\.gz|\.Z)?$")
 
 
 def parse_daily_index_listing(payload: object) -> frozenset[str]:
-    """Return every YYYYMMDD date that names at least one file in a listing JSON."""
+    """Return every YYYYMMDD date that has a form or company index file in a listing."""
     if not isinstance(payload, dict):
         raise ValueError("listing JSON is not an object")
     directory = cast(dict[str, object], payload).get("directory")
@@ -467,7 +538,9 @@ def parse_daily_index_listing(payload: object) -> frozenset[str]:
             continue
         name = cast(dict[str, object], item).get("name")
         if isinstance(name, str):
-            dates.update(_LISTING_DATE_PATTERN.findall(name))
+            match = _LISTING_INDEX_NAME.match(name)
+            if match:
+                dates.add(match.group(1))
     return frozenset(dates)
 
 
@@ -498,7 +571,9 @@ class DailyIndexListing:
     def dates_with_files(self, day: datetime.date) -> frozenset[str]:
         """Return the YYYYMMDD dates that have any file in the day's quarter listing.
 
-        Raises SecIndexListingUnavailable when the listing cannot be read.
+        A listing that answers 404 counts as empty: a new quarter has no
+        directory until SEC publishes its first file. Raises
+        SecIndexListingUnavailable when the listing cannot be read otherwise.
         """
         url = daily_index_listing_url(day)
         cached = self._dates_by_quarter.get(url)
@@ -510,7 +585,9 @@ class DailyIndexListing:
             dates = parse_daily_index_listing(cast(object, response.json()))
         except requests.exceptions.HTTPError as exc:
             status_code = exc.response.status_code if exc.response is not None else None
-            raise SecIndexListingUnavailable(url, f"HTTP {status_code}") from exc
+            if status_code != 404:
+                raise SecIndexListingUnavailable(url, f"HTTP {status_code}") from exc
+            dates = frozenset[str]()
         except Exception as exc:
             raise SecIndexListingUnavailable(url, f"{type(exc).__name__}: {exc}") from exc
         self._dates_by_quarter[url] = dates
@@ -555,7 +632,7 @@ def check_filing_for_keywords(
         error = sec_fetch_error_for(full_url, exc)
         if error is not None:
             raise error from exc
-        context.log.info(f"Error reading filing {file_relative_path}: {exc}")
+        context.log.warning(f"Skipping filing {file_relative_path}: {exc}")
     finally:
         if response is not None:
             response.close()
@@ -601,7 +678,7 @@ def get_exhibit_links_from_index_page(
         error = sec_fetch_error_for(index_page_url, exc)
         if error is not None:
             raise error from exc
-        context.log.info(f"Error parsing index page {index_page_url}: {exc}")
+        context.log.warning(f"Skipping filing index page {index_page_url}: {exc}")
         return final_links
 
     soup = BeautifulSoup(response.text, "html.parser")
