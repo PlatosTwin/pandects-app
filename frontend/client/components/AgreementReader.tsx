@@ -76,7 +76,7 @@ import {
 } from "@/lib/reader-index";
 import { extractSectionPlainText, sectionShortLabel } from "@/components/reader/section-text";
 import { useFindInDocument } from "@/components/reader/use-find-in-document";
-import { useMediaQuery } from "@/components/reader/use-media-query";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { useReaderMatches } from "@/components/reader/use-reader-data";
 import {
   buildAgreementHref,

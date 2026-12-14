@@ -16,7 +16,7 @@ import {
 import type { LucideIcon, LucideProps } from "lucide-react";
 import { forwardRef } from "react";
 import { FactCard } from "@/components/FactCard";
-import { useHydrated } from "@/components/landing/use-hydrated";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { CodeBlock } from "@/components/ui/code-block";
 import { ExternalLink } from "@/components/ui/external-link";
 import { Eyebrow, eyebrowClassName } from "@/components/ui/eyebrow";
