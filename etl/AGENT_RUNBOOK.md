@@ -161,6 +161,13 @@ For each case the judge picks `fix` (label or tag-text fixes), `hand_accept` (th
 .venv/bin/python -m etl.agent step sections --uuids-file W/xml_repair_r1/applied_uuids.txt --apply
 ```
 
+The apply step also limits how much body text a repair may change, so that a repair cannot hide or rewrite agreement text. A skip with one of these reasons is correct: report the agreement for the owner and leave it.
+
+- A text fix may add or remove only `<section>` and `<article>` heading tags, and each tag must keep its partner on the same page. Page markers stay as they are.
+- Changed body text may not pass 300 characters around one page or 1,000 characters for the agreement, summed over all rounds. Body text that a label fix moves out of or into the body counts too.
+- An agreement whose current pages build no XML that parses goes to the owner.
+- An agreement with an earlier repair that has no logged measure goes to the owner.
+
 `sections` runs first so that a hand-accepted XML gets its sections before `xml_build` looks at it. Repeat with a new folder (`r2`, `r3`) for what is still invalid. An XML that a person set invalid is retired and never comes back through this contract. Never invent sections: a printed article without section headings stays article-level text.
 
 ### 9. Scans
