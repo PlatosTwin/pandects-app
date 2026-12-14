@@ -30,6 +30,7 @@ from etl.utils.logical_job_runs import (
     should_skip_managed_stage,
     start_or_resume_logical_run,
 )
+from fakes import FakeLog
 
 
 class _FakeDB:
@@ -116,18 +117,6 @@ class _FakeInstance:
         return None
 
 
-class _FakeLog:
-    def __init__(self) -> None:
-        self.warnings: list[str] = []
-        self.infos: list[str] = []
-
-    def warning(self, message: str, *args: object) -> None:
-        self.warnings.append(message % args if args else message)
-
-    def info(self, message: str, *args: object) -> None:
-        self.infos.append(message % args if args else message)
-
-
 def _reexecution_context(
     run_id: str,
     *,
@@ -143,7 +132,7 @@ def _reexecution_context(
         run_id=run_id,
         run=SimpleNamespace(run_id=run_id, parent_run_id=parent_run_id, root_run_id=root_run_id, tags=tags),
         instance=instance,
-        log=_FakeLog(),
+        log=FakeLog(),
     )
 
 
@@ -180,7 +169,7 @@ class LogicalJobRunTests(unittest.TestCase):
 
         # Worker for dagster-1 is dead; with resume disabled a fresh run is created,
         # and the orphaned RUNNING row must no longer look active.
-        log = _FakeLog()
+        log = FakeLog()
         second_context = SimpleNamespace(
             run_id="dagster-2",
             instance=_FakeInstance(finished_run_ids={"dagster-1"}, alive_run_ids=set()),
@@ -225,7 +214,7 @@ class LogicalJobRunTests(unittest.TestCase):
         second_context = SimpleNamespace(
             run_id="dagster-2",
             instance=_FakeInstance(finished_run_ids=set(), alive_run_ids={"dagster-1"}),
-            log=_FakeLog(),
+            log=FakeLog(),
         )
         _ = start_or_resume_logical_run(
             cast(AssetExecutionContext, cast(object, second_context)),
@@ -251,7 +240,7 @@ class LogicalJobRunTests(unittest.TestCase):
         )
         assert first_run is not None
 
-        log = _FakeLog()
+        log = FakeLog()
         second_context = SimpleNamespace(
             run_id="dagster-2",
             instance=_FakeInstance(finished_run_ids={"dagster-1"}, alive_run_ids=set()),
@@ -288,7 +277,7 @@ class LogicalJobRunTests(unittest.TestCase):
 
         # Step one of the new Dagster run resumes the failed logical run and
         # re-points it at "dagster-2".
-        first_step_log = _FakeLog()
+        first_step_log = FakeLog()
         first_step_context = SimpleNamespace(
             run_id="dagster-2",
             instance=_FakeInstance(finished_run_ids={"dagster-1"}, alive_run_ids=set()),
@@ -308,7 +297,7 @@ class LogicalJobRunTests(unittest.TestCase):
 
         # A later step of the same Dagster run sees its own run id as the
         # logical run's worker; that is not a concurrent run.
-        second_step_log = _FakeLog()
+        second_step_log = FakeLog()
         second_step_context = SimpleNamespace(
             run_id="dagster-2",
             instance=_FakeInstance(finished_run_ids={"dagster-1"}, alive_run_ids={"dagster-2"}),
@@ -336,7 +325,7 @@ class LogicalJobRunTests(unittest.TestCase):
         first_step_context = SimpleNamespace(
             run_id="dagster-1",
             instance=_FakeInstance(finished_run_ids=set(), alive_run_ids={"dagster-1"}),
-            log=_FakeLog(),
+            log=FakeLog(),
         )
         first_run = start_or_resume_logical_run(
             cast(AssetExecutionContext, cast(object, first_step_context)),
@@ -349,7 +338,7 @@ class LogicalJobRunTests(unittest.TestCase):
         assert first_run is not None
         self.assertFalse(first_run.resumed_existing)
 
-        second_step_log = _FakeLog()
+        second_step_log = FakeLog()
         second_step_context = SimpleNamespace(
             run_id="dagster-1",
             instance=_FakeInstance(finished_run_ids=set(), alive_run_ids={"dagster-1"}),
@@ -391,7 +380,7 @@ class LogicalJobRunTests(unittest.TestCase):
 
         # A later step of the same Dagster run picks the FAILED row back up;
         # the operator should see the full banner, but not a concurrent-run warning.
-        log = _FakeLog()
+        log = FakeLog()
         later_step_context = SimpleNamespace(
             run_id="dagster-1",
             instance=_FakeInstance(finished_run_ids=set(), alive_run_ids={"dagster-1"}),
@@ -672,7 +661,7 @@ class LogicalJobRunTests(unittest.TestCase):
         self.assertEqual(retried_run.agreement_uuids, ["agreement-1", "agreement-2"])
         self.assertEqual(_status_for_run(db, original_run.logical_run_id), LOGICAL_RUN_STATUS_RUNNING)
         self.assertEqual(_owner_for_run(db, original_run.logical_run_id), "dagster-2")
-        warnings = cast(_FakeLog, retry_context.log).warnings
+        warnings = cast(FakeLog, retry_context.log).warnings
         self.assertEqual(len(warnings), 1)
         self.assertIn("re-executes the run that owned it", warnings[0])
         with db.get_engine().begin() as conn:
@@ -993,7 +982,7 @@ class LogicalJobRunTests(unittest.TestCase):
         )
         assert owner_run is not None
 
-        log = _FakeLog()
+        log = FakeLog()
         other_context = SimpleNamespace(
             run_id="dagster-2",
             instance=_FakeInstance(finished_run_ids=set(), alive_run_ids={"dagster-1", "dagster-2"}),
@@ -1025,7 +1014,7 @@ class LogicalJobRunTests(unittest.TestCase):
         other_context = SimpleNamespace(
             run_id="dagster-2",
             instance=_FakeInstance(finished_run_ids={"dagster-1"}, alive_run_ids={"dagster-2"}),
-            log=_FakeLog(),
+            log=FakeLog(),
         )
         scope = load_active_scope_for_job(
             cast(AssetExecutionContext, cast(object, other_context)),
@@ -1094,7 +1083,7 @@ class LogicalJobRunTests(unittest.TestCase):
                 SimpleNamespace(
                     run_id="dagster-2",
                     instance=_FakeInstance(finished_run_ids=set(), alive_run_ids={"dagster-1", "dagster-2"}),
-                    log=_FakeLog(),
+                    log=FakeLog(),
                 ),
             ),
         )
@@ -1246,7 +1235,7 @@ class LogicalJobRunTests(unittest.TestCase):
         second_context = SimpleNamespace(
             run_id="dagster-2",
             instance=_FakeInstance(finished_run_ids=set(), alive_run_ids={"dagster-1", "dagster-2"}),
-            log=_FakeLog(),
+            log=FakeLog(),
         )
         with self.assertRaisesRegex(RuntimeError, "terminate it in the Dagster UI"):
             _ = start_or_resume_logical_run(
@@ -1267,7 +1256,7 @@ class LogicalJobRunTests(unittest.TestCase):
     def test_staging_scope_gets_own_logical_run_beside_concurrent_live_run(self) -> None:
         db = _FakeDB()
         instance = _FakeInstance(finished_run_ids=set(), alive_run_ids={"dagster-a", "dagster-b"})
-        run_b_context = SimpleNamespace(run_id="dagster-b", instance=instance, log=_FakeLog())
+        run_b_context = SimpleNamespace(run_id="dagster-b", instance=instance, log=FakeLog())
         # Run B's first staging call finds nothing to resume.
         self.assertIsNone(
             start_or_resume_logical_run(
@@ -1742,7 +1731,7 @@ class LogicalJobRunTests(unittest.TestCase):
 
 class RunManagedStageTests(unittest.TestCase):
     def _start_run(self, db: _FakeDB) -> SimpleNamespace:
-        context = SimpleNamespace(run_id="dagster-1", log=_FakeLog())
+        context = SimpleNamespace(run_id="dagster-1", log=FakeLog())
         _ = start_or_resume_logical_run(
             cast(AssetExecutionContext, cast(object, context)),
             db=cast(DBResource, cast(object, db)),
@@ -1806,7 +1795,7 @@ class RunManagedStageTests(unittest.TestCase):
         self.assertEqual(result, ["skipped"])
         self.assertEqual(body_calls, ["body"])
         self.assertEqual(
-            cast(_FakeLog, context.log).infos[-1],
+            cast(FakeLog, context.log).infos[-1],
             "tagging_test: skipping because logical run already reached regular_ingest_tagging.",
         )
 
@@ -1833,7 +1822,7 @@ class RunManagedStageTests(unittest.TestCase):
 
     def test_runs_body_when_no_logical_run_is_active(self) -> None:
         db = _FakeDB()
-        context = SimpleNamespace(run_id="dagster-1", log=_FakeLog())
+        context = SimpleNamespace(run_id="dagster-1", log=FakeLog())
         body_calls: list[str] = []
 
         result = self._run(db, context, skip_if_completed=True, body_calls=body_calls)

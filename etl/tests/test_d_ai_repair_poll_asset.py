@@ -9,52 +9,29 @@ from dagster import AssetExecutionContext
 
 from etl.defs.d_ai_repair_asset import ai_repair_poll_asset
 from etl.defs.resources import DBResource, PipelineConfig
+from fakes import FakeDB, FakeLog, FakeOpenAIClient, FakeResult, RecordingConnection
 
 
-class _FakeResult:
-    def __init__(
-        self,
-        *,
-        rows: list[object] | None = None,
-        scalar_one_value: int | None = None,
-    ) -> None:
-        self._rows = rows or []
-        self._scalar_one_value = scalar_one_value
-
-    def mappings(self) -> "_FakeResult":
-        return self
-
-    def fetchall(self) -> list[object]:
-        return self._rows
-
-    def scalar_one(self) -> int:
-        if self._scalar_one_value is None:
-            raise AssertionError("scalar_one() was called without scalar value.")
-        return self._scalar_one_value
-
-
-class _FakeConn:
+class _PollConn(RecordingConnection):
     def __init__(self) -> None:
+        super().__init__()
         self._list_batches_calls = 0
         self.rulings_insert_params: list[dict[str, object]] = []
         self.usage_update_params: list[dict[str, object]] = []
 
-    def execute(
-        self, statement: object, params: dict[str, object] | None = None
-    ) -> _FakeResult:
-        sql = str(statement)
-        safe_params = params or {}
+    def respond(self, sql: str, params: object) -> FakeResult | None:
+        safe_params = cast(dict[str, object], params or {})
 
         if "SELECT DISTINCT b.batch_id" in sql:
             self._list_batches_calls += 1
             if self._list_batches_calls == 1:
-                return _FakeResult(rows=[{"batch_id": "batch-1"}])
-            return _FakeResult(rows=[])
+                return FakeResult([{"batch_id": "batch-1"}])
+            return FakeResult()
         if "UPDATE pdx.ai_repair_batches" in sql:
-            return _FakeResult()
+            return FakeResult()
         if "FROM pdx.ai_repair_requests WHERE batch_id = :bid" in sql:
-            return _FakeResult(
-                rows=[
+            return FakeResult(
+                [
                     SimpleNamespace(
                         request_id="rid-1",
                         page_uuid="page-1",
@@ -70,92 +47,29 @@ class _FakeConn:
                 ]
             )
         if "SELECT page_uuid, processed_page_content AS text" in sql:
-            return _FakeResult(
-                rows=[
+            return FakeResult(
+                [
                     {"page_uuid": "page-1", "text": "alpha"},
                     {"page_uuid": "page-2", "text": "beta"},
                 ]
             )
         if "UPDATE pdx.ai_repair_requests SET token_usage = :usage" in sql:
             self.usage_update_params.append(dict(safe_params))
-            return _FakeResult()
+            return FakeResult()
         if "INSERT INTO pdx.ai_repair_rulings" in sql:
             self.rulings_insert_params.append(dict(safe_params))
-            return _FakeResult()
+            return FakeResult()
         if "SELECT COUNT(*)" in sql and "r.status IN ('queued', 'running')" in sql:
-            return _FakeResult(scalar_one_value=0)
-        raise AssertionError(f"Unexpected SQL in test: {sql}")
-
-
-class _FakeBeginContext:
-    def __init__(self, conn: _FakeConn) -> None:
-        self._conn = conn
-
-    def __enter__(self) -> _FakeConn:
-        return self._conn
-
-    def __exit__(self, *_exc: object) -> None:
+            return FakeResult([{"open_requests": 0}])
         return None
 
 
-class _FakeEngine:
-    def __init__(self, conn: _FakeConn) -> None:
-        self._conn = conn
-
-    def begin(self) -> _FakeBeginContext:
-        return _FakeBeginContext(self._conn)
-
-
-class _FakeContent:
-    def __init__(self, payload: str) -> None:
-        self._payload = payload
-
-    def text(self) -> str:
-        return self._payload
-
-
-class _FakeFiles:
-    def __init__(self, payload: str) -> None:
-        self._payload = payload
-
-    def content(self, _file_id: str) -> _FakeContent:
-        return _FakeContent(self._payload)
-
-
-class _FakeBatches:
-    def retrieve(self, _batch_id: str) -> object:
-        return SimpleNamespace(
-            status="expired",
-            output_file_id="output-file-1",
-            error_file_id=None,
-            request_counts=SimpleNamespace(total=2, failed=1, completed=1),
-        )
-
-
-class _FakeClient:
-    def __init__(self, output_payload: str) -> None:
-        self.batches = _FakeBatches()
-        self.files = _FakeFiles(output_payload)
-
-
-class _FakeLog:
-    def info(self, *_args: object, **_kwargs: object) -> None:
-        return None
-
-    def warning(self, *_args: object, **_kwargs: object) -> None:
-        return None
-
-    def error(self, *_args: object, **_kwargs: object) -> None:
-        return None
-
-
-class _FakeDB:
-    def __init__(self, conn: _FakeConn) -> None:
-        self.database = "pdx"
-        self._engine = _FakeEngine(conn)
-
-    def get_engine(self) -> _FakeEngine:
-        return self._engine
+_EXPIRED_BATCH = SimpleNamespace(
+    status="expired",
+    output_file_id="output-file-1",
+    error_file_id=None,
+    request_counts=SimpleNamespace(total=2, failed=1, completed=1),
+)
 
 
 class AIRepairPollAssetTests(unittest.TestCase):
@@ -194,9 +108,9 @@ class AIRepairPollAssetTests(unittest.TestCase):
                 },
             },
         }
-        conn = _FakeConn()
-        db = _FakeDB(conn)
-        context = SimpleNamespace(log=_FakeLog())
+        conn = _PollConn()
+        db = FakeDB(conn)
+        context = SimpleNamespace(log=FakeLog())
         pipeline_config = cast(PipelineConfig, cast(object, SimpleNamespace()))
         status_updates: list[tuple[set[str], str]] = []
         completed_updates: list[set[str]] = []
@@ -214,7 +128,9 @@ class AIRepairPollAssetTests(unittest.TestCase):
         with (
             patch(
                 "etl.defs.d_ai_repair_asset._oai_client",
-                return_value=_FakeClient(json.dumps(output_line)),
+                return_value=FakeOpenAIClient(
+                    output_text=json.dumps(output_line), retrieved=[_EXPIRED_BATCH]
+                ),
             ),
             patch(
                 "etl.defs.d_ai_repair_asset._bulk_update_status",

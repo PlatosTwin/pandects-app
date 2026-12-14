@@ -16,30 +16,10 @@ from etl.defs.d_ai_repair_asset import (
     _validate_full_page_tag_spans,
 )
 from etl.defs.resources import AIRepairAttemptPriority
+from fakes import FakeResult, RecordingConnection
 
 
-class _FakeResult:
-    def __init__(self, rows: list[dict[str, object]] | None = None) -> None:
-        self._rows = rows or []
-
-    def mappings(self) -> "_FakeResult":
-        return self
-
-    def fetchall(self) -> list[dict[str, object]]:
-        return self._rows
-
-    class _Scalars:
-        def __init__(self, rows: list[dict[str, object]]) -> None:
-            self._rows = rows
-
-        def all(self) -> list[object]:
-            return [next(iter(row.values())) for row in self._rows]
-
-    def scalars(self) -> "_FakeResult._Scalars":
-        return _FakeResult._Scalars(self._rows)
-
-
-class _FakeConn:
+class _FakeConn(RecordingConnection):
     def __init__(
         self,
         invalid_rows: Sequence[Mapping[str, object]],
@@ -47,22 +27,22 @@ class _FakeConn:
         completed_request_rows: Sequence[Mapping[str, object]],
         page_rows: Sequence[Mapping[str, object]],
     ) -> None:
+        super().__init__()
         self._invalid_rows = [dict(row) for row in invalid_rows]
         self._existing_request_rows = [dict(row) for row in existing_request_rows]
         self._completed_request_rows = [dict(row) for row in completed_request_rows]
         self._page_rows = [dict(row) for row in page_rows]
 
-    def execute(self, statement: object, _params: dict[str, object] | None = None) -> _FakeResult:
-        sql = str(statement)
+    def respond(self, sql: str, params: object) -> FakeResult | None:
         if "JOIN pdx.xml_status_reasons r" in sql:
-            return _FakeResult(self._invalid_rows)
+            return FakeResult(self._invalid_rows)
         if "FROM pdx.ai_repair_requests" in sql and "status = 'completed'" in sql:
-            return _FakeResult(self._completed_request_rows)
+            return FakeResult(self._completed_request_rows)
         if "FROM pdx.ai_repair_requests" in sql and "request_id IN" in sql:
-            return _FakeResult(self._existing_request_rows)
+            return FakeResult(self._existing_request_rows)
         if "FROM pdx.pages p" in sql and "p.page_uuid IN" in sql:
-            return _FakeResult(self._page_rows)
-        raise AssertionError(f"Unexpected SQL in test: {sql}")
+            return FakeResult(self._page_rows)
+        return None
 
 
 class AiRepairTargetingTests(unittest.TestCase):

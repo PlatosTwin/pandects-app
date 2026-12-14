@@ -48,6 +48,28 @@ from etl.domain.xml_tag_repairs import (
     split_combined_missing_section_tags,
 )
 
+from fakes import FakeDB, FakeEngine, FakeLog, FakeOpenAIClient, FakeResult, RecordingConnection
+
+
+def _reason_select_then_one_row(sql: str, _params: object) -> FakeResult:
+    if "SELECT reason_code, reason_detail, page_uuid" in sql:
+        return FakeResult()
+    return FakeResult(rowcount=1)
+
+
+def _xml_verify_queue_conn(agreement_uuid: str, *, version: int, xml: str) -> RecordingConnection:
+    """One agreement in the XML verify queue; every write reports one row."""
+
+    def respond(sql: str, _params: object) -> FakeResult:
+        if "FROM state_components" in sql and "latest_xml_status IS NULL" in sql:
+            return FakeResult([{"agreement_uuid": agreement_uuid}])
+        if "SELECT agreement_uuid, version, xml" in sql:
+            return FakeResult([{"agreement_uuid": agreement_uuid, "version": version, "xml": xml}])
+        if "SELECT reason_code, reason_detail, page_uuid" in sql:
+            return FakeResult()
+        return FakeResult(rowcount=1)
+
+    return RecordingConnection(respond)
 
 class XMLVerifyAssetTests(unittest.TestCase):
     def _xml_build_df(self, tagged_output: str) -> pd.DataFrame:
@@ -2258,71 +2280,6 @@ class XMLVerifyAssetTests(unittest.TestCase):
         self.assertTrue(_reason_rows_changed(existing, new))
 
     def test_apply_xml_verify_batch_output_sets_status_source_to_asset(self) -> None:
-        class _FakeContent:
-            def __init__(self, text_value: str) -> None:
-                self._text_value = text_value
-
-            def text(self) -> str:
-                return self._text_value
-
-        class _FakeFiles:
-            def __init__(self, text_value: str) -> None:
-                self._text_value = text_value
-
-            def content(self, _file_id: str) -> _FakeContent:
-                return _FakeContent(self._text_value)
-
-        class _FakeClient:
-            def __init__(self, text_value: str) -> None:
-                self.files = _FakeFiles(text_value)
-
-        class _FakeResult:
-            def __init__(
-                self,
-                rowcount: int,
-                rows: list[dict[str, object]] | None = None,
-            ) -> None:
-                self.rowcount = rowcount
-                self._rows = rows or []
-
-            class _Mappings:
-                def __init__(self, rows: list[dict[str, object]]) -> None:
-                    self._rows = rows
-
-                def fetchall(self) -> list[dict[str, object]]:
-                    return self._rows
-
-            def mappings(self):
-                return _FakeResult._Mappings(self._rows)
-
-        class _FakeConn:
-            def __init__(self) -> None:
-                self.executed: list[tuple[str, dict[str, object]]] = []
-
-            def execute(self, statement: object, params: dict[str, object]) -> _FakeResult:
-                sql = str(statement)
-                self.executed.append((sql, params))
-                if "SELECT reason_code, reason_detail, page_uuid" in sql:
-                    return _FakeResult(0, rows=[])
-                return _FakeResult(1)
-
-        class _BeginContext:
-            def __init__(self, conn: _FakeConn) -> None:
-                self._conn = conn
-
-            def __enter__(self) -> _FakeConn:
-                return self._conn
-
-            def __exit__(self, *_exc: object) -> None:
-                return None
-
-        class _FakeEngine:
-            def __init__(self, conn: _FakeConn) -> None:
-                self._conn = conn
-
-            def begin(self) -> _BeginContext:
-                return _BeginContext(self._conn)
-
         response_payload = {
             "custom_id": "agreement-1|3",
             "response": {
@@ -2338,20 +2295,11 @@ class XMLVerifyAssetTests(unittest.TestCase):
             },
         }
         out_text = json.dumps(response_payload)
-        conn = _FakeConn()
-        engine = _FakeEngine(conn)
-        client = _FakeClient(out_text)
+        conn = RecordingConnection(_reason_select_then_one_row)
+        engine = FakeEngine(conn)
+        client = FakeOpenAIClient(output_text=out_text)
 
-        class _FakeLog:
-            def info(self, *_args: object, **_kwargs: object) -> None:
-                return None
-
-            def warning(self, *_args: object, **_kwargs: object) -> None:
-                return None
-
-        context = SimpleNamespace(
-            log=_FakeLog()
-        )
+        context = SimpleNamespace(log=FakeLog())
         batch = SimpleNamespace(output_file_id="file-1")
 
         updated, parse_errors = _apply_xml_verify_batch_output(
@@ -2381,71 +2329,6 @@ class XMLVerifyAssetTests(unittest.TestCase):
         self.assertIn("DELETE FROM pdx.xml_status_reasons", delete_sql)
 
     def test_apply_xml_verify_batch_output_sets_llm_invalid_reason_code(self) -> None:
-        class _FakeContent:
-            def __init__(self, text_value: str) -> None:
-                self._text_value = text_value
-
-            def text(self) -> str:
-                return self._text_value
-
-        class _FakeFiles:
-            def __init__(self, text_value: str) -> None:
-                self._text_value = text_value
-
-            def content(self, _file_id: str) -> _FakeContent:
-                return _FakeContent(self._text_value)
-
-        class _FakeClient:
-            def __init__(self, text_value: str) -> None:
-                self.files = _FakeFiles(text_value)
-
-        class _FakeResult:
-            def __init__(
-                self,
-                rowcount: int,
-                rows: list[dict[str, object]] | None = None,
-            ) -> None:
-                self.rowcount = rowcount
-                self._rows = rows or []
-
-            class _Mappings:
-                def __init__(self, rows: list[dict[str, object]]) -> None:
-                    self._rows = rows
-
-                def fetchall(self) -> list[dict[str, object]]:
-                    return self._rows
-
-            def mappings(self):
-                return _FakeResult._Mappings(self._rows)
-
-        class _FakeConn:
-            def __init__(self) -> None:
-                self.executed: list[tuple[str, dict[str, object]]] = []
-
-            def execute(self, statement: object, params: dict[str, object]) -> _FakeResult:
-                sql = str(statement)
-                self.executed.append((sql, params))
-                if "SELECT reason_code, reason_detail, page_uuid" in sql:
-                    return _FakeResult(0, rows=[])
-                return _FakeResult(1)
-
-        class _BeginContext:
-            def __init__(self, conn: _FakeConn) -> None:
-                self._conn = conn
-
-            def __enter__(self) -> _FakeConn:
-                return self._conn
-
-            def __exit__(self, *_exc: object) -> None:
-                return None
-
-        class _FakeEngine:
-            def __init__(self, conn: _FakeConn) -> None:
-                self._conn = conn
-
-            def begin(self) -> _BeginContext:
-                return _BeginContext(self._conn)
-
         response_payload = {
             "custom_id": "agreement-2|4",
             "response": {
@@ -2461,18 +2344,11 @@ class XMLVerifyAssetTests(unittest.TestCase):
             },
         }
         out_text = json.dumps(response_payload)
-        conn = _FakeConn()
-        engine = _FakeEngine(conn)
-        client = _FakeClient(out_text)
+        conn = RecordingConnection(_reason_select_then_one_row)
+        engine = FakeEngine(conn)
+        client = FakeOpenAIClient(output_text=out_text)
 
-        class _FakeLog:
-            def info(self, *_args: object, **_kwargs: object) -> None:
-                return None
-
-            def warning(self, *_args: object, **_kwargs: object) -> None:
-                return None
-
-        context = SimpleNamespace(log=_FakeLog())
+        context = SimpleNamespace(log=FakeLog())
         batch = SimpleNamespace(output_file_id="file-2")
 
         updated, parse_errors = _apply_xml_verify_batch_output(
@@ -2502,94 +2378,17 @@ class XMLVerifyAssetTests(unittest.TestCase):
         self.assertIn("SET ai_repair_attempted = 0", reset_sql)
 
     def test_xml_verify_asset_hard_invalid_sets_status_source_to_asset(self) -> None:
-        class _FakeLog:
-            def info(self, *_args: object, **_kwargs: object) -> None:
-                return None
-
-            def warning(self, *_args: object, **_kwargs: object) -> None:
-                return None
-
-        class _Result:
-            def __init__(
-                self,
-                *,
-                rows: list[dict[str, object]] | None = None,
-                rowcount: int = 0,
-            ) -> None:
-                self._rows = rows or []
-                self.rowcount = rowcount
-
-            class _Scalars:
-                def __init__(self, values: list[object]) -> None:
-                    self._values = values
-
-                def all(self) -> list[object]:
-                    return self._values
-
-            def mappings(self) -> "_Result":
-                return self
-
-            def fetchall(self) -> list[dict[str, object]]:
-                return self._rows
-
-            def scalars(self) -> "_Result._Scalars":
-                values: list[object] = []
-                for row in self._rows:
-                    first = next(iter(row.values()), None)
-                    values.append(first)
-                return _Result._Scalars(values)
-
-        class _FakeConn:
-            def __init__(self) -> None:
-                self.executed: list[tuple[str, dict[str, object]]] = []
-
-            def execute(
-                self,
-                statement: object,
-                params: dict[str, object] | None = None,
-            ) -> _Result:
-                sql = str(statement)
-                query_params = params or {}
-                self.executed.append((sql, query_params))
-                if "FROM state_components" in sql and "latest_xml_status IS NULL" in sql:
-                    return _Result(rows=[{"agreement_uuid": "agreement-hard-invalid"}])
-                if "SELECT agreement_uuid, version, xml" in sql:
-                    return _Result(
-                        rows=[
-                            {
-                                "agreement_uuid": "agreement-hard-invalid",
-                                "version": 1,
-                                "xml": "<document><body><section title='bad'/></body></document>",
-                            }
-                        ]
-                    )
-                return _Result(rowcount=1)
-
-        class _BeginContext:
-            def __init__(self, conn: _FakeConn) -> None:
-                self._conn = conn
-
-            def __enter__(self) -> _FakeConn:
-                return self._conn
-
-            def __exit__(self, *_exc: object) -> None:
-                return None
-
-        class _FakeEngine:
-            def __init__(self, conn: _FakeConn) -> None:
-                self._conn = conn
-
-            def begin(self) -> _BeginContext:
-                return _BeginContext(self._conn)
-
-        conn = _FakeConn()
-        engine = _FakeEngine(conn)
-        db = SimpleNamespace(database="pdx", get_engine=lambda: engine)
+        conn = _xml_verify_queue_conn(
+            "agreement-hard-invalid",
+            version=1,
+            xml="<document><body><section title='bad'/></body></document>",
+        )
+        db = FakeDB(conn)
         pipeline_config = SimpleNamespace(
             xml_agreement_batch_size=10,
             resume_openai_batches=True,
         )
-        context = SimpleNamespace(log=_FakeLog())
+        context = SimpleNamespace(log=FakeLog())
 
         with (
             patch("etl.defs.f_xml_asset._oai_client", return_value=SimpleNamespace()),
@@ -2624,105 +2423,26 @@ class XMLVerifyAssetTests(unittest.TestCase):
         )
 
     def test_xml_verify_asset_bypasses_llm_when_disabled_and_marks_verified(self) -> None:
-        class _FakeLog:
-            def info(self, *_args: object, **_kwargs: object) -> None:
-                return None
-
-            def warning(self, *_args: object, **_kwargs: object) -> None:
-                return None
-
-        class _Result:
-            def __init__(
-                self,
-                *,
-                rows: list[dict[str, object]] | None = None,
-                rowcount: int = 0,
-            ) -> None:
-                self._rows = rows or []
-                self.rowcount = rowcount
-
-            class _Scalars:
-                def __init__(self, values: list[object]) -> None:
-                    self._values = values
-
-                def all(self) -> list[object]:
-                    return self._values
-
-            def mappings(self) -> "_Result":
-                return self
-
-            def fetchall(self) -> list[dict[str, object]]:
-                return self._rows
-
-            def scalars(self) -> "_Result._Scalars":
-                values: list[object] = []
-                for row in self._rows:
-                    first = next(iter(row.values()), None)
-                    values.append(first)
-                return _Result._Scalars(values)
-
-        class _FakeConn:
-            def __init__(self) -> None:
-                self.executed: list[tuple[str, dict[str, object]]] = []
-
-            def execute(
-                self,
-                statement: object,
-                params: dict[str, object] | None = None,
-            ) -> _Result:
-                sql = str(statement)
-                query_params = params or {}
-                self.executed.append((sql, query_params))
-                if "FROM state_components" in sql and "latest_xml_status IS NULL" in sql:
-                    return _Result(rows=[{"agreement_uuid": "agreement-direct-verify"}])
-                if "SELECT agreement_uuid, version, xml" in sql:
-                    return _Result(
-                        rows=[
-                            {
-                                "agreement_uuid": "agreement-direct-verify",
-                                "version": 2,
-                                "xml": (
-                                    "<document><body>"
-                                    "<article title='ARTICLE I'><section title='Section 1.1 First' pageUUID='page-1' /></article>"
-                                    "<article title='ARTICLE II'><section title='Section 2.1 Second' pageUUID='page-2' /></article>"
-                                    "<article title='ARTICLE III'><section title='Section 3.1 Third' pageUUID='page-3' /></article>"
-                                    "<article title='ARTICLE IV'><section title='Section 4.1 Fourth' pageUUID='page-4' /></article>"
-                                    "<article title='ARTICLE V'><section title='Section 5.1 Fifth' pageUUID='page-5' /></article>"
-                                    "</body></document>"
-                                ),
-                            }
-                        ]
-                    )
-                if "SELECT reason_code, reason_detail, page_uuid" in sql:
-                    return _Result(rows=[])
-                return _Result(rowcount=1)
-
-        class _BeginContext:
-            def __init__(self, conn: _FakeConn) -> None:
-                self._conn = conn
-
-            def __enter__(self) -> _FakeConn:
-                return self._conn
-
-            def __exit__(self, *_exc: object) -> None:
-                return None
-
-        class _FakeEngine:
-            def __init__(self, conn: _FakeConn) -> None:
-                self._conn = conn
-
-            def begin(self) -> _BeginContext:
-                return _BeginContext(self._conn)
-
-        conn = _FakeConn()
-        engine = _FakeEngine(conn)
-        db = SimpleNamespace(database="pdx", get_engine=lambda: engine)
+        conn = _xml_verify_queue_conn(
+            "agreement-direct-verify",
+            version=2,
+            xml=(
+                "<document><body>"
+                "<article title='ARTICLE I'><section title='Section 1.1 First' pageUUID='page-1' /></article>"
+                "<article title='ARTICLE II'><section title='Section 2.1 Second' pageUUID='page-2' /></article>"
+                "<article title='ARTICLE III'><section title='Section 3.1 Third' pageUUID='page-3' /></article>"
+                "<article title='ARTICLE IV'><section title='Section 4.1 Fourth' pageUUID='page-4' /></article>"
+                "<article title='ARTICLE V'><section title='Section 5.1 Fifth' pageUUID='page-5' /></article>"
+                "</body></document>"
+            ),
+        )
+        db = FakeDB(conn)
         pipeline_config = SimpleNamespace(
             xml_agreement_batch_size=10,
             resume_openai_batches=True,
             xml_enable_llm_verification=False,
         )
-        context = SimpleNamespace(log=_FakeLog())
+        context = SimpleNamespace(log=FakeLog())
 
         with (
             patch(
@@ -2742,7 +2462,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         verified_update_sql, verified_params = next(
             (sql, params)
             for sql, params in conn.executed
-            if "status_reason_code = :reason_code" in sql and params.get("status") == "verified"
+            if "status_reason_code = :reason_code" in sql and (params or {}).get("status") == "verified"
         )
         self.assertIn("status_source = 'asset'", verified_update_sql)
         self.assertEqual(verified_params["agreement_uuid"], "agreement-direct-verify")
