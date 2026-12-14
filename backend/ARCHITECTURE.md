@@ -1,6 +1,6 @@
 # Backend API Architecture
 
-The backend is a Flask app (`backend/app.py`) that serves the `/v1` REST API, the web client's internal UI routes, the auth routes, and the MCP server. It reads the main MariaDB dataset (schema `pdx` by default) and keeps users, sessions, API keys, favorites and OAuth state in a separate auth database (SQLite locally, Postgres in production).
+The backend is a Flask app (`backend/app.py`) that serves the `/v1` REST API, the web client's internal UI routes, the auth routes, and the MCP server. It reads the main MariaDB dataset (schema `pdx` by default) and keeps users, sessions, API keys, favorites, usage, legal acceptances, MCP feedback and OAuth state in a separate auth database (SQLite locally, Postgres in production).
 
 ## Layers
 
@@ -24,7 +24,7 @@ mcp/*             MCP routes and tools
 | `schemas/` | Request and response schemas, the OpenAPI source | `filtering`, `text_search`, `services` (labels only) |
 | `core/` | Shared runtime plumbing and the deps contracts (`core/deps.py`) | `models`, `extensions`, `auth` (rate limits only) |
 | `auth/` | Auth runtimes | `core` (including `AuthDeps` from `core/deps.py`), `models`, `extensions` |
-| `mcp/` | `/mcp`, its metadata routes, and the tools | `services`, `auth`, `core`, `schemas`, `models`, deps types from `routes/deps.py` |
+| `mcp/` | `/mcp`, its metadata routes, and the tools | `services`, `auth`, `core`, `schemas`, `models`, `filtering`, `text_search`, `extensions`, deps types from `routes/deps.py` |
 
 Services, core, models, auth and MCP never import `backend.app` or `backend/routes/`. Core and models also stay below services, MCP and auth. `backend/tests/test_import_layering.py` enforces this. Its allowlist names the only exceptions: four MCP modules still take deps types through the re-export in `backend/routes/deps.py`, and `core/rate_limit.py` imports `auth/session_runtime.py`. The test also fails when an allowlist entry is no longer needed.
 
@@ -40,21 +40,7 @@ Top-level helper modules:
 | `extensions.py` | The SQLAlchemy `db` and the flask-smorest `api` |
 | `init_auth_db.py` | The Alembic entry point for the auth DB (the Fly release command) |
 
-## Largest modules
-
-| Module | Owns |
-|---|---|
-| `services/agreements_service.py` | Agreement metadata projection, list, search, index, single reads, tax-clause reads, summaries, trends, filter options |
-| `services/sections_service.py` | Section search, the text-search plan race (`fetch_with_text_plan_race`) and the budgeted exact count (`budgeted_exact_count`) |
-| `services/usage.py` | API usage events, the usage buffer and hourly rollups |
-| `services/favorites_service.py` | Favorites, projects and tags (plus `FavoritesDeps`) |
-| `models/main_db.py` | Main DB connection URI, schema name and table reflection |
-| `routes/auth/__init__.py` | The auth blueprint: sessions, sign-up, API keys, account, captcha, issue reports |
-| `routes/auth/website_auth.py` | Website sign-in through Zitadel |
-| `routes/auth/mcp_oauth.py` | The built-in OAuth server (see `backend/MCP.md`) |
-| `mcp/tools/handlers.py`, `mcp/tools/__init__.py`, `mcp/tools/output_schemas.py`, `mcp/tools/shared.py` | MCP tool handlers, specs, output schemas and shared helpers |
-
-Other services: `dumps.py` (R2 client, active dump version), `notifications.py` (maintainer emails), `side_effects.py` (background workers, usage recorder), `async_tasks.py` (the queue behind async side effects), `snippets.py` (XML excerpts for search), `reference_labels.py` (labels next to raw codes), `taxonomy_service.py` (taxonomy trees, labels, counts), `tax_clauses_service.py`, `counsel_leaderboards.py`, `transaction_charts_service.py` and `transaction_chart_schema.py` (stored transaction structure charts).
+`services/`: agreement queries (`agreements_service.py`), section search (`sections_service.py`), favorites (`favorites_service.py`), usage events (`usage.py`), `dumps.py` (R2 client, active dump version), `notifications.py` (maintainer emails), `side_effects.py` (background workers, usage recorder), `async_tasks.py` (the queue behind async side effects), `snippets.py` (XML excerpts for search), `reference_labels.py` (labels next to raw codes), `taxonomy_service.py` (taxonomy trees, labels, counts), `tax_clauses_service.py`, `counsel_leaderboards.py`, `transaction_charts_service.py` and `transaction_chart_schema.py` (stored transaction structure charts).
 
 `core/`: `config.py`, `deps.py` (deps contracts), `ids.py` (shared UUID patterns), `errors.py`, `hooks.py`, `rate_limit.py`, `caching.py` (`ttl_cached`), `fulltext_slots.py` (server-wide cap on concurrent full-text searches), `pagination.py`, `runtime_utils.py`.
 
@@ -85,7 +71,7 @@ Registration functions (called in `backend.app._register_blueprints`):
 2. Add the handler to the resource's module in `backend/routes/`. Take what it needs from its deps object, not from module lookups.
 3. A public route documents its body with `@blp.response(status, Schema)` from `backend/schemas/`. An internal UI route adds a `UiOperation` in `backend/schemas/ui_api.py` (or `ui_auth.py`, `ui_favorites.py`).
 4. A new blueprint gets a `register_*` function and a call in `backend.app._register_blueprints`.
-5. Regenerate the specs: `python -m backend.scripts.export_openapi`, then `npm run gen:api` in `frontend/`. Commit all three files.
+5. Regenerate the specs and the frontend types (root `ARCHITECTURE.md`, "Generated files"). Commit the generated files.
 6. A change to the public API or the MCP tool surface needs an entry in `bulk/changelog/changelog.yml`.
 
 ## Contracts that must not change by accident
@@ -97,13 +83,10 @@ Registration functions (called in `backend.app._register_blueprints`):
 
 ## API contract (OpenAPI)
 
-- `backend/scripts/export_openapi.py` writes two committed files from the app, with no database:
-  - `frontend/public/openapi.yaml`: the public spec. The docs site renders it.
-  - `backend/openapi/ui-openapi.json`: the public spec plus the internal UI routes. `frontend/shared/api.gen.ts` is generated from it (`npm run gen:api`), and the response types in `frontend/shared/*.ts` alias it.
+- `backend/scripts/export_openapi.py` writes the public spec (`frontend/public/openapi.yaml`, rendered by the docs site) and the UI spec (`backend/openapi/ui-openapi.json`, the public spec plus the internal UI routes) from the app, with no database. The root `ARCHITECTURE.md` ("Generated files") lists what is generated from them.
 - Internal routes that are plain Flask views (summaries, filter options, page views, auth, favorites) are listed as `UiOperation`s. Those schemas are documentation only and never serialize a response.
 - Schemas must match what the route returns: `required=True` when the key is always present, `allow_none=True` when it can be null. Response schemas only dump, so these flags change the spec, not the payload. A `@blp.response` schema drops undeclared keys, so a new response field needs a schema field. When a route returns a `Response` object, the schema is documentation only.
 - Errors are documented as `Error` (`backend/schemas/errors.py`) through `PandectsApi.ERROR_SCHEMA` in `backend/extensions.py`.
-- CI fails on a stale spec: `export_openapi --check` (Backend Quality) and `npm run check:api` (Frontend Quality).
 - `backend/tests/test_openapi_spec.py` fails when a `/v1` Flask rule is in neither spec nor the short `UNDOCUMENTED_V1_RULES` allowlist, or when a `UiOperation` names a route that does not exist.
 
 ## Error envelope
@@ -142,7 +125,7 @@ Registration functions (called in `backend.app._register_blueprints`):
 
 Website sign-in uses pages in the web app backed by Zitadel. On the first successful sign-in the backend checks the Zitadel token. It reuses the local user linked to that issuer and subject (`auth_external_subjects`), or links a verified local user with the same verified email, or creates a user and links it. If current legal acceptance is missing, the web app shows a legal-acceptance step before the session is issued.
 
-Website auth routes (prefix `/v1/auth`): `GET /zitadel/google/start`, `POST /login/password`, `POST /signup/password`, `POST /password-reset/request`, `POST /password-reset/confirm`, `POST /zitadel/complete`, `POST /zitadel/finalize`. A Zitadel email HTTP provider can call `POST /zitadel/notifications/email`. The backend checks the `Zitadel-Signature` header with `AUTH_ZITADEL_NOTIFICATION_SIGNING_KEY`. The variables are in `ENVIRONMENT.md` ("Website auth, email and other services").
+The main website auth routes (prefix `/v1/auth`) are the Zitadel start, complete and finalize routes, password sign-in and sign-up, email verification and password reset. `backend/routes/auth/__init__.py` lists them all. A Zitadel email HTTP provider can call `POST /zitadel/notifications/email`. The backend checks the `Zitadel-Signature` header with `AUTH_ZITADEL_NOTIFICATION_SIGNING_KEY`. The variables are in `ENVIRONMENT.md` ("Website auth, email and other services").
 
 Auth DB schema changes go through Alembic only (`backend/alembic.ini`, `backend/migrations/`). Never add DDL at startup.
 

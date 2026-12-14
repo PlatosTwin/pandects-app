@@ -48,7 +48,7 @@ Type check the source from the repo root:
 etl/.venv/bin/basedpyright etl/src
 ```
 
-The `ETL Quality` workflow runs basedpyright and the unit tests on every pull request that touches `etl/`. CI sets no database or API credentials, so a new test must run without them. Tests use `unittest`. Put fixtures in `tests/fixtures/`.
+CI runs these checks (see "Checks" in the root `ARCHITECTURE.md`). CI sets no database or API credentials, so a new test must run without them. Tests use `unittest`. Put fixtures in `tests/fixtures/`.
 
 ## Migrations
 
@@ -59,7 +59,7 @@ The ETL writes to the main MariaDB dataset. Schema changes are SQL files in `sql
 ## Data shape rules
 
 - `sections.section_standard_id` and `sections.section_standard_id_gold_label` often hold a JSON list of ids, not one id. A filter for one id must match both shapes: a plain value, and a member of the JSON list. `COALESCE(section_standard_id_gold_label, section_standard_id) = :id` alone is not enough.
-- In Python, parse these values with the helpers in `src/etl/utils/latest_sections_search.py`. Do not write a new parser.
+- In Python, parse these values with `parse_section_standard_ids` in `src/etl/domain/g_sections.py`. Do not write a new parser.
 
 ## Scratch and one-off work
 

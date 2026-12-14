@@ -2,7 +2,11 @@
 
 This file lists every environment variable that the code reads, by area. Each area that reads variables also has a `.env.example` file.
 
-`python3 scripts/check_env_docs.py` scans the tracked source and fails when the code reads a variable that this file and the area's `.env.example` do not name. Run it after you add a variable.
+`python3 scripts/check_env_docs.py` checks this file against the tracked code in two directions. CI runs it in `OSS Quality`. Run it after you add or remove a variable.
+
+- It fails when non-test code reads a variable that no table here names in its first column and the area's `.env.example` does not list. It reads Python (`os.getenv`, `os.environ` and its aliases, `dg.EnvVar`), JavaScript and TypeScript (`import.meta.env`, `process.env`), shell scripts (an upper-case `$NAME` that the script does not set itself, or sets only as a default from itself, such as `NAME=${NAME:-x}`) and Dockerfile `ARG` lines without a default.
+- It fails when a name in a table's first column is read by nothing in the repo (source, tests, shell scripts, Dockerfiles or workflow `env:` keys). A short list in the script names the variables that only an outside image reads.
+- It does not see names built at run time, names read from a list of names, or workflow secrets. The script's docstring lists the full rules.
 
 Columns:
 
@@ -94,7 +98,7 @@ None of these are secrets. All are `public`.
 
 ### MCP server and MCP OAuth
 
-See `backend/MCP.md` for how these fit together.
+See `backend/MCP.md` for how these fit together. Website sign-in through Zitadel also reads `MCP_OIDC_ISSUER`, `MCP_OIDC_AUDIENCE`, `MCP_OIDC_AUTHORIZATION_ENDPOINT`, `MCP_OIDC_TOKEN_ENDPOINT` and the `MCP_ZITADEL_*` client settings (`backend/routes/auth/zitadel_config.py`). Production needs them even if no external MCP token is used; sign-in breaks without them.
 
 | Variable | Purpose | Default | Secret | Access |
 |---|---|---|---|---|
@@ -109,17 +113,17 @@ See `backend/MCP.md` for how these fit together.
 | `MCP_OAUTH_AUTHORIZATION_CODE_TTL_SECONDS` | Authorization code life (at least 60). | `180` | no | public |
 | `MCP_OAUTH_REFRESH_TOKEN_TTL_SECONDS` | Refresh token life (at least 300). | `2592000` (30 days) | no | public |
 | `MCP_IDENTITY_PROVIDER` | External token checker: `oidc` or `zitadel`. | `oidc` | no | maintainer |
-| `MCP_OIDC_ISSUER` | Issuer of external access tokens. | none | no | maintainer |
-| `MCP_OIDC_AUDIENCE` | Comma-separated audiences that external tokens must carry. | none | no | maintainer |
+| `MCP_OIDC_ISSUER` | Issuer of external access tokens and of Zitadel website sign-in. Linked identities are stored under this issuer. | none | no | maintainer |
+| `MCP_OIDC_AUDIENCE` | Comma-separated audiences that external and website sign-in tokens must carry. | none | no | maintainer |
 | `MCP_OIDC_DISCOVERY_URL` | OIDC discovery document. | `{MCP_OIDC_ISSUER}/.well-known/openid-configuration` | no | maintainer |
 | `MCP_OIDC_JWKS_URL` | JWKS URL. Overrides discovery. | from discovery | no | maintainer |
 | `MCP_OIDC_SIGNING_ALGORITHMS` | Comma-separated JWT algorithms. | RS256, RS384, RS512 and others in code | no | maintainer |
 | `MCP_OIDC_INTROSPECTION_ENDPOINT` | Token introspection URL (`zitadel` provider). | from discovery | no | maintainer |
 | `MCP_OIDC_INTROSPECTION_CLIENT_ID` | Introspection client id. | none | no | maintainer |
 | `MCP_OIDC_INTROSPECTION_CLIENT_SECRET` | Introspection client secret. | none | yes | maintainer |
-| `MCP_OIDC_AUTHORIZATION_ENDPOINT`, `MCP_OIDC_TOKEN_ENDPOINT` | Zitadel authorize and token URLs for account linking. | `{MCP_OIDC_ISSUER}/oauth/v2/authorize` and `/oauth/v2/token` | no | maintainer |
-| `MCP_ZITADEL_CLIENT_ID` | Zitadel client for account linking. | none | no | maintainer |
-| `MCP_ZITADEL_REDIRECT_URI`, `MCP_ZITADEL_SCOPES`, `MCP_ZITADEL_AUDIENCE`, `MCP_ZITADEL_RESOURCE` | Account-linking request settings. | derived in `backend/routes/auth/zitadel_config.py` | no | maintainer |
+| `MCP_OIDC_AUTHORIZATION_ENDPOINT`, `MCP_OIDC_TOKEN_ENDPOINT` | Zitadel authorize and token URLs for website sign-in and account linking. | `{MCP_OIDC_ISSUER}/oauth/v2/authorize` and `/oauth/v2/token` | no | maintainer |
+| `MCP_ZITADEL_CLIENT_ID` | Zitadel client for website sign-in and account linking. | none | no | maintainer |
+| `MCP_ZITADEL_REDIRECT_URI`, `MCP_ZITADEL_SCOPES`, `MCP_ZITADEL_AUDIENCE`, `MCP_ZITADEL_RESOURCE` | Request settings for website sign-in and account linking. `AUTH_ZITADEL_REDIRECT_URI` overrides the redirect for website sign-in. | derived in `backend/routes/auth/zitadel_config.py` | no | maintainer |
 | `MCP_ZITADEL_ROLE_SCOPE_MAP` | Comma-separated `role=scope` pairs that map Zitadel roles to scopes. | none | no | maintainer |
 | `OPENAI_APPS_CHALLENGE_TOKEN` | Domain-verification token served at `/.well-known/openai-apps-challenge`. The path answers 404 while unset. | none | no | maintainer |
 
@@ -140,7 +144,7 @@ See `backend/MCP.md` for how these fit together.
 | `RESEND_API_KEY` | Resend email API key. | none (no email) | yes | maintainer |
 | `RESEND_FROM_EMAIL`, `RESEND_FROM_NAME` | Sender address and name. | name: `Pandects` | no | maintainer |
 | `ADMIN_NOTIFICATION_EMAIL` | Recipient of sign-up and issue-report emails. | an address in code | no | maintainer |
-| `TURNSTILE_ENABLED` | `1` turns on the Cloudflare Turnstile check. | off | no | maintainer |
+| `TURNSTILE_ENABLED` | Cloudflare Turnstile check. `1` turns it on and `0` turns it off everywhere. When unset, it is off locally; on Fly it is on when both keys are set, and the guarded endpoints answer 503 when a key is missing. | off locally, required on Fly | no | maintainer |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Turnstile keys. | none | secret key: yes | maintainer |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Cloudflare R2 read access for the dump list and manifests. | none | yes | maintainer |
 
@@ -186,8 +190,10 @@ ETL work needs private data. Most variables are `maintainer`.
 | `DEEPSEEK_API_KEY` | Taxonomy experiment scripts under `etl/src/etl/models/taxonomy/deepseek/`. Billed. | none | yes |
 | `ETL_HTML_FORMATTER_MODE` | `legacy` or `rendered` HTML-to-text mode in pre-processing. | `legacy` | no |
 | `CHROME_BIN` | Chrome binary for the `rendered` mode. | the macOS Chrome path | no |
-| `PANDECTS_NER_ROOT` | Root of the NER folder (configs, data, eval metrics, logs, model files) in `etl/src/etl/models/ner/paths.py`. The older name `PANDECTS_REPO_ROOT` is still accepted. | found from the file location | no |
+| `PANDECTS_NER_ROOT`, `PANDECTS_REPO_ROOT` | Root of the NER folder (configs, data, eval metrics, logs, model files) in `etl/src/etl/models/ner/paths.py`. `PANDECTS_REPO_ROOT` is the older name; `PANDECTS_NER_ROOT` wins when both are set. | found from the file location | no |
 | `SKIP_MAIN_DB_REFLECTION` | Set to `1` when ETL tools import backend modules. | unset | no |
+| `DATA_PATH`, `SPLIT_VERSION`, `GIT_COMMIT`, `FINAL_FLAGS`, `FROZEN_CONFIG_PATH`, `SEED`, `NUM_WORKERS` | Overrides for the final NER training job, `etl/src/etl/models/ner/run-ner-final.sbatch`. | set at the top of the script | no |
+| `INPUT`, `OUTPUT`, `MODEL`, `TP_SIZE`, `MEM_FRACTION`, `MAX_RUNNING_REQUESTS`, `TRUST_REMOTE_CODE`, `MOE_RUNNER_BACKEND`, `MAX_NEW_TOKENS`, `LOG_LEVEL` | Overrides for the DeepSeek batch job, `etl/src/etl/models/taxonomy/deepseek/run_inference.sbatch`. | set at the top of the script | no |
 
 Test switch: `REGEN_READER_CONTRACT=1` rewrites the expected fixture of `etl/tests/test_reader_offset_contract.py`.
 
@@ -197,12 +203,15 @@ Test switch: `REGEN_READER_CONTRACT=1` rewrites the expected fixture of `etl/tes
 
 | Variable | Purpose | Default | Secret |
 |---|---|---|---|
-| `MARIADB_HOST`, `MARIADB_PORT`, `MARIADB_USER`, `MARIADB_PASSWORD`, `MARIADB_DATABASE` | Source or target database. | port `3306` | password: yes |
+| `MARIADB_HOST`, `MARIADB_PORT`, `MARIADB_USER`, `MARIADB_PASSWORD` | Source or target database. | port `3306` | password: yes |
+| `MARIADB_DATABASE` | Database name. `push_to_r2.sh` requires it; its `pdx` fallback comes after that check. `restore_prod.sh` passes `pdx` to the restore machine. | none | no |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Cloudflare R2 credentials. | none | yes |
-| `MYDUMPER_THREADS`, `MYDUMPER_ROWS` | Dump tuning in `push_to_r2.sh`. | see the script | no |
-| `MYLOADER_THREADS` | Restore tuning. | `2` in `restore_from_r2.py` | no |
-
-`bulk/restore_prod.sh` also takes overrides for the Fly app names, machine sizes and timeouts. The comment at the top of the script lists them.
+| `MYDUMPER_THREADS`, `MYDUMPER_ROWS` | Dump tuning in `push_to_r2.sh`. | `6` and `100000` | no |
+| `MYLOADER_THREADS` | Restore tuning. | `2` in `restore_from_r2.py`, `4` in `restore_prod.sh` | no |
+| `BULK_ARTIFACT_ROOT` | Folder for the dump files of `push_to_r2.sh` (several GB). | `/tmp/db_sync_artifacts` | no |
+| `DB_APP`, `BULK_APP` | Fly app names in `restore_prod.sh`. | `pandects-db`, `pandects-bulk` | no |
+| `RESTORE_VM_SIZE`, `RESTORE_VM_MEMORY`, `BULK_VM_SIZE` | Machine sizes during a restore in `restore_prod.sh`. | `performance-2x`, `4096`, `performance-2x` | no |
+| `RESTORE_TIMEOUT_SECS`, `DB_READY_TIMEOUT_SECS` | Timeouts in `restore_prod.sh`. | `28800`, `600` | no |
 
 ## Emails
 
@@ -219,7 +228,6 @@ Test switch: `REGEN_READER_CONTRACT=1` rewrites the expected fixture of `etl/tes
 |---|---|---|
 | `MARIADB_ROOT_PASSWORD`, `MARIADB_PASSWORD` | Database passwords. | yes |
 | `MARIADB_HOST` | Database host. | no |
-| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | R2 credentials for bulk work next to the database. | yes |
 
 ## Docs
 

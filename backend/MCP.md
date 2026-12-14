@@ -1,6 +1,6 @@
 # MCP Server
 
-The backend serves a read-only MCP server at `POST /mcp` (JSON-RPC). `GET /mcp` answers with a one-event SSE stream that tells the client to retry, and `DELETE /mcp` answers 204. The server is an OAuth protected resource. Every request must send `Authorization: Bearer <access-token>`. Browser sessions and `X-API-Key` do not work on `/mcp`.
+The backend serves an MCP server at `POST /mcp` (JSON-RPC). Every tool is read-only except `submit_feedback`, which stores feedback rows in the auth database. `GET /mcp` answers with a one-event SSE stream that tells the client to retry, and `DELETE /mcp` answers 204. The server is an OAuth protected resource. Every request must send `Authorization: Bearer <access-token>`. Browser sessions and `X-API-Key` do not work on `/mcp`.
 
 Code:
 
@@ -64,7 +64,7 @@ MCP_OAUTH_REFRESH_TOKEN_TTL_SECONDS=2592000
 MCP_SUPPORTED_SCOPES=sections:search,agreements:search,agreements:read,agreements:read_fulltext
 ```
 
-To also accept tokens from an external identity provider (step 2 above):
+To also accept tokens from an external identity provider (step 2 above). Website sign-in through Zitadel reads `MCP_OIDC_ISSUER`, `MCP_OIDC_AUDIENCE`, `MCP_OIDC_AUTHORIZATION_ENDPOINT`, `MCP_OIDC_TOKEN_ENDPOINT` and the `MCP_ZITADEL_*` client settings too, so production needs them even when no external MCP token is used:
 
 ```env
 MCP_IDENTITY_PROVIDER=zitadel

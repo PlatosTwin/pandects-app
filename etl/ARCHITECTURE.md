@@ -5,11 +5,11 @@ The ETL is a Dagster project (`etl/src/etl/`). It reads filings from SEC EDGAR a
 ## Layers
 
 ```
-definitions.py      Dagster entry point (re-exports defs)
-defs/               assets, jobs, resources (Dagster code)
-  domain/           stage logic, no Dagster
-  models/           model code and inference
-  utils/            DB, SEC, batch and run-state helpers
+definitions.py    Dagster entry point (re-exports defs)
+defs/             assets, jobs, resources (Dagster code)
+domain/           stage logic, no Dagster
+models/           model code and inference
+utils/            DB, SEC, batch and run-state helpers
 ```
 
 | Layer | Owns | Import rules |
@@ -23,7 +23,7 @@ Put logic that a test can call without Dagster in `domain/`. Keep `defs/` to dat
 
 ## Stages
 
-Asset modules carry a letter that gives the stage order. Most assets also have numbered Dagster names (`01_staging_asset`, ...). Most stages have several assets: a main one plus `regular_ingest_*` and `ingestion_cleanup_*` copies for those jobs.
+Asset modules carry a letter. The letter names the module; it is not the run order. The managed jobs run their stages in the order of `MANAGED_JOB_STAGE_SEQUENCE` in `utils/logical_job_runs.py`, which is the source of truth. For example, `regular_ingest` builds and verifies XML (f) before AI repair (d) and reconcile (e), and runs the tax module (k) before transaction metadata (i). Embeddings (j) and the reader index (l) are in no managed job. Most assets also have numbered Dagster names (`01_staging_asset`, ...). Most stages have several assets: a main one plus `regular_ingest_*` and `ingestion_cleanup_*` copies for those jobs.
 
 | Module in `defs/` | Stage | Paid API |
 |---|---|---|
@@ -57,22 +57,6 @@ Jobs are defined in `defs/jobs.py`: `regular_ingest`, `xml_fresh_pipeline`, `xml
 | `models/taxonomy/deepseek/` | Offline taxonomy experiment scripts | no |
 
 Saved model files are loaded by path from the `*_constants.py` modules (`NER_CKPT_PATH`, `CLASSIFIER_CRF_PATH`, `TAXONOMY_CKPT_PATH`, and others). A pickle or checkpoint can name a class by its module path. Do not move or rename a class or function in `models/` before you check how each saved file is loaded.
-
-## Largest modules
-
-| Module | Owns |
-|---|---|
-| `domain/page_furniture.py` | Removal of running page headers and footers |
-| `defs/d_ai_repair_asset.py` | AI repair batch assets |
-| `domain/reader_index.py` | Reader index builder |
-| `domain/f_xml.py` | XML assembly logic |
-| `defs/i_tx_metadata_asset.py` | Transaction metadata assets |
-| `models/taxonomy/ml/taxonomy.py` | Taxonomy classifier training and its CLI |
-| `defs/f_xml_repair_cycle_asset.py`, `defs/f_xml_asset.py` | XML build, verify and repair-cycle assets |
-| `domain/b_pre_processing.py` | Page splitting and text formatting |
-| `models/ner/ner_classes.py` | NER model, loss and constrained CRF decoder |
-| `models/page_classifier_revamp/crf_pipeline.py` | CRF page classifier pipeline |
-| `domain/xml_hard_rules.py` | Hard rules that decide whether an agreement XML tree is valid |
 
 ## Contracts
 

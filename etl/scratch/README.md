@@ -17,5 +17,5 @@ Rules:
   `cd etl/scratch && ../.venv/bin/python -m tools.<name>`.
 - Run the tests from this folder:
   `cd etl/scratch && ../.venv/bin/python -m unittest discover -s tests -t .`.
-- A script that becomes a reviewed tool moves to `etl/src/etl/tools`, with a
+- A script that becomes a reviewed tool moves to `etl/src/etl/utils/`, with a
   test in `etl/tests`.

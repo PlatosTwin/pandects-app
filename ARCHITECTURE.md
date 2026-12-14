@@ -46,7 +46,7 @@ docs/ renders frontend/public/openapi.yaml
 ```
 
 - The ETL writes only to the local database. Production gets new data only through a dump and a restore.
-- The backend reads the main dataset and never writes to it. It writes users, sessions, API keys, favorites, usage and OAuth state to the auth database (SQLite in local work).
+- The backend reads the main dataset and never writes to it. It writes users, sessions, API keys, favorites, usage, legal acceptances, MCP feedback and OAuth state to the auth database (SQLite in local work).
 - The backend's OpenAPI specs feed the frontend's generated API types and the docs site's API reference.
 
 ## Where things go
@@ -107,7 +107,7 @@ Run the checks for each area you change. Each command runs from the repo root un
 
 The backend venv uses Python 3.11. `backend/requirements.txt` holds the runtime packages only. Install `backend/requirements-dev.txt` (runtime plus test and type-check tools) to run the backend checks. The ETL venv is built from `etl/uv.lock`. `make help` lists short forms of some of these.
 
-CI: `Backend Quality` runs on pull requests that touch `backend/`, `emails/`, `bulk/` or a few other files its tests read (the workflow lists them), and before each backend deploy. `Frontend Quality` runs before each frontend deploy and in `OSS Quality`. It builds the client with the `[build.args]` from `frontend/fly.toml`. `OSS Quality` also builds the docs site and type-checks and renders the email templates. `ETL Quality` runs on pull requests and pushes that touch `etl/`. `Changelog Guard` fails a change to the public dataset files, `backend/schemas/public_api.py`, `backend/mcp/` or `frontend/public/openapi.yaml` that has no changelog entry. No CI check runs the code in `db/`.
+CI: `Backend Quality` runs on pull requests that touch `backend/`, `emails/`, `bulk/` or a few other files its tests read (the workflow lists them), and before each backend deploy. `Frontend Quality` runs before each frontend deploy and in `OSS Quality`. It builds the client with the `[build.args]` from `frontend/fly.toml`. `OSS Quality` also builds the docs site, type-checks and renders the email templates, and runs `scripts/check_env_docs.py`. `ETL Quality` runs on pull requests and pushes that touch `etl/`. `Changelog Guard` fails a change to the public dataset files, `backend/schemas/public_api.py`, `backend/mcp/` or `frontend/public/openapi.yaml` that has no changelog entry. No CI check runs the code in `db/`.
 
 ## Commands
 
@@ -131,7 +131,7 @@ Never run without the maintainer:
 
 | Paths changed | Workflow | Result |
 |---|---|---|
-| `backend/**`, `emails/**` (not `.md` files) | `deploy-backend.yml` | Backend Quality, then a Fly deploy of the API. The release command runs the Alembic migrations on the production auth database. |
+| `backend/**`, `emails/**` (except `.md` files under `emails/`) | `deploy-backend.yml` | Backend Quality, then a Fly deploy of the API. The release command runs the Alembic migrations on the production auth database. |
 | `frontend/**`, `branding/**`, `LICENSE.md` | `deploy-frontend.yml` | Frontend Quality, then a Fly deploy of the web app |
 | `docs/**`, `branding/**`, `frontend/public/openapi.yaml` | `deploy-docs.yml` | Fly deploy of the docs site |
 | `db/**` (not `.md` or `.sql` files) | `deploy-db.yml` | Fly deploy of the production MariaDB |

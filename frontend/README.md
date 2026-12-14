@@ -63,7 +63,7 @@ npm run build
 
 Production does not run the Express server. `Dockerfile` builds the app and copies `dist/spa` into an nginx image, configured by `nginx.conf`. The security headers have three copies: `nginx.conf`, `netlify.toml` and `server/security-headers.ts`. `scripts/validate-csp.mjs` fails the build when the CSP in `nginx.conf` or `netlify.toml` misses a hash from `shared/csp-script-hashes.generated.json` or allows `'unsafe-inline'` scripts.
 
-A push to `main` that touches `frontend/`, `branding/` or `LICENSE.md` runs `.github/workflows/deploy-frontend.yml`: the Frontend Quality checks (`check:api`, tests, typecheck, lint, and `build:client` with the `[build.args]` from `fly.toml`), then a Fly deploy with `fly.toml`. The Docker build copies `branding/` and `LICENSE.md` from the repo root, and the root `.dockerignore` decides what the build sees. `VITE_*` build values come from `[build.args]` in `fly.toml`.
+The Docker build runs from the repo root, copies `branding/` and `LICENSE.md`, and uses the root `.dockerignore`. `VITE_*` build values come from `[build.args]` in `fly.toml`. What a merge deploys and which CI checks run are in the root `ARCHITECTURE.md`.
 
 ## API types
 
@@ -72,10 +72,7 @@ A push to `main` that touches `frontend/`, `branding/` or `LICENSE.md` runs `.gi
 To change a response:
 
 1. Change the marshmallow schema in `backend/schemas/` (public routes: the `@blp.response` schema; internal UI routes: `backend/schemas/ui_api.py`, `ui_auth.py`, `ui_favorites.py`).
-2. From the repository root: `backend/venv/bin/python -m backend.scripts.export_openapi`.
-3. Here: `npm run gen:api`, then `npm run typecheck`.
-
-CI runs `npm run check:api` (and the backend's `export_openapi --check`) and fails when a generated file is stale.
+2. Regenerate the specs and `shared/api.gen.ts` (root `ARCHITECTURE.md`, "Generated files"), then run `npm run typecheck`.
 
 ## Environment variables
 
@@ -89,11 +86,9 @@ Normal local work usually needs only:
 - `VITE_API_BASE_URL=http://localhost:5113`
 - optionally `VITE_AUTH_SESSION_TRANSPORT=bearer`
 
-Zitadel-related `VITE_*` values are maintainer-oriented or only needed when actively working on those auth flows.
-
 ## Maintainer-only dependencies and quirks
 
-- Real Zitadel sign-in flows require private client configuration.
+- Real Zitadel sign-in needs the backend's private Zitadel settings (see `ENVIRONMENT.md`).
 - The frontend may link to the docs site and API, but local development does not require deployment access.
 
 ## Dependency security overrides

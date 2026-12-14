@@ -31,24 +31,12 @@ Imports mostly point down the list: pages use components, components use hooks a
 
 Path aliases (`tsconfig.json`): `@/*` is `client/*` and `@shared/*` is `shared/*`.
 
-## Largest modules
-
-| Module | Owns |
-|---|---|
-| `client/pages/SourcesMethods.tsx` | The sources and methods page |
-| `client/lib/transaction-chart-layout.ts` | Layout of transaction structure charts |
-| `client/components/AgreementReader.tsx` | The agreement reader |
-| `client/pages/Account.tsx` | Account, API keys and usage |
-| `client/components/XMLRenderer.tsx` | Rendering agreement XML |
-| `client/pages/Search.tsx` | The search page |
-| `client/pages/TransactionStructure.tsx` | The transaction structure chart page |
-
 ## Data fetching
 
 - All server reads go through React Query. The client is in `client/lib/query-client.ts`. Query keys come from `client/lib/query-keys.ts`.
 - A `useQuery` call on a route that can be prerendered gates `enabled` on `!IS_SERVER_RENDER` (from `client/lib/query-client.ts`). The prerender throws away server-side fetches.
 - For a one-time read (for example when a modal opens), use `useQueryClient().fetchQuery(...)`.
-- Mutations use `useMutation`, or write through the cache with `queryClient.setQueryData(...)`. `client/contexts/FavoritesContext.tsx` is the reference.
+- A mutation calls an API helper in `client/lib/`, then updates the cache with `queryClient.setQueryData(...)`. `client/contexts/FavoritesContext.tsx` is the reference.
 
 ## How to add a page
 
@@ -60,8 +48,8 @@ Path aliases (`tsconfig.json`): `@/*` is `client/*` and `@shared/*` is `shared/*
 
 ## Contracts
 
-- `shared/api.gen.ts` is generated from `backend/openapi/ui-openapi.json` (`npm run gen:api`). Never edit it by hand. Response types in `shared/*.ts` alias its schemas. `npm run check:api` fails in CI when it is stale.
-- `shared/csp-script-hashes.generated.json` is rewritten by `npm run compute:csp`. `npm run build` only checks it and fails when it is out of date. The CSP in `nginx.conf` and `netlify.toml` must carry its hashes.
+- `shared/api.gen.ts` is generated from `backend/openapi/ui-openapi.json`. Never edit it by hand. Response types in `shared/*.ts` alias its schemas. The root `ARCHITECTURE.md` ("Generated files") gives the command.
+- `shared/csp-script-hashes.generated.json` is generated (see "Generated files" in the root `ARCHITECTURE.md`). The CSP in `nginx.conf` and `netlify.toml` must carry its hashes.
 - The entry JavaScript and CSS have size budgets in `scripts/check-asset-budgets.mjs`. The build fails when one is over.
 - Brand, typography and font loading follow `STYLEGUIDE.md`. Do not change them as part of other work.
 - Google Analytics setup in `index.html`, pageview timing, event names and event parameters are the measurement contract. Do not change them as part of other work.
