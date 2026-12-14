@@ -1,5 +1,6 @@
 import type { RefObject } from "react";
 import { useEffect, useState } from "react";
+import { scheduleWhenBrowserIdle } from "@/lib/idle";
 
 type LazyPandaProps = {
   containerRef: RefObject<HTMLElement | null>;
@@ -22,17 +23,11 @@ export function LazyPandaEasterEgg({ containerRef }: LazyPandaProps) {
       });
     };
 
-    const handle = window.requestIdleCallback
-      ? window.requestIdleCallback(load, { timeout: 3000 })
-      : window.setTimeout(load, 2500);
+    const cancelLoad = scheduleWhenBrowserIdle(load, 3000, 2500);
 
     return () => {
       cancelled = true;
-      if (window.cancelIdleCallback) {
-        window.cancelIdleCallback(handle as number);
-      } else {
-        window.clearTimeout(handle as number);
-      }
+      cancelLoad();
     };
   }, []);
 

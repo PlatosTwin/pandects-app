@@ -68,7 +68,6 @@ from etl.utils.logical_job_runs import (
     should_skip_managed_stage,
 )
 from etl.utils.post_asset_refresh import run_post_asset_refresh, run_pre_asset_gating
-from etl.utils.run_config import ensure_single_batch_run
 from etl.utils.schema_guards import assert_tables_exist
 
 if TYPE_CHECKING:
@@ -772,7 +771,7 @@ def tx_metadata_asset(
     """Manual transaction-metadata entrypoint outside the explicit ingest jobs."""
     run_pre_asset_gating(context, db)
 
-    ensure_single_batch_run(context, pipeline_config, asset_name="tx_metadata_asset")
+    pipeline_config.require_single_batch("tx_metadata_asset")
 
     mode = pipeline_config.tx_metadata_mode
     batch_size = pipeline_config.tx_metadata_agreement_batch_size
@@ -849,7 +848,7 @@ def _run_managed_tx_metadata_offline_asset(
     log_prefix: str,
     skip_if_completed: bool = False,
 ) -> list[str]:
-    ensure_single_batch_run(context, pipeline_config, asset_name=asset_name)
+    pipeline_config.require_single_batch(asset_name)
     if _maybe_skip_managed_tx_metadata_stage(
         context,
         db=db,
@@ -898,7 +897,6 @@ def _run_managed_tx_metadata_offline_asset(
         ),
         log_prefix=log_prefix,
     )
-    run_post_asset_refresh(context, db, pipeline_config)
     mark_logical_run_stage_completed(
         context=context,
         db=db,
@@ -920,7 +918,7 @@ def _run_managed_tx_metadata_web_search_asset(
     log_prefix: str,
     skip_if_completed: bool = False,
 ) -> list[str]:
-    ensure_single_batch_run(context, pipeline_config, asset_name=asset_name)
+    pipeline_config.require_single_batch(asset_name)
     if _maybe_skip_managed_tx_metadata_stage(
         context,
         db=db,

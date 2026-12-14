@@ -75,7 +75,7 @@ class _FakeEngine:
 
 def _run(engine: _FakeEngine, batch_size: int = 1) -> list[str]:
     db = SimpleNamespace(get_engine=lambda: engine, database="pdx")
-    cfg = SimpleNamespace(xml_agreement_batch_size=batch_size, queue_run_mode=QueueRunMode.DRAIN)
+    cfg = SimpleNamespace(xml_agreement_batch_size=batch_size, queue_run_mode=QueueRunMode.DRAIN, runs_single_batch=lambda: False)
     with build_op_context() as context:
         return _run_reader_index(
             cast(AssetExecutionContext, cast(object, context)),

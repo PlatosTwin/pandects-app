@@ -30,11 +30,6 @@ if [[ ! -f "$OPENAPI_FRONTEND_PATH" ]]; then
   exit 1
 fi
 
-# ── Freeze backend requirements ───────────────────────────────────────────────
-echo "🐍 Freezing backend requirements to requirements.txt..."
-# Use the venv’s pip to freeze
-python -m pip freeze > requirements.txt
-
 # ── Regenerate docs API artifacts ─────────────────────────────────────────────
 echo "📚 Regenerating docs API artifacts in $DOCS_DIR..."
 cd "$DOCS_DIR"
@@ -60,4 +55,4 @@ npm run clean-api
 npm run gen-api
 
 # ── Done ─────────────────────────────────────────────────────────────────────
-echo "✅ Done! OpenAPI spec generated and synced, requirements.txt updated, and docs API artifacts cleaned + regenerated."
+echo "✅ Done! OpenAPI spec generated and synced, and docs API artifacts cleaned + regenerated."

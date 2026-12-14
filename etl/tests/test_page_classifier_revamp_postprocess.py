@@ -1,6 +1,6 @@
 import unittest
 
-from etl.models.page_classifier_revamp.crf_pipeline import (
+from etl.models.page_classifier_revamp.postprocess import (
     enforce_monotonic_prediction_sequence,
     postprocess_prediction_sequence,
 )

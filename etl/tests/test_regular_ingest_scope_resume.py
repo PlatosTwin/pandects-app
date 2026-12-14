@@ -11,6 +11,7 @@ from dagster import AssetExecutionContext
 from etl.defs.a_staging_asset import regular_ingest_staging_asset
 from etl.defs.b_pre_processing_asset import regular_ingest_pre_processing_asset
 from etl.defs.c_tagging_asset import regular_ingest_tagging_asset
+from etl.defs.e_reconcile_tags import regular_ingest_reconcile_tags
 from etl.defs.f_xml_asset import regular_ingest_xml_asset, regular_ingest_xml_verify_asset
 from etl.defs.f_xml_repair_cycle_asset import (
     regular_ingest_post_repair_build_xml_asset,
@@ -103,6 +104,10 @@ def _fallback_scope(
     return list(fallback_agreement_uuids)
 
 
+class _StageBodyRan(Exception):
+    pass
+
+
 class RegularIngestScopeResumeTests(unittest.TestCase):
     def test_regular_ingest_staging_skips_when_stage_already_completed(self) -> None:
         db = _FakeDB()
@@ -140,14 +145,14 @@ class RegularIngestScopeResumeTests(unittest.TestCase):
         review_model = cast(object, SimpleNamespace())
 
         with (
-            patch("etl.defs.b_pre_processing_asset.is_pre_processing_cleanup_mode", return_value=False),
+            patch.object(PipelineConfig, "is_pre_processing_cleanup_mode", return_value=False),
             patch("etl.defs.b_pre_processing_asset.start_or_resume_logical_run", return_value=None),
-            patch("etl.defs.b_pre_processing_asset.should_skip_managed_stage", return_value=(False, None)),
+            patch("etl.utils.logical_job_runs.should_skip_managed_stage", return_value=(False, None)),
             patch(
                 "etl.defs.b_pre_processing_asset.run_pre_asset_gating",
                 side_effect=AssertionError("regular_ingest_pre_processing_asset should not gate an empty staged scope"),
             ),
-            patch("etl.defs.b_pre_processing_asset.mark_logical_run_stage_completed", return_value=None) as mark_stage,
+            patch("etl.utils.logical_job_runs.mark_logical_run_stage_completed", return_value=None) as mark_stage,
         ):
             decorated_fn = getattr(cast(object, regular_ingest_pre_processing_asset.op.compute_fn), "decorated_fn")
             result = decorated_fn(
@@ -175,13 +180,13 @@ class RegularIngestScopeResumeTests(unittest.TestCase):
         review_model = cast(object, SimpleNamespace())
 
         with (
-            patch("etl.defs.b_pre_processing_asset.is_pre_processing_cleanup_mode", return_value=False),
+            patch.object(PipelineConfig, "is_pre_processing_cleanup_mode", return_value=False),
             patch(
                 "etl.defs.b_pre_processing_asset.start_or_resume_logical_run",
                 return_value=SimpleNamespace(agreement_uuids=["agreement-1"], resumed_existing=True),
             ),
             patch(
-                "etl.defs.b_pre_processing_asset.should_skip_managed_stage",
+                "etl.utils.logical_job_runs.should_skip_managed_stage",
                 return_value=(True, "regular_ingest_tx_metadata_offline"),
             ),
             patch(
@@ -210,7 +215,7 @@ class RegularIngestScopeResumeTests(unittest.TestCase):
         with (
             patch("etl.defs.c_tagging_asset.load_active_scope_for_job", return_value=["agreement-1"]),
             patch(
-                "etl.defs.c_tagging_asset.should_skip_managed_stage",
+                "etl.utils.logical_job_runs.should_skip_managed_stage",
                 return_value=(True, "regular_ingest_tx_metadata_offline"),
             ),
             patch(
@@ -237,7 +242,7 @@ class RegularIngestScopeResumeTests(unittest.TestCase):
         with (
             patch("etl.defs.f_xml_asset.load_active_scope_for_job", return_value=["agreement-1"]),
             patch(
-                "etl.defs.f_xml_asset.should_skip_managed_stage",
+                "etl.utils.logical_job_runs.should_skip_managed_stage",
                 return_value=(True, "regular_ingest_tx_metadata_offline"),
             ),
             patch(
@@ -277,7 +282,6 @@ class RegularIngestScopeResumeTests(unittest.TestCase):
                 "etl.defs.f_xml_asset._fetch_unpulled_xml_verify_batch",
                 side_effect=AssertionError("regular_ingest_xml_verify_asset should not inspect unrelated stranded batches"),
             ),
-            patch("etl.defs.f_xml_asset.run_post_asset_refresh", return_value=None),
         ):
             decorated_fn = getattr(cast(object, regular_ingest_xml_verify_asset.op.compute_fn), "decorated_fn")
             result = decorated_fn(
@@ -307,7 +311,6 @@ class RegularIngestScopeResumeTests(unittest.TestCase):
                 "etl.defs.f_xml_repair_cycle_asset._fetch_unpulled_xml_verify_batch",
                 side_effect=AssertionError("regular_ingest_post_repair_build_xml_asset should not be blocked by unrelated verify batches"),
             ),
-            patch("etl.defs.f_xml_repair_cycle_asset.run_post_asset_refresh", return_value=None),
         ):
             decorated_fn = getattr(cast(object, regular_ingest_post_repair_build_xml_asset.op.compute_fn), "decorated_fn")
             result = decorated_fn(
@@ -340,7 +343,6 @@ class RegularIngestScopeResumeTests(unittest.TestCase):
                 "etl.defs.f_xml_repair_cycle_asset._fetch_unpulled_xml_verify_batch",
                 side_effect=AssertionError("regular_ingest_post_repair_verify_xml_asset should not inspect unrelated stranded batches"),
             ),
-            patch("etl.defs.f_xml_repair_cycle_asset.run_post_asset_refresh", return_value=None),
         ):
             decorated_fn = getattr(cast(object, regular_ingest_post_repair_verify_xml_asset.op.compute_fn), "decorated_fn")
             result = decorated_fn(
@@ -351,6 +353,41 @@ class RegularIngestScopeResumeTests(unittest.TestCase):
             )
 
         self.assertEqual(result, [])
+
+    def test_regular_ingest_unguarded_stages_still_run_when_marked_completed(self) -> None:
+        # These stages have no resume skip guard today. A separate change decides
+        # whether they should skip; until then they must run even when completed.
+        cases = (
+            ("regular_ingest_reconcile_tags", regular_ingest_reconcile_tags, "etl.defs.e_reconcile_tags._reconcile_tags_for_requests"),
+            (
+                "regular_ingest_post_repair_build_xml",
+                regular_ingest_post_repair_build_xml_asset,
+                "etl.defs.f_xml_repair_cycle_asset.load_active_scope_for_job",
+            ),
+            (
+                "regular_ingest_post_repair_verify_xml",
+                regular_ingest_post_repair_verify_xml_asset,
+                "etl.defs.f_xml_repair_cycle_asset.load_active_scope_for_job",
+            ),
+        )
+        for stage_name, asset, first_body_step in cases:
+            with self.subTest(stage_name=stage_name):
+                with (
+                    patch("etl.utils.logical_job_runs.should_skip_managed_stage", return_value=(True, stage_name)),
+                    patch(
+                        "etl.defs.f_xml_repair_cycle_asset.should_skip_managed_stage",
+                        return_value=(True, stage_name),
+                    ),
+                    patch(first_body_step, side_effect=_StageBodyRan),
+                    self.assertRaises(_StageBodyRan),
+                ):
+                    decorated_fn = getattr(cast(object, asset.op.compute_fn), "decorated_fn")
+                    _ = decorated_fn(
+                        cast(AssetExecutionContext, cast(object, SimpleNamespace(log=_FakeLog()))),
+                        cast(DBResource, cast(object, _FakeDB())),
+                        PipelineConfig(),
+                        ["agreement-1"],
+                    )
 
 
 if __name__ == "__main__":

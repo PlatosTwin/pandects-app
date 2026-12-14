@@ -37,6 +37,7 @@ from etl.utils.logical_job_runs import (
     load_active_logical_run,
     load_active_scope_for_job,
     mark_logical_run_stage_completed,
+    run_managed_stage,
     should_skip_managed_stage,
     start_or_resume_logical_run,
 )
@@ -45,13 +46,11 @@ from etl.utils.openai_batch import (
     poll_batch_until_terminal,
     read_openai_file_text,
 )
-from etl.utils.post_asset_refresh import run_post_asset_refresh
 from etl.utils.latest_sections_search import refresh_latest_sections_search
 from etl.utils.pipeline_state_sql import (
     canonical_fresh_xml_build_queue_sql,
     canonical_fresh_xml_verify_queue_sql,
 )
-from etl.utils.run_config import runs_single_batch
 from etl.utils.schema_guards import assert_tables_exist
 
 if TYPE_CHECKING:
@@ -251,8 +250,6 @@ def _load_xml_verify_batch_agreement_uuids(
 def _resume_xml_verify_batch(
     context: AssetExecutionContext,
     engine: Any,
-    db: DBResource,
-    pipeline_config: PipelineConfig,
     client: "OpenAI",
     *,
     schema: str,
@@ -298,7 +295,6 @@ def _resume_xml_verify_batch(
         )
         with engine.begin() as conn:
             _mark_xml_verify_batch_pulled(conn, schema, str(batch.id))
-        run_post_asset_refresh(context, db, pipeline_config)
         return agreement_uuids
 
     updated, parse_errors = _apply_xml_verify_batch_output(
@@ -321,7 +317,6 @@ def _resume_xml_verify_batch(
         hard_invalid_updated,
     )
 
-    run_post_asset_refresh(context, db, pipeline_config)
     return agreement_uuids
 
 
@@ -763,7 +758,7 @@ def _run_xml_build_for_agreements(
     log_prefix: str,
 ) -> List[str]:
     agreement_batch_size = pipeline_config.xml_agreement_batch_size
-    single_batch_run = runs_single_batch(context, pipeline_config)
+    single_batch_run = pipeline_config.runs_single_batch()
 
     engine = db.get_engine()
     schema = db.database
@@ -963,18 +958,16 @@ def xml_asset(
         target_agreement_uuids=None,
         log_prefix="xml_asset",
     )
-    run_post_asset_refresh(context, db, pipeline_config)
     return built_agreement_uuids
 
 
 def _select_cleanup_c_scope(
-    context: AssetExecutionContext,
     *,
     db: DBResource,
     pipeline_config: PipelineConfig,
 ) -> List[str]:
     agreement_batch_size = pipeline_config.xml_agreement_batch_size
-    single_batch_run = runs_single_batch(context, pipeline_config)
+    single_batch_run = pipeline_config.runs_single_batch()
     engine = db.get_engine()
     schema = db.database
     last_uuid = ""
@@ -1018,33 +1011,27 @@ def regular_ingest_xml_asset(
         job_name="regular_ingest",
         fallback_agreement_uuids=tagged_agreement_uuids,
     )
-    should_skip, current_stage = should_skip_managed_stage(
-        context=context,
-        db=db,
-        job_name="regular_ingest",
-        stage_name="regular_ingest_build_xml",
-    )
-    if should_skip:
-        context.log.info(
-            "regular_ingest_xml_asset: skipping because logical run already reached %s.",
-            current_stage,
+
+    def _build_xml() -> List[str]:
+        built_agreement_uuids = _run_xml_build_for_agreements(
+            context,
+            db=db,
+            pipeline_config=pipeline_config,
+            target_agreement_uuids=scope_uuids,
+            log_prefix="regular_ingest_xml_asset",
         )
-        return scope_uuids
-    built_agreement_uuids = _run_xml_build_for_agreements(
-        context,
-        db=db,
-        pipeline_config=pipeline_config,
-        target_agreement_uuids=scope_uuids,
-        log_prefix="regular_ingest_xml_asset",
-    )
-    run_post_asset_refresh(context, db, pipeline_config)
-    mark_logical_run_stage_completed(
+        return built_agreement_uuids
+
+    return run_managed_stage(
         context=context,
         db=db,
         job_name="regular_ingest",
         stage_name="regular_ingest_build_xml",
+        log_prefix="regular_ingest_xml_asset",
+        skip_if_completed=True,
+        skip_value=scope_uuids,
+        body=_build_xml,
     )
-    return built_agreement_uuids
 
 
 @dg.asset(
@@ -1063,33 +1050,27 @@ def ingestion_cleanup_a_xml_asset(
         job_name="ingestion_cleanup_a",
         fallback_agreement_uuids=tagged_agreement_uuids,
     )
-    should_skip, current_stage = should_skip_managed_stage(
-        context=context,
-        db=db,
-        job_name="ingestion_cleanup_a",
-        stage_name="ingestion_cleanup_a_build_xml",
-    )
-    if should_skip:
-        context.log.info(
-            "ingestion_cleanup_a_xml_asset: skipping because logical run already reached %s.",
-            current_stage,
+
+    def _build_xml() -> List[str]:
+        built_agreement_uuids = _run_xml_build_for_agreements(
+            context,
+            db=db,
+            pipeline_config=pipeline_config,
+            target_agreement_uuids=scope_uuids,
+            log_prefix="ingestion_cleanup_a_xml_asset",
         )
-        return scope_uuids
-    built_agreement_uuids = _run_xml_build_for_agreements(
-        context,
-        db=db,
-        pipeline_config=pipeline_config,
-        target_agreement_uuids=scope_uuids,
-        log_prefix="ingestion_cleanup_a_xml_asset",
-    )
-    run_post_asset_refresh(context, db, pipeline_config)
-    mark_logical_run_stage_completed(
+        return built_agreement_uuids
+
+    return run_managed_stage(
         context=context,
         db=db,
         job_name="ingestion_cleanup_a",
         stage_name="ingestion_cleanup_a_build_xml",
+        log_prefix="ingestion_cleanup_a_xml_asset",
+        skip_if_completed=True,
+        skip_value=scope_uuids,
+        body=_build_xml,
     )
-    return built_agreement_uuids
 
 
 @dg.asset(name="04-05_ingestion_cleanup_c_build_xml")
@@ -1099,7 +1080,6 @@ def ingestion_cleanup_c_xml_asset(
     pipeline_config: PipelineConfig,
 ) -> List[str]:
     selected_scope = _select_cleanup_c_scope(
-        context,
         db=db,
         pipeline_config=pipeline_config,
     )
@@ -1112,33 +1092,27 @@ def ingestion_cleanup_c_xml_asset(
         selected_agreement_uuids=selected_scope,
     )
     scope_uuids = logical_run.agreement_uuids if logical_run is not None else []
-    should_skip, current_stage = should_skip_managed_stage(
-        context=context,
-        db=db,
-        job_name="ingestion_cleanup_c",
-        stage_name="ingestion_cleanup_c_build_xml",
-    )
-    if should_skip:
-        context.log.info(
-            "ingestion_cleanup_c_xml_asset: skipping because logical run already reached %s.",
-            current_stage,
+
+    def _build_xml() -> List[str]:
+        built_agreement_uuids = _run_xml_build_for_agreements(
+            context,
+            db=db,
+            pipeline_config=pipeline_config,
+            target_agreement_uuids=scope_uuids,
+            log_prefix="ingestion_cleanup_c_xml_asset",
         )
-        return []
-    built_agreement_uuids = _run_xml_build_for_agreements(
-        context,
-        db=db,
-        pipeline_config=pipeline_config,
-        target_agreement_uuids=scope_uuids,
-        log_prefix="ingestion_cleanup_c_xml_asset",
-    )
-    run_post_asset_refresh(context, db, pipeline_config)
-    mark_logical_run_stage_completed(
+        return built_agreement_uuids
+
+    return run_managed_stage(
         context=context,
         db=db,
         job_name="ingestion_cleanup_c",
         stage_name="ingestion_cleanup_c_build_xml",
+        log_prefix="ingestion_cleanup_c_xml_asset",
+        skip_if_completed=True,
+        skip_value=[],
+        body=_build_xml,
     )
-    return built_agreement_uuids
 
 
 @dg.asset(
@@ -1193,8 +1167,6 @@ def xml_verify_asset(
                     return _resume_xml_verify_batch(
                         context,
                         engine,
-                        db,
-                        pipeline_config,
                         client,
                         schema=schema,
                         xml_table=xml_table,
@@ -1207,7 +1179,6 @@ def xml_verify_asset(
 
     if not target_agreement_uuids:
         context.log.info("xml_verify_asset: no upstream agreements from xml_asset.")
-        run_post_asset_refresh(context, db, pipeline_config)
         return []
     if len(target_agreement_uuids) > agreement_batch_size:
         raise ValueError(
@@ -1227,7 +1198,6 @@ def xml_verify_asset(
         context.log.info(
             "xml_verify_asset: no upstream-selected XML rows with status IS NULL, latest=1, and ai_repair_attempted=0."
         )
-        run_post_asset_refresh(context, db, pipeline_config)
         return []
 
     select_q = text(
@@ -1386,7 +1356,6 @@ def xml_verify_asset(
             direct_verified_updated,
             hard_invalid_updated,
         )
-        run_post_asset_refresh(context, db, pipeline_config)
         return selected_for_verify
 
     if not lines:
@@ -1394,7 +1363,6 @@ def xml_verify_asset(
             "xml_verify_asset: no LLM submissions required after hard-rule checks; hard_invalid_updated=%s",
             hard_invalid_updated,
         )
-        run_post_asset_refresh(context, db, pipeline_config)
         return selected_for_verify
 
     llm_targets = sorted({_parse_custom_id(str(line["custom_id"])) for line in lines})
@@ -1426,8 +1394,6 @@ def xml_verify_asset(
             return _resume_xml_verify_batch(
                 context,
                 engine,
-                db,
-                pipeline_config,
                 client,
                 schema=schema,
                 xml_table=xml_table,
@@ -1488,7 +1454,6 @@ def xml_verify_asset(
         )
         with engine.begin() as conn:
             _mark_xml_verify_batch_pulled(conn, schema, final_batch.id)
-        run_post_asset_refresh(context, db, pipeline_config)
         return selected_for_verify
 
     updated, parse_errors = _apply_xml_verify_batch_output(
@@ -1506,7 +1471,6 @@ def xml_verify_asset(
         f"xml_verify_asset: batch {final_batch.id} completed; updated={updated}, parse_errors={parse_errors}, hard_invalid_updated={hard_invalid_updated}"
     )
 
-    run_post_asset_refresh(context, db, pipeline_config)
     return selected_for_verify
 
 
@@ -1552,7 +1516,6 @@ def _run_scoped_fresh_xml_verify(
 
     if not target_agreement_uuids:
         context.log.info(empty_scope_message)
-        run_post_asset_refresh(context, db, pipeline_config)
         if mark_stage_on_empty_scope:
             mark_logical_run_stage_completed(context=context, db=db, job_name=job_name, stage_name=stage_name)
         return []
@@ -1570,7 +1533,6 @@ def _run_scoped_fresh_xml_verify(
         ]
     if not eligible_uuids:
         context.log.info(no_eligible_message)
-        run_post_asset_refresh(context, db, pipeline_config)
         if mark_stage_on_no_eligible:
             mark_logical_run_stage_completed(context=context, db=db, job_name=job_name, stage_name=stage_name)
         return []
@@ -1747,8 +1709,6 @@ def _run_scoped_fresh_xml_verify(
                 _ = _resume_xml_verify_batch(
                     context,
                     engine,
-                    db,
-                    pipeline_config,
                     client,
                     schema=schema,
                     xml_table=xml_table,
@@ -1832,7 +1792,6 @@ def _run_scoped_fresh_xml_verify(
                 )
             )
 
-    run_post_asset_refresh(context, db, pipeline_config)
     mark_logical_run_stage_completed(context=context, db=db, job_name=job_name, stage_name=stage_name)
     return sorted(verified_agreement_uuids)
 

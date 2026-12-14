@@ -9,7 +9,7 @@ import random
 from dataclasses import dataclass
 from pathlib import Path
 import importlib
-from typing import Protocol, TypedDict, cast
+from typing import Protocol, cast
 
 import joblib
 import numpy as np
@@ -23,30 +23,28 @@ from sklearn.preprocessing import StandardScaler
 
 from .crf_pipeline import (
     CRFHyperparameters,
-    DecodableCRFProtocol,
     DEFAULT_DATA_PATH,
-    DEFAULT_ILLEGAL_TRANSITION_WEIGHT,
     DEFAULT_OPTUNA_PATH,
     DEFAULT_SPLIT_PATH,
     DEFAULT_TYPESAFE_CACHE_PATH,
-    build_agreement_documents,
-    build_feature_sequences,
     build_label_sequences,
-    fit_tfidf_vectorizer,
-    guard_page_sequences,
-    load_or_create_split_manifest,
     load_page_dataframe,
-    monotonic_transition_overrides,
-    postprocess_prediction_sequences,
-    predict_with_transition_overrides,
-    split_dataframe_from_manifest,
 )
+from .decoding import (
+    DEFAULT_ILLEGAL_TRANSITION_WEIGHT,
+    DecodableCRFProtocol,
+    monotonic_transition_overrides,
+    predict_with_transition_overrides,
+)
+from .features import build_agreement_documents, build_feature_sequences, fit_tfidf_vectorizer
+from .postprocess import guard_page_sequences, postprocess_prediction_sequences
+from .splits import load_or_create_split_manifest, split_dataframe_from_manifest
 from .inference import (
     DEFAULT_REVIEW_LOW_CONFIDENCE_THRESHOLD,
     DEFAULT_REVIEW_LOW_MARGIN_THRESHOLD,
     DEFAULT_REVIEW_VERY_LOW_CONFIDENCE_THRESHOLD,
     AgreementReviewSummary,
-    ClassifierInference,
+    ReviewArtifact,
     build_agreement_review_summary,
     review_summaries_to_frame,
 )
@@ -77,24 +75,6 @@ DEFAULT_REVIEW_VAL_CACHE_PATH = (
 
 def _log(message: str) -> None:
     print(message, flush=True)
-
-
-class ReviewPrediction(TypedDict):
-    agreement_uuid: str
-    needs_review: bool
-    review_probability: float
-    review_threshold: float
-    review_score: float
-
-
-class ReviewArtifact(TypedDict):
-    model: Pipeline
-    model_name: str
-    feature_columns: list[str]
-    threshold: float
-    page_model_hyperparameters: CRFHyperparameters
-    summary_thresholds: dict[str, float]
-    typesafe_features: dict[str, str] | None
 
 
 class ReviewCRFProtocol(Protocol):
@@ -505,235 +485,43 @@ def _build_review_training_dataset(
         feature_columns=feature_columns,
     )
 
+
+REVIEW_LOGREG_C_VALUES = ("1.0", "0.5", "0.25", "0.15", "0.10", "0.05")
+# (learning_rate, max_depth, n_estimators); the name spells each value as written here.
+REVIEW_GBDT_SETTINGS = (("0.05", 2, 100), ("0.10", 2, 100), ("0.05", 3, 150), ("0.10", 3, 100))
+
+
 def _build_review_model_candidates() -> dict[str, Pipeline]:
-    return {
-        "logreg_balanced_l2_c1.0": Pipeline(
-            steps=[
-                ("scaler", StandardScaler()),
-                (
-                    "logreg",
-                    LogisticRegression(
-                        class_weight="balanced",
-                        max_iter=5000,
-                        random_state=2718,
-                        C=1.0,
-                    ),
-                ),
-            ]
-        ),
-        "logreg_balanced_l2_c0.5": Pipeline(
-            steps=[
-                ("scaler", StandardScaler()),
-                (
-                    "logreg",
-                    LogisticRegression(
-                        class_weight="balanced",
-                        max_iter=5000,
-                        random_state=2718,
-                        C=0.5,
-                    ),
-                ),
-            ]
-        ),
-        "logreg_balanced_l2_c0.25": Pipeline(
-            steps=[
-                ("scaler", StandardScaler()),
-                (
-                    "logreg",
-                    LogisticRegression(
-                        class_weight="balanced",
-                        max_iter=5000,
-                        random_state=2718,
-                        C=0.25,
-                    ),
-                ),
-            ]
-        ),
-        "logreg_balanced_l2_c0.15": Pipeline(
-            steps=[
-                ("scaler", StandardScaler()),
-                (
-                    "logreg",
-                    LogisticRegression(
-                        class_weight="balanced",
-                        max_iter=5000,
-                        random_state=2718,
-                        C=0.15,
-                    ),
-                ),
-            ]
-        ),
-        "logreg_balanced_l2_c0.10": Pipeline(
-            steps=[
-                ("scaler", StandardScaler()),
-                (
-                    "logreg",
-                    LogisticRegression(
-                        class_weight="balanced",
-                        max_iter=5000,
-                        random_state=2718,
-                        C=0.10,
-                    ),
-                ),
-            ]
-        ),
-        "logreg_balanced_l2_c0.05": Pipeline(
-            steps=[
-                ("scaler", StandardScaler()),
-                (
-                    "logreg",
-                    LogisticRegression(
-                        class_weight="balanced",
-                        max_iter=5000,
-                        random_state=2718,
-                        C=0.05,
-                    ),
-                ),
-            ]
-        ),
-        "logreg_unweighted_l2_c1.0": Pipeline(
-            steps=[
-                ("scaler", StandardScaler()),
-                (
-                    "logreg",
-                    LogisticRegression(
-                        max_iter=5000,
-                        random_state=2718,
-                        C=1.0,
-                    ),
-                ),
-            ]
-        ),
-        "logreg_unweighted_l2_c0.5": Pipeline(
-            steps=[
-                ("scaler", StandardScaler()),
-                (
-                    "logreg",
-                    LogisticRegression(
-                        max_iter=5000,
-                        random_state=2718,
-                        C=0.5,
-                    ),
-                ),
-            ]
-        ),
-        "logreg_unweighted_l2_c0.25": Pipeline(
-            steps=[
-                ("scaler", StandardScaler()),
-                (
-                    "logreg",
-                    LogisticRegression(
-                        max_iter=5000,
-                        random_state=2718,
-                        C=0.25,
-                    ),
-                ),
-            ]
-        ),
-        "logreg_unweighted_l2_c0.15": Pipeline(
-            steps=[
-                ("scaler", StandardScaler()),
-                (
-                    "logreg",
-                    LogisticRegression(
-                        max_iter=5000,
-                        random_state=2718,
-                        C=0.15,
-                    ),
-                ),
-            ]
-        ),
-        "logreg_unweighted_l2_c0.10": Pipeline(
-            steps=[
-                ("scaler", StandardScaler()),
-                (
-                    "logreg",
-                    LogisticRegression(
-                        max_iter=5000,
-                        random_state=2718,
-                        C=0.10,
-                    ),
-                ),
-            ]
-        ),
-        "logreg_unweighted_l2_c0.05": Pipeline(
-            steps=[
-                ("scaler", StandardScaler()),
-                (
-                    "logreg",
-                    LogisticRegression(
-                        max_iter=5000,
-                        random_state=2718,
-                        C=0.05,
-                    ),
-                ),
-            ]
-        ),
-        "gbdt_depth2_lr0.05_n100": Pipeline(
+    candidates: dict[str, Pipeline] = {}
+    for weighting in ("balanced", "unweighted"):
+        for c_value in REVIEW_LOGREG_C_VALUES:
+            logreg = LogisticRegression(
+                class_weight="balanced" if weighting == "balanced" else None,
+                max_iter=5000,
+                random_state=2718,
+                C=float(c_value),
+            )
+            candidates[f"logreg_{weighting}_l2_c{c_value}"] = Pipeline(
+                steps=[("scaler", StandardScaler()), ("logreg", logreg)]
+            )
+    for learning_rate, max_depth, n_estimators in REVIEW_GBDT_SETTINGS:
+        candidates[f"gbdt_depth{max_depth}_lr{learning_rate}_n{n_estimators}"] = Pipeline(
             steps=[
                 ("scaler", "passthrough"),
                 (
                     "gbdt",
                     GradientBoostingClassifier(
-                        learning_rate=0.05,
-                        max_depth=2,
+                        learning_rate=float(learning_rate),
+                        max_depth=max_depth,
                         min_samples_leaf=5,
-                        n_estimators=100,
+                        n_estimators=n_estimators,
                         random_state=2718,
                         subsample=0.8,
                     ),
                 ),
             ]
-        ),
-        "gbdt_depth2_lr0.10_n100": Pipeline(
-            steps=[
-                ("scaler", "passthrough"),
-                (
-                    "gbdt",
-                    GradientBoostingClassifier(
-                        learning_rate=0.10,
-                        max_depth=2,
-                        min_samples_leaf=5,
-                        n_estimators=100,
-                        random_state=2718,
-                        subsample=0.8,
-                    ),
-                ),
-            ]
-        ),
-        "gbdt_depth3_lr0.05_n150": Pipeline(
-            steps=[
-                ("scaler", "passthrough"),
-                (
-                    "gbdt",
-                    GradientBoostingClassifier(
-                        learning_rate=0.05,
-                        max_depth=3,
-                        min_samples_leaf=5,
-                        n_estimators=150,
-                        random_state=2718,
-                        subsample=0.8,
-                    ),
-                ),
-            ]
-        ),
-        "gbdt_depth3_lr0.10_n100": Pipeline(
-            steps=[
-                ("scaler", "passthrough"),
-                (
-                    "gbdt",
-                    GradientBoostingClassifier(
-                        learning_rate=0.10,
-                        max_depth=3,
-                        min_samples_leaf=5,
-                        n_estimators=100,
-                        random_state=2718,
-                        subsample=0.8,
-                    ),
-                ),
-            ]
-        ),
-    }
+        )
+    return candidates
 
 
 def _select_best_review_model(
@@ -1178,51 +966,6 @@ def train_review_model(
         "selected_threshold": threshold,
         "val_flagged_agreement_count": cast(int, val_metrics["flagged_agreement_count"]),
     }
-
-
-class ReviewModelInference:
-    """Inference wrapper for the agreement-level review model."""
-
-    def __init__(
-        self,
-        model_path: str = CLASSIFIER_REVIEW_MODEL_PATH,
-        *,
-        page_classifier: ClassifierInference | None = None,
-    ):
-        artifact = cast(ReviewArtifact, cast(object, joblib.load(model_path)))
-        self.model = artifact["model"]
-        self.feature_columns = list(artifact["feature_columns"])
-        self.threshold = float(artifact["threshold"])
-        self.typesafe_features = artifact.get("typesafe_features")
-        self.page_classifier = page_classifier
-
-    def predict_from_summaries(
-        self,
-        summaries: list[AgreementReviewSummary],
-    ) -> list[ReviewPrediction]:
-        feature_frame = review_summaries_to_frame(summaries)
-        x_features = cast(pd.DataFrame, feature_frame[self.feature_columns])
-        probabilities = cast(np.ndarray, self.model.predict_proba(x_features))[:, 1]
-        outputs: list[ReviewPrediction] = []
-        for row, probability in zip(feature_frame.to_dict("records"), probabilities.tolist(), strict=True):
-            outputs.append(
-                {
-                    "agreement_uuid": str(row["agreement_uuid"]),
-                    "needs_review": bool(probability >= self.threshold),
-                    "review_probability": float(probability),
-                    "review_threshold": self.threshold,
-                    "review_score": float(row["review_score"]),
-                }
-            )
-        return outputs
-
-    def predict_from_dataframe(self, df: pd.DataFrame) -> list[ReviewPrediction]:
-        if self.page_classifier is None:
-            self.page_classifier = ClassifierInference()
-        if self.page_classifier.typesafe_features != self.typesafe_features:
-            raise ValueError("Review model and page classifier were trained with different TypeSafe features.")
-        summaries = self.page_classifier.summarize_review_risk(df)
-        return self.predict_from_summaries(summaries)
 
 
 def main() -> None:
