@@ -361,6 +361,14 @@ class RequeueUnverifiedRepairedXmlTests(unittest.TestCase):
         self.assertEqual(custom_ids, [f"{uuid}|{version}" for uuid, version in ELIGIBLE])
 
     def test_the_marker_is_written_only_while_the_status_is_still_null(self) -> None:
+        with self.engine.begin() as conn:
+            _ = conn.execute(
+                text(
+                    "INSERT INTO pdx.xml (agreement_uuid, version, created_date, status, ai_repair_attempted, latest) "
+                    + "VALUES (:u, 2, '2026-11-01 00:00:00', NULL, 1, 0)"
+                ),
+                {"u": DONE_RUNS},
+            )
         marked = _mark_unverified_repaired_xml_requeued(
             self.context,
             self.db,
