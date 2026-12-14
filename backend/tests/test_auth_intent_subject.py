@@ -11,6 +11,8 @@ from unittest.mock import patch
 from sqlalchemy import text
 from werkzeug.exceptions import BadRequest, Conflict
 
+from backend.tests.support import env as env  # noqa: F401  (installs the env guard)
+
 if TYPE_CHECKING:
     from flask import Flask
     from flask.testing import FlaskClient
