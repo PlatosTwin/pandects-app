@@ -44,7 +44,6 @@ from etl.domain.xml_hard_rules import (
     extract_toc_section_sequences,
     section_heading_first_page_uuid,
 )
-from etl.utils.post_asset_refresh import run_post_asset_refresh
 from etl.utils.pipeline_state_sql import canonical_ai_repair_enqueue_queue_sql
 from etl.utils.batch_keys import agreement_batch_key
 from etl.utils.openai_batch import (
@@ -55,8 +54,7 @@ from etl.utils.logical_job_runs import (
     build_logical_batch_scope_tag,
     load_active_logical_run,
     load_active_scope_for_job,
-    mark_logical_run_stage_completed,
-    should_skip_managed_stage,
+    run_managed_stage,
     start_or_resume_logical_run,
 )
 from etl.utils.schema_guards import assert_tables_exist
@@ -1157,7 +1155,6 @@ def _enqueue_ai_repair_for_agreements(
     scoped_uuids = sorted(set(target_agreement_uuids or []))
     if explicit_scope and not scoped_uuids:
         context.log.info("%s: explicit empty scope; no AI repair work to enqueue.", log_prefix)
-        run_post_asset_refresh(context, db, pipeline_config)
         return []
 
     enqueued_agreement_uuids: Set[str] = set()
@@ -1469,11 +1466,6 @@ def _enqueue_ai_repair_for_agreements(
                     len(enqueued_agreement_uuids),
                 )
 
-    if should_exit_after_tx:
-        run_post_asset_refresh(context, db, pipeline_config)
-        return sorted(enqueued_agreement_uuids)
-
-    run_post_asset_refresh(context, db, pipeline_config)
     return sorted(enqueued_agreement_uuids)
 
 
@@ -1548,44 +1540,38 @@ def regular_ingest_ai_repair_enqueue_asset(
     pipeline_config: PipelineConfig,
     verified_agreement_uuids: List[str],
 ) -> List[str]:
-    should_skip, current_stage = should_skip_managed_stage(
-        context=context,
-        db=db,
-        job_name="regular_ingest",
-        stage_name="regular_ingest_ai_repair_enqueue",
-    )
-    if should_skip:
-        context.log.info(
-            "regular_ingest_ai_repair_enqueue_asset: skipping because logical run already reached %s.",
-            current_stage,
+    def _enqueue() -> List[str]:
+        scope_uuids = load_active_scope_for_job(
+            context,
+            db=db,
+            job_name="regular_ingest",
+            fallback_agreement_uuids=verified_agreement_uuids,
         )
-        return []
-    scope_uuids = load_active_scope_for_job(
-        context,
-        db=db,
-        job_name="regular_ingest",
-        fallback_agreement_uuids=verified_agreement_uuids,
-    )
-    active_run = load_active_logical_run(context=context, db=db, job_name="regular_ingest")
-    enqueued_agreement_uuids = _enqueue_ai_repair_for_agreements(
-        context,
-        db,
-        pipeline_config,
-        target_agreement_uuids=scope_uuids,
-        batch_scope_tag=build_logical_batch_scope_tag(
-            "regular_ingest",
-            "regular_ingest_ai_repair_enqueue",
-            None if active_run is None else str(active_run["logical_run_id"]),
-        ),
-        log_prefix="regular_ingest_ai_repair_enqueue_asset",
-    )
-    mark_logical_run_stage_completed(
+        active_run = load_active_logical_run(context=context, db=db, job_name="regular_ingest")
+        enqueued_agreement_uuids = _enqueue_ai_repair_for_agreements(
+            context,
+            db,
+            pipeline_config,
+            target_agreement_uuids=scope_uuids,
+            batch_scope_tag=build_logical_batch_scope_tag(
+                "regular_ingest",
+                "regular_ingest_ai_repair_enqueue",
+                None if active_run is None else str(active_run["logical_run_id"]),
+            ),
+            log_prefix="regular_ingest_ai_repair_enqueue_asset",
+        )
+        return enqueued_agreement_uuids
+
+    return run_managed_stage(
         context=context,
         db=db,
         job_name="regular_ingest",
         stage_name="regular_ingest_ai_repair_enqueue",
+        log_prefix="regular_ingest_ai_repair_enqueue_asset",
+        skip_if_completed=True,
+        skip_value=[],
+        body=_enqueue,
     )
-    return enqueued_agreement_uuids
 
 
 @dg.asset(
@@ -1598,44 +1584,38 @@ def ingestion_cleanup_a_ai_repair_enqueue_asset(
     pipeline_config: PipelineConfig,
     verified_agreement_uuids: List[str],
 ) -> List[str]:
-    should_skip, current_stage = should_skip_managed_stage(
-        context=context,
-        db=db,
-        job_name="ingestion_cleanup_a",
-        stage_name="ingestion_cleanup_a_ai_repair_enqueue",
-    )
-    if should_skip:
-        context.log.info(
-            "ingestion_cleanup_a_ai_repair_enqueue_asset: skipping because logical run already reached %s.",
-            current_stage,
+    def _enqueue() -> List[str]:
+        scope_uuids = load_active_scope_for_job(
+            context,
+            db=db,
+            job_name="ingestion_cleanup_a",
+            fallback_agreement_uuids=verified_agreement_uuids,
         )
-        return []
-    scope_uuids = load_active_scope_for_job(
-        context,
-        db=db,
-        job_name="ingestion_cleanup_a",
-        fallback_agreement_uuids=verified_agreement_uuids,
-    )
-    active_run = load_active_logical_run(context=context, db=db, job_name="ingestion_cleanup_a")
-    enqueued_agreement_uuids = _enqueue_ai_repair_for_agreements(
-        context,
-        db,
-        pipeline_config,
-        target_agreement_uuids=scope_uuids,
-        batch_scope_tag=build_logical_batch_scope_tag(
-            "ingestion_cleanup_a",
-            "ingestion_cleanup_a_ai_repair_enqueue",
-            None if active_run is None else str(active_run["logical_run_id"]),
-        ),
-        log_prefix="ingestion_cleanup_a_ai_repair_enqueue_asset",
-    )
-    mark_logical_run_stage_completed(
+        active_run = load_active_logical_run(context=context, db=db, job_name="ingestion_cleanup_a")
+        enqueued_agreement_uuids = _enqueue_ai_repair_for_agreements(
+            context,
+            db,
+            pipeline_config,
+            target_agreement_uuids=scope_uuids,
+            batch_scope_tag=build_logical_batch_scope_tag(
+                "ingestion_cleanup_a",
+                "ingestion_cleanup_a_ai_repair_enqueue",
+                None if active_run is None else str(active_run["logical_run_id"]),
+            ),
+            log_prefix="ingestion_cleanup_a_ai_repair_enqueue_asset",
+        )
+        return enqueued_agreement_uuids
+
+    return run_managed_stage(
         context=context,
         db=db,
         job_name="ingestion_cleanup_a",
         stage_name="ingestion_cleanup_a_ai_repair_enqueue",
+        log_prefix="ingestion_cleanup_a_ai_repair_enqueue_asset",
+        skip_if_completed=True,
+        skip_value=[],
+        body=_enqueue,
     )
-    return enqueued_agreement_uuids
 
 
 @dg.asset(name="05-10_ingestion_cleanup_b_ai_repair_enqueue_asset")
@@ -1654,37 +1634,28 @@ def ingestion_cleanup_b_ai_repair_enqueue_asset(
         selected_agreement_uuids=selected_scope,
     )
     scope_uuids = logical_run.agreement_uuids if logical_run is not None else []
-    should_skip, current_stage = should_skip_managed_stage(
+
+    return run_managed_stage(
         context=context,
         db=db,
         job_name="ingestion_cleanup_b",
         stage_name="ingestion_cleanup_b_ai_repair_enqueue",
-    )
-    if should_skip:
-        context.log.info(
-            "ingestion_cleanup_b_ai_repair_enqueue_asset: skipping because logical run already reached %s.",
-            current_stage,
-        )
-        return []
-    enqueued_agreement_uuids = _enqueue_ai_repair_for_agreements(
-        context,
-        db,
-        pipeline_config,
-        target_agreement_uuids=scope_uuids,
-        batch_scope_tag=build_logical_batch_scope_tag(
-            "ingestion_cleanup_b",
-            "ingestion_cleanup_b_ai_repair_enqueue",
-            None if logical_run is None else logical_run.logical_run_id,
-        ),
         log_prefix="ingestion_cleanup_b_ai_repair_enqueue_asset",
+        skip_if_completed=True,
+        skip_value=[],
+        body=lambda: _enqueue_ai_repair_for_agreements(
+            context,
+            db,
+            pipeline_config,
+            target_agreement_uuids=scope_uuids,
+            batch_scope_tag=build_logical_batch_scope_tag(
+                "ingestion_cleanup_b",
+                "ingestion_cleanup_b_ai_repair_enqueue",
+                None if logical_run is None else logical_run.logical_run_id,
+            ),
+            log_prefix="ingestion_cleanup_b_ai_repair_enqueue_asset",
+        ),
     )
-    mark_logical_run_stage_completed(
-        context=context,
-        db=db,
-        job_name="ingestion_cleanup_b",
-        stage_name="ingestion_cleanup_b_ai_repair_enqueue",
-    )
-    return enqueued_agreement_uuids
 
 
 def _request_counts(batch: Any) -> Tuple[int, int, int]:
@@ -2329,7 +2300,6 @@ def _poll_ai_repair_batches(
 
     if not target_agreement_uuids:
         context.log.info("%s: no upstream agreements from enqueue.", log_prefix)
-        run_post_asset_refresh(context, db, pipeline_config)
         return []
 
     successful_request_ids: Set[str] = set()
@@ -2812,7 +2782,6 @@ def _poll_ai_repair_batches(
             + f"stopping run. batches={batch_summaries}"
         )
 
-    run_post_asset_refresh(context, db, pipeline_config)
     return sorted(successful_request_ids)
 
 
@@ -2845,37 +2814,27 @@ def regular_ingest_ai_repair_poll_asset(
     pipeline_config: PipelineConfig,
     enqueued_agreement_uuids: List[str],
 ) -> List[str]:
-    should_skip, current_stage = should_skip_managed_stage(
+    return run_managed_stage(
         context=context,
         db=db,
         job_name="regular_ingest",
         stage_name="regular_ingest_ai_repair_poll",
-    )
-    if should_skip:
-        context.log.info(
-            "regular_ingest_ai_repair_poll_asset: skipping because logical run already reached %s.",
-            current_stage,
-        )
-        return []
-    successful_request_ids = _poll_ai_repair_batches(
-        context,
-        db,
-        pipeline_config,
-        load_active_scope_for_job(
-            context,
-            db=db,
-            job_name="regular_ingest",
-            fallback_agreement_uuids=enqueued_agreement_uuids,
-        ),
         log_prefix="regular_ingest_ai_repair_poll_asset",
+        skip_if_completed=True,
+        skip_value=[],
+        body=lambda: _poll_ai_repair_batches(
+            context,
+            db,
+            pipeline_config,
+            load_active_scope_for_job(
+                context,
+                db=db,
+                job_name="regular_ingest",
+                fallback_agreement_uuids=enqueued_agreement_uuids,
+            ),
+            log_prefix="regular_ingest_ai_repair_poll_asset",
+        ),
     )
-    mark_logical_run_stage_completed(
-        context=context,
-        db=db,
-        job_name="regular_ingest",
-        stage_name="regular_ingest_ai_repair_poll",
-    )
-    return successful_request_ids
 
 
 @dg.asset(
@@ -2888,37 +2847,27 @@ def ingestion_cleanup_a_ai_repair_poll_asset(
     pipeline_config: PipelineConfig,
     enqueued_agreement_uuids: List[str],
 ) -> List[str]:
-    should_skip, current_stage = should_skip_managed_stage(
+    return run_managed_stage(
         context=context,
         db=db,
         job_name="ingestion_cleanup_a",
         stage_name="ingestion_cleanup_a_ai_repair_poll",
-    )
-    if should_skip:
-        context.log.info(
-            "ingestion_cleanup_a_ai_repair_poll_asset: skipping because logical run already reached %s.",
-            current_stage,
-        )
-        return []
-    successful_request_ids = _poll_ai_repair_batches(
-        context,
-        db,
-        pipeline_config,
-        load_active_scope_for_job(
-            context,
-            db=db,
-            job_name="ingestion_cleanup_a",
-            fallback_agreement_uuids=enqueued_agreement_uuids,
-        ),
         log_prefix="ingestion_cleanup_a_ai_repair_poll_asset",
+        skip_if_completed=True,
+        skip_value=[],
+        body=lambda: _poll_ai_repair_batches(
+            context,
+            db,
+            pipeline_config,
+            load_active_scope_for_job(
+                context,
+                db=db,
+                job_name="ingestion_cleanup_a",
+                fallback_agreement_uuids=enqueued_agreement_uuids,
+            ),
+            log_prefix="ingestion_cleanup_a_ai_repair_poll_asset",
+        ),
     )
-    mark_logical_run_stage_completed(
-        context=context,
-        db=db,
-        job_name="ingestion_cleanup_a",
-        stage_name="ingestion_cleanup_a_ai_repair_poll",
-    )
-    return successful_request_ids
 
 
 @dg.asset(
@@ -2931,34 +2880,24 @@ def ingestion_cleanup_b_ai_repair_poll_asset(
     pipeline_config: PipelineConfig,
     enqueued_agreement_uuids: List[str],
 ) -> List[str]:
-    should_skip, current_stage = should_skip_managed_stage(
+    return run_managed_stage(
         context=context,
         db=db,
         job_name="ingestion_cleanup_b",
         stage_name="ingestion_cleanup_b_ai_repair_poll",
-    )
-    if should_skip:
-        context.log.info(
-            "ingestion_cleanup_b_ai_repair_poll_asset: skipping because logical run already reached %s.",
-            current_stage,
-        )
-        return []
-    successful_request_ids = _poll_ai_repair_batches(
-        context,
-        db,
-        pipeline_config,
-        load_active_scope_for_job(
-            context,
-            db=db,
-            job_name="ingestion_cleanup_b",
-            fallback_agreement_uuids=enqueued_agreement_uuids,
-        ),
         log_prefix="ingestion_cleanup_b_ai_repair_poll_asset",
+        skip_if_completed=True,
+        skip_value=[],
+        body=lambda: _poll_ai_repair_batches(
+            context,
+            db,
+            pipeline_config,
+            load_active_scope_for_job(
+                context,
+                db=db,
+                job_name="ingestion_cleanup_b",
+                fallback_agreement_uuids=enqueued_agreement_uuids,
+            ),
+            log_prefix="ingestion_cleanup_b_ai_repair_poll_asset",
+        ),
     )
-    mark_logical_run_stage_completed(
-        context=context,
-        db=db,
-        job_name="ingestion_cleanup_b",
-        stage_name="ingestion_cleanup_b_ai_repair_poll",
-    )
-    return successful_request_ids

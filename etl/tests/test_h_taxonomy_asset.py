@@ -185,6 +185,7 @@ class TaxonomyAssetTests(unittest.TestCase):
             taxonomy_llm_model="gpt-5.4-mini",
             taxonomy_llm_sections_per_request=5,
             queue_run_mode=QueueRunMode.SINGLE_BATCH,
+            runs_single_batch=lambda: True,
             resume_openai_batches=True,
         )
 
@@ -243,6 +244,7 @@ class TaxonomyAssetTests(unittest.TestCase):
             taxonomy_llm_model="gpt-5.4-mini",
             taxonomy_llm_sections_per_request=5,
             queue_run_mode=QueueRunMode.SINGLE_BATCH,
+            runs_single_batch=lambda: True,
             resume_openai_batches=True,
         )
 
@@ -297,6 +299,7 @@ class TaxonomyAssetTests(unittest.TestCase):
             taxonomy_llm_model="gpt-5.4-mini",
             taxonomy_llm_sections_per_request=1,
             queue_run_mode=QueueRunMode.SINGLE_BATCH,
+            runs_single_batch=lambda: True,
             resume_openai_batches=False,
         )
         output_text = json.dumps(
@@ -434,6 +437,7 @@ class TaxonomyAssetTests(unittest.TestCase):
             taxonomy_llm_model="gpt-5.4-mini",
             taxonomy_llm_sections_per_request=5,
             queue_run_mode=QueueRunMode.SINGLE_BATCH,
+            runs_single_batch=lambda: True,
             resume_openai_batches=True,
         )
 
@@ -495,6 +499,7 @@ class TaxonomyAssetTests(unittest.TestCase):
             taxonomy_llm_sections_per_request=1,
             enable_section_taxonomy=True,
             queue_run_mode=QueueRunMode.SINGLE_BATCH,
+            runs_single_batch=lambda: True,
             resume_openai_batches=True,
         )
         expected_scope_key = agreement_batch_key(["agreement-1", "agreement-2"])
@@ -544,6 +549,7 @@ class TaxonomyAssetTests(unittest.TestCase):
             taxonomy_llm_model="gpt-5.4-mini",
             taxonomy_llm_sections_per_request=1,
             queue_run_mode=QueueRunMode.SINGLE_BATCH,
+            runs_single_batch=lambda: True,
             resume_openai_batches=True,
         )
 
@@ -586,6 +592,7 @@ class TaxonomyAssetTests(unittest.TestCase):
             taxonomy_llm_sections_per_request=1,
             enable_section_taxonomy=False,
             queue_run_mode=QueueRunMode.SINGLE_BATCH,
+            runs_single_batch=lambda: True,
             resume_openai_batches=True,
         )
 

@@ -13,8 +13,7 @@ from etl.defs.d_ai_repair_asset import (
     regular_ingest_ai_repair_poll_asset,
 )
 from etl.defs.resources import DBResource, PipelineConfig
-from etl.utils.logical_job_runs import mark_logical_run_stage_completed, should_skip_managed_stage
-from etl.utils.post_asset_refresh import run_post_asset_refresh
+from etl.utils.logical_job_runs import run_managed_stage
 
 
 def _reconcile_tags_for_requests(
@@ -43,7 +42,6 @@ def _reconcile_tags_for_requests(
     target_request_ids = sorted(set(polled_request_ids))
     if not target_request_ids:
         context.log.info("%s: no upstream successful full-page request IDs from poll.", log_prefix)
-        run_post_asset_refresh(context, db, pipeline_config)
         return []
 
     with engine.begin() as conn:
@@ -104,7 +102,6 @@ def _reconcile_tags_for_requests(
                 "%s: no completed full-page outputs or source-text verdicts for upstream agreements.",
                 log_prefix,
             )
-            run_post_asset_refresh(context, db, pipeline_config)
             return []
 
         update_corrected = text(
@@ -148,7 +145,6 @@ def _reconcile_tags_for_requests(
                 source_bypassed,
             )
 
-    run_post_asset_refresh(context, db, pipeline_config)
     return sorted(updated_agreements)
 
 
@@ -181,20 +177,23 @@ def regular_ingest_reconcile_tags(
     pipeline_config: PipelineConfig,
     polled_request_ids: List[str],
 ) -> List[str]:
-    updated_agreements = _reconcile_tags_for_requests(
-        context,
-        db,
-        pipeline_config,
-        polled_request_ids,
-        log_prefix="regular_ingest_reconcile_tags",
-    )
-    mark_logical_run_stage_completed(
+    return run_managed_stage(
         context=context,
         db=db,
         job_name="regular_ingest",
         stage_name="regular_ingest_reconcile_tags",
+        log_prefix="regular_ingest_reconcile_tags",
+        # This stage re-runs on resume today; a separate change decides whether it should skip.
+        skip_if_completed=False,
+        skip_value=[],
+        body=lambda: _reconcile_tags_for_requests(
+            context,
+            db,
+            pipeline_config,
+            polled_request_ids,
+            log_prefix="regular_ingest_reconcile_tags",
+        ),
     )
-    return updated_agreements
 
 
 @dg.asset(
@@ -207,20 +206,23 @@ def ingestion_cleanup_a_reconcile_tags(
     pipeline_config: PipelineConfig,
     polled_request_ids: List[str],
 ) -> List[str]:
-    updated_agreements = _reconcile_tags_for_requests(
-        context,
-        db,
-        pipeline_config,
-        polled_request_ids,
-        log_prefix="ingestion_cleanup_a_reconcile_tags",
-    )
-    mark_logical_run_stage_completed(
+    return run_managed_stage(
         context=context,
         db=db,
         job_name="ingestion_cleanup_a",
         stage_name="ingestion_cleanup_a_reconcile_tags",
+        log_prefix="ingestion_cleanup_a_reconcile_tags",
+        # This stage re-runs on resume today; a separate change decides whether it should skip.
+        skip_if_completed=False,
+        skip_value=[],
+        body=lambda: _reconcile_tags_for_requests(
+            context,
+            db,
+            pipeline_config,
+            polled_request_ids,
+            log_prefix="ingestion_cleanup_a_reconcile_tags",
+        ),
     )
-    return updated_agreements
 
 
 @dg.asset(
@@ -233,29 +235,19 @@ def ingestion_cleanup_b_reconcile_tags(
     pipeline_config: PipelineConfig,
     polled_request_ids: List[str],
 ) -> List[str]:
-    should_skip, current_stage = should_skip_managed_stage(
+    return run_managed_stage(
         context=context,
         db=db,
         job_name="ingestion_cleanup_b",
         stage_name="ingestion_cleanup_b_reconcile_tags",
-    )
-    if should_skip:
-        context.log.info(
-            "ingestion_cleanup_b_reconcile_tags: skipping because logical run already reached %s.",
-            current_stage,
-        )
-        return []
-    updated_agreements = _reconcile_tags_for_requests(
-        context,
-        db,
-        pipeline_config,
-        polled_request_ids,
         log_prefix="ingestion_cleanup_b_reconcile_tags",
+        skip_if_completed=True,
+        skip_value=[],
+        body=lambda: _reconcile_tags_for_requests(
+            context,
+            db,
+            pipeline_config,
+            polled_request_ids,
+            log_prefix="ingestion_cleanup_b_reconcile_tags",
+        ),
     )
-    mark_logical_run_stage_completed(
-        context=context,
-        db=db,
-        job_name="ingestion_cleanup_b",
-        stage_name="ingestion_cleanup_b_reconcile_tags",
-    )
-    return updated_agreements
