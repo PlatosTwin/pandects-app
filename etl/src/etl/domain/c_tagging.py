@@ -2,6 +2,8 @@
 from dataclasses import dataclass
 from typing import Protocol, TypedDict
 
+from etl.domain.protocols import ContextProtocol
+
 
 @dataclass
 class TagData:
@@ -27,14 +29,6 @@ class TaggedOutput(TypedDict):
 
 class TaggingModelProtocol(Protocol):
     def label(self, texts: list[str]) -> list[TaggedOutput]: ...
-
-
-class LoggerProtocol(Protocol):
-    def info(self, msg: str) -> None: ...
-
-
-class ContextProtocol(Protocol):
-    log: LoggerProtocol
 
 
 def tag(

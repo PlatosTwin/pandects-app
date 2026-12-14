@@ -7,6 +7,8 @@ import xml.etree.ElementTree as ET
 from typing import Any, Dict, Protocol, TypedDict
 from typing_extensions import NotRequired
 
+from etl.domain.protocols import ContextProtocol
+
 
 _TAG_RE = re.compile(r"<[^>]+>")
 _SPACE_RE = re.compile(r"\s+")
@@ -55,14 +57,6 @@ class SectionIndex(TypedDict):
 
 class TaxonomyPredictor(Protocol):
     def predict(self, rows: list[TaxonomyInput]) -> list[TaxonomyPrediction]: ...
-
-
-class LoggerProtocol(Protocol):
-    def info(self, msg: str) -> None: ...
-
-
-class ContextProtocol(Protocol):
-    log: LoggerProtocol
 
 
 class TaxonomyRow(TypedDict):
