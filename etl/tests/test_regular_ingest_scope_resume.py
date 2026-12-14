@@ -282,7 +282,6 @@ class RegularIngestScopeResumeTests(unittest.TestCase):
                 "etl.defs.f_xml_asset._fetch_unpulled_xml_verify_batch",
                 side_effect=AssertionError("regular_ingest_xml_verify_asset should not inspect unrelated stranded batches"),
             ),
-            patch("etl.defs.f_xml_asset.run_post_asset_refresh", return_value=None),
         ):
             decorated_fn = getattr(cast(object, regular_ingest_xml_verify_asset.op.compute_fn), "decorated_fn")
             result = decorated_fn(
@@ -312,7 +311,6 @@ class RegularIngestScopeResumeTests(unittest.TestCase):
                 "etl.defs.f_xml_repair_cycle_asset._fetch_unpulled_xml_verify_batch",
                 side_effect=AssertionError("regular_ingest_post_repair_build_xml_asset should not be blocked by unrelated verify batches"),
             ),
-            patch("etl.defs.f_xml_repair_cycle_asset.run_post_asset_refresh", return_value=None),
         ):
             decorated_fn = getattr(cast(object, regular_ingest_post_repair_build_xml_asset.op.compute_fn), "decorated_fn")
             result = decorated_fn(
@@ -345,7 +343,6 @@ class RegularIngestScopeResumeTests(unittest.TestCase):
                 "etl.defs.f_xml_repair_cycle_asset._fetch_unpulled_xml_verify_batch",
                 side_effect=AssertionError("regular_ingest_post_repair_verify_xml_asset should not inspect unrelated stranded batches"),
             ),
-            patch("etl.defs.f_xml_repair_cycle_asset.run_post_asset_refresh", return_value=None),
         ):
             decorated_fn = getattr(cast(object, regular_ingest_post_repair_verify_xml_asset.op.compute_fn), "decorated_fn")
             result = decorated_fn(

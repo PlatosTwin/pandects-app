@@ -14,7 +14,6 @@ from etl.defs.d_ai_repair_asset import (
 )
 from etl.defs.resources import DBResource, PipelineConfig
 from etl.utils.logical_job_runs import run_managed_stage
-from etl.utils.post_asset_refresh import run_post_asset_refresh
 
 
 def _reconcile_tags_for_requests(
@@ -43,7 +42,6 @@ def _reconcile_tags_for_requests(
     target_request_ids = sorted(set(polled_request_ids))
     if not target_request_ids:
         context.log.info("%s: no upstream successful full-page request IDs from poll.", log_prefix)
-        run_post_asset_refresh(context, db, pipeline_config)
         return []
 
     with engine.begin() as conn:
@@ -104,7 +102,6 @@ def _reconcile_tags_for_requests(
                 "%s: no completed full-page outputs or source-text verdicts for upstream agreements.",
                 log_prefix,
             )
-            run_post_asset_refresh(context, db, pipeline_config)
             return []
 
         update_corrected = text(
@@ -148,7 +145,6 @@ def _reconcile_tags_for_requests(
                 source_bypassed,
             )
 
-    run_post_asset_refresh(context, db, pipeline_config)
     return sorted(updated_agreements)
 
 

@@ -155,7 +155,6 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
             patch("etl.defs.d_ai_repair_asset._insert_batch_row"),
             patch("etl.defs.d_ai_repair_asset._insert_requests"),
             patch("etl.defs.d_ai_repair_asset._mark_xml_ai_repair_attempted", return_value=1),
-            patch("etl.defs.d_ai_repair_asset.run_post_asset_refresh"),
         ):
             result = _enqueue_ai_repair_for_agreements(
                 cast(AssetExecutionContext, cast(object, context)),
@@ -242,7 +241,6 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
             patch("etl.defs.d_ai_repair_asset._insert_batch_row"),
             patch("etl.defs.d_ai_repair_asset._insert_requests"),
             patch("etl.defs.d_ai_repair_asset._mark_xml_ai_repair_attempted", return_value=1),
-            patch("etl.defs.d_ai_repair_asset.run_post_asset_refresh"),
         ):
             _ = _enqueue_ai_repair_for_agreements(
                 cast(AssetExecutionContext, cast(object, context)),
@@ -286,7 +284,6 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
                 return_value=["agreement-old"],
             ) as fetch_batch_agreements,
             patch("etl.defs.d_ai_repair_asset._fetch_candidates") as fetch_candidates,
-            patch("etl.defs.d_ai_repair_asset.run_post_asset_refresh"),
         ):
             enqueue_fn = getattr(ai_repair_enqueue_asset.op.compute_fn, "decorated_fn")
             result = enqueue_fn(
@@ -341,7 +338,6 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
                 return_value=["agreement-1"],
             ) as fetch_batch_agreements,
             patch("etl.defs.d_ai_repair_asset._fetch_candidates") as fetch_candidates,
-            patch("etl.defs.d_ai_repair_asset.run_post_asset_refresh"),
         ):
             enqueue_fn = getattr(regular_ingest_ai_repair_enqueue_asset.op.compute_fn, "decorated_fn")
             result = enqueue_fn(
@@ -388,7 +384,6 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
                 "etl.defs.d_ai_repair_asset._fetch_candidates",
                 side_effect=AssertionError("empty scoped run should not select repair candidates"),
             ),
-            patch("etl.defs.d_ai_repair_asset.run_post_asset_refresh", return_value=None),
         ):
             enqueue_fn = getattr(regular_ingest_ai_repair_enqueue_asset.op.compute_fn, "decorated_fn")
             result = enqueue_fn(
@@ -423,7 +418,6 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
                 return_value=[],
             ) as fetch_candidates,
             patch("etl.defs.d_ai_repair_asset._fetch_source_verdict_candidates", return_value=[]),
-            patch("etl.defs.d_ai_repair_asset.run_post_asset_refresh", return_value=None),
         ):
             result = _enqueue_ai_repair_for_agreements(
                 cast(AssetExecutionContext, cast(object, context)),

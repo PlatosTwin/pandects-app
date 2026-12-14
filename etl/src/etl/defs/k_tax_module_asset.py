@@ -48,7 +48,6 @@ from etl.utils.openai_batch import (
     poll_batch_until_terminal,
     read_openai_file_text,
 )
-from etl.utils.post_asset_refresh import run_post_asset_refresh
 from etl.utils.run_config import runs_single_batch
 from etl.utils.schema_guards import assert_tables_exist
 
@@ -640,7 +639,6 @@ def _run_tax_module_for_agreements(
     scoped_uuids = sorted(set(target_agreement_uuids or []))
     if explicit_scope and not scoped_uuids:
         context.log.info("%s: explicit empty scope; no tax-module work to run.", log_prefix)
-        run_post_asset_refresh(context, db, pipeline_config)
         return []
 
     with engine.begin() as conn:
@@ -797,7 +795,6 @@ def _run_tax_module_for_agreements(
         if single_batch_run:
             break
 
-    run_post_asset_refresh(context, db, pipeline_config)
     return sorted(set(processed_agreement_uuids))
 
 

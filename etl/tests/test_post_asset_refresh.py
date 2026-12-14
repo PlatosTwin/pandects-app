@@ -1,5 +1,7 @@
-# pyright: reportAny=false
+# pyright: reportAny=false, reportPrivateUsage=false
+import ast
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
 from unittest.mock import patch
@@ -7,7 +9,50 @@ from unittest.mock import patch
 from dagster import AssetExecutionContext
 
 from etl.defs.resources import DBResource, PipelineConfig
-from etl.utils.post_asset_refresh import run_post_asset_refresh
+from etl.utils.post_asset_refresh import _END_OF_JOB_REFRESH_ASSET_NAMES, run_post_asset_refresh
+
+_DEFS_DIR = Path(__file__).resolve().parents[1] / "src" / "etl" / "defs"
+
+
+def _asset_name(node: ast.FunctionDef) -> str | None:
+    for decorator in node.decorator_list:
+        target = decorator.func if isinstance(decorator, ast.Call) else decorator
+        if not (isinstance(target, ast.Attribute) and target.attr == "asset"):
+            continue
+        if isinstance(decorator, ast.Call):
+            for keyword in decorator.keywords:
+                if keyword.arg == "name" and isinstance(keyword.value, ast.Constant):
+                    return str(keyword.value.value)
+        return node.name
+    return None
+
+
+def _refresh_calls_outside_end_of_job_assets() -> tuple[int, list[str]]:
+    """Find refresh calls that no end-of-job asset in the same module can reach."""
+    call_count = 0
+    unreachable: list[str] = []
+    for path in sorted(_DEFS_DIR.glob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        functions = {node.name: node for node in tree.body if isinstance(node, ast.FunctionDef)}
+        reachable: set[str] = set()
+        pending = [
+            name for name, node in functions.items() if _asset_name(node) in _END_OF_JOB_REFRESH_ASSET_NAMES
+        ]
+        while pending:
+            name = pending.pop()
+            if name in reachable:
+                continue
+            reachable.add(name)
+            pending.extend(
+                sub.id for sub in ast.walk(functions[name]) if isinstance(sub, ast.Name) and sub.id in functions
+            )
+        for name, node in functions.items():
+            for sub in ast.walk(node):
+                if isinstance(sub, ast.Call) and isinstance(sub.func, ast.Name) and sub.func.id == "run_post_asset_refresh":
+                    call_count += 1
+                    if name not in reachable:
+                        unreachable.append(f"{path.name}:{sub.lineno} in {name}")
+    return call_count, unreachable
 
 
 class PostAssetRefreshTests(unittest.TestCase):
@@ -95,6 +140,14 @@ class PostAssetRefreshTests(unittest.TestCase):
                 )
                 apply_gating.assert_not_called()
                 refresh_summary_data.assert_not_called()
+
+    def test_refresh_is_called_only_where_an_end_of_job_asset_reaches_it(self) -> None:
+        # run_post_asset_refresh returns early for any other asset, so a call
+        # elsewhere would look like a refresh but do nothing.
+        call_count, unreachable = _refresh_calls_outside_end_of_job_assets()
+
+        self.assertGreater(call_count, 0)
+        self.assertEqual(unreachable, [])
 
 
 if __name__ == "__main__":

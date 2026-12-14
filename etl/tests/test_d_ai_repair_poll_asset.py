@@ -224,7 +224,6 @@ class AIRepairPollAssetTests(unittest.TestCase):
                 "etl.defs.d_ai_repair_asset._mark_completed",
                 side_effect=_capture_mark_completed,
             ),
-            patch("etl.defs.d_ai_repair_asset.run_post_asset_refresh"),
         ):
             poll_fn = getattr(ai_repair_poll_asset.op.compute_fn, "decorated_fn")
             with self.assertRaises(RuntimeError):

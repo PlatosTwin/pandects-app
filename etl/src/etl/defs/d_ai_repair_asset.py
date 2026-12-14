@@ -44,7 +44,6 @@ from etl.domain.xml_hard_rules import (
     extract_toc_section_sequences,
     section_heading_first_page_uuid,
 )
-from etl.utils.post_asset_refresh import run_post_asset_refresh
 from etl.utils.pipeline_state_sql import canonical_ai_repair_enqueue_queue_sql
 from etl.utils.batch_keys import agreement_batch_key
 from etl.utils.openai_batch import (
@@ -1156,7 +1155,6 @@ def _enqueue_ai_repair_for_agreements(
     scoped_uuids = sorted(set(target_agreement_uuids or []))
     if explicit_scope and not scoped_uuids:
         context.log.info("%s: explicit empty scope; no AI repair work to enqueue.", log_prefix)
-        run_post_asset_refresh(context, db, pipeline_config)
         return []
 
     enqueued_agreement_uuids: Set[str] = set()
@@ -1469,10 +1467,8 @@ def _enqueue_ai_repair_for_agreements(
                 )
 
     if should_exit_after_tx:
-        run_post_asset_refresh(context, db, pipeline_config)
         return sorted(enqueued_agreement_uuids)
 
-    run_post_asset_refresh(context, db, pipeline_config)
     return sorted(enqueued_agreement_uuids)
 
 
@@ -2307,7 +2303,6 @@ def _poll_ai_repair_batches(
 
     if not target_agreement_uuids:
         context.log.info("%s: no upstream agreements from enqueue.", log_prefix)
-        run_post_asset_refresh(context, db, pipeline_config)
         return []
 
     successful_request_ids: Set[str] = set()
@@ -2790,7 +2785,6 @@ def _poll_ai_repair_batches(
             + f"stopping run. batches={batch_summaries}"
         )
 
-    run_post_asset_refresh(context, db, pipeline_config)
     return sorted(successful_request_ids)
 
 

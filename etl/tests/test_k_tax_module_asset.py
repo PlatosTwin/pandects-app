@@ -216,7 +216,6 @@ class TaxModuleAssetTests(unittest.TestCase):
                 return_value=SimpleNamespace(files=_FakeBatchFiles(), batches=_FakeBatchAPI()),
             ),
             patch("etl.defs.k_tax_module_asset._resume_and_apply_tax_module_batch", return_value=None),
-            patch("etl.defs.k_tax_module_asset.run_post_asset_refresh", return_value=None),
         ):
             decorated_fn = getattr(cast(object, regular_ingest_tax_module_asset.op.compute_fn), "decorated_fn")
             _ = decorated_fn(
@@ -259,7 +258,6 @@ class TaxModuleAssetTests(unittest.TestCase):
                 "etl.defs.k_tax_module_asset._create_llm_lines",
                 side_effect=AssertionError("empty scoped run should not create tax-module requests"),
             ),
-            patch("etl.defs.k_tax_module_asset.run_post_asset_refresh", return_value=None),
         ):
             decorated_fn = getattr(cast(object, regular_ingest_tax_module_asset.op.compute_fn), "decorated_fn")
             result = decorated_fn(
@@ -441,7 +439,6 @@ class TaxModuleAssetTests(unittest.TestCase):
             ),
             patch("etl.defs.k_tax_module_asset._oai_client", return_value=client),
             patch("etl.defs.k_tax_module_asset._resume_and_apply_tax_module_batch", return_value=None),
-            patch("etl.defs.k_tax_module_asset.run_post_asset_refresh", return_value=None),
         ):
             result = _run_tax_module_for_agreements(
                 cast(AssetExecutionContext, cast(object, context)),

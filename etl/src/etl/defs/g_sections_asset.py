@@ -26,7 +26,6 @@ from etl.utils.logical_job_runs import (
     run_managed_stage,
     start_or_resume_logical_run,
 )
-from etl.utils.post_asset_refresh import run_post_asset_refresh
 from etl.utils.latest_sections_search import refresh_latest_sections_search
 from etl.utils.pipeline_state_sql import canonical_fresh_sections_queue_sql
 from etl.utils.run_config import runs_single_batch
@@ -205,7 +204,6 @@ def _run_sections_for_agreements(
         if single_batch_run:
             break
 
-    run_post_asset_refresh(context, db, pipeline_config)
     return sorted(set(processed_agreement_uuids))
 
 

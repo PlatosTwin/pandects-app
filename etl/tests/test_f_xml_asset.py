@@ -2595,7 +2595,6 @@ class XMLVerifyAssetTests(unittest.TestCase):
             patch("etl.defs.f_xml_asset._oai_client", return_value=SimpleNamespace()),
             patch("etl.defs.f_xml_asset.assert_tables_exist", return_value=None),
             patch("etl.defs.f_xml_asset._fetch_unpulled_xml_verify_batch", return_value=None),
-            patch("etl.defs.f_xml_asset.run_post_asset_refresh", return_value=None),
         ):
             _ = xml_verify_asset.node_def.compute_fn.decorated_fn(
                 cast(AssetExecutionContext, cast(object, context)),
@@ -2731,7 +2730,6 @@ class XMLVerifyAssetTests(unittest.TestCase):
                 side_effect=AssertionError("LLM client should not be created when XML verification is disabled"),
             ),
             patch("etl.defs.f_xml_asset.assert_tables_exist", return_value=None),
-            patch("etl.defs.f_xml_asset.run_post_asset_refresh", return_value=None),
         ):
             result = xml_verify_asset.node_def.compute_fn.decorated_fn(
                 cast(AssetExecutionContext, cast(object, context)),

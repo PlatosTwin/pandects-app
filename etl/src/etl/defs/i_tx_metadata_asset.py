@@ -898,7 +898,6 @@ def _run_managed_tx_metadata_offline_asset(
         ),
         log_prefix=log_prefix,
     )
-    run_post_asset_refresh(context, db, pipeline_config)
     mark_logical_run_stage_completed(
         context=context,
         db=db,

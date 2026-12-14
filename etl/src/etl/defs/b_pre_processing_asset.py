@@ -28,7 +28,7 @@ from etl.domain.b_pre_processing import (
     pre_process,
 )
 from etl.utils.db_utils import upsert_pages
-from etl.utils.post_asset_refresh import run_post_asset_refresh, run_pre_asset_gating
+from etl.utils.post_asset_refresh import run_pre_asset_gating
 from etl.utils.pipeline_state_sql import canonical_pre_processing_queue_sql
 from etl.utils.logical_job_runs import (
     run_managed_stage,
@@ -370,7 +370,6 @@ def pre_processing_asset(
             if single_batch_run:
                 break
 
-    run_post_asset_refresh(context, db, pipeline_config)
 
 
 @dg.asset(
@@ -414,7 +413,6 @@ def regular_ingest_pre_processing_asset(
             target_agreement_uuids=scope_uuids,
             log_prefix="regular_ingest_pre_processing_asset",
         )
-        run_post_asset_refresh(context, db, pipeline_config)
         return processed_agreement_uuids
 
     return run_managed_stage(

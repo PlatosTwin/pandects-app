@@ -177,7 +177,6 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
                 "etl.defs.f_xml_asset._fetch_unpulled_xml_verify_batch",
                 side_effect=AssertionError("cleanup verify should not inspect unrelated stranded batches"),
             ),
-            patch("etl.defs.f_xml_asset.run_post_asset_refresh", return_value=None),
         ):
             decorated_fn = getattr(cast(object, ingestion_cleanup_a_xml_verify_asset.op.compute_fn), "decorated_fn")
             result = decorated_fn(
@@ -227,7 +226,6 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
                 return_value=["agreement-1"],
             ),
             patch("etl.defs.d_ai_repair_asset._fetch_candidates"),
-            patch("etl.defs.d_ai_repair_asset.run_post_asset_refresh"),
         ):
             enqueue_fn = getattr(cast(object, ingestion_cleanup_a_ai_repair_enqueue_asset.op.compute_fn), "decorated_fn")
             result = enqueue_fn(
@@ -296,7 +294,6 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
                 "etl.defs.d_ai_repair_asset._fetch_batch_agreement_uuids",
                 side_effect=AssertionError("cleanup_b should not resume unrelated global batches"),
             ),
-            patch("etl.defs.d_ai_repair_asset.run_post_asset_refresh"),
         ):
             enqueue_fn = getattr(cast(object, ingestion_cleanup_b_ai_repair_enqueue_asset.op.compute_fn), "decorated_fn")
             result = enqueue_fn(
@@ -372,7 +369,6 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
                 "etl.defs.f_xml_repair_cycle_asset._fetch_unpulled_xml_verify_batch",
                 side_effect=AssertionError("cleanup post-repair build should not inspect unrelated verify batches"),
             ),
-            patch("etl.defs.f_xml_repair_cycle_asset.run_post_asset_refresh", return_value=None),
         ):
             decorated_fn = getattr(cast(object, ingestion_cleanup_a_post_repair_build_xml_asset.op.compute_fn), "decorated_fn")
             result = decorated_fn(
@@ -405,7 +401,6 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
                 "etl.defs.f_xml_repair_cycle_asset._fetch_unpulled_xml_verify_batch",
                 side_effect=AssertionError("cleanup post-repair verify should not inspect unrelated stranded batches"),
             ),
-            patch("etl.defs.f_xml_repair_cycle_asset.run_post_asset_refresh", return_value=None),
         ):
             decorated_fn = getattr(cast(object, ingestion_cleanup_a_post_repair_verify_xml_asset.op.compute_fn), "decorated_fn")
             result = decorated_fn(
@@ -514,7 +509,6 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
                 return_value=SimpleNamespace(files=_FakeBatchFiles(), batches=_FakeBatchAPI()),
             ),
             patch("etl.defs.k_tax_module_asset._resume_and_apply_tax_module_batch", return_value=None),
-            patch("etl.defs.k_tax_module_asset.run_post_asset_refresh", return_value=None),
         ):
             decorated_fn = getattr(cast(object, ingestion_cleanup_a_tax_module_asset.op.compute_fn), "decorated_fn")
             _ = decorated_fn(

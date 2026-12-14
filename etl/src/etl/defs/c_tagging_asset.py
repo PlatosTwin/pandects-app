@@ -24,7 +24,6 @@ from etl.utils.logical_job_runs import (
     run_managed_stage,
     start_or_resume_logical_run,
 )
-from etl.utils.post_asset_refresh import run_post_asset_refresh
 from etl.utils.pipeline_state_sql import canonical_tagging_queue_sql
 from etl.utils.run_config import runs_single_batch
 
@@ -203,7 +202,6 @@ def tagging_asset(
         log_prefix="tagging_asset",
     )
     context.log.info("tagging_asset: processed %s agreements", len(processed_agreement_uuids))
-    run_post_asset_refresh(context, db, pipeline_config)
 
 
 @dg.asset(
@@ -233,7 +231,6 @@ def regular_ingest_tagging_asset(
             target_agreement_uuids=scope_uuids,
             log_prefix="regular_ingest_tagging_asset",
         )
-        run_post_asset_refresh(context, db, pipeline_config)
         return processed_agreement_uuids
 
     return run_managed_stage(
@@ -279,7 +276,6 @@ def ingestion_cleanup_a_tagging_asset(
             target_agreement_uuids=scope_uuids,
             log_prefix="ingestion_cleanup_a_tagging_asset",
         )
-        run_post_asset_refresh(context, db, pipeline_config)
         return processed_agreement_uuids
 
     return run_managed_stage(
