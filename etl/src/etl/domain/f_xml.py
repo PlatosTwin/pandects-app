@@ -90,6 +90,9 @@ def add_metadata_nodes(
     return metadata
 
 
+# Case-sensitive, so it matches only the lowercase tags that tagging writes.
+# xml_tag_repairs.SECTION_TAG_RE and defs/f_xml_asset.TAGGED_SECTION_TAG_RE
+# match the same tag but ignore case.
 SECTION_TAG_RE = re.compile(r"<section>(.*?)</section>", re.DOTALL)
 # A heading whose own number is three or more levels deep ("11.1.4 Escrow",
 # "Section 2.3.1."), anchored at the start of the title so a section that only
