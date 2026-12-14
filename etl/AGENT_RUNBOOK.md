@@ -1,0 +1,191 @@
+# ETL: agent runbook for an ingest
+
+How an agent takes new filings from SEC to served agreements, one step at a time. `ARCHITECTURE.md` ("Agent commands", "Review contracts", "Billed providers") describes each command in full. This page gives the order and the rules.
+
+## Rules
+
+| Rule | Detail |
+|---|---|
+| Ask first | An ingest writes to the database, calls SEC and pays for TypeSafe page judgments. Get the owner's go-ahead before the first `--apply`, and state the scope. |
+| Local only | Every command here writes to the local database. Production is refreshed from local by the owner. |
+| Billed providers stay off | Do not set `allow_billed_providers` or `PANDECTS_ALLOW_BILLED_PROVIDERS`. Every judgment below has an agent route. Ask the owner before any billed spend. |
+| One writer | Run one `--apply` command at a time. Exit code 3 means another one is writing: wait, do not retry in a loop. |
+| One SEC job | Run one command that fetches from SEC at a time (staging, `pre_processing`, `review validity prepare`). When SEC refuses a request (HTTP 403), stop and wait; never loop on a refusal. |
+| Gates stay | Never change the pagination gate, and never write a page label that did not come from a review. Agreements held by the pagination gate stay there. |
+| No deletes | No command here deletes an agreement. When a result names an agreement "for the owner", report it and leave it. |
+| Dry run first | Every command is a dry run without `--apply`. Read the dry-run result before you apply. |
+| Scope | Work on the uuid list of this ingest. Never pass `--all-queued` or `--all-waiting` unless the owner asked for old backlog. |
+
+## Setup
+
+Run from the main checkout (a git worktree has no `etl/.env` and no model files).
+
+```bash
+cd etl
+```
+
+Keep the working folder for the run outside the repository and outside any worktree, under version control, for example `ma_validation_review/ingest_YYYYMMDD/`. Put the uuid files, the review folders and the result files there.
+
+Set `TYPESAFE_JUDGMENT_CACHE_PATH` to a file in that folder before `pre_processing`, so a page that is classified twice is paid for once.
+
+Every command prints `PROGRESS <name> n/total` lines and one `RESULT <json>` line, and `--result FILE` writes the full result. Exit code 0 is clean, 1 means some agreements failed, 2 is a usage error, 3 is a busy writer, 4 means the command stopped early.
+
+## The run
+
+`W` is the working folder and `SINCE` is the first ingest date of this run.
+
+### 1. Staging
+
+Staging reads the SEC daily index and adds new filings to `agreements`. It is the Dagster asset `01_staging_asset` (there is no agent step for it), and it is a write: ask the owner before you start it.
+
+- It prints `PROGRESS staging n/total days`.
+- It fails when a day's index cannot be read, and the cursor stays at the last good day. Fix the cause and run it again; never move the cursor by hand.
+- A weekday with no `form.idx` is read from `company.idx`.
+
+### 2. See where everything stands
+
+```bash
+.venv/bin/python -m etl.agent status --since SINCE --result W/status.json
+```
+
+Each agreement has one position. A `gate:` position needs a review contract; a `waiting:` position needs the named step. Run `status` again after every step and every apply.
+
+### 3. Validity gate
+
+New filings with `status` NULL wait here. Nothing else runs on them.
+
+```bash
+.venv/bin/python -m etl.agent review validity prepare --dir W/validity --since SINCE --apply
+```
+
+`prepare` fetches each filing from SEC, one at a time. Judge every `in/<uuid>.md` by `BRIEF.md` and write `out/<uuid>.json`. Then:
+
+```bash
+.venv/bin/python -m etl.agent review validity validate --dir W/validity
+.venv/bin/python -m etl.agent review validity apply --dir W/validity
+.venv/bin/python -m etl.agent review validity apply --dir W/validity --apply
+```
+
+Only high-confidence verdicts are applied. Give the others a second review in a new folder.
+
+### 4. Duplicate pairs
+
+```bash
+.venv/bin/python -m etl.agent review duplicates prepare --dir W/duplicates --since SINCE --apply
+```
+
+Judge, validate and apply as above. The apply step resolves the pairs. It sets a new copy invalid only when that copy has no pages yet; every other retirement is named in the result for the owner.
+
+### 5. Pages
+
+```bash
+.venv/bin/python -m etl.agent step pre_processing --since SINCE --apply --result W/pre.json
+```
+
+This fetches each filing, splits it into pages and classifies the pages (CRF and TypeSafe). Agreements that do not split into usable pages go to the pagination gate and stay there.
+
+### 6. Page review gate
+
+Agreements whose page labels are uncertain wait here.
+
+```bash
+.venv/bin/python -m etl.agent review page-labels prepare --dir W/page_labels --since SINCE --apply
+```
+
+Judge, validate and apply as above. Every page of an agreement gets a label, as runs of page orders. An agreement with fewer than 5 body pages is not a full agreement: report it.
+
+### 7. Tagging, XML, sections
+
+```bash
+.venv/bin/python -m etl.agent step tagging --since SINCE --apply
+.venv/bin/python -m etl.agent step xml_build --since SINCE --apply
+.venv/bin/python -m etl.agent step xml_verify --since SINCE --apply
+.venv/bin/python -m etl.agent step sections --since SINCE --apply
+```
+
+`xml_verify` uses the hard rules only. An XML that fails them goes to the invalid-XML gate.
+
+### 8. Invalid XML gate
+
+```bash
+.venv/bin/python -m etl.agent review xml-repair prepare --dir W/xml_repair_r1 --since SINCE --apply
+```
+
+For each case the judge picks `fix` (label or tag-text fixes), `hand_accept` (the document is right as printed) or `leave`. The apply step simulates the rebuild and writes a fix only when the simulation passes the hard rules. After apply, run the steps the result names, in that order:
+
+```bash
+.venv/bin/python -m etl.agent step sections --uuids-file W/xml_repair_r1/applied_uuids.txt --apply
+.venv/bin/python -m etl.agent step xml_build --uuids-file W/xml_repair_r1/applied_uuids.txt --apply
+.venv/bin/python -m etl.agent step xml_verify --uuids-file W/xml_repair_r1/applied_uuids.txt --apply
+.venv/bin/python -m etl.agent step sections --uuids-file W/xml_repair_r1/applied_uuids.txt --apply
+```
+
+`sections` runs first so that a hand-accepted XML gets its sections before `xml_build` looks at it. Repeat with a new folder (`r2`, `r3`) for what is still invalid. An XML that a person set invalid is retired and never comes back through this contract. Never invent sections: a printed article without section headings stays article-level text.
+
+### 9. Scans
+
+The hard rules miss some defects. Run the scans on every agreement that now has a verified XML:
+
+```bash
+.venv/bin/python -m etl.agent scan --since SINCE --result W/scan.json
+```
+
+A finding names the agreement, the place and the page. Review each one; a real defect goes through `xml-repair` (fix the source, then rebuild).
+
+### 10. Section taxonomy
+
+```bash
+.venv/bin/python -m etl.agent review taxonomy prepare --dir W/taxonomy --since SINCE --apply
+```
+
+Judge, validate and apply as above; labels are stored with `gold_label_model = agent`. Then:
+
+```bash
+.venv/bin/python -m etl.agent step taxonomy_gold_backfill --uuids-file W/taxonomy/applied_uuids.txt --apply
+```
+
+### 11. Deal metadata and counsel
+
+Run this after the taxonomy step: counsel is read from the notices section, which the taxonomy labels find.
+
+```bash
+.venv/bin/python -m etl.agent review metadata prepare --dir W/metadata --since SINCE --apply
+```
+
+Judge, validate and apply as above. Only empty fields are filled. The paid web-search metadata mode is never part of an ingest.
+
+### 12. Reader index and summary data
+
+```bash
+.venv/bin/python -m etl.agent step reader_index --since SINCE --apply
+.venv/bin/python -m etl.agent refresh --apply
+```
+
+### 13. Close the run
+
+```bash
+.venv/bin/python -m etl.agent status --since SINCE --result W/status_final.json
+```
+
+Done means every agreement in scope is `processed`, `invalid_agreement`, `retired_xml` or held by the pagination gate, and each remaining gate count is 0 or explained in the report. Report: the counts by position, every agreement named "for the owner", every scan finding and what was done with it, the TypeSafe cost if known, and anything left. Commit the working folder.
+
+## What each review folder holds
+
+| File | Written by | Purpose |
+|---|---|---|
+| `manifest.json` | `prepare` | The agreements in the folder and what `validate` needs |
+| `BRIEF.md` | `prepare` | The rules for the judge, with the owner's rulings |
+| `in/<uuid>.*` | `prepare` | What the judge reads |
+| `out/<uuid>.json` | the judge | One judgment per agreement |
+| `applied_uuids.txt` | `apply` | The uuid file for the next steps |
+
+Every row an apply step changes is in the table `agent_review_log` with its old and new values. To see what a run changed:
+
+```sql
+SELECT contract, action, COUNT(*) FROM agent_review_log
+WHERE run_tag = 'YYYYMMDD' GROUP BY 1, 2;
+```
+
+## Many judges at once
+
+Judging is the slow part, and subagents can share it. Give each subagent its own list of uuids from one review folder and the folder's `BRIEF.md`. A subagent only reads `in/` and writes `out/`; it never runs `apply`. One session runs `validate` and `apply` after all of them finish.

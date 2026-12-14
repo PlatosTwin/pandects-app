@@ -252,6 +252,23 @@ def _cmd_review(args: argparse.Namespace) -> int:
     return finish(result, result_path=args.result, ok=ok)
 
 
+def _cmd_scan(args: argparse.Namespace) -> int:
+    """Read-only: look for XML defects that pass the hard rules."""
+    from etl.agent.scans import SCANS, run_scans
+
+    if args.list:
+        _emit("RESULT " + json.dumps({"scans": {name: scan.summary for name, scan in SCANS.items()}}))
+        return EXIT_OK
+    if not (args.uuids or args.uuids_file or args.since):
+        raise ValueError("scan needs a scope: --uuids, --uuids-file or --since")
+    names = [n.strip() for n in str(args.scans).split(",") if n.strip()] if args.scans else None
+    runtime = build_runtime("scan", env_file=args.env_file, quiet=args.quiet)
+    scope = resolve_scope(args, runtime) or []
+    result = run_scans(runtime, scope, scans=names, emit=_emit)
+    # A finding is work for a reviewer, not a failed command.
+    return finish(result, result_path=args.result, ok=True)
+
+
 def build_parser() -> argparse.ArgumentParser:
     from etl.agent.steps import STEPS
 
@@ -288,6 +305,24 @@ def build_parser() -> argparse.ArgumentParser:
     add_scope_arguments(status, allow_all=True)
     add_common_arguments(status)
     status.set_defaults(handler=_cmd_status)
+
+    scan = commands.add_parser(
+        "scan",
+        help="read-only: XML defects that pass the hard rules",
+        description="Read-only scans of the latest XML and page text: a skipped article number, an "
+        + "untagged section heading after the last section of an article, a section heading on a "
+        + "signature page. Each finding names the agreement, the place and the page for a reviewer.",
+    )
+    _ = scan.add_argument("--list", action="store_true", help="name the scans and stop")
+    _ = scan.add_argument("--scans", help="comma-separated scan names; the default is all of them")
+    scan_scope = scan.add_mutually_exclusive_group()
+    _ = scan_scope.add_argument("--uuids", help="comma-separated agreement uuids")
+    _ = scan_scope.add_argument("--uuids-file", type=Path, help="file with one uuid per line, or a JSON list")
+    _ = scan_scope.add_argument(
+        "--since", type=date.fromisoformat, help="every agreement with ingested_date on or after YYYY-MM-DD"
+    )
+    add_common_arguments(scan)
+    scan.set_defaults(handler=_cmd_scan)
 
     review = commands.add_parser(
         "review",

@@ -203,7 +203,10 @@ def fake_judgment(text: str, *, no_evidence: bool = False) -> PageJudgment:
     }
 
 
-def fake_fetch_page_judgments(documents: list[AgreementDocument]) -> list[list[PageJudgment]]:
+def fake_fetch_page_judgments(
+    documents: list[AgreementDocument], *, cache_path: object = None
+) -> list[list[PageJudgment]]:
+    _ = cache_path
     return [
         [
             JUDGMENT_OVERRIDES.get(

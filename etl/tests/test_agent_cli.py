@@ -203,5 +203,31 @@ class ReviewCommandTests(unittest.TestCase):
             self.assertIn(message, err)
 
 
+class ScanCommandTests(unittest.TestCase):
+    def test_list_names_the_scans(self) -> None:
+        code, out, _ = _main(["scan", "--list"])
+        self.assertEqual(code, cli.EXIT_OK)
+        self.assertEqual(sorted(json.loads(out.split("RESULT ", 1)[1])["scans"]), ["article_gaps", "last_section", "sig_swallow"])
+
+    def test_a_scan_needs_a_scope(self) -> None:
+        code, _, err = _main(["scan"])
+        self.assertEqual(code, cli.EXIT_USAGE)
+        self.assertIn("needs a scope", err)
+
+    def test_findings_do_not_fail_the_command(self) -> None:
+        seen: dict[str, Any] = {}
+
+        def run(_runtime: object, uuids: list[str], **kwargs: Any) -> dict[str, Any]:
+            seen.update(uuids=uuids, scans=kwargs["scans"])
+            return {"counts": {"findings": 2}, "findings": [{}, {}]}
+
+        runtime = fake_runtime(RecordingConnection(lambda _sql, _params: FakeResult()))
+        with patch.object(cli, "build_runtime", return_value=runtime), patch("etl.agent.scans.run_scans", run):
+            code, out, _ = _main(["scan", "--uuids", "b,a", "--scans", "last_section"])
+        self.assertEqual(code, cli.EXIT_OK)
+        self.assertEqual(seen, {"uuids": ["a", "b"], "scans": ["last_section"]})
+        self.assertIn("RESULT", out)
+
+
 if __name__ == "__main__":
     _ = unittest.main()

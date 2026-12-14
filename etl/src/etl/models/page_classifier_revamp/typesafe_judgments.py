@@ -200,6 +200,12 @@ def _request_judgment(session: requests.Session, api_key: str, state: dict[str, 
     raise TypeSafeError(f"TypeSafe request failed after {TYPESAFE_MAX_ATTEMPTS} attempts: {last_error}")
 
 
+def judgment_cache_path_from_env() -> Path | None:
+    """The JSONL file that keeps paid judgments between runs, when one is set."""
+    raw = os.environ.get("TYPESAFE_JUDGMENT_CACHE_PATH", "").strip()
+    return Path(raw).expanduser() if raw else None
+
+
 def fetch_page_judgments(
     documents: list[AgreementDocument],
     *,

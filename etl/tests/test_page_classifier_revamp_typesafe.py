@@ -88,6 +88,12 @@ class FetchPageJudgmentsTests(unittest.TestCase):
 
         self.assertEqual([judgment["main_sig"] for judgment in judgments[0]], [0.3, 0.1])
 
+    def test_the_cache_path_comes_from_the_environment(self) -> None:
+        with mock.patch.dict(os.environ, {"TYPESAFE_JUDGMENT_CACHE_PATH": " ~/j.jsonl "}):
+            self.assertEqual(tj.judgment_cache_path_from_env(), Path("~/j.jsonl").expanduser())
+        with mock.patch.dict(os.environ, {"TYPESAFE_JUDGMENT_CACHE_PATH": " "}):
+            self.assertIsNone(tj.judgment_cache_path_from_env())
+
     def test_missing_api_key_raises(self) -> None:
         with mock.patch.dict(os.environ, {}, clear=True):
             with self.assertRaises(ValueError):
