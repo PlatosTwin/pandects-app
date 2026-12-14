@@ -133,6 +133,7 @@ etl/**/tb_logs/
 etl/**/logs/
 etl/**/lightning_logs/
 /etl/.tmp_dagster*/
+/.tmp_dagster*/
 
 
 ############################
