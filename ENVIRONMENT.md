@@ -2,7 +2,7 @@
 
 This file lists every environment variable that the code reads, by area. Each area that reads variables also has a `.env.example` file.
 
-`python3 scripts/check_env_docs.py` checks this file against the tracked code in two directions. CI runs it in `OSS Quality`. Run it after you add or remove a variable.
+`python3 scripts/check_env_docs.py` checks this file against the tracked code in two directions. CI runs it in `OSS Quality` and `ETL Quality`. Run it after you add or remove a variable.
 
 - It fails when non-test code reads a variable that no table here names in its first column and the area's `.env.example` does not list. It reads Python (`os.getenv`, `os.environ` and its aliases, `dg.EnvVar`), JavaScript and TypeScript (`import.meta.env`, `process.env`), shell scripts (an upper-case `$NAME` that the script does not set itself, or sets only as a default from itself, such as `NAME=${NAME:-x}`) and Dockerfile `ARG` lines without a default.
 - It fails when a name in a table's first column is read by nothing in the repo (source, tests, shell scripts, Dockerfiles or workflow `env:` keys). A short list in the script names the variables that only an outside image reads.
@@ -192,7 +192,7 @@ ETL work needs private data. Most variables are `maintainer`.
 | `CHROME_BIN` | Chrome binary for the `rendered` mode. | the macOS Chrome path | no |
 | `PANDECTS_NER_ROOT`, `PANDECTS_REPO_ROOT` | Root of the NER folder (configs, data, eval metrics, logs, model files) in `etl/src/etl/models/ner/paths.py`. `PANDECTS_REPO_ROOT` is the older name; `PANDECTS_NER_ROOT` wins when both are set. | found from the file location | no |
 | `SKIP_MAIN_DB_REFLECTION` | Set to `1` when ETL tools import backend modules. | unset | no |
-| `DATA_PATH`, `SPLIT_VERSION`, `GIT_COMMIT`, `FINAL_FLAGS`, `FROZEN_CONFIG_PATH`, `SEED`, `NUM_WORKERS` | Overrides for the final NER training job, `etl/src/etl/models/ner/run-ner-final.sbatch`. | set at the top of the script | no |
+| `DATA_PATH`, `SPLIT_VERSION`, `GIT_COMMIT`, `FINAL_FLAGS`, `FROZEN_CONFIG_PATH`, `SEED`, `NUM_WORKERS` | Overrides for the NER training jobs (`etl/src/etl/models/ner/run-ner*.sbatch`). | set at the top of the script | no |
 | `INPUT`, `OUTPUT`, `MODEL`, `TP_SIZE`, `MEM_FRACTION`, `MAX_RUNNING_REQUESTS`, `TRUST_REMOTE_CODE`, `MOE_RUNNER_BACKEND`, `MAX_NEW_TOKENS`, `LOG_LEVEL` | Overrides for the DeepSeek batch job, `etl/src/etl/models/taxonomy/deepseek/run_inference.sbatch`. | set at the top of the script | no |
 
 Test switch: `REGEN_READER_CONTRACT=1` rewrites the expected fixture of `etl/tests/test_reader_offset_contract.py`.

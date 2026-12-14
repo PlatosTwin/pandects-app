@@ -19,9 +19,9 @@ scripts/                   build, codegen, checks
 
 | Folder | Owns |
 |---|---|
-| `client/pages/` | Route components, loaded lazily from `client/lib/routes.tsx`. Subfolders hold parts of one page: `search/`, `taxonomy/` and `trends/`. |
+| `client/pages/` | Route components, loaded lazily from `client/lib/routes.tsx`. Subfolders hold parts of one page: `search/`, `sources-methods/`, `taxonomy/` and `trends/`. |
 | `client/components/` | Shared UI. `components/ui/` holds the primitives. Feature folders: `agreement-index/`, `auth/`, `favorites/`, `landing/`, `reader/`, `taxonomy/`, `eval-metrics/`. |
-| `client/hooks/` | Data hooks over React Query, plus `use-toast` and `use-mobile` |
+| `client/hooks/` | Data hooks over React Query, plus UI hooks such as `use-toast`, `use-mobile`, `use-media-query` and `use-hydrated` |
 | `client/contexts/` | `AuthContext`, `FavoritesContext` |
 | `client/lib/` | API client (`lib/api/`), auth fetch, query client and keys, the `ROUTES` table, analytics, parsing and formatting helpers |
 | `shared/` | Types for the backend contract, `route-manifest.mjs`, `seo-helpers.mjs`, generated files |

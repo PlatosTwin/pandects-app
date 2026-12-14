@@ -8,7 +8,7 @@ This folder holds the logic of each pipeline stage, apart from Dagster. The asse
 
 | Module | Used by | Pure | What it does |
 |---|---|---|---|
-| `a_staging.py` | defs: `a_staging_asset`; utils: `backfill_agreement_signatures`, `backfill_auto_verify_edgar`, `eval_dedupe_similarity` | no: SEC requests, exhibit classifier | Find new filings in the SEC index, pick exhibit candidates, fetch documents and signatures |
+| `a_staging.py` | defs: `a_staging_asset`; utils: `backfill_auto_verify_edgar`, `eval_dedupe_similarity` | no: SEC requests, exhibit classifier | Find new filings in the SEC index, pick exhibit candidates, fetch documents and signatures |
 | `b_pre_processing.py` | domain: `a_staging`; defs: `b_pre_processing_asset`; models: `exhibit_classifier/create_agreement_data` | no: SEC requests, Chrome subprocess, page classifier (TypeSafe) | Pull agreement content, split pages, classify page types, normalize text |
 | `c_tagging.py` | defs: `c_tagging_asset` | yes | NER tagging over pages through a model protocol |
 | `d_ai_repair.py` | defs: `d_ai_repair_asset` | yes | AI repair of NER tags: window choice, prompts, batch lines, strict output parsing |
