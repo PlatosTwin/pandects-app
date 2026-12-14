@@ -68,6 +68,8 @@ New filings with `status` NULL wait here. Nothing else runs on them.
 
 Only high-confidence verdicts are applied. Give the others a second review in a new folder.
 
+A filing that SEC no longer has (HTTP 404 or 410) is listed under `not_fetched` in the manifest and gets no input file: report it. If `prepare` stops on a refusal, wait, then run the same command again into the same folder; it keeps the files it already has.
+
 ### 4. Duplicate pairs
 
 ```bash
@@ -178,6 +180,8 @@ Done means every agreement in scope is `processed`, `invalid_agreement`, `retire
 | `in/<uuid>.*` | `prepare` | What the judge reads |
 | `out/<uuid>.json` | the judge | One judgment per agreement |
 | `applied_uuids.txt` | `apply` | The uuid file for the next steps |
+| `owner_actions.json` | `apply` (validity, duplicates) | Decisions that need the owner, such as a copy to retire |
+| `PROVIDER.json` | `judge` | Which output files the billed provider wrote; absent on an agent run |
 
 Every row an apply step changes is in the table `agent_review_log` with its old and new values. To see what a run changed:
 
