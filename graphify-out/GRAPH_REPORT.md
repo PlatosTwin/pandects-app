@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `9a372221`
+- Built from commit: `ebe3cfe3`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -1936,7 +1936,7 @@ Nodes (4): JsonLdInput, SeoConfig, SeoHtmlFields, SeoPageWithJsonLd
   docs/docs/pandects/list-dumps.api.mdx · relation: conceptually_related_to
 
 ## Knowledge Gaps
-- **45 isolated node(s):** `etl`, `RFC-8252`, `RFC-6749`, `Public dump table allowlist`, `Bulk tooling dependencies (boto3, PyMySQL, PyYAML)` (+40 more)
+- **45 isolated node(s):** `Public dump table allowlist`, `Bulk tooling dependencies (boto3, PyMySQL, PyYAML)`, `etl`, `RFC-8252`, `RFC-6749` (+40 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 4967 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **143 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
@@ -1944,13 +1944,13 @@ Nodes (4): JsonLdInput, SeoConfig, SeoHtmlFields, SeoPageWithJsonLd
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `10.21 Enricher 0.10.0: blind body sample, body clause rules and the second review (2026-11-20)` connect `reader_index.py` to `10. Phases`, `XMLRenderer.tsx`, `public_api.py`?**
-  _High betweenness centrality (0.185) - this node is a cross-community bridge._
-- **What connects `etl`, `RFC-8252`, `RFC-6749` to the rest of the system?**
+  _High betweenness centrality (0.197) - this node is a cross-community bridge._
+- **What connects `Public dump table allowlist`, `Bulk tooling dependencies (boto3, PyMySQL, PyYAML)`, `etl` to the rest of the system?**
   _45 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `ner/config.py` be split into smaller, more focused modules?**
   _Cohesion score 0.06033182503770739 - nodes in this community are weakly interconnected._
 - **Why does `ReaderOutlineNode` connect `XMLRenderer.tsx` to `reader_index.py`?**
-  _High betweenness centrality (0.168) - this node is a cross-community bridge._
+  _High betweenness centrality (0.173) - this node is a cross-community bridge._
 - **Should `Taxonomy.tsx` be split into smaller, more focused modules?**
   _Cohesion score 0.03705184592829535 - nodes in this community are weakly interconnected._
 
