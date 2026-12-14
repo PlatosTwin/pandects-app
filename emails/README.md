@@ -21,6 +21,7 @@ The backend image copies this folder and runs `npm ci` in it at build time, so a
 - Changing a template id or a prop name needs the same change in `backend/auth/email_runtime.py` and in `scripts/check-render.ts`.
 - `components/` holds the layout that the templates share. It is outside `emails/` so the preview server does not list it as a template.
 - Each template's `PreviewProps` are only for the preview server.
+- The welcome email loads its logo from the docs site, which serves `docs/static/img/pandects-logo-256.png`. Keep that file at that path.
 
 ## What outside contributors can do here
 

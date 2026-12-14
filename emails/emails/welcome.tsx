@@ -13,7 +13,7 @@ export const Welcome = ({ NAME, YEAR }: WelcomeProps) => {
     <EmailLayout previewText={previewText}>
       <Section style={logoSection}>
         <Img
-          src="https://raw.githubusercontent.com/PlatosTwin/pandects-app/main/frontend/assets/logo-256.png"
+          src="https://docs.pandects.org/img/pandects-logo-256.png"
           width="96"
           height="96"
           alt="Pandects panda"
