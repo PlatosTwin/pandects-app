@@ -3,7 +3,7 @@ import type {
   NerEvalData,
   ExhibitEvalData,
 } from "@/lib/model-metrics-types";
-import { FINAL_CLASSIFIER_F1, VALIDATION_CLASSIFIER_F1 } from "./classifier-f1";
+import { FINAL_CLASSIFIER_F1, VALIDATION_CLASSIFIER_F1 } from "../classifier-f1";
 
 export const classifierEvalData: ClassifierEvalData = {
   labels: ["front_matter", "toc", "body", "sig", "back_matter"],

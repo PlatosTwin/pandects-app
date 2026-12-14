@@ -42,11 +42,15 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
+      # Same check as in OSS Quality, which does not run on etl/** changes.
+      - name: Check ENVIRONMENT.md against the code
+        run: python3 scripts/check_env_docs.py
+
       - name: Set up Python
         id: python
         uses: actions/setup-python@v7
         with:
-          # etl/pyproject.toml: requires-python = ">=3.11.5,<=3.13.3".
+          # Must satisfy requires-python in etl/pyproject.toml.
           python-version: "3.11"
 
       # No dependency cache, on purpose. A cold `uv sync` downloads and
@@ -54,7 +58,7 @@ jobs:
       # restoring a cached venv plus the uv cache took about 27 s
       # (runs 49059941007 attempts 1 and 2).
       - name: Set up uv
-        uses: astral-sh/setup-uv@v10.4.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
 

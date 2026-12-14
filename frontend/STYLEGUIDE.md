@@ -155,11 +155,10 @@ elements that need pill styling on a `button` or `a`.
 
 Interactive pills stay real `button`/`a` elements and compose
 `cn(badgeVariants({ variant }), ...)` — see the verified/clause-type triggers
-in `SearchResultsTable.tsx` and the anchor chips in `SourcesMethods.tsx`.
+in `SearchResultsTable.tsx` and the anchor chips in `sources-methods/PipelineSection.tsx`.
 
 Deliberately **not** badges: the nav BETA pill and Landing tagline (bespoke
-tracking/brand accents), `MetaPill`/`HeaderFactChip` label+value fact chips,
-the SEC-filing link pill, filter remove-pills, chart-legend pills
+tracking/brand accents), the SEC-filing link pill, filter remove-pills, chart-legend pills
 (`Leaderboards`, `TrendsAnalyses`), segmented controls, step-number circles,
 and status dots.
 

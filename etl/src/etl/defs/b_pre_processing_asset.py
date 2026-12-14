@@ -28,14 +28,12 @@ from etl.domain.b_pre_processing import (
     pre_process,
 )
 from etl.utils.db_utils import insert_or_update_pages_by_order, update_pages_by_uuid
-from etl.utils.post_asset_refresh import run_post_asset_refresh, run_pre_asset_gating
+from etl.utils.post_asset_refresh import run_pre_asset_gating
 from etl.utils.pipeline_state_sql import canonical_pre_processing_queue_sql
 from etl.utils.logical_job_runs import (
-    mark_logical_run_stage_completed,
-    should_skip_managed_stage,
+    run_managed_stage,
     start_or_resume_logical_run,
 )
-from etl.utils.run_config import is_pre_processing_cleanup_mode, runs_single_batch
 
 
 def _run_pre_processing_from_scratch(
@@ -60,7 +58,7 @@ def _run_pre_processing_from_scratch(
         ReviewModelProtocol,
         cast(object, review_model.model(page_classifier=raw_inference_model)),
     )
-    single_batch_run = runs_single_batch(context, pipeline_config)
+    single_batch_run = pipeline_config.runs_single_batch()
     batch_size = pipeline_config.pre_processing_agreement_batch_size
     schema = db.database
     agreements_table = f"{schema}.agreements"
@@ -209,8 +207,8 @@ def pre_processing_asset(
         cast(object, review_model.model(page_classifier=raw_inference_model)),
     )
 
-    is_cleanup = is_pre_processing_cleanup_mode(context, pipeline_config)
-    single_batch_run = runs_single_batch(context, pipeline_config)
+    is_cleanup = pipeline_config.is_pre_processing_cleanup_mode()
+    single_batch_run = pipeline_config.runs_single_batch()
 
     batch_size = pipeline_config.pre_processing_agreement_batch_size
     schema = db.database
@@ -371,8 +369,6 @@ def pre_processing_asset(
             if single_batch_run:
                 break
 
-    run_post_asset_refresh(context, db, pipeline_config)
-
 
 @dg.asset(
     name="02-01_regular_ingest_pre_processing_asset",
@@ -386,7 +382,7 @@ def regular_ingest_pre_processing_asset(
     pipeline_config: PipelineConfig,
     staged_agreement_uuids: list[str],
 ) -> list[str]:
-    if is_pre_processing_cleanup_mode(context, pipeline_config):
+    if pipeline_config.is_pre_processing_cleanup_mode():
         raise ValueError("regular_ingest_pre_processing_asset requires FROM_SCRATCH pre_processing_mode.")
     logical_run = start_or_resume_logical_run(
         context,
@@ -401,41 +397,29 @@ def regular_ingest_pre_processing_asset(
         if logical_run is not None
         else sorted({str(agreement_uuid) for agreement_uuid in staged_agreement_uuids if agreement_uuid})
     )
-    should_skip, current_stage = should_skip_managed_stage(
-        context=context,
-        db=db,
-        job_name="regular_ingest",
-        stage_name="regular_ingest_pre_processing",
-    )
-    if should_skip:
-        context.log.info(
-            "regular_ingest_pre_processing_asset: skipping because logical run already reached %s.",
-            current_stage,
-        )
-        return scope_uuids
-    if not scope_uuids:
-        mark_logical_run_stage_completed(
-            context=context,
+
+    def _pre_process() -> list[str]:
+        if not scope_uuids:
+            return []
+        run_pre_asset_gating(context, db)
+        processed_agreement_uuids = _run_pre_processing_from_scratch(
+            context,
             db=db,
-            job_name="regular_ingest",
-            stage_name="regular_ingest_pre_processing",
+            pipeline_config=pipeline_config,
+            classifier_model=classifier_model,
+            review_model=review_model,
+            target_agreement_uuids=scope_uuids,
+            log_prefix="regular_ingest_pre_processing_asset",
         )
-        return []
-    run_pre_asset_gating(context, db)
-    processed_agreement_uuids = _run_pre_processing_from_scratch(
-        context,
-        db=db,
-        pipeline_config=pipeline_config,
-        classifier_model=classifier_model,
-        review_model=review_model,
-        target_agreement_uuids=scope_uuids,
-        log_prefix="regular_ingest_pre_processing_asset",
-    )
-    run_post_asset_refresh(context, db, pipeline_config)
-    mark_logical_run_stage_completed(
+        return processed_agreement_uuids
+
+    return run_managed_stage(
         context=context,
         db=db,
         job_name="regular_ingest",
         stage_name="regular_ingest_pre_processing",
+        log_prefix="regular_ingest_pre_processing_asset",
+        skip_if_completed=True,
+        skip_value=scope_uuids,
+        body=_pre_process,
     )
-    return processed_agreement_uuids

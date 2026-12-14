@@ -12,6 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.dialects import mysql as mysql_dialect
 
 from backend.core.caching import clear_all_ttl_caches
+from backend.services.taxonomy_service import clear_reference_caches
 
 
 def _set_default_env(main_db_uri: str, auth_db_uri: str) -> None:
@@ -37,8 +38,10 @@ class MainRoutesTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         main_db = tempfile.NamedTemporaryFile(prefix="pandects_main_", suffix=".sqlite", delete=False)
         main_db.close()
+        cls.addClassCleanup(os.unlink, main_db.name)
         auth_db = tempfile.NamedTemporaryFile(prefix="pandects_auth_", suffix=".sqlite", delete=False)
         auth_db.close()
+        cls.addClassCleanup(os.unlink, auth_db.name)
         _set_default_env(f"sqlite:///{main_db.name}", f"sqlite:///{auth_db.name}")
 
         import backend.app as app_module
@@ -1080,6 +1083,12 @@ class MainRoutesTests(unittest.TestCase):
         }
         for path, budget in budgets.items():
             with self.subTest(path=path):
+                # Count the warm path whatever ran before: another test may have
+                # emptied the taxonomy cache (one extra SELECT) or filled the
+                # search count cache (one fewer).
+                clear_reference_caches()
+                self.assertEqual(self.app.test_client().get(path).status_code, 200)
+                self.app_module._search_count_cache.clear()
                 _, statements = self._capture_statements(path)
                 self.assertLessEqual(len(statements), budget, "\n".join(statements))
 
