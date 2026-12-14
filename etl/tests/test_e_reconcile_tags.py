@@ -116,6 +116,14 @@ class ReconcileTagsForRequestsTests(unittest.TestCase):
                 {"pid": "page-b", "txt": "<page>b</page>"},
             ],
         )
+        # The write skips unchanged pages in SQL, through MariaDB's null-safe
+        # `<=>`. SQLite has no `<=>`, so the statement is checked, not run.
+        update_sql = next(_normalized(sql) for sql in conn.executed_sql if "UPDATE pdx.tagged_outputs" in sql)
+        self.assertEqual(
+            update_sql,
+            "UPDATE pdx.tagged_outputs SET tagged_text_corrected = :txt "
+            + "WHERE page_uuid = :pid AND NOT (tagged_text_corrected <=> :txt)",
+        )
 
     def test_source_verdict_agreements_without_tag_updates_go_to_the_bypass(self) -> None:
         conn = _ReconcileConn(
