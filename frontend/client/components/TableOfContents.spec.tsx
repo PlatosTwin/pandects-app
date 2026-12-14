@@ -2,7 +2,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import { TableOfContents } from "@/components/TableOfContents";
+import { TableOfContents, standaloneSectionAttributes } from "@/components/TableOfContents";
 import type { ReaderOutlineNode } from "@/lib/reader-index";
 
 afterEach(cleanup);
@@ -54,5 +54,49 @@ describe("subsections in the contents panel", () => {
     expect(plain.getAttribute("aria-label")).toBeNull();
     const worded = screen.getByRole("button", { name: "(b) Each share" });
     expect(worded.getAttribute("title")).toBe("(b) Each share");
+  });
+});
+
+describe("standaloneSectionAttributes", () => {
+  // The regex the scan replaced. It is quadratic, so it only runs here.
+  const reference = (content: string) =>
+    [...content.matchAll(/<section([^>]*)>(?!.*<\/article>)/gs)].map((match) => match[1]);
+
+  const sections = (count: number, prefix: string) =>
+    Array.from(
+      { length: count },
+      (_, i) => `<section uuid="${prefix}-${i}" title="S ${i}">\n<text>t</text>\n</section>`,
+    ).join("\n");
+
+  const documents: Record<string, string> = {
+    "no </article>": sections(3, "a"),
+    "sections before and after the last </article>":
+      `${sections(2, "pre")}<article uuid="x"><section uuid="in"><text>in</text></section></article>` +
+      `${sections(2, "mid")}<article uuid="y"></article>\n${sections(2, "post")}`,
+    "nested tags and attributes": `<article><section a="1"><section b="2"><definition>d</definition></section></section></article><section c="<sectionx"><section d="</article>"><sections e="3">`,
+    "only articles": `<article><section uuid="1"></section></article>`,
+    empty: "",
+  };
+
+  for (const [name, content] of Object.entries(documents)) {
+    it(`matches the old regex: ${name}`, () => {
+      expect(standaloneSectionAttributes(content)).toEqual(reference(content));
+    });
+  }
+
+  it("keeps the sections after the last article, in order", () => {
+    expect(
+      standaloneSectionAttributes(documents["sections before and after the last </article>"]),
+    ).toEqual([' uuid="post-0" title="S 0"', ' uuid="post-1" title="S 1"']);
+  });
+
+  it("matches the old regex on 2,000 sections and scans them fast", () => {
+    const content = `<article uuid="a">${sections(1000, "in")}</article>${sections(2000, "out")}`;
+    const started = performance.now();
+    const result = standaloneSectionAttributes(content);
+    const elapsed = performance.now() - started;
+    expect(result).toHaveLength(2000);
+    expect(result).toEqual(reference(content));
+    expect(elapsed).toBeLessThan(50);
   });
 });
