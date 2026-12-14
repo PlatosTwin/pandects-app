@@ -57,6 +57,18 @@ Real ETL execution generally requires private MariaDB access and provider creden
 - `etl/src/etl/definitions.py` re-exports the canonical `defs`
 - default run config lives in `etl/configs/pipeline_config.yaml`
 
+## Taxonomy
+
+Three taxonomy trees exist. Each has its own source and its own readers.
+
+| Tree | Where it lives | Code that reads it |
+|---|---|---|
+| Section tree (`section_v1`, 12 / 61 / 99 nodes) | DB tables `taxonomy_l1`, `taxonomy_l2`, `taxonomy_l3` | `defs/h_taxonomy_asset.py` labels sections with it, through an LLM (`taxonomy_mode: llm`, the default) or the classifier in `src/etl/models/taxonomy/ml/` (`taxonomy_mode: ml`). The backend serves it to the site and the API. |
+| Tax clause tree (`tax_v1`, 9 / 45 / 96 nodes) | DB tables `tax_clause_taxonomy_l1`, `tax_clause_taxonomy_l2`, `tax_clause_taxonomy_l3` | `defs/k_tax_module_asset.py` and the backend. |
+| Provision taxonomy packs (release `2026.1`) | YAML in `etl/taxonomy/` | `src/etl/domain/taxonomy_pack.py` (loader and validator), its tests, and the scripts in `docs/plans/full-taxonomy/`. No Dagster asset reads the packs. |
+
+`src/etl/models/taxonomy/README.md` describes the classifier and how to train it. `etl/taxonomy/README.md` describes the packs.
+
 ## Related docs
 
 - root [README.md](../README.md)
