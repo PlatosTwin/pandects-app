@@ -21,6 +21,10 @@ on:
       - "branding/**"
       - "bulk/**"
       - "db/**"
+      # scripts/** and update.sh are here for the env-docs check: it lives in
+      # scripts/ and scans update.sh. ETL Quality runs the same check on etl/**.
+      - "scripts/**"
+      - "update.sh"
       - ".github/workflows/oss-quality.yml"
       - ".github/workflows/frontend-quality.yml"
   # frontend/** and branding/** are intentionally absent from the push
@@ -43,6 +47,10 @@ on:
       - "examples/**"
       - "bulk/**"
       - "db/**"
+      # scripts/** and update.sh are here for the env-docs check: it lives in
+      # scripts/ and scans update.sh. ETL Quality runs the same check on etl/**.
+      - "scripts/**"
+      - "update.sh"
       - ".github/workflows/oss-quality.yml"
       - ".github/workflows/frontend-quality.yml"
 
@@ -73,6 +81,9 @@ jobs:
           test -f emails/README.md
           test -f bulk/README.md
           test -f db/README.md
+
+      - name: Check ENVIRONMENT.md against the code
+        run: python3 scripts/check_env_docs.py
 
   frontend:
     uses: ./.github/workflows/frontend-quality.yml
