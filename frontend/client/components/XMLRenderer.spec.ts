@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
-import { createElement, Profiler, act } from "react";
-import type { ProfilerProps } from "react";
+import { createElement, act } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -175,37 +174,39 @@ describe("XMLRenderer memoized subtree rendering", () => {
     document.body.appendChild(container);
     const root = createRoot(container);
 
-    const durations: number[] = [];
-    const onRender: ProfilerProps["onRender"] = (_id, _phase, actualDuration) => {
-      durations.push(actualDuration);
+    // A stable renderSectionActions runs once per section node render, so
+    // its calls count which section subtrees rendered.
+    const renderedSections: string[] = [];
+    const renderSectionActions = ({ uuid }: { uuid: string }) => {
+      renderedSections.push(uuid);
+      return null;
     };
     const render = (current: string | null, reveal?: { uuid: string; seq: number }) =>
       act(() => {
         root.render(
-          createElement(
-            Profiler,
-            { id: "xml", onRender },
-            createElement(XMLRenderer, {
-              xmlContent: xml,
-              currentMatchUuid: current,
-              revealRequest: reveal ?? null,
-            }),
-          ),
+          createElement(XMLRenderer, {
+            xmlContent: xml,
+            currentMatchUuid: current,
+            revealRequest: reveal ?? null,
+            renderSectionActions,
+          }),
         );
       });
 
     render(null);
-    const mountDuration = durations[0];
-
-    durations.length = 0;
-    render("s-150");
-    expect(container.innerHTML).toContain("bg-primary/5");
-    const highlightDuration = Math.max(...durations);
+    expect(renderedSections).toHaveLength(300);
 
     // Memoized subtrees make a current-match change render only the path to
-    // that section, not the whole 300-section document (~68x cheaper
-    // when measured; assert a conservative 10x to avoid CI timing flakes).
-    expect(highlightDuration).toBeLessThan(mountDuration / 10);
+    // that section, not the whole 300-section document.
+    renderedSections.length = 0;
+    render("s-150");
+    expect(container.innerHTML).toContain("bg-primary/5");
+    expect(renderedSections).toEqual(["s-150"]);
+
+    // Moving the match renders only the old and the new section.
+    renderedSections.length = 0;
+    render("s-7");
+    expect(renderedSections.sort()).toEqual(["s-150", "s-7"]);
 
     // Collapse a section via its toggle and verify only it collapses.
     const target = container.querySelector('[data-section-uuid="s-10"]');
