@@ -29,6 +29,12 @@ The public download and private production restore use separate table sets:
 
 `push_to_r2.sh` runs the generator before every dump and aborts if a dumped table or column lacks a description — so a schema change cannot reach the public dump undocumented. If the generated files change, commit and push them; CI updates dbdocs.io and the docs site.
 
+To run the generator standalone:
+
+```bash
+bulk/.venv/bin/python3 bulk/schema_docs/generate_schema_docs.py
+```
+
 The promoted private manifest records both table sets and exact row counts for
 every restored table. Before upload, `push_to_r2.sh` requires the private search
 table to match the current searchable section set (including source-content
@@ -85,12 +91,6 @@ MARIADB_PASSWORD=... bash bulk/restore_prod.sh
 ```
 
 Before resetting production, `restore_from_r2.py` probes `myloader --help` and passes `--optimize-keys AFTER_IMPORT_PER_TABLE`, `--innodb-optimize-keys`, or no key-optimization flag depending on what the installed build advertises; it aborts before the drop if myloader cannot run.
-
-To run it standalone:
-
-```bash
-bulk/.venv/bin/python3 bulk/schema_docs/generate_schema_docs.py
-```
 
 ## Changelog
 
