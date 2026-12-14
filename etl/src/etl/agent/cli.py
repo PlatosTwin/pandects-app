@@ -100,7 +100,7 @@ def resolve_scope(args: argparse.Namespace, runtime: Runtime) -> list[str] | Non
     if getattr(args, "all_queued", False) or getattr(args, "all", False):
         return None
     if args.uuids:
-        return sorted({u.strip() for u in str(args.uuids).split(",") if u.strip()})
+        return sorted({u.strip().lower() for u in str(args.uuids).split(",") if u.strip()})
     if args.uuids_file:
         return sorted(set(read_uuid_file(args.uuids_file)))
     return uuids_ingested_since(runtime, args.since)
@@ -196,6 +196,62 @@ def _cmd_refresh(args: argparse.Namespace) -> int:
     )
 
 
+def _cmd_review(args: argparse.Namespace) -> int:
+    """One action of a review contract: prepare, validate, judge or apply."""
+    from etl.agent.review import CONTRACTS
+    from etl.agent.review import base as review
+
+    if args.contract == "list":
+        listing = {
+            name: {
+                "summary": contract.summary,
+                "gate": contract.gate,
+                "next_steps": list(contract.next_steps),
+                "billed_provider": contract.has_billed_provider,
+            }
+            for name, contract in CONTRACTS.items()
+        }
+        _emit("RESULT " + json.dumps({"contracts": listing}))
+        return EXIT_OK
+    if args.contract not in CONTRACTS:
+        raise ValueError(f"unknown review contract {args.contract!r}; choose from {', '.join(sorted(CONTRACTS))}")
+    if args.action is None or args.dir is None:
+        raise ValueError("review needs an action (prepare, validate, judge or apply) and --dir DIR")
+    contract = CONTRACTS[args.contract]
+    rdir = review.ReviewDir(args.dir.expanduser().resolve())
+
+    if args.action == "validate":
+        result, ok = review.run_validate(contract, rdir, emit=_emit)
+        return finish(result, result_path=args.result, ok=ok)
+
+    runtime = build_runtime(f"review_{contract.name}", env_file=args.env_file, quiet=args.quiet)
+    if args.action == "prepare":
+        if not (args.uuids or args.uuids_file or args.since or args.all_waiting):
+            raise ValueError("review prepare needs a scope: --uuids, --uuids-file, --since or --all-waiting")
+        scope = None if args.all_waiting else resolve_scope(args, runtime)
+        result = review.run_prepare(contract, runtime, scope, rdir, dry_run=not args.apply, emit=_emit)
+        return finish(result, result_path=args.result, ok=True)
+    if args.action == "judge":
+        result = review.run_judge(contract, runtime, rdir, emit=_emit)
+        return finish(result, result_path=args.result, ok=True)
+    if args.since or args.all_waiting:
+        raise ValueError("review apply takes --uuids or --uuids-file to apply part of a folder; no other scope")
+    only = None
+    if args.uuids or args.uuids_file:
+        only = resolve_scope(args, runtime)
+    result, ok = review.run_apply(
+        contract,
+        runtime,
+        rdir,
+        dry_run=not args.apply,
+        run_tag=args.run_tag or date.today().strftime("%Y%m%d"),
+        only=only,
+        wait_lock_seconds=args.wait_lock,
+        emit=_emit,
+    )
+    return finish(result, result_path=args.result, ok=ok)
+
+
 def build_parser() -> argparse.ArgumentParser:
     from etl.agent.steps import STEPS
 
@@ -232,6 +288,32 @@ def build_parser() -> argparse.ArgumentParser:
     add_scope_arguments(status, allow_all=True)
     add_common_arguments(status)
     status.set_defaults(handler=_cmd_status)
+
+    review = commands.add_parser(
+        "review",
+        help="a judgment step as files: prepare inputs, validate outputs, apply them",
+        description="Review contracts. `review list` names them. For one contract: `prepare` writes the "
+        + "input files and the brief into --dir, the judge (an agent, or `judge` with a billed provider) "
+        + "writes the output files, `validate` checks them, and `apply` writes them to the database "
+        + "with a backup and a log. `prepare` and `apply` are dry runs without --apply.",
+    )
+    _ = review.add_argument("contract", help="contract name, or `list`")
+    _ = review.add_argument("action", nargs="?", choices=["prepare", "validate", "judge", "apply"])
+    _ = review.add_argument("--dir", type=Path, help="the review folder (keep it outside the repository)")
+    review_scope = review.add_mutually_exclusive_group()
+    _ = review_scope.add_argument("--uuids", help="comma-separated agreement uuids")
+    _ = review_scope.add_argument("--uuids-file", type=Path, help="file with one uuid per line, or a JSON list")
+    _ = review_scope.add_argument(
+        "--since", type=date.fromisoformat, help="prepare: agreements with ingested_date on or after YYYY-MM-DD"
+    )
+    _ = review_scope.add_argument(
+        "--all-waiting", action="store_true", help="prepare: every agreement that waits for this judgment"
+    )
+    _ = review.add_argument("--apply", action="store_true", help="write; the default is a dry run")
+    _ = review.add_argument("--run-tag", help="label for the log rows of this apply; default is today's date")
+    _ = review.add_argument("--wait-lock", type=int, default=0, help="seconds to wait for the writer lock")
+    add_common_arguments(review)
+    review.set_defaults(handler=_cmd_review, all_queued=False)
 
     refresh = commands.add_parser(
         "refresh", help="recompute the gating flags and summary data (table-wide)"

@@ -137,5 +137,71 @@ class OtherCommandTests(unittest.TestCase):
         self.assertIn("MARIADB_USER", err)
 
 
+class ReviewCommandTests(unittest.TestCase):
+    def _run(self, argv: list[str]) -> tuple[int, str, str, dict[str, Any]]:
+        seen: dict[str, Any] = {}
+
+        def record(name: str, value: Any):
+            def call(_contract: object, *args: Any, **kwargs: Any) -> Any:
+                seen[name] = {"args": args, **kwargs}
+                return value
+
+            return call
+
+        runtime = fake_runtime(RecordingConnection(lambda _sql, _params: FakeResult([("s-1",)])))
+        with (
+            patch.object(cli, "build_runtime", return_value=runtime),
+            patch("etl.agent.review.base.run_prepare", record("prepare", {"counts": {}})),
+            patch("etl.agent.review.base.run_validate", record("validate", ({"ok": False}, False))),
+            patch("etl.agent.review.base.run_apply", record("apply", ({"counts": {}}, True))),
+        ):
+            code, out, err = _main(argv)
+        return code, out, err, seen
+
+    def test_list_names_the_contracts(self) -> None:
+        code, out, _, _ = self._run(["review", "list"])
+        self.assertEqual(code, cli.EXIT_OK)
+        self.assertIn("taxonomy", json.loads(out.split("RESULT ", 1)[1])["contracts"])
+
+    def test_prepare_needs_a_scope_and_is_a_dry_run_by_default(self) -> None:
+        code, _, err, _ = self._run(["review", "taxonomy", "prepare", "--dir", "/x"])
+        self.assertEqual(code, cli.EXIT_USAGE)
+        self.assertIn("needs a scope", err)
+
+        code, _, _, seen = self._run(["review", "taxonomy", "prepare", "--dir", "/x", "--uuids", "b,a"])
+        self.assertEqual(code, cli.EXIT_OK)
+        self.assertTrue(seen["prepare"]["dry_run"])
+        self.assertEqual(seen["prepare"]["args"][1], ["a", "b"])
+
+        _, _, _, seen = self._run(["review", "taxonomy", "prepare", "--dir", "/x", "--all-waiting", "--apply"])
+        self.assertIsNone(seen["prepare"]["args"][1])
+        self.assertFalse(seen["prepare"]["dry_run"])
+
+    def test_validate_fails_the_command_when_outputs_are_rejected(self) -> None:
+        code, _, _, seen = self._run(["review", "taxonomy", "validate", "--dir", "/x"])
+        self.assertEqual(code, cli.EXIT_FAILED)
+        self.assertIn("validate", seen)
+
+    def test_apply_is_a_dry_run_without_the_flag(self) -> None:
+        code, _, _, seen = self._run(["review", "taxonomy", "apply", "--dir", "/x", "--run-tag", "r7"])
+        self.assertEqual(code, cli.EXIT_OK)
+        self.assertTrue(seen["apply"]["dry_run"])
+        self.assertEqual((seen["apply"]["run_tag"], seen["apply"]["only"]), ("r7", None))
+
+        _, _, _, seen = self._run(["review", "taxonomy", "apply", "--dir", "/x", "--apply", "--uuids", "a"])
+        self.assertFalse(seen["apply"]["dry_run"])
+        self.assertEqual(seen["apply"]["only"], ["a"])
+
+    def test_usage_errors(self) -> None:
+        for argv, message in (
+            (["review", "nope", "validate", "--dir", "/x"], "unknown review contract"),
+            (["review", "taxonomy"], "needs an action"),
+            (["review", "taxonomy", "apply"], "needs an action"),
+        ):
+            code, _, err, _ = self._run(argv)
+            self.assertEqual(code, cli.EXIT_USAGE)
+            self.assertIn(message, err)
+
+
 if __name__ == "__main__":
     _ = unittest.main()

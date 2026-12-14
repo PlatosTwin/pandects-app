@@ -23,6 +23,20 @@
 # minor = additive/cosmetic.
 
 unreleased:
+- type: schema
+  severity: minor
+  summary: 'sections.gold_label_model has a new value, agent, for section taxonomy labels written by an AI agent.'
+  details: >
+    The column says who produced section_standard_id_gold_label. Until now every value named
+    a language model (gpt-5.1, gpt-5-mini, gpt-5.4, gpt-5.4-mini, deepseek-v4-pro). The new
+    value agent marks a label that an AI agent wrote from the article and section titles,
+    under the same labeling rules the models follow.
+
+    About 14,250 labels in 137 agreements ingested in December 2026 carry the new value. In
+    the working data they had a label and a NULL gold_label_model; none of them was in a
+    published dump before. A query that lists or filters the known model names should allow
+    for the new value.
+  tables: [sections]
 - type: data
   severity: notable
   summary: 'reader_index rebuilt with enricher 0.10.0: 2,488,796 cross-references in the main agreement text now link to their target, 28,447 more than at 0.9.0.'

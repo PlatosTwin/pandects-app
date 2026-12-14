@@ -264,7 +264,10 @@ tables:
       embedding: >-
         1024-dimension MariaDB VECTOR embedding of the section text, used for
         semantic search.
-      gold_label_model: Model that produced `section_standard_id_gold_label`.
+      gold_label_model: >-
+        Who produced `section_standard_id_gold_label`: the name of a language
+        model, or `agent` for a label that an AI agent wrote from the section
+        titles under the same rules.
 
   clauses:
     description: >-
