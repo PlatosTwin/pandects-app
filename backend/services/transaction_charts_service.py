@@ -142,12 +142,13 @@ def preview_chart(chart: dict[str, object]) -> tuple[dict[str, object], int]:
     """The part of a valid chart that a signed-out reader gets, and how many
     steps it leaves out.
 
-    The preview keeps the summary, the features and the first step: the
+    The preview keeps the structure type, the features and the first step: the
     entities and ownership as that step begins, and what moves in it. It leaves
-    out the later steps, the ownership that any step creates (so the structure
-    after the closing cannot be drawn), the notes and the uncertainty. None of
-    that leaves the server for a signed-out reader. A step id that the preview
-    leaves out is not sent either."""
+    out the summary (it describes the whole deal), the later steps, the
+    ownership that any step creates (so the structure after the closing cannot
+    be drawn), the entity notes (they can tell what a later step does), the
+    notes and the uncertainty. None of that leaves the server for a signed-out
+    reader. A step id that the preview leaves out is not sent either."""
     steps = _dict_list(chart.get("steps"))
     shown = steps[:PREVIEW_STEPS]
     hidden = len(steps) - len(shown)
@@ -170,12 +171,14 @@ def preview_chart(chart: dict[str, object]) -> tuple[dict[str, object], int]:
         used.update((edge.get("parent"), edge.get("child")))
     for entry in [*actions, *consideration]:
         used.update((entry.get("from"), entry.get("to")))
+
     def shown_step(value: object) -> object:
         return value if value in shown_ids else None
 
     entities = [
         {
             **entity,
+            "note": None,
             "formed_in": shown_step(entity.get("formed_in")),
             "ceases_in": shown_step(entity.get("ceases_in")),
         }
@@ -184,6 +187,7 @@ def preview_chart(chart: dict[str, object]) -> tuple[dict[str, object], int]:
     ]
     preview = {
         **chart,
+        "summary": "",
         "entities": entities,
         "steps": shown,
         "ownership": ownership,

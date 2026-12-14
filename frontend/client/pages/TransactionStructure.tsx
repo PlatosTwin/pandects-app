@@ -333,8 +333,8 @@ function PreviewNotice({ hiddenSteps }: { hiddenSteps: number }) {
   const location = useLocation();
   const missing =
     hiddenSteps > 0
-      ? `the other ${hiddenSteps} ${hiddenSteps === 1 ? "step" : "steps"}, the structure after the closing and the notes`
-      : "the structure after the closing and the notes";
+      ? `the other ${hiddenSteps} ${hiddenSteps === 1 ? "step" : "steps"} and the structure after the closing`
+      : "the structure after the closing";
   return (
     <aside
       aria-label="Preview"
@@ -345,7 +345,9 @@ function PreviewNotice({ hiddenSteps }: { hiddenSteps: number }) {
           className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
           aria-hidden="true"
         />
-        <span>This is a preview. Sign in to see {missing}.</span>
+        <span>
+          This is a preview. Sign in to see the full chart, with {missing}.
+        </span>
       </p>
       <Button asChild size="sm" className="shrink-0">
         <Link
@@ -502,7 +504,9 @@ function ChartBody({
     <div className="space-y-12">
       <section aria-label="Summary">
         {chips}
-        <p className="mt-3 text-base text-foreground">{chart.summary}</p>
+        {chart.summary ? (
+          <p className="mt-3 text-base text-foreground">{chart.summary}</p>
+        ) : null}
       </section>
 
       {panels.map((panel) => {

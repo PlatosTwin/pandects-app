@@ -49,7 +49,7 @@ def register_transaction_charts_routes(*, deps: TransactionChartsDeps) -> Bluepr
                 "legal steps in order and the consideration that moves. Charts are written "
                 "offline and validated; this endpoint only reads them. `status` is "
                 "`not_available` when the agreement has no valid stored chart. A "
-                "signed-out request gets a preview: the summary and the first step. "
+                "signed-out request gets a preview: the structure type, the features and the first step. "
                 "`is_redacted` is then true and `hidden_steps` counts the steps left out."
             ),
             tags=["transaction-charts"],
@@ -81,7 +81,7 @@ def register_transaction_charts_routes(*, deps: TransactionChartsDeps) -> Bluepr
     def _no_shared_cache(response):  # type: ignore[no-untyped-def]
         # The body depends on who asks, so no shared cache may keep it.
         response.headers["Cache-Control"] = "private, no-cache"
-        response.headers["Vary"] = "Cookie, Authorization"
+        response.headers["Vary"] = "Cookie, Authorization, X-API-Key"
         return response
 
     return transaction_charts_blp

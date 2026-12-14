@@ -62,8 +62,10 @@ function previewOf(full: TransactionChart): TransactionChartResponse {
     chart: {
       ...full,
       steps: [first],
+      summary: "",
       entities: full.entities.map((entity) => ({
         ...entity,
+        note: null,
         formed_in: shown(entity.formed_in),
         ceases_in: shown(entity.ceases_in),
       })),
@@ -226,9 +228,10 @@ describe("TransactionStructure page", () => {
     ).toBeTruthy();
     expect(document.getElementById("panel-post")).toBeNull();
     expect(screen.queryByRole("heading", { name: "Notes" })).toBeNull();
+    expect(screen.queryByText(chart.summary)).toBeNull();
     const notice = screen.getByRole("complementary", { name: "Preview" });
     expect(notice.textContent).toContain(
-      `the other ${steps.length - 1} steps, the structure after the closing`,
+      `the other ${steps.length - 1} steps and the structure after the closing`,
     );
     const signIn = screen.getByRole("link", { name: "Sign in" });
     expect(signIn.getAttribute("href")).toMatch(/^\/account/);

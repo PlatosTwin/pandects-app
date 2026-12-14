@@ -209,6 +209,13 @@ class ChartValidatorTests(unittest.TestCase):
         errors = validate_chart(_changed(uuid, empty), agreement_uuid=uuid).errors
         self.assertTrue(any("at least one of" in e for e in errors), errors)
 
+        def blank(chart: dict[str, Any]) -> None:
+            conv = next(a for a in chart["actions"] if a["kind"] == "conversion")
+            conv["becomes"] = {"name": "   ", "term": ""}
+
+        errors = validate_chart(_changed(uuid, blank), agreement_uuid=uuid).errors
+        self.assertTrue(any("at least one of" in e for e in errors), errors)
+
         def missing(chart: dict[str, Any]) -> None:
             conv = next(a for a in chart["actions"] if a["kind"] == "conversion")
             del conv["becomes"]
@@ -403,7 +410,8 @@ class ChartRouteTests(unittest.TestCase):
         self.assertTrue(body["is_redacted"])
         self.assertEqual(body["hidden_steps"], len(later))
         self.assertEqual([step["id"] for step in chart["steps"]], [first])
-        self.assertEqual(chart["summary"], stored["summary"])
+        self.assertEqual(chart["summary"], "")
+        self.assertTrue(all(entity["note"] is None for entity in chart["entities"]))
         self.assertEqual(chart["notes"], [])
         self.assertEqual(chart["uncertainty"], [])
         # Nothing about a later step leaves the server.
@@ -445,6 +453,12 @@ class ChartRouteTests(unittest.TestCase):
                 text = json.dumps(preview)
                 for step in stored["steps"][1:]:
                     self.assertNotIn(f'"{step["id"]}"', text)
+                # Free text that can describe the whole deal is not sent.
+                self.assertEqual(preview["summary"], "")
+                self.assertTrue(all(e["note"] is None for e in preview["entities"]))
+                for entity in stored["entities"]:
+                    if entity.get("note"):
+                        self.assertNotIn(entity["note"], text)
 
     def test_accepts_an_uppercase_uuid(self) -> None:
         response = self.client.get(

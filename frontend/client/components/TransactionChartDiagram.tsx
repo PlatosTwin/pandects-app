@@ -238,8 +238,14 @@ export function TransactionChartDiagram({
   useEffect(() => {
     const element = scrollRef.current;
     if (!element) return;
+    // A region that has focus keeps it until the reader moves on, even when
+    // the drawing stops overflowing.
     const measure = () =>
-      setOverflows(element.scrollWidth > element.clientWidth + 1);
+      setOverflows(
+        (was) =>
+          element.scrollWidth > element.clientWidth + 1 ||
+          (was && document.activeElement === element),
+      );
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
