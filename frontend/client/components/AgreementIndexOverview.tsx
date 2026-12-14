@@ -31,6 +31,7 @@ import {
   getYearRange,
   sumStagedTotals,
 } from "@/lib/agreement-index-overview";
+import { spansSourceSplit } from "@/lib/chart-palette";
 import { cn } from "@/lib/utils";
 import { buildYearAxisGuides } from "@/lib/year-axis";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -155,10 +156,7 @@ export function AgreementIndexOverview() {
     () => getYearRange(stagedChartData),
     [stagedChartData],
   );
-  const showSourceSplit =
-    stagedYearRange !== null &&
-    stagedYearRange.minYear <= 2020 &&
-    stagedYearRange.maxYear >= 2021;
+  const showSourceSplit = spansSourceSplit(stagedYearRange);
   const stagedYearTicks = useMemo(
     () =>
       stagedChartData.length > 0
@@ -182,10 +180,7 @@ export function AgreementIndexOverview() {
     () => getYearRange(dealTypeChartData),
     [dealTypeChartData],
   );
-  const showDealTypeSourceSplit =
-    dealTypeYearRange !== null &&
-    dealTypeYearRange.minYear <= 2020 &&
-    dealTypeYearRange.maxYear >= 2021;
+  const showDealTypeSourceSplit = spansSourceSplit(dealTypeYearRange);
   const dealTypeYearTicks = useMemo(
     () =>
       dealTypeChartData.length > 0

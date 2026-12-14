@@ -15,6 +15,7 @@ import {
   CHART_MARKER_TEXT_FILL,
   CHART_REFERENCE_LINE_STROKE,
   PROCESSING_STATUS_COLORS,
+  SOURCE_SPLIT_LAST_DMA_YEAR,
 } from "@/lib/chart-palette";
 import {
   type ChartConfig,
@@ -264,7 +265,7 @@ export function ProcessingStatusChart({
           />
           {showSourceSplit ? (
             <ReferenceLine
-              x={2020.5}
+              x={SOURCE_SPLIT_LAST_DMA_YEAR + 0.5}
               stroke={CHART_REFERENCE_LINE_STROKE}
               strokeWidth={1.5}
               strokeDasharray="4 4"
@@ -458,7 +459,7 @@ export function DealTypesChart({
           ))}
           {showSourceSplit ? (
             <ReferenceLine
-              x={2020.5}
+              x={SOURCE_SPLIT_LAST_DMA_YEAR + 0.5}
               stroke={CHART_REFERENCE_LINE_STROKE}
               strokeWidth={1.5}
               strokeDasharray="4 4"

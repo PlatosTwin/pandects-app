@@ -103,3 +103,21 @@ export const CHART_REFERENCE_LINE_STROKE = "hsl(var(--foreground))";
 export const CHART_MARKER_FILL = "hsl(var(--background))";
 export const CHART_MARKER_STROKE = "hsl(var(--border))";
 export const CHART_MARKER_TEXT_FILL = "hsl(var(--muted-foreground))";
+
+// ---------------------------------------------------------------------------
+// Data-source split.
+// ---------------------------------------------------------------------------
+
+/** Last filing year sourced from the DMA Corpus; EDGAR supplies later years. */
+export const SOURCE_SPLIT_LAST_DMA_YEAR = 2020;
+
+/** True when a chart's years run across the DMA Corpus / EDGAR boundary. */
+export function spansSourceSplit(
+  range: { minYear: number; maxYear: number } | null,
+): boolean {
+  return (
+    range !== null &&
+    range.minYear <= SOURCE_SPLIT_LAST_DMA_YEAR &&
+    range.maxYear >= SOURCE_SPLIT_LAST_DMA_YEAR + 1
+  );
+}
