@@ -18,13 +18,16 @@ from transformers.tokenization_utils_base import PreTrainedTokenizerBase
 if TYPE_CHECKING:
     from .ner_constants import SPECIAL_TOKENS_TO_ADD
     from .ner_classes import NERTagger, ascii_lower
+    from .torch_device import select_torch_device
 else:
     try:
         from .ner_constants import SPECIAL_TOKENS_TO_ADD
         from .ner_classes import NERTagger, ascii_lower
+        from .torch_device import select_torch_device
     except ImportError:  # pragma: no cover - supports running as a script
         from ner_constants import SPECIAL_TOKENS_TO_ADD
         from ner_classes import NERTagger, ascii_lower
+        from torch_device import select_torch_device
 
 WindowItem: TypeAlias = dict[str, list[int]]
 
@@ -49,13 +52,7 @@ class NERInference:
         window: int = 510,
         stride: int = 256,
     ) -> None:
-
-        if torch.backends.mps.is_available():
-            self.device = "mps"
-        elif torch.cuda.is_available():
-            self.device = "cuda"
-        else:
-            self.device = "cpu"
+        self.device = select_torch_device()
 
         self.model: NERTagger = NERTagger.load_from_checkpoint(
             ckpt_path, map_location=self.device

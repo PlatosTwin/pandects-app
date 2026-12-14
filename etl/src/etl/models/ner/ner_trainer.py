@@ -16,7 +16,6 @@ from typing import Literal, TYPE_CHECKING, cast
 import pandas as pd
 from sklearn.model_selection import train_test_split
 
-import torch
 import lightning.pytorch as pl
 from lightning.pytorch import seed_everything
 from lightning.pytorch.callbacks import (
@@ -35,6 +34,7 @@ if TYPE_CHECKING:
     from .ner_constants import NER_CKPT_PATH
     from .paths import CONFIG_NER_DIR, EVAL_NER_DIR, LOG_NER_DIR, get_job_id
     from .ner_classes import NERTagger
+    from .torch_device import select_torch_device
     from .ner_datasets import NERDataModule
 else:
     try:
@@ -42,12 +42,14 @@ else:
         from .ner_constants import NER_CKPT_PATH
         from .paths import CONFIG_NER_DIR, EVAL_NER_DIR, LOG_NER_DIR, get_job_id
         from .ner_classes import NERTagger
+        from .torch_device import select_torch_device
         from .ner_datasets import NERDataModule
     except ImportError:  # pragma: no cover - supports running as a script
         from config import OPTUNA_BEST_CONFIG_PATH
         from ner_constants import NER_CKPT_PATH
         from paths import CONFIG_NER_DIR, EVAL_NER_DIR, LOG_NER_DIR, get_job_id
         from ner_classes import NERTagger
+        from torch_device import select_torch_device
         from ner_datasets import NERDataModule
 
 PrecisionInput = Literal["bf16-mixed", "32-true"]
@@ -341,13 +343,7 @@ class NERTrainer:
         )
         self.split_path = _split_path_for_version(split_version)
 
-        # Device selection
-        if torch.backends.mps.is_available():
-            self.device = "mps"
-        elif torch.cuda.is_available():
-            self.device = "cuda"
-        else:
-            self.device = "cpu"
+        self.device = select_torch_device()
 
         self.train_data: list[str] = []
         self.val_data: list[str] = []
