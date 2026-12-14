@@ -9,12 +9,22 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import torch
 
 from etl.models.taxonomy.ml.inference import TaxonomyInference
-from etl.models.taxonomy.ml.taxonomy import TaxonomyConfig, TaxonomyTrainer
+from etl.models.taxonomy.ml.taxonomy import (
+    TaxonomyConfig,
+    TaxonomyTrainer,
+    _artifact_path,
+    _parse_cli_args,
+)
+from etl.models.taxonomy.ml.taxonomy_constants import (
+    TAXONOMY_CKPT_PATH,
+    TAXONOMY_EVAL_METRICS_PATH,
+    TAXONOMY_TITLE_RULES_PATH,
+)
 from etl.models.taxonomy.ml.taxonomy_classes import TaxonomyClassifier
 from etl.models.taxonomy.ml.title_rules import resolve_title_rule_label, sort_prefix_rules
 
@@ -275,6 +285,108 @@ class ModelScoreParityTests(unittest.TestCase):
                     model_score_micro_weight=-0.1,
                 )
             )
+
+
+class TrainerOutputDirTests(unittest.TestCase):
+    def _trainer(self, output_dir: str | None) -> TaxonomyTrainer:
+        return TaxonomyTrainer(
+            TaxonomyConfig(
+                data_parquet="unused.parquet",
+                model_name="unused",
+                label_list=["a", "b"],
+                mode="tfidf",
+                num_trials=1,
+                max_epochs=1,
+                output_dir=output_dir,
+            )
+        )
+
+    def _run(self, trainer: TaxonomyTrainer) -> MagicMock:
+        study = MagicMock(best_value=0.5, best_trial=SimpleNamespace(params={"batch_size": 8}))
+        copy_checkpoint = MagicMock()
+        with (
+            patch.object(trainer, "_load_data"),
+            patch("etl.models.taxonomy.ml.taxonomy.create_study", return_value=study),
+            patch.object(trainer, "_build", return_value=(object(), object())),
+            patch.object(
+                trainer,
+                "_get_callbacks",
+                return_value=(SimpleNamespace(best_model_path="best.ckpt"), None, None, None, []),
+            ),
+            patch("etl.models.taxonomy.ml.taxonomy.pl.Trainer"),
+            patch("etl.models.taxonomy.ml.taxonomy.TensorBoardLogger"),
+            patch.object(
+                trainer,
+                "_tune_per_class_thresholds",
+                return_value={
+                    "decision_thresholds": [0.4, 0.6],
+                    "val_scores_at_selected_thresholds": {
+                        "val_model_score": 0.5,
+                        "f1_macro": 0.5,
+                        "f1_weighted": 0.5,
+                        "f1_micro": 0.5,
+                    },
+                },
+            ),
+            patch.object(trainer, "_copy_checkpoint_with_thresholds", copy_checkpoint),
+            patch.object(trainer, "_save_title_rules") as save_rules,
+            patch.object(
+                trainer, "_evaluate_test_and_save_metrics", return_value=Path("m.json")
+            ) as evaluate,
+        ):
+            trainer.run()
+        save_rules.assert_called_once_with()
+        self.assertEqual(
+            evaluate.call_args.kwargs["checkpoint_path"],
+            copy_checkpoint.call_args.kwargs["destination_checkpoint"],
+        )
+        return copy_checkpoint
+
+    def test_default_output_is_the_served_model_path(self) -> None:
+        trainer = self._trainer(None)
+        self.assertEqual(trainer._resolve_title_rules_path(), Path(TAXONOMY_TITLE_RULES_PATH))
+        self.assertEqual(trainer._resolve_eval_metrics_path(), Path(TAXONOMY_EVAL_METRICS_PATH))
+        with patch.object(Path, "mkdir"):
+            copy_checkpoint = self._run(trainer)
+        self.assertEqual(
+            copy_checkpoint.call_args.kwargs["destination_checkpoint"], TAXONOMY_CKPT_PATH
+        )
+
+    def test_output_dir_keeps_every_artifact_out_of_model_files(self) -> None:
+        with TemporaryDirectory() as tmp:
+            out = Path(tmp) / "candidate"
+            trainer = self._trainer(str(out))
+            self.assertEqual(
+                trainer._resolve_title_rules_path(), out / "taxonomy-title-rules.json"
+            )
+            self.assertEqual(
+                trainer._resolve_eval_metrics_path(), out / "taxonomy-eval-metrics.json"
+            )
+            trainer.vectorizer = {"fake": "vectorizer"}  # pyright: ignore[reportAttributeAccessIssue]
+            copy_checkpoint = self._run(trainer)
+            self.assertEqual(
+                copy_checkpoint.call_args.kwargs["destination_checkpoint"],
+                str(out / "dev-taxonomy-model.ckpt"),
+            )
+            with (out / "taxonomy-tfidf.pkl").open("rb") as f:
+                self.assertEqual(pickle.load(f), {"fake": "vectorizer"})
+
+    def test_explicit_rules_and_metrics_paths_win_over_output_dir(self) -> None:
+        trainer = self._trainer("/candidate")
+        trainer.cfg.title_rules_path = "/rules.json"
+        trainer.cfg.eval_metrics_path = "/metrics.json"
+        self.assertEqual(trainer._resolve_title_rules_path(), Path("/rules.json"))
+        self.assertEqual(trainer._resolve_eval_metrics_path(), Path("/metrics.json"))
+
+    def test_artifact_path_and_cli_default(self) -> None:
+        self.assertEqual(_artifact_path(None, TAXONOMY_CKPT_PATH), TAXONOMY_CKPT_PATH)
+        self.assertEqual(
+            _artifact_path("/out", TAXONOMY_CKPT_PATH), "/out/dev-taxonomy-model.ckpt"
+        )
+        with patch.object(sys, "argv", ["taxonomy"]):
+            self.assertIsNone(_parse_cli_args().output_dir)
+        with patch.object(sys, "argv", ["taxonomy", "--output-dir", "/out"]):
+            self.assertEqual(_parse_cli_args().output_dir, "/out")
 
 
 def _run_python(code: str) -> subprocess.CompletedProcess[str]:

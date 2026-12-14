@@ -114,6 +114,15 @@ class TaxonomyConfig:
     title_rules_path: str | None = None
     dataloader_num_workers: int = 0
     gradient_clip_val: float = 1.0
+    # None writes over the served files in model_files/ and eval_metrics/.
+    output_dir: str | None = None
+
+
+def _artifact_path(output_dir: str | None, default_path: str) -> str:
+    """The artifact's default path, or the same file name inside `output_dir`."""
+    if output_dir is None:
+        return default_path
+    return str(Path(output_dir) / Path(default_path).name)
 
 
 IntArray = NDArray[np.int64]
@@ -240,7 +249,7 @@ class TaxonomyTrainer:
     def _resolve_title_rules_path(self) -> Path:
         if self.cfg.title_rules_path:
             return Path(self.cfg.title_rules_path)
-        return Path(TAXONOMY_TITLE_RULES_PATH)
+        return Path(_artifact_path(self.cfg.output_dir, TAXONOMY_TITLE_RULES_PATH))
 
     def _validate_title_rule_config(self) -> None:
         if self.cfg.title_rule_min_support < 1:
@@ -1229,7 +1238,7 @@ class TaxonomyTrainer:
     def _resolve_eval_metrics_path(self) -> Path:
         if self.cfg.eval_metrics_path:
             return Path(self.cfg.eval_metrics_path)
-        return Path(TAXONOMY_EVAL_METRICS_PATH)
+        return Path(_artifact_path(self.cfg.output_dir, TAXONOMY_EVAL_METRICS_PATH))
 
     def _copy_checkpoint_with_thresholds(
         self,
@@ -1774,7 +1783,11 @@ class TaxonomyTrainer:
             label_list=label_list,
             mode=self.cfg.mode,
             model_name=self.cfg.model_name if self.cfg.mode == "transformer" else None,
-            vectorizer_path=TAXONOMY_VECTORIZER_PATH if self.cfg.mode == "tfidf" else None,
+            vectorizer_path=(
+                _artifact_path(self.cfg.output_dir, TAXONOMY_VECTORIZER_PATH)
+                if self.cfg.mode == "tfidf"
+                else None
+            ),
             title_rules_path=str(self._resolve_title_rules_path()),
             max_length=self.cfg.max_length,
             decision_threshold=None,
@@ -1873,10 +1886,11 @@ class TaxonomyTrainer:
         ).format(**tuned_val_scores)
         logger.info(tuning_summary)
 
-        Path(TAXONOMY_CKPT_PATH).parent.mkdir(parents=True, exist_ok=True)
+        ckpt_path = _artifact_path(self.cfg.output_dir, TAXONOMY_CKPT_PATH)
+        Path(ckpt_path).parent.mkdir(parents=True, exist_ok=True)
         self._copy_checkpoint_with_thresholds(
             source_checkpoint=best_ckpt_path,
-            destination_checkpoint=TAXONOMY_CKPT_PATH,
+            destination_checkpoint=ckpt_path,
             decision_threshold=tuned_threshold_mean,
             decision_thresholds=self.tuned_decision_thresholds,
         )
@@ -1884,12 +1898,13 @@ class TaxonomyTrainer:
 
         # Save TF-IDF vectorizer if needed
         if self.cfg.mode == "tfidf" and self.vectorizer is not None:
-            Path(TAXONOMY_VECTORIZER_PATH).parent.mkdir(parents=True, exist_ok=True)
-            with open(TAXONOMY_VECTORIZER_PATH, "wb") as f:
+            vectorizer_path = _artifact_path(self.cfg.output_dir, TAXONOMY_VECTORIZER_PATH)
+            Path(vectorizer_path).parent.mkdir(parents=True, exist_ok=True)
+            with open(vectorizer_path, "wb") as f:
                 pickle.dump(self.vectorizer, f)
 
         eval_metrics_path = self._evaluate_test_and_save_metrics(
-            checkpoint_path=TAXONOMY_CKPT_PATH,
+            checkpoint_path=ckpt_path,
             decision_thresholds=self.tuned_decision_thresholds,
             threshold_sweep=threshold_sweep,
         )
@@ -1952,6 +1967,15 @@ def _parse_cli_args() -> argparse.Namespace:
     _ = parser.add_argument("--title-rules-path", default=None)
     _ = parser.add_argument("--dataloader-num-workers", type=int, default=0)
     _ = parser.add_argument("--gradient-clip-val", type=float, default=1.0)
+    _ = parser.add_argument(
+        "--output-dir",
+        default=None,
+        help=(
+            "Folder for the checkpoint, TF-IDF vectorizer, title rules and eval metrics. "
+            "Default: write over the files that production loads, in model_files/ and "
+            "eval_metrics/. In test mode, read the model from this folder."
+        ),
+    )
 
     return parser.parse_args()
 
@@ -2011,18 +2035,25 @@ def main() -> None:
             title_rules_path=cast(str | None, args.title_rules_path),
             dataloader_num_workers=int(args.dataloader_num_workers),
             gradient_clip_val=float(args.gradient_clip_val),
+            output_dir=cast(str | None, args.output_dir),
         )
         trainer = TaxonomyTrainer(cfg)
         trainer.run()
         return
 
+    output_dir = cast(str | None, args.output_dir)
     inf = TaxonomyInference(
-        ckpt_path=TAXONOMY_CKPT_PATH,
+        ckpt_path=_artifact_path(output_dir, TAXONOMY_CKPT_PATH),
         label_list=None,
         mode=cast(Literal["transformer", "tfidf"], args.model_mode),
         model_name=str(args.model_name) if args.model_mode == "transformer" else None,
-        vectorizer_path=None,
-        title_rules_path=cast(str | None, args.title_rules_path),
+        vectorizer_path=(
+            None if output_dir is None else _artifact_path(output_dir, TAXONOMY_VECTORIZER_PATH)
+        ),
+        title_rules_path=(
+            cast(str | None, args.title_rules_path)
+            or (None if output_dir is None else _artifact_path(output_dir, TAXONOMY_TITLE_RULES_PATH))
+        ),
         max_length=int(args.max_length),
         decision_threshold=cast(float | None, args.decision_threshold),
     )
