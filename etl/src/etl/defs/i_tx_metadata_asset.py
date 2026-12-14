@@ -56,6 +56,7 @@ from etl.domain.i_tx_metadata_offline import (
 )
 from etl.domain.i_tx_metadata_update_params import build_tx_metadata_update_params_web_search_only
 from etl.utils.openai_batch import (
+    create_responses_batch_once,
     extract_output_text_from_batch_body,
     poll_batch_until_terminal,
     read_openai_file_text,
@@ -1628,9 +1629,9 @@ def _create_offline_batch(
     jsonl_bytes.name = request_filename
     in_file = client.files.create(purpose="batch", file=jsonl_bytes)
     completion_window = "24h"
-    batch = client.batches.create(
+    batch = create_responses_batch_once(
+        client,
         input_file_id=in_file.id,
-        endpoint="/v1/responses",
         completion_window=completion_window,
     )
     with engine.begin() as conn:

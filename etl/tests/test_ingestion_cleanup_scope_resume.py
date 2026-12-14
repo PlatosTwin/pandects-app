@@ -31,6 +31,7 @@ from etl.defs.resources import (
 )
 from etl.utils.batch_keys import agreement_batch_key
 from etl.utils.logical_job_runs import MANAGED_JOB_STAGE_SEQUENCE
+from fakes import FakeOpenAIShell
 
 
 class _FakeLog:
@@ -582,7 +583,7 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
             patch("etl.defs.k_tax_module_asset._create_llm_lines", return_value=[{"custom_id": "line-1"}]) as create_lines,
             patch(
                 "etl.defs.k_tax_module_asset._oai_client",
-                return_value=SimpleNamespace(files=_FakeBatchFiles(), batches=_FakeBatchAPI()),
+                return_value=FakeOpenAIShell(files=_FakeBatchFiles(), batches=_FakeBatchAPI()),
             ),
             patch("etl.defs.k_tax_module_asset._resume_and_apply_tax_module_batch", return_value=None),
         ):

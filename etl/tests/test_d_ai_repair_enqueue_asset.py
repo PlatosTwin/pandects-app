@@ -20,6 +20,7 @@ from etl.defs.resources import (
     DBResource,
     PipelineConfig,
 )
+from fakes import FakeOpenAIShell
 
 
 class _FakeBeginContext:
@@ -102,7 +103,7 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
                 _ = completion_window
                 return SimpleNamespace(id="batch-1", status="queued")
 
-        fake_client = SimpleNamespace(files=_FakeFiles(), batches=_FakeBatches())
+        fake_client = FakeOpenAIShell(files=_FakeFiles(), batches=_FakeBatches())
 
         def _fake_build_jsonl_lines_for_page(**kwargs: object) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
             build_calls.append(dict(kwargs))
@@ -203,7 +204,7 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
                 _ = completion_window
                 return SimpleNamespace(id="batch-1", status="queued")
 
-        fake_client = SimpleNamespace(files=_FakeFiles(), batches=_FakeBatches())
+        fake_client = FakeOpenAIShell(files=_FakeFiles(), batches=_FakeBatches())
 
         def _fake_build_jsonl_lines_for_page(**kwargs: object) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
             build_calls.append(dict(kwargs))
@@ -570,6 +571,10 @@ class _FakeOpenAI:
         self._fail_on_batch_create = fail_on_batch_create
         self.files = SimpleNamespace(create=self._create_file)
         self.batches = SimpleNamespace(create=self._create_batch)
+
+    def with_options(self, **options: object) -> "_FakeOpenAI":
+        _ = options
+        return self
 
     def _create_file(self, *, purpose: str, file: object) -> object:
         _ = purpose

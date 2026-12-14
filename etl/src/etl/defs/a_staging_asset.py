@@ -25,7 +25,14 @@ from etl.domain.a_staging import (
     fetch_document_signature,
     fetch_new_filings_sec_index,
 )
-from etl.domain.a_staging_sec_fetch import SecDailyIndexUnavailable
+from etl.domain.a_staging_sec_fetch import (
+    DailyIndexListing,
+    SecDailyIndexUnavailable,
+    SecFetchError,
+    SecIndexListingUnavailable,
+    daily_index_listing_url,
+    next_quarter_start,
+)
 from etl.domain.dedupe_signatures import (
     LSH_INDEX_THRESHOLD,
     MINHASH_NUM_PERM,
@@ -59,6 +66,7 @@ from etl.utils.logical_job_runs import (
 )
 from etl.utils.db_utils import upsert_agreements as _upsert_agreements
 from etl.utils.schema_guards import assert_tables_exist
+from etl.utils.sec_utils import SEC_USER_AGENT
 
 UpsertAgreements = Callable[[Sequence[FilingMetadata], str, Connection], None]
 upsert_agreements = cast(UpsertAgreements, _upsert_agreements)
@@ -721,8 +729,57 @@ def _update_pipeline_run_progress(
 
 def _latest_sec_index_date_available(today: date | None = None) -> date:
     """Return the most recent date whose daily SEC index we should expect."""
-    reference_date = today if today is not None else date.today()
+    reference_date = today if today is not None else _today_eastern()
     return reference_date - timedelta(days=1)
+
+
+def _make_daily_index_listing(
+    context: _DagsterContextAdapter, pipeline_config: PipelineConfig
+) -> DailyIndexListing:
+    return DailyIndexListing(
+        SEC_USER_AGENT,
+        context,
+        rate_limit_max_requests=pipeline_config.staging_rate_limit_max_requests,
+        rate_limit_window_seconds=pipeline_config.staging_rate_limit_window_seconds,
+    )
+
+
+def _decide_missing_index_day(
+    listing: DailyIndexListing, index_date: date, latest_expected_index_date: date
+) -> str | SecIndexListingUnavailable:
+    """Classify a weekday whose form and company index files are both missing.
+
+    Returns "listed" when the quarter listing has a file for the date,
+    "holiday" when it has none but a listing already has a file for a later
+    date, and "no_later_file" when no later file exists yet (the index may be
+    late). Looks at the next quarter's listing only when this quarter's has no
+    later file and the next quarter has started. Returns the listing error
+    when a listing cannot be read.
+    """
+    day_key = index_date.strftime("%Y%m%d")
+    try:
+        dates = listing.dates_with_files(index_date)
+        if day_key in dates:
+            return "listed"
+        if any(listed > day_key for listed in dates):
+            return "holiday"
+        next_start = next_quarter_start(index_date)
+        if next_start <= latest_expected_index_date:
+            next_dates = listing.dates_with_files(next_start)
+            if any(listed > day_key for listed in next_dates):
+                return "holiday"
+    except SecIndexListingUnavailable as exc:
+        return exc
+    return "no_later_file"
+
+
+def _staging_stop_message(
+    index_date: date, last_good_day: date, problem: str
+) -> str:
+    return (
+        f"Staging stopped at {index_date}: {problem}. The cursor stays at "
+        + f"{last_good_day}, the last fully processed day, so a rerun resumes at {index_date}."
+    )
 
 
 def _persist_staged_signatures(
@@ -821,6 +878,8 @@ def _run_staging(
     processed_days = 0
     latest_expected_index_date = _latest_sec_index_date_available()
     inserted_agreement_uuids: set[str] = set()
+    daily_index_listing: DailyIndexListing | None = None
+    context.log.info(f"PROGRESS staging 0/{days_to_fetch} days, 0 filings")
 
     try:
         for day_offset in range(days_to_fetch):
@@ -832,38 +891,82 @@ def _run_staging(
                 f"Processing day {day_offset + 1}/{days_to_fetch}: fetching index for {index_date}"
             )
 
-            try:
-                staged_filings = fetch_new_filings_sec_index(
-                    exhibit_classifier=classifier,
-                    context=staging_context,
-                    start_date=start_date_for_fetch,
-                    pipeline_config=pipeline_config,
-                    days_override=1,
-                )
-            except SecDailyIndexUnavailable:
-                if index_date > latest_expected_index_date:
-                    context.log.info(
-                        (
-                            "Stopping staging early: SEC daily index for {index_date} is not "
-                            + "available, and the availability cutoff is "
-                            + "{latest_expected_index_date}."
-                        ).format(
-                            index_date=index_date,
-                            latest_expected_index_date=latest_expected_index_date,
-                        )
-                    )
-                    break
-                context.log.info(
-                    (
-                        "SEC daily index for {index_date} is missing, but it is on or before "
-                        + "the availability cutoff {latest_expected_index_date}; treating as an "
-                        + "empty day."
-                    ).format(
-                        index_date=index_date,
-                        latest_expected_index_date=latest_expected_index_date,
-                    )
-                )
+            last_good_day = latest_pulled_to.date()
+            if index_date.weekday() >= 5:
+                # EDGAR publishes no daily index on Saturday or Sunday.
+                context.log.info(f"  {index_date} is a weekend day; no SEC index to read.")
                 staged_filings = []
+            else:
+                try:
+                    staged_filings = fetch_new_filings_sec_index(
+                        exhibit_classifier=classifier,
+                        context=staging_context,
+                        start_date=start_date_for_fetch,
+                        pipeline_config=pipeline_config,
+                        days_override=1,
+                    )
+                except SecFetchError as exc:
+                    raise RuntimeError(
+                        _staging_stop_message(
+                            index_date, last_good_day, f"{exc.detail} for {exc.url}"
+                        )
+                    ) from exc
+                except SecDailyIndexUnavailable as exc:
+                    if index_date >= latest_expected_index_date:
+                        # The newest day's index may not be published yet; a later
+                        # run reads it or, once older, checks the quarter listing.
+                        context.log.info(
+                            f"Stopping staging early: SEC daily index for {index_date} is not "
+                            + "available yet, and the availability cutoff is "
+                            + f"{latest_expected_index_date}."
+                        )
+                        break
+                    if daily_index_listing is None:
+                        daily_index_listing = _make_daily_index_listing(
+                            staging_context, pipeline_config
+                        )
+                    decision = _decide_missing_index_day(
+                        daily_index_listing, index_date, latest_expected_index_date
+                    )
+                    statuses = "/".join(str(code) for code in exc.status_codes)
+                    answered = (
+                        f"{exc.index_url} and {exc.fallback_url} answered HTTP {statuses}"
+                    )
+                    if exc.refused:
+                        answered = f"SEC refused the request: {answered}"
+                    if isinstance(decision, SecIndexListingUnavailable):
+                        raise RuntimeError(
+                            _staging_stop_message(
+                                index_date,
+                                last_good_day,
+                                f"{answered}, and the quarter listing {decision.url} "
+                                + f"could not be read ({decision.reason})",
+                            )
+                        ) from decision
+                    if decision == "listed":
+                        raise RuntimeError(
+                            _staging_stop_message(
+                                index_date,
+                                last_good_day,
+                                f"{answered}, but the quarter listing "
+                                + f"{daily_index_listing_url(index_date)} shows index "
+                                + "files for that date",
+                            )
+                        ) from exc
+                    if decision == "no_later_file":
+                        context.log.info(
+                            f"Stopping staging early: SEC has no daily index for {index_date} "
+                            + "and no quarter listing shows a file for a later date yet, so "
+                            + "the index may be late. The cursor stays at "
+                            + f"{last_good_day}; a later run checks {index_date} again."
+                        )
+                        break
+                    context.log.info(
+                        f"  SEC has no daily index for weekday {index_date}, the quarter "
+                        + "listing has no file for it and has files for later dates; "
+                        + "treating it as a market holiday (empty day)."
+                    )
+                    staged_filings = []
             filings = [staged.metadata for staged in staged_filings]
             day_count = len(filings)
             total_count += day_count
@@ -897,6 +1000,9 @@ def _run_staging(
                     conn, pipeline_runs_table, run_id, latest_pulled_to, total_count
                 )
             processed_days += 1
+            context.log.info(
+                f"PROGRESS staging {day_offset + 1}/{days_to_fetch} days, {total_count} filings"
+            )
 
         context.log.info(
             f"Staging complete: {total_count} total filings across {processed_days} processed days"
@@ -936,6 +1042,9 @@ def _run_staging(
                 {"run_id": run_id},
             )
         raise
+    finally:
+        if daily_index_listing is not None:
+            daily_index_listing.close()
 
 
 @dg.asset(name="01_staging_asset")

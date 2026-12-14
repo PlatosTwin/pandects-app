@@ -53,6 +53,7 @@ from etl.utils.pipeline_state_sql import (
 )
 from etl.utils.batch_keys import agreement_batch_key
 from etl.utils.openai_batch import (
+    create_responses_batch_once,
     extract_output_text_from_batch_body,
     read_openai_file_text,
 )
@@ -1448,9 +1449,9 @@ def _enqueue_ai_repair_for_agreements(
                     jsonl_bytes = io.BytesIO(jsonl_full_buf.getvalue().encode("utf-8"))
                     jsonl_bytes.name = f"ai_repair_requests_full_{model}.jsonl"
                     in_file = client.files.create(purpose="batch", file=jsonl_bytes)
-                    batch = client.batches.create(
+                    batch = create_responses_batch_once(
+                        client,
                         input_file_id=in_file.id,
-                        endpoint="/v1/responses",
                         completion_window=batch_completion_window,
                     )
 
