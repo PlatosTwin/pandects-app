@@ -3,7 +3,12 @@ import unittest
 from dataclasses import dataclass
 from typing import cast
 
-from etl.utils.db_utils import insert_new_tags, upsert_agreements, upsert_pages
+from etl.utils.db_utils import (
+    insert_new_tags,
+    insert_or_update_pages_by_order,
+    update_pages_by_uuid,
+    upsert_agreements,
+)
 
 
 class _FakeScalarResult:
@@ -204,7 +209,7 @@ class _PageRow:
     validation_priority: float | None = None
 
 
-class UpsertPagesInsertModeTests(unittest.TestCase):
+class InsertOrUpdatePagesByOrderTests(unittest.TestCase):
     def test_routes_rows_to_insert_or_update_by_agreement_and_page_order(self) -> None:
         conn = _FakePagesConnection(existing_keys={("agreement-1", 1)})
         pages = [
@@ -213,7 +218,7 @@ class UpsertPagesInsertModeTests(unittest.TestCase):
             _PageRow("agreement-2", 1, raw_page_content="new agreement"),
         ]
 
-        upsert_pages(cast(object, pages), "insert", "pdx", cast(object, conn))  # type: ignore[arg-type]
+        insert_or_update_pages_by_order(cast(object, pages), "pdx", cast(object, conn))  # type: ignore[arg-type]
 
         select_sql, select_params = conn.executions[0]
         self.assertIn("FROM pdx.pages", select_sql)
@@ -238,7 +243,7 @@ class UpsertPagesInsertModeTests(unittest.TestCase):
             _PageRow("agreement-1", 1, raw_page_content="second"),
         ]
 
-        upsert_pages(cast(object, pages), "insert", "pdx", cast(object, conn))  # type: ignore[arg-type]
+        insert_or_update_pages_by_order(cast(object, pages), "pdx", cast(object, conn))  # type: ignore[arg-type]
 
         inserts = conn.writes("INSERT INTO pdx.pages")
         self.assertEqual([row["raw_page_content"] for row in inserts[0]], ["second"])
@@ -247,7 +252,7 @@ class UpsertPagesInsertModeTests(unittest.TestCase):
         conn = _FakePagesConnection()
         pages = [_PageRow(None, 1), _PageRow(None, 2)]
 
-        upsert_pages(cast(object, pages), "insert", "pdx", cast(object, conn))  # type: ignore[arg-type]
+        insert_or_update_pages_by_order(cast(object, pages), "pdx", cast(object, conn))  # type: ignore[arg-type]
 
         self.assertEqual(conn.executions, [])
 
@@ -255,7 +260,7 @@ class UpsertPagesInsertModeTests(unittest.TestCase):
         conn = _FakePagesConnection()
         pages = [_PageRow("agreement-1", 1), _PageRow(None, 1)]
 
-        upsert_pages(cast(object, pages), "insert", "pdx", cast(object, conn))  # type: ignore[arg-type]
+        insert_or_update_pages_by_order(cast(object, pages), "pdx", cast(object, conn))  # type: ignore[arg-type]
 
         _, select_params = conn.executions[0]
         self.assertEqual(select_params, {"agreement_uuids": ["agreement-1"]})
@@ -266,19 +271,19 @@ class UpsertPagesInsertModeTests(unittest.TestCase):
         conn = _FakePagesConnection()
         pages = [_PageRow("agreement-1", order) for order in range(251)]
 
-        upsert_pages(cast(object, pages), "insert", "pdx", cast(object, conn))  # type: ignore[arg-type]
+        insert_or_update_pages_by_order(cast(object, pages), "pdx", cast(object, conn))  # type: ignore[arg-type]
 
         inserts = conn.writes("INSERT INTO pdx.pages")
         self.assertEqual([len(batch) for batch in inserts], [250, 1])
         self.assertEqual(inserts[1][0]["page_order"], 250)
 
 
-class UpsertPagesUpdateModeTests(unittest.TestCase):
+class UpdatePagesByUuidTests(unittest.TestCase):
     def test_updates_by_page_uuid_without_a_preflight_select(self) -> None:
         conn = _FakePagesConnection()
         pages = [_PageRow("agreement-1", 1, page_uuid="page-1", processed_page_content="new")]
 
-        upsert_pages(cast(object, pages), "update", "pdx", cast(object, conn))  # type: ignore[arg-type]
+        update_pages_by_uuid(cast(object, pages), "pdx", cast(object, conn))  # type: ignore[arg-type]
 
         self.assertEqual(len(conn.executions), 1)
         update_sql, update_params = conn.executions[0]
@@ -296,7 +301,7 @@ class UpsertPagesUpdateModeTests(unittest.TestCase):
         conn = _FakePagesConnection()
         pages = [_PageRow("agreement-1", order, page_uuid=f"page-{order}") for order in range(501)]
 
-        upsert_pages(cast(object, pages), "update", "pdx", cast(object, conn))  # type: ignore[arg-type]
+        update_pages_by_uuid(cast(object, pages), "pdx", cast(object, conn))  # type: ignore[arg-type]
 
         self.assertEqual(
             [len(cast(list[object], params)) for _, params in conn.executions], [250, 250, 1]
