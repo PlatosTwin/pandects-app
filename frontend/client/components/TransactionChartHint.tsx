@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactElement, type ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { Portal as TooltipPortal } from "@radix-ui/react-tooltip";
 
 import {
@@ -11,20 +11,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-
-/** True on a device whose main pointer is a finger. */
-function useCoarsePointer(): boolean {
-  const [coarse, setCoarse] = useState(false);
-  useEffect(() => {
-    if (typeof window === "undefined" || !window.matchMedia) return;
-    const media = window.matchMedia("(pointer: coarse)");
-    const update = () => setCoarse(media.matches);
-    update();
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, []);
-  return coarse;
-}
+import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 
 export interface TransactionChartHintProps {
   /** The control the hint belongs to. It must be a button. */

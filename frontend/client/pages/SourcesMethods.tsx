@@ -11,6 +11,8 @@ import { Eyebrow } from "@/components/ui/eyebrow";
 import { ExternalLink } from "@/components/ui/external-link";
 import { HelpTooltip } from "@/components/ui/help-tooltip";
 import { formatPercent } from "@/lib/format-utils";
+import { scheduleWhenBrowserIdle } from "@/lib/idle";
+import { prefersReducedMotion } from "@/lib/scroll";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FINAL_CLASSIFIER_F1, VALIDATION_CLASSIFIER_F1 } from "./classifier-f1";
 import type {
@@ -174,10 +176,6 @@ export default function SourcesMethods() {
     const el = document.getElementById(id);
     if (!el) return;
 
-    const prefersReducedMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-
     // Calculate target position manually to avoid scrollIntoView inconsistencies
     // with scroll-margin-top during concurrent re-renders
     const rect = el.getBoundingClientRect();
@@ -187,7 +185,7 @@ export default function SourcesMethods() {
 
     window.scrollTo({
       top: targetY,
-      behavior: instant || prefersReducedMotion ? "auto" : "smooth",
+      behavior: instant || prefersReducedMotion() ? "auto" : "smooth",
     });
   };
 
@@ -389,17 +387,11 @@ export default function SourcesMethods() {
       });
     };
 
-    const schedule = window.requestIdleCallback
-      ? window.requestIdleCallback(load, { timeout: 1800 })
-      : window.setTimeout(load, 800);
+    const cancelLoad = scheduleWhenBrowserIdle(load, 1800, 800);
 
     return () => {
       cancelled = true;
-      if (window.cancelIdleCallback) {
-        window.cancelIdleCallback(schedule as number);
-      } else {
-        window.clearTimeout(schedule as number);
-      }
+      cancelLoad();
     };
   }, [shouldLoadMetrics]);
 

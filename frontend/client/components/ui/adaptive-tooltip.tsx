@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode, type ComponentProps } from "react";
+import type { ReactNode, ComponentProps } from "react";
 import {
   Tooltip,
   TooltipContent,
@@ -9,6 +9,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 
 interface AdaptiveTooltipProps {
   trigger: ReactNode;
@@ -40,20 +41,7 @@ export function AdaptiveTooltip({
   forceMode,
   delayDuration,
 }: AdaptiveTooltipProps) {
-  const [isCoarsePointer, setIsCoarsePointer] = useState(false);
-
-  useEffect(() => {
-    if (typeof window === "undefined" || forceMode) return;
-    const media = window.matchMedia("(pointer: coarse)");
-    const update = () => setIsCoarsePointer(media.matches);
-    update();
-    if (media.addEventListener) {
-      media.addEventListener("change", update);
-      return () => media.removeEventListener("change", update);
-    }
-    media.addListener(update);
-    return () => media.removeListener(update);
-  }, [forceMode]);
+  const isCoarsePointer = useCoarsePointer();
 
   const usePopover = forceMode === "popover" || (!forceMode && isCoarsePointer);
 
