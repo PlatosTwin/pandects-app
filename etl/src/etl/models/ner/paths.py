@@ -12,18 +12,18 @@ def get_repo_root() -> Path:
     """
     Resolve the NER root that contains the configs/data/eval/log/model layout.
     """
-    env_root = os.environ.get("PANDECTS_REPO_ROOT")
+    env_root = os.environ.get("PANDECTS_NER_ROOT")
     if env_root:
         return Path(env_root).expanduser().resolve()
 
     current = Path(__file__).resolve()
     for parent in [current.parent, *current.parents]:
-        if (parent / "ner.py").is_file() and (parent / "utils").is_dir():
+        if (parent / "ner.py").is_file():
             return parent
         if (parent / "configs").is_dir() and (parent / "data").is_dir():
             return parent
     raise RuntimeError(
-        "Unable to resolve NER root; set PANDECTS_REPO_ROOT to the NER root."
+        "Unable to resolve NER root; set PANDECTS_NER_ROOT to the NER root."
     )
 
 

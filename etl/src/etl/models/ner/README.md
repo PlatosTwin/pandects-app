@@ -36,7 +36,7 @@ Primary outputs:
 - `configs/optuna_best_config.yaml`
 - `eval_metrics/{JOB}/ner_trials/...`
 - `configs/splits/ner-agreement-splits-<split_version>.json`
-- `model_files/ner-model-latest.ckpt`
+- `model_files/ner-model-latest-revamp.ckpt` (the file the pipeline loads)
 
 ### Experiment sweep
 
@@ -92,7 +92,7 @@ sbatch run-ner-final.sbatch
 
 Primary outputs:
 
-- `model_files/ner-model-latest.ckpt`
+- `model_files/ner-model-latest-revamp.ckpt` (the file the pipeline loads)
 - `eval_metrics/final/config.yaml`
 - `eval_metrics/final/metrics.yaml`
 - `eval_metrics/final/metrics.json`

@@ -31,13 +31,13 @@ from etl.models.ner.bioes import (
 from etl.models.ner.ner_classes import NERTagger, _bootstrap_entity_f1_ci
 from etl.models.ner.ner_datasets import TrainDataset, ValWindowedDataset, _process_document
 from etl.models.ner.ner_constants import NER_CKPT_PATH, NER_LABEL_LIST
-from etl.models.ner.utils import paths as ner_paths
+from etl.models.ner import paths as ner_paths
 
 LABELS = list(NER_LABEL_LIST)
 ID2LABEL = dict(enumerate(LABELS))
 LABEL2ID = {label: idx for idx, label in ID2LABEL.items()}
 PAD_ID, CLS_ID, SEP_ID = 0, 1, 2
-NER_DIR = Path(ner_paths.__file__).resolve().parent.parent
+NER_DIR = Path(ner_paths.__file__).resolve().parent
 
 TEXT = (
     "ARTICLE I DEFINITIONS\n"
@@ -507,7 +507,7 @@ class NerPathTests(unittest.TestCase):
         self.assertEqual(NER_CKPT_PATH, str(NER_DIR / "model_files" / "ner-model-latest-revamp.ckpt"))
 
     def test_env_var_overrides_ner_root(self) -> None:
-        with patch.dict(os.environ, {"PANDECTS_REPO_ROOT": "/tmp/ner-root-test"}):
+        with patch.dict(os.environ, {"PANDECTS_NER_ROOT": "/tmp/ner-root-test"}):
             self.assertEqual(ner_paths.get_repo_root(), Path("/tmp/ner-root-test").resolve())
 
     def test_job_id_defaults_to_local(self) -> None:

@@ -8,12 +8,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from .utils.paths import MODEL_DIR
+    from .paths import MODEL_DIR
 else:
     try:
-        from .utils.paths import MODEL_DIR
+        from .paths import MODEL_DIR
     except ImportError:  # pragma: no cover - supports running as a script
-        from utils.paths import MODEL_DIR
+        from paths import MODEL_DIR
 
 
 MODEL_FILES_DIR = Path(MODEL_DIR)

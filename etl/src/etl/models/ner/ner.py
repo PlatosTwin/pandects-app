@@ -38,7 +38,7 @@ if TYPE_CHECKING:
         resolve_git_commit,
     )
     from .ner_constants import NER_LABEL_LIST
-    from .utils.paths import CONFIG_NER_DIR, DATA_NER_DIR, EVAL_NER_DIR, LOG_NER_DIR, get_job_id
+    from .paths import CONFIG_NER_DIR, DATA_NER_DIR, EVAL_NER_DIR, LOG_NER_DIR, get_job_id
     from .ner_classes import NERTagger
     from .ner_datasets import NERDataModule
     from .ner_inference import NERInference
@@ -61,7 +61,7 @@ else:
             resolve_git_commit,
         )
         from .ner_constants import NER_LABEL_LIST
-        from .utils.paths import CONFIG_NER_DIR, DATA_NER_DIR, EVAL_NER_DIR, LOG_NER_DIR, get_job_id
+        from .paths import CONFIG_NER_DIR, DATA_NER_DIR, EVAL_NER_DIR, LOG_NER_DIR, get_job_id
         from .ner_classes import NERTagger
         from .ner_datasets import NERDataModule
         from .ner_inference import NERInference
@@ -83,7 +83,7 @@ else:
             resolve_git_commit,
         )
         from ner_constants import NER_LABEL_LIST
-        from utils.paths import CONFIG_NER_DIR, DATA_NER_DIR, EVAL_NER_DIR, LOG_NER_DIR, get_job_id
+        from paths import CONFIG_NER_DIR, DATA_NER_DIR, EVAL_NER_DIR, LOG_NER_DIR, get_job_id
         from ner_classes import NERTagger
         from ner_datasets import NERDataModule
         from ner_inference import NERInference
