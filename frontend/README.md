@@ -113,7 +113,7 @@ Current overrides:
 When reviewing npm vulnerabilities or refreshing dependencies:
 
 1. Run `npm audit`.
-2. Run `npm ls qs diff shell-quote cross-spawn react-is postcss-selector-parser`.
+2. Run `npm ls qs cross-spawn react-is postcss-selector-parser`.
 3. Check whether each package in the table now resolves a patched or compatible version without its override.
 4. Remove any override that is no longer needed, then run `npm install`, `npm audit`, `npm test`, `npm run typecheck`, and `npm run build`.
 
