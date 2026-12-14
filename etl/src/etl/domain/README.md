@@ -8,14 +8,19 @@ This folder holds the logic of each pipeline stage, apart from Dagster. The asse
 
 | Module | Used by | Pure | What it does |
 |---|---|---|---|
-| `a_staging.py` | defs: `a_staging_asset`; utils: `backfill_auto_verify_edgar`, `eval_dedupe_similarity` | no: SEC requests, exhibit classifier | Find new filings in the SEC index, pick exhibit candidates, fetch documents and signatures |
-| `b_pre_processing.py` | domain: `a_staging`; defs: `b_pre_processing_asset`; models: `exhibit_classifier/create_agreement_data` | no: SEC requests, Chrome subprocess, page classifier (TypeSafe) | Pull agreement content, split pages, classify page types, normalize text |
+| `a_staging.py` | defs: `a_staging_asset`; utils: `backfill_auto_verify_edgar`, `eval_dedupe_similarity` | no: SEC requests, exhibit classifier | Stage new filings: classify exhibit candidates, compute document signatures, merge batch duplicates; command-line run for debugging |
+| `a_staging_sec_fetch.py` | domain: `a_staging`; defs: `a_staging_asset`; utils: `backfill_auto_verify_edgar` | no: SEC requests | Read the SEC daily index, find exhibit links in filings, fetch exhibit content with retries |
+| `b_pre_processing.py` | domain: `a_staging`; defs: `b_pre_processing_asset`; models: `exhibit_classifier/create_agreement_data` | no: SEC requests, page classifier (TypeSafe) | Pull agreement content, classify page types, build page rows |
+| `b_html_format.py` | domain: `b_pre_processing` | no: Chrome subprocess (rendered mode only) | Turn HTML and text into clean page text, collapse tables, split pages |
 | `c_tagging.py` | defs: `c_tagging_asset` | yes | NER tagging over pages through a model protocol |
 | `d_ai_repair.py` | defs: `d_ai_repair_asset` | yes | AI repair of NER tags: window choice, prompts, batch lines, strict output parsing |
 | `f_xml.py` | domain: `xml_df_repairs`; defs: `f_xml_asset`, `f_xml_repair_cycle_asset`, `h_taxonomy_asset`; utils: `xml_builder_change_report` | yes | Assemble agreement XML from tagged pages |
 | `g_sections.py` | domain: `f_xml`, `tax_module`; defs: `g_sections_asset`; utils: `latest_sections_search`, `section_text_search` | yes | Extract sections and their search text from XML |
 | `h_taxonomy.py` | defs: `h_taxonomy_asset` | yes | Taxonomy prompts, request bodies and label serialization |
-| `i_tx_metadata.py` | defs: `i_tx_metadata_asset` | yes | Transaction metadata schemas, prompts and response parsing |
+| `i_tx_metadata.py` | defs: `i_tx_metadata_asset` | yes | Web-search transaction metadata: request bodies, retry context, response parsing and retry merge |
+| `i_tx_metadata_schema.py` | domain: `i_tx_metadata`, `i_tx_metadata_offline`, `i_tx_metadata_update_params` | yes | Transaction metadata field lists, JSON response schemas, prompt text and the shared enum validator |
+| `i_tx_metadata_offline.py` | defs: `i_tx_metadata_asset` | yes | Offline transaction metadata and counsel: request bodies, response parsing, update params |
+| `i_tx_metadata_update_params.py` | defs: `i_tx_metadata_asset` | yes | Sanitize a web-search metadata response and build its database update params |
 | `counsel.py` | defs: `i_tx_metadata_asset` | yes | Split, clean and name law-firm counsel |
 | `tax_module.py` | defs: `k_tax_module_asset` | yes | Find tax sections, extract tax clauses, build tax prompts |
 | `reader_index.py` | defs: `l_reader_index_asset`; utils: `reader_gold` | yes | Reader index: outline, defined terms and cross-references for one agreement XML |
@@ -37,7 +42,7 @@ XML text-repair helpers, all pure:
 | `f_xml_signature.py` | domain: `f_xml` | Format signature pages as a browser shows them |
 | `page_furniture/` | domain: `f_xml`, `f_xml_toc` | Strip running page headers and footers (a package; modules below) |
 | `page_joins.py` | domain: `f_xml` | Join a paragraph cut by a page break |
-| `raw_block_joins.py` | domain: `b_pre_processing`, `f_xml`, `raw_spaces` | Join paragraphs that the raw HTML prints as one block; parses HTML strings |
+| `raw_block_joins.py` | domain: `b_html_format`, `f_xml`, `raw_spaces` | Join paragraphs that the raw HTML prints as one block; parses HTML strings |
 | `raw_spaces.py` | domain: `f_xml` | Restore lost word spaces and drop added ones, using the filed page |
 | `txt_underlines.py` | domain: `f_xml` | Remove underline dash runs fused into `.txt` page text |
 | `xml_tag_repairs.py` | domain: `sentence_split_titles`, `xml_df_repairs` | Tag-boundary repairs for XML generation |

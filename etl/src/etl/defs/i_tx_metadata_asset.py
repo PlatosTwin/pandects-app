@@ -41,18 +41,20 @@ from etl.defs.h_taxonomy_asset import (
     regular_ingest_taxonomy_gold_backfill_asset,
 )
 from etl.domain.i_tx_metadata import (
+    build_web_search_retry_context,
+    build_tx_metadata_request_body_web_search_only,
+    merge_retry_web_search_response,
+    parse_tx_metadata_response_text_web_search,
+)
+from etl.domain.i_tx_metadata_offline import (
     build_offline_counsel_request_body,
     build_offline_counsel_update_params,
     build_offline_tx_metadata_request_body,
-    build_web_search_retry_context,
     build_offline_update_params,
-    build_tx_metadata_request_body_web_search_only,
     parse_offline_counsel_response_text,
-    build_tx_metadata_update_params_web_search_only,
-    merge_retry_web_search_response,
     parse_offline_tx_metadata_response_text,
-    parse_tx_metadata_response_text_web_search,
 )
+from etl.domain.i_tx_metadata_update_params import build_tx_metadata_update_params_web_search_only
 from etl.utils.openai_batch import (
     extract_output_text_from_batch_body,
     poll_batch_until_terminal,
