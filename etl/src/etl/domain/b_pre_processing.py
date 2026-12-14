@@ -1894,7 +1894,7 @@ if __name__ == "__main__":
 
     clf_mdl = ClassifierInference(model_path=CLASSIFIER_CRF_PATH)
 
-    from etl.models.page_classifier_revamp.review_model import ReviewModelInference
+    from etl.models.page_classifier_revamp.inference import ReviewModelInference
 
     review_mdl = ReviewModelInference(page_classifier=clf_mdl)
 

@@ -72,20 +72,6 @@ export function formatNumberValue(
   }).format(value);
 }
 
-/**
- * Formats a number as currency (USD)
- * @param value - Number or null
- * @returns Formatted currency string or "—" if null/undefined
- */
-export function formatCurrencyValue(value?: number | null): string {
-  if (value === null || value === undefined) return "—";
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    maximumFractionDigits: 2,
-  }).format(value);
-}
-
 export function formatCompactCurrencyValue(value?: number | null): string {
   if (value === null || value === undefined) return "—";
   const absoluteValue = Math.abs(value);
@@ -112,6 +98,27 @@ export function formatCompactCurrencyValue(value?: number | null): string {
   return `${sign}$${new Intl.NumberFormat("en-US", {
     maximumFractionDigits: 0,
   }).format(absoluteValue)}`;
+}
+
+const COUNT_FORMAT = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+
+/**
+ * Formats a whole-number count with en-US grouping (1234.5 -> "1,235")
+ * @param value - Number or null; null and undefined format as "0"
+ * @returns Formatted count string
+ */
+export function formatCount(value: number | null | undefined): string {
+  return COUNT_FORMAT.format(value ?? 0);
+}
+
+/**
+ * Formats a value that is already a percent (0-100) with fixed decimals
+ * @param value - Percent value, e.g. 12.34
+ * @param fractionDigits - Decimals to show; defaults to 1 ("12.3%")
+ * @returns Formatted percent string
+ */
+export function formatPercent(value: number, fractionDigits = 1): string {
+  return `${value.toFixed(fractionDigits)}%`;
 }
 
 /**
