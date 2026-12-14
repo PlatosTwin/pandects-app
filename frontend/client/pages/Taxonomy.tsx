@@ -8,7 +8,7 @@ import { TaxonomyExportButtons } from "@/components/TaxonomyExportButtons";
 import { TaxonomyNodePanel } from "@/components/taxonomy/TaxonomyNodePanel";
 import {
   countNoun,
-  formatCount,
+  formatNodeCount,
   taxonomySearchHref,
 } from "@/components/taxonomy/taxonomy-nodes";
 import { Accordion, AccordionContent, AccordionItem } from "@/components/ui/accordion";
@@ -145,7 +145,6 @@ export default function Taxonomy() {
   const renderHighlighted = (label: string) =>
     highlightTaxonomyLabel(label, normalizedQueryValue);
 
-
   const updateParams = (mutate: (params: URLSearchParams) => void) => {
     const nextParams = new URLSearchParams(searchParams);
     mutate(nextParams);
@@ -229,9 +228,9 @@ export default function Taxonomy() {
     counts ? (
       <span
         className="shrink-0 text-xs tabular-nums text-muted-foreground"
-        aria-label={`${formatCount(counts[id] ?? 0)} ${countNoun(currentTab, counts[id] ?? 0)}`}
+        aria-label={`${formatNodeCount(counts[id] ?? 0)} ${countNoun(currentTab, counts[id] ?? 0)}`}
       >
-        {formatCount(counts[id] ?? 0)}
+        {formatNodeCount(counts[id] ?? 0)}
       </span>
     ) : null;
 
@@ -576,7 +575,7 @@ export default function Taxonomy() {
                                             ) : null}
                                             {counts ? (
                                               <span className="tabular-nums">
-                                                {formatCount(counts[leaf.id] ?? 0)}{" "}
+                                                {formatNodeCount(counts[leaf.id] ?? 0)}{" "}
                                                 {countNoun(currentTab, counts[leaf.id] ?? 0)}
                                               </span>
                                             ) : null}

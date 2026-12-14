@@ -66,7 +66,6 @@ const DEAL_TYPE_MODE_OPTIONS = [
 /** Chart height, shared by the lazy chart and its fallback so nothing shifts. */
 const CHART_HEIGHT_CLASS = "h-[240px] w-full sm:h-[300px] lg:h-[340px]";
 
-
 /**
  * True once `ref` comes within `rootMargin` of the viewport, then stays true.
  * Without IntersectionObserver (old browsers, tests) it is true at once.
@@ -93,7 +92,6 @@ function useNearViewport<T extends Element>(rootMargin = "300px") {
   }, [near, node, rootMargin]);
   return [ref, near] as const;
 }
-
 
 export function AgreementIndexOverview() {
   const isMobile = useIsMobile();
