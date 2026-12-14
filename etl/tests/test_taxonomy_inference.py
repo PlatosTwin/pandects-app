@@ -1,0 +1,142 @@
+# pyright: reportPrivateUsage=false, reportAny=false
+import json
+import pickle
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from etl.models.taxonomy.ml.taxonomy import TaxonomyInference
+from etl.models.taxonomy.ml.taxonomy_classes import TaxonomyClassifier
+
+
+class _FakeModel:
+    def __init__(
+        self,
+        mode: str = "tfidf",
+        id2label: dict[object, object] | None = None,
+        decision_thresholds: list[float] | None = None,
+    ) -> None:
+        self.mode = mode
+        self.id2label = id2label if id2label is not None else {0: "a", 1: "b"}
+        self.hparams = SimpleNamespace(
+            decision_thresholds=decision_thresholds,
+            decision_threshold=0.4,
+        )
+
+    def eval(self) -> "_FakeModel":
+        return self
+
+    def to(self, _device: str) -> "_FakeModel":
+        return self
+
+
+class TaxonomyInferenceInitTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = TemporaryDirectory()
+        self.tmp = Path(self._tmp.name)
+        self.vectorizer_path = self.tmp / "vectorizer.pkl"
+        with self.vectorizer_path.open("wb") as f:
+            pickle.dump({"fake": "vectorizer"}, f)
+        self.missing_rules_path = str(self.tmp / "no-rules.json")
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def _build(
+        self,
+        model: _FakeModel,
+        *,
+        label_list: list[str] | None = None,
+        title_rules_path: str | None = None,
+        decision_thresholds: list[float] | None = None,
+    ) -> TaxonomyInference:
+        with patch.object(TaxonomyClassifier, "load_from_checkpoint", return_value=model):
+            return TaxonomyInference(
+                ckpt_path="unused.ckpt",
+                label_list=label_list,
+                mode="tfidf",
+                vectorizer_path=str(self.vectorizer_path),
+                title_rules_path=title_rules_path or self.missing_rules_path,
+                decision_thresholds=decision_thresholds,
+            )
+
+    def test_checkpoint_label_map_and_thresholds_load(self) -> None:
+        inference = self._build(
+            _FakeModel(id2label={"1": "b", "0": "a"}, decision_thresholds=[0.3, 0.6])
+        )
+        self.assertEqual(inference.id2label, {0: "a", 1: "b"})
+        self.assertEqual(inference.label2id, {"a": 0, "b": 1})
+        self.assertEqual(inference.decision_thresholds, [0.3, 0.6])
+        self.assertAlmostEqual(inference.decision_threshold, 0.45)
+        self.assertEqual(inference.vectorizer, {"fake": "vectorizer"})
+        self.assertEqual(inference.section_title_rules, {})
+        self.assertEqual(inference.title_rule_boost_probability, 0.995)
+
+    def test_single_threshold_from_checkpoint_is_repeated_per_label(self) -> None:
+        inference = self._build(_FakeModel())
+        self.assertEqual(inference.decision_thresholds, [0.4, 0.4])
+
+    def test_non_contiguous_id2label_raises(self) -> None:
+        with self.assertRaisesRegex(ValueError, "contiguous"):
+            _ = self._build(_FakeModel(id2label={0: "a", 2: "c"}))
+
+    def test_non_integer_id2label_key_raises(self) -> None:
+        with self.assertRaisesRegex(ValueError, "not integer-like"):
+            _ = self._build(_FakeModel(id2label={"x": "a"}))
+
+    def test_label_list_that_differs_from_checkpoint_raises(self) -> None:
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            _ = self._build(_FakeModel(), label_list=["b", "a"])
+
+    def test_thresholds_length_mismatch_raises(self) -> None:
+        with self.assertRaisesRegex(ValueError, "does not match number of labels"):
+            _ = self._build(_FakeModel(), decision_thresholds=[0.5])
+
+    def test_threshold_out_of_range_raises(self) -> None:
+        with self.assertRaisesRegex(ValueError, r"must be in \(0, 1\)"):
+            _ = self._build(_FakeModel(), decision_thresholds=[0.5, 1.0])
+
+    def test_wrong_checkpoint_mode_raises(self) -> None:
+        with self.assertRaisesRegex(ValueError, "not a TF-IDF"):
+            _ = self._build(_FakeModel(mode="transformer"))
+
+    def test_title_rules_json_loads(self) -> None:
+        rules_path = self.tmp / "rules.json"
+        rules_path.write_text(
+            json.dumps(
+                {
+                    "title_rule_config": {"boost_probability": 0.9},
+                    "section_title_rules": {"notices": "b", "bad": 3},
+                    "section_title_prefix_rules": {"gov": "a", "governing law": "b"},
+                    "article_section_title_rules": {
+                        "miscellaneous": {"notices": "a"},
+                        "broken": "not a mapping",
+                    },
+                }
+            )
+        )
+        inference = self._build(_FakeModel(), title_rules_path=str(rules_path))
+        self.assertEqual(inference.section_title_rules, {"notices": "b"})
+        self.assertEqual(
+            inference.article_section_title_rules, {("miscellaneous", "notices"): "a"}
+        )
+        self.assertEqual(
+            inference.section_title_prefix_rules_sorted,
+            [("governing law", "b"), ("gov", "a")],
+        )
+        self.assertEqual(inference.title_rule_boost_probability, 0.9)
+        self.assertEqual(
+            inference._resolve_title_rule_label("Article I Miscellaneous", "Section 9.1 Notices."),
+            "a",
+        )
+        self.assertEqual(inference._resolve_title_rule_label("Other", "Notices"), "b")
+        self.assertEqual(
+            inference._resolve_title_rule_label("Other", "Governing Law and Venue"), "b"
+        )
+        self.assertIsNone(inference._resolve_title_rule_label("Other", "Survival"))
+
+
+if __name__ == "__main__":
+    _ = unittest.main()
