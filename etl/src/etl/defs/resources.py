@@ -99,7 +99,7 @@ class PipelineConfig(dg.ConfigurableResource[object]):
     taxonomy_llm_model: str = "gpt-5.4-mini"  # used in taxonomy_asset llm mode
     taxonomy_llm_sections_per_request: int = 5  # sections bundled into each LLM request within a batch
     tax_module_agreement_batch_size: int = 25  # used in tax_module assets
-    enable_tax_taxonomy: bool = False  # managed ingest: run tax taxonomy stage when true
+    enable_tax_taxonomy: bool = False  # every job's tax module stage runs only when true
     tax_module_llm_model: str = "gpt-5.4-mini"  # used in tax_module_asset
     tax_module_llm_clauses_per_request: int = 5  # clauses bundled into each LLM request within a batch
     tx_metadata_agreement_batch_size: int = 10  # used in tx_metadata_asset
