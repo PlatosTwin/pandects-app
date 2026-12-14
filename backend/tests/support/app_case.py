@@ -44,7 +44,9 @@ class AuthDbTestCase(unittest.TestCase):
     """The app on a scratch SQLite auth DB.
 
     Each test starts with the test env, empty runtime stores and empty auth
-    tables. The main DB is the default URL, which the env guard refuses.
+    tables. The main DB is the default URL, on the unreachable host
+    db.invalid, which the env guard refuses. Use MainDbTestCase for a test
+    that needs main-DB tables.
     """
 
     app: ClassVar[Flask]

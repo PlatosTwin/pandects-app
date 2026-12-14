@@ -46,15 +46,16 @@ DATABASE_ENV_KEYS = (
 # AUTH_DATABASE_URI is read once, when backend.auth.session_runtime is first
 # imported; tests bind their own scratch file through SQLALCHEMY_BINDS. With
 # MAIN_DATABASE_URI empty, the MARIADB_* values build the main-DB URL of apps
-# that do not set one; the engine guard below refuses that connection.
+# that do not set one. That URL names a host that cannot exist (.invalid), so
+# it never matches a real local server, and the engine guard below refuses it.
 TEST_ENV = {
     "SKIP_MAIN_DB_REFLECTION": "1",
     "AUTH_DATABASE_URI": "sqlite://",
     "MAIN_DATABASE_URI": "",
     "TEMPORARY_ACCESS_LOCKDOWN": "0",
-    "MARIADB_USER": "root",
-    "MARIADB_PASSWORD": "password",
-    "MARIADB_HOST": "127.0.0.1",
+    "MARIADB_USER": "test",
+    "MARIADB_PASSWORD": "unused",
+    "MARIADB_HOST": "db.invalid",
     "MARIADB_DATABASE": "pdx",
     "AUTH_SECRET_KEY": "test-auth-secret",
     "PUBLIC_API_BASE_URL": "http://localhost:5000",
