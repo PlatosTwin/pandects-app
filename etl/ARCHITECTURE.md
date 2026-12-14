@@ -82,6 +82,8 @@ cd etl
 
 Steps: `pre_processing`, `tagging`, `xml_build`, `xml_verify` (hard rules only), `sections`, `taxonomy_gold_backfill`, `reader_index`. `refresh` recomputes the gating flags and summary data for the whole table. To add a step, add a `StepSpec` to `STEPS` in `agent/steps.py`: the queue SQL that says which uuids the stage takes, the helper call, and the reason function in `agent/state.py`.
 
+`scan` is read-only. It looks in the latest XML and the page text for defects that pass the hard rules: a skipped article number (`article_gaps`), an untagged section heading after the last section of an article (`last_section`) and a section heading on a signature page (`sig_swallow`). Run it after `sections` on every new agreement; `scan --list` names the scans. `AGENT_RUNBOOK.md` gives the order of commands for a full ingest.
+
 ### Review contracts
 
 A judgment step is a review contract in `etl/src/etl/agent/review/`: one file format in, one file format out, and one apply step, whoever judges. An agent and a billed model are two providers of the same contract.

@@ -33,6 +33,7 @@ from .postprocess import (
 from .typesafe_judgments import (
     append_typesafe_features,
     fetch_page_judgments,
+    judgment_cache_path_from_env,
     typesafe_artifact_metadata,
 )
 
@@ -603,7 +604,11 @@ class ClassifierInference:
         documents: list[AgreementDocument],
     ) -> tuple[list[list[str]], list[list[dict[str, float]]], list[list[bool]]]:
         sequences = build_feature_sequences(documents, self.vectorizer)
-        judgments = fetch_page_judgments(documents) if self.typesafe_features is not None else None
+        judgments = (
+            fetch_page_judgments(documents, cache_path=judgment_cache_path_from_env())
+            if self.typesafe_features is not None
+            else None
+        )
         if judgments is not None:
             sequences = append_typesafe_features(sequences, judgments)
         predictions, marginals = predict_with_transition_overrides(
