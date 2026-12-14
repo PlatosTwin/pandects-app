@@ -20,7 +20,7 @@ from backend.filtering import (
 )
 from backend.schemas.sections import SectionsArgsPayload
 from backend.search_counts import build_search_count_cache_key
-from backend.services.agreements.listing import _args_mapping
+from backend.services.agreements.listing import args_mapping
 from backend.services.agreements.metadata import (
     agreement_metadata_columns,
     row_to_agreement_metadata,
@@ -158,7 +158,7 @@ def _search_agreements_direct(
     direct_query = apply_agreement_filters(
         direct_query,
         agreements,
-        _args_mapping(parsed_args),
+        args_mapping(parsed_args),
         agreement_counsel=deps.AgreementCounsel,
         counsel=deps.Counsel,
     )
@@ -231,7 +231,7 @@ def _build_agreement_search_match_query(
     q = apply_agreement_filters(
         q,
         latest,
-        _args_mapping(parsed_args),
+        args_mapping(parsed_args),
         agreement_counsel=deps.AgreementCounsel,
         counsel=deps.Counsel,
     )
@@ -264,7 +264,7 @@ def _taxonomy_only_aggregated_query(
     section_uuid = parsed_args["section_uuid"]
     if section_uuid and section_uuid.strip():
         return None
-    if has_agreement_filters(_args_mapping(parsed_args)):
+    if has_agreement_filters(args_mapping(parsed_args)):
         return None
     expanded = _expanded_standard_ids(deps, parsed_args["standard_id"])
     if not expanded:
@@ -474,7 +474,7 @@ def _agreement_results_for_ids(
 #   when the phrase is common, a full scan when it is rare.
 #
 # The first request for a filter signature races them under a short budget and
-# remembers the winner (see sections_service.fetch_with_text_plan_race).
+# remembers the winner (see text_search_plans.fetch_with_text_plan_race).
 
 
 def _section_level_predicates(
@@ -519,7 +519,7 @@ def _agreement_level_query(
     return apply_agreement_filters(
         query,
         agreements,
-        _args_mapping(parsed_args),
+        args_mapping(parsed_args),
         agreement_counsel=deps.AgreementCounsel,
         counsel=deps.Counsel,
     )
@@ -643,8 +643,8 @@ def _search_agreements_by_text(
         approximate = False
         count_method = "query_count"
     else:
-        # Counting always uses the FULLTEXT shape (see sections_service: the scan
-        # plan has no candidate predicate, so counting it would REGEXP the corpus).
+        # Counting always uses the FULLTEXT shape (see sections_service._run_sections:
+        # the scan plan has no candidate predicate, so counting it would REGEXP the corpus).
         counted = budgeted_exact_count(
             deps.db,
             cached_exact_query_count=deps._cached_exact_query_count,

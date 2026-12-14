@@ -18,23 +18,17 @@ from backend.core.deps import AccessContextProtocol, SectionsServiceDeps
 from backend.search_counts import build_search_count_cache_key
 from backend.services.dumps import current_dump_version_token
 from backend.services.search_count_policy import (
-    estimated_latest_sections_search_table_rows,
     estimated_query_row_count,
     sections_total_count_metadata,
 )
 from backend.services.text_search_plans import (
     SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE,
-    TEXT_PLAN_DATE_SCAN,
-    TEXT_PLAN_FULLTEXT,
     TEXT_QUERY_TOO_EXPENSIVE_MESSAGE,
     apply_section_text_join,
     budgeted_exact_count,
     build_section_text_candidate_expression,
-    build_section_text_match_expression,
     fetch_with_text_plan_race,
-    is_statement_timeout_error,
     is_text_plan_exhausted_error,
-    reset_text_plan_cache,
 )
 from backend.schemas.sections import SectionsArgsPayload
 from backend.text_search import compile_phrase_text_pattern
@@ -660,17 +654,8 @@ def _run_sections(
 
 
 __all__ = [
+    # The two messages stay only for the frozen MCP tests; drop them when the freeze ends.
     "SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE",
-    "TEXT_PLAN_DATE_SCAN",
-    "TEXT_PLAN_FULLTEXT",
     "TEXT_QUERY_TOO_EXPENSIVE_MESSAGE",
-    "apply_section_text_join",
-    "build_section_text_candidate_expression",
-    "build_section_text_match_expression",
-    "estimated_latest_sections_search_table_rows",
-    "estimated_query_row_count",
-    "is_statement_timeout_error",
-    "reset_text_plan_cache",
     "run_sections",
-    "sections_total_count_metadata",
 ]

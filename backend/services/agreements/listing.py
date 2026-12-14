@@ -21,7 +21,7 @@ from backend.services.agreements.metadata import (
 )
 
 
-def _args_mapping(parsed_args: object) -> dict[str, object]:
+def args_mapping(parsed_args: object) -> dict[str, object]:
     return cast(dict[str, object], parsed_args)
 
 
@@ -54,7 +54,7 @@ def list_agreements(
     q = apply_agreement_filters(
         q,
         agreements,
-        _args_mapping(parsed_args),
+        args_mapping(parsed_args),
         agreement_counsel=deps.AgreementCounsel,
         counsel=deps.Counsel,
     )
