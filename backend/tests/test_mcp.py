@@ -654,11 +654,14 @@ class McpTests(unittest.TestCase):
             def get_signing_key_from_jwt(self, _token: str):
                 return type("SigningKey", (), {"key": "test-signing-secret"})()
 
-        cls.mcp_runtime._mcp_jwk_client = DummyJwkClient()
-        cls.mcp_runtime._mcp_identity_provider = None
+        for name, value in (("_mcp_jwk_client", DummyJwkClient()), ("_mcp_identity_provider", None)):
+            runtime_patch = patch.object(cls.mcp_runtime, name, value)
+            runtime_patch.start()
+            cls.addClassCleanup(runtime_patch.stop)
 
     def setUp(self) -> None:
         get_mcp_metrics_registry().reset()
+        self.mcp_runtime._oidc_discovery_document.cache_clear()
         # MCP routes share the same rate-limit / login-throttle dicts as
         # the rest of the Flask app. Clear them so a previous test's
         # state can't make this one flap on the rate-limiter.
