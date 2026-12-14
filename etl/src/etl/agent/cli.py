@@ -100,7 +100,7 @@ def resolve_scope(args: argparse.Namespace, runtime: Runtime) -> list[str] | Non
     if getattr(args, "all_queued", False) or getattr(args, "all", False):
         return None
     if args.uuids:
-        return sorted({u.strip() for u in str(args.uuids).split(",") if u.strip()})
+        return sorted({u.strip().lower() for u in str(args.uuids).split(",") if u.strip()})
     if args.uuids_file:
         return sorted(set(read_uuid_file(args.uuids_file)))
     return uuids_ingested_since(runtime, args.since)
@@ -234,6 +234,8 @@ def _cmd_review(args: argparse.Namespace) -> int:
     if args.action == "judge":
         result = review.run_judge(contract, runtime, rdir, emit=_emit)
         return finish(result, result_path=args.result, ok=True)
+    if args.since or args.all_waiting:
+        raise ValueError("review apply takes --uuids or --uuids-file to apply part of a folder; no other scope")
     only = None
     if args.uuids or args.uuids_file:
         only = resolve_scope(args, runtime)

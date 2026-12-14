@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 from abc import ABC, abstractmethod
+from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -97,11 +98,24 @@ class ReviewDir:
             )
         return manifest
 
-    def provider(self) -> str:
-        """Who wrote `out/`: `agent`, or the label a billed provider left."""
+    def providers(self) -> dict[str, str]:
+        """uuid -> provider label for every output file a billed provider wrote."""
         if not self.provider_path.is_file():
-            return PROVIDER_AGENT
-        return str(json.loads(self.provider_path.read_text())["provider"])
+            return {}
+        return {str(u): str(p) for u, p in json.loads(self.provider_path.read_text()).get("by_uuid", {}).items()}
+
+    def provider_of(self, agreement_uuid: str) -> str:
+        """Who wrote one output file: `agent` unless a billed provider recorded it."""
+        return self.providers().get(agreement_uuid, PROVIDER_AGENT)
+
+    def record_provider(self, agreement_uuids: Sequence[str], provider: str) -> None:
+        if not agreement_uuids:
+            return
+        by_uuid = {**self.providers(), **{u: provider for u in agreement_uuids}}
+        write_json(self.provider_path, {"by_uuid": by_uuid, "written_at": now_utc()})
+
+    def output_uuids(self) -> set[str]:
+        return {path.stem for path in self.out_dir.glob("*.json")} if self.out_dir.is_dir() else set()
 
     def read_output(self, agreement_uuid: str) -> Any:
         """The parsed output file. Raises `OutputMissing` or `ValueError`."""
@@ -268,8 +282,15 @@ class Contract(ABC):
         _ = (runtime, conn, agreement_uuid, judgment, manifest)
         return "would apply"
 
+    def billed_label(self, runtime: Runtime) -> str:
+        """The provider label `judge` records, for example `billed:gpt-5.4-mini`. Builds no client."""
+        _ = runtime
+        raise NotImplementedError(
+            f"The {self.name} contract has no billed provider: the pipeline never had a billed step for it."
+        )
+
     def judge_billed(self, runtime: Runtime, rdir: ReviewDir, manifest: dict[str, Any], emit: Printer) -> str:
-        """Write `out/` with a billed provider; return the provider label (for example `billed:gpt-5.4-mini`)."""
+        """Write `out/` with a billed provider; return the provider label (the value of `billed_label`)."""
         _ = (runtime, rdir, manifest, emit)
         raise NotImplementedError(
             f"The {self.name} contract has no billed provider: the pipeline never had a billed step for it."
@@ -312,7 +333,11 @@ def run_prepare(
     schema = runtime.db.database
     with runtime.db.get_engine().connect() as conn:
         _ = conn.execute(text("SET SESSION TRANSACTION READ ONLY"))
-        scope = contract.backlog(conn, schema) if agreement_uuids is None else sorted(set(agreement_uuids))
+        scope = (
+            contract.backlog(conn, schema)
+            if agreement_uuids is None
+            else sorted({u.lower() for u in agreement_uuids})
+        )
         skipped = contract.eligible(conn, schema, scope) if scope else {}
         taken = [u for u in scope if u not in skipped]
         result: dict[str, Any] = {
@@ -368,9 +393,23 @@ def run_judge(contract: Contract, runtime: Runtime, rdir: ReviewDir, *, emit: Pr
 
     billed.require_billed_providers("model", f"review {contract.name} judge")
     manifest = rdir.read_manifest(contract.name)
-    provider = contract.judge_billed(runtime, rdir, manifest, emit)
-    write_json(rdir.provider_path, {"provider": provider, "written_at": now_utc()})
-    return {"contract": contract.name, "command": "judge", "dir": str(rdir.root), "provider": provider}
+    provider = contract.billed_label(runtime)
+    before = rdir.output_uuids()
+    try:
+        _ = contract.judge_billed(runtime, rdir, manifest, emit)
+    finally:
+        # Recorded per file, also when the provider fails half-way: a file an agent wrote
+        # earlier stays `agent`, and a file the billed provider wrote is never taken for one.
+        written = sorted(rdir.output_uuids() - before)
+        rdir.record_provider(written, provider)
+    return {
+        "contract": contract.name,
+        "command": "judge",
+        "dir": str(rdir.root),
+        "provider": provider,
+        "written": written,
+        "kept": sorted(before & set(manifest["items"])),
+    }
 
 
 def run_apply(
@@ -392,13 +431,18 @@ def run_apply(
     """
     manifest = rdir.read_manifest(contract.name)
     validation = validate(contract, rdir, manifest)
-    provider = rdir.provider()
+    providers = rdir.providers()
     schema = runtime.db.database
     engine = runtime.db.get_engine()
-    wanted = sorted(validation.accepted) if only is None else sorted(set(only) & set(validation.accepted))
-    not_reviewed = [] if only is None else sorted(set(only) - set(manifest["items"]))
+    only_set = None if only is None else {u.lower() for u in only}
+    wanted = sorted(u for u in validation.accepted if only_set is None or u in only_set)
     applied: dict[str, str] = {}
-    skipped: dict[str, str] = {u: "not in this review folder" for u in not_reviewed}
+    skipped: dict[str, str] = {}
+    for agreement_uuid in sorted(only_set or ()):
+        if agreement_uuid not in manifest["items"]:
+            skipped[agreement_uuid] = "not in this review folder"
+        elif agreement_uuid not in validation.accepted:
+            skipped[agreement_uuid] = "its output file is missing or rejected: run validate"
     failed: dict[str, str] = {}
     total = len(wanted)
     name = f"review_{contract.name}_apply"
@@ -417,34 +461,41 @@ def run_apply(
     elif wanted:
         with engine.connect() as conn:
             assert_tables_exist(conn, schema=schema, table_names=(REVIEW_LOG_TABLE,))
-        with writer_lock(runtime.db, holder=f"review {contract.name} apply", wait_seconds=wait_lock_seconds) as lock:
-            emit(f"PROGRESS {name} 0/{total}")
-            for index, agreement_uuid in enumerate(wanted, start=1):
-                lock.ensure_held()
-
-                def write(agreement_uuid: str = agreement_uuid) -> str:
-                    with engine.begin() as conn:
-                        log = ReviewLog(
-                            conn, schema, contract=contract.name, provider=provider,
-                            run_tag=run_tag, source_dir=str(rdir.root),
-                        )
-                        return contract.apply_one(
-                            runtime, conn, agreement_uuid, validation.accepted[agreement_uuid], manifest, log
-                        )
-
-                try:
-                    applied[agreement_uuid] = run_with_lock_retry(
-                        write, log=runtime.context.log, what=f"review {contract.name} apply"
-                    )
-                except SkipApply as exc:
-                    skipped[agreement_uuid] = str(exc)
-                except Exception as exc:  # noqa: BLE001 - one agreement must not hide the rest
-                    runtime.context.log.exception("review %s apply: %s failed", contract.name, agreement_uuid)
-                    failed[agreement_uuid] = f"{type(exc).__name__}: {exc}"[:500]
-                if index % 25 == 0 or index == total:
-                    emit(f"PROGRESS {name} {index}/{total} applied={len(applied)} failed={len(failed)}")
         applied_file = rdir.root / "applied_uuids.txt"
-        _ = applied_file.write_text("".join(f"{u}\n" for u in sorted(applied)))
+        earlier = set(applied_file.read_text().split()) if applied_file.is_file() else set()
+        try:
+            with writer_lock(runtime.db, holder=f"review {contract.name} apply", wait_seconds=wait_lock_seconds) as lock:
+                emit(f"PROGRESS {name} 0/{total}")
+                for index, agreement_uuid in enumerate(wanted, start=1):
+                    lock.ensure_held()
+
+                    def write(agreement_uuid: str = agreement_uuid) -> str:
+                        with engine.begin() as conn:
+                            log = ReviewLog(
+                                conn, schema, contract=contract.name,
+                                provider=providers.get(agreement_uuid, PROVIDER_AGENT),
+                                run_tag=run_tag, source_dir=str(rdir.root),
+                            )
+                            return contract.apply_one(
+                                runtime, conn, agreement_uuid, validation.accepted[agreement_uuid], manifest, log
+                            )
+
+                    try:
+                        applied[agreement_uuid] = run_with_lock_retry(
+                            write, log=runtime.context.log, what=f"review {contract.name} apply"
+                        )
+                    except SkipApply as exc:
+                        skipped[agreement_uuid] = str(exc)
+                    except Exception as exc:  # noqa: BLE001 - one agreement must not hide the rest
+                        runtime.context.log.exception("review %s apply: %s failed", contract.name, agreement_uuid)
+                        failed[agreement_uuid] = f"{type(exc).__name__}: {exc}"[:500]
+                    if index % 25 == 0 or index == total:
+                        emit(f"PROGRESS {name} {index}/{total} applied={len(applied)} failed={len(failed)}")
+        finally:
+            # Also after a lost lock or an interrupt, and across runs of one folder: the
+            # file is the uuid list for the next steps, so it must hold everything applied.
+            if applied or earlier:
+                _ = applied_file.write_text("".join(f"{u}\n" for u in sorted(earlier | set(applied))))
     else:
         emit(f"PROGRESS {name} 0/0")
 
@@ -453,7 +504,7 @@ def run_apply(
         "command": "apply",
         "dry_run": dry_run,
         "dir": str(rdir.root),
-        "provider": provider,
+        "providers": dict(Counter(providers.get(u, PROVIDER_AGENT) for u in applied)),
         "run_tag": run_tag,
         "counts": {
             "in_folder": len(manifest["items"]),

@@ -77,6 +77,19 @@ class _Fake(Contract):
         return "value set"
 
 
+class _Billed(_Fake):
+    """Writes the output of `x`, then fails."""
+
+    @override
+    def billed_label(self, runtime: Runtime) -> str:
+        return "billed:test-model"
+
+    @override
+    def judge_billed(self, runtime: Runtime, rdir: ReviewDir, manifest: dict[str, Any], emit: Printer) -> str:
+        base.write_json(rdir.output_path("x"), {"value": 5})
+        raise RuntimeError("api down")
+
+
 def _conn(lock: int = 1, *, log_table: bool = True) -> RecordingConnection:
     def answer(sql: str, _params: object) -> FakeResult:
         if "GET_LOCK" in sql:
@@ -142,6 +155,9 @@ class PrepareTests(_Case):
 
         self.assertEqual(result["counts"], {"requested": 1, "prepared": 0, "skipped": 1})
         self.assertFalse(self.rdir.root.exists())
+
+    def test_uuids_are_compared_without_case(self) -> None:
+        self.assertEqual(self._prepare(["A", "a", "GATED"], dry_run=True)["would_prepare"], ["a"])
 
     def test_no_scope_means_the_whole_backlog(self) -> None:
         self.assertEqual(self._prepare(None, dry_run=True)["would_prepare"], ["b-1", "b-2"])
@@ -211,7 +227,7 @@ class ApplyTests(_Case):
         self.assertEqual(result["applied"], {"ok": "value set"})
         self.assertEqual(result["skipped"], {"stale": "changed since prepare"})
         self.assertEqual(result["next_steps"], ["sections"])
-        self.assertEqual((result["provider"], result["run_tag"]), ("agent", "t1"))
+        self.assertEqual((result["providers"], result["run_tag"]), ({"agent": 1}, "t1"))
         logged = [params for sql, params in conn.executed if "INSERT INTO pdx.agent_review_log" in sql]
         self.assertEqual(len(logged), 1)
         self.assertEqual(
@@ -258,14 +274,33 @@ class ApplyTests(_Case):
         self.assertIn("agent_review_log", str(caught.exception))
         self.assertEqual(self.contract.applied, [])
 
-    def test_the_provider_file_names_who_judged(self) -> None:
-        self._folder()
-        base.write_json(self.rdir.provider_path, {"provider": "billed:gpt-5.4-mini"})
+    def test_the_provider_is_recorded_per_output_file(self) -> None:
+        _ = self._prepare(["mine", "theirs"])
+        self._out("mine", {"value": 1})
+        self._out("theirs", {"value": 2})
+        self.rdir.record_provider(["theirs"], "billed:gpt-5.4-mini")
         result, _, conn = self._apply(dry_run=False)
 
-        self.assertEqual(result["provider"], "billed:gpt-5.4-mini")
-        logged = [params for sql, params in conn.executed if "agent_review_log" in sql and "INSERT" in sql]
-        self.assertEqual(logged[0]["provider"], "billed:gpt-5.4-mini")
+        self.assertEqual(result["providers"], {"agent": 1, "billed:gpt-5.4-mini": 1})
+        logged = {p["agreement_uuid"]: p["provider"] for sql, p in conn.executed if "agent_review_log" in sql and "INSERT" in sql}
+        self.assertEqual(logged, {"mine": "agent", "theirs": "billed:gpt-5.4-mini"})
+
+    def test_the_applied_list_grows_across_runs_of_one_folder(self) -> None:
+        _ = self._prepare(["a", "b"])
+        self._out("a", {"value": 1})
+        _ = self._apply(dry_run=False)
+        self._out("b", {"value": 2})
+        _ = self._apply(dry_run=False, only=["B"])
+
+        self.assertEqual((self.rdir.root / "applied_uuids.txt").read_text(), "a\nb\n")
+
+    def test_only_names_what_it_could_not_apply(self) -> None:
+        self._folder()
+        result, _, _ = self._apply(dry_run=False, only=["bad", "none", "OK"])
+
+        self.assertEqual(list(result["applied"]), ["ok"])
+        self.assertIn("missing or rejected", result["skipped"]["bad"])
+        self.assertIn("missing or rejected", result["skipped"]["none"])
 
 
 class JudgeTests(_Case):
@@ -280,6 +315,18 @@ class JudgeTests(_Case):
             with self.assertRaises(billed.BilledProvidersDisabled):
                 _ = base.run_judge(self.contract, fake_runtime(_conn()), self.rdir, emit=self.lines.append)
         self.assertFalse(self.rdir.provider_path.exists())
+
+    def test_judge_records_only_the_files_it_wrote_even_when_it_fails(self) -> None:
+        contract = _Billed()
+        self.contract = contract
+        _ = self._prepare(["agent-wrote", "x", "y"])
+        self._out("agent-wrote", {"value": 1})
+        billed.configure(True)
+        with self.assertRaisesRegex(RuntimeError, "api down"):
+            _ = base.run_judge(contract, fake_runtime(_conn()), self.rdir, emit=self.lines.append)
+
+        self.assertEqual(self.rdir.providers(), {"x": "billed:test-model"})
+        self.assertEqual(self.rdir.provider_of("agent-wrote"), "agent")
 
     def test_a_contract_without_a_billed_provider_says_so(self) -> None:
         _ = self._prepare(["a"])

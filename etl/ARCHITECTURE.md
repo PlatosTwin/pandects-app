@@ -107,9 +107,9 @@ A judgment step is a review contract in `etl/src/etl/agent/review/`: one file fo
 | Folder | `prepare` writes `manifest.json`, `BRIEF.md` (the rules for the judge) and `in/<uuid>.*`. The judge writes `out/<uuid>.json`. Use a new folder for each run, outside the repo and outside any worktree. |
 | Dry run | `prepare` and `apply` change nothing without `--apply`. `validate` only reads files. |
 | Validator | `validate` checks every output file against the contract and lists accepted, rejected and missing agreements. `apply` runs the same checks and applies only accepted files. |
-| Backup and log | `apply` writes each changed row to `agent_review_log` with the old and the new values, in the same transaction as the change, one transaction per agreement, under the writer lock. The table comes from `etl/sql/migrations/20261214_agent_review.sql`; `apply` never creates it. |
+| Backup and log | `apply` writes each row a judgment changes to `agent_review_log` with the old and the new values (rows the pipeline derives from them, such as the counsel mapping and the search tables, are rebuilt and not logged), in the same transaction as the change, one transaction per agreement, under the writer lock. The table comes from `etl/sql/migrations/20261214_agent_review.sql`; `apply` never creates it. |
 | After apply | The result names the steps to run next (`next_steps`), and `applied_uuids.txt` in the folder is the uuid file for them. |
-| Billed provider | `judge` fills `out/` with the billed model where the pipeline has one (`taxonomy`, `metadata`). It is refused while billed providers are off. `PROVIDER.json` records who judged. |
+| Billed provider | `judge` fills `out/` with the billed model where the pipeline has one (`taxonomy`, `metadata`). It is refused while billed providers are off. `PROVIDER.json` records, per output file, which ones the billed provider wrote; every other file counts as `agent`. |
 
 To add a contract, subclass `Contract` in a new module and add it to `CONTRACTS` in `review/__init__.py`.
 

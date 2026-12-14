@@ -39,6 +39,8 @@ from etl.defs.resources import TaxonomyMode
 MAX_CODES_PER_SECTION = 4
 TITLE_CHARS = 160
 BILLED_SECTIONS_PER_REQUEST = 5
+# From this many sections on, a file with no category on any line is refused.
+MIN_SECTIONS_FOR_EMPTY_CHECK = 10
 AGENT_MODEL_LABEL = "agent"
 
 
@@ -276,6 +278,13 @@ class TaxonomyContract(Contract):
             raise problems(errors)
         if dropped_parents:
             notes.append(f"dropped {dropped_parents} parent codes that came with their child")
+        empty = sum(1 for codes in judgment.values() if not codes)
+        if len(judgment) >= MIN_SECTIONS_FOR_EMPTY_CHECK and empty == len(judgment):
+            raise problems(
+                [f"every one of the {empty} lines is []: an agreement has sections that fit the taxonomy; judge it again"]
+            )
+        if judgment and empty * 2 > len(judgment):
+            notes.append(f"{empty} of {len(judgment)} sections have no category: check that the file is complete")
         return judgment, notes
 
     def _current_labels(self, conn: Connection, schema: str, section_uuids: Sequence[str]) -> dict[str, dict[str, Any]]:
@@ -354,11 +363,22 @@ class TaxonomyContract(Contract):
                 },
                 after={"section_standard_id_gold_label": payload, "gold_label_model": model_label},
             )
-            _ = conn.execute(update, {"payload": payload, "model": model_label, "section_uuid": section_uuid})
+            done = conn.execute(update, {"payload": payload, "model": model_label, "section_uuid": section_uuid})
+            if done.rowcount != 1:
+                # Raised inside the transaction: the agreement rolls back with its log rows.
+                raise RuntimeError(f"section {section_uuid} got a gold label from another writer during apply")
         return f"labeled {len(todo)} sections; {already} already had a gold label"
 
+    def billed_label(self, runtime: Runtime) -> str:
+        return f"billed:{runtime.pipeline_config.taxonomy_llm_model}"
+
     def judge_billed(self, runtime: Runtime, rdir: ReviewDir, manifest: dict[str, Any], emit: Printer) -> str:
-        """The pipeline's own titles-only prompt, one request per few sections, same output files."""
+        """The pipeline's own titles-only prompt, one request per few sections, same output files.
+
+        A file is written only when the model answered every section. A section the
+        model left out is not the same as "no category": the pipeline leaves it
+        unlabeled, so it is asked again, and so does this provider.
+        """
         from etl.defs.h_taxonomy_asset import _fetch_taxonomy_json, _oai_client
         from etl.domain.h_taxonomy import (
             TaxonomyLLMRow,
@@ -374,6 +394,7 @@ class TaxonomyContract(Contract):
         code_of = {standard_id: code for code, standard_id in manifest["codes"].items()}
         pending = [u for u in sorted(manifest["items"]) if not rdir.output_path(u).exists()]
         emit(f"PROGRESS review_taxonomy_judge 0/{len(pending)}")
+        incomplete: list[str] = []
         for index, agreement_uuid in enumerate(pending, start=1):
             sections = manifest["items"][agreement_uuid]["sections"]
             rows: list[TaxonomyLLMRow] = []
@@ -393,7 +414,7 @@ class TaxonomyContract(Contract):
                     }
                 )
             number_of = {s["section_uuid"]: str(n) for n, s in enumerate(sections, 1)}
-            output: dict[str, list[str]] = {n: [] for n in number_of.values()}
+            output: dict[str, list[str]] = {}
             for start in range(0, len(rows), BILLED_SECTIONS_PER_REQUEST):
                 group = rows[start : start + BILLED_SECTIONS_PER_REQUEST]
                 body = build_taxonomy_llm_request_body(
@@ -406,9 +427,17 @@ class TaxonomyContract(Contract):
                 for section_uuid, standard_ids in parse_taxonomy_llm_response_text(response.output_text).items():
                     if section_uuid in number_of:
                         output[number_of[section_uuid]] = [code_of[i] for i in standard_ids if i in code_of]
-            write_json(rdir.output_path(agreement_uuid), output)
-            emit(f"PROGRESS review_taxonomy_judge {index}/{len(pending)}")
-        return f"billed:{model}"
+            unanswered = len(number_of) - len(output)
+            if unanswered:
+                incomplete.append(agreement_uuid)
+                runtime.context.log.warning(
+                    "review taxonomy judge: %s: the model left %s of %s sections unanswered; no file written",
+                    agreement_uuid, unanswered, len(number_of),
+                )
+            else:
+                write_json(rdir.output_path(agreement_uuid), dict(sorted(output.items(), key=lambda kv: int(kv[0]))))
+            emit(f"PROGRESS review_taxonomy_judge {index}/{len(pending)} incomplete={len(incomplete)}")
+        return self.billed_label(runtime)
 
 
 def gold_label_model_for(provider: str) -> str:

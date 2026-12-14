@@ -40,7 +40,7 @@ def _section_rows(gold: dict[str, str | None], *, agreement: str = "a") -> list[
 
 
 def _conn(rows: list[dict[str, Any]]) -> RecordingConnection:
-    return RecordingConnection(lambda sql, _p: FakeResult(rows) if "FROM pdx.sections" in sql else FakeResult())
+    return RecordingConnection(lambda sql, _p: FakeResult(rows) if "FROM pdx.sections" in sql else FakeResult(rowcount=1))
 
 
 def _log(conn: RecordingConnection, provider: str = "agent") -> ReviewLog:
@@ -102,6 +102,13 @@ class ValidateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "5 codes, the limit is 4"):
             _ = CONTRACT.validate_one("a", {"1": ["T001", "T002", "T003", "T004", "T005"]}, manifest)
 
+    def test_a_file_with_no_category_at_all_is_refused_and_a_mostly_empty_one_is_noted(self) -> None:
+        manifest = _manifest(10)
+        with self.assertRaisesRegex(ValueError, "every one of the 10 lines"):
+            _ = CONTRACT.validate_one("a", {str(n): [] for n in range(1, 11)}, manifest)
+        _, notes = CONTRACT.validate_one("a", {**{str(n): [] for n in range(1, 10)}, "10": ["T004"]}, manifest)
+        self.assertEqual(notes, ["9 of 10 sections have no category: check that the file is complete"])
+
     def test_all_problems_of_a_file_come_back_together(self) -> None:
         with self.assertRaises(ValueError) as caught:
             _ = self._check({"1": ["T999"], "2": 5})
@@ -130,6 +137,15 @@ class ApplyTests(unittest.TestCase):
         self.assertEqual([p["target_key"] for p in logged], ["s1", "s2"])
         self.assertEqual(json.loads(logged[0]["before_json"]), {"section_standard_id_gold_label": None, "gold_label_model": None})
         self.assertEqual(json.loads(logged[0]["after_json"]), {"section_standard_id_gold_label": '["c1"]', "gold_label_model": "agent"})
+
+    def test_a_label_set_by_another_writer_during_apply_fails_the_agreement(self) -> None:
+        conn = RecordingConnection(
+            lambda sql, _p: FakeResult(_section_rows({"s1": None, "s2": None, "s3": None}))
+            if "FROM pdx.sections" in sql
+            else FakeResult(rowcount=0 if "UPDATE pdx.sections" in sql else 1)
+        )
+        with self.assertRaisesRegex(RuntimeError, "another writer"):
+            _ = CONTRACT.apply_one(fake_runtime(conn), conn, "a", self.JUDGMENT, _manifest(), _log(conn))  # pyright: ignore[reportArgumentType]
 
     def test_a_billed_provider_is_recorded_by_model_name(self) -> None:
         conn = _conn(_section_rows({"s1": None, "s2": None, "s3": None}))
@@ -229,14 +245,21 @@ class BilledProviderTests(unittest.TestCase):
 
     def test_writes_the_same_output_format_and_skips_finished_agreements(self) -> None:
         requests: list[dict[str, Any]] = []
+        answers: list[dict[str, list[str]]] = [
+            {"s1": ["c1"], "s2": [], "s3": ["p2", "unknown-id"], "not-mine": ["c1"]},
+            {"h1": ["c1"]},  # leaves h2 unanswered
+        ]
 
         def create(**body: Any) -> Any:
             requests.append(body)
-            return SimpleNamespace(output_text=json.dumps({"s1": ["c1"], "s3": ["p2", "unknown-id"], "not-mine": ["c1"]}))
+            return SimpleNamespace(output_text=json.dumps(answers.pop(0)))
 
         client = SimpleNamespace(responses=SimpleNamespace(create=create))
         manifest = _manifest()
         manifest["items"]["done"] = {"sections": [{"section_uuid": "d1", "article_title": "A", "section_title": "B"}]}
+        manifest["items"]["half"] = {
+            "sections": [{"section_uuid": f"h{i}", "article_title": "A", "section_title": "B"} for i in (1, 2)]
+        }
         with (
             tempfile.TemporaryDirectory() as tmp,
             patch("etl.defs.h_taxonomy_asset._oai_client", return_value=client),
@@ -249,11 +272,15 @@ class BilledProviderTests(unittest.TestCase):
             provider = CONTRACT.judge_billed(fake_runtime(conn), rdir, manifest, lambda _line: None)
             output = json.loads(rdir.output_path("a").read_text())
             untouched = rdir.output_path("done").read_text()
+            half_written = rdir.output_path("half").exists()
 
         self.assertEqual(provider, "billed:gpt-5.4-mini")
         self.assertEqual(output, {"1": ["T002"], "2": [], "3": ["T004"]})
         self.assertEqual(untouched, '{"1": []}')
-        self.assertEqual(len(requests), 1)
+        self.assertEqual(len(requests), 2)
+        # A section the model left out is not "no category": no file, so it is asked again.
+        self.assertFalse(half_written)
+        self.assertEqual(CONTRACT.billed_label(fake_runtime(conn)), "billed:gpt-5.4-mini")
         self.assertEqual(requests[0]["model"], "gpt-5.4-mini")
         # The billed output passes the same validator as an agent's file.
         self.assertEqual(CONTRACT.validate_one("a", output, manifest)[0], {"s1": ["c1"], "s2": [], "s3": ["p2"]})
