@@ -351,6 +351,9 @@ class ChartStoreTests(unittest.TestCase):
 
 
 class ChartRouteTests(unittest.TestCase):
+    # Whether the fake access context reports a signed-in reader.
+    signed_in: bool
+
     def setUp(self) -> None:
         app = Flask(__name__)
         app.config.update(
@@ -455,7 +458,8 @@ class ChartRouteTests(unittest.TestCase):
                     self.assertNotIn(f'"{step["id"]}"', text)
                 # Free text that can describe the whole deal is not sent.
                 self.assertEqual(preview["summary"], "")
-                self.assertTrue(all(e["note"] is None for e in preview["entities"]))
+                entities = cast("list[dict[str, Any]]", preview["entities"])
+                self.assertTrue(all(e["note"] is None for e in entities))
                 for entity in stored["entities"]:
                     if entity.get("note"):
                         self.assertNotIn(entity["note"], text)
