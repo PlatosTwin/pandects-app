@@ -193,6 +193,24 @@ class PushScriptSourceTests(unittest.TestCase):
         self.assertIn('"restore_table_row_counts": restore_table_row_counts', script)
 
 
+class R2ConstantsTests(unittest.TestCase):
+    """The backend image does not ship bulk/, so each side keeps its own copy."""
+
+    def test_bulk_and_backend_name_the_same_r2_bucket_and_hosts(self) -> None:
+        from backend.services import dumps
+
+        script = _PUSH_TO_R2_PATH.read_text()
+        push_values = {
+            name: value
+            for name, value in re.findall(r'^([A-Z0-9_]+)="([^"]*)"$', script, re.MULTILINE)
+        }
+        self.assertEqual(push_values["R2_BUCKET_NAME"], dumps.R2_BUCKET_NAME)
+        self.assertEqual(push_values["R2_ENDPOINT"], dumps.R2_ENDPOINT)
+        self.assertEqual(push_values["PUBLIC_DEV_BASE"], dumps.PUBLIC_DEV_BASE)
+        self.assertEqual(_RESTORE_MODULE.R2_BUCKET_NAME, dumps.R2_BUCKET_NAME)
+        self.assertEqual(_RESTORE_MODULE.R2_ENDPOINT, dumps.R2_ENDPOINT)
+
+
 class BulkSyncMetadataTests(unittest.TestCase):
     def test_restore_reads_the_promoted_logical_manifest(self) -> None:
         self.assertEqual(
