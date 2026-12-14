@@ -19,9 +19,11 @@
 
 ```bash
 python3 -m venv backend/venv
-backend/venv/bin/python -m pip install -r backend/requirements.txt
+backend/venv/bin/python -m pip install -r backend/requirements-dev.txt
 cp backend/.env.example backend/.env
 ```
+
+`requirements.txt` lists the packages of the production image, and `requirements-dev.txt` adds development tools. Both are edited by hand; never write a `pip freeze` into them. To change a pin, edit the line in the right file, run `backend/venv/bin/python -m pip install -r backend/requirements-dev.txt`, then run the tests.
 
 ## Public-safe local commands
 
