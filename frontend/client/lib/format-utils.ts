@@ -72,20 +72,6 @@ export function formatNumberValue(
   }).format(value);
 }
 
-/**
- * Formats a number as currency (USD)
- * @param value - Number or null
- * @returns Formatted currency string or "—" if null/undefined
- */
-export function formatCurrencyValue(value?: number | null): string {
-  if (value === null || value === undefined) return "—";
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    maximumFractionDigits: 2,
-  }).format(value);
-}
-
 export function formatCompactCurrencyValue(value?: number | null): string {
   if (value === null || value === undefined) return "—";
   const absoluteValue = Math.abs(value);
