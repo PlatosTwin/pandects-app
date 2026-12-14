@@ -18,11 +18,13 @@ on:
     paths:
       - "etl/**"
       - ".github/workflows/etl-quality.yml"
+      - "ruff.toml"
   push:
     branches: [ main ]
     paths:
       - "etl/**"
       - ".github/workflows/etl-quality.yml"
+      - "ruff.toml"
   workflow_dispatch:
 
 permissions:
@@ -68,6 +70,11 @@ jobs:
           uv sync --frozen \
             --python "${{ steps.python.outputs.python-path }}" \
             --no-install-package mysqlclient
+
+      # Settings are in the root ruff.toml. The version is pinned here and in
+      # the Makefile (etl-lint); change both together.
+      - name: Run ruff
+        run: uv tool run ruff@0.17.7 check etl
 
       - name: Run basedpyright
         # Same command as `make etl-typecheck`; reads [tool.basedpyright] in
