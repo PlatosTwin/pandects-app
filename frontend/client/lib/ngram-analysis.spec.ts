@@ -36,11 +36,11 @@ describe("highlightPhrase", () => {
   it("splits text into matching and non-matching parts", () => {
     const parts = highlightPhrase("This is a tax indemnity clause", "tax indemnity");
     expect(parts).toHaveLength(3);
-    expect(parts[1]).toEqual({ text: "tax indemnity", match: true });
+    expect(parts[1]).toEqual({ text: "tax indemnity", hit: true });
   });
 
   it("returns whole string unchanged when phrase is empty", () => {
     const parts = highlightPhrase("hello", "");
-    expect(parts).toEqual([{ text: "hello", match: false }]);
+    expect(parts).toEqual([{ text: "hello", hit: false }]);
   });
 });

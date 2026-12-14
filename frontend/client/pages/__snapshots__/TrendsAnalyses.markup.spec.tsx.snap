@@ -1,0 +1,1311 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`TrendsAnalyses markup > renders the same markup in the default and the value metric modes > deal count metrics 1`] = `
+"<div class="app-frame flex-1 py-8">
+<header class="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
+<div class="min-w-0">
+<h1 class="text-[clamp(1.625rem,1.25rem+1.25vw,2rem)] font-semibold leading-tight tracking-tight text-foreground">Trends &amp; Analyses</h1>
+<div class="mt-2 text-sm text-muted-foreground sm:text-base">
+<span class="prose-copy">Charts of public and private targets, types of buyer, and target and acquirer industries across the dataset, most of them by filing year.</span>
+</div>
+</div>
+</header>
+<div class="w-full">
+<div class="space-y-6">
+<div data-mock="tabs" class="space-y-4 *:data-[state=active]:mb-0">
+<div data-mock="tabs-list">
+<span data-mock="tabs-trigger" data-value="ownership">Ownership Structure</span>
+<span data-mock="tabs-trigger" data-value="industry">Industry Dynamics</span>
+</div>
+<div data-mock="tabs-content" data-value="ownership" class="space-y-6">
+<div class="space-y-6">
+<section aria-labelledby="_r_0_" class="rounded-xl border border-border bg-card shadow-raised p-4 sm:p-6">
+<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+<div class="min-w-0">
+<h2 id="_r_0_" class="text-lg font-semibold tracking-tight text-foreground">Public vs. Private Target Mix Over Time</h2>
+<div class="mt-1 text-sm text-muted-foreground">
+<span class="prose-copy">Share of public vs. private targets by filing year.</span>
+</div>
+</div>
+<div class="flex flex-wrap items-center gap-2 sm:justify-end">
+<div class="flex flex-col gap-1">
+<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Metric</p>
+<div dir="ltr" role="radiogroup" aria-label="Public vs. private target mix metric" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Deal count</button>
+<button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Value</button>
+</div>
+</div>
+</div>
+</div>
+<div class="mt-4 min-w-0">
+<p id="_r_3_" class="sr-only">100 percent stacked area chart showing public-target and private-target share by filing year.</p>
+<pre data-testid="stacked-share-chart">{
+ "ariaLabel": "100 percent stacked area chart showing public-target and private-target share by filing year.",
+ "data": [
+  {
+   "year": 2020,
+   "public": 12,
+   "private": 30
+  },
+  {
+   "year": 2021,
+   "public": 0,
+   "private": 4
+  }
+ ],
+ "describedBy": "_r_0_",
+ "series": [
+  {
+   "key": "public",
+   "label": "Public targets",
+   "color": "hsl(var(--chart-1))"
+  },
+  {
+   "key": "private",
+   "label": "Private targets",
+   "color": "hsl(var(--chart-2))"
+  }
+ ],
+ "tableId": "_r_3_",
+ "valueFormatter": [
+  "0",
+  "0",
+  "13",
+  "1,235",
+  "2,500,000",
+  "7,250,000,000"
+ ]
+}</pre>
+</div>
+<div class="mt-3 sm:hidden">
+<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Public vs. Private Target Mix Over Time chart">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-maximize-2" aria-hidden="true">
+<path d="M15 3h6v6">
+</path>
+<path d="m21 3-7 7">
+</path>
+<path d="m3 21 7-7">
+</path>
+<path d="M9 21H3v-6">
+</path>
+</svg>Expand</button>
+</div>
+</section>
+<section aria-labelledby="_r_1_" class="rounded-xl border border-border bg-card shadow-raised p-4 sm:p-6">
+<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+<div class="min-w-0">
+<h2 id="_r_1_" class="text-lg font-semibold tracking-tight text-foreground">Public vs. Private Deal Size</h2>
+<div class="mt-1 text-sm text-muted-foreground">
+<span class="prose-copy">Median deal value by year; shaded bands show the 25th to 75th percentile range.</span>
+</div>
+</div>
+</div>
+<div class="mt-4 min-w-0">
+<p id="_r_4_" class="sr-only">Line chart showing median reported deal size with 25th to 75th percentile bands for public and private targets by filing year.</p>
+<pre data-testid="median-band-chart">{
+ "ariaLabel": "Line chart showing median reported deal size with percentile bands for public and private targets by filing year.",
+ "data": [
+  {
+   "year": 2020,
+   "public_low": 100,
+   "public_band": 800,
+   "public_median": 250,
+   "private_low": 50,
+   "private_band": 0,
+   "private_median": 60
+  },
+  {
+   "year": 2021,
+   "public_low": 0,
+   "public_band": 0,
+   "public_median": null,
+   "private_low": 10,
+   "private_band": 0,
+   "private_median": 20
+  }
+ ],
+ "describedBy": "_r_1_",
+ "tableId": "_r_4_",
+ "valueFormatter": [
+  "$0",
+  "$0",
+  "$13",
+  "$1.23K",
+  "$2.5M",
+  "$7.25B"
+ ]
+}</pre>
+</div>
+<div class="mt-3 sm:hidden">
+<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Public vs. Private Deal Size chart">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-maximize-2" aria-hidden="true">
+<path d="M15 3h6v6">
+</path>
+<path d="m21 3-7 7">
+</path>
+<path d="m3 21 7-7">
+</path>
+<path d="M9 21H3v-6">
+</path>
+</svg>Expand</button>
+</div>
+</section>
+<section aria-labelledby="_r_2_" class="rounded-xl border border-border bg-card shadow-raised p-4 sm:p-6">
+<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+<div class="min-w-0">
+<h2 id="_r_2_" class="text-lg font-semibold tracking-tight text-foreground">Target Type by Buyer Type</h2>
+<div class="mt-1 text-sm text-muted-foreground">
+<span class="prose-copy">Deal count or median deal value for each pairing of target type and buyer type.</span>
+</div>
+</div>
+<div class="flex flex-wrap items-center gap-2 sm:justify-end">
+<div class="flex flex-col gap-1">
+<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Heatmap metric</p>
+<div dir="ltr" role="radiogroup" aria-label="Target type by buyer type metric" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Deal count</button>
+<button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Median value</button>
+</div>
+</div>
+</div>
+</div>
+<div class="mt-4 min-w-0">
+<div class="overflow-x-auto rounded-lg border border-border bg-background/80">
+<table class="w-full min-w-160 table-fixed border-collapse text-sm sm:min-w-4xl">
+<caption class="sr-only">Target type by buyer type heatmap</caption>
+<thead>
+<tr class="border-b border-border">
+<th class="sticky left-0 z-10 w-24 bg-background px-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--foreground)/0.12)] sm:w-64 sm:px-3 py-2 font-semibold">Segment</th>
+<th class="w-44 px-3 py-2 text-center font-semibold text-foreground" title="Public buyer">
+<span class="block overflow-hidden text-ellipsis whitespace-nowrap">Public buyer</span>
+</th>
+<th class="w-44 px-3 py-2 text-center font-semibold text-foreground" title="Private equity">
+<span class="block overflow-hidden text-ellipsis whitespace-nowrap">Private equity</span>
+</th>
+<th class="w-44 px-3 py-2 text-center font-semibold text-foreground" title="Other">
+<span class="block overflow-hidden text-ellipsis whitespace-nowrap">Other</span>
+</th>
+</tr>
+</thead>
+<tbody>
+<tr class="border-b border-border/50 last:border-0">
+<th class="sticky left-0 z-10 w-24 bg-background px-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--foreground)/0.12)] sm:w-64 sm:px-3 py-3 font-medium" title="Public targets">
+<span class="block wrap-break-word sm:overflow-hidden sm:text-ellipsis sm:whitespace-nowrap">Public targets</span>
+</th>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" style="background-color: hsl(var(--heatmap) / 0.475);" aria-label="Public targets, Public buyer, Deal count: 9">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Deal count</p>
+<div class="mt-1 font-mono text-sm tabular-nums">9</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" style="background-color: hsl(var(--heatmap) / 0.225);" aria-label="Public targets, Private equity, Deal count: 3">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Deal count</p>
+<div class="mt-1 font-mono text-sm tabular-nums">3</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Public targets, Other, Deal count: 0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Deal count</p>
+<div class="mt-1 font-mono text-sm tabular-nums">0</div>
+</div>
+</td>
+</tr>
+<tr class="border-b border-border/50 last:border-0">
+<th class="sticky left-0 z-10 w-24 bg-background px-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--foreground)/0.12)] sm:w-64 sm:px-3 py-3 font-medium" title="Private targets">
+<span class="block wrap-break-word sm:overflow-hidden sm:text-ellipsis sm:whitespace-nowrap">Private targets</span>
+</th>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" style="background-color: hsl(var(--heatmap) / 0.85);" aria-label="Private targets, Public buyer, Deal count: 18">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Deal count</p>
+<div class="mt-1 font-mono text-sm tabular-nums">18</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Private targets, Private equity, Deal count: 0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Deal count</p>
+<div class="mt-1 font-mono text-sm tabular-nums">0</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" style="background-color: hsl(var(--heatmap) / 0.14166666666666666);" aria-label="Private targets, Other, Deal count: 1">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Deal count</p>
+<div class="mt-1 font-mono text-sm tabular-nums">1</div>
+</div>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="mt-4 text-xs text-muted-foreground">Private targets include PE-backed targets. Private-equity buyers are broken out separately from private strategic buyers.</div>
+</section>
+</div>
+</div>
+<div data-mock="tabs-content" data-value="industry" class="space-y-6">
+<div class="space-y-6">
+<section aria-labelledby="_r_b_" class="rounded-xl border border-border bg-card shadow-raised p-4 sm:p-6">
+<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+<div class="min-w-0">
+<h2 id="_r_b_" class="text-lg font-semibold tracking-tight text-foreground">Industry Composition Over Time</h2>
+<div class="mt-1 text-sm text-muted-foreground">
+<span class="prose-copy">Share of deals by target industry over time.</span>
+</div>
+</div>
+<div class="flex flex-wrap items-center gap-2 sm:justify-end">
+<div class="flex flex-col gap-1">
+<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Metric</p>
+<div dir="ltr" role="radiogroup" aria-label="Industry composition metric" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Deal count</button>
+<button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Value</button>
+</div>
+</div>
+</div>
+</div>
+<div class="mt-4 min-w-0">
+<p id="_r_e_" class="sr-only">100 percent stacked area chart showing target-industry composition by filing year.</p>
+<pre data-testid="stacked-share-chart">{
+ "ariaLabel": "100 percent stacked area chart showing target-industry composition by filing year.",
+ "data": [
+  {
+   "year": 2020,
+   "industry_0": 10,
+   "industry_1": 2,
+   "industry_2": 8,
+   "industry_3": 8,
+   "industry_4": 6,
+   "industry_5": 5,
+   "Other": 7
+  },
+  {
+   "year": 2021,
+   "industry_0": 4,
+   "industry_1": 9,
+   "industry_2": 0,
+   "industry_3": 0,
+   "industry_4": 0,
+   "industry_5": 0
+  },
+  {
+   "year": 2022,
+   "industry_0": 0,
+   "industry_1": 0,
+   "industry_2": 0,
+   "industry_3": 0,
+   "industry_4": 0,
+   "industry_5": 0
+  }
+ ],
+ "describedBy": "_r_b_",
+ "series": [
+  {
+   "key": "industry_0",
+   "label": "Technology",
+   "color": "hsl(var(--chart-1))"
+  },
+  {
+   "key": "industry_1",
+   "label": "Utilities",
+   "color": "hsl(var(--chart-2))"
+  },
+  {
+   "key": "industry_2",
+   "label": "Energy",
+   "color": "hsl(var(--chart-3))"
+  },
+  {
+   "key": "industry_3",
+   "label": "Healthcare",
+   "color": "hsl(var(--chart-4))"
+  },
+  {
+   "key": "industry_4",
+   "label": "Financials",
+   "color": "hsl(var(--chart-5))"
+  },
+  {
+   "key": "industry_5",
+   "label": "Unspecified",
+   "color": "hsl(var(--chart-6))"
+  },
+  {
+   "key": "Other",
+   "label": "Other",
+   "color": "hsl(var(--chart-neutral))"
+  }
+ ],
+ "tableId": "_r_e_",
+ "valueFormatter": [
+  "0",
+  "0",
+  "13",
+  "1,235",
+  "2,500,000",
+  "7,250,000,000"
+ ]
+}</pre>
+</div>
+<div class="mt-3 sm:hidden">
+<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Industry Composition Over Time chart">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-maximize-2" aria-hidden="true">
+<path d="M15 3h6v6">
+</path>
+<path d="m21 3-7 7">
+</path>
+<path d="m3 21 7-7">
+</path>
+<path d="M9 21H3v-6">
+</path>
+</svg>Expand</button>
+</div>
+</section>
+<section aria-labelledby="_r_c_" class="rounded-xl border border-border bg-card shadow-raised p-4 sm:p-6">
+<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+<div class="min-w-0">
+<h2 id="_r_c_" class="text-lg font-semibold tracking-tight text-foreground">Top Industry Pairings</h2>
+<div class="mt-1 text-sm text-muted-foreground">
+<span class="prose-copy">Most common target and acquirer industry combinations.</span>
+</div>
+</div>
+<div class="flex flex-wrap items-center gap-2 sm:justify-end">
+<div class="flex flex-col gap-1">
+<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Heatmap metric</p>
+<div dir="ltr" role="radiogroup" aria-label="Industry pairing metric" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Deal count</button>
+<button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Value</button>
+</div>
+</div>
+</div>
+</div>
+<div class="mt-4 min-w-0">
+<div class="overflow-x-auto rounded-lg border border-border bg-background/80">
+<table class="w-full min-w-160 table-fixed border-collapse text-sm sm:min-w-4xl">
+<caption class="sr-only">Target versus acquirer industry pairing heatmap</caption>
+<thead>
+<tr class="border-b border-border">
+<th class="sticky left-0 z-10 w-24 bg-background px-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--foreground)/0.12)] sm:w-64 sm:px-3 py-2 font-semibold">Segment</th>
+<th class="w-44 px-3 py-2 text-center font-semibold text-foreground" title="Technology">
+<span class="block overflow-hidden text-ellipsis whitespace-nowrap">Technology</span>
+</th>
+<th class="w-44 px-3 py-2 text-center font-semibold text-foreground" title="Healthcare">
+<span class="block overflow-hidden text-ellipsis whitespace-nowrap">Healthcare</span>
+</th>
+<th class="w-44 px-3 py-2 text-center font-semibold text-foreground" title="Utilities">
+<span class="block overflow-hidden text-ellipsis whitespace-nowrap">Utilities</span>
+</th>
+<th class="w-44 px-3 py-2 text-center font-semibold text-foreground" title="Financials">
+<span class="block overflow-hidden text-ellipsis whitespace-nowrap">Financials</span>
+</th>
+<th class="w-44 px-3 py-2 text-center font-semibold text-foreground" title="Energy">
+<span class="block overflow-hidden text-ellipsis whitespace-nowrap">Energy</span>
+</th>
+</tr>
+</thead>
+<tbody>
+<tr class="border-b border-border/50 last:border-0">
+<th class="sticky left-0 z-10 w-24 bg-background px-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--foreground)/0.12)] sm:w-64 sm:px-3 py-3 font-medium" title="Technology">
+<span class="block wrap-break-word sm:overflow-hidden sm:text-ellipsis sm:whitespace-nowrap">Technology</span>
+</th>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" style="background-color: hsl(var(--heatmap) / 0.85);" aria-label="Technology, Technology, Deal count: 7">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Deal count</p>
+<div class="mt-1 font-mono text-sm tabular-nums">7</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Technology, Healthcare, Deal count: 0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Deal count</p>
+<div class="mt-1 font-mono text-sm tabular-nums">0</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Technology, Utilities, Deal count: 0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Deal count</p>
+<div class="mt-1 font-mono text-sm tabular-nums">0</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" style="background-color: hsl(var(--heatmap) / 0.3142857142857143);" aria-label="Technology, Financials, Deal count: 2">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Deal count</p>
+<div class="mt-1 font-mono text-sm tabular-nums">2</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Technology, Energy, Deal count: 0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Deal count</p>
+<div class="mt-1 font-mono text-sm tabular-nums">0</div>
+</div>
+</td>
+</tr>
+<tr class="border-b border-border/50 last:border-0">
+<th class="sticky left-0 z-10 w-24 bg-background px-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--foreground)/0.12)] sm:w-64 sm:px-3 py-3 font-medium" title="Energy">
+<span class="block wrap-break-word sm:overflow-hidden sm:text-ellipsis sm:whitespace-nowrap">Energy</span>
+</th>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Energy, Technology, Deal count: 0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Deal count</p>
+<div class="mt-1 font-mono text-sm tabular-nums">0</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Energy, Healthcare, Deal count: 0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Deal count</p>
+<div class="mt-1 font-mono text-sm tabular-nums">0</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" style="background-color: hsl(var(--heatmap) / 0.6357142857142857);" aria-label="Energy, Utilities, Deal count: 5">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Deal count</p>
+<div class="mt-1 font-mono text-sm tabular-nums">5</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Energy, Financials, Deal count: 0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Deal count</p>
+<div class="mt-1 font-mono text-sm tabular-nums">0</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Energy, Energy, Deal count: 0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Deal count</p>
+<div class="mt-1 font-mono text-sm tabular-nums">0</div>
+</div>
+</td>
+</tr>
+<tr class="border-b border-border/50 last:border-0">
+<th class="sticky left-0 z-10 w-24 bg-background px-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--foreground)/0.12)] sm:w-64 sm:px-3 py-3 font-medium" title="Healthcare">
+<span class="block wrap-break-word sm:overflow-hidden sm:text-ellipsis sm:whitespace-nowrap">Healthcare</span>
+</th>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Healthcare, Technology, Deal count: 0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Deal count</p>
+<div class="mt-1 font-mono text-sm tabular-nums">0</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" style="background-color: hsl(var(--heatmap) / 0.6357142857142857);" aria-label="Healthcare, Healthcare, Deal count: 5">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Deal count</p>
+<div class="mt-1 font-mono text-sm tabular-nums">5</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Healthcare, Utilities, Deal count: 0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Deal count</p>
+<div class="mt-1 font-mono text-sm tabular-nums">0</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Healthcare, Financials, Deal count: 0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Deal count</p>
+<div class="mt-1 font-mono text-sm tabular-nums">0</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Healthcare, Energy, Deal count: 0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Deal count</p>
+<div class="mt-1 font-mono text-sm tabular-nums">0</div>
+</div>
+</td>
+</tr>
+<tr class="border-b border-border/50 last:border-0">
+<th class="sticky left-0 z-10 w-24 bg-background px-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--foreground)/0.12)] sm:w-64 sm:px-3 py-3 font-medium" title="Financials">
+<span class="block wrap-break-word sm:overflow-hidden sm:text-ellipsis sm:whitespace-nowrap">Financials</span>
+</th>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Financials, Technology, Deal count: 0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Deal count</p>
+<div class="mt-1 font-mono text-sm tabular-nums">0</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Financials, Healthcare, Deal count: 0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Deal count</p>
+<div class="mt-1 font-mono text-sm tabular-nums">0</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Financials, Utilities, Deal count: 0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Deal count</p>
+<div class="mt-1 font-mono text-sm tabular-nums">0</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Financials, Financials, Deal count: 0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Deal count</p>
+<div class="mt-1 font-mono text-sm tabular-nums">0</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" style="background-color: hsl(var(--heatmap) / 0.20714285714285713);" aria-label="Financials, Energy, Deal count: 1">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Deal count</p>
+<div class="mt-1 font-mono text-sm tabular-nums">1</div>
+</div>
+</td>
+</tr>
+<tr class="border-b border-border/50 last:border-0">
+<th class="sticky left-0 z-10 w-24 bg-background px-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--foreground)/0.12)] sm:w-64 sm:px-3 py-3 font-medium" title="Real Estate">
+<span class="block wrap-break-word sm:overflow-hidden sm:text-ellipsis sm:whitespace-nowrap">Real Estate</span>
+</th>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Real Estate, Technology, Deal count: 0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Deal count</p>
+<div class="mt-1 font-mono text-sm tabular-nums">0</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Real Estate, Healthcare, Deal count: 0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Deal count</p>
+<div class="mt-1 font-mono text-sm tabular-nums">0</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Real Estate, Utilities, Deal count: 0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Deal count</p>
+<div class="mt-1 font-mono text-sm tabular-nums">0</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Real Estate, Financials, Deal count: 0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Deal count</p>
+<div class="mt-1 font-mono text-sm tabular-nums">0</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Real Estate, Energy, Deal count: 0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Deal count</p>
+<div class="mt-1 font-mono text-sm tabular-nums">0</div>
+</div>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+<section aria-labelledby="_r_d_" class="rounded-xl border border-border bg-card shadow-raised p-4 sm:p-6">
+<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+<div class="min-w-0">
+<h2 id="_r_d_" class="text-lg font-semibold tracking-tight text-foreground">Sector Concentration Trend</h2>
+<div class="mt-1 text-sm text-muted-foreground">
+<span class="prose-copy">Share of annual activity accounted for by the five largest target industries.</span>
+</div>
+</div>
+<div class="flex flex-wrap items-center gap-2 sm:justify-end">
+<div class="flex flex-col gap-1">
+<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Metric</p>
+<div dir="ltr" role="radiogroup" aria-label="Sector concentration metric" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Deal count</button>
+<button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Value</button>
+</div>
+</div>
+</div>
+</div>
+<div class="mt-4 min-w-0">
+<div class="space-y-4">
+<p id="_r_f_" class="sr-only">Line chart showing the share of annual activity accounted for by the top five target industries.</p>
+<pre data-testid="percent-line-chart">{
+ "ariaLabel": "Line chart showing the share of annual activity accounted for by the top five target industries.",
+ "data": [
+  {
+   "year": 2020,
+   "share": 73.9
+  },
+  {
+   "year": 2021,
+   "share": 100
+  },
+  {
+   "year": 2022,
+   "share": 0
+  }
+ ],
+ "describedBy": "_r_d_",
+ "lineColor": "hsl(var(--chart-4))",
+ "tableId": "_r_f_"
+}</pre>
+<div class="flex flex-wrap gap-2">
+<span class="inline-flex items-center rounded-full border py-0.5 text-xs transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-transparent bg-background px-2 font-medium text-muted-foreground ring-1 ring-border">Technology</span>
+<span class="inline-flex items-center rounded-full border py-0.5 text-xs transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-transparent bg-background px-2 font-medium text-muted-foreground ring-1 ring-border">Utilities</span>
+<span class="inline-flex items-center rounded-full border py-0.5 text-xs transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-transparent bg-background px-2 font-medium text-muted-foreground ring-1 ring-border">Energy</span>
+<span class="inline-flex items-center rounded-full border py-0.5 text-xs transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-transparent bg-background px-2 font-medium text-muted-foreground ring-1 ring-border">Healthcare</span>
+<span class="inline-flex items-center rounded-full border py-0.5 text-xs transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-transparent bg-background px-2 font-medium text-muted-foreground ring-1 ring-border">Financials</span>
+</div>
+</div>
+</div>
+<div class="mt-3 sm:hidden">
+<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Sector Concentration Trend chart">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-maximize-2" aria-hidden="true">
+<path d="M15 3h6v6">
+</path>
+<path d="m21 3-7 7">
+</path>
+<path d="m3 21 7-7">
+</path>
+<path d="M9 21H3v-6">
+</path>
+</svg>Expand</button>
+</div>
+<div class="mt-4 text-xs text-muted-foreground">Share of these five industries in the latest year: <span class="font-mono tabular-nums text-foreground">0.0%</span>
+</div>
+</section>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>"
+`;
+
+exports[`TrendsAnalyses markup > renders the same markup in the default and the value metric modes > value metrics 1`] = `
+"<div class="app-frame flex-1 py-8">
+<header class="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
+<div class="min-w-0">
+<h1 class="text-[clamp(1.625rem,1.25rem+1.25vw,2rem)] font-semibold leading-tight tracking-tight text-foreground">Trends &amp; Analyses</h1>
+<div class="mt-2 text-sm text-muted-foreground sm:text-base">
+<span class="prose-copy">Charts of public and private targets, types of buyer, and target and acquirer industries across the dataset, most of them by filing year.</span>
+</div>
+</div>
+</header>
+<div class="w-full">
+<div class="space-y-6">
+<div data-mock="tabs" class="space-y-4 *:data-[state=active]:mb-0">
+<div data-mock="tabs-list">
+<span data-mock="tabs-trigger" data-value="ownership">Ownership Structure</span>
+<span data-mock="tabs-trigger" data-value="industry">Industry Dynamics</span>
+</div>
+<div data-mock="tabs-content" data-value="ownership" class="space-y-6">
+<div class="space-y-6">
+<section aria-labelledby="_r_0_" class="rounded-xl border border-border bg-card shadow-raised p-4 sm:p-6">
+<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+<div class="min-w-0">
+<h2 id="_r_0_" class="text-lg font-semibold tracking-tight text-foreground">Public vs. Private Target Mix Over Time</h2>
+<div class="mt-1 text-sm text-muted-foreground">
+<span class="prose-copy">Share of public vs. private targets by filing year.</span>
+</div>
+</div>
+<div class="flex flex-wrap items-center gap-2 sm:justify-end">
+<div class="flex flex-col gap-1">
+<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Metric</p>
+<div dir="ltr" role="radiogroup" aria-label="Public vs. private target mix metric" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Deal count</button>
+<button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Value</button>
+</div>
+</div>
+</div>
+</div>
+<div class="mt-4 min-w-0">
+<p id="_r_3_" class="sr-only">100 percent stacked area chart showing public-target and private-target share by filing year.</p>
+<pre data-testid="stacked-share-chart">{
+ "ariaLabel": "100 percent stacked area chart showing public-target and private-target share by filing year.",
+ "data": [
+  {
+   "year": 2020,
+   "public": 1500000000,
+   "private": 420000000
+  },
+  {
+   "year": 2021,
+   "public": 0,
+   "private": 12345
+  }
+ ],
+ "describedBy": "_r_0_",
+ "series": [
+  {
+   "key": "public",
+   "label": "Public targets",
+   "color": "hsl(var(--chart-1))"
+  },
+  {
+   "key": "private",
+   "label": "Private targets",
+   "color": "hsl(var(--chart-2))"
+  }
+ ],
+ "tableId": "_r_3_",
+ "valueFormatter": [
+  "$0",
+  "$0",
+  "$13",
+  "$1.23K",
+  "$2.5M",
+  "$7.25B"
+ ]
+}</pre>
+</div>
+<div class="mt-3 sm:hidden">
+<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Public vs. Private Target Mix Over Time chart">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-maximize-2" aria-hidden="true">
+<path d="M15 3h6v6">
+</path>
+<path d="m21 3-7 7">
+</path>
+<path d="m3 21 7-7">
+</path>
+<path d="M9 21H3v-6">
+</path>
+</svg>Expand</button>
+</div>
+</section>
+<section aria-labelledby="_r_1_" class="rounded-xl border border-border bg-card shadow-raised p-4 sm:p-6">
+<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+<div class="min-w-0">
+<h2 id="_r_1_" class="text-lg font-semibold tracking-tight text-foreground">Public vs. Private Deal Size</h2>
+<div class="mt-1 text-sm text-muted-foreground">
+<span class="prose-copy">Median deal value by year; shaded bands show the 25th to 75th percentile range.</span>
+</div>
+</div>
+</div>
+<div class="mt-4 min-w-0">
+<p id="_r_4_" class="sr-only">Line chart showing median reported deal size with 25th to 75th percentile bands for public and private targets by filing year.</p>
+<pre data-testid="median-band-chart">{
+ "ariaLabel": "Line chart showing median reported deal size with percentile bands for public and private targets by filing year.",
+ "data": [
+  {
+   "year": 2020,
+   "public_low": 100,
+   "public_band": 800,
+   "public_median": 250,
+   "private_low": 50,
+   "private_band": 0,
+   "private_median": 60
+  },
+  {
+   "year": 2021,
+   "public_low": 0,
+   "public_band": 0,
+   "public_median": null,
+   "private_low": 10,
+   "private_band": 0,
+   "private_median": 20
+  }
+ ],
+ "describedBy": "_r_1_",
+ "tableId": "_r_4_",
+ "valueFormatter": [
+  "$0",
+  "$0",
+  "$13",
+  "$1.23K",
+  "$2.5M",
+  "$7.25B"
+ ]
+}</pre>
+</div>
+<div class="mt-3 sm:hidden">
+<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Public vs. Private Deal Size chart">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-maximize-2" aria-hidden="true">
+<path d="M15 3h6v6">
+</path>
+<path d="m21 3-7 7">
+</path>
+<path d="m3 21 7-7">
+</path>
+<path d="M9 21H3v-6">
+</path>
+</svg>Expand</button>
+</div>
+</section>
+<section aria-labelledby="_r_2_" class="rounded-xl border border-border bg-card shadow-raised p-4 sm:p-6">
+<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+<div class="min-w-0">
+<h2 id="_r_2_" class="text-lg font-semibold tracking-tight text-foreground">Target Type by Buyer Type</h2>
+<div class="mt-1 text-sm text-muted-foreground">
+<span class="prose-copy">Deal count or median deal value for each pairing of target type and buyer type.</span>
+</div>
+</div>
+<div class="flex flex-wrap items-center gap-2 sm:justify-end">
+<div class="flex flex-col gap-1">
+<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Heatmap metric</p>
+<div dir="ltr" role="radiogroup" aria-label="Target type by buyer type metric" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Deal count</button>
+<button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Median value</button>
+</div>
+</div>
+</div>
+</div>
+<div class="mt-4 min-w-0">
+<div class="overflow-x-auto rounded-lg border border-border bg-background/80">
+<table class="w-full min-w-160 table-fixed border-collapse text-sm sm:min-w-4xl">
+<caption class="sr-only">Target type by buyer type heatmap</caption>
+<thead>
+<tr class="border-b border-border">
+<th class="sticky left-0 z-10 w-24 bg-background px-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--foreground)/0.12)] sm:w-64 sm:px-3 py-2 font-semibold">Segment</th>
+<th class="w-44 px-3 py-2 text-center font-semibold text-foreground" title="Public buyer">
+<span class="block overflow-hidden text-ellipsis whitespace-nowrap">Public buyer</span>
+</th>
+<th class="w-44 px-3 py-2 text-center font-semibold text-foreground" title="Private equity">
+<span class="block overflow-hidden text-ellipsis whitespace-nowrap">Private equity</span>
+</th>
+<th class="w-44 px-3 py-2 text-center font-semibold text-foreground" title="Other">
+<span class="block overflow-hidden text-ellipsis whitespace-nowrap">Other</span>
+</th>
+</tr>
+</thead>
+<tbody>
+<tr class="border-b border-border/50 last:border-0">
+<th class="sticky left-0 z-10 w-24 bg-background px-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--foreground)/0.12)] sm:w-64 sm:px-3 py-3 font-medium" title="Public targets">
+<span class="block wrap-break-word sm:overflow-hidden sm:text-ellipsis sm:whitespace-nowrap">Public targets</span>
+</th>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" style="background-color: hsl(var(--heatmap) / 0.26666666666666666);" aria-label="Public targets, Public buyer, Median value: $2M">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Median value</p>
+<div class="mt-1 font-mono text-sm tabular-nums">$2M</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" style="" aria-label="Public targets, Private equity, Median value: —">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Median value</p>
+<div class="mt-1 font-mono text-sm tabular-nums">—</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Public targets, Other, Median value: —">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Median value</p>
+<div class="mt-1 font-mono text-sm tabular-nums">—</div>
+</div>
+</td>
+</tr>
+<tr class="border-b border-border/50 last:border-0">
+<th class="sticky left-0 z-10 w-24 bg-background px-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--foreground)/0.12)] sm:w-64 sm:px-3 py-3 font-medium" title="Private targets">
+<span class="block wrap-break-word sm:overflow-hidden sm:text-ellipsis sm:whitespace-nowrap">Private targets</span>
+</th>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" style="background-color: hsl(var(--heatmap) / 0.13333333333333333);" aria-label="Private targets, Public buyer, Median value: $400K">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Median value</p>
+<div class="mt-1 font-mono text-sm tabular-nums">$400K</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Private targets, Private equity, Median value: —">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Median value</p>
+<div class="mt-1 font-mono text-sm tabular-nums">—</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" style="background-color: hsl(var(--heatmap) / 0.85);" aria-label="Private targets, Other, Median value: $9M">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Median value</p>
+<div class="mt-1 font-mono text-sm tabular-nums">$9M</div>
+</div>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="mt-4 text-xs text-muted-foreground">Private targets include PE-backed targets. Private-equity buyers are broken out separately from private strategic buyers.</div>
+</section>
+</div>
+</div>
+<div data-mock="tabs-content" data-value="industry" class="space-y-6">
+<div class="space-y-6">
+<section aria-labelledby="_r_b_" class="rounded-xl border border-border bg-card shadow-raised p-4 sm:p-6">
+<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+<div class="min-w-0">
+<h2 id="_r_b_" class="text-lg font-semibold tracking-tight text-foreground">Industry Composition Over Time</h2>
+<div class="mt-1 text-sm text-muted-foreground">
+<span class="prose-copy">Share of deals by target industry over time.</span>
+</div>
+</div>
+<div class="flex flex-wrap items-center gap-2 sm:justify-end">
+<div class="flex flex-col gap-1">
+<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Metric</p>
+<div dir="ltr" role="radiogroup" aria-label="Industry composition metric" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Deal count</button>
+<button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Value</button>
+</div>
+</div>
+</div>
+</div>
+<div class="mt-4 min-w-0">
+<p id="_r_e_" class="sr-only">100 percent stacked area chart showing target-industry composition by filing year.</p>
+<pre data-testid="stacked-share-chart">{
+ "ariaLabel": "100 percent stacked area chart showing target-industry composition by filing year.",
+ "data": [
+  {
+   "year": 2020,
+   "industry_0": 9000000,
+   "industry_1": 8000000,
+   "industry_2": 5000000,
+   "industry_3": 3000000,
+   "industry_4": 2000000,
+   "industry_5": 1000000,
+   "Other": 700000
+  },
+  {
+   "year": 2021,
+   "industry_0": 0,
+   "industry_1": 50,
+   "industry_2": 100,
+   "industry_3": 0,
+   "industry_4": 0,
+   "industry_5": 0
+  },
+  {
+   "year": 2022,
+   "industry_0": 0,
+   "industry_1": 0,
+   "industry_2": 0,
+   "industry_3": 0,
+   "industry_4": 0,
+   "industry_5": 0
+  }
+ ],
+ "describedBy": "_r_b_",
+ "series": [
+  {
+   "key": "industry_0",
+   "label": "Healthcare",
+   "color": "hsl(var(--chart-1))"
+  },
+  {
+   "key": "industry_1",
+   "label": "Utilities",
+   "color": "hsl(var(--chart-2))"
+  },
+  {
+   "key": "industry_2",
+   "label": "Technology",
+   "color": "hsl(var(--chart-3))"
+  },
+  {
+   "key": "industry_3",
+   "label": "Real Estate",
+   "color": "hsl(var(--chart-4))"
+  },
+  {
+   "key": "industry_4",
+   "label": "Unspecified",
+   "color": "hsl(var(--chart-5))"
+  },
+  {
+   "key": "industry_5",
+   "label": "Energy",
+   "color": "hsl(var(--chart-6))"
+  },
+  {
+   "key": "Other",
+   "label": "Other",
+   "color": "hsl(var(--chart-neutral))"
+  }
+ ],
+ "tableId": "_r_e_",
+ "valueFormatter": [
+  "$0",
+  "$0",
+  "$13",
+  "$1.23K",
+  "$2.5M",
+  "$7.25B"
+ ]
+}</pre>
+</div>
+<div class="mt-3 sm:hidden">
+<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Industry Composition Over Time chart">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-maximize-2" aria-hidden="true">
+<path d="M15 3h6v6">
+</path>
+<path d="m21 3-7 7">
+</path>
+<path d="m3 21 7-7">
+</path>
+<path d="M9 21H3v-6">
+</path>
+</svg>Expand</button>
+</div>
+</section>
+<section aria-labelledby="_r_c_" class="rounded-xl border border-border bg-card shadow-raised p-4 sm:p-6">
+<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+<div class="min-w-0">
+<h2 id="_r_c_" class="text-lg font-semibold tracking-tight text-foreground">Top Industry Pairings</h2>
+<div class="mt-1 text-sm text-muted-foreground">
+<span class="prose-copy">Most common target and acquirer industry combinations.</span>
+</div>
+</div>
+<div class="flex flex-wrap items-center gap-2 sm:justify-end">
+<div class="flex flex-col gap-1">
+<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Heatmap metric</p>
+<div dir="ltr" role="radiogroup" aria-label="Industry pairing metric" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Deal count</button>
+<button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Value</button>
+</div>
+</div>
+</div>
+</div>
+<div class="mt-4 min-w-0">
+<div class="overflow-x-auto rounded-lg border border-border bg-background/80">
+<table class="w-full min-w-160 table-fixed border-collapse text-sm sm:min-w-4xl">
+<caption class="sr-only">Target versus acquirer industry pairing heatmap</caption>
+<thead>
+<tr class="border-b border-border">
+<th class="sticky left-0 z-10 w-24 bg-background px-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--foreground)/0.12)] sm:w-64 sm:px-3 py-2 font-semibold">Segment</th>
+<th class="w-44 px-3 py-2 text-center font-semibold text-foreground" title="Healthcare">
+<span class="block overflow-hidden text-ellipsis whitespace-nowrap">Healthcare</span>
+</th>
+<th class="w-44 px-3 py-2 text-center font-semibold text-foreground" title="Financials">
+<span class="block overflow-hidden text-ellipsis whitespace-nowrap">Financials</span>
+</th>
+<th class="w-44 px-3 py-2 text-center font-semibold text-foreground" title="Technology">
+<span class="block overflow-hidden text-ellipsis whitespace-nowrap">Technology</span>
+</th>
+<th class="w-44 px-3 py-2 text-center font-semibold text-foreground" title="Real Estate">
+<span class="block overflow-hidden text-ellipsis whitespace-nowrap">Real Estate</span>
+</th>
+<th class="w-44 px-3 py-2 text-center font-semibold text-foreground" title="Industrials">
+<span class="block overflow-hidden text-ellipsis whitespace-nowrap">Industrials</span>
+</th>
+</tr>
+</thead>
+<tbody>
+<tr class="border-b border-border/50 last:border-0">
+<th class="sticky left-0 z-10 w-24 bg-background px-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--foreground)/0.12)] sm:w-64 sm:px-3 py-3 font-medium" title="Healthcare">
+<span class="block wrap-break-word sm:overflow-hidden sm:text-ellipsis sm:whitespace-nowrap">Healthcare</span>
+</th>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" style="background-color: hsl(var(--heatmap) / 0.85);" aria-label="Healthcare, Healthcare, Value: $5K">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Value</p>
+<div class="mt-1 font-mono text-sm tabular-nums">$5K</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Healthcare, Financials, Value: $0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Value</p>
+<div class="mt-1 font-mono text-sm tabular-nums">$0</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Healthcare, Technology, Value: $0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Value</p>
+<div class="mt-1 font-mono text-sm tabular-nums">$0</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Healthcare, Real Estate, Value: $0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Value</p>
+<div class="mt-1 font-mono text-sm tabular-nums">$0</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Healthcare, Industrials, Value: $0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Value</p>
+<div class="mt-1 font-mono text-sm tabular-nums">$0</div>
+</div>
+</td>
+</tr>
+<tr class="border-b border-border/50 last:border-0">
+<th class="sticky left-0 z-10 w-24 bg-background px-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--foreground)/0.12)] sm:w-64 sm:px-3 py-3 font-medium" title="Technology">
+<span class="block wrap-break-word sm:overflow-hidden sm:text-ellipsis sm:whitespace-nowrap">Technology</span>
+</th>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Technology, Healthcare, Value: $0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Value</p>
+<div class="mt-1 font-mono text-sm tabular-nums">$0</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" style="background-color: hsl(var(--heatmap) / 0.23500000000000001);" aria-label="Technology, Financials, Value: $900">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Value</p>
+<div class="mt-1 font-mono text-sm tabular-nums">$900</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" style="background-color: hsl(var(--heatmap) / 0.1105);" aria-label="Technology, Technology, Value: $70">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Value</p>
+<div class="mt-1 font-mono text-sm tabular-nums">$70</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Technology, Real Estate, Value: $0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Value</p>
+<div class="mt-1 font-mono text-sm tabular-nums">$0</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Technology, Industrials, Value: $0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Value</p>
+<div class="mt-1 font-mono text-sm tabular-nums">$0</div>
+</div>
+</td>
+</tr>
+<tr class="border-b border-border/50 last:border-0">
+<th class="sticky left-0 z-10 w-24 bg-background px-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--foreground)/0.12)] sm:w-64 sm:px-3 py-3 font-medium" title="Real Estate">
+<span class="block wrap-break-word sm:overflow-hidden sm:text-ellipsis sm:whitespace-nowrap">Real Estate</span>
+</th>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Real Estate, Healthcare, Value: $0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Value</p>
+<div class="mt-1 font-mono text-sm tabular-nums">$0</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Real Estate, Financials, Value: $0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Value</p>
+<div class="mt-1 font-mono text-sm tabular-nums">$0</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Real Estate, Technology, Value: $0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Value</p>
+<div class="mt-1 font-mono text-sm tabular-nums">$0</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" style="background-color: hsl(var(--heatmap) / 0.10045000000000001);" aria-label="Real Estate, Real Estate, Value: $3">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Value</p>
+<div class="mt-1 font-mono text-sm tabular-nums">$3</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Real Estate, Industrials, Value: $0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Value</p>
+<div class="mt-1 font-mono text-sm tabular-nums">$0</div>
+</div>
+</td>
+</tr>
+<tr class="border-b border-border/50 last:border-0">
+<th class="sticky left-0 z-10 w-24 bg-background px-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--foreground)/0.12)] sm:w-64 sm:px-3 py-3 font-medium" title="Utilities">
+<span class="block wrap-break-word sm:overflow-hidden sm:text-ellipsis sm:whitespace-nowrap">Utilities</span>
+</th>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Utilities, Healthcare, Value: $0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Value</p>
+<div class="mt-1 font-mono text-sm tabular-nums">$0</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Utilities, Financials, Value: $0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Value</p>
+<div class="mt-1 font-mono text-sm tabular-nums">$0</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Utilities, Technology, Value: $0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Value</p>
+<div class="mt-1 font-mono text-sm tabular-nums">$0</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Utilities, Real Estate, Value: $0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Value</p>
+<div class="mt-1 font-mono text-sm tabular-nums">$0</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" style="background-color: hsl(var(--heatmap) / 0.1003);" aria-label="Utilities, Industrials, Value: $2">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Value</p>
+<div class="mt-1 font-mono text-sm tabular-nums">$2</div>
+</div>
+</td>
+</tr>
+<tr class="border-b border-border/50 last:border-0">
+<th class="sticky left-0 z-10 w-24 bg-background px-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--foreground)/0.12)] sm:w-64 sm:px-3 py-3 font-medium" title="Energy">
+<span class="block wrap-break-word sm:overflow-hidden sm:text-ellipsis sm:whitespace-nowrap">Energy</span>
+</th>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Energy, Healthcare, Value: $0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Value</p>
+<div class="mt-1 font-mono text-sm tabular-nums">$0</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Energy, Financials, Value: $0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Value</p>
+<div class="mt-1 font-mono text-sm tabular-nums">$0</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Energy, Technology, Value: $0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Value</p>
+<div class="mt-1 font-mono text-sm tabular-nums">$0</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Energy, Real Estate, Value: $0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Value</p>
+<div class="mt-1 font-mono text-sm tabular-nums">$0</div>
+</div>
+</td>
+<td class="w-44 px-2 py-2 align-top">
+<div class="flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors text-foreground" aria-label="Energy, Industrials, Value: $0">
+<p class="text-xs font-medium uppercase tracking-wider text-current">Value</p>
+<div class="mt-1 font-mono text-sm tabular-nums">$0</div>
+</div>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+<section aria-labelledby="_r_d_" class="rounded-xl border border-border bg-card shadow-raised p-4 sm:p-6">
+<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+<div class="min-w-0">
+<h2 id="_r_d_" class="text-lg font-semibold tracking-tight text-foreground">Sector Concentration Trend</h2>
+<div class="mt-1 text-sm text-muted-foreground">
+<span class="prose-copy">Share of annual activity accounted for by the five largest target industries.</span>
+</div>
+</div>
+<div class="flex flex-wrap items-center gap-2 sm:justify-end">
+<div class="flex flex-col gap-1">
+<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Metric</p>
+<div dir="ltr" role="radiogroup" aria-label="Sector concentration metric" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Deal count</button>
+<button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Value</button>
+</div>
+</div>
+</div>
+</div>
+<div class="mt-4 min-w-0">
+<div class="space-y-4">
+<p id="_r_f_" class="sr-only">Line chart showing the share of annual activity accounted for by the top five target industries.</p>
+<pre data-testid="percent-line-chart">{
+ "ariaLabel": "Line chart showing the share of annual activity accounted for by the top five target industries.",
+ "data": [
+  {
+   "year": 2020,
+   "share": 94.1
+  },
+  {
+   "year": 2021,
+   "share": 100
+  },
+  {
+   "year": 2022,
+   "share": 0
+  }
+ ],
+ "describedBy": "_r_d_",
+ "lineColor": "hsl(var(--chart-4))",
+ "tableId": "_r_f_"
+}</pre>
+<div class="flex flex-wrap gap-2">
+<span class="inline-flex items-center rounded-full border py-0.5 text-xs transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-transparent bg-background px-2 font-medium text-muted-foreground ring-1 ring-border">Healthcare</span>
+<span class="inline-flex items-center rounded-full border py-0.5 text-xs transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-transparent bg-background px-2 font-medium text-muted-foreground ring-1 ring-border">Utilities</span>
+<span class="inline-flex items-center rounded-full border py-0.5 text-xs transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-transparent bg-background px-2 font-medium text-muted-foreground ring-1 ring-border">Technology</span>
+<span class="inline-flex items-center rounded-full border py-0.5 text-xs transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-transparent bg-background px-2 font-medium text-muted-foreground ring-1 ring-border">Real Estate</span>
+<span class="inline-flex items-center rounded-full border py-0.5 text-xs transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-transparent bg-background px-2 font-medium text-muted-foreground ring-1 ring-border">Unspecified</span>
+</div>
+</div>
+</div>
+<div class="mt-3 sm:hidden">
+<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Sector Concentration Trend chart">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-maximize-2" aria-hidden="true">
+<path d="M15 3h6v6">
+</path>
+<path d="m21 3-7 7">
+</path>
+<path d="m3 21 7-7">
+</path>
+<path d="M9 21H3v-6">
+</path>
+</svg>Expand</button>
+</div>
+<div class="mt-4 text-xs text-muted-foreground">Share of these five industries in the latest year: <span class="font-mono tabular-nums text-foreground">0.0%</span>
+</div>
+</section>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>"
+`;

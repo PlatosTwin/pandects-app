@@ -1,10 +1,9 @@
 import type { ReactNode } from "react";
+import { escapeRegExp, splitFindSegments } from "@/lib/text-utils";
 
 /** DOM contract between the highlighter and the find bar. */
 export const FIND_HIT_ATTR = "data-find-hit";
 export const FIND_CURRENT_ATTR = "data-find-current";
-
-const REGEX_SPECIAL_RE = /[.*+?^${}()|[\]\\]/g;
 
 /**
  * Case-insensitive matcher for a find query. Runs of whitespace in the query
@@ -16,32 +15,9 @@ export function buildFindRegex(query: string): RegExp | null {
   if (!trimmed) return null;
   const pattern = trimmed
     .split(/\s+/)
-    .map((part) => part.replace(REGEX_SPECIAL_RE, "\\$&"))
+    .map(escapeRegExp)
     .join("\\s+");
   return new RegExp(pattern, "gi");
-}
-
-export interface TextSegment {
-  text: string;
-  hit: boolean;
-}
-
-/** Splits `text` into alternating plain and matching segments. */
-export function splitFindSegments(text: string, regex: RegExp | null): TextSegment[] {
-  if (!regex || !text) return [{ text, hit: false }];
-  const segments: TextSegment[] = [];
-  let cursor = 0;
-  regex.lastIndex = 0;
-  for (const match of text.matchAll(regex)) {
-    const start = match.index ?? 0;
-    const value = match[0];
-    if (!value) continue;
-    if (start > cursor) segments.push({ text: text.slice(cursor, start), hit: false });
-    segments.push({ text: value, hit: true });
-    cursor = start + value.length;
-  }
-  if (cursor < text.length) segments.push({ text: text.slice(cursor), hit: false });
-  return segments.length > 0 ? segments : [{ text, hit: false }];
 }
 
 export const findHitClassName =

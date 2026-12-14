@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { TextMatchMode } from "@shared/search";
+import { escapeRegExp, splitFindSegments } from "@/lib/text-utils";
 
-const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const TERM_RE = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*\*?/gu;
 
 function termPattern(term: string): string {
@@ -41,26 +41,26 @@ export function literalTermsPattern(terms: readonly string[] | undefined): RegEx
 /** Renders `text` with every match of `pattern` wrapped in <mark>. */
 export function Highlight({ text, pattern }: { text: string; pattern: RegExp | null }) {
   if (!pattern || !text) return <>{text}</>;
-  const parts: ReactNode[] = [];
-  let last = 0;
   // A fresh RegExp per render: `g` patterns are stateful.
   const re = new RegExp(pattern.source, pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`);
-  for (const match of text.matchAll(re)) {
-    const start = match.index ?? 0;
-    if (match[0].length === 0) continue;
-    if (start > last) parts.push(text.slice(last, start));
+  const parts: ReactNode[] = [];
+  let start = 0;
+  for (const segment of splitFindSegments(text, re)) {
     parts.push(
-      <mark
-        key={start}
-        // The reader's amber find treatment, a step stronger because result
-        // snippets are skimmed rather than read.
-        className="rounded-sm bg-warning/25 px-0.5 text-foreground ring-1 ring-warning/40"
-      >
-        {match[0]}
-      </mark>,
+      segment.hit ? (
+        <mark
+          key={start}
+          // The reader's amber find treatment, a step stronger because result
+          // snippets are skimmed rather than read.
+          className="rounded-sm bg-warning/25 px-0.5 text-foreground ring-1 ring-warning/40"
+        >
+          {segment.text}
+        </mark>
+      ) : (
+        segment.text
+      ),
     );
-    last = start + match[0].length;
+    start += segment.text.length;
   }
-  if (last < text.length) parts.push(text.slice(last));
   return <>{parts}</>;
 }
