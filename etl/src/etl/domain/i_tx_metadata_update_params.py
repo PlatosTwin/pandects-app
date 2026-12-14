@@ -9,6 +9,7 @@ import re
 from datetime import date, datetime
 from typing import Any, Dict, Optional
 
+from etl.domain.i_tx_metadata_offline import _validate_nullable_enum_standalone  # pyright: ignore[reportPrivateUsage]
 from etl.domain.i_tx_metadata_schema import (
     CITABLE_FIELDS_WITH_DEAL_TYPE,
     DEAL_TYPE_ALLOWED,
@@ -306,17 +307,6 @@ def build_tx_metadata_update_params(
             raise TypeError(f"{field_name} must be a valid calendar date in YYYY-MM-DD format.") from exc
         return m.group(1)
 
-    def _validate_nullable_enum(
-        v: object | None, *, field_name: str, allowed: tuple[str, ...]
-    ) -> Optional[str]:
-        if v is None:
-            return None
-        if not isinstance(v, str):
-            raise TypeError(f"{field_name} must be a string or null.")
-        if v not in allowed:
-            raise TypeError(f"{field_name} must be one of {allowed} or null.")
-        return v
-
     announce_date = _validate_date_str(tx_metadata_obj.get("announce_date"), field_name="announce_date")
     close_date = _validate_date_str(tx_metadata_obj.get("close_date"), field_name="close_date")
 
@@ -328,7 +318,7 @@ def build_tx_metadata_update_params(
         if deal_status_raw == "unknown":
             deal_status = None
         else:
-            deal_status = _validate_nullable_enum(
+            deal_status = _validate_nullable_enum_standalone(
                 deal_status_raw,
                 field_name="deal_status",
                 allowed=("pending", "complete", "cancelled"),
@@ -350,17 +340,17 @@ def build_tx_metadata_update_params(
         if filing_date_obj <= cutoff:
             deal_status = None
 
-    attitude = _validate_nullable_enum(
+    attitude = _validate_nullable_enum_standalone(
         tx_metadata_obj.get("attitude"),
         field_name="attitude",
         allowed=("friendly", "hostile", "unsolicited"),
     )
-    deal_type = _validate_nullable_enum(
+    deal_type = _validate_nullable_enum_standalone(
         tx_metadata_obj.get("deal_type"),
         field_name="deal_type",
         allowed=DEAL_TYPE_ALLOWED,
     )
-    purpose = _validate_nullable_enum(
+    purpose = _validate_nullable_enum_standalone(
         tx_metadata_obj.get("purpose"),
         field_name="purpose",
         allowed=("strategic", "financial"),
