@@ -1519,10 +1519,24 @@ class AuthFlowTests(unittest.TestCase):
                     db.session.commit()
                     user_id = user.id
 
+                def _reject_password(url, *, data=None, json_body=None, headers=None, method=None):
+                    if url.endswith("/v2/sessions"):
+                        raise Unauthorized(description="Invalid credentials.")
+                    self.fail(f"Unexpected URL: {url}")
+
                 client = self.app.test_client()
                 os.environ["TEMPORARY_ACCESS_LOCKDOWN"] = "1"
-                backend_app._oauth_fetch_json = _fake_oauth_fetch_json
                 try:
+                    # A wrong password gets the same 401 as an unknown email.
+                    backend_app._oauth_fetch_json = _reject_password
+                    wrong = client.post(
+                        "/v1/auth/login/password",
+                        json={"email": email, "password": "wrong-password"},
+                    )
+                    self.assertEqual(wrong.status_code, 401, wrong.get_json())
+                    self.assertEqual(wrong.get_json()["message"], "Invalid email or password.")
+
+                    backend_app._oauth_fetch_json = _fake_oauth_fetch_json
                     res = client.post(
                         "/v1/auth/login/password",
                         json={"email": email, "password": "password123", "next": "/search"},
@@ -1531,6 +1545,8 @@ class AuthFlowTests(unittest.TestCase):
                     payload = res.get_json()
                     self.assertEqual(payload["status"], "legal_required")
                     self.assertEqual(payload["user"]["id"], user_id)
+                    # No session before the terms are accepted.
+                    self.assertNotIn("session_token", payload)
 
                     finalize = client.post(
                         "/v1/auth/zitadel/finalize",
