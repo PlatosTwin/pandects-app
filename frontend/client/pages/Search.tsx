@@ -472,12 +472,15 @@ export default function Search() {
       : null;
 
   const pageSelection = (() => {
-    if (mode === "transactions" || active.results.length === 0) return undefined;
-    const ids = (active.results as Array<{ id: string }>).map((r) => r.id);
-    const selectedCount = ids.filter((id) => active.selectedResults.has(id)).length;
+    if (mode === "transactions") return undefined;
+    const selectable = mode === "tax" ? taxSearch : sectionSearch;
+    const results: ReadonlyArray<{ id: string }> = selectable.results;
+    if (results.length === 0) return undefined;
+    const ids = results.map((r) => r.id);
+    const selectedCount = ids.filter((id) => selectable.selectedResults.has(id)).length;
     return {
       checked: selectedCount === 0 ? false : selectedCount === ids.length ? true : ("indeterminate" as const),
-      onToggle: active.actions.toggleSelectAll,
+      onToggle: selectable.actions.toggleSelectAll,
       label: `Select all ${mode === "tax" ? "tax clauses" : "sections"} on this page`,
     };
   })();

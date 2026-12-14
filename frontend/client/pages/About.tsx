@@ -13,8 +13,8 @@ import {
   Shield,
   Tags,
 } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
-import type { SVGProps } from "react";
+import type { LucideIcon, LucideProps } from "lucide-react";
+import { forwardRef } from "react";
 import { FactCard } from "@/components/FactCard";
 import { useHydrated } from "@/components/landing/use-hydrated";
 import { CodeBlock } from "@/components/ui/code-block";
@@ -38,26 +38,30 @@ const pandectsBibtex = String.raw`@article{Bogdanov2026Pandects,
   url     = {https://papers.ssrn.com/sol3/papers.cfm?abstract_id=6653778}
 }`;
 
-function A11ySymbol(props: SVGProps<SVGSVGElement>) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      {...props}
-    >
-      <circle cx="12" cy="12" r="9" />
-      <circle cx="12" cy="7" r="1" />
-      <path d="M7.5 10h9" />
-      <path d="M12 10v3.5" />
-      <path d="m9.5 18 2.5-4.5 2.5 4.5" />
-    </svg>
-  );
-}
+/** Custom glyph, typed as a lucide icon so FactCard accepts it. */
+const A11ySymbol: LucideIcon = forwardRef<SVGSVGElement, Omit<LucideProps, "ref">>(
+  function A11ySymbol(props, ref) {
+    return (
+      <svg
+        ref={ref}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        {...props}
+      >
+        <circle cx="12" cy="12" r="9" />
+        <circle cx="12" cy="7" r="1" />
+        <path d="M7.5 10h9" />
+        <path d="M12 10v3.5" />
+        <path d="m9.5 18 2.5-4.5 2.5 4.5" />
+      </svg>
+    );
+  },
+);
 
 const quickFacts = [
   {
@@ -110,8 +114,7 @@ const helpAreas = [
     description: "Including OAuth flow reviews.",
   },
   {
-    // Custom glyph; structurally compatible with a lucide icon component.
-    icon: A11ySymbol as unknown as LucideIcon,
+    icon: A11ySymbol,
     title: "Accessibility",
     description: "Keyboard, focus, contrast.",
   },
