@@ -13,7 +13,8 @@ on:
     paths:
       - "backend/**"
       - "emails/**"
-      # Files outside backend/ that backend tests or the OpenAPI check read.
+      # Paths outside backend/ that backend tests or the OpenAPI check read.
+      # docs/docs/mcp/** is for test_mcp_docs.py (added in PR 358).
       - "bulk/**"
       - "db/section_text_search.sql"
       - "docs/docs/guides/changelog.md"
@@ -27,7 +28,8 @@ on:
   push:
     branches: [ main ]
     paths:
-      # Files outside backend/ that backend tests or the OpenAPI check read.
+      # Paths outside backend/ that backend tests or the OpenAPI check read.
+      # docs/docs/mcp/** is for test_mcp_docs.py (added in PR 358).
       - "bulk/**"
       - "db/section_text_search.sql"
       - "docs/docs/guides/changelog.md"
