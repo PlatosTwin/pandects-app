@@ -1462,6 +1462,100 @@ class AuthFlowTests(unittest.TestCase):
             assert link is not None
             self.assertEqual(link.user_id, existing_user_id)
 
+    def test_password_login_verified_user_without_legal_gets_inline_prompt_under_lockdown(self):
+        # A pre-provisioned account (verified email, no legal acceptances) must
+        # reach the inline legal prompt at password sign-in, with or without a
+        # Zitadel link, even while the access lockdown disables /signup.
+        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
+        os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"
+        email = "preprovisioned@example.com"
+
+        def _fake_oauth_fetch_json(
+            url: str,
+            *,
+            data: dict[str, str] | None = None,
+            json_body: dict[str, object] | None = None,
+            headers: dict[str, str] | None = None,
+            method: str | None = None,
+        ):
+            if url == "https://pandects-test-zitadel.example.com/v2/sessions":
+                return {"sessionId": "session-pre"}
+            if url == "https://pandects-test-zitadel.example.com/v2/sessions/session-pre":
+                if method == "PATCH":
+                    return {"sessionToken": "zitadel-session-token"}
+                return {
+                    "session": {
+                        "factors": {
+                            "user": {"id": "zitadel-user-pre", "loginName": email},
+                            "password": {"verifiedAt": "2026-04-04T00:00:00Z"},
+                        }
+                    }
+                }
+            if url == "https://pandects-test-zitadel.example.com/v2/users/zitadel-user-pre":
+                return {"user": {"human": {"email": {"email": email, "isVerified": True}}}}
+            self.fail(f"Unexpected URL: {url}")
+
+        original_oauth_fetch_json = backend_app._oauth_fetch_json
+        for linked in (True, False):
+            with self.subTest(linked=linked):
+                with self.app.app_context():
+                    db.session.query(AuthExternalSubject).delete()
+                    db.session.query(AuthUser).filter_by(email=email).delete()
+                    db.session.commit()
+                    user = AuthUser()
+                    user.email = email
+                    user.password_hash = None
+                    user.email_verified_at = backend_app._utc_now()
+                    db.session.add(user)
+                    db.session.flush()
+                    if linked:
+                        db.session.add(
+                            self._auth_external_subject(
+                                user_id=user.id,
+                                issuer="https://pandects-test-zitadel.example.com",
+                                subject="zitadel-user-pre",
+                            )
+                        )
+                    db.session.commit()
+                    user_id = user.id
+
+                client = self.app.test_client()
+                os.environ["TEMPORARY_ACCESS_LOCKDOWN"] = "1"
+                backend_app._oauth_fetch_json = _fake_oauth_fetch_json
+                try:
+                    res = client.post(
+                        "/v1/auth/login/password",
+                        json={"email": email, "password": "password123", "next": "/search"},
+                    )
+                    self.assertEqual(res.status_code, 200, res.get_json())
+                    payload = res.get_json()
+                    self.assertEqual(payload["status"], "legal_required")
+                    self.assertEqual(payload["user"]["id"], user_id)
+
+                    finalize = client.post(
+                        "/v1/auth/zitadel/finalize",
+                        json={
+                            "legal": {
+                                "checked_at_ms": 1700000000000,
+                                "docs": ["tos", "privacy", "license"],
+                            }
+                        },
+                    )
+                    self.assertEqual(finalize.status_code, 200, finalize.get_json())
+                    self.assertEqual(finalize.get_json()["status"], "authenticated")
+                finally:
+                    os.environ["TEMPORARY_ACCESS_LOCKDOWN"] = "0"
+                    backend_app._oauth_fetch_json = original_oauth_fetch_json
+
+                with self.app.app_context():
+                    self.assertTrue(
+                        backend_app._user_has_current_legal_acceptances(user_id=user_id)
+                    )
+                    link = AuthExternalSubject.query.filter_by(subject="zitadel-user-pre").first()
+                    assert link is not None
+                    self.assertEqual(link.user_id, user_id)
+                    self.assertEqual(AuthUser.query.filter_by(email=email).count(), 1)
+
     def test_password_login_migrates_existing_local_password_user_when_zitadel_user_missing(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
         os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"
@@ -5014,15 +5108,15 @@ class AuthFlowTests(unittest.TestCase):
         self.assertEqual(res.status_code, 404)
 
     def test_password_login_pending_block_path_invokes_enumeration_delay(self):
-        # Verified-but-no-legal user with a Zitadel link triggers the local
-        # fast-path that reveals account existence. We need the randomized
-        # delay to fire so its timing matches a real Zitadel round-trip.
+        # Unverified user with a Zitadel link triggers the local fast-path
+        # that reveals account existence. We need the randomized delay to
+        # fire so its timing matches a real Zitadel round-trip.
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
         client = self.app.test_client()
         with self.app.app_context():
             user_id = self._create_local_user(
                 email="pending-block@example.com",
-                verified=True,
+                verified=False,
                 legal=False,
             )
             db.session.add(
