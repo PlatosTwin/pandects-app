@@ -53,8 +53,12 @@ class StageAssetContractTests(unittest.TestCase):
         }
         literals = _stage_name_literals()
 
-        self.assertTrue(literals)
-        self.assertLessEqual(literals, known_stages)
+        self.assertEqual(
+            literals,
+            known_stages,
+            f"missing from defs: {sorted(known_stages - literals)}; "
+            f"unknown in defs: {sorted(literals - known_stages)}",
+        )
 
 
 if __name__ == "__main__":

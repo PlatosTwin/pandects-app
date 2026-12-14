@@ -1,6 +1,7 @@
 """Every tracked etl.utils module imports cleanly, without reading .env or opening a socket."""
 
 import json
+import shutil
 import subprocess
 import sys
 import unittest
@@ -62,7 +63,34 @@ print(json.dumps(results))
 """
 
 
+def _tracked_utils_modules() -> set[str] | None:
+    repo_root = Path(__file__).resolve().parents[2]
+    git = shutil.which("git")
+    if git is None or not (repo_root / ".git").exists():
+        return None
+    completed = subprocess.run(
+        [git, "ls-files", "etl/src/etl/utils/*.py"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return {Path(line).stem for line in completed.stdout.split()}
+
+
 class UtilsImportSmokeTests(unittest.TestCase):
+    def test_module_list_matches_git_ls_files(self) -> None:
+        tracked = _tracked_utils_modules()
+        if tracked is None:
+            self.skipTest("git is not available or the repo is not a git checkout")
+        listed = set(_UTILS_MODULES)
+        self.assertEqual(
+            listed,
+            tracked,
+            f"tracked but not listed: {sorted(tracked - listed)}; "
+            f"listed but not tracked: {sorted(listed - tracked)}",
+        )
+
     def test_module_list_matches_the_tracked_files(self) -> None:
         utils_dir = Path(__file__).resolve().parents[1] / "src" / "etl" / "utils"
         for name in _UTILS_MODULES:

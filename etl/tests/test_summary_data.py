@@ -396,9 +396,13 @@ class RefreshSummaryTablesTests(unittest.TestCase):
     def test_truncates_every_summary_table_once_in_order(self) -> None:
         conn = _RefreshConn()
         db = SimpleNamespace(database="pdx", get_engine=lambda: conn)
+        context = Mock()
+        context.instance.get_runs = Mock(side_effect=AssertionError("should not inspect other runs"))
 
-        refresh_summary_data(None, cast(DBResource, cast(object, db)))
+        refresh_summary_data(context, cast(DBResource, cast(object, db)))
 
+        context.instance.get_runs.assert_not_called()
+        context.log.info.assert_called_once_with("summary_data refreshed.")
         truncates = [sql for sql in conn.executed_sql if sql.startswith("TRUNCATE")]
         self.assertEqual(
             truncates,
