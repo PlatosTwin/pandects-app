@@ -198,16 +198,6 @@ def similarity_scores(left: DocumentSignature, right: DocumentSignature) -> Simi
     return SimilarityScores(jaccard=jaccard, containment=containment)
 
 
-def is_content_duplicate(left: DocumentSignature, right: DocumentSignature) -> bool:
-    if left.content_fingerprint == right.content_fingerprint:
-        return True
-    scores = similarity_scores(left, right)
-    return (
-        scores.jaccard >= JACCARD_DUPLICATE_THRESHOLD
-        or scores.containment >= CONTAINMENT_DUPLICATE_THRESHOLD
-    )
-
-
 # --- Cover identity extraction -------------------------------------------------
 
 _MONTHS: Final[dict[str, int]] = {

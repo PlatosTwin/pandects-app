@@ -7,6 +7,8 @@ import xml.etree.ElementTree as ET
 from typing import Any, Dict, Protocol, TypedDict
 from typing_extensions import NotRequired
 
+from etl.domain.protocols import ContextProtocol
+
 
 _TAG_RE = re.compile(r"<[^>]+>")
 _SPACE_RE = re.compile(r"\s+")
@@ -57,14 +59,6 @@ class TaxonomyPredictor(Protocol):
     def predict(self, rows: list[TaxonomyInput]) -> list[TaxonomyPrediction]: ...
 
 
-class LoggerProtocol(Protocol):
-    def info(self, msg: str) -> None: ...
-
-
-class ContextProtocol(Protocol):
-    log: LoggerProtocol
-
-
 class TaxonomyRow(TypedDict):
     section_uuid: str
     agreement_uuid: str
@@ -85,7 +79,11 @@ class TaxonomyLLMRow(TypedDict):
 
 
 def strip_xml_tags_to_text(xml_fragment: str) -> str:
-    """Collapse an XML/HTML fragment to plain text."""
+    """Collapse an XML/HTML fragment to plain text.
+
+    Entities such as `&amp;` stay escaped. tax_module.strip_tags_to_text is
+    the same strip but also unescapes HTML entities.
+    """
     if not xml_fragment:
         return ""
     no_tags = _TAG_RE.sub(" ", xml_fragment)

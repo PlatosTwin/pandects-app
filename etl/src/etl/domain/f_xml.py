@@ -90,6 +90,9 @@ def add_metadata_nodes(
     return metadata
 
 
+# Case-sensitive, so it matches only the lowercase tags that tagging writes.
+# xml_tag_repairs.SECTION_TAG_RE and xml_hard_rules.TAGGED_SECTION_TAG_RE
+# match the same tag but ignore case.
 SECTION_TAG_RE = re.compile(r"<section>(.*?)</section>", re.DOTALL)
 # A heading whose own number is three or more levels deep ("11.1.4 Escrow",
 # "Section 2.3.1."), anchored at the start of the title so a section that only
@@ -98,7 +101,6 @@ SECTION_TAG_RE = re.compile(r"<section>(.*?)</section>", re.DOTALL)
 SUBSECTION_NUMBER_RE = re.compile(
     r"^\s*(?:(?:Section|SECTION|section|Sec\.|SEC\.|§)\s*)?\d+\.\d+\.\d+(?:\.\d+)*(?!\d)"
 )
-ARTICLE_TAG_RE = re.compile(r"<article\b")
 INLINE_MARKER_RE = re.compile(r"(<pageUUID>.*?</pageUUID>|<page>.*?</page>)", re.DOTALL)
 SIGNATURE_FIELD_LABEL_RE = re.compile(r"^(?P<label>By|Name|Title|Its):?$", re.IGNORECASE)
 # Joins a label cell printed without a colon ("By" | "/s/ Jane Doe") to its value
@@ -249,11 +251,6 @@ def strip_subsection_section_tags(tagged_text: str) -> str:
         return match.group(0)
 
     return SECTION_TAG_RE.sub(replace, tagged_text)
-
-
-def count_article_tags(tagged_text: str) -> int:
-    """Count <article> tags in tagged text."""
-    return len(ARTICLE_TAG_RE.findall(tagged_text))
 
 
 def _iter_line_fragments(text_block: str) -> list[str]:
