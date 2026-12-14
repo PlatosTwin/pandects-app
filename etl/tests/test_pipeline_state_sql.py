@@ -180,6 +180,26 @@ class _World:
                     text("INSERT INTO pdx.tagged_outputs VALUES (:p, :d)"), {"p": page_uuid, "d": tagged_at}
                 )
 
+    def page(
+        self,
+        uuid: str,
+        page_uuid: str,
+        *,
+        source: str = "body",
+        gold: str | None = None,
+        review_flag: int = 0,
+        tagged_at: str | None = _TAGGED_BEFORE_XML,
+    ) -> None:
+        """One page; `tagged_at=None` leaves it untagged."""
+        _ = self.conn.execute(
+            text("INSERT INTO pdx.pages VALUES (:p, :u, :g, :t, :rf)"),
+            {"p": page_uuid, "u": uuid, "g": gold, "t": source, "rf": review_flag},
+        )
+        if tagged_at is not None:
+            _ = self.conn.execute(
+                text("INSERT INTO pdx.tagged_outputs VALUES (:p, :d)"), {"p": page_uuid, "d": tagged_at}
+            )
+
     def xml(
         self,
         uuid: str,
@@ -278,6 +298,55 @@ def _seed(world: _World) -> None:
     world.xml("a24", status="verified")
     world.fully_tagged("a25")
     world.xml("a25", status="invalid", ai_repair_attempted=1)
+    # The gold label wins over the source page type, in both directions.
+    world.agreement("a26")
+    world.pages("a26", body=5, tagged=5)
+    world.page("a26", "p-a26-toc", source="toc", gold="body", tagged_at=None)
+    world.agreement("a27")
+    world.pages("a27", body=5, tagged=5)
+    world.page("a27", "p-a27-gold-toc", source="body", gold="toc", tagged_at=None)
+    # A review-flagged page with a blank gold label gates the agreement; the
+    # same page with a real label does not. COALESCE keeps the blank label, so
+    # that page is not a body page.
+    for uuid, first_gold in (("a28", ""), ("a29", "toc")):
+        world.agreement(uuid)
+        world.page(uuid, f"p-{uuid}-flagged", gold=first_gold, review_flag=1, tagged_at=None)
+        world.page(uuid, f"p-{uuid}-untagged", gold="body", tagged_at=None)
+        for i in range(4):
+            world.page(uuid, f"p-{uuid}-{i}", gold="body")
+    # Body tags updated at the same moment the XML was built are not stale.
+    world.fully_tagged("a30", tagged_at=_XML_CREATED)
+    world.xml("a30", status="verified")
+    world.sections("a30", version=1, count=2)
+    # Verified version 1 with no sections of its own (other agreements have
+    # version 1 sections, so the sections join needs its agreement key).
+    world.fully_tagged("a31")
+    world.xml("a31", status="verified")
+    # Non-body pages: untagged ones do not hold back the stage, and tags
+    # updated on them after the XML do not make it stale.
+    world.fully_tagged("a32")
+    world.page("a32", "p-a32-toc", source="toc", tagged_at=None)
+    world.fully_tagged("a33")
+    world.page("a33", "p-a33-toc", source="toc", tagged_at=_TAGGED_AFTER_XML)
+    world.xml("a33", status="verified")
+    world.sections("a33", version=1, count=2)
+    # A status other than verified stays in 3_xml even with sections.
+    world.fully_tagged("a34")
+    world.xml("a34", status="unknown")
+    world.sections("a34", version=1, count=2)
+    # Four body pages plus two non-body pages: still too few body pages. The
+    # tagged non-body page does not count toward the tagged body pages.
+    world.agreement("a35")
+    world.pages("a35", body=4, tagged=3)
+    world.page("a35", "p-a35-toc-0", source="toc")
+    world.page("a35", "p-a35-toc-1", source="toc", tagged_at=None)
+    # Repaired XML awaiting verification, with stale body tags.
+    world.fully_tagged("a36", tagged_at=_TAGGED_AFTER_XML)
+    world.xml("a36", status=None, ai_repair_attempted=1)
+    # Repaired invalid XML whose body is no longer fully tagged.
+    world.agreement("a37")
+    world.pages("a37", body=6, tagged=5, tagged_at=_TAGGED_AFTER_XML)
+    world.xml("a37", status="invalid", ai_repair_attempted=1)
 
 
 
@@ -333,6 +402,18 @@ class PipelineStateSqlOnSqliteTests(unittest.TestCase):
                 "a23": ("3_xml", "red"),
                 "a24": ("3_xml", "yellow"),
                 "a25": ("3_xml", "red"),
+                "a26": ("1_pre_processing", "yellow"),
+                "a27": ("2_tagging", "yellow"),
+                "a28": ("1_pre_processing", "red"),
+                "a29": ("1_pre_processing", "yellow"),
+                "a30": ("processed", "green"),
+                "a31": ("3_xml", "yellow"),
+                "a32": ("2_tagging", "yellow"),
+                "a33": ("processed", "green"),
+                "a34": ("3_xml", "red"),
+                "a35": ("1_pre_processing", "red"),
+                "a36": ("3_xml", "red"),
+                "a37": ("1_pre_processing", "yellow"),
             },
         )
 
@@ -352,13 +433,15 @@ class PipelineStateSqlOnSqliteTests(unittest.TestCase):
 
     def test_tagging_queue(self) -> None:
         sql = canonical_tagging_queue_sql("pdx")
-        self.assertEqual(self._paged(sql, "batch_size"), ["a06", "a17"])
+        self.assertEqual(self._paged(sql, "batch_size"), ["a06", "a17", "a26", "a29", "a37"])
         scoped = canonical_tagging_queue_sql("pdx", scoped=True)
         self.assertEqual(self._uuids(scoped, auuids=["a07", "a17"], batch_size=100), ["a17"])
 
     def test_fresh_xml_build_queue(self) -> None:
         sql = canonical_fresh_xml_build_queue_sql("pdx")
-        self.assertEqual(self._paged(sql, "limit"), ["a09", "a10", "a12", "a13", "a22", "a23", "a24"])
+        self.assertEqual(
+            self._paged(sql, "limit"), ["a09", "a10", "a12", "a13", "a22", "a23", "a24", "a27", "a31", "a32", "a36"]
+        )
         scoped = canonical_fresh_xml_build_queue_sql("pdx", scoped=True)
         self.assertEqual(self._uuids(scoped, auuids=["a11", "a12"], limit=100), ["a12"])
 
@@ -370,7 +453,7 @@ class PipelineStateSqlOnSqliteTests(unittest.TestCase):
 
     def test_fresh_sections_queue(self) -> None:
         sql = canonical_fresh_sections_queue_sql("pdx")
-        self.assertEqual(self._paged(sql, "lim"), ["a12"])
+        self.assertEqual(self._paged(sql, "lim"), ["a12", "a31"])
         scoped = canonical_fresh_sections_queue_sql("pdx", scoped=True)
         self.assertEqual(self._uuids(scoped, auuids=["a12", "a13"], lim=100), ["a12"])
 
@@ -380,7 +463,7 @@ class PipelineStateSqlOnSqliteTests(unittest.TestCase):
         self.assertEqual(self._uuids(scoped, target_uuids=["a22", "a23"], limit=100), ["a23"])
 
     def test_post_repair_verify_queue(self) -> None:
-        self.assertEqual(self._uuids(canonical_post_repair_verify_queue_sql("pdx"), lim=100), ["a20"])
+        self.assertEqual(self._uuids(canonical_post_repair_verify_queue_sql("pdx"), lim=100), ["a20", "a36"])
         scoped = canonical_post_repair_verify_queue_sql("pdx", scoped=True)
         self.assertEqual(self._uuids(scoped, auuids=["a10", "a20"], lim=100), ["a20"])
 
