@@ -24,7 +24,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useTaxonomy, useTaxonomyCounts } from "@/hooks/use-taxonomy";
-import { scheduleWhenBrowserIdle } from "@/lib/analytics";
+import { scheduleWhenBrowserIdle } from "@/lib/idle";
 import { getDocsUrl } from "@/lib/docs-url";
 import type { TaxonomyKind } from "@/lib/query-keys";
 import {
