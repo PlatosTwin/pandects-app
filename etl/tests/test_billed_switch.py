@@ -185,7 +185,10 @@ def _billed_sdk_uses(path: Path) -> list[str]:
         if isinstance(node, ast.Import):
             found.extend(f"import {a.name}" for a in node.names if a.name.split(".")[0] in BILLED_SDKS)
         elif isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] in BILLED_SDKS:
-            found.append(f"from {node.module} import ...")
+            # An SDK's exception classes cannot send a request, so a module may import
+            # them to handle a provider error. Anything else must come through billed.
+            if not all(a.name.endswith("Error") for a in node.names):
+                found.append(f"from {node.module} import ...")
         elif isinstance(node, ast.Call):
             func = node.func
             called = func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else ""
@@ -233,6 +236,7 @@ class OnePlaceTests(unittest.TestCase):
 
     def test_the_scan_catches_each_kind_of_use_and_skips_type_only_imports(self) -> None:
         source = (
+            "from openai import APIError, RateLimitError\n"
             "from typing import TYPE_CHECKING\n"
             "if TYPE_CHECKING:\n    from openai import OpenAI\n"
             "import anthropic\n"
