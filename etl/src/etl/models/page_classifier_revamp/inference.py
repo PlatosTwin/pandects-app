@@ -11,22 +11,24 @@ import numpy as np
 import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 
-from .crf_pipeline import (
+from .decoding import (
     DecodableCRFProtocol,
+    monotonic_transition_overrides,
+    predict_with_transition_overrides,
+)
+from .features import build_feature_sequences
+from .page_classifier_constants import CLASSIFIER_CRF_PATH, CLASSIFIER_LABEL_LIST
+from .page_types import AgreementDocument
+from .postprocess import (
     POSTPROCESS_ANNEX_ENTRY_MAX_RATIO,
     POSTPROCESS_BACK_WINDOW_SIZE,
     POSTPROCESS_BODY_LIKE_MIN_RATIO,
     POSTPROCESS_EARLY_BACK_RELATIVE_PAGE_MAX,
     POSTPROCESS_LATE_BACK_TRIGGER_RELATIVE_PAGE,
     PostprocessParameters,
-    build_feature_sequences,
     guard_page_sequence,
-    monotonic_transition_overrides,
     postprocess_prediction_sequence,
-    predict_with_transition_overrides,
 )
-from .page_classifier_constants import CLASSIFIER_CRF_PATH, CLASSIFIER_LABEL_LIST
-from .page_types import AgreementDocument
 from .typesafe_judgments import (
     append_typesafe_features,
     fetch_page_judgments,

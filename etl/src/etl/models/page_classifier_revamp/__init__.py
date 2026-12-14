@@ -2,14 +2,14 @@
 
 from typing import TYPE_CHECKING
 
-from .crf_pipeline import (
-    PAGE_LABELS,
+from .crf_pipeline import train_and_evaluate
+from .features import (
     append_next_page_annex_feature,
     build_feature_sequences,
     extract_page_features,
     fit_tfidf_vectorizer,
-    train_and_evaluate,
 )
+from .page_types import PAGE_LABELS
 from .inference import (
     AgreementReviewSummary,
     ClassifierInference,

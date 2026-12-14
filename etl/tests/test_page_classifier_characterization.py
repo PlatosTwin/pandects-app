@@ -26,11 +26,11 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
 from etl.models.page_classifier_revamp import inference as inference_module
-from etl.models.page_classifier_revamp.crf_pipeline import (
+from etl.models.page_classifier_revamp.decoding import monotonic_transition_overrides
+from etl.models.page_classifier_revamp.features import (
     build_feature_sequences,
     extract_page_features,
     fit_tfidf_vectorizer,
-    monotonic_transition_overrides,
 )
 from etl.models.page_classifier_revamp.inference import (
     ClassifierInference,
