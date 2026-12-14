@@ -30,7 +30,6 @@
     "test": "vitest --run",
     "gen:api": "node scripts/gen-api-types.mjs",
     "check:api": "node scripts/gen-api-types.mjs --check",
-    "format.fix": "prettier --write .",
     "lint": "eslint .",
     "typecheck": "node node_modules/typescript-7/bin/tsc"
   },
@@ -88,7 +87,6 @@
     "jsdom": "^31.0.1",
     "openapi-typescript": "7.13.0",
     "postcss": "^8.5.34",
-    "prettier": "^3.10.2",
     "tailwindcss": "^4.3.5",
     "tailwindcss-animate": "^1.0.7",
     "typescript": "^5.5.3",
