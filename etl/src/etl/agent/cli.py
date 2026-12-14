@@ -266,6 +266,9 @@ def _cmd_scan(args: argparse.Namespace) -> int:
         raise ValueError("--scans names no scan; leave it out to run all, or see scan --list")
     runtime = build_runtime("scan", env_file=args.env_file, quiet=args.quiet)
     scope = resolve_scope(args, runtime) or []
+    if not scope:
+        # Zero findings on zero agreements would read as "all clean".
+        raise ValueError("the scan scope resolves to no agreements")
     result = run_scans(runtime, scope, scans=names, emit=_emit)
     # A finding is work for a reviewer, not a failed command.
     return finish(result, result_path=args.result, ok=True)

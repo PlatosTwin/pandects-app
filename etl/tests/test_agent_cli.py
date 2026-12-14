@@ -222,6 +222,14 @@ class ScanCommandTests(unittest.TestCase):
             self.assertIn("names no scan", err)
             build.assert_not_called()
 
+    def test_a_scope_with_no_agreements_is_a_usage_error(self) -> None:
+        runtime = fake_runtime(RecordingConnection(lambda _sql, _params: FakeResult()))
+        with patch.object(cli, "build_runtime", return_value=runtime), patch("etl.agent.scans.run_scans") as run:
+            code, _, err = _main(["scan", "--uuids", ","])
+        self.assertEqual(code, cli.EXIT_USAGE)
+        self.assertIn("no agreements", err)
+        run.assert_not_called()
+
     def test_findings_do_not_fail_the_command(self) -> None:
         seen: dict[str, Any] = {}
 

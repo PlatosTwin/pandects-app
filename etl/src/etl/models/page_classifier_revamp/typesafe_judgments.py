@@ -26,7 +26,7 @@ from .page_types import PAGE_LABELS, AgreementDocument, FeatureDict
 
 logger = logging.getLogger(__name__)
 
-TYPESAFE_API_URL ="https://api.typesafe.ai/v1/systemone"
+TYPESAFE_API_URL = "https://api.typesafe.ai/v1/systemone"
 TYPESAFE_MODEL = "jev-1.13.0"
 TYPESAFE_PROMPT_VERSION = "v3"
 # SHA-256 of `QUESTIONS` for TYPESAFE_PROMPT_VERSION. The cache key holds the version, not the
@@ -157,6 +157,21 @@ def _parse_judgment(response_json: dict[str, object]) -> PageJudgment:
     }
 
 
+def _checked_judgment(value: object) -> PageJudgment:
+    """A cached judgment with all three fields, or a ValueError for a line to skip."""
+    if not isinstance(value, dict):
+        raise ValueError("judgment is not an object")
+    record = cast(dict[str, object], value)
+    part_probs = record["part_probs"]
+    if not isinstance(part_probs, dict):
+        raise ValueError("part_probs is not an object")
+    return {
+        "part_probs": {str(label): float(prob) for label, prob in cast(dict[str, float], part_probs).items()},
+        "main_sig": float(cast(float, record["main_sig"])),
+        "attachment_start": float(cast(float, record["attachment_start"])),
+    }
+
+
 class JudgmentCache:
     """Append-only JSONL cache of judgments keyed by model, prompt version and page state.
 
@@ -176,7 +191,7 @@ class JudgmentCache:
                     try:
                         record = cast(dict[str, object], json.loads(raw_line.decode("utf-8")))
                         key = str(record["key"])
-                        judgment = cast(PageJudgment, record["judgment"])
+                        judgment = _checked_judgment(record["judgment"])
                     except (ValueError, KeyError, TypeError) as exc:
                         logger.warning(
                             "Skipping unreadable TypeSafe judgment cache line %s:%d (%s)",
@@ -276,6 +291,7 @@ def fetch_page_judgments(
             raise ValueError("TYPESAFE_API_KEY is required for TypeSafe page judgments.")
         keys = list(missing)
         errors: dict[str, BaseException] = {}
+        write_error: OSError | None = None
         with requests.Session() as session, ThreadPoolExecutor(max_workers=TYPESAFE_CONCURRENCY) as pool:
             futures = {
                 pool.submit(_request_judgment, session, resolved_api_key, missing[key]): key for key in keys
@@ -287,10 +303,17 @@ def fetch_page_judgments(
                 if error is not None:
                     errors[key] = error
                     continue
-                cache.put_many([(key, future.result())])
+                try:
+                    cache.put_many([(key, future.result())])
+                except OSError as exc:
+                    # Keep collecting: the judgments still in flight are paid for too. The
+                    # judgment stays in memory, and the error is raised after the loop.
+                    write_error = write_error or exc
         if errors:
             # Raise the error of the first failed page in request order, as pool.map did.
             raise next(errors[key] for key in keys if key in errors)
+        if write_error is not None:
+            raise write_error
 
     return [
         [cast(PageJudgment, cache.get(key)) for key, _ in document_states]
