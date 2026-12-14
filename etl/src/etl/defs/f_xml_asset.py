@@ -37,6 +37,7 @@ from etl.utils.logical_job_runs import (
     load_active_logical_run,
     load_active_scope_for_job,
     mark_logical_run_stage_completed,
+    run_managed_stage,
     should_skip_managed_stage,
     start_or_resume_logical_run,
 )
@@ -1018,33 +1019,28 @@ def regular_ingest_xml_asset(
         job_name="regular_ingest",
         fallback_agreement_uuids=tagged_agreement_uuids,
     )
-    should_skip, current_stage = should_skip_managed_stage(
-        context=context,
-        db=db,
-        job_name="regular_ingest",
-        stage_name="regular_ingest_build_xml",
-    )
-    if should_skip:
-        context.log.info(
-            "regular_ingest_xml_asset: skipping because logical run already reached %s.",
-            current_stage,
+
+    def _build_xml() -> List[str]:
+        built_agreement_uuids = _run_xml_build_for_agreements(
+            context,
+            db=db,
+            pipeline_config=pipeline_config,
+            target_agreement_uuids=scope_uuids,
+            log_prefix="regular_ingest_xml_asset",
         )
-        return scope_uuids
-    built_agreement_uuids = _run_xml_build_for_agreements(
-        context,
-        db=db,
-        pipeline_config=pipeline_config,
-        target_agreement_uuids=scope_uuids,
-        log_prefix="regular_ingest_xml_asset",
-    )
-    run_post_asset_refresh(context, db, pipeline_config)
-    mark_logical_run_stage_completed(
+        run_post_asset_refresh(context, db, pipeline_config)
+        return built_agreement_uuids
+
+    return run_managed_stage(
         context=context,
         db=db,
         job_name="regular_ingest",
         stage_name="regular_ingest_build_xml",
+        log_prefix="regular_ingest_xml_asset",
+        skip_if_completed=True,
+        skip_value=scope_uuids,
+        body=_build_xml,
     )
-    return built_agreement_uuids
 
 
 @dg.asset(
@@ -1063,33 +1059,28 @@ def ingestion_cleanup_a_xml_asset(
         job_name="ingestion_cleanup_a",
         fallback_agreement_uuids=tagged_agreement_uuids,
     )
-    should_skip, current_stage = should_skip_managed_stage(
-        context=context,
-        db=db,
-        job_name="ingestion_cleanup_a",
-        stage_name="ingestion_cleanup_a_build_xml",
-    )
-    if should_skip:
-        context.log.info(
-            "ingestion_cleanup_a_xml_asset: skipping because logical run already reached %s.",
-            current_stage,
+
+    def _build_xml() -> List[str]:
+        built_agreement_uuids = _run_xml_build_for_agreements(
+            context,
+            db=db,
+            pipeline_config=pipeline_config,
+            target_agreement_uuids=scope_uuids,
+            log_prefix="ingestion_cleanup_a_xml_asset",
         )
-        return scope_uuids
-    built_agreement_uuids = _run_xml_build_for_agreements(
-        context,
-        db=db,
-        pipeline_config=pipeline_config,
-        target_agreement_uuids=scope_uuids,
-        log_prefix="ingestion_cleanup_a_xml_asset",
-    )
-    run_post_asset_refresh(context, db, pipeline_config)
-    mark_logical_run_stage_completed(
+        run_post_asset_refresh(context, db, pipeline_config)
+        return built_agreement_uuids
+
+    return run_managed_stage(
         context=context,
         db=db,
         job_name="ingestion_cleanup_a",
         stage_name="ingestion_cleanup_a_build_xml",
+        log_prefix="ingestion_cleanup_a_xml_asset",
+        skip_if_completed=True,
+        skip_value=scope_uuids,
+        body=_build_xml,
     )
-    return built_agreement_uuids
 
 
 @dg.asset(name="04-05_ingestion_cleanup_c_build_xml")
@@ -1112,33 +1103,28 @@ def ingestion_cleanup_c_xml_asset(
         selected_agreement_uuids=selected_scope,
     )
     scope_uuids = logical_run.agreement_uuids if logical_run is not None else []
-    should_skip, current_stage = should_skip_managed_stage(
-        context=context,
-        db=db,
-        job_name="ingestion_cleanup_c",
-        stage_name="ingestion_cleanup_c_build_xml",
-    )
-    if should_skip:
-        context.log.info(
-            "ingestion_cleanup_c_xml_asset: skipping because logical run already reached %s.",
-            current_stage,
+
+    def _build_xml() -> List[str]:
+        built_agreement_uuids = _run_xml_build_for_agreements(
+            context,
+            db=db,
+            pipeline_config=pipeline_config,
+            target_agreement_uuids=scope_uuids,
+            log_prefix="ingestion_cleanup_c_xml_asset",
         )
-        return []
-    built_agreement_uuids = _run_xml_build_for_agreements(
-        context,
-        db=db,
-        pipeline_config=pipeline_config,
-        target_agreement_uuids=scope_uuids,
-        log_prefix="ingestion_cleanup_c_xml_asset",
-    )
-    run_post_asset_refresh(context, db, pipeline_config)
-    mark_logical_run_stage_completed(
+        run_post_asset_refresh(context, db, pipeline_config)
+        return built_agreement_uuids
+
+    return run_managed_stage(
         context=context,
         db=db,
         job_name="ingestion_cleanup_c",
         stage_name="ingestion_cleanup_c_build_xml",
+        log_prefix="ingestion_cleanup_c_xml_asset",
+        skip_if_completed=True,
+        skip_value=[],
+        body=_build_xml,
     )
-    return built_agreement_uuids
 
 
 @dg.asset(

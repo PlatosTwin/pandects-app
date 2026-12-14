@@ -4,9 +4,9 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TypeVar
 from uuid import uuid4
 
 from dagster import AssetExecutionContext
@@ -14,6 +14,8 @@ from sqlalchemy import bindparam, text
 
 from etl.defs.resources import DBResource, PipelineConfig
 from etl.utils.schema_guards import assert_tables_exist
+
+_StageResult = TypeVar("_StageResult")
 
 LOGICAL_RUN_STATUS_RUNNING = "RUNNING"
 LOGICAL_RUN_STATUS_COMPLETED = "COMPLETED"
@@ -1274,3 +1276,42 @@ def mark_logical_run_stage_completed(
             ),
             params,
         )
+
+
+def run_managed_stage(
+    *,
+    context: AssetExecutionContext,
+    db: DBResource,
+    job_name: str,
+    stage_name: str,
+    log_prefix: str,
+    skip_if_completed: bool,
+    skip_value: _StageResult,
+    body: Callable[[], _StageResult],
+) -> _StageResult:
+    """Run one managed stage: skip it on resume, else run body and mark the stage completed.
+
+    The stage is marked only after body returns, so a failing body leaves it open.
+    """
+    if skip_if_completed:
+        should_skip, current_stage = should_skip_managed_stage(
+            context=context,
+            db=db,
+            job_name=job_name,
+            stage_name=stage_name,
+        )
+        if should_skip:
+            context.log.info(
+                "%s: skipping because logical run already reached %s.",
+                log_prefix,
+                current_stage,
+            )
+            return skip_value
+    result = body()
+    mark_logical_run_stage_completed(
+        context=context,
+        db=db,
+        job_name=job_name,
+        stage_name=stage_name,
+    )
+    return result

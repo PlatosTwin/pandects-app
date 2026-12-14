@@ -92,7 +92,7 @@ class FreshSectionsAssetTests(unittest.TestCase):
         with (
             build_op_context() as context,
             patch(
-                "etl.defs.g_sections_asset.should_skip_managed_stage",
+                "etl.utils.logical_job_runs.should_skip_managed_stage",
                 return_value=(True, "regular_ingest_taxonomy_llm"),
             ),
             patch(

@@ -271,7 +271,7 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
         )
 
         with (
-            patch("etl.defs.d_ai_repair_asset.should_skip_managed_stage", return_value=(False, None)),
+            patch("etl.utils.logical_job_runs.should_skip_managed_stage", return_value=(False, None)),
             patch(
                 "etl.defs.d_ai_repair_asset._oai_client",
                 side_effect=AssertionError("resume path should not create an OpenAI client"),
@@ -316,7 +316,7 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
         )
 
         with (
-            patch("etl.defs.d_ai_repair_asset.should_skip_managed_stage", return_value=(False, None)),
+            patch("etl.utils.logical_job_runs.should_skip_managed_stage", return_value=(False, None)),
             patch(
                 "etl.defs.d_ai_repair_asset._oai_client",
                 side_effect=AssertionError("resume path should not create an OpenAI client"),
@@ -327,7 +327,7 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
                 side_effect=_fallback_scope,
             ),
             patch("etl.defs.d_ai_repair_asset.load_active_logical_run", return_value=None),
-            patch("etl.defs.d_ai_repair_asset.mark_logical_run_stage_completed", return_value=None),
+            patch("etl.utils.logical_job_runs.mark_logical_run_stage_completed", return_value=None),
             patch(
                 "etl.defs.d_ai_repair_asset._fetch_open_ai_repair_batch_for_scope",
                 return_value={"batch_id": "batch-scope"},
@@ -376,10 +376,10 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
         )
 
         with (
-            patch("etl.defs.d_ai_repair_asset.should_skip_managed_stage", return_value=(False, None)),
+            patch("etl.utils.logical_job_runs.should_skip_managed_stage", return_value=(False, None)),
             patch("etl.defs.d_ai_repair_asset.load_active_scope_for_job", return_value=[]),
             patch("etl.defs.d_ai_repair_asset.load_active_logical_run", return_value=None),
-            patch("etl.defs.d_ai_repair_asset.mark_logical_run_stage_completed", return_value=None),
+            patch("etl.utils.logical_job_runs.mark_logical_run_stage_completed", return_value=None),
             patch(
                 "etl.defs.d_ai_repair_asset._fetch_open_ai_repair_batch_for_scope",
                 side_effect=AssertionError("empty scoped run should not inspect repair batches"),
@@ -460,7 +460,7 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
 
         with (
             patch(
-                "etl.defs.d_ai_repair_asset.should_skip_managed_stage",
+                "etl.utils.logical_job_runs.should_skip_managed_stage",
                 return_value=(True, "regular_ingest_ai_repair_poll"),
             ),
             patch(
@@ -485,7 +485,7 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
 
         with (
             patch(
-                "etl.defs.d_ai_repair_asset.should_skip_managed_stage",
+                "etl.utils.logical_job_runs.should_skip_managed_stage",
                 return_value=(True, "regular_ingest_reconcile_tags"),
             ),
             patch(

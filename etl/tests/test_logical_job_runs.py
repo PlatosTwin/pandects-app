@@ -25,6 +25,7 @@ from etl.utils.logical_job_runs import (
     mark_logical_run_failed,
     mark_logical_run_stage_completed,
     normalize_managed_stage_name,
+    run_managed_stage,
     should_skip_managed_stage,
     start_or_resume_logical_run,
 )
@@ -1036,7 +1037,12 @@ class LogicalJobRunTests(unittest.TestCase):
         self.assertEqual(_owner_for_run(db, owner_run.logical_run_id), "dagster-2")
 
     def test_every_asset_passes_context_to_stage_progress_helpers(self) -> None:
-        helper_names = {"should_skip_managed_stage", "mark_logical_run_stage_completed", "load_active_logical_run"}
+        helper_names = {
+            "should_skip_managed_stage",
+            "mark_logical_run_stage_completed",
+            "load_active_logical_run",
+            "run_managed_stage",
+        }
         defs_dir = Path(__file__).resolve().parents[1] / "src" / "etl" / "defs"
         missing: list[str] = []
         call_count = 0
@@ -1731,6 +1737,108 @@ class LogicalJobRunTests(unittest.TestCase):
         )
         self.assertFalse(should_skip_current)
         self.assertEqual(current_stage_current, "regular_ingest_tx_metadata_offline")
+
+
+class RunManagedStageTests(unittest.TestCase):
+    def _start_run(self, db: _FakeDB) -> SimpleNamespace:
+        context = SimpleNamespace(run_id="dagster-1", log=_FakeLog())
+        _ = start_or_resume_logical_run(
+            cast(AssetExecutionContext, cast(object, context)),
+            db=cast(DBResource, cast(object, db)),
+            pipeline_config=_pipeline_config(),
+            job_name="regular_ingest",
+            initial_stage="regular_ingest_tagging",
+            selected_agreement_uuids=["agreement-1"],
+        )
+        return context
+
+    def _completed_stages(self, db: _FakeDB) -> list[str]:
+        active_run = load_active_logical_run(db=cast(DBResource, cast(object, db)), job_name="regular_ingest")
+        assert active_run is not None
+        return list(active_run["completed_stages"])
+
+    def _run(
+        self,
+        db: _FakeDB,
+        context: SimpleNamespace,
+        *,
+        skip_if_completed: bool,
+        body_calls: list[str],
+        fail: bool = False,
+    ) -> list[str]:
+        def _body() -> list[str]:
+            body_calls.append("body")
+            if fail:
+                raise RuntimeError("body failed")
+            return ["processed"]
+
+        return run_managed_stage(
+            context=cast(AssetExecutionContext, cast(object, context)),
+            db=cast(DBResource, cast(object, db)),
+            job_name="regular_ingest",
+            stage_name="regular_ingest_tagging",
+            log_prefix="tagging_test",
+            skip_if_completed=skip_if_completed,
+            skip_value=["skipped"],
+            body=_body,
+        )
+
+    def test_runs_body_then_marks_stage_completed(self) -> None:
+        db = _FakeDB()
+        context = self._start_run(db)
+        body_calls: list[str] = []
+
+        result = self._run(db, context, skip_if_completed=True, body_calls=body_calls)
+
+        self.assertEqual(result, ["processed"])
+        self.assertEqual(body_calls, ["body"])
+        self.assertIn("regular_ingest_tagging", self._completed_stages(db))
+
+    def test_skips_completed_stage_and_returns_skip_value(self) -> None:
+        db = _FakeDB()
+        context = self._start_run(db)
+        body_calls: list[str] = []
+        _ = self._run(db, context, skip_if_completed=True, body_calls=body_calls)
+
+        result = self._run(db, context, skip_if_completed=True, body_calls=body_calls)
+
+        self.assertEqual(result, ["skipped"])
+        self.assertEqual(body_calls, ["body"])
+        self.assertEqual(
+            cast(_FakeLog, context.log).infos[-1],
+            "tagging_test: skipping because logical run already reached regular_ingest_tagging.",
+        )
+
+    def test_failing_body_leaves_stage_open(self) -> None:
+        db = _FakeDB()
+        context = self._start_run(db)
+        body_calls: list[str] = []
+
+        with self.assertRaisesRegex(RuntimeError, "body failed"):
+            _ = self._run(db, context, skip_if_completed=True, body_calls=body_calls, fail=True)
+
+        self.assertNotIn("regular_ingest_tagging", self._completed_stages(db))
+
+    def test_without_skip_guard_body_runs_for_completed_stage(self) -> None:
+        db = _FakeDB()
+        context = self._start_run(db)
+        body_calls: list[str] = []
+        _ = self._run(db, context, skip_if_completed=True, body_calls=body_calls)
+
+        result = self._run(db, context, skip_if_completed=False, body_calls=body_calls)
+
+        self.assertEqual(result, ["processed"])
+        self.assertEqual(body_calls, ["body", "body"])
+
+    def test_runs_body_when_no_logical_run_is_active(self) -> None:
+        db = _FakeDB()
+        context = SimpleNamespace(run_id="dagster-1", log=_FakeLog())
+        body_calls: list[str] = []
+
+        result = self._run(db, context, skip_if_completed=True, body_calls=body_calls)
+
+        self.assertEqual(result, ["processed"])
+        self.assertEqual(body_calls, ["body"])
 
 
 if __name__ == "__main__":
