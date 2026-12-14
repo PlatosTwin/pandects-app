@@ -108,12 +108,13 @@ flowchart LR
 - `backend/services/agreements_service.py` owns agreement query logic for REST and MCP: `AGREEMENT_METADATA_COLUMNS` / `agreement_metadata_columns()` / `row_to_agreement_metadata()` (the one metadata projection), list/search/index, single reads, tax-clause reads, summaries, trends, and filter options. `backend/routes/agreements/*` only parses arguments, applies caches, and shapes responses.
 - `backend/services/snippets.py` owns XML text extraction and match-focused snippets shared by agreement search and the MCP snippet tools.
 - `backend/services/sections_service.py` exposes the text-search plan race (`fetch_with_text_plan_race`) and the budgeted exact count (`budgeted_exact_count`) that agreement text search reuses.
-- Services and auth helpers never import route modules; they take their deps types from `backend/core/deps.py`.
+- Services, core, models, auth helpers, and MCP never import `backend.app` or route modules; they take their deps types from `backend/core/deps.py`. Core and models also stay below services, MCP, and auth. `backend/tests/test_import_layering.py` enforces this; its allowlist names the only exceptions (MCP still imports `backend.routes.deps`, and `core/rate_limit.py` imports `auth.session_runtime`).
 
 ## Testing Guardrails
 - `backend/tests/test_route_contracts.py` checks route and operationId stability.
 - `backend/tests/test_auth_dependencies.py` checks auth dependency wiring.
 - `backend/tests/test_runtime_typing_guards.py` blocks broad file-level pyright suppressions in runtime files.
+- `backend/tests/test_import_layering.py` checks the import layering above.
 - `backend/tests/test_runtime_typing_guards.py` also guards narrow `Callable[..., Any]` usage in `backend/core/deps.py` (allowed only where SQLAlchemy expression typing is still dynamic).
 - `backend/tests/test_core_caching.py` covers `ttl_cached`; `backend/tests/test_api_validation.py` covers the error envelope codes.
 
