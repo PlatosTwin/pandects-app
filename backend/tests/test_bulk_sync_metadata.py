@@ -1,3 +1,11 @@
+"""Tests for the bulk dataset tools in bulk/.
+
+They cover bulk/push_to_r2.sh, bulk/restore_from_r2.py, bulk/table_lists.py
+and the table list readers in bulk/changelog and bulk/schema_docs. They live
+in backend/tests because the backend unit test job is the only CI job that
+runs Python tests, and that job runs only when backend/** changes.
+"""
+
 from __future__ import annotations
 
 import importlib.util
