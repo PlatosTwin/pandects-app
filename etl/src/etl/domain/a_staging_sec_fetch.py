@@ -45,11 +45,57 @@ class ExhibitCandidate:
 
 
 class SecDailyIndexUnavailable(Exception):
-    """Raised when a requested SEC daily index is unavailable to the ingest job."""
+    """Raised when SEC answers 404 for a day's form index and its company index."""
 
-    def __init__(self, index_url: str) -> None:
+    def __init__(self, index_url: str, fallback_url: str | None = None) -> None:
         self.index_url = index_url
-        super().__init__(f"SEC daily index unavailable: {index_url}")
+        self.fallback_url = fallback_url
+        tried = index_url if fallback_url is None else f"{index_url} and {fallback_url}"
+        super().__init__(f"SEC daily index unavailable (HTTP 404): {tried}")
+
+
+class SecRequestRefused(Exception):
+    """Raised when SEC refuses a daily index request (HTTP 403 or 429)."""
+
+    def __init__(self, url: str, status_code: int) -> None:
+        self.url = url
+        self.status_code = status_code
+        super().__init__(f"SEC refused the request (HTTP {status_code}): {url}")
+
+
+class SecIndexListingUnavailable(Exception):
+    """Raised when the quarter directory listing of daily indexes cannot be read."""
+
+    def __init__(self, url: str, reason: str) -> None:
+        self.url = url
+        self.reason = reason
+        super().__init__(f"SEC daily index listing unavailable ({reason}): {url}")
+
+
+# HTTP statuses that mean SEC refused the client, not that the file is absent.
+_REFUSAL_STATUSES = frozenset({403, 429})
+
+_TARGET_FORMS = frozenset(
+    {
+        "S-1",
+        "S-3",
+        "SF-1",
+        "SF-3",
+        "S-4",
+        "S-11",
+        "F-1",
+        "F-3",
+        "F-4",
+        "10",
+        "8-K",
+        "10-D",
+        "10-Q",
+        "10-K",
+    }
+)
+
+# company.YYYYMMDD.idx is fixed width: the company name fills the first 62 columns.
+_COMPANY_IDX_NAME_WIDTH = 62
 
 
 class IndexFiling(TypedDict):
@@ -152,39 +198,27 @@ def parse_index_file(
     context: _Context,
     rate_limited_get: Callable[..., Response],
 ) -> list[IndexFiling]:
-    """Download and parse a daily index file for specific form types."""
-    target_forms = {
-        "S-1",
-        "S-3",
-        "SF-1",
-        "SF-3",
-        "S-4",
-        "S-11",
-        "F-1",
-        "F-3",
-        "F-4",
-        "10",
-        "8-K",
-        "10-D",
-        "10-Q",
-        "10-K",
-    }
+    """Download and parse a daily index file for specific form types.
 
-    headers = {"User-Agent": user_agent}
+    When form.YYYYMMDD.idx answers 404, read company.YYYYMMDD.idx for the same
+    day instead. Raises SecRequestRefused on HTTP 403 or 429, and
+    SecDailyIndexUnavailable when both files answer 404.
+    """
+    response = _get_daily_index(index_url, user_agent, context, rate_limited_get)
+    if response is None:
+        company_url = company_index_url_for(index_url)
+        company_response = _get_daily_index(
+            company_url, user_agent, context, rate_limited_get
+        )
+        if company_response is None:
+            raise SecDailyIndexUnavailable(index_url, company_url)
+        filings = parse_company_index_text(company_response.text)
+        context.log.info(
+            f"company.idx fallback: {len(filings)} target filings from {company_url}"
+        )
+        return filings
+
     filings: list[IndexFiling] = []
-
-    try:
-        response = rate_limited_get(index_url, headers=headers, timeout=10.0)
-        response.raise_for_status()
-    except requests.exceptions.HTTPError as exc:
-        status_code = exc.response.status_code if exc.response is not None else None
-        if status_code in {403, 404}:
-            context.log.info(
-                f"SEC daily index unavailable ({status_code}) for ingest: {index_url}"
-            )
-            raise SecDailyIndexUnavailable(index_url) from exc
-        raise
-
     lines = response.text.splitlines()
     found_separator = False
 
@@ -200,7 +234,7 @@ def parse_index_file(
             continue
 
         form_type = parts[0]
-        if form_type in target_forms:
+        if form_type in _TARGET_FORMS:
             filing_entry: IndexFiling = {
                 "form_type": form_type,
                 "company_name": " ".join(parts[1:-3]),
@@ -211,6 +245,146 @@ def parse_index_file(
             filings.append(filing_entry)
 
     return filings
+
+
+def company_index_url_for(form_index_url: str) -> str:
+    """Return the company.YYYYMMDD.idx URL for the same day as a form index URL."""
+    return form_index_url.replace("/form.", "/company.")
+
+
+def _get_daily_index(
+    url: str,
+    user_agent: str,
+    context: _Context,
+    rate_limited_get: Callable[..., Response],
+) -> Response | None:
+    """Fetch one daily index file. Return None on 404; raise on a refusal."""
+    try:
+        response = rate_limited_get(url, headers={"User-Agent": user_agent}, timeout=10.0)
+        response.raise_for_status()
+    except requests.exceptions.HTTPError as exc:
+        status_code = exc.response.status_code if exc.response is not None else None
+        if status_code == 404:
+            context.log.info(f"SEC daily index not found (404): {url}")
+            return None
+        if status_code in _REFUSAL_STATUSES:
+            raise SecRequestRefused(url, status_code) from exc
+        raise
+    return response
+
+
+def parse_company_index_text(text: str) -> list[IndexFiling]:
+    """Parse a company.YYYYMMDD.idx body into the rows parse_index_file returns.
+
+    The company name fills the first 62 columns. The rest of the line holds the
+    form type, CIK, date filed and file name. The form type can hold spaces, so
+    the last three fields are taken from the right.
+    """
+    filings: list[IndexFiling] = []
+    found_separator = False
+    for line in text.splitlines():
+        if line.startswith("---"):
+            found_separator = True
+            continue
+        if not found_separator or len(line) <= _COMPANY_IDX_NAME_WIDTH:
+            continue
+        tail = line[_COMPANY_IDX_NAME_WIDTH:].split()
+        if len(tail) < 4:
+            continue
+        form_type = " ".join(tail[:-3])
+        if form_type not in _TARGET_FORMS:
+            continue
+        filings.append(
+            {
+                "form_type": form_type,
+                # Collapse runs of spaces, as the form.idx parser does.
+                "company_name": " ".join(line[:_COMPANY_IDX_NAME_WIDTH].split()),
+                "cik": tail[-3],
+                "date_filed": tail[-2],
+                "file_name": tail[-1],
+            }
+        )
+    return filings
+
+
+def daily_index_listing_url(day: datetime.date) -> str:
+    """Return the quarter directory listing URL that holds the day's index files."""
+    quarter = (day.month - 1) // 3 + 1
+    return f"https://www.sec.gov/Archives/edgar/daily-index/{day.year}/QTR{quarter}/index.json"
+
+
+_LISTING_DATE_PATTERN = re.compile(r"(?<!\d)(\d{8})(?!\d)")
+
+
+def parse_daily_index_listing(payload: object) -> frozenset[str]:
+    """Return every YYYYMMDD date that names at least one file in a listing JSON."""
+    if not isinstance(payload, dict):
+        raise ValueError("listing JSON is not an object")
+    directory = cast(dict[str, object], payload).get("directory")
+    if not isinstance(directory, dict):
+        raise ValueError("listing JSON has no directory object")
+    items = cast(dict[str, object], directory).get("item")
+    if not isinstance(items, list):
+        raise ValueError("listing JSON has no item list")
+    dates: set[str] = set()
+    for item in cast(list[object], items):
+        if not isinstance(item, dict):
+            continue
+        name = cast(dict[str, object], item).get("name")
+        if isinstance(name, str):
+            dates.update(_LISTING_DATE_PATTERN.findall(name))
+    return frozenset(dates)
+
+
+class DailyIndexListing:
+    """Read SEC quarter listings of daily index files, at most once per quarter."""
+
+    def __init__(
+        self,
+        user_agent: str,
+        context: _Context,
+        *,
+        rate_limit_max_requests: int = 10,
+        rate_limit_window_seconds: float = 1.025,
+        rate_limited_get: Callable[..., Response] | None = None,
+    ) -> None:
+        self._user_agent = user_agent
+        self._session: Session | None = None
+        if rate_limited_get is None:
+            self._session = Session()
+            rate_limited_get = make_rate_limited_get(
+                self._session,
+                context,
+                SecRateLimiter(rate_limit_max_requests, rate_limit_window_seconds),
+            )
+        self._get = rate_limited_get
+        self._dates_by_quarter: dict[str, frozenset[str]] = {}
+
+    def dates_with_files(self, day: datetime.date) -> frozenset[str]:
+        """Return the YYYYMMDD dates that have any file in the day's quarter listing.
+
+        Raises SecIndexListingUnavailable when the listing cannot be read.
+        """
+        url = daily_index_listing_url(day)
+        cached = self._dates_by_quarter.get(url)
+        if cached is not None:
+            return cached
+        try:
+            response = self._get(url, headers={"User-Agent": self._user_agent}, timeout=10.0)
+            response.raise_for_status()
+            dates = parse_daily_index_listing(cast(object, response.json()))
+        except requests.exceptions.HTTPError as exc:
+            status_code = exc.response.status_code if exc.response is not None else None
+            raise SecIndexListingUnavailable(url, f"HTTP {status_code}") from exc
+        except Exception as exc:
+            raise SecIndexListingUnavailable(url, f"{type(exc).__name__}: {exc}") from exc
+        self._dates_by_quarter[url] = dates
+        return dates
+
+    def close(self) -> None:
+        if self._session is not None:
+            self._session.close()
+            self._session = None
 
 
 def check_filing_for_keywords(
@@ -329,6 +503,69 @@ def get_exhibit_links_from_index_page(
     return final_links
 
 
+class SecRateLimiter:
+    """Allow at most max_requests SEC requests per sliding window, across threads."""
+
+    def __init__(self, max_requests: int, window_seconds: float) -> None:
+        self._max_requests = max_requests
+        self._window_seconds = window_seconds
+        self._request_times: deque[float] = deque()
+        self._lock = threading.Lock()
+
+    def acquire(self) -> None:
+        if self._max_requests <= 0 or self._window_seconds <= 0:
+            return
+        while True:
+            with self._lock:
+                now = time.monotonic()
+                while self._request_times and now - self._request_times[0] >= self._window_seconds:
+                    _ = self._request_times.popleft()
+                if len(self._request_times) < self._max_requests:
+                    self._request_times.append(now)
+                    return
+                wait_seconds = self._window_seconds - (now - self._request_times[0])
+            time.sleep(wait_seconds)
+
+
+def make_rate_limited_get(
+    session: Session, context: _Context, limiter: SecRateLimiter
+) -> Callable[..., Response]:
+    """Return a GET that takes a rate slot and retries transient errors."""
+
+    def rate_limited_get(url: str, **kwargs: Any) -> Response:
+        limiter.acquire()
+        last_exception: Exception | None = None
+        for attempt in range(_FETCH_MAX_RETRIES):
+            try:
+                response = session.get(url, **kwargs)
+                response.raise_for_status()
+                return response
+            except requests.exceptions.HTTPError as e:
+                # Retry on 5xx server errors and 429 rate limiting
+                if e.response is not None and e.response.status_code in {429, 500, 502, 503, 504}:
+                    last_exception = e
+                    if attempt < _FETCH_MAX_RETRIES - 1:
+                        wait_time = _FETCH_RETRY_BACKOFF_BASE ** (attempt + 1)
+                        context.log.info(f"Retry {attempt + 1}/{_FETCH_MAX_RETRIES} for {url}: {e.response.status_code}, waiting {wait_time}s")
+                        _ = time.sleep(wait_time)
+                        continue
+                raise
+            except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
+                last_exception = e
+                if attempt < _FETCH_MAX_RETRIES - 1:
+                    wait_time = _FETCH_RETRY_BACKOFF_BASE ** (attempt + 1)
+                    context.log.info(f"Retry {attempt + 1}/{_FETCH_MAX_RETRIES} for {url}: {type(e).__name__}, waiting {wait_time}s")
+                    _ = time.sleep(wait_time)
+                    continue
+                raise
+        # Should not reach here
+        if last_exception:
+            raise last_exception
+        raise RuntimeError("Unexpected: retry loop exited without result")
+
+    return rate_limited_get
+
+
 def fetch_material_exhibit_links(
     start_date: str,
     days: int,
@@ -346,25 +583,10 @@ def fetch_material_exhibit_links(
         f"Generated {len(index_urls)} daily index URLs for {days} days after {start_date}"
     )
 
-    request_times: deque[float] = deque()
-    rate_lock = threading.Lock()
+    limiter = SecRateLimiter(rate_limit_max_requests, rate_limit_window_seconds)
     thread_local = threading.local()
     sessions: list[Session] = []
     sessions_lock = threading.Lock()
-
-    def acquire_rate_slot() -> None:
-        if rate_limit_max_requests <= 0 or rate_limit_window_seconds <= 0:
-            return
-        while True:
-            with rate_lock:
-                now = time.monotonic()
-                while request_times and now - request_times[0] >= rate_limit_window_seconds:
-                    _ = request_times.popleft()
-                if len(request_times) < rate_limit_max_requests:
-                    request_times.append(now)
-                    return
-                wait_seconds = rate_limit_window_seconds - (now - request_times[0])
-            time.sleep(wait_seconds)
 
     def get_session() -> Session:
         session = getattr(thread_local, "session", None)
@@ -375,39 +597,8 @@ def fetch_material_exhibit_links(
                 sessions.append(session)
         return session
 
-    def make_rate_limited_get(session: Session) -> Callable[..., Response]:
-        def rate_limited_get(url: str, **kwargs: Any) -> Response:
-            acquire_rate_slot()
-            last_exception: Exception | None = None
-            for attempt in range(_FETCH_MAX_RETRIES):
-                try:
-                    response = session.get(url, **kwargs)
-                    response.raise_for_status()
-                    return response
-                except requests.exceptions.HTTPError as e:
-                    # Retry on 5xx server errors and 429 rate limiting
-                    if e.response is not None and e.response.status_code in {429, 500, 502, 503, 504}:
-                        last_exception = e
-                        if attempt < _FETCH_MAX_RETRIES - 1:
-                            wait_time = _FETCH_RETRY_BACKOFF_BASE ** (attempt + 1)
-                            context.log.info(f"Retry {attempt + 1}/{_FETCH_MAX_RETRIES} for {url}: {e.response.status_code}, waiting {wait_time}s")
-                            _ = time.sleep(wait_time)
-                            continue
-                    raise
-                except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
-                    last_exception = e
-                    if attempt < _FETCH_MAX_RETRIES - 1:
-                        wait_time = _FETCH_RETRY_BACKOFF_BASE ** (attempt + 1)
-                        context.log.info(f"Retry {attempt + 1}/{_FETCH_MAX_RETRIES} for {url}: {type(e).__name__}, waiting {wait_time}s")
-                        _ = time.sleep(wait_time)
-                        continue
-                    raise
-            # Should not reach here
-            if last_exception:
-                raise last_exception
-            raise RuntimeError("Unexpected: retry loop exited without result")
-
-        return rate_limited_get
+    def make_session_get(session: Session) -> Callable[..., Response]:
+        return make_rate_limited_get(session, context, limiter)
 
     max_workers = max(1, max_workers)
     try:
@@ -415,7 +606,7 @@ def fetch_material_exhibit_links(
             context.log.info(f"Processing index {idx_url}")
             index_start = time.perf_counter()
             index_session = get_session()
-            index_rate_limited_get = make_rate_limited_get(index_session)
+            index_rate_limited_get = make_session_get(index_session)
             filings = parse_index_file(
                 idx_url, user_agent, context, index_rate_limited_get
             )
@@ -437,7 +628,7 @@ def fetch_material_exhibit_links(
                     file_path = filing["file_name"]
                     keyword_start = time.perf_counter()
                     session = get_session()
-                    rate_limited_get = make_rate_limited_get(session)
+                    rate_limited_get = make_session_get(session)
                     is_relevant = check_filing_for_keywords(
                         file_path, user_agent, context, rate_limited_get
                     )
@@ -476,7 +667,7 @@ def fetch_material_exhibit_links(
                 file_path = filing["file_name"]
                 exhibit_start = time.perf_counter()
                 session = get_session()
-                rate_limited_get = make_rate_limited_get(session)
+                rate_limited_get = make_session_get(session)
                 exhibits = get_exhibit_links_from_index_page(
                     file_path, user_agent, context, rate_limited_get
                 )

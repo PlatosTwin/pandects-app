@@ -259,7 +259,11 @@ def classify_exhibit_candidates(
         str, tuple[str, int, DocumentSignature | None, CoverIdentity | None, bool] | None
     ] = {}
 
-    for candidate in exhibit_candidates:
+    total_candidates = len(exhibit_candidates)
+    context.log.info(f"PROGRESS staging_fetch 0/{total_candidates}")
+    for done, candidate in enumerate(exhibit_candidates):
+        if done and done % 10 == 0:
+            context.log.info(f"PROGRESS staging_fetch {done}/{total_candidates}")
         cached = cached_exhibits.get(candidate.exhibit_url)
         if cached is None and candidate.exhibit_url in cached_exhibits:
             context.log.info(f"Skipping unsupported file type: {candidate.exhibit_url}")
@@ -315,6 +319,8 @@ def classify_exhibit_candidates(
         page_counts.append(page_count)
         auto_statuses_verified.append(auto_status_verified)
         valid_candidates.append(candidate)
+
+    context.log.info(f"PROGRESS staging_fetch {total_candidates}/{total_candidates}")
 
     # Early return if no valid candidates (all fetches failed/skipped)
     if not valid_candidates:

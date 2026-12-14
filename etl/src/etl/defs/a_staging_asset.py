@@ -25,7 +25,13 @@ from etl.domain.a_staging import (
     fetch_document_signature,
     fetch_new_filings_sec_index,
 )
-from etl.domain.a_staging_sec_fetch import SecDailyIndexUnavailable
+from etl.domain.a_staging_sec_fetch import (
+    DailyIndexListing,
+    SecDailyIndexUnavailable,
+    SecIndexListingUnavailable,
+    SecRequestRefused,
+    daily_index_listing_url,
+)
 from etl.domain.dedupe_signatures import (
     LSH_INDEX_THRESHOLD,
     MINHASH_NUM_PERM,
@@ -59,6 +65,7 @@ from etl.utils.logical_job_runs import (
 )
 from etl.utils.db_utils import upsert_agreements as _upsert_agreements
 from etl.utils.schema_guards import assert_tables_exist
+from etl.utils.sec_utils import SEC_USER_AGENT
 
 UpsertAgreements = Callable[[Sequence[FilingMetadata], str, Connection], None]
 upsert_agreements = cast(UpsertAgreements, _upsert_agreements)
@@ -725,6 +732,26 @@ def _latest_sec_index_date_available(today: date | None = None) -> date:
     return reference_date - timedelta(days=1)
 
 
+def _make_daily_index_listing(
+    context: _DagsterContextAdapter, pipeline_config: PipelineConfig
+) -> DailyIndexListing:
+    return DailyIndexListing(
+        SEC_USER_AGENT,
+        context,
+        rate_limit_max_requests=pipeline_config.staging_rate_limit_max_requests,
+        rate_limit_window_seconds=pipeline_config.staging_rate_limit_window_seconds,
+    )
+
+
+def _staging_stop_message(
+    index_date: date, last_good_day: date, problem: str
+) -> str:
+    return (
+        f"Staging stopped at {index_date}: {problem}. The cursor stays at "
+        f"{last_good_day}, the last fully processed day, so a rerun resumes at {index_date}."
+    )
+
+
 def _persist_staged_signatures(
     context: AssetExecutionContext,
     conn: Connection,
@@ -821,6 +848,8 @@ def _run_staging(
     processed_days = 0
     latest_expected_index_date = _latest_sec_index_date_available()
     inserted_agreement_uuids: set[str] = set()
+    daily_index_listing: DailyIndexListing | None = None
+    context.log.info(f"PROGRESS staging 0/{days_to_fetch} days, 0 filings")
 
     try:
         for day_offset in range(days_to_fetch):
@@ -832,38 +861,71 @@ def _run_staging(
                 f"Processing day {day_offset + 1}/{days_to_fetch}: fetching index for {index_date}"
             )
 
-            try:
-                staged_filings = fetch_new_filings_sec_index(
-                    exhibit_classifier=classifier,
-                    context=staging_context,
-                    start_date=start_date_for_fetch,
-                    pipeline_config=pipeline_config,
-                    days_override=1,
-                )
-            except SecDailyIndexUnavailable:
-                if index_date > latest_expected_index_date:
-                    context.log.info(
-                        (
-                            "Stopping staging early: SEC daily index for {index_date} is not "
-                            + "available, and the availability cutoff is "
-                            + "{latest_expected_index_date}."
-                        ).format(
-                            index_date=index_date,
-                            latest_expected_index_date=latest_expected_index_date,
-                        )
-                    )
-                    break
-                context.log.info(
-                    (
-                        "SEC daily index for {index_date} is missing, but it is on or before "
-                        + "the availability cutoff {latest_expected_index_date}; treating as an "
-                        + "empty day."
-                    ).format(
-                        index_date=index_date,
-                        latest_expected_index_date=latest_expected_index_date,
-                    )
-                )
+            last_good_day = latest_pulled_to.date()
+            if index_date.weekday() >= 5:
+                # EDGAR publishes no daily index on Saturday or Sunday.
+                context.log.info(f"  {index_date} is a weekend day; no SEC index to read.")
                 staged_filings = []
+            else:
+                try:
+                    staged_filings = fetch_new_filings_sec_index(
+                        exhibit_classifier=classifier,
+                        context=staging_context,
+                        start_date=start_date_for_fetch,
+                        pipeline_config=pipeline_config,
+                        days_override=1,
+                    )
+                except SecRequestRefused as exc:
+                    raise RuntimeError(
+                        _staging_stop_message(
+                            index_date,
+                            last_good_day,
+                            f"SEC refused the request for {exc.url} (HTTP {exc.status_code})",
+                        )
+                    ) from exc
+                except SecDailyIndexUnavailable as exc:
+                    if index_date >= latest_expected_index_date:
+                        # The newest day's index may not be published yet; a later
+                        # run reads it or, once older, checks the quarter listing.
+                        context.log.info(
+                            f"Stopping staging early: SEC daily index for {index_date} is not "
+                            + "available yet, and the availability cutoff is "
+                            + f"{latest_expected_index_date}."
+                        )
+                        break
+                    if daily_index_listing is None:
+                        daily_index_listing = _make_daily_index_listing(
+                            staging_context, pipeline_config
+                        )
+                    listing_url = daily_index_listing_url(index_date)
+                    try:
+                        listed_dates = daily_index_listing.dates_with_files(index_date)
+                    except SecIndexListingUnavailable as listing_exc:
+                        raise RuntimeError(
+                            _staging_stop_message(
+                                index_date,
+                                last_good_day,
+                                f"{exc.index_url} and {exc.fallback_url} answered HTTP 404, "
+                                + f"and the quarter listing {listing_exc.url} could not be "
+                                + f"read ({listing_exc.reason})",
+                            )
+                        ) from listing_exc
+                    if index_date.strftime("%Y%m%d") in listed_dates:
+                        raise RuntimeError(
+                            _staging_stop_message(
+                                index_date,
+                                last_good_day,
+                                f"{exc.index_url} and {exc.fallback_url} answered HTTP 404, "
+                                + f"but the quarter listing {listing_url} shows index files "
+                                + "for that date",
+                            )
+                        ) from exc
+                    context.log.info(
+                        f"  SEC has no daily index for weekday {index_date} and the quarter "
+                        + f"listing {listing_url} has no file for it; treating it as a "
+                        + "market holiday (empty day)."
+                    )
+                    staged_filings = []
             filings = [staged.metadata for staged in staged_filings]
             day_count = len(filings)
             total_count += day_count
@@ -897,6 +959,9 @@ def _run_staging(
                     conn, pipeline_runs_table, run_id, latest_pulled_to, total_count
                 )
             processed_days += 1
+            context.log.info(
+                f"PROGRESS staging {day_offset + 1}/{days_to_fetch} days, {total_count} filings"
+            )
 
         context.log.info(
             f"Staging complete: {total_count} total filings across {processed_days} processed days"
@@ -936,6 +1001,9 @@ def _run_staging(
                 {"run_id": run_id},
             )
         raise
+    finally:
+        if daily_index_listing is not None:
+            daily_index_listing.close()
 
 
 @dg.asset(name="01_staging_asset")
