@@ -7,7 +7,9 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from etl.models.taxonomy.ml.taxonomy import TaxonomyInference
+import torch
+
+from etl.models.taxonomy.ml.taxonomy import TaxonomyConfig, TaxonomyInference, TaxonomyTrainer
 from etl.models.taxonomy.ml.taxonomy_classes import TaxonomyClassifier
 from etl.models.taxonomy.ml.title_rules import resolve_title_rule_label, sort_prefix_rules
 
@@ -162,6 +164,79 @@ class TitleRulesTests(unittest.TestCase):
     def test_empty_section_title_has_no_rule(self) -> None:
         self.assertIsNone(self._resolve("Miscellaneous", ""))
         self.assertIsNone(self._resolve("Miscellaneous", "Section 9.2"))
+
+
+class ModelScoreParityTests(unittest.TestCase):
+    def test_trainer_and_classifier_compute_the_same_score(self) -> None:
+        weights = {
+            "model_score_macro_weight": 0.5,
+            "model_score_weighted_weight": 0.3,
+            "model_score_micro_weight": 0.15,
+            "model_score_subset_weight": 0.3,
+            "model_score_recall_floor": 0.8,
+            "model_score_recall_penalty": 0.4,
+        }
+        trainer = TaxonomyTrainer(
+            TaxonomyConfig(
+                data_parquet="unused.parquet",
+                model_name="unused",
+                label_list=["a", "b"],
+                mode="tfidf",
+                num_trials=1,
+                max_epochs=1,
+                **weights,
+            )
+        )
+        classifier = TaxonomyClassifier(
+            mode="tfidf",
+            num_labels=2,
+            id2label={0: "a", 1: "b"},
+            input_dim=4,
+            hidden_dim=8,
+            **weights,
+        )
+        summary = {
+            "f1_macro": 0.6,
+            "f1_weighted": 0.7,
+            "f1_micro": 0.65,
+            "subset_accuracy": 0.4,
+            "recall_micro": 0.5,
+        }
+        score, raw, penalty = trainer._model_score_components(summary)
+        t_score, t_raw, t_penalty = classifier._compose_model_score(
+            f1_macro=torch.tensor(summary["f1_macro"], dtype=torch.float64),
+            f1_weighted=torch.tensor(summary["f1_weighted"], dtype=torch.float64),
+            f1_micro=torch.tensor(summary["f1_micro"], dtype=torch.float64),
+            subset_accuracy=torch.tensor(summary["subset_accuracy"], dtype=torch.float64),
+            recall_micro=torch.tensor(summary["recall_micro"], dtype=torch.float64),
+        )
+        self.assertAlmostEqual(score, float(t_score), places=12)
+        self.assertAlmostEqual(raw, float(t_raw), places=12)
+        self.assertAlmostEqual(penalty, float(t_penalty), places=12)
+        self.assertAlmostEqual(penalty, 0.4 * 0.3, places=12)
+        self.assertIn("0.400*val_f1_macro", trainer._build_objective_formula_text())
+
+    def test_both_reject_negative_weights_with_the_same_message(self) -> None:
+        with self.assertRaisesRegex(ValueError, "non-negative"):
+            _ = TaxonomyClassifier(
+                mode="tfidf",
+                num_labels=1,
+                id2label={0: "a"},
+                input_dim=2,
+                model_score_micro_weight=-0.1,
+            )
+        with self.assertRaisesRegex(ValueError, "non-negative"):
+            _ = TaxonomyTrainer(
+                TaxonomyConfig(
+                    data_parquet="unused.parquet",
+                    model_name="unused",
+                    label_list=["a"],
+                    mode="tfidf",
+                    num_trials=1,
+                    max_epochs=1,
+                    model_score_micro_weight=-0.1,
+                )
+            )
 
 
 if __name__ == "__main__":

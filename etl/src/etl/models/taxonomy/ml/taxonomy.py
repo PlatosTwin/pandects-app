@@ -69,6 +69,7 @@ from .taxonomy_text import (
     clean_section_title,
     combine_taxonomy_text,
 )
+from .model_score import normalized_weights, validate_model_score_weights
 from .title_rules import resolve_title_rule_label, sort_prefix_rules
 
 _ = seed_everything(42, workers=True, verbose=False)
@@ -233,20 +234,14 @@ class TaxonomyTrainer:
         return Path(self.cfg.data_parquet).with_name("taxonomy-splits.json")
 
     def _validate_model_score_config(self) -> None:
-        weights = [
-            float(self.cfg.model_score_macro_weight),
-            float(self.cfg.model_score_weighted_weight),
-            float(self.cfg.model_score_micro_weight),
-            float(self.cfg.model_score_subset_weight),
-        ]
-        if any(weight < 0.0 for weight in weights):
-            raise ValueError("Model-score weights must all be non-negative.")
-        if float(sum(weights)) <= 0.0:
-            raise ValueError("At least one model-score weight must be positive.")
-        if not 0.0 <= float(self.cfg.model_score_recall_floor) <= 1.0:
-            raise ValueError("`model_score_recall_floor` must be in [0, 1].")
-        if float(self.cfg.model_score_recall_penalty) < 0.0:
-            raise ValueError("`model_score_recall_penalty` must be >= 0.")
+        validate_model_score_weights(
+            macro_weight=float(self.cfg.model_score_macro_weight),
+            weighted_weight=float(self.cfg.model_score_weighted_weight),
+            micro_weight=float(self.cfg.model_score_micro_weight),
+            subset_weight=float(self.cfg.model_score_subset_weight),
+            recall_floor=float(self.cfg.model_score_recall_floor),
+            recall_penalty=float(self.cfg.model_score_recall_penalty),
+        )
         if int(self.cfg.threshold_smoothing_support) < 1:
             raise ValueError("`threshold_smoothing_support` must be >= 1.")
 
@@ -1393,19 +1388,21 @@ class TaxonomyTrainer:
             "f1_weighted": f1_weighted,
         }
 
+    def _normalized_model_score_weights(self) -> tuple[float, float, float, float]:
+        return normalized_weights(
+            macro_weight=float(self.cfg.model_score_macro_weight),
+            weighted_weight=float(self.cfg.model_score_weighted_weight),
+            micro_weight=float(self.cfg.model_score_micro_weight),
+            subset_weight=float(self.cfg.model_score_subset_weight),
+        )
+
     def _model_score_components(
         self,
         summary: dict[str, float],
     ) -> tuple[float, float, float]:
-        macro_weight = float(self.cfg.model_score_macro_weight)
-        weighted_weight = float(self.cfg.model_score_weighted_weight)
-        micro_weight = float(self.cfg.model_score_micro_weight)
-        subset_weight = float(self.cfg.model_score_subset_weight)
-        total_weight = macro_weight + weighted_weight + micro_weight + subset_weight
-        normalized_macro = macro_weight / total_weight
-        normalized_weighted = weighted_weight / total_weight
-        normalized_micro = micro_weight / total_weight
-        normalized_subset = subset_weight / total_weight
+        normalized_macro, normalized_weighted, normalized_micro, normalized_subset = (
+            self._normalized_model_score_weights()
+        )
 
         raw_score = (
             normalized_macro * float(summary["f1_macro"])
@@ -1421,15 +1418,9 @@ class TaxonomyTrainer:
         return float(score), float(raw_score), float(recall_penalty)
 
     def _build_objective_formula_text(self) -> str:
-        macro_weight = float(self.cfg.model_score_macro_weight)
-        weighted_weight = float(self.cfg.model_score_weighted_weight)
-        micro_weight = float(self.cfg.model_score_micro_weight)
-        subset_weight = float(self.cfg.model_score_subset_weight)
-        total_weight = macro_weight + weighted_weight + micro_weight + subset_weight
-        normalized_macro = macro_weight / total_weight
-        normalized_weighted = weighted_weight / total_weight
-        normalized_micro = micro_weight / total_weight
-        normalized_subset = subset_weight / total_weight
+        normalized_macro, normalized_weighted, normalized_micro, normalized_subset = (
+            self._normalized_model_score_weights()
+        )
         floor = float(self.cfg.model_score_recall_floor)
         penalty = float(self.cfg.model_score_recall_penalty)
         return (
