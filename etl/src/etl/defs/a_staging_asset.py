@@ -21,11 +21,11 @@ from sqlalchemy.engine import Connection, Engine
 from etl.defs.resources import DBResource, PipelineConfig
 from etl.domain.a_staging import (
     FilingMetadata,
-    SecDailyIndexUnavailable,
     StagedFiling,
     fetch_document_signature,
     fetch_new_filings_sec_index,
 )
+from etl.domain.a_staging_sec_fetch import SecDailyIndexUnavailable
 from etl.domain.dedupe_signatures import (
     LSH_INDEX_THRESHOLD,
     MINHASH_NUM_PERM,

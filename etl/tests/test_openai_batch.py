@@ -12,42 +12,15 @@ from etl.utils.openai_batch import (
     poll_batch_until_terminal,
     read_openai_file_text,
 )
-
-
-class _FakeLog:
-    def __init__(self) -> None:
-        self.messages: list[str] = []
-
-    def info(self, msg: str) -> None:
-        self.messages.append(msg)
-
-
-class _FakeContext:
-    def __init__(self) -> None:
-        self.log = _FakeLog()
-
-
-class _FakeBatches:
-    def __init__(self, responses: list[SimpleNamespace]) -> None:
-        self._responses = responses
-        self._idx = 0
-
-    def retrieve(self, _batch_id: str) -> SimpleNamespace:
-        response = self._responses[self._idx]
-        self._idx += 1
-        return response
-
-
-class _FakeClient:
-    def __init__(self, responses: list[SimpleNamespace]) -> None:
-        self.batches = _FakeBatches(responses)
+from fakes import FakeLog, FakeOpenAIClient
 
 
 class OpenAIBatchUtilsTests(unittest.TestCase):
     def test_poll_batch_logs_progress_counts_when_available(self) -> None:
-        context = _FakeContext()
-        client = _FakeClient(
-            [
+        context = SimpleNamespace(log=FakeLog())
+        client = FakeOpenAIClient(
+            offer=("batches.retrieve",),
+            retrieved=[
                 SimpleNamespace(
                     id="batch-1",
                     status="in_progress",
@@ -77,21 +50,22 @@ class OpenAIBatchUtilsTests(unittest.TestCase):
             any(
                 "status=in_progress; progress=3/10 (30%), completed=2, failed=1; sleeping 5s"
                 in msg
-                for msg in context.log.messages
+                for msg in context.log.infos
             )
         )
         self.assertTrue(
             any(
                 "terminal status=completed; progress=10/10 (100%), completed=8, failed=2"
                 in msg
-                for msg in context.log.messages
+                for msg in context.log.infos
             )
         )
 
     def test_poll_batch_logs_terminal_without_request_counts(self) -> None:
-        context = _FakeContext()
-        client = _FakeClient(
-            [
+        context = SimpleNamespace(log=FakeLog())
+        client = FakeOpenAIClient(
+            offer=("batches.retrieve",),
+            retrieved=[
                 SimpleNamespace(id="batch-2", status="in_progress"),
                 SimpleNamespace(id="batch-2", status="failed"),
             ]
@@ -110,10 +84,10 @@ class OpenAIBatchUtilsTests(unittest.TestCase):
 
         self.assertEqual(final.status, "failed")
         self.assertTrue(
-            any("status=in_progress; sleeping 5s" in msg for msg in context.log.messages)
+            any("status=in_progress; sleeping 5s" in msg for msg in context.log.infos)
         )
         self.assertTrue(
-            any("terminal status=failed" in msg for msg in context.log.messages)
+            any("terminal status=failed" in msg for msg in context.log.infos)
         )
 
 
