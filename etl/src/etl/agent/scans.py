@@ -48,8 +48,17 @@ SKIP_BAD_XML = "latest XML does not parse"
 _TAGGED_SPAN_RE = re.compile(r"<(article|section|page)>.*?</\1>", re.S)
 # An article title in the XML: "ARTICLE IV", "Article 4", "ARTICLE NO. 4", "PART II".
 _ARTICLE_TITLE_RE = re.compile(r"^\s*(?:ARTICLE|Article|ARTICLE\s*NO\.|PART|Part)\s+([IVXL]+|\d+)\b")
-# An article heading at the start of a page line.
-_ARTICLE_LINE_RE = re.compile(r"^[ \t]*(?:ARTICLE|Article)[ \t]+([IVXL]+|\d+)\b", re.M)
+# An article heading at the start of a page line. The numeral ends the line or is
+# followed by a title (capital letter, quote or bracket, after optional punctuation),
+# so a wrapped cross-reference ("Article III hereof", "Article 3 of") is not a heading.
+_ARTICLE_LINE_RE = re.compile(
+    r"^[ \t]*(?:ARTICLE|Article)[ \t]+([IVXL]+|\d+)\b"
+    + r"(?=[ \t]*[.:\-–—]?[ \t]*(?:\r?$|[A-Z\"“(\[]))",
+    re.M,
+)
+# Text before a line start that ends in "Section" or "§": the line continues a
+# cross-reference ("as set forth in Section\n5.8 The Company ..."), not a heading.
+_CROSS_REFERENCE_TAIL_RE = re.compile(r"(?:\bSections?|\bSECTIONS?|§)$")
 # Larger skips are more often a misread number than a lost heading.
 _MAX_ARTICLE_SKIP = 3
 _LINE_CHARS = 90
@@ -247,13 +256,24 @@ def _untagged_next_sections(doc: AgreementDoc, *, label: str) -> list[_NextSecti
     hits: list[_NextSectionHit] = []
     for article, digits in sorted(_last_sections(doc.root).items()):
         missing, pattern = _next_heading_re(article, digits)
-        for page, plain in pages:
-            match = pattern.search(plain)
-            if match is not None:
-                line = _line_at(page.text, match.start())
-                hits.append(_NextSectionHit(article, f"{article}.{digits}", missing, page, line))
-                break
+        hit = next(
+            (
+                (page, match)
+                for page, plain in pages
+                for match in pattern.finditer(plain)
+                if not _continues_cross_reference(plain, match.start())
+            ),
+            None,
+        )
+        if hit is not None:
+            page, match = hit
+            line = _line_at(page.text, match.start())
+            hits.append(_NextSectionHit(article, f"{article}.{digits}", missing, page, line))
     return hits
+
+
+def _continues_cross_reference(plain: str, start: int) -> bool:
+    return _CROSS_REFERENCE_TAIL_RE.search(plain[:start].rstrip()) is not None
 
 
 def scan_last_section(doc: AgreementDoc) -> list[Finding]:
@@ -330,7 +350,8 @@ def _xml_rows(conn: Connection, schema: str, uuids: Sequence[str]) -> dict[str, 
         """
     ).bindparams(bindparam("auuids", expanding=True))
     rows = conn.execute(query, {"auuids": tuple(uuids)}).mappings().fetchall()
-    return {str(row["agreement_uuid"]): row["xml"] for row in rows}
+    # Lowercased, as state.py and steps.py key every uuid.
+    return {str(row["agreement_uuid"]).lower(): row["xml"] for row in rows}
 
 
 def _page_rows(conn: Connection, schema: str, uuids: Sequence[str]) -> dict[str, list[PageRow]]:
@@ -353,7 +374,7 @@ def _page_rows(conn: Connection, schema: str, uuids: Sequence[str]) -> dict[str,
     ).bindparams(bindparam("auuids", expanding=True))
     by_agreement: dict[str, list[PageRow]] = {}
     for row in conn.execute(query, {"auuids": tuple(uuids)}).mappings().fetchall():
-        by_agreement.setdefault(str(row["agreement_uuid"]), []).append(
+        by_agreement.setdefault(str(row["agreement_uuid"]).lower(), []).append(
             PageRow(
                 page_uuid=str(row["page_uuid"]),
                 page_order=int(row["page_order"] or 0),
@@ -378,13 +399,15 @@ def run_scans(
     reason), or the agreements named by `findings`.
     """
     names = list(SCANS) if scans is None else list(dict.fromkeys(scans))
+    if not names:
+        raise ValueError(f"no scan named; pass scans=None for all, or name some of: {', '.join(SCANS)}")
     unknown_scans = [name for name in names if name not in SCANS]
     if unknown_scans:
         raise ValueError(f"unknown scan(s): {', '.join(unknown_scans)}; known: {', '.join(SCANS)}")
     if chunk_size < 1:
         raise ValueError("chunk_size must be at least 1")
     selected = [SCANS[name] for name in names]
-    scope = sorted(set(agreement_uuids))
+    scope = sorted({uuid.lower() for uuid in agreement_uuids})
     total = len(scope)
     schema = runtime.db.database
 

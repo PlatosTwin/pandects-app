@@ -75,6 +75,23 @@ class ArticleGapTests(unittest.TestCase):
         xml = _xml(("ARTICLE 1", []), ("Annex", []), ("ARTICLE 2", []), ("ARTICLE 9", []))
         self.assertEqual(scan_article_gaps(_doc(xml, _page("ARTICLE 3\nheading"))), [])
 
+    def test_a_wrapped_cross_reference_is_not_a_heading(self) -> None:
+        xml = _xml(("ARTICLE II", []), ("ARTICLE IV", []))
+        page = _page("the representations set forth in\nArticle III hereof, and\nArticle III of the Disclosure Letter")
+        findings = scan_article_gaps(_doc(xml, page))
+        self.assertEqual([f["kind"] for f in findings], ["article_number_gap"])
+
+    def test_a_heading_with_a_title_on_its_line_is_found(self) -> None:
+        xml = _xml(("ARTICLE II", []), ("ARTICLE IV", []))
+        page = _page("Article III hereof\nARTICLE III. REPRESENTATIONS AND WARRANTIES", order=9)
+        findings = scan_article_gaps(_doc(xml, page))
+        self.assertEqual([(f["kind"], f["line"]) for f in findings], [("untagged_article_heading", "ARTICLE III. REPRESENTATIONS AND WARRANTIES")])
+
+    def test_a_tagged_heading_split_over_lines_gives_a_gap_not_a_page(self) -> None:
+        xml = _xml(("ARTICLE II", []), ("ARTICLE IV", []))
+        findings = scan_article_gaps(_doc(xml, _page("<article>\nARTICLE III\nREPRESENTATIONS</article>")))
+        self.assertEqual([f["kind"] for f in findings], ["article_number_gap"])
+
     def test_no_body_element_gives_nothing(self) -> None:
         self.assertEqual(scan_article_gaps(_doc("<document/>")), [])
 
@@ -105,6 +122,19 @@ class LastSectionTests(unittest.TestCase):
         )
         self.assertEqual(scan_last_section(_doc(self._XML, page)), [])
 
+    def test_a_tagged_heading_split_over_lines_gives_nothing(self) -> None:
+        page = _page("<section>\n5.3 Governing Law\n</section> This Agreement shall be governed")
+        self.assertEqual(scan_last_section(_doc(self._XML, page)), [])
+
+    def test_a_cross_reference_wrapped_to_a_new_line_gives_nothing(self) -> None:
+        page = _page("as set forth in Section\n5.3 The Company shall\nsubject to §\n  5.3 Parent may")
+        self.assertEqual(scan_last_section(_doc(self._XML, page)), [])
+
+    def test_a_heading_after_a_wrapped_cross_reference_is_still_found(self) -> None:
+        page = _page("as set forth in Section\n5.3 The Company shall\n5.3 Governing Law. This Agreement", order=31)
+        findings = scan_last_section(_doc(self._XML, page))
+        self.assertEqual([(f["section"], f["line"]) for f in findings], [("5.3", "5.3 Governing Law. This Agreement")])
+
     def test_a_section_the_xml_already_has_is_not_reported(self) -> None:
         # The XML builder's repairs can tag a heading that the page text leaves untagged.
         xml = _xml(("ARTICLE V", ["Section 5.1 Notices", "Section 5.2 Severability", "Section 5.3 Governing Law"]))
@@ -133,6 +163,10 @@ class SigSwallowTests(unittest.TestCase):
 
     def test_a_heading_on_a_body_page_is_left_to_last_section(self) -> None:
         self.assertEqual(scan_sig_swallow(_doc(self._XML, _page("5.3 Counterparts. Text"))), [])
+
+    def test_a_cross_reference_wrapped_to_a_new_line_gives_nothing(self) -> None:
+        sig = _page("pursuant to Sections\n5.3 The Company shall\nIN WITNESS WHEREOF", label="sig")
+        self.assertEqual(scan_sig_swallow(_doc(self._XML, sig)), [])
 
     def test_a_plain_signature_page_gives_nothing(self) -> None:
         sig = _page("IN WITNESS WHEREOF, the parties have signed.\nBy: /s/ Name\nTitle: Chief Executive Officer", label="sig")
@@ -231,7 +265,33 @@ class RunScansTests(unittest.TestCase):
             _ = run_scans(fake_runtime(conn), ["a"], scans=["nope"], emit=lambda _line: None)
         with self.assertRaises(ValueError):
             _ = run_scans(fake_runtime(conn), ["a"], chunk_size=0, emit=lambda _line: None)
+        with self.assertRaises(ValueError):
+            _ = run_scans(fake_runtime(conn), ["a"], scans=[], emit=lambda _line: None)
         self.assertEqual(conn.executed, [])
+
+    def test_uuids_are_lowercased_like_the_rest_of_the_agent(self) -> None:
+        upper_xml = {u.upper(): xml for u, xml in _DB_XML.items()}
+        upper_pages = {
+            u.upper(): [{**row, "agreement_uuid": u.upper()} for row in rows] for u, rows in _DB_PAGES.items()
+        }
+
+        def respond(sql: str, params: object) -> FakeResult | None:
+            if "READ ONLY" in sql:
+                return FakeResult()
+            # MariaDB compares uuids without case; the rows come back as stored.
+            uuids = [u.upper() for u in cast(tuple[str, ...], cast(dict[str, Any], params)["auuids"])]
+            if "x.latest = 1" in sql:
+                return FakeResult([{"agreement_uuid": u, "xml": upper_xml[u]} for u in uuids if u in upper_xml])
+            if "tagged_outputs" in sql:
+                return FakeResult([row for u in uuids for row in upper_pages.get(u, [])])
+            return None
+
+        result = run_scans(
+            fake_runtime(RecordingConnection(respond)), ["Clean-1", "flagged", "GHOST"], emit=lambda _line: None
+        )
+        self.assertEqual(result["clean"], ["clean-1"])
+        self.assertEqual([f["agreement_uuid"] for f in result["findings"]], ["flagged"])
+        self.assertEqual(result["skipped"], {"ghost": SKIP_UNKNOWN})
 
     def test_an_empty_scope(self) -> None:
         result, conn, lines = _run([])

@@ -214,6 +214,14 @@ class ScanCommandTests(unittest.TestCase):
         self.assertEqual(code, cli.EXIT_USAGE)
         self.assertIn("needs a scope", err)
 
+    def test_an_empty_scan_list_is_a_usage_error(self) -> None:
+        for value in (" ", ",", ""):
+            with patch.object(cli, "build_runtime") as build:
+                code, _, err = _main(["scan", "--uuids", "a", "--scans", value])
+            self.assertEqual(code, cli.EXIT_USAGE, value)
+            self.assertIn("names no scan", err)
+            build.assert_not_called()
+
     def test_findings_do_not_fail_the_command(self) -> None:
         seen: dict[str, Any] = {}
 

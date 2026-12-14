@@ -261,7 +261,9 @@ def _cmd_scan(args: argparse.Namespace) -> int:
         return EXIT_OK
     if not (args.uuids or args.uuids_file or args.since):
         raise ValueError("scan needs a scope: --uuids, --uuids-file or --since")
-    names = [n.strip() for n in str(args.scans).split(",") if n.strip()] if args.scans else None
+    names = [n.strip() for n in str(args.scans).split(",") if n.strip()] if args.scans is not None else None
+    if names == []:
+        raise ValueError("--scans names no scan; leave it out to run all, or see scan --list")
     runtime = build_runtime("scan", env_file=args.env_file, quiet=args.quiet)
     scope = resolve_scope(args, runtime) or []
     result = run_scans(runtime, scope, scans=names, emit=_emit)
