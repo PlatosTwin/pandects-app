@@ -17,7 +17,10 @@ This folder holds the logic of each pipeline stage, apart from Dagster. The asse
 | `f_xml.py` | domain: `xml_df_repairs`; defs: `f_xml_asset`, `f_xml_repair_cycle_asset`, `h_taxonomy_asset`; utils: `xml_builder_change_report` | yes | Assemble agreement XML from tagged pages |
 | `g_sections.py` | domain: `f_xml`, `tax_module`; defs: `g_sections_asset`; utils: `latest_sections_search`, `section_text_search` | yes | Extract sections and their search text from XML |
 | `h_taxonomy.py` | defs: `h_taxonomy_asset` | yes | Taxonomy prompts, request bodies and label serialization |
-| `i_tx_metadata.py` | defs: `i_tx_metadata_asset` | yes | Transaction metadata schemas, prompts and response parsing |
+| `i_tx_metadata.py` | defs: `i_tx_metadata_asset` | yes | Web-search transaction metadata: request bodies, retry context, response parsing and retry merge |
+| `i_tx_metadata_schema.py` | domain: `i_tx_metadata`, `i_tx_metadata_offline`, `i_tx_metadata_update_params` | yes | Transaction metadata field lists, JSON response schemas and prompt text |
+| `i_tx_metadata_offline.py` | domain: `i_tx_metadata` | yes | Offline transaction metadata and counsel: request bodies, response parsing, update params |
+| `i_tx_metadata_update_params.py` | domain: `i_tx_metadata` | yes | Sanitize a web-search metadata response and build its database update params |
 | `counsel.py` | defs: `i_tx_metadata_asset` | yes | Split, clean and name law-firm counsel |
 | `tax_module.py` | defs: `k_tax_module_asset` | yes | Find tax sections, extract tax clauses, build tax prompts |
 | `reader_index.py` | defs: `l_reader_index_asset`; utils: `reader_gold` | yes | Reader index: outline, defined terms and cross-references for one agreement XML |
