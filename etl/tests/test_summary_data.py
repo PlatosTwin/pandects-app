@@ -381,6 +381,76 @@ class SummaryDataTests(unittest.TestCase):
         self.assertIn("WHEN body_page_count = 0 THEN 'red'", stage_sql)
 
 
+class _RefreshResult:
+    def __init__(self, scalar: object = None) -> None:
+        self._scalar = scalar
+
+    def scalar(self) -> object:
+        return self._scalar
+
+    def mappings(self) -> "_RefreshResult":
+        return self
+
+    def all(self) -> list[object]:
+        return []
+
+
+class _RefreshConn:
+    def __init__(self) -> None:
+        self.executed_sql: list[str] = []
+
+    def execute(self, statement: object, *_args: object) -> _RefreshResult:
+        sql = str(statement)
+        self.executed_sql.append(sql)
+        return _RefreshResult(1 if "GET_LOCK" in sql else None)
+
+    def begin(self) -> "_RefreshConn":
+        return self
+
+    def __enter__(self) -> "_RefreshConn":
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        return None
+
+
+class RefreshSummaryTablesTests(unittest.TestCase):
+    def test_truncates_every_summary_table_once_in_order(self) -> None:
+        conn = _RefreshConn()
+        db = SimpleNamespace(database="pdx", get_engine=lambda: conn)
+
+        refresh_summary_data(None, cast(DBResource, cast(object, db)))
+
+        truncates = [sql for sql in conn.executed_sql if sql.startswith("TRUNCATE")]
+        self.assertEqual(
+            truncates,
+            [
+                "TRUNCATE TABLE pdx.summary_data",
+                "TRUNCATE TABLE pdx.agreement_status_summary",
+                "TRUNCATE TABLE pdx.agreement_deal_type_summary",
+                "TRUNCATE TABLE pdx.agreement_overview_summary",
+                "TRUNCATE TABLE pdx.agreement_ownership_mix_summary",
+                "TRUNCATE TABLE pdx.agreement_ownership_deal_size_summary",
+                "TRUNCATE TABLE pdx.agreement_buyer_type_matrix_summary",
+                "TRUNCATE TABLE pdx.agreement_target_industry_summary",
+                "TRUNCATE TABLE pdx.agreement_industry_pairing_summary",
+                "TRUNCATE TABLE pdx.agreement_filter_option_summary",
+                "TRUNCATE TABLE pdx.agreement_metadata_field_coverage_summary",
+                "TRUNCATE TABLE pdx.agreement_counsel_leaderboard_summary",
+                "TRUNCATE TABLE pdx.agreement_index_summary",
+            ],
+        )
+        first_truncate = conn.executed_sql.index(truncates[0])
+        last_ensure = max(
+            index for index, sql in enumerate(conn.executed_sql) if "CREATE TABLE IF NOT EXISTS" in sql
+        )
+        first_temp_table = next(
+            index for index, sql in enumerate(conn.executed_sql) if "CREATE TEMPORARY TABLE" in sql
+        )
+        self.assertLess(last_ensure, first_truncate)
+        self.assertLess(conn.executed_sql.index(truncates[-1]), first_temp_table)
+
+
 class QuantileTests(unittest.TestCase):
     def test_empty_values_return_none(self) -> None:
         self.assertIsNone(_quantile([], 0.5))
