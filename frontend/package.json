@@ -5,28 +5,17 @@
   "engines": {
     "node": ">=24 <25"
   },
-  "pkg": {
-    "assets": [
-      "dist/spa/*"
-    ],
-    "scripts": [
-      "dist/server/**/*.js"
-    ]
-  },
   "scripts": {
     "dev": "vite",
     "dev:https": "node scripts/dev.mjs",
-    "build": "npm run build:client && npm run build:server && npm run validate:server",
+    "build": "npm run build:client",
     "build:client": "vite build && node scripts/generate-sitemap.mjs && npm run prerender:pages && npm run validate:seo && npm run validate:csp && npm run validate:performance",
     "compute:csp": "node scripts/compute-csp-script-hashes.mjs",
     "validate:csp": "node scripts/compute-csp-script-hashes.mjs --check && node scripts/validate-csp.mjs",
-    "build:server": "vite build --config vite.config.server.ts",
     "prerender:build": "vite build --config vite.config.prerender.ts",
     "prerender:pages": "npm run prerender:build && node scripts/render-prerendered.mjs",
     "validate:performance": "node scripts/check-asset-budgets.mjs",
     "validate:seo": "node scripts/validate-seo-output.mjs",
-    "validate:server": "node scripts/validate-built-server.mjs",
-    "start": "node dist/server/node-build.mjs",
     "test": "vitest --run",
     "gen:api": "node scripts/gen-api-types.mjs",
     "check:api": "node scripts/gen-api-types.mjs --check",
@@ -56,8 +45,6 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.0.0",
-    "compression": "^1.8.2",
-    "express": "^5.3.0",
     "lucide-react": "^1.89.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -73,8 +60,6 @@
     "@tailwindcss/typography": "^0.5.20",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
-    "@types/compression": "^1.8.1",
-    "@types/express": "^5.0.6",
     "@types/node": "^24.19.4",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
@@ -96,7 +81,6 @@
     "vitest": "^5.1.2"
   },
   "overrides": {
-    "qs": "^6.15.1",
     "recharts": {
       "react-is": "^19.3.1"
     },

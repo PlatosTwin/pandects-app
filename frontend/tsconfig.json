@@ -36,11 +36,9 @@
   },
   "include": [
     "client/**/*",
-    "server/**/*",
     "shared/**/*",
     "../branding/**/*.json",
-    "vite.config.ts",
-    "vite.config.server.ts"
+    "vite.config.ts"
   ],
   "exclude": ["node_modules", "dist"]
 }

@@ -835,7 +835,8 @@ class AuthFlowTests(unittest.TestCase):
                                 "family_name": "Google",
                             }
                         },
-                    }
+                    },
+                    "userId": "zitadel-user-google-123",
                 }
             self.fail(f"Unexpected ZITADEL API request: {url}")
 
@@ -1016,7 +1017,8 @@ class AuthFlowTests(unittest.TestCase):
                                 "name": "Linked Google",
                             }
                         },
-                    }
+                    },
+                    "userId": "zitadel-user-linked-123",
                 }
             self.fail(f"Unexpected ZITADEL API request: {url}")
 
@@ -1885,7 +1887,7 @@ class AuthFlowTests(unittest.TestCase):
             },
         )
 
-    def test_password_signup_resumes_incomplete_account_instead_of_conflicting(self):
+    def test_password_signup_does_not_resume_a_verified_account_without_current_terms(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
         client = self.app.test_client()
         with self.app.app_context():
@@ -1924,10 +1926,16 @@ class AuthFlowTests(unittest.TestCase):
         finally:
             backend_app._oauth_fetch_json = original_oauth_fetch_json
 
+        # A verified account gets the terms prompt after a password check at
+        # /login/password. The sign-up form answers as for a new address.
         self.assertEqual(res.status_code, 200)
         payload = res.get_json()
-        self.assertEqual(payload["status"], "legal_required")
+        self.assertEqual(payload["status"], "verification_required")
         self.assertEqual(payload["user"]["email"], "resume-signup@example.com")
+        self.assertNotEqual(payload["user"]["id"], user_id)
+        self.assertIsNone(
+            client.get_cookie("pdcts_zitadel_pending", path="/v1/auth/zitadel/finalize")
+        )
 
     def test_password_signup_masks_existing_verified_account_to_prevent_enumeration(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"

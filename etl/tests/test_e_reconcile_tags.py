@@ -107,7 +107,8 @@ class _ReconcileConn(RecordingConnection):
     """Runs the two SELECTs of the reconcile on the seeded SQLite database.
 
     The UPDATE of the corrected text reports a changed row only for
-    `changed_pages`. Any other statement fails the test.
+    `changed_pages`. The check for tags newer than the latest XML finds none.
+    Any other statement fails the test.
     """
 
     def __init__(self, *, changed_pages: set[str]) -> None:
@@ -131,6 +132,8 @@ class _ReconcileConn(RecordingConnection):
                 cast(Executable, self._statement), cast(dict[str, object], params)
             ).mappings()
             return FakeResult([dict(row) for row in rows])
+        if "t.updated_date > x.created_date" in sql:
+            return FakeResult([])
         if "UPDATE pdx.tagged_outputs" in sql:
             page_uuid = cast(dict[str, object], params)["pid"]
             return FakeResult(rowcount=1 if page_uuid in self._changed_pages else 0)
