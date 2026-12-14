@@ -18,9 +18,9 @@ from requests.api import get as requests_get
 from etl.domain.b_html_format import (
     PageFragment,
     _normalize_rendered_visible_text as _normalize_rendered_visible_text,  # pyright: ignore[reportPrivateUsage]
-    format_content,
+    format_content as format_content,
     normalize_padded_quoted_terms as normalize_padded_quoted_terms,
-    split_to_pages,
+    split_to_pages as split_to_pages,
 )
 from etl.models.page_classifier_revamp.inference import (
     AgreementReviewSummary,
