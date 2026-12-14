@@ -14,6 +14,7 @@ _UTILS_MODULES = (
     "backfill_agreement_signatures",
     "backfill_auto_verify_edgar",
     "batch_keys",
+    "billed",
     "build_dedupe_eval_corpus",
     "db_env",
     "db_utils",
