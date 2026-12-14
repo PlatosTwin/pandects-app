@@ -179,8 +179,6 @@ def _clear_zitadel_pending_cookie(resp) -> None:
     )
 
 
-
-
 def _clear_oauth_authorize_cookie(resp) -> None:
     _clear_signed_cookie(
         name=_OAUTH_AUTHORIZE_COOKIE_NAME,
