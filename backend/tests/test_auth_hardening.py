@@ -1,0 +1,170 @@
+from __future__ import annotations
+
+import os
+import tempfile
+import unittest
+from typing import TYPE_CHECKING
+from unittest.mock import patch
+
+if TYPE_CHECKING:
+    from flask import Flask
+
+_ZITADEL_ISSUER = "https://pandects-test-zitadel.example.com"
+
+
+def _base_env(*, auth_db_uri: str) -> dict[str, str]:
+    return {
+        "SKIP_MAIN_DB_REFLECTION": "1",
+        "TEMPORARY_ACCESS_LOCKDOWN": "0",
+        "MARIADB_USER": "root",
+        "MARIADB_PASSWORD": "password",
+        "MARIADB_HOST": "127.0.0.1",
+        "MARIADB_DATABASE": "pdx",
+        "AUTH_SECRET_KEY": "test-auth-secret",
+        "PUBLIC_API_BASE_URL": "http://localhost:5000",
+        "PUBLIC_FRONTEND_BASE_URL": "http://localhost:8080",
+        "AUTH_DATABASE_URI": auth_db_uri,
+        "AUTH_SESSION_TRANSPORT": "bearer",
+        "MCP_IDENTITY_PROVIDER": "zitadel",
+        "MCP_ZITADEL_CLIENT_ID": "test-zitadel-client-id",
+        "MCP_OIDC_ISSUER": _ZITADEL_ISSUER,
+        "MCP_OIDC_AUDIENCE": "https://api.pandects.org/mcp",
+        "AUTH_ZITADEL_API_TOKEN": "test-zitadel-api-token",
+        "AUTH_ZITADEL_GOOGLE_IDP_ID": "google-idp-123",
+        "TURNSTILE_ENABLED": "0",
+    }
+
+
+class _AuthAppTestCase(unittest.TestCase):
+    app: Flask
+    env: dict[str, str]
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        auth_db = tempfile.NamedTemporaryFile(prefix="pandects_auth_hardening_", suffix=".sqlite", delete=False)
+        auth_db.close()
+        cls.env = _base_env(auth_db_uri=f"sqlite:///{auth_db.name}")
+        with patch.dict(os.environ, cls.env):
+            from backend.app import create_test_app
+            from backend.extensions import db
+
+            cls.app = create_test_app(
+                config_overrides={
+                    "SQLALCHEMY_DATABASE_URI": "sqlite://",
+                    "SQLALCHEMY_BINDS": {"auth": f"sqlite:///{auth_db.name}"},
+                }
+            )
+            with cls.app.app_context():
+                db.create_all(bind_key="auth")
+
+    def setUp(self) -> None:
+        import backend.app as backend_app
+        import backend.routes.auth as auth_routes
+
+        self.enterContext(patch.dict(os.environ, self.env))
+        backend_app._rate_limit_state.clear()
+        backend_app._endpoint_rate_limit_state.clear()
+        auth_routes._ZITADEL_API_TOKEN_CACHE.clear()
+
+
+class ZitadelIdValidationTests(_AuthAppTestCase):
+    """BE-MA-01: ids from anonymous request bodies must not reshape Zitadel API paths."""
+
+    _BAD_IDS = ("victim/../attacker", "abc?x=1", "abc#frag", "..", "abc/password", "a%2Fb", "a b")
+
+    def _recording_fetch(self, calls: list[tuple[str, str | None]]):
+        def _fake_oauth_fetch_json(
+            url: str,
+            *,
+            data: dict[str, str] | None = None,
+            json_body: dict[str, object] | None = None,
+            headers: dict[str, str] | None = None,
+            method: str | None = None,
+        ) -> dict[str, object]:
+            calls.append((url, method))
+            return {"details": {}}
+
+        return _fake_oauth_fetch_json
+
+    def test_email_verify_confirm_rejects_path_characters_in_user_id(self) -> None:
+        import backend.app as backend_app
+
+        client = self.app.test_client()
+        for bad_id in self._BAD_IDS:
+            with self.subTest(user_id=bad_id):
+                calls: list[tuple[str, str | None]] = []
+                with patch.object(backend_app, "_oauth_fetch_json", self._recording_fetch(calls)):
+                    res = client.post(
+                        "/v1/auth/email/verify/confirm",
+                        json={"user_id": bad_id, "code": "123456"},
+                    )
+                self.assertEqual(res.status_code, 400)
+                self.assertEqual(res.get_json()["message"], "User ID is required.")
+                self.assertEqual(calls, [])
+
+    def test_password_reset_confirm_rejects_path_characters_in_user_id(self) -> None:
+        import backend.app as backend_app
+
+        client = self.app.test_client()
+        for bad_id in self._BAD_IDS:
+            with self.subTest(user_id=bad_id):
+                calls: list[tuple[str, str | None]] = []
+                with patch.object(backend_app, "_oauth_fetch_json", self._recording_fetch(calls)):
+                    res = client.post(
+                        "/v1/auth/password-reset/confirm",
+                        json={"user_id": bad_id, "code": "reset-code-123", "password": "N3wPassw0rd!"},
+                    )
+                self.assertEqual(res.status_code, 400)
+                self.assertEqual(res.get_json()["message"], "User ID is required.")
+                self.assertEqual(calls, [])
+
+    def test_password_reset_confirm_accepts_uuid_and_numeric_ids(self) -> None:
+        import backend.app as backend_app
+
+        client = self.app.test_client()
+        for good_id in ("164849326542455555", "3f2b8c1e-6d4a-4f0e-9b7a-2c5d8e1f0a9b", "zitadel-reset-user"):
+            with self.subTest(user_id=good_id):
+                calls: list[tuple[str, str | None]] = []
+                with patch.object(backend_app, "_oauth_fetch_json", self._recording_fetch(calls)):
+                    res = client.post(
+                        "/v1/auth/password-reset/confirm",
+                        json={"user_id": f" {good_id} ", "code": "reset-code-123", "password": "N3wPassw0rd!"},
+                    )
+                self.assertEqual(res.status_code, 200)
+                self.assertEqual(calls, [(f"{_ZITADEL_ISSUER}/v2/users/{good_id}/password", "POST")])
+
+    def test_zitadel_complete_rejects_path_characters_in_intent_id(self) -> None:
+        import backend.app as backend_app
+
+        client = self.app.test_client()
+        for bad_id in self._BAD_IDS:
+            with self.subTest(intent_id=bad_id):
+                calls: list[tuple[str, str | None]] = []
+
+                def _fake_oauth_fetch_json(
+                    url: str,
+                    *,
+                    data: dict[str, str] | None = None,
+                    json_body: dict[str, object] | None = None,
+                    headers: dict[str, str] | None = None,
+                    method: str | None = None,
+                ) -> dict[str, object]:
+                    calls.append((url, method))
+                    if url == f"{_ZITADEL_ISSUER}/v2/idp_intents":
+                        return {"authUrl": "https://accounts.google.com/o/oauth2/v2/auth?client_id=test"}
+                    return {}
+
+                with patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json):
+                    start = client.get("/v1/auth/zitadel/google/start?next=/account")
+                    self.assertEqual(start.status_code, 200)
+                    res = client.post(
+                        "/v1/auth/zitadel/complete",
+                        json={"intent_id": bad_id, "intent_token": "intent-token-123"},
+                    )
+                self.assertEqual(res.status_code, 400)
+                self.assertEqual(res.get_json()["message"], "Missing auth provider callback payload.")
+                self.assertEqual(calls, [(f"{_ZITADEL_ISSUER}/v2/idp_intents", "POST")])
+
+
+if __name__ == "__main__":
+    unittest.main()
