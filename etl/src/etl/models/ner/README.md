@@ -36,7 +36,7 @@ Primary outputs:
 - `configs/optuna_best_config.yaml`
 - `eval_metrics/{JOB}/ner_trials/...`
 - `configs/splits/ner-agreement-splits-<split_version>.json`
-- `model_files/ner-model-latest.ckpt`
+- `model_files/ner-model-latest-revamp.ckpt` (the file the pipeline loads)
 
 ### Experiment sweep
 
@@ -92,7 +92,7 @@ sbatch run-ner-final.sbatch
 
 Primary outputs:
 
-- `model_files/ner-model-latest.ckpt`
+- `model_files/ner-model-latest-revamp.ckpt` (the file the pipeline loads)
 - `eval_metrics/final/config.yaml`
 - `eval_metrics/final/metrics.yaml`
 - `eval_metrics/final/metrics.json`
@@ -144,6 +144,33 @@ Supported public commands:
 - `audit-articles`
 - `audit-pages`
 
-## References
+## Used by the pipeline
 
-- Current status: [CURRENT_STATE.md](CURRENT_STATE.md)
+The Dagster pipeline imports six modules from this folder: `ner_inference.py`, `ner_classes.py`, `ner_constants.py`, `bioes.py`, `paths.py` and `torch_device.py`.
+
+- `defs/resources.py` builds `TaggingModel`. It creates `NERInference` from `ner_inference.py` with `NER_CKPT_PATH`, `NER_LABEL_LIST` and `NER_REVIEW_THRESHOLD` from `ner_constants.py`.
+- `NERInference` loads `NERTagger` (`ner_classes.py`) from `model_files/ner-model-latest-revamp.ckpt`. It loads the base model and tokenizer (`answerdotai/ModernBERT-base`) through Hugging Face `from_pretrained`, which uses the local cache but can contact the Hugging Face Hub: the `HF_HUB_OFFLINE` value that `ner_classes.py` sets comes too late to take effect.
+- `domain/c_tagging.py` calls `NERInference.label()` on page text.
+
+Everything else here is for training and evaluation.
+
+## Files
+
+| File | Role |
+|---|---|
+| `ner.py` | Training CLI: the commands above. |
+| `ner_trainer.py` | Agreement-level splits, Optuna search and Lightning training. |
+| `ner_datasets.py` | Training and validation datasets and the DataModule. |
+| `ner_classes.py` | `NERTagger` model, focal loss and constrained CRF decoder. Used by the pipeline. |
+| `ner_inference.py` | `NERInference`: sliding-window inference. Used by the pipeline. |
+| `ner_constants.py` | Checkpoint path, label list and review threshold. Used by the pipeline. |
+| `bioes.py` | BIOES repair, span conversion, span metrics and decode constraints. Used by the pipeline. |
+| `paths.py` | Folder layout (`configs/`, `data/`, `eval_metrics/`, `logs/`, `model_files/`). Used by the pipeline. |
+| `torch_device.py` | Device choice: MPS, then CUDA, then CPU. Used by the pipeline. |
+| `config.py` | Experiment config and the frozen training recipe. |
+| `run_from_grid.py` | Grid array entry point. |
+| `entity_audit.py` | Failure records for the audit commands. |
+
+`paths.py` finds the folder that holds `ner.py`. Set `PANDECTS_NER_ROOT` to use another NER folder. The older name `PANDECTS_REPO_ROOT` still works; the new name wins when both are set.
+
+On HPC, the sbatch files run a standalone copy of this folder (`cd .../ner && python ner.py ...`). The modules then import each other by bare name, so copy every `.py` file in this folder.

@@ -24,7 +24,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from backend.filtering import agreement_is_public_eligible_expr
 from backend.core.deps import AccessContextProtocol, UserLikeProtocol
-from backend.services.agreements_service import to_float_or_none
+from backend.services.agreements.metadata import to_float_or_none
 from backend.services.taxonomy_service import standard_id_labels
 
 DEFAULT_PROJECT_NAME = "Scratchpad"

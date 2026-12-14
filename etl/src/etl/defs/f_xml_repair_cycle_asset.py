@@ -51,7 +51,6 @@ from etl.utils.logical_job_runs import (
     should_skip_managed_stage,
 )
 from etl.utils.openai_batch import poll_batch_until_terminal
-from etl.utils.post_asset_refresh import run_post_asset_refresh
 from etl.utils.latest_sections_search import refresh_latest_sections_search
 from etl.utils.pipeline_state_sql import (
     canonical_post_repair_build_queue_sql,
@@ -81,7 +80,6 @@ def post_repair_build_xml_asset(
     scoped_limit = max(agreement_batch_size, len(target_agreement_uuids))
     if not target_agreement_uuids:
         context.log.info("post_repair_build_xml_asset: no upstream agreements from reconcile_tags.")
-        run_post_asset_refresh(context, db, pipeline_config)
         return []
     if len(target_agreement_uuids) > agreement_batch_size:
         context.log.info(
@@ -110,7 +108,6 @@ def post_repair_build_xml_asset(
                 "post_repair_build_xml_asset: deferring new rebuilds because unpulled verify batch %s is waiting to resume.",
                 stranded_verify_batch["batch_id"],
             )
-            run_post_asset_refresh(context, db, pipeline_config)
             return []
 
     with engine.begin() as conn:
@@ -126,7 +123,6 @@ def post_repair_build_xml_asset(
         )
 
         if not agreement_uuids:
-            run_post_asset_refresh(context, db, pipeline_config)
             return []
 
         rows = (
@@ -205,7 +201,6 @@ def post_repair_build_xml_asset(
                 "post_repair_build_xml_asset: all %s agreements failed XML parsing for this batch.",
                 len(agreement_uuids),
             )
-            run_post_asset_refresh(context, db, pipeline_config)
             return []
 
         generated_agreement_uuids = [str(item.agreement_uuid) for item in xml]
@@ -253,7 +248,6 @@ def post_repair_build_xml_asset(
             refreshed,
         )
 
-    run_post_asset_refresh(context, db, pipeline_config)
     return sorted(set(generated_agreement_uuids))
 
 
@@ -309,8 +303,6 @@ def post_repair_verify_xml_asset(
                     return _resume_xml_verify_batch(
                         context,
                         engine,
-                        db,
-                        pipeline_config,
                         client,
                         schema=schema,
                         xml_table=xml_table,
@@ -323,7 +315,6 @@ def post_repair_verify_xml_asset(
 
     if not target_agreement_uuids:
         context.log.info("post_repair_verify_xml_asset: no upstream agreements from post_repair_build_xml_asset.")
-        run_post_asset_refresh(context, db, pipeline_config)
         return []
     if len(target_agreement_uuids) > agreement_batch_size:
         context.log.info(
@@ -345,7 +336,6 @@ def post_repair_verify_xml_asset(
         context.log.info(
             "post_repair_verify_xml_asset: no upstream-selected latest ai_repair_attempted XML rows with status IS NULL."
         )
-        run_post_asset_refresh(context, db, pipeline_config)
         return []
 
     select_q = text(
@@ -477,7 +467,6 @@ def post_repair_verify_xml_asset(
             "post_repair_verify_xml_asset: no LLM submissions required after hard-rule checks; hard_invalid_updated=%s",
             hard_invalid_updated,
         )
-        run_post_asset_refresh(context, db, pipeline_config)
         return selected_for_verify
 
     llm_targets = sorted({_parse_custom_id(str(line["custom_id"])) for line in lines})
@@ -510,8 +499,6 @@ def post_repair_verify_xml_asset(
             return _resume_xml_verify_batch(
                 context,
                 engine,
-                db,
-                pipeline_config,
                 client,
                 schema=schema,
                 xml_table=xml_table,
@@ -576,7 +563,6 @@ def post_repair_verify_xml_asset(
         )
         with engine.begin() as conn:
             _mark_xml_verify_batch_pulled(conn, schema, final_batch.id)
-        run_post_asset_refresh(context, db, pipeline_config)
         return selected_for_verify
 
     updated, parse_errors = _apply_xml_verify_batch_output(
@@ -598,7 +584,6 @@ def post_repair_verify_xml_asset(
         hard_invalid_updated,
     )
 
-    run_post_asset_refresh(context, db, pipeline_config)
     return selected_for_verify
 
 
@@ -623,7 +608,6 @@ def regular_ingest_post_repair_build_xml_asset(
     scoped_limit = max(agreement_batch_size, len(target_agreement_uuids))
     if not target_agreement_uuids:
         context.log.info("regular_ingest_post_repair_build_xml_asset: no upstream agreements from reconcile_tags.")
-        run_post_asset_refresh(context, db, pipeline_config)
         return []
 
     engine = db.get_engine()
@@ -645,7 +629,6 @@ def regular_ingest_post_repair_build_xml_asset(
             .all()
         )
         if not agreement_uuids:
-            run_post_asset_refresh(context, db, pipeline_config)
             return []
 
         rows = (
@@ -719,7 +702,6 @@ def regular_ingest_post_repair_build_xml_asset(
                 failure.error,
             )
         if not xml:
-            run_post_asset_refresh(context, db, pipeline_config)
             return []
 
         generated_agreement_uuids = [str(item.agreement_uuid) for item in xml]
@@ -757,7 +739,6 @@ def regular_ingest_post_repair_build_xml_asset(
         )
         _ = refresh_latest_sections_search(conn, db.database, generated_agreement_uuids)
 
-    run_post_asset_refresh(context, db, pipeline_config)
     mark_logical_run_stage_completed(
         context=context,
         db=db,
@@ -798,7 +779,6 @@ def regular_ingest_post_repair_verify_xml_asset(
 
     if not target_agreement_uuids:
         context.log.info("regular_ingest_post_repair_verify_xml_asset: no upstream agreements from regular_ingest_post_repair_build_xml_asset.")
-        run_post_asset_refresh(context, db, pipeline_config)
         return []
 
     queue_q = text(canonical_post_repair_verify_queue_sql(schema, scoped=True)).bindparams(
@@ -813,7 +793,6 @@ def regular_ingest_post_repair_verify_xml_asset(
         context.log.info(
             "regular_ingest_post_repair_verify_xml_asset: no upstream-selected latest ai_repair_attempted XML rows with status IS NULL."
         )
-        run_post_asset_refresh(context, db, pipeline_config)
         return []
 
     select_q = text(
@@ -936,7 +915,6 @@ def regular_ingest_post_repair_verify_xml_asset(
         )
 
     if not lines:
-        run_post_asset_refresh(context, db, pipeline_config)
         with engine.begin() as conn:
             return _fetch_latest_verified_agreement_uuids(
                 conn,
@@ -964,8 +942,6 @@ def regular_ingest_post_repair_verify_xml_asset(
             _ = _resume_xml_verify_batch(
                 context,
                 engine,
-                db,
-                pipeline_config,
                 client,
                 schema=schema,
                 xml_table=xml_table,
@@ -1023,7 +999,6 @@ def regular_ingest_post_repair_verify_xml_asset(
     if final_batch.status != "completed":
         with engine.begin() as conn:
             _mark_xml_verify_batch_pulled(conn, schema, final_batch.id)
-        run_post_asset_refresh(context, db, pipeline_config)
         with engine.begin() as conn:
             return _fetch_latest_verified_agreement_uuids(
                 conn,
@@ -1043,7 +1018,6 @@ def regular_ingest_post_repair_verify_xml_asset(
     with engine.begin() as conn:
         _mark_xml_verify_batch_pulled(conn, schema, final_batch.id)
 
-    run_post_asset_refresh(context, db, pipeline_config)
     mark_logical_run_stage_completed(
         context=context,
         db=db,
@@ -1079,7 +1053,6 @@ def ingestion_cleanup_a_post_repair_build_xml_asset(
     scoped_limit = max(agreement_batch_size, len(target_agreement_uuids))
     if not target_agreement_uuids:
         context.log.info("ingestion_cleanup_a_post_repair_build_xml_asset: no upstream agreements from ingestion_cleanup_a_reconcile_tags.")
-        run_post_asset_refresh(context, db, pipeline_config)
         return []
 
     engine = db.get_engine()
@@ -1101,7 +1074,6 @@ def ingestion_cleanup_a_post_repair_build_xml_asset(
             .all()
         )
         if not agreement_uuids:
-            run_post_asset_refresh(context, db, pipeline_config)
             return []
 
         rows = (
@@ -1175,7 +1147,6 @@ def ingestion_cleanup_a_post_repair_build_xml_asset(
                 failure.error,
             )
         if not xml:
-            run_post_asset_refresh(context, db, pipeline_config)
             return []
 
         generated_agreement_uuids = [str(item.agreement_uuid) for item in xml]
@@ -1213,7 +1184,6 @@ def ingestion_cleanup_a_post_repair_build_xml_asset(
         )
         _ = refresh_latest_sections_search(conn, db.database, generated_agreement_uuids)
 
-    run_post_asset_refresh(context, db, pipeline_config)
     mark_logical_run_stage_completed(
         context=context,
         db=db,
@@ -1254,7 +1224,6 @@ def ingestion_cleanup_a_post_repair_verify_xml_asset(
 
     if not target_agreement_uuids:
         context.log.info("ingestion_cleanup_a_post_repair_verify_xml_asset: no upstream agreements from ingestion_cleanup_a_post_repair_build_xml_asset.")
-        run_post_asset_refresh(context, db, pipeline_config)
         return []
 
     queue_q = text(canonical_post_repair_verify_queue_sql(schema, scoped=True)).bindparams(
@@ -1269,7 +1238,6 @@ def ingestion_cleanup_a_post_repair_verify_xml_asset(
         context.log.info(
             "ingestion_cleanup_a_post_repair_verify_xml_asset: no upstream-selected latest ai_repair_attempted XML rows with status IS NULL."
         )
-        run_post_asset_refresh(context, db, pipeline_config)
         return []
 
     select_q = text(
@@ -1396,7 +1364,6 @@ def ingestion_cleanup_a_post_repair_verify_xml_asset(
 
     if not lines:
         with engine.begin() as conn:
-            run_post_asset_refresh(context, db, pipeline_config)
             return _fetch_latest_verified_agreement_uuids(
                 conn,
                 xml_table=xml_table,
@@ -1425,8 +1392,6 @@ def ingestion_cleanup_a_post_repair_verify_xml_asset(
             _ = _resume_xml_verify_batch(
                 context,
                 engine,
-                db,
-                pipeline_config,
                 client,
                 schema=schema,
                 xml_table=xml_table,
@@ -1484,7 +1449,6 @@ def ingestion_cleanup_a_post_repair_verify_xml_asset(
     if final_batch.status != "completed":
         with engine.begin() as conn:
             _mark_xml_verify_batch_pulled(conn, schema, final_batch.id)
-        run_post_asset_refresh(context, db, pipeline_config)
         with engine.begin() as conn:
             return _fetch_latest_verified_agreement_uuids(
                 conn,
@@ -1504,7 +1468,6 @@ def ingestion_cleanup_a_post_repair_verify_xml_asset(
     with engine.begin() as conn:
         _mark_xml_verify_batch_pulled(conn, schema, final_batch.id)
 
-    run_post_asset_refresh(context, db, pipeline_config)
     mark_logical_run_stage_completed(
         context=context,
         db=db,
@@ -1552,7 +1515,6 @@ def ingestion_cleanup_b_post_repair_build_xml_asset(
     scoped_limit = max(agreement_batch_size, len(target_agreement_uuids))
     if not target_agreement_uuids:
         context.log.info("ingestion_cleanup_b_post_repair_build_xml_asset: no upstream agreements from ingestion_cleanup_b_reconcile_tags.")
-        run_post_asset_refresh(context, db, pipeline_config)
         return []
 
     engine = db.get_engine()
@@ -1574,7 +1536,6 @@ def ingestion_cleanup_b_post_repair_build_xml_asset(
             .all()
         )
         if not agreement_uuids:
-            run_post_asset_refresh(context, db, pipeline_config)
             return []
 
         rows = (
@@ -1648,7 +1609,6 @@ def ingestion_cleanup_b_post_repair_build_xml_asset(
                 failure.error,
             )
         if not xml:
-            run_post_asset_refresh(context, db, pipeline_config)
             return []
 
         generated_agreement_uuids = [str(item.agreement_uuid) for item in xml]
@@ -1686,7 +1646,6 @@ def ingestion_cleanup_b_post_repair_build_xml_asset(
         )
         _ = refresh_latest_sections_search(conn, db.database, generated_agreement_uuids)
 
-    run_post_asset_refresh(context, db, pipeline_config)
     mark_logical_run_stage_completed(
         context=context,
         db=db,
@@ -1739,7 +1698,6 @@ def ingestion_cleanup_b_post_repair_verify_xml_asset(
 
     if not target_agreement_uuids:
         context.log.info("ingestion_cleanup_b_post_repair_verify_xml_asset: no upstream agreements from ingestion_cleanup_b_post_repair_build_xml_asset.")
-        run_post_asset_refresh(context, db, pipeline_config)
         return []
 
     queue_q = text(canonical_post_repair_verify_queue_sql(schema, scoped=True)).bindparams(
@@ -1754,7 +1712,6 @@ def ingestion_cleanup_b_post_repair_verify_xml_asset(
         context.log.info(
             "ingestion_cleanup_b_post_repair_verify_xml_asset: no upstream-selected latest ai_repair_attempted XML rows with status IS NULL."
         )
-        run_post_asset_refresh(context, db, pipeline_config)
         return []
 
     select_q = text(
@@ -1881,7 +1838,6 @@ def ingestion_cleanup_b_post_repair_verify_xml_asset(
 
     if not lines:
         with engine.begin() as conn:
-            run_post_asset_refresh(context, db, pipeline_config)
             return _fetch_latest_verified_agreement_uuids(
                 conn,
                 xml_table=xml_table,
@@ -1910,8 +1866,6 @@ def ingestion_cleanup_b_post_repair_verify_xml_asset(
             _ = _resume_xml_verify_batch(
                 context,
                 engine,
-                db,
-                pipeline_config,
                 client,
                 schema=schema,
                 xml_table=xml_table,
@@ -1969,7 +1923,6 @@ def ingestion_cleanup_b_post_repair_verify_xml_asset(
     if final_batch.status != "completed":
         with engine.begin() as conn:
             _mark_xml_verify_batch_pulled(conn, schema, final_batch.id)
-        run_post_asset_refresh(context, db, pipeline_config)
         with engine.begin() as conn:
             return _fetch_latest_verified_agreement_uuids(
                 conn,
@@ -1989,7 +1942,6 @@ def ingestion_cleanup_b_post_repair_verify_xml_asset(
     with engine.begin() as conn:
         _mark_xml_verify_batch_pulled(conn, schema, final_batch.id)
 
-    run_post_asset_refresh(context, db, pipeline_config)
     mark_logical_run_stage_completed(
         context=context,
         db=db,

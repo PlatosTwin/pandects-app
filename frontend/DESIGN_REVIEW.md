@@ -31,7 +31,7 @@ by refactors. Line numbers below refer to current code.
   opt-in (`number?`) and no longer used on About/Feedback/Support.
 - **Loading states** — skeleton loaders are used across pages
   (`ui/skeleton.tsx`); empty states have icon + hierarchy treatment
-  (`search/SearchResultsPanel.tsx`).
+  (`pages/search/SearchResultsPanel.tsx`).
 - **Spacing** — no off-scale arbitrary spacing values remain; gaps follow the
   Tailwind scale.
 - **Chart colors** — centralized in `client/lib/chart-palette.ts`.
@@ -89,7 +89,7 @@ by refactors. Line numbers below refer to current code.
 ## Open
 
 - `backdrop-blur` on static surfaces: `Landing` hero card,
-  `search/SearchResultsPanel`.
+  `pages/search/SearchResultsPanel.tsx`.
 - Leaderboards charts draw 15 series against the 8-color palette; fold ranks
   9+ into "Other".
 - Pages still on the deprecated `size` prop: Taxonomy, AgreementIndex,

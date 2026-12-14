@@ -4,7 +4,7 @@
 import xml.etree.ElementTree as ET
 from collections import Counter
 from dataclasses import replace
-from typing import List, Protocol, Tuple
+from typing import List, Protocol, Tuple, cast
 
 import pandas as pd
 
@@ -199,7 +199,7 @@ def _apply_cross_row_article_heading_repairs(
 ) -> Tuple[pd.DataFrame, XMLTagRepairStats]:
     out = df.copy()
     stats = XMLTagRepairStats()
-    body_rows = out[out.apply(_source_page_type, axis=1) == "body"]
+    body_rows = cast(pd.DataFrame, out[out.apply(_source_page_type, axis=1) == "body"])
     if body_rows.empty:
         return out, stats
     if "page_order" in body_rows.columns:
@@ -259,7 +259,7 @@ def _apply_article_sequence_heading_repairs(
 ) -> Tuple[pd.DataFrame, XMLTagRepairStats]:
     out = df.copy()
     stats = XMLTagRepairStats()
-    body_rows = out[out.apply(_source_page_type, axis=1) == "body"]
+    body_rows = cast(pd.DataFrame, out[out.apply(_source_page_type, axis=1) == "body"])
     if body_rows.empty:
         return out, stats
     if "page_order" in body_rows.columns:
@@ -364,7 +364,7 @@ def _apply_split_section_number_digit_repairs(
 ) -> Tuple[pd.DataFrame, XMLTagRepairStats]:
     out = df.copy()
     stats = XMLTagRepairStats()
-    body_rows = out[out.apply(_source_page_type, axis=1) == "body"]
+    body_rows = cast(pd.DataFrame, out[out.apply(_source_page_type, axis=1) == "body"])
     if body_rows.empty:
         return out, stats
     if "page_order" in body_rows.columns:
@@ -472,7 +472,7 @@ def _apply_split_article_title_repairs(
 ) -> Tuple[pd.DataFrame, XMLTagRepairStats]:
     out = df.copy()
     stats = XMLTagRepairStats()
-    body_rows = out[out.apply(_source_page_type, axis=1) == "body"]
+    body_rows = cast(pd.DataFrame, out[out.apply(_source_page_type, axis=1) == "body"])
     if body_rows.empty:
         return out, stats
     if "page_order" in body_rows.columns:

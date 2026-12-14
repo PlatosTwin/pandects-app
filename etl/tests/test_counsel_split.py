@@ -3,7 +3,7 @@ import unittest
 from etl.domain.counsel import format_counsel_display_name, split_counsel_names
 
 
-def _split(value: str) -> list[str]:
+def _split(value: str) -> list[str | None]:
     return [format_counsel_display_name(name) for name in split_counsel_names(value)]
 
 

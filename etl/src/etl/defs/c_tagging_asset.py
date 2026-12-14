@@ -21,13 +21,10 @@ from etl.domain.protocols import ContextProtocol as TaggingContext
 from etl.utils.db_utils import insert_new_tags
 from etl.utils.logical_job_runs import (
     load_active_scope_for_job,
-    mark_logical_run_stage_completed,
-    should_skip_managed_stage,
+    run_managed_stage,
     start_or_resume_logical_run,
 )
-from etl.utils.post_asset_refresh import run_post_asset_refresh
 from etl.utils.pipeline_state_sql import canonical_tagging_queue_sql
-from etl.utils.run_config import runs_single_batch
 
 
 def _run_tagging_for_agreements(
@@ -45,7 +42,7 @@ def _run_tagging_for_agreements(
     )
 
     agreement_batch_size = pipeline_config.tagging_agreement_batch_size
-    single_batch_run = runs_single_batch(context, pipeline_config)
+    single_batch_run = pipeline_config.runs_single_batch()
 
     last_uuid = ""
     engine = db.get_engine()
@@ -147,13 +144,12 @@ def _run_tagging_for_agreements(
 
 
 def _select_tagging_scope(
-    context: AssetExecutionContext,
     *,
     db: DBResource,
     pipeline_config: PipelineConfig,
 ) -> list[str]:
     agreement_batch_size = pipeline_config.tagging_agreement_batch_size
-    single_batch_run = runs_single_batch(context, pipeline_config)
+    single_batch_run = pipeline_config.runs_single_batch()
     engine = db.get_engine()
     schema = db.database
     last_uuid = ""
@@ -204,7 +200,6 @@ def tagging_asset(
         log_prefix="tagging_asset",
     )
     context.log.info("tagging_asset: processed %s agreements", len(processed_agreement_uuids))
-    run_post_asset_refresh(context, db, pipeline_config)
 
 
 @dg.asset(
@@ -224,34 +219,28 @@ def regular_ingest_tagging_asset(
         job_name="regular_ingest",
         fallback_agreement_uuids=pre_processed_agreement_uuids,
     )
-    should_skip, current_stage = should_skip_managed_stage(
-        context=context,
-        db=db,
-        job_name="regular_ingest",
-        stage_name="regular_ingest_tagging",
-    )
-    if should_skip:
-        context.log.info(
-            "regular_ingest_tagging_asset: skipping because logical run already reached %s.",
-            current_stage,
+
+    def _tag() -> list[str]:
+        processed_agreement_uuids = _run_tagging_for_agreements(
+            context,
+            db=db,
+            tagging_model=tagging_model,
+            pipeline_config=pipeline_config,
+            target_agreement_uuids=scope_uuids,
+            log_prefix="regular_ingest_tagging_asset",
         )
-        return scope_uuids
-    processed_agreement_uuids = _run_tagging_for_agreements(
-        context,
-        db=db,
-        tagging_model=tagging_model,
-        pipeline_config=pipeline_config,
-        target_agreement_uuids=scope_uuids,
-        log_prefix="regular_ingest_tagging_asset",
-    )
-    run_post_asset_refresh(context, db, pipeline_config)
-    mark_logical_run_stage_completed(
+        return processed_agreement_uuids
+
+    return run_managed_stage(
         context=context,
         db=db,
         job_name="regular_ingest",
         stage_name="regular_ingest_tagging",
+        log_prefix="regular_ingest_tagging_asset",
+        skip_if_completed=True,
+        skip_value=scope_uuids,
+        body=_tag,
     )
-    return processed_agreement_uuids
 
 
 @dg.asset(name="03-02_ingestion_cleanup_a_tagging_asset")
@@ -262,7 +251,6 @@ def ingestion_cleanup_a_tagging_asset(
     pipeline_config: PipelineConfig,
 ) -> list[str]:
     selected_scope = _select_tagging_scope(
-        context,
         db=db,
         pipeline_config=pipeline_config,
     )
@@ -275,31 +263,25 @@ def ingestion_cleanup_a_tagging_asset(
         selected_agreement_uuids=selected_scope,
     )
     scope_uuids = logical_run.agreement_uuids if logical_run is not None else []
-    should_skip, current_stage = should_skip_managed_stage(
-        context=context,
-        db=db,
-        job_name="ingestion_cleanup_a",
-        stage_name="ingestion_cleanup_a_tagging",
-    )
-    if should_skip:
-        context.log.info(
-            "ingestion_cleanup_a_tagging_asset: skipping because logical run already reached %s.",
-            current_stage,
+
+    def _tag() -> list[str]:
+        processed_agreement_uuids = _run_tagging_for_agreements(
+            context,
+            db=db,
+            tagging_model=tagging_model,
+            pipeline_config=pipeline_config,
+            target_agreement_uuids=scope_uuids,
+            log_prefix="ingestion_cleanup_a_tagging_asset",
         )
-        return scope_uuids
-    processed_agreement_uuids = _run_tagging_for_agreements(
-        context,
-        db=db,
-        tagging_model=tagging_model,
-        pipeline_config=pipeline_config,
-        target_agreement_uuids=scope_uuids,
-        log_prefix="ingestion_cleanup_a_tagging_asset",
-    )
-    run_post_asset_refresh(context, db, pipeline_config)
-    mark_logical_run_stage_completed(
+        return processed_agreement_uuids
+
+    return run_managed_stage(
         context=context,
         db=db,
         job_name="ingestion_cleanup_a",
         stage_name="ingestion_cleanup_a_tagging",
+        log_prefix="ingestion_cleanup_a_tagging_asset",
+        skip_if_completed=True,
+        skip_value=scope_uuids,
+        body=_tag,
     )
-    return processed_agreement_uuids

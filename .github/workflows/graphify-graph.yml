@@ -60,8 +60,10 @@ jobs:
         with:
           python-version: '3.11'
 
+      # Pinned: this job can push to main. Match the graphify_version that
+      # graphify-out/graph.json records when you bump it.
       - name: Install graphify
-        run: python -m pip install --quiet graphifyy
+        run: python -m pip install --quiet graphifyy==0.9.130
 
       # This workflow maintains an existing graph; it does not create one. The
       # first build is the semantic `/graphify .` pass, which needs an LLM and

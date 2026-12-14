@@ -4,8 +4,9 @@ from types import SimpleNamespace
 
 import torch
 
-from etl.models.ner.ner import NERInference
-from etl.models.ner.ner_classes import NERTagger, build_bioes_constraints
+from etl.models.ner.ner_inference import NERInference
+from etl.models.ner.bioes import build_bioes_constraints
+from etl.models.ner.ner_classes import NERTagger
 
 ID2LABEL = {
     0: "O",

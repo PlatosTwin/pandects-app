@@ -17,7 +17,7 @@ export interface DocsTocItem {
  * of the viewport is the "reading line"; of the observed elements crossing it,
  * the one listed last is active (so nested subsections beat their parent).
  */
-export function useScrollSpy(ids: readonly string[]): string | null {
+function useDocsActiveHeading(ids: readonly string[]): string | null {
   const [active, setActive] = useState<string | null>(ids[0] ?? null);
   const key = ids.join("|");
 
@@ -68,7 +68,7 @@ export function DocsTableOfContents({
   title = "On this page",
   className,
 }: DocsTableOfContentsProps) {
-  const active = useScrollSpy(items.map((item) => item.id));
+  const active = useDocsActiveHeading(items.map((item) => item.id));
   const [open, setOpen] = useState(false);
 
   const list = (onNavigate?: () => void) => (
