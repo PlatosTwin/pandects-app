@@ -75,6 +75,9 @@ class AuthFlowTests(unittest.TestCase):
             db.create_all(bind_key="auth")
 
     def setUp(self) -> None:
+        env_patch = patch.dict(os.environ)
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
         _set_default_env()
         with self.app.app_context():
             engine = db.engines["auth"]
