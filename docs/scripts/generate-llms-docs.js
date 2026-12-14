@@ -33,7 +33,13 @@ const readGuide = (relPath) => {
   }
   // Heading ids are written as MDX comments ("### Minor (2) {/* #id */}");
   // they mean nothing outside the docs site.
-  const body = stripFrontmatter(raw).replace(/[ \t]*\{\/\* #[^\s*]+ \*\/\}$/gm, "").trim();
+  // Standalone MDX comments (possibly several lines) are dropped outside
+  // fenced code blocks; the split keeps fenced blocks at odd indexes.
+  const withoutComments = stripFrontmatter(raw)
+    .split(/(^```[\s\S]*?^```[^\n]*$)/m)
+    .map((part, i) => (i % 2 ? part : part.replace(/^\{\/\*[\s\S]*?\*\/\}[ \t]*\n+/gm, "")))
+    .join("");
+  const body = withoutComments.replace(/[ \t]*\{\/\* #[^\s*]+ \*\/\}$/gm, "").trim();
   return { relPath, title, description, body };
 };
 
