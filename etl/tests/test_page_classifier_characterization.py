@@ -11,6 +11,7 @@ TypeSafe call is replaced by a fake. Expected values live in
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
 from collections.abc import Mapping
@@ -464,6 +465,25 @@ class PageClassifierCharacterizationTests(unittest.TestCase):
 
     def test_page_features_are_unchanged(self) -> None:
         self.assertEqual(self.snapshot["page_features"], self.expected["page_features"])
+
+
+class TypesafeCachePathWiringTests(unittest.TestCase):
+    def test_classify_passes_the_cache_path_from_the_environment(self) -> None:
+        cache_paths: list[object] = []
+
+        def recording_fetch(
+            documents: list[AgreementDocument], *, cache_path: object = None
+        ) -> list[list[PageJudgment]]:
+            cache_paths.append(cache_path)
+            return fake_fetch_page_judgments(documents)
+
+        with tempfile.TemporaryDirectory() as tmpdir, mock.patch.object(
+            inference_module, "fetch_page_judgments", side_effect=recording_fetch
+        ), mock.patch.dict(os.environ, {"TYPESAFE_JUDGMENT_CACHE_PATH": f"{tmpdir}/judgments.jsonl"}):
+            classifier = _load_classifier(_fit_crf_artifact(typesafe=True), Path(tmpdir))
+            _ = classifier.classify(_inference_frame())
+
+            self.assertEqual(cache_paths, [Path(tmpdir) / "judgments.jsonl"])
 
 
 if __name__ == "__main__":

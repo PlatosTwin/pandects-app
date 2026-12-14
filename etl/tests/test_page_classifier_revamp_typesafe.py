@@ -1,8 +1,11 @@
+import hashlib
+import json
 import os
 import tempfile
 import time
 import unittest
 from pathlib import Path
+from typing import cast
 from unittest import mock
 
 import requests
@@ -115,12 +118,74 @@ class FetchPageJudgmentsTests(unittest.TestCase):
         self.assertEqual(judgments[0][1]["main_sig"], 0.2)
         self.assertEqual(len(cached_lines), 2)
 
+    def test_a_failed_request_keeps_the_judgments_already_paid_for(self) -> None:
+        def post(*_args: object, **kwargs: object) -> mock.Mock:
+            state = cast(dict[str, dict[str, str]], kwargs["json"])["state"]
+            return _response(402) if state["page"] == "page two" else _response(200, _OK_PAYLOAD)
+
+        with tempfile.TemporaryDirectory() as directory:
+            cache_path = Path(directory) / "judgments.jsonl"
+            with mock.patch.object(requests.Session, "post", side_effect=post), mock.patch.object(time, "sleep"):
+                with self.assertRaises(tj.TypeSafeError):
+                    _ = tj.fetch_page_judgments([DOCUMENT], cache_path=cache_path, api_key="k")
+            first_key = tj._cache_key(tj.build_page_state(DOCUMENT.page_texts, 0))
+            cached = tj.JudgmentCache(cache_path)
+
+        self.assertEqual(cast(tj.PageJudgment, cached.get(first_key))["main_sig"], 0.2)
+
     def test_non_retryable_status_raises(self) -> None:
         with mock.patch.object(requests.Session, "post", return_value=_response(402)), mock.patch.object(
             time, "sleep"
         ):
             with self.assertRaises(tj.TypeSafeError):
                 _ = tj.fetch_page_judgments([DOCUMENT], api_key="k")
+
+
+class JudgmentCacheFileTests(unittest.TestCase):
+    def test_an_unreadable_line_is_skipped_with_a_warning(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            cache_path = Path(directory) / "judgments.jsonl"
+            good = json.dumps({"key": "a", "judgment": _judgment(main_sig=0.4)})
+            _ = cache_path.write_text(f'{good}\n{{"key": "b", "judg\n{{"no_key": 1}}\n', encoding="utf-8")
+            with self.assertLogs(tj.logger, level="WARNING") as logs:
+                cache = tj.JudgmentCache(cache_path)
+
+        self.assertEqual(cast(tj.PageJudgment, cache.get("a"))["main_sig"], 0.4)
+        self.assertIsNone(cache.get("b"))
+        self.assertEqual(len(logs.output), 2)
+        self.assertIn(f"{cache_path}:2", logs.output[0])
+        self.assertIn(f"{cache_path}:3", logs.output[1])
+
+    def test_an_append_after_a_cut_off_line_starts_a_new_line(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            cache_path = Path(directory) / "judgments.jsonl"
+            _ = cache_path.write_text('{"key": "b", "judg', encoding="utf-8")
+            with self.assertLogs(tj.logger, level="WARNING"):
+                tj.JudgmentCache(cache_path).put_many([("a", _judgment(main_sig=0.4))])
+            with self.assertLogs(tj.logger, level="WARNING"):
+                cache = tj.JudgmentCache(cache_path)
+
+        self.assertEqual(cast(tj.PageJudgment, cache.get("a"))["main_sig"], 0.4)
+
+    def test_each_put_appends_complete_lines(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            cache_path = Path(directory) / "judgments.jsonl"
+            tj.JudgmentCache(cache_path).put_many([("a", _judgment()), ("b", _judgment())])
+            tj.JudgmentCache(cache_path).put_many([("c", _judgment())])
+            lines = cache_path.read_text(encoding="utf-8").splitlines()
+
+        self.assertEqual([json.loads(line)["key"] for line in lines], ["a", "b", "c"])
+
+
+class QuestionsVersionTests(unittest.TestCase):
+    def test_questions_match_the_prompt_version(self) -> None:
+        digest = hashlib.sha256(json.dumps(tj.QUESTIONS, sort_keys=True).encode("utf-8")).hexdigest()
+        self.assertEqual(
+            digest,
+            tj.TYPESAFE_QUESTIONS_SHA256,
+            "QUESTIONS changed. Cached judgments are keyed by TYPESAFE_PROMPT_VERSION, not the question "
+            + "text: set a new TYPESAFE_PROMPT_VERSION, then set TYPESAFE_QUESTIONS_SHA256 to the new hash.",
+        )
 
 
 class CoerceTypesafeFeaturesTests(unittest.TestCase):

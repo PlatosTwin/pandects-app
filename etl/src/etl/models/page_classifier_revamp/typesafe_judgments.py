@@ -9,12 +9,14 @@ answers as features; code keeps owning sequence structure.
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
+import logging
 import os
 import random
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, TypedDict, cast
 
@@ -22,9 +24,14 @@ import requests
 
 from .page_types import PAGE_LABELS, AgreementDocument, FeatureDict
 
-TYPESAFE_API_URL = "https://api.typesafe.ai/v1/systemone"
+logger = logging.getLogger(__name__)
+
+TYPESAFE_API_URL ="https://api.typesafe.ai/v1/systemone"
 TYPESAFE_MODEL = "jev-1.13.0"
 TYPESAFE_PROMPT_VERSION = "v3"
+# SHA-256 of `QUESTIONS` for TYPESAFE_PROMPT_VERSION. The cache key holds the version, not the
+# question text, so a test fails when QUESTIONS changes without a new version and a new hash.
+TYPESAFE_QUESTIONS_SHA256 = "5fe2deb94ee011de349f453de252677e388939aed12c89f45d85e1fe0b1070ce"
 TYPESAFE_MAX_PAGE_CHARS = 12000
 TYPESAFE_NEIGHBOR_EXCERPT_CHARS = 500
 TYPESAFE_CONCURRENCY = 16
@@ -151,16 +158,34 @@ def _parse_judgment(response_json: dict[str, object]) -> PageJudgment:
 
 
 class JudgmentCache:
-    """Append-only JSONL cache of judgments keyed by model, prompt version and page state."""
+    """Append-only JSONL cache of judgments keyed by model, prompt version and page state.
+
+    A line that does not parse (a run killed mid-write) is skipped with a warning. Each append
+    is one `os.write` on an O_APPEND descriptor under an exclusive `flock`, so lines from two
+    processes cannot interleave.
+    """
 
     def __init__(self, path: Path | None) -> None:
         self.path: Path | None = path
         self._entries: dict[str, PageJudgment] = {}
         if path is not None and path.exists():
-            with path.open(encoding="utf-8") as handle:
-                for line in handle:
-                    record = cast(dict[str, object], json.loads(line))
-                    self._entries[str(record["key"])] = cast(PageJudgment, record["judgment"])
+            with path.open("rb") as handle:
+                for line_number, raw_line in enumerate(handle, start=1):
+                    if not raw_line.strip():
+                        continue
+                    try:
+                        record = cast(dict[str, object], json.loads(raw_line.decode("utf-8")))
+                        key = str(record["key"])
+                        judgment = cast(PageJudgment, record["judgment"])
+                    except (ValueError, KeyError, TypeError) as exc:
+                        logger.warning(
+                            "Skipping unreadable TypeSafe judgment cache line %s:%d (%s)",
+                            path,
+                            line_number,
+                            type(exc).__name__,
+                        )
+                        continue
+                    self._entries[key] = judgment
 
     def get(self, key: str) -> PageJudgment | None:
         return self._entries.get(key)
@@ -170,10 +195,29 @@ class JudgmentCache:
             self._entries[key] = judgment
         if self.path is None or not items:
             return
+        payload = "".join(json.dumps({"key": key, "judgment": judgment}) + "\n" for key, judgment in items)
+        self._append(payload.encode("utf-8"))
+
+    def _append(self, data: bytes) -> None:
+        assert self.path is not None
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self.path.open("a", encoding="utf-8") as handle:
-            for key, judgment in items:
-                _ = handle.write(json.dumps({"key": key, "judgment": judgment}) + "\n")
+        fd = os.open(self.path, os.O_RDWR | os.O_APPEND | os.O_CREAT, 0o644)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            try:
+                size = os.fstat(fd).st_size
+                # A killed run can leave a last line with no newline; end it so this write
+                # starts a fresh line instead of corrupting itself.
+                if size > 0 and os.pread(fd, 1, size - 1) != b"\n":
+                    data = b"\n" + data
+                view = memoryview(data)
+                while view:
+                    written = os.write(fd, view)
+                    view = view[written:]
+            finally:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
 
 
 def _request_judgment(session: requests.Session, api_key: str, state: dict[str, str]) -> PageJudgment:
@@ -231,13 +275,22 @@ def fetch_page_judgments(
         if not resolved_api_key:
             raise ValueError("TYPESAFE_API_KEY is required for TypeSafe page judgments.")
         keys = list(missing)
+        errors: dict[str, BaseException] = {}
         with requests.Session() as session, ThreadPoolExecutor(max_workers=TYPESAFE_CONCURRENCY) as pool:
-
-            def request(key: str) -> PageJudgment:
-                return _request_judgment(session, resolved_api_key, missing[key])
-
-            judgments = list(pool.map(request, keys))
-        cache.put_many(list(zip(keys, judgments, strict=True)))
+            futures = {
+                pool.submit(_request_judgment, session, resolved_api_key, missing[key]): key for key in keys
+            }
+            # Store each paid judgment as it arrives, so a failure later in the call keeps it.
+            for future in as_completed(futures):
+                key = futures[future]
+                error = future.exception()
+                if error is not None:
+                    errors[key] = error
+                    continue
+                cache.put_many([(key, future.result())])
+        if errors:
+            # Raise the error of the first failed page in request order, as pool.map did.
+            raise next(errors[key] for key in keys if key in errors)
 
     return [
         [cast(PageJudgment, cache.get(key)) for key, _ in document_states]
