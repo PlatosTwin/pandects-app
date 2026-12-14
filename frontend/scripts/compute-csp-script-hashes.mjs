@@ -10,6 +10,9 @@
 //   frontend/shared/csp-script-hashes.generated.json — checked in so reviewers
 //   see hash changes; consumed by validate-csp.mjs and (by hand) by nginx.conf /
 //   netlify.toml at deploy time.
+//
+// With --check, writes nothing and exits 1 when the checked-in file is out of
+// date (used by `npm run validate:csp`).
 
 import fs from "node:fs";
 import path from "node:path";
@@ -21,6 +24,8 @@ import { PRERENDER_ROUTES } from "../shared/route-manifest.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+const check = process.argv.includes("--check");
 
 const repoRoot = path.resolve(__dirname, "..");
 const indexHtmlPath = path.join(repoRoot, "index.html");
@@ -98,6 +103,11 @@ const previous = fs.existsSync(outputPath) ? fs.readFileSync(outputPath, "utf8")
 
 if (previous === serialized) {
   process.stdout.write(`CSP script hashes unchanged (${manifest.hashes.length} entries).\n`);
+} else if (check) {
+  process.stderr.write(
+    `${path.relative(repoRoot, outputPath)} is out of date. Run \`npm run compute:csp\`, then update nginx.conf / netlify.toml.\n`,
+  );
+  process.exit(1);
 } else {
   fs.writeFileSync(outputPath, serialized, "utf8");
   process.stdout.write(`Wrote ${manifest.hashes.length} CSP script hashes to ${path.relative(repoRoot, outputPath)}\n`);
