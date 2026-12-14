@@ -26,9 +26,15 @@ cd etl
 
 Keep the working folder for the run outside the repository and outside any worktree, under version control, for example `ma_validation_review/ingest_YYYYMMDD/`. Put the uuid files, the review folders and the result files there.
 
-Set `TYPESAFE_JUDGMENT_CACHE_PATH` to a file in that folder before `pre_processing`, so a page that is classified twice is paid for once.
+Set `TYPESAFE_JUDGMENT_CACHE_PATH` to an absolute path of a file in that folder before `pre_processing`, so a page that is classified twice is paid for once. Use an absolute path: a relative path is read from the folder the command runs in.
+
+```bash
+export TYPESAFE_JUDGMENT_CACHE_PATH="$HOME/PycharmProjects/merger_agreements/ma_validation_review/ingest_YYYYMMDD/typesafe_judgments.jsonl"
+```
 
 Every command prints `PROGRESS <name> n/total` lines and one `RESULT <json>` line, and `--result FILE` writes the full result. Exit code 0 is clean, 1 means some agreements failed, 2 is a usage error, 3 is a busy writer, 4 means the command stopped early.
+
+A review `apply --apply` writes `applied_uuids.txt` in its folder only when it, or an earlier apply in the same folder, applied at least one agreement. When the file is absent after an apply, nothing was applied: skip the steps that take `--uuids-file` with that file. Passing a missing file fails with exit code 2.
 
 ## The run
 
@@ -36,8 +42,16 @@ Every command prints `PROGRESS <name> n/total` lines and one `RESULT <json>` lin
 
 ### 1. Staging
 
-Staging reads the SEC daily index and adds new filings to `agreements`. It is the Dagster asset `01_staging_asset` (there is no agent step for it), and it is a write: ask the owner before you start it.
+Staging reads the SEC daily index and adds new filings to `agreements`. It is the Dagster asset `01_staging_asset` (there is no agent step for it). It is an ingest and a write: ask the owner before you start it, and state the target date. It fetches from SEC, so no other SEC fetch job may run at the same time.
 
+`TARGET` is the last day to stage, as `YYYY-MM-DD`. It must be before today's date in Eastern time. The run config is required: `etl/configs/pipeline_config.yaml` holds an old date.
+
+```bash
+.venv/bin/dg launch --assets 01_staging_asset \
+  --config-json '{"resources": {"pipeline_config": {"config": {"staging_target_date": "TARGET"}}}}'
+```
+
+- It starts from the last day the previous staging run recorded and stages each day through `TARGET`.
 - It prints `PROGRESS staging n/total days`.
 - It fails when a day's index cannot be read, and the cursor stays at the last good day. Fix the cause and run it again; never move the cursor by hand.
 - A weekday with no `form.idx` is read from `company.idx`.
@@ -63,10 +77,17 @@ New filings with `status` NULL wait here. Nothing else runs on them.
 ```bash
 .venv/bin/python -m etl.agent review validity validate --dir W/validity
 .venv/bin/python -m etl.agent review validity apply --dir W/validity
-.venv/bin/python -m etl.agent review validity apply --dir W/validity --apply
+.venv/bin/python -m etl.agent review validity apply --dir W/validity --apply --result W/validity_apply.json
 ```
 
-Only high-confidence verdicts are applied. Give the others a second review in a new folder.
+Only high-confidence verdicts are applied. Each other agreement is listed under `skipped` in the result, with a reason that says it "needs a second review". Write those uuids to a file, and prepare a new folder for them:
+
+```bash
+.venv/bin/python -c 'import json, sys; r = json.load(open(sys.argv[1])); print("".join(u + "\n" for u, why in sorted(r["skipped"].items()) if "second review" in why), end="")' W/validity_apply.json > W/validity_r2_uuids.txt
+.venv/bin/python -m etl.agent review validity prepare --dir W/validity_r2 --uuids-file W/validity_r2_uuids.txt --apply
+```
+
+If `W/validity_r2_uuids.txt` is empty, there is nothing to review again: skip this. Otherwise give the new folder to a judge that did not judge the first folder, then validate and apply it as above, with `--dir W/validity_r2`. Report what is still not high-confidence after the second review.
 
 A filing that SEC no longer has (HTTP 404 or 410) is listed under `not_fetched` in the manifest and gets no input file: report it. If `prepare` stops on a refusal, wait, then run the same command again into the same folder; it keeps the files it already has.
 
@@ -80,11 +101,29 @@ Judge, validate and apply as above. The apply step resolves the pairs. It sets a
 
 ### 5. Pages
 
+This step fetches each filing, splits it into pages and classifies the pages (CRF and TypeSafe). Every page gets one paid TypeSafe judgment, unless the judgment cache already has it. The dry run does not report the page count or the cost, and the pages do not exist until this step makes them, so estimate both first.
+
+1. Run the dry run. `counts.would_run` in the result is the number of agreements.
+
+   ```bash
+   .venv/bin/python -m etl.agent step pre_processing --since SINCE --result W/pre_dry.json
+   ```
+
+2. Get the average number of pages per agreement from earlier ingests, with a read-only query (for example with `../bin/mariadb-read`):
+
+   ```sql
+   SELECT COUNT(*) / COUNT(DISTINCT agreement_uuid) AS pages_per_agreement FROM pages;
+   ```
+
+3. Estimated pages = agreements x pages per agreement. Estimated cost = pages x $0.00008: the last ingest classified about 14,300 pages for about $1.15. Pages already in the judgment cache cost nothing, so this is an upper bound.
+
+Tell the owner the estimated page count and the estimated cost, say that both are estimates, and get the owner's go-ahead for that spend. Then run:
+
 ```bash
 .venv/bin/python -m etl.agent step pre_processing --since SINCE --apply --result W/pre.json
 ```
 
-This fetches each filing, splits it into pages and classifies the pages (CRF and TypeSafe). Agreements that do not split into usable pages go to the pagination gate and stay there.
+Agreements that do not split into usable pages go to the pagination gate and stay there. The real page count is `SELECT COUNT(*) FROM pages` over the agreements in `done`; report it with the cost.
 
 ### 6. Page review gate
 
@@ -113,7 +152,7 @@ Judge, validate and apply as above. Every page of an agreement gets a label, as 
 .venv/bin/python -m etl.agent review xml-repair prepare --dir W/xml_repair_r1 --since SINCE --apply
 ```
 
-For each case the judge picks `fix` (label or tag-text fixes), `hand_accept` (the document is right as printed) or `leave`. The apply step simulates the rebuild and writes a fix only when the simulation passes the hard rules. After apply, run the steps the result names, in that order:
+For each case the judge picks `fix` (label or tag-text fixes), `hand_accept` (the document is right as printed) or `leave`. The apply step simulates the rebuild and writes a fix only when the simulation passes the hard rules. After apply, run the steps the result names, in that order. If `W/xml_repair_r1/applied_uuids.txt` does not exist, nothing was applied: skip these steps.
 
 ```bash
 .venv/bin/python -m etl.agent step sections --uuids-file W/xml_repair_r1/applied_uuids.txt --apply
@@ -140,7 +179,7 @@ A finding names the agreement, the place and the page. Review each one; a real d
 .venv/bin/python -m etl.agent review taxonomy prepare --dir W/taxonomy --since SINCE --apply
 ```
 
-Judge, validate and apply as above; labels are stored with `gold_label_model = agent`. Then:
+Judge, validate and apply as above; labels are stored with `gold_label_model = agent`. Then, if `W/taxonomy/applied_uuids.txt` exists (if it does not, nothing was applied: skip this):
 
 ```bash
 .venv/bin/python -m etl.agent step taxonomy_gold_backfill --uuids-file W/taxonomy/applied_uuids.txt --apply
@@ -179,7 +218,7 @@ Done means every agreement in scope is `processed`, `invalid_agreement`, `retire
 | `BRIEF.md` | `prepare` | The rules for the judge, with the owner's rulings |
 | `in/<uuid>.*` | `prepare` | What the judge reads |
 | `out/<uuid>.json` | the judge | One judgment per agreement |
-| `applied_uuids.txt` | `apply` | The uuid file for the next steps |
+| `applied_uuids.txt` | `apply` | The uuid file for the next steps; written only when something was applied |
 | `owner_actions.json` | `apply` (validity, duplicates) | Decisions that need the owner, such as a copy to retire |
 | `PROVIDER.json` | `judge` | Which output files the billed provider wrote; absent on an agent run |
 
