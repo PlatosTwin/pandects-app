@@ -11,6 +11,7 @@ Notes:
 
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportExplicitAny=false
 
+import logging
 import re
 import warnings
 from pathlib import Path
@@ -25,6 +26,8 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.linear_model import LogisticRegression
 from scipy.sparse import csr_matrix, hstack as sparse_hstack
 from scipy.sparse._matrix import spmatrix
+
+logger = logging.getLogger(__name__)
 
 
 class ExhibitClassifierModelData(TypedDict):
@@ -823,7 +826,7 @@ class ExhibitClassifier:
                 )
             )
 
-        print(f"Classifier loaded from {path}")
+        logger.info("Classifier loaded from %s", path)
         return classifier
 
     def get_feature_names(self) -> list[str]:
