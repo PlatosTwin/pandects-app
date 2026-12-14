@@ -1,9 +1,7 @@
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { useEffect, useState, createElement } from "react";
-import {
-  installGlobalErrorTracking,
-  scheduleWhenBrowserIdle,
-} from "@/lib/analytics";
+import { installGlobalErrorTracking } from "@/lib/analytics";
+import { scheduleWhenBrowserIdle } from "@/lib/idle";
 import { AppLayout } from "@/components/AppLayout";
 import { AppProviders } from "@/components/AppProviders";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
