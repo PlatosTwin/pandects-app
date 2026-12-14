@@ -3,7 +3,8 @@ from __future__ import annotations
 import os
 import tempfile
 import unittest
-from typing import TYPE_CHECKING, cast
+from collections.abc import Mapping
+from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 if TYPE_CHECKING:
@@ -73,14 +74,7 @@ class ZitadelIdValidationTests(_AuthAppTestCase):
     _BAD_IDS = ("victim/../attacker", "abc?x=1", "abc#frag", "..", "abc/password", "a%2Fb", "a b")
 
     def _recording_fetch(self, calls: list[tuple[str, str | None]]):
-        def _fake_oauth_fetch_json(
-            url: str,
-            *,
-            data: dict[str, str] | None = None,
-            json_body: dict[str, object] | None = None,
-            headers: dict[str, str] | None = None,
-            method: str | None = None,
-        ) -> dict[str, object]:
+        def _fake_oauth_fetch_json(url: str, *, method: str | None = None, **_kwargs: object) -> dict[str, object]:
             calls.append((url, method))
             return {"details": {}}
 
@@ -142,12 +136,7 @@ class ZitadelIdValidationTests(_AuthAppTestCase):
                 calls: list[tuple[str, str | None]] = []
 
                 def _fake_oauth_fetch_json(
-                    url: str,
-                    *,
-                    data: dict[str, str] | None = None,
-                    json_body: dict[str, object] | None = None,
-                    headers: dict[str, str] | None = None,
-                    method: str | None = None,
+                    url: str, *, method: str | None = None, **_kwargs: object
                 ) -> dict[str, object]:
                     calls.append((url, method))
                     if url == f"{_ZITADEL_ISSUER}/v2/idp_intents":
@@ -348,7 +337,7 @@ class OAuthMetadataScopesTests(_AuthAppTestCase):
         from backend.auth.mcp_oauth_runtime import mcp_oauth_metadata
 
         os.environ.pop("MCP_SUPPORTED_SCOPES", None)
-        payload = cast(dict[str, object], mcp_oauth_metadata())
+        payload: Mapping[str, object] = mcp_oauth_metadata()
         self.assertEqual(
             payload["scopes_supported"],
             ["sections:search", "agreements:search", "agreements:read", "agreements:read_fulltext"],
@@ -356,10 +345,10 @@ class OAuthMetadataScopesTests(_AuthAppTestCase):
 
     def test_scopes_follow_mcp_supported_scopes_env(self) -> None:
         from backend.auth.mcp_oauth_runtime import mcp_oauth_metadata
-        from backend.auth.mcp_runtime import mcp_supported_scopes
+        from backend.auth.mcp_scopes import mcp_supported_scopes
 
         os.environ["MCP_SUPPORTED_SCOPES"] = "sections:search, agreements:read"
-        payload = cast(dict[str, object], mcp_oauth_metadata())
+        payload: Mapping[str, object] = mcp_oauth_metadata()
         self.assertEqual(payload["scopes_supported"], ["sections:search", "agreements:read"])
         self.assertEqual(payload["scopes_supported"], list(mcp_supported_scopes()))
 

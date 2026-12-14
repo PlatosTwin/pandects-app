@@ -19,6 +19,7 @@ from backend.auth.mcp_oauth_runtime import decode_access_token, mcp_oauth_issuer
 from backend.auth.session_runtime import AccessContext
 from backend.extensions import db
 from backend.models import AuthExternalSubject, AuthOAuthSigningKey, AuthUser
+from backend.auth.mcp_scopes import DEFAULT_MCP_SCOPES, mcp_supported_scopes
 
 
 logger = logging.getLogger(__name__)
@@ -84,12 +85,6 @@ class ExternalIdentity:
     claims: dict[str, object]
 
 
-_DEFAULT_MCP_SCOPES = (
-    "sections:search",
-    "agreements:search",
-    "agreements:read",
-    "agreements:read_fulltext",
-)
 _DEFAULT_ZITADEL_ROLE_SCOPE_MAP = {
     "sections_search": "sections:search",
     "agreements_search": "agreements:search",
@@ -173,13 +168,6 @@ def mcp_oidc_audiences() -> tuple[str, ...]:
     raw = os.environ.get("MCP_OIDC_AUDIENCE", "").strip()
     if not raw:
         raise RuntimeError("MCP_OIDC_AUDIENCE is required for MCP auth.")
-    return tuple(part.strip() for part in raw.split(",") if part.strip())
-
-
-def mcp_supported_scopes() -> tuple[str, ...]:
-    raw = os.environ.get("MCP_SUPPORTED_SCOPES", "").strip()
-    if not raw:
-        return _DEFAULT_MCP_SCOPES
     return tuple(part.strip() for part in raw.split(",") if part.strip())
 
 
@@ -271,7 +259,9 @@ def _authenticate_pandects_access_token(token: str) -> McpPrincipal | None:
         token_kid = None
     # Try the key the token names first. The other keys stay as a fallback,
     # so the same tokens are accepted and rejected as before.
-    ordered_keys = sorted(active_keys, key=lambda key: key.kid != token_kid)
+    ordered_keys = [key for key in active_keys if key.kid == token_kid] + [
+        key for key in active_keys if key.kid != token_kid
+    ]
     for key in ordered_keys:
         try:
             payload = decode_access_token(
@@ -361,7 +351,7 @@ def _scope_set(payload: Mapping[str, object]) -> frozenset[str]:
             mapped_scope = role_scope_map.get(normalized_role)
             if mapped_scope:
                 scopes.add(mapped_scope)
-            elif normalized_role in _DEFAULT_MCP_SCOPES:
+            elif normalized_role in DEFAULT_MCP_SCOPES:
                 scopes.add(normalized_role)
 
     for claim_key, claim_value in payload.items():

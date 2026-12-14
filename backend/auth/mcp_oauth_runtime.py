@@ -15,6 +15,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey, RSAPublicKey
 
 from backend.auth.email_runtime import public_api_base_url
+from backend.auth.mcp_scopes import mcp_supported_scopes
 
 
 class McpOAuthMetadata(TypedDict):
@@ -121,9 +122,6 @@ def mcp_oauth_refresh_token_ttl_seconds() -> int:
 
 
 def mcp_oauth_metadata() -> McpOAuthMetadata:
-    # Imported here because mcp_runtime imports this module at load time.
-    from backend.auth.mcp_runtime import mcp_supported_scopes
-
     issuer = mcp_oauth_issuer()
     return {
         "issuer": issuer,
