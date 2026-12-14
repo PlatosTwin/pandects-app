@@ -88,14 +88,8 @@ by refactors. Line numbers below refer to current code.
 
 ## Open
 
-- Raw status colors remain in files owned elsewhere: `TaxClauseCompare`,
-  `XMLRenderer`, `TaxClauseResultsList`, `AgreementReader`, `StarButton`,
-  `TurnstileWidget`, `SearchResultsTable`, `SaveConfirmationModal`,
-  `AgreementModal` (several still carry `dark:text-red-400`, now redundant).
-- `backdrop-blur` on static surfaces: `Footer`, `Landing` hero card,
-  `Favorites` filter bar, `search/SearchResultsPanel`, `search/SearchActionsBar`.
-- Hand-rolled clipboard code left in `SearchResultsTable` and `Taxonomy`; use
-  `CopyButton` / `useCopyToClipboard`.
+- `backdrop-blur` on static surfaces: `Landing` hero card,
+  `search/SearchResultsPanel`.
 - Leaderboards charts draw 15 series against the 8-color palette; fold ranks
   9+ into "Other".
 - Pages still on the deprecated `size` prop: Taxonomy, AgreementIndex,

@@ -26,7 +26,7 @@ from backend.routes.auth.zitadel_config import (
     _zitadel_project_id,
     _zitadel_token_endpoint,
 )
-from backend.routes.deps import AuthDeps
+from backend.core.deps import AuthDeps
 
 # Module-level cache so tests can clear it between cases without reaching into
 # the client instance owned by the blueprint closure.

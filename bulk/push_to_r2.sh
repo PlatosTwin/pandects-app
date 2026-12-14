@@ -62,14 +62,20 @@ if [ -f "${REPO_ROOT}/backend/.env" ]; then
     set +a
 fi
 
-if [ -f "${SCRIPT_DIR}/.env" ]; then
+# Exports only the two R2 keys from an env file and ignores every other line.
+load_r2_env() {
+    local key value
     while IFS='=' read -r key value; do
         case "$key" in
             R2_ACCESS_KEY_ID|R2_SECRET_ACCESS_KEY)
                 export "$key=$value"
                 ;;
         esac
-    done < <(grep -E '^(R2_ACCESS_KEY_ID|R2_SECRET_ACCESS_KEY)=' "${SCRIPT_DIR}/.env" || true)
+    done < <(grep -E '^(R2_ACCESS_KEY_ID|R2_SECRET_ACCESS_KEY)=' "$1" || true)
+}
+
+if [ -f "${SCRIPT_DIR}/.env" ]; then
+    load_r2_env "${SCRIPT_DIR}/.env"
 fi
 
 # R2 Credentials should be exported in the environment:
@@ -80,8 +86,9 @@ R2_BUCKET_NAME="pandects-bulk"
 R2_ENDPOINT="https://7b5e7846d94ee35b35e21999fc4fad5b.r2.cloudflarestorage.com"
 PUBLIC_DEV_BASE="https://bulk.pandects.org"
 
-# Local paths
-BACKUP_ROOT="/tmp/db_sync_artifacts"
+# Local paths. A full push writes several GB here; set BULK_ARTIFACT_ROOT to
+# use another disk.
+BACKUP_ROOT="${BULK_ARTIFACT_ROOT:-/tmp/db_sync_artifacts}"
 TIMESTAMP=$(date +"%Y-%m-%d_%H-%M-%S")
 SESSION_DIR="${BACKUP_ROOT}/${TIMESTAMP}"
 
@@ -489,6 +496,16 @@ fi
 # Row counts are written to the session dir and reused for the release stats.
 echo "📜 [0b/4] Running changelog prechecks..."
 mkdir -p "$SESSION_DIR"
+
+# A failed push keeps its artifacts for inspection; say where they are.
+report_kept_artifacts() {
+  local status=$?
+  if [ "$status" -ne 0 ] && [ -d "$SESSION_DIR" ]; then
+    echo "⚠️  Push failed (exit ${status}). Local artifacts are kept in ${SESSION_DIR}" \
+      "($(du -sh "$SESSION_DIR" 2>/dev/null | cut -f1)). Delete them when done." >&2
+  fi
+}
+trap report_kept_artifacts EXIT
 ROW_COUNTS_FILE="${SESSION_DIR}/row_counts.json"
 CHANGELOG_JSON_FILE="${SESSION_DIR}/changelog.json"
 "$PYTHON_BIN" "${SCRIPT_DIR}/changelog/render_changelog.py" precheck \
@@ -509,21 +526,13 @@ mkdir -p "$LOGICAL_DIR"
 echo "🔎 [0b/4] Validating private restore tables..."
 export PRIVATE_RESTORE_TABLES_FILE PRIVATE_TABLE_ROW_COUNTS_FILE
 export RESTORE_TABLES_LIST RESTORE_TABLE_ROW_COUNTS_FILE DUMP_ROW_FILTERS_FILE
-"$PYTHON_BIN" - <<'PY'
+PYTHONPATH="${SCRIPT_DIR}${PYTHONPATH:+:${PYTHONPATH}}" "$PYTHON_BIN" - <<'PY'
 import json
 import os
 from pathlib import Path
 
 import pymysql
-
-
-def read_table_file(path: Path) -> list[str]:
-    tables: list[str] = []
-    for raw_line in path.read_text().splitlines():
-        table = raw_line.split("#", 1)[0].strip()
-        if table:
-            tables.append(table)
-    return tables
+from table_lists import read_row_filters, read_table_list
 
 
 def quote_identifier(identifier: str) -> str:
@@ -532,16 +541,7 @@ def quote_identifier(identifier: str) -> str:
     return f"`{identifier}`"
 
 
-def read_row_filters(path: Path) -> dict[str, str]:
-    filters: dict[str, str] = {}
-    for raw_line in path.read_text().splitlines():
-        parts = raw_line.split("#", 1)[0].strip().split(None, 1)
-        if len(parts) == 2:
-            filters[parts[0]] = parts[1].strip()
-    return filters
-
-
-private_tables = read_table_file(Path(os.environ["PRIVATE_RESTORE_TABLES_FILE"]))
+private_tables = read_table_list(Path(os.environ["PRIVATE_RESTORE_TABLES_FILE"]))
 # Count what the dumps hold: filtered tables only count their dumped rows.
 row_filters = read_row_filters(Path(os.environ["DUMP_ROW_FILTERS_FILE"]))
 restore_tables = [

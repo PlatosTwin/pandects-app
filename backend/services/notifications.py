@@ -7,9 +7,9 @@ a logged no-op when ``RESEND_API_KEY`` / ``RESEND_FROM_EMAIL`` are unset.
 from __future__ import annotations
 
 import os
-import re
 from datetime import datetime
 
+from backend.core.ids import UUID_RE
 from backend.auth import email_runtime
 from backend.extensions import db
 from backend.models.main_db import XML, Sections, section_latest_xml_join_condition
@@ -18,8 +18,6 @@ from backend.services.side_effects import async_task_runner
 # Recipient of sign-up and issue-report notifications. Defaults to the
 # maintainer address that was hardcoded here before it became configurable.
 _DEFAULT_ADMIN_NOTIFICATION_EMAIL = "nmbogdan@alumni.stanford.edu"
-
-_UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
 
 def admin_notification_email() -> str:
@@ -104,9 +102,9 @@ def send_flag_notification_email(
 
 def is_agreement_section_eligible(agreement_uuid: str, section_uuid: str | None) -> bool:
     """True when an issue report targets a served agreement (and section)."""
-    if not agreement_uuid or not _UUID_RE.match(agreement_uuid):
+    if not agreement_uuid or not UUID_RE.match(agreement_uuid):
         return False
-    if section_uuid is not None and (not section_uuid or not _UUID_RE.match(section_uuid)):
+    if section_uuid is not None and (not section_uuid or not UUID_RE.match(section_uuid)):
         return False
     q = (
         db.session.query(Sections.section_uuid)

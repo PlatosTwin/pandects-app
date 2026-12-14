@@ -1,11 +1,14 @@
 """
-Main taxonomy training and inference module.
+Taxonomy classifier training and its CLI.
 
 This module mirrors ner.py in structure and provides the main entry points for
 training and testing the taxonomy classifier using PyTorch Lightning with
 optional hyperparameter optimization via Optuna. It supports two modes for text
 representation: 'transformer' (HF model) and 'tfidf', and is configured for
 multi-label prediction (one or more classes per section).
+
+Run it as a module from etl/:
+  python -m etl.models.taxonomy.ml.taxonomy --help
 """
 # pyright: reportUnknownVariableType=false, reportUnknownMemberType=false, reportUnknownArgumentType=false, reportAny=false
 
@@ -14,13 +17,13 @@ import argparse
 import os
 import time
 import json
+import logging
 import pickle
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Protocol, cast, Literal
-import sys
+from typing import cast, Literal
 
 # Environment config
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
@@ -47,61 +50,34 @@ from optuna import Trial, create_study
 from optuna.exceptions import TrialPruned
 from optuna_integration import PyTorchLightningPruningCallback
 
-from transformers import AutoTokenizer
-from transformers.tokenization_utils_base import PreTrainedTokenizerBase
-
 # Local modules
-if __package__ in (None, ""):
-    src_root = Path(__file__).resolve().parents[3]
-    if str(src_root) not in sys.path:
-        sys.path.append(str(src_root))
-    from etl.models.taxonomy.ml.taxonomy_constants import (  # type: ignore[reportMissingImports]
-        TAXONOMY_CKPT_PATH,
-        TAXONOMY_VECTORIZER_PATH,
-        TAXONOMY_TITLE_RULES_PATH,
-        TAXONOMY_EVAL_METRICS_PATH,
-    )
-    from etl.models.taxonomy.ml.taxonomy_classes import (  # type: ignore[reportMissingImports]
-        TransformerDataModule,
-        TfidfDataModule,
-        TaxonomyClassifier,
-    )
-    from etl.models.taxonomy.ml.taxonomy_text import (  # type: ignore[reportMissingImports]
-        clean_article_title,
-        clean_section_title,
-        combine_taxonomy_text,
-    )
-else:
-    from .taxonomy_constants import (
-        TAXONOMY_CKPT_PATH,
-        TAXONOMY_VECTORIZER_PATH,
-        TAXONOMY_TITLE_RULES_PATH,
-        TAXONOMY_EVAL_METRICS_PATH,
-    )
-    from .taxonomy_classes import (
-        TransformerDataModule,
-        TfidfDataModule,
-        TaxonomyClassifier,
-    )
-    from .taxonomy_text import (
-        clean_article_title,
-        clean_section_title,
-        combine_taxonomy_text,
-    )
+from .taxonomy_constants import (
+    TAXONOMY_CKPT_PATH,
+    TAXONOMY_VECTORIZER_PATH,
+    TAXONOMY_TITLE_RULES_PATH,
+    TAXONOMY_EVAL_METRICS_PATH,
+)
+from .taxonomy_classes import (
+    TransformerDataModule,
+    TfidfDataModule,
+    TaxonomyClassifier,
+)
+from .taxonomy_text import (
+    clean_article_title,
+    clean_section_title,
+    combine_taxonomy_text,
+)
+from .inference import LogitsOutput, TaxonomyInference
+from .model_score import normalized_weights, validate_model_score_weights
+from .title_rules import resolve_title_rule_label, sort_prefix_rules
 
 _ = seed_everything(42, workers=True, verbose=False)
 torch.set_float32_matmul_precision("high")
 
+logger = logging.getLogger(__name__)
+
 PrecisionInput = Literal["bf16-mixed", "32-true"]
 LOG_DIR = Path(__file__).resolve().parent / "logs"
-
-
-class _LogitsOutput(Protocol):
-    logits: torch.Tensor
-
-
-def _combine_text(a: str, s: str, t: str) -> str:
-    return combine_taxonomy_text(a, s, t)
 
 
 @dataclass
@@ -139,6 +115,15 @@ class TaxonomyConfig:
     title_rules_path: str | None = None
     dataloader_num_workers: int = 0
     gradient_clip_val: float = 1.0
+    # None writes over the served files in model_files/ and eval_metrics/.
+    output_dir: str | None = None
+
+
+def _artifact_path(output_dir: str | None, default_path: str) -> str:
+    """The artifact's default path, or the same file name inside `output_dir`."""
+    if output_dir is None:
+        return default_path
+    return str(Path(output_dir) / Path(default_path).name)
 
 
 IntArray = NDArray[np.int64]
@@ -251,27 +236,21 @@ class TaxonomyTrainer:
         return Path(self.cfg.data_parquet).with_name("taxonomy-splits.json")
 
     def _validate_model_score_config(self) -> None:
-        weights = [
-            float(self.cfg.model_score_macro_weight),
-            float(self.cfg.model_score_weighted_weight),
-            float(self.cfg.model_score_micro_weight),
-            float(self.cfg.model_score_subset_weight),
-        ]
-        if any(weight < 0.0 for weight in weights):
-            raise ValueError("Model-score weights must all be non-negative.")
-        if float(sum(weights)) <= 0.0:
-            raise ValueError("At least one model-score weight must be positive.")
-        if not 0.0 <= float(self.cfg.model_score_recall_floor) <= 1.0:
-            raise ValueError("`model_score_recall_floor` must be in [0, 1].")
-        if float(self.cfg.model_score_recall_penalty) < 0.0:
-            raise ValueError("`model_score_recall_penalty` must be >= 0.")
+        validate_model_score_weights(
+            macro_weight=float(self.cfg.model_score_macro_weight),
+            weighted_weight=float(self.cfg.model_score_weighted_weight),
+            micro_weight=float(self.cfg.model_score_micro_weight),
+            subset_weight=float(self.cfg.model_score_subset_weight),
+            recall_floor=float(self.cfg.model_score_recall_floor),
+            recall_penalty=float(self.cfg.model_score_recall_penalty),
+        )
         if int(self.cfg.threshold_smoothing_support) < 1:
             raise ValueError("`threshold_smoothing_support` must be >= 1.")
 
     def _resolve_title_rules_path(self) -> Path:
         if self.cfg.title_rules_path:
             return Path(self.cfg.title_rules_path)
-        return Path(TAXONOMY_TITLE_RULES_PATH)
+        return Path(_artifact_path(self.cfg.output_dir, TAXONOMY_TITLE_RULES_PATH))
 
     def _validate_title_rule_config(self) -> None:
         if self.cfg.title_rule_min_support < 1:
@@ -422,10 +401,8 @@ class TaxonomyTrainer:
         self.section_title_rules = section_rules
         self.article_section_title_rules = article_section_rules
         self.section_title_prefix_rules = section_prefix_rules
-        self.section_title_prefix_rules_sorted = sorted(
-            self.section_title_prefix_rules.items(),
-            key=lambda item: len(item[0]),
-            reverse=True,
+        self.section_title_prefix_rules_sorted = sort_prefix_rules(
+            self.section_title_prefix_rules
         )
         self.title_rules_payload = {
             "created_at_utc": datetime.now(timezone.utc).isoformat(),
@@ -465,20 +442,13 @@ class TaxonomyTrainer:
         article_title: str,
         section_title: str,
     ) -> str | None:
-        section_key = clean_section_title(section_title or "")
-        if not section_key:
-            return None
-        article_key = clean_article_title(article_title or "")
-        pair_label = self.article_section_title_rules.get((article_key, section_key))
-        if pair_label is not None:
-            return pair_label
-        exact_label = self.section_title_rules.get(section_key)
-        if exact_label is not None:
-            return exact_label
-        for prefix, prefix_label in self.section_title_prefix_rules_sorted:
-            if section_key.startswith(f"{prefix} "):
-                return prefix_label
-        return None
+        return resolve_title_rule_label(
+            article_title,
+            section_title,
+            article_section_rules=self.article_section_title_rules,
+            section_rules=self.section_title_rules,
+            prefix_rules_sorted=self.section_title_prefix_rules_sorted,
+        )
 
     def _apply_title_rule_boost(
         self,
@@ -1000,15 +970,15 @@ class TaxonomyTrainer:
             section_title_te = cast(pd.Series, te["section_title"]).astype(str).tolist()
             section_text_te = cast(pd.Series, te["section_text"]).astype(str).tolist()
             texts_tr = [
-                _combine_text(str(a), str(s), str(t))
+                combine_taxonomy_text(str(a), str(s), str(t))
                 for a, s, t in zip(article_title_tr, section_title_tr, section_text_tr)
             ]
             texts_va = [
-                _combine_text(str(a), str(s), str(t))
+                combine_taxonomy_text(str(a), str(s), str(t))
                 for a, s, t in zip(article_title_va, section_title_va, section_text_va)
             ]
             texts_te = [
-                _combine_text(str(a), str(s), str(t))
+                combine_taxonomy_text(str(a), str(s), str(t))
                 for a, s, t in zip(article_title_te, section_title_te, section_text_te)
             ]
             self.vectorizer = TfidfVectorizer(
@@ -1269,7 +1239,7 @@ class TaxonomyTrainer:
     def _resolve_eval_metrics_path(self) -> Path:
         if self.cfg.eval_metrics_path:
             return Path(self.cfg.eval_metrics_path)
-        return Path(TAXONOMY_EVAL_METRICS_PATH)
+        return Path(_artifact_path(self.cfg.output_dir, TAXONOMY_EVAL_METRICS_PATH))
 
     def _copy_checkpoint_with_thresholds(
         self,
@@ -1315,7 +1285,7 @@ class TaxonomyTrainer:
                         for key, value in batch.items()
                         if key in ("input_ids", "attention_mask", "token_type_ids")
                     }
-                    outputs = cast(_LogitsOutput, model(**model_inputs))
+                    outputs = cast(LogitsOutput, model(**model_inputs))
                 else:
                     if not isinstance(batch, (tuple, list)) or len(batch) != 2:
                         raise ValueError(
@@ -1323,7 +1293,7 @@ class TaxonomyTrainer:
                         )
                     features_tensor = cast(torch.Tensor, batch[0]).to(self.device)
                     labels_tensor = cast(torch.Tensor, batch[1]).to(self.device)
-                    outputs = cast(_LogitsOutput, model(features=features_tensor))
+                    outputs = cast(LogitsOutput, model(features=features_tensor))
                 probs_tensor = torch.sigmoid(outputs.logits)
                 probs_batches.append(
                     probs_tensor.detach().cpu().numpy().astype(np.float64)
@@ -1420,19 +1390,21 @@ class TaxonomyTrainer:
             "f1_weighted": f1_weighted,
         }
 
+    def _normalized_model_score_weights(self) -> tuple[float, float, float, float]:
+        return normalized_weights(
+            macro_weight=float(self.cfg.model_score_macro_weight),
+            weighted_weight=float(self.cfg.model_score_weighted_weight),
+            micro_weight=float(self.cfg.model_score_micro_weight),
+            subset_weight=float(self.cfg.model_score_subset_weight),
+        )
+
     def _model_score_components(
         self,
         summary: dict[str, float],
     ) -> tuple[float, float, float]:
-        macro_weight = float(self.cfg.model_score_macro_weight)
-        weighted_weight = float(self.cfg.model_score_weighted_weight)
-        micro_weight = float(self.cfg.model_score_micro_weight)
-        subset_weight = float(self.cfg.model_score_subset_weight)
-        total_weight = macro_weight + weighted_weight + micro_weight + subset_weight
-        normalized_macro = macro_weight / total_weight
-        normalized_weighted = weighted_weight / total_weight
-        normalized_micro = micro_weight / total_weight
-        normalized_subset = subset_weight / total_weight
+        normalized_macro, normalized_weighted, normalized_micro, normalized_subset = (
+            self._normalized_model_score_weights()
+        )
 
         raw_score = (
             normalized_macro * float(summary["f1_macro"])
@@ -1448,15 +1420,9 @@ class TaxonomyTrainer:
         return float(score), float(raw_score), float(recall_penalty)
 
     def _build_objective_formula_text(self) -> str:
-        macro_weight = float(self.cfg.model_score_macro_weight)
-        weighted_weight = float(self.cfg.model_score_weighted_weight)
-        micro_weight = float(self.cfg.model_score_micro_weight)
-        subset_weight = float(self.cfg.model_score_subset_weight)
-        total_weight = macro_weight + weighted_weight + micro_weight + subset_weight
-        normalized_macro = macro_weight / total_weight
-        normalized_weighted = weighted_weight / total_weight
-        normalized_micro = micro_weight / total_weight
-        normalized_subset = subset_weight / total_weight
+        normalized_macro, normalized_weighted, normalized_micro, normalized_subset = (
+            self._normalized_model_score_weights()
+        )
         floor = float(self.cfg.model_score_recall_floor)
         penalty = float(self.cfg.model_score_recall_penalty)
         return (
@@ -1818,7 +1784,11 @@ class TaxonomyTrainer:
             label_list=label_list,
             mode=self.cfg.mode,
             model_name=self.cfg.model_name if self.cfg.mode == "transformer" else None,
-            vectorizer_path=TAXONOMY_VECTORIZER_PATH if self.cfg.mode == "tfidf" else None,
+            vectorizer_path=(
+                _artifact_path(self.cfg.output_dir, TAXONOMY_VECTORIZER_PATH)
+                if self.cfg.mode == "tfidf"
+                else None
+            ),
             title_rules_path=str(self._resolve_title_rules_path()),
             max_length=self.cfg.max_length,
             decision_threshold=None,
@@ -1863,12 +1833,12 @@ class TaxonomyTrainer:
         study = create_study(direction="maximize")
         study.optimize(self._objective, n_trials=self.cfg.num_trials, gc_after_trial=True)
 
-        print("Finished hyperparameter optimization 👉")
-        print(f"  Best val_model_score: {study.best_value:.4f}")
-        print("  Best hyperparameters:")
+        logger.info("Finished hyperparameter optimization")
+        logger.info("  Best val_model_score: %.4f", study.best_value)
+        logger.info("  Best hyperparameters:")
         best_params = cast(dict[str, float | int], study.best_trial.params)
         for key, value in best_params.items():
-            print(f"    • {key}: {value}")
+            logger.info("    %s: %s", key, value)
 
         dm, model = self._build(best_params)
         (
@@ -1915,12 +1885,13 @@ class TaxonomyTrainer:
             + "(val_model_score={val_model_score:.4f}, val_f1_macro={f1_macro:.4f}, "
             + "val_f1_weighted={f1_weighted:.4f}, val_f1_micro={f1_micro:.4f})"
         ).format(**tuned_val_scores)
-        print(tuning_summary)
+        logger.info(tuning_summary)
 
-        Path(TAXONOMY_CKPT_PATH).parent.mkdir(parents=True, exist_ok=True)
+        ckpt_path = _artifact_path(self.cfg.output_dir, TAXONOMY_CKPT_PATH)
+        Path(ckpt_path).parent.mkdir(parents=True, exist_ok=True)
         self._copy_checkpoint_with_thresholds(
             source_checkpoint=best_ckpt_path,
-            destination_checkpoint=TAXONOMY_CKPT_PATH,
+            destination_checkpoint=ckpt_path,
             decision_threshold=tuned_threshold_mean,
             decision_thresholds=self.tuned_decision_thresholds,
         )
@@ -1928,370 +1899,22 @@ class TaxonomyTrainer:
 
         # Save TF-IDF vectorizer if needed
         if self.cfg.mode == "tfidf" and self.vectorizer is not None:
-            Path(TAXONOMY_VECTORIZER_PATH).parent.mkdir(parents=True, exist_ok=True)
-            with open(TAXONOMY_VECTORIZER_PATH, "wb") as f:
+            vectorizer_path = _artifact_path(self.cfg.output_dir, TAXONOMY_VECTORIZER_PATH)
+            Path(vectorizer_path).parent.mkdir(parents=True, exist_ok=True)
+            with open(vectorizer_path, "wb") as f:
                 pickle.dump(self.vectorizer, f)
 
         eval_metrics_path = self._evaluate_test_and_save_metrics(
-            checkpoint_path=TAXONOMY_CKPT_PATH,
+            checkpoint_path=ckpt_path,
             decision_thresholds=self.tuned_decision_thresholds,
             threshold_sweep=threshold_sweep,
         )
-        print(f"Saved test evaluation metrics to {eval_metrics_path}")
+        logger.info("Saved test evaluation metrics to %s", eval_metrics_path)
 
     def _trainer_precision(self) -> PrecisionInput:
         if self.device in ("mps", "cuda"):
             return "bf16-mixed"
         return "32-true"
-
-
-class TaxonomyInference:
-    """
-    Inference for taxonomy classification. Supports transformer or tfidf modes.
-    """
-
-    def __init__(
-        self,
-        ckpt_path: str,
-        label_list: list[str] | None,
-        mode: Literal["transformer", "tfidf"] | None,
-        model_name: str | None = None,
-        vectorizer_path: str | None = None,
-        title_rules_path: str | None = None,
-        max_length: int = 1024,
-        decision_threshold: float | None = None,
-        decision_thresholds: list[float] | None = None,
-    ) -> None:
-        if torch.backends.mps.is_available():
-            self.device = "mps"
-        elif torch.cuda.is_available():
-            self.device = "cuda"
-        else:
-            self.device = "cpu"
-        resolved_mode = mode or infer_taxonomy_checkpoint_mode(ckpt_path)
-        self.model: TaxonomyClassifier
-        self.mode: Literal["transformer", "tfidf"]
-        self.tokenizer: PreTrainedTokenizerBase | None = None
-        self.vectorizer: TfidfVectorizer | None = None
-        self.section_title_rules: dict[str, str] = {}
-        self.article_section_title_rules: dict[tuple[str, str], str] = {}
-        self.section_title_prefix_rules: dict[str, str] = {}
-        self.section_title_prefix_rules_sorted: list[tuple[str, str]] = []
-        self.title_rule_boost_probability: float = 0.995
-
-        if resolved_mode == "transformer":
-            model = TaxonomyClassifier.load_from_checkpoint(
-                ckpt_path, map_location=self.device
-            )
-            if model.mode != "transformer":
-                raise ValueError("Checkpoint is not a transformer taxonomy model.")
-            _ = model.eval()
-            _ = model.to(self.device)
-            self.model = model
-            self.mode = "transformer"
-            self.max_length = max_length
-            hparams = cast(object, model.hparams)
-            tokenizer_name = model_name or cast(
-                str | None, getattr(hparams, "model_name", None)
-            )
-            if tokenizer_name is None:
-                raise ValueError("Transformer inference requires `model_name` (or a checkpoint that saved it).")
-            self.tokenizer = cast(
-                PreTrainedTokenizerBase,
-                AutoTokenizer.from_pretrained(
-                    tokenizer_name, use_fast=True
-                ),
-            )
-        else:
-            model = TaxonomyClassifier.load_from_checkpoint(
-                ckpt_path, map_location=self.device
-            )
-            if model.mode != "tfidf":
-                raise ValueError("Checkpoint is not a TF-IDF taxonomy model.")
-            _ = model.eval()
-            _ = model.to(self.device)
-            self.model = model
-            self.mode = "tfidf"
-            with open(vectorizer_path or TAXONOMY_VECTORIZER_PATH, "rb") as f:
-                self.vectorizer = pickle.load(f)
-
-        model_id2label = getattr(self.model, "id2label", None)
-        if label_list is not None:
-            expected_id2label = {i: l for i, l in enumerate(label_list)}
-            if model_id2label is not None and model_id2label != expected_id2label:
-                raise ValueError("`label_list` does not match the label mapping stored in the checkpoint.")
-            self.id2label = expected_id2label
-        else:
-            if not isinstance(model_id2label, dict):
-                raise ValueError(
-                    "Checkpoint does not expose a valid `id2label`; provide `label_list` explicitly."
-                )
-            normalized_id2label: dict[int, str] = {}
-            for raw_idx, raw_label in model_id2label.items():
-                try:
-                    label_idx = int(raw_idx)
-                except (TypeError, ValueError) as exc:
-                    raise ValueError(
-                        f"Checkpoint `id2label` key is not integer-like: {raw_idx!r}"
-                    ) from exc
-                if not isinstance(raw_label, str):
-                    raise ValueError(
-                        f"Checkpoint `id2label[{label_idx}]` must be a string; got {type(raw_label)!r}."
-                    )
-                normalized_id2label[label_idx] = raw_label
-
-            if not normalized_id2label:
-                raise ValueError("Checkpoint `id2label` is empty.")
-            max_idx = max(normalized_id2label)
-            expected_keys = list(range(max_idx + 1))
-            if sorted(normalized_id2label) != expected_keys:
-                raise ValueError(
-                    "Checkpoint `id2label` keys must be contiguous and start at 0."
-                )
-            self.id2label = {idx: normalized_id2label[idx] for idx in expected_keys}
-        self.label2id = {label: idx for idx, label in self.id2label.items()}
-        hparams = cast(object, self.model.hparams)
-        resolved_thresholds: list[float] | None = decision_thresholds
-        if resolved_thresholds is None:
-            raw_thresholds = getattr(hparams, "decision_thresholds", None)
-            if isinstance(raw_thresholds, (list, tuple)):
-                resolved_thresholds = [float(t) for t in raw_thresholds]
-
-        num_labels = len(self.id2label)
-        if resolved_thresholds is not None:
-            if len(resolved_thresholds) != num_labels:
-                raise ValueError(
-                    f"`decision_thresholds` length ({len(resolved_thresholds)}) does not match number of labels ({num_labels})."
-                )
-            for threshold in resolved_thresholds:
-                if not 0.0 < threshold < 1.0:
-                    raise ValueError(
-                        f"Each value in `decision_thresholds` must be in (0, 1); got {threshold!r}."
-                    )
-            self.decision_thresholds = [float(t) for t in resolved_thresholds]
-        else:
-            threshold = decision_threshold
-            if threshold is None:
-                threshold = float(getattr(hparams, "decision_threshold", 0.5))
-            if not 0.0 < threshold < 1.0:
-                raise ValueError(f"`decision_threshold` must be in (0, 1); got {threshold!r}.")
-            self.decision_thresholds = [float(threshold)] * num_labels
-
-        self.decision_threshold = float(
-            np.mean(np.asarray(self.decision_thresholds, dtype=np.float64))
-        )
-        self.decision_threshold_tensor = torch.tensor(
-            self.decision_thresholds,
-            dtype=torch.float32,
-            device=self.device,
-        )
-        self._load_title_rules(path=title_rules_path or TAXONOMY_TITLE_RULES_PATH)
-
-    def _combine(self, a: str, s: str, t: str) -> str:
-        return _combine_text(a, s, t)
-
-    def _load_title_rules(self, path: str) -> None:
-        rules_path = Path(path)
-        if not rules_path.exists():
-            return
-        payload = cast(object, json.loads(rules_path.read_text()))
-        if not isinstance(payload, dict):
-            return
-
-        section_rules_obj = payload.get("section_title_rules")
-        if isinstance(section_rules_obj, dict):
-            for raw_title, raw_label in section_rules_obj.items():
-                if isinstance(raw_title, str) and isinstance(raw_label, str):
-                    self.section_title_rules[raw_title] = raw_label
-        section_prefix_rules_obj = payload.get("section_title_prefix_rules")
-        if isinstance(section_prefix_rules_obj, dict):
-            for raw_prefix, raw_label in section_prefix_rules_obj.items():
-                if isinstance(raw_prefix, str) and isinstance(raw_label, str):
-                    self.section_title_prefix_rules[raw_prefix] = raw_label
-
-        article_section_obj = payload.get("article_section_title_rules")
-        if isinstance(article_section_obj, dict):
-            for raw_article, raw_section_map in article_section_obj.items():
-                if not isinstance(raw_article, str) or not isinstance(raw_section_map, dict):
-                    continue
-                for raw_section, raw_label in raw_section_map.items():
-                    if isinstance(raw_section, str) and isinstance(raw_label, str):
-                        self.article_section_title_rules[(raw_article, raw_section)] = raw_label
-
-        config_obj = payload.get("title_rule_config")
-        if isinstance(config_obj, dict):
-            boost_obj = config_obj.get("boost_probability")
-            if isinstance(boost_obj, (int, float)) and 0.0 < float(boost_obj) < 1.0:
-                self.title_rule_boost_probability = float(boost_obj)
-        self.section_title_prefix_rules_sorted = sorted(
-            self.section_title_prefix_rules.items(),
-            key=lambda item: len(item[0]),
-            reverse=True,
-        )
-
-    def _resolve_title_rule_label(
-        self,
-        article_title: str,
-        section_title: str,
-    ) -> str | None:
-        section_key = clean_section_title(section_title or "")
-        if not section_key:
-            return None
-        article_key = clean_article_title(article_title or "")
-        pair_label = self.article_section_title_rules.get((article_key, section_key))
-        if pair_label is not None:
-            return pair_label
-        exact_label = self.section_title_rules.get(section_key)
-        if exact_label is not None:
-            return exact_label
-        for prefix, prefix_label in self.section_title_prefix_rules_sorted:
-            if section_key.startswith(f"{prefix} "):
-                return prefix_label
-        return None
-
-    def _apply_title_rule_boost_to_batch(
-        self,
-        probs: torch.Tensor,
-        batch_rows: list[dict[str, str]],
-    ) -> tuple[torch.Tensor, list[str | None]]:
-        if probs.ndim != 2:
-            raise ValueError(f"Expected rank-2 probability tensor, got ndim={probs.ndim}.")
-        if probs.shape[0] != len(batch_rows):
-            raise ValueError(
-                "Probability batch row count does not match number of input rows."
-            )
-        if not self.section_title_rules and not self.article_section_title_rules:
-            return probs, [None for _ in batch_rows]
-
-        applied_rules: list[str | None] = []
-        boosted = probs.clone()
-        for row_idx, row in enumerate(batch_rows):
-            rule_label = self._resolve_title_rule_label(
-                article_title=str(row.get("article_title", "")),
-                section_title=str(row.get("section_title", "")),
-            )
-            if rule_label is None:
-                applied_rules.append(None)
-                continue
-            label_id = self.label2id.get(rule_label)
-            if label_id is None:
-                applied_rules.append(None)
-                continue
-            boosted[row_idx, label_id] = torch.maximum(
-                boosted[row_idx, label_id],
-                torch.tensor(
-                    self.title_rule_boost_probability,
-                    dtype=boosted.dtype,
-                    device=boosted.device,
-                ),
-            )
-            applied_rules.append(rule_label)
-        return boosted, applied_rules
-
-    def predict(self, rows: list[dict[str, str]]) -> list[dict[str, object]]:
-        out: list[dict[str, object]] = []
-        batch_size = 32
-        for start in range(0, len(rows), batch_size):
-            batch_rows = rows[start : start + batch_size]
-            texts = [
-                self._combine(r.get("article_title", ""), r.get("section_title", ""), r.get("section_text", ""))
-                for r in batch_rows
-            ]
-
-            if self.mode == "transformer":
-                if self.tokenizer is None:
-                    raise RuntimeError(
-                        "Tokenizer not initialized for transformer inference."
-                    )
-                tokenizer = self.tokenizer
-                assert tokenizer is not None
-                enc = cast(
-                    dict[str, torch.Tensor],
-                    cast(
-                        object,
-                        tokenizer(
-                            texts,
-                            truncation=True,
-                            max_length=self.max_length,
-                            padding=True,
-                            return_tensors="pt",
-                        ),
-                    ),
-                )
-                enc_tensors: dict[str, torch.Tensor] = {
-                    k: v.to(self.device) for k, v in enc.items()
-                }
-                with torch.no_grad():
-                    outputs = cast(
-                        _LogitsOutput, self.model(**enc_tensors)
-                    )
-                    logits = outputs.logits
-                    probs = torch.sigmoid(logits)
-            else:
-                if self.vectorizer is None:
-                    raise RuntimeError("Vectorizer not initialized for TF-IDF inference.")
-                features = cast(
-                    csr_matrix,
-                    self.vectorizer.transform(texts),
-                ).astype(np.float32).toarray()
-                features_tensor = torch.tensor(
-                    features, dtype=torch.float32, device=self.device
-                )
-                with torch.no_grad():
-                    outputs = cast(
-                        _LogitsOutput, self.model(features=features_tensor)
-                    )
-                    logits = outputs.logits
-                    probs = torch.sigmoid(logits)
-
-            probs, applied_rule_labels = self._apply_title_rule_boost_to_batch(
-                probs=probs,
-                batch_rows=batch_rows,
-            )
-            conf, pred = probs.max(dim=-1)
-
-            pred_mask = probs >= self.decision_threshold_tensor.unsqueeze(0)
-
-            for i in range(len(texts)):
-                top_pred_id = int(pred[i].item())
-                selected_ids = [
-                    idx
-                    for idx, is_selected in enumerate(
-                        cast(list[bool], pred_mask[i].tolist())
-                    )
-                    if is_selected
-                ]
-                if not selected_ids:
-                    selected_ids = [top_pred_id]
-                selected_labels = [self.id2label[label_id] for label_id in selected_ids]
-                selected_probs = [
-                    float(probs[i, label_id].item())
-                    for label_id in selected_ids
-                ]
-                ranked_ids = cast(
-                    list[int],
-                    torch.argsort(probs[i], descending=True).tolist(),
-                )
-                alt_ids = [
-                    label_id for label_id in ranked_ids if label_id != top_pred_id
-                ][:3]
-                alt_labels = [self.id2label[label_id] for label_id in alt_ids]
-                alt_probs = [float(probs[i, label_id].item()) for label_id in alt_ids]
-                out.append(
-                    {
-                        "label": self.id2label[top_pred_id],
-                        "alt_labels": alt_labels,
-                        "alt_probs": alt_probs,
-                        "pred_ids": selected_ids,
-                        "pred_labels": selected_labels,
-                        "pred_probs": selected_probs,
-                        "top_pred_id": top_pred_id,
-                        "top_pred_label": self.id2label[top_pred_id],
-                        "top_confidence": float(conf[i].item()),
-                        "title_rule_label": applied_rule_labels[i],
-                    }
-                )
-        return out
 
 
 def _parse_cli_args() -> argparse.Namespace:
@@ -2345,33 +1968,17 @@ def _parse_cli_args() -> argparse.Namespace:
     _ = parser.add_argument("--title-rules-path", default=None)
     _ = parser.add_argument("--dataloader-num-workers", type=int, default=0)
     _ = parser.add_argument("--gradient-clip-val", type=float, default=1.0)
+    _ = parser.add_argument(
+        "--output-dir",
+        default=None,
+        help=(
+            "Folder for the checkpoint, TF-IDF vectorizer, title rules and eval metrics. "
+            "Default: write over the files that production loads, in model_files/ and "
+            "eval_metrics/. In test mode, read the model from this folder."
+        ),
+    )
 
     return parser.parse_args()
-
-
-def _load_taxonomy_checkpoint_hparams(ckpt_path: str) -> dict[str, object]:
-    checkpoint_obj = cast(
-        dict[str, object],
-        torch.load(ckpt_path, map_location="cpu"),
-    )
-    hyper_parameters = checkpoint_obj.get("hyper_parameters")
-    if not isinstance(hyper_parameters, dict):
-        raise ValueError(
-            "Checkpoint is missing a valid `hyper_parameters` mapping."
-        )
-    return hyper_parameters
-
-
-def infer_taxonomy_checkpoint_mode(
-    ckpt_path: str,
-) -> Literal["transformer", "tfidf"]:
-    hyper_parameters = _load_taxonomy_checkpoint_hparams(ckpt_path)
-    raw_mode = hyper_parameters.get("mode")
-    if raw_mode not in ("transformer", "tfidf"):
-        raise ValueError(
-            f"Checkpoint mode must be 'transformer' or 'tfidf'; got {raw_mode!r}."
-        )
-    return raw_mode
 
 
 def _load_test_samples() -> list[dict[str, str]]:
@@ -2394,6 +2001,7 @@ def main() -> None:
     CLI entry point for taxonomy training or inference.
     """
     args = _parse_cli_args()
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     if args.mode == "train":
         cfg = TaxonomyConfig(
             data_parquet=str(args.data_parquet),
@@ -2428,18 +2036,25 @@ def main() -> None:
             title_rules_path=cast(str | None, args.title_rules_path),
             dataloader_num_workers=int(args.dataloader_num_workers),
             gradient_clip_val=float(args.gradient_clip_val),
+            output_dir=cast(str | None, args.output_dir),
         )
         trainer = TaxonomyTrainer(cfg)
         trainer.run()
         return
 
+    output_dir = cast(str | None, args.output_dir)
     inf = TaxonomyInference(
-        ckpt_path=TAXONOMY_CKPT_PATH,
+        ckpt_path=_artifact_path(output_dir, TAXONOMY_CKPT_PATH),
         label_list=None,
         mode=cast(Literal["transformer", "tfidf"], args.model_mode),
         model_name=str(args.model_name) if args.model_mode == "transformer" else None,
-        vectorizer_path=None,
-        title_rules_path=cast(str | None, args.title_rules_path),
+        vectorizer_path=(
+            None if output_dir is None else _artifact_path(output_dir, TAXONOMY_VECTORIZER_PATH)
+        ),
+        title_rules_path=(
+            cast(str | None, args.title_rules_path)
+            or (None if output_dir is None else _artifact_path(output_dir, TAXONOMY_TITLE_RULES_PATH))
+        ),
         max_length=int(args.max_length),
         decision_threshold=cast(float | None, args.decision_threshold),
     )

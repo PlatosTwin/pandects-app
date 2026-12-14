@@ -18,7 +18,7 @@ from backend.filtering import (
     has_agreement_filters,
     ineligible_agreement_uuids_query,
 )
-from backend.routes.deps import AccessContextProtocol, SectionsServiceDeps
+from backend.core.deps import AccessContextProtocol, SectionsServiceDeps
 from backend.search_counts import build_search_count_cache_key
 from backend.services.dumps import current_dump_version_token
 from backend.schemas.sections import SectionsArgsPayload

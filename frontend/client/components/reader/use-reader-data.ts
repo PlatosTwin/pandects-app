@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiUrl } from "@/lib/api-config";
 import { authFetch } from "@/lib/auth-fetch";
+import { keys } from "@/lib/query-keys";
 import { originSearchParams, type AgreementOrigin } from "@/lib/agreement-links";
 import { KEYWORD_SEARCH_SUPPORT } from "@/lib/search-configs";
 import { KEYWORD_MATCH_URL_PARAM, KEYWORD_URL_PARAM } from "@/lib/url-params";
@@ -84,7 +85,7 @@ export function useReaderMatches(origin: AgreementOrigin | null, agreementUuid: 
   const query = buildReaderMatchesQuery(origin, agreementUuid);
   const queryString = query ? `${query.endpoint}?${query.params.toString()}` : null;
   return useQuery<ReaderMatches>({
-    queryKey: ["reader-matches", queryString],
+    queryKey: keys.reader.matches(queryString),
     enabled: queryString !== null,
     staleTime: 5 * 60 * 1000,
     queryFn: async ({ signal }) => {

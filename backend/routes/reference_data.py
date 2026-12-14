@@ -18,7 +18,7 @@ from flask.views import MethodView
 from flask_smorest import Blueprint
 
 from backend.core.caching import ttl_cached
-from backend.routes.deps import ReferenceDataDeps
+from backend.core.deps import ReferenceDataDeps
 from backend.services import taxonomy_service
 from backend.schemas.public_api import (
     ChangelogArgsSchema,
@@ -238,13 +238,13 @@ def dump_list_cached(deps: ReferenceDataDeps) -> list[dict[str, object]]:
         entry: dict[str, object] = {"timestamp": label}
 
         if "sql" in files:
-            entry["sql"] = f"{deps.PUBLIC_DEV_BASE}/{files['sql']}"
+            entry["sql"] = f"{deps.PUBLIC_BULK_BASE_URL}/{files['sql']}"
 
         if "sha256" in files:
-            entry["sha256_url"] = f"{deps.PUBLIC_DEV_BASE}/{files['sha256']}"
+            entry["sha256_url"] = f"{deps.PUBLIC_BULK_BASE_URL}/{files['sha256']}"
 
         if "manifest" in files:
-            entry["manifest"] = f"{deps.PUBLIC_DEV_BASE}/{files['manifest']}"
+            entry["manifest"] = f"{deps.PUBLIC_BULK_BASE_URL}/{files['manifest']}"
             manifest_key = files["manifest"]
             manifest_etag = files.get("manifest_etag")
             try:

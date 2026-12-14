@@ -2,7 +2,26 @@
 
 ## Purpose
 
-`emails/` contains the React Email templates and sync tooling used for Pandects auth and account emails.
+`emails/` contains the React Email templates for the Pandects sign-up, email verification, password reset and welcome emails.
+
+The backend renders these templates at send time. `backend/auth/email_runtime.py` runs `node_modules/.bin/tsx scripts/render-template.ts <template-id>` in this folder, writes the props as JSON on stdin, and sends the HTML from stdout to Resend together with a plain-text part that the backend writes itself. ZITADEL asks the backend to send the verify-email and reset-password emails through a notification webhook. If one of those renders fails, the backend answers the webhook with a 503 and no email is sent. The welcome email is sent in the background after sign-up.
+
+The backend image copies this folder and runs `npm ci` in it at build time, so a change here reaches production when the backend image is next built and deployed. Check the `paths` in `.github/workflows/deploy-backend.yml` to see whether a change in this folder starts a deploy.
+
+## Render contract
+
+| Template id | File | Props |
+| --- | --- | --- |
+| `verify-email` | `emails/verify-email.tsx` | `VERIFY_URL`, `YEAR` |
+| `reset-password` | `emails/reset-password.tsx` | `RESET_URL`, `YEAR` |
+| `welcome` | `emails/welcome.tsx` | `NAME`, `YEAR` |
+
+- Each template file has a default export. The id is the file name without `.tsx`.
+- All props are strings.
+- Changing a template id or a prop name needs the same change in `backend/auth/email_runtime.py` and in `scripts/check-render.ts`.
+- `components/` holds the layout that the templates share. It is outside `emails/` so the preview server does not list it as a template.
+- Each template's `PreviewProps` are only for the preview server.
+- The welcome email loads its logo from the docs site, which serves `docs/static/img/pandects-logo-256.png`. Keep that file at that path.
 
 ## What outside contributors can do here
 
@@ -10,7 +29,7 @@
 - improve markup, copy, or documentation in reviewed changes
 - work on preview-only local changes
 
-Rendering and previewing the existing templates can be done locally. Adding or publishing templates that depend on real delivery is maintainer-only.
+Rendering and previewing the existing templates can be done locally. Sending real email is maintainer-only.
 
 ## Required tools
 
@@ -23,7 +42,23 @@ Install dependencies:
 
 ```bash
 cd emails
-npm install
+npm ci
+```
+
+Run the checks that CI runs (the `emails` job in `.github/workflows/oss-quality.yml`):
+
+```bash
+npm run typecheck
+npm run check:render
+```
+
+`check:render` renders every template through `scripts/render-template.ts` in the same way as the backend, and fails if a template does not render or does not show its props. `npm run check` runs both checks.
+
+Render one template by hand:
+
+```bash
+echo '{"VERIFY_URL":"https://example.test/verify","YEAR":"2026"}' \
+  | npx tsx scripts/render-template.ts verify-email
 ```
 
 Run the local preview server:
@@ -32,11 +67,7 @@ Run the local preview server:
 caffeinate -i npm run dev
 ```
 
-Build templates:
-
-```bash
-caffeinate -i npm run build
-```
+`npm run build` (`email build`) can stop at an interactive prompt that asks to install `@react-email/ui`. It is not a check.
 
 ## Environment variables
 
@@ -45,13 +76,11 @@ See:
 - `emails/.env.example`
 - root `ENVIRONMENT.md`
 
-Local preview does not require secrets.
+Rendering, the checks and local preview do not require secrets.
 
 ## Maintainer-only dependencies and quirks
 
-- Resend publishing and template syncing are maintainer-only workflows.
-- `npm run email` requires a valid `RESEND_API_KEY`
-- syncing is an operational workflow and should not be presented as default contributor setup
+- `npm run email` (`scripts/sync-template.ts`) pushes a template to Resend's hosted templates. It requires a valid `RESEND_API_KEY`. The backend does not use Resend's hosted templates: it sends the HTML that it renders itself.
 
 ## Related docs
 

@@ -20,12 +20,8 @@ from flask_smorest import Blueprint
 
 from backend.core.caching import ttl_cached
 from backend.redaction import READER_INDEX_REDACTION_VERSION, redact_reader_index
-from backend.routes.agreements.helpers import (
-    _agreement_is_public_eligible_expr,
-    _cacheable_json_response,
-    _to_float_or_none,
-)
-from backend.routes.deps import AgreementsDeps
+from backend.routes.agreements.helpers import _cacheable_json_response
+from backend.core.deps import AgreementsDeps
 from backend.schemas.public_api import (
     AgreementArgsPayload,
     AgreementArgsSchema,
@@ -46,8 +42,6 @@ from backend.services import agreements_service
 __all__ = [
     "AGREEMENTS_SUMMARY_TTL_SECONDS",
     "FILTER_OPTIONS_TTL_SECONDS",
-    "_agreement_is_public_eligible_expr",
-    "_to_float_or_none",
     "register_agreements_routes",
 ]
 

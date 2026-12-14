@@ -24,10 +24,17 @@ The public download and private production restore use separate table sets:
 - `public_tables.txt` — public SQL dump tables, shared by `push_to_r2.sh` and the docs generator.
 - `private_restore_tables.txt` — internal serving tables added only to the private logical backup used for production restore.
 - `dump_row_filters.txt` — tables dumped with a `WHERE` condition, in both dumps. `xml` is dumped with `latest = 1`: the local table keeps every superseded version, but the dumps hold only each agreement's latest version (verified or not). Every recorded row count (restore manifest, changelog stats) counts only the dumped rows.
+- `table_lists.py` — the one Python reader of the three files above. Everything after `#` on a line is a comment. `push_to_r2.sh` has bash readers with the same comment and blank-line rules, and a test checks that its bash table reader gives the same result. The bash row filter loop stops the push when a line names a table but no condition, while the Python reader skips that line. The bash table reader deletes all whitespace in a line (`foo bar` becomes `foobar`), while the Python reader keeps it.
 - `schema_docs/table_docs.yml` — hand-written table/column descriptions.
 - `schema_docs/generate_schema_docs.py` — introspects the live MariaDB schema, merges the descriptions, and regenerates two checked-in artifacts: `schema_docs/pandects.dbml` (published to [dbdocs.io](https://dbdocs.io/nmbogdan/Pandects) by `.github/workflows/publish-dbdocs.yml`) and `docs/docs/guides/bulk-data-schema.md` (deployed with the docs site).
 
 `push_to_r2.sh` runs the generator before every dump and aborts if a dumped table or column lacks a description — so a schema change cannot reach the public dump undocumented. If the generated files change, commit and push them; CI updates dbdocs.io and the docs site.
+
+To run the generator standalone:
+
+```bash
+bulk/.venv/bin/python3 bulk/schema_docs/generate_schema_docs.py
+```
 
 The promoted private manifest records both table sets and exact row counts for
 every restored table. Before upload, `push_to_r2.sh` requires the private search
@@ -86,12 +93,6 @@ MARIADB_PASSWORD=... bash bulk/restore_prod.sh
 
 Before resetting production, `restore_from_r2.py` probes `myloader --help` and passes `--optimize-keys AFTER_IMPORT_PER_TABLE`, `--innodb-optimize-keys`, or no key-optimization flag depending on what the installed build advertises; it aborts before the drop if myloader cannot run.
 
-To run it standalone:
-
-```bash
-bulk/.venv/bin/python3 bulk/schema_docs/generate_schema_docs.py
-```
-
 ## Changelog
 
 Dataset, schema, and API changes are documented per dump release (design:
@@ -130,14 +131,38 @@ Failure recovery:
   # it's recorded as "changelog_key" in dumps/latest.json.
   ```
 
+- A failed push keeps its local artifacts, often several GB, in
+  `/tmp/db_sync_artifacts/<timestamp>/` (or under `$BULK_ARTIFACT_ROOT` when
+  that is set). The script prints the path and size on failure. Delete the
+  folder when you no longer need it.
+
 ## Environment variables
 
-See:
-
-- `bulk/.env.example`
-- root `ENVIRONMENT.md`
-
 This directory expects private MariaDB and Cloudflare R2 credentials for real use.
+
+`push_to_r2.sh` and the two Python tools it runs:
+
+| Key | Source | Default |
+|---|---|---|
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | `bulk/.env` (see `bulk/.env.example`) or the shell | none; required for a full push |
+| `MARIADB_HOST`, `MARIADB_USER`, `MARIADB_PASSWORD`, `MARIADB_DATABASE` | `backend/.env` or the shell | none; required |
+| `MARIADB_PORT` | `backend/.env` or the shell | `3306` |
+| `MYDUMPER_THREADS` | `backend/.env` or the shell | `6` |
+| `MYDUMPER_ROWS` | `backend/.env` or the shell | `100000` |
+| `BULK_ARTIFACT_ROOT` | the shell | `/tmp/db_sync_artifacts` |
+
+`push_to_r2.sh` reads only the two R2 keys from `bulk/.env` and ignores every
+other line there. It sources `backend/.env` after start-up, so a value there
+wins over the same key in the shell.
+
+`restore_from_r2.py` reads its settings from the machine's environment.
+`restore_prod.sh` passes the `MARIADB_*` settings and `MYLOADER_THREADS` with
+`--env`; it does not pass the R2 keys, so they must already be set on the
+`pandects-bulk` app. `MYLOADER_THREADS` defaults to `2` in
+`restore_from_r2.py` and to `4` in `restore_prod.sh`. The other
+`restore_prod.sh` overrides are listed in the comment at the top of that script.
+
+See also the root `ENVIRONMENT.md`.
 
 ## Maintainer-only dependencies and quirks
 

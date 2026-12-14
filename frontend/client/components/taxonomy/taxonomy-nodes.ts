@@ -113,7 +113,8 @@ export const TAXONOMY_LEVEL_NAMES: Record<
   tax: { 1: "Category", 2: "Group", 3: "Clause type" },
 };
 
-export function formatCount(count: number): string {
+// Unlike formatCount in format-utils, keeps up to 3 decimals and takes no null.
+export function formatNodeCount(count: number): string {
   return new Intl.NumberFormat("en-US").format(count);
 }
 
