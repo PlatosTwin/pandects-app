@@ -1433,14 +1433,14 @@ def _enqueue_ai_repair_for_agreements(
                     )
 
                     request_total = len(model_metas)
-                    model_agreement_uuids: Set[str] = set()
+                    batch_agreement_uuids: Set[str] = set()
                     for meta in model_metas:
                         request_id = str(meta["request_id"])
                         if request_id not in candidate_agreement_by_request_id:
                             raise ValueError(
                                 f"Missing agreement mapping for request_id={request_id} while marking XML AI-repair attempts."
                             )
-                        model_agreement_uuids.add(candidate_agreement_by_request_id[request_id])
+                        batch_agreement_uuids.add(candidate_agreement_by_request_id[request_id])
                     # OpenAI now runs and bills this batch, so commit its record at once: a later
                     # model's failure must not roll it back. The queued request rows keep a rerun
                     # from enqueueing these pages again.
@@ -1455,9 +1455,9 @@ def _enqueue_ai_repair_for_agreements(
                         )
                         _insert_requests(batch_conn, db.database, batch.id, model_metas)
                         marked_rows += _mark_xml_ai_repair_attempted(
-                            batch_conn, db.database, model_agreement_uuids
+                            batch_conn, db.database, batch_agreement_uuids
                         )
-                    enqueued_agreement_uuids.update(model_agreement_uuids)
+                    enqueued_agreement_uuids.update(batch_agreement_uuids)
                     context.log.info(
                         "Enqueued OpenAI Batch %s (full, model=%s) with %s requests; input_file_id=%s",
                         batch.id,
