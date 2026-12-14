@@ -102,6 +102,7 @@ class PipelineConfig(dg.ConfigurableResource[object]):
     enable_tax_taxonomy: bool = False  # every job's tax module stage runs only when true
     tax_module_llm_model: str = "gpt-5.4-mini"  # used in tax_module_asset
     tax_module_llm_clauses_per_request: int = 5  # clauses bundled into each LLM request within a batch
+    tax_module_relabel_on_model_change: bool = False  # send again (billed) agreements labeled by another tax_module_llm_model
     tx_metadata_agreement_batch_size: int = 10  # used in tx_metadata_asset
     tx_metadata_mode: TxMetadataMode = TxMetadataMode.OFFLINE  # offline | web_search
     tx_metadata_web_search_verify_recent_pending: bool = False  # regular_ingest: end-of-job web-search sweep over recent pending deals (expensive)

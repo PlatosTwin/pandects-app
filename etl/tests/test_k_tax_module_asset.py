@@ -11,14 +11,20 @@ from unittest.mock import ANY, MagicMock, patch
 
 from dagster import AssetExecutionContext
 from openai import OpenAI
-from sqlalchemy.engine import Connection
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import Connection, Engine
+from sqlalchemy.pool import StaticPool
 
 from etl.defs.k_tax_module_asset import (
     TAX_MODULE_MAX_AGREEMENTS_PER_OPENAI_BATCH,
     _chunk_agreement_uuids,
+    _count_agreements_with_other_model_labels,
     _create_llm_lines,
+    _delete_tax_clauses_of_agreements,
+    _fetch_agreement_uuids_for_tax_clauses,
     _fetch_tax_clause_uuids_by_agreement,
-    _read_tax_module_batch_clause_uuids,
+    _read_tax_module_batch_requests,
+    _resume_and_apply_tax_module_batch,
     _run_tax_module_for_agreements,
     _select_agreement_batch,
     _tax_candidate_sql,
@@ -191,6 +197,7 @@ class TaxModuleAssetTests(unittest.TestCase):
                     tax_module_agreement_batch_size=10,
                     tax_module_llm_clauses_per_request=1,
                     tax_module_llm_model="gpt-5.4-mini",
+                    tax_module_relabel_on_model_change=False,
                     enable_tax_taxonomy=True,
                     resume_openai_batches=True,
                     queue_run_mode="SINGLE_BATCH",
@@ -257,6 +264,7 @@ class TaxModuleAssetTests(unittest.TestCase):
                     tax_module_agreement_batch_size=10,
                     tax_module_llm_clauses_per_request=1,
                     tax_module_llm_model="gpt-5.4-mini",
+                    tax_module_relabel_on_model_change=False,
                     resume_openai_batches=True,
                     queue_run_mode="SINGLE_BATCH",
                     runs_single_batch=lambda: True,
@@ -299,6 +307,7 @@ class TaxModuleAssetTests(unittest.TestCase):
                     tax_module_agreement_batch_size=10,
                     tax_module_llm_clauses_per_request=1,
                     tax_module_llm_model="gpt-5.4-mini",
+                    tax_module_relabel_on_model_change=False,
                     enable_tax_taxonomy=False,
                     resume_openai_batches=True,
                     queue_run_mode="SINGLE_BATCH",
@@ -347,6 +356,7 @@ class TaxModuleAssetTests(unittest.TestCase):
                     tax_module_agreement_batch_size=10,
                     tax_module_llm_clauses_per_request=1,
                     tax_module_llm_model="gpt-5.4-mini",
+                    tax_module_relabel_on_model_change=False,
                     resume_openai_batches=True,
                     queue_run_mode="SINGLE_BATCH",
                     runs_single_batch=lambda: True,
@@ -492,6 +502,7 @@ class XmlPipelineTaxModuleGateTests(unittest.TestCase):
                     tax_module_agreement_batch_size=10,
                     tax_module_llm_clauses_per_request=1,
                     tax_module_llm_model="gpt-5.4-mini",
+                    tax_module_relabel_on_model_change=False,
                     enable_tax_taxonomy=enabled,
                     resume_openai_batches=True,
                     queue_run_mode="SINGLE_BATCH",
@@ -614,6 +625,9 @@ class _StoreResult:
     def fetchall(self) -> list[dict[str, object]]:
         return self._rows
 
+    def first(self) -> dict[str, object] | None:
+        return self._rows[0] if self._rows else None
+
 
 class _StoreConn:
     """Answers the module's own read queries from the store's committed state."""
@@ -658,6 +672,27 @@ class _StoreConn:
             )
         if "WHERE applied = 0 ORDER BY created_at ASC" in sql and "LIMIT" not in sql:
             return _StoreResult(self._store.unapplied_batches())
+        if sql.startswith("SELECT applied FROM pdx.tax_module_llm_batches") and sql.endswith("FOR UPDATE"):
+            self._store.lock_queries += 1
+            batch_id = str(args["batch_id"])
+            if batch_id in self._store.applied_batch_ids():
+                return _StoreResult([{"applied": 1}])
+            known = any(op[0] == "batch" and op[1] == batch_id for op in self._store.committed)
+            return _StoreResult([{"applied": 0}] if known else [])
+        if sql.startswith("SELECT COUNT(DISTINCT c.agreement_uuid) AS agreement_count"):
+            labels = self._store.labels_by_clause()
+            scope = cast(tuple[str, ...] | None, args.get("agreement_uuids"))
+            count = sum(
+                1
+                for agreement_uuid, clause_uuids in clauses.items()
+                if (scope is None or agreement_uuid in scope)
+                and any(
+                    model != args["label_model_name"]
+                    for clause_uuid in clause_uuids
+                    for _, model in labels.get(clause_uuid, set())
+                )
+            )
+            return _StoreResult([{"agreement_count": count}])
         raise AssertionError(f"unexpected SQL: {sql}")
 
 
@@ -691,6 +726,7 @@ class _TaxStore:
         }
         self.committed: list[tuple[object, ...]] = []
         self.transactions: list[list[tuple[object, ...]]] = []
+        self.lock_queries = 0
 
     def get_engine(self) -> "_TaxStore":
         return self
@@ -712,11 +748,14 @@ class _TaxStore:
             elif op[0] == "assign":
                 for clause_uuid, standard_id, model_name in cast(tuple[tuple[str, str, str], ...], op[1]):
                     labels.setdefault(clause_uuid, set()).add((standard_id, model_name))
-            elif op[0] == "delete":
-                for clause_uuid in cast(tuple[str, ...], op[1]):
-                    _ = labels.pop(clause_uuid, None)
-                    clauses.get(_agreement_of_clause(clause_uuid), set()).discard(clause_uuid)
+            elif op[0] == "delete_agreements":
+                for agreement_uuid in cast(tuple[str, ...], op[1]):
+                    for clause_uuid in clauses.pop(agreement_uuid, set()):
+                        _ = labels.pop(clause_uuid, None)
         return clauses, labels
+
+    def applied_batch_ids(self) -> set[str]:
+        return {str(op[1]) for op in self.committed if op[0] == "applied"}
 
     def clause_uuids_by_agreement(self) -> dict[str, set[str]]:
         return {agreement_uuid: clause_uuids for agreement_uuid, clause_uuids in self._replay()[0].items() if clause_uuids}
@@ -745,10 +784,11 @@ class _TaxStore:
         return list(batches.values())
 
     def select(
-        self, *, last_uuid: str, limit: int, scoped_uuids: list[str] | None, label_model_name: str
+        self, *, last_uuid: str, limit: int, scoped_uuids: list[str] | None, label_model_name: str | None
     ) -> list[str]:
         # Same rule as _select_agreement_batch: a section that matches the SQL filter (every
-        # fixture section does) and has no tax clause row, or a label from another model.
+        # fixture section does) and has no tax clause row, or, with label_model_name set, a
+        # label from another model.
         clauses = self.clause_uuids_by_agreement()
         clause_uuids = set[str]().union(*clauses.values())
         labels = self.labels_by_clause()
@@ -760,7 +800,7 @@ class _TaxStore:
             and (
                 any(f"clause-{row['section_uuid']}" not in clause_uuids for row in rows)
                 or any(
-                    model != label_model_name
+                    label_model_name is not None and model != label_model_name
                     for clause_uuid in clauses.get(agreement_uuid, set())
                     for _, model in labels.get(clause_uuid, set())
                 )
@@ -769,11 +809,18 @@ class _TaxStore:
         return selected[:limit]
 
 
+class _FileGone(Exception):
+    """Stands in for openai.NotFoundError: the code reads only its status_code."""
+
+    status_code: int = 404
+
+
 class _RecordingOpenAI:
     """Fake OpenAI client. `outcomes` maps a batch number (1-based, in create order) to how the
     batch ends: "expired" or "failed", or ("completed", clauses whose request line is missing
-    from the output, clauses whose output line does not parse). Unlisted batches complete with
-    one category per clause."""
+    from the output, clauses whose output line does not parse[, clauses the model leaves out
+    of its answer]). Unlisted batches complete with one category per clause. A file id in
+    `gone_file_ids` answers 404, like an expired file."""
 
     def __init__(
         self,
@@ -788,6 +835,8 @@ class _RecordingOpenAI:
         self.files_by_id: dict[str, str] = {}
         self.peers: list[_RecordingOpenAI] = []
         self.batch_input_file_ids: dict[str, str] = {}
+        self.gone_file_ids: set[str] = set()
+        self.read_file_ids: list[str] = []
         self._fail_on_batch_create = fail_on_batch_create
         self._outcomes = outcomes or {}
         self.shell = FakeOpenAIShell(
@@ -805,7 +854,10 @@ class _RecordingOpenAI:
 
     def _content(self, file_id: str) -> object:
         # One OpenAI account: a run can read files that an earlier run's client uploaded.
+        self.read_file_ids.append(file_id)
         for client in (self, *self.peers):
+            if file_id in client.gone_file_ids:
+                raise _FileGone(file_id)
             if file_id in client.files_by_id:
                 return SimpleNamespace(text=client.files_by_id[file_id])
         raise KeyError(file_id)
@@ -833,7 +885,10 @@ class _RecordingOpenAI:
             return SimpleNamespace(
                 id=batch_id, status=outcome, input_file_id=input_file_id, output_file_id=None, error_file_id=None
             )
-        _status, missing, garbled = cast(tuple[str, tuple[str, ...], tuple[str, ...]], outcome)
+        outcome_parts = cast(tuple[object, ...], outcome)
+        missing = cast(tuple[str, ...], outcome_parts[1])
+        garbled = cast(tuple[str, ...], outcome_parts[2])
+        left_out = cast(tuple[str, ...], outcome_parts[3]) if len(outcome_parts) > 3 else ()
         out_lines: list[str] = []
         for line in self.files_by_id[input_file_id].splitlines():
             request = cast(dict[str, object], json.loads(line))
@@ -841,11 +896,19 @@ class _RecordingOpenAI:
             if set(line_clause_uuids) & set(missing):
                 continue
             if set(line_clause_uuids) & set(garbled):
-                out_lines.append(json.dumps({"custom_id": request["custom_id"], "response": {"body": {"output": []}}}))
+                out_lines.append(
+                    json.dumps({"custom_id": request["custom_id"], "response": {"status_code": 200, "body": {"output": []}}})
+                )
                 continue
-            answer = {"assignments": [{"clause_uuid": c, "categories": [f"T-{c}"]} for c in line_clause_uuids]}
+            answer = {
+                "assignments": [
+                    {"clause_uuid": c, "categories": [f"T-{c}"]} for c in line_clause_uuids if c not in left_out
+                ]
+            }
             body = {"output": [{"type": "message", "content": [{"type": "output_text", "text": json.dumps(answer)}]}]}
-            out_lines.append(json.dumps({"custom_id": request["custom_id"], "response": {"body": body}}))
+            out_lines.append(
+                json.dumps({"custom_id": request["custom_id"], "response": {"status_code": 200, "body": body}})
+            )
         output_file_id = f"{batch_id}-output"
         self.files_by_id[output_file_id] = "\n".join(out_lines)
         return SimpleNamespace(
@@ -872,6 +935,7 @@ class _TaxRun:
         real_apply: bool = False,
         model: str = "gpt-5.4-mini",
         resume: bool = True,
+        relabel: bool = False,
         agreement_batch_size: int = 25,
         clients_by_batch_prefix: dict[str, _RecordingOpenAI] | None = None,
     ) -> None:
@@ -891,6 +955,7 @@ class _TaxRun:
                     tax_module_agreement_batch_size=agreement_batch_size,
                     tax_module_llm_clauses_per_request=1,
                     tax_module_llm_model=model,
+                    tax_module_relabel_on_model_change=relabel,
                     enable_tax_taxonomy=True,
                     resume_openai_batches=resume,
                     runs_single_batch=lambda: single_batch,
@@ -906,7 +971,7 @@ class _TaxRun:
             last_uuid=str(kwargs["last_uuid"]),
             limit=cast(int, kwargs["agreement_batch_size"]),
             scoped_uuids=cast(list[str] | None, kwargs["scoped_uuids"]),
-            label_model_name=str(kwargs["label_model_name"]),
+            label_model_name=cast(str | None, kwargs["label_model_name"]),
         )
 
     def _fetch_sections(self, _conn: object, *, schema: str, agreement_uuids: list[str]) -> list[dict[str, object]]:
@@ -970,8 +1035,8 @@ class _TaxRun:
         )
 
     @staticmethod
-    def _delete(conn: _StoreConn, _schema: str, *, clause_uuids: list[str]) -> None:
-        conn.pending.append(("delete", tuple(clause_uuids)))
+    def _delete_agreements(conn: _StoreConn, _schema: str, *, agreement_uuids: list[str]) -> None:
+        conn.pending.append(("delete_agreements", tuple(agreement_uuids)))
 
     @staticmethod
     def _mark_applied(conn: _StoreConn, _schema: str, *, batch_id: str) -> None:
@@ -993,7 +1058,10 @@ class _TaxRun:
             (
                 patch("etl.defs.k_tax_module_asset.poll_batch_until_terminal", side_effect=self._poll),
                 patch("etl.defs.k_tax_module_asset.upsert_tax_clause_assignments", side_effect=self._upsert_assignments),
-                patch("etl.defs.k_tax_module_asset._delete_tax_clauses", side_effect=self._delete),
+                patch(
+                    "etl.defs.k_tax_module_asset._delete_tax_clauses_of_agreements",
+                    side_effect=self._delete_agreements,
+                ),
                 patch("etl.defs.k_tax_module_asset._mark_tax_module_batch_applied", side_effect=self._mark_applied),
             )
             if self.real_apply
@@ -1255,20 +1323,26 @@ class TaxModuleRetryAndRelabelTests(unittest.TestCase):
 
     def test_unlabeled_clauses_are_sent_again_once(self) -> None:
         # Chunk 1 is a-1 and a-2, one request line per clause. Chunk 2 (a-3) always succeeds.
+        # Only requests that did not reach the model are sent again.
         cases: tuple[tuple[str, object, list[str]], ...] = (
             ("expired batch", "expired", ["clause-a-1-tax", "clause-a-2-tax"]),
             ("failed batch", "failed", ["clause-a-1-tax", "clause-a-2-tax"]),
             ("cancelled batch", "cancelled", ["clause-a-1-tax", "clause-a-2-tax"]),
             ("failed request line", ("completed", ("clause-a-2-tax",), ()), ["clause-a-2-tax"]),
-            ("parse error", ("completed", (), ("clause-a-2-tax",)), ["clause-a-2-tax"]),
         )
         for name, outcome, resent in cases:
             with self.subTest(case=name):
                 store = _TaxStore(_THREE)
                 first = _RecordingOpenAI("first", outcomes={1: outcome})
-                _ = _TaxRun(store, first, real_apply=True).call(tax_module_from_fresh_xml_asset, _SCOPE)
+                first_run = _TaxRun(store, first, real_apply=True)
+                _ = first_run.call(tax_module_from_fresh_xml_asset, _SCOPE)
                 self.assertEqual(store.unapplied_batches(), [])
-                self.assertIn(("delete", tuple(resent)), store.committed)
+                resent_agreements = tuple(_agreement_of_clause(clause_uuid) for clause_uuid in resent)
+                self.assertIn(("delete_agreements", resent_agreements), store.committed)
+                warnings = [str(call.args) for call in first_run.log.warning.call_args_list]
+                self.assertTrue(
+                    any("did not reach the model" in w and all(a in w for a in resent_agreements) for w in warnings)
+                )
 
                 second = _RecordingOpenAI("second")
                 second_run = _TaxRun(store, second, real_apply=True)
@@ -1288,13 +1362,13 @@ class TaxModuleRetryAndRelabelTests(unittest.TestCase):
         first = _RecordingOpenAI("first", outcomes={1: ("completed", ("clause-a-2-tax",), ())})
         _ = _TaxRun(store, first, real_apply=True).call(tax_module_from_fresh_xml_asset, _SCOPE)
         apply_transaction = next(
-            transaction for transaction in store.transactions if ("delete", ("clause-a-2-tax",)) in transaction
+            transaction for transaction in store.transactions if ("delete_agreements", ("a-2",)) in transaction
         )
         self.assertEqual(
             apply_transaction,
             [
                 ("assign", (("clause-a-1-tax", "T-clause-a-1-tax", "gpt-5.4-mini"),)),
-                ("delete", ("clause-a-2-tax",)),
+                ("delete_agreements", ("a-2",)),
                 ("applied", "first-batch-1"),
             ],
         )
@@ -1328,11 +1402,15 @@ class TaxModuleRetryAndRelabelTests(unittest.TestCase):
         )
 
         same = _RecordingOpenAI("same")
-        _ = _TaxRun(store, same, real_apply=True, model="model-old").call(tax_module_from_fresh_xml_asset, _SCOPE)
+        _ = _TaxRun(store, same, real_apply=True, model="model-old", relabel=True).call(
+            tax_module_from_fresh_xml_asset, _SCOPE
+        )
         self.assertEqual(same.uploaded_clause_uuids, [])
 
         new = _RecordingOpenAI("new")
-        _ = _TaxRun(store, new, real_apply=True, model="model-new").call(tax_module_from_fresh_xml_asset, _SCOPE)
+        _ = _TaxRun(store, new, real_apply=True, model="model-new", relabel=True).call(
+            tax_module_from_fresh_xml_asset, _SCOPE
+        )
         self.assertEqual(new.uploaded_clause_uuids, [["clause-a-1-tax", "clause-a-2-tax"], ["clause-a-3-tax"]])
         self.assertEqual(
             {model for labels in store.labels_by_clause().values() for _, model in labels},
@@ -1340,8 +1418,181 @@ class TaxModuleRetryAndRelabelTests(unittest.TestCase):
         )
 
         again = _RecordingOpenAI("again")
-        _ = _TaxRun(store, again, real_apply=True, model="model-new").call(tax_module_from_fresh_xml_asset, _SCOPE)
+        _ = _TaxRun(store, again, real_apply=True, model="model-new", relabel=True).call(
+            tax_module_from_fresh_xml_asset, _SCOPE
+        )
         self.assertEqual(again.uploaded_clause_uuids, [])
+
+    def test_model_change_without_the_opt_in_sends_nothing_and_warns_once(self) -> None:
+        store = _TaxStore(_THREE)
+        _ = _TaxRun(store, _RecordingOpenAI("old"), real_apply=True, model="model-old").call(
+            tax_module_from_fresh_xml_asset, _SCOPE
+        )
+
+        new = _RecordingOpenAI("new")
+        run = _TaxRun(store, new, real_apply=True, model="model-new")
+        _ = run.call(tax_module_from_fresh_xml_asset, _SCOPE)
+
+        self.assertEqual(new.uploaded_clause_uuids, [])
+        self.assertEqual(
+            {model for labels in store.labels_by_clause().values() for _, model in labels},
+            {"model-old"},
+        )
+        warnings = [call.args for call in run.log.warning.call_args_list if "tax_module_relabel_on_model_change" in call.args[0]]
+        self.assertEqual(len(warnings), 1)
+        self.assertEqual(warnings[0][2], 3)
+
+    def test_left_out_and_unparsable_clauses_keep_their_rows_and_are_named(self) -> None:
+        cases: tuple[tuple[str, object], ...] = (
+            ("model left the clause out", ("completed", (), (), ("clause-a-2-tax",))),
+            ("answer did not parse", ("completed", (), ("clause-a-2-tax",))),
+        )
+        for name, outcome in cases:
+            with self.subTest(case=name):
+                store = _TaxStore(_THREE)
+                first_run = _TaxRun(store, _RecordingOpenAI("first", outcomes={1: outcome}), real_apply=True)
+                _ = first_run.call(tax_module_from_fresh_xml_asset, _SCOPE)
+
+                self.assertEqual(store.unapplied_batches(), [])
+                self.assertFalse(any(op[0] == "delete_agreements" for op in store.committed))
+                self.assertEqual(store.clause_uuids_by_agreement()["a-2"], {"clause-a-2-tax"})
+                self.assertNotIn("clause-a-2-tax", store.labels_by_clause())
+                if name == "model left the clause out":
+                    warnings = [str(call.args) for call in first_run.log.warning.call_args_list]
+                    self.assertTrue(any("gave no label" in w and "a-2" in w for w in warnings))
+
+                rerun = _RecordingOpenAI("rerun")
+                _ = _TaxRun(store, rerun, real_apply=True).call(tax_module_from_fresh_xml_asset, _SCOPE)
+                self.assertEqual(rerun.uploaded_clause_uuids, [])
+
+    def test_missing_input_file_applies_the_output_and_unblocks_later_runs(self) -> None:
+        # The unscoped manual run resumes the oldest unapplied batch, whatever its key.
+        store = _TaxStore(_THREE)
+        failed = _RecordingOpenAI("failed", fail_on_batch_create=2, outcomes={1: ("completed", ("clause-a-2-tax",), ())})
+        with self.assertRaisesRegex(RuntimeError, "batch create failed"):
+            _ = _TaxRun(store, failed, real_apply=True).call(tax_module_asset, None)
+        failed.gone_file_ids.add("failed-file-1")
+
+        resume = _TaxRun(store, _RecordingOpenAI("resume"), real_apply=True, clients_by_batch_prefix={"failed": failed})
+        _ = resume.call(tax_module_asset, None)
+
+        self.assertEqual(resume.resumed_batch_ids, ["failed-batch-1"])
+        self.assertEqual(store.unapplied_batches(), [])
+        self.assertEqual(sorted(store.labels_by_clause()), ["clause-a-1-tax"])
+        self.assertFalse(any(op[0] == "delete_agreements" for op in store.committed))
+        errors = [str(call.args) for call in resume.log.error.call_args_list]
+        self.assertTrue(any("failed-batch-1" in e and "input file" in e for e in errors))
+
+    def test_scoped_run_applies_an_other_key_batch_whose_input_file_is_gone(self) -> None:
+        store = _TaxStore(_THREE)
+        failed = _RecordingOpenAI("failed", fail_on_batch_create=2)
+        with self.assertRaisesRegex(RuntimeError, "batch create failed"):
+            _ = _TaxRun(store, failed, real_apply=True).call(tax_module_from_fresh_xml_asset, _SCOPE)
+        failed.gone_file_ids.add("failed-file-1")
+
+        # A scope that does not cover a-1 or a-2: the batch is applied anyway, since no later
+        # run could read its input file either.
+        run = _TaxRun(store, _RecordingOpenAI("other"), real_apply=True, clients_by_batch_prefix={"failed": failed})
+        _ = run.call(tax_module_from_fresh_xml_asset, ["a-3"])
+
+        self.assertEqual(run.resumed_batch_ids, ["failed-batch-1", "other-batch-1"])
+        self.assertEqual(store.unapplied_batches(), [])
+
+    def test_other_errors_reading_the_input_file_still_raise(self) -> None:
+        class _ServerError(Exception):
+            status_code: int = 500
+
+        def _content(_file_id: str) -> object:
+            raise _ServerError("boom")
+
+        client = SimpleNamespace(files=SimpleNamespace(content=_content))
+        with self.assertRaises(_ServerError):
+            _ = _read_tax_module_batch_requests(cast(OpenAI, cast(object, client)), input_file_id="file-1")
+
+    def test_a_second_apply_of_one_batch_writes_nothing(self) -> None:
+        store = _TaxStore(_THREE)
+        first = _RecordingOpenAI("first", outcomes={1: ("completed", ("clause-a-2-tax",), ())})
+        run = _TaxRun(store, first, real_apply=True)
+        _ = run.call(tax_module_from_fresh_xml_asset, _SCOPE)
+        # A newer send of a-2 now waits in another batch.
+        store.committed.append(("clauses", ("a-2",), ("clause-a-2-tax",)))
+        committed_before = list(store.committed)
+        batch_row = {
+            "batch_id": "first-batch-1",
+            "batch_key": agreement_batch_key(_SCOPE),
+            "request_total": 2,
+            "input_file_id": "first-file-1",
+            "completion_window": "24h",
+            "model_name": "gpt-5.4-mini",
+        }
+
+        with (
+            patch("etl.defs.k_tax_module_asset.poll_batch_until_terminal", side_effect=run._poll),
+            patch("etl.defs.k_tax_module_asset._upsert_tax_module_batch_row"),
+            patch(
+                "etl.defs.k_tax_module_asset._delete_tax_clauses_of_agreements",
+                side_effect=run._delete_agreements,
+            ),
+            patch("etl.defs.k_tax_module_asset._mark_tax_module_batch_applied", side_effect=run._mark_applied),
+            patch("etl.defs.k_tax_module_asset.upsert_tax_clause_assignments", side_effect=run._upsert_assignments),
+        ):
+            _resume_and_apply_tax_module_batch(
+                cast(AssetExecutionContext, cast(object, SimpleNamespace(log=MagicMock()))),
+                engine=store,
+                client=cast(OpenAI, cast(object, first.shell)),
+                db=cast(DBResource, cast(object, store)),
+                batch_row=batch_row,
+            )
+
+        self.assertEqual(store.committed, committed_before)
+        self.assertEqual(store.clause_uuids_by_agreement()["a-2"], {"clause-a-2-tax"})
+
+    def test_other_key_batch_with_no_current_clause_rows_is_closed_out(self) -> None:
+        store = _TaxStore(_THREE)
+        failed = _RecordingOpenAI("failed", fail_on_batch_create=2)
+        with self.assertRaisesRegex(RuntimeError, "batch create failed"):
+            _ = _TaxRun(store, failed, real_apply=True).call(tax_module_from_fresh_xml_asset, _SCOPE)
+        # The sections of a-1 and a-2 changed and their clause rows were replaced.
+        store.committed.append(("clauses", ("a-1", "a-2"), ()))
+
+        other = _RecordingOpenAI("other")
+        run = _TaxRun(store, other, real_apply=True, clients_by_batch_prefix={"failed": failed})
+        _ = run.call(tax_module_from_fresh_xml_asset, ["a-3"])
+
+        self.assertEqual(run.resumed_batch_ids, ["other-batch-1"])
+        self.assertIn(("applied", "failed-batch-1"), store.committed)
+        self.assertNotIn("failed-batch-1-output", other.read_file_ids)
+
+        later = _RecordingOpenAI("later")
+        _ = _TaxRun(store, later, real_apply=True, clients_by_batch_prefix={"failed": failed}).call(
+            tax_module_from_fresh_xml_asset, ["a-3"]
+        )
+        self.assertEqual(later.read_file_ids, [])
+
+    def test_scoped_run_reads_at_most_the_cap_of_other_key_batches(self) -> None:
+        store = _TaxStore(_THREE)
+        clients: dict[str, _RecordingOpenAI] = {}
+        for idx, agreement_uuid in enumerate(_SCOPE):
+            client = _RecordingOpenAI(f"old{idx}")
+            clients[client.name] = client
+            # Three runs that sent a batch each and stopped before the apply.
+            with patch("etl.defs.k_tax_module_asset._resume_and_apply_tax_module_batch"):
+                _ = _TaxRun(store, client, real_apply=True, resume=False).call(
+                    tax_module_from_fresh_xml_asset, [agreement_uuid]
+                )
+        self.assertEqual(len(store.unapplied_batches()), 3)
+
+        reader = _RecordingOpenAI("reader")
+        run = _TaxRun(store, reader, real_apply=True, clients_by_batch_prefix=clients)
+        with patch("etl.defs.k_tax_module_asset.TAX_MODULE_MAX_OTHER_KEY_BATCHES_PER_RUN", 1):
+            with patch("etl.defs.k_tax_module_asset._resume_and_apply_tax_module_batch") as apply:
+                _ = run.call(tax_module_from_fresh_xml_asset, ["a-9"])
+
+        self.assertEqual(reader.read_file_ids, ["old0-file-1"])
+        apply.assert_not_called()
+        warnings = [call.args for call in run.log.warning.call_args_list if "under other keys" in call.args[0]]
+        self.assertEqual(len(warnings), 1)
+        self.assertEqual(warnings[0][2:], (3, 1, 2))
 
     def test_scoped_run_applies_a_batch_recorded_under_another_key(self) -> None:
         store = _TaxStore(_THREE)
@@ -1398,30 +1649,7 @@ class TaxModuleRetryAndRelabelTests(unittest.TestCase):
         self.assertEqual(client.uploaded_clause_uuids, [["clause-a-2-tax"]])
         self.assertEqual(result, ["a-1", "a-2"])
 
-    def test_selection_sql_also_picks_labels_from_another_model(self) -> None:
-        captured: list[tuple[str, dict[str, object]]] = []
-
-        class _CaptureConn:
-            def execute(self, statement: object, params: dict[str, object]) -> _FakeResult:
-                captured.append((" ".join(str(statement).split()), params))
-                return _FakeResult(rows=[])
-
-        _ = _select_agreement_batch(
-            cast(Connection, cast(object, _CaptureConn())),
-            schema="pdx",
-            agreement_batch_size=25,
-            last_uuid="",
-            tax_section_standard_ids=set(),
-            scoped_uuids=None,
-            label_model_name="model-new",
-        )
-
-        sql, params = captured[0]
-        self.assertIn("c.clause_uuid IS NULL) OR EXISTS (", sql)
-        self.assertIn("la.model_name IS NOT NULL AND la.model_name <> :label_model_name", sql)
-        self.assertEqual(params["label_model_name"], "model-new")
-
-    def test_read_batch_clause_uuids_from_real_request_lines(self) -> None:
+    def test_read_batch_requests_from_real_request_lines(self) -> None:
         line = _create_llm_lines(
             clause_rows=cast(list[TaxClauseRecord], cast(object, _clause_for_section(_section_row("a-1", "tax")))),
             section_rows_by_uuid=cast(dict[str, TaxSectionRow], {"a-1-tax": _section_row("a-1", "tax")}),
@@ -1435,11 +1663,154 @@ class TaxModuleRetryAndRelabelTests(unittest.TestCase):
 
         client = SimpleNamespace(files=SimpleNamespace(content=_content))
 
-        result = _read_tax_module_batch_clause_uuids(cast(OpenAI, cast(object, client)), input_file_id="file-1")
+        result = _read_tax_module_batch_requests(cast(OpenAI, cast(object, client)), input_file_id="file-1")
 
-        self.assertEqual(result, {"clause-a-1-tax"})
-        with self.assertRaisesRegex(ValueError, "no input_file_id"):
-            _ = _read_tax_module_batch_clause_uuids(cast(OpenAI, cast(object, client)), input_file_id=None)
+        self.assertEqual(result, {"key:0": {"clause-a-1-tax"}})
+        self.assertIsNone(_read_tax_module_batch_requests(cast(OpenAI, cast(object, client)), input_file_id=None))
+
+        def _gone(file_id: str) -> SimpleNamespace:
+            raise _FileGone(file_id)
+
+        gone_client = SimpleNamespace(files=SimpleNamespace(content=_gone))
+        self.assertIsNone(_read_tax_module_batch_requests(cast(OpenAI, cast(object, gone_client)), input_file_id="file-1"))
+
+
+def _sqlite_engine() -> Engine:
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    with engine.begin() as conn:
+        _ = conn.execute(text("ATTACH DATABASE ':memory:' AS pdx"))
+        _ = conn.execute(
+            text(
+                "CREATE TABLE pdx.sections (agreement_uuid TEXT, section_uuid TEXT, xml_version INTEGER, "
+                + "article_title TEXT, article_title_normed TEXT, section_title TEXT, section_title_normed TEXT, "
+                + "xml_content TEXT, section_standard_id TEXT, section_standard_id_gold_label TEXT, "
+                + "article_order INTEGER, section_order INTEGER)"
+            )
+        )
+        _ = conn.execute(
+            text("CREATE TABLE pdx.xml (agreement_uuid TEXT, version INTEGER, latest INTEGER, status TEXT)")
+        )
+        _ = conn.execute(
+            text(
+                "CREATE TABLE pdx.clauses (clause_uuid TEXT, agreement_uuid TEXT, section_uuid TEXT, "
+                + "xml_version INTEGER, module TEXT)"
+            )
+        )
+        _ = conn.execute(
+            text("CREATE TABLE pdx.tax_clause_assignments (clause_uuid TEXT, standard_id TEXT, model_name TEXT)")
+        )
+        for agreement_uuid in ("a-1", "a-2"):
+            _ = conn.execute(
+                text("INSERT INTO pdx.xml VALUES (:a, 2, 1, 'verified')"),
+                {"a": agreement_uuid},
+            )
+            _ = conn.execute(
+                text(
+                    "INSERT INTO pdx.sections VALUES (:a, :s, 2, 'ARTICLE VI', 'tax matters', 'Section 6.1 Taxes', "
+                    + "'taxes', '<text>Seller shall pay all Taxes.</text>', NULL, NULL, 6, 1)"
+                ),
+                {"a": agreement_uuid, "s": f"{agreement_uuid}-tax"},
+            )
+            # One section gives three clauses, each with a label.
+            for idx in range(3):
+                clause_uuid = f"clause-{agreement_uuid}-tax-{idx}"
+                _ = conn.execute(
+                    text("INSERT INTO pdx.clauses VALUES (:c, :a, :s, 2, 'tax')"),
+                    {"c": clause_uuid, "a": agreement_uuid, "s": f"{agreement_uuid}-tax"},
+                )
+                _ = conn.execute(
+                    text("INSERT INTO pdx.tax_clause_assignments VALUES (:c, 'T1', 'model-old')"),
+                    {"c": clause_uuid},
+                )
+        # A clause row of another module, on the same agreement and section.
+        _ = conn.execute(text("INSERT INTO pdx.clauses VALUES ('other-a-1', 'a-1', 'a-1-tax', 2, 'other')"))
+    return engine
+
+
+def _select(conn: Connection, *, label_model_name: str | None) -> list[str]:
+    return _select_agreement_batch(
+        conn,
+        schema="pdx",
+        agreement_batch_size=25,
+        last_uuid="",
+        tax_section_standard_ids=set(),
+        scoped_uuids=None,
+        label_model_name=label_model_name,
+    )
+
+
+class TaxModuleSelectionSqlTests(unittest.TestCase):
+    """The real selection SQL and delete helpers on SQLite."""
+
+    def test_partly_unlabeled_section_is_selected_again_after_the_agreement_delete(self) -> None:
+        engine = _sqlite_engine()
+        with engine.begin() as conn:
+            self.assertEqual(_select(conn, label_model_name=None), [])
+            # Deleting only the one clause that got no label leaves the section with clause rows,
+            # so the selection would never return the agreement.
+            _ = conn.execute(text("DELETE FROM pdx.clauses WHERE clause_uuid = 'clause-a-1-tax-1'"))
+            _ = conn.execute(text("DELETE FROM pdx.tax_clause_assignments WHERE clause_uuid = 'clause-a-1-tax-1'"))
+            self.assertEqual(_select(conn, label_model_name=None), [])
+
+            retry = _fetch_agreement_uuids_for_tax_clauses(conn, schema="pdx", clause_uuids=["clause-a-1-tax-0"])
+            self.assertEqual(retry, {"a-1"})
+            _delete_tax_clauses_of_agreements(conn, "pdx", agreement_uuids=sorted(retry))
+
+            self.assertEqual(_select(conn, label_model_name=None), ["a-1"])
+            clauses = conn.execute(text("SELECT clause_uuid FROM pdx.clauses ORDER BY 1")).scalars().all()
+            assignments = conn.execute(
+                text("SELECT clause_uuid FROM pdx.tax_clause_assignments ORDER BY 1")
+            ).scalars().all()
+        self.assertEqual(clauses, ["clause-a-2-tax-0", "clause-a-2-tax-1", "clause-a-2-tax-2", "other-a-1"])
+        self.assertEqual(assignments, ["clause-a-2-tax-0", "clause-a-2-tax-1", "clause-a-2-tax-2"])
+
+    def test_model_rule_runs_only_with_the_opt_in(self) -> None:
+        engine = _sqlite_engine()
+        with engine.begin() as conn:
+            _ = conn.execute(
+                text("UPDATE pdx.tax_clause_assignments SET model_name = 'model-new' WHERE clause_uuid LIKE 'clause-a-2%'")
+            )
+            self.assertEqual(_select(conn, label_model_name=None), [])
+            self.assertEqual(_select(conn, label_model_name="model-new"), ["a-1"])
+            self.assertEqual(_select(conn, label_model_name="model-x"), ["a-1", "a-2"])
+            self.assertEqual(
+                _count_agreements_with_other_model_labels(
+                    conn, schema="pdx", scoped_uuids=["a-2"], label_model_name="model-new"
+                ),
+                0,
+            )
+            self.assertEqual(
+                _count_agreements_with_other_model_labels(
+                    conn, schema="pdx", scoped_uuids=None, label_model_name="model-new"
+                ),
+                1,
+            )
+
+    def test_merged_rules_keep_the_limit_and_the_order(self) -> None:
+        engine = _sqlite_engine()
+        with engine.begin() as conn:
+            # a-2 has a section with no clause row; a-1 has labels from another model.
+            _ = conn.execute(text("DELETE FROM pdx.clauses WHERE agreement_uuid = 'a-2'"))
+            selected = _select_agreement_batch(
+                conn,
+                schema="pdx",
+                agreement_batch_size=1,
+                last_uuid="",
+                tax_section_standard_ids=set(),
+                scoped_uuids=["a-1", "a-2"],
+                label_model_name="model-new",
+            )
+            self.assertEqual(selected, ["a-1"])
+            selected = _select_agreement_batch(
+                conn,
+                schema="pdx",
+                agreement_batch_size=1,
+                last_uuid="a-1",
+                tax_section_standard_ids=set(),
+                scoped_uuids=["a-1", "a-2"],
+                label_model_name="model-new",
+            )
+            self.assertEqual(selected, ["a-2"])
 
 
 if __name__ == "__main__":

@@ -1,12 +1,26 @@
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
 """Tax module: extract tax clauses from sections and label them with an OpenAI batch.
 
-An agreement is sent when its extracted tax clauses differ from its stored tax clause rows, or
-when its stored labels came from a model other than tax_module_llm_model. A clause that its
-batch did not label (the batch failed, expired or was cancelled, or its request failed or did
-not parse) loses its clause row when the batch is applied, so the next run sends its agreement
-again. A change to the prompt or to the tax taxonomy tables relabels nothing by itself. To
-relabel agreements on purpose, first check that no unapplied batch covers them
+An agreement is sent when its extracted tax clauses differ from its stored tax clause rows.
+Stored clause rows mean "labeled, or waiting in a batch that can still be applied".
+
+Retries. A batch is applied once: the apply locks the batch row and skips a batch that is
+already applied. When a request did not reach the model (the batch failed, expired or was
+cancelled, or its request line failed at OpenAI), the apply deletes ALL tax clause rows and
+tax assignments of each agreement that had a clause in that request, so the next run sends
+those agreements again. A clause that the model left out of an answer, or an answer that did
+not parse, keeps its row and is not sent again: the run logs a WARNING with the agreement
+uuids. If the batch's input file is gone at OpenAI (files expire), the apply logs an ERROR,
+applies the labels that the output file gives and marks the batch applied; its unlabeled
+clauses keep their rows and are not sent again.
+
+Model change. An agreement whose labels came from a model other than tax_module_llm_model is
+sent again only when tax_module_relabel_on_model_change is true. Such an agreement has no
+labels from the moment its new batch is sent until that batch is applied. With the setting
+off, the run logs one WARNING with the count of such agreements.
+
+A change to the prompt or to the tax taxonomy tables relabels nothing by itself. To relabel
+agreements on purpose, first check that no unapplied batch covers them
 (SELECT batch_id FROM tax_module_llm_batches WHERE applied = 0 returns no row), then delete
 their tax clause rows; the next run sends them again:
 
@@ -20,7 +34,7 @@ import io
 import re
 import json
 import os
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 import dagster as dg
 from dagster import AssetExecutionContext
@@ -81,6 +95,10 @@ TAX_MODULE_LLM_BATCHES_TABLE = "tax_module_llm_batches"
 TAX_MODULE_LLM_REQUEST_FILENAME = "tax_module_llm_requests.jsonl"
 TAX_MODULE_LLM_COMPLETION_WINDOW = "24h"
 TAX_MODULE_MAX_AGREEMENTS_PER_OPENAI_BATCH = 250
+# A scoped run reads the input file of at most this many unapplied batches under other keys.
+TAX_MODULE_MAX_OTHER_KEY_BATCHES_PER_RUN = 20
+# A log line names at most this many agreement uuids.
+_LOGGED_UUIDS_MAX = 20
 # build_tax_clause_prompt_payload starts every clause payload with this line.
 _PROMPT_CLAUSE_UUID_RE = re.compile(r"^Clause UUID: (\S+)\.$", re.MULTILINE)
 TAX_SIGNAL_SQL_TERMS = (
@@ -242,8 +260,14 @@ def _select_agreement_batch(
     last_uuid: str,
     tax_section_standard_ids: set[str],
     scoped_uuids: list[str] | None,
-    label_model_name: str,
+    label_model_name: str | None,
 ) -> list[str]:
+    """Return the next agreements that have a tax-candidate section with no tax clause row.
+
+    With label_model_name set (tax_module_relabel_on_model_change), also return agreements
+    that have a tax label from another model. That rule is its own plain join, merged here
+    before the limit, so neither query has an EXISTS inside an OR.
+    """
     candidate_sql, params = _tax_candidate_sql(
         section_ids=tax_section_standard_ids,
         standard_id_column_sql="COALESCE(s.section_standard_id_gold_label, s.section_standard_id, '')",
@@ -251,7 +275,6 @@ def _select_agreement_batch(
     query_params: dict[str, object] = {
         "last_uuid": last_uuid,
         "lim": agreement_batch_size,
-        "label_model_name": label_model_name,
         **params,
     }
     scope_clause = ""
@@ -273,27 +296,101 @@ def _select_agreement_batch(
           {scope_clause}
           AND x.latest = 1
           AND x.status = 'verified'
-          AND (
-            ({candidate_sql} AND c.clause_uuid IS NULL)
-            OR EXISTS (
-                SELECT 1
-                FROM {schema}.{CLAUSES_TABLE} lc
-                JOIN {schema}.{TAX_CLAUSE_ASSIGNMENTS_TABLE} la
-                  ON la.clause_uuid = lc.clause_uuid
-                WHERE lc.agreement_uuid = s.agreement_uuid
-                  AND lc.module = 'tax'
-                  AND la.model_name IS NOT NULL
-                  AND la.model_name <> :label_model_name
-            )
-          )
+          AND {candidate_sql}
+          AND c.clause_uuid IS NULL
         ORDER BY s.agreement_uuid
         LIMIT :lim
         """
     )
     if scoped_uuids:
         query = query.bindparams(bindparam("agreement_uuids", expanding=True))
-    rows = conn.execute(query, query_params).scalars().all()
-    return [str(row) for row in rows]
+    selected = [str(row) for row in conn.execute(query, query_params).scalars().all()]
+    if label_model_name is None:
+        return selected
+    relabel = _select_agreements_with_other_model_labels(
+        conn,
+        schema=schema,
+        agreement_batch_size=agreement_batch_size,
+        last_uuid=last_uuid,
+        scoped_uuids=scoped_uuids,
+        label_model_name=label_model_name,
+    )
+    # Both lists are the first `lim` uuids after last_uuid of their rule, in order, so the
+    # first `lim` of their union are the first `lim` of the combined rule.
+    return sorted(set(selected) | set(relabel))[:agreement_batch_size]
+
+
+def _select_agreements_with_other_model_labels(
+    conn: Connection,
+    *,
+    schema: str,
+    agreement_batch_size: int,
+    last_uuid: str,
+    scoped_uuids: list[str] | None,
+    label_model_name: str,
+) -> list[str]:
+    query_params: dict[str, object] = {
+        "last_uuid": last_uuid,
+        "lim": agreement_batch_size,
+        "label_model_name": label_model_name,
+    }
+    scope_clause = ""
+    if scoped_uuids:
+        scope_clause = "AND c.agreement_uuid IN :agreement_uuids"
+        query_params["agreement_uuids"] = tuple(scoped_uuids)
+    query = text(
+        f"""
+        SELECT DISTINCT c.agreement_uuid
+        FROM {schema}.{CLAUSES_TABLE} c
+        JOIN {schema}.{TAX_CLAUSE_ASSIGNMENTS_TABLE} a
+          ON a.clause_uuid = c.clause_uuid
+        JOIN {schema}.xml x
+          ON x.agreement_uuid = c.agreement_uuid
+         AND x.version = c.xml_version
+        WHERE c.module = 'tax'
+          AND c.agreement_uuid > :last_uuid
+          {scope_clause}
+          AND x.latest = 1
+          AND x.status = 'verified'
+          AND a.model_name IS NOT NULL
+          AND a.model_name <> :label_model_name
+        ORDER BY c.agreement_uuid
+        LIMIT :lim
+        """
+    )
+    if scoped_uuids:
+        query = query.bindparams(bindparam("agreement_uuids", expanding=True))
+    return [str(row) for row in conn.execute(query, query_params).scalars().all()]
+
+
+def _count_agreements_with_other_model_labels(
+    conn: Connection,
+    *,
+    schema: str,
+    scoped_uuids: list[str] | None,
+    label_model_name: str,
+) -> int:
+    query_params: dict[str, object] = {"label_model_name": label_model_name}
+    scope_clause = ""
+    if scoped_uuids:
+        scope_clause = "AND c.agreement_uuid IN :agreement_uuids"
+        query_params["agreement_uuids"] = tuple(scoped_uuids)
+    query = text(
+        f"""
+        SELECT COUNT(DISTINCT c.agreement_uuid) AS agreement_count
+        FROM {schema}.{CLAUSES_TABLE} c
+        JOIN {schema}.{TAX_CLAUSE_ASSIGNMENTS_TABLE} a
+          ON a.clause_uuid = c.clause_uuid
+        WHERE c.module = 'tax'
+          {scope_clause}
+          AND a.model_name IS NOT NULL
+          AND a.model_name <> :label_model_name
+        """
+    )
+    if scoped_uuids:
+        query = query.bindparams(bindparam("agreement_uuids", expanding=True))
+    row = conn.execute(query, query_params).mappings().first()
+    return 0 if row is None else int(row["agreement_count"] or 0)
 
 
 def _fetch_sections_for_agreements(
@@ -414,8 +511,10 @@ def _agreements_with_changed_clauses(
     clause_rows: list[TaxClauseRecord],
     stored_clause_uuids_by_agreement: dict[str, set[str]],
     label_models_by_agreement: dict[str, set[str]],
-    model_name: str,
+    model_name: str | None,
 ) -> list[str]:
+    """Agreements whose extracted clauses differ from their stored ones. With model_name set
+    (tax_module_relabel_on_model_change), also agreements with a label from another model."""
     extracted_clause_uuids_by_agreement: dict[str, set[str]] = {}
     for clause in clause_rows:
         extracted_clause_uuids_by_agreement.setdefault(clause["agreement_uuid"], set()).add(clause["clause_uuid"])
@@ -424,7 +523,7 @@ def _agreements_with_changed_clauses(
         for agreement_uuid in agreement_uuids
         if extracted_clause_uuids_by_agreement.get(agreement_uuid, set())
         != stored_clause_uuids_by_agreement.get(agreement_uuid, set())
-        or bool(label_models_by_agreement.get(agreement_uuid, set()) - {model_name})
+        or (model_name is not None and bool(label_models_by_agreement.get(agreement_uuid, set()) - {model_name}))
     ]
 
 
@@ -655,35 +754,92 @@ def _mark_tax_module_batch_applied(conn: Connection, schema: str, *, batch_id: s
     )
 
 
-def _delete_tax_clauses(conn: Connection, schema: str, *, clause_uuids: list[str]) -> None:
-    params = {"clause_uuids": tuple(clause_uuids)}
+def _lock_tax_module_batch_is_applied(conn: Connection, schema: str, *, batch_id: str) -> bool:
+    """Lock the batch row until the transaction ends and say whether it is already applied.
+
+    Two processes can apply one batch (a scoped run applies batches under other keys). The
+    second one waits here for the first one's commit, then sees applied = 1 and skips.
+    """
+    row = conn.execute(
+        text(
+            f"""
+            SELECT applied
+            FROM {schema}.{TAX_MODULE_LLM_BATCHES_TABLE}
+            WHERE batch_id = :batch_id
+            FOR UPDATE
+            """
+        ),
+        {"batch_id": batch_id},
+    ).mappings().first()
+    return row is not None and bool(row["applied"])
+
+
+def _delete_tax_clauses_of_agreements(conn: Connection, schema: str, *, agreement_uuids: list[str]) -> None:
+    """Delete every tax clause row of these agreements and the tax assignments of those rows.
+
+    Deleting only the unlabeled clauses is not enough: the selection picks an agreement only
+    when one of its sections has no tax clause row at all. Rows of other modules stay.
+    """
+    params = {"agreement_uuids": tuple(agreement_uuids)}
     _ = conn.execute(
         text(
             f"""
             DELETE FROM {schema}.{TAX_CLAUSE_ASSIGNMENTS_TABLE}
-            WHERE clause_uuid IN :clause_uuids
+            WHERE clause_uuid IN (
+                SELECT clause_uuid
+                FROM {schema}.{CLAUSES_TABLE}
+                WHERE agreement_uuid IN :agreement_uuids
+                  AND module = 'tax'
+            )
             """
-        ).bindparams(bindparam("clause_uuids", expanding=True)),
+        ).bindparams(bindparam("agreement_uuids", expanding=True)),
         params,
     )
     _ = conn.execute(
         text(
             f"""
             DELETE FROM {schema}.{CLAUSES_TABLE}
-            WHERE clause_uuid IN :clause_uuids
+            WHERE agreement_uuid IN :agreement_uuids
               AND module = 'tax'
             """
-        ).bindparams(bindparam("clause_uuids", expanding=True)),
+        ).bindparams(bindparam("agreement_uuids", expanding=True)),
         params,
     )
 
 
-def _read_tax_module_batch_clause_uuids(client: "OpenAI", *, input_file_id: object) -> set[str]:
-    """Return the clause UUIDs that a batch's input file sent. Reading a file is not billed."""
+def _format_uuids(uuids: set[str] | list[str]) -> str:
+    ordered = sorted(uuids)
+    shown = ", ".join(ordered[:_LOGGED_UUIDS_MAX])
+    if len(ordered) > _LOGGED_UUIDS_MAX:
+        return f"{shown} and {len(ordered) - _LOGGED_UUIDS_MAX} more"
+    return shown
+
+
+def _read_openai_file_text_or_none(client: "OpenAI", file_id: str) -> str | None:
+    """Return a file's text, or None when OpenAI answers 404 (the file expired or was deleted).
+
+    The status code is read from the exception so that no openai class is imported here.
+    """
+    try:
+        return read_openai_file_text(client.files.content(file_id))
+    except Exception as exc:
+        if getattr(exc, "status_code", None) == 404:
+            return None
+        raise
+
+
+def _read_tax_module_batch_requests(client: "OpenAI", *, input_file_id: object) -> dict[str, set[str]] | None:
+    """Return the clause UUIDs of each request (by custom_id) that a batch's input file sent.
+
+    Return None when the batch has no input file id or the file is gone at OpenAI. Reading a
+    file is not billed.
+    """
     if not isinstance(input_file_id, str) or not input_file_id:
-        raise ValueError(f"Tax-module batch has no input_file_id: {input_file_id!r}.")
-    in_text = read_openai_file_text(client.files.content(input_file_id))
-    clause_uuids: set[str] = set()
+        return None
+    in_text = _read_openai_file_text_or_none(client, input_file_id)
+    if in_text is None:
+        return None
+    clause_uuids_by_custom_id: dict[str, set[str]] = {}
     for line_str in in_text.strip().splitlines():
         if not line_str.strip():
             continue
@@ -695,31 +851,50 @@ def _read_tax_module_batch_clause_uuids(client: "OpenAI", *, input_file_id: obje
         }
         if not line_clause_uuids:
             raise ValueError(f"No clause UUID in request {request.get('custom_id')!r} of file {input_file_id}.")
-        clause_uuids.update(line_clause_uuids)
-    return clause_uuids
+        clause_uuids_by_custom_id[str(request["custom_id"])] = line_clause_uuids
+    return clause_uuids_by_custom_id
 
 
-def _read_tax_module_batch_labels(
+def _read_tax_module_batch_output(
     context: AssetExecutionContext,
     *,
     client: "OpenAI",
     batch: Any,
-) -> dict[str, list[str]]:
+) -> tuple[dict[str, list[str]], set[str]]:
+    """Return the parsed labels by clause UUID and the custom_ids of the requests that reached
+    the model (an output line with no error and status 200). A request that reached the model
+    and whose answer did not parse gives no labels but is still in the second set."""
     output_file_id = getattr(batch, "output_file_id", None)
     if not output_file_id:
         context.log.warning("tax_module_asset: batch %s has no output_file_id.", batch.id)
-        return {}
+        return {}, set()
+    out_text = _read_openai_file_text_or_none(client, str(output_file_id))
+    if out_text is None:
+        context.log.error(
+            "tax_module_asset: the output file %s of batch %s is gone at OpenAI; every request of the "
+            + "batch counts as failed.",
+            output_file_id,
+            batch.id,
+        )
+        return {}, set()
 
-    out_text = read_openai_file_text(client.files.content(output_file_id))
     payload_by_clause_uuid: dict[str, list[str]] = {}
+    delivered_custom_ids: set[str] = set()
     for line_str in out_text.strip().splitlines():
         if not line_str.strip():
             continue
         try:
             raw = json.loads(line_str)
-            response = raw.get("response")
-            if not isinstance(response, dict):
-                raise ValueError("Missing response.")
+        except json.JSONDecodeError as exc:
+            context.log.warning("tax_module_asset: unreadable output line in batch %s: %s", batch.id, exc)
+            continue
+        if not isinstance(raw, dict):
+            continue
+        response = raw.get("response")
+        if raw.get("error") or not isinstance(response, dict) or response.get("status_code", 200) != 200:
+            continue
+        delivered_custom_ids.add(str(raw.get("custom_id")))
+        try:
             body = response.get("body")
             if not isinstance(body, dict):
                 raise ValueError("Missing body.")
@@ -727,7 +902,10 @@ def _read_tax_module_batch_labels(
             payload_by_clause_uuid.update(parsed)
         except (TypeError, ValueError, KeyError, json.JSONDecodeError) as exc:
             context.log.warning("tax_module_asset: parse error for batch line: %s", exc)
-    return payload_by_clause_uuid
+    return payload_by_clause_uuid, delivered_custom_ids
+
+
+_UNREAD = "unread"
 
 
 def _resume_and_apply_tax_module_batch(
@@ -737,6 +915,7 @@ def _resume_and_apply_tax_module_batch(
     client: "OpenAI",
     db: DBResource,
     batch_row: dict[str, Any],
+    batch_requests: dict[str, set[str]] | None | Literal["unread"] = _UNREAD,
 ) -> None:
     batch = poll_batch_until_terminal(
         context,
@@ -754,13 +933,17 @@ def _resume_and_apply_tax_module_batch(
             model_name=str(batch_row["model_name"]),
             batch_key=str(batch_row["batch_key"]),
         )
-    batch_clause_uuids = _read_tax_module_batch_clause_uuids(
-        client,
-        input_file_id=getattr(batch, "input_file_id", None) or batch_row.get("input_file_id"),
-    )
+    if batch_requests == _UNREAD:
+        batch_requests = _read_tax_module_batch_requests(
+            client,
+            input_file_id=getattr(batch, "input_file_id", None) or batch_row.get("input_file_id"),
+        )
     labels_by_clause_uuid: dict[str, list[str]] = {}
+    delivered_custom_ids: set[str] = set()
     if batch.status == "completed":
-        labels_by_clause_uuid = _read_tax_module_batch_labels(context, client=client, batch=batch)
+        labels_by_clause_uuid, delivered_custom_ids = _read_tax_module_batch_output(
+            context, client=client, batch=batch
+        )
     else:
         context.log.warning(
             "tax_module_asset: batch %s ended with status=%s; no assignments applied.",
@@ -785,29 +968,93 @@ def _resume_and_apply_tax_module_batch(
                     "model_name": model_name,
                 }
             )
-    # Stored clause rows mean "labeled or waiting in an unapplied batch": the run loop skips an
-    # agreement whose stored clauses equal its extracted ones. A clause this batch did not label
-    # (failed, expired or cancelled batch, failed request, unparsable output) therefore loses its
-    # row, in the same transaction as the applied mark, and the next run sends its agreement again.
-    unlabeled_clause_uuids = sorted(batch_clause_uuids - labels_by_clause_uuid.keys())
+
+    # Stored clause rows mean "labeled or waiting in an unapplied batch". A request that did not
+    # reach the model makes its agreements lose all their tax clause rows, in the same
+    # transaction as the applied mark, so the next run sends them again. A clause the model left
+    # out of an answer keeps its row: sending it again could bill it on every run.
+    failed_clause_uuids: set[str] = set()
+    left_out_clause_uuids: set[str] = set()
+    if batch_requests is not None:
+        for custom_id, clause_uuids in batch_requests.items():
+            if custom_id in delivered_custom_ids:
+                left_out_clause_uuids.update(clause_uuids - labels_by_clause_uuid.keys())
+            else:
+                failed_clause_uuids.update(clause_uuids)
+
     with engine.begin() as conn:
+        if _lock_tax_module_batch_is_applied(conn, db.database, batch_id=str(batch.id)):
+            context.log.info("tax_module_asset: batch %s is already applied; skipping.", batch.id)
+            return
         if assignments:
             upsert_tax_clause_assignments(
                 cast(list[dict[str, object]], cast(object, assignments)),
                 schema=db.database,
                 conn=conn,
             )
-        if unlabeled_clause_uuids:
-            _delete_tax_clauses(conn, db.database, clause_uuids=unlabeled_clause_uuids)
-        _mark_tax_module_batch_applied(conn, db.database, batch_id=str(batch.id))
-    if unlabeled_clause_uuids:
-        context.log.warning(
-            "tax_module_asset: batch %s left %s of %s clauses unlabeled; their clause rows were "
-            + "removed so the next run sends their agreements again.",
-            batch.id,
-            len(unlabeled_clause_uuids),
-            len(batch_clause_uuids),
+        retry_agreement_uuids = _fetch_agreement_uuids_for_tax_clauses(
+            conn,
+            schema=db.database,
+            clause_uuids=sorted(failed_clause_uuids),
         )
+        left_out_agreement_uuids = (
+            _fetch_agreement_uuids_for_tax_clauses(
+                conn,
+                schema=db.database,
+                clause_uuids=sorted(left_out_clause_uuids),
+            )
+            - retry_agreement_uuids
+        )
+        if retry_agreement_uuids:
+            _delete_tax_clauses_of_agreements(
+                conn,
+                db.database,
+                agreement_uuids=sorted(retry_agreement_uuids),
+            )
+        _mark_tax_module_batch_applied(conn, db.database, batch_id=str(batch.id))
+
+    if batch_requests is None:
+        context.log.error(
+            "tax_module_asset: the input file of batch %s (batch_key=%s) is gone at OpenAI or was never "
+            + "recorded, so the clauses it sent are unknown. Applied the %s labels its output gave and "
+            + "marked it applied. Its unlabeled clauses keep their rows and are not sent again; the "
+            + "forced-relabel SQL in the module docstring sends them again.",
+            batch.id,
+            batch_row.get("batch_key"),
+            len(labels_by_clause_uuid),
+        )
+    if retry_agreement_uuids:
+        context.log.warning(
+            "tax_module_asset: batch %s: requests for %s clauses did not reach the model (status=%s). "
+            + "Removed all tax clause rows of %s agreements so the next run sends them again: %s.",
+            batch.id,
+            len(failed_clause_uuids),
+            batch.status,
+            len(retry_agreement_uuids),
+            _format_uuids(retry_agreement_uuids),
+        )
+    if left_out_clause_uuids:
+        context.log.warning(
+            "tax_module_asset: batch %s: the model gave no label for %s clauses of %s agreements. They "
+            + "keep their rows and are not sent again: %s.",
+            batch.id,
+            len(left_out_clause_uuids),
+            len(left_out_agreement_uuids),
+            _format_uuids(left_out_agreement_uuids),
+        )
+
+
+def _close_out_tax_module_batch(context: AssetExecutionContext, *, engine: Any, db: DBResource, batch_id: str) -> None:
+    """Mark applied a batch whose clauses have no clause row any more: its labels have no row to
+    attach to, so reading its output would change nothing."""
+    with engine.begin() as conn:
+        if _lock_tax_module_batch_is_applied(conn, db.database, batch_id=batch_id):
+            return
+        _mark_tax_module_batch_applied(conn, db.database, batch_id=batch_id)
+    context.log.info(
+        "tax_module_asset: batch %s covers no current tax clause row; marked it applied without reading its output.",
+        batch_id,
+    )
 
 
 def _resume_other_tax_module_batches_for_scope(
@@ -824,6 +1071,10 @@ def _resume_other_tax_module_batches_for_scope(
     A run with a new logical run or a new scope has a new batch_key, so its key lookup misses an
     earlier batch for the same agreements. Their clause rows exist, so without this the run would
     skip those agreements and leave them unlabeled until the manual asset applies the batch.
+
+    Bounded: the run reads the input file of at most TAX_MODULE_MAX_OTHER_KEY_BATCHES_PER_RUN
+    batches, oldest first. A batch whose clauses have no clause row is closed out, and a batch
+    whose input file is gone is applied, so neither is read again by later runs.
     """
     with engine.begin() as conn:
         other_batches = [
@@ -833,20 +1084,34 @@ def _resume_other_tax_module_batches_for_scope(
         ]
     if not other_batches:
         return
+    if len(other_batches) > TAX_MODULE_MAX_OTHER_KEY_BATCHES_PER_RUN:
+        context.log.warning(
+            "%s: %s unapplied tax batches under other keys; this run checks the oldest %s and leaves %s. "
+            + "08_tax_module_asset with resume_openai_batches=true applies them.",
+            log_prefix,
+            len(other_batches),
+            TAX_MODULE_MAX_OTHER_KEY_BATCHES_PER_RUN,
+            len(other_batches) - TAX_MODULE_MAX_OTHER_KEY_BATCHES_PER_RUN,
+        )
+        other_batches = other_batches[:TAX_MODULE_MAX_OTHER_KEY_BATCHES_PER_RUN]
     client = _oai_client()
     scope = set(scoped_uuids)
     for batch_row in other_batches:
-        batch_clause_uuids = _read_tax_module_batch_clause_uuids(client, input_file_id=batch_row["input_file_id"])
-        with engine.begin() as conn:
-            covered_agreement_uuids = _fetch_agreement_uuids_for_tax_clauses(
-                conn,
-                schema=db.database,
-                clause_uuids=sorted(batch_clause_uuids),
-            )
-        if not covered_agreement_uuids & scope:
-            continue
+        batch_requests = _read_tax_module_batch_requests(client, input_file_id=batch_row["input_file_id"])
+        if batch_requests is not None:
+            with engine.begin() as conn:
+                covered_agreement_uuids = _fetch_agreement_uuids_for_tax_clauses(
+                    conn,
+                    schema=db.database,
+                    clause_uuids=sorted(set[str]().union(*batch_requests.values())),
+                )
+            if not covered_agreement_uuids:
+                _close_out_tax_module_batch(context, engine=engine, db=db, batch_id=str(batch_row["batch_id"]))
+                continue
+            if not covered_agreement_uuids & scope:
+                continue
         context.log.info(
-            "%s: applying unapplied batch %s (batch_key=%s), which covers this scope.",
+            "%s: applying unapplied batch %s (batch_key=%s), which covers this scope or has no input file.",
             log_prefix,
             batch_row["batch_id"],
             batch_row["batch_key"],
@@ -857,6 +1122,7 @@ def _resume_other_tax_module_batches_for_scope(
             client=client,
             db=db,
             batch_row=batch_row,
+            batch_requests=batch_requests,
         )
 
 
@@ -898,6 +1164,28 @@ def _run_tax_module_for_agreements(
                 TAX_MODULE_LLM_BATCHES_TABLE,
             ),
         )
+
+    label_model_name = pipeline_config.tax_module_llm_model
+    # None turns the model rule off in the selection and in the compare. A config without the
+    # field (an older fake or caller) gets the default: off, so nothing is relabeled.
+    relabel_on_model_change = bool(getattr(pipeline_config, "tax_module_relabel_on_model_change", False))
+    relabel_model_name = label_model_name if relabel_on_model_change else None
+    if relabel_model_name is None:
+        with engine.begin() as conn:
+            other_model_count = _count_agreements_with_other_model_labels(
+                conn,
+                schema=schema,
+                scoped_uuids=scoped_uuids or None,
+                label_model_name=label_model_name,
+            )
+        if other_model_count:
+            context.log.warning(
+                "%s: %s agreements have tax labels from a model other than %s. They are not sent again "
+                + "because tax_module_relabel_on_model_change=false.",
+                log_prefix,
+                other_model_count,
+                label_model_name,
+            )
 
     scoped_batch_key = batch_key_override or (agreement_batch_key(scoped_uuids) if scoped_uuids else None)
     if not pipeline_config.resume_openai_batches:
@@ -958,7 +1246,7 @@ def _run_tax_module_for_agreements(
                 last_uuid=last_uuid,
                 tax_section_standard_ids=tax_section_standard_ids,
                 scoped_uuids=scoped_uuids or None,
-                label_model_name=pipeline_config.tax_module_llm_model,
+                label_model_name=relabel_model_name,
             )
         if not agreement_uuids:
             break
@@ -982,10 +1270,14 @@ def _run_tax_module_for_agreements(
                     schema=schema,
                     agreement_uuids=agreement_uuid_chunk,
                 )
-                label_models_by_agreement = _fetch_tax_label_models_by_agreement(
-                    conn,
-                    schema=schema,
-                    agreement_uuids=agreement_uuid_chunk,
+                label_models_by_agreement = (
+                    {}
+                    if relabel_model_name is None
+                    else _fetch_tax_label_models_by_agreement(
+                        conn,
+                        schema=schema,
+                        agreement_uuids=agreement_uuid_chunk,
+                    )
                 )
             processed_agreement_uuids.extend(agreement_uuid_chunk)
             all_clause_rows = _build_clause_rows(
@@ -1001,7 +1293,7 @@ def _run_tax_module_for_agreements(
                 clause_rows=all_clause_rows,
                 stored_clause_uuids_by_agreement=stored_clause_uuids_by_agreement,
                 label_models_by_agreement=label_models_by_agreement,
-                model_name=pipeline_config.tax_module_llm_model,
+                model_name=relabel_model_name,
             )
             if not changed_agreement_uuids:
                 context.log.info(
