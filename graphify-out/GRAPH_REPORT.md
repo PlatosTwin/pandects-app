@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `910a8b3c`
+- Built from commit: `af6f4610`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -476,14 +476,14 @@
 ## Surprising Connections (you probably didn't know these)
 - `basedpyright JSON Error Gate` --semantically_similar_to--> `Backend Testing Guardrails`  [INFERRED] [semantically similar]
   .github/workflows/backend-quality.yml → backend/ARCHITECTURE.md
-- `6.4 API` --references--> `get_section()`  [INFERRED]
-  docs/plans/smart-reader.md → backend/services/agreements_service.py
 - `10.9.1 After the flag went on (2026-11-18)` --references--> `tocEntryOutlineId()`  [INFERRED]
   docs/plans/smart-reader.md → frontend/client/lib/reader-index.ts
-- `Facts about the server that the audit uses` --references--> `get_agreement_trends()`  [INFERRED]
-  marketplace/audit.md → backend/routes/agreements/__init__.py
-- `Facts about the server that the audit uses` --references--> `get_agreements_summary()`  [INFERRED]
-  marketplace/audit.md → backend/routes/agreements/__init__.py
+- `6.4 API` --references--> `get_section()`  [INFERRED]
+  docs/plans/smart-reader.md → backend/services/agreements_service.py
+- `2. What exists today (integration points)` --references--> `DumpEntrySchema`  [INFERRED]
+  bulk/changelog/DESIGN.md → backend/schemas/public_api.py
+- `10.21 Enricher 0.10.0: blind body sample, body clause rules and the second review (2026-11-20)` --references--> `ReaderOutlineNodeSchema`  [INFERRED]
+  docs/plans/smart-reader.md → backend/schemas/public_api.py
 
 ## Import Cycles
 - None detected.
@@ -1937,7 +1937,7 @@ Nodes (4): block_level_soup_preserve_sequence(), _append_node_sequence(), _flush
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `10.21 Enricher 0.10.0: blind body sample, body clause rules and the second review (2026-11-20)` connect `reader_index.py` to `10. Phases`, `public_api.py`, `XMLRenderer.tsx`?**
-  _High betweenness centrality (0.199) - this node is a cross-community bridge._
+  _High betweenness centrality (0.195) - this node is a cross-community bridge._
 - **Are the 8 inferred relationships involving `McpTests` (e.g. with `ExternalIdentity` and `FulltextSearchBusy`) actually correct?**
   _`McpTests` has 8 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `Public dump table allowlist`, `Bulk tooling dependencies (boto3, PyMySQL, PyYAML)`, `etl` to the rest of the system?**
