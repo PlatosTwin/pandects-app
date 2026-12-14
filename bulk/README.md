@@ -24,7 +24,7 @@ The public download and private production restore use separate table sets:
 - `public_tables.txt` — public SQL dump tables, shared by `push_to_r2.sh` and the docs generator.
 - `private_restore_tables.txt` — internal serving tables added only to the private logical backup used for production restore.
 - `dump_row_filters.txt` — tables dumped with a `WHERE` condition, in both dumps. `xml` is dumped with `latest = 1`: the local table keeps every superseded version, but the dumps hold only each agreement's latest version (verified or not). Every recorded row count (restore manifest, changelog stats) counts only the dumped rows.
-- `table_lists.py` — the one Python reader of the three files above. Everything after `#` on a line is a comment. `push_to_r2.sh` has bash readers with the same rules, and a test checks that they agree.
+- `table_lists.py` — the one Python reader of the three files above. Everything after `#` on a line is a comment. `push_to_r2.sh` has bash readers with the same rules; a test checks that its bash table reader gives the same result.
 - `schema_docs/table_docs.yml` — hand-written table/column descriptions.
 - `schema_docs/generate_schema_docs.py` — introspects the live MariaDB schema, merges the descriptions, and regenerates two checked-in artifacts: `schema_docs/pandects.dbml` (published to [dbdocs.io](https://dbdocs.io/nmbogdan/Pandects) by `.github/workflows/publish-dbdocs.yml`) and `docs/docs/guides/bulk-data-schema.md` (deployed with the docs site).
 
