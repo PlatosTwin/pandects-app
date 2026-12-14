@@ -28,6 +28,12 @@ def _first_column(row: object) -> object:
 class ResultSpec:
     """The parts of a SQLAlchemy result that a test's fake offers.
 
+    The spec is nested because some old hand-written fakes offered different
+    methods on the object that `mappings()` or `scalars()` returned. The old
+    f_xml verify fake had no `fetchall` on the result itself, and its
+    `mappings()` returned an object with only `fetchall`; a flat set could not
+    say both. The old ai_repair_targeting `scalars()` likewise offered only `all`.
+
     `methods` names the result methods the code under test may call, and
     "rowcount" if it may read the row count. Any other access raises
     AssertionError, as the attribute would have been missing on a hand-written

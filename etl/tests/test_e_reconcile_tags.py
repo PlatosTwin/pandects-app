@@ -39,15 +39,22 @@ _FULL_PAGE_REQUESTS = (
     ("rid-5::1", "page-e", "agreement-e", "completed", "full", 2),
     ("rid-9::1", "page-z", "agreement-z", "completed", "full", 1),
 )
-# (request_id, agreement_uuid, status)
+# Older XML versions that are no longer latest: (agreement_uuid, version).
+# rid-5::1 matches version 1 of agreement-e, which must not be read.
+_OLD_XML = (("agreement-e", 1),)
+# (request_id, agreement_uuid, status, mode)
 _SOURCE_VERDICTS = (
-    ("rid-7::1", "agreement-a", "completed"),
-    ("rid-8::1", "agreement-c", "completed"),
-    ("rid-10::1", "agreement-y", "completed"),
-    ("rid-11::1", "agreement-x", "failed"),
+    ("rid-7::1", "agreement-a", "completed", "source"),
+    ("rid-8::1", "agreement-c", "completed", "source"),
+    ("rid-10::1", "agreement-y", "completed", "source"),
+    ("rid-11::1", "agreement-x", "failed", "source"),
+    ("rid-12::1", "agreement-w", "completed", "full"),
 )
 # Every request above except rid-9 and rid-10, which were not polled.
-_POLLED = ["rid-2::1", "rid-1::1", "rid-2::1", "rid-3::1", "rid-4::1", "rid-5::1", "rid-7::1", "rid-8::1", "rid-11::1"]
+_POLLED = [
+    "rid-2::1", "rid-1::1", "rid-2::1", "rid-3::1", "rid-4::1", "rid-5::1",
+    "rid-7::1", "rid-8::1", "rid-11::1", "rid-12::1",
+]
 
 
 def _substring_index(value: object, delimiter: object, count: object) -> str | None:
@@ -82,10 +89,12 @@ def _seeded_sqlite() -> Engine:
                 text("INSERT INTO pdx.ai_repair_full_pages VALUES (:r, :t)"),
                 {"r": request_id, "t": f"<page>{page_uuid}</page>"},
             )
-        for request_id, agreement_uuid, status in _SOURCE_VERDICTS:
+        for agreement_uuid, version in _OLD_XML:
+            _ = conn.execute(text("INSERT INTO pdx.xml VALUES (:a, :v, 0)"), {"a": agreement_uuid, "v": version})
+        for request_id, agreement_uuid, status, mode in _SOURCE_VERDICTS:
             _ = conn.execute(
-                text("INSERT INTO pdx.ai_repair_requests VALUES (:r, NULL, :s, 'source')"),
-                {"r": request_id, "s": status},
+                text("INSERT INTO pdx.ai_repair_requests VALUES (:r, NULL, :s, :m)"),
+                {"r": request_id, "s": status, "m": mode},
             )
             _ = conn.execute(
                 text("INSERT INTO pdx.ai_repair_source_verdicts VALUES (:r, :a)"),
@@ -173,7 +182,8 @@ class ReconcileTagsForRequestsTests(unittest.TestCase):
         result, _ = _reconcile(conn, _POLLED)
 
         # rid-9 was not polled, rid-3 failed, rid-4 is an excerpt request and
-        # rid-5 was made for an older XML version: none of their pages is written.
+        # rid-5 was made for version 1 of agreement-e, which is no longer the
+        # latest XML: none of their pages is written.
         self.assertEqual(
             conn.params_of("UPDATE pdx.tagged_outputs"),
             [
@@ -222,8 +232,9 @@ class ReconcileTagsForRequestsTests(unittest.TestCase):
 
         result, bypass_calls = _reconcile(conn, _POLLED)
 
-        # agreement-a has a source verdict but its page was updated;
-        # agreement-y (rid-10, not polled) and agreement-x (rid-11, failed) are not read.
+        # agreement-a has a source verdict but its page was updated. These are
+        # not read: agreement-y (rid-10, not polled), agreement-x (rid-11,
+        # failed) and agreement-w (rid-12, a full-page request, not a source one).
         self.assertEqual(result, ["agreement-a"])
         self.assertEqual(bypass_calls, [["agreement-c"]])
 
