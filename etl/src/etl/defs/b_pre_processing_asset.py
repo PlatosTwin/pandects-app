@@ -27,7 +27,7 @@ from etl.domain.b_pre_processing import (
     cleanup,
     pre_process,
 )
-from etl.utils.db_utils import upsert_pages
+from etl.utils.db_utils import insert_or_update_pages_by_order, update_pages_by_uuid
 from etl.utils.post_asset_refresh import run_post_asset_refresh, run_pre_asset_gating
 from etl.utils.pipeline_state_sql import canonical_pre_processing_queue_sql
 from etl.utils.logical_job_runs import (
@@ -148,7 +148,7 @@ def _run_pre_processing_from_scratch(
 
             if staged_pages:
                 try:
-                    upsert_pages(staged_pages, "insert", db.database, conn)
+                    insert_or_update_pages_by_order(staged_pages, db.database, conn)
                     agreement_count = len(
                         {p.agreement_uuid for p in staged_pages if p.agreement_uuid}
                     )
@@ -351,8 +351,8 @@ def pre_processing_asset(
 
                 if staged_pages:
                     try:
-                        upsert_pages(
-                            staged_pages, "update", db.database, conn
+                        update_pages_by_uuid(
+                            staged_pages, db.database, conn
                         )
                         
                         num_agr = len(set(p["agreement_uuid"] for p in pages))
