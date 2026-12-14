@@ -6,7 +6,7 @@ This repo is open to outside contributions, but not every subsystem is equally a
 
 ## Repo layout
 
-- `frontend/`: Vite + React client, SSR/prerender server, shared frontend types
+- `frontend/`: Vite + React client, build-time prerender code, shared frontend types
 - `backend/`: Flask API, auth/session logic, MCP routes, OpenAPI source
 - `docs/`: Docusaurus guides and API reference site
 - `etl/`: Dagster pipelines and ML/data processing code

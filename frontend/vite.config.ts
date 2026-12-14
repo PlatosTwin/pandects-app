@@ -69,9 +69,7 @@ export default defineConfig(({ mode }) => {
 // minus CSP (Vite's dev client uses inline scripts) and HSTS (dev runs on
 // localhost).
 function devSecurityHeadersPlugin(): Plugin {
-  const devHeaders = Object.entries(FRONTEND_SECURITY_HEADERS).filter(
-    ([name]) => name !== "Content-Security-Policy" && name !== "Strict-Transport-Security",
-  );
+  const devHeaders = Object.entries(FRONTEND_SECURITY_HEADERS);
   return {
     name: "dev-security-headers",
     apply: "serve",
