@@ -58,7 +58,6 @@ from etl.utils.logical_job_runs import (
     start_or_resume_logical_run,
 )
 from etl.utils.db_utils import upsert_agreements as _upsert_agreements
-from etl.utils.post_asset_refresh import run_post_asset_refresh
 from etl.utils.schema_guards import assert_tables_exist
 
 UpsertAgreements = Callable[[Sequence[FilingMetadata], str, Connection], None]
@@ -909,9 +908,7 @@ def _run_staging(
         with engine.begin() as conn:
             _, deleted_uuids = _reconcile_corpus_duplicates(context, conn, schema)
         scoped_agreement_uuids = sorted(inserted_agreement_uuids - deleted_uuids)
-        run_post_asset_refresh(context, db, pipeline_config)
 
-        # Only mark the run successful after downstream refresh work completes.
         with engine.begin() as conn:
             _ = conn.execute(
                 text(

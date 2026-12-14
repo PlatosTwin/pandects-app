@@ -12,6 +12,7 @@ from etl.defs.d_ai_repair_asset import (
     ingestion_cleanup_a_ai_repair_enqueue_asset,
     ingestion_cleanup_b_ai_repair_enqueue_asset,
 )
+from etl.defs.e_reconcile_tags import ingestion_cleanup_a_reconcile_tags
 from etl.defs.f_xml_asset import ingestion_cleanup_a_xml_verify_asset
 from etl.defs.f_xml_repair_cycle_asset import (
     ingestion_cleanup_a_post_repair_build_xml_asset,
@@ -149,6 +150,10 @@ def _fallback_scope(
     return list(fallback_agreement_uuids)
 
 
+class _StageBodyRan(Exception):
+    pass
+
+
 class IngestionCleanupScopeResumeTests(unittest.TestCase):
     def test_cleanup_a_xml_verify_does_not_resume_unrelated_stranded_batch(self) -> None:
         db = _FakeDB()
@@ -172,7 +177,6 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
                 "etl.defs.f_xml_asset._fetch_unpulled_xml_verify_batch",
                 side_effect=AssertionError("cleanup verify should not inspect unrelated stranded batches"),
             ),
-            patch("etl.defs.f_xml_asset.run_post_asset_refresh", return_value=None),
         ):
             decorated_fn = getattr(cast(object, ingestion_cleanup_a_xml_verify_asset.op.compute_fn), "decorated_fn")
             result = decorated_fn(
@@ -200,7 +204,7 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
         )
 
         with (
-            patch("etl.defs.d_ai_repair_asset.should_skip_managed_stage", return_value=(False, None)),
+            patch("etl.utils.logical_job_runs.should_skip_managed_stage", return_value=(False, None)),
             patch("etl.defs.d_ai_repair_asset._oai_client", side_effect=AssertionError("resume path should not create an OpenAI client")),
             patch("etl.defs.d_ai_repair_asset.assert_tables_exist"),
             patch(
@@ -208,7 +212,7 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
                 side_effect=_fallback_scope,
             ),
             patch("etl.defs.d_ai_repair_asset.load_active_logical_run", return_value=None),
-            patch("etl.defs.d_ai_repair_asset.mark_logical_run_stage_completed", return_value=None),
+            patch("etl.utils.logical_job_runs.mark_logical_run_stage_completed", return_value=None),
             patch(
                 "etl.defs.d_ai_repair_asset._fetch_open_ai_repair_batch_for_scope",
                 return_value={"batch_id": "batch-scope"},
@@ -222,7 +226,6 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
                 return_value=["agreement-1"],
             ),
             patch("etl.defs.d_ai_repair_asset._fetch_candidates"),
-            patch("etl.defs.d_ai_repair_asset.run_post_asset_refresh"),
         ):
             enqueue_fn = getattr(cast(object, ingestion_cleanup_a_ai_repair_enqueue_asset.op.compute_fn), "decorated_fn")
             result = enqueue_fn(
@@ -257,7 +260,7 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
         with (
             patch("etl.defs.d_ai_repair_asset._oai_client", side_effect=AssertionError("resume path should not create an OpenAI client")),
             patch("etl.defs.d_ai_repair_asset.assert_tables_exist"),
-            patch("etl.defs.d_ai_repair_asset.should_skip_managed_stage", return_value=(False, None)),
+            patch("etl.utils.logical_job_runs.should_skip_managed_stage", return_value=(False, None)),
             patch(
                 "etl.defs.d_ai_repair_asset.start_or_resume_logical_run",
                 return_value=SimpleNamespace(
@@ -266,7 +269,7 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
                     resumed_existing=False,
                 ),
             ),
-            patch("etl.defs.d_ai_repair_asset.mark_logical_run_stage_completed", return_value=None),
+            patch("etl.utils.logical_job_runs.mark_logical_run_stage_completed", return_value=None),
             patch(
                 "etl.defs.d_ai_repair_asset._fetch_candidates",
                 side_effect=[
@@ -291,7 +294,6 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
                 "etl.defs.d_ai_repair_asset._fetch_batch_agreement_uuids",
                 side_effect=AssertionError("cleanup_b should not resume unrelated global batches"),
             ),
-            patch("etl.defs.d_ai_repair_asset.run_post_asset_refresh"),
         ):
             enqueue_fn = getattr(cast(object, ingestion_cleanup_b_ai_repair_enqueue_asset.op.compute_fn), "decorated_fn")
             result = enqueue_fn(
@@ -332,7 +334,7 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
                 ),
             ),
             patch(
-                "etl.defs.d_ai_repair_asset.should_skip_managed_stage",
+                "etl.utils.logical_job_runs.should_skip_managed_stage",
                 return_value=(True, "ingestion_cleanup_b_post_repair_verify_xml"),
             ),
             patch(
@@ -367,7 +369,6 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
                 "etl.defs.f_xml_repair_cycle_asset._fetch_unpulled_xml_verify_batch",
                 side_effect=AssertionError("cleanup post-repair build should not inspect unrelated verify batches"),
             ),
-            patch("etl.defs.f_xml_repair_cycle_asset.run_post_asset_refresh", return_value=None),
         ):
             decorated_fn = getattr(cast(object, ingestion_cleanup_a_post_repair_build_xml_asset.op.compute_fn), "decorated_fn")
             result = decorated_fn(
@@ -400,7 +401,6 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
                 "etl.defs.f_xml_repair_cycle_asset._fetch_unpulled_xml_verify_batch",
                 side_effect=AssertionError("cleanup post-repair verify should not inspect unrelated stranded batches"),
             ),
-            patch("etl.defs.f_xml_repair_cycle_asset.run_post_asset_refresh", return_value=None),
         ):
             decorated_fn = getattr(cast(object, ingestion_cleanup_a_post_repair_verify_xml_asset.op.compute_fn), "decorated_fn")
             result = decorated_fn(
@@ -424,6 +424,7 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
             taxonomy_llm_sections_per_request=1,
             enable_section_taxonomy=True,
             queue_run_mode=QueueRunMode.SINGLE_BATCH,
+            runs_single_batch=lambda: True,
             resume_openai_batches=True,
         )
         expected_scope_key = agreement_batch_key(["agreement-1", "agreement-2"])
@@ -469,6 +470,7 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
                     enable_tax_taxonomy=True,
                     resume_openai_batches=True,
                     queue_run_mode="SINGLE_BATCH",
+                    runs_single_batch=lambda: True,
                 ),
             ),
         )
@@ -476,7 +478,6 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
 
         with (
             patch("etl.defs.k_tax_module_asset.assert_tables_exist", return_value=None),
-            patch("etl.defs.k_tax_module_asset.runs_single_batch", return_value=True),
             patch("etl.defs.k_tax_module_asset.should_skip_managed_stage", return_value=(False, None)),
             patch(
                 "etl.defs.k_tax_module_asset.load_active_scope_for_job",
@@ -509,7 +510,6 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
                 return_value=SimpleNamespace(files=_FakeBatchFiles(), batches=_FakeBatchAPI()),
             ),
             patch("etl.defs.k_tax_module_asset._resume_and_apply_tax_module_batch", return_value=None),
-            patch("etl.defs.k_tax_module_asset.run_post_asset_refresh", return_value=None),
         ):
             decorated_fn = getattr(cast(object, ingestion_cleanup_a_tax_module_asset.op.compute_fn), "decorated_fn")
             _ = decorated_fn(
@@ -521,6 +521,41 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
 
         self.assertEqual(fetch_batch.call_args.kwargs["batch_key"], expected_batch_key)
         self.assertEqual(create_lines.call_args.kwargs["batch_key"], expected_batch_key)
+
+    def test_ingestion_cleanup_a_unguarded_stages_still_run_when_marked_completed(self) -> None:
+        # These stages have no resume skip guard today. A separate change decides
+        # whether they should skip; until then they must run even when completed.
+        cases = (
+            ("ingestion_cleanup_a_reconcile_tags", ingestion_cleanup_a_reconcile_tags, "etl.defs.e_reconcile_tags._reconcile_tags_for_requests"),
+            (
+                "ingestion_cleanup_a_post_repair_build_xml",
+                ingestion_cleanup_a_post_repair_build_xml_asset,
+                "etl.defs.f_xml_repair_cycle_asset.load_active_scope_for_job",
+            ),
+            (
+                "ingestion_cleanup_a_post_repair_verify_xml",
+                ingestion_cleanup_a_post_repair_verify_xml_asset,
+                "etl.defs.f_xml_repair_cycle_asset.load_active_scope_for_job",
+            ),
+        )
+        for stage_name, asset, first_body_step in cases:
+            with self.subTest(stage_name=stage_name):
+                with (
+                    patch("etl.utils.logical_job_runs.should_skip_managed_stage", return_value=(True, stage_name)),
+                    patch(
+                        "etl.defs.f_xml_repair_cycle_asset.should_skip_managed_stage",
+                        return_value=(True, stage_name),
+                    ),
+                    patch(first_body_step, side_effect=_StageBodyRan),
+                    self.assertRaises(_StageBodyRan),
+                ):
+                    decorated_fn = getattr(cast(object, asset.op.compute_fn), "decorated_fn")
+                    _ = decorated_fn(
+                        cast(AssetExecutionContext, cast(object, SimpleNamespace(log=_FakeLog()))),
+                        cast(DBResource, cast(object, _FakeDB())),
+                        PipelineConfig(),
+                        ["agreement-1"],
+                    )
 
 
 if __name__ == "__main__":

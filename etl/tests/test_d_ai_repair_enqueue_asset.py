@@ -155,7 +155,6 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
             patch("etl.defs.d_ai_repair_asset._insert_batch_row"),
             patch("etl.defs.d_ai_repair_asset._insert_requests"),
             patch("etl.defs.d_ai_repair_asset._mark_xml_ai_repair_attempted", return_value=1),
-            patch("etl.defs.d_ai_repair_asset.run_post_asset_refresh"),
         ):
             result = _enqueue_ai_repair_for_agreements(
                 cast(AssetExecutionContext, cast(object, context)),
@@ -242,7 +241,6 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
             patch("etl.defs.d_ai_repair_asset._insert_batch_row"),
             patch("etl.defs.d_ai_repair_asset._insert_requests"),
             patch("etl.defs.d_ai_repair_asset._mark_xml_ai_repair_attempted", return_value=1),
-            patch("etl.defs.d_ai_repair_asset.run_post_asset_refresh"),
         ):
             _ = _enqueue_ai_repair_for_agreements(
                 cast(AssetExecutionContext, cast(object, context)),
@@ -271,7 +269,7 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
         )
 
         with (
-            patch("etl.defs.d_ai_repair_asset.should_skip_managed_stage", return_value=(False, None)),
+            patch("etl.utils.logical_job_runs.should_skip_managed_stage", return_value=(False, None)),
             patch(
                 "etl.defs.d_ai_repair_asset._oai_client",
                 side_effect=AssertionError("resume path should not create an OpenAI client"),
@@ -286,7 +284,6 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
                 return_value=["agreement-old"],
             ) as fetch_batch_agreements,
             patch("etl.defs.d_ai_repair_asset._fetch_candidates") as fetch_candidates,
-            patch("etl.defs.d_ai_repair_asset.run_post_asset_refresh"),
         ):
             enqueue_fn = getattr(ai_repair_enqueue_asset.op.compute_fn, "decorated_fn")
             result = enqueue_fn(
@@ -316,7 +313,7 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
         )
 
         with (
-            patch("etl.defs.d_ai_repair_asset.should_skip_managed_stage", return_value=(False, None)),
+            patch("etl.utils.logical_job_runs.should_skip_managed_stage", return_value=(False, None)),
             patch(
                 "etl.defs.d_ai_repair_asset._oai_client",
                 side_effect=AssertionError("resume path should not create an OpenAI client"),
@@ -327,7 +324,7 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
                 side_effect=_fallback_scope,
             ),
             patch("etl.defs.d_ai_repair_asset.load_active_logical_run", return_value=None),
-            patch("etl.defs.d_ai_repair_asset.mark_logical_run_stage_completed", return_value=None),
+            patch("etl.utils.logical_job_runs.mark_logical_run_stage_completed", return_value=None),
             patch(
                 "etl.defs.d_ai_repair_asset._fetch_open_ai_repair_batch_for_scope",
                 return_value={"batch_id": "batch-scope"},
@@ -341,7 +338,6 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
                 return_value=["agreement-1"],
             ) as fetch_batch_agreements,
             patch("etl.defs.d_ai_repair_asset._fetch_candidates") as fetch_candidates,
-            patch("etl.defs.d_ai_repair_asset.run_post_asset_refresh"),
         ):
             enqueue_fn = getattr(regular_ingest_ai_repair_enqueue_asset.op.compute_fn, "decorated_fn")
             result = enqueue_fn(
@@ -376,10 +372,10 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
         )
 
         with (
-            patch("etl.defs.d_ai_repair_asset.should_skip_managed_stage", return_value=(False, None)),
+            patch("etl.utils.logical_job_runs.should_skip_managed_stage", return_value=(False, None)),
             patch("etl.defs.d_ai_repair_asset.load_active_scope_for_job", return_value=[]),
             patch("etl.defs.d_ai_repair_asset.load_active_logical_run", return_value=None),
-            patch("etl.defs.d_ai_repair_asset.mark_logical_run_stage_completed", return_value=None),
+            patch("etl.utils.logical_job_runs.mark_logical_run_stage_completed", return_value=None),
             patch(
                 "etl.defs.d_ai_repair_asset._fetch_open_ai_repair_batch_for_scope",
                 side_effect=AssertionError("empty scoped run should not inspect repair batches"),
@@ -388,7 +384,6 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
                 "etl.defs.d_ai_repair_asset._fetch_candidates",
                 side_effect=AssertionError("empty scoped run should not select repair candidates"),
             ),
-            patch("etl.defs.d_ai_repair_asset.run_post_asset_refresh", return_value=None),
         ):
             enqueue_fn = getattr(regular_ingest_ai_repair_enqueue_asset.op.compute_fn, "decorated_fn")
             result = enqueue_fn(
@@ -423,7 +418,6 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
                 return_value=[],
             ) as fetch_candidates,
             patch("etl.defs.d_ai_repair_asset._fetch_source_verdict_candidates", return_value=[]),
-            patch("etl.defs.d_ai_repair_asset.run_post_asset_refresh", return_value=None),
         ):
             result = _enqueue_ai_repair_for_agreements(
                 cast(AssetExecutionContext, cast(object, context)),
@@ -460,7 +454,7 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
 
         with (
             patch(
-                "etl.defs.d_ai_repair_asset.should_skip_managed_stage",
+                "etl.utils.logical_job_runs.should_skip_managed_stage",
                 return_value=(True, "regular_ingest_ai_repair_poll"),
             ),
             patch(
@@ -485,7 +479,7 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
 
         with (
             patch(
-                "etl.defs.d_ai_repair_asset.should_skip_managed_stage",
+                "etl.utils.logical_job_runs.should_skip_managed_stage",
                 return_value=(True, "regular_ingest_reconcile_tags"),
             ),
             patch(
