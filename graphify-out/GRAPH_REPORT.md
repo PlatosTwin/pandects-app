@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `8063bad8`
+- Built from commit: `31bf1f6b`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -470,8 +470,8 @@
   docs/plans/smart-reader.md → frontend/client/lib/reader-index.ts
 - `6.4 API` --references--> `get_section()`  [INFERRED]
   docs/plans/smart-reader.md → backend/services/agreements_service.py
-- `2.3 XML and ETL` --references--> `convert_to_xml()`  [INFERRED]
-  docs/plans/smart-reader.md → etl/src/etl/domain/f_xml.py
+- `2. What exists today (integration points)` --references--> `DumpEntrySchema`  [INFERRED]
+  bulk/changelog/DESIGN.md → backend/schemas/public_api.py
 
 ## Import Cycles
 - None detected.
@@ -1849,7 +1849,7 @@ Nodes (4): _coerce_float(), _coerce_int(), _refresh_agreement_trends_summary_tab
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `10.21 Enricher 0.10.0: blind body sample, body clause rules and the second review (2026-11-20)` connect `reader_index.py` to `10. Phases`, `public_api.py`, `AgreementReader.tsx`?**
-  _High betweenness centrality (0.177) - this node is a cross-community bridge._
+  _High betweenness centrality (0.152) - this node is a cross-community bridge._
 - **Are the 8 inferred relationships involving `McpTests` (e.g. with `ExternalIdentity` and `FulltextSearchBusy`) actually correct?**
   _`McpTests` has 8 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `Public dump table allowlist`, `Bulk tooling dependencies (boto3, PyMySQL, PyYAML)`, `etl` to the rest of the system?**
@@ -1857,7 +1857,7 @@ _Questions this graph is uniquely positioned to answer:_
 - **Should `NavigationMobileMenu.tsx` be split into smaller, more focused modules?**
   _Cohesion score 0.03771824603491936 - nodes in this community are weakly interconnected._
 - **Why does `ReaderOutlineNode` connect `AgreementReader.tsx` to `reader_index.py`?**
-  _High betweenness centrality (0.164) - this node is a cross-community bridge._
+  _High betweenness centrality (0.140) - this node is a cross-community bridge._
 
 ### Low-confidence Hints
 _AMBIGUOUS edges — the extractor was unsure. Verify before acting on these._
