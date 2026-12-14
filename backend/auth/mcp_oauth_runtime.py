@@ -121,6 +121,9 @@ def mcp_oauth_refresh_token_ttl_seconds() -> int:
 
 
 def mcp_oauth_metadata() -> McpOAuthMetadata:
+    # Imported here because mcp_runtime imports this module at load time.
+    from backend.auth.mcp_runtime import mcp_supported_scopes
+
     issuer = mcp_oauth_issuer()
     return {
         "issuer": issuer,
@@ -134,12 +137,7 @@ def mcp_oauth_metadata() -> McpOAuthMetadata:
         "grant_types_supported": ["authorization_code", "refresh_token"],
         "token_endpoint_auth_methods_supported": ["none"],
         "code_challenge_methods_supported": ["S256"],
-        "scopes_supported": [
-            "sections:search",
-            "agreements:search",
-            "agreements:read",
-            "agreements:read_fulltext",
-        ],
+        "scopes_supported": list(mcp_supported_scopes()),
     }
 
 

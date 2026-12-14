@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import tempfile
 import unittest
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 from unittest.mock import patch
 
 if TYPE_CHECKING:
@@ -339,6 +339,29 @@ class PandectsTokenKeyLookupTests(_AuthAppTestCase):
         _other_kid, other_pem = generate_signing_keypair()
         self.assertIsNone(self._authenticate(self._token(private_pem=other_pem, kid=self.keys[0][0])))
         self.assertIsNone(self._authenticate("opaque-zitadel-access-token"))
+
+
+class OAuthMetadataScopesTests(_AuthAppTestCase):
+    """BE-MA-17: OAuth metadata must list the scopes MCP auth accepts."""
+
+    def test_default_scopes_are_unchanged(self) -> None:
+        from backend.auth.mcp_oauth_runtime import mcp_oauth_metadata
+
+        os.environ.pop("MCP_SUPPORTED_SCOPES", None)
+        payload = cast(dict[str, object], mcp_oauth_metadata())
+        self.assertEqual(
+            payload["scopes_supported"],
+            ["sections:search", "agreements:search", "agreements:read", "agreements:read_fulltext"],
+        )
+
+    def test_scopes_follow_mcp_supported_scopes_env(self) -> None:
+        from backend.auth.mcp_oauth_runtime import mcp_oauth_metadata
+        from backend.auth.mcp_runtime import mcp_supported_scopes
+
+        os.environ["MCP_SUPPORTED_SCOPES"] = "sections:search, agreements:read"
+        payload = cast(dict[str, object], mcp_oauth_metadata())
+        self.assertEqual(payload["scopes_supported"], ["sections:search", "agreements:read"])
+        self.assertEqual(payload["scopes_supported"], list(mcp_supported_scopes()))
 
 
 if __name__ == "__main__":
