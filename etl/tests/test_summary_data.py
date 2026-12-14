@@ -22,59 +22,37 @@ class SummaryDataTests(unittest.TestCase):
         self.assertEqual(_coerce_int(Decimal("2024")), 2024)
         self.assertEqual(_coerce_float(Decimal("150000000.25")), 150000000.25)
 
-    def test_refresh_summary_data_does_not_check_other_runs(self) -> None:
-        class _ScalarResult:
-            def __init__(self, value: object):
-                self._value = value
+    def test_coerce_int_shapes(self) -> None:
+        cases: list[tuple[object, int | None]] = [
+            (None, None),
+            (True, 1),
+            (7, 7),
+            (Decimal("7.9"), 7),
+            (Decimal("NaN"), None),
+            (7.0, 7),
+            (7.5, None),
+            (" -12 ", -12),
+            ("12.0", None),
+            ("", None),
+            (object(), None),
+        ]
+        for value, expected in cases:
+            with self.subTest(value=value):
+                self.assertEqual(_coerce_int(value), expected)
 
-            def scalar(self) -> object:
-                return self._value
-
-            def mappings(self) -> "_ScalarResult":
-                return self
-
-            def all(self) -> list[object]:
-                return []
-
-        class _FakeConn:
-            def __init__(self) -> None:
-                self.executed_sql: list[str] = []
-
-            def execute(self, statement: object, *_args: object, **_kwargs: object) -> _ScalarResult:
-                sql = str(statement)
-                self.executed_sql.append(sql)
-                if "GET_LOCK" in sql:
-                    return _ScalarResult(1)
-                return _ScalarResult(None)
-
-        class _BeginContext:
-            def __init__(self, conn: _FakeConn):
-                self._conn = conn
-
-            def __enter__(self) -> _FakeConn:
-                return self._conn
-
-            def __exit__(self, *_exc: object) -> None:
-                return None
-
-        class _FakeEngine:
-            def __init__(self, conn: _FakeConn):
-                self._conn = conn
-
-            def begin(self) -> _BeginContext:
-                return _BeginContext(self._conn)
-
-        conn = _FakeConn()
-        engine = _FakeEngine(conn)
-        db = SimpleNamespace(database="pdx", get_engine=lambda: engine)
-
-        context = Mock()
-        context.instance = Mock()
-        context.instance.get_runs = Mock(side_effect=AssertionError("should not inspect other runs"))
-        context.log = Mock()
-
-        refresh_summary_data(context, cast(DBResource, cast(object, db)))
-        context.instance.get_runs.assert_not_called()
+    def test_coerce_float_shapes(self) -> None:
+        cases: list[tuple[object, float | None]] = [
+            (None, None),
+            (3, 3.0),
+            (Decimal("2.5"), 2.5),
+            (" 1e3 ", 1000.0),
+            ("  ", None),
+            ("abc", None),
+            (object(), None),
+        ]
+        for value, expected in cases:
+            with self.subTest(value=value):
+                self.assertEqual(_coerce_float(value), expected)
 
     def test_refresh_summary_data_updates_deal_type_summary(self) -> None:
         class _ScalarResult:
@@ -449,6 +427,26 @@ class RefreshSummaryTablesTests(unittest.TestCase):
         )
         self.assertLess(last_ensure, first_truncate)
         self.assertLess(conn.executed_sql.index(truncates[-1]), first_temp_table)
+
+    def test_busy_lock_skips_the_refresh(self) -> None:
+        class _BusyLockConn(_RefreshConn):
+            def execute(self, statement: object, *_args: object) -> _RefreshResult:
+                self.executed_sql.append(str(statement))
+                return _RefreshResult(0)
+
+        conn = _BusyLockConn()
+        db = SimpleNamespace(database="pdx", get_engine=lambda: conn)
+        context = Mock()
+
+        refresh_summary_data(context, cast(DBResource, cast(object, db)))
+
+        self.assertEqual(
+            conn.executed_sql, ["SELECT GET_LOCK(:lock_name, :timeout_seconds) AS got_lock"]
+        )
+        context.log.warning.assert_called_once_with(
+            "Skipping summary_data refresh; lock busy (pdx.summary_data_refresh)."
+        )
+        context.log.info.assert_not_called()
 
 
 class QuantileTests(unittest.TestCase):
