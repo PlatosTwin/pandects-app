@@ -333,6 +333,7 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
             patch("etl.defs.d_ai_repair_asset._oai_client", side_effect=AssertionError("resume path should not create an OpenAI client")),
             patch("etl.defs.d_ai_repair_asset.assert_tables_exist"),
             patch("etl.utils.logical_job_runs.should_skip_managed_stage", return_value=(False, None)),
+            patch("etl.defs.d_ai_repair_asset._select_unverified_repaired_xml_for_requeue", return_value=[]),
             patch(
                 "etl.defs.d_ai_repair_asset.start_or_resume_logical_run",
                 return_value=SimpleNamespace(
@@ -397,6 +398,7 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
 
         with (
             patch("etl.defs.d_ai_repair_asset._select_ai_repair_scope", return_value=["agreement-1"]),
+            patch("etl.defs.d_ai_repair_asset._select_unverified_repaired_xml_for_requeue", return_value=[]),
             patch(
                 "etl.defs.d_ai_repair_asset.start_or_resume_logical_run",
                 return_value=SimpleNamespace(
