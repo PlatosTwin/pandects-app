@@ -293,10 +293,13 @@ def create_split_manifest(
     agreement_type_counts_by_split = {
         split_name: {
             agreement_type: int(
-                (
-                    (agreement_meta["agreement_type"] == agreement_type)
-                    & (agreement_meta["agreement_uuid"].isin(split_lists[split_name]))
-                ).sum()
+                cast(
+                    int,
+                    (
+                        (agreement_meta["agreement_type"] == agreement_type)
+                        & (agreement_meta["agreement_uuid"].isin(split_lists[split_name]))
+                    ).sum(),
+                )
             )
             for agreement_type in AGREEMENT_TYPE_LABELS
         }

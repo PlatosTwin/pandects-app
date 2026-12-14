@@ -848,7 +848,7 @@ def train_review_model(
     val_documents = build_agreement_documents(val_df)
     page_model_hyperparameters = _load_page_model_hyperparameters(optuna_path)
     _log(
-        f"[review] using page-model hyperparameters: "
+        "[review] using page-model hyperparameters: "
         + f"c1={page_model_hyperparameters['c1']:.6f}, "
         + f"c2={page_model_hyperparameters['c2']:.6f}, "
         + f"tfidf_max_features={page_model_hyperparameters['tfidf_max_features']}"

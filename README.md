@@ -148,6 +148,14 @@ A small contributor-focused `Makefile` is provided:
 - `make dev-frontend`
 - `make docs-build`
 - `make etl-typecheck`
+- `make backend-typecheck`
+- `make api-check`
+- `make frontend-lint`
+- `make etl-test`
+- `make etl-lint`
+- `make env-docs-check`
+- `make changelog-render`
+- `make ci-local`
 
 
 ## Environment files
