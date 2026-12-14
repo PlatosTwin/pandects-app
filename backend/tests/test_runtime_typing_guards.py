@@ -38,7 +38,7 @@ class RuntimeTypingGuardTests(unittest.TestCase):
 
     def test_route_deps_avoid_broad_callable_any_contracts(self) -> None:
         root = Path(__file__).resolve().parents[2]
-        deps_path = root / "backend/routes/deps.py"
+        deps_path = root / "backend/core/deps.py"
         allowed_callable_any_fields = {
             "_agreement_year_expr",
             "_coalesced_section_standard_ids",
@@ -49,7 +49,7 @@ class RuntimeTypingGuardTests(unittest.TestCase):
             if "Callable[..., Any]" not in line:
                 continue
             if not any(field in line for field in allowed_callable_any_fields):
-                violations.append(f"backend/routes/deps.py:{line_no}: {line.strip()}")
+                violations.append(f"backend/core/deps.py:{line_no}: {line.strip()}")
 
         self.assertFalse(
             violations,

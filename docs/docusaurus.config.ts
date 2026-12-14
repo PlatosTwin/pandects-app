@@ -145,7 +145,11 @@ const config: Config = {
           ignorePatterns: ["/"],
         },
         theme: {
-          customCss: require.resolve("./src/css/custom.css"),
+          customCss: [
+            require.resolve("./src/css/custom.css"),
+            require.resolve("./src/css/research-examples.css"),
+            require.resolve("./src/css/openapi.css"),
+          ],
         },
       } satisfies Preset.Options,
     ],

@@ -1,0 +1,69 @@
+---
+id: get-agreement-reader-index
+title: "Retrieve the reader index for an agreement"
+description: "Returns the outline, defined terms (declarations and uses) and cross-references of the XML version `/v1/agreements/{agreement_uuid}` serves, as stand-off anchors into that XML; no agreement text is included. For anonymous callers, items inside redacted text are dropped and declarations there are masked, following the same `focus_section_uuid` and `neighbor_sections` as the agreement endpoint. Returns 404 when no index has been built for the current XML version. Supports `If-None-Match`."
+sidebar_label: "Retrieve the reader index for an agreement"
+hide_title: true
+hide_table_of_contents: true
+api: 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
+sidebar_class_name: "get api-method"
+info_path: docs/pandects/pandects-api
+custom_edit_url: null
+---
+
+import MethodEndpoint from "@theme/ApiExplorer/MethodEndpoint";
+import ParamsDetails from "@theme/ParamsDetails";
+import RequestSchema from "@theme/RequestSchema";
+import StatusCodes from "@theme/StatusCodes";
+import OperationTabs from "@theme/OperationTabs";
+import TabItem from "@theme/TabItem";
+import Heading from "@theme/Heading";
+import Translate from "@docusaurus/Translate";
+
+<Heading
+  as={"h1"}
+  className={"openapi__heading"}
+  children={"Retrieve the reader index for an agreement"}
+>
+</Heading>
+
+<MethodEndpoint
+  method={"get"}
+  path={"/v1/agreements/{agreement_uuid}/reader-index"}
+  context={"endpoint"}
+>
+  
+</MethodEndpoint>
+
+
+
+Returns the outline, defined terms (declarations and uses) and cross-references of the XML version `/v1/agreements/{agreement_uuid}` serves, as stand-off anchors into that XML; no agreement text is included. For anonymous callers, items inside redacted text are dropped and declarations there are masked, following the same `focus_section_uuid` and `neighbor_sections` as the agreement endpoint. Returns 404 when no index has been built for the current XML version. Supports `If-None-Match`.
+
+<Heading
+  id={"request"}
+  as={"h2"}
+  className={"openapi-tabs__heading"}
+>
+  <Translate id="theme.openapi.request.title">Request</Translate>
+</Heading>
+
+<ParamsDetails
+  {...require("./get-agreement-reader-index.ParamsDetails.json")}
+>
+  
+</ParamsDetails>
+
+<RequestSchema
+  {...require("./get-agreement-reader-index.RequestSchema.json")}
+>
+  
+</RequestSchema>
+
+<StatusCodes
+  {...require("./get-agreement-reader-index.StatusCodes.json")}
+>
+  
+</StatusCodes>
+
+
+      

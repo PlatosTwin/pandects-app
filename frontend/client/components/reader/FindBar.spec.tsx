@@ -27,7 +27,7 @@ function Harness({ onClose = () => {} }: { onClose?: () => void }) {
     <>
       <FindBar query={query} onQueryChange={setQuery} onClose={onClose} find={find} />
       <div ref={containerRef}>
-        <XMLRenderer xmlContent={XML} mode="agreement" findQuery={find.appliedQuery} />
+        <XMLRenderer xmlContent={XML} findQuery={find.appliedQuery} />
       </div>
     </>
   );

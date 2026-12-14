@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 import {
   TAXONOMY_LEVEL_NAMES,
   countNoun,
-  formatCount,
+  formatNodeCount,
   indexTaxonomyNodes,
   plainTextFromXml,
   sectionReaderHref,
@@ -153,7 +153,7 @@ export function TaxonomyNodePanel({
           ) : count === null ? (
             "Unavailable"
           ) : (
-            `${formatCount(count)} ${countNoun(kind, count)}`
+            `${formatNodeCount(count)} ${countNoun(kind, count)}`
           )}
         </dd>
         <dt className="text-muted-foreground">Standard ID</dt>
@@ -188,7 +188,7 @@ export function TaxonomyNodePanel({
                 {nodeLink(child.id, child.label)}
                 {counts ? (
                   <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                    {formatCount(counts[child.id] ?? 0)}
+                    {formatNodeCount(counts[child.id] ?? 0)}
                   </span>
                 ) : null}
               </li>

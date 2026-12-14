@@ -4,16 +4,24 @@ import { cn } from "@/lib/utils";
 import { AdaptiveTooltip } from "@/components/ui/adaptive-tooltip";
 import { Badge, badgeVariants } from "@/components/ui/badge";
 import { DocsTableOfContents } from "@/components/DocsTableOfContents";
+import { GITHUB_URL } from "@/components/navigation-links";
 import { PageShell } from "@/components/PageShell";
 import { Card } from "@/components/ui/card";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { ExternalLink } from "@/components/ui/external-link";
+import { HelpTooltip } from "@/components/ui/help-tooltip";
+import { formatPercent } from "@/lib/format-utils";
 import { Skeleton } from "@/components/ui/skeleton";
+import { FINAL_CLASSIFIER_F1, VALIDATION_CLASSIFIER_F1 } from "./classifier-f1";
 import type {
   NerEvalData,
   ClassifierEvalData,
   ExhibitEvalData,
 } from "@/lib/model-metrics-types";
+
+/** Content panel shared by every tooltip on this page. */
+const TOOLTIP_PANEL_CLASS =
+  "max-w-xs border-border bg-popover text-xs text-foreground shadow-overlay";
 
 const LazyClassifierEvalMetrics = lazy(() =>
   import("@/components/ClassifierEvalMetrics").then((mod) => ({
@@ -404,9 +412,7 @@ export default function SourcesMethods() {
     };
   }, []);
 
-  const validationClassifierF1 = 0.9717501480803046;
-  const finalClassifierF1 = 0.9903998045841298;
-  const formatMetric = (value: number) => `${(value * 100).toFixed(2)}%`;
+  const formatMetric = (value: number) => formatPercent(value * 100, 2);
 
   return (
     <PageShell
@@ -513,7 +519,7 @@ export default function SourcesMethods() {
               </ExternalLink>{" "}
               to orchestrate the pipeline, which is defined in full on{" "}
               <ExternalLink
-                href="https://github.com/PlatosTwin/pandects-app/tree/main/etl/"
+                href={`${GITHUB_URL}/tree/main/etl/`}
                 className="text-primary underline underline-offset-2 hover:underline"
               >
                 GitHub
@@ -571,16 +577,8 @@ export default function SourcesMethods() {
                       <span className="font-mono text-sm font-semibold text-foreground">
                         Normalization
                       </span>
-                      <AdaptiveTooltip
-                        trigger={
-                          <button
-                            type="button"
-                            aria-label="Why we split and classify pages"
-                            className="tooltip-help-trigger-compact"
-                          >
-                            ?
-                          </button>
-                        }
+                      <HelpTooltip
+                        label="Why we split and classify pages"
                         content={
                           <>
                             Why split agreements into pages? Because our NER
@@ -596,14 +594,12 @@ export default function SourcesMethods() {
                         }
                         tooltipProps={{
                           side: "top",
-                          className:
-                            "max-w-xs border-border bg-popover text-xs text-foreground shadow-overlay",
+                          className: TOOLTIP_PANEL_CLASS,
                         }}
                         delayDuration={300}
                         popoverProps={{
                           side: "top",
-                          className:
-                            "max-w-xs border-border bg-popover text-xs text-foreground shadow-overlay",
+                          className: TOOLTIP_PANEL_CLASS,
                         }}
                       />
                       <a
@@ -923,14 +919,12 @@ export default function SourcesMethods() {
                 }
                 tooltipProps={{
                   side: "top",
-                  className:
-                    "max-w-xs border-border bg-popover text-xs text-foreground shadow-overlay",
+                  className: TOOLTIP_PANEL_CLASS,
                 }}
                 delayDuration={300}
                 popoverProps={{
                   side: "top",
-                  className:
-                    "max-w-xs border-border bg-popover text-xs text-foreground shadow-overlay",
+                  className: TOOLTIP_PANEL_CLASS,
                 }}
               />{" "}
               still made too many mistakes for us to be comfortable using them
@@ -944,7 +938,7 @@ export default function SourcesMethods() {
               data processing pipeline. The full training code for each model is
               available on{" "}
               <ExternalLink
-                href="https://github.com/PlatosTwin/pandects-app/blob/main/etl/src/etl/models/"
+                href={`${GITHUB_URL}/blob/main/etl/src/etl/models/`}
                 className="text-primary underline underline-offset-2 hover:underline"
               >
                 GitHub
@@ -1142,14 +1136,12 @@ export default function SourcesMethods() {
                       }
                       tooltipProps={{
                         side: "top",
-                        className:
-                          "max-w-xs border-border bg-popover text-xs text-foreground shadow-overlay",
+                        className: TOOLTIP_PANEL_CLASS,
                       }}
                       delayDuration={300}
                       popoverProps={{
                         side: "top",
-                        className:
-                          "max-w-xs border-border bg-popover text-xs text-foreground shadow-overlay",
+                        className: TOOLTIP_PANEL_CLASS,
                       }}
                     />{" "}
                     manually labeled pages across 606 agreements, grouped by
@@ -1166,9 +1158,9 @@ export default function SourcesMethods() {
                 on the train split) and the final holdout test run (fit on train
                 and validation), both with Jev features and guards. The model
                 reaches a macro F1 of{" "}
-                <strong>{formatMetric(validationClassifierF1)}</strong> on
+                <strong>{formatMetric(VALIDATION_CLASSIFIER_F1)}</strong> on
                 validation and{" "}
-                <strong>{formatMetric(finalClassifierF1)}</strong> on the final
+                <strong>{formatMetric(FINAL_CLASSIFIER_F1)}</strong> on the final
                 test split, against 98.45% for the same CRF trained on the same
                 pages without Jev, with most remaining errors at the
                 body/back-matter boundary.
@@ -1267,14 +1259,12 @@ export default function SourcesMethods() {
                       }
                       tooltipProps={{
                         side: "top",
-                        className:
-                          "max-w-xs border-border bg-popover text-xs text-foreground shadow-overlay",
+                        className: TOOLTIP_PANEL_CLASS,
                       }}
                       delayDuration={300}
                       popoverProps={{
                         side: "top",
-                        className:
-                          "max-w-xs border-border bg-popover text-xs text-foreground shadow-overlay",
+                        className: TOOLTIP_PANEL_CLASS,
                       }}
                     />
                     . We split the corpus by <strong>agreement</strong>, not by
