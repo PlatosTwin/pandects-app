@@ -17,7 +17,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
 
 from etl.models.page_classifier_revamp.inference import ClassifierInference
-from etl.models.page_classifier_revamp.review_model import ReviewModelInference
+from etl.models.page_classifier_revamp.inference import ReviewModelInference
 from etl.models.ner.ner import NERInference
 from etl.models.ner.ner_constants import NER_CKPT_PATH, NER_LABEL_LIST
 from etl.models.page_classifier_revamp.page_classifier_constants import (
@@ -175,7 +175,7 @@ class ReviewModel(dg.ConfigurableResource[object]):
                 page_classifier=page_classifier,
             )
         elif page_classifier is not None and self._inf.page_classifier is None:
-            self._inf.page_classifier = page_classifier
+            self._inf.attach_page_classifier(page_classifier)
         return self._inf
 
 
