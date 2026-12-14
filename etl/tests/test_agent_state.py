@@ -6,6 +6,7 @@ from fakes import FakeResult, RecordingConnection
 
 from etl.agent.state import (
     PAGINATION_GATE_REASON,
+    WHOLE_CORPUS_READ_FROM,
     AgreementState,
     fetch_states,
     not_in_pipeline_reason,
@@ -47,6 +48,8 @@ class FetchStatesTests(unittest.TestCase):
                         }
                     ]
                 )
+            if "status = 'invalid'" in sql:
+                return FakeResult([{"agreement_uuid": "A-1", "status_source": "manual"}])
             if "review_flagged_pages" in sql:
                 return FakeResult([{"agreement_uuid": "A-1", "review_flagged_pages": 40, "pages_without_gold_label": 40}])
             return FakeResult(
@@ -65,10 +68,44 @@ class FetchStatesTests(unittest.TestCase):
         self.assertEqual(states["a-1"].page_count, 40)
         self.assertFalse(states["a-2"].in_pipeline)
         self.assertFalse(states["a-3"].exists)
-        self.assertEqual(len(conn.executed), 3)
+        self.assertEqual(states["a-1"].latest_xml_status_source, "manual")
+        self.assertEqual(len(conn.executed), 4)
         self.assertTrue(all(params == {"auuids": ("a-1", "a-2", "a-3")} for _, params in conn.executed))
         # Read-only: nothing but SELECTs.
         self.assertTrue(all(sql.lstrip().upper().startswith(("SELECT", "WITH")) for sql in conn.executed_sql))
+
+
+class FetchAllStatesTests(unittest.TestCase):
+    def test_none_reads_the_whole_table_without_an_in_list(self) -> None:
+        def respond(sql: str, params: object) -> FakeResult:
+            self.assertEqual(params, {})
+            self.assertNotIn(":auuids", sql)
+            if "state_components" in sql or "review_flagged_pages" in sql or "status = 'invalid'" in sql:
+                return FakeResult()
+            return FakeResult([{"agreement_uuid": "a-9", "status": None, "source": "dma", "paginated": None}])
+
+        states = fetch_states(RecordingConnection(respond), "pdx", None)  # pyright: ignore[reportArgumentType]
+        self.assertEqual(list(states), ["a-9"])
+        self.assertTrue(states["a-9"].exists)
+        self.assertIsNone(states["a-9"].paginated)
+
+
+    def test_a_large_scope_reads_the_corpus_once_and_filters(self) -> None:
+        def respond(sql: str, params: object) -> FakeResult:
+            self.assertEqual(params, {})
+            if "state_components" in sql or "review_flagged_pages" in sql or "status = 'invalid'" in sql:
+                return FakeResult()
+            return FakeResult([{"agreement_uuid": u, "status": None, "source": "edgar", "paginated": 1} for u in ("u-1", "other")])
+
+        conn = RecordingConnection(respond)
+        wanted = [f"u-{n}" for n in range(WHOLE_CORPUS_READ_FROM + 1)]
+        states = fetch_states(conn, "pdx", wanted)  # pyright: ignore[reportArgumentType]
+
+        self.assertEqual(len(conn.executed), 4)
+        self.assertEqual(len(states), len(wanted))
+        self.assertTrue(states["u-1"].exists)
+        self.assertFalse(states["u-2"].exists)
+        self.assertNotIn("other", states)
 
 
 class ReasonTests(unittest.TestCase):

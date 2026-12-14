@@ -2,7 +2,7 @@
 
 Output contract, the same for every command:
 - stdout carries `PROGRESS <name> n/total ...` lines while the command works and
-  one final `RESULT <json>` line;
+  one final `RESULT <json>` line (`status` also prints `STATUS` summary lines);
 - stderr carries the log;
 - `--result PATH` also writes the full result as JSON;
 - a command that writes does nothing without `--apply` (a dry run is the default);
@@ -76,13 +76,17 @@ def add_common_arguments(parser: argparse.ArgumentParser) -> None:
     _ = parser.add_argument("--quiet", action="store_true", help="log warnings and errors only")
 
 
-def add_scope_arguments(parser: argparse.ArgumentParser, *, allow_queue: bool = False) -> None:
+def add_scope_arguments(
+    parser: argparse.ArgumentParser, *, allow_queue: bool = False, allow_all: bool = False
+) -> None:
     scope = parser.add_mutually_exclusive_group(required=True)
     _ = scope.add_argument("--uuids", help="comma-separated agreement uuids")
     _ = scope.add_argument("--uuids-file", type=Path, help="file with one uuid per line, or a JSON list")
     _ = scope.add_argument(
         "--since", type=date.fromisoformat, help="every agreement with ingested_date on or after YYYY-MM-DD"
     )
+    if allow_all:
+        _ = scope.add_argument("--all", action="store_true", help="every agreement in the table")
     if allow_queue:
         _ = scope.add_argument(
             "--all-queued",
@@ -92,8 +96,8 @@ def add_scope_arguments(parser: argparse.ArgumentParser, *, allow_queue: bool = 
 
 
 def resolve_scope(args: argparse.Namespace, runtime: Runtime) -> list[str] | None:
-    """The uuid list a command was given. None means `--all-queued`."""
-    if getattr(args, "all_queued", False):
+    """The uuid list a command was given. None means `--all-queued` or `--all`."""
+    if getattr(args, "all_queued", False) or getattr(args, "all", False):
         return None
     if args.uuids:
         return sorted({u.strip() for u in str(args.uuids).split(",") if u.strip()})
@@ -140,6 +144,20 @@ def _cmd_step(args: argparse.Namespace) -> int:
     )
     code = finish(result.to_json(), result_path=args.result, ok=result.ok)
     return EXIT_ABORTED if result.aborted else code
+
+
+def _cmd_status(args: argparse.Namespace) -> int:
+    """Read-only: positions, gates and reasons for the agreements in scope."""
+    from etl.agent.status import build_status, status_lines
+
+    runtime = build_runtime("status", env_file=args.env_file, quiet=args.quiet)
+    scope = resolve_scope(args, runtime)
+    with runtime.db.get_engine().connect() as conn:
+        _ = conn.execute(text("SET SESSION TRANSACTION READ ONLY"))
+        status = build_status(conn, runtime.db.database, scope, _emit)
+    for line in status_lines(status):
+        _emit(line)
+    return finish(status, result_path=args.result, ok=True)
 
 
 def _cmd_refresh(args: argparse.Namespace) -> int:
@@ -203,6 +221,17 @@ def build_parser() -> argparse.ArgumentParser:
     _ = step.add_argument("--wait-lock", type=int, default=0, help="seconds to wait for the writer lock")
     add_common_arguments(step)
     step.set_defaults(handler=_cmd_step)
+
+    status = commands.add_parser(
+        "status",
+        help="read-only: what waits at each gate, and why",
+        description="Read-only report of where each agreement stands: one position per agreement, "
+        + "and for each gate (validity, pagination, page review, invalid XML, duplicates) the "
+        + "agreements it holds and the reason.",
+    )
+    add_scope_arguments(status, allow_all=True)
+    add_common_arguments(status)
+    status.set_defaults(handler=_cmd_status)
 
     refresh = commands.add_parser(
         "refresh", help="recompute the gating flags and summary data (table-wide)"
