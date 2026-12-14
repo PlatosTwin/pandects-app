@@ -15,6 +15,7 @@ from etl.domain.a_staging_sec_fetch import (
     _Logger,  # pyright: ignore[reportPrivateUsage]
     _fetch_exhibit_content,  # pyright: ignore[reportPrivateUsage]
     fetch_material_exhibit_links,
+    sec_fetch_error_for,
 )
 from etl.domain.b_pre_processing import format_content, split_to_pages
 from etl.domain.dedupe_signatures import (
@@ -259,7 +260,11 @@ def classify_exhibit_candidates(
         str, tuple[str, int, DocumentSignature | None, CoverIdentity | None, bool] | None
     ] = {}
 
-    for candidate in exhibit_candidates:
+    total_candidates = len(exhibit_candidates)
+    context.log.info(f"PROGRESS staging_fetch 0/{total_candidates}")
+    for done, candidate in enumerate(exhibit_candidates):
+        if done and done % 10 == 0:
+            context.log.info(f"PROGRESS staging_fetch {done}/{total_candidates}")
         cached = cached_exhibits.get(candidate.exhibit_url)
         if cached is None and candidate.exhibit_url in cached_exhibits:
             context.log.info(f"Skipping unsupported file type: {candidate.exhibit_url}")
@@ -270,8 +275,12 @@ def classify_exhibit_candidates(
                     candidate.exhibit_url, user_agent=SEC_USER_AGENT
                 )
             except Exception as e:
-                # Log and skip this candidate rather than crashing the whole batch
-                context.log.info(f"Failed to fetch {candidate.exhibit_url} after retries: {e}")
+                # A refusal or a failure after retries fails the day, so the
+                # staging cursor stays. A 404 skips only this candidate.
+                error = sec_fetch_error_for(candidate.exhibit_url, e)
+                if error is not None:
+                    raise error from e
+                context.log.warning(f"Skipping exhibit {candidate.exhibit_url}: {e}")
                 continue
 
             if fetch_result is None:
@@ -315,6 +324,8 @@ def classify_exhibit_candidates(
         page_counts.append(page_count)
         auto_statuses_verified.append(auto_status_verified)
         valid_candidates.append(candidate)
+
+    context.log.info(f"PROGRESS staging_fetch {total_candidates}/{total_candidates}")
 
     # Early return if no valid candidates (all fetches failed/skipped)
     if not valid_candidates:
