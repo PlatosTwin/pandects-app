@@ -186,7 +186,7 @@ class FetchLatestDumpVersionTests(_NetworkCase):
     def test_manifest_gives_hash_and_timestamp(self) -> None:
         seen: list[Request] = []
 
-        def _urlopen(req: Request, timeout: float | None = None) -> _ManifestResponse:
+        def _urlopen(req: Request, **_kwargs: object) -> _ManifestResponse:
             seen.append(req)
             return _ManifestResponse(b'{"sha256": "abc123", "timestamp": "2026-12-01T00:00:00Z"}')
 
@@ -205,7 +205,7 @@ class FetchLatestDumpVersionTests(_NetworkCase):
                 clear_all_ttl_caches()
                 self.assertIsNone(self._fetch(lambda req, timeout=None, b=body: _ManifestResponse(b)))
 
-        def _boom(req: Request, timeout: float | None = None) -> _ManifestResponse:
+        def _boom(_req: Request, **_kwargs: object) -> _ManifestResponse:
             raise OSError("network down")
 
         clear_all_ttl_caches()
