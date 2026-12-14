@@ -117,6 +117,14 @@ export interface ChartOwnership {
   until_step: string | null;
 }
 
+/** What a conversion makes of an entity. A field left null does not change. */
+export interface ChartEntityChange {
+  name: string | null;
+  term: string | null;
+  entity_type: EntityType | null;
+  jurisdiction: string | null;
+}
+
 export interface ChartAction {
   step: string;
   kind: ActionKind;
@@ -124,6 +132,8 @@ export interface ChartAction {
   to: string;
   label: string;
   survivor_term: string | null;
+  /** Only on a conversion: the entity's state after the step. */
+  becomes?: ChartEntityChange | null;
 }
 
 export interface ChartConsideration {

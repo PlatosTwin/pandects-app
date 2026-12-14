@@ -57,4 +57,24 @@ describe("TransactionChartDiagram", () => {
     expect(node).toBeTruthy();
     if (node) expect(entityCaption(node)).toBe(node.entity.term);
   });
+
+  it("gives screen readers and the tooltip the full text", () => {
+    const panel = panels[panels.length - 1];
+    const { container } = render(
+      <TransactionChartDiagram panel={panel} label="After closing" />,
+    );
+    const drawing = screen.getByRole("img", { name: "After closing" });
+    const description = document.getElementById(
+      drawing.getAttribute("aria-describedby") ?? "",
+    );
+    const text = description?.textContent ?? "";
+    for (const node of panel.nodes) {
+      expect(text).toContain(node.entity.name);
+      const box = container.querySelector(`[data-entity="${node.id}"]`);
+      expect(box?.getAttribute("title")).toContain(node.entity.name);
+    }
+    for (const edge of panel.ownership) {
+      if (edge.label) expect(text).toContain(edge.label.fullText);
+    }
+  });
 });

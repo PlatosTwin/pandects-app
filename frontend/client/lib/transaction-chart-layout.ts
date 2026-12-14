@@ -9,13 +9,15 @@
  *
  * Everything here is pure geometry, so it is tested without a DOM.
  */
-import type {
-  ActionKind,
-  ChartEntity,
-  ChartStep,
-  ConsiderationKind,
-  EntityRole,
-  TransactionChart,
+import {
+  ENTITY_ROLE_LABELS,
+  ENTITY_TYPE_LABELS,
+  type ActionKind,
+  type ChartEntity,
+  type ChartStep,
+  type ConsiderationKind,
+  type EntityRole,
+  type TransactionChart,
 } from "@shared/transaction-chart";
 
 export const NODE_W = 184;
@@ -25,9 +27,214 @@ export const V_GAP = 76;
 export const PANEL_PAD = 24;
 export const BADGE_R = 10;
 const DUMMY_W = 20;
-const LABEL_H = 18;
-const LABEL_MAX_CHARS = 24;
-const LABEL_CHAR_W = 6;
+
+// ── Text ──────────────────────────────────────────────────────────────────
+// The layout runs without a DOM, so it estimates text widths from character
+// classes. The estimates run a little wide on purpose: a box or a pill sized
+// from them holds the text the browser draws.
+
+/** Font size, line height and weight of each text in a box or a pill. */
+export const BOX_TEXT = {
+  caption: { size: 10, line: 13, bold: true, caps: true },
+  name: { size: 13, line: 16, bold: true, caps: false },
+  type: { size: 11, line: 14, bold: false, caps: false },
+  pill: { size: 11, line: 13, bold: false, caps: false },
+} as const;
+/** Most lines each text of a box may take before it is cut short. */
+export const BOX_MAX_LINES = { caption: 2, name: 4, type: 2 } as const;
+/** Horizontal padding of a box: square boxes, then rounded (group) boxes. */
+export const BOX_PAD_X = { square: 12, rounded: 16 } as const;
+/** Space of the side dot and its gap before the caption. */
+export const CAPTION_DOT_W = 12;
+const BOX_PAD_Y = 10;
+const BOX_TEXT_GAP = 2;
+const LABEL_PAD_X = 7;
+const LABEL_PAD_Y = 2.5;
+const LABEL_MAX_TEXT_W = 168;
+const LABEL_MAX_LINES = 2;
+
+type TextStyle = (typeof BOX_TEXT)[keyof typeof BOX_TEXT];
+
+const NARROW_CHARS = new Set(" il.,;:'\u2019!|()[]/-");
+const SEMI_NARROW_CHARS = new Set("fjrtI1");
+const WIDE_CHARS = new Set("mwMW%@&");
+
+/** Estimated width in pixels of `text` in the given style. */
+export function textWidth(text: string, style: TextStyle): number {
+  let ems = 0;
+  for (const raw of text) {
+    const char = style.caps ? raw.toUpperCase() : raw;
+    if (NARROW_CHARS.has(char)) ems += 0.3;
+    else if (SEMI_NARROW_CHARS.has(char)) ems += 0.4;
+    else if (WIDE_CHARS.has(char)) ems += 0.92;
+    else if (char >= "A" && char <= "Z") ems += style.caps ? 0.66 : 0.7;
+    else if (char >= "0" && char <= "9") ems += 0.62;
+    else ems += 0.58;
+  }
+  // Measured against Geist in the browser, this runs about 5% wide.
+  return ems * style.size * (style.bold ? 1.06 : 1) * 0.97;
+}
+
+/**
+ * Greedy word wrap of `text` into lines no wider than `maxWidth`. When the
+ * text needs more than `maxLines` lines, the last line ends with an ellipsis.
+ */
+export function wrapText(
+  text: string,
+  maxWidth: number,
+  style: TextStyle,
+  maxLines: number,
+): { lines: string[]; cut: boolean } {
+  const lines: string[] = [];
+  let current = "";
+  const words = text.split(/\s+/).filter(Boolean);
+  for (const word of words) {
+    const candidate = current ? `${current} ${word}` : word;
+    if (textWidth(candidate, style) <= maxWidth) {
+      current = candidate;
+      continue;
+    }
+    if (current) lines.push(current);
+    current = word;
+    // A word wider than the line breaks where it must.
+    while (textWidth(current, style) > maxWidth && current.length > 1) {
+      let cut = current.length - 1;
+      while (cut > 1 && textWidth(current.slice(0, cut), style) > maxWidth)
+        cut -= 1;
+      lines.push(current.slice(0, cut));
+      current = current.slice(cut);
+    }
+  }
+  if (current) lines.push(current);
+  if (lines.length <= maxLines) return { lines, cut: false };
+  const kept = lines.slice(0, maxLines);
+  let last = kept[maxLines - 1];
+  while (last.length > 1 && textWidth(`${last}…`, style) > maxWidth)
+    last = last.slice(0, -1);
+  kept[maxLines - 1] = `${last.trimEnd()}…`;
+  return { lines: kept, cut: true };
+}
+
+/**
+ * Like `wrapText`, but when the text takes two lines, split it at a
+ * parenthesis, a semicolon or a comma where one fits, so each line reads as a
+ * phrase: "Parent Common Stock" / "(Stock Election)". With no such place,
+ * split where the two lines are most even, and never before a one-letter
+ * word: "Domesticated Class A" / "Common Stock".
+ */
+export function wrapAtPhrase(
+  text: string,
+  maxWidth: number,
+  style: TextStyle,
+  maxLines: number,
+): { lines: string[]; cut: boolean } {
+  const wrapped = wrapText(text, maxWidth, style, maxLines);
+  if (wrapped.cut || wrapped.lines.length !== 2) return wrapped;
+  const words = text.split(/\s+/).filter(Boolean);
+  let best: string[] | null = null;
+  let bestScore = Number.POSITIVE_INFINITY;
+  for (let split = 1; split < words.length; split += 1) {
+    if (words[split].length === 1) continue;
+    const atPhrase =
+      words[split].startsWith("(") || /[;,]$/.test(words[split - 1]);
+    const lines = [
+      words.slice(0, split).join(" "),
+      words.slice(split).join(" "),
+    ];
+    const width = Math.max(...lines.map((line) => textWidth(line, style)));
+    const score = width - (atPhrase ? maxWidth : 0);
+    if (width <= maxWidth && score < bestScore) {
+      best = lines;
+      bestScore = score;
+    }
+  }
+  return best ? { lines: best, cut: false } : wrapped;
+}
+
+/** "Delaware corporation", "Cayman Islands company", or null. */
+export function entityTypeLine(
+  entity: Pick<ChartEntity, "entity_type" | "jurisdiction">,
+): string | null {
+  const type =
+    entity.entity_type === "business"
+      ? null
+      : ENTITY_TYPE_LABELS[entity.entity_type];
+  if (entity.jurisdiction && type) return `${entity.jurisdiction} ${type}`;
+  if (entity.jurisdiction) return entity.jurisdiction;
+  if (!type) return null;
+  return type.charAt(0).toUpperCase() + type.slice(1);
+}
+
+/** The small caps line of a box: the agreement's latest term for the entity. */
+export function entityCaption(node: {
+  entity: Pick<ChartEntity, "term" | "role">;
+  survivorTerm: string | null;
+}): string {
+  const base = node.entity.term ?? ENTITY_ROLE_LABELS[node.entity.role];
+  return node.survivorTerm && node.survivorTerm !== base
+    ? node.survivorTerm
+    : base;
+}
+
+export interface BoxTextLines {
+  caption: number;
+  name: number;
+  type: number;
+  /** Some text needs more than its most lines and ends with an ellipsis. */
+  cut: boolean;
+}
+
+/** How many lines each text of an entity's box takes at `NODE_W`. */
+export function boxTextLines(
+  entity: ChartEntity,
+  survivorTerm: string | null,
+): BoxTextLines {
+  const rounded =
+    entity.entity_type === "group" || entity.entity_type === "individual";
+  const inner =
+    NODE_W - 2 - 2 * (rounded ? BOX_PAD_X.rounded : BOX_PAD_X.square);
+  let cut = false;
+  const count = (
+    text: string | null,
+    width: number,
+    style: TextStyle,
+    max: number,
+  ) => {
+    if (!text) return 0;
+    const wrapped = wrapText(text, width, style, max);
+    cut ||= wrapped.cut;
+    return wrapped.lines.length;
+  };
+  const lines = {
+    caption: count(
+      entityCaption({ entity, survivorTerm }),
+      inner - CAPTION_DOT_W,
+      BOX_TEXT.caption,
+      BOX_MAX_LINES.caption,
+    ),
+    name: count(entity.name, inner, BOX_TEXT.name, BOX_MAX_LINES.name),
+    type: count(
+      entityTypeLine(entity),
+      inner,
+      BOX_TEXT.type,
+      BOX_MAX_LINES.type,
+    ),
+  };
+  return { ...lines, cut };
+}
+
+/** Height of a box that holds the given lines; never less than `NODE_H`. */
+export function boxHeight(lines: BoxTextLines): number {
+  const blocks = [
+    lines.caption * BOX_TEXT.caption.line,
+    lines.name * BOX_TEXT.name.line,
+    lines.type * BOX_TEXT.type.line,
+  ].filter((height) => height > 0);
+  const content =
+    blocks.reduce((sum, height) => sum + height, 0) +
+    BOX_TEXT_GAP * Math.max(0, blocks.length - 1);
+  return Math.max(NODE_H, Math.ceil(content + 2 * BOX_PAD_Y + 2));
+}
 
 export interface Point {
   x: number;
@@ -79,11 +286,19 @@ export interface LayoutNode extends Rect {
   side: EntitySide;
   /** The entity merges out or leaves the structure in this panel's step. */
   leaving: boolean;
-  /** The agreement's term for this entity as survivor of an earlier merger. */
+  /**
+   * The agreement's later term for this entity, from an earlier merger
+   * (`survivor_term`) or conversion (`becomes.term`).
+   */
   survivorTerm: string | null;
+  /** Lines each text of the box takes; the box is tall enough for them. */
+  textLines: BoxTextLines;
 }
 
 export interface LayoutLabel extends Rect {
+  /** The text as drawn, one line or two; the last may end with an ellipsis. */
+  lines: string[];
+  /** The drawn text on one line. */
   text: string;
   fullText: string;
 }
@@ -467,6 +682,7 @@ function layoutPanel(
   rawFlows: RawFlow[],
   survivorTerms: Map<string, string>,
   leaving: Set<string>,
+  nodeH: number,
 ): LayoutPanel {
   // The validator rejects a chart with an empty panel; never crash on one.
   if (entities.length === 0) {
@@ -722,7 +938,7 @@ function layoutPanel(
   for (const slot of slots.values())
     slot.cx = Math.round(slot.cx - minLeft + PANEL_PAD);
 
-  const layerTop = (layer: number) => PANEL_PAD + layer * (NODE_H + V_GAP);
+  const layerTop = (layer: number) => PANEL_PAD + layer * (nodeH + V_GAP);
   const nodes: LayoutNode[] = entities.map((entity) => {
     const slot = slots.get(entity.id) as Slot;
     return {
@@ -732,16 +948,17 @@ function layoutPanel(
       x: slot.cx - NODE_W / 2,
       y: layerTop(slot.layer),
       w: NODE_W,
-      h: NODE_H,
+      h: nodeH,
       leaving: leaving.has(entity.id),
       survivorTerm: survivorTerms.get(entity.id) ?? null,
+      textLines: boxTextLines(entity, survivorTerms.get(entity.id) ?? null),
     };
   });
   const nodeById = new Map(nodes.map((node) => [node.id, node]));
   let width =
     Math.max(...[...slots.values()].map((slot) => slot.cx + slot.w / 2)) +
     PANEL_PAD;
-  let height = layerTop(layerCount - 1) + NODE_H + PANEL_PAD;
+  let height = layerTop(layerCount - 1) + nodeH + PANEL_PAD;
 
   // ── Ownership edges ──────────────────────────────────────────────────────
   // Each edge has its own port on the owner's bottom and on the child's top.
@@ -789,10 +1006,10 @@ function layoutPanel(
       else if (!upper.dummy && upper.down.length === 1 && within(toX, upper))
         fromX = toX;
       const fromY = upper.dummy
-        ? layerTop(upper.layer) + NODE_H / 2
-        : layerTop(upper.layer) + NODE_H;
+        ? layerTop(upper.layer) + nodeH / 2
+        : layerTop(upper.layer) + nodeH;
       const toY = lower.dummy
-        ? layerTop(lower.layer) + NODE_H / 2
+        ? layerTop(lower.layer) + nodeH / 2
         : layerTop(lower.layer);
       let lane = -1;
       if (Math.abs(fromX - toX) >= 1) {
@@ -822,7 +1039,7 @@ function layoutPanel(
       push(segment.from);
       if (segment.lane >= 0) {
         const lanes = gapLanes.get(segment.gap) as number;
-        const gapTop = layerTop(segment.gap) + NODE_H;
+        const gapTop = layerTop(segment.gap) + nodeH;
         const laneY = Math.round(
           gapTop + 12 + ((segment.lane + 0.5) * 30) / lanes,
         );
@@ -834,31 +1051,70 @@ function layoutPanel(
     let label: LayoutLabel | null = null;
     if (chain.edge.label) {
       const fullText = chain.edge.label;
-      const text =
-        fullText.length > LABEL_MAX_CHARS
-          ? `${fullText.slice(0, LABEL_MAX_CHARS - 1).trimEnd()}…`
-          : fullText;
-      const w = Math.round(text.length * LABEL_CHAR_W + 14);
+      const { lines } = wrapAtPhrase(
+        fullText,
+        LABEL_MAX_TEXT_W,
+        BOX_TEXT.pill,
+        LABEL_MAX_LINES,
+      );
+      const text = lines.join(" ");
+      const w = Math.ceil(
+        Math.max(...lines.map((line) => textWidth(line, BOX_TEXT.pill))) +
+          2 * LABEL_PAD_X +
+          2,
+      );
+      const h = Math.ceil(
+        lines.length * BOX_TEXT.pill.line + 2 * LABEL_PAD_Y + 2,
+      );
       // The label sits at the end of the line with fewer neighbors: under the
       // owner when the child has several owners, else above the child.
       const owner = slots.get(chain.edge.parent) as Slot;
       const owned = slots.get(chain.edge.child) as Slot;
       const atOwner = owned.up.length > 1 && owner.down.length === 1;
-      const anchor = atOwner ? points[0] : points[points.length - 1];
-      for (const row of [0, 1, 2]) {
-        const candidate: LayoutLabel = {
-          text,
-          fullText,
-          x: Math.round(anchor.x - w / 2),
-          y: atOwner
-            ? anchor.y + 8 + row * (LABEL_H + 2)
-            : anchor.y - 8 - LABEL_H - row * (LABEL_H + 2),
-          w,
-          h: LABEL_H,
-        };
-        label = candidate;
-        if (!labels.some((other) => rectsOverlap(candidate, other, 2))) break;
+      // Try the middle of the line first, then beside it, one row at a time,
+      // at the preferred end of the line and then at the other end. Take the
+      // first spot clear of other labels and of every entity; if none is
+      // clear, the spot that overlaps least.
+      const shifts = [0, w / 2 + 4, -(w / 2 + 4)];
+      const ends: Array<{ point: Point; below: boolean }> = [
+        {
+          point: atOwner ? points[0] : points[points.length - 1],
+          below: atOwner,
+        },
+        {
+          point: atOwner ? points[points.length - 1] : points[0],
+          below: !atOwner,
+        },
+      ];
+      let fallback: { label: LayoutLabel; cost: number } | null = null;
+      search: for (const end of ends) {
+        for (const row of [0, 1, 2]) {
+          for (const shift of shifts) {
+            const candidate: LayoutLabel = {
+              lines,
+              text,
+              fullText,
+              x: Math.round(end.point.x - w / 2 + shift),
+              y: end.below
+                ? end.point.y + 8 + row * (h + 2)
+                : end.point.y - 8 - h - row * (h + 2),
+              w,
+              h,
+            };
+            const hits = [...labels, ...nodes].filter((other) =>
+              rectsOverlap(candidate, other, 2),
+            ).length;
+            const cost = hits + (candidate.x < 0 || candidate.y < 0 ? 10 : 0);
+            if (cost === 0) {
+              label = candidate;
+              break search;
+            }
+            if (!fallback || cost < fallback.cost)
+              fallback = { label: candidate, cost };
+          }
+        }
       }
+      label ??= fallback?.label ?? null;
       labels.push(label as LayoutLabel);
     }
     return {
@@ -933,7 +1189,7 @@ function layoutPanel(
         ];
       } else {
         // Another entity stands between them: go under the row.
-        const row = Math.round((source.y - PANEL_PAD) / (NODE_H + V_GAP));
+        const row = Math.round((source.y - PANEL_PAD) / (nodeH + V_GAP));
         const used = arcLanes.get(row) ?? 0;
         arcLanes.set(row, used + 1);
         const y = source.y + source.h + 10 + used * 7;
@@ -1042,57 +1298,109 @@ function layoutPanel(
 
 /** One panel per step, then the post-closing structure. */
 export function buildChartPanels(chart: TransactionChart): LayoutPanel[] {
-  const panels: LayoutPanel[] = [];
+  // Each step shows the structure as it begins. A merger gives its survivor a
+  // new term, and a conversion may give the entity a new name, term, type or
+  // jurisdiction, for every later panel.
   const survivorTerms = new Map<string, string>();
+  const changes = new Map<string, Partial<ChartEntity>>();
+  const asOfNow = (entities: ChartEntity[]) =>
+    entities.map((entity) => {
+      const change = changes.get(entity.id);
+      return change ? { ...entity, ...change } : entity;
+    });
+  const states: Array<{
+    entities: ChartEntity[];
+    edges: PanelEdge[];
+    terms: Map<string, string>;
+  }> = [];
   chart.steps.forEach((step, index) => {
     const { entities, edges } = panelState(chart, index);
+    states.push({
+      entities: asOfNow(entities),
+      edges,
+      terms: new Map(survivorTerms),
+    });
+    for (const action of chart.actions) {
+      if (action.step !== step.id) continue;
+      if (action.kind === "merger" && action.survivor_term)
+        survivorTerms.set(action.to, action.survivor_term);
+      const becomes = action.kind === "conversion" ? action.becomes : null;
+      if (!becomes) continue;
+      const change = { ...changes.get(action.to) };
+      if (becomes.name) change.name = becomes.name;
+      if (becomes.entity_type) change.entity_type = becomes.entity_type;
+      if (becomes.jurisdiction) change.jurisdiction = becomes.jurisdiction;
+      changes.set(action.to, change);
+      if (becomes.term) survivorTerms.set(action.to, becomes.term);
+    }
+  });
+  const post = panelState(chart, chart.steps.length);
+  states.push({
+    entities: asOfNow(post.entities),
+    edges: post.edges,
+    terms: survivorTerms,
+  });
+
+  // One box height for the whole chart, so the panels read as one drawing.
+  const nodeH = Math.max(
+    NODE_H,
+    ...states.flatMap((state) =>
+      state.entities.map((entity) =>
+        boxHeight(boxTextLines(entity, state.terms.get(entity.id) ?? null)),
+      ),
+    ),
+  );
+
+  return states.map((state, index) => {
+    const step = chart.steps[index] ?? null;
+    if (!step) {
+      return layoutPanel(
+        "post",
+        "post",
+        null,
+        state.entities,
+        state.edges,
+        [],
+        state.terms,
+        new Set(),
+        nodeH,
+      );
+    }
     const rawFlows: RawFlow[] = [
       ...chart.actions
         .filter((action) => action.step === step.id)
-        .map((action) => ({ type: "action" as const, ...action })),
+        .map((action) => ({
+          type: "action" as const,
+          kind: action.kind,
+          from: action.from,
+          to: action.to,
+          label: action.label,
+        })),
       ...chart.consideration
         .filter((item) => item.step === step.id)
-        .map((item) => ({ type: "consideration" as const, ...item })),
+        .map((item) => ({
+          type: "consideration" as const,
+          kind: item.kind,
+          from: item.from,
+          to: item.to,
+          label: item.label,
+        })),
     ];
     const leaving = new Set(
       chart.entities
         .filter((entity) => entity.ceases_in === step.id)
         .map((entity) => entity.id),
     );
-    panels.push(
-      layoutPanel(
-        step.id,
-        "step",
-        step,
-        entities,
-        edges,
-        rawFlows,
-        new Map(survivorTerms),
-        leaving,
-      ),
+    return layoutPanel(
+      step.id,
+      "step",
+      step,
+      state.entities,
+      state.edges,
+      rawFlows,
+      state.terms,
+      leaving,
+      nodeH,
     );
-    for (const action of chart.actions) {
-      if (
-        action.step === step.id &&
-        action.kind === "merger" &&
-        action.survivor_term
-      ) {
-        survivorTerms.set(action.to, action.survivor_term);
-      }
-    }
   });
-  const post = panelState(chart, chart.steps.length);
-  panels.push(
-    layoutPanel(
-      "post",
-      "post",
-      null,
-      post.entities,
-      post.edges,
-      [],
-      survivorTerms,
-      new Set(),
-    ),
-  );
-  return panels;
 }

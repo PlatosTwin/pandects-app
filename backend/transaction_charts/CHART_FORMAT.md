@@ -113,6 +113,17 @@ The step id `post` is reserved. An action may not repeat an earlier action exact
 
 `survivor_term` is the agreement's term for the survivor of a merger ("Surviving Corporation"). `label` is 160 characters at most.
 
+`becomes` is only for a `conversion`. It states what the entity is after the step, with one or more of `name`, `term`, `entity_type` and `jurisdiction`. Each field has the same meaning and limits as on the entity. Leave out a field that does not change or that the agreement does not state. The entity itself keeps its state at signing.
+
+```json
+{"step": "domestication", "kind": "conversion", "from": "spac", "to": "spac",
+ "label": "Acquiror domesticates as a Delaware corporation",
+ "becomes": {"name": "Beacon Street Group, Inc.",
+             "entity_type": "corporation", "jurisdiction": "Delaware"}}
+```
+
+The page shows the entity as it was in the picture of the conversion step, and with the changes from `becomes` in every later picture. A conversion without `becomes` draws a warning.
+
 ## Consideration
 
 ```json

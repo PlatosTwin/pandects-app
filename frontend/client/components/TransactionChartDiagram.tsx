@@ -3,6 +3,11 @@ import { useId } from "react";
 import { cn } from "@/lib/utils";
 import {
   BADGE_R,
+  BOX_PAD_X,
+  BOX_TEXT,
+  CAPTION_DOT_W,
+  entityCaption,
+  entityTypeLine,
   type LayoutFlow,
   type LayoutNode,
   type LayoutPanel,
@@ -11,11 +16,11 @@ import {
 import {
   ACTION_KIND_LABELS,
   CONSIDERATION_KIND_LABELS,
-  ENTITY_ROLE_LABELS,
-  ENTITY_TYPE_LABELS,
   type ActionKind,
   type ConsiderationKind,
 } from "@shared/transaction-chart";
+
+export { entityCaption, entityTypeLine };
 
 function polylinePath(points: Point[]): string {
   return points
@@ -38,65 +43,87 @@ export function flowKindLabel(flow: Pick<LayoutFlow, "type" | "kind">): string {
     : CONSIDERATION_KIND_LABELS[flow.kind as ConsiderationKind];
 }
 
-/** "Delaware corporation", "Cayman Islands company", or null. */
-export function entityTypeLine(entity: LayoutNode["entity"]): string | null {
-  const type =
-    entity.entity_type === "business"
-      ? null
-      : ENTITY_TYPE_LABELS[entity.entity_type];
-  if (entity.jurisdiction && type) return `${entity.jurisdiction} ${type}`;
-  if (entity.jurisdiction) return entity.jurisdiction;
-  if (!type) return null;
-  return type.charAt(0).toUpperCase() + type.slice(1);
-}
-
-export function entityCaption(
-  node: Pick<LayoutNode, "entity" | "survivorTerm">,
-): string {
-  const base = node.entity.term ?? ENTITY_ROLE_LABELS[node.entity.role];
-  return node.survivorTerm && node.survivorTerm !== base
-    ? node.survivorTerm
-    : base;
-}
-
 const SIDE_DOT: Record<LayoutNode["side"], string> = {
   acquirer: "bg-chart-1",
   target: "bg-chart-3",
   neutral: "bg-chart-neutral",
 };
 
+/** Clamp a text to the lines the layout made room for. */
+function clampStyle(lines: number, lineHeight: number) {
+  return {
+    display: "-webkit-box",
+    WebkitBoxOrient: "vertical" as const,
+    WebkitLineClamp: Math.max(1, lines),
+    lineHeight: `${lineHeight}px`,
+    overflow: "hidden",
+  };
+}
+
+/** Everything a box says, on one line, for its tooltip and screen readers. */
+export function entityDescription(node: LayoutNode): string {
+  const typeLine = entityTypeLine(node.entity);
+  return [
+    `${entityCaption(node)}: ${node.entity.name}`,
+    typeLine,
+    node.entity.note,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 function EntityBox({ node }: { node: LayoutNode }) {
-  const { entity } = node;
+  const { entity, textLines } = node;
   const rounded =
     entity.entity_type === "group" || entity.entity_type === "individual";
   const typeLine = entityTypeLine(entity);
   return (
     <div
       data-entity={entity.id}
-      title={[entity.name, typeLine, entity.note].filter(Boolean).join(" · ")}
-      style={{ left: node.x, top: node.y, width: node.w, height: node.h }}
+      title={entityDescription(node)}
+      style={{
+        left: node.x,
+        top: node.y,
+        width: node.w,
+        height: node.h,
+        paddingLeft: rounded ? BOX_PAD_X.rounded : BOX_PAD_X.square,
+        paddingRight: rounded ? BOX_PAD_X.rounded : BOX_PAD_X.square,
+      }}
       className={cn(
-        "absolute flex flex-col items-center justify-center border bg-card text-center shadow-xs",
-        rounded ? "rounded-[42px] px-4" : "rounded-md px-3",
+        "absolute flex flex-col items-center justify-center overflow-hidden border bg-card text-center shadow-xs",
+        rounded ? "rounded-[42px]" : "rounded-md",
         entity.entity_type === "business" || node.leaving
           ? "border-dashed border-foreground/40"
           : "border-foreground/25",
       )}
     >
-      <div className="flex max-w-full items-center gap-1.5">
+      <div className="flex max-w-full items-start justify-center">
         <span
-          className={cn("size-1.5 shrink-0 rounded-full", SIDE_DOT[node.side])}
+          className={cn(
+            "mt-[3.5px] size-1.5 shrink-0 rounded-full",
+            SIDE_DOT[node.side],
+          )}
+          style={{ marginRight: CAPTION_DOT_W - 6 }}
           aria-hidden="true"
         />
-        <span className="truncate text-[10px] font-semibold uppercase text-muted-foreground">
+        <span
+          className="min-w-0 break-words text-[10px] font-semibold uppercase text-muted-foreground"
+          style={clampStyle(textLines.caption, BOX_TEXT.caption.line)}
+        >
           {entityCaption(node)}
         </span>
       </div>
-      <div className="mt-0.5 line-clamp-2 max-w-full text-[13px] font-semibold leading-[1.2] text-foreground">
+      <div
+        className="mt-0.5 max-w-full break-words text-[13px] font-semibold text-foreground"
+        style={clampStyle(textLines.name, BOX_TEXT.name.line)}
+      >
         {entity.name}
       </div>
       {typeLine ? (
-        <div className="mt-0.5 max-w-full truncate text-[11px] leading-tight text-muted-foreground">
+        <div
+          className="mt-0.5 max-w-full break-words text-[11px] text-muted-foreground"
+          style={clampStyle(textLines.type, BOX_TEXT.type.line)}
+        >
           {typeLine}
         </div>
       ) : null}
@@ -144,12 +171,31 @@ export function TransactionChartDiagram({
   label,
   className,
 }: TransactionChartDiagramProps) {
-  const markerId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const reactId = useId();
+  const markerId = reactId.replace(/[^a-zA-Z0-9_-]/g, "");
+  const descriptionId = `${markerId}-description`;
+  const termOf = new Map(
+    panel.nodes.map((node) => [node.id, entityCaption(node)]),
+  );
   return (
     <div className={cn("overflow-x-auto", className)}>
+      {/* The drawing is one image to a screen reader; this says what it shows. */}
+      <ul id={descriptionId} className="sr-only">
+        {panel.nodes.map((node) => (
+          <li key={node.id}>{entityDescription(node)}</li>
+        ))}
+        {panel.ownership.map((edge) => (
+          <li key={edge.key}>
+            {`${termOf.get(edge.parent)} owns ${termOf.get(edge.child)}${
+              edge.label ? `: ${edge.label.fullText}` : ""
+            }`}
+          </li>
+        ))}
+      </ul>
       <div
         role="img"
         aria-label={label}
+        aria-describedby={descriptionId}
         className="relative mx-auto"
         style={{ width: panel.width, height: panel.height }}
       >
@@ -230,10 +276,16 @@ export function TransactionChartDiagram({
                 top: edge.label.y,
                 width: edge.label.w,
                 height: edge.label.h,
+                lineHeight: `${BOX_TEXT.pill.line}px`,
               }}
-              className="absolute flex items-center justify-center whitespace-nowrap rounded-full border border-border bg-background text-[11px] leading-none text-muted-foreground"
+              className={cn(
+                "absolute flex flex-col items-center justify-center whitespace-nowrap border border-border bg-background text-center text-[11px] text-muted-foreground",
+                edge.label.lines.length > 1 ? "rounded-lg" : "rounded-full",
+              )}
             >
-              {edge.label.text}
+              {edge.label.lines.map((line, index) => (
+                <span key={index}>{line}</span>
+              ))}
             </span>
           ) : null,
         )}

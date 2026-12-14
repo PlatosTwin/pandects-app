@@ -42,6 +42,12 @@ def _load(uuid: str) -> dict[str, Any]:
         return cast(dict[str, Any], json.load(handle))
 
 
+def _changed(uuid: str, change: Any) -> dict[str, Any]:
+    chart = _load(uuid)
+    change(chart)
+    return chart
+
+
 def _example_uuids() -> list[str]:
     return sorted(path.stem for path in _EXAMPLES_DIR.glob("*.json"))
 
@@ -163,6 +169,49 @@ class ChartValidatorTests(unittest.TestCase):
 
         errors = self._errors_after(rename)
         self.assertTrue(any("reserved" in error for error in errors), errors)
+
+    def test_a_conversion_states_what_the_entity_becomes(self) -> None:
+        uuid = "fd3a5351-fcb4-5a47-8635-76b0aafe998d"
+        result = validate_chart(_load(uuid), agreement_uuid=uuid)
+        assert result.chart is not None
+        actions = cast(list[dict[str, Any]], result.chart["actions"])
+        conversion = next(a for a in actions if a["kind"] == "conversion")
+        self.assertEqual(
+            conversion["becomes"],
+            {
+                "name": "Beacon Street Group, Inc.",
+                "term": None,
+                "entity_type": "corporation",
+                "jurisdiction": "Delaware",
+            },
+        )
+        self.assertTrue(all(a["becomes"] is None for a in actions if a["kind"] != "conversion"))
+
+        def bad(chart: dict[str, Any]) -> None:
+            conv = next(a for a in chart["actions"] if a["kind"] == "conversion")
+            conv["becomes"] = {"entity_type": "spaceship", "color": "red"}
+            other = next(a for a in chart["actions"] if a["kind"] != "conversion")
+            other["becomes"] = {"name": "New Name"}
+
+        errors = validate_chart(_changed(uuid, bad), agreement_uuid=uuid).errors
+        self.assertTrue(any("becomes: unknown field(s) color" in e for e in errors), errors)
+        self.assertTrue(any("becomes.entity_type" in e for e in errors), errors)
+        self.assertTrue(any("only a conversion changes" in e for e in errors), errors)
+
+        def empty(chart: dict[str, Any]) -> None:
+            conv = next(a for a in chart["actions"] if a["kind"] == "conversion")
+            conv["becomes"] = {}
+
+        errors = validate_chart(_changed(uuid, empty), agreement_uuid=uuid).errors
+        self.assertTrue(any("at least one of" in e for e in errors), errors)
+
+        def missing(chart: dict[str, Any]) -> None:
+            conv = next(a for a in chart["actions"] if a["kind"] == "conversion")
+            del conv["becomes"]
+
+        warned = validate_chart(_changed(uuid, missing), agreement_uuid=uuid)
+        self.assertTrue(warned.ok)
+        self.assertTrue(any("without becomes" in w for w in warned.warnings), warned.warnings)
 
     def test_repeated_notes_are_kept_once(self) -> None:
         chart = _load(_TWITTER_UUID)

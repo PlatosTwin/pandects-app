@@ -250,6 +250,35 @@ def _unknown_keys(
         out.error(f"{where}: unknown field(s) {', '.join(extra)}")
 
 
+_BECOMES_FIELDS = ("name", "term", "entity_type", "jurisdiction")
+
+
+def _becomes(out: _Collector, value: object, *, where: str) -> dict[str, object] | None:
+    """What a conversion makes of the entity: a new name, term, type or jurisdiction."""
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        out.error(f"{where}: must be an object or null")
+        return None
+    entry = cast(dict[str, object], value)
+    _unknown_keys(out, entry, set(_BECOMES_FIELDS), where=where)
+    entity_type = entry.get("entity_type")
+    becomes: dict[str, object] = {
+        "name": _optional_text(out, entry.get("name"), where=f"{where}.name", limit=MAX_NAME),
+        "term": _optional_text(out, entry.get("term"), where=f"{where}.term", limit=MAX_TERM),
+        "entity_type": None
+        if entity_type is None
+        else _enum(out, entity_type, ENTITY_TYPES, where=f"{where}.entity_type"),
+        "jurisdiction": _optional_text(
+            out, entry.get("jurisdiction"), where=f"{where}.jurisdiction", limit=MAX_TERM
+        ),
+    }
+    if all(becomes[name] is None for name in _BECOMES_FIELDS):
+        out.error(f"{where}: give at least one of {', '.join(_BECOMES_FIELDS)}, or leave it out")
+        return None
+    return becomes
+
+
 def _has_cycle(edges: list[tuple[str, str]]) -> bool:
     children: dict[str, list[str]] = {}
     for parent, child in edges:
@@ -442,7 +471,9 @@ def validate_chart(
     actions: list[dict[str, object]] = []
     for index, entry in enumerate(_dict_list(out, data.get("actions"), where="actions")):
         where = f"actions[{index}]"
-        _unknown_keys(out, entry, {"step", "kind", "from", "to", "label", "survivor_term"}, where=where)
+        _unknown_keys(
+            out, entry, {"step", "kind", "from", "to", "label", "survivor_term", "becomes"}, where=where
+        )
         step_id = step_ref(entry.get("step"), where=f"{where}.step", required=True)
         kind = _enum(out, entry.get("kind"), ACTION_KINDS, where=f"{where}.kind")
         source = entity_ref(entry.get("from"), where=f"{where}.from")
@@ -457,6 +488,11 @@ def validate_chart(
             out.error(f"{where}: from and to are the same entity; only a conversion may do that")
         if kind == "conversion" and source != target:
             out.error(f"{where}: a conversion has the same entity as from and to")
+        becomes = _becomes(out, entry.get("becomes"), where=f"{where}.becomes")
+        if becomes is not None and kind != "conversion":
+            out.error(f"{where}.becomes: only a conversion changes an entity")
+        if becomes is None and kind == "conversion" and "becomes" not in entry:
+            out.warn(f"{where}: a conversion without becomes; later steps show the entity unchanged")
         if None in (step_id, kind, source, target, label):
             continue
         action: dict[str, object] = {
@@ -466,6 +502,7 @@ def validate_chart(
             "to": target,
             "label": label,
             "survivor_term": survivor_term,
+            "becomes": becomes,
         }
         if action in actions:
             out.error(f"{where}: repeats an earlier action")

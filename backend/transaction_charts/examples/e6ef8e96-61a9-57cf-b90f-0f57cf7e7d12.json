@@ -227,7 +227,11 @@
       "from": "company",
       "to": "company",
       "label": "Verona Surviving Company converts into a Delaware limited liability company, Verona Converted LLC",
-      "survivor_term": null
+      "survivor_term": null,
+      "becomes": {
+        "term": "Verona Converted LLC",
+        "entity_type": "llc"
+      }
     },
     {
       "step": "second_merger",
@@ -280,7 +284,8 @@
     "The packet text does not say what happens to the Holdco shares that the Company holds before the First Merger. The chart ends that edge at the First Merger.",
     "Section 3.3 says only that shares convert into the right to receive the Merger Consideration. The chart shows Parent as the payer.",
     "The Second Merger section names the target shares as Company Common Stock, which after the First Merger means Holdco Common Stock under Section 3.3. Holders who receive only cash leave the structure, but the group stays because stock electors become Parent stockholders.",
-    "The text of Section 3.4 (proration) is not in the packet, so the proration mechanics are not shown."
+    "The text of Section 3.4 (proration) is not in the packet, so the proration mechanics are not shown.",
+    "The agreement does not state the legal name of Verona Converted LLC, so the chart keeps the Company's name after the LLC Conversion."
   ],
   "provenance": {
     "generator": "claude-code-subagent",

@@ -9,6 +9,7 @@ import type { TransactionChart } from "@shared/transaction-chart";
 import {
   BADGE_R,
   buildChartPanels,
+  entityCaption,
   panelState,
   quadraticPoint,
   type LayoutPanel,
@@ -190,6 +191,21 @@ describe("transaction chart layout", () => {
       }
     });
 
+    it("shows every box text and ownership label in full", () => {
+      for (const panel of panels) {
+        for (const edge of panel.ownership) {
+          if (!edge.label) continue;
+          expect(edge.label.text, `${panel.key}: ${edge.key}`).toBe(
+            edge.label.fullText,
+          );
+        }
+        for (const node of panel.nodes) {
+          expect(node.textLines.cut, `${panel.key}: ${node.id}`).toBe(false);
+          expect(node.h).toBe(panel.nodes[0].h);
+        }
+      }
+    });
+
     it("gives each arrow in a panel its own letter", () => {
       for (const panel of panels) {
         const keys = panel.flows.map((flow) => flow.key);
@@ -241,5 +257,47 @@ describe("transaction chart layout", () => {
     expect(post.entities.some((entity) => entity.id === mergerSub?.id)).toBe(
       false,
     );
+  });
+
+  it("shows an entity as a conversion leaves it, from the next panel on", () => {
+    const [, chart] = charts.find(([name]) => name.startsWith("fd3a5351")) as [
+      string,
+      TransactionChart,
+    ];
+    const panels = buildChartPanels(chart);
+    const acquiror = panels.map(
+      (panel) => panel.nodes.find((node) => node.id === "acquiror")?.entity,
+    );
+    expect(acquiror[0]).toMatchObject({
+      name: "Ascendant Digital Acquisition Corp.",
+      entity_type: "company",
+      jurisdiction: "Cayman Islands",
+    });
+    for (const entity of acquiror.slice(1)) {
+      expect(entity).toMatchObject({
+        name: "Beacon Street Group, Inc.",
+        entity_type: "corporation",
+        jurisdiction: "Delaware",
+      });
+    }
+
+    const [, vmware] = charts.find(([name]) => name.startsWith("e6ef8e96")) as [
+      string,
+      TransactionChart,
+    ];
+    const company = buildChartPanels(vmware).map((panel) =>
+      panel.nodes.find((node) => node.id === "company"),
+    );
+    const order = vmware.steps.findIndex(
+      (step) => step.id === "llc_conversion",
+    );
+    expect(company[order]?.entity.entity_type).toBe("corporation");
+    expect(company[order] && entityCaption(company[order])).toBe(
+      "Verona Surviving Company",
+    );
+    for (const node of company.slice(order + 1)) {
+      expect(node?.entity.entity_type).toBe("llc");
+      expect(node && entityCaption(node)).toBe("Verona Converted LLC");
+    }
   });
 });

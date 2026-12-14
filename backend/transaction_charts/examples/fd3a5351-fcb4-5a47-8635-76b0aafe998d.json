@@ -151,7 +151,12 @@
       "from": "acquiror",
       "to": "acquiror",
       "label": "Acquiror domesticates as a Delaware corporation (the Domestication)",
-      "survivor_term": null
+      "survivor_term": null,
+      "becomes": {
+        "name": "Beacon Street Group, Inc.",
+        "entity_type": "corporation",
+        "jurisdiction": "Delaware"
+      }
     },
     {
       "step": "closing",
