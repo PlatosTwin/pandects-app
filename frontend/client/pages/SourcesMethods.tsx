@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { ExternalLink } from "@/components/ui/external-link";
 import { Skeleton } from "@/components/ui/skeleton";
+import { FINAL_CLASSIFIER_F1, VALIDATION_CLASSIFIER_F1 } from "./classifier-f1";
 import type {
   NerEvalData,
   ClassifierEvalData,
@@ -404,8 +405,6 @@ export default function SourcesMethods() {
     };
   }, []);
 
-  const validationClassifierF1 = 0.9717501480803046;
-  const finalClassifierF1 = 0.9903998045841298;
   const formatMetric = (value: number) => `${(value * 100).toFixed(2)}%`;
 
   return (
@@ -1166,9 +1165,9 @@ export default function SourcesMethods() {
                 on the train split) and the final holdout test run (fit on train
                 and validation), both with Jev features and guards. The model
                 reaches a macro F1 of{" "}
-                <strong>{formatMetric(validationClassifierF1)}</strong> on
+                <strong>{formatMetric(VALIDATION_CLASSIFIER_F1)}</strong> on
                 validation and{" "}
-                <strong>{formatMetric(finalClassifierF1)}</strong> on the final
+                <strong>{formatMetric(FINAL_CLASSIFIER_F1)}</strong> on the final
                 test split, against 98.45% for the same CRF trained on the same
                 pages without Jev, with most remaining errors at the
                 body/back-matter boundary.
