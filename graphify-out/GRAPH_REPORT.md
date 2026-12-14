@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `2b5ad0ae`
+- Built from commit: `717c225d`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -478,12 +478,12 @@
   .github/workflows/backend-quality.yml → backend/ARCHITECTURE.md
 - `6.4 API` --references--> `get_section()`  [INFERRED]
   docs/plans/smart-reader.md → backend/services/agreements_service.py
-- `2.3 XML and ETL` --references--> `convert_to_xml()`  [INFERRED]
-  docs/plans/smart-reader.md → etl/src/etl/domain/f_xml.py
-- `2.3 XML and ETL` --references--> `generate_xml()`  [INFERRED]
-  docs/plans/smart-reader.md → etl/src/etl/domain/f_xml.py
 - `2. What exists today (integration points)` --references--> `DumpEntrySchema`  [INFERRED]
   bulk/changelog/DESIGN.md → backend/schemas/public_api.py
+- `10.21 Enricher 0.10.0: blind body sample, body clause rules and the second review (2026-11-20)` --references--> `ReaderOutlineNodeSchema`  [INFERRED]
+  docs/plans/smart-reader.md → backend/schemas/public_api.py
+- `10.21 Enricher 0.10.0: blind body sample, body clause rules and the second review (2026-11-20)` --references--> `ReaderOutlineNode`  [INFERRED]
+  docs/plans/smart-reader.md → frontend/client/lib/reader-index.ts
 
 ## Import Cycles
 - None detected.
@@ -1917,7 +1917,7 @@ Nodes (3): Feedback, Read results with care, Research M&A agreements with Pandec
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `10.21 Enricher 0.10.0: blind body sample, body clause rules and the second review (2026-11-20)` connect `10.21 Enricher 0.10.0: blind body sample, body clause rules and the second review (2026-11-20)` to `10. Phases`, `public_api.py`, `reader_index.py`, `XMLRenderer.tsx`?**
-  _High betweenness centrality (0.185) - this node is a cross-community bridge._
+  _High betweenness centrality (0.162) - this node is a cross-community bridge._
 - **Are the 8 inferred relationships involving `McpTests` (e.g. with `ExternalIdentity` and `FulltextSearchBusy`) actually correct?**
   _`McpTests` has 8 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `Public dump table allowlist`, `Bulk tooling dependencies (boto3, PyMySQL, PyYAML)`, `etl` to the rest of the system?**
@@ -1925,7 +1925,7 @@ _Questions this graph is uniquely positioned to answer:_
 - **Should `NavigationMobileMenu.tsx` be split into smaller, more focused modules?**
   _Cohesion score 0.042149292149292146 - nodes in this community are weakly interconnected._
 - **Why does `ReaderOutlineNode` connect `XMLRenderer.tsx` to `10.21 Enricher 0.10.0: blind body sample, body clause rules and the second review (2026-11-20)`?**
-  _High betweenness centrality (0.169) - this node is a cross-community bridge._
+  _High betweenness centrality (0.141) - this node is a cross-community bridge._
 
 ### Low-confidence Hints
 _AMBIGUOUS edges — the extractor was unsure. Verify before acting on these._
