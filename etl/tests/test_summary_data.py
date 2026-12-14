@@ -7,6 +7,7 @@ from unittest.mock import Mock
 from sqlalchemy.engine import Connection
 
 from etl.defs.resources import DBResource
+from etl.utils.pipeline_state_sql import canonical_stage_state_sql
 from etl.utils.summary_data import (
     _coerce_float,
     _coerce_int,
@@ -276,10 +277,17 @@ class SummaryDataTests(unittest.TestCase):
         stage_sql = next(
             sql for sql in conn.executed_sql if "CREATE TEMPORARY TABLE tmp_stage_state AS" in sql
         )
-        self.assertIn("WITH page_counts AS", stage_sql)
-        self.assertIn("WHEN latest_xml_status IS NULL THEN 'red'", stage_sql)
-        self.assertIn("WHEN latest_xml_status = 'invalid' THEN 'red'", stage_sql)
-        self.assertIn("WHEN body_page_count = 0 THEN 'red'", stage_sql)
+        # The stage query itself runs on SQLite in test_pipeline_state_sql; here
+        # it must be embedded unchanged, so the summary cannot drift from it.
+        self.assertEqual(
+            " ".join(stage_sql.split()),
+            " ".join(
+                (
+                    "CREATE TEMPORARY TABLE tmp_stage_state AS "
+                    + canonical_stage_state_sql("pdx", include_year=True)
+                ).split()
+            ),
+        )
 
 
 class RefreshSummaryTablesTests(unittest.TestCase):
