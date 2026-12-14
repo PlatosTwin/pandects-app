@@ -158,8 +158,7 @@ Interactive pills stay real `button`/`a` elements and compose
 in `SearchResultsTable.tsx` and the anchor chips in `sources-methods/PipelineSection.tsx`.
 
 Deliberately **not** badges: the nav BETA pill and Landing tagline (bespoke
-tracking/brand accents), `MetaPill`/`HeaderFactChip` label+value fact chips,
-the SEC-filing link pill, filter remove-pills, chart-legend pills
+tracking/brand accents), the SEC-filing link pill, filter remove-pills, chart-legend pills
 (`Leaderboards`, `TrendsAnalyses`), segmented controls, step-number circles,
 and status dots.
 
