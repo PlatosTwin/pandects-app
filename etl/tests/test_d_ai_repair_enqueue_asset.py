@@ -542,7 +542,7 @@ _SCOPE = ["agreement-1", "agreement-2"]
 _SCOPE_TAG = "regular_ingest:regular_ingest_ai_repair_enqueue:logical-run-1"
 # agreement-1 goes to the first-pass model, agreement-2 to the retry model. Models are
 # submitted in sorted order, so the retry-model batch is created first.
-_CANDIDATES = [
+_CANDIDATES: list[dict[str, object]] = [
     {
         "page_uuid": "page-1",
         "agreement_uuid": "agreement-1",
@@ -736,6 +736,72 @@ class AIRepairEnqueueCommitTests(unittest.TestCase):
             sorted(row[1] for row in db.engine.committed if row[0] == "xml.ai_repair_attempted"),
             ["agreement-1", "agreement-2"],
         )
+    def test_missing_agreement_mapping_raises_before_any_upload(self) -> None:
+        class _RequestIdThatChanges:
+            # Real metas are mapped when they are built, so a missing mapping cannot happen
+            # with real inputs. This id gives a new text after its first use to force one.
+            def __init__(self) -> None:
+                self.uses = 0
+
+            def __str__(self) -> str:
+                self.uses += 1
+                return "page-1::full::3" if self.uses == 1 else "page-1::full::unmapped"
+
+        def _fake_build_lines(**kwargs: object) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+            page_uuid = str(kwargs["page_uuid"])
+            plain_id = f"{page_uuid}::full::{kwargs['xml_version']}"
+            request_id: object = _RequestIdThatChanges() if page_uuid == "page-1" else plain_id
+            return (
+                [{"custom_id": plain_id, "body": {"model": kwargs["model"]}}],
+                [{"request_id": request_id, "page_uuid": page_uuid, "mode": "full", "excerpt_start": 0, "excerpt_end": 1}],
+            )
+
+        client = _FakeOpenAI()
+        uploads: list[str] = []
+
+        def _record_upload(*, purpose: str, file: object) -> object:
+            _ = purpose
+            uploads.append(str(getattr(file, "name")))
+            return SimpleNamespace(id=f"file-{len(uploads)}")
+
+        client.files = SimpleNamespace(create=_record_upload)
+        pipeline_config = cast(
+            PipelineConfig,
+            cast(
+                object,
+                SimpleNamespace(
+                    xml_agreement_batch_size=25,
+                    resume_openai_batches=False,
+                    ai_repair_attempt_priority=AIRepairAttemptPriority.NOT_ATTEMPTED_FIRST,
+                ),
+            ),
+        )
+        db = _TransactionalDB()
+        with (
+            patch("etl.defs.d_ai_repair_asset.assert_tables_exist"),
+            patch("etl.defs.d_ai_repair_asset._fetch_candidates", return_value=_CANDIDATES),
+            patch("etl.defs.d_ai_repair_asset._fetch_source_verdict_candidates", return_value=[]),
+            patch("etl.defs.d_ai_repair_asset._fetch_candidate_page_reason_codes", return_value={}),
+            patch("etl.defs.d_ai_repair_asset._fetch_latest_xml_text_by_agreement", return_value={}),
+            patch("etl.defs.d_ai_repair_asset.build_jsonl_lines_for_page", side_effect=_fake_build_lines),
+            patch("etl.defs.d_ai_repair_asset._oai_client", return_value=client),
+            patch("etl.defs.d_ai_repair_asset._insert_batch_row"),
+            patch("etl.defs.d_ai_repair_asset._insert_requests"),
+            patch("etl.defs.d_ai_repair_asset._mark_xml_ai_repair_attempted", return_value=0),
+            self.assertRaisesRegex(ValueError, "Missing agreement mapping"),
+        ):
+            _ = _enqueue_ai_repair_for_agreements(
+                cast(AssetExecutionContext, cast(object, SimpleNamespace(log=_FakeLog()))),
+                cast(DBResource, cast(object, db)),
+                pipeline_config,
+                target_agreement_uuids=_SCOPE,
+                batch_scope_tag=_SCOPE_TAG,
+                log_prefix="regular_ingest_ai_repair_enqueue_asset",
+            )
+
+        self.assertEqual(uploads, [])
+        self.assertEqual(client.created_batches, [])
+        self.assertEqual(db.engine.committed, [])
 
 if __name__ == "__main__":
     _ = unittest.main()
