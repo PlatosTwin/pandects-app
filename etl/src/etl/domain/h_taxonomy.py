@@ -85,7 +85,11 @@ class TaxonomyLLMRow(TypedDict):
 
 
 def strip_xml_tags_to_text(xml_fragment: str) -> str:
-    """Collapse an XML/HTML fragment to plain text."""
+    """Collapse an XML/HTML fragment to plain text.
+
+    Entities such as `&amp;` stay escaped. tax_module.strip_tags_to_text is
+    the same strip but also unescapes HTML entities.
+    """
     if not xml_fragment:
         return ""
     no_tags = _TAG_RE.sub(" ", xml_fragment)

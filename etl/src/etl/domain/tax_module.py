@@ -98,6 +98,10 @@ class TaxModuleLLMRow(TypedDict):
 
 
 def strip_tags_to_text(xml_fragment: str) -> str:
+    """Collapse an XML/HTML fragment to plain text and unescape HTML entities.
+
+    h_taxonomy.strip_xml_tags_to_text is the same strip without unescaping.
+    """
     no_tags = _TAG_RE.sub(" ", xml_fragment)
     return _SPACE_RE.sub(" ", unescape(no_tags)).strip()
 
