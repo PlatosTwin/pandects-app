@@ -10,7 +10,7 @@ from typing import Any, cast
 
 from flask import abort
 
-from backend.routes.deps import AuthDeps
+from backend.core.deps import AuthDeps
 
 
 def _first_dict(obj: object, *keys: str) -> dict[str, object] | None:

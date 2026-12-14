@@ -1,4 +1,4 @@
-"""Favorites + projects routes (Phase A).
+"""Favorites + projects routes.
 
 Surfaces /v1/me/favorites and /v1/me/favorite-projects. All endpoints
 require an authenticated, verified user via cookie or bearer session.
@@ -17,7 +17,7 @@ from typing import TypeVar, cast
 from flask import Blueprint, Flask, Response, abort, jsonify, make_response, request
 from sqlalchemy.exc import SQLAlchemyError
 
-from backend.routes.deps import UserLikeProtocol
+from backend.core.deps import UserLikeProtocol
 from backend.schemas.favorites import (
     ITEM_TYPES,
     TAG_COLORS,
