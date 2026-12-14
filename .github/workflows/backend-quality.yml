@@ -38,6 +38,9 @@ jobs:
     runs-on: ubuntu-latest
     env:
       SKIP_MAIN_DB_REFLECTION: "1"
+      # The live MCP transport tests in test_mcp.py run in the unit test step.
+      # With this set, they fail instead of skipping when the job cannot bind
+      # a loopback socket.
       MCP_ENABLE_LIVE_TRANSPORT_TESTS: "1"
 
     steps:
@@ -94,6 +97,3 @@ jobs:
 
       - name: Run backend unit tests
         run: backend/venv/bin/python -m unittest discover backend/tests -v
-
-      - name: Run MCP transport workflow tests
-        run: backend/venv/bin/python -m unittest backend.tests.test_mcp.McpTests.test_live_http_transport_client_compatibility_flow backend.tests.test_mcp.McpTests.test_live_http_transport_filter_to_retrieval_workflow backend.tests.test_mcp.McpTests.test_live_http_transport_redaction_and_fulltext_workflow backend.tests.test_mcp.McpTests.test_live_http_transport_concept_to_snippet_workflow -v
