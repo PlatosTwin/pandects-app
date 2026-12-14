@@ -1,3 +1,4 @@
+# The page_furniture modules share private names with each other by design.
 # pyright: reportPrivateUsage=false
 """Strip running page headers and footers from body pages before they are joined.
 

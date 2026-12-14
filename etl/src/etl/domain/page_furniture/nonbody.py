@@ -1,3 +1,4 @@
+# The page_furniture modules share private names with each other by design.
 # pyright: reportPrivateUsage=false
 """Strip page numbers and running lines from signature and back-matter pages."""
 
@@ -26,8 +27,8 @@ from etl.domain.page_furniture.fused import _FUSED_DOC_ID_RE
 # --- Signature and back-matter pages ---------------------------------------------
 #
 # Signature pages and back matter are rendered page by page, not joined into
-# sections, so the line rules above never see them. Their printed page numbers
-# ("55", "- 97 -", "-40-", "A-3") and the body's confirmed running lines (the
+# sections, so the body line rules (`body_lines`) never see them. Their printed
+# page numbers ("55", "- 97 -", "-40-", "A-3") and the body's confirmed running lines (the
 # "Table of Contents" back-link, a document ID) were served as text. The strip
 # here is narrower than the body rules: it only takes lines from the very edge of
 # a page, and only page numbers that fit a sequence (the body's numbering, a

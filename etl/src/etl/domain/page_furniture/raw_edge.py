@@ -1,3 +1,4 @@
+# The page_furniture modules share private names with each other by design.
 # pyright: reportPrivateUsage=false
 """Strip page furniture that the page as filed confirms."""
 
@@ -38,7 +39,8 @@ from etl.domain.page_furniture.nonbody import (
 
 # --- Furniture confirmed by the page as filed --------------------------------------
 #
-# The rules above read only the tagged text. The rules below also read the page as
+# The body, fused and sig/back rules (`body_lines`, `fused`, `nonbody`) read only the
+# tagged text. The rules in this module also read the page as
 # filed (``pages.raw_page_content``). They run last, on the output of the body and
 # sig/back rules, over all of an agreement's pages (front matter, contents, body,
 # sig and back matter) in page order. A tagged line goes only when the filing

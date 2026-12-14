@@ -1,4 +1,3 @@
-# pyright: reportUnusedClass=false, reportUnusedFunction=false
 """Tuning constants, result types and helpers shared by the page furniture rules."""
 
 import re
@@ -44,7 +43,7 @@ class FurnitureStripResult:
 
 
 @dataclass
-class _Candidate:
+class _Candidate:  # pyright: ignore[reportUnusedClass]
     page_index: int
     line_index: int
     kind: str
@@ -55,7 +54,7 @@ class _Candidate:
     keep: str | None = None  # text left in place of the line when it is stripped (a <page> tag)
 
 
-def _countable_indexes(lines: list[str]) -> list[int]:
+def _countable_indexes(lines: list[str]) -> list[int]:  # pyright: ignore[reportUnusedFunction]
     return [
         index
         for index, line in enumerate(lines)

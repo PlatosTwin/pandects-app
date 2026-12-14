@@ -1,4 +1,5 @@
-# pyright: reportPrivateUsage=false, reportUnusedFunction=false
+# The page_furniture modules share private names with each other by design.
+# pyright: reportPrivateUsage=false
 """Furniture fused into a body line (run after the line rules, on their output):
 
 - A furniture line the line rules confirmed on this agreement (a document ID, a
@@ -211,7 +212,7 @@ def _fused_matches(
     return found
 
 
-def _strip_fused_furniture(result: FurnitureStripResult, accepted: list[_Candidate], tagged: dict[int, int]) -> None:
+def _strip_fused_furniture(result: FurnitureStripResult, accepted: list[_Candidate], tagged: dict[int, int]) -> None:  # pyright: ignore[reportUnusedFunction]
     # 1. Residues the line rules confirmed on this agreement, fused into an edge line.
     seen: set[str] = set()
     for candidate in accepted:

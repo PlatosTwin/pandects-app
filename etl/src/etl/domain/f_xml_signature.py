@@ -1,4 +1,4 @@
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false, reportPrivateUsage=false
+# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
 """Format signature pages the way a browser shows them."""
 
 import re
@@ -8,10 +8,10 @@ from bs4 import BeautifulSoup
 from bs4.element import NavigableString, PageElement, PreformattedString, Tag
 
 from etl.domain.f_xml_toc import (
-    _normalize_toc_cell_text,
-    _remove_toc_nonvisible_nodes,
-    _strip_xml_invalid_control_chars,
-    _table_row_cells,
+    _normalize_toc_cell_text,  # pyright: ignore[reportPrivateUsage]
+    _remove_toc_nonvisible_nodes,  # pyright: ignore[reportPrivateUsage]
+    _strip_xml_invalid_control_chars,  # pyright: ignore[reportPrivateUsage]
+    _table_row_cells,  # pyright: ignore[reportPrivateUsage]
 )
 
 

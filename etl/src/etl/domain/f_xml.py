@@ -1,4 +1,4 @@
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false, reportPrivateUsage=false
+# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
 import re
 import xml.dom.minidom
 import xml.etree.ElementTree as ET
@@ -14,8 +14,7 @@ from etl.domain.f_xml_signature import (
     format_signature_text_like_screen,
 )
 from etl.domain.f_xml_toc import (
-    _TOC_TITLE_PAGE_RE as _TOC_TITLE_PAGE_RE,
-    _strip_xml_invalid_control_chars,
+    _strip_xml_invalid_control_chars,  # pyright: ignore[reportPrivateUsage]
     edge_footer_toc_keys,
     format_toc_html_like_screen,
     leading_toc_tail_lines,
