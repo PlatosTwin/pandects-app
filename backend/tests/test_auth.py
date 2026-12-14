@@ -50,6 +50,7 @@ from backend.models.auth import ApiKey, ApiUsageDaily, AuthExternalSubject, Auth
 import backend.app as backend_app  # noqa: E402
 from backend.auth import api_keys as api_keys_module  # noqa: E402
 from backend.auth import email_runtime as email_runtime_module  # noqa: E402
+from backend.services import notifications as notifications_module  # noqa: E402
 from backend.services import side_effects as side_effects_module  # noqa: E402
 import backend.routes.auth as auth_routes  # noqa: E402
 from werkzeug.exceptions import Conflict, NotFound, Unauthorized  # noqa: E402
@@ -970,7 +971,7 @@ class AuthFlowTests(unittest.TestCase):
             side_effects_module.ASYNC_SIDE_EFFECTS_ENABLED = original_async_enabled
 
         self.assertEqual(len(sent_notifications), 1)
-        self.assertEqual(sent_notifications[0]["to_email"], "nmbogdan@alumni.stanford.edu")
+        self.assertEqual(sent_notifications[0]["to_email"], notifications_module.admin_notification_email())
         self.assertEqual(sent_notifications[0]["subject"], "New Pandects signup")
         self.assertIn("Full name: New Google", sent_notifications[0]["text"])
         self.assertIn("Email: new-google@example.com", sent_notifications[0]["text"])
@@ -1735,7 +1736,7 @@ class AuthFlowTests(unittest.TestCase):
         self.assertEqual(len(created_signup_payloads), 1)
         self.assertTrue(sent_verification["called"])
         self.assertEqual(len(sent_notifications), 1)
-        self.assertEqual(sent_notifications[0]["to_email"], "nmbogdan@alumni.stanford.edu")
+        self.assertEqual(sent_notifications[0]["to_email"], notifications_module.admin_notification_email())
         self.assertEqual(sent_notifications[0]["subject"], "New Pandects signup")
         self.assertIn("Full name: New User", sent_notifications[0]["text"])
         self.assertIn("Email: new-password-user@example.com", sent_notifications[0]["text"])
@@ -5201,8 +5202,6 @@ class AuthFlowTests(unittest.TestCase):
                 )
             )
             db.session.commit()
-
-        from unittest.mock import patch
 
         with patch("backend.app.time.sleep") as sleep_mock:
             res = client.post(
