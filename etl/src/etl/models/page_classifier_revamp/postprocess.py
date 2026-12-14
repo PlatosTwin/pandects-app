@@ -29,7 +29,7 @@ class PostprocessParameters(TypedDict):
     late_back_trigger_relative_page: float
 
 
-def _default_postprocess_parameters() -> PostprocessParameters:
+def default_postprocess_parameters() -> PostprocessParameters:
     return {
         "early_back_relative_page_max": POSTPROCESS_EARLY_BACK_RELATIVE_PAGE_MAX,
         "back_window_size": POSTPROCESS_BACK_WINDOW_SIZE,
@@ -92,7 +92,7 @@ def postprocess_prediction_sequence(
     """Apply postprocessing plus a hard monotonic clamp for inference safety."""
     if len(predicted_labels) != len(feature_sequence):
         raise ValueError("Predicted labels and feature sequence lengths must match.")
-    params = _default_postprocess_parameters() if postprocess_parameters is None else postprocess_parameters
+    params = default_postprocess_parameters() if postprocess_parameters is None else postprocess_parameters
 
     output_labels = list(predicted_labels)
     modified_mask = [False] * len(output_labels)

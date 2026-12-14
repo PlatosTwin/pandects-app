@@ -25,12 +25,8 @@ from .page_classifier_constants import (
 )
 from .page_types import AgreementDocument
 from .postprocess import (
-    POSTPROCESS_ANNEX_ENTRY_MAX_RATIO,
-    POSTPROCESS_BACK_WINDOW_SIZE,
-    POSTPROCESS_BODY_LIKE_MIN_RATIO,
-    POSTPROCESS_EARLY_BACK_RELATIVE_PAGE_MAX,
-    POSTPROCESS_LATE_BACK_TRIGGER_RELATIVE_PAGE,
     PostprocessParameters,
+    default_postprocess_parameters,
     guard_page_sequence,
     postprocess_prediction_sequence,
 )
@@ -130,16 +126,6 @@ class _PreparedInferenceBatch:
     row_count: int
 
 
-def _default_postprocess_parameters() -> PostprocessParameters:
-    return {
-        "early_back_relative_page_max": POSTPROCESS_EARLY_BACK_RELATIVE_PAGE_MAX,
-        "back_window_size": POSTPROCESS_BACK_WINDOW_SIZE,
-        "body_like_min_ratio": POSTPROCESS_BODY_LIKE_MIN_RATIO,
-        "annex_entry_max_ratio": POSTPROCESS_ANNEX_ENTRY_MAX_RATIO,
-        "late_back_trigger_relative_page": POSTPROCESS_LATE_BACK_TRIGGER_RELATIVE_PAGE,
-    }
-
-
 def _coerce_transition_overrides(value: object) -> dict[tuple[str, str], float]:
     if not isinstance(value, dict) or not value:
         return monotonic_transition_overrides()
@@ -164,7 +150,7 @@ def _coerce_typesafe_features(value: object) -> dict[str, str] | None:
 
 def _coerce_postprocess_parameters(value: object) -> PostprocessParameters:
     if not isinstance(value, dict):
-        return _default_postprocess_parameters()
+        return default_postprocess_parameters()
     required_keys = {
         "early_back_relative_page_max",
         "back_window_size",
@@ -173,7 +159,7 @@ def _coerce_postprocess_parameters(value: object) -> PostprocessParameters:
         "late_back_trigger_relative_page",
     }
     if required_keys - set(value):
-        return _default_postprocess_parameters()
+        return default_postprocess_parameters()
     return {
         "early_back_relative_page_max": float(value["early_back_relative_page_max"]),
         "back_window_size": int(value["back_window_size"]),
