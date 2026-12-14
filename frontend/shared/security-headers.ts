@@ -4,7 +4,7 @@ import cspScriptHashes from "./csp-script-hashes.generated.json" with { type: "j
 // per-route JSON-LD). To drop 'unsafe-inline' from script-src we hash every
 // inline-script body at build time and list the hashes here. Regenerate via
 // `node scripts/compute-csp-script-hashes.mjs`; validate-csp.mjs guards against
-// drift between this list and nginx.conf / netlify.toml.
+// drift between this list and nginx.conf.
 const SCRIPT_HASHES: readonly string[] = (cspScriptHashes as { hashes: string[] }).hashes;
 
 const SCRIPT_HASH_SOURCES = SCRIPT_HASHES.map((hash) => `'${hash}'`).join(" ");

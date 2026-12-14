@@ -1,4 +1,4 @@
-// Fails the build if nginx.conf or netlify.toml ship a CSP that is missing any
+// Fails the build if nginx.conf ships a CSP that is missing any
 // inline-script hash recorded in shared/csp-script-hashes.generated.json, or if
 // they still allow `'unsafe-inline'` for script-src. This is the safety net
 // that catches drift between the source HTML / route manifest and the prod
@@ -16,15 +16,11 @@ const manifestPath = path.join(repoRoot, "shared", "csp-script-hashes.generated.
 
 const TARGETS = [
   { label: "nginx.conf", filePath: path.join(repoRoot, "nginx.conf") },
-  { label: "netlify.toml", filePath: path.join(repoRoot, "netlify.toml") },
 ];
 
-// netlify.toml writes the policy inline on the header line. nginx.conf stores
-// it once in `set $csp_policy "..."` and its add_header lines name the variable.
-const POLICY_PATTERNS = [
-  /Content-Security-Policy[^\n]*?"([^"]+)"/g,
-  /set \$csp_policy "([^"]+)"/g,
-];
+// nginx.conf stores the policy once in `set $csp_policy "..."` and its
+// add_header lines name the variable.
+const POLICY_PATTERNS = [/set \$csp_policy "([^"]+)"/g];
 
 export function extractPolicies(text) {
   const policies = [];
@@ -85,12 +81,12 @@ function main() {
       process.stderr.write(`  - ${message}\n`);
     }
     process.stderr.write(
-      "\nRegenerate hashes with `node scripts/compute-csp-script-hashes.mjs` and update nginx.conf / netlify.toml.\n",
+      "\nRegenerate hashes with `node scripts/compute-csp-script-hashes.mjs` and update nginx.conf.\n",
     );
     process.exit(1);
   }
 
-  process.stdout.write(`CSP validation passed (${expectedHashes.length} script hashes present in ${TARGETS.length} files).\n`);
+  process.stdout.write(`CSP validation passed (${expectedHashes.length} script hashes present in ${TARGETS.map((target) => target.label).join(", ")}).\n`);
 }
 
 // Run only when called as a script, not when a test imports the functions.

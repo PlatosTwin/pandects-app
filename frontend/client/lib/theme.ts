@@ -4,7 +4,7 @@
  * The stored preference and the class-toggling logic MUST stay in sync with
  * the pre-paint inline script in index.html, which applies the theme before
  * first paint (and is CSP-hashed — editing it requires regenerating
- * shared/csp-script-hashes.generated.json and the nginx/netlify CSP headers).
+ * shared/csp-script-hashes.generated.json and the nginx.conf CSP header).
  */
 
 import { readLocalStorage, removeLocalStorage, writeLocalStorage } from "@/lib/storage";
