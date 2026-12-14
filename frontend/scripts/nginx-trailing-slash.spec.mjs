@@ -69,8 +69,11 @@ describe("nginx.conf trailing-slash redirect", () => {
     expect(body).toMatch(/^[ \t]*absolute_redirect off;$/m);
   });
 
-  it("sends the same headers as location /", () => {
-    const appShellHeaders = addHeaderLines(locationBlock(nginxConf, "location /"));
+  // A redirect is not a page, so it needs no X-Robots-Tag.
+  it("sends the same headers as location /, apart from X-Robots-Tag", () => {
+    const appShellHeaders = addHeaderLines(locationBlock(nginxConf, "location /")).filter(
+      (line) => !line.startsWith("add_header X-Robots-Tag "),
+    );
     expect(appShellHeaders.length).toBeGreaterThan(0);
     expect(addHeaderLines(body)).toEqual(appShellHeaders);
   });
