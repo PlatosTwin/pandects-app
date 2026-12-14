@@ -43,7 +43,12 @@ function getRouteDefinition(pathname) {
     };
   }
 
-  if (/^\/agreements\/[^/]+\/transaction-structure$/.test(normalizedPath)) {
+  // Only a UUID-shaped segment matches; any other path stays a 404.
+  if (
+    /^\/agreements\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/transaction-structure$/i.test(
+      normalizedPath,
+    )
+  ) {
     return {
       pathname: "/agreements/:agreementUuid/transaction-structure",
       title: "Transaction Structure | Pandects",

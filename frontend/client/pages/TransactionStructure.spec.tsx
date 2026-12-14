@@ -60,8 +60,12 @@ vi.mock("@/hooks/use-transaction-chart", () => ({
 vi.mock("@/hooks/use-agreement", () => ({
   useAgreementSections: () => ({ sections: [] }),
 }));
+const flag = vi.hoisted(() => ({ enabled: true }));
 vi.mock("@/lib/transaction-charts", () => ({
-  isTransactionChartsEnabled: () => true,
+  isTransactionChartsEnabled: () => flag.enabled,
+}));
+vi.mock("@/pages/NotFound", () => ({
+  default: () => <h1>Page not found</h1>,
 }));
 
 import TransactionStructurePage from "./TransactionStructure";
@@ -150,6 +154,41 @@ describe("TransactionStructure page", () => {
       expect(scrolled).toEqual([`panel-${steps[1].id}`]);
     } finally {
       Element.prototype.scrollIntoView = original;
+    }
+  });
+
+  it("opens the text view at the top from the first figure", () => {
+    const scrolledInto: string[] = [];
+    const original = Element.prototype.scrollIntoView;
+    const originalScrollTo = window.scrollTo;
+    const tops: number[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolledInto.push(this.getAttribute("aria-labelledby") ?? "");
+    };
+    window.scrollTo = ((options: ScrollToOptions) => {
+      tops.push(options.top ?? -1);
+    }) as typeof window.scrollTo;
+    try {
+      renderPage("?view=figures");
+      fireEvent.click(screen.getByRole("radio", { name: "Text" }));
+      expect(scrolledInto).toEqual([]);
+      expect(tops).toEqual([0]);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+      window.scrollTo = originalScrollTo;
+    }
+  });
+
+  it("shows the not-found page when the feature is off", () => {
+    flag.enabled = false;
+    try {
+      renderPage();
+      expect(
+        screen.getByRole("heading", { name: "Page not found" }),
+      ).toBeTruthy();
+      expect(screen.queryAllByRole("img")).toHaveLength(0);
+    } finally {
+      flag.enabled = true;
     }
   });
 

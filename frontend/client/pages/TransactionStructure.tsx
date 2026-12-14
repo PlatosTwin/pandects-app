@@ -37,6 +37,7 @@ import {
   type LayoutPanel,
 } from "@/lib/transaction-chart-layout";
 import { isTransactionChartsEnabled } from "@/lib/transaction-charts";
+import NotFound from "@/pages/NotFound";
 import { cn } from "@/lib/utils";
 import {
   ENTITY_ROLE_LABELS,
@@ -253,7 +254,7 @@ function FigureDeck({
       ref={rootRef}
       tabIndex={-1}
       aria-label="Figures"
-      className="space-y-4 outline-hidden"
+      className="space-y-4 rounded-md outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background"
     >
       <div className="flex items-center justify-between gap-3">
         <nav aria-label="Figure">
@@ -368,8 +369,12 @@ function ChartBody({
     const key = scrollTargetRef.current;
     if (key === null) return;
     scrollTargetRef.current = null;
-    const target = panels.find((panel) => panel.key === key) ?? panels[0];
-    if (!target) return;
+    const target = panels.find((panel) => panel.key === key);
+    // The first figure (no step in the URL) returns to the top of the page.
+    if (!target || target.key === panels[0]?.key) {
+      window.scrollTo?.({ top: 0 });
+      return;
+    }
     document
       .getElementById(`panel-${target.key}`)
       ?.closest("section")
@@ -379,18 +384,18 @@ function ChartBody({
   const chips = (
     <div className="flex min-h-7 flex-wrap items-center gap-2">
       <StructureChip
-          variant="outline"
-          label={STRUCTURE_TYPE_LABELS[chart.structure_type]}
-          definition={STRUCTURE_TYPE_DEFINITIONS[chart.structure_type]}
+        variant="outline"
+        label={STRUCTURE_TYPE_LABELS[chart.structure_type]}
+        definition={STRUCTURE_TYPE_DEFINITIONS[chart.structure_type]}
+      />
+      {chart.features.map((feature) => (
+        <StructureChip
+          key={feature}
+          variant="secondary"
+          label={STRUCTURE_FEATURE_LABELS[feature]}
+          definition={STRUCTURE_FEATURE_DEFINITIONS[feature]}
         />
-        {chart.features.map((feature) => (
-          <StructureChip
-            key={feature}
-            variant="secondary"
-            label={STRUCTURE_FEATURE_LABELS[feature]}
-            definition={STRUCTURE_FEATURE_DEFINITIONS[feature]}
-          />
-        ))}
+      ))}
     </div>
   );
   const sectionLinks = (panel: LayoutPanel) => {
@@ -629,6 +634,9 @@ export default function TransactionStructurePage() {
       />
     );
   }
+
+  // With the feature off, the page does not exist.
+  if (!enabled) return <NotFound />;
 
   return (
     <PageShell

@@ -157,9 +157,7 @@ function FlowBadge({
 
 /** The name a legend line or a hint uses for an entity of the panel. */
 function shortNames(panel: LayoutPanel): Map<string, string> {
-  return new Map(
-    panel.nodes.map((node) => [node.id, node.entity.term ?? node.entity.name]),
-  );
+  return new Map(panel.nodes.map((node) => [node.id, entityCaption(node)]));
 }
 
 /** What one lettered arrow is: its kind, its text, and its two ends. */
