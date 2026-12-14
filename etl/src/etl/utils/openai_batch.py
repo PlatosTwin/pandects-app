@@ -2,15 +2,48 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, Literal
 
+import httpx
 from dagster import AssetExecutionContext
-from openai import APIConnectionError, InternalServerError
+from openai import (
+    APIConnectionError,
+    APIError,
+    APIStatusError,
+    ConflictError,
+    InternalServerError,
+    RateLimitError,
+)
 
 if TYPE_CHECKING:
     from openai import OpenAI
 
 TERMINAL_BATCH_STATUSES = ("completed", "failed", "cancelled", "expired")
+
+# Retries after a 429 or 409, which reject the create before any batch exists.
+BATCH_CREATE_REJECTED_RETRIES = 2
+BATCH_CREATE_RETRY_BASE_SECONDS = 2.0
+BATCH_CREATE_RETRY_MAX_SECONDS = 60.0
+
+
+def _rejected_create_wait_seconds(headers: httpx.Headers, retries_done: int) -> float:
+    for name, scale in (("retry-after-ms", 1000.0), ("retry-after", 1.0)):
+        value = headers.get(name)
+        if value is None:
+            continue
+        try:
+            seconds = float(value) / scale
+        except ValueError:
+            continue
+        return min(max(seconds, 0.0), BATCH_CREATE_RETRY_MAX_SECONDS)
+    return min(BATCH_CREATE_RETRY_BASE_SECONDS * (2**retries_done), BATCH_CREATE_RETRY_MAX_SECONDS)
+
+
+def _create_may_have_succeeded(exc: APIError) -> bool:
+    if isinstance(exc, (APIConnectionError, InternalServerError)):
+        return True
+    return isinstance(exc, APIStatusError) and exc.status_code == 408
 
 
 def create_responses_batch_once(
@@ -18,26 +51,37 @@ def create_responses_batch_once(
     *,
     input_file_id: str,
     completion_window: Literal["24h"],
+    sleep: Callable[[float], None] = time.sleep,
 ) -> Any:
-    """Create a /v1/responses batch with one HTTP attempt and no SDK retry.
+    """Create a /v1/responses batch so that OpenAI makes at most one batch.
 
     The SDK retries a failed request twice by default, and the OpenAI client
     sends no idempotency key. If a create times out after OpenAI accepted it,
     a retry makes a second batch that runs and is billed but is never recorded.
-    With no retry, the failure reaches the caller, which records nothing.
+    So every attempt runs with SDK retries off. A 429 or 409 means OpenAI made
+    no batch, and is retried here a few times. A timeout, connection error,
+    408 or 5xx may hide a created batch, and is raised after one attempt.
     """
-    try:
-        return client.with_options(max_retries=0).batches.create(
-            input_file_id=input_file_id,
-            endpoint="/v1/responses",
-            completion_window=completion_window,
-        )
-    except (APIConnectionError, InternalServerError) as exc:
-        exc.add_note(
-            "OpenAI may have created this batch anyway. Before a rerun, look for a batch "
-            + f"with input_file_id={input_file_id} in the OpenAI batch list and cancel it."
-        )
-        raise
+    retries_done = 0
+    while True:
+        try:
+            return client.with_options(max_retries=0).batches.create(
+                input_file_id=input_file_id,
+                endpoint="/v1/responses",
+                completion_window=completion_window,
+            )
+        except (RateLimitError, ConflictError) as exc:
+            if retries_done >= BATCH_CREATE_REJECTED_RETRIES:
+                raise
+            sleep(_rejected_create_wait_seconds(exc.response.headers, retries_done))
+            retries_done += 1
+        except APIError as exc:
+            if _create_may_have_succeeded(exc):
+                exc.add_note(
+                    "OpenAI may have created this batch anyway. Before a rerun, look for a batch "
+                    + f"with input_file_id={input_file_id} in the OpenAI batch list and cancel it."
+                )
+            raise
 
 
 def extract_output_text_from_batch_body(body: dict[str, Any]) -> str:
