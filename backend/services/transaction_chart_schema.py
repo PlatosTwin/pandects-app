@@ -16,6 +16,8 @@ import re
 from dataclasses import dataclass, field
 from typing import cast
 
+from backend.core.ids import LOWER_UUID_RE
+
 SCHEMA_VERSION = 2
 
 STRUCTURE_TYPES: tuple[str, ...] = (
@@ -114,9 +116,6 @@ MAX_NOTE = 400
 MAX_LIST_NOTES = 8
 
 _ID_RE = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
-_UUID_RE = re.compile(
-    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-)
 
 # Structure types that must contain at least one action of the given kind.
 _REQUIRED_ACTION_KIND: dict[str, str] = {
@@ -341,7 +340,7 @@ def validate_chart(
         out.error(f"schema_version: must be {SCHEMA_VERSION}")
 
     chart_uuid = data.get("agreement_uuid")
-    if not isinstance(chart_uuid, str) or not _UUID_RE.match(chart_uuid):
+    if not isinstance(chart_uuid, str) or not LOWER_UUID_RE.match(chart_uuid):
         out.error("agreement_uuid: must be a lowercase UUID")
         chart_uuid = None
     elif agreement_uuid is not None and chart_uuid != agreement_uuid:
@@ -389,7 +388,7 @@ def validate_chart(
             out.error(f"{where}.sections: must be a list of section UUIDs")
         elif isinstance(raw_sections, list):
             for item in cast(list[object], raw_sections):
-                if not isinstance(item, str) or not _UUID_RE.match(item):
+                if not isinstance(item, str) or not LOWER_UUID_RE.match(item):
                     out.error(f"{where}.sections: {item!r} is not a section UUID")
                 elif known_section_uuids is not None and item not in known_section_uuids:
                     out.error(f"{where}.sections: {item} is not a section of this agreement")

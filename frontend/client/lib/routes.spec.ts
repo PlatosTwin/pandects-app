@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  ROUTE_DEFINITION_BY_PATH,
-  // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-  // @ts-ignore - .mjs has no .d.ts; this is a runtime import for tests
-} from "../../shared/route-manifest.mjs";
+import { ROUTE_DEFINITION_BY_PATH } from "../../shared/route-manifest.mjs";
 import { STATIC_ROUTE_PATHS } from "./routes";
 
 /**

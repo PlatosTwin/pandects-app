@@ -40,8 +40,7 @@ _TRAILING_SUFFIX_RE = re.compile(
     )
 )
 _CANONICAL_PUNCT_RE = re.compile(r"[^a-z0-9 ]+")
-_CANONICAL_SPACE_RE = re.compile(r"\s+")
-_DISPLAY_SPACE_RE = re.compile(r"\s+")
+_WHITESPACE_RE = re.compile(r"\s+")
 _CANONICAL_STOPWORDS = {
     "llp",
     "pc",
@@ -417,7 +416,7 @@ def _normalized_counsel_key(value: str) -> str:
     normalized = normalized.replace("&", " and ")
     normalized = _CANONICAL_PUNCT_RE.sub(" ", normalized)
     normalized = normalized.replace(" and ", " ")
-    normalized = _CANONICAL_SPACE_RE.sub(" ", normalized).strip()
+    normalized = _WHITESPACE_RE.sub(" ", normalized).strip()
     tokens = [
         token for token in normalized.split(" ") if token and token not in _CANONICAL_STOPWORDS
     ]
@@ -435,7 +434,7 @@ def _clean_display_candidate(raw_name: str) -> str:
             break
         cleaned = next_cleaned
     cleaned = re.sub(r"\s+and\s+", " & ", cleaned, flags=re.I)
-    cleaned = _DISPLAY_SPACE_RE.sub(" ", cleaned).strip()
+    cleaned = _WHITESPACE_RE.sub(" ", cleaned).strip()
     return cleaned
 
 

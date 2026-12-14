@@ -8,6 +8,7 @@ import {
   YAxis,
 } from "recharts";
 
+import { formatPercent } from "@/lib/format-utils";
 import { cn } from "@/lib/utils";
 import {
   CHART_MARKER_FILL,
@@ -15,6 +16,7 @@ import {
   CHART_MARKER_TEXT_FILL,
   CHART_REFERENCE_LINE_STROKE,
   PROCESSING_STATUS_COLORS,
+  SOURCE_SPLIT_LAST_DMA_YEAR,
 } from "@/lib/chart-palette";
 import {
   type ChartConfig,
@@ -221,7 +223,7 @@ export function ProcessingStatusChart({
                         {countValue.toLocaleString()}
                       </span>
                       <span className="text-right font-mono text-xs tabular-nums text-muted-foreground">
-                        {pct.toFixed(1)}%
+                        {formatPercent(pct)}
                       </span>
                     </div>
                   );
@@ -264,7 +266,7 @@ export function ProcessingStatusChart({
           />
           {showSourceSplit ? (
             <ReferenceLine
-              x={2020.5}
+              x={SOURCE_SPLIT_LAST_DMA_YEAR + 0.5}
               stroke={CHART_REFERENCE_LINE_STROKE}
               strokeWidth={1.5}
               strokeDasharray="4 4"
@@ -410,12 +412,12 @@ export function DealTypesChart({
                   const valueNumber = Number(value);
                   const valueLabel =
                     mode === "percent"
-                      ? `${valueNumber.toFixed(1)}%`
+                      ? formatPercent(valueNumber)
                       : rawCount.toLocaleString();
                   const metaLabel =
                     mode === "percent"
                       ? rawCount.toLocaleString()
-                      : `${rawPct.toFixed(1)}%`;
+                      : formatPercent(rawPct);
 
                   return (
                     <div className="grid grid-cols-[auto_3rem_minmax(0,1fr)] items-center gap-x-3">
@@ -458,7 +460,7 @@ export function DealTypesChart({
           ))}
           {showSourceSplit ? (
             <ReferenceLine
-              x={2020.5}
+              x={SOURCE_SPLIT_LAST_DMA_YEAR + 0.5}
               stroke={CHART_REFERENCE_LINE_STROKE}
               strokeWidth={1.5}
               strokeDasharray="4 4"

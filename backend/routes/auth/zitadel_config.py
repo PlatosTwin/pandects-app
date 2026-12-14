@@ -20,7 +20,7 @@ from backend.auth.mcp_runtime import (
     mcp_oidc_issuer,
     mcp_supported_scopes,
 )
-from backend.routes.deps import AuthDeps
+from backend.core.deps import AuthDeps
 
 
 def _zitadel_client_id() -> str:

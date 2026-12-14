@@ -9,7 +9,7 @@ from sqlalchemy import and_, asc, desc
 from backend.core.pagination import clamp_page_size, search_max_page_size
 from backend.filtering import agreement_is_public_eligible_expr, apply_agreement_filters
 from backend.models.main_db import xml_latest_ok_filter
-from backend.routes.deps import (
+from backend.core.deps import (
     AccessContextProtocol,
     CachedExactQueryCountProtocol,
     PaginationMetadataProtocol,

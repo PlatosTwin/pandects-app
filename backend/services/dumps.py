@@ -22,7 +22,7 @@ from backend.core.caching import ttl_cached
 
 R2_BUCKET_NAME = "pandects-bulk"
 R2_ENDPOINT = "https://7b5e7846d94ee35b35e21999fc4fad5b.r2.cloudflarestorage.com"
-PUBLIC_DEV_BASE = "https://bulk.pandects.org"
+PUBLIC_BULK_BASE_URL = "https://bulk.pandects.org"
 
 DUMP_VERSION_CACHE_TTL_SECONDS = int(os.environ.get("DUMP_VERSION_CACHE_TTL_SECONDS", "3600"))
 # How long to back off after a failed fetch. Without this, an outage of the
@@ -113,7 +113,7 @@ def fetch_latest_dump_version() -> DumpVersionInfo | None:
     ``DUMP_VERSION_FAILURE_TTL_SECONDS`` instead of retrying on every request.
     """
     try:
-        url = f"{PUBLIC_DEV_BASE}/dumps/latest.json"
+        url = f"{PUBLIC_BULK_BASE_URL}/dumps/latest.json"
         req = urllib.request.Request(url, headers={"User-Agent": "pandects-api/1.0"})
         with urllib.request.urlopen(req, timeout=5) as resp:
             manifest = cast(object, json.loads(resp.read()))
@@ -168,7 +168,7 @@ __all__ = [
     "DUMP_VERSION_CACHE_TTL_SECONDS",
     "DUMP_VERSION_FAILURE_TTL_SECONDS",
     "DumpVersionInfo",
-    "PUBLIC_DEV_BASE",
+    "PUBLIC_BULK_BASE_URL",
     "R2_BUCKET_NAME",
     "R2_ENDPOINT",
     "S3Client",

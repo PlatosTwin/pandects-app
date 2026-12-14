@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any, cast
 
-from backend.routes.deps import AuthDeps
+from backend.core.deps import AuthDeps
 
 # Server-side password policy. Zitadel enforces its own complexity rules;
 # these bounds are defense-in-depth: a floor for new credentials and a cap

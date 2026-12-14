@@ -7,7 +7,11 @@ from unittest.mock import patch
 from dagster import AssetExecutionContext
 from openai import OpenAI
 
-from etl.utils.openai_batch import poll_batch_until_terminal
+from etl.utils.openai_batch import (
+    extract_output_text_from_batch_body,
+    poll_batch_until_terminal,
+    read_openai_file_text,
+)
 
 
 class _FakeLog:
@@ -111,6 +115,87 @@ class OpenAIBatchUtilsTests(unittest.TestCase):
         self.assertTrue(
             any("terminal status=failed" in msg for msg in context.log.messages)
         )
+
+
+class ExtractOutputTextTests(unittest.TestCase):
+    def test_returns_first_text_of_first_message_block(self) -> None:
+        body: dict[str, object] = {
+            "output": [
+                {"type": "reasoning", "content": [{"text": "ignored"}]},
+                {"type": "web_search_call", "content": [{"text": "ignored too"}]},
+                {
+                    "type": "message",
+                    "content": [{"type": "refusal"}, {"text": "first"}, {"text": "second"}],
+                },
+                {"type": "message", "content": [{"text": "later block"}]},
+            ]
+        }
+        self.assertEqual(extract_output_text_from_batch_body(body), "first")
+
+    def test_output_must_be_a_list(self) -> None:
+        with self.assertRaisesRegex(ValueError, "body.output to be a list, got NoneType"):
+            _ = extract_output_text_from_batch_body({})
+        with self.assertRaisesRegex(ValueError, "got dict"):
+            _ = extract_output_text_from_batch_body({"output": {}})
+
+    def test_output_needs_a_message_block(self) -> None:
+        with self.assertRaisesRegex(ValueError, "No assistant message block"):
+            _ = extract_output_text_from_batch_body({"output": [{"type": "reasoning"}]})
+
+    def test_message_content_must_be_a_list(self) -> None:
+        with self.assertRaisesRegex(ValueError, "content to be a list, got str"):
+            _ = extract_output_text_from_batch_body(
+                {"output": [{"type": "message", "content": "text"}]}
+            )
+
+    def test_message_needs_text_content(self) -> None:
+        with self.assertRaisesRegex(ValueError, "no text content"):
+            _ = extract_output_text_from_batch_body(
+                {"output": [{"type": "message", "content": ["text", {"type": "refusal"}]}]}
+            )
+
+    def test_text_must_be_a_string(self) -> None:
+        with self.assertRaisesRegex(ValueError, "text to be a string, got int"):
+            _ = extract_output_text_from_batch_body(
+                {"output": [{"type": "message", "content": [{"text": 5}]}]}
+            )
+
+
+class _BytesReader:
+    def __init__(self, payload: object) -> None:
+        self._payload = payload
+
+    def read(self) -> object:
+        return self._payload
+
+
+class ReadOpenAIFileTextTests(unittest.TestCase):
+    def test_calls_text_when_it_is_a_method(self) -> None:
+        resp = SimpleNamespace(text=lambda: "from method", content=b"ignored")
+        self.assertEqual(read_openai_file_text(resp), "from method")
+
+    def test_uses_text_when_it_is_a_string(self) -> None:
+        resp = SimpleNamespace(text="from attribute", content=b"ignored")
+        self.assertEqual(read_openai_file_text(resp), "from attribute")
+
+    def test_decodes_content_bytes(self) -> None:
+        resp = SimpleNamespace(content="caf\u00e9".encode("utf-8"))
+        self.assertEqual(read_openai_file_text(resp), "caf\u00e9")
+
+    def test_decodes_read_bytes(self) -> None:
+        self.assertEqual(read_openai_file_text(_BytesReader(b"from read")), "from read")
+
+    def test_read_must_return_bytes(self) -> None:
+        with self.assertRaisesRegex(TypeError, "read\\(\\) did not return bytes"):
+            _ = read_openai_file_text(_BytesReader("not bytes"))
+
+    def test_requires_a_readable_interface(self) -> None:
+        with self.assertRaisesRegex(TypeError, "no text/content/read interface"):
+            _ = read_openai_file_text(SimpleNamespace(content="not bytes"))
+
+    def test_text_method_must_return_a_string(self) -> None:
+        with self.assertRaisesRegex(TypeError, "Batch output text is not a string"):
+            _ = read_openai_file_text(SimpleNamespace(text=lambda: b"bytes"))
 
 
 if __name__ == "__main__":
