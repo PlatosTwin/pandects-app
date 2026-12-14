@@ -42,6 +42,10 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
+      # Same check as in OSS Quality, which does not run on etl/** changes.
+      - name: Check ENVIRONMENT.md against the code
+        run: python3 scripts/check_env_docs.py
+
       - name: Set up Python
         id: python
         uses: actions/setup-python@v7
