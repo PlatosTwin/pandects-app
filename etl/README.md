@@ -42,10 +42,11 @@ cd etl && .venv/bin/python -m unittest discover -s tests
 cd etl && .venv/bin/python -m unittest tests.test_resources -v
 ```
 
-Type check the source from the repo root:
+Type check the source and tests (settings in `[tool.basedpyright]` in `pyproject.toml`), and lint with ruff (settings in the root `ruff.toml`):
 
 ```bash
-etl/.venv/bin/basedpyright etl/src
+cd etl && .venv/bin/basedpyright -p .
+uv tool run ruff@0.17.7 check etl   # from the repo root
 ```
 
 CI runs these checks (see "Checks" in the root `ARCHITECTURE.md`). CI sets no database or API credentials, so a new test must run without them. Tests use `unittest`. Put fixtures in `tests/fixtures/`.
