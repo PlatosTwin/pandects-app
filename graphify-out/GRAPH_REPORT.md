@@ -1,7 +1,7 @@
 # Graph Report - pandects-app  (2026-12-14)
 
 ## Corpus Check
-- 1088 files · ~1,280,790 words
+- 1088 files · ~1,280,825 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 50 file(s) not represented in the graph (top: (none) 16, .toml 7, .example 6)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `5659a351`
+- Built from commit: `42972b54`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -2011,7 +2011,7 @@ _Questions this graph is uniquely positioned to answer:_
 - **Should `NavigationMobileMenu.tsx` be split into smaller, more focused modules?**
   _Cohesion score 0.0477043673012318 - nodes in this community are weakly interconnected._
 - **Why does `ReaderOutlineNode` connect `AgreementReader.tsx` to `reader-index.spec.ts`, `reader_index.py`, `reader-index.ts`?**
-  _High betweenness centrality (0.180) - this node is a cross-community bridge._
+  _High betweenness centrality (0.177) - this node is a cross-community bridge._
 
 ### Low-confidence Hints
 _AMBIGUOUS edges — the extractor was unsure. Verify before acting on these._
