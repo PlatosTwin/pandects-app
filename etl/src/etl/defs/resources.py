@@ -175,7 +175,7 @@ class ReviewModel(dg.ConfigurableResource[object]):
                 page_classifier=page_classifier,
             )
         elif page_classifier is not None and self._inf.page_classifier is None:
-            self._inf.page_classifier = page_classifier
+            self._inf.attach_page_classifier(page_classifier)
         return self._inf
 
 

@@ -3,9 +3,11 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
+from unittest import mock
 
 import joblib
 
+from etl.defs import resources
 from etl.models.page_classifier_revamp.inference import ClassifierInference, ReviewModelInference
 from etl.models.page_classifier_revamp.review_model import _build_review_model_candidates  # pyright: ignore[reportPrivateUsage]
 
@@ -51,6 +53,28 @@ class ReviewModelTypeSafeCheckTests(unittest.TestCase):
     def test_no_page_classifier_skips_the_check(self) -> None:
         review = self._load(dict(TYPESAFE), None)
         self.assertIsNone(review.page_classifier)
+
+    def test_attach_later_checks_typesafe_features(self) -> None:
+        review = self._load(dict(TYPESAFE), None)
+        with self.assertRaisesRegex(ValueError, "different TypeSafe features"):
+            review.attach_page_classifier(_classifier(None))
+        self.assertIsNone(review.page_classifier)
+        classifier = _classifier(dict(TYPESAFE))
+        review.attach_page_classifier(classifier)
+        self.assertIs(review.page_classifier, classifier)
+
+    def test_resource_attaches_a_late_page_classifier_through_the_check(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "review.joblib"
+            _ = joblib.dump(_review_artifact(dict(TYPESAFE)), path)
+            with mock.patch.object(resources, "CLASSIFIER_REVIEW_MODEL_PATH", str(path)):
+                resource = resources.ReviewModel()
+                review = resource.model()
+                with self.assertRaisesRegex(ValueError, "different TypeSafe features"):
+                    _ = resource.model(page_classifier=_classifier(None))
+                classifier = _classifier(dict(TYPESAFE))
+                self.assertIs(resource.model(page_classifier=classifier), review)
+                self.assertIs(review.page_classifier, classifier)
 
     def test_mismatched_typesafe_features_raise(self) -> None:
         with self.assertRaisesRegex(ValueError, "different TypeSafe features"):

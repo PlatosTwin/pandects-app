@@ -651,7 +651,12 @@ class ReviewModelInference:
         self.feature_columns = list(artifact["feature_columns"])
         self.threshold = float(artifact["threshold"])
         self.typesafe_features = artifact.get("typesafe_features")
-        if page_classifier is not None and page_classifier.typesafe_features != self.typesafe_features:
+        self.page_classifier: ClassifierInference | None = None
+        if page_classifier is not None:
+            self.attach_page_classifier(page_classifier)
+
+    def attach_page_classifier(self, page_classifier: ClassifierInference) -> None:
+        if page_classifier.typesafe_features != self.typesafe_features:
             raise ValueError("Review model and page classifier were trained with different TypeSafe features.")
         self.page_classifier = page_classifier
 
