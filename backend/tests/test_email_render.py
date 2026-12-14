@@ -1,0 +1,83 @@
+import os
+import stat
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from flask import Flask
+from werkzeug.exceptions import HTTPException
+
+from backend.auth import email_runtime
+
+
+def _process_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+class RenderReactEmailTemplateTests(unittest.TestCase):
+    """Runs the real subprocess path with a shell script standing in for tsx."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.emails_dir = Path(self._tmp.name)
+        (self.emails_dir / "node_modules" / ".bin").mkdir(parents=True)
+        (self.emails_dir / "scripts").mkdir()
+        (self.emails_dir / "scripts" / "render-template.ts").touch()
+        self.pid_file = self.emails_dir / "pids"
+        patcher = mock.patch.object(
+            email_runtime, "_emails_workspace_dir", return_value=self.emails_dir
+        )
+        _ = patcher.start()
+        self.addCleanup(patcher.stop)
+        app = Flask(__name__)
+        ctx = app.app_context()
+        ctx.push()
+        self.addCleanup(ctx.pop)
+
+    def _fake_tsx(self, body: str) -> None:
+        tsx = self.emails_dir / "node_modules" / ".bin" / "tsx"
+        _ = tsx.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+        tsx.chmod(tsx.stat().st_mode | stat.S_IXUSR)
+
+    def _render(self) -> str:
+        return email_runtime.render_react_email_template(
+            template_name="verify-email", props={"VERIFY_URL": "https://example.com/v"}
+        )
+
+    def test_render_returns_stdout_and_passes_props_on_stdin(self) -> None:
+        self._fake_tsx('read props; printf "<html>%s %s</html>\\n" "$2" "$props"')
+        self.assertEqual(
+            self._render(),
+            '<html>verify-email {"VERIFY_URL": "https://example.com/v"}</html>',
+        )
+
+    def test_render_failure_aborts_with_503(self) -> None:
+        self._fake_tsx("echo broken >&2; exit 1")
+        with self.assertRaises(HTTPException) as caught:
+            _ = self._render()
+        self.assertEqual(caught.exception.code, 503)
+
+    def test_render_timeout_aborts_with_503_and_kills_the_process_group(self) -> None:
+        # The child stands in for node and the esbuild service that tsx starts.
+        self._fake_tsx(f'sleep 300 &\necho $! > "{self.pid_file}"\necho $$ >> "{self.pid_file}"\nsleep 300')
+        with mock.patch.object(email_runtime, "EMAIL_RENDER_TIMEOUT_SECONDS", 1):
+            with self.assertRaises(HTTPException) as caught:
+                _ = self._render()
+        self.assertEqual(caught.exception.code, 503)
+        pids = [int(line) for line in self.pid_file.read_text(encoding="utf-8").split()]
+        self.assertEqual(len(pids), 2)
+        deadline = time.monotonic() + 5
+        while any(_process_alive(pid) for pid in pids) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertEqual([pid for pid in pids if _process_alive(pid)], [])
+
+
+if __name__ == "__main__":
+    _ = unittest.main()

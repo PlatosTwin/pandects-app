@@ -4,7 +4,6 @@ from sqlalchemy import create_engine
 from sqlalchemy.engine import make_url
 
 from backend.core.config import normalize_database_uri
-from backend.nuke_auth_postgres import _normalize_database_uri as nuke_normalize
 
 
 class NormalizeDatabaseUriTests(unittest.TestCase):
@@ -33,9 +32,6 @@ class NormalizeDatabaseUriTests(unittest.TestCase):
 
     def test_app_normalizer_pins_psycopg2(self) -> None:
         self._check(normalize_database_uri)
-
-    def test_nuke_script_normalizer_pins_psycopg2(self) -> None:
-        self._check(nuke_normalize)
 
     def test_existing_query_and_timeout_are_kept(self) -> None:
         uri = normalize_database_uri("postgres://u:p@h/db?sslmode=require&connect_timeout=9")

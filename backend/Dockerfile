@@ -25,7 +25,7 @@ RUN mkdir -p /code/emails
 COPY emails/package.json /code/emails/package.json
 COPY emails/package-lock.json /code/emails/package-lock.json
 RUN pip3 install -r /code/backend/requirements.txt
-RUN npm ci --prefix /code/emails
+RUN npm ci --omit=dev --prefix /code/emails
 
 COPY backend /code/backend
 COPY emails /code/emails
