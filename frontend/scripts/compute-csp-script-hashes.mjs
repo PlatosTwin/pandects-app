@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 
 import { buildSeoPage, injectSeoDocument } from "../shared/seo-helpers.mjs";
 import { PRERENDER_ROUTES } from "../shared/route-manifest.mjs";
-import { PUBLIC_ORIGIN } from "./public-origin.mjs";
+import { CANONICAL_ORIGIN } from "./public-origin.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -82,7 +82,7 @@ for (const { attrs, body, hash } of baseInline) {
 }
 
 for (const route of PRERENDER_ROUTES) {
-  const seo = buildSeoPage(route.pathname, "", PUBLIC_ORIGIN);
+  const seo = buildSeoPage(route.pathname, "", CANONICAL_ORIGIN);
   const rendered = injectSeoDocument(indexHtml, seo);
   for (const { attrs, hash } of inlineScriptHashes(rendered)) {
     if (describeAttrs(attrs) !== "jsonld") continue;
@@ -92,7 +92,7 @@ for (const route of PRERENDER_ROUTES) {
 }
 
 const manifest = {
-  origin: PUBLIC_ORIGIN,
+  origin: CANONICAL_ORIGIN,
   hashes: Array.from(hashSet).sort(),
   byScript,
 };
