@@ -13,17 +13,27 @@ on:
     paths:
       - "backend/**"
       - "emails/**"
-      # backend/tests read bulk/public_tables.txt, bulk/push_to_r2.sh and
-      # bulk/changelog/*.
+      # Files outside backend/ that backend tests or the OpenAPI check read.
       - "bulk/**"
+      - "db/section_text_search.sql"
+      - "docs/docs/guides/changelog.md"
+      - "docs/docs/mcp/**"
+      - "etl/src/etl/domain/reader_index.py"
+      - "frontend/public/openapi.yaml"
       - ".github/workflows/backend-quality.yml"
   # Pushes to main that touch backend/** or emails/** run this workflow via
-  # the gated Deploy Backend workflow (workflow_call). bulk/** does not
-  # deploy the backend, so the push trigger lists it here.
+  # the gated Deploy Backend workflow (workflow_call). The other paths do
+  # not deploy the backend, so the push trigger lists them here.
   push:
     branches: [ main ]
     paths:
+      # Files outside backend/ that backend tests or the OpenAPI check read.
       - "bulk/**"
+      - "db/section_text_search.sql"
+      - "docs/docs/guides/changelog.md"
+      - "docs/docs/mcp/**"
+      - "etl/src/etl/domain/reader_index.py"
+      - "frontend/public/openapi.yaml"
       - ".github/workflows/backend-quality.yml"
   workflow_call:
 
