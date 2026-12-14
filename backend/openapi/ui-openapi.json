@@ -4400,30 +4400,6 @@
         }
       }
     },
-    "/v1/auth/oauth/browser-session": {
-      "post": {
-        "tags": [
-          "auth"
-        ],
-        "operationId": "postAuthOAuthBrowserSession",
-        "summary": "Bind the signed-in user to the OAuth browser cookie",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuthStatusResponse"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/DEFAULT_ERROR"
-          }
-        }
-      }
-    },
     "/v1/me/favorite-projects": {
       "get": {
         "tags": [

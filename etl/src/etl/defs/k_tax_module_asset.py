@@ -44,6 +44,7 @@ from etl.utils.logical_job_runs import (
     should_skip_managed_stage,
 )
 from etl.utils.openai_batch import (
+    create_responses_batch_once,
     extract_output_text_from_batch_body,
     poll_batch_until_terminal,
     read_openai_file_text,
@@ -747,9 +748,9 @@ def _run_tax_module_for_agreements(
                 jsonl_bytes.name = TAX_MODULE_LLM_REQUEST_FILENAME
                 client = _oai_client()
                 input_file = client.files.create(purpose="batch", file=jsonl_bytes)
-                batch = client.batches.create(
+                batch = create_responses_batch_once(
+                    client,
                     input_file_id=input_file.id,
-                    endpoint="/v1/responses",
                     completion_window=TAX_MODULE_LLM_COMPLETION_WINDOW,
                 )
                 _upsert_tax_module_batch_row(
@@ -813,6 +814,31 @@ def tax_module_asset(
     )
 
 
+def _run_xml_pipeline_tax_module(
+    context: AssetExecutionContext,
+    db: DBResource,
+    pipeline_config: PipelineConfig,
+    *,
+    section_agreement_uuids: list[str],
+    log_prefix: str,
+) -> list[str]:
+    # The XML pipelines have no logical run state, so a skip only logs and
+    # reports that no agreement was processed. No asset consumes this output.
+    if not pipeline_config.enable_tax_taxonomy:
+        context.log.info(
+            "%s: skipping tax taxonomy because enable_tax_taxonomy=false.",
+            log_prefix,
+        )
+        return []
+    return _run_tax_module_for_agreements(
+        context,
+        db,
+        pipeline_config,
+        target_agreement_uuids=section_agreement_uuids,
+        log_prefix=log_prefix,
+    )
+
+
 @dg.asset(
     name="08-01_tax_module_from_fresh_xml",
     ins={"section_agreement_uuids": dg.AssetIn(key=sections_from_fresh_xml_asset.key)},
@@ -823,11 +849,11 @@ def tax_module_from_fresh_xml_asset(
     pipeline_config: PipelineConfig,
     section_agreement_uuids: list[str],
 ) -> list[str]:
-    return _run_tax_module_for_agreements(
+    return _run_xml_pipeline_tax_module(
         context,
         db,
         pipeline_config,
-        target_agreement_uuids=section_agreement_uuids,
+        section_agreement_uuids=section_agreement_uuids,
         log_prefix="tax_module_from_fresh_xml_asset",
     )
 
@@ -842,11 +868,11 @@ def tax_module_from_repair_xml_asset(
     pipeline_config: PipelineConfig,
     section_agreement_uuids: list[str],
 ) -> list[str]:
-    return _run_tax_module_for_agreements(
+    return _run_xml_pipeline_tax_module(
         context,
         db,
         pipeline_config,
-        target_agreement_uuids=section_agreement_uuids,
+        section_agreement_uuids=section_agreement_uuids,
         log_prefix="tax_module_from_repair_xml_asset",
     )
 

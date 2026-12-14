@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import date, datetime
 from re import Pattern
@@ -288,6 +289,7 @@ class AuthDeps:
     _check_account_login_rate_limit: Callable[[str], None]
     _record_account_login_failure: Callable[[str], None]
     _record_account_login_success: Callable[[str], None]
+    _account_code_attempt: Callable[[str], AbstractContextManager[None]]
     _auth_is_mocked: Callable[[], bool]
     _auth_session_transport: Callable[[], str]
     _authenticate_external_identity: AuthenticateExternalIdentityProtocol

@@ -1,5 +1,4 @@
 {
-  "20": "start_or_resume_logical_run",
   "23": "McpTests",
   "42": "PreProcessingTests",
   "43": "encoding_dsv4.py",
@@ -7,7 +6,6 @@
   "46": "Env Var Sensitivity Categories",
   "58": "compilerOptions",
   "65": "d_ai_repair.py",
-  "72": "._bearer",
   "73": "Analytics summaries",
   "90": "GET /v1/taxonomy — Retrieve clause taxonomy",
   "101": "generate-llms-docs.js",
@@ -57,6 +55,5 @@
   "321": "changelog.tag.mdx",
   "322": "get-changelog.api.mdx",
   "330": "Agreements and documents",
-  "332": "Section taxonomy",
-  "334": ".setUpClass"
+  "332": "Section taxonomy"
 }

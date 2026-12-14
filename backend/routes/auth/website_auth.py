@@ -365,10 +365,16 @@ class WebsiteAuthService:
     def confirm_email_verification(self, *, user_id: str, code: str, next_path: str) -> Response:
         deps = self.deps
         try:
-            _ = self.zitadel_api.json(
-                path=f"/v2/users/{user_id}/email/verify",
-                json_body={"verificationCode": code},
-            )
+            # The service token is fetched outside the limiter, so a failure of
+            # the backend's own credentials never counts against the user id.
+            token = self.zitadel_api.access_token()
+            with deps._account_code_attempt(user_id):
+                _ = self.zitadel_api.request_with_token(
+                    path=f"/v2/users/{user_id}/email/verify",
+                    method="POST",
+                    json_body={"verificationCode": code},
+                    token=token,
+                )
             external_identity = self.zitadel_api.user_identity(user_id=user_id)
             return self.complete_website_auth_for_identity(
                 external_identity=external_identity,

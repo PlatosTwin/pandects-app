@@ -50,7 +50,7 @@ from etl.utils.logical_job_runs import (
     mark_logical_run_stage_completed,
     should_skip_managed_stage,
 )
-from etl.utils.openai_batch import poll_batch_until_terminal
+from etl.utils.openai_batch import create_responses_batch_once, poll_batch_until_terminal
 from etl.utils.latest_sections_search import refresh_latest_sections_search
 from etl.utils.pipeline_state_sql import (
     canonical_post_repair_build_queue_sql,
@@ -517,9 +517,9 @@ def post_repair_verify_xml_asset(
 
     input_file = client.files.create(purpose="batch", file=jsonl_bytes)
     completion_window = "24h"
-    batch = client.batches.create(
+    batch = create_responses_batch_once(
+        client,
         input_file_id=input_file.id,
-        endpoint="/v1/responses",
         completion_window=completion_window,
     )
     with engine.begin() as conn:
@@ -597,6 +597,18 @@ def regular_ingest_post_repair_build_xml_asset(
     pipeline_config: PipelineConfig,
     reconciled_agreement_uuids: List[str],
 ) -> List[str]:
+    should_skip, current_stage = should_skip_managed_stage(
+        context=context,
+        db=db,
+        job_name="regular_ingest",
+        stage_name="regular_ingest_post_repair_build_xml",
+    )
+    if should_skip:
+        context.log.info(
+            "regular_ingest_post_repair_build_xml_asset: skipping because logical run already reached %s.",
+            current_stage,
+        )
+        return []
     agreement_batch_size = pipeline_config.xml_agreement_batch_size
     target_agreement_uuids = load_active_scope_for_job(
         context,
@@ -758,6 +770,18 @@ def regular_ingest_post_repair_verify_xml_asset(
     pipeline_config: PipelineConfig,
     rebuilt_agreement_uuids: List[str],
 ) -> List[str]:
+    should_skip, current_stage = should_skip_managed_stage(
+        context=context,
+        db=db,
+        job_name="regular_ingest",
+        stage_name="regular_ingest_post_repair_verify_xml",
+    )
+    if should_skip:
+        context.log.info(
+            "regular_ingest_post_repair_verify_xml_asset: skipping because logical run already reached %s.",
+            current_stage,
+        )
+        return []
     agreement_batch_size = pipeline_config.xml_agreement_batch_size
     resume_openai_batches = pipeline_config.resume_openai_batches
     target_agreement_uuids = load_active_scope_for_job(
@@ -965,9 +989,9 @@ def regular_ingest_post_repair_verify_xml_asset(
     jsonl_bytes.name = "regular_ingest_post_repair_xml_verify_requests.jsonl"
     input_file = client.files.create(purpose="batch", file=jsonl_bytes)
     completion_window = "24h"
-    batch = client.batches.create(
+    batch = create_responses_batch_once(
+        client,
         input_file_id=input_file.id,
-        endpoint="/v1/responses",
         completion_window=completion_window,
     )
     with engine.begin() as conn:
@@ -1042,6 +1066,18 @@ def ingestion_cleanup_a_post_repair_build_xml_asset(
     pipeline_config: PipelineConfig,
     reconciled_agreement_uuids: List[str],
 ) -> List[str]:
+    should_skip, current_stage = should_skip_managed_stage(
+        context=context,
+        db=db,
+        job_name="ingestion_cleanup_a",
+        stage_name="ingestion_cleanup_a_post_repair_build_xml",
+    )
+    if should_skip:
+        context.log.info(
+            "ingestion_cleanup_a_post_repair_build_xml_asset: skipping because logical run already reached %s.",
+            current_stage,
+        )
+        return []
     agreement_batch_size = pipeline_config.xml_agreement_batch_size
     target_agreement_uuids = load_active_scope_for_job(
         context,
@@ -1203,6 +1239,18 @@ def ingestion_cleanup_a_post_repair_verify_xml_asset(
     pipeline_config: PipelineConfig,
     rebuilt_agreement_uuids: List[str],
 ) -> List[str]:
+    should_skip, current_stage = should_skip_managed_stage(
+        context=context,
+        db=db,
+        job_name="ingestion_cleanup_a",
+        stage_name="ingestion_cleanup_a_post_repair_verify_xml",
+    )
+    if should_skip:
+        context.log.info(
+            "ingestion_cleanup_a_post_repair_verify_xml_asset: skipping because logical run already reached %s.",
+            current_stage,
+        )
+        return []
     agreement_batch_size = pipeline_config.xml_agreement_batch_size
     resume_openai_batches = pipeline_config.resume_openai_batches
     target_agreement_uuids = load_active_scope_for_job(
@@ -1415,9 +1463,9 @@ def ingestion_cleanup_a_post_repair_verify_xml_asset(
     jsonl_bytes.name = "ingestion_cleanup_a_post_repair_verify_requests.jsonl"
     input_file = client.files.create(purpose="batch", file=jsonl_bytes)
     completion_window = "24h"
-    batch = client.batches.create(
+    batch = create_responses_batch_once(
+        client,
         input_file_id=input_file.id,
-        endpoint="/v1/responses",
         completion_window=completion_window,
     )
     with engine.begin() as conn:
@@ -1889,9 +1937,9 @@ def ingestion_cleanup_b_post_repair_verify_xml_asset(
     jsonl_bytes.name = "ingestion_cleanup_b_post_repair_verify_requests.jsonl"
     input_file = client.files.create(purpose="batch", file=jsonl_bytes)
     completion_window = "24h"
-    batch = client.batches.create(
+    batch = create_responses_batch_once(
+        client,
         input_file_id=input_file.id,
-        endpoint="/v1/responses",
         completion_window=completion_window,
     )
     with engine.begin() as conn:

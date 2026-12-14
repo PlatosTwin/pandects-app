@@ -40,7 +40,7 @@ Asset modules carry a letter. The letter names the module; it is not the run ord
 | `h_taxonomy_asset.py` | Assign taxonomy ids to sections | OpenAI in `llm` mode |
 | `i_tx_metadata_asset.py` | Transaction metadata (offline or web-search mode) | OpenAI |
 | `j_embed_sections_asset.py` | Section embeddings | Voyage |
-| `k_tax_module_asset.py` | Extract and classify tax clauses from sections | OpenAI |
+| `k_tax_module_asset.py` | Extract and classify tax clauses from sections | OpenAI when `enable_tax_taxonomy` is on (every job asset; the manual `08_tax_module_asset` ignores it) |
 | `l_reader_index_asset.py` | Reader index: outline, defined terms, cross-references | no |
 | `gating_asset.py` | Manual maintenance: gating rules and summary refresh (`99_gating`) | no |
 

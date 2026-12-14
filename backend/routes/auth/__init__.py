@@ -20,7 +20,6 @@ from backend.auth.email_runtime import send_pandects_auth_email, verify_zitadel_
 from backend.auth.session_runtime import load_session_token as _load_session_token
 from backend.auth.mcp_runtime import McpAuthError
 from backend.routes.auth.cookies import (
-    _clear_oauth_browser_cookie,
     _clear_zitadel_link_cookie,
     _clear_zitadel_pending_cookie,
     _clear_zitadel_web_cookie,
@@ -902,16 +901,22 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             abort(400, description=_PASSWORD_LENGTH_MESSAGE)
 
         try:
-            zitadel_api.json(
-                path=f"/v2/users/{user_id.strip()}/password",
-                json_body={
-                    "verificationCode": code.strip(),
-                    "newPassword": {
-                        "password": password,
-                        "changeRequired": False,
+            # The service token is fetched outside the limiter, so a failure of
+            # the backend's own credentials never counts against the user id.
+            token = zitadel_api.access_token()
+            with deps._account_code_attempt(user_id.strip()):
+                zitadel_api.request_with_token(
+                    path=f"/v2/users/{user_id.strip()}/password",
+                    method="POST",
+                    token=token,
+                    json_body={
+                        "verificationCode": code.strip(),
+                        "newPassword": {
+                            "password": password,
+                            "changeRequired": False,
+                        },
                     },
-                },
-            )
+                )
         except HTTPException:
             raise
         except Exception:
@@ -1073,7 +1078,6 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         resp = deps._status_response("deleted")
         resp.headers["Cache-Control"] = "no-store"
         deps._clear_auth_cookies(resp)
-        _clear_oauth_browser_cookie(resp)
         return resp
 
     @auth_blp.route("/captcha/site-key", methods=["GET"])
@@ -1127,7 +1131,6 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
                 )
             deps._revoke_session_token(token)
         deps._clear_auth_cookies(resp)
-        _clear_oauth_browser_cookie(resp)
         return resp
 
     @auth_blp.route("/flag-inaccurate", methods=["POST"])

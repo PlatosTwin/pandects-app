@@ -1,13 +1,28 @@
-# pyright: reportAny=false, reportUnknownMemberType=false, reportUnknownArgumentType=false
+# pyright: reportAny=false, reportExplicitAny=false, reportUnknownMemberType=false, reportUnknownArgumentType=false
+import ast
+import importlib
+import json
 import unittest
+from collections.abc import Callable
+from pathlib import Path
 from types import SimpleNamespace
-from typing import cast
+from typing import Any, cast
 from unittest.mock import patch
 
+import openai
 from dagster import AssetExecutionContext
-from openai import OpenAI
+from openai import (
+    APIStatusError,
+    APITimeoutError,
+    BadRequestError,
+    ConflictError,
+    InternalServerError,
+    OpenAI,
+    RateLimitError,
+)
 
 from etl.utils.openai_batch import (
+    create_responses_batch_once,
     extract_output_text_from_batch_body,
     poll_batch_until_terminal,
     read_openai_file_text,
@@ -170,6 +185,225 @@ class ReadOpenAIFileTextTests(unittest.TestCase):
     def test_text_method_must_return_a_string(self) -> None:
         with self.assertRaisesRegex(TypeError, "Batch output text is not a string"):
             _ = read_openai_file_text(SimpleNamespace(text=lambda: b"bytes"))
+
+
+# The SDK's own HTTP package: openai 3 sends requests through httpx2, openai 2
+# through httpx. The mock transport and responses must come from that package.
+_http: Any = importlib.import_module("httpx2" if int(openai.__version__.split(".")[0]) >= 3 else "httpx")
+
+_BATCH_JSON = {
+    "id": "batch_abc",
+    "object": "batch",
+    "endpoint": "/v1/responses",
+    "input_file_id": "file-in",
+    "completion_window": "24h",
+    "status": "validating",
+    "created_at": 1,
+}
+
+
+def _sdk_client(handler: Callable[[Any], Any]) -> tuple[OpenAI, list[Any]]:
+    """A real `openai.OpenAI` whose HTTP calls go to `handler`, never to the network."""
+    sent: list[Any] = []
+
+    def record(request: Any) -> Any:
+        sent.append(request)
+        return handler(request)
+
+    client = OpenAI(
+        api_key="test-key",
+        base_url="http://openai.test/v1",
+        http_client=_http.Client(transport=_http.MockTransport(record)),
+    )
+    return client, sent
+
+
+def _read_timeout(request: Any) -> Any:
+    raise _http.ReadTimeout("no response", request=request)
+
+
+def _responses(*responses: Any) -> Callable[[Any], Any]:
+    """Answer each request with the next response in order."""
+    queue = list(responses)
+
+    def handler(_request: Any) -> Any:
+        if not queue:
+            raise AssertionError("more batch create requests than the test expects")
+        return queue.pop(0)
+
+    return handler
+
+
+def _error(status: int, headers: dict[str, str] | None = None) -> Any:
+    return _http.Response(status, json={"error": {"message": "no"}}, headers=headers)
+
+
+def _notes(exc: BaseException) -> str:
+    return "\n".join(getattr(exc, "__notes__", []))
+
+
+class CreateResponsesBatchOnceTests(unittest.TestCase):
+    def setUp(self) -> None:
+        # The SDK's own retry sleep; only the plain-SDK test below reaches it.
+        sleep_patch = patch("openai._base_client.time.sleep", return_value=None)
+        _ = sleep_patch.start()
+        self.addCleanup(sleep_patch.stop)
+        self.waits: list[float] = []
+
+    def _create(self, client: OpenAI) -> object:
+        return create_responses_batch_once(
+            client, input_file_id="file-in", completion_window="24h", sleep=self.waits.append
+        )
+
+    def test_sdk_default_retries_a_timed_out_create_without_an_idempotency_key(self) -> None:
+        # The defect the helper exists for: the plain SDK call sends the create
+        # three times, and no request carries an idempotency key.
+        client, sent = _sdk_client(_read_timeout)
+        with self.assertRaises(APITimeoutError):
+            _ = client.batches.create(
+                input_file_id="file-in", endpoint="/v1/responses", completion_window="24h"
+            )
+        self.assertEqual(len(sent), 3)
+        for request in sent:
+            self.assertNotIn("idempotency-key", {k.lower() for k in request.headers})
+
+    def test_timed_out_create_is_sent_once_and_names_the_input_file(self) -> None:
+        client, sent = _sdk_client(_read_timeout)
+        with self.assertRaises(APITimeoutError) as raised:
+            _ = self._create(client)
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(self.waits, [])
+        self.assertIn("input_file_id=file-in", _notes(raised.exception))
+
+    def test_server_error_on_create_is_sent_once(self) -> None:
+        client, sent = _sdk_client(_responses(_error(500), _error(500)))
+        with self.assertRaises(InternalServerError) as raised:
+            _ = self._create(client)
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(self.waits, [])
+        self.assertIn("input_file_id=file-in", _notes(raised.exception))
+
+    def test_request_timeout_status_on_create_is_sent_once(self) -> None:
+        client, sent = _sdk_client(_responses(_error(408), _error(408)))
+        with self.assertRaises(APIStatusError) as raised:
+            _ = self._create(client)
+        self.assertEqual(raised.exception.status_code, 408)
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(self.waits, [])
+        self.assertIn("input_file_id=file-in", _notes(raised.exception))
+
+    def test_rejected_create_carries_no_maybe_created_note(self) -> None:
+        client, sent = _sdk_client(_responses(_error(400), _error(400)))
+        with self.assertRaises(BadRequestError) as raised:
+            _ = self._create(client)
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(_notes(raised.exception), "")
+
+    def test_rate_limited_create_is_retried_and_returns_the_batch(self) -> None:
+        client, sent = _sdk_client(
+            _responses(_error(429, {"retry-after-ms": "1500"}), _http.Response(200, json=_BATCH_JSON))
+        )
+        batch = self._create(client)
+        self.assertEqual(getattr(batch, "id"), "batch_abc")
+        self.assertEqual(len(sent), 2)
+        self.assertEqual(self.waits, [1.5])
+
+    def test_rate_limited_create_raises_after_the_bounded_retries(self) -> None:
+        client, sent = _sdk_client(_responses(*(_error(429) for _ in range(5))))
+        with self.assertRaises(RateLimitError) as raised:
+            _ = self._create(client)
+        self.assertEqual(len(sent), 3)
+        self.assertEqual(self.waits, [2.0, 4.0])
+        self.assertEqual(_notes(raised.exception), "")
+
+    def test_conflict_on_create_is_retried_like_a_rate_limit(self) -> None:
+        client, sent = _sdk_client(
+            _responses(_error(409, {"retry-after": "3"}), _http.Response(200, json=_BATCH_JSON))
+        )
+        _ = self._create(client)
+        self.assertEqual(len(sent), 2)
+        self.assertEqual(self.waits, [3.0])
+
+        client, sent = _sdk_client(_responses(*(_error(409) for _ in range(5))))
+        self.waits.clear()
+        with self.assertRaises(ConflictError):
+            _ = self._create(client)
+        self.assertEqual(len(sent), 3)
+
+    def test_retry_wait_is_capped(self) -> None:
+        client, _sent = _sdk_client(
+            _responses(_error(429, {"retry-after": "3600"}), _http.Response(200, json=_BATCH_JSON))
+        )
+        _ = self._create(client)
+        self.assertEqual(self.waits, [60.0])
+
+    def test_success_sends_the_same_request_and_returns_the_batch(self) -> None:
+        client, sent = _sdk_client(_responses(_http.Response(200, json=_BATCH_JSON)))
+        batch = self._create(client)
+        self.assertEqual(getattr(batch, "id"), "batch_abc")
+        self.assertEqual(getattr(batch, "status"), "validating")
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(sent[0].method, "POST")
+        self.assertEqual(sent[0].url.path, "/v1/batches")
+        self.assertEqual(
+            json.loads(sent[0].content),
+            {"input_file_id": "file-in", "endpoint": "/v1/responses", "completion_window": "24h"},
+        )
+        # The caller's client keeps its own retry setting for every other call.
+        self.assertEqual(client.max_retries, 2)
+
+
+_RESPONSE_WRAPPERS = ("with_raw_response", "with_streaming_response")
+
+
+def _direct_batch_create_lines(source: str) -> list[int]:
+    """Lines that call `.create` on a `batches` resource or alias `.batches`."""
+    found: list[int] = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "create":
+            owner = node.func.value
+            if isinstance(owner, ast.Attribute) and owner.attr in _RESPONSE_WRAPPERS:
+                owner = owner.value
+            if isinstance(owner, ast.Attribute) and owner.attr == "batches":
+                found.append(node.lineno)
+        value: ast.expr | None = None
+        if isinstance(node, (ast.Assign, ast.AnnAssign, ast.NamedExpr)):
+            value = node.value
+        if isinstance(value, ast.Attribute) and value.attr == "batches":
+            found.append(value.lineno)
+    return sorted(found)
+
+
+class BatchCreateCallSiteTests(unittest.TestCase):
+    def test_scan_finds_each_form_of_direct_create(self) -> None:
+        self.assertEqual(_direct_batch_create_lines("client.batches.create(input_file_id='f')\n"), [1])
+        split = "batch = (\n    client.batches\n    .create(input_file_id='f')\n)\n"
+        self.assertEqual(_direct_batch_create_lines(split), [2])
+        self.assertEqual(_direct_batch_create_lines("b = client.batches\nb.create(input_file_id='f')\n"), [1])
+        self.assertEqual(
+            _direct_batch_create_lines("client.batches.with_raw_response.create(input_file_id='f')\n"), [1]
+        )
+        self.assertEqual(
+            _direct_batch_create_lines("client.batches.with_streaming_response.create(input_file_id='f')\n"),
+            [1],
+        )
+        self.assertEqual(_direct_batch_create_lines("client.files.create(purpose='batch', file=f)\n"), [])
+        self.assertEqual(_direct_batch_create_lines("client.batches.retrieve('b')\n"), [])
+
+    def test_no_etl_code_calls_batches_create_directly(self) -> None:
+        src = Path(__file__).resolve().parents[1] / "src" / "etl"
+        helper = src / "utils" / "openai_batch.py"
+        direct_calls = [
+            f"{path.relative_to(src)}:{lineno}"
+            for path in sorted(src.rglob("*.py"))
+            if path != helper
+            for lineno in _direct_batch_create_lines(path.read_text(encoding="utf-8"))
+        ]
+        self.assertEqual(
+            direct_calls,
+            [],
+            "Create OpenAI batches through create_responses_batch_once, which controls retries.",
+        )
 
 
 if __name__ == "__main__":
