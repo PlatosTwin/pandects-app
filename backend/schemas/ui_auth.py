@@ -577,14 +577,6 @@ AUTH_OPERATIONS: tuple[UiOperation, ...] = (
         response=AuthOAuthConsentResponseSchema,
         request_body=AuthOAuthConsentBodySchema,
     ),
-    UiOperation(
-        path="/v1/auth/oauth/browser-session",
-        method="post",
-        operation_id="postAuthOAuthBrowserSession",
-        tag=_TAG,
-        summary="Bind the signed-in user to the OAuth browser cookie",
-        response=AuthStatusResponseSchema,
-    ),
 )
 
 
