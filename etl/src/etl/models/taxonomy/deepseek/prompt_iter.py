@@ -19,21 +19,24 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-import os
 import re
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
-from openai import OpenAI
+from typing import TYPE_CHECKING
+
+from etl.utils import billed
+
+if TYPE_CHECKING:
+    from openai import OpenAI
 from sqlalchemy import text
 
 from enrichment_lib import build_engine
 
 DEEPSEEK_DIR = Path(__file__).resolve().parent
 DATA_DIR = DEEPSEEK_DIR / "data"
-API_KEY = os.environ["DEEPSEEK_API_KEY"]
 BASE_URL = "https://api.deepseek.com"
 MODEL = "deepseek-v4-pro"
 ANCHOR = "# Output (STRICT)"
@@ -163,7 +166,7 @@ def main() -> int:
 
     log.info("patch=%s  sections=%d  model=%s",
              args.patch or "(none)", len(sids), MODEL)
-    client = OpenAI(api_key=API_KEY, base_url=BASE_URL)
+    client = billed.deepseek_client("prompt_iter.py", base_url=BASE_URL)
 
     def _job(sid: str) -> tuple[str, set[str], str | None]:
         msgs = _patch_messages(batch[sid]["messages"], patch)

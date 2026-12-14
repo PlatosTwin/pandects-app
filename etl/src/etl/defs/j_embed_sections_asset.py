@@ -1,7 +1,5 @@
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
-import importlib
 import json
-import os
 from typing import Any, List
 
 import dagster as dg
@@ -9,6 +7,7 @@ from dagster import AssetExecutionContext
 from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Connection
 
+from etl.utils import billed
 from etl.defs.g_sections_asset import sections_asset
 from etl.defs.resources import DBResource, EmbedTarget, PipelineConfig
 from etl.utils.post_asset_refresh import run_post_asset_refresh
@@ -18,11 +17,7 @@ _VOYAGE_EMBED_BATCH_SIZE = 128
 
 
 def _voyage_client() -> Any:
-    api_key = os.getenv("VOYAGE_API_KEY")
-    if not api_key:
-        raise ValueError("VOYAGE_API_KEY is required for 11_embed_sections.")
-    voyageai = importlib.import_module("voyageai")
-    return voyageai.Client(api_key=api_key)
+    return billed.voyage_client("11_embed_sections")
 
 
 def _assert_sections_embedding_columns(conn: Connection, schema: str) -> None:

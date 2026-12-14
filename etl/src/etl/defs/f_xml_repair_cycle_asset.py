@@ -368,13 +368,11 @@ def post_repair_verify_xml_asset(
     engine = db.get_engine()
     schema = db.database
     xml_table = f"{schema}.xml"
-    client = _oai_client() if llm_verification_enabled else None
 
     with engine.begin() as conn:
         assert_tables_exist(conn, schema=schema, table_names=("xml_verify_batches", "xml_status_reasons"))
 
     if resume_openai_batches:
-        assert client is not None
         with engine.begin() as conn:
             stranded_batch = _fetch_unpulled_xml_verify_batch(
                 conn,
@@ -382,6 +380,7 @@ def post_repair_verify_xml_asset(
                 batch_scope=XML_VERIFY_BATCH_SCOPE_REPAIR,
             )
         if stranded_batch is not None:
+            client = _oai_client()
             try:
                 stranded_agreement_uuids = _load_xml_verify_batch_agreement_uuids(
                     client,
@@ -434,6 +433,9 @@ def post_repair_verify_xml_asset(
             "post_repair_verify_xml_asset: no upstream-selected latest ai_repair_attempted XML rows with status IS NULL."
         )
         return []
+    # Built only when there is work and the model check is on: an empty run, and a
+    # run with xml_enable_llm_verification off, must pass with billed providers off.
+    client = _oai_client() if llm_verification_enabled else None
 
     select_q = text(
         f"""
@@ -910,7 +912,6 @@ def regular_ingest_post_repair_verify_xml_asset(
     engine = db.get_engine()
     schema = db.database
     xml_table = f"{schema}.xml"
-    client = _oai_client() if llm_verification_enabled else None
 
     with engine.begin() as conn:
         assert_tables_exist(conn, schema=schema, table_names=("xml_verify_batches", "xml_status_reasons"))
@@ -932,6 +933,9 @@ def regular_ingest_post_repair_verify_xml_asset(
             "regular_ingest_post_repair_verify_xml_asset: no upstream-selected latest ai_repair_attempted XML rows with status IS NULL."
         )
         return []
+    # Built only when there is work and the model check is on: an empty run, and a
+    # run with xml_enable_llm_verification off, must pass with billed providers off.
+    client = _oai_client() if llm_verification_enabled else None
 
     select_q = text(
         f"""
@@ -1414,7 +1418,6 @@ def ingestion_cleanup_a_post_repair_verify_xml_asset(
     engine = db.get_engine()
     schema = db.database
     xml_table = f"{schema}.xml"
-    client = _oai_client() if llm_verification_enabled else None
 
     with engine.begin() as conn:
         assert_tables_exist(conn, schema=schema, table_names=("xml_verify_batches", "xml_status_reasons"))
@@ -1436,6 +1439,9 @@ def ingestion_cleanup_a_post_repair_verify_xml_asset(
             "ingestion_cleanup_a_post_repair_verify_xml_asset: no upstream-selected latest ai_repair_attempted XML rows with status IS NULL."
         )
         return []
+    # Built only when there is work and the model check is on: an empty run, and a
+    # run with xml_enable_llm_verification off, must pass with billed providers off.
+    client = _oai_client() if llm_verification_enabled else None
 
     select_q = text(
         f"""
@@ -1923,7 +1929,6 @@ def ingestion_cleanup_b_post_repair_verify_xml_asset(
     engine = db.get_engine()
     schema = db.database
     xml_table = f"{schema}.xml"
-    client = _oai_client() if llm_verification_enabled else None
 
     with engine.begin() as conn:
         assert_tables_exist(conn, schema=schema, table_names=("xml_verify_batches", "xml_status_reasons"))
@@ -1945,6 +1950,9 @@ def ingestion_cleanup_b_post_repair_verify_xml_asset(
             "ingestion_cleanup_b_post_repair_verify_xml_asset: no upstream-selected latest ai_repair_attempted XML rows with status IS NULL."
         )
         return []
+    # Built only when there is work and the model check is on: an empty run, and a
+    # run with xml_enable_llm_verification off, must pass with billed providers off.
+    client = _oai_client() if llm_verification_enabled else None
 
     select_q = text(
         f"""

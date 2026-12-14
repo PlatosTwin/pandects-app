@@ -38,6 +38,8 @@ from typing import Callable, Sequence
 
 import numpy as np
 
+from etl.utils import billed
+
 from enrichment_lib import EMBED_MODEL, build_engine, load_envs
 
 # ---------------------------------------------------------------------------
@@ -402,14 +404,9 @@ def _load_sidecar() -> tuple[list[Node], np.ndarray]:
 
 
 def _voyage_query_embedder(cfg: RetrievalConfig) -> QueryEmbedder:
-    import importlib
-    import os
 
     load_envs()
-    api_key = os.getenv("VOYAGE_API_KEY")
-    if not api_key:
-        raise ValueError("VOYAGE_API_KEY is required for query embedding.")
-    client = importlib.import_module("voyageai").Client(api_key=api_key)
+    client = billed.voyage_client("retrieval.py (query embedding)")
 
     def embed(texts: list[str]) -> np.ndarray:
         out: list[list[float]] = []

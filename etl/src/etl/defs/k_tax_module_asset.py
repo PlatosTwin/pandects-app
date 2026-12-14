@@ -33,7 +33,6 @@ their tax clause rows; the next run sends them again:
 import io
 import re
 import json
-import os
 from typing import TYPE_CHECKING, Any, Literal, cast
 
 import dagster as dg
@@ -41,6 +40,7 @@ from dagster import AssetExecutionContext
 from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Connection
 
+from etl.utils import billed
 from etl.defs.g_sections_asset import (
     sections_asset,
     sections_from_fresh_xml_asset,
@@ -174,12 +174,7 @@ TAX_SIGNAL_SQL_TERMS = (
 
 
 def _oai_client() -> "OpenAI":
-    from openai import OpenAI
-
-    api_key = os.getenv("OPENAI_API_KEY")
-    if not api_key:
-        raise ValueError("OPENAI_API_KEY is required for tax_module_asset.")
-    return OpenAI(api_key=api_key)
+    return billed.openai_client("tax_module_asset")
 
 
 def _fetch_taxonomy_json(conn: Connection, schema: str) -> list[dict[str, Any]]:

@@ -71,7 +71,7 @@ A one-off tool that stays useful goes to `src/etl/utils/` with a test.
 
 ## Environment variables
 
-See `etl/.env.example` and the root `ENVIRONMENT.md` ("ETL"). Real ETL runs need `MARIADB_*` and the paid keys `OPENAI_API_KEY`, `VOYAGE_API_KEY` and `TYPESAFE_API_KEY`.
+See `etl/.env.example` and the root `ENVIRONMENT.md` ("ETL"). Real ETL runs need `MARIADB_*` and `TYPESAFE_API_KEY`. The paid keys `OPENAI_API_KEY` and `VOYAGE_API_KEY` are used only when billed providers are turned on (see "Billed providers" in `etl/ARCHITECTURE.md`); they are off by default.
 
 ## Maintainer-only work
 

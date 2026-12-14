@@ -2,7 +2,6 @@
 
 import io
 import json
-import os
 from collections import defaultdict
 from typing import TYPE_CHECKING, Any, cast
 
@@ -11,6 +10,7 @@ from dagster import AssetExecutionContext
 from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Connection
 
+from etl.utils import billed
 from etl.defs.g_sections_asset import sections_asset
 from etl.defs.g_sections_asset import (
     ingestion_cleanup_a_sections_from_fresh_xml_asset,
@@ -65,12 +65,7 @@ TAXONOMY_LLM_COMPLETION_WINDOW = "24h"
 
 
 def _oai_client() -> "OpenAI":
-    from openai import OpenAI
-
-    api_key = os.getenv("OPENAI_API_KEY")
-    if not api_key:
-        raise ValueError("OPENAI_API_KEY is required for taxonomy_asset llm mode.")
-    return OpenAI(api_key=api_key)
+    return billed.openai_client("taxonomy_asset llm mode")
 
 
 def _normalized_payload(raw_value: str | None) -> str | None:
