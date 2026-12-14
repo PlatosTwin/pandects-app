@@ -5,14 +5,16 @@ An agreement is sent when its extracted tax clauses differ from its stored tax c
 Stored clause rows mean "labeled, or waiting in a batch that can still be applied".
 
 Retries. A batch is applied once: the apply locks the batch row and skips a batch that is
-already applied. When a request did not reach the model (the batch failed, expired or was
-cancelled, or its request line failed at OpenAI), the apply deletes ALL tax clause rows and
-tax assignments of each agreement that had a clause in that request, so the next run sends
-those agreements again. A clause that the model left out of an answer, or an answer that did
-not parse, keeps its row and is not sent again: the run logs a WARNING with the agreement
-uuids. If the batch's input file is gone at OpenAI (files expire), the apply logs an ERROR,
-applies the labels that the output file gives and marks the batch applied; its unlabeled
-clauses keep their rows and are not sent again.
+already applied. The apply reads the batch's output and error files whatever its status, and
+applies every label they give. A request that did not reach the model (no line in either file,
+as in a failed, expired or cancelled batch, or a line with a 429, a 5xx or an error with no
+response) makes the apply delete ALL tax clause rows and tax assignments of each agreement
+that had a clause in it, so the next run sends those agreements again. A clause that the
+model left out of an answer, an answer that did not parse, and a request that OpenAI rejected
+with another 4xx keep their rows and are not sent again: the run logs a WARNING with the
+agreement uuids. If the batch's input file is gone at OpenAI (files expire after 30 days) or
+does not parse, the apply logs an ERROR, applies the labels that the output file gives and
+marks the batch applied; its unlabeled clauses keep their rows and are not sent again.
 
 Model change. An agreement whose labels came from a model other than tax_module_llm_model is
 sent again only when tax_module_relabel_on_model_change is true. Such an agreement has no
@@ -823,81 +825,124 @@ def _read_openai_file_text_or_none(client: "OpenAI", file_id: str) -> str | None
         raise
 
 
-def _read_tax_module_batch_requests(client: "OpenAI", *, input_file_id: object) -> dict[str, set[str]] | None:
+def _read_tax_module_batch_requests(
+    context: AssetExecutionContext,
+    client: "OpenAI",
+    *,
+    batch_id: object,
+    input_file_id: object,
+) -> dict[str, set[str]] | None:
     """Return the clause UUIDs of each request (by custom_id) that a batch's input file sent.
 
-    Return None when the batch has no input file id or the file is gone at OpenAI. Reading a
-    file is not billed.
+    Return None when the batch has no input file id, the file is gone at OpenAI (404), or the
+    file does not parse (each case logs an ERROR that names the batch). Those cases never
+    change on a later try, so the caller handles the batch without its clause list instead of
+    failing every later run. Any other read error raises. Reading a file is not billed.
     """
     if not isinstance(input_file_id, str) or not input_file_id:
+        context.log.error("tax_module_asset: batch %s has no input file id.", batch_id)
         return None
     in_text = _read_openai_file_text_or_none(client, input_file_id)
     if in_text is None:
+        context.log.error("tax_module_asset: the input file %s of batch %s is gone at OpenAI.", input_file_id, batch_id)
         return None
     clause_uuids_by_custom_id: dict[str, set[str]] = {}
-    for line_str in in_text.strip().splitlines():
-        if not line_str.strip():
-            continue
-        request = json.loads(line_str)
-        line_clause_uuids = {
-            clause_uuid
-            for message in request["body"]["input"]
-            for clause_uuid in _PROMPT_CLAUSE_UUID_RE.findall(str(message["content"]))
-        }
-        if not line_clause_uuids:
-            raise ValueError(f"No clause UUID in request {request.get('custom_id')!r} of file {input_file_id}.")
-        clause_uuids_by_custom_id[str(request["custom_id"])] = line_clause_uuids
+    try:
+        for line_str in in_text.strip().splitlines():
+            if not line_str.strip():
+                continue
+            request = json.loads(line_str)
+            line_clause_uuids = {
+                clause_uuid
+                for message in request["body"]["input"]
+                for clause_uuid in _PROMPT_CLAUSE_UUID_RE.findall(str(message["content"]))
+            }
+            if not line_clause_uuids:
+                raise ValueError(f"no clause UUID in request {request.get('custom_id')!r}")
+            clause_uuids_by_custom_id[str(request["custom_id"])] = line_clause_uuids
+    except (json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
+        context.log.error(
+            "tax_module_asset: the input file %s of batch %s does not parse (%s).",
+            input_file_id,
+            batch_id,
+            exc,
+        )
+        return None
     return clause_uuids_by_custom_id
 
 
-def _read_tax_module_batch_output(
+class _TaxBatchResults:
+    """What a batch's output and error files say about each request (by custom_id)."""
+
+    def __init__(self) -> None:
+        self.labels_by_clause_uuid: dict[str, list[str]] = {}
+        # Requests the model answered (status 200). An answer may still leave clauses out.
+        self.answered: set[str] = set()
+        # Requests OpenAI rejected with a 4xx other than 429. Such a request fails the same way
+        # on every try, so it is not sent again.
+        self.rejected: set[str] = set()
+
+
+def _is_rejected_request(raw: dict[str, Any]) -> bool:
+    response = raw.get("response")
+    status_code = response.get("status_code") if isinstance(response, dict) else None
+    return isinstance(status_code, int) and 400 <= status_code < 500 and status_code != 429
+
+
+def _read_tax_module_batch_results(
     context: AssetExecutionContext,
     *,
     client: "OpenAI",
     batch: Any,
-) -> tuple[dict[str, list[str]], set[str]]:
-    """Return the parsed labels by clause UUID and the custom_ids of the requests that reached
-    the model (an output line with no error and status 200). A request that reached the model
-    and whose answer did not parse gives no labels but is still in the second set."""
-    output_file_id = getattr(batch, "output_file_id", None)
-    if not output_file_id:
-        context.log.warning("tax_module_asset: batch %s has no output_file_id.", batch.id)
-        return {}, set()
-    out_text = _read_openai_file_text_or_none(client, str(output_file_id))
-    if out_text is None:
-        context.log.error(
-            "tax_module_asset: the output file %s of batch %s is gone at OpenAI; every request of the "
-            + "batch counts as failed.",
-            output_file_id,
-            batch.id,
-        )
-        return {}, set()
+) -> _TaxBatchResults:
+    """Read the output file and the error file of a batch, whatever its status.
 
-    payload_by_clause_uuid: dict[str, list[str]] = {}
-    delivered_custom_ids: set[str] = set()
-    for line_str in out_text.strip().splitlines():
-        if not line_str.strip():
+    An expired or cancelled batch can have an output file with requests that finished and were
+    billed, so their labels are applied too. A request with no line in either file, or with a
+    429, a 5xx or an error with no response (expired, cancelled), did not reach the model.
+    """
+    results = _TaxBatchResults()
+    for kind in ("output", "error"):
+        file_id = getattr(batch, f"{kind}_file_id", None)
+        if not file_id:
             continue
-        try:
-            raw = json.loads(line_str)
-        except json.JSONDecodeError as exc:
-            context.log.warning("tax_module_asset: unreadable output line in batch %s: %s", batch.id, exc)
+        file_text = _read_openai_file_text_or_none(client, str(file_id))
+        if file_text is None:
+            context.log.error(
+                "tax_module_asset: the %s file %s of batch %s is gone at OpenAI; its requests count as "
+                + "not reached.",
+                kind,
+                file_id,
+                batch.id,
+            )
             continue
-        if not isinstance(raw, dict):
-            continue
-        response = raw.get("response")
-        if raw.get("error") or not isinstance(response, dict) or response.get("status_code", 200) != 200:
-            continue
-        delivered_custom_ids.add(str(raw.get("custom_id")))
-        try:
-            body = response.get("body")
-            if not isinstance(body, dict):
-                raise ValueError("Missing body.")
-            parsed = parse_tax_clause_llm_response_text(extract_output_text_from_batch_body(body))
-            payload_by_clause_uuid.update(parsed)
-        except (TypeError, ValueError, KeyError, json.JSONDecodeError) as exc:
-            context.log.warning("tax_module_asset: parse error for batch line: %s", exc)
-    return payload_by_clause_uuid, delivered_custom_ids
+        for line_str in file_text.strip().splitlines():
+            if not line_str.strip():
+                continue
+            try:
+                raw = json.loads(line_str)
+            except json.JSONDecodeError as exc:
+                context.log.warning("tax_module_asset: unreadable %s line in batch %s: %s", kind, batch.id, exc)
+                continue
+            if not isinstance(raw, dict):
+                continue
+            custom_id = str(raw.get("custom_id"))
+            if _is_rejected_request(raw):
+                results.rejected.add(custom_id)
+                continue
+            response = raw.get("response")
+            if raw.get("error") or not isinstance(response, dict) or response.get("status_code", 200) != 200:
+                continue
+            results.answered.add(custom_id)
+            try:
+                body = response.get("body")
+                if not isinstance(body, dict):
+                    raise ValueError("Missing body.")
+                parsed = parse_tax_clause_llm_response_text(extract_output_text_from_batch_body(body))
+                results.labels_by_clause_uuid.update(parsed)
+            except (TypeError, ValueError, KeyError, json.JSONDecodeError) as exc:
+                context.log.warning("tax_module_asset: parse error for batch line: %s", exc)
+    return results
 
 
 _UNREAD = "unread"
@@ -930,21 +975,19 @@ def _resume_and_apply_tax_module_batch(
         )
     if batch_requests == _UNREAD:
         batch_requests = _read_tax_module_batch_requests(
+            context,
             client,
+            batch_id=batch.id,
             input_file_id=getattr(batch, "input_file_id", None) or batch_row.get("input_file_id"),
         )
-    labels_by_clause_uuid: dict[str, list[str]] = {}
-    delivered_custom_ids: set[str] = set()
-    if batch.status == "completed":
-        labels_by_clause_uuid, delivered_custom_ids = _read_tax_module_batch_output(
-            context, client=client, batch=batch
-        )
-    else:
+    if batch.status != "completed":
         context.log.warning(
-            "tax_module_asset: batch %s ended with status=%s; no assignments applied.",
+            "tax_module_asset: batch %s ended with status=%s; only the requests in its output file are applied.",
             batch.id,
             batch.status,
         )
+    results = _read_tax_module_batch_results(context, client=client, batch=batch)
+    labels_by_clause_uuid = results.labels_by_clause_uuid
 
     model_name = str(batch_row["model_name"])
     assignments: list[TaxAssignmentRecord] = []
@@ -967,13 +1010,14 @@ def _resume_and_apply_tax_module_batch(
     # Stored clause rows mean "labeled or waiting in an unapplied batch". A request that did not
     # reach the model makes its agreements lose all their tax clause rows, in the same
     # transaction as the applied mark, so the next run sends them again. A clause the model left
-    # out of an answer keeps its row: sending it again could bill it on every run.
+    # out of an answer, or a request OpenAI rejected with a 4xx, keeps its row: sending it again
+    # would fail or be billed the same way on every run.
     failed_clause_uuids: set[str] = set()
-    left_out_clause_uuids: set[str] = set()
+    kept_clause_uuids: set[str] = set()
     if batch_requests is not None:
         for custom_id, clause_uuids in batch_requests.items():
-            if custom_id in delivered_custom_ids:
-                left_out_clause_uuids.update(clause_uuids - labels_by_clause_uuid.keys())
+            if custom_id in results.answered or custom_id in results.rejected:
+                kept_clause_uuids.update(clause_uuids - labels_by_clause_uuid.keys())
             else:
                 failed_clause_uuids.update(clause_uuids)
 
@@ -992,11 +1036,11 @@ def _resume_and_apply_tax_module_batch(
             schema=db.database,
             clause_uuids=sorted(failed_clause_uuids),
         )
-        left_out_agreement_uuids = (
+        kept_agreement_uuids = (
             _fetch_agreement_uuids_for_tax_clauses(
                 conn,
                 schema=db.database,
-                clause_uuids=sorted(left_out_clause_uuids),
+                clause_uuids=sorted(kept_clause_uuids),
             )
             - retry_agreement_uuids
         )
@@ -1010,10 +1054,9 @@ def _resume_and_apply_tax_module_batch(
 
     if batch_requests is None:
         context.log.error(
-            "tax_module_asset: the input file of batch %s (batch_key=%s) is gone at OpenAI or was never "
-            + "recorded, so the clauses it sent are unknown. Applied the %s labels its output gave and "
-            + "marked it applied. Its unlabeled clauses keep their rows and are not sent again; the "
-            + "forced-relabel SQL in the module docstring sends them again.",
+            "tax_module_asset: the clauses that batch %s (batch_key=%s) sent are unknown. Applied the %s "
+            + "labels its output gave and marked it applied. Its unlabeled clauses keep their rows and are "
+            + "not sent again; the forced-relabel SQL in the module docstring sends them again.",
             batch.id,
             batch_row.get("batch_key"),
             len(labels_by_clause_uuid),
@@ -1028,14 +1071,15 @@ def _resume_and_apply_tax_module_batch(
             len(retry_agreement_uuids),
             _format_uuids(retry_agreement_uuids),
         )
-    if left_out_clause_uuids:
+    if kept_clause_uuids:
         context.log.warning(
-            "tax_module_asset: batch %s: the model gave no label for %s clauses of %s agreements. They "
-            + "keep their rows and are not sent again: %s.",
+            "tax_module_asset: batch %s: %s clauses of %s agreements got no label (the model left them out, "
+            + "the answer did not parse, or OpenAI rejected the request with a 4xx). They keep their rows "
+            + "and are not sent again: %s.",
             batch.id,
-            len(left_out_clause_uuids),
-            len(left_out_agreement_uuids),
-            _format_uuids(left_out_agreement_uuids),
+            len(kept_clause_uuids),
+            len(kept_agreement_uuids),
+            _format_uuids(kept_agreement_uuids),
         )
 
 
@@ -1069,7 +1113,9 @@ def _resume_other_tax_module_batches_for_scope(
 
     Bounded: the run reads the input file of at most TAX_MODULE_MAX_OTHER_KEY_BATCHES_PER_RUN
     batches, oldest first. A batch whose clauses have no clause row is closed out, and a batch
-    whose input file is gone is applied, so neither is read again by later runs.
+    whose input file is gone or does not parse is applied, so neither is read again by later
+    runs. An error while reading one batch's input file skips that batch for this run only.
+    With billed providers off the pass is skipped, since it needs an OpenAI client.
     """
     with engine.begin() as conn:
         other_batches = [
@@ -1078,6 +1124,14 @@ def _resume_other_tax_module_batches_for_scope(
             if row["batch_key"] != scoped_batch_key
         ]
     if not other_batches:
+        return
+    if not billed.billed_providers_allowed():
+        context.log.warning(
+            "%s: billed providers are off, so this run does not check %s unapplied tax batches under other "
+            + "keys. Agreements whose clauses wait in them are skipped.",
+            log_prefix,
+            len(other_batches),
+        )
         return
     if len(other_batches) > TAX_MODULE_MAX_OTHER_KEY_BATCHES_PER_RUN:
         context.log.warning(
@@ -1092,7 +1146,22 @@ def _resume_other_tax_module_batches_for_scope(
     client = _oai_client()
     scope = set(scoped_uuids)
     for batch_row in other_batches:
-        batch_requests = _read_tax_module_batch_requests(client, input_file_id=batch_row["input_file_id"])
+        try:
+            batch_requests = _read_tax_module_batch_requests(
+                context,
+                client,
+                batch_id=batch_row["batch_id"],
+                input_file_id=batch_row["input_file_id"],
+            )
+        except Exception as exc:
+            context.log.warning(
+                "%s: could not read the input file of batch %s (batch_key=%s); skipped for this run: %s",
+                log_prefix,
+                batch_row["batch_id"],
+                batch_row["batch_key"],
+                exc,
+            )
+            continue
         if batch_requests is not None:
             with engine.begin() as conn:
                 covered_agreement_uuids = _fetch_agreement_uuids_for_tax_clauses(
@@ -1106,7 +1175,7 @@ def _resume_other_tax_module_batches_for_scope(
             if not covered_agreement_uuids & scope:
                 continue
         context.log.info(
-            "%s: applying unapplied batch %s (batch_key=%s), which covers this scope or has no input file.",
+            "%s: applying unapplied batch %s (batch_key=%s), which covers this scope or has no readable input file.",
             log_prefix,
             batch_row["batch_id"],
             batch_row["batch_key"],

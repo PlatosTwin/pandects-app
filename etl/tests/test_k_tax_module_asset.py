@@ -836,6 +836,7 @@ class _RecordingOpenAI:
         self.peers: list[_RecordingOpenAI] = []
         self.batch_input_file_ids: dict[str, str] = {}
         self.gone_file_ids: set[str] = set()
+        self.read_errors: dict[str, Exception] = {}
         self.read_file_ids: list[str] = []
         self._fail_on_batch_create = fail_on_batch_create
         self._outcomes = outcomes or {}
@@ -855,6 +856,8 @@ class _RecordingOpenAI:
     def _content(self, file_id: str) -> object:
         # One OpenAI account: a run can read files that an earlier run's client uploaded.
         self.read_file_ids.append(file_id)
+        if file_id in self.read_errors:
+            raise self.read_errors[file_id]
         for client in (self, *self.peers):
             if file_id in client.gone_file_ids:
                 raise _FileGone(file_id)
@@ -886,14 +889,30 @@ class _RecordingOpenAI:
                 id=batch_id, status=outcome, input_file_id=input_file_id, output_file_id=None, error_file_id=None
             )
         outcome_parts = cast(tuple[object, ...], outcome)
+        status = str(outcome_parts[0])
         missing = cast(tuple[str, ...], outcome_parts[1])
         garbled = cast(tuple[str, ...], outcome_parts[2])
         left_out = cast(tuple[str, ...], outcome_parts[3]) if len(outcome_parts) > 3 else ()
+        # Clauses whose request line goes to the error file with this HTTP status.
+        line_errors = cast(dict[str, int], outcome_parts[4]) if len(outcome_parts) > 4 else {}
         out_lines: list[str] = []
+        error_lines: list[str] = []
         for line in self.files_by_id[input_file_id].splitlines():
             request = cast(dict[str, object], json.loads(line))
             line_clause_uuids = re.findall(r"Clause UUID: ([^.]+)\.", line)
             if set(line_clause_uuids) & set(missing):
+                continue
+            error_status = next((line_errors[c] for c in line_clause_uuids if c in line_errors), None)
+            if error_status is not None:
+                error_lines.append(
+                    json.dumps(
+                        {
+                            "custom_id": request["custom_id"],
+                            "response": {"status_code": error_status, "body": {"error": {"message": "x"}}},
+                            "error": None,
+                        }
+                    )
+                )
                 continue
             if set(line_clause_uuids) & set(garbled):
                 out_lines.append(
@@ -911,12 +930,16 @@ class _RecordingOpenAI:
             )
         output_file_id = f"{batch_id}-output"
         self.files_by_id[output_file_id] = "\n".join(out_lines)
+        error_file_id = None
+        if error_lines:
+            error_file_id = f"{batch_id}-errors"
+            self.files_by_id[error_file_id] = "\n".join(error_lines)
         return SimpleNamespace(
             id=batch_id,
-            status="completed",
+            status=status,
             input_file_id=input_file_id,
             output_file_id=output_file_id,
-            error_file_id=None,
+            error_file_id=error_file_id,
         )
 
 
@@ -936,12 +959,14 @@ class _TaxRun:
         model: str = "gpt-5.4-mini",
         resume: bool = True,
         relabel: bool = False,
+        billed_allowed: bool = True,
         agreement_batch_size: int = 25,
         clients_by_batch_prefix: dict[str, _RecordingOpenAI] | None = None,
     ) -> None:
         self.store = store
         self.client = client
         self.real_apply = real_apply
+        self.billed_allowed = billed_allowed
         self.clients_by_batch_prefix = {client.name: client, **(clients_by_batch_prefix or {})}
         client.peers = list((clients_by_batch_prefix or {}).values())
         self.resumed_batch_ids: list[str] = []
@@ -1077,6 +1102,7 @@ class _TaxRun:
             patch("etl.defs.k_tax_module_asset.replace_module_clauses", side_effect=self._replace),
             patch("etl.defs.k_tax_module_asset._fetch_taxonomy_json", return_value=[]),
             patch("etl.defs.k_tax_module_asset._oai_client", return_value=self.client.shell),
+            patch("etl.utils.billed.billed_providers_allowed", return_value=self.billed_allowed),
             patch("etl.defs.k_tax_module_asset._upsert_tax_module_batch_row", side_effect=self._upsert_batch),
             patch("etl.defs.k_tax_module_asset._fetch_unapplied_tax_module_batch", side_effect=self._fetch_unapplied),
             patch("etl.defs.k_tax_module_asset.should_skip_managed_stage", return_value=(False, None)),
@@ -1316,6 +1342,7 @@ class TaxModuleChunkCommitTests(unittest.TestCase):
 
 
 _THREE = {"a-1": [_TAX_SECTION_SUFFIX], "a-2": [_TAX_SECTION_SUFFIX], "a-3": [_TAX_SECTION_SUFFIX]}
+_CTX = cast(AssetExecutionContext, cast(object, SimpleNamespace(log=MagicMock())))
 
 
 class TaxModuleRetryAndRelabelTests(unittest.TestCase):
@@ -1457,13 +1484,94 @@ class TaxModuleRetryAndRelabelTests(unittest.TestCase):
                 self.assertFalse(any(op[0] == "delete_agreements" for op in store.committed))
                 self.assertEqual(store.clause_uuids_by_agreement()["a-2"], {"clause-a-2-tax"})
                 self.assertNotIn("clause-a-2-tax", store.labels_by_clause())
-                if name == "model left the clause out":
-                    warnings = [str(call.args) for call in first_run.log.warning.call_args_list]
-                    self.assertTrue(any("gave no label" in w and "a-2" in w for w in warnings))
+                warnings = [str(call.args) for call in first_run.log.warning.call_args_list]
+                self.assertTrue(any("got no label" in w and "a-2" in w for w in warnings))
 
                 rerun = _RecordingOpenAI("rerun")
                 _ = _TaxRun(store, rerun, real_apply=True).call(tax_module_from_fresh_xml_asset, _SCOPE)
                 self.assertEqual(rerun.uploaded_clause_uuids, [])
+
+    def test_line_errors_retry_only_429_and_5xx(self) -> None:
+        cases: tuple[tuple[int, bool], ...] = ((400, False), (429, True), (500, True))
+        for status_code, retried in cases:
+            with self.subTest(status_code=status_code):
+                store = _TaxStore(_THREE)
+                outcome = ("completed", (), (), (), {"clause-a-2-tax": status_code})
+                first_run = _TaxRun(store, _RecordingOpenAI("first", outcomes={1: outcome}), real_apply=True)
+                _ = first_run.call(tax_module_from_fresh_xml_asset, _SCOPE)
+
+                self.assertEqual(sorted(store.labels_by_clause()), ["clause-a-1-tax", "clause-a-3-tax"])
+                self.assertEqual(("delete_agreements", ("a-2",)) in store.committed, retried)
+                warnings = [str(call.args) for call in first_run.log.warning.call_args_list]
+                marker = "did not reach the model" if retried else "got no label"
+                self.assertTrue(any(marker in w and "a-2" in w for w in warnings))
+
+                rerun = _RecordingOpenAI("rerun")
+                _ = _TaxRun(store, rerun, real_apply=True).call(tax_module_from_fresh_xml_asset, _SCOPE)
+                self.assertEqual(rerun.uploaded_clause_uuids, [["clause-a-2-tax"]] if retried else [])
+
+    def test_expired_batch_with_a_partial_output_file_applies_what_finished(self) -> None:
+        store = _TaxStore(_THREE)
+        first = _RecordingOpenAI("first", outcomes={1: ("expired", ("clause-a-2-tax",), ())})
+        _ = _TaxRun(store, first, real_apply=True).call(tax_module_from_fresh_xml_asset, _SCOPE)
+
+        self.assertEqual(sorted(store.labels_by_clause()), ["clause-a-1-tax", "clause-a-3-tax"])
+        self.assertIn(("delete_agreements", ("a-2",)), store.committed)
+        rerun = _RecordingOpenAI("rerun")
+        _ = _TaxRun(store, rerun, real_apply=True).call(tax_module_from_fresh_xml_asset, _SCOPE)
+        self.assertEqual(rerun.uploaded_clause_uuids, [["clause-a-2-tax"]])
+
+    def test_input_file_that_does_not_parse_is_handled_like_a_missing_one(self) -> None:
+        for payload in ("not json", json.dumps({"custom_id": "k:0", "body": {"input": [{"content": "no uuid"}]}})):
+            with self.subTest(payload=payload):
+                log = MagicMock()
+                def _content(_file_id: str, text_value: str = payload) -> SimpleNamespace:
+                    return SimpleNamespace(text=text_value)
+
+                client = SimpleNamespace(files=SimpleNamespace(content=_content))
+                result = _read_tax_module_batch_requests(
+                    cast(AssetExecutionContext, cast(object, SimpleNamespace(log=log))),
+                    cast(OpenAI, cast(object, client)),
+                    batch_id="b-9",
+                    input_file_id="file-9",
+                )
+                self.assertIsNone(result)
+                self.assertIn("b-9", str(log.error.call_args))
+
+    def test_scoped_run_skips_an_other_key_batch_whose_input_read_fails(self) -> None:
+        class _ServerError(Exception):
+            status_code: int = 503
+
+        store = _TaxStore(_THREE)
+        failed = _RecordingOpenAI("failed", fail_on_batch_create=2)
+        with self.assertRaisesRegex(RuntimeError, "batch create failed"):
+            _ = _TaxRun(store, failed, real_apply=True).call(tax_module_from_fresh_xml_asset, _SCOPE)
+
+        other = _RecordingOpenAI("other")
+        other.read_errors["failed-file-1"] = _ServerError("busy")
+        run = _TaxRun(store, other, real_apply=True, clients_by_batch_prefix={"failed": failed})
+        _ = run.call(tax_module_from_fresh_xml_asset, ["a-3"])
+
+        self.assertEqual(run.resumed_batch_ids, ["other-batch-1"])
+        self.assertEqual([row["batch_id"] for row in store.unapplied_batches()], ["failed-batch-1"])
+        warnings = [str(call.args) for call in run.log.warning.call_args_list]
+        self.assertTrue(any("skipped for this run" in w and "failed-batch-1" in w for w in warnings))
+
+    def test_billed_providers_off_skips_the_other_key_pass_with_one_warning(self) -> None:
+        store = _TaxStore(_THREE)
+        failed = _RecordingOpenAI("failed", fail_on_batch_create=2)
+        with self.assertRaisesRegex(RuntimeError, "batch create failed"):
+            _ = _TaxRun(store, failed, real_apply=True).call(tax_module_from_fresh_xml_asset, _SCOPE)
+
+        other = _RecordingOpenAI("other")
+        run = _TaxRun(store, other, real_apply=True, billed_allowed=False, clients_by_batch_prefix={"failed": failed})
+        with patch("etl.defs.k_tax_module_asset._read_tax_module_batch_requests") as read_requests:
+            _ = run.call(tax_module_from_fresh_xml_asset, ["a-9"])
+
+        read_requests.assert_not_called()
+        warnings = [call.args for call in run.log.warning.call_args_list if "billed providers are off" in call.args[0]]
+        self.assertEqual(len(warnings), 1)
+        self.assertEqual(warnings[0][2], 1)
 
     def test_missing_input_file_applies_the_output_and_unblocks_later_runs(self) -> None:
         # The unscoped manual run resumes the oldest unapplied batch, whatever its key.
@@ -1507,7 +1615,7 @@ class TaxModuleRetryAndRelabelTests(unittest.TestCase):
 
         client = SimpleNamespace(files=SimpleNamespace(content=_content))
         with self.assertRaises(_ServerError):
-            _ = _read_tax_module_batch_requests(cast(OpenAI, cast(object, client)), input_file_id="file-1")
+            _ = _read_tax_module_batch_requests(_CTX, cast(OpenAI, cast(object, client)), batch_id="b-1", input_file_id="file-1")
 
     def test_a_second_apply_of_one_batch_writes_nothing(self) -> None:
         store = _TaxStore(_THREE)
@@ -1663,16 +1771,18 @@ class TaxModuleRetryAndRelabelTests(unittest.TestCase):
 
         client = SimpleNamespace(files=SimpleNamespace(content=_content))
 
-        result = _read_tax_module_batch_requests(cast(OpenAI, cast(object, client)), input_file_id="file-1")
+        result = _read_tax_module_batch_requests(_CTX, cast(OpenAI, cast(object, client)), batch_id="b-1", input_file_id="file-1")
 
         self.assertEqual(result, {"key:0": {"clause-a-1-tax"}})
-        self.assertIsNone(_read_tax_module_batch_requests(cast(OpenAI, cast(object, client)), input_file_id=None))
+        self.assertIsNone(_read_tax_module_batch_requests(_CTX, cast(OpenAI, cast(object, client)), batch_id="b-1", input_file_id=None))
 
         def _gone(file_id: str) -> SimpleNamespace:
             raise _FileGone(file_id)
 
         gone_client = SimpleNamespace(files=SimpleNamespace(content=_gone))
-        self.assertIsNone(_read_tax_module_batch_requests(cast(OpenAI, cast(object, gone_client)), input_file_id="file-1"))
+        self.assertIsNone(_read_tax_module_batch_requests(
+                _CTX, cast(OpenAI, cast(object, gone_client)), batch_id="b-1", input_file_id="file-1"
+            ))
 
 
 def _sqlite_engine() -> Engine:
