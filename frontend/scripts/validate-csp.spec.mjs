@@ -16,29 +16,15 @@ const NGINX = `server {
 }
 `;
 
-const NETLIFY = `[[headers]]
-  for = "/*"
-  [headers.values]
-    Content-Security-Policy = "${GOOD_POLICY}"
-`;
-
 describe("extractPolicies", () => {
   it("reads the policy from an nginx set $csp_policy line", () => {
     expect(extractPolicies(NGINX)).toEqual([GOOD_POLICY]);
-  });
-
-  it("reads the policy from a netlify header line", () => {
-    expect(extractPolicies(NETLIFY)).toEqual([GOOD_POLICY]);
   });
 });
 
 describe("validateConfigText", () => {
   it("passes an nginx config that has every hash", () => {
     expect(validateConfigText("nginx.conf", NGINX, HASHES)).toEqual([]);
-  });
-
-  it("passes a netlify config that has every hash", () => {
-    expect(validateConfigText("netlify.toml", NETLIFY, HASHES)).toEqual([]);
   });
 
   it("fails an nginx config that is missing a hash", () => {

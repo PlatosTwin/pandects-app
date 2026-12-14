@@ -8,8 +8,8 @@
 //
 // Output:
 //   frontend/shared/csp-script-hashes.generated.json — checked in so reviewers
-//   see hash changes; consumed by validate-csp.mjs and (by hand) by nginx.conf /
-//   netlify.toml at deploy time.
+//   see hash changes; consumed by validate-csp.mjs and (by hand) by nginx.conf
+//   at deploy time.
 //
 // With --check, writes nothing and exits 1 when the checked-in file is out of
 // date (used by `npm run validate:csp`).
@@ -104,7 +104,7 @@ if (previous === serialized) {
   process.stdout.write(`CSP script hashes unchanged (${manifest.hashes.length} entries).\n`);
 } else if (check) {
   process.stderr.write(
-    `${path.relative(repoRoot, outputPath)} is out of date. Run \`npm run compute:csp\`, then update nginx.conf / netlify.toml.\n`,
+    `${path.relative(repoRoot, outputPath)} is out of date. Run \`npm run compute:csp\`, then update nginx.conf.\n`,
   );
   process.exit(1);
 } else {

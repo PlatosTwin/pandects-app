@@ -172,8 +172,7 @@ Vite reads `VITE_*` values at build time from `frontend/.env.local` or the shell
 | `VITE_PANDA_END_STYLE` | Easter egg end style. | default style | public |
 | `VITE_DEV_HOST` | Dev server host. | `localhost` | public |
 | `VITE_DEV_HTTPS_CERT`, `VITE_DEV_HTTPS_KEY` | TLS files for `npm run dev:https`. | generated with OpenSSL | public |
-| `PUBLIC_ORIGIN` | Site origin for the sitemap, prerendered pages and the Node server's SEO tags. | `https://pandects.org` | public |
-| `PUBLIC_DOCS_URL` | Docs site URL for the Node server. | `https://docs.pandects.org` | public |
+| `PUBLIC_ORIGIN` | Site origin for the sitemap and the prerendered pages' SEO tags, at build time. | `https://pandects.org` | public |
 
 No frontend value is a secret: every `VITE_*` value ships to the browser.
 

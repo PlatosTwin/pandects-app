@@ -48,6 +48,15 @@ def website_auth_error_response(message: str, *, code: int = 400) -> Response:
     return no_store(make_response(jsonify({"message": message, "error": "auth_failed"}), code))
 
 
+# Pending-cookie field, set only when the caller proved who they are before
+# the terms prompt.
+_PENDING_IDENTITY_PROVEN_FIELD = "identity_proven"
+
+
+def pending_identity_proven(pending: dict[str, str]) -> bool:
+    return pending.get(_PENDING_IDENTITY_PROVEN_FIELD) == "1"
+
+
 def _user_payload(user: Any) -> dict[str, object]:
     return {"id": user.id, "email": user.email}
 
@@ -210,8 +219,11 @@ class WebsiteAuthService:
         return resp
 
     def pending_website_auth_response(
-        self, *, user: Any, next_path: str, action: str, provider_name: str
+        self, *, user: Any, next_path: str, action: str, provider_name: str, identity_proven: bool
     ) -> Response:
+        """Ask for the terms. ``identity_proven`` says whether the caller proved who they
+        are (password, provider callback, emailed code); /zitadel/finalize gives a session
+        only then. The sign-up form proves nothing."""
         resp = no_store(
             make_response(
                 jsonify(
@@ -223,15 +235,15 @@ class WebsiteAuthService:
                 )
             )
         )
-        _set_zitadel_pending_cookie(
-            resp,
-            {
-                "user_id": user.id,
-                "next": next_path,
-                "action": action,
-                "provider": provider_name,
-            },
-        )
+        cookie_payload = {
+            "user_id": user.id,
+            "next": next_path,
+            "action": action,
+            "provider": provider_name,
+        }
+        if identity_proven:
+            cookie_payload[_PENDING_IDENTITY_PROVEN_FIELD] = "1"
+        _set_zitadel_pending_cookie(resp, cookie_payload)
         return resp
 
     def verification_required_response(self, *, user: Any, next_path: str) -> Response:
@@ -302,6 +314,7 @@ class WebsiteAuthService:
                 next_path=next_path,
                 action=action,
                 provider_name=provider_name,
+                identity_proven=True,
             )
 
         deps._record_signon_event(user_id=user.id, provider=provider_name, action=action)
@@ -519,6 +532,11 @@ class WebsiteAuthService:
     def _resume_incomplete_signup_if_eligible(
         self, *, user: Any, next_path: str, provider_name: str
     ) -> Response | None:
+        if user.email_verified_at is not None:
+            # A verified account signs in through /login/password, which
+            # checks the password before it asks for the terms. The sign-up
+            # form never checks the submitted password against the account.
+            return None
         subject = self.ensure_linked_zitadel_subject_for_user(user=user)
         if subject is None:
             return None
@@ -529,16 +547,11 @@ class WebsiteAuthService:
                 next_path=next_path,
                 action="register",
                 provider_name=provider_name,
+                identity_proven=False,
             )
-        if user.email_verified_at is None:
-            _ = self.send_email_verification_for_user(user=user)
-            self.deps.db.session.commit()
-            return self.verification_required_response(user=user, next_path=next_path)
-        # Fully provisioned accounts must authenticate via /login/password.
-        # Returning a session here would let any caller take over an account
-        # by posting the signup endpoint with the victim's email — the
-        # submitted password is never verified on this path.
-        return None
+        _ = self.send_email_verification_for_user(user=user)
+        self.deps.db.session.commit()
+        return self.verification_required_response(user=user, next_path=next_path)
 
     def _signup_for_existing_user(
         self,
@@ -568,6 +581,7 @@ class WebsiteAuthService:
                         next_path=next_path,
                         action="register",
                         provider_name="zitadel",
+                        identity_proven=False,
                     )
                 if self.send_email_verification_for_user(user=user):
                     deps.db.session.commit()
@@ -662,6 +676,7 @@ class WebsiteAuthService:
                 next_path=next_path,
                 action="register",
                 provider_name="zitadel",
+                identity_proven=False,
             )
         except HTTPException:
             deps.db.session.rollback()
@@ -765,7 +780,18 @@ class WebsiteAuthService:
         if not isinstance(idp_id, str) or not idp_id.strip():
             abort(502, description="ZITADEL did not return the Google provider identifier.")
 
-        resolved_user_id = user_id.strip() if isinstance(user_id, str) and user_id.strip() else None
+        # The account comes from ZITADEL's answer for the intent: it carries
+        # ``userId`` only when ZITADEL already links this Google identity to
+        # one of its users. A ``user_id`` from the request must match it.
+        linked_user_id = payload.get("userId")
+        resolved_user_id = (
+            linked_user_id.strip()
+            if isinstance(linked_user_id, str) and linked_user_id.strip()
+            else None
+        )
+        requested_user_id = user_id.strip() if isinstance(user_id, str) and user_id.strip() else None
+        if requested_user_id is not None and requested_user_id != resolved_user_id:
+            abort(400, description="Invalid authorization state.")
         if resolved_user_id is None:
             email = raw_user.get("email")
             email_verified = raw_user.get("email_verified")
