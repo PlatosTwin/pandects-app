@@ -54,3 +54,26 @@ directory_type = "project"
 
 [tool.dg.project]
 root_module = "etl"
+
+[tool.basedpyright]
+venvPath = "."
+venv = ".venv"
+pythonVersion = "3.11"
+useLibraryCodeForTypes = true
+extraPaths = ["src"]
+include = ["src", "tests"]
+reportMissingTypeStubs = "none"
+reportImplicitRelativeImport = "none"
+reportImplicitOverride = "none"
+reportUnannotatedClassAttribute = "none"
+
+# Tests set attributes in setUp and setUpClass, as in backend/pyrightconfig.json.
+[[tool.basedpyright.executionEnvironments]]
+root = "tests"
+reportUninitializedInstanceVariable = "none"
+
+# The deepseek scripts run as standalone files and import their siblings by
+# bare name (`from retrieval import ...`), so that folder is on the path.
+[[tool.basedpyright.executionEnvironments]]
+root = "src/etl/models/taxonomy/deepseek"
+extraPaths = ["src/etl/models/taxonomy/deepseek", "src"]
