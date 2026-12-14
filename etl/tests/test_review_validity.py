@@ -631,8 +631,25 @@ class ApplyTests(unittest.TestCase):
         db = _DB([_agreement(NEW), _agreement(OTHER)])
         judgment = self._judgment(verdict="invalid", category="duplicate", duplicate_of=OTHER)
         outcome = ValidityContract().check_one(fake_runtime(db.conn), db.sa, NEW, judgment, self.manifest)
-        self.assertEqual(outcome, f"would set status invalid (duplicate); duplicate of {OTHER}")
+        self.assertEqual(
+            outcome, f"would set status invalid (duplicate); duplicate of {OTHER}, only if {OTHER} is applied first"
+        )
 
+    def test_the_dry_run_counts_a_kept_copy_in_the_folder_only_when_the_run_applies_it_first(self) -> None:
+        self._write_output(OTHER)
+        db = _DB([_agreement(NEW), _agreement(OTHER)])
+        judgment = self._judgment(verdict="invalid", category="duplicate", duplicate_of=OTHER)
+        contract = ValidityContract()
+        outcome = contract.check_in_run(fake_runtime(db.conn), db.sa, NEW, judgment, self.manifest, [OTHER, NEW])
+        self.assertTrue(outcome.endswith(f", only if {OTHER} is applied first"), outcome)
+        for run_order in ([NEW], [NEW, OTHER]):
+            with self.subTest(run_order=run_order):
+                with self.assertRaisesRegex(SkipApply, f"{OTHER}, is not verified: apply that filing first"):
+                    _ = contract.check_in_run(fake_runtime(db.conn), db.sa, NEW, judgment, self.manifest, run_order)
+        # A kept copy verified in the database needs no condition.
+        db = _DB([_agreement(NEW), _agreement(OTHER, status="verified")])
+        outcome = contract.check_in_run(fake_runtime(db.conn), db.sa, NEW, judgment, self.manifest, [NEW])
+        self.assertEqual(outcome, f"would set status invalid (duplicate); duplicate of {OTHER}")
 
 class RoundTripTests(unittest.TestCase):
     def test_validate_and_dry_run_apply(self) -> None:
@@ -661,13 +678,36 @@ class RoundTripTests(unittest.TestCase):
         self.assertEqual(
             applied["would_apply"],
             {
-                NEW: f"would set status invalid (duplicate); duplicate of {STRANGER}",
+                NEW: f"would set status invalid (duplicate); duplicate of {STRANGER}, only if {STRANGER} is applied first",
                 STRANGER: f"would set status verified (a_and_r); owner: {EXISTING} is superseded by this agreement",
             },
         )
         self.assertIn("needs a second review", applied["skipped"][OTHER])
         self.assertEqual(applied["next_steps"], ["pre_processing"])
         self.assertFalse(any(s.lstrip().startswith(("UPDATE", "INSERT", "DELETE")) for s in db.conn.executed_sql))
+
+    def test_a_dry_run_with_only_the_duplicate_reports_the_skip_the_apply_gives(self) -> None:
+        # STRANGER, the copy NEW keeps, is judged valid in the folder but is not in this run.
+        db = _DB([_agreement(NEW), _agreement(STRANGER)])
+        contract = ValidityContract()
+        with tempfile.TemporaryDirectory() as tmp:
+            rdir = ReviewDir(Path(tmp))
+            base.write_json(rdir.manifest_path, {**_manifest(rdir.root, STRANGER), "contract": "validity"})
+            rdir.out_dir.mkdir()
+            _ = rdir.output_path(NEW).write_text(
+                json.dumps(_output(verdict="invalid", category="duplicate", duplicate_of=STRANGER))
+            )
+            _ = rdir.output_path(STRANGER).write_text(json.dumps(_output()))
+            result, ok = run_apply(
+                contract, fake_runtime(db.conn), rdir, dry_run=True, run_tag="t", only=[NEW], emit=lambda _l: None
+            )
+        self.assertTrue(ok)
+        self.assertEqual(result["would_apply"], {})
+        self.assertEqual(
+            result["skipped"],
+            {NEW: f"the agreement it duplicates, {STRANGER}, is not verified: apply that filing first, "
+             + "or give it a second review"},
+        )
 
 
 class BriefTests(unittest.TestCase):

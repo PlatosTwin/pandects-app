@@ -522,8 +522,12 @@ class ValidityContract(Contract):
         folder: Path | None,
         *,
         lock: bool,
-    ) -> str:
-        """The new status; raises `SkipApply` when apply must not write."""
+        run_order: Sequence[str] | None = None,
+    ) -> tuple[str, str | None]:
+        """(the new status, the condition a dry run's outcome depends on); raises `SkipApply` when apply must not write.
+
+        `run_order` is the dry run's uuid list in apply order; None means a full apply of the folder.
+        """
         if judgment["confidence"] != "high":
             raise SkipApply(f"needs a second review (confidence {judgment['confidence']})")
         suffix = " FOR UPDATE" if lock else ""
@@ -536,9 +540,12 @@ class ValidityContract(Contract):
         if row["status"] is not None:
             raise SkipApply(f"status is already '{row['status']}'")
         duplicate_of = judgment["duplicate_of"]
+        condition = None
         if duplicate_of is not None:
-            self._check_kept_copy(conn, schema, agreement_uuid, duplicate_of, manifest, folder, dry_run=not lock)
-        return "verified" if judgment["verdict"] == "valid" else "invalid"
+            condition = self._check_kept_copy(
+                conn, schema, agreement_uuid, duplicate_of, manifest, folder, lock=lock, run_order=run_order
+            )
+        return ("verified" if judgment["verdict"] == "valid" else "invalid"), condition
 
     def apply_order(self, agreement_uuids: list[str], accepted: dict[str, Any]) -> list[str]:
         """Duplicates last: the copy a duplicate points to must be verified before the duplicate goes invalid."""
@@ -553,15 +560,19 @@ class ValidityContract(Contract):
         manifest: dict[str, Any],
         folder: Path | None,
         *,
-        dry_run: bool,
-    ) -> None:
+        lock: bool,
+        run_order: Sequence[str] | None,
+    ) -> str | None:
         """The copy that stays must be a hint or a filing of this folder, and `verified` in the database.
 
         A judgment in the folder is not enough: the kept copy may never be applied (a partial
         apply, a failed write), and then the deal would have no valid copy. `apply_order`
         takes the duplicates last, so in one run the kept copy is verified first. Only the dry
-        run, which writes nothing, accepts a kept copy that is judged valid at high confidence
-        in the folder: that is what a full apply of the folder would do.
+        run (`lock` false), which writes nothing, accepts a kept copy that is judged valid at
+        high confidence in the folder, and only when the run applies it first: it is in
+        `run_order` before this filing (None stands for a full apply of the folder). Then it
+        returns the condition, for the outcome text. Otherwise it reports the skip the real
+        apply would give.
         """
         item = manifest["items"].get(agreement_uuid, {})
         hinted = {str(h["other_uuid"]) for h in item.get("hints", [])}
@@ -580,14 +591,19 @@ class ValidityContract(Contract):
         if other["status"] == "invalid":
             raise SkipApply(f"the agreement it duplicates, {duplicate_of}, is invalid: needs a second review")
         if other["status"] == "verified":
-            return
-        if dry_run and in_folder and folder is not None:
+            return None
+        applied_first = run_order is None or (
+            duplicate_of in run_order
+            and agreement_uuid in run_order
+            and list(run_order).index(duplicate_of) < list(run_order).index(agreement_uuid)
+        )
+        if not lock and in_folder and folder is not None and applied_first:
             try:
                 judged, _ = self.validate_one(duplicate_of, ReviewDir(folder).read_output(duplicate_of), manifest)
             except (OutputMissing, ValueError, TypeError, KeyError):
                 judged = None
             if judged is not None and judged["verdict"] == "valid" and judged["confidence"] == "high":
-                return
+                return f"only if {duplicate_of} is applied first"
         raise SkipApply(
             f"the agreement it duplicates, {duplicate_of}, is not verified: apply that filing first, "
             + "or give it a second review"
@@ -600,11 +616,13 @@ class ValidityContract(Contract):
         return [f"owner: {judgment['supersedes']} is superseded by {agreement_uuid} (version to serve)"]
 
     @staticmethod
-    def _outcome(judgment: dict[str, Any], status: str, *, dry_run: bool) -> str:
+    def _outcome(judgment: dict[str, Any], status: str, *, dry_run: bool, condition: str | None = None) -> str:
         verb = "would set" if dry_run else "set"
         outcome = f"{verb} status {status} ({judgment['category']})"
         if judgment["duplicate_of"] is not None:
             outcome += f"; duplicate of {judgment['duplicate_of']}"
+        if condition is not None:
+            outcome += f", {condition}"
         if judgment["supersedes"] is not None:
             outcome += f"; owner: {judgment['supersedes']} is superseded by this agreement"
         return outcome
@@ -612,9 +630,34 @@ class ValidityContract(Contract):
     def check_one(
         self, runtime: Runtime, conn: Connection, agreement_uuid: str, judgment: Any, manifest: dict[str, Any]
     ) -> str:
+        return self._check(runtime, conn, agreement_uuid, judgment, manifest, None)
+
+    def check_in_run(
+        self,
+        runtime: Runtime,
+        conn: Connection,
+        agreement_uuid: str,
+        judgment: Any,
+        manifest: dict[str, Any],
+        run_order: Sequence[str],
+    ) -> str:
+        """The dry run of `apply`: a kept copy judged in the folder counts only when the run applies it first."""
+        return self._check(runtime, conn, agreement_uuid, judgment, manifest, run_order)
+
+    def _check(
+        self,
+        runtime: Runtime,
+        conn: Connection,
+        agreement_uuid: str,
+        judgment: Any,
+        manifest: dict[str, Any],
+        run_order: Sequence[str] | None,
+    ) -> str:
         folder = Path(manifest["review_dir"]) if manifest.get("review_dir") else None
-        status = self._plan(conn, runtime.db.database, agreement_uuid, judgment, manifest, folder, lock=False)
-        return self._outcome(judgment, status, dry_run=True)
+        status, condition = self._plan(
+            conn, runtime.db.database, agreement_uuid, judgment, manifest, folder, lock=False, run_order=run_order
+        )
+        return self._outcome(judgment, status, dry_run=True, condition=condition)
 
     def apply_one(
         self,
@@ -632,7 +675,7 @@ class ValidityContract(Contract):
         """
         schema = runtime.db.database
         folder = Path(log.source_dir)
-        status = self._plan(conn, schema, agreement_uuid, judgment, manifest, folder, lock=True)
+        status, _ = self._plan(conn, schema, agreement_uuid, judgment, manifest, folder, lock=True)
         log.record(
             agreement_uuid=agreement_uuid,
             target_table="agreements",

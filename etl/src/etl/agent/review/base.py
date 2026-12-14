@@ -290,6 +290,23 @@ class Contract(ABC):
         _ = (runtime, conn, agreement_uuid, judgment, manifest)
         return "would apply"
 
+    def check_in_run(
+        self,
+        runtime: Runtime,
+        conn: Connection,
+        agreement_uuid: str,
+        judgment: Any,
+        manifest: dict[str, Any],
+        run_order: Sequence[str],
+    ) -> str:
+        """`check_one` for one agreement of a dry run that would apply `run_order`, in that order.
+
+        A contract whose apply depends on an earlier agreement of the same run
+        overrides this; the others need only `check_one`.
+        """
+        _ = run_order
+        return self.check_one(runtime, conn, agreement_uuid, judgment, manifest)
+
     def apply_order(self, agreement_uuids: list[str], accepted: dict[str, Any]) -> list[str]:
         """The order `apply` takes the accepted judgments in. Sorted unless a contract needs another."""
         _ = accepted
@@ -469,8 +486,8 @@ def run_apply(
             _ = conn.execute(text("SET SESSION TRANSACTION READ ONLY"))
             for agreement_uuid in wanted:
                 try:
-                    applied[agreement_uuid] = contract.check_one(
-                        runtime, conn, agreement_uuid, validation.accepted[agreement_uuid], manifest
+                    applied[agreement_uuid] = contract.check_in_run(
+                        runtime, conn, agreement_uuid, validation.accepted[agreement_uuid], manifest, wanted
                     )
                 except SkipApply as exc:
                     skipped[agreement_uuid] = str(exc)
