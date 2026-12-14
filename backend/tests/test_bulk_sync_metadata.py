@@ -2,20 +2,41 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
+import subprocess
+import sys
 import tarfile
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import ModuleType
 from unittest.mock import patch
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _PUSH_TO_R2_PATH = _REPO_ROOT / "bulk" / "push_to_r2.sh"
 _RESTORE_FROM_R2_PATH = _REPO_ROOT / "bulk" / "restore_from_r2.py"
-_RESTORE_SPEC = importlib.util.spec_from_file_location("bulk_restore_from_r2", _RESTORE_FROM_R2_PATH)
-if _RESTORE_SPEC is None or _RESTORE_SPEC.loader is None:
-    raise RuntimeError("Could not load bulk/restore_from_r2.py")
-_RESTORE_MODULE = importlib.util.module_from_spec(_RESTORE_SPEC)
-_RESTORE_SPEC.loader.exec_module(_RESTORE_MODULE)
+# restore_from_r2.py runs as a script next to table_lists.py (bulk/ here,
+# /app in the bulk image), so its directory must be on the import path.
+if str(_REPO_ROOT / "bulk") not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT / "bulk"))
+
+
+def _load_module(name: str, path: Path) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Could not load {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_RESTORE_MODULE = _load_module("bulk_restore_from_r2", _RESTORE_FROM_R2_PATH)
+_CHANGELOG_MODULE = _load_module(
+    "bulk_render_changelog", _REPO_ROOT / "bulk" / "changelog" / "render_changelog.py"
+)
+_SCHEMA_DOCS_MODULE = _load_module(
+    "bulk_generate_schema_docs", _REPO_ROOT / "bulk" / "schema_docs" / "generate_schema_docs.py"
+)
 
 
 class BulkSyncMetadataTests(unittest.TestCase):
@@ -452,6 +473,73 @@ class BulkSyncMetadataTests(unittest.TestCase):
                     },
                 }
             )
+
+
+_TABLE_LIST_FIXTURE = (
+    "# header comment\n"
+    "agreements\n"
+    "sections  # inline comment\n"
+    "\n"
+    "   xml\t\n"
+    "  # indented comment\n"
+)
+_ROW_FILTERS_FIXTURE = (
+    "# header comment\n"
+    "xml latest = 1  # inline comment\n"
+    "sections\n"
+    "\n"
+    "  agreements   year >= 2001\n"
+)
+
+
+class TableListReaderTests(unittest.TestCase):
+    """Every reader of the bulk table lists and row filters gives one result."""
+
+    def setUp(self) -> None:
+        self._tmpdir = TemporaryDirectory()
+        self.addCleanup(self._tmpdir.cleanup)
+        self.tables_path = Path(self._tmpdir.name) / "tables.txt"
+        self.tables_path.write_text(_TABLE_LIST_FIXTURE)
+        self.filters_path = Path(self._tmpdir.name) / "filters.txt"
+        self.filters_path.write_text(_ROW_FILTERS_FIXTURE)
+
+    def test_schema_docs_reader_strips_inline_comments(self) -> None:
+        with patch.object(_SCHEMA_DOCS_MODULE, "ALLOWLIST_PATH", self.tables_path):
+            self.assertEqual(
+                _SCHEMA_DOCS_MODULE.load_allowlist(), ["agreements", "sections", "xml"]
+            )
+
+    def test_python_table_readers_agree(self) -> None:
+        expected = ["agreements", "sections", "xml"]
+        self.assertEqual(_RESTORE_MODULE.read_table_allowlist(self.tables_path), expected)
+        with patch.object(_CHANGELOG_MODULE, "ALLOWLIST_PATH", self.tables_path):
+            self.assertEqual(_CHANGELOG_MODULE.load_allowlist(), expected)
+
+    def test_push_script_table_reader_agrees(self) -> None:
+        script = _PUSH_TO_R2_PATH.read_text()
+        match = re.search(r"^read_table_file\(\) \{\n.*?^\}\n", script, re.DOTALL | re.MULTILINE)
+        self.assertIsNotNone(match)
+        assert match is not None
+        result = subprocess.run(
+            ["bash", "-c", match.group(0) + 'read_table_file "$1"', "bash", str(self.tables_path)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        # The script reads the function through process substitution, which
+        # ignores its exit status, so only the output matters here.
+        self.assertEqual(result.stderr, "")
+        self.assertEqual(result.stdout.splitlines(), ["agreements", "sections", "xml"])
+
+    def test_row_filter_reader(self) -> None:
+        with patch.object(_CHANGELOG_MODULE, "ROW_FILTERS_PATH", self.filters_path):
+            self.assertEqual(
+                _CHANGELOG_MODULE.load_row_filters(),
+                {"xml": "latest = 1", "agreements": "year >= 2001"},
+            )
+
+    def test_committed_row_filters(self) -> None:
+        self.assertEqual(_CHANGELOG_MODULE.load_row_filters(), {"xml": "latest = 1"})
 
 
 if __name__ == "__main__":

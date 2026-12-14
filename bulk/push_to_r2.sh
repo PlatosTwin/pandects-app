@@ -509,21 +509,13 @@ mkdir -p "$LOGICAL_DIR"
 echo "🔎 [0b/4] Validating private restore tables..."
 export PRIVATE_RESTORE_TABLES_FILE PRIVATE_TABLE_ROW_COUNTS_FILE
 export RESTORE_TABLES_LIST RESTORE_TABLE_ROW_COUNTS_FILE DUMP_ROW_FILTERS_FILE
-"$PYTHON_BIN" - <<'PY'
+PYTHONPATH="${SCRIPT_DIR}${PYTHONPATH:+:${PYTHONPATH}}" "$PYTHON_BIN" - <<'PY'
 import json
 import os
 from pathlib import Path
 
 import pymysql
-
-
-def read_table_file(path: Path) -> list[str]:
-    tables: list[str] = []
-    for raw_line in path.read_text().splitlines():
-        table = raw_line.split("#", 1)[0].strip()
-        if table:
-            tables.append(table)
-    return tables
+from table_lists import read_row_filters, read_table_list
 
 
 def quote_identifier(identifier: str) -> str:
@@ -532,16 +524,7 @@ def quote_identifier(identifier: str) -> str:
     return f"`{identifier}`"
 
 
-def read_row_filters(path: Path) -> dict[str, str]:
-    filters: dict[str, str] = {}
-    for raw_line in path.read_text().splitlines():
-        parts = raw_line.split("#", 1)[0].strip().split(None, 1)
-        if len(parts) == 2:
-            filters[parts[0]] = parts[1].strip()
-    return filters
-
-
-private_tables = read_table_file(Path(os.environ["PRIVATE_RESTORE_TABLES_FILE"]))
+private_tables = read_table_list(Path(os.environ["PRIVATE_RESTORE_TABLES_FILE"]))
 # Count what the dumps hold: filtered tables only count their dumped rows.
 row_filters = read_row_filters(Path(os.environ["DUMP_ROW_FILTERS_FILE"]))
 restore_tables = [
