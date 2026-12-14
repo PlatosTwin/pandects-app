@@ -305,6 +305,46 @@ def _fetch_sections_for_agreements(
     return [cast(TaxSectionRow, cast(object, dict(row))) for row in rows]
 
 
+def _fetch_tax_clause_uuids_by_agreement(
+    conn: Connection,
+    *,
+    schema: str,
+    agreement_uuids: list[str],
+) -> dict[str, set[str]]:
+    rows = conn.execute(
+        text(
+            f"""
+            SELECT agreement_uuid, clause_uuid
+            FROM {schema}.{CLAUSES_TABLE}
+            WHERE agreement_uuid IN :agreement_uuids
+              AND module = 'tax'
+            """
+        ).bindparams(bindparam("agreement_uuids", expanding=True)),
+        {"agreement_uuids": tuple(agreement_uuids)},
+    ).mappings().fetchall()
+    clause_uuids_by_agreement: dict[str, set[str]] = {}
+    for row in rows:
+        clause_uuids_by_agreement.setdefault(str(row["agreement_uuid"]), set()).add(str(row["clause_uuid"]))
+    return clause_uuids_by_agreement
+
+
+def _agreements_with_changed_clauses(
+    agreement_uuids: list[str],
+    *,
+    clause_rows: list[TaxClauseRecord],
+    stored_clause_uuids_by_agreement: dict[str, set[str]],
+) -> list[str]:
+    extracted_clause_uuids_by_agreement: dict[str, set[str]] = {}
+    for clause in clause_rows:
+        extracted_clause_uuids_by_agreement.setdefault(clause["agreement_uuid"], set()).add(clause["clause_uuid"])
+    return [
+        agreement_uuid
+        for agreement_uuid in agreement_uuids
+        if extracted_clause_uuids_by_agreement.get(agreement_uuid, set())
+        != stored_clause_uuids_by_agreement.get(agreement_uuid, set())
+    ]
+
+
 def _build_clause_rows(
     *,
     section_rows: list[TaxSectionRow],
@@ -677,7 +717,10 @@ def _run_tax_module_for_agreements(
                     db=db,
                     batch_row=existing_batch,
                 )
-                if single_batch_run:
+                # A scoped run selects its scope once, so it goes on to that selection after a
+                # resume. Otherwise the chunks of its scope with no committed batch would never
+                # be sent: a managed stage is marked completed when this function returns.
+                if single_batch_run and not scoped_uuids:
                     break
                 continue
 
@@ -691,67 +734,104 @@ def _run_tax_module_for_agreements(
                 tax_section_standard_ids=tax_section_standard_ids,
                 scoped_uuids=scoped_uuids or None,
             )
-            if not agreement_uuids:
-                break
+        if not agreement_uuids:
+            break
 
-            agreement_uuid_chunks = _chunk_agreement_uuids(
-                agreement_uuids,
-                chunk_size=TAX_MODULE_MAX_AGREEMENTS_PER_OPENAI_BATCH,
-            )
-            taxonomy_json: list[dict[str, Any]] | None = None
-            batch_rows: list[dict[str, Any]] = []
-            for agreement_uuid_chunk in agreement_uuid_chunks:
+        agreement_uuid_chunks = _chunk_agreement_uuids(
+            agreement_uuids,
+            chunk_size=TAX_MODULE_MAX_AGREEMENTS_PER_OPENAI_BATCH,
+        )
+        batch_key = scoped_batch_key or agreement_batch_key(agreement_uuids)
+        taxonomy_json: list[dict[str, Any]] | None = None
+        batch_rows: list[dict[str, Any]] = []
+        for agreement_uuid_chunk in agreement_uuid_chunks:
+            with engine.begin() as conn:
                 section_rows = _fetch_sections_for_agreements(
                     conn,
                     schema=schema,
                     agreement_uuids=agreement_uuid_chunk,
                 )
-                clause_rows = _build_clause_rows(
-                    section_rows=section_rows,
-                    tax_section_standard_ids=tax_section_standard_ids,
-                )
-                _insert_clauses_for_agreements(
+                stored_clause_uuids_by_agreement = _fetch_tax_clause_uuids_by_agreement(
                     conn,
                     schema=schema,
                     agreement_uuids=agreement_uuid_chunk,
-                    clause_rows=clause_rows,
                 )
-                processed_agreement_uuids.extend(agreement_uuid_chunk)
+            processed_agreement_uuids.extend(agreement_uuid_chunk)
+            all_clause_rows = _build_clause_rows(
+                section_rows=section_rows,
+                tax_section_standard_ids=tax_section_standard_ids,
+            )
+            # The selection also returns agreements whose clause rows are already current: a
+            # section can match the SQL filter and fail is_tax_related_section, and the clause
+            # rows of a chunk committed before a failed run are current too. Sending those
+            # again would bill a second batch for the same clauses.
+            changed_agreement_uuids = _agreements_with_changed_clauses(
+                agreement_uuid_chunk,
+                clause_rows=all_clause_rows,
+                stored_clause_uuids_by_agreement=stored_clause_uuids_by_agreement,
+            )
+            if not changed_agreement_uuids:
+                context.log.info(
+                    "%s: tax clauses already current for %s agreements.",
+                    log_prefix,
+                    len(agreement_uuid_chunk),
+                )
+                continue
+            changed_agreement_uuid_set = set(changed_agreement_uuids)
+            clause_rows = [
+                clause for clause in all_clause_rows if clause["agreement_uuid"] in changed_agreement_uuid_set
+            ]
 
-                if not clause_rows:
-                    context.log.info(
-                        "%s: no tax clauses extracted for %s agreements.",
-                        log_prefix,
-                        len(agreement_uuid_chunk),
+            if not clause_rows:
+                with engine.begin() as conn:
+                    _insert_clauses_for_agreements(
+                        conn,
+                        schema=schema,
+                        agreement_uuids=changed_agreement_uuids,
+                        clause_rows=clause_rows,
                     )
-                    continue
-
-                section_rows_by_uuid = {row["section_uuid"]: row for row in section_rows}
-                if taxonomy_json is None:
-                    taxonomy_json = _fetch_taxonomy_json(conn, schema)
-                batch_key = scoped_batch_key or agreement_batch_key(agreement_uuids)
-                lines = _create_llm_lines(
-                    clause_rows=clause_rows,
-                    section_rows_by_uuid=section_rows_by_uuid,
-                    taxonomy_json=taxonomy_json,
-                    model_name=pipeline_config.tax_module_llm_model,
-                    clauses_per_request=clauses_per_request,
-                    batch_key=batch_key,
+                context.log.info(
+                    "%s: no tax clauses extracted for %s agreements.",
+                    log_prefix,
+                    len(changed_agreement_uuids),
                 )
-                if not lines:
-                    continue
+                continue
 
-                jsonl_buf = io.StringIO()
-                for line in lines:
-                    _ = jsonl_buf.write(json.dumps(line, ensure_ascii=False) + "\n")
-                jsonl_bytes = io.BytesIO(jsonl_buf.getvalue().encode("utf-8"))
-                jsonl_bytes.name = TAX_MODULE_LLM_REQUEST_FILENAME
-                client = _oai_client()
-                input_file = client.files.create(purpose="batch", file=jsonl_bytes)
-                batch = create_responses_batch_once(
-                    client,
-                    input_file_id=input_file.id,
-                    completion_window=TAX_MODULE_LLM_COMPLETION_WINDOW,
+            section_rows_by_uuid = {row["section_uuid"]: row for row in section_rows}
+            if taxonomy_json is None:
+                with engine.begin() as conn:
+                    taxonomy_json = _fetch_taxonomy_json(conn, schema)
+            lines = _create_llm_lines(
+                clause_rows=clause_rows,
+                section_rows_by_uuid=section_rows_by_uuid,
+                taxonomy_json=taxonomy_json,
+                model_name=pipeline_config.tax_module_llm_model,
+                clauses_per_request=clauses_per_request,
+                batch_key=batch_key,
+            )
+
+            jsonl_buf = io.StringIO()
+            for line in lines:
+                _ = jsonl_buf.write(json.dumps(line, ensure_ascii=False) + "\n")
+            jsonl_bytes = io.BytesIO(jsonl_buf.getvalue().encode("utf-8"))
+            jsonl_bytes.name = TAX_MODULE_LLM_REQUEST_FILENAME
+            client = _oai_client()
+            input_file = client.files.create(purpose="batch", file=jsonl_bytes)
+            batch = create_responses_batch_once(
+                client,
+                input_file_id=input_file.id,
+                completion_window=TAX_MODULE_LLM_COMPLETION_WINDOW,
+            )
+            # OpenAI now runs and bills this batch, so commit its record at once: a later
+            # chunk's failure must not roll it back. The resume lookup finds the batch row by
+            # batch_key, its output is applied to these clause rows, and the current clause
+            # rows keep a rerun from sending these agreements again.
+            with engine.begin() as conn:
+                _insert_clauses_for_agreements(
+                    conn,
+                    schema=schema,
+                    agreement_uuids=changed_agreement_uuids,
+                    clause_rows=clause_rows,
                 )
                 _upsert_tax_module_batch_row(
                     conn,
@@ -762,24 +842,24 @@ def _run_tax_module_for_agreements(
                     model_name=pipeline_config.tax_module_llm_model,
                     batch_key=batch_key,
                 )
-                context.log.info(
-                    "%s: created batch %s with %s requests for %s agreements.",
-                    log_prefix,
-                    batch.id,
-                    len(lines),
-                    len(agreement_uuid_chunk),
-                )
-                batch_rows.append(
-                    {
-                        "batch_id": batch.id,
-                        "completion_window": TAX_MODULE_LLM_COMPLETION_WINDOW,
-                        "request_total": len(lines),
-                        "model_name": pipeline_config.tax_module_llm_model,
-                        "batch_key": batch_key,
-                    }
-                )
+            context.log.info(
+                "%s: created batch %s with %s requests for %s agreements.",
+                log_prefix,
+                batch.id,
+                len(lines),
+                len(changed_agreement_uuids),
+            )
+            batch_rows.append(
+                {
+                    "batch_id": batch.id,
+                    "completion_window": TAX_MODULE_LLM_COMPLETION_WINDOW,
+                    "request_total": len(lines),
+                    "model_name": pipeline_config.tax_module_llm_model,
+                    "batch_key": batch_key,
+                }
+            )
 
-            last_uuid = agreement_uuids[-1]
+        last_uuid = agreement_uuids[-1]
 
         for batch_row in batch_rows:
             _resume_and_apply_tax_module_batch(
