@@ -5,8 +5,16 @@ from types import SimpleNamespace
 from typing import cast
 from unittest.mock import Mock
 
+from sqlalchemy.engine import Connection
+
 from etl.defs.resources import DBResource
-from etl.utils.summary_data import _coerce_float, _coerce_int, refresh_summary_data
+from etl.utils.summary_data import (
+    _coerce_float,
+    _coerce_int,
+    _quantile,
+    _refresh_agreement_trends_summary_tables,
+    refresh_summary_data,
+)
 
 
 class SummaryDataTests(unittest.TestCase):
@@ -371,6 +379,153 @@ class SummaryDataTests(unittest.TestCase):
         self.assertIn("WHEN latest_xml_status IS NULL THEN 'red'", stage_sql)
         self.assertIn("WHEN latest_xml_status = 'invalid' THEN 'red'", stage_sql)
         self.assertIn("WHEN body_page_count = 0 THEN 'red'", stage_sql)
+
+
+class QuantileTests(unittest.TestCase):
+    def test_empty_values_return_none(self) -> None:
+        self.assertIsNone(_quantile([], 0.5))
+
+    def test_single_value_returns_itself(self) -> None:
+        for percentile in (0.25, 0.5, 0.75):
+            self.assertEqual(_quantile([7.0], percentile), 7.0)
+
+    def test_interpolates_between_neighbors(self) -> None:
+        values = [1.0, 2.0, 3.0, 4.0]
+        self.assertAlmostEqual(cast(float, _quantile(values, 0.25)), 1.75)
+        self.assertAlmostEqual(cast(float, _quantile(values, 0.5)), 2.5)
+        self.assertAlmostEqual(cast(float, _quantile(values, 0.75)), 3.25)
+
+    def test_unsorted_input_gives_the_same_result(self) -> None:
+        for percentile in (0.25, 0.5, 0.75):
+            self.assertEqual(
+                _quantile([4.0, 1.0, 3.0, 2.0], percentile),
+                _quantile([1.0, 2.0, 3.0, 4.0], percentile),
+            )
+
+
+class _TrendsResult:
+    def __init__(self, rows: list[dict[str, object]]) -> None:
+        self._rows = rows
+
+    def mappings(self) -> "_TrendsResult":
+        return self
+
+    def all(self) -> list[dict[str, object]]:
+        return self._rows
+
+
+class _TrendsConn:
+    """Answers the three SELECTs of the trends refresh and records every call."""
+
+    def __init__(
+        self,
+        *,
+        value_rows: list[dict[str, object]],
+        ownership_count_rows: list[dict[str, object]],
+        buyer_count_rows: list[dict[str, object]],
+    ) -> None:
+        self._value_rows = value_rows
+        self._ownership_count_rows = ownership_count_rows
+        self._buyer_count_rows = buyer_count_rows
+        self.calls: list[tuple[str, object]] = []
+
+    def execute(self, statement: object, params: object | None = None) -> _TrendsResult:
+        sql = str(statement)
+        self.calls.append((sql, params))
+        if "CAST(transaction_price_total AS DOUBLE)" in sql:
+            return _TrendsResult(self._value_rows)
+        if "FROM pdx.agreement_ownership_mix_summary" in sql:
+            return _TrendsResult(self._ownership_count_rows)
+        if "GROUP BY target_bucket, buyer_bucket" in sql:
+            return _TrendsResult(self._buyer_count_rows)
+        return _TrendsResult([])
+
+    def params_for(self, table: str) -> list[dict[str, object]]:
+        matches = [params for sql, params in self.calls if f"INSERT INTO {table}" in sql]
+        if len(matches) != 1:
+            raise AssertionError(f"expected one INSERT into {table}, got {len(matches)}")
+        return cast(list[dict[str, object]], matches[0])
+
+
+class AgreementTrendsSummaryTests(unittest.TestCase):
+    def _run(self) -> _TrendsConn:
+        conn = _TrendsConn(
+            value_rows=[
+                {"filing_year": 2020, "target_bucket": "public", "buyer_bucket": "public_buyer", "transaction_price_total": 40.0},
+                {"filing_year": Decimal("2020"), "target_bucket": "public", "buyer_bucket": "public_buyer", "transaction_price_total": "10"},
+                {"filing_year": 2020, "target_bucket": "public", "buyer_bucket": "public_buyer", "transaction_price_total": Decimal("30")},
+                {"filing_year": 2020, "target_bucket": "public", "buyer_bucket": "public_buyer", "transaction_price_total": 20},
+                {"filing_year": 2020, "target_bucket": "private", "buyer_bucket": "private_equity", "transaction_price_total": 5.0},
+            ],
+            ownership_count_rows=[
+                {"year": 2020, "target_bucket": "public", "deal_count": 4},
+                {"year": 2020, "target_bucket": "private", "deal_count": Decimal("1")},
+                {"year": 2021, "target_bucket": "public", "deal_count": 2},
+            ],
+            buyer_count_rows=[
+                {"target_bucket": "public", "buyer_bucket": "public_buyer", "deal_count": 4},
+                {"target_bucket": "private", "buyer_bucket": "private_equity", "deal_count": 1},
+                {"target_bucket": "private", "buyer_bucket": None, "deal_count": 3},
+            ],
+        )
+        _refresh_agreement_trends_summary_tables(
+            cast(Connection, cast(object, conn)), schema="pdx"
+        )
+        return conn
+
+    def test_deal_size_rows_carry_counts_and_quantiles(self) -> None:
+        conn = self._run()
+        rows = conn.params_for("pdx.agreement_ownership_deal_size_summary")
+        self.assertEqual(
+            rows,
+            [
+                {
+                    "year": 2020,
+                    "target_bucket": "public",
+                    "deal_count": 4,
+                    "p25_transaction_value": 17.5,
+                    "median_transaction_value": 25.0,
+                    "p75_transaction_value": 32.5,
+                },
+                {
+                    "year": 2020,
+                    "target_bucket": "private",
+                    "deal_count": 1,
+                    "p25_transaction_value": 5.0,
+                    "median_transaction_value": 5.0,
+                    "p75_transaction_value": 5.0,
+                },
+                {
+                    "year": 2021,
+                    "target_bucket": "public",
+                    "deal_count": 2,
+                    "p25_transaction_value": None,
+                    "median_transaction_value": None,
+                    "p75_transaction_value": None,
+                },
+            ],
+        )
+
+    def test_buyer_matrix_rows_carry_counts_and_medians(self) -> None:
+        conn = self._run()
+        rows = conn.params_for("pdx.agreement_buyer_type_matrix_summary")
+        self.assertEqual(
+            rows,
+            [
+                {
+                    "target_bucket": "public",
+                    "buyer_bucket": "public_buyer",
+                    "deal_count": 4,
+                    "median_transaction_value": 25.0,
+                },
+                {
+                    "target_bucket": "private",
+                    "buyer_bucket": "private_equity",
+                    "deal_count": 1,
+                    "median_transaction_value": 5.0,
+                },
+            ],
+        )
 
 
 if __name__ == "__main__":
