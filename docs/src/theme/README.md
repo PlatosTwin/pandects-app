@@ -5,7 +5,7 @@ These files override components from two packages. Docusaurus picks the file her
 - `docusaurus-theme-openapi-docs` 4.7.1 (the OpenAPI components). Upstream path: `node_modules/docusaurus-theme-openapi-docs/src/theme/<path>`.
 - `@docusaurus/theme-classic` 3.10.2 and `@theme-original` wrappers (the Docusaurus layout components).
 
-When you upgrade either package, diff each file against its new upstream version and port the local change. The upstream MIT license for the OpenAPI components is `docs/LICENSE`.
+When you upgrade either package, diff each file against its new upstream version and port the local change.
 
 | File | Source | Local change |
 | --- | --- | --- |
@@ -17,9 +17,9 @@ When you upgrade either package, diff each file against its new upstream version
 | `ApiExplorer/FormItem/index.tsx` | openapi theme 4.7.1 | Shows a "Pending" badge and uses the schema styles for the label. |
 | `ApiExplorer/ParamOptions/index.tsx` | openapi theme 4.7.1 | Marks parameters whose description starts with "Pending:" and passes that to `FormItem`. |
 | `ApiExplorer/MethodEndpoint/index.tsx`, `ApiExplorer/Server/index.tsx`, `ApiExplorer/Server/slice.ts` | openapi theme 4.7.1 | Offer the production API and the local API as server options, and pick the local one on localhost. |
-| `ApiExplorer/Response/index.tsx` | openapi theme 4.7.1 | Shows the status code with a label and an "Example" chip, and always renders the response panel. |
+| `ApiExplorer/Response/index.tsx` | openapi theme 4.7.1 | Shows the status code with a label and an "Example" chip, and renders the response panel even when the spec lists no servers. |
 | `ParamsItem/index.tsx` | openapi theme 4.7.1 | Descriptions are optional. A leading "Pending:" is removed and the first letter is capitalized. |
 | `SchemaItem/index.tsx` | openapi theme 4.7.1 | Inlines `guard`, renders list items as `li`, and drops extra fragments. |
 | `DocItem/index.tsx` | `@theme-original/DocItem` | Renders API docs with a static store and a skeleton loader. Other docs use the original component. |
-| `NavbarItem/index.js` | `@theme-original/NavbarItem` | Points the "Search" link at `http://localhost:8080/search` on a local host. |
+| `NavbarItem/index.js` | `@theme-original/NavbarItem` | Sends the navbar link to the main app's `/search` page to `http://localhost:8080/search` on a local host. |
 | `DocSidebar/Desktop/CollapseButton/`, `DocRoot/Layout/Sidebar/ExpandButton/` | `@docusaurus/theme-classic` 3.10.2 | Draw the site's own chevron icon. |
