@@ -18,7 +18,6 @@ from etl.defs.f_xml_asset import xml_verify_asset
 from etl.defs.f_xml_repair_cycle_asset import post_repair_verify_xml_asset
 from etl.defs.resources import DBResource, PipelineConfig
 from etl.domain.reader_index import ENRICHER_VERSION, reader_index_row
-from etl.utils.run_config import runs_single_batch
 from etl.utils.schema_guards import assert_tables_exist
 
 READER_INDEX_TABLE = "reader_index"
@@ -79,7 +78,7 @@ def _run_reader_index(
     log_prefix: str,
 ) -> List[str]:
     batch_size = pipeline_config.xml_agreement_batch_size
-    single_batch_run = runs_single_batch(context, pipeline_config)
+    single_batch_run = pipeline_config.runs_single_batch()
     engine = db.get_engine()
     schema = db.database
 

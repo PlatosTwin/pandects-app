@@ -123,6 +123,13 @@ class PipelineConfig(dg.ConfigurableResource[object]):
         """Check if queue-draining assets should stop after one batch."""
         return self.queue_run_mode == QueueRunMode.SINGLE_BATCH
 
+    def require_single_batch(self, asset_name: str) -> None:
+        """Raise unless queue-draining assets stop after one batch."""
+        if not self.runs_single_batch():
+            raise ValueError(
+                f"{asset_name} requires pipeline_config.queue_run_mode='single_batch'."
+            )
+
 
 class DBResource(dg.ConfigurableResource[object]):
     """Database connection resource."""
