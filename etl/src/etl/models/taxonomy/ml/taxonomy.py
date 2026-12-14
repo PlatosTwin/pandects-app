@@ -17,6 +17,7 @@ import argparse
 import os
 import time
 import json
+import logging
 import pickle
 from collections import Counter
 from dataclasses import dataclass
@@ -74,6 +75,8 @@ from .title_rules import resolve_title_rule_label, sort_prefix_rules
 
 _ = seed_everything(42, workers=True, verbose=False)
 torch.set_float32_matmul_precision("high")
+
+logger = logging.getLogger(__name__)
 
 PrecisionInput = Literal["bf16-mixed", "32-true"]
 LOG_DIR = Path(__file__).resolve().parent / "logs"
@@ -1827,12 +1830,12 @@ class TaxonomyTrainer:
         study = create_study(direction="maximize")
         study.optimize(self._objective, n_trials=self.cfg.num_trials, gc_after_trial=True)
 
-        print("Finished hyperparameter optimization 👉")
-        print(f"  Best val_model_score: {study.best_value:.4f}")
-        print("  Best hyperparameters:")
+        logger.info("Finished hyperparameter optimization")
+        logger.info("  Best val_model_score: %.4f", study.best_value)
+        logger.info("  Best hyperparameters:")
         best_params = cast(dict[str, float | int], study.best_trial.params)
         for key, value in best_params.items():
-            print(f"    • {key}: {value}")
+            logger.info("    %s: %s", key, value)
 
         dm, model = self._build(best_params)
         (
@@ -1879,7 +1882,7 @@ class TaxonomyTrainer:
             + "(val_model_score={val_model_score:.4f}, val_f1_macro={f1_macro:.4f}, "
             + "val_f1_weighted={f1_weighted:.4f}, val_f1_micro={f1_micro:.4f})"
         ).format(**tuned_val_scores)
-        print(tuning_summary)
+        logger.info(tuning_summary)
 
         Path(TAXONOMY_CKPT_PATH).parent.mkdir(parents=True, exist_ok=True)
         self._copy_checkpoint_with_thresholds(
@@ -1901,7 +1904,7 @@ class TaxonomyTrainer:
             decision_thresholds=self.tuned_decision_thresholds,
             threshold_sweep=threshold_sweep,
         )
-        print(f"Saved test evaluation metrics to {eval_metrics_path}")
+        logger.info("Saved test evaluation metrics to %s", eval_metrics_path)
 
     def _trainer_precision(self) -> PrecisionInput:
         if self.device in ("mps", "cuda"):
@@ -2349,6 +2352,7 @@ def main() -> None:
     CLI entry point for taxonomy training or inference.
     """
     args = _parse_cli_args()
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     if args.mode == "train":
         cfg = TaxonomyConfig(
             data_parquet=str(args.data_parquet),
