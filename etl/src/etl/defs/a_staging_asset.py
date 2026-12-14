@@ -28,9 +28,10 @@ from etl.domain.a_staging import (
 from etl.domain.a_staging_sec_fetch import (
     DailyIndexListing,
     SecDailyIndexUnavailable,
+    SecFetchError,
     SecIndexListingUnavailable,
-    SecRequestRefused,
     daily_index_listing_url,
+    next_quarter_start,
 )
 from etl.domain.dedupe_signatures import (
     LSH_INDEX_THRESHOLD,
@@ -743,6 +744,35 @@ def _make_daily_index_listing(
     )
 
 
+def _decide_missing_index_day(
+    listing: DailyIndexListing, index_date: date, latest_expected_index_date: date
+) -> str | SecIndexListingUnavailable:
+    """Classify a weekday whose form and company index files are both missing.
+
+    Returns "listed" when the quarter listing has a file for the date,
+    "holiday" when it has none but a listing already has a file for a later
+    date, and "no_later_file" when no later file exists yet (the index may be
+    late). Looks at the next quarter's listing only when this quarter's has no
+    later file and the next quarter has started. Returns the listing error
+    when a listing cannot be read.
+    """
+    day_key = index_date.strftime("%Y%m%d")
+    try:
+        dates = listing.dates_with_files(index_date)
+        if day_key in dates:
+            return "listed"
+        if any(listed > day_key for listed in dates):
+            return "holiday"
+        next_start = next_quarter_start(index_date)
+        if next_start <= latest_expected_index_date:
+            next_dates = listing.dates_with_files(next_start)
+            if any(listed > day_key for listed in next_dates):
+                return "holiday"
+    except SecIndexListingUnavailable as exc:
+        return exc
+    return "no_later_file"
+
+
 def _staging_stop_message(
     index_date: date, last_good_day: date, problem: str
 ) -> str:
@@ -875,12 +905,10 @@ def _run_staging(
                         pipeline_config=pipeline_config,
                         days_override=1,
                     )
-                except SecRequestRefused as exc:
+                except SecFetchError as exc:
                     raise RuntimeError(
                         _staging_stop_message(
-                            index_date,
-                            last_good_day,
-                            f"SEC refused the request for {exc.url} (HTTP {exc.status_code})",
+                            index_date, last_good_day, f"{exc.detail} for {exc.url}"
                         )
                     ) from exc
                 except SecDailyIndexUnavailable as exc:
@@ -897,33 +925,46 @@ def _run_staging(
                         daily_index_listing = _make_daily_index_listing(
                             staging_context, pipeline_config
                         )
-                    listing_url = daily_index_listing_url(index_date)
-                    try:
-                        listed_dates = daily_index_listing.dates_with_files(index_date)
-                    except SecIndexListingUnavailable as listing_exc:
+                    decision = _decide_missing_index_day(
+                        daily_index_listing, index_date, latest_expected_index_date
+                    )
+                    statuses = "/".join(str(code) for code in exc.status_codes)
+                    answered = (
+                        f"{exc.index_url} and {exc.fallback_url} answered HTTP {statuses}"
+                    )
+                    if exc.refused:
+                        answered = f"SEC refused the request: {answered}"
+                    if isinstance(decision, SecIndexListingUnavailable):
                         raise RuntimeError(
                             _staging_stop_message(
                                 index_date,
                                 last_good_day,
-                                f"{exc.index_url} and {exc.fallback_url} answered HTTP 404, "
-                                + f"and the quarter listing {listing_exc.url} could not be "
-                                + f"read ({listing_exc.reason})",
+                                f"{answered}, and the quarter listing {decision.url} "
+                                + f"could not be read ({decision.reason})",
                             )
-                        ) from listing_exc
-                    if index_date.strftime("%Y%m%d") in listed_dates:
+                        ) from decision
+                    if decision == "listed":
                         raise RuntimeError(
                             _staging_stop_message(
                                 index_date,
                                 last_good_day,
-                                f"{exc.index_url} and {exc.fallback_url} answered HTTP 404, "
-                                + f"but the quarter listing {listing_url} shows index files "
-                                + "for that date",
+                                f"{answered}, but the quarter listing "
+                                + f"{daily_index_listing_url(index_date)} shows index "
+                                + "files for that date",
                             )
                         ) from exc
+                    if decision == "no_later_file":
+                        context.log.info(
+                            f"Stopping staging early: SEC has no daily index for {index_date} "
+                            + "and no quarter listing shows a file for a later date yet, so "
+                            + "the index may be late. The cursor stays at "
+                            + f"{last_good_day}; a later run checks {index_date} again."
+                        )
+                        break
                     context.log.info(
-                        f"  SEC has no daily index for weekday {index_date} and the quarter "
-                        + f"listing {listing_url} has no file for it; treating it as a "
-                        + "market holiday (empty day)."
+                        f"  SEC has no daily index for weekday {index_date}, the quarter "
+                        + "listing has no file for it and has files for later dates; "
+                        + "treating it as a market holiday (empty day)."
                     )
                     staged_filings = []
             filings = [staged.metadata for staged in staged_filings]

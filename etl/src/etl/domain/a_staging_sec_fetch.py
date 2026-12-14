@@ -9,8 +9,8 @@ from dataclasses import dataclass
 from collections import deque
 from collections.abc import Callable, Iterable
 import threading
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Any, Protocol, TypedDict, cast
+from concurrent.futures import Future, ThreadPoolExecutor, as_completed
+from typing import Any, Protocol, TypedDict, TypeVar, cast
 from urllib.parse import urlparse
 
 import requests
@@ -45,22 +45,53 @@ class ExhibitCandidate:
 
 
 class SecDailyIndexUnavailable(Exception):
-    """Raised when SEC answers 404 for a day's form index and its company index."""
+    """Raised when a day's form index and company index both answer 404 or 403.
 
-    def __init__(self, index_url: str, fallback_url: str | None = None) -> None:
+    SEC answers 403 for some missing index files as well as for refused
+    clients, so the caller decides with the quarter listing.
+    """
+
+    def __init__(
+        self,
+        index_url: str,
+        fallback_url: str | None = None,
+        status_codes: tuple[int, ...] = (404,),
+    ) -> None:
         self.index_url = index_url
         self.fallback_url = fallback_url
+        self.status_codes = status_codes
         tried = index_url if fallback_url is None else f"{index_url} and {fallback_url}"
-        super().__init__(f"SEC daily index unavailable (HTTP 404): {tried}")
+        statuses = "/".join(str(code) for code in status_codes)
+        super().__init__(f"SEC daily index unavailable (HTTP {statuses}): {tried}")
+
+    @property
+    def refused(self) -> bool:
+        return 403 in self.status_codes
 
 
-class SecRequestRefused(Exception):
-    """Raised when SEC refuses a daily index request (HTTP 403 or 429)."""
+class SecFetchError(Exception):
+    """A SEC request or index problem that must fail the whole staging day."""
+
+    def __init__(self, url: str, detail: str) -> None:
+        self.url = url
+        self.detail = detail
+        super().__init__(f"{detail}: {url}")
+
+
+class SecRequestRefused(SecFetchError):
+    """Raised when SEC refuses a request (HTTP 403 or 429)."""
 
     def __init__(self, url: str, status_code: int) -> None:
-        self.url = url
         self.status_code = status_code
-        super().__init__(f"SEC refused the request (HTTP {status_code}): {url}")
+        super().__init__(url, f"SEC refused the request (HTTP {status_code})")
+
+
+class SecRequestFailed(SecFetchError):
+    """Raised when a SEC request still fails after retries (5xx, timeout, connection)."""
+
+
+class SecIndexUnparseable(SecFetchError):
+    """Raised when a daily index body has data lines but none of them parse."""
 
 
 class SecIndexListingUnavailable(Exception):
@@ -94,8 +125,28 @@ _TARGET_FORMS = frozenset(
     }
 )
 
-# company.YYYYMMDD.idx is fixed width: the company name fills the first 62 columns.
-_COMPANY_IDX_NAME_WIDTH = 62
+# Missing daily index files answer 404, and sometimes 403.
+_MISSING_INDEX_STATUSES = frozenset({403, 404})
+
+
+def sec_fetch_error_for(url: str, exc: Exception) -> SecFetchError | None:
+    """Map a request error to the error that fails the staging day.
+
+    Returns None for a 404 (the caller skips that one document) and for errors
+    that are not request errors (a parse problem of one document).
+    """
+    if isinstance(exc, SecFetchError):
+        return exc
+    if isinstance(exc, requests.exceptions.HTTPError):
+        status_code = exc.response.status_code if exc.response is not None else None
+        if status_code == 404:
+            return None
+        if status_code is not None and status_code in _REFUSAL_STATUSES:
+            return SecRequestRefused(url, status_code)
+        return SecRequestFailed(url, f"SEC request failed after retries (HTTP {status_code})")
+    if isinstance(exc, requests.exceptions.RequestException):
+        return SecRequestFailed(url, f"SEC request failed after retries ({type(exc).__name__})")
+    return None
 
 
 class IndexFiling(TypedDict):
@@ -200,19 +251,26 @@ def parse_index_file(
 ) -> list[IndexFiling]:
     """Download and parse a daily index file for specific form types.
 
-    When form.YYYYMMDD.idx answers 404, read company.YYYYMMDD.idx for the same
-    day instead. Raises SecRequestRefused on HTTP 403 or 429, and
-    SecDailyIndexUnavailable when both files answer 404.
+    When form.YYYYMMDD.idx answers 404 or 403, read company.YYYYMMDD.idx for
+    the same day instead. Raises SecDailyIndexUnavailable when both answer 404
+    or 403, and a SecFetchError for any other failure.
     """
-    response = _get_daily_index(index_url, user_agent, context, rate_limited_get)
+    response, form_status = _get_daily_index(index_url, user_agent, context, rate_limited_get)
     if response is None:
         company_url = company_index_url_for(index_url)
-        company_response = _get_daily_index(
+        company_response, company_status = _get_daily_index(
             company_url, user_agent, context, rate_limited_get
         )
         if company_response is None:
-            raise SecDailyIndexUnavailable(index_url, company_url)
-        filings = parse_company_index_text(company_response.text)
+            raise SecDailyIndexUnavailable(
+                index_url,
+                company_url,
+                (cast(int, form_status), cast(int, company_status)),
+            )
+        try:
+            filings = parse_company_index_text(company_response.text)
+        except ValueError as exc:
+            raise SecIndexUnparseable(company_url, f"company index cannot be parsed ({exc})") from exc
         context.log.info(
             f"company.idx fallback: {len(filings)} target filings from {company_url}"
         )
@@ -257,20 +315,46 @@ def _get_daily_index(
     user_agent: str,
     context: _Context,
     rate_limited_get: Callable[..., Response],
-) -> Response | None:
-    """Fetch one daily index file. Return None on 404; raise on a refusal."""
+) -> tuple[Response | None, int | None]:
+    """Fetch one daily index file.
+
+    Returns (None, status) on 404 or 403, which can mean a missing file.
+    Raises a SecFetchError for a 429 or any other failure after retries.
+    """
     try:
         response = rate_limited_get(url, headers={"User-Agent": user_agent}, timeout=10.0)
         response.raise_for_status()
-    except requests.exceptions.HTTPError as exc:
-        status_code = exc.response.status_code if exc.response is not None else None
-        if status_code == 404:
-            context.log.info(f"SEC daily index not found (404): {url}")
-            return None
-        if status_code in _REFUSAL_STATUSES:
-            raise SecRequestRefused(url, status_code) from exc
-        raise
-    return response
+    except requests.exceptions.RequestException as exc:
+        status_code = (
+            exc.response.status_code
+            if isinstance(exc, requests.exceptions.HTTPError) and exc.response is not None
+            else None
+        )
+        if status_code is not None and status_code in _MISSING_INDEX_STATUSES:
+            context.log.info(f"SEC daily index not available (HTTP {status_code}): {url}")
+            return None, status_code
+        error = sec_fetch_error_for(url, exc)
+        if error is None:
+            raise
+        raise error from exc
+    return response, None
+
+
+_COMPANY_IDX_HEADER_COLUMNS = ("Company Name", "Form Type", "CIK", "Date Filed", "File Name")
+_COMPANY_IDX_TAIL = re.compile(r"\s(?P<cik>\d+)\s+(?P<date>\S+)\s+(?P<file>\S+)\s*$")
+_IDX_DATE_FORMATS = (
+    re.compile(r"^(\d{4})(\d{2})(\d{2})$"),
+    re.compile(r"^(\d{4})-(\d{2})-(\d{2})$"),
+)
+
+
+def _normalize_idx_date(value: str) -> str:
+    """Return an index date as YYYYMMDD, the form.idx form. Raise on another format."""
+    for pattern in _IDX_DATE_FORMATS:
+        match = pattern.match(value)
+        if match:
+            return "".join(match.groups())
+    raise ValueError(f"unexpected date format {value!r}")
 
 
 def parse_company_index_text(
@@ -278,35 +362,84 @@ def parse_company_index_text(
 ) -> list[IndexFiling]:
     """Parse a company.YYYYMMDD.idx body into the rows parse_index_file returns.
 
-    The company name fills the first 62 columns. The rest of the line holds the
-    form type, CIK, date filed and file name. The form type can hold spaces, so
-    the last three fields are taken from the right.
+    The column positions come from the header line. CIK, date filed and file
+    name have no spaces, so they are read from the right. The company name and
+    the form type split at the header's "Form Type" column. A company name
+    longer than its column pushes the later columns right, so when the CIK
+    starts past the header's "CIK" column, the split moves right by the same
+    amount. A form type with spaces (SC 13D, NT 10-K) stays whole.
+
+    Raises ValueError when the header is missing, when a date has an unknown
+    format, or when the body has data lines and none of them parse.
     """
+    lines = text.splitlines()
+    separator_index = next(
+        (index for index, line in enumerate(lines) if line.startswith("---")), None
+    )
+    if separator_index is None:
+        if any(line.strip() for line in lines):
+            raise ValueError("no header separator line")
+        return []
+    header = next(
+        (
+            line
+            for line in reversed(lines[:separator_index])
+            if all(column in line for column in _COMPANY_IDX_HEADER_COLUMNS)
+        ),
+        None,
+    )
+    if header is None:
+        raise ValueError("no header line with the expected column names")
+    form_start = header.index("Form Type")
+    cik_start = header.index("CIK")
+
     filings: list[IndexFiling] = []
-    found_separator = False
-    for line in text.splitlines():
-        if line.startswith("---"):
-            found_separator = True
+    data_lines = 0
+    parsed_lines = 0
+    for line in lines[separator_index + 1 :]:
+        if not line.strip():
             continue
-        if not found_separator or len(line) <= _COMPANY_IDX_NAME_WIDTH:
+        data_lines += 1
+        match = _COMPANY_IDX_TAIL.search(line)
+        if match is None or len(line) <= form_start:
             continue
-        tail = line[_COMPANY_IDX_NAME_WIDTH:].split()
-        if len(tail) < 4:
+        cik_pos = match.start("cik")
+        split_at = form_start
+        shift = cik_pos - cik_start
+        # A row whose name fits keeps a space before the form column. Only a
+        # long name runs into it, and then the split moves with the CIK.
+        if shift > 0 and not (line[form_start - 1] == " " and line[form_start] != " "):
+            split_at = form_start + shift
+        if cik_pos <= split_at:
             continue
-        form_type = " ".join(tail[:-3])
+        form_type = line[split_at:cik_pos].strip()
+        company_name = " ".join(line[:split_at].split())
+        if not form_type or not company_name:
+            continue
+        date_filed = _normalize_idx_date(match.group("date"))
+        parsed_lines += 1
         if form_type not in target_forms:
             continue
         filings.append(
             {
                 "form_type": form_type,
-                # Collapse runs of spaces, as the form.idx parser does.
-                "company_name": " ".join(line[:_COMPANY_IDX_NAME_WIDTH].split()),
-                "cik": tail[-3],
-                "date_filed": tail[-2],
-                "file_name": tail[-1],
+                "company_name": company_name,
+                "cik": match.group("cik"),
+                "date_filed": date_filed,
+                "file_name": match.group("file"),
             }
         )
+    if data_lines and not parsed_lines:
+        raise ValueError(f"{data_lines} data lines and none parse")
     return filings
+
+
+def next_quarter_start(day: datetime.date) -> datetime.date:
+    """Return the first day of the quarter after the day's quarter."""
+    quarter = (day.month - 1) // 3 + 1
+    if quarter == 4:
+        return datetime.date(day.year + 1, 1, 1)
+    return datetime.date(day.year, quarter * 3 + 1, 1)
 
 
 def daily_index_listing_url(day: datetime.date) -> str:
@@ -419,6 +552,9 @@ def check_filing_for_keywords(
             if line and (item_pattern.search(line) or desc_pattern.search(line)):
                 return True
     except Exception as exc:
+        error = sec_fetch_error_for(full_url, exc)
+        if error is not None:
+            raise error from exc
         context.log.info(f"Error reading filing {file_relative_path}: {exc}")
     finally:
         if response is not None:
@@ -462,6 +598,9 @@ def get_exhibit_links_from_index_page(
         response = rate_limited_get(index_page_url, headers=headers, timeout=10.0)
         response.raise_for_status()
     except Exception as exc:
+        error = sec_fetch_error_for(index_page_url, exc)
+        if error is not None:
+            raise error from exc
         context.log.info(f"Error parsing index page {index_page_url}: {exc}")
         return final_links
 
@@ -503,6 +642,22 @@ def get_exhibit_links_from_index_page(
                     final_links.append((file_base_url + rel_link, exhibit_type))
 
     return final_links
+
+
+_T = TypeVar("_T")
+
+
+def _result_or_cancel(future: Future[_T], futures: Iterable[Future[_T]]) -> _T:
+    """Return a worker's result. On its error, cancel the queued work and raise it.
+
+    The first SecFetchError from a worker thread then fails the day at once.
+    """
+    try:
+        return future.result()
+    except BaseException:
+        for other in futures:
+            _ = other.cancel()
+        raise
 
 
 class SecRateLimiter:
@@ -661,7 +816,7 @@ def fetch_material_exhibit_links(
                                 context.log.info(
                                     f"Scanning filing {i}/{len(filings)} for agreement keywords."
                                 )
-                            filing, is_relevant = future.result()
+                            filing, is_relevant = _result_or_cancel(future, futures)
                             if is_relevant:
                                 relevant_filings.append(filing)
 
@@ -714,7 +869,7 @@ def fetch_material_exhibit_links(
                         for filing in relevant_filings
                     }
                     for future in as_completed(futures):
-                        filing, exhibits = future.result()
+                        filing, exhibits = _result_or_cancel(future, futures)
                         company_name = filing["company_name"]
                         form_type = filing["form_type"]
                         context.log.info(f"Match: {company_name} ({form_type})")
