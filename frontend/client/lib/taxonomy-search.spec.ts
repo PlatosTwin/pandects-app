@@ -4,6 +4,8 @@ import {
   buildTaxonomyEntries,
   buildTaxonomySearchEntries,
   filterTaxonomySearchEntries,
+  sortTaxonomyResults,
+  type TaxonomySearchEntry,
 } from "@/lib/taxonomy-search";
 
 describe("taxonomy search", () => {
@@ -43,5 +45,33 @@ describe("taxonomy search", () => {
         l3: "Board Recommendation",
       }),
     ]);
+  });
+});
+
+describe("sortTaxonomyResults", () => {
+  const entry = (l1: string, l2?: string, l3?: string) =>
+    ({ id: [l1, l2, l3].filter(Boolean).join("/"), l1, l2, l3 }) as TaxonomySearchEntry;
+
+  it("orders by depth, then by each path level ignoring case, without mutating", () => {
+    const results = [
+      entry("b", "x", "leaf"),
+      entry("B"),
+      entry("a", "Y"),
+      entry("a"),
+      entry("a", "x", "Z"),
+      entry("a", "x", "y"),
+      entry("a", "x"),
+    ];
+    const before = results.map((result) => result.id);
+    expect(sortTaxonomyResults(results).map((result) => result.id)).toEqual([
+      "a",
+      "B",
+      "a/x",
+      "a/Y",
+      "a/x/y",
+      "a/x/Z",
+      "b/x/leaf",
+    ]);
+    expect(results.map((result) => result.id)).toEqual(before);
   });
 });

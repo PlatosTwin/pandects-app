@@ -1,7 +1,6 @@
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import * as AccordionPrimitive from "@radix-ui/react-accordion";
-import { ChevronDown, ListTree, Search } from "lucide-react";
+import { ListTree, Search } from "lucide-react";
 
 import { PageShell } from "@/components/PageShell";
 import { EmptyState, ErrorState } from "@/components/StateMessage";
@@ -33,10 +32,14 @@ import {
   buildTaxonomySearchEntries,
   filterTaxonomySearchEntries,
   normalizeForTaxonomySearch,
+  sortTaxonomyResults,
   type TaxonomySearchEntry,
 } from "@/lib/taxonomy-search";
 import { formatTaxonomyTreeText, taxonomyTextFileName } from "@/lib/taxonomy-export";
 import { cn } from "@/lib/utils";
+import { highlightTaxonomyLabel } from "./taxonomy/highlight";
+import { getResultLevel, getResultLevelStyles } from "./taxonomy/result-level";
+import { TileAccordionHeader } from "./taxonomy/TileAccordionHeader";
 
 type TaxonomyViewMode = "tile" | "tree";
 
@@ -57,49 +60,6 @@ function useDockedPanel(): boolean {
   // Prerendered HTML has the docked panel; phones switch to the sheet after
   // hydration instead of mismatching on the first render.
   return useMediaQuery(DOCKED_PANEL_QUERY, true);
-}
-
-/**
- * Accordion header whose trigger is a full-row overlay button instead of a
- * wrapper around the row content. This keeps interactive children (the
- * copy-ID buttons) out of the trigger's DOM subtree — a <button> may not
- * contain another <button>. Row content sits above the overlay with
- * pointer-events disabled, except for controls that opt back in via
- * `pointer-events-auto`.
- */
-function TileAccordionHeader({
-  ariaLabel,
-  children,
-  className,
-  headingLevel: HeadingTag,
-}: {
-  ariaLabel: string;
-  children: ReactNode;
-  className?: string;
-  headingLevel: "h3" | "h4";
-}) {
-  return (
-    <AccordionPrimitive.Header asChild>
-      <HeadingTag className="relative flex">
-        <AccordionPrimitive.Trigger
-          aria-label={ariaLabel}
-          className="absolute inset-0 rounded-lg focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 [&[data-state=open]+div_.taxonomy-accordion-chevron]:rotate-180"
-        />
-        <div
-          className={cn(
-            "pointer-events-none relative flex w-full items-center justify-between gap-4 text-left",
-            className,
-          )}
-        >
-          <div className="min-w-0 flex-1">{children}</div>
-          <ChevronDown
-            className="taxonomy-accordion-chevron h-4 w-4 shrink-0 transition-transform duration-200"
-            aria-hidden="true"
-          />
-        </div>
-      </HeadingTag>
-    </AccordionPrimitive.Header>
-  );
 }
 
 export default function Taxonomy() {
@@ -154,20 +114,10 @@ export default function Taxonomy() {
     }
     return filterTaxonomySearchEntries(flattenedEntries, searchQuery);
   }, [flattenedEntries, hasQuery, searchQuery]);
-  const orderedResults = useMemo(() => {
-    const results = [...searchResults];
-    const depthRank = (entry: TaxonomySearchEntry) => (entry.l3 ? 2 : entry.l2 ? 1 : 0);
-    results.sort((a, b) => {
-      const level = depthRank(a) - depthRank(b);
-      if (level !== 0) return level;
-      const l1 = a.l1.localeCompare(b.l1, "en", { sensitivity: "base" });
-      if (l1 !== 0) return l1;
-      const l2 = (a.l2 ?? "").localeCompare(b.l2 ?? "", "en", { sensitivity: "base" });
-      if (l2 !== 0) return l2;
-      return (a.l3 ?? "").localeCompare(b.l3 ?? "", "en", { sensitivity: "base" });
-    });
-    return results;
-  }, [searchResults]);
+  const orderedResults = useMemo(
+    () => sortTaxonomyResults(searchResults),
+    [searchResults],
+  );
 
   useEffect(() => {
     return () => {
@@ -192,79 +142,9 @@ export default function Taxonomy() {
     return cancelDeferredTree;
   }, [hasQuery, isLoading, taxonomyEntries.length]);
 
-  const renderHighlighted = (label: string) => {
-    if (!hasQuery) {
-      return label;
-    }
+  const renderHighlighted = (label: string) =>
+    highlightTaxonomyLabel(label, normalizedQueryValue);
 
-    let normalizedLabel = "";
-    const indexMap: number[] = [];
-    for (let i = 0; i < label.length; i += 1) {
-      const char = label[i];
-      if (/[a-z0-9]/i.test(char)) {
-        normalizedLabel += char.toLowerCase();
-        indexMap.push(i);
-      }
-    }
-
-    if (!normalizedLabel) {
-      return label;
-    }
-
-    const ranges: Array<{ start: number; end: number }> = [];
-    let searchStart = 0;
-    while (true) {
-      const matchIndex = normalizedLabel.indexOf(normalizedQueryValue, searchStart);
-      if (matchIndex === -1) {
-        break;
-      }
-      const start = indexMap[matchIndex];
-      const end = indexMap[matchIndex + normalizedQueryValue.length - 1] + 1;
-      ranges.push({ start, end });
-      searchStart = matchIndex + normalizedQueryValue.length;
-    }
-
-    if (ranges.length === 0) {
-      return label;
-    }
-
-    const parts: ReactNode[] = [];
-    let cursor = 0;
-    ranges.forEach((range, index) => {
-      if (range.start > cursor) {
-        parts.push(<span key={`text-${index}`}>{label.slice(cursor, range.start)}</span>);
-      }
-      parts.push(
-        <span
-          key={`highlight-${index}`}
-          className="rounded-sm bg-primary/10 font-semibold text-foreground"
-        >
-          {label.slice(range.start, range.end)}
-        </span>,
-      );
-      cursor = range.end;
-    });
-    if (cursor < label.length) {
-      parts.push(<span key="text-tail">{label.slice(cursor)}</span>);
-    }
-    return parts;
-  };
-
-  const getResultLevel = (result: TaxonomySearchEntry) =>
-    result.l3 ? "L3" : result.l2 ? "L2" : "L1";
-
-  // Depth encoded as darkness steps off the primary token: L3 is primary,
-  // L2 and L1 mix progressively more black into it.
-  const getResultLevelStyles = (level: string) => {
-    switch (level) {
-      case "L3":
-        return "border-transparent bg-primary text-white";
-      case "L2":
-        return "border-transparent bg-[color-mix(in_srgb,hsl(var(--primary))_72%,black)] text-white";
-      default:
-        return "border-transparent bg-[color-mix(in_srgb,hsl(var(--primary))_45%,black)] text-white";
-    }
-  };
 
   const updateParams = (mutate: (params: URLSearchParams) => void) => {
     const nextParams = new URLSearchParams(searchParams);
