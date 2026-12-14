@@ -69,18 +69,20 @@ etl/sql/migrations/*
 !etl/src/etl/models/ner/configs/grid.csv
 *.parquet
 
-**/data/*
+# ETL model training writes datasets, splits, metrics and checkpoints here.
+etl/**/data/*
 # The dedupe-guard labeled eval dataset is a committed artifact.
 !etl/data/dedupe_eval/
 !etl/data/dedupe_eval/**
-**/deprecated/*
-**/eval_metrics/*
-**/model_files/
-**/configs/splits/*
+etl/**/deprecated/*
+etl/**/eval_metrics/*
+etl/**/model_files/
+etl/**/configs/splits/*
 
 .pycache/
 
-_t.*
+# Debug dumps (_t.html, _t.json, ...) from ad hoc ETL runs.
+etl/**/_t.*
 
 
 ############################
@@ -116,9 +118,11 @@ etl/tmp/
 # ML / Experiment Logs
 ############################
 
-**/tb_logs/
-**/logs/
-**/lightning_logs/
+# TensorBoard, PyTorch Lightning and Dagster run logs, and Dagster's
+# temporary homes from test runs.
+etl/**/tb_logs/
+etl/**/logs/
+etl/**/lightning_logs/
 **/*.tmp_dagster*
 
 
