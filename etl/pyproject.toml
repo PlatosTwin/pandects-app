@@ -1,6 +1,6 @@
 [project]
 name = "etl"
-requires-python = ">=3.11.5,<=3.13.3"
+requires-python = ">=3.11.5,<3.14"
 version = "0.1.0"
 dependencies = [
     "dagster==1.13.1",
@@ -9,7 +9,6 @@ dependencies = [
     "pandas>=3.1.2",
     "numpy>=2.4.6",
     "torch>=2.15,<2.16",
-    "pytorch-lightning>=2.5",
     "lightning>=2.5",
     # 1.9 cannot unpickle review-model files saved under 1.8 ("No module named
     # '_loss'"). The live review model was re-saved for 1.9 (see
@@ -26,16 +25,21 @@ dependencies = [
     "optuna-integration[pytorch_lightning]>=5.1",
     "sklearn-crfsuite>=0.5",
     "tensorboard>=2.22.0",
-    "huggingface-hub>=0.34",
     "mysqlclient>=2.3.1",
     "pyarrow>=23",
-    "basedpyright>=1.40.2",
+    "sqlalchemy>=2.0.41",
+    "pyyaml>=6.0.2",
+    "python-dotenv>=1.1.1",
+    "pydantic>=2.13.4",
+    "torchmetrics>=1.9.0",
+    "typing-extensions>=4.14.1",
 ]
 
 [dependency-groups]
 dev = [
     "dagster-webserver==1.13.1",
     "dagster-dg-cli==1.13.1",
+    "basedpyright>=1.40.2",
 ]
 
 [build-system]
@@ -50,6 +54,3 @@ directory_type = "project"
 
 [tool.dg.project]
 root_module = "etl"
-registry_modules = [
-    "etl.components.*",
-]

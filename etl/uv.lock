@@ -1,6 +1,6 @@
 version = 1
 revision = 2
-requires-python = ">=3.11.5, <=3.13.3"
+requires-python = ">=3.11.5, <3.14"
 resolution-markers = [
     "python_full_version >= '3.13' and sys_platform == 'win32'",
     "python_full_version >= '3.13' and sys_platform == 'emscripten'",
@@ -732,11 +732,9 @@ name = "etl"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "basedpyright" },
     { name = "beautifulsoup4" },
     { name = "dagster" },
     { name = "datasketch" },
-    { name = "huggingface-hub" },
     { name = "joblib" },
     { name = "lightning" },
     { name = "mysqlclient" },
@@ -747,31 +745,35 @@ dependencies = [
     { name = "optuna-integration", extra = ["pytorch-lightning"] },
     { name = "pandas" },
     { name = "pyarrow" },
-    { name = "pytorch-lightning" },
+    { name = "pydantic" },
+    { name = "python-dotenv" },
+    { name = "pyyaml" },
     { name = "requests" },
     { name = "scikit-learn" },
     { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "sklearn-crfsuite" },
+    { name = "sqlalchemy" },
     { name = "tensorboard" },
     { name = "torch" },
+    { name = "torchmetrics" },
     { name = "transformers" },
+    { name = "typing-extensions" },
     { name = "voyageai" },
 ]
 
 [package.dev-dependencies]
 dev = [
+    { name = "basedpyright" },
     { name = "dagster-dg-cli" },
     { name = "dagster-webserver" },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "basedpyright", specifier = ">=1.40.2" },
     { name = "beautifulsoup4", specifier = ">=4.15.0" },
     { name = "dagster", specifier = "==1.13.1" },
     { name = "datasketch", specifier = ">=1.6.0" },
-    { name = "huggingface-hub", specifier = ">=0.34" },
     { name = "joblib", specifier = ">=1.6.0" },
     { name = "lightning", specifier = ">=2.5" },
     { name = "mysqlclient", specifier = ">=2.3.1" },
@@ -781,19 +783,25 @@ requires-dist = [
     { name = "optuna-integration", extras = ["pytorch-lightning"], specifier = ">=5.1" },
     { name = "pandas", specifier = ">=3.1.2" },
     { name = "pyarrow", specifier = ">=23" },
-    { name = "pytorch-lightning", specifier = ">=2.5" },
+    { name = "pydantic", specifier = ">=2.13.4" },
+    { name = "python-dotenv", specifier = ">=1.1.1" },
+    { name = "pyyaml", specifier = ">=6.0.2" },
     { name = "requests", specifier = ">=2.34.2" },
     { name = "scikit-learn", specifier = ">=1.9.1,<1.10" },
     { name = "scipy", specifier = ">=1.17.1" },
     { name = "sklearn-crfsuite", specifier = ">=0.5" },
+    { name = "sqlalchemy", specifier = ">=2.0.41" },
     { name = "tensorboard", specifier = ">=2.22.0" },
     { name = "torch", specifier = ">=2.15,<2.16" },
+    { name = "torchmetrics", specifier = ">=1.9.0" },
     { name = "transformers", specifier = ">=5.23.0" },
+    { name = "typing-extensions", specifier = ">=4.14.1" },
     { name = "voyageai", specifier = ">=0.6.1" },
 ]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "basedpyright", specifier = ">=1.40.2" },
     { name = "dagster-dg-cli", specifier = "==1.13.1" },
     { name = "dagster-webserver", specifier = "==1.13.1" },
 ]
