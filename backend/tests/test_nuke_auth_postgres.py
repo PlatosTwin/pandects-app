@@ -60,6 +60,7 @@ class _FakeEngine:
 
 class _FakeInspector:
     def get_table_names(self, schema: str) -> list[str]:
+        assert schema == "public"
         return ["auth_users", "alembic_version", "auth_sessions"]
 
 
