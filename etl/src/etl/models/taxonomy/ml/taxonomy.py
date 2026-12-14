@@ -1935,7 +1935,17 @@ class TaxonomyInference:
             self.device = "cuda"
         else:
             self.device = "cpu"
-        resolved_mode = mode or infer_taxonomy_checkpoint_mode(ckpt_path)
+        model = TaxonomyClassifier.load_from_checkpoint(
+            ckpt_path, map_location=self.device
+        )
+        if mode is None:
+            if model.mode not in ("transformer", "tfidf"):
+                raise ValueError(
+                    f"Checkpoint mode must be 'transformer' or 'tfidf'; got {model.mode!r}."
+                )
+            resolved_mode = model.mode
+        else:
+            resolved_mode = mode
         self.model: TaxonomyClassifier
         self.mode: Literal["transformer", "tfidf"]
         self.tokenizer: PreTrainedTokenizerBase | None = None
@@ -1947,9 +1957,6 @@ class TaxonomyInference:
         self.title_rule_boost_probability: float = 0.995
 
         if resolved_mode == "transformer":
-            model = TaxonomyClassifier.load_from_checkpoint(
-                ckpt_path, map_location=self.device
-            )
             if model.mode != "transformer":
                 raise ValueError("Checkpoint is not a transformer taxonomy model.")
             _ = model.eval()
@@ -1970,9 +1977,6 @@ class TaxonomyInference:
                 ),
             )
         else:
-            model = TaxonomyClassifier.load_from_checkpoint(
-                ckpt_path, map_location=self.device
-            )
             if model.mode != "tfidf":
                 raise ValueError("Checkpoint is not a TF-IDF taxonomy model.")
             _ = model.eval()
@@ -2305,31 +2309,6 @@ def _parse_cli_args() -> argparse.Namespace:
     _ = parser.add_argument("--gradient-clip-val", type=float, default=1.0)
 
     return parser.parse_args()
-
-
-def _load_taxonomy_checkpoint_hparams(ckpt_path: str) -> dict[str, object]:
-    checkpoint_obj = cast(
-        dict[str, object],
-        torch.load(ckpt_path, map_location="cpu"),
-    )
-    hyper_parameters = checkpoint_obj.get("hyper_parameters")
-    if not isinstance(hyper_parameters, dict):
-        raise ValueError(
-            "Checkpoint is missing a valid `hyper_parameters` mapping."
-        )
-    return hyper_parameters
-
-
-def infer_taxonomy_checkpoint_mode(
-    ckpt_path: str,
-) -> Literal["transformer", "tfidf"]:
-    hyper_parameters = _load_taxonomy_checkpoint_hparams(ckpt_path)
-    raw_mode = hyper_parameters.get("mode")
-    if raw_mode not in ("transformer", "tfidf"):
-        raise ValueError(
-            f"Checkpoint mode must be 'transformer' or 'tfidf'; got {raw_mode!r}."
-        )
-    return raw_mode
 
 
 def _load_test_samples() -> list[dict[str, str]]:

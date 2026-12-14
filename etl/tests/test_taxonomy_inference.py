@@ -105,6 +105,39 @@ class TaxonomyInferenceInitTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "not a TF-IDF"):
             _ = self._build(_FakeModel(mode="transformer"))
 
+    def test_mode_none_loads_the_checkpoint_once_and_uses_its_mode(self) -> None:
+        model = _FakeModel(decision_thresholds=[0.3, 0.6])
+        with (
+            patch.object(
+                TaxonomyClassifier, "load_from_checkpoint", return_value=model
+            ) as load,
+            patch("torch.load", side_effect=AssertionError("checkpoint read twice")),
+        ):
+            inference = TaxonomyInference(
+                ckpt_path="served.ckpt",
+                label_list=None,
+                mode=None,
+                vectorizer_path=str(self.vectorizer_path),
+                title_rules_path=self.missing_rules_path,
+            )
+        load.assert_called_once_with("served.ckpt", map_location=inference.device)
+        self.assertIs(inference.model, model)
+        self.assertEqual(inference.mode, "tfidf")
+        self.assertEqual(inference.decision_thresholds, [0.3, 0.6])
+
+    def test_mode_none_rejects_an_unknown_checkpoint_mode(self) -> None:
+        with patch.object(
+            TaxonomyClassifier, "load_from_checkpoint", return_value=_FakeModel(mode="crf")
+        ):
+            with self.assertRaisesRegex(ValueError, "Checkpoint mode must be"):
+                _ = TaxonomyInference(
+                    ckpt_path="served.ckpt",
+                    label_list=None,
+                    mode=None,
+                    vectorizer_path=str(self.vectorizer_path),
+                    title_rules_path=self.missing_rules_path,
+                )
+
     def test_title_rules_json_loads(self) -> None:
         rules_path = self.tmp / "rules.json"
         rules_path.write_text(
