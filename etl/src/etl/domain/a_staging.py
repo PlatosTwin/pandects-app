@@ -11,10 +11,7 @@ from datasketch import MinHash, MinHashLSH
 
 from etl.domain.a_staging_sec_fetch import (
     ExhibitCandidate,
-    SecDailyIndexUnavailable as SecDailyIndexUnavailable,
     _Context,  # pyright: ignore[reportPrivateUsage]
-    _FETCH_MAX_RETRIES as _FETCH_MAX_RETRIES,  # pyright: ignore[reportPrivateUsage]
-    _FETCH_RETRY_BACKOFF_BASE as _FETCH_RETRY_BACKOFF_BASE,  # pyright: ignore[reportPrivateUsage]
     _Logger,  # pyright: ignore[reportPrivateUsage]
     _fetch_exhibit_content,  # pyright: ignore[reportPrivateUsage]
     fetch_material_exhibit_links,

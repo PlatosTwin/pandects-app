@@ -7,14 +7,6 @@ from decimal import Decimal
 from datetime import date, datetime
 from typing import Any, Dict, Optional
 
-from etl.domain.i_tx_metadata_offline import (
-    build_offline_counsel_request_body as build_offline_counsel_request_body,
-    build_offline_counsel_update_params as build_offline_counsel_update_params,
-    build_offline_tx_metadata_request_body as build_offline_tx_metadata_request_body,
-    build_offline_update_params as build_offline_update_params,
-    parse_offline_counsel_response_text as parse_offline_counsel_response_text,
-    parse_offline_tx_metadata_response_text as parse_offline_tx_metadata_response_text,
-)
 from etl.domain.i_tx_metadata_schema import (
     NON_POSITIVE_MEANS_NO_ANSWER_FIELDS,
     RETRY_FOCUS_FIELD_ORDER,
@@ -22,9 +14,6 @@ from etl.domain.i_tx_metadata_schema import (
     TX_METADATA_RETRY_INSTRUCTIONS_WEB_SEARCH,
     _no_answer_if_non_positive,  # pyright: ignore[reportPrivateUsage]
     json_schema_transaction_metadata_web_search_only,
-)
-from etl.domain.i_tx_metadata_update_params import (
-    build_tx_metadata_update_params_web_search_only as build_tx_metadata_update_params_web_search_only,
 )
 
 
