@@ -130,6 +130,11 @@ Failure recovery:
   # it's recorded as "changelog_key" in dumps/latest.json.
   ```
 
+- A failed push keeps its local artifacts, often several GB, in
+  `/tmp/db_sync_artifacts/<timestamp>/` (or under `$BULK_ARTIFACT_ROOT` when
+  that is set). The script prints the path and size on failure. Delete the
+  folder when you no longer need it.
+
 ## Environment variables
 
 See:

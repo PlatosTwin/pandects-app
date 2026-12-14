@@ -86,8 +86,9 @@ R2_BUCKET_NAME="pandects-bulk"
 R2_ENDPOINT="https://7b5e7846d94ee35b35e21999fc4fad5b.r2.cloudflarestorage.com"
 PUBLIC_DEV_BASE="https://bulk.pandects.org"
 
-# Local paths
-BACKUP_ROOT="/tmp/db_sync_artifacts"
+# Local paths. A full push writes several GB here; set BULK_ARTIFACT_ROOT to
+# use another disk.
+BACKUP_ROOT="${BULK_ARTIFACT_ROOT:-/tmp/db_sync_artifacts}"
 TIMESTAMP=$(date +"%Y-%m-%d_%H-%M-%S")
 SESSION_DIR="${BACKUP_ROOT}/${TIMESTAMP}"
 
@@ -495,6 +496,16 @@ fi
 # Row counts are written to the session dir and reused for the release stats.
 echo "📜 [0b/4] Running changelog prechecks..."
 mkdir -p "$SESSION_DIR"
+
+# A failed push keeps its artifacts for inspection; say where they are.
+report_kept_artifacts() {
+  local status=$?
+  if [ "$status" -ne 0 ] && [ -d "$SESSION_DIR" ]; then
+    echo "⚠️  Push failed (exit ${status}). Local artifacts are kept in ${SESSION_DIR}" \
+      "($(du -sh "$SESSION_DIR" 2>/dev/null | cut -f1)). Delete them when done." >&2
+  fi
+}
+trap report_kept_artifacts EXIT
 ROW_COUNTS_FILE="${SESSION_DIR}/row_counts.json"
 CHANGELOG_JSON_FILE="${SESSION_DIR}/changelog.json"
 "$PYTHON_BIN" "${SCRIPT_DIR}/changelog/render_changelog.py" precheck \
