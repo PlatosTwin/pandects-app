@@ -4,6 +4,7 @@ import base64
 import os
 import secrets
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from typing import TypedDict, cast
 
 from typing_extensions import NotRequired
@@ -195,6 +196,9 @@ def decode_access_token(*, token: str, public_key_pem: str, audience: str) -> Ac
     return cast(AccessTokenClaims, cast(object, payload_obj))
 
 
+# MCP auth calls this for every active key on every request; an RSA
+# private-key parse is slow, and the result depends only on the PEM.
+@lru_cache(maxsize=8)
 def public_pem_from_private_pem(private_pem: str) -> str:
     private_key = cast(
         RSAPrivateKey,

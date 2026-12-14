@@ -258,5 +258,88 @@ class McpAuthUnavailableMessageTests(_AuthAppTestCase):
         )
 
 
+class PandectsTokenKeyLookupTests(_AuthAppTestCase):
+    """BE-MA-16: pick the signing key by kid and stop parsing every private PEM per request."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        import backend.app as backend_app
+        from backend.auth.mcp_oauth_runtime import generate_signing_keypair
+        from backend.extensions import db
+        from backend.models.auth import AuthOAuthSigningKey, AuthUser
+
+        with self.app.app_context():
+            _ = AuthOAuthSigningKey.query.delete()
+            self.keys: list[tuple[str, str]] = []
+            for _index in range(3):
+                kid, private_pem = generate_signing_keypair()
+                key = AuthOAuthSigningKey()
+                key.kid = kid
+                key.private_pem = private_pem
+                key.active = True
+                db.session.add(key)
+                self.keys.append((kid, private_pem))
+            user = AuthUser()
+            user.email = f"key-lookup-{self.keys[0][0]}@example.com"
+            user.password_hash = backend_app.generate_password_hash("password123")
+            user.email_verified_at = backend_app._utc_now()
+            db.session.add(user)
+            db.session.commit()
+            self.user_id = user.id
+
+    def _token(self, *, private_pem: str, kid: str) -> str:
+        import jwt
+
+        from backend.auth.mcp_oauth_runtime import access_token_claims
+        from backend.auth.mcp_runtime import mcp_resource_url
+
+        claims = access_token_claims(
+            subject=self.user_id,
+            audience=mcp_resource_url(),
+            scope="sections:search",
+            token_id="token-id",
+        )
+        return jwt.encode(dict(claims), private_pem, algorithm="RS256", headers={"kid": kid, "typ": "JWT"})
+
+    def _authenticate(self, token: str):
+        import backend.auth.mcp_runtime as mcp_runtime
+
+        with self.app.app_context():
+            return mcp_runtime._authenticate_pandects_access_token(token)
+
+    def test_repeat_requests_parse_at_most_one_private_key(self) -> None:
+        import backend.auth.mcp_oauth_runtime as mcp_oauth_runtime
+
+        kid, private_pem = self.keys[-1]
+        token = self._token(private_pem=private_pem, kid=kid)
+        real_load = mcp_oauth_runtime.serialization.load_pem_private_key
+        with patch.object(
+            mcp_oauth_runtime.serialization, "load_pem_private_key", side_effect=real_load
+        ) as load_mock:
+            first = self._authenticate(token)
+            second = self._authenticate(token)
+
+        assert first is not None and second is not None
+        self.assertEqual(first.user_id, self.user_id)
+        self.assertEqual(second.user_id, self.user_id)
+        self.assertLessEqual(load_mock.call_count, 1)
+
+    def test_token_with_wrong_kid_is_still_accepted_by_its_signing_key(self) -> None:
+        _kid, private_pem = self.keys[1]
+        token = self._token(private_pem=private_pem, kid=self.keys[0][0])
+
+        principal = self._authenticate(token)
+
+        assert principal is not None
+        self.assertEqual(principal.user_id, self.user_id)
+
+    def test_token_from_unknown_key_or_not_a_jwt_is_not_a_pandects_token(self) -> None:
+        from backend.auth.mcp_oauth_runtime import generate_signing_keypair
+
+        _other_kid, other_pem = generate_signing_keypair()
+        self.assertIsNone(self._authenticate(self._token(private_pem=other_pem, kid=self.keys[0][0])))
+        self.assertIsNone(self._authenticate("opaque-zitadel-access-token"))
+
+
 if __name__ == "__main__":
     unittest.main()

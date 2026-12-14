@@ -263,7 +263,16 @@ def _authenticate_pandects_access_token(token: str) -> McpPrincipal | None:
         db.session.rollback()
         logger.exception("mcp_auth_signing_keys_unavailable")
         raise RuntimeError("Auth backend is unavailable right now.") from exc
-    for key in active_keys:
+    import jwt
+
+    try:
+        token_kid = jwt.get_unverified_header(token).get("kid")
+    except jwt.PyJWTError:
+        token_kid = None
+    # Try the key the token names first. The other keys stay as a fallback,
+    # so the same tokens are accepted and rejected as before.
+    ordered_keys = sorted(active_keys, key=lambda key: key.kid != token_kid)
+    for key in ordered_keys:
         try:
             payload = decode_access_token(
                 token=token,
