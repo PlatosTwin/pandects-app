@@ -20,12 +20,7 @@ import torch
 import etl.models.ner.ner as ner_cli
 from etl.models.ner.ner_inference import NERInference
 from etl.models.ner.ner_trainer import NERTrainer
-from etl.models.ner.ner_classes import (
-    NERTagger,
-    TrainDataset,
-    ValWindowedDataset,
-    _bootstrap_entity_f1_ci,
-    _process_document,
+from etl.models.ner.bioes import (
     build_bioes_constraints,
     prf1_from_spans,
     prf1_from_spans_lenient,
@@ -33,6 +28,8 @@ from etl.models.ner.ner_classes import (
     spans_to_tags,
     tags_to_spans,
 )
+from etl.models.ner.ner_classes import NERTagger, _bootstrap_entity_f1_ci
+from etl.models.ner.ner_datasets import TrainDataset, ValWindowedDataset, _process_document
 from etl.models.ner.ner_constants import NER_CKPT_PATH, NER_LABEL_LIST
 from etl.models.ner.utils import paths as ner_paths
 

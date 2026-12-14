@@ -34,18 +34,21 @@ if TYPE_CHECKING:
     from .config import OPTUNA_BEST_CONFIG_PATH
     from .ner_constants import NER_CKPT_PATH
     from .utils.paths import CONFIG_NER_DIR, EVAL_NER_DIR, LOG_NER_DIR, get_job_id
-    from .ner_classes import NERTagger, NERDataModule
+    from .ner_classes import NERTagger
+    from .ner_datasets import NERDataModule
 else:
     try:
         from .config import OPTUNA_BEST_CONFIG_PATH
         from .ner_constants import NER_CKPT_PATH
         from .utils.paths import CONFIG_NER_DIR, EVAL_NER_DIR, LOG_NER_DIR, get_job_id
-        from .ner_classes import NERTagger, NERDataModule
+        from .ner_classes import NERTagger
+        from .ner_datasets import NERDataModule
     except ImportError:  # pragma: no cover - supports running as a script
         from config import OPTUNA_BEST_CONFIG_PATH
         from ner_constants import NER_CKPT_PATH
         from utils.paths import CONFIG_NER_DIR, EVAL_NER_DIR, LOG_NER_DIR, get_job_id
-        from ner_classes import NERTagger, NERDataModule
+        from ner_classes import NERTagger
+        from ner_datasets import NERDataModule
 
 PrecisionInput = Literal["bf16-mixed", "32-true"]
 

@@ -39,7 +39,8 @@ if TYPE_CHECKING:
     )
     from .ner_constants import NER_LABEL_LIST
     from .utils.paths import CONFIG_NER_DIR, DATA_NER_DIR, EVAL_NER_DIR, LOG_NER_DIR, get_job_id
-    from .ner_classes import NERTagger, NERDataModule
+    from .ner_classes import NERTagger
+    from .ner_datasets import NERDataModule
     from .ner_inference import NERInference
     from .ner_trainer import (
         NER_CKPT,
@@ -61,7 +62,8 @@ else:
         )
         from .ner_constants import NER_LABEL_LIST
         from .utils.paths import CONFIG_NER_DIR, DATA_NER_DIR, EVAL_NER_DIR, LOG_NER_DIR, get_job_id
-        from .ner_classes import NERTagger, NERDataModule
+        from .ner_classes import NERTagger
+        from .ner_datasets import NERDataModule
         from .ner_inference import NERInference
         from .ner_trainer import (
             NER_CKPT,
@@ -82,7 +84,8 @@ else:
         )
         from ner_constants import NER_LABEL_LIST
         from utils.paths import CONFIG_NER_DIR, DATA_NER_DIR, EVAL_NER_DIR, LOG_NER_DIR, get_job_id
-        from ner_classes import NERTagger, NERDataModule
+        from ner_classes import NERTagger
+        from ner_datasets import NERDataModule
         from ner_inference import NERInference
         from ner_trainer import (
             NER_CKPT,
