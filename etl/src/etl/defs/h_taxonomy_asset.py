@@ -46,6 +46,7 @@ from etl.utils.logical_job_runs import (
     should_skip_managed_stage,
 )
 from etl.utils.openai_batch import (
+    create_responses_batch_once,
     extract_output_text_from_batch_body,
     poll_batch_until_terminal,
     read_openai_file_text,
@@ -813,9 +814,9 @@ def _create_and_apply_taxonomy_llm_batch(
     jsonl_bytes.name = TAXONOMY_LLM_REQUEST_FILENAME
 
     input_file = client.files.create(purpose="batch", file=jsonl_bytes)
-    batch = client.batches.create(
+    batch = create_responses_batch_once(
+        client,
         input_file_id=input_file.id,
-        endpoint="/v1/responses",
         completion_window=TAXONOMY_LLM_COMPLETION_WINDOW,
     )
     with engine.begin() as conn:

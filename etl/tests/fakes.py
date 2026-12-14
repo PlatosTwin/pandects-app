@@ -293,6 +293,22 @@ class FakeOpenAIBatches:
         return self._retrieved[len(self.retrieved_ids) - 1]
 
 
+class FakeOpenAIShell:
+    """Stands in for `openai.OpenAI` with a test's own `files` and `batches`
+    fakes. `with_options()` records its options and returns the same object,
+    as the batch create helper calls `client.with_options(max_retries=0)`.
+    """
+
+    def __init__(self, *, files: object, batches: object) -> None:
+        self.files: object = files
+        self.batches: object = batches
+        self.with_options_calls: list[dict[str, object]] = []
+
+    def with_options(self, **options: object) -> "FakeOpenAIShell":
+        self.with_options_calls.append(dict(options))
+        return self
+
+
 class FakeOpenAIClient:
     """Stands in for `openai.OpenAI` in the batch assets.
 
@@ -316,3 +332,8 @@ class FakeOpenAIClient:
             output_text, offer=offered, text_as_method=text_as_method
         )
         self.batches: FakeOpenAIBatches = FakeOpenAIBatches(retrieved, offer=offered)
+        self.with_options_calls: list[dict[str, object]] = []
+
+    def with_options(self, **options: object) -> "FakeOpenAIClient":
+        self.with_options_calls.append(dict(options))
+        return self
