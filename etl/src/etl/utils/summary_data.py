@@ -11,6 +11,23 @@ from etl.defs.resources import DBResource
 from etl.utils.pipeline_state_sql import canonical_stage_state_sql
 
 
+# Every table that refresh_summary_data empties and rebuilds.
+_SUMMARY_TABLES = (
+    "summary_data",
+    "agreement_status_summary",
+    "agreement_deal_type_summary",
+    "agreement_overview_summary",
+    "agreement_ownership_mix_summary",
+    "agreement_ownership_deal_size_summary",
+    "agreement_buyer_type_matrix_summary",
+    "agreement_target_industry_summary",
+    "agreement_industry_pairing_summary",
+    "agreement_filter_option_summary",
+    "agreement_metadata_field_coverage_summary",
+    "agreement_counsel_leaderboard_summary",
+    "agreement_index_summary",
+)
+
 _TREND_TARGET_BUCKET_ORDER = ("public", "private")
 _TREND_BUYER_BUCKET_ORDER = (
     "public_buyer",
@@ -1051,10 +1068,6 @@ def _refresh_agreement_trends_summary_tables(conn: Connection, *, schema: str) -
     buyer_type_matrix_table = f"{schema}.agreement_buyer_type_matrix_summary"
     target_industry_table = f"{schema}.agreement_target_industry_summary"
     industry_pairing_table = f"{schema}.agreement_industry_pairing_summary"
-    filter_option_table = f"{schema}.agreement_filter_option_summary"
-    metadata_field_coverage_table = f"{schema}.agreement_metadata_field_coverage_summary"
-    counsel_leaderboard_table = f"{schema}.agreement_counsel_leaderboard_summary"
-    agreement_index_table = f"{schema}.agreement_index_summary"
 
     _ = conn.execute(
         text(
@@ -1265,20 +1278,6 @@ def refresh_summary_data(
     schema = db.database
     engine = db.get_engine()
 
-    summary_table = f"{schema}.summary_data"
-    status_summary_table = f"{schema}.agreement_status_summary"
-    deal_type_summary_table = f"{schema}.agreement_deal_type_summary"
-    overview_summary_table = f"{schema}.agreement_overview_summary"
-    ownership_mix_table = f"{schema}.agreement_ownership_mix_summary"
-    ownership_deal_size_table = f"{schema}.agreement_ownership_deal_size_summary"
-    buyer_type_matrix_table = f"{schema}.agreement_buyer_type_matrix_summary"
-    target_industry_table = f"{schema}.agreement_target_industry_summary"
-    industry_pairing_table = f"{schema}.agreement_industry_pairing_summary"
-    filter_option_table = f"{schema}.agreement_filter_option_summary"
-    metadata_field_coverage_table = f"{schema}.agreement_metadata_field_coverage_summary"
-    counsel_leaderboard_table = f"{schema}.agreement_counsel_leaderboard_summary"
-    agreement_index_table = f"{schema}.agreement_index_summary"
-
     lock_name = f"{schema}.summary_data_refresh"
     lock_timeout_seconds = 300
 
@@ -1307,19 +1306,8 @@ def refresh_summary_data(
                 table="agreement_overview_summary",
             )
             _ensure_agreement_trends_summary_tables(conn, schema=schema)
-            _ = conn.execute(text(f"TRUNCATE TABLE {summary_table}"))
-            _ = conn.execute(text(f"TRUNCATE TABLE {status_summary_table}"))
-            _ = conn.execute(text(f"TRUNCATE TABLE {deal_type_summary_table}"))
-            _ = conn.execute(text(f"TRUNCATE TABLE {overview_summary_table}"))
-            _ = conn.execute(text(f"TRUNCATE TABLE {ownership_mix_table}"))
-            _ = conn.execute(text(f"TRUNCATE TABLE {ownership_deal_size_table}"))
-            _ = conn.execute(text(f"TRUNCATE TABLE {buyer_type_matrix_table}"))
-            _ = conn.execute(text(f"TRUNCATE TABLE {target_industry_table}"))
-            _ = conn.execute(text(f"TRUNCATE TABLE {industry_pairing_table}"))
-            _ = conn.execute(text(f"TRUNCATE TABLE {filter_option_table}"))
-            _ = conn.execute(text(f"TRUNCATE TABLE {metadata_field_coverage_table}"))
-            _ = conn.execute(text(f"TRUNCATE TABLE {counsel_leaderboard_table}"))
-            _ = conn.execute(text(f"TRUNCATE TABLE {agreement_index_table}"))
+            for table in _SUMMARY_TABLES:
+                _ = conn.execute(text(f"TRUNCATE TABLE {schema}.{table}"))
             _build_summary_temp_tables(conn, schema=schema)
             _refresh_summary_table(conn, schema=schema)
             _refresh_status_summary_table(conn, schema=schema)
