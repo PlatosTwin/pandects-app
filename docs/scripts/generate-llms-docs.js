@@ -8,7 +8,7 @@ const STATIC = path.join(ROOT, "static");
 const STATIC_LLMS = path.join(STATIC, "llms", "pandects");
 const STATIC_GUIDES = path.join(STATIC, "llms", "guides");
 const DOCS_DIR = path.join(ROOT, "docs");
-const SITE_URL = "https://docs.pandects.org";
+const SITE_URL = require("../../branding/links.json").docsSiteUrl;
 
 fs.mkdirSync(STATIC_LLMS, { recursive: true });
 fs.mkdirSync(STATIC_GUIDES, { recursive: true });
@@ -43,6 +43,7 @@ const GUIDES = [
   readGuide("guides/request-patterns.md"),
   readGuide("guides/error-model.md"),
   readGuide("guides/changelog.md"),
+  readGuide("guides/bulk-data-schema.md"),
   readGuide("mcp/setup.md"),
   readGuide("mcp/using.md"),
   readGuide("mcp/technical-details.md"),
