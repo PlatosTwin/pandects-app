@@ -68,18 +68,39 @@ def _int(value: Any) -> int:
     return int(value) if value is not None else 0
 
 
-def fetch_states(conn: Connection, schema: str, agreement_uuids: Sequence[str]) -> dict[str, AgreementState]:
-    """State for each uuid asked for. A uuid with no agreements row has `exists=False`."""
+def fetch_states(
+    conn: Connection, schema: str, agreement_uuids: Sequence[str] | None
+) -> dict[str, AgreementState]:
+    """State for each uuid asked for; a uuid with no agreements row has `exists=False`.
+
+    `None` reads every agreement in the table.
+    """
+    if agreement_uuids is None:
+        fields: dict[str, dict[str, Any]] = {}
+        _read_states(conn, schema, fields, where="", params={})
+        return {u: AgreementState(agreement_uuid=u, **values) for u, values in fields.items()}
     uuids = sorted({u.lower() for u in agreement_uuids})
-    fields: dict[str, dict[str, Any]] = {u: {} for u in uuids}
-    agreements_q = text(
+    fields = {u: {} for u in uuids}
+    for chunk in chunked(uuids):
+        _read_states(conn, schema, fields, where="WHERE agreement_uuid IN :auuids", params={"auuids": tuple(chunk)})
+    return {u: AgreementState(agreement_uuid=u, **values) for u, values in fields.items()}
+
+
+def _read_states(
+    conn: Connection, schema: str, fields: dict[str, dict[str, Any]], *, where: str, params: dict[str, Any]
+) -> None:
+    def query(sql: str) -> Any:
+        statement = text(sql)
+        return statement.bindparams(bindparam("auuids", expanding=True)) if params else statement
+
+    agreements_q = query(
         f"""
         SELECT agreement_uuid, status, source, paginated
         FROM {schema}.agreements
-        WHERE agreement_uuid IN :auuids
+        {where}
         """
-    ).bindparams(bindparam("auuids", expanding=True))
-    components_q = text(
+    )
+    components_q = query(
         f"""
         {canonical_components_cte_sql(schema)}
         SELECT
@@ -88,10 +109,10 @@ def fetch_states(conn: Connection, schema: str, agreement_uuids: Sequence[str]) 
             latest_xml_reason_code, latest_xml_ai_repair_attempted, latest_section_count,
             has_stale_body_tags
         FROM state_components
-        WHERE agreement_uuid IN :auuids
+        {where}
         """
-    ).bindparams(bindparam("auuids", expanding=True))
-    pages_q = text(
+    )
+    pages_q = query(
         f"""
         SELECT
             agreement_uuid,
@@ -99,44 +120,42 @@ def fetch_states(conn: Connection, schema: str, agreement_uuids: Sequence[str]) 
             SUM(CASE WHEN gold_label IS NULL OR TRIM(gold_label) = '' THEN 1 ELSE 0 END)
                 AS pages_without_gold_label
         FROM {schema}.pages
-        WHERE agreement_uuid IN :auuids
+        {where or "WHERE agreement_uuid IS NOT NULL"}
         GROUP BY agreement_uuid
         """
-    ).bindparams(bindparam("auuids", expanding=True))
-
-    for chunk in chunked(uuids):
-        params = {"auuids": tuple(chunk)}
-        for row in conn.execute(agreements_q, params).mappings().fetchall():
-            paginated = row["paginated"]
-            fields[str(row["agreement_uuid"]).lower()].update(
-                exists=True,
-                status=row["status"],
-                source=row["source"],
-                paginated=None if paginated is None else bool(paginated),
-            )
-        for row in conn.execute(components_q, params).mappings().fetchall():
-            version = row["latest_xml_version"]
-            fields[str(row["agreement_uuid"]).lower()].update(
-                in_pipeline=True,
-                agreement_is_gated=bool(row["agreement_is_gated"]),
-                page_is_gated=bool(row["page_is_gated"]),
-                page_count=_int(row["page_count"]),
-                body_page_count=_int(row["body_page_count"]),
-                tagged_body_page_count=_int(row["tagged_body_page_count"]),
-                has_latest_xml=bool(row["has_latest_xml"]),
-                latest_xml_version=None if version is None else int(version),
-                latest_xml_status=row["latest_xml_status"],
-                latest_xml_reason_code=row["latest_xml_reason_code"],
-                latest_xml_ai_repair_attempted=bool(row["latest_xml_ai_repair_attempted"]),
-                latest_section_count=_int(row["latest_section_count"]),
-                has_stale_body_tags=bool(row["has_stale_body_tags"]),
-            )
-        for row in conn.execute(pages_q, params).mappings().fetchall():
-            fields[str(row["agreement_uuid"]).lower()].update(
+    )
+    for row in conn.execute(agreements_q, params).mappings().fetchall():
+        paginated = row["paginated"]
+        fields.setdefault(str(row["agreement_uuid"]).lower(), {}).update(
+            exists=True,
+            status=row["status"],
+            source=row["source"],
+            paginated=None if paginated is None else bool(paginated),
+        )
+    for row in conn.execute(components_q, params).mappings().fetchall():
+        version = row["latest_xml_version"]
+        fields.setdefault(str(row["agreement_uuid"]).lower(), {}).update(
+            in_pipeline=True,
+            agreement_is_gated=bool(row["agreement_is_gated"]),
+            page_is_gated=bool(row["page_is_gated"]),
+            page_count=_int(row["page_count"]),
+            body_page_count=_int(row["body_page_count"]),
+            tagged_body_page_count=_int(row["tagged_body_page_count"]),
+            has_latest_xml=bool(row["has_latest_xml"]),
+            latest_xml_version=None if version is None else int(version),
+            latest_xml_status=row["latest_xml_status"],
+            latest_xml_reason_code=row["latest_xml_reason_code"],
+            latest_xml_ai_repair_attempted=bool(row["latest_xml_ai_repair_attempted"]),
+            latest_section_count=_int(row["latest_section_count"]),
+            has_stale_body_tags=bool(row["has_stale_body_tags"]),
+        )
+    for row in conn.execute(pages_q, params).mappings().fetchall():
+        key = str(row["agreement_uuid"]).lower()
+        if key in fields:
+            fields[key].update(
                 review_flagged_pages=_int(row["review_flagged_pages"]),
                 pages_without_gold_label=_int(row["pages_without_gold_label"]),
             )
-    return {u: AgreementState(agreement_uuid=u, **values) for u, values in fields.items()}
 
 
 PAGINATION_GATE_REASON = (

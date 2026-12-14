@@ -1,0 +1,203 @@
+"""Read-only report: where each agreement stands, what waits at each gate, and why.
+
+Every agreement in scope gets exactly one position, so the position counts add
+up to the scope. A gate is a position that needs a judgment before the
+pipeline can go on; a `waiting:` position needs only the named step to run.
+Nothing in this module writes.
+"""
+# pyright: reportAny=false, reportExplicitAny=false
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Sequence
+from typing import Any
+
+from sqlalchemy import bindparam, text
+from sqlalchemy.engine import Connection
+
+from etl.agent.state import (
+    PAGINATION_GATE_REASON,
+    AgreementState,
+    chunked,
+    fetch_states,
+    page_gate_reason,
+)
+
+POSITION_ORDER = (
+    "invalid_agreement",
+    "gate:validity",
+    "gate:pagination",
+    "waiting:pre_processing",
+    "gate:page_review",
+    "waiting:tagging",
+    "waiting:xml_build",
+    "waiting:xml_verify",
+    "gate:invalid_xml",
+    "waiting:sections",
+    "processed",
+)
+
+GATES: dict[str, dict[str, str]] = {
+    "validity": {
+        "what": "agreements.status is NULL: the auto-verify rule did not pass, and nobody has said "
+        + "whether the filing is a usable agreement. No pages are made until status is set.",
+        "next": "review contract `validity`: a verdict of verified or invalid per agreement",
+    },
+    "pagination": {
+        "what": "agreements.paginated = 0: the document split into 10 or fewer pages, or one page "
+        + "has more than 2,000 words. No pages were written. The gate is intentional.",
+        "next": "none in the pipeline: leave these, or ask the owner",
+    },
+    "page_review": {
+        "what": "the page classifier's labels are too uncertain (review_flag = 1 with pages lacking "
+        + "gold_label), or fewer than 5 pages are labeled body. Tagging does not run.",
+        "next": "review contract `page-labels`: a gold label for every page of the agreement",
+    },
+    "invalid_xml": {
+        "what": "the latest XML failed the hard rules. No sections are cut from it.",
+        "next": "review contract `xml-repair`: a tag or label fix that passes the rules, or a hand-accept",
+    },
+    "duplicates": {
+        "what": "pairs the dedupe guard could not decide (agreement_dedupe_review.resolved = 0). "
+        + "This list holds nothing back: both agreements keep moving through the pipeline.",
+        "next": "review contract `duplicates`: keep both, or name the copy to retire",
+    },
+}
+
+
+def position_of(state: AgreementState) -> str:
+    """The one place an agreement stands in the pipeline."""
+    if not state.exists or not state.in_pipeline:
+        return "invalid_agreement"
+    if state.is_not_paginated:
+        return "gate:pagination"
+    if state.page_count == 0:
+        return "gate:validity" if state.agreement_is_gated else "waiting:pre_processing"
+    if state.body_page_count == 0 or state.tagged_body_page_count < state.body_page_count:
+        return "gate:page_review" if state.page_is_gated else "waiting:tagging"
+    if not state.has_latest_xml or state.has_stale_body_tags:
+        return "waiting:xml_build"
+    if state.latest_xml_status is None:
+        return "waiting:xml_verify"
+    if state.latest_xml_status != "verified":
+        return "gate:invalid_xml"
+    if state.latest_section_count == 0:
+        return "waiting:sections"
+    return "processed"
+
+
+def _invalid_xml_reasons(conn: Connection, schema: str, uuids: Sequence[str]) -> dict[str, str]:
+    """`code x count` for the stored reasons of each agreement's latest XML."""
+    by_agreement: dict[str, Counter[str]] = {}
+    query = text(
+        f"""
+        SELECT r.agreement_uuid, r.reason_code, COUNT(*) AS n
+        FROM {schema}.xml_status_reasons r
+        JOIN {schema}.xml x
+          ON x.agreement_uuid = r.agreement_uuid
+         AND x.version = r.xml_version
+         AND x.latest = 1
+        WHERE r.agreement_uuid IN :auuids
+        GROUP BY r.agreement_uuid, r.reason_code
+        """
+    ).bindparams(bindparam("auuids", expanding=True))
+    for chunk in chunked(sorted(uuids)):
+        for row in conn.execute(query, {"auuids": tuple(chunk)}).mappings().fetchall():
+            by_agreement.setdefault(str(row["agreement_uuid"]), Counter())[str(row["reason_code"])] += int(row["n"])
+    return {
+        u: ", ".join(f"{code} x{n}" for code, n in sorted(codes.items(), key=lambda item: (-item[1], item[0])))
+        for u, codes in by_agreement.items()
+    }
+
+
+def _open_duplicate_pairs(conn: Connection, schema: str, scope: set[str] | None) -> list[dict[str, Any]]:
+    rows = conn.execute(
+        text(
+            f"""
+            SELECT review_id, new_agreement_uuid, existing_agreement_uuid, reason,
+                   jaccard, containment, fingerprint_match, created_at
+            FROM {schema}.agreement_dedupe_review
+            WHERE resolved = 0
+            ORDER BY review_id
+            """
+        )
+    ).mappings().fetchall()
+    pairs = [dict(row) for row in rows]
+    if scope is None:
+        return pairs
+    return [
+        pair
+        for pair in pairs
+        if str(pair["new_agreement_uuid"]) in scope or str(pair["existing_agreement_uuid"]) in scope
+    ]
+
+
+def _staging_cursor(conn: Connection, schema: str) -> dict[str, Any]:
+    row = conn.execute(
+        text(
+            f"""
+            SELECT run_id, status, last_pulled_from, last_pulled_to, rows_inserted
+            FROM {schema}.pipeline_runs
+            WHERE last_pulled_to IS NOT NULL
+            ORDER BY last_pulled_to DESC, run_time DESC
+            LIMIT 1
+            """
+        )
+    ).mappings().first()
+    return dict(row) if row is not None else {}
+
+
+def build_status(conn: Connection, schema: str, agreement_uuids: Sequence[str] | None) -> dict[str, Any]:
+    """The status report for the given uuids, or for every agreement when None."""
+    states = fetch_states(conn, schema, agreement_uuids)
+    positions: dict[str, list[str]] = {name: [] for name in POSITION_ORDER}
+    for uuid in sorted(states):
+        positions[position_of(states[uuid])].append(uuid)
+
+    invalid_xml = positions["gate:invalid_xml"]
+    xml_reasons = _invalid_xml_reasons(conn, schema, invalid_xml) if invalid_xml else {}
+    gate_items: dict[str, dict[str, str]] = {
+        "validity": {u: "status is NULL; no verdict yet" for u in positions["gate:validity"]},
+        "pagination": {u: PAGINATION_GATE_REASON for u in positions["gate:pagination"]},
+        "page_review": {
+            u: page_gate_reason(states[u]) or "held by the page gate" for u in positions["gate:page_review"]
+        },
+        "invalid_xml": {
+            u: (xml_reasons.get(u) or str(states[u].latest_xml_reason_code or "no stored reason"))
+            + ("; model repair already attempted" if states[u].latest_xml_ai_repair_attempted else "")
+            for u in invalid_xml
+        },
+    }
+    pairs = _open_duplicate_pairs(conn, schema, None if agreement_uuids is None else set(states))
+
+    gates: dict[str, dict[str, Any]] = {
+        name: {**GATES[name], "count": len(items), "items": items} for name, items in gate_items.items()
+    }
+    gates["duplicates"] = {**GATES["duplicates"], "count": len(pairs), "pairs": pairs}
+    unknown = sorted(u for u, state in states.items() if not state.exists)
+    return {
+        "command": "status",
+        "counts": {
+            "agreements": len(states),
+            "positions": {name: len(uuids) for name, uuids in positions.items()},
+            "gates": {name: gate["count"] for name, gate in gates.items()},
+        },
+        "gates": gates,
+        "positions": positions,
+        "unknown_uuids": unknown,
+        "staging_cursor": _staging_cursor(conn, schema),
+    }
+
+
+def status_lines(status: dict[str, Any]) -> list[str]:
+    """Short text lines for a terminal reader; the JSON carries the detail."""
+    counts = status["counts"]
+    lines = [f"STATUS agreements {counts['agreements']}"]
+    lines += [f"STATUS position {name} {n}" for name, n in counts["positions"].items() if n]
+    for name, n in counts["gates"].items():
+        lines.append(f"STATUS gate {name} {n}" + (f" | next: {GATES[name]['next']}" if n else ""))
+    cursor = status.get("staging_cursor") or {}
+    if cursor:
+        lines.append(f"STATUS staging last_pulled_to {cursor.get('last_pulled_to')} ({cursor.get('status')})")
+    return lines

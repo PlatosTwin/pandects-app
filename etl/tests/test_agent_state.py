@@ -71,6 +71,21 @@ class FetchStatesTests(unittest.TestCase):
         self.assertTrue(all(sql.lstrip().upper().startswith(("SELECT", "WITH")) for sql in conn.executed_sql))
 
 
+class FetchAllStatesTests(unittest.TestCase):
+    def test_none_reads_the_whole_table_without_an_in_list(self) -> None:
+        def respond(sql: str, params: object) -> FakeResult:
+            self.assertEqual(params, {})
+            self.assertNotIn(":auuids", sql)
+            if "state_components" in sql or "review_flagged_pages" in sql:
+                return FakeResult()
+            return FakeResult([{"agreement_uuid": "a-9", "status": None, "source": "dma", "paginated": None}])
+
+        states = fetch_states(RecordingConnection(respond), "pdx", None)  # pyright: ignore[reportArgumentType]
+        self.assertEqual(list(states), ["a-9"])
+        self.assertTrue(states["a-9"].exists)
+        self.assertIsNone(states["a-9"].paginated)
+
+
 class ReasonTests(unittest.TestCase):
     def test_unknown_and_invalid_agreements(self) -> None:
         self.assertEqual(not_in_pipeline_reason(AgreementState("x")), "unknown agreement uuid")
