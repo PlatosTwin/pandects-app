@@ -135,6 +135,16 @@ Files that production loads at run time. Every `model_files/` folder is git-igno
 
 Saved model files are loaded by path from the `*_constants.py` modules (`NER_CKPT_PATH`, `CLASSIFIER_CRF_PATH`, `TAXONOMY_CKPT_PATH`, and others). A pickle or checkpoint can name a class by its module path. Do not move or rename a class or function in `models/` before you check how each saved file is loaded.
 
+## Billed providers
+
+OpenAI, Anthropic, Voyage and DeepSeek cost money per call. One switch controls all of them, and it is off by default.
+
+- `etl/src/etl/utils/billed.py` is the only module that imports a billed SDK or builds a client. Each asset's `_oai_client()` or `_voyage_client()` calls it.
+- With the switch off, a billed step raises `BilledProvidersDisabled` before it sends a request, also when the API key is set.
+- To turn it on for one Dagster run, set `allow_billed_providers: true` in the `pipeline_config` resource config. Outside a Dagster run, set `PANDECTS_ALLOW_BILLED_PROVIDERS=1`. Do either only with the owner's go-ahead for the spend.
+- `etl/tests/test_billed_switch.py` fails if another module imports `openai`, `anthropic` or `voyageai` at run time or builds a client.
+- TypeSafe (page classification) is not behind the switch.
+
 ## Contracts
 
 - The tables and columns the backend reads, and the tables in `bulk/public_tables.txt`. A change to a public table needs a `bulk/changelog/changelog.yml` entry and updated `bulk/schema_docs/table_docs.yml`.

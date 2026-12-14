@@ -3,7 +3,6 @@
 
 import io
 import json
-import os
 import xml.etree.ElementTree as ET
 from typing import TYPE_CHECKING, Any, Dict, List, Tuple
 
@@ -14,6 +13,7 @@ from dagster import AssetExecutionContext
 from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Connection
 
+from etl.utils import billed
 from etl.defs.c_tagging_asset import (
     ingestion_cleanup_a_tagging_asset,
     regular_ingest_tagging_asset,
@@ -79,12 +79,7 @@ XML_VERIFY_INSTRUCTIONS = (
 
 
 def _oai_client() -> "OpenAI":
-    from openai import OpenAI
-
-    api_key = os.getenv("OPENAI_API_KEY")
-    if not api_key:
-        raise ValueError("OPENAI_API_KEY is required for xml_verify_asset.")
-    return OpenAI(api_key=api_key)
+    return billed.openai_client("xml_verify_asset")
 
 
 def _fetch_unpulled_xml_verify_batch(

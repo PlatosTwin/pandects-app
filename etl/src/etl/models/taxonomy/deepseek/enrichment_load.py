@@ -20,15 +20,15 @@ Run from repo root:
 from __future__ import annotations
 
 import argparse
-import importlib
 import json
 import logging
-import os
 import sys
 from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
+
+from etl.utils import billed
 
 from enrichment_lib import (
     EMBED_MODEL,
@@ -46,11 +46,7 @@ _VOYAGE_EMBED_BATCH_SIZE = 128
 
 def _voyage_client() -> Any:
     load_envs()
-    api_key = os.getenv("VOYAGE_API_KEY")
-    if not api_key:
-        raise ValueError("VOYAGE_API_KEY is required to embed taxonomy nodes.")
-    voyageai = importlib.import_module("voyageai")
-    return voyageai.Client(api_key=api_key)
+    return billed.voyage_client("enrichment_load.py (embed taxonomy nodes)")
 
 
 def _embed_documents(client: Any, documents: list[str]) -> list[list[float]]:

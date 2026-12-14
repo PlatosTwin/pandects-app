@@ -17,7 +17,6 @@ Runs in batched mode only. Mode and batch size via PipelineConfig.
 
 import io
 import json
-import os
 import time
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from typing import TYPE_CHECKING, Any, Dict, List, Sequence, Tuple
@@ -27,6 +26,7 @@ from dagster import AssetExecutionContext
 from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Connection
 
+from etl.utils import billed
 from etl.domain.counsel import (
     canonicalize_counsel_name,
     format_counsel_display_name,
@@ -85,12 +85,7 @@ COUNSEL_SECTION_STANDARD_ID = "d75eeddb4839a607"
 
 
 def _oai_client() -> "OpenAI":
-    from openai import OpenAI
-
-    api_key = os.getenv("OPENAI_API_KEY")
-    if not api_key:
-        raise ValueError("OPENAI_API_KEY is required for tx_metadata_asset.")
-    return OpenAI(api_key=api_key)
+    return billed.openai_client("tx_metadata_asset")
 
 
 def _has_text_sql(column_sql: str) -> str:

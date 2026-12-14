@@ -21,9 +21,9 @@ import dagster as dg
 from dagster import AssetExecutionContext
 from sqlalchemy import text, bindparam
 from sqlalchemy.engine import Connection
-import os
 import time
 
+from etl.utils import billed
 from etl.defs.resources import DBResource, PipelineConfig
 from etl.defs.resources import AIRepairAttemptPriority
 from etl.defs.f_xml_asset import (
@@ -70,12 +70,7 @@ if TYPE_CHECKING:
 
 
 def _oai_client() -> "OpenAI":
-    from openai import OpenAI
-
-    api_key = os.getenv("OPENAI_API_KEY")
-    if not api_key:
-        raise ValueError("OPENAI_API_KEY is required for ai_repair assets.")
-    return OpenAI(api_key=api_key)
+    return billed.openai_client("ai_repair assets")
 
 
 AI_REPAIR_ELIGIBLE_XML_REASON_CODES: Tuple[str, ...] = (

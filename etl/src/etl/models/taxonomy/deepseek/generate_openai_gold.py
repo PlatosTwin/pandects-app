@@ -25,14 +25,13 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-import os
 import sys
 import time
 from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
-from openai import OpenAI
+from etl.utils import billed
 
 
 REPO_ROOT = Path(__file__).resolve().parents[6]
@@ -154,11 +153,11 @@ def main() -> int:
     log = logging.getLogger("generate_openai_gold")
 
     load_dotenv(BACKEND_ENV)
-    api_key = os.environ.get("OPENAI_API_KEY")
-    if not api_key:
-        log.error("OPENAI_API_KEY not set (looked in env and %s)", BACKEND_ENV)
+    try:
+        client = billed.openai_client("generate_openai_gold.py")
+    except (billed.BilledProvidersDisabled, ValueError) as exc:
+        log.error("%s (looked in env and %s)", exc, BACKEND_ENV)
         return 2
-    client = OpenAI(api_key=api_key)
 
     log.info("reading rows from %s", args.input)
     rows = _load_jsonl(args.input)

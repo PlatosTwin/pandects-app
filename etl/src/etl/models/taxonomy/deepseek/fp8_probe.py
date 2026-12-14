@@ -22,14 +22,18 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-import os
 import random
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
-from openai import OpenAI
+from typing import TYPE_CHECKING
+
+from etl.utils import billed
+
+if TYPE_CHECKING:
+    from openai import OpenAI
 from sqlalchemy import text
 
 from enrichment_lib import build_engine
@@ -37,7 +41,6 @@ from enrichment_lib import build_engine
 DEEPSEEK_DIR = Path(__file__).resolve().parent
 DATA_DIR = DEEPSEEK_DIR / "data"
 
-API_KEY = os.environ["DEEPSEEK_API_KEY"]
 BASE_URL = "https://api.deepseek.com"
 MODEL = "deepseek-v4-pro"
 
@@ -172,7 +175,7 @@ def main() -> int:
     log.info("probing %d sections through FP8 (%s @ %s)",
              len(sample), MODEL, BASE_URL)
 
-    client = OpenAI(api_key=API_KEY, base_url=BASE_URL)
+    client = billed.deepseek_client("fp8_probe.py", base_url=BASE_URL)
     results: dict[str, tuple[set[str], str | None]] = {}
 
     def _job(sid: str) -> tuple[str, set[str], str | None]:

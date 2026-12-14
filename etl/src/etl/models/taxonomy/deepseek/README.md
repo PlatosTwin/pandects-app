@@ -14,8 +14,10 @@ at `etl/taxonomy/legacy/section_v2.yaml`.
 No production code imports this folder. No Dagster definition, `etl.defs`,
 `etl.domain` or `etl.utils` module refers to it. The scripts are not a package:
 they import each other by bare module name (`from enrichment_lib import ...`)
-and must run from this folder or with it on `sys.path`. They import no `etl.*`
-module.
+and must run from this folder or with it on `sys.path`. The only `etl.*` module
+they import is `etl.utils.billed`, which builds every OpenAI, DeepSeek and
+Voyage client. Billed providers are off by default, so a script that needs one
+stops with an error unless `PANDECTS_ALLOW_BILLED_PROVIDERS=1` is set.
 
 ## Scripts that are unsafe to run
 
