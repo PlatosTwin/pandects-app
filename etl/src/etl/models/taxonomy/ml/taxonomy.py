@@ -65,8 +65,9 @@ from .taxonomy_classes import (
 from .taxonomy_text import (
     clean_article_title,
     clean_section_title,
+    combine_taxonomy_text,
 )
-from .inference import TaxonomyInference, _LogitsOutput, _combine_text
+from .inference import LogitsOutput, TaxonomyInference
 from .model_score import normalized_weights, validate_model_score_weights
 from .title_rules import resolve_title_rule_label, sort_prefix_rules
 
@@ -969,15 +970,15 @@ class TaxonomyTrainer:
             section_title_te = cast(pd.Series, te["section_title"]).astype(str).tolist()
             section_text_te = cast(pd.Series, te["section_text"]).astype(str).tolist()
             texts_tr = [
-                _combine_text(str(a), str(s), str(t))
+                combine_taxonomy_text(str(a), str(s), str(t))
                 for a, s, t in zip(article_title_tr, section_title_tr, section_text_tr)
             ]
             texts_va = [
-                _combine_text(str(a), str(s), str(t))
+                combine_taxonomy_text(str(a), str(s), str(t))
                 for a, s, t in zip(article_title_va, section_title_va, section_text_va)
             ]
             texts_te = [
-                _combine_text(str(a), str(s), str(t))
+                combine_taxonomy_text(str(a), str(s), str(t))
                 for a, s, t in zip(article_title_te, section_title_te, section_text_te)
             ]
             self.vectorizer = TfidfVectorizer(
@@ -1284,7 +1285,7 @@ class TaxonomyTrainer:
                         for key, value in batch.items()
                         if key in ("input_ids", "attention_mask", "token_type_ids")
                     }
-                    outputs = cast(_LogitsOutput, model(**model_inputs))
+                    outputs = cast(LogitsOutput, model(**model_inputs))
                 else:
                     if not isinstance(batch, (tuple, list)) or len(batch) != 2:
                         raise ValueError(
@@ -1292,7 +1293,7 @@ class TaxonomyTrainer:
                         )
                     features_tensor = cast(torch.Tensor, batch[0]).to(self.device)
                     labels_tensor = cast(torch.Tensor, batch[1]).to(self.device)
-                    outputs = cast(_LogitsOutput, model(features=features_tensor))
+                    outputs = cast(LogitsOutput, model(features=features_tensor))
                 probs_tensor = torch.sigmoid(outputs.logits)
                 probs_batches.append(
                     probs_tensor.detach().cpu().numpy().astype(np.float64)

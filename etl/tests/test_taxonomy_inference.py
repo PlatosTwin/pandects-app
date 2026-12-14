@@ -144,7 +144,7 @@ class TaxonomyInferenceInitTests(unittest.TestCase):
         with patch.object(
             TaxonomyClassifier, "load_from_checkpoint", return_value=_FakeModel(mode="crf")
         ):
-            with self.assertRaisesRegex(ValueError, "Checkpoint mode must be"):
+            with self.assertRaisesRegex(ValueError, "'served.ckpt': mode must be .*got 'crf'"):
                 _ = TaxonomyInference(
                     ckpt_path="served.ckpt",
                     label_list=None,
@@ -152,6 +152,48 @@ class TaxonomyInferenceInitTests(unittest.TestCase):
                     vectorizer_path=str(self.vectorizer_path),
                     title_rules_path=self.missing_rules_path,
                 )
+
+    def _build_mode_none_with_failing_load(
+        self, exc: Exception, checkpoint: object
+    ) -> TaxonomyInference:
+        with (
+            patch.object(TaxonomyClassifier, "load_from_checkpoint", side_effect=exc),
+            patch("torch.load", return_value=checkpoint) as torch_load,
+        ):
+            try:
+                return TaxonomyInference(
+                    ckpt_path="served.ckpt",
+                    label_list=None,
+                    mode=None,
+                    vectorizer_path=str(self.vectorizer_path),
+                    title_rules_path=self.missing_rules_path,
+                )
+            finally:
+                torch_load.assert_called_once_with("served.ckpt", map_location="cpu")
+
+    def test_mode_none_names_a_missing_mode_in_a_value_error(self) -> None:
+        missing = TypeError("__init__() missing 1 required positional argument: 'mode'")
+        with self.assertRaisesRegex(ValueError, "'served.ckpt': mode must be .*got None"):
+            _ = self._build_mode_none_with_failing_load(
+                missing, {"hyper_parameters": {"num_labels": 2}}
+            )
+
+    def test_mode_none_names_an_invalid_mode_in_a_value_error(self) -> None:
+        with self.assertRaisesRegex(ValueError, "'served.ckpt': mode must be .*got 'crf'"):
+            _ = self._build_mode_none_with_failing_load(
+                AssertionError("input_dim must be provided for tfidf mode"),
+                {"hyper_parameters": {"mode": "crf"}},
+            )
+
+    def test_mode_none_reports_missing_hyper_parameters(self) -> None:
+        with self.assertRaisesRegex(ValueError, "'served.ckpt' is missing a valid `hyper_parameters`"):
+            _ = self._build_mode_none_with_failing_load(TypeError("missing"), {"state_dict": {}})
+
+    def test_mode_none_keeps_other_load_errors(self) -> None:
+        with self.assertRaisesRegex(TypeError, "unrelated"):
+            _ = self._build_mode_none_with_failing_load(
+                TypeError("unrelated"), {"hyper_parameters": {"mode": "tfidf"}}
+            )
 
     def test_title_rules_json_loads(self) -> None:
         rules_path = self.tmp / "rules.json"

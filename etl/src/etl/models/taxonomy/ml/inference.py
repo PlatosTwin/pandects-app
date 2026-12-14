@@ -1,8 +1,8 @@
 """
 Taxonomy classifier inference (the model that h_taxonomy_asset uses in ml mode).
 
-Kept apart from the trainer in taxonomy.py, so that loading the Dagster
-resources does not import Optuna or seed the global random generators.
+Kept apart from the trainer in taxonomy.py, so that importing this module
+does not import Optuna or seed the global random generators.
 """
 # pyright: reportUnknownVariableType=false, reportUnknownMemberType=false, reportUnknownArgumentType=false, reportAny=false
 
@@ -34,12 +34,30 @@ from .taxonomy_text import combine_taxonomy_text
 from .title_rules import resolve_title_rule_label, sort_prefix_rules
 
 
-class _LogitsOutput(Protocol):
+class LogitsOutput(Protocol):
     logits: torch.Tensor
 
 
 def _combine_text(a: str, s: str, t: str) -> str:
     return combine_taxonomy_text(a, s, t)
+
+
+def _checkpoint_mode_error(ckpt_path: str) -> ValueError | None:
+    """A ValueError when the checkpoint's stored `mode` is missing or invalid, else None."""
+    checkpoint_obj = cast(object, torch.load(ckpt_path, map_location="cpu"))
+    hyper_parameters = (
+        checkpoint_obj.get("hyper_parameters") if isinstance(checkpoint_obj, dict) else None
+    )
+    if not isinstance(hyper_parameters, dict):
+        return ValueError(
+            f"Checkpoint {ckpt_path!r} is missing a valid `hyper_parameters` mapping."
+        )
+    raw_mode = hyper_parameters.get("mode")
+    if raw_mode not in ("transformer", "tfidf"):
+        return ValueError(
+            f"Checkpoint {ckpt_path!r}: mode must be 'transformer' or 'tfidf'; got {raw_mode!r}."
+        )
+    return None
 
 
 class TaxonomyInference:
@@ -65,13 +83,23 @@ class TaxonomyInference:
             self.device = "cuda"
         else:
             self.device = "cpu"
-        model = TaxonomyClassifier.load_from_checkpoint(
-            ckpt_path, map_location=self.device
-        )
+        try:
+            model = TaxonomyClassifier.load_from_checkpoint(
+                ckpt_path, map_location=self.device
+            )
+        except (TypeError, AssertionError) as exc:
+            # Rebuilding the model from bad hyperparameters fails inside the
+            # constructor. Only on this error path, read the checkpoint again
+            # to name the bad `mode`.
+            if mode is None:
+                mode_error = _checkpoint_mode_error(ckpt_path)
+                if mode_error is not None:
+                    raise mode_error from exc
+            raise
         if mode is None:
             if model.mode not in ("transformer", "tfidf"):
                 raise ValueError(
-                    f"Checkpoint mode must be 'transformer' or 'tfidf'; got {model.mode!r}."
+                    f"Checkpoint {ckpt_path!r}: mode must be 'transformer' or 'tfidf'; got {model.mode!r}."
                 )
             resolved_mode = model.mode
         else:
@@ -315,7 +343,7 @@ class TaxonomyInference:
                 }
                 with torch.no_grad():
                     outputs = cast(
-                        _LogitsOutput, self.model(**enc_tensors)
+                        LogitsOutput, self.model(**enc_tensors)
                     )
                     logits = outputs.logits
                     probs = torch.sigmoid(logits)
@@ -331,7 +359,7 @@ class TaxonomyInference:
                 )
                 with torch.no_grad():
                     outputs = cast(
-                        _LogitsOutput, self.model(features=features_tensor)
+                        LogitsOutput, self.model(features=features_tensor)
                     )
                     logits = outputs.logits
                     probs = torch.sigmoid(logits)
