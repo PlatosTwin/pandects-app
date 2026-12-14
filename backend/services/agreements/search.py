@@ -25,7 +25,7 @@ from backend.services.agreements.metadata import (
     agreement_metadata_columns,
     row_to_agreement_metadata,
 )
-from backend.services.sections_service import (
+from backend.services.text_search_plans import (
     SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE,
     TEXT_QUERY_TOO_EXPENSIVE_MESSAGE,
     budgeted_exact_count,

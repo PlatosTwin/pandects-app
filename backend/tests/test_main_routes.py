@@ -1329,7 +1329,7 @@ class MainRoutesTests(unittest.TestCase):
         self.assertEqual(total("year_min=2011&year_max=2011"), 1)
 
     def _sections_total_count(self, **kwargs: object) -> tuple[int, bool]:
-        from backend.services.sections_service import sections_total_count_metadata
+        from backend.services.search_count_policy import sections_total_count_metadata
 
         total_count, is_approximate, _method = sections_total_count_metadata(
             self.app_module._build_sections_service_deps(),
@@ -2976,7 +2976,7 @@ class MainRoutesTests(unittest.TestCase):
 
         @contextlib.contextmanager
         def active():
-            from backend.services.sections_service import reset_text_plan_cache
+            from backend.services.text_search_plans import reset_text_plan_cache
 
             reset_text_plan_cache()
             with self.app.app_context():

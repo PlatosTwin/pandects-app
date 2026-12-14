@@ -17,6 +17,8 @@ _PUBLIC_API_SOURCE_PATHS = (
     *sorted((_REPO_ROOT / "backend" / "services" / "agreements").glob("*.py")),
     _REPO_ROOT / "backend" / "services" / "tax_clauses_service.py",
     _REPO_ROOT / "backend" / "services" / "sections_service.py",
+    _REPO_ROOT / "backend" / "services" / "search_count_policy.py",
+    _REPO_ROOT / "backend" / "services" / "text_search_plans.py",
 )
 # Reference-data services read the models directly (cached, no deps), so the tables
 # they touch are the models they import from backend.models.main_db.
