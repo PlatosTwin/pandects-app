@@ -95,7 +95,7 @@ Run the checks for each area you change. Each command runs from the repo root un
 
 | Area | Command |
 |---|---|
-| Backend tests | `SKIP_MAIN_DB_REFLECTION=1 backend/venv/bin/python -m unittest discover backend/tests -v` |
+| Backend tests | `SKIP_MAIN_DB_REFLECTION=1 backend/venv/bin/python -m unittest discover -s backend/tests -t . -v` |
 | Backend types | `backend/venv/bin/python -m basedpyright -p backend/pyrightconfig.json` |
 | OpenAPI specs | `backend/venv/bin/python -m backend.scripts.export_openapi --check` |
 | Frontend | `cd frontend && npm ci && npm run check:api && npm test && npm run typecheck && npm run lint && npm run build` |

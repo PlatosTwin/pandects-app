@@ -30,8 +30,10 @@ cp backend/.env.example backend/.env
 Run tests:
 
 ```bash
-caffeinate -i env SKIP_MAIN_DB_REFLECTION=1 backend/venv/bin/python -m unittest discover backend/tests -v
+caffeinate -i env SKIP_MAIN_DB_REFLECTION=1 backend/venv/bin/python -m unittest discover -s backend/tests -t . -v
 ```
+
+The tests never read `backend/.env` and never connect to a database other than SQLite. `backend/tests/support/env.py` sets this up when the `backend.tests` package is imported, so always run the tests as that package (`-s backend/tests -t .`, or `python -m unittest backend.tests.test_x`).
 
 Run the backend without touching the main MariaDB reflection path:
 

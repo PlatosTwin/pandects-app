@@ -68,7 +68,7 @@ Useful PR content:
 
 Run the narrowest relevant checks for what you touched.
 
-- Backend: `caffeinate -i backend/venv/bin/python -m unittest discover backend/tests -v`
+- Backend: `caffeinate -i backend/venv/bin/python -m unittest discover -s backend/tests -t . -v`
 - Frontend: `caffeinate -i npm test` and `caffeinate -i npm run typecheck` from `frontend/`
 - Docs: `caffeinate -i npm run build` from `docs/`
 - ETL: use the documented `basedpyright` or targeted ETL test commands when the change is genuinely ETL-scoped
