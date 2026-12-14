@@ -1,47 +1,13 @@
 import os
-import tempfile
 import unittest
 from unittest.mock import patch
 
-
-def _set_default_env() -> None:
-    os.environ.setdefault("SKIP_MAIN_DB_REFLECTION", "1")
-    os.environ.setdefault("TEMPORARY_ACCESS_LOCKDOWN", "0")
-    os.environ.setdefault("MARIADB_USER", "root")
-    os.environ.setdefault("MARIADB_PASSWORD", "password")
-    os.environ.setdefault("MARIADB_HOST", "127.0.0.1")
-    os.environ.setdefault("MARIADB_DATABASE", "pdx")
-    os.environ.setdefault("AUTH_SECRET_KEY", "test-auth-secret")
-    os.environ.setdefault("PUBLIC_API_BASE_URL", "http://localhost:5000")
-    os.environ.setdefault("PUBLIC_FRONTEND_BASE_URL", "http://localhost:8080")
-    os.environ.setdefault("GOOGLE_OAUTH_CLIENT_ID", "test-google-client-id")
-    os.environ.setdefault("GOOGLE_OAUTH_CLIENT_SECRET", "test-google-client-secret")
-    os.environ.setdefault("AUTH_SESSION_TRANSPORT", "bearer")
+from backend.tests.support.app_case import AuthDbTestCase
+import backend.app as backend_app
+from backend.core import rate_limit
 
 
-_set_default_env()
-
-_AUTH_DB_TEMP = tempfile.NamedTemporaryFile(prefix="pandects_auth_", suffix=".sqlite", delete=False)
-_AUTH_DB_TEMP.close()
-os.environ.setdefault("AUTH_DATABASE_URI", f"sqlite:///{_AUTH_DB_TEMP.name}")
-
-
-from backend.app import create_test_app, db  # noqa: E402
-import backend.app as backend_app  # noqa: E402
-from backend.core import rate_limit  # noqa: E402
-
-
-class PaginationAndAccessTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        cls.app = create_test_app(
-            config_overrides={
-                "SQLALCHEMY_BINDS": {"auth": f"sqlite:///{_AUTH_DB_TEMP.name}"},
-            }
-        )
-        with cls.app.app_context():
-            db.create_all(bind_key="auth")
-
+class PaginationAndAccessTests(AuthDbTestCase):
     def test_pagination_metadata_basic(self):
         meta = backend_app._pagination_metadata(total_count=101, page=1, page_size=25)
         self.assertEqual(meta["total_pages"], 5)

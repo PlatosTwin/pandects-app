@@ -10,7 +10,7 @@ ETL_VENV := .venv
 # Same version as the ruff step in .github/workflows/etl-quality.yml.
 RUFF := uv tool run ruff@0.17.7
 
-.PHONY: help backend-test backend-typecheck api-check dev-backend-safe \
+.PHONY: help backend-test backend-test-one backend-typecheck api-check dev-backend-safe \
 	frontend-test frontend-typecheck frontend-lint dev-frontend docs-build \
 	etl-typecheck etl-test etl-lint env-docs-check changelog-render ci-local
 
@@ -18,6 +18,7 @@ help:
 	@printf '%s\n' \
 		'Available targets:' \
 		'  make backend-test         Run backend unit tests in public-safe mode' \
+		'  make backend-test-one T=backend.tests.test_x[.Class.test_name]  Run one backend test module or test' \
 		'  make backend-typecheck    Run backend basedpyright checks' \
 		'  make api-check            Check the committed OpenAPI specs and frontend API types are current' \
 		'  make dev-backend-safe     Run the Flask backend with main DB reflection disabled' \
@@ -34,7 +35,14 @@ help:
 		'  make ci-local             Run the main CI checks above, in CI order'
 
 backend-test:
-	$(CAFFEINATE) env SKIP_MAIN_DB_REFLECTION=1 $(BACKEND_PYTHON) -m unittest discover backend/tests -v
+	$(CAFFEINATE) env SKIP_MAIN_DB_REFLECTION=1 $(BACKEND_PYTHON) -m unittest discover -s backend/tests -t . -v
+
+# The dotted name imports the backend.tests package first, so the test env
+# guard (backend/tests/support/env.py) loads before backend.app.
+backend-test-one:
+	@test -n "$(T)" || { echo 'Usage: make backend-test-one T=backend.tests.test_x[.Class.test_name]'; exit 2; }
+	@case "$(T)" in backend.tests.*) ;; *) echo 'T must start with backend.tests.'; exit 2;; esac
+	$(CAFFEINATE) env SKIP_MAIN_DB_REFLECTION=1 $(BACKEND_PYTHON) -m unittest -v $(T)
 
 # CI reads the JSON report instead; both fail on errors and pass on warnings.
 backend-typecheck:

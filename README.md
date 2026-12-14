@@ -88,7 +88,7 @@ You do not need real secrets for routine frontend, docs, or most backend test wo
 ```bash
 python3 -m venv backend/venv
 backend/venv/bin/python -m pip install -r backend/requirements-dev.txt
-SKIP_MAIN_DB_REFLECTION=1 backend/venv/bin/python -m unittest discover backend/tests -v
+SKIP_MAIN_DB_REFLECTION=1 backend/venv/bin/python -m unittest discover -s backend/tests -t . -v
 ```
 
 For local API work that should not touch the main MariaDB schema:
