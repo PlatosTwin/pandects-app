@@ -4,7 +4,7 @@
 import unittest
 from types import SimpleNamespace
 from typing import cast
-from unittest.mock import ANY, patch
+from unittest.mock import ANY, MagicMock, patch
 
 from dagster import AssetExecutionContext
 
@@ -14,6 +14,8 @@ from etl.defs.k_tax_module_asset import (
     _run_tax_module_for_agreements,
     _tax_candidate_sql,
     regular_ingest_tax_module_asset,
+    tax_module_from_fresh_xml_asset,
+    tax_module_from_repair_xml_asset,
 )
 from etl.defs.resources import DBResource, PipelineConfig
 from etl.utils.batch_keys import agreement_batch_key
@@ -453,6 +455,94 @@ class TaxModuleAssetTests(unittest.TestCase):
         self.assertEqual(fetch_sections_chunk_sizes, [250, 250, 48])
         self.assertEqual(len(batch_create_calls), 3)
         self.assertEqual(result, scoped_uuids)
+
+
+class XmlPipelineTaxModuleGateTests(unittest.TestCase):
+    """08-01 and 08-02 run in xml_fresh_pipeline and xml_repair_cycle_pipeline."""
+
+    ASSETS = (
+        (tax_module_from_fresh_xml_asset, "tax_module_from_fresh_xml_asset"),
+        (tax_module_from_repair_xml_asset, "tax_module_from_repair_xml_asset"),
+    )
+
+    @staticmethod
+    def _config(*, enabled: bool) -> PipelineConfig:
+        return cast(
+            PipelineConfig,
+            cast(
+                object,
+                SimpleNamespace(
+                    tax_module_agreement_batch_size=10,
+                    tax_module_llm_clauses_per_request=1,
+                    tax_module_llm_model="gpt-5.4-mini",
+                    enable_tax_taxonomy=enabled,
+                    resume_openai_batches=True,
+                    queue_run_mode="SINGLE_BATCH",
+                    runs_single_batch=lambda: True,
+                ),
+            ),
+        )
+
+    def test_skips_without_client_or_db_when_disabled(self) -> None:
+        for asset_def, log_prefix in self.ASSETS:
+            with self.subTest(asset=log_prefix):
+                log = MagicMock()
+                context = SimpleNamespace(log=log)
+                db = MagicMock()
+                db.get_engine.side_effect = AssertionError("disabled tax taxonomy must not touch the database")
+                with (
+                    patch(
+                        "etl.defs.k_tax_module_asset._oai_client",
+                        side_effect=AssertionError("disabled tax taxonomy must not create an OpenAI client"),
+                    ) as oai_client,
+                    patch(
+                        "etl.defs.k_tax_module_asset._run_tax_module_for_agreements",
+                        side_effect=AssertionError("disabled tax taxonomy must not run the tax module"),
+                    ) as run_tax_module,
+                ):
+                    decorated_fn = getattr(cast(object, asset_def.op.compute_fn), "decorated_fn")
+                    result = decorated_fn(
+                        cast(AssetExecutionContext, cast(object, context)),
+                        cast(DBResource, cast(object, db)),
+                        self._config(enabled=False),
+                        ["agreement-1", "agreement-2"],
+                    )
+
+                self.assertEqual(result, [])
+                oai_client.assert_not_called()
+                run_tax_module.assert_not_called()
+                self.assertEqual(db.mock_calls, [])
+                log.info.assert_called_once_with(
+                    "%s: skipping tax taxonomy because enable_tax_taxonomy=false.",
+                    log_prefix,
+                )
+
+    def test_runs_tax_module_unchanged_when_enabled(self) -> None:
+        for asset_def, log_prefix in self.ASSETS:
+            with self.subTest(asset=log_prefix):
+                context = SimpleNamespace(log=_FakeLog())
+                db = _FakeDB()
+                pipeline_config = self._config(enabled=True)
+                with patch(
+                    "etl.defs.k_tax_module_asset._run_tax_module_for_agreements",
+                    return_value=["agreement-1"],
+                ) as run_tax_module:
+                    decorated_fn = getattr(cast(object, asset_def.op.compute_fn), "decorated_fn")
+                    result = decorated_fn(
+                        cast(AssetExecutionContext, cast(object, context)),
+                        cast(DBResource, cast(object, db)),
+                        pipeline_config,
+                        ["agreement-1", "agreement-2"],
+                    )
+
+                self.assertEqual(result, ["agreement-1"])
+                run_tax_module.assert_called_once_with(
+                    context,
+                    db,
+                    pipeline_config,
+                    target_agreement_uuids=["agreement-1", "agreement-2"],
+                    log_prefix=log_prefix,
+                )
 
 
 if __name__ == "__main__":
