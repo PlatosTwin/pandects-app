@@ -1,4 +1,4 @@
-import cspScriptHashes from "../shared/csp-script-hashes.generated.json" with { type: "json" };
+import cspScriptHashes from "./csp-script-hashes.generated.json" with { type: "json" };
 
 // The SPA still ships a handful of inline <script> tags (gtag bootstrap +
 // per-route JSON-LD). To drop 'unsafe-inline' from script-src we hash every

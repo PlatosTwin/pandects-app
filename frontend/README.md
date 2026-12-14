@@ -2,7 +2,7 @@
 
 ## Purpose
 
-`frontend/` contains the Vite + React application, the SSR/prerender server code, and shared frontend types.
+`frontend/` contains the Vite + React application, the build-time prerender code, and shared frontend types. Production serves the built `dist/spa` folder from nginx (`Dockerfile`, `nginx.conf`); there is no Node server at runtime.
 
 ## What outside contributors can do here
 
@@ -90,15 +90,13 @@ Zitadel-related `VITE_*` values are maintainer-oriented or only needed when acti
 
 Current overrides:
 
-- `qs`: keeps Express 4/body-parser on a patched parser version without forcing an Express 5 migration.
-- `diff`: keeps `@flydotio/dockerfile` on a patched `diff` version without accepting npm audit's downgrade suggestion for `@flydotio/dockerfile`.
 - `cross-spawn` `^7.1.1`: fixes GHSA-w3gc-668g-rf8f (Windows command injection) for build and lint tools that still accept 7.0.x. PR 330 pinned `7.1.0`, the first fix for GHSA-ghv9-86vm-4v8m.
 
 When reviewing npm vulnerabilities or refreshing dependencies:
 
 1. Run `npm audit`.
-2. Run `npm ls qs diff`.
-3. Check whether `express`/`body-parser` and `@flydotio/dockerfile` now resolve patched versions without overrides.
+2. Run `npm ls cross-spawn`.
+3. Check whether the packages that need it now resolve a patched version without the override.
 4. Remove any override that is no longer needed, then run `npm install`, `npm audit`, `npm test`, `npm run typecheck`, and `npm run build`.
 
 ## Related docs

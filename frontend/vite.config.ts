@@ -2,7 +2,7 @@ import { defineConfig, loadEnv, Plugin } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import fs from "fs";
 import path from "path";
-import { createServer } from "./server";
+import { FRONTEND_SECURITY_HEADERS } from "./shared/security-headers";
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
@@ -54,7 +54,7 @@ export default defineConfig(({ mode }) => {
       // Raise Vite's chunk size warning limit (default 500 kB).
       chunkSizeWarningLimit: 1000,
     },
-    plugins: [react(), expressPlugin(), criticalCssPlugin()],
+    plugins: [react(), devSecurityHeadersPlugin(), criticalCssPlugin()],
     resolve: {
       alias: {
         "@": path.resolve(__dirname, "./client"),
@@ -65,15 +65,23 @@ export default defineConfig(({ mode }) => {
   };
 });
 
-function expressPlugin(): Plugin {
+// Production headers come from nginx.conf. The dev server sends the same set
+// minus CSP (Vite's dev client uses inline scripts) and HSTS (dev runs on
+// localhost).
+function devSecurityHeadersPlugin(): Plugin {
+  const devHeaders = Object.entries(FRONTEND_SECURITY_HEADERS).filter(
+    ([name]) => name !== "Content-Security-Policy" && name !== "Strict-Transport-Security",
+  );
   return {
-    name: "express-plugin",
-    apply: "serve", // Only apply during development (serve mode)
+    name: "dev-security-headers",
+    apply: "serve",
     configureServer(server) {
-      const app = createServer();
-
-      // Add Express app as middleware to Vite dev server
-      server.middlewares.use(app);
+      server.middlewares.use((_req, res, next) => {
+        for (const [name, value] of devHeaders) {
+          res.setHeader(name, value);
+        }
+        next();
+      });
     },
   };
 }
