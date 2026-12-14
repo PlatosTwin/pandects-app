@@ -52,12 +52,19 @@ backend/build/
 
 .dagster_home
 *.sqlite
+# SQL dumps can land anywhere, so *.sql stays broad. Every committed SQL
+# file needs its own exception line here. Some local migrations in
+# etl/sql/migrations/ stay uncommitted on purpose, so that folder lists its
+# committed files one by one.
 *.sql
 !db/section_text_search.sql
+!backend/transaction_charts/transaction_charts.sql
 etl/sql/*
 !etl/sql/migrations/
 etl/sql/migrations/*
+!etl/sql/migrations/20260409_pipeline_job_run_completed_stages.sql
 !etl/sql/migrations/20260805_agreement_signatures.sql
+!etl/sql/migrations/20261022_reader_index.sql
 *.csv
 !etl/src/etl/models/ner/configs/grid.csv
 *.parquet
