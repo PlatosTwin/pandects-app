@@ -878,6 +878,7 @@ class ExhibitClassifier:
 
         return None
 
+
 def load_training_data(
     data_path: str,
 ) -> tuple[list[str], list[int] | None, list[str] | None]:
