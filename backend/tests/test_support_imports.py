@@ -191,8 +191,11 @@ class SupportImportOrderTests(unittest.TestCase):
         cls.graph = _ImportGraph()
         cls.loaders = cls.graph.loaders()
 
-    def test_dotenv_loaders_match_the_env_guard_list(self) -> None:
-        self.assertEqual(self.loaders, set(guard_env._DOTENV_LOADERS))
+    def test_env_guard_lists_every_dotenv_loader(self) -> None:
+        # The guard refuses to start if one of these was imported before it.
+        # A name left in its list after the module is gone does no harm.
+        missing = sorted(self.loaders - set(guard_env._DOTENV_LOADERS))
+        self.assertEqual(missing, [], f"Add to _DOTENV_LOADERS in support/env.py: {missing}")
 
     def test_every_test_file_imports_the_guard_before_backend_app(self) -> None:
         unguarded = {}
