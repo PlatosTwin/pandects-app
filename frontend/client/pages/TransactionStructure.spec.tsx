@@ -137,6 +137,22 @@ describe("TransactionStructure page", () => {
     expect(drawings()).toHaveLength(steps.length + 1);
   });
 
+  it("opens the text view at the figure the reader was on", () => {
+    const scrolled: string[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.getAttribute("aria-labelledby") ?? "");
+    };
+    try {
+      renderPage(`?view=figures&step=${steps[1].id}`);
+      fireEvent.click(screen.getByRole("radio", { name: "Text" }));
+      expect(search()).toBe("");
+      expect(scrolled).toEqual([`panel-${steps[1].id}`]);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
   it("keeps the title, the legend and the key with the figure", () => {
     const { container } = renderPage("?view=figures");
 

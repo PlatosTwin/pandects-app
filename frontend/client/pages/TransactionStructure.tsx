@@ -327,19 +327,23 @@ function ChartBody({
   chart,
   agreementUuid,
   view,
-  onViewChange,
   figureKey,
   onFigureChange,
   takeFocusRef,
+  scrollTargetRef,
 }: {
   chart: TransactionChart;
   agreementUuid: string;
   view: ChartView;
-  onViewChange: (view: ChartView) => void;
   /** Key of the figure the figures view shows; null or unknown = the first. */
   figureKey: string | null;
   onFigureChange: (key: string) => void;
   takeFocusRef: MutableRefObject<boolean>;
+  /**
+   * Set to the figure the reader was on when they switch back to the text
+   * view ("" for the first figure), so the text view opens at that step.
+   */
+  scrollTargetRef: MutableRefObject<string | null>;
 }) {
   const location = useLocation();
   const panels = useMemo(() => buildChartPanels(chart), [chart]);
@@ -359,10 +363,22 @@ function ChartBody({
   );
   const stepCount = chart.steps.length;
 
+  useEffect(() => {
+    if (view !== "text") return;
+    const key = scrollTargetRef.current;
+    if (key === null) return;
+    scrollTargetRef.current = null;
+    const target = panels.find((panel) => panel.key === key) ?? panels[0];
+    if (!target) return;
+    document
+      .getElementById(`panel-${target.key}`)
+      ?.closest("section")
+      ?.scrollIntoView?.({ block: "start" });
+  }, [view, panels, scrollTargetRef]);
+
   const chips = (
-    <div className="flex flex-col items-start gap-3 sm:flex-row sm:justify-between sm:gap-4">
-      <div className="flex min-h-7 flex-wrap items-center gap-2">
-        <StructureChip
+    <div className="flex min-h-7 flex-wrap items-center gap-2">
+      <StructureChip
           variant="outline"
           label={STRUCTURE_TYPE_LABELS[chart.structure_type]}
           definition={STRUCTURE_TYPE_DEFINITIONS[chart.structure_type]}
@@ -375,15 +391,6 @@ function ChartBody({
             definition={STRUCTURE_FEATURE_DEFINITIONS[feature]}
           />
         ))}
-      </div>
-      <SegmentedControl
-        aria-label="View"
-        size="sm"
-        className="shrink-0"
-        value={view}
-        onValueChange={onViewChange}
-        options={VIEW_OPTIONS}
-      />
     </div>
   );
   const sectionLinks = (panel: LayoutPanel) => {
@@ -450,7 +457,7 @@ function ChartBody({
           <section
             key={panel.key}
             aria-labelledby={`panel-${panel.key}`}
-            className="space-y-4"
+            className="scroll-mt-24 space-y-4"
           >
             <div>
               <Eyebrow className="mb-1">{eyebrow}</Eyebrow>
@@ -537,6 +544,7 @@ export default function TransactionStructurePage() {
     searchParams.get("view") === "figures" ? "figures" : "text";
   const figureKey = searchParams.get("step");
   const takeFocusRef = useRef(false);
+  const scrollTargetRef = useRef<string | null>(null);
   const updateSearch = (change: (params: URLSearchParams) => void) => {
     const next = new URLSearchParams(searchParams);
     change(next);
@@ -546,6 +554,8 @@ export default function TransactionStructurePage() {
   };
   const setView = (next: ChartView) => {
     takeFocusRef.current = next === "figures";
+    // Back in the text view, open at the figure the reader was on.
+    scrollTargetRef.current = next === "text" ? (figureKey ?? "") : null;
     updateSearch((params) => {
       if (next === "figures") {
         params.set("view", "figures");
@@ -604,10 +614,10 @@ export default function TransactionStructurePage() {
         chart={data.chart}
         agreementUuid={agreementUuid}
         view={view}
-        onViewChange={setView}
         figureKey={figureKey}
         onFigureChange={setFigure}
         takeFocusRef={takeFocusRef}
+        scrollTargetRef={scrollTargetRef}
       />
     );
   } else {
@@ -630,7 +640,22 @@ export default function TransactionStructurePage() {
         </span>
       }
       description={description || undefined}
-      actions={data?.status === "ok" ? openAgreement : undefined}
+      actions={
+        data?.status === "ok" ? (
+          // The view switch sits under the button, in the same place in both
+          // views, and leaves the chip row its full width.
+          <div className="flex flex-col items-end gap-2">
+            {openAgreement}
+            <SegmentedControl
+              aria-label="View"
+              size="sm"
+              value={view}
+              onValueChange={setView}
+              options={VIEW_OPTIONS}
+            />
+          </div>
+        ) : undefined
+      }
     >
       {body}
     </PageShell>
