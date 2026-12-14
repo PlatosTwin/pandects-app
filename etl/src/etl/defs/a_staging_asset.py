@@ -909,7 +909,6 @@ def _run_staging(
             _, deleted_uuids = _reconcile_corpus_duplicates(context, conn, schema)
         scoped_agreement_uuids = sorted(inserted_agreement_uuids - deleted_uuids)
 
-        # Only mark the run successful after downstream refresh work completes.
         with engine.begin() as conn:
             _ = conn.execute(
                 text(

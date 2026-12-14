@@ -1466,9 +1466,6 @@ def _enqueue_ai_repair_for_agreements(
                     len(enqueued_agreement_uuids),
                 )
 
-    if should_exit_after_tx:
-        return sorted(enqueued_agreement_uuids)
-
     return sorted(enqueued_agreement_uuids)
 
 

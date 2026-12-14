@@ -370,7 +370,6 @@ def pre_processing_asset(
                 break
 
 
-
 @dg.asset(
     name="02-01_regular_ingest_pre_processing_asset",
     ins={"staged_agreement_uuids": dg.AssetIn(key=regular_ingest_staging_asset.key)},
