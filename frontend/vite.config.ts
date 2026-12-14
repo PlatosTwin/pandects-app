@@ -20,7 +20,6 @@ export default defineConfig(({ mode }) => {
       host,
       port: 8080,
       https,
-      // Enable compression in dev mode for better performance testing
       middlewareMode: false,
       proxy: {
         "/api": {
@@ -52,7 +51,7 @@ export default defineConfig(({ mode }) => {
           },
         },
       },
-      // Increase chunk size warning limit since we're doing manual chunking
+      // Raise Vite's chunk size warning limit (default 500 kB).
       chunkSizeWarningLimit: 1000,
     },
     plugins: [react(), expressPlugin(), criticalCssPlugin()],
@@ -142,46 +141,6 @@ function criticalCssPlugin(): Plugin {
         /<script\s+type="module"/g,
         '<script type="module" data-cfasync="false"',
       );
-    },
-    writeBundle(options, bundle) {
-      // After bundle is written, inject logo preload hints only if not already present
-      const htmlPath = path.join(options.dir || "dist/spa", "index.html");
-      if (fs.existsSync(htmlPath)) {
-        let html = fs.readFileSync(htmlPath, "utf-8");
-        const headLinks: string[] = html.match(/<link[^>]+>/g) ?? [];
-        const hasLogoPreload = headLinks.some(
-          (link) =>
-            link.includes("rel=\"preload\"") &&
-            link.includes("logo-128") &&
-            link.includes("as=\"image\""),
-        );
-        if (hasLogoPreload) return;
-
-        const preloadHints: string[] = [];
-        for (const [, chunk] of Object.entries(bundle)) {
-          if (chunk.type === "asset") {
-            const assetFileName = chunk.fileName;
-            if (assetFileName.includes("logo-128")) {
-              if (assetFileName.endsWith(".webp")) {
-                preloadHints.push(
-                  `  <link rel="preload" href="/${assetFileName}" as="image" type="image/webp" />`,
-                );
-              } else if (assetFileName.endsWith(".png")) {
-                preloadHints.push(
-                  `  <link rel="preload" href="/${assetFileName}" as="image" type="image/png" />`,
-                );
-              }
-            }
-          }
-        }
-        if (preloadHints.length > 0) {
-          html = html.replace(
-            "</head>",
-            `\n${preloadHints.join("\n")}\n</head>`,
-          );
-          fs.writeFileSync(htmlPath, html, "utf-8");
-        }
-      }
     },
   };
 }
