@@ -21,10 +21,10 @@ import dagster as dg
 from dagster import AssetExecutionContext
 from sqlalchemy import text, bindparam
 from sqlalchemy.engine import Connection
-import os
 import time
 from datetime import datetime, timedelta
 
+from etl.utils import billed
 from etl.defs.resources import DBResource, PipelineConfig
 from etl.defs.resources import AIRepairAttemptPriority
 from etl.defs.f_xml_asset import (
@@ -78,12 +78,7 @@ if TYPE_CHECKING:
 
 
 def _oai_client() -> "OpenAI":
-    from openai import OpenAI
-
-    api_key = os.getenv("OPENAI_API_KEY")
-    if not api_key:
-        raise ValueError("OPENAI_API_KEY is required for ai_repair assets.")
-    return OpenAI(api_key=api_key)
+    return billed.openai_client("ai_repair assets")
 
 
 AI_REPAIR_ELIGIBLE_XML_REASON_CODES: Tuple[str, ...] = (
@@ -2465,12 +2460,13 @@ def _poll_ai_repair_batches(
     ai_repair_source_verdicts_table = f"{schema}.ai_repair_source_verdicts"
     xml_status_reasons_table = f"{schema}.xml_status_reasons"
     pages_table = f"{schema}.pages"
-    client = _oai_client()
     target_agreement_uuids = sorted(set(enqueued_agreement_uuids))
 
     if not target_agreement_uuids:
         context.log.info("%s: no upstream agreements from enqueue.", log_prefix)
         return []
+    # Built only when there is work: an empty run must pass with billed providers off.
+    client = _oai_client()
 
     successful_request_ids: Set[str] = set()
     terminal_failed_batches: List[Tuple[str, str, int, int]] = []

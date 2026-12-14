@@ -13,9 +13,11 @@ from typing import Any, Union, get_args, get_origin
 import dagster as dg
 import yaml
 from pydantic import PrivateAttr
+from typing_extensions import override
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
 
+from etl.utils import billed
 from etl.models.page_classifier_revamp.inference import ClassifierInference
 from etl.models.page_classifier_revamp.inference import ReviewModelInference
 from etl.models.ner.ner_inference import NERInference
@@ -85,6 +87,7 @@ class PipelineConfig(dg.ConfigurableResource[object]):
     refresh: bool = True  # run end-of-job gating + summary refresh for terminal assets
     resume_openai_batches: bool = True  # resume matching in-flight OpenAI batches when possible
     xml_enable_llm_verification: bool = False  # gate XML LLM verification route; hard rules still run when disabled
+    allow_billed_providers: bool = False  # the one switch for OpenAI, Anthropic, Voyage and DeepSeek clients (etl.utils.billed)
     resume_logical_runs: bool = True  # resume unfinished logical runs for managed ingest jobs
     force_new_logical_run: bool = False  # bypass unfinished logical run and start a fresh managed ingest run
     tagging_agreement_batch_size: int = 500  # used in tagging_asset
@@ -114,6 +117,18 @@ class PipelineConfig(dg.ConfigurableResource[object]):
     staging_rate_limit_window_seconds: float = 1.025  # used in staging_asset alt flow
     staging_max_workers: int = 8  # used in staging_asset alt flow
     staging_use_keyword_filter: bool = True  # used in staging_asset alt flow
+
+    @override
+    def setup_for_execution(self, context: dg.InitResourceContext) -> None:
+        """Pass the billed-provider switch of this run's config to `etl.utils.billed`."""
+        _ = context
+        billed.configure(self.allow_billed_providers)
+
+    @override
+    def teardown_after_execution(self, context: dg.InitResourceContext) -> None:
+        """Forget the switch, so one run's value never carries into later work in this process."""
+        _ = context
+        billed.reset()
 
     def is_pre_processing_cleanup_mode(self) -> bool:
         """Check if pre-processing should run in cleanup mode."""

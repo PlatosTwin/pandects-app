@@ -25,13 +25,12 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-import os
 import sys
 import time
 from pathlib import Path
 from typing import Any
 
-from openai import OpenAI
+from etl.utils import billed
 
 from enrichment_lib import build_engine, load_envs
 from generate_batches import (
@@ -103,11 +102,11 @@ def main() -> int:
     log = logging.getLogger("gold_generate")
 
     load_envs()
-    api_key = os.environ.get("OPENAI_API_KEY")
-    if not api_key:
-        log.error("OPENAI_API_KEY not set")
+    try:
+        client = billed.openai_client("gold_generate.py")
+    except (billed.BilledProvidersDisabled, ValueError) as exc:
+        log.error("%s", exc)
         return 2
-    client = OpenAI(api_key=api_key)
 
     sections = select_sections(
         num_sections=args.num_sections,
