@@ -11,8 +11,27 @@
 **/.venv
 **/auth_dev.sqlite
 docs/build
-frontend/dist
 paper
 pg
 bulk/.venv
 
+# Every Fly build uses the repo root as its context, and Docker reads only
+# this file. The images copy backend/, emails/, frontend/, docs/, branding/,
+# LICENSE.md and frontend/public/openapi.yaml. bulk/ builds from its own
+# folder.
+
+# Local secrets. A local `fly deploy` must never bake them into an image.
+**/.env
+**/.env.*
+!**/.env.example
+
+# Build output and caches. Each image builds its own.
+**/dist
+**/.vite
+
+# Not used by any image.
+graphify-out
+etl
+examples
+marketplace
+backend/tests

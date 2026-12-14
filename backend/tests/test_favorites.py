@@ -1,5 +1,3 @@
-import os
-import tempfile
 import unittest
 from typing import cast
 from unittest.mock import patch
@@ -7,61 +5,17 @@ from unittest.mock import patch
 from flask import Flask
 from sqlalchemy import text
 
-
-def _set_default_env() -> None:
-    os.environ["SKIP_MAIN_DB_REFLECTION"] = "1"
-    os.environ["TEMPORARY_ACCESS_LOCKDOWN"] = "0"
-    os.environ["MARIADB_USER"] = "root"
-    os.environ["MARIADB_PASSWORD"] = "password"
-    os.environ["MARIADB_HOST"] = "127.0.0.1"
-    os.environ["MARIADB_DATABASE"] = "pdx"
-    os.environ["AUTH_SECRET_KEY"] = "test-auth-secret"
-    os.environ["PUBLIC_API_BASE_URL"] = "http://localhost:5000"
-    os.environ["PUBLIC_FRONTEND_BASE_URL"] = "http://localhost:8080"
-    os.environ["TURNSTILE_ENABLED"] = "0"
+from backend.tests.support.app_case import AuthDbTestCase, MainDbTestCase
+from backend.auth.session_runtime import AccessContext
+from backend.extensions import db
+from backend.models import Agreements, Clauses, Favorite, FavoriteProject, FavoriteProjectAssignment, FavoriteTag, FavoriteTagAssignment, Sections, XML
+from backend.models.auth import AuthUser
+from backend.routes.favorites import FavoritesDeps, register_favorites_routes
+import backend.app as backend_app
 
 
-_set_default_env()
-
-_AUTH_DB_TEMP = tempfile.NamedTemporaryFile(prefix="pandects_fav_", suffix=".sqlite", delete=False)
-_AUTH_DB_TEMP.close()
-os.environ["AUTH_DATABASE_URI"] = f"sqlite:///{_AUTH_DB_TEMP.name}"
-
-
-from backend.auth.session_runtime import AccessContext  # noqa: E402
-from backend.app import create_test_app  # noqa: E402
-from backend.extensions import db  # noqa: E402
-from backend.models import Agreements, Clauses, Favorite, FavoriteProject, FavoriteProjectAssignment, FavoriteTag, FavoriteTagAssignment, Sections, XML  # noqa: E402
-from backend.models.auth import AuthUser  # noqa: E402
-from backend.routes.favorites import FavoritesDeps, register_favorites_routes  # noqa: E402
-import backend.app as backend_app  # noqa: E402
-
-
-class FavoritesRoutesTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        cls.app = create_test_app(
-            config_overrides={
-                "SQLALCHEMY_BINDS": {"auth": f"sqlite:///{_AUTH_DB_TEMP.name}"},
-            }
-        )
-        with cls.app.app_context():
-            db.create_all(bind_key="auth")
-
-    def setUp(self) -> None:
-        _set_default_env()
-        with self.app.app_context():
-            engine = db.engines["auth"]
-            with engine.begin() as conn:
-                conn.execute(text("DELETE FROM favorite_tag_assignments"))
-                conn.execute(text("DELETE FROM favorite_project_assignments"))
-                conn.execute(text("DELETE FROM favorite_tags"))
-                conn.execute(text("DELETE FROM favorites"))
-                conn.execute(text("DELETE FROM favorite_projects"))
-                conn.execute(text("DELETE FROM auth_sessions"))
-                conn.execute(text("DELETE FROM auth_users"))
-        backend_app._rate_limit_state.clear()
-        backend_app._endpoint_rate_limit_state.clear()
+class _BearerClientMixin:
+    app: Flask
 
     def _create_user_and_bearer(self, email: str = "u@example.com") -> str:
         with self.app.app_context():
@@ -80,6 +34,8 @@ class FavoritesRoutesTests(unittest.TestCase):
         client.environ_base["HTTP_AUTHORIZATION"] = f"Bearer {token}"
         return client
 
+
+class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
     def _client_with_verified_non_user_tier(self, tier: str = "api_key"):
         user = AuthUser()
         user.id = "verified-non-user"
@@ -90,7 +46,7 @@ class FavoritesRoutesTests(unittest.TestCase):
         test_app.config.update(
             TESTING=True,
             SQLALCHEMY_DATABASE_URI="sqlite:///:memory:",
-            SQLALCHEMY_BINDS={"auth": f"sqlite:///{_AUTH_DB_TEMP.name}"},
+            SQLALCHEMY_BINDS={"auth": self.auth_db_uri},
             SQLALCHEMY_TRACK_MODIFICATIONS=False,
         )
         db.init_app(test_app)
@@ -617,25 +573,13 @@ class FavoritesRoutesTests(unittest.TestCase):
         self.assertEqual(res.status_code, 400)
 
 
-class FavoritesAgreementMetadataTests(unittest.TestCase):
+class FavoritesAgreementMetadataTests(_BearerClientMixin, MainDbTestCase):
     """Batch metadata endpoint against a sqlite stand-in for the main DB."""
 
     @classmethod
     def setUpClass(cls) -> None:
-        main_db = tempfile.NamedTemporaryFile(
-            prefix="pandects_fav_main_", suffix=".sqlite", delete=False
-        )
-        main_db.close()
-        cls.app = create_test_app(
-            config_overrides={
-                "MAIN_DB_SCHEMA": "",
-                "SQLALCHEMY_DATABASE_URI": f"sqlite:///{main_db.name}",
-                "SQLALCHEMY_BINDS": {"auth": f"sqlite:///{_AUTH_DB_TEMP.name}"},
-            }
-        )
+        super().setUpClass()
         with cls.app.app_context():
-            backend_app.metadata.create_all(db.engine)
-            db.create_all(bind_key="auth")
             with db.engine.begin() as conn:
                 conn.execute(
                     text(
@@ -659,30 +603,6 @@ class FavoritesAgreementMetadataTests(unittest.TestCase):
                         "('fav-meta-4', 1, 'draft', 1)"
                     )
                 )
-
-    def setUp(self) -> None:
-        _set_default_env()
-        with self.app.app_context():
-            engine = db.engines["auth"]
-            with engine.begin() as conn:
-                conn.execute(text("DELETE FROM auth_sessions"))
-                conn.execute(text("DELETE FROM auth_users"))
-        backend_app._rate_limit_state.clear()
-        backend_app._endpoint_rate_limit_state.clear()
-
-    def _client_with_bearer(self):
-        with self.app.app_context():
-            user = AuthUser()
-            user.email = "meta@example.com"
-            user.password_hash = backend_app.generate_password_hash("password123")
-            user.email_verified_at = backend_app._utc_now()
-            db.session.add(user)
-            db.session.commit()
-            with self.app.test_request_context("/v1/me/favorites"):
-                token = backend_app._issue_session_token(user.id)
-        client = self.app.test_client()
-        client.environ_base["HTTP_AUTHORIZATION"] = f"Bearer {token}"
-        return client
 
     def test_unauthenticated_is_rejected(self):
         client = self.app.test_client()
@@ -748,25 +668,13 @@ class FavoritesAgreementMetadataTests(unittest.TestCase):
         self.assertEqual(res.status_code, 400)
 
 
-class FavoritesSectionDetailsTests(unittest.TestCase):
+class FavoritesSectionDetailsTests(_BearerClientMixin, MainDbTestCase):
     """Batch section-details endpoint against a sqlite stand-in for the main DB."""
 
     @classmethod
     def setUpClass(cls) -> None:
-        main_db = tempfile.NamedTemporaryFile(
-            prefix="pandects_fav_sec_main_", suffix=".sqlite", delete=False
-        )
-        main_db.close()
-        cls.app = create_test_app(
-            config_overrides={
-                "MAIN_DB_SCHEMA": "",
-                "SQLALCHEMY_DATABASE_URI": f"sqlite:///{main_db.name}",
-                "SQLALCHEMY_BINDS": {"auth": f"sqlite:///{_AUTH_DB_TEMP.name}"},
-            }
-        )
+        super().setUpClass()
         with cls.app.app_context():
-            backend_app.metadata.create_all(db.engine)
-            db.create_all(bind_key="auth")
             with db.engine.begin() as conn:
                 conn.execute(
                     text(
@@ -794,30 +702,6 @@ class FavoritesSectionDetailsTests(unittest.TestCase):
                         "'<section>Unverified.</section>', NULL, NULL, 1)"
                     )
                 )
-
-    def setUp(self) -> None:
-        _set_default_env()
-        with self.app.app_context():
-            engine = db.engines["auth"]
-            with engine.begin() as conn:
-                conn.execute(text("DELETE FROM auth_sessions"))
-                conn.execute(text("DELETE FROM auth_users"))
-        backend_app._rate_limit_state.clear()
-        backend_app._endpoint_rate_limit_state.clear()
-
-    def _client_with_bearer(self):
-        with self.app.app_context():
-            user = AuthUser()
-            user.email = "sections@example.com"
-            user.password_hash = backend_app.generate_password_hash("password123")
-            user.email_verified_at = backend_app._utc_now()
-            db.session.add(user)
-            db.session.commit()
-            with self.app.test_request_context("/v1/me/favorites"):
-                token = backend_app._issue_session_token(user.id)
-        client = self.app.test_client()
-        client.environ_base["HTTP_AUTHORIZATION"] = f"Bearer {token}"
-        return client
 
     def test_unauthenticated_is_rejected(self):
         client = self.app.test_client()
@@ -887,6 +771,7 @@ class FavoritesSectionDetailsTests(unittest.TestCase):
             json={},
         )
         self.assertEqual(res.status_code, 400)
+
 
 
 if __name__ == "__main__":

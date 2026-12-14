@@ -10,8 +10,6 @@ multi-label classification of sections. Supports two modes:
 
 # Standard library
 import os
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 from typing import Literal, Protocol, cast
 
@@ -39,15 +37,8 @@ from transformers.tokenization_utils_base import PreTrainedTokenizerBase
 from transformers.data.data_collator import DataCollatorWithPadding
 from transformers.optimization import get_linear_schedule_with_warmup  # pyright: ignore[reportUnknownVariableType]
 
-if __package__ in (None, ""):
-    src_root = Path(__file__).resolve().parents[3]
-    if str(src_root) not in sys.path:
-        sys.path.append(str(src_root))
-    from etl.models.taxonomy.ml.taxonomy_text import (  # type: ignore[reportMissingImports]
-        combine_taxonomy_text,
-    )
-else:
-    from .taxonomy_text import combine_taxonomy_text
+from .model_score import normalized_weights, validate_model_score_weights
+from .taxonomy_text import combine_taxonomy_text
 
 
 class _LogitsOutput(Protocol):
@@ -386,20 +377,14 @@ class TaxonomyClassifier(pl.LightningModule):
         )
 
     def _validate_model_score_config(self) -> None:
-        weights = [
-            self.model_score_macro_weight,
-            self.model_score_weighted_weight,
-            self.model_score_micro_weight,
-            self.model_score_subset_weight,
-        ]
-        if any(weight < 0.0 for weight in weights):
-            raise ValueError("Model-score weights must all be non-negative.")
-        if float(sum(weights)) <= 0.0:
-            raise ValueError("At least one model-score weight must be positive.")
-        if not 0.0 <= self.model_score_recall_floor <= 1.0:
-            raise ValueError("`model_score_recall_floor` must be in [0, 1].")
-        if self.model_score_recall_penalty < 0.0:
-            raise ValueError("`model_score_recall_penalty` must be >= 0.")
+        validate_model_score_weights(
+            macro_weight=self.model_score_macro_weight,
+            weighted_weight=self.model_score_weighted_weight,
+            micro_weight=self.model_score_micro_weight,
+            subset_weight=self.model_score_subset_weight,
+            recall_floor=self.model_score_recall_floor,
+            recall_penalty=self.model_score_recall_penalty,
+        )
 
     def _compose_model_score(
         self,
@@ -409,16 +394,12 @@ class TaxonomyClassifier(pl.LightningModule):
         subset_accuracy: torch.Tensor,
         recall_micro: torch.Tensor,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        weight_total = (
-            self.model_score_macro_weight
-            + self.model_score_weighted_weight
-            + self.model_score_micro_weight
-            + self.model_score_subset_weight
+        macro_weight, weighted_weight, micro_weight, subset_weight = normalized_weights(
+            macro_weight=self.model_score_macro_weight,
+            weighted_weight=self.model_score_weighted_weight,
+            micro_weight=self.model_score_micro_weight,
+            subset_weight=self.model_score_subset_weight,
         )
-        macro_weight = self.model_score_macro_weight / weight_total
-        weighted_weight = self.model_score_weighted_weight / weight_total
-        micro_weight = self.model_score_micro_weight / weight_total
-        subset_weight = self.model_score_subset_weight / weight_total
         base_score = (
             macro_weight * f1_macro
             + weighted_weight * f1_weighted

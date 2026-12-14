@@ -5,16 +5,19 @@ from unittest.mock import Mock, patch
 import requests
 from bs4 import BeautifulSoup
 
+import etl.domain.b_html_format as b_html_format
 import etl.domain.b_pre_processing as b_pre_processing
-from etl.domain.b_pre_processing import (
-    AgreementRow,
-    ContextProtocol,
+from etl.domain.b_html_format import (
     collapse_tables,
     format_content,
     normalize_padded_quoted_terms,
     normalize_text,
-    pre_process,
     strip_rendered_navigation_chrome,
+)
+from etl.domain.b_pre_processing import (
+    AgreementRow,
+    ContextProtocol,
+    pre_process,
 )
 
 
@@ -826,11 +829,11 @@ class PreProcessingTests(unittest.TestCase):
         html = "<div>ARTICLE I</div><div>THE MERGER</div>"
 
         with patch.object(
-            b_pre_processing,
+            b_html_format,
             "_format_html_content_legacy",
             return_value="legacy-result",
         ) as mock_legacy, patch.object(
-            b_pre_processing,
+            b_html_format,
             "_format_html_content_rendered",
             return_value="rendered-result",
         ) as mock_rendered, patch.dict("os.environ", {}, clear=False):
@@ -844,11 +847,11 @@ class PreProcessingTests(unittest.TestCase):
         html = "<div>ARTICLE I</div><div>THE MERGER</div>"
 
         with patch.object(
-            b_pre_processing,
+            b_html_format,
             "_format_html_content_legacy",
             return_value="legacy-result",
         ) as mock_legacy, patch.object(
-            b_pre_processing,
+            b_html_format,
             "_format_html_content_rendered",
             return_value="rendered-result",
         ) as mock_rendered, patch.dict(
@@ -872,11 +875,11 @@ class PreProcessingTests(unittest.TestCase):
         )
 
         with patch.object(
-            b_pre_processing.subprocess,
+            b_html_format.subprocess,
             "run",
             return_value=Mock(stdout=dumped_dom),
         ):
-            text = b_pre_processing._render_visible_html_text("<div>ignored</div>")
+            text = b_html_format._render_visible_html_text("<div>ignored</div>")
 
         self.assertEqual(
             text,

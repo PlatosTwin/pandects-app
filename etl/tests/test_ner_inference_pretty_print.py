@@ -1,7 +1,7 @@
 # pyright: reportPrivateUsage=false
 import unittest
 
-from etl.models.ner.ner import NERInference
+from etl.models.ner.ner_inference import NERInference
 
 
 def _offsets_for_tokens(text: str, tokens: list[str]) -> list[tuple[int, int]]:

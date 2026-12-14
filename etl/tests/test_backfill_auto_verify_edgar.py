@@ -11,21 +11,12 @@ from etl.utils.backfill_auto_verify_edgar import (
     apply_status_updates,
     collect_matching_agreement_uuids,
 )
+from fakes import FakeResult, RecordingConnection, result_spec
 
 
-class _FakeResult:
-    def __init__(self, rowcount: int) -> None:
-        self.rowcount = rowcount
-
-
-class _FakeConnection:
-    def __init__(self) -> None:
-        self.executions: list[tuple[str, dict[str, object]]] = []
-
-    def execute(self, statement: object, params: dict[str, object]) -> _FakeResult:
-        self.executions.append((str(statement), params))
-        uuids = cast(list[str], params["agreement_uuids"])
-        return _FakeResult(len(uuids))
+def _rowcount_is_uuid_count(_sql: str, params: object) -> FakeResult:
+    uuids = cast(list[str], cast(dict[str, object], params)["agreement_uuids"])
+    return FakeResult(rowcount=len(uuids))
 
 
 class BackfillAutoVerifyEdgarTests(unittest.TestCase):
@@ -70,16 +61,18 @@ class BackfillAutoVerifyEdgarTests(unittest.TestCase):
         self.assertEqual(outcome.failed, 1)
 
     def test_apply_status_updates_batches_and_updates_only_input_ids(self) -> None:
-        conn = _FakeConnection()
+        conn = RecordingConnection(
+            _rowcount_is_uuid_count, require_params=True, result_spec=result_spec("rowcount")
+        )
         uuids = [f"agreement-{index}" for index in range(205)]
 
         updated = apply_status_updates(cast(object, conn), "pdx", uuids)  # type: ignore[arg-type]
 
         self.assertEqual(updated, 205)
-        self.assertEqual(len(conn.executions), 2)
-        self.assertIn("SET status = 'verified'", conn.executions[0][0])
-        self.assertEqual(len(cast(list[str], conn.executions[0][1]["agreement_uuids"])), 200)
-        self.assertEqual(len(cast(list[str], conn.executions[1][1]["agreement_uuids"])), 5)
+        self.assertEqual(len(conn.executed), 2)
+        self.assertIn("SET status = 'verified'", conn.executed[0][0])
+        self.assertEqual(len(cast(list[str], conn.executed[0][1]["agreement_uuids"])), 200)
+        self.assertEqual(len(cast(list[str], conn.executed[1][1]["agreement_uuids"])), 5)
 
 
 if __name__ == "__main__":

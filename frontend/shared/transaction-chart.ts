@@ -1,7 +1,8 @@
 /**
  * Transaction structure chart, schema version 2.
  *
- * Mirrors `backend/services/transaction_chart_schema.py`. The chart states
+ * Mirrors `backend/services/transaction_chart_schema.py`, and
+ * `transaction-chart.contract.spec.ts` fails when the two differ. The chart states
  * facts only (entities, ownership over time, steps, actions, consideration).
  * Layout is computed in `client/lib/transaction-chart-layout.ts`.
  */

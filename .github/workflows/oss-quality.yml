@@ -21,11 +21,17 @@ on:
       - "branding/**"
       - "bulk/**"
       - "db/**"
+      # scripts/** and update.sh are here for the env-docs check: it lives in
+      # scripts/ and scans update.sh. ETL Quality runs the same check on etl/**.
+      - "scripts/**"
+      - "update.sh"
       - ".github/workflows/oss-quality.yml"
       - ".github/workflows/frontend-quality.yml"
-  # frontend/** is intentionally absent from the push paths: pushes to main
-  # that touch frontend/** run the same checks via the gated Deploy Frontend
-  # workflow, so listing it here would only duplicate the run.
+  # frontend/** and branding/** are intentionally absent from the push
+  # paths: pushes to main that touch them (or LICENSE.md) run the same
+  # frontend checks via the gated Deploy Frontend workflow, so listing them
+  # here would only duplicate the run. Deploy Docs also builds the docs on a
+  # branding/** push.
   push:
     branches: [ main ]
     paths:
@@ -39,9 +45,12 @@ on:
       - "docs/**"
       - "emails/**"
       - "examples/**"
-      - "branding/**"
       - "bulk/**"
       - "db/**"
+      # scripts/** and update.sh are here for the env-docs check: it lives in
+      # scripts/ and scans update.sh. ETL Quality runs the same check on etl/**.
+      - "scripts/**"
+      - "update.sh"
       - ".github/workflows/oss-quality.yml"
       - ".github/workflows/frontend-quality.yml"
 
@@ -72,6 +81,9 @@ jobs:
           test -f emails/README.md
           test -f bulk/README.md
           test -f db/README.md
+
+      - name: Check ENVIRONMENT.md against the code
+        run: python3 scripts/check_env_docs.py
 
   frontend:
     uses: ./.github/workflows/frontend-quality.yml

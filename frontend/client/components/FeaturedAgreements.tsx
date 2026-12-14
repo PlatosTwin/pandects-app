@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { useIsLockedOut } from "@/components/NavLinkParts";
 
 import { buildAgreementHref } from "@/lib/agreement-links";
-import { useHydrated } from "@/components/landing/use-hydrated";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { ArrowRight } from "lucide-react";
 import { useRecentAgreements } from "@/hooks/use-recent-agreements";
 import { Skeleton } from "@/components/ui/skeleton";

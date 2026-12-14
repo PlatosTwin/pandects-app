@@ -16,9 +16,9 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from scipy.sparse import csr_matrix
 
 from etl.defs.resources import TaxonomyModel
+from etl.models.taxonomy.ml.inference import TaxonomyInference
 from etl.models.taxonomy.ml.taxonomy import (
     TaxonomyConfig,
-    TaxonomyInference,
     TaxonomyTrainer,
 )
 from etl.models.taxonomy.ml.taxonomy_classes import TaxonomyClassifier

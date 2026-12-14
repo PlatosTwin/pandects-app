@@ -11,7 +11,7 @@ from requests.models import Response
 
 from etl.defs.a_staging_asset import staging_asset
 from etl.defs.resources import DBResource, PipelineConfig
-from etl.domain.a_staging import (
+from etl.domain.a_staging_sec_fetch import (
     SecDailyIndexUnavailable,
     parse_index_file,
 )
@@ -188,7 +188,6 @@ class StagingAssetTests(unittest.TestCase):
                 "etl.defs.a_staging_asset._reconcile_corpus_duplicates",
                 return_value=(0, set()),
             ),
-            patch("etl.defs.a_staging_asset.run_post_asset_refresh", return_value=None),
         ):
             decorated_fn = getattr(cast(object, staging_asset.op.compute_fn), "decorated_fn")
             result = decorated_fn(
@@ -245,7 +244,6 @@ class StagingAssetTests(unittest.TestCase):
                 "etl.defs.a_staging_asset._reconcile_corpus_duplicates",
                 return_value=(0, set()),
             ),
-            patch("etl.defs.a_staging_asset.run_post_asset_refresh", return_value=None),
         ):
             decorated_fn = getattr(cast(object, staging_asset.op.compute_fn), "decorated_fn")
             result = decorated_fn(

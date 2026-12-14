@@ -8,34 +8,12 @@ exporter with `--check` so the committed files match.
 """
 
 import json
-import os
 import re
-import tempfile
 import unittest
 
-
-def _set_default_env() -> None:
-    os.environ.setdefault("SKIP_MAIN_DB_REFLECTION", "1")
-    os.environ.setdefault("TEMPORARY_ACCESS_LOCKDOWN", "0")
-    os.environ.setdefault("MARIADB_USER", "root")
-    os.environ.setdefault("MARIADB_PASSWORD", "password")
-    os.environ.setdefault("MARIADB_HOST", "127.0.0.1")
-    os.environ.setdefault("MARIADB_DATABASE", "pdx")
-    os.environ.setdefault("AUTH_SECRET_KEY", "test-auth-secret")
-    os.environ.setdefault("PUBLIC_API_BASE_URL", "http://localhost:5000")
-    os.environ.setdefault("PUBLIC_FRONTEND_BASE_URL", "http://localhost:8080")
-
-
-_set_default_env()
-_AUTH_DB_TEMP = tempfile.NamedTemporaryFile(
-    prefix="pandects_openapi_spec_", suffix=".sqlite", delete=False
-)
-_AUTH_DB_TEMP.close()
-os.environ.setdefault("AUTH_DATABASE_URI", f"sqlite:///{_AUTH_DB_TEMP.name}")
-
-from backend.app import create_test_app  # noqa: E402
-from backend.scripts.export_openapi import render_specs  # noqa: E402
-from backend.schemas.ui_api import UI_OPERATIONS  # noqa: E402
+from backend.tests.support.app_case import AuthDbTestCase
+from backend.scripts.export_openapi import render_specs
+from backend.schemas.ui_api import UI_OPERATIONS
 
 # `/v1` rules the web client never calls as JSON APIs: the MCP OAuth
 # authorization server (spec'd by RFC 8414 / OpenID discovery, not this API)
@@ -58,12 +36,10 @@ def _openapi_path(rule: str) -> str:
     return _CONVERTER_RE.sub(r"{\1}", rule)
 
 
-class OpenApiSpecCoverageTests(unittest.TestCase):
+class OpenApiSpecCoverageTests(AuthDbTestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.app = create_test_app(
-            config_overrides={"SQLALCHEMY_BINDS": {"auth": f"sqlite:///{_AUTH_DB_TEMP.name}"}}
-        )
+        super().setUpClass()
         _public_yaml, ui_json = render_specs(cls.app)
         cls.ui_spec = json.loads(ui_json)
         cls.v1_rules = {
@@ -118,12 +94,6 @@ class OpenApiSpecCoverageTests(unittest.TestCase):
         self.assertEqual(sorted(error["properties"]), ["error", "message"])
         self.assertEqual(sorted(error["required"]), ["error", "message"])
 
-
-def tearDownModule() -> None:
-    try:
-        os.unlink(_AUTH_DB_TEMP.name)
-    except OSError:
-        pass
 
 
 if __name__ == "__main__":

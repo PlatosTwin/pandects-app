@@ -32,7 +32,6 @@ import json
 import logging
 import sys
 from pathlib import Path
-from typing import Any
 
 from sqlalchemy import bindparam, text
 
