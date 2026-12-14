@@ -57,12 +57,13 @@ of `f_xml_asset._run_xml_build_for_agreements`; keep the two in step.
 
 from __future__ import annotations
 
+import re
 import xml.etree.ElementTree as ET
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, cast
 
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Connection
 
 from etl.agent.review.base import Contract, Printer, ReviewDir, ReviewLog, SkipApply, problems, write_json
@@ -79,6 +80,46 @@ LABEL_FIX_KEYS = frozenset({"page_uuid", "label"})
 TEXT_FIX_KEYS = frozenset({"page_uuid", "old", "new"})
 NON_BODY_PREVIEW_CHARS = 1500
 MAX_REASONS_SHOWN = 3
+# A text fix may change at most this many characters of the text with tags stripped:
+# heading numbers and a few words. Adding or removing tags alone changes none.
+MAX_TEXT_FIX_UNTAGGED_CHANGE = 80
+# A label fix may move a body page out of body only when the page has no heading
+# tag and at most this many words. Anything more removes served text: the owner decides.
+MAX_WORDS_RELABELED_OUT_OF_BODY = 150
+PARSE_FAILURE = "xml_parse_failure"
+NO_SECTIONS_REASON = (
+    "the XML to accept yields no section rows: the build queue would rebuild an accepted XML "
+    + "without sections as invalid"
+)
+_TAG_RE = re.compile(r"</?[A-Za-z][^<>]*>")
+_HEADING_TAG_RE = re.compile(r"<(?:section|article)\b", re.IGNORECASE)
+
+
+def strip_tags(value: str) -> str:
+    return _TAG_RE.sub("", value)
+
+
+def untagged_change(old: str, new: str) -> int:
+    """How many characters of the untagged text a replacement changes (the longer side of the changed middle)."""
+    a, b = strip_tags(old), strip_tags(new)
+    prefix = 0
+    limit = min(len(a), len(b))
+    while prefix < limit and a[prefix] == b[prefix]:
+        prefix += 1
+    suffix = 0
+    while suffix < limit - prefix and a[len(a) - 1 - suffix] == b[len(b) - 1 - suffix]:
+        suffix += 1
+    return max(len(a), len(b)) - prefix - suffix
+
+
+def section_count(xml_text: str) -> int:
+    """Section rows the sections step would cut from this XML (0 when it does not parse)."""
+    from etl.domain.g_sections import extract_sections_from_xml
+
+    try:
+        return len(extract_sections_from_xml(xml_text))
+    except ET.ParseError:
+        return 0
 
 # The columns `generate_xml` reads, in the order the XML build query selects them.
 BUILD_COLUMNS = (
@@ -215,7 +256,7 @@ def simulate(pages: Sequence[dict[str, Any]]) -> tuple[str | None, list[str]]:
     try:
         root = ET.fromstring(xml_text)
     except ET.ParseError as exc:
-        return xml_text, [f"xml_parse_failure: {exc}"]
+        return xml_text, [f"{PARSE_FAILURE}: {exc}"]
     order_of = {str(page["page_uuid"]): page.get("page_order") for page in pages}
     violations = [
         f"{v.reason_code}: {v.reason_detail}"
@@ -277,6 +318,16 @@ For each agreement, write `out/<uuid>.json`:
 - Label fixes apply first. Each text fix then applies to the text the builder reads for that page
   under its new label. `old` must occur exactly once in that text: copy it from `pages.json` and
   include enough context to make it unique. Several text fixes on one page apply in order.
+- Fixes must be small and local. With tags stripped, `old` and `new` may differ by at most
+  {{MAX_TEXT}} characters: heading tags, heading numbers and a few words. A larger change is rejected.
+- A label fix may move a page out of body only when that page has no `<section>` or `<article>` tag
+  and at most {{MAX_WORDS}} words. Anything more removes served text, and apply refuses it as
+  "needs the owner". Write such a case as `leave` with medium confidence and say why.
+- A page you relabel to body gets no tags: the tagging model does not run on it again. If it holds a
+  heading, add the `<article>` or `<section>` tag yourself with a text fix on that page (quote its
+  `text_if_relabeled`).
+- `hand_accept` is applied only when the accepted XML yields sections; with fixes, the fixed pages
+  must also build an XML that parses.
 - Only `high` confidence is applied. Use `medium` or `low` to send a case back to a person.
 - Test a fix before you write it: `simulate_fix(conn, schema, uuid, fixes)` in
   `etl.agent.review.xml_repair` returns the violations of the rebuilt XML and the fixes that did not
@@ -315,36 +366,65 @@ For each agreement, write `out/<uuid>.json`:
 """
 
 
-def _latest_invalid_xml(conn: Connection, schema: str) -> dict[str, tuple[str | None, str | None]]:
-    """Agreement uuid -> (status_source, status_reason_code) of every latest XML that is invalid."""
+def brief_text() -> str:
+    """The brief with the fix limits filled in."""
+    return BRIEF.replace("{{MAX_TEXT}}", str(MAX_TEXT_FIX_UNTAGGED_CHANGE)).replace(
+        "{{MAX_WORDS}}", str(MAX_WORDS_RELABELED_OUT_OF_BODY)
+    )
+
+
+def _latest_invalid_xml(conn: Connection, schema: str) -> list[str]:
+    """Every agreement whose latest XML is invalid."""
     rows = conn.execute(
         text(
             f"""
-            SELECT agreement_uuid, status_source, status_reason_code
+            SELECT agreement_uuid
             FROM {schema}.xml
             WHERE latest = 1
               AND status = 'invalid'
             """
         )
     ).fetchall()
-    return {
-        str(row[0]).lower(): (None if row[1] is None else str(row[1]), None if row[2] is None else str(row[2]))
-        for row in rows
-    }
+    return sorted({str(row[0]).lower() for row in rows})
 
 
-def held_by_hand_reason(status_source: str | None, reason_code: str | None) -> str | None:
-    """Why a hand-set invalid XML is not taken, or None for an XML the verify step failed.
+def hand_set_invalid(conn: Connection, schema: str, agreement_uuids: Sequence[str] | None) -> dict[str, str | None]:
+    """Agreement uuid -> reason code, for agreements with any XML version a person set invalid.
 
-    A person sets `status_source='manual'` on an invalid XML to hold the
-    agreement back on purpose (superseded versions, duplicates, side
-    agreements). A hand-accept would serve it, so the contract never takes it.
+    A person sets `status = 'invalid'` with `status_source = 'manual'` to hold
+    an agreement back on purpose (superseded versions, duplicates, side
+    agreements). Any version counts: a held agreement may have been rebuilt
+    since, and its newer XML failed the rules only by chance.
     """
-    if status_source != "manual":
-        return None
+    query = f"""
+        SELECT agreement_uuid, status_reason_code
+        FROM {schema}.xml
+        WHERE status = 'invalid'
+          AND status_source = 'manual'
+          {{scope}}
+        ORDER BY agreement_uuid, version
+    """
+    rows: list[Any] = []
+    if agreement_uuids is None:
+        rows = list(conn.execute(text(query.format(scope=""))).fetchall())
+    else:
+        statement = text(query.format(scope="AND agreement_uuid IN :auuids")).bindparams(
+            bindparam("auuids", expanding=True)
+        )
+        uuids = sorted({u.lower() for u in agreement_uuids})
+        for start in range(0, len(uuids), 1000):
+            rows += conn.execute(statement, {"auuids": tuple(uuids[start : start + 1000])}).fetchall()
+    held: dict[str, str | None] = {}
+    for row in rows:
+        _ = held.setdefault(str(row[0]).lower(), None if row[1] is None else str(row[1]))
+    return held
+
+
+def held_by_hand_reason(reason_code: str | None) -> str:
+    """Why the contract never takes an agreement that a person held back. A hand-accept would serve it."""
     return (
-        f"latest XML was set invalid by hand (reason {reason_code}): the agreement is held back on purpose, "
-        + "not for a structure failure"
+        f"an XML version of this agreement was set invalid by hand (reason {reason_code}): the agreement is "
+        + "held back on purpose, not for a structure failure"
     )
 
 
@@ -375,6 +455,17 @@ class _Plan:
     fixed: list[dict[str, Any]]
 
 
+def _guarded(conn: Connection, sql: str, params: dict[str, Any]) -> None:
+    """Run an UPDATE whose WHERE holds the old value; refuse the agreement unless exactly one row matched.
+
+    The guard keeps a change made after the pages were read from being
+    overwritten, and keeps the logged before value true. `SkipApply` rolls back
+    the agreement's transaction, the log rows included.
+    """
+    if conn.execute(text(sql), params).rowcount != 1:
+        raise SkipApply(f"page {params['page_uuid']} changed during apply: prepare this agreement again")
+
+
 def _has_fixes(judgment: dict[str, Any]) -> bool:
     return bool(judgment["label_fixes"] or judgment["text_fixes"])
 
@@ -387,9 +478,9 @@ class XmlRepairContract(Contract):
     has_billed_provider = False
 
     def backlog(self, conn: Connection, schema: str) -> list[str]:
-        """Agreements at the invalid-XML gate whose latest XML the verify step failed."""
-        invalid = _latest_invalid_xml(conn, schema)
-        candidates = [u for u, (source, code) in invalid.items() if held_by_hand_reason(source, code) is None]
+        """Agreements at the invalid-XML gate that no person held back."""
+        held = hand_set_invalid(conn, schema, None)
+        candidates = [u for u in _latest_invalid_xml(conn, schema) if u not in held]
         if not candidates:
             return []
         states = fetch_states(conn, schema, candidates)
@@ -400,13 +491,13 @@ class XmlRepairContract(Contract):
         if not uuids:
             return {}
         states = fetch_states(conn, schema, uuids)
-        invalid = _latest_invalid_xml(conn, schema)
+        held = hand_set_invalid(conn, schema, uuids)
         skipped: dict[str, str] = {}
         for u in uuids:
             state = states.get(u.lower()) or AgreementState(agreement_uuid=u)
             reason = _skip_reason(state)
-            if reason is None and u.lower() in invalid:
-                reason = held_by_hand_reason(*invalid[u.lower()])
+            if reason is None and u.lower() in held:
+                reason = held_by_hand_reason(held[u.lower()])
             if reason is not None:
                 skipped[u] = reason
         return skipped
@@ -415,7 +506,7 @@ class XmlRepairContract(Contract):
         self, runtime: Runtime, conn: Connection, agreement_uuids: list[str], rdir: ReviewDir, emit: Printer
     ) -> dict[str, Any]:
         schema = runtime.db.database
-        _ = rdir.brief_path.write_text(BRIEF)
+        _ = rdir.brief_path.write_text(brief_text())
         items: dict[str, Any] = {}
         total = len(agreement_uuids)
         emit(f"PROGRESS review_{self.name}_prepare 0/{total}")
@@ -601,6 +692,12 @@ class XmlRepairContract(Contract):
             if old == new:
                 errors.append(f"{where}: old and new are the same")
                 continue
+            if (changed := untagged_change(old, new)) > MAX_TEXT_FIX_UNTAGGED_CHANGE:
+                errors.append(
+                    f"{where}: changes {changed} characters of the text without tags; the limit is "
+                    + f"{MAX_TEXT_FIX_UNTAGGED_CHANGE} (fix heading tags, numbers and a few words only)"
+                )
+                continue
             text_fixes.append({"page_uuid": page_uuid, "old": old, "new": new})
 
         if action == "fix" and not label_fixes and not text_fixes:
@@ -635,39 +732,64 @@ class XmlRepairContract(Contract):
             )
         if state.latest_xml_status != "invalid":
             raise SkipApply(f"latest XML is no longer invalid (status {state.latest_xml_status!r}): nothing to repair")
-        source = conn.execute(
-            text(
-                f"""
-                SELECT status_source, status_reason_code
-                FROM {schema}.xml
-                WHERE agreement_uuid = :agreement_uuid
-                  AND version = :version
-                """
-            ),
-            {"agreement_uuid": agreement_uuid, "version": reviewed},
-        ).first()
-        if source is not None and (held := held_by_hand_reason(source[0], source[1])) is not None:
-            raise SkipApply(held)
+        held = hand_set_invalid(conn, schema, [agreement_uuid])
+        if agreement_uuid.lower() in held:
+            raise SkipApply(held_by_hand_reason(held[agreement_uuid.lower()]))
         if state.has_stale_body_tags:
             raise SkipApply(
                 "body tags changed after the latest XML was built: run xml_build and xml_verify, then prepare again"
             )
         if not _has_fixes(judgment):
+            stored = conn.execute(
+                text(
+                    f"""
+                    SELECT xml
+                    FROM {schema}.xml
+                    WHERE agreement_uuid = :agreement_uuid
+                      AND version = :version
+                    """
+                ),
+                {"agreement_uuid": agreement_uuid, "version": reviewed},
+            ).scalar()
+            if section_count(str(stored or "")) == 0:
+                raise SkipApply(NO_SECTIONS_REASON)
             return _Plan(xml_version=reviewed, pages=[], fixed=[])
         pages = load_pages(conn, schema, agreement_uuid)
         reviewed_labels = {str(p["page_uuid"]): p["label"] for p in manifest["items"][agreement_uuid]["pages"]}
         current_labels = {str(p["page_uuid"]): p["source_page_type"] for p in pages}
         if current_labels != reviewed_labels:
             raise SkipApply("the pages or their labels changed since prepare: prepare this agreement again")
+        by_uuid = {str(p["page_uuid"]): p for p in pages}
+        for fix in judgment["label_fixes"]:
+            page = by_uuid[fix["page_uuid"]]
+            if page["source_page_type"] != "body" or fix["label"] == "body":
+                continue
+            body = str(page["tagged_output"] or "")
+            words = len(strip_tags(body).split())
+            if _HEADING_TAG_RE.search(body) or words > MAX_WORDS_RELABELED_OUT_OF_BODY:
+                raise SkipApply(
+                    f"needs the owner: the label fix moves body page {page['page_order']} ({fix['page_uuid']}) "
+                    + f"to {fix['label']}, and it holds {words} words"
+                    + (" and heading tags" if _HEADING_TAG_RE.search(body) else "")
+                    + "; a page may leave body only without heading tags and with at most "
+                    + f"{MAX_WORDS_RELABELED_OUT_OF_BODY} words"
+                )
         fixed, found = apply_fixes(pages, judgment)
         if found:
             raise SkipApply("fixes do not apply: " + "; ".join(found[:MAX_REASONS_SHOWN]))
+        xml_text, violations = simulate(fixed)
         if action == "fix":
-            _, violations = simulate(fixed)
             if violations:
                 raise SkipApply(
                     "simulated rebuild still fails the hard rules: " + "; ".join(violations[:MAX_REASONS_SHOWN])
                 )
+        else:
+            if xml_text is None or any(v.startswith(PARSE_FAILURE) for v in violations):
+                raise SkipApply(
+                    "the fixed pages do not build an XML that parses: " + "; ".join(violations[:MAX_REASONS_SHOWN])
+                )
+            if section_count(xml_text) == 0:
+                raise SkipApply(NO_SECTIONS_REASON)
         return _Plan(xml_version=reviewed, pages=pages, fixed=fixed)
 
     def check_one(
@@ -774,16 +896,17 @@ class XmlRepairContract(Contract):
             if old[page_uuid]["gold_label"] == label:
                 continue
             record("pages", page_uuid, "gold_label", {"gold_label": old[page_uuid]["gold_label"]}, {"gold_label": label})
-            _ = conn.execute(
-                text(
-                    f"""
-                    UPDATE {schema}.pages
-                    SET gold_label = :label
-                    WHERE page_uuid = :page_uuid
-                      AND agreement_uuid = :agreement_uuid
-                    """
-                ),
-                {"label": label, "page_uuid": page_uuid, "agreement_uuid": agreement_uuid},
+            _guarded(
+                conn,
+                f"""
+                UPDATE {schema}.pages
+                SET gold_label = :label
+                WHERE page_uuid = :page_uuid
+                  AND agreement_uuid = :agreement_uuid
+                  AND gold_label <=> :before
+                """,
+                {"label": label, "page_uuid": page_uuid, "agreement_uuid": agreement_uuid,
+                 "before": old[page_uuid]["gold_label"]},
             )
 
         text_fixed = {fix["page_uuid"] for fix in judgment["text_fixes"]}
@@ -798,16 +921,17 @@ class XmlRepairContract(Contract):
                         {"processed_page_content": before["processed_page_content"]},
                         {"processed_page_content": after["tagged_output"]},
                     )
-                    _ = conn.execute(
-                        text(
-                            f"""
-                            UPDATE {schema}.pages
-                            SET processed_page_content = :page_text
-                            WHERE page_uuid = :page_uuid
-                              AND agreement_uuid = :agreement_uuid
-                            """
-                        ),
-                        {"page_text": after["tagged_output"], "page_uuid": page_uuid, "agreement_uuid": agreement_uuid},
+                    _guarded(
+                        conn,
+                        f"""
+                        UPDATE {schema}.pages
+                        SET processed_page_content = :page_text
+                        WHERE page_uuid = :page_uuid
+                          AND agreement_uuid = :agreement_uuid
+                          AND processed_page_content <=> :before
+                        """,
+                        {"page_text": after["tagged_output"], "page_uuid": page_uuid,
+                         "agreement_uuid": agreement_uuid, "before": before["processed_page_content"]},
                     )
                 continue
             if not before["has_tags"]:
@@ -841,15 +965,19 @@ class XmlRepairContract(Contract):
                     {column: before[column], "updated_date": before["tags_updated_date"]},
                     {column: after["tagged_output"], "updated_date": now},
                 )
-                _ = conn.execute(
-                    text(
-                        f"""
-                        UPDATE {schema}.tagged_outputs
-                        SET {column} = :page_text, updated_date = :now
-                        WHERE page_uuid = :page_uuid
-                        """
-                    ),
-                    {"page_text": after["tagged_output"], "now": now, "page_uuid": page_uuid},
+                _guarded(
+                    conn,
+                    f"""
+                    UPDATE {schema}.tagged_outputs
+                    SET {column} = :page_text, updated_date = :now
+                    WHERE page_uuid = :page_uuid
+                      AND tagged_text_gold <=> :before_gold
+                      AND tagged_text_corrected <=> :before_corrected
+                      AND updated_date <=> :before_updated
+                    """,
+                    {"page_text": after["tagged_output"], "now": now, "page_uuid": page_uuid,
+                     "before_gold": before["tagged_text_gold"], "before_corrected": before["tagged_text_corrected"],
+                     "before_updated": before["tags_updated_date"]},
                 )
             else:
                 self._mark_stale(conn, schema, page_uuid, before["tags_updated_date"], now, record)
@@ -869,9 +997,11 @@ class XmlRepairContract(Contract):
     def _mark_stale(self, conn: Connection, schema: str, page_uuid: str, before: Any, now: Any, record: Any) -> None:
         """Set one body tag row's updated_date after the latest XML, so the build queue takes the agreement."""
         record("tagged_outputs", page_uuid, "mark_stale", {"updated_date": before}, {"updated_date": now})
-        _ = conn.execute(
-            text(f"UPDATE {schema}.tagged_outputs SET updated_date = :now WHERE page_uuid = :page_uuid"),
-            {"now": now, "page_uuid": page_uuid},
+        _guarded(
+            conn,
+            f"UPDATE {schema}.tagged_outputs SET updated_date = :now "
+            + "WHERE page_uuid = :page_uuid AND updated_date <=> :before",
+            {"now": now, "page_uuid": page_uuid, "before": before},
         )
 
 
