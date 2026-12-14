@@ -183,7 +183,7 @@ ETL work needs private data. Most variables are `maintainer`.
 | Variable | Purpose | Default | Secret |
 |---|---|---|---|
 | `MARIADB_USER`, `MARIADB_PASSWORD`, `MARIADB_HOST`, `MARIADB_PORT`, `MARIADB_DATABASE` | Main MariaDB connection for Dagster resources and tools. | port `3306` in some tools; none elsewhere | password: yes |
-| `PANDECTS_ALLOW_BILLED_PROVIDERS` | `1` lets ETL code build OpenAI, Anthropic, Voyage and DeepSeek clients (`etl/src/etl/utils/billed.py`). Off by default: a billed step then stops with an error before any request. The `allow_billed_providers` field of the Dagster `pipeline_config` resource does the same for one run. Set either one only with the owner's go-ahead for the spend. | off | no |
+| `PANDECTS_ALLOW_BILLED_PROVIDERS` | `1` lets ETL code build OpenAI, Anthropic, Voyage and DeepSeek clients (`etl/src/etl/utils/billed.py`). Off by default: a billed step then stops with an error before any request. For code outside a Dagster run (scripts, the agent commands); set it for one command and never in a `.env` file. Inside a Dagster run it is ignored: the `allow_billed_providers` field of the `pipeline_config` resource decides. Set either one only with the owner's go-ahead for the spend. | off | no |
 | `OPENAI_API_KEY` | OpenAI calls (AI repair, XML verify, taxonomy, transaction metadata, tax module). Billed. Used only when billed providers are on. | none | yes |
 | `VOYAGE_API_KEY` | Voyage embeddings. Billed. Used only when billed providers are on. | none | yes |
 | `ANTHROPIC_API_KEY` | Read by `etl.utils.billed.anthropic_client`. No ETL step uses it today. Billed. Used only when billed providers are on. | none | yes |

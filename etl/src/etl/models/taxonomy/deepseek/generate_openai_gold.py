@@ -155,7 +155,10 @@ def main() -> int:
     load_dotenv(BACKEND_ENV)
     try:
         client = billed.openai_client("generate_openai_gold.py")
-    except (billed.BilledProvidersDisabled, ValueError) as exc:
+    except billed.BilledProvidersDisabled as exc:
+        log.error("%s", exc)
+        return 2
+    except ValueError as exc:
         log.error("%s (looked in env and %s)", exc, BACKEND_ENV)
         return 2
 

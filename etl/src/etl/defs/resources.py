@@ -124,6 +124,12 @@ class PipelineConfig(dg.ConfigurableResource[object]):
         _ = context
         billed.configure(self.allow_billed_providers)
 
+    @override
+    def teardown_after_execution(self, context: dg.InitResourceContext) -> None:
+        """Forget the switch, so one run's value never carries into later work in this process."""
+        _ = context
+        billed.reset()
+
     def is_pre_processing_cleanup_mode(self) -> bool:
         """Check if pre-processing should run in cleanup mode."""
         return self.pre_processing_mode == PreProcessingMode.CLEANUP

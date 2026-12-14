@@ -2304,12 +2304,13 @@ def _poll_ai_repair_batches(
     ai_repair_source_verdicts_table = f"{schema}.ai_repair_source_verdicts"
     xml_status_reasons_table = f"{schema}.xml_status_reasons"
     pages_table = f"{schema}.pages"
-    client = _oai_client()
     target_agreement_uuids = sorted(set(enqueued_agreement_uuids))
 
     if not target_agreement_uuids:
         context.log.info("%s: no upstream agreements from enqueue.", log_prefix)
         return []
+    # Built only when there is work: an empty run must pass with billed providers off.
+    client = _oai_client()
 
     successful_request_ids: Set[str] = set()
     terminal_failed_batches: List[Tuple[str, str, int, int]] = []

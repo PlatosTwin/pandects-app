@@ -81,6 +81,29 @@ class SwitchOffTests(_SwitchCase):
             self.assertFalse(billed.billed_providers_allowed())
 
 
+    def test_inside_a_run_the_config_wins_over_the_environment_variable(self) -> None:
+        billed.configure(False)
+        with _env(PANDECTS_ALLOW_BILLED_PROVIDERS="1"):
+            self.assertFalse(billed.billed_providers_allowed())
+
+    def test_a_step_with_no_work_passes_while_the_switch_is_off(self) -> None:
+        from etl.defs import d_ai_repair_asset
+
+        context = dg.build_asset_context()
+        with _env(OPENAI_API_KEY="k"):
+            polled = d_ai_repair_asset._poll_ai_repair_batches(  # pyright: ignore[reportPrivateUsage]
+                context, _NoDb(), PipelineConfig(), [], log_prefix="t"  # pyright: ignore[reportArgumentType]
+            )
+        self.assertEqual(polled, [])
+
+
+class _NoDb:
+    database: str = "pdx"
+
+    def get_engine(self) -> object:
+        return object()
+
+
 class SwitchOnTests(_SwitchCase):
     def test_the_environment_variable_turns_it_on(self) -> None:
         for value in ("1", "true", "YES", " on "):
@@ -126,6 +149,15 @@ class SwitchOnTests(_SwitchCase):
                 self.assertTrue(result.success)
         self.assertEqual(seen, [True, False])
 
+    def test_the_switch_is_forgotten_when_the_run_ends(self) -> None:
+        @dg.asset
+        def probe(pipeline_config: PipelineConfig) -> None:
+            _ = pipeline_config
+
+        with _env():
+            _ = dg.materialize([probe], resources={"pipeline_config": PipelineConfig(allow_billed_providers=True)})
+            self.assertFalse(billed.billed_providers_allowed())
+
 
 def _runtime_nodes(tree: ast.Module) -> list[ast.AST]:
     """Every node of the module except the bodies of `if TYPE_CHECKING:` blocks."""
@@ -166,7 +198,19 @@ def _billed_sdk_uses(path: Path) -> list[str]:
     return found
 
 
+PROVIDER_HOSTS = ("api.openai.com", "api.anthropic.com", "api.voyageai.com")
+
+
 class OnePlaceTests(unittest.TestCase):
+    def test_no_module_names_a_provider_host(self) -> None:
+        # Catches a raw HTTP call that skips the SDK. DeepSeek's host is a base_url
+        # passed to billed.deepseek_client, so it is not listed.
+        offenders = {
+            str(path.relative_to(ETL_SRC)): [host for host in PROVIDER_HOSTS if host in path.read_text()]
+            for path in sorted(ETL_SRC.rglob("*.py"))
+        }
+        self.assertEqual({k: v for k, v in offenders.items() if v}, {})
+
     def test_only_the_billed_module_imports_a_billed_sdk_or_builds_a_client(self) -> None:
         offenders = {
             str(path.relative_to(ETL_SRC)): uses
