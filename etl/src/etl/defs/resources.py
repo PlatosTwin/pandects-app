@@ -317,14 +317,12 @@ def _coerce_pipeline_config_value(*, field_name: str, annotation: Any, raw: Any)
     )
 
 
-def get_resources() -> dict[str, object]:
-    """Get the base resource configuration for the pipeline.
+def load_pipeline_config(**overrides: Any) -> PipelineConfig:
+    """Build a PipelineConfig from etl/configs/pipeline_config.yaml plus overrides.
 
-    Loads defaults from etl/configs/pipeline_config.yaml if available.
-    Values can still be overridden via Dagster's -c flag at runtime.
-
-    Returns:
-        Dictionary containing all resource definitions.
+    The YAML holds enum values (`from_scratch`); overrides are Python values
+    (`QueueRunMode.DRAIN`, `False`, `10`). Code that runs outside a Dagster
+    run (the `etl.agent` commands) uses this instead of a `-c` config file.
     """
     yaml_config = _load_yaml_config()
 
@@ -337,6 +335,11 @@ def get_resources() -> dict[str, object]:
             "Unknown keys in resources.pipeline_config.config: "
             + ", ".join(unknown_keys)
         )
+    unknown_overrides = sorted(set(overrides) - set(pipeline_config_fields))
+    if unknown_overrides:
+        raise ValueError(
+            "Unknown PipelineConfig overrides: " + ", ".join(unknown_overrides)
+        )
 
     pipeline_config_kwargs: dict[str, Any] = {
         key: _coerce_pipeline_config_value(
@@ -346,7 +349,19 @@ def get_resources() -> dict[str, object]:
         )
         for key, raw in yaml_config.items()
     }
+    pipeline_config_kwargs.update(overrides)
+    return PipelineConfig(**pipeline_config_kwargs)  # type: ignore
 
+
+def get_resources() -> dict[str, object]:
+    """Get the base resource configuration for the pipeline.
+
+    Loads defaults from etl/configs/pipeline_config.yaml if available.
+    Values can still be overridden via Dagster's -c flag at runtime.
+
+    Returns:
+        Dictionary containing all resource definitions.
+    """
     return {
         "db": DBResource(
             user=dg.EnvVar("MARIADB_USER"),
@@ -359,5 +374,5 @@ def get_resources() -> dict[str, object]:
         "review_model": ReviewModel(),
         "tagging_model": TaggingModel(),
         "taxonomy_model": TaxonomyModel(),
-        "pipeline_config": PipelineConfig(**pipeline_config_kwargs),  # type: ignore
+        "pipeline_config": load_pipeline_config(),
     }

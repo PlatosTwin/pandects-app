@@ -24,6 +24,7 @@ The code is public, but running the pipeline needs the private MariaDB dataset a
 |---|---|
 | `src/etl/definitions.py` | Re-exports `defs`, the Dagster entry point |
 | `src/etl/defs/` | Dagster assets (one module per stage), `jobs.py` (jobs and `defs`), `resources.py` (DB, model and config resources) |
+| `src/etl/agent/` | `python -m etl.agent`: one command per step on a list of agreement uuids. See "Agent commands" in `ARCHITECTURE.md`. |
 | `src/etl/domain/` | Stage logic with no Dagster code. See `src/etl/domain/README.md`. |
 | `src/etl/models/` | Model code: NER tagger, page classifier, exhibit classifier, taxonomy models |
 | `src/etl/utils/` | Shared helpers (DB, SEC, batches, run state) and operator tools |

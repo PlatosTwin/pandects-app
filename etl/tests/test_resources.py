@@ -12,6 +12,7 @@ from etl.defs.resources import (
     TaggingModel,
     TaxonomyMode,
     get_resources,
+    load_pipeline_config,
 )
 
 
@@ -163,3 +164,20 @@ class PipelineConfigResourceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     _ = unittest.main()
+
+
+class LoadPipelineConfigTests(unittest.TestCase):
+    def test_overrides_win_over_the_yaml_defaults(self) -> None:
+        with patch(
+            "etl.defs.resources._load_yaml_config",
+            return_value={"queue_run_mode": "single_batch", "xml_agreement_batch_size": 10},
+        ):
+            config = load_pipeline_config(queue_run_mode=QueueRunMode.DRAIN, refresh=False)
+
+        self.assertEqual(config.queue_run_mode, QueueRunMode.DRAIN)
+        self.assertEqual(config.xml_agreement_batch_size, 10)
+        self.assertFalse(config.refresh)
+
+    def test_an_unknown_override_is_rejected(self) -> None:
+        with self.assertRaisesRegex(ValueError, "no_such_field"):
+            _ = load_pipeline_config(no_such_field=1)
