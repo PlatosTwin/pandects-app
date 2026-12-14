@@ -1,17 +1,10 @@
 import argparse
-import os
 import sys
-from pathlib import Path
 
-from dotenv import load_dotenv
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine.url import make_url
 
-
-# Load env vars from `backend/.env` regardless of the process working directory.
-_ = load_dotenv(dotenv_path=Path(__file__).with_name(".env"))
-# Also allow a repo/root `.env` (or process env) to supply values without overriding.
-_ = load_dotenv()
+_LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
 
 def _normalize_database_uri(uri: str) -> str:
@@ -28,23 +21,9 @@ def _normalize_database_uri(uri: str) -> str:
     return normalized
 
 
-def _effective_database_uri(*, explicit_uri: str | None) -> str:
-    if isinstance(explicit_uri, str) and explicit_uri.strip():
-        return _normalize_database_uri(explicit_uri)
-
-    auth_uri = os.environ.get("AUTH_DATABASE_URI")
-    db_url = os.environ.get("DATABASE_URL")
-    raw = (auth_uri or db_url or "").strip()
-    if not raw:
-        raise RuntimeError(
-            "Missing AUTH_DATABASE_URI (or DATABASE_URL) for Postgres connection. "
-            + "Set it in your environment or in backend/.env."
-        )
-    return _normalize_database_uri(raw)
-
-
 class _Args(argparse.Namespace):
-    uri: str | None = None
+    uri: str = ""
+    confirm_host: str | None = None
     schema: str = ""
     tables: list[str] | None = None
     include_alembic_version: bool = False
@@ -56,11 +35,16 @@ def _parse_args(argv: list[str]) -> _Args:
     parser = argparse.ArgumentParser(
         prog="nuke_auth_postgres.py",
         description=(
-            "Truncate (wipe) all tables in the auth Postgres database. "
-            "Uses AUTH_DATABASE_URI (or DATABASE_URL) unless --uri is provided."
+            "Truncate (wipe) all tables in an auth Postgres database. "
+            "Without --yes it only lists the tables. A host other than "
+            "localhost needs --confirm-host with the same host."
         ),
     )
-    _ = parser.add_argument("--uri", help="Postgres connection URI (overrides env vars).")
+    _ = parser.add_argument("--uri", required=True, help="Postgres connection URI.")
+    _ = parser.add_argument(
+        "--confirm-host",
+        help="Allow a host other than localhost. Must equal the host in --uri.",
+    )
     _ = parser.add_argument(
         "--schema",
         default="public",
@@ -79,23 +63,29 @@ def _parse_args(argv: list[str]) -> _Args:
     _ = parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Print what would be truncated, without executing.",
+        help="Print what would be truncated, without executing, even with --yes.",
     )
     _ = parser.add_argument(
         "--yes",
         action="store_true",
-        help="Skip the safety check prompt.",
+        help="Truncate the tables. Without it the script only lists them.",
     )
     return parser.parse_args(argv, namespace=_Args())
 
 
 def main(argv: list[str]) -> int:
     args = _parse_args(argv)
-    uri = _effective_database_uri(explicit_uri=args.uri)
+    uri = _normalize_database_uri(args.uri)
 
     url = make_url(uri)
     if url.get_backend_name() != "postgresql":
         raise RuntimeError(f"Refusing to truncate non-Postgres database ({url.get_backend_name()}).")
+    host = (url.host or "").strip("[]").lower()
+    if host not in _LOCAL_HOSTS and args.confirm_host != host:
+        raise RuntimeError(
+            f"Refusing to touch non-local host {host!r}. "
+            + "Pass --confirm-host with the same host to allow it."
+        )
 
     safe_url = url.render_as_string(hide_password=True)
     engine = create_engine(uri, future=True)
@@ -117,19 +107,13 @@ def main(argv: list[str]) -> int:
 
     tables_sorted = sorted(tables)
 
-    if not args.yes:
-        print("About to TRUNCATE the following tables:")
-        for name in tables_sorted:
-            print(f"  - {schema}.{name}")
-        print(f"Target database: {safe_url}")
-        print("Re-run with --yes to confirm.")
-        return 2
-
-    if args.dry_run:
+    if args.dry_run or not args.yes:
         print("Dry run: would TRUNCATE the following tables:")
         for name in tables_sorted:
             print(f"  - {schema}.{name}")
         print(f"Target database: {safe_url}")
+        if not args.dry_run:
+            print("Re-run with --yes to truncate them.")
         return 0
 
     preparer = engine.dialect.identifier_preparer
