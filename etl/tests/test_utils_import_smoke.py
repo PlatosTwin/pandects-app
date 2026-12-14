@@ -25,7 +25,6 @@ _UTILS_MODULES = (
     "pipeline_state_sql",
     "post_asset_refresh",
     "reader_gold",
-    "run_config",
     "schema_guards",
     "sec_utils",
     "section_text_search",

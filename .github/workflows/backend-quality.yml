@@ -12,13 +12,30 @@ on:
   pull_request:
     paths:
       - "backend/**"
+      - "emails/**"
+      # Paths outside backend/ that backend tests or the OpenAPI check read.
+      # docs/docs/mcp/** is for test_mcp_docs.py (added in PR 358).
+      - "bulk/**"
+      - "db/section_text_search.sql"
+      - "docs/docs/guides/changelog.md"
+      - "docs/docs/mcp/**"
+      - "etl/src/etl/domain/reader_index.py"
+      - "frontend/public/openapi.yaml"
       - ".github/workflows/backend-quality.yml"
-  # Pushes to main that touch backend/** run this workflow via the gated
-  # Deploy Backend workflow (workflow_call), so the push trigger only needs
-  # to cover changes to this file itself.
+  # Pushes to main that touch backend/** or emails/** run this workflow via
+  # the gated Deploy Backend workflow (workflow_call). The other paths do
+  # not deploy the backend, so the push trigger lists them here.
   push:
     branches: [ main ]
     paths:
+      # Paths outside backend/ that backend tests or the OpenAPI check read.
+      # docs/docs/mcp/** is for test_mcp_docs.py (added in PR 358).
+      - "bulk/**"
+      - "db/section_text_search.sql"
+      - "docs/docs/guides/changelog.md"
+      - "docs/docs/mcp/**"
+      - "etl/src/etl/domain/reader_index.py"
+      - "frontend/public/openapi.yaml"
       - ".github/workflows/backend-quality.yml"
   workflow_call:
 
@@ -33,6 +50,9 @@ jobs:
     runs-on: ubuntu-latest
     env:
       SKIP_MAIN_DB_REFLECTION: "1"
+      # The live MCP transport tests in test_mcp.py run in the unit test step.
+      # With this set, they fail instead of skipping when the job cannot bind
+      # a loopback socket.
       MCP_ENABLE_LIVE_TRANSPORT_TESTS: "1"
 
     steps:
@@ -44,13 +64,15 @@ jobs:
         with:
           python-version: "3.11"
           cache: "pip"
-          cache-dependency-path: "backend/requirements.txt"
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
 
       - name: Install backend dependencies
         run: |
           python -m venv backend/venv
           backend/venv/bin/python -m pip install --upgrade pip
-          backend/venv/bin/python -m pip install -r backend/requirements.txt
+          backend/venv/bin/python -m pip install -r backend/requirements-dev.txt
 
       - name: Run basedpyright
         run: |
@@ -88,7 +110,4 @@ jobs:
         run: backend/venv/bin/python -m backend.scripts.export_openapi --check
 
       - name: Run backend unit tests
-        run: backend/venv/bin/python -m unittest discover backend/tests -v
-
-      - name: Run MCP transport workflow tests
-        run: backend/venv/bin/python -m unittest backend.tests.test_mcp.McpTests.test_live_http_transport_client_compatibility_flow backend.tests.test_mcp.McpTests.test_live_http_transport_filter_to_retrieval_workflow backend.tests.test_mcp.McpTests.test_live_http_transport_redaction_and_fulltext_workflow backend.tests.test_mcp.McpTests.test_live_http_transport_concept_to_snippet_workflow -v
+        run: backend/venv/bin/python -m unittest discover -s backend/tests -t . -v

@@ -3,47 +3,26 @@ dashboard: page views, MCP/web hourly rollups, logout signon events, signup
 attribution, coarse geo, and raw-event retention."""
 
 import os
-import tempfile
 import unittest
 import uuid
 from datetime import datetime, timedelta
 from unittest.mock import patch
 
-from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-
-def _set_default_env() -> None:
-    os.environ["SKIP_MAIN_DB_REFLECTION"] = "1"
-    os.environ["TEMPORARY_ACCESS_LOCKDOWN"] = "0"
-    os.environ["MARIADB_USER"] = "root"
-    os.environ["MARIADB_PASSWORD"] = "password"
-    os.environ["MARIADB_HOST"] = "127.0.0.1"
-    os.environ["MARIADB_DATABASE"] = "pdx"
-    os.environ["AUTH_SECRET_KEY"] = "test-auth-secret"
-    os.environ["PUBLIC_API_BASE_URL"] = "http://localhost:5000"
-    os.environ["PUBLIC_FRONTEND_BASE_URL"] = "http://localhost:8080"
-    os.environ["GOOGLE_OAUTH_CLIENT_ID"] = "test-google-client-id"
-    os.environ["GOOGLE_OAUTH_CLIENT_SECRET"] = "test-google-client-secret"
-    os.environ["MCP_ZITADEL_CLIENT_ID"] = "test-zitadel-client-id"
-    os.environ["MCP_OIDC_ISSUER"] = "https://pandects-test-zitadel.example.com"
-    os.environ["MCP_OIDC_AUDIENCE"] = "https://api.pandects.org/mcp"
-    os.environ["TURNSTILE_ENABLED"] = "0"
+_USAGE_ENV = {
+    "MCP_ZITADEL_CLIENT_ID": "test-zitadel-client-id",
+    "MCP_OIDC_ISSUER": "https://pandects-test-zitadel.example.com",
+    "MCP_OIDC_AUDIENCE": "https://api.pandects.org/mcp",
     # Exercise the synchronous (unbuffered) rollup path by default so tests
     # observe writes without racing a flush thread.
-    os.environ["USAGE_LOG_BUFFER_ENABLED"] = "0"
+    "USAGE_LOG_BUFFER_ENABLED": "0",
+}
+# Set before backend.app is imported: services/side_effects.py reads
+# USAGE_LOG_BUFFER_ENABLED once, at import.
+os.environ.update(_USAGE_ENV)
 
-
-_set_default_env()
-
-_AUTH_DB_TEMP = tempfile.NamedTemporaryFile(
-    prefix="pandects_usage_", suffix=".sqlite", delete=False
-)
-_AUTH_DB_TEMP.close()
-os.environ["AUTH_DATABASE_URI"] = f"sqlite:///{_AUTH_DB_TEMP.name}"
-
-
-from backend.app import create_test_app  # noqa: E402
+from backend.tests.support.app_case import AuthDbTestCase  # noqa: E402
 from backend.extensions import db  # noqa: E402
 from backend.models import (  # noqa: E402
     ApiKey,
@@ -71,36 +50,12 @@ from backend.services.usage import (  # noqa: E402
     record_web_session_usage,
     request_country,
 )
-import backend.app as backend_app  # noqa: E402
 
 
-class UsageCollectionTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        cls.app = create_test_app(
-            config_overrides={
-                "SQLALCHEMY_BINDS": {"auth": f"sqlite:///{_AUTH_DB_TEMP.name}"},
-            }
-        )
-        with cls.app.app_context():
-            db.create_all(bind_key="auth")
-
+class UsageCollectionTests(AuthDbTestCase):
     def setUp(self) -> None:
-        _set_default_env()
-        with self.app.app_context():
-            engine = db.engines["auth"]
-            with engine.begin() as conn:
-                conn.execute(text("DELETE FROM page_views"))
-                conn.execute(text("DELETE FROM mcp_usage_hourly"))
-                conn.execute(text("DELETE FROM web_usage_hourly"))
-                conn.execute(text("DELETE FROM api_request_events"))
-                conn.execute(text("DELETE FROM auth_signup_attributions"))
-                conn.execute(text("DELETE FROM auth_signon_events"))
-                conn.execute(text("DELETE FROM auth_sessions"))
-                conn.execute(text("DELETE FROM api_keys"))
-                conn.execute(text("DELETE FROM auth_users"))
-        backend_app._rate_limit_state.clear()
-        backend_app._endpoint_rate_limit_state.clear()
+        super().setUp()
+        self.enterContext(patch.dict(os.environ, _USAGE_ENV))
 
     def _create_user(self, *, verified: bool = True) -> str:
         with self.app.app_context():
@@ -563,6 +518,7 @@ class UsageCollectionTests(unittest.TestCase):
         self.assertNotIn("client_id", legacy)
         self.assertIsNone(_claim_client_id(legacy))
         self.assertEqual(_claim_client_id({"azp": "zitadel-app"}), "zitadel-app")
+
 
 
 if __name__ == "__main__":

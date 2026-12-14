@@ -7,6 +7,9 @@ on:
     branches: [ main ]
     paths:
       - 'frontend/**'
+      # frontend/Dockerfile copies both into the build.
+      - 'branding/**'
+      - 'LICENSE.md'
 
 # Queue deploys instead of overlapping them; never cancel a running
 # flyctl deploy mid-flight.

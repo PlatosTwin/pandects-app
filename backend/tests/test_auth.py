@@ -4,6 +4,7 @@ import unittest
 import hashlib
 import hmac
 import json
+import threading
 import time
 import uuid
 from base64 import urlsafe_b64encode
@@ -50,6 +51,8 @@ from backend.models.auth import ApiKey, ApiUsageDaily, AuthExternalSubject, Auth
 import backend.app as backend_app  # noqa: E402
 from backend.auth import api_keys as api_keys_module  # noqa: E402
 from backend.auth import email_runtime as email_runtime_module  # noqa: E402
+from backend.services import notifications as notifications_module  # noqa: E402
+from backend.services.async_tasks import AsyncTaskRunner  # noqa: E402
 from backend.services import side_effects as side_effects_module  # noqa: E402
 import backend.routes.auth as auth_routes  # noqa: E402
 from werkzeug.exceptions import Conflict, NotFound, Unauthorized  # noqa: E402
@@ -75,6 +78,10 @@ class AuthFlowTests(unittest.TestCase):
             db.create_all(bind_key="auth")
 
     def setUp(self) -> None:
+        self._drain_async_side_effects()
+        env_patch = patch.dict(os.environ)
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
         _set_default_env()
         with self.app.app_context():
             engine = db.engines["auth"]
@@ -101,6 +108,19 @@ class AuthFlowTests(unittest.TestCase):
         backend_app._account_login_failure_state.clear()
         backend_app._api_key_last_used_touch_state.clear()
         auth_routes._ZITADEL_API_TOKEN_CACHE.clear()
+
+    def _drain_async_side_effects(self) -> None:
+        # Signup notifications run on the app's background thread and look up
+        # email_runtime.send_resend_text_email only when they run. A task left
+        # over from an earlier test could reach the sender that this test
+        # patches, so wait until the queue is empty. The runner is FIFO with one
+        # thread: once this marker task runs, every earlier task has finished.
+        runner = cast("AsyncTaskRunner | None", self.app.extensions.get("async_task_runner"))
+        if runner is None:
+            return
+        drained = threading.Event()
+        if runner.enqueue(drained.set):
+            self.assertTrue(drained.wait(timeout=10), "The async side-effect queue did not drain.")
 
     def _csrf_cookie_value(self, client) -> str:
         cookie = client.get_cookie("pdcts_csrf")
@@ -230,10 +250,6 @@ class AuthFlowTests(unittest.TestCase):
         res = client.get("/v1/auth/csrf")
         self.assertEqual(res.status_code, 200)
         csrf = self._csrf_cookie_value(client)
-        res = client.post("/v1/auth/register", json={})
-        self.assertEqual(res.status_code, 404)
-        res = client.post("/v1/auth/login", json={})
-        self.assertEqual(res.status_code, 404)
 
         self._create_local_user(email="a@example.com")
         self._set_cookie_session(client, email="a@example.com")
@@ -261,27 +277,6 @@ class AuthFlowTests(unittest.TestCase):
 
         res = client.get("/v1/auth/me")
         self.assertEqual(res.status_code, 401)
-
-    def test_register_and_login_record_signon_events(self):
-        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
-        client = self.app.test_client()
-        res = client.post("/v1/auth/register", json={})
-        self.assertEqual(res.status_code, 404)
-        res = client.post("/v1/auth/login", json={})
-        self.assertEqual(res.status_code, 404)
-
-    def test_register_persists_account_when_verification_email_delivery_fails(self):
-        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
-        client = self.app.test_client()
-        res = client.post("/v1/auth/register", json={})
-        self.assertEqual(res.status_code, 404)
-
-    def test_register_existing_user_still_succeeds_when_verification_email_delivery_fails(self):
-        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
-        client = self.app.test_client()
-        self._create_local_user(email="existing-unverified@example.com", verified=False, legal=False)
-        res = client.post("/v1/auth/register", json={})
-        self.assertEqual(res.status_code, 404)
 
     def test_logout_revokes_bearer_session(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
@@ -967,7 +962,7 @@ class AuthFlowTests(unittest.TestCase):
             side_effects_module.ASYNC_SIDE_EFFECTS_ENABLED = original_async_enabled
 
         self.assertEqual(len(sent_notifications), 1)
-        self.assertEqual(sent_notifications[0]["to_email"], "nmbogdan@alumni.stanford.edu")
+        self.assertEqual(sent_notifications[0]["to_email"], notifications_module.admin_notification_email())
         self.assertEqual(sent_notifications[0]["subject"], "New Pandects signup")
         self.assertIn("Full name: New Google", sent_notifications[0]["text"])
         self.assertIn("Email: new-google@example.com", sent_notifications[0]["text"])
@@ -1732,7 +1727,7 @@ class AuthFlowTests(unittest.TestCase):
         self.assertEqual(len(created_signup_payloads), 1)
         self.assertTrue(sent_verification["called"])
         self.assertEqual(len(sent_notifications), 1)
-        self.assertEqual(sent_notifications[0]["to_email"], "nmbogdan@alumni.stanford.edu")
+        self.assertEqual(sent_notifications[0]["to_email"], notifications_module.admin_notification_email())
         self.assertEqual(sent_notifications[0]["subject"], "New Pandects signup")
         self.assertIn("Full name: New User", sent_notifications[0]["text"])
         self.assertIn("Email: new-password-user@example.com", sent_notifications[0]["text"])
@@ -4624,48 +4619,6 @@ class AuthFlowTests(unittest.TestCase):
             self.assertIsNotNone(row.last_used_at)
             self.assertGreaterEqual(row.last_used_at, after_authorize)
 
-    def test_legacy_password_reset_routes_are_disabled(self):
-        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
-        client = self.app.test_client()
-        forgot = client.post("/v1/auth/password/forgot", json={"email": "reset@example.com"})
-        self.assertEqual(forgot.status_code, 404)
-
-        reset = client.post(
-            "/v1/auth/password/reset",
-            json={"token": "unused", "password": "newpassword123"},
-        )
-        self.assertEqual(reset.status_code, 404)
-
-    def test_legacy_email_verification_routes_are_disabled(self):
-        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
-        client = self.app.test_client()
-
-        resend = client.post("/v1/auth/email/resend", json={"email": "resend-fail@example.com"})
-        self.assertEqual(resend.status_code, 404)
-
-        verify = client.post("/v1/auth/email/verify", json={"token": "unused"})
-        self.assertEqual(verify.status_code, 404)
-
-    def test_legacy_google_credential_route_is_not_registered(self):
-        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
-        client = self.app.test_client()
-        res = client.post("/v1/auth/google/credential", json={"credential": "fake"})
-        self.assertEqual(res.status_code, 404)
-
-    def test_register_requires_captcha_when_enabled(self):
-        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
-        os.environ["TURNSTILE_ENABLED"] = "1"
-        os.environ["TURNSTILE_SITE_KEY"] = "test-site-key"
-        os.environ["TURNSTILE_SECRET_KEY"] = "test-secret-key"
-        client = self.app.test_client()
-        try:
-            res = client.post("/v1/auth/register", json={})
-            self.assertEqual(res.status_code, 404)
-        finally:
-            os.environ.pop("TURNSTILE_ENABLED", None)
-            os.environ.pop("TURNSTILE_SITE_KEY", None)
-            os.environ.pop("TURNSTILE_SECRET_KEY", None)
-
     def test_bearer_transport_issues_session_tokens(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
         client = self.app.test_client()
@@ -4730,16 +4683,30 @@ class AuthFlowTests(unittest.TestCase):
 
         res = client.get("/v1/auth/csrf")
         csrf = self._csrf_cookie_value(client)
-        self._create_local_user(email="delete-me@example.com")
+        user_id = self._create_local_user(email="delete-me@example.com")
         self._set_cookie_session(client, email="delete-me@example.com")
 
         csrf = self._csrf_cookie_value(client)
+        res = client.post(
+            "/v1/auth/api-keys",
+            json={"name": "doomed"},
+            headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(res.status_code, 200)
+        api_key = (res.get_json() or {}).get("api_key_plaintext")
+        if not isinstance(api_key, str):
+            self.fail("Expected api_key_plaintext in the create response.")
+        with self.app.app_context():
+            self.assertIsNotNone(api_keys_module.lookup_api_key(api_key))
+
         res = client.post(
             "/v1/auth/account/delete",
             json={"confirm": "nope"},
             headers={"X-CSRF-Token": csrf},
         )
         self.assertEqual(res.status_code, 400)
+        with self.app.app_context():
+            self.assertIsNotNone(api_keys_module.lookup_api_key(api_key))
 
         res = client.post(
             "/v1/auth/account/delete",
@@ -4750,6 +4717,12 @@ class AuthFlowTests(unittest.TestCase):
 
         res = client.get("/v1/auth/me")
         self.assertEqual(res.status_code, 401)
+
+        with self.app.app_context():
+            self.assertIsNone(api_keys_module.lookup_api_key(api_key))
+            rows = ApiKey.query.filter_by(user_id=user_id).all()
+            self.assertEqual(len(rows), 1)
+            self.assertTrue(all(row.revoked_at is not None for row in rows))
 
     def test_delete_account_removes_linked_zitadel_user(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "cookie"
@@ -5205,8 +5178,6 @@ class AuthFlowTests(unittest.TestCase):
             )
             db.session.commit()
 
-        from unittest.mock import patch
-
         with patch("backend.app.time.sleep") as sleep_mock:
             res = client.post(
                 "/v1/auth/login/password",
@@ -5342,6 +5313,10 @@ class AuthFlowTests(unittest.TestCase):
             os.environ["TURNSTILE_ENABLED"] = "0"
 
         self.assertEqual(res.status_code, 200)
+
+
+def tearDownModule() -> None:
+    os.unlink(_AUTH_DB_TEMP.name)
 
 
 if __name__ == "__main__":

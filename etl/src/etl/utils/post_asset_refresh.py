@@ -1,4 +1,3 @@
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
 """Shared end-of-job refresh helper (gating + summary data)."""
 
 from dagster import AssetExecutionContext
