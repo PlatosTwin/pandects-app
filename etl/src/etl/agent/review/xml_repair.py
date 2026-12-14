@@ -1,0 +1,880 @@
+"""Review contract `xml-repair`: settle an agreement whose latest XML failed the hard rules.
+
+The judge reads every page of the agreement and the hard-rule violations of a
+fresh simulated build. It then chooses one action: fix the source (page labels
+or tag text) so that the rebuilt XML passes, hand-accept the XML as printed, or
+leave it invalid.
+
+Input   in/<uuid>.md          the case: deal header, latest XML status and stored
+                              reasons, the violations of a fresh simulated build,
+                              and every page with its uuid, order and label (body
+                              pages show the tagged text the XML builder reads)
+        in/<uuid>.pages.json  page uuid -> {order, label, text, text_if_relabeled}:
+                              the full text the builder reads, so a text fix can
+                              quote an exact substring
+Output  out/<uuid>.json       {"action": "fix" | "hand_accept" | "leave",
+                               "confidence": "high" | "medium" | "low",
+                               "category": "...", "explanation": "...",
+                               "label_fixes": [{"page_uuid", "label"}],
+                               "text_fixes": [{"page_uuid", "old", "new"}]}
+Apply   only high confidence, and only while the latest XML is the version that
+        was reviewed and no tag changed since it was built.
+        fix: the simulated rebuild must pass the hard rules. Label fixes set
+          `pages.gold_label`. Text fixes go to the column the builder reads: a
+          body page's `tagged_outputs.tagged_text_gold` when set, else its
+          `tagged_text_corrected`; another page's `pages.processed_page_content`.
+          An untagged page that becomes body gets a `tagged_outputs` row. The
+          changed body tag rows get `updated_date = UTC_TIMESTAMP()`, so the
+          scoped `xml_build` step takes the agreement.
+        hand_accept: the latest XML becomes `status='verified'`,
+          `status_source='manual'`, with the reason columns cleared. The
+          `xml_status_reasons` rows stay as the record of why it failed, as for
+          the earlier hand-accepts. With fixes, the fixes are written as for
+          `fix`; the agreement is then rebuilt and accepted in a second review.
+        leave: nothing is written.
+
+Not taken: an invalid XML that a person set by hand (`status_source='manual'`,
+for example `superseded_version` or `duplicate_of_served_*`). Those hold an
+agreement back on purpose; a hand-accept would serve it.
+
+Next steps: `sections`, `xml_build`, `xml_verify`, `sections`. The first
+`sections` cuts the sections of a hand-accepted XML. It must run before
+`xml_build`, because the build queue takes a verified XML with no sections and
+would rebuild the accepted XML as invalid. A fixed agreement is not in the
+sections queue yet, so the first `sections` passes over it.
+
+There is no billed provider. The pipeline's billed route for this step is the
+Dagster AI repair cycle (`d_ai_repair_asset`, `f_xml_repair_cycle_asset`)
+behind the billed switch. It retags whole pages or excerpts with OpenAI and
+records source-text bypass verdicts; it has no fix / hand_accept / leave
+decision that maps onto this output format.
+
+Simulation reuses the pipeline's own builder: `apply_safe_xml_tag_repairs_to_df`,
+`generate_xml` and `find_hard_rule_violations`. `PAGE_SQL` copies the page query
+of `f_xml_asset._run_xml_build_for_agreements`; keep the two in step.
+"""
+# pyright: reportAny=false, reportExplicitAny=false
+
+from __future__ import annotations
+
+import xml.etree.ElementTree as ET
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Any, cast
+
+from sqlalchemy import text
+from sqlalchemy.engine import Connection
+
+from etl.agent.review.base import Contract, Printer, ReviewDir, ReviewLog, SkipApply, problems, write_json
+from etl.agent.runtime import Runtime
+from etl.agent.state import AgreementState, fetch_states, not_in_pipeline_reason
+from etl.agent.status import position_of
+
+GATE_POSITION = "gate:invalid_xml"
+ACTIONS = ("fix", "hand_accept", "leave")
+CONFIDENCES = ("high", "medium", "low")
+LABELS = ("front_matter", "toc", "body", "sig", "back_matter")
+OUTPUT_KEYS = frozenset({"action", "confidence", "category", "explanation", "label_fixes", "text_fixes"})
+LABEL_FIX_KEYS = frozenset({"page_uuid", "label"})
+TEXT_FIX_KEYS = frozenset({"page_uuid", "old", "new"})
+NON_BODY_PREVIEW_CHARS = 1500
+MAX_REASONS_SHOWN = 3
+
+# The columns `generate_xml` reads, in the order the XML build query selects them.
+BUILD_COLUMNS = (
+    "agreement_uuid",
+    "page_uuid",
+    "page_order",
+    "raw_page_content",
+    "source_page_type",
+    "tagged_output",
+    "url",
+    "filing_date",
+    "source_is_txt",
+    "source_is_html",
+)
+
+
+def page_sql(schema: str) -> str:
+    """Every page of one agreement as the XML builder reads it, plus what the apply step needs.
+
+    `source_page_type` is the effective label (gold label first) and
+    `tagged_output` the text the builder reads, as in the build query of
+    `f_xml_asset._run_xml_build_for_agreements`. `body_text` is the text the
+    builder would read if the page were body.
+    """
+    return f"""
+        SELECT
+            p.agreement_uuid,
+            p.page_uuid,
+            p.page_order,
+            p.raw_page_content,
+            COALESCE(p.gold_label, p.source_page_type) AS source_page_type,
+            CASE
+                WHEN COALESCE(p.gold_label, p.source_page_type) = 'body' THEN
+                    COALESCE(t.tagged_text_gold, t.tagged_text_corrected, t.tagged_text, p.processed_page_content)
+                ELSE p.processed_page_content
+            END AS tagged_output,
+            a.url,
+            a.filing_date,
+            p.source_is_txt,
+            p.source_is_html,
+            p.processed_page_content,
+            p.gold_label,
+            p.source_page_type AS model_label,
+            COALESCE(t.tagged_text_gold, t.tagged_text_corrected, t.tagged_text, p.processed_page_content)
+                AS body_text,
+            t.page_uuid IS NOT NULL AS has_tags,
+            t.tagged_text_gold IS NOT NULL AS has_gold_tags,
+            t.tagged_text_gold,
+            t.tagged_text_corrected,
+            t.updated_date AS tags_updated_date
+        FROM {schema}.pages p
+        JOIN {schema}.agreements a
+          ON a.agreement_uuid = p.agreement_uuid
+        LEFT JOIN {schema}.tagged_outputs t
+          ON t.page_uuid = p.page_uuid
+        WHERE p.agreement_uuid = :agreement_uuid
+        ORDER BY p.page_order
+    """
+
+
+def load_pages(conn: Connection, schema: str, agreement_uuid: str) -> list[dict[str, Any]]:
+    rows = conn.execute(text(page_sql(schema)), {"agreement_uuid": agreement_uuid}).mappings().fetchall()
+    pages = [dict(row) for row in rows]
+    for page in pages:
+        page["has_tags"] = bool(page["has_tags"])
+        page["has_gold_tags"] = bool(page["has_gold_tags"])
+    return pages
+
+
+def apply_fixes(pages: Sequence[dict[str, Any]], fixes: dict[str, Any]) -> tuple[list[dict[str, Any]], list[str]]:
+    """Apply label fixes, then text fixes, to copies of the page rows. Returns (pages, problems).
+
+    A label fix sets the effective label. The page's builder text becomes its
+    tag text when it becomes body (its plain text when it has no tag row), and
+    its plain text otherwise. A text fix replaces `old` in the builder text of
+    the page under its new label; `old` must occur there exactly once. A fix
+    that cannot apply is skipped and named in the problems.
+    """
+    out = [dict(page) for page in pages]
+    by_uuid = {str(page["page_uuid"]): page for page in out}
+    found: list[str] = []
+    label_fixes: list[dict[str, Any]] = fixes.get("label_fixes") or []
+    text_fixes: list[dict[str, Any]] = fixes.get("text_fixes") or []
+    for fix in label_fixes:
+        page = by_uuid.get(str(fix["page_uuid"]))
+        if page is None:
+            found.append(f"label fix: unknown page {fix['page_uuid']}")
+            continue
+        page["source_page_type"] = fix["label"]
+        page["tagged_output"] = page["body_text"] if fix["label"] == "body" else page["processed_page_content"]
+    for fix in text_fixes:
+        page = by_uuid.get(str(fix["page_uuid"]))
+        if page is None:
+            found.append(f"text fix: unknown page {fix['page_uuid']}")
+            continue
+        current = str(page["tagged_output"] or "")
+        count = current.count(fix["old"])
+        if count != 1:
+            found.append(
+                f"text fix on {fix['page_uuid']}: 'old' found {count} times (must be exactly once): {fix['old'][:80]!r}"
+            )
+            continue
+        page["tagged_output"] = current.replace(fix["old"], fix["new"], 1)
+    return out, found
+
+
+def _page_ref(page_uuid: str, order_of: dict[str, Any]) -> str:
+    order = order_of.get(page_uuid)
+    return page_uuid if order is None else f"page {order} {page_uuid}"
+
+
+def simulate(pages: Sequence[dict[str, Any]]) -> tuple[str | None, list[str]]:
+    """Build the XML the pipeline would build from these page rows; run the hard rules.
+
+    Returns (xml text or None, violations as lines). No violations means the
+    rebuilt XML would verify. Writes nothing.
+    """
+    import pandas as pd
+
+    from etl.domain.f_xml import generate_xml
+    from etl.domain.xml_df_repairs import apply_safe_xml_tag_repairs_to_df
+    from etl.domain.xml_hard_rules import find_hard_rule_violations
+
+    if not pages:
+        return None, ["no pages"]
+    df = pd.DataFrame([{column: page.get(column) for column in BUILD_COLUMNS} for page in pages])
+    repaired = apply_safe_xml_tag_repairs_to_df(df, context=None, log_prefix="xml-repair simulate")
+    xml, failures = generate_xml(repaired, {})
+    if failures:
+        return None, [f"generation failure: {failure.error}" for failure in failures]
+    if not xml:
+        return None, ["no XML generated (no body pages?)"]
+    xml_text = xml[0].xml
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError as exc:
+        return xml_text, [f"xml_parse_failure: {exc}"]
+    order_of = {str(page["page_uuid"]): page.get("page_order") for page in pages}
+    violations = [
+        f"{v.reason_code}: {v.reason_detail}"
+        + (
+            f" ({'; '.join(_page_ref(u, order_of) for u in v.page_uuids[:MAX_REASONS_SHOWN])})"
+            if v.page_uuids
+            else ""
+        )
+        for v in find_hard_rule_violations(root)
+    ]
+    return xml_text, violations
+
+
+def simulate_fix(
+    conn: Connection, schema: str, agreement_uuid: str, fixes: dict[str, Any]
+) -> tuple[list[str], list[str]]:
+    """Read-only: apply proposed fixes in memory and simulate the rebuild.
+
+    `fixes` holds `label_fixes` and `text_fixes` as in an output file.
+    Returns (hard-rule violations of the rebuilt XML, fixes that did not apply).
+    Both empty means the fix would pass.
+    """
+    pages = load_pages(conn, schema, agreement_uuid)
+    if not pages:
+        return [], [f"agreement {agreement_uuid} has no pages"]
+    fixed, found = apply_fixes(pages, fixes)
+    _, violations = simulate(fixed)
+    return violations, found
+
+
+BRIEF = """# Brief: settle agreements whose XML failed the hard rules
+
+You stand in for the pipeline's XML repair step. Each agreement here has a latest XML that failed
+the hard rules, so no sections are cut from it and it is not served. You read the case and decide
+one of three actions. The owner's rulings below decide which.
+
+## Files
+- `in/<uuid>.md`: the case. Deal header, the latest XML status and stored reasons, the violations of
+  a fresh simulated build, then every page in order with its uuid, order and label. Body pages show
+  the tagged text the XML builder reads. Other pages show their plain text, cut at 1,500 characters.
+- `in/<uuid>.pages.json`: page uuid -> `order`, `label`, `text` (the full text the builder reads now)
+  and `text_if_relabeled` (the text the builder would read after a label fix: the tag text for a page
+  that becomes body, the plain text for a body page that stops being body).
+- Labels: `body`, `front_matter`, `toc`, `sig`, `back_matter`. Only body pages carry structure tags.
+  `<article>...</article>` and `<section>...</section>` mark headings; they decide the XML tree.
+
+## What to write
+For each agreement, write `out/<uuid>.json`:
+
+    {"action": "fix" | "hand_accept" | "leave",
+     "confidence": "high" | "medium" | "low",
+     "category": "short tag, for example ner_tag, page_label, misprint, genuine_structure, garbled",
+     "explanation": "one or two plain sentences: what is wrong and what you did",
+     "label_fixes": [{"page_uuid": "...", "label": "body"}],
+     "text_fixes": [{"page_uuid": "...", "old": "exact text", "new": "replacement"}]}
+
+- `fix` needs at least one label fix or text fix. `hand_accept` and `leave` need an explanation.
+  `leave` takes no fixes.
+- Label fixes apply first. Each text fix then applies to the text the builder reads for that page
+  under its new label. `old` must occur exactly once in that text: copy it from `pages.json` and
+  include enough context to make it unique. Several text fixes on one page apply in order.
+- Only `high` confidence is applied. Use `medium` or `low` to send a case back to a person.
+- Test a fix before you write it: `simulate_fix(conn, schema, uuid, fixes)` in
+  `etl.agent.review.xml_repair` returns the violations of the rebuilt XML and the fixes that did not
+  apply. A `fix` is applied only when both are empty.
+- Work one agreement at a time and write its file before you start the next.
+- Check your files with `python -m etl.agent review xml-repair validate --dir <this folder>`.
+
+## The owner's rulings
+1. Fix the source when a small, isolated fix corrects it. Never loosen a rule or argue a failure
+   away. Small fixes are: a wrong or missing heading tag (a page number, a cross-reference such as
+   "Subject to Section 2.2" or a sentence fragment tagged as a heading; a real heading left
+   untagged); a wrong page label (body text on a page labeled sig or back_matter, an exhibit
+   labeled body); one or two heading numbers for a clear misprint (9.6 inside Article 8, two 4.5 in
+   a row); Word field-code junk or separator dashes inside a heading tag.
+2. Not fine: renumbering a whole article or document, or adding many numbers the filing does not
+   print. A number the filing itself skips (no 4.09) stays as printed.
+3. Odd but consistent numbering (duplicates, restarts, IV-A, 3A to 3D, lettered articles, "5A"
+   before "5"): tag every real heading exactly as printed and hand-accept. When the tags are already
+   right, choose `hand_accept` with no fixes. When tags must change first, choose `hand_accept` with
+   the fixes: they are written, the agreement is rebuilt, and a second review accepts the new XML.
+4. Unnumbered headings: hand-accept only when the filing prints no heading numbers anywhere by
+   design. If the table of contents or the cross-references show that one or a few numbers were
+   dropped, add them from the table of contents. If all or most were dropped, leave it invalid.
+5. Garbled numbering stays invalid: numbers garbled throughout and contradicting the agreement's
+   own table of contents and cross-references. Do not serve it as printed and do not renumber it.
+6. Incurable cases stay invalid: text missing from the filing, image-only pages, or an order that
+   cannot be recovered. Name the specific missing or garbled text in the explanation.
+7. Never invent sections. An article that prints no sections (for example Definitions) is served as
+   article-level text. Splitting out a heading the filing really prints, even unnumbered, is fine.
+8. Core content matters: the body prose and its articles and sections. Printed ids, page numbers
+   and page labels matter only where they damage the body or the sections.
+9. Passing the rules is not proof of a correct structure. Before you choose `fix`, check that the
+   rebuilt XML has no untagged article heading (it folds the whole article into the previous
+   section), that a sig page does not hold the last body sections before "IN WITNESS", and that no
+   mid-sentence cross-reference became a section.
+"""
+
+
+def _latest_invalid_xml(conn: Connection, schema: str) -> dict[str, tuple[str | None, str | None]]:
+    """Agreement uuid -> (status_source, status_reason_code) of every latest XML that is invalid."""
+    rows = conn.execute(
+        text(
+            f"""
+            SELECT agreement_uuid, status_source, status_reason_code
+            FROM {schema}.xml
+            WHERE latest = 1
+              AND status = 'invalid'
+            """
+        )
+    ).fetchall()
+    return {
+        str(row[0]).lower(): (None if row[1] is None else str(row[1]), None if row[2] is None else str(row[2]))
+        for row in rows
+    }
+
+
+def held_by_hand_reason(status_source: str | None, reason_code: str | None) -> str | None:
+    """Why a hand-set invalid XML is not taken, or None for an XML the verify step failed.
+
+    A person sets `status_source='manual'` on an invalid XML to hold the
+    agreement back on purpose (superseded versions, duplicates, side
+    agreements). A hand-accept would serve it, so the contract never takes it.
+    """
+    if status_source != "manual":
+        return None
+    return (
+        f"latest XML was set invalid by hand (reason {reason_code}): the agreement is held back on purpose, "
+        + "not for a structure failure"
+    )
+
+
+def _skip_reason(state: AgreementState) -> str | None:
+    """Why the contract does not take an agreement, or None when it does."""
+    if (reason := not_in_pipeline_reason(state)) is not None:
+        return reason
+    position = position_of(state)
+    if position == GATE_POSITION:
+        return None
+    if position in ("processed", "waiting:sections"):
+        return "latest XML is verified: nothing to repair"
+    if position == "waiting:xml_verify":
+        return "latest XML is built and waits for xml_verify"
+    if position == "waiting:xml_build":
+        if state.has_latest_xml and state.has_stale_body_tags:
+            return "body tags changed after the latest XML was built: run xml_build and xml_verify first"
+        return "no XML yet: run xml_build first"
+    return f"not at the invalid-XML gate (position {position})"
+
+
+@dataclass
+class _Plan:
+    """What apply would write for one judgment, read from the database."""
+
+    xml_version: int
+    pages: list[dict[str, Any]]
+    fixed: list[dict[str, Any]]
+
+
+def _has_fixes(judgment: dict[str, Any]) -> bool:
+    return bool(judgment["label_fixes"] or judgment["text_fixes"])
+
+
+class XmlRepairContract(Contract):
+    name = "xml-repair"
+    summary = "Fix the labels or tags of an agreement whose XML failed the hard rules, or hand-accept it."
+    gate = "invalid_xml"
+    next_steps = ("sections", "xml_build", "xml_verify", "sections")
+    has_billed_provider = False
+
+    def backlog(self, conn: Connection, schema: str) -> list[str]:
+        """Agreements at the invalid-XML gate whose latest XML the verify step failed."""
+        invalid = _latest_invalid_xml(conn, schema)
+        candidates = [u for u, (source, code) in invalid.items() if held_by_hand_reason(source, code) is None]
+        if not candidates:
+            return []
+        states = fetch_states(conn, schema, candidates)
+        return sorted(u for u, state in states.items() if _skip_reason(state) is None)
+
+    def eligible(self, conn: Connection, schema: str, agreement_uuids: Sequence[str] | None) -> dict[str, str]:
+        uuids = self.backlog(conn, schema) if agreement_uuids is None else sorted(set(agreement_uuids))
+        if not uuids:
+            return {}
+        states = fetch_states(conn, schema, uuids)
+        invalid = _latest_invalid_xml(conn, schema)
+        skipped: dict[str, str] = {}
+        for u in uuids:
+            state = states.get(u.lower()) or AgreementState(agreement_uuid=u)
+            reason = _skip_reason(state)
+            if reason is None and u.lower() in invalid:
+                reason = held_by_hand_reason(*invalid[u.lower()])
+            if reason is not None:
+                skipped[u] = reason
+        return skipped
+
+    def prepare(
+        self, runtime: Runtime, conn: Connection, agreement_uuids: list[str], rdir: ReviewDir, emit: Printer
+    ) -> dict[str, Any]:
+        schema = runtime.db.database
+        _ = rdir.brief_path.write_text(BRIEF)
+        items: dict[str, Any] = {}
+        total = len(agreement_uuids)
+        emit(f"PROGRESS review_{self.name}_prepare 0/{total}")
+        for index, agreement_uuid in enumerate(agreement_uuids, start=1):
+            case, pages_json, item = self._case(conn, schema, agreement_uuid)
+            _ = rdir.input_path(agreement_uuid).write_text(case)
+            write_json(rdir.input_path(agreement_uuid, ".pages.json"), pages_json)
+            items[agreement_uuid] = item
+            emit(f"PROGRESS review_{self.name}_prepare {index}/{total}")
+        return {"items": items}
+
+    def _case(self, conn: Connection, schema: str, agreement_uuid: str) -> tuple[str, dict[str, Any], dict[str, Any]]:
+        """The case file text, the pages file and the manifest item of one agreement."""
+        deal = conn.execute(
+            text(
+                f"""
+                SELECT target, acquirer, filing_date, announce_date, url, status
+                FROM {schema}.agreements
+                WHERE agreement_uuid = :agreement_uuid
+                """
+            ),
+            {"agreement_uuid": agreement_uuid},
+        ).mappings().first()
+        xml_row = conn.execute(
+            text(
+                f"""
+                SELECT version, status, status_source, status_reason_code, ai_repair_attempted, created_date
+                FROM {schema}.xml
+                WHERE agreement_uuid = :agreement_uuid
+                  AND latest = 1
+                """
+            ),
+            {"agreement_uuid": agreement_uuid},
+        ).mappings().first()
+        if deal is None or xml_row is None:
+            raise ValueError(f"{agreement_uuid}: no agreement row or no latest XML")
+        version = int(xml_row["version"])
+        reasons = conn.execute(
+            text(
+                f"""
+                SELECT reason_code, reason_detail, page_uuid
+                FROM {schema}.xml_status_reasons
+                WHERE agreement_uuid = :agreement_uuid
+                  AND xml_version = :version
+                ORDER BY id
+                """
+            ),
+            {"agreement_uuid": agreement_uuid, "version": version},
+        ).mappings().fetchall()
+        pages = load_pages(conn, schema, agreement_uuid)
+        order_of = {str(p["page_uuid"]): p["page_order"] for p in pages}
+
+        lines = [
+            f"# {agreement_uuid}",
+            f"{deal['target']} / {deal['acquirer']} | filed {deal['filing_date']} | announced "
+            + f"{deal['announce_date']} | agreement status {deal['status']}",
+            f"source: {deal['url']}",
+            "",
+            f"latest XML: version {version} | status {xml_row['status']} | status_source "
+            + f"{xml_row['status_source']} | reason {xml_row['status_reason_code']} | model repair attempted "
+            + f"{bool(xml_row['ai_repair_attempted'])} | built {xml_row['created_date']}",
+        ]
+        for r in reasons:
+            where = f" ({_page_ref(str(r['page_uuid']), order_of)})" if r["page_uuid"] else ""
+            lines.append(f"- stored reason {r['reason_code']}: {r['reason_detail']}{where}")
+        _, violations = simulate(pages)
+        lines.append("")
+        lines.append("fresh simulated build violations:" + ("" if violations else " none (a rebuild would verify)"))
+        lines += [f"- {v}" for v in violations]
+        lines.append("")
+        lines.append(
+            "labels: body / front_matter / toc / sig / back_matter. Body text is NER-tagged; "
+            + "<article> and <section> tags drive the XML. Full page texts are in the .pages.json file."
+        )
+        pages_json: dict[str, Any] = {}
+        for p in pages:
+            body = p["source_page_type"] == "body"
+            gold = f" gold={p['gold_label']}" if p["gold_label"] else ""
+            untagged = " | UNTAGGED" if body and not p["has_tags"] else ""
+            lines.append("")
+            lines.append(
+                f"===== page {p['page_order']} | {p['page_uuid']} | label={p['source_page_type']} "
+                + f"(model={p['model_label']}{gold}){untagged} ====="
+            )
+            page_text = str(p["tagged_output"] or "")
+            if body or len(page_text) <= NON_BODY_PREVIEW_CHARS:
+                lines.append(page_text)
+            else:
+                lines.append(page_text[:NON_BODY_PREVIEW_CHARS] + " [...]")
+            pages_json[str(p["page_uuid"])] = {
+                "order": p["page_order"],
+                "label": p["source_page_type"],
+                "text": page_text,
+                "text_if_relabeled": str((p["processed_page_content"] if body else p["body_text"]) or ""),
+            }
+        item = {
+            "xml_version": version,
+            "status_source": xml_row["status_source"],
+            "simulated_violations": len(violations),
+            "pages": [
+                {"page_uuid": str(p["page_uuid"]), "page_order": p["page_order"], "label": p["source_page_type"]}
+                for p in pages
+            ],
+        }
+        return "\n".join(lines) + "\n", pages_json, item
+
+    def validate_one(self, agreement_uuid: str, output: Any, manifest: dict[str, Any]) -> tuple[Any, list[str]]:
+        if not isinstance(output, dict):
+            raise problems(["the file must hold one JSON object"])
+        output = cast("dict[str, Any]", output)
+        item = manifest["items"][agreement_uuid]
+        labels = {str(p["page_uuid"]): str(p["label"]) for p in item["pages"]}
+        errors: list[str] = []
+        notes: list[str] = []
+        if extra := sorted(set(output) - OUTPUT_KEYS):
+            errors.append(f"unknown keys: {', '.join(extra)}")
+        action = output.get("action")
+        if action not in ACTIONS:
+            errors.append(f"action must be one of {', '.join(ACTIONS)}, not {action!r}")
+        confidence = output.get("confidence")
+        if confidence not in CONFIDENCES:
+            errors.append(f"confidence must be one of {', '.join(CONFIDENCES)}, not {confidence!r}")
+        category = output.get("category")
+        if not isinstance(category, str) or not category.strip():
+            errors.append("category must be a non-empty string")
+        explanation = output.get("explanation", "")
+        if not isinstance(explanation, str):
+            errors.append("explanation must be a string")
+            explanation = ""
+        elif action in ("hand_accept", "leave") and not explanation.strip():
+            errors.append(f"{action} needs an explanation")
+
+        label_fixes: list[dict[str, str]] = []
+        raw_labels: Any = output.get("label_fixes", [])
+        if not isinstance(raw_labels, list):
+            errors.append("label_fixes must be a list")
+            raw_labels = []
+        raw_labels = cast("list[Any]", raw_labels)
+        seen: set[str] = set()
+        for n, fix in enumerate(raw_labels, start=1):
+            where = f"label_fixes[{n}]"
+            label_keys: frozenset[Any] = frozenset(cast("dict[Any, Any]", fix)) if isinstance(fix, dict) else frozenset()
+            if label_keys != LABEL_FIX_KEYS:
+                errors.append(f"{where}: must be an object with exactly the keys page_uuid and label")
+                continue
+            page_uuid, label = cast("tuple[Any, Any]", (fix["page_uuid"], fix["label"]))
+            if not isinstance(page_uuid, str) or page_uuid not in labels:
+                errors.append(f"{where}: unknown page {page_uuid!r}")
+                continue
+            if label not in LABELS:
+                errors.append(f"{where}: label must be one of {', '.join(LABELS)}, not {label!r}")
+                continue
+            if page_uuid in seen:
+                errors.append(f"{where}: page {page_uuid} has more than one label fix")
+                continue
+            seen.add(page_uuid)
+            if labels[page_uuid] == label:
+                notes.append(f"{where}: page {page_uuid} already has the label {label}")
+            label_fixes.append({"page_uuid": page_uuid, "label": str(label)})
+
+        text_fixes: list[dict[str, str]] = []
+        raw_texts: Any = output.get("text_fixes", [])
+        if not isinstance(raw_texts, list):
+            errors.append("text_fixes must be a list")
+            raw_texts = []
+        raw_texts = cast("list[Any]", raw_texts)
+        for n, fix in enumerate(raw_texts, start=1):
+            where = f"text_fixes[{n}]"
+            text_keys: frozenset[Any] = frozenset(cast("dict[Any, Any]", fix)) if isinstance(fix, dict) else frozenset()
+            if text_keys != TEXT_FIX_KEYS:
+                errors.append(f"{where}: must be an object with exactly the keys page_uuid, old and new")
+                continue
+            page_uuid, old, new = cast("tuple[Any, Any, Any]", (fix["page_uuid"], fix["old"], fix["new"]))
+            if not isinstance(page_uuid, str) or page_uuid not in labels:
+                errors.append(f"{where}: unknown page {page_uuid!r}")
+                continue
+            if not isinstance(old, str) or not isinstance(new, str):
+                errors.append(f"{where}: old and new must be strings")
+                continue
+            if not old:
+                errors.append(f"{where}: old must not be empty")
+                continue
+            if old == new:
+                errors.append(f"{where}: old and new are the same")
+                continue
+            text_fixes.append({"page_uuid": page_uuid, "old": old, "new": new})
+
+        if action == "fix" and not label_fixes and not text_fixes:
+            errors.append("fix needs at least one label fix or text fix")
+        if action == "leave" and (label_fixes or text_fixes):
+            errors.append("leave takes no fixes")
+        if errors:
+            raise problems(errors)
+        judgment = {
+            "action": action,
+            "confidence": confidence,
+            "category": str(category).strip(),
+            "explanation": explanation.strip(),
+            "label_fixes": label_fixes,
+            "text_fixes": text_fixes,
+        }
+        return judgment, notes
+
+    def _plan(self, conn: Connection, schema: str, agreement_uuid: str, judgment: Any, manifest: dict[str, Any]) -> _Plan:
+        """Check a judgment against the database. Raises `SkipApply` when apply must not write."""
+        action = judgment["action"]
+        if action == "leave":
+            raise SkipApply(f"leave: {judgment['explanation']}")
+        if judgment["confidence"] != "high":
+            raise SkipApply(f"needs review: {action} at {judgment['confidence']} confidence")
+        reviewed = int(manifest["items"][agreement_uuid]["xml_version"])
+        state = fetch_states(conn, schema, [agreement_uuid]).get(agreement_uuid.lower())
+        if state is None or not state.has_latest_xml or state.latest_xml_version != reviewed:
+            current = None if state is None else state.latest_xml_version
+            raise SkipApply(
+                f"latest XML is version {current}, the review saw version {reviewed}: prepare this agreement again"
+            )
+        if state.latest_xml_status != "invalid":
+            raise SkipApply(f"latest XML is no longer invalid (status {state.latest_xml_status!r}): nothing to repair")
+        source = conn.execute(
+            text(
+                f"""
+                SELECT status_source, status_reason_code
+                FROM {schema}.xml
+                WHERE agreement_uuid = :agreement_uuid
+                  AND version = :version
+                """
+            ),
+            {"agreement_uuid": agreement_uuid, "version": reviewed},
+        ).first()
+        if source is not None and (held := held_by_hand_reason(source[0], source[1])) is not None:
+            raise SkipApply(held)
+        if state.has_stale_body_tags:
+            raise SkipApply(
+                "body tags changed after the latest XML was built: run xml_build and xml_verify, then prepare again"
+            )
+        if not _has_fixes(judgment):
+            return _Plan(xml_version=reviewed, pages=[], fixed=[])
+        pages = load_pages(conn, schema, agreement_uuid)
+        reviewed_labels = {str(p["page_uuid"]): p["label"] for p in manifest["items"][agreement_uuid]["pages"]}
+        current_labels = {str(p["page_uuid"]): p["source_page_type"] for p in pages}
+        if current_labels != reviewed_labels:
+            raise SkipApply("the pages or their labels changed since prepare: prepare this agreement again")
+        fixed, found = apply_fixes(pages, judgment)
+        if found:
+            raise SkipApply("fixes do not apply: " + "; ".join(found[:MAX_REASONS_SHOWN]))
+        if action == "fix":
+            _, violations = simulate(fixed)
+            if violations:
+                raise SkipApply(
+                    "simulated rebuild still fails the hard rules: " + "; ".join(violations[:MAX_REASONS_SHOWN])
+                )
+        return _Plan(xml_version=reviewed, pages=pages, fixed=fixed)
+
+    def check_one(
+        self, runtime: Runtime, conn: Connection, agreement_uuid: str, judgment: Any, manifest: dict[str, Any]
+    ) -> str:
+        plan = self._plan(conn, runtime.db.database, agreement_uuid, judgment, manifest)
+        counts = f"{len(judgment['label_fixes'])} label and {len(judgment['text_fixes'])} text fixes"
+        if judgment["action"] == "fix":
+            return f"would write {counts}; the simulated rebuild passes the hard rules"
+        if _has_fixes(judgment):
+            return f"would write {counts}, then the agreement needs a rebuild and a second review to accept it"
+        return f"would accept XML version {plan.xml_version} as verified (status_source manual)"
+
+    def apply_one(
+        self,
+        runtime: Runtime,
+        conn: Connection,
+        agreement_uuid: str,
+        judgment: Any,
+        manifest: dict[str, Any],
+        log: ReviewLog,
+    ) -> str:
+        schema = runtime.db.database
+        plan = self._plan(conn, schema, agreement_uuid, judgment, manifest)
+        if judgment["action"] == "hand_accept" and not _has_fixes(judgment):
+            self._accept(conn, schema, agreement_uuid, plan.xml_version, log)
+            return (
+                f"accepted XML version {plan.xml_version}; run sections (before any xml_build, which would "
+                + "rebuild an accepted XML that has no sections)"
+            )
+        rows = self._write_fixes(conn, schema, agreement_uuid, plan, judgment, log)
+        if judgment["action"] == "fix":
+            return f"fixed ({rows} rows changed); run xml_build, xml_verify, sections"
+        return (
+            f"fixes written ({rows} rows changed) for a hand-accept; run xml_build and xml_verify, then prepare "
+            + "a second xml-repair review folder and hand-accept the rebuilt XML there"
+        )
+
+    def _accept(self, conn: Connection, schema: str, agreement_uuid: str, version: int, log: ReviewLog) -> None:
+        before = conn.execute(
+            text(
+                f"""
+                SELECT status, status_source, status_reason_code, status_reason_detail
+                FROM {schema}.xml
+                WHERE agreement_uuid = :agreement_uuid
+                  AND version = :version
+                """
+            ),
+            {"agreement_uuid": agreement_uuid, "version": version},
+        ).mappings().first()
+        if before is None:
+            raise SkipApply(f"XML version {version} is gone: prepare this agreement again")
+        after = {"status": "verified", "status_source": "manual", "status_reason_code": None, "status_reason_detail": None}
+        log.record(
+            agreement_uuid=agreement_uuid,
+            target_table="xml",
+            target_key=f"{agreement_uuid}:{version}",
+            action="hand_accept",
+            before=dict(before),
+            after=after,
+        )
+        result = conn.execute(
+            text(
+                f"""
+                UPDATE {schema}.xml
+                SET status = 'verified',
+                    status_source = 'manual',
+                    status_reason_code = NULL,
+                    status_reason_detail = NULL
+                WHERE agreement_uuid = :agreement_uuid
+                  AND version = :version
+                  AND latest = 1
+                  AND status = 'invalid'
+                """
+            ),
+            {"agreement_uuid": agreement_uuid, "version": version},
+        )
+        if result.rowcount != 1:
+            raise SkipApply(f"XML version {version} changed during apply: prepare this agreement again")
+
+    def _write_fixes(
+        self, conn: Connection, schema: str, agreement_uuid: str, plan: _Plan, judgment: Any, log: ReviewLog
+    ) -> int:
+        """Write the label and text fixes; mark the changed body tags newer than the XML. Returns rows changed."""
+        now = conn.execute(text("SELECT UTC_TIMESTAMP()")).scalar()
+        old = {str(p["page_uuid"]): p for p in plan.pages}
+        new = {str(p["page_uuid"]): p for p in plan.fixed}
+        rows = 0
+
+        def record(target_table: str, page_uuid: str, action: str, before: Any, after: Any) -> None:
+            nonlocal rows
+            log.record(
+                agreement_uuid=agreement_uuid,
+                target_table=target_table,
+                target_key=page_uuid,
+                action=action,
+                before=before,
+                after=after,
+            )
+            rows += 1
+
+        for fix in judgment["label_fixes"]:
+            page_uuid, label = fix["page_uuid"], fix["label"]
+            if old[page_uuid]["gold_label"] == label:
+                continue
+            record("pages", page_uuid, "gold_label", {"gold_label": old[page_uuid]["gold_label"]}, {"gold_label": label})
+            _ = conn.execute(
+                text(
+                    f"""
+                    UPDATE {schema}.pages
+                    SET gold_label = :label
+                    WHERE page_uuid = :page_uuid
+                      AND agreement_uuid = :agreement_uuid
+                    """
+                ),
+                {"label": label, "page_uuid": page_uuid, "agreement_uuid": agreement_uuid},
+            )
+
+        text_fixed = {fix["page_uuid"] for fix in judgment["text_fixes"]}
+        relabeled = {fix["page_uuid"] for fix in judgment["label_fixes"]}
+        marked: set[str] = set()
+        for page_uuid in sorted(text_fixed | relabeled, key=lambda u: (old[u]["page_order"], u)):
+            before, after = old[page_uuid], new[page_uuid]
+            if after["source_page_type"] != "body":
+                if page_uuid in text_fixed:
+                    record(
+                        "pages", page_uuid, "text_fix",
+                        {"processed_page_content": before["processed_page_content"]},
+                        {"processed_page_content": after["tagged_output"]},
+                    )
+                    _ = conn.execute(
+                        text(
+                            f"""
+                            UPDATE {schema}.pages
+                            SET processed_page_content = :page_text
+                            WHERE page_uuid = :page_uuid
+                              AND agreement_uuid = :agreement_uuid
+                            """
+                        ),
+                        {"page_text": after["tagged_output"], "page_uuid": page_uuid, "agreement_uuid": agreement_uuid},
+                    )
+                continue
+            if not before["has_tags"]:
+                values = {
+                    "tagged_text": before["processed_page_content"],
+                    "tagged_text_corrected": after["tagged_output"],
+                    "created_date": now,
+                    "updated_date": now,
+                }
+                record("tagged_outputs", page_uuid, "insert_tags", None, values)
+                _ = conn.execute(
+                    text(
+                        f"""
+                        INSERT INTO {schema}.tagged_outputs
+                            (page_uuid, tagged_text, tagged_text_corrected, spans, tokens, created_date, updated_date)
+                        VALUES
+                            (:page_uuid, :tagged_text, :tagged_text_corrected, '[]', '[]', :now, :now)
+                        """
+                    ),
+                    {
+                        "page_uuid": page_uuid,
+                        "tagged_text": values["tagged_text"],
+                        "tagged_text_corrected": values["tagged_text_corrected"],
+                        "now": now,
+                    },
+                )
+            elif page_uuid in text_fixed:
+                column = "tagged_text_gold" if before["has_gold_tags"] else "tagged_text_corrected"
+                record(
+                    "tagged_outputs", page_uuid, "text_fix",
+                    {column: before[column], "updated_date": before["tags_updated_date"]},
+                    {column: after["tagged_output"], "updated_date": now},
+                )
+                _ = conn.execute(
+                    text(
+                        f"""
+                        UPDATE {schema}.tagged_outputs
+                        SET {column} = :page_text, updated_date = :now
+                        WHERE page_uuid = :page_uuid
+                        """
+                    ),
+                    {"page_text": after["tagged_output"], "now": now, "page_uuid": page_uuid},
+                )
+            else:
+                self._mark_stale(conn, schema, page_uuid, before["tags_updated_date"], now, record)
+            marked.add(page_uuid)
+
+        if not marked:
+            first_body = next(
+                (u for u in sorted(new, key=lambda u: (new[u]["page_order"], u))
+                 if new[u]["source_page_type"] == "body" and old[u]["has_tags"]),
+                None,
+            )
+            if first_body is None:
+                raise SkipApply("after the fixes no body page has tags: nothing for xml_build to rebuild from")
+            self._mark_stale(conn, schema, first_body, old[first_body]["tags_updated_date"], now, record)
+        return rows
+
+    def _mark_stale(self, conn: Connection, schema: str, page_uuid: str, before: Any, now: Any, record: Any) -> None:
+        """Set one body tag row's updated_date after the latest XML, so the build queue takes the agreement."""
+        record("tagged_outputs", page_uuid, "mark_stale", {"updated_date": before}, {"updated_date": now})
+        _ = conn.execute(
+            text(f"UPDATE {schema}.tagged_outputs SET updated_date = :now WHERE page_uuid = :page_uuid"),
+            {"now": now, "page_uuid": page_uuid},
+        )
+
+
+CONTRACT = XmlRepairContract()
+
+__all__ = ["BRIEF", "CONTRACT", "XmlRepairContract", "apply_fixes", "load_pages", "page_sql", "simulate", "simulate_fix"]

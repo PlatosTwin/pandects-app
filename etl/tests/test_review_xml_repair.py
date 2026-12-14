@@ -1,0 +1,766 @@
+# pyright: reportAny=false, reportExplicitAny=false, reportPrivateUsage=false
+import json
+import re
+import tempfile
+import unittest
+from collections.abc import Sequence
+from datetime import date, datetime
+from pathlib import Path
+from typing import Any, cast
+from unittest.mock import patch
+
+from agent_fakes import fake_runtime
+from fakes import FakeResult, RecordingConnection
+from sqlalchemy.engine import Connection
+
+from etl.agent.review import base, xml_repair
+from etl.agent.review.base import ReviewDir, ReviewLog, SkipApply
+from etl.agent.review.xml_repair import CONTRACT, apply_fixes, simulate, simulate_fix
+from etl.agent.state import AgreementState
+from etl.agent.status import GATES
+from etl.agent.steps import STEPS
+
+AGREEMENT = "11111111-1111-1111-1111-111111111111"
+NOW = datetime(2026, 12, 14, 18, 0, 0)
+OLD_TAG_DATE = datetime(2026, 11, 1, 0, 0, 0)
+ROMANS = ("I", "II", "III", "IV", "V", "VI")
+
+
+def _articles(numbers: Sequence[int]) -> str:
+    return "".join(
+        f"<article>ARTICLE {ROMANS[n - 1]}</article><section>{n}.1 Item {n}</section> Text {n}.\n\n"
+        + f"<section>{n}.2 More {n}</section> More {n}.\n\n"
+        for n in numbers
+    )
+
+
+def _page(
+    page_uuid: str,
+    order: int,
+    label: str,
+    builder_text: str,
+    *,
+    has_tags: bool = True,
+    gold_label: str | None = None,
+    processed: str | None = None,
+    body_text: str | None = None,
+    tagged_text_gold: str | None = None,
+    tagged_text_corrected: str | None = None,
+) -> dict[str, Any]:
+    """One row of the page query: `builder_text` is what the builder reads under `label`."""
+    processed = builder_text if processed is None else processed
+    if body_text is None:
+        body_text = builder_text if label == "body" else processed
+    return {
+        "agreement_uuid": AGREEMENT,
+        "page_uuid": page_uuid,
+        "page_order": order,
+        "raw_page_content": "",
+        "source_page_type": label,
+        "tagged_output": builder_text,
+        "url": "https://example.com/agreement",
+        "filing_date": date(2024, 1, 1),
+        "source_is_txt": True,
+        "source_is_html": False,
+        "processed_page_content": processed,
+        "gold_label": gold_label,
+        "model_label": label,
+        "body_text": body_text,
+        "has_tags": has_tags,
+        "has_gold_tags": tagged_text_gold is not None,
+        "tagged_text_gold": tagged_text_gold,
+        "tagged_text_corrected": tagged_text_corrected,
+        "tags_updated_date": OLD_TAG_DATE if has_tags else None,
+    }
+
+
+def _valid_pages() -> list[dict[str, Any]]:
+    return [_page("p0", 0, "body", _articles(range(1, 7)))]
+
+
+def _manifest(pages: Sequence[dict[str, Any]], *, version: int = 3) -> dict[str, Any]:
+    return {
+        "contract": "xml-repair",
+        "items": {
+            AGREEMENT: {
+                "xml_version": version,
+                "pages": [
+                    {"page_uuid": p["page_uuid"], "page_order": p["page_order"], "label": p["source_page_type"]}
+                    for p in pages
+                ],
+            }
+        },
+    }
+
+
+def _judgment(action: str = "fix", *, confidence: str = "high", label_fixes: Any = (), text_fixes: Any = ()) -> dict[str, Any]:
+    return {
+        "action": action,
+        "confidence": confidence,
+        "category": "ner_tag",
+        "explanation": "why",
+        "label_fixes": list(label_fixes),
+        "text_fixes": list(text_fixes),
+    }
+
+
+def _state(**overrides: Any) -> AgreementState:
+    values: dict[str, Any] = {
+        "exists": True,
+        "in_pipeline": True,
+        "status": "verified",
+        "page_count": 8,
+        "body_page_count": 6,
+        "tagged_body_page_count": 6,
+        "has_latest_xml": True,
+        "latest_xml_version": 3,
+        "latest_xml_status": "invalid",
+        "latest_xml_reason_code": "section_title_invalid_numbering",
+    }
+    values.update(overrides)
+    return AgreementState(agreement_uuid=AGREEMENT, **values)
+
+
+class _Db:
+    """A fake database for one agreement. Records every statement."""
+
+    def __init__(
+        self,
+        pages: Sequence[dict[str, Any]],
+        *,
+        status_source: str | None = "asset",
+        update_rowcount: int = 1,
+    ) -> None:
+        self.pages: list[dict[str, Any]] = [dict(p) for p in pages]
+        self.status_source: str | None = status_source
+        self.update_rowcount: int = update_rowcount
+        self.conn: RecordingConnection = RecordingConnection(self.respond)
+
+    def respond(self, sql: str, _params: object) -> FakeResult | None:
+        if "FROM pdx.pages p" in sql and "LEFT JOIN pdx.tagged_outputs t" in sql:
+            return FakeResult(self.pages)
+        if "SELECT status_source, status_reason_code" in sql:
+            return FakeResult([(self.status_source, "section_title_invalid_numbering")])
+        if "SELECT status, status_source, status_reason_code, status_reason_detail" in sql:
+            return FakeResult(
+                [
+                    {
+                        "status": "invalid",
+                        "status_source": "asset",
+                        "status_reason_code": "section_title_invalid_numbering",
+                        "status_reason_detail": "Schedule",
+                    }
+                ]
+            )
+        if sql.startswith("SET SESSION TRANSACTION READ ONLY"):
+            return FakeResult()
+        if "SELECT UTC_TIMESTAMP()" in sql:
+            return FakeResult([(NOW,)])
+        if "INSERT INTO pdx.agent_review_log" in sql:
+            return FakeResult()
+        if sql.lstrip().startswith("UPDATE pdx.xml"):
+            return FakeResult(rowcount=self.update_rowcount)
+        if sql.lstrip().startswith(("UPDATE", "INSERT")):
+            return FakeResult(rowcount=1)
+        return None
+
+    def writes(self) -> list[tuple[str, Any]]:
+        """Statements that change data, without the log inserts."""
+        return [
+            (sql, params)
+            for sql, params in self.conn.executed
+            if re.match(r"\s*(UPDATE|INSERT|DELETE|REPLACE)", sql) and "agent_review_log" not in sql
+        ]
+
+    def log_rows(self) -> list[dict[str, Any]]:
+        rows: list[dict[str, Any]] = []
+        for sql, params in self.conn.executed:
+            if "INSERT INTO pdx.agent_review_log" in sql:
+                row = dict(params)
+                row["before"] = None if row["before_json"] is None else json.loads(row["before_json"])
+                row["after"] = None if row["after_json"] is None else json.loads(row["after_json"])
+                rows.append(row)
+        return rows
+
+
+def _c(conn: RecordingConnection) -> Connection:
+    return cast(Connection, cast(object, conn))
+
+
+def _log(conn: RecordingConnection) -> ReviewLog:
+    return ReviewLog(_c(conn), "pdx", contract="xml-repair", provider="agent", run_tag="t", source_dir="/review")
+
+
+class ApplyFixesTests(unittest.TestCase):
+    def test_unknown_page_is_a_problem_and_the_other_fixes_still_apply(self) -> None:
+        pages = [_page("p0", 0, "body", "<section>1.1 A</section> text")]
+        fixed, found = apply_fixes(
+            pages,
+            {
+                "label_fixes": [{"page_uuid": "nope", "label": "sig"}],
+                "text_fixes": [
+                    {"page_uuid": "gone", "old": "x", "new": "y"},
+                    {"page_uuid": "p0", "old": " text", "new": " words"},
+                ],
+            },
+        )
+        self.assertEqual(found, ["label fix: unknown page nope", "text fix: unknown page gone"])
+        self.assertEqual(fixed[0]["tagged_output"], "<section>1.1 A</section> words")
+
+    def test_old_must_occur_exactly_once(self) -> None:
+        pages = [_page("p0", 0, "body", "one two two")]
+        for old, count in (("three", 0), ("two", 2)):
+            fixed, found = apply_fixes(pages, {"text_fixes": [{"page_uuid": "p0", "old": old, "new": "x"}]})
+            self.assertEqual(len(found), 1)
+            self.assertIn(f"'old' found {count} times", found[0])
+            self.assertEqual(fixed[0]["tagged_output"], "one two two")
+
+    def test_label_fix_to_body_on_an_untagged_page_uses_its_plain_text(self) -> None:
+        page = _page("p0", 0, "sig", "plain text", has_tags=False)
+        fixed, found = apply_fixes([page], {"label_fixes": [{"page_uuid": "p0", "label": "body"}]})
+        self.assertEqual(found, [])
+        self.assertEqual(fixed[0]["source_page_type"], "body")
+        self.assertEqual(fixed[0]["tagged_output"], "plain text")
+        self.assertEqual(page["source_page_type"], "sig", "the input rows are not changed")
+
+    def test_label_fix_switches_between_tag_text_and_plain_text(self) -> None:
+        tagged = _page("p0", 0, "sig", "plain", body_text="<section>9.1 X</section> plain")
+        body = _page("p1", 1, "body", "<section>9.2 Y</section> words", processed="9.2 Y words")
+        fixed, _ = apply_fixes(
+            [tagged, body],
+            {
+                "label_fixes": [{"page_uuid": "p0", "label": "body"}, {"page_uuid": "p1", "label": "back_matter"}],
+                "text_fixes": [{"page_uuid": "p0", "old": "<section>9.1 X</section>", "new": "9.1 X"}],
+            },
+        )
+        self.assertEqual(fixed[0]["tagged_output"], "9.1 X plain", "a text fix applies after the label fix")
+        self.assertEqual(fixed[1]["tagged_output"], "9.2 Y words")
+
+    def test_text_fixes_on_one_page_apply_in_order(self) -> None:
+        fixed, found = apply_fixes(
+            [_page("p0", 0, "body", "a b")],
+            {"text_fixes": [{"page_uuid": "p0", "old": "a", "new": "c"}, {"page_uuid": "p0", "old": "c b", "new": "d"}]},
+        )
+        self.assertEqual((found, fixed[0]["tagged_output"]), ([], "d"))
+
+
+class SimulateTests(unittest.TestCase):
+    def test_a_valid_agreement_has_no_violations(self) -> None:
+        xml_text, violations = simulate(_valid_pages())
+        self.assertEqual(violations, [])
+        self.assertIsNotNone(xml_text)
+
+    def test_violations_name_the_page(self) -> None:
+        text_ = _articles(range(1, 7)).replace("<section>3.2 More 3</section>", "<section>Schedule</section>")
+        _, violations = simulate([_page("p0", 0, "body", text_)])
+        self.assertEqual(len(violations), 1)
+        self.assertTrue(violations[0].startswith("section_title_invalid_numbering: "))
+        self.assertIn("(page 0 p0)", violations[0])
+
+    def test_no_pages_and_no_body_pages(self) -> None:
+        self.assertEqual(simulate([]), (None, ["no pages"]))
+        self.assertEqual(simulate([_page("p0", 0, "sig", "IN WITNESS")])[1], ["missing_body: Missing <body>."])
+
+    def test_simulate_fix_reads_the_pages_and_applies_the_fixes(self) -> None:
+        broken = _articles(range(1, 7)).replace("<section>3.2 More 3</section>", "<section>Schedule</section>")
+        db = _Db([_page("p0", 0, "body", broken)])
+        fix = {"page_uuid": "p0", "old": "<section>Schedule</section>", "new": "<section>3.2 More 3</section>"}
+        self.assertEqual(simulate_fix(_c(db.conn), "pdx", AGREEMENT, {"text_fixes": [fix]}), ([], []))
+        violations, found = simulate_fix(_c(db.conn), "pdx", AGREEMENT, {"text_fixes": [{**fix, "old": "nope"}]})
+        self.assertEqual(len(violations), 1)
+        self.assertEqual(len(found), 1)
+        self.assertEqual(db.writes(), [])
+        self.assertEqual(db.conn.executed[0][1], {"agreement_uuid": AGREEMENT})
+
+    def test_simulate_fix_without_pages(self) -> None:
+        db = _Db([])
+        self.assertEqual(simulate_fix(_c(db.conn), "pdx", AGREEMENT, {}), ([], [f"agreement {AGREEMENT} has no pages"]))
+
+
+class ValidateTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.manifest: dict[str, Any] = _manifest(
+            [_page("p0", 0, "body", "x"), _page("p1", 1, "sig", "y")]
+        )
+
+    def _errors(self, output: Any) -> list[str]:
+        with self.assertRaises(ValueError) as caught:
+            _ = CONTRACT.validate_one(AGREEMENT, output, self.manifest)
+        return str(caught.exception).split("\n")
+
+    def _ok(self, **output: Any) -> tuple[Any, list[str]]:
+        values: dict[str, Any] = {"action": "fix", "confidence": "high", "category": "ner_tag", "explanation": "e"}
+        values.update(output)
+        return CONTRACT.validate_one(AGREEMENT, values, self.manifest)
+
+    def test_a_valid_fix_is_normalized(self) -> None:
+        judgment, notes = self._ok(
+            category=" ner_tag ",
+            label_fixes=[{"page_uuid": "p1", "label": "sig"}],
+            text_fixes=[{"page_uuid": "p0", "old": "x", "new": "z"}],
+        )
+        self.assertEqual(judgment["category"], "ner_tag")
+        self.assertEqual(judgment["label_fixes"], [{"page_uuid": "p1", "label": "sig"}])
+        self.assertEqual(judgment["text_fixes"], [{"page_uuid": "p0", "old": "x", "new": "z"}])
+        self.assertEqual(notes, ["label_fixes[1]: page p1 already has the label sig"])
+
+    def test_hand_accept_and_leave_need_no_fix_keys(self) -> None:
+        for action in ("hand_accept", "leave"):
+            judgment, notes = self._ok(action=action)
+            self.assertEqual((judgment["label_fixes"], judgment["text_fixes"], notes), ([], [], []))
+
+    def test_each_rule(self) -> None:
+        good: dict[str, Any] = {"action": "fix", "confidence": "high", "category": "c", "explanation": "e"}
+        one_text = [{"page_uuid": "p0", "old": "a", "new": "b"}]
+        cases: list[tuple[Any, str]] = [
+            ([], "the file must hold one JSON object"),
+            ({**good, "text_fixes": one_text, "extra": 1}, "unknown keys: extra"),
+            ({**good, "action": "rebuild", "text_fixes": one_text}, "action must be one of fix, hand_accept, leave"),
+            ({**good, "confidence": "sure", "text_fixes": one_text}, "confidence must be one of high, medium, low"),
+            ({**good, "category": " ", "text_fixes": one_text}, "category must be a non-empty string"),
+            ({**good, "explanation": 3, "text_fixes": one_text}, "explanation must be a string"),
+            ({**good, "action": "hand_accept", "explanation": " "}, "hand_accept needs an explanation"),
+            ({**good, "action": "leave", "explanation": ""}, "leave needs an explanation"),
+            ({**good, "label_fixes": {}}, "label_fixes must be a list"),
+            ({**good, "label_fixes": [{"page_uuid": "p0"}]}, "label_fixes[1]: must be an object with exactly"),
+            ({**good, "label_fixes": [{"page_uuid": "p9", "label": "body"}]}, "label_fixes[1]: unknown page 'p9'"),
+            ({**good, "label_fixes": [{"page_uuid": "p0", "label": "exhibit"}]}, "label_fixes[1]: label must be one of"),
+            (
+                {**good, "label_fixes": [{"page_uuid": "p1", "label": "body"}, {"page_uuid": "p1", "label": "toc"}]},
+                "label_fixes[2]: page p1 has more than one label fix",
+            ),
+            ({**good, "text_fixes": "x"}, "text_fixes must be a list"),
+            ({**good, "text_fixes": [{"page_uuid": "p0", "old": "a"}]}, "text_fixes[1]: must be an object with exactly"),
+            ({**good, "text_fixes": [{"page_uuid": "p9", "old": "a", "new": "b"}]}, "text_fixes[1]: unknown page 'p9'"),
+            ({**good, "text_fixes": [{"page_uuid": "p0", "old": 1, "new": "b"}]}, "text_fixes[1]: old and new must be strings"),
+            ({**good, "text_fixes": [{"page_uuid": "p0", "old": "", "new": "b"}]}, "text_fixes[1]: old must not be empty"),
+            ({**good, "text_fixes": [{"page_uuid": "p0", "old": "a", "new": "a"}]}, "text_fixes[1]: old and new are the same"),
+            (dict(good), "fix needs at least one label fix or text fix"),
+            ({**good, "action": "leave", "text_fixes": one_text}, "leave takes no fixes"),
+        ]
+        for output, expected in cases:
+            with self.subTest(expected=expected):
+                errors = self._errors(output)
+                self.assertTrue(any(e.startswith(expected) for e in errors), errors)
+
+    def test_run_validate_reads_the_folder(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            rdir = ReviewDir(Path(tmp))
+            base.write_json(rdir.manifest_path, {**self.manifest, "contract": "xml-repair"})
+            base.write_json(rdir.output_path(AGREEMENT), {"action": "leave", "confidence": "low", "category": "c"})
+            result, ok = base.run_validate(CONTRACT, rdir, emit=lambda _line: None)
+        self.assertFalse(ok)
+        self.assertEqual(result["rejected"], {AGREEMENT: ["leave needs an explanation"]})
+
+
+class CheckAndSkipTests(unittest.TestCase):
+    def _check(
+        self,
+        judgment: dict[str, Any],
+        *,
+        pages: Sequence[dict[str, Any]] | None = None,
+        manifest_pages: Sequence[dict[str, Any]] | None = None,
+        state: AgreementState | None = None,
+        status_source: str | None = "asset",
+    ) -> tuple[str, _Db]:
+        pages = _valid_pages() if pages is None else pages
+        db = _Db(pages, status_source=status_source)
+        manifest = _manifest(pages if manifest_pages is None else manifest_pages)
+        with patch.object(xml_repair, "fetch_states", lambda *_args: {AGREEMENT: state or _state()}):
+            outcome = CONTRACT.check_one(fake_runtime(db.conn), _c(db.conn), AGREEMENT, judgment, manifest)
+        self.assertEqual(db.writes(), [], "check_one writes nothing")
+        return outcome, db
+
+    def _skip(self, judgment: dict[str, Any], **kwargs: Any) -> str:
+        with self.assertRaises(SkipApply) as caught:
+            _ = self._check(judgment, **kwargs)
+        return str(caught.exception)
+
+    def test_leave_is_listed_with_its_explanation(self) -> None:
+        self.assertEqual(self._skip(_judgment("leave", confidence="low")), "leave: why")
+
+    def test_only_high_confidence(self) -> None:
+        self.assertEqual(self._skip(_judgment("hand_accept", confidence="medium")), "needs review: hand_accept at medium confidence")
+
+    def test_the_reviewed_version_must_be_the_latest(self) -> None:
+        reason = self._skip(_judgment("hand_accept"), state=_state(latest_xml_version=4))
+        self.assertEqual(reason, "latest XML is version 4, the review saw version 3: prepare this agreement again")
+        reason = self._skip(_judgment("hand_accept"), state=_state(has_latest_xml=False, latest_xml_version=None))
+        self.assertIn("latest XML is version None", reason)
+
+    def test_the_latest_xml_must_still_be_invalid(self) -> None:
+        reason = self._skip(_judgment("hand_accept"), state=_state(latest_xml_status="verified"))
+        self.assertEqual(reason, "latest XML is no longer invalid (status 'verified'): nothing to repair")
+
+    def test_stale_tags_need_a_rebuild_first(self) -> None:
+        reason = self._skip(_judgment("hand_accept"), state=_state(has_stale_body_tags=True))
+        self.assertTrue(reason.startswith("body tags changed after the latest XML was built"))
+
+    def test_a_hand_set_invalid_xml_is_never_applied(self) -> None:
+        reason = self._skip(_judgment("hand_accept"), status_source="manual")
+        self.assertTrue(reason.startswith("latest XML was set invalid by hand"))
+
+    def test_changed_labels_need_a_new_prepare(self) -> None:
+        fix = {"page_uuid": "p0", "old": "Text 1.", "new": "Text one."}
+        reason = self._skip(
+            _judgment(text_fixes=[fix]), manifest_pages=[_page("p0", 0, "sig", "x")]
+        )
+        self.assertEqual(reason, "the pages or their labels changed since prepare: prepare this agreement again")
+
+    def test_fixes_that_do_not_apply(self) -> None:
+        reason = self._skip(_judgment(text_fixes=[{"page_uuid": "p0", "old": "absent", "new": "b"}]))
+        self.assertTrue(reason.startswith("fixes do not apply: text fix on p0: 'old' found 0 times"))
+
+    def test_a_fix_must_pass_the_simulated_rebuild(self) -> None:
+        fix = {"page_uuid": "p0", "old": "<section>3.2 More 3</section>", "new": "<section>Schedule</section>"}
+        reason = self._skip(_judgment(text_fixes=[fix]))
+        self.assertTrue(reason.startswith("simulated rebuild still fails the hard rules: section_title_invalid_numbering"))
+
+    def test_hand_accept_with_fixes_needs_no_passing_simulation(self) -> None:
+        fix = {"page_uuid": "p0", "old": "<section>3.2 More 3</section>", "new": "<section>Schedule</section>"}
+        outcome, _ = self._check(_judgment("hand_accept", text_fixes=[fix]))
+        self.assertIn("needs a rebuild and a second review", outcome)
+
+    def test_outcomes(self) -> None:
+        outcome, db = self._check(_judgment("hand_accept"))
+        self.assertEqual(outcome, "would accept XML version 3 as verified (status_source manual)")
+        self.assertFalse(any("FROM pdx.pages p" in sql for sql in db.conn.executed_sql), "no page read for a plain accept")
+        fix = {"page_uuid": "p0", "old": "Text 1.", "new": "Text one."}
+        outcome, _ = self._check(_judgment(text_fixes=[fix]))
+        self.assertEqual(outcome, "would write 0 label and 1 text fixes; the simulated rebuild passes the hard rules")
+
+    def test_run_apply_dry_run_lists_skips(self) -> None:
+        db = _Db(_valid_pages())
+        with tempfile.TemporaryDirectory() as tmp:
+            rdir = ReviewDir(Path(tmp))
+            base.write_json(rdir.manifest_path, _manifest(_valid_pages()))
+            base.write_json(
+                rdir.output_path(AGREEMENT),
+                {"action": "leave", "confidence": "high", "category": "garbled", "explanation": "numbers garbled"},
+            )
+            with patch.object(xml_repair, "fetch_states", lambda *_args: {AGREEMENT: _state()}):
+                result, ok = base.run_apply(
+                    CONTRACT, fake_runtime(db.conn), rdir, dry_run=True, run_tag="t", emit=lambda _line: None
+                )
+        self.assertTrue(ok)
+        self.assertEqual(result["skipped"], {AGREEMENT: "leave: numbers garbled"})
+        self.assertEqual(result["next_steps"], ["sections", "xml_build", "xml_verify", "sections"])
+
+
+class ApplyTests(unittest.TestCase):
+    def _apply(
+        self,
+        judgment: dict[str, Any],
+        pages: Sequence[dict[str, Any]],
+        *,
+        update_rowcount: int = 1,
+    ) -> tuple[str, _Db]:
+        db = _Db(pages, update_rowcount=update_rowcount)
+        with patch.object(xml_repair, "fetch_states", lambda *_args: {AGREEMENT: _state()}):
+            outcome = CONTRACT.apply_one(
+                fake_runtime(db.conn), _c(db.conn), AGREEMENT, judgment, _manifest(pages), _log(db.conn)
+            )
+        self._assert_scope(db)
+        return outcome, db
+
+    def _assert_scope(self, db: _Db) -> None:
+        for sql in db.conn.executed_sql:
+            self.assertNotRegex(sql, r"(?i)\bDELETE\b")
+            match = re.match(r"\s*(?:UPDATE|INSERT INTO)\s+(\S+)", sql)
+            if match:
+                self.assertIn(match.group(1), {"pdx.pages", "pdx.tagged_outputs", "pdx.xml", "pdx.agent_review_log"})
+
+    def test_hand_accept(self) -> None:
+        outcome, db = self._apply(_judgment("hand_accept"), _valid_pages())
+        self.assertTrue(outcome.startswith("accepted XML version 3; run sections"))
+        writes = db.writes()
+        self.assertEqual(len(writes), 1)
+        sql, params = writes[0]
+        self.assertIn("SET status = 'verified',", sql)
+        self.assertIn("status_source = 'manual'", sql)
+        self.assertIn("status_reason_code = NULL", sql)
+        self.assertIn("status_reason_detail = NULL", sql)
+        self.assertIn("AND latest = 1", sql)
+        self.assertIn("AND status = 'invalid'", sql)
+        self.assertEqual(params, {"agreement_uuid": AGREEMENT, "version": 3})
+        self.assertNotIn("xml_status_reasons", " ".join(s for s, _ in writes))
+        [row] = db.log_rows()
+        self.assertEqual(
+            (row["target_table"], row["target_key"], row["action"], row["agreement_uuid"]),
+            ("xml", f"{AGREEMENT}:3", "hand_accept", AGREEMENT),
+        )
+        self.assertEqual(row["before"]["status"], "invalid")
+        self.assertEqual(
+            row["after"],
+            {"status": "verified", "status_source": "manual", "status_reason_code": None, "status_reason_detail": None},
+        )
+
+    def test_hand_accept_refuses_when_the_row_changed(self) -> None:
+        with self.assertRaises(SkipApply) as caught:
+            _ = self._apply(_judgment("hand_accept"), _valid_pages(), update_rowcount=0)
+        self.assertEqual(str(caught.exception), "XML version 3 changed during apply: prepare this agreement again")
+
+    def _mixed_pages(self) -> list[dict[str, Any]]:
+        """Four pages: a tagged body page with a bad heading, a back-matter page, an
+        untagged sig page that holds body text, and a body page with gold tags."""
+        broken = _articles(range(1, 4)).replace("<section>3.2 More 3</section>", "<section>Schedule</section>")
+        return [
+            _page("p0", 0, "body", broken, processed="plain 0", tagged_text_corrected=None),
+            _page("p1", 1, "body", _articles(range(4, 7)), processed="plain 1", tagged_text_gold=_articles(range(4, 7))),
+            _page("p2", 2, "sig", "Closing words of Section 6.2.", has_tags=False),
+            _page("p3", 3, "back_matter", "Exhibit A --- junk"),
+        ]
+
+    def test_fix_writes_each_column_the_builder_reads(self) -> None:
+        judgment = _judgment(
+            label_fixes=[{"page_uuid": "p2", "label": "body"}],
+            text_fixes=[
+                {"page_uuid": "p0", "old": "<section>Schedule</section>", "new": "<section>3.2 More 3</section>"},
+                {"page_uuid": "p1", "old": "More 6.", "new": "More six."},
+                {"page_uuid": "p3", "old": " --- junk", "new": ""},
+            ],
+        )
+        pages = self._mixed_pages()
+        outcome, db = self._apply(judgment, pages)
+        self.assertEqual(outcome, "fixed (5 rows changed); run xml_build, xml_verify, sections")
+        writes = db.writes()
+        self.assertEqual(len(writes), 5)
+        fixed_p0 = pages[0]["tagged_output"].replace("<section>Schedule</section>", "<section>3.2 More 3</section>")
+        fixed_p1 = pages[1]["tagged_output"].replace("More 6.", "More six.")
+
+        sql, params = writes[0]
+        self.assertIn("UPDATE pdx.pages\n", sql)
+        self.assertIn("SET gold_label = :label", sql)
+        self.assertEqual(params, {"label": "body", "page_uuid": "p2", "agreement_uuid": AGREEMENT})
+
+        sql, params = writes[1]
+        self.assertIn("SET tagged_text_corrected = :page_text, updated_date = :now", sql)
+        self.assertEqual(params, {"page_text": fixed_p0, "now": NOW, "page_uuid": "p0"})
+
+        sql, params = writes[2]
+        self.assertIn("SET tagged_text_gold = :page_text, updated_date = :now", sql)
+        self.assertEqual(params, {"page_text": fixed_p1, "now": NOW, "page_uuid": "p1"})
+
+        sql, params = writes[3]
+        self.assertIn("INSERT INTO pdx.tagged_outputs", sql)
+        self.assertIn("'[]', '[]', :now, :now", sql)
+        self.assertEqual(
+            params,
+            {
+                "page_uuid": "p2",
+                "tagged_text": "Closing words of Section 6.2.",
+                "tagged_text_corrected": "Closing words of Section 6.2.",
+                "now": NOW,
+            },
+        )
+
+        sql, params = writes[4]
+        self.assertIn("SET processed_page_content = :page_text", sql)
+        self.assertEqual(params, {"page_text": "Exhibit A", "page_uuid": "p3", "agreement_uuid": AGREEMENT})
+
+        logs = [(r["target_table"], r["target_key"], r["action"], r["before"], r["after"]) for r in db.log_rows()]
+        self.assertEqual(
+            logs,
+            [
+                ("pages", "p2", "gold_label", {"gold_label": None}, {"gold_label": "body"}),
+                (
+                    "tagged_outputs", "p0", "text_fix",
+                    {"tagged_text_corrected": None, "updated_date": str(OLD_TAG_DATE)},
+                    {"tagged_text_corrected": fixed_p0, "updated_date": str(NOW)},
+                ),
+                (
+                    "tagged_outputs", "p1", "text_fix",
+                    {"tagged_text_gold": pages[1]["tagged_text_gold"], "updated_date": str(OLD_TAG_DATE)},
+                    {"tagged_text_gold": fixed_p1, "updated_date": str(NOW)},
+                ),
+                (
+                    "tagged_outputs", "p2", "insert_tags", None,
+                    {
+                        "tagged_text": "Closing words of Section 6.2.",
+                        "tagged_text_corrected": "Closing words of Section 6.2.",
+                        "created_date": str(NOW),
+                        "updated_date": str(NOW),
+                    },
+                ),
+                (
+                    "pages", "p3", "text_fix",
+                    {"processed_page_content": "Exhibit A --- junk"},
+                    {"processed_page_content": "Exhibit A"},
+                ),
+            ],
+        )
+        self.assertTrue(all(r["contract"] == "xml-repair" and r["agreement_uuid"] == AGREEMENT for r in db.log_rows()))
+
+    def test_a_label_fix_away_from_body_marks_the_first_tagged_body_page(self) -> None:
+        pages = [*_valid_pages(), _page("p1", 1, "body", "IN WITNESS WHEREOF", gold_label="body")]
+        _, db = self._apply(_judgment(label_fixes=[{"page_uuid": "p1", "label": "sig"}]), pages)
+        writes = db.writes()
+        self.assertEqual(len(writes), 2)
+        self.assertEqual(writes[0][1], {"label": "sig", "page_uuid": "p1", "agreement_uuid": AGREEMENT})
+        self.assertIn("UPDATE pdx.tagged_outputs SET updated_date = :now WHERE page_uuid = :page_uuid", writes[1][0])
+        self.assertEqual(writes[1][1], {"now": NOW, "page_uuid": "p0"})
+        self.assertEqual(
+            [(r["target_key"], r["action"], r["before"], r["after"]) for r in db.log_rows()],
+            [
+                ("p1", "gold_label", {"gold_label": "body"}, {"gold_label": "sig"}),
+                ("p0", "mark_stale", {"updated_date": str(OLD_TAG_DATE)}, {"updated_date": str(NOW)}),
+            ],
+        )
+
+    def test_a_label_fix_to_body_on_a_tagged_page_marks_that_page(self) -> None:
+        tagged_sig = _page("p1", 1, "sig", "plain", body_text="Closing words.")
+        _, db = self._apply(_judgment(label_fixes=[{"page_uuid": "p1", "label": "body"}]), [*_valid_pages(), tagged_sig])
+        self.assertEqual([r["action"] for r in db.log_rows()], ["gold_label", "mark_stale"])
+        self.assertEqual(db.writes()[1][1], {"now": NOW, "page_uuid": "p1"})
+
+    def test_a_label_fix_equal_to_the_gold_label_writes_no_label(self) -> None:
+        pages = [*_valid_pages(), _page("p1", 1, "sig", "IN WITNESS", gold_label="sig")]
+        _, db = self._apply(_judgment(label_fixes=[{"page_uuid": "p1", "label": "sig"}]), pages)
+        self.assertEqual([r["action"] for r in db.log_rows()], ["mark_stale"])
+
+    def test_hand_accept_with_fixes_writes_the_fixes_and_asks_for_a_second_review(self) -> None:
+        fix = {"page_uuid": "p0", "old": "<section>3.2 More 3</section>", "new": "<section>Schedule</section>"}
+        outcome, db = self._apply(_judgment("hand_accept", text_fixes=[fix]), _valid_pages())
+        self.assertIn("run xml_build and xml_verify, then prepare a second xml-repair review folder", outcome)
+        self.assertEqual([r["action"] for r in db.log_rows()], ["text_fix"])
+        self.assertFalse(any("pdx.xml" in sql for sql, _ in db.writes()), "the XML row is not touched")
+
+    def test_skips_write_nothing(self) -> None:
+        for judgment in (_judgment("leave"), _judgment("fix", confidence="low", text_fixes=[{"page_uuid": "p0", "old": "a", "new": "b"}])):
+            db = _Db(_valid_pages())
+            with self.subTest(action=judgment["action"]), self.assertRaises(SkipApply):
+                _ = CONTRACT.apply_one(
+                    fake_runtime(db.conn), _c(db.conn), AGREEMENT, judgment, _manifest(_valid_pages()), _log(db.conn)
+                )
+            self.assertEqual(db.conn.executed, [])
+
+
+class EligibleTests(unittest.TestCase):
+    STATES: dict[str, AgreementState] = {
+        "gate": AgreementState("gate", exists=True, in_pipeline=True, page_count=8, body_page_count=6,
+                               tagged_body_page_count=6, has_latest_xml=True, latest_xml_status="invalid"),
+        "held": AgreementState("held", exists=True, in_pipeline=True, page_count=8, body_page_count=6,
+                               tagged_body_page_count=6, has_latest_xml=True, latest_xml_status="invalid"),
+        "done": AgreementState("done", exists=True, in_pipeline=True, page_count=8, body_page_count=6,
+                               tagged_body_page_count=6, has_latest_xml=True, latest_xml_status="verified",
+                               latest_section_count=9),
+        "stale": AgreementState("stale", exists=True, in_pipeline=True, page_count=8, body_page_count=6,
+                                tagged_body_page_count=6, has_latest_xml=True, latest_xml_status="invalid",
+                                has_stale_body_tags=True),
+        "built": AgreementState("built", exists=True, in_pipeline=True, page_count=8, body_page_count=6,
+                                tagged_body_page_count=6, has_latest_xml=True),
+        "untagged": AgreementState("untagged", exists=True, in_pipeline=True, page_count=8, body_page_count=6,
+                                   tagged_body_page_count=2),
+        "bad": AgreementState("bad", exists=True, status="invalid"),
+        "ghost": AgreementState("ghost"),
+    }
+
+    def _conn(self) -> RecordingConnection:
+        def answer(sql: str, _params: object) -> FakeResult | None:
+            if "FROM pdx.xml" in sql and "status = 'invalid'" in sql:
+                return FakeResult(
+                    [("gate", "asset", "section_non_sequential"), ("held", "manual", "superseded_version"),
+                     ("stale", None, "articles_out_of_order")]
+                )
+            return None
+
+        return RecordingConnection(answer)
+
+    def _fetch(self, _conn: object, _schema: str, uuids: Sequence[str] | None) -> dict[str, AgreementState]:
+        assert uuids is not None
+        return {u: self.STATES[u] for u in uuids}
+
+    def test_backlog_and_reasons(self) -> None:
+        conn = self._conn()
+        with patch.object(xml_repair, "fetch_states", self._fetch):
+            self.assertEqual(CONTRACT.backlog(_c(conn), "pdx"), ["gate"])
+            skipped = CONTRACT.eligible(_c(conn), "pdx", sorted(self.STATES))
+            self.assertEqual(CONTRACT.eligible(_c(conn), "pdx", None), {})
+        self.assertNotIn("gate", skipped)
+        self.assertTrue(skipped["held"].startswith("latest XML was set invalid by hand (reason superseded_version)"))
+        self.assertEqual(skipped["done"], "latest XML is verified: nothing to repair")
+        self.assertTrue(skipped["stale"].startswith("body tags changed after the latest XML was built"))
+        self.assertEqual(skipped["built"], "latest XML is built and waits for xml_verify")
+        self.assertEqual(skipped["untagged"], "not at the invalid-XML gate (position waiting:tagging)")
+        self.assertIn("not a valid agreement", skipped["bad"])
+        self.assertEqual(skipped["ghost"], "unknown agreement uuid")
+        self.assertTrue(all(not re.match(r"\s*(UPDATE|INSERT|DELETE)", sql) for sql in conn.executed_sql))
+
+
+class PrepareTests(unittest.TestCase):
+    def test_prepare_writes_the_case_the_pages_file_and_the_manifest_item(self) -> None:
+        broken = _articles(range(1, 7)).replace("<section>3.2 More 3</section>", "<section>Schedule</section>")
+        long_exhibit = "Exhibit " + "x" * 2000
+        pages = [
+            _page("p0", 0, "front_matter", "AGREEMENT AND PLAN OF MERGER"),
+            _page("p1", 1, "body", broken, processed="plain body", gold_label="body"),
+            _page("p2", 2, "back_matter", long_exhibit, body_text="<article>ARTICLE IX</article>"),
+        ]
+
+        def answer(sql: str, params: object) -> FakeResult | None:
+            if "FROM pdx.agreements" in sql:
+                return FakeResult([{"target": "T Co", "acquirer": "A Co", "filing_date": date(2024, 1, 1),
+                                    "announce_date": None, "url": "https://example.com/a", "status": "verified"}])
+            if "FROM pdx.xml\n" in sql and "latest = 1" in sql:
+                return FakeResult([{"version": 3, "status": "invalid", "status_source": "asset",
+                                    "status_reason_code": "section_title_invalid_numbering",
+                                    "ai_repair_attempted": 0, "created_date": OLD_TAG_DATE}])
+            if "FROM pdx.xml_status_reasons" in sql:
+                self.assertEqual(params, {"agreement_uuid": AGREEMENT, "version": 3})
+                return FakeResult([{"reason_code": "section_title_invalid_numbering", "reason_detail": "Schedule",
+                                    "page_uuid": "p1"}])
+            if "FROM pdx.pages p" in sql:
+                return FakeResult(pages)
+            return None
+
+        conn = RecordingConnection(answer)
+        lines: list[str] = []
+        with tempfile.TemporaryDirectory() as tmp:
+            rdir = ReviewDir(Path(tmp))
+            rdir.in_dir.mkdir()
+            body = CONTRACT.prepare(fake_runtime(conn), _c(conn), [AGREEMENT], rdir, lines.append)
+            case = rdir.input_path(AGREEMENT).read_text()
+            pages_json = json.loads(rdir.input_path(AGREEMENT, ".pages.json").read_text())
+            brief = rdir.brief_path.read_text()
+        self.assertEqual(lines, ["PROGRESS review_xml-repair_prepare 0/1", "PROGRESS review_xml-repair_prepare 1/1"])
+        self.assertEqual(
+            body["items"][AGREEMENT],
+            {
+                "xml_version": 3,
+                "status_source": "asset",
+                "simulated_violations": 1,
+                "pages": [
+                    {"page_uuid": "p0", "page_order": 0, "label": "front_matter"},
+                    {"page_uuid": "p1", "page_order": 1, "label": "body"},
+                    {"page_uuid": "p2", "page_order": 2, "label": "back_matter"},
+                ],
+            },
+        )
+        self.assertIn("- stored reason section_title_invalid_numbering: Schedule (page 1 p1)", case)
+        self.assertIn("fresh simulated build violations:\n- section_title_invalid_numbering", case)
+        self.assertIn("===== page 1 | p1 | label=body (model=body gold=body) =====\n" + broken, case)
+        self.assertIn("x" * 1400 + " [...]", case)
+        self.assertNotIn(long_exhibit, case)
+        self.assertEqual(pages_json["p2"], {"order": 2, "label": "back_matter", "text": long_exhibit,
+                                            "text_if_relabeled": "<article>ARTICLE IX</article>"})
+        self.assertEqual(pages_json["p1"]["text_if_relabeled"], "plain body")
+        for ruling in ("Never invent sections", "Garbled numbering stays invalid", "hand-accept"):
+            self.assertIn(ruling, brief)
+        self.assertTrue(all("SELECT" in sql.upper() for sql in conn.executed_sql))
+
+
+class ContractShapeTests(unittest.TestCase):
+    def test_contract_fields(self) -> None:
+        self.assertEqual(CONTRACT.name, "xml-repair")
+        self.assertIn(CONTRACT.gate, GATES)
+        self.assertFalse(CONTRACT.has_billed_provider)
+        self.assertTrue(set(CONTRACT.next_steps) <= set(STEPS))
+        self.assertLess(
+            CONTRACT.next_steps.index("sections"),
+            CONTRACT.next_steps.index("xml_build"),
+            "sections runs before xml_build, so a hand-accepted XML is not rebuilt",
+        )
+
+
+if __name__ == "__main__":
+    _ = unittest.main()
