@@ -1,18 +1,42 @@
+import subprocess
 from pathlib import Path
 import unittest
 
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-_EXCLUDED_TOP_LEVEL_DIRS = {"tests", "migrations", "venv"}
+_EXCLUDED_TOP_LEVEL_DIRS = {"tests", "migrations", "venv", "build"}
 # Ratchet: lower this when an inline suppression is removed; never raise it.
 _MAX_INLINE_SUPPRESSIONS = 1
+
+
+def _backend_python_files() -> list[Path]:
+    """Tracked backend .py files; a filesystem walk when git is unavailable.
+
+    The walk skips dot-folders and build output, so a local gitignored
+    ``backend/.venv`` or ``backend/build`` is not scanned either way.
+    """
+    try:
+        listed = subprocess.run(
+            ["git", "ls-files", "-z", "--", "backend/*.py"],
+            cwd=_REPO_ROOT,
+            capture_output=True,
+            check=True,
+        ).stdout.decode("utf-8")
+    except (OSError, subprocess.CalledProcessError):
+        backend_root = _REPO_ROOT / "backend"
+        return [
+            path
+            for path in backend_root.rglob("*.py")
+            if not any(part.startswith(".") for part in path.relative_to(backend_root).parts)
+        ]
+    return [_REPO_ROOT / rel for rel in listed.split("\0") if rel]
 
 
 def _runtime_files() -> list[Path]:
     backend_root = _REPO_ROOT / "backend"
     return sorted(
         path
-        for path in backend_root.rglob("*.py")
+        for path in _backend_python_files()
         if path.relative_to(backend_root).parts[0] not in _EXCLUDED_TOP_LEVEL_DIRS
     )
 
