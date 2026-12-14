@@ -33,6 +33,23 @@ def reset_runtime_state() -> None:
     backend_app._api_key_last_used_touch_state.clear()
 
 
+def stop_background_workers(app: Flask) -> None:
+    """Stop the app's usage buffer and async task threads, and wait for them.
+
+    They flush on their own thread every second. Left running after their
+    class ends, they write to scratch files that the class cleanup deletes,
+    and the failed write rolls back the shared db.session from that thread.
+    """
+    for name in ("usage_buffer", "async_task_runner"):
+        worker = app.extensions.pop(name, None)
+        if worker is None:
+            continue
+        worker.stop()
+        thread = getattr(worker, "_thread", None)
+        if thread is not None:
+            thread.join(timeout=5)
+
+
 def wipe_auth_tables(app: Flask) -> None:
     with app.app_context():
         with db.engines["auth"].begin() as conn:
@@ -64,6 +81,9 @@ class AuthDbTestCase(unittest.TestCase):
             config.update(MAIN_DB_SCHEMA="", SQLALCHEMY_DATABASE_URI=cls.main_db_uri)
         cls.enterClassContext(cls._test_env())
         cls.app = create_test_app(config_overrides=config)
+        # Class cleanups run last-in, first-out, so this runs before the
+        # scratch files are deleted.
+        cls.addClassCleanup(stop_background_workers, cls.app)
         with cls.app.app_context():
             if cls._with_main_db:
                 backend_app.metadata.create_all(db.engine)
