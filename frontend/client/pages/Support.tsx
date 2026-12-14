@@ -2,6 +2,7 @@ import { PageShell } from "@/components/PageShell";
 import { SectionHeader } from "@/components/SectionHeader";
 import { Button } from "@/components/ui/button";
 import { FactCard } from "@/components/FactCard";
+import { GITHUB_URL } from "@/components/navigation-links";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import {
   Heart,
@@ -131,13 +132,13 @@ export default function Support() {
               icon={Star}
               title="Star on GitHub"
               description="Help the project's visibility."
-              href="https://github.com/PlatosTwin/pandects-app"
+              href={GITHUB_URL}
             />
             <FactCard
               icon={MessageSquareWarning}
               title="Open an issue"
               description="Report a bug or request a feature."
-              href="https://github.com/PlatosTwin/pandects-app/issues"
+              href={`${GITHUB_URL}/issues`}
             />
           </div>
         </section>

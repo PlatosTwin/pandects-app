@@ -16,7 +16,7 @@ This is fully contributor-friendly.
 ## Required tools
 
 - Node.js 24.x
-- npm 10+
+- Yarn 1.22 (the lockfile is `yarn.lock`; `corepack enable` provides it)
 
 ## Local commands
 
@@ -24,26 +24,27 @@ Install dependencies:
 
 ```bash
 cd docs
-npm install
+corepack enable
+yarn install --frozen-lockfile
 ```
 
 Run the local docs server:
 
 ```bash
-caffeinate -i npm run dev:clean
+caffeinate -i yarn dev:clean
 ```
 
 Build the docs site:
 
 ```bash
-caffeinate -i npm run build
+caffeinate -i yarn build
 ```
 
 Regenerate API docs when the backend OpenAPI changes:
 
 ```bash
-caffeinate -i npm run clean-api
-caffeinate -i npm run gen-api
+caffeinate -i yarn clean-api
+caffeinate -i yarn gen-api
 ```
 
 ## Environment variables

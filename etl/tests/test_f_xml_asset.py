@@ -15,6 +15,20 @@ from dagster import AssetExecutionContext
 from openai import OpenAI
 from etl.defs.resources import DBResource, PipelineConfig
 from etl.defs.f_xml_asset import (
+    XML_VERIFY_INSTRUCTIONS,
+    _build_xml_verify_batch_request_body,
+    _build_xml_verify_toc_context,
+    _render_tag_tree_from_root,
+    _reason_rows_changed,
+    _apply_xml_verify_batch_output,
+    xml_verify_asset,
+)
+from etl.domain.xml_df_repairs import (
+    _hard_rule_result_for_df,
+    _safe_hard_rule_improvement,
+    apply_safe_xml_tag_repairs_to_df,
+)
+from etl.domain.xml_hard_rules import (
     XML_REASON_BODY_STARTS_NON_ARTICLE,
     XML_REASON_SECTION_ARTICLE_MISMATCH,
     XML_REASON_SECTION_NON_SEQUENTIAL,
@@ -25,19 +39,9 @@ from etl.defs.f_xml_asset import (
     XML_REASON_ARTICLES_OUT_OF_ORDER,
     XML_REASON_TOO_FEW_ARTICLES,
     XML_REASON_TOO_MANY_EMPTY_ARTICLES,
-    XML_VERIFY_INSTRUCTIONS,
-    _apply_safe_xml_tag_repairs_to_df,
-    _build_xml_verify_batch_request_body,
-    _build_xml_verify_toc_context,
     _article_sort_key,
-    _extract_article_number,
-    _hard_rule_result_for_df,
-    _render_tag_tree_from_root,
-    _safe_hard_rule_improvement,
-    _reason_rows_changed,
-    _apply_xml_verify_batch_output,
+    extract_article_number,
     find_hard_rule_violations,
-    xml_verify_asset,
 )
 from etl.domain.xml_tag_repairs import (
     SectionGap,
@@ -115,7 +119,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         )
         df = self._xml_build_df(tagged_output)
 
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
 
         repaired_text = cast(str, repaired_df.iloc[0]["tagged_output"])
         self.assertIn("<section>1.2</section> A party’s exercise", repaired_text)
@@ -143,7 +147,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
             "<tr><td>Changes and additions to this Agreement must be in writing.</td></tr>"
         )
 
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
 
         repaired_text = cast(str, repaired_df.iloc[0]["tagged_output"])
         self.assertIn("<section>1.2 Amendments and waivers</section> Changes and additions", repaired_text)
@@ -161,7 +165,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(sum(before_counts.values()), 0)
@@ -242,7 +246,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
                 tagged_output = self._five_article_text(article_body)
                 df = self._xml_build_df(tagged_output)
 
-                repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+                repaired_df = apply_safe_xml_tag_repairs_to_df(df)
 
                 repaired_text = cast(str, repaired_df.iloc[0]["tagged_output"])
                 self.assertNotIn(orphan_tag, repaired_text)
@@ -262,7 +266,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(before_counts[XML_REASON_SECTION_NON_SEQUENTIAL], 0)
@@ -287,7 +291,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(sum(before_counts.values()), 0)
@@ -312,7 +316,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(before_counts[XML_REASON_SECTION_ARTICLE_MISMATCH], 0)
@@ -338,7 +342,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(sum(before_counts.values()), 0)
@@ -359,14 +363,14 @@ class XMLVerifyAssetTests(unittest.TestCase):
             "<section>1.1 First</section>Text.\n\n1.2. As of the Execution Date the letter is in force.\n\n"
             "<section>1.3. No Brokers.</section> Text."
         )
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(
+        repaired_df = apply_safe_xml_tag_repairs_to_df(
             self._toc_and_body_df("1.1 First 3\n1.2 No Brokers 4\n1.3 Survival 5", article_one)
         )
         self.assertNotIn("<section>1.2", cast(str, repaired_df.iloc[1]["tagged_output"]))
 
     def test_safe_xml_tag_repairs_keep_a_real_heading_that_shares_its_title(self) -> None:
         article_one = "<section>1.1 First</section>Text.\n\n1.2 Reserved.\n\n<section>1.3 Reserved.</section>"
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(
+        repaired_df = apply_safe_xml_tag_repairs_to_df(
             self._toc_and_body_df("1.1 First 3\n1.2 Reserved 4\n1.3 Reserved 4", article_one)
         )
         self.assertIn("<section>1.2 Reserved.</section>", cast(str, repaired_df.iloc[1]["tagged_output"]))
@@ -390,7 +394,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
                 tagged_output = self._five_article_text(
                     "".join(["<section>1.1 First</section>", interim, "<section>1.3 Third</section>"])
                 )
-                repaired_df = _apply_safe_xml_tag_repairs_to_df(self._xml_build_df(tagged_output))
+                repaired_df = apply_safe_xml_tag_repairs_to_df(self._xml_build_df(tagged_output))
                 after_counts, _ = _hard_rule_result_for_df(repaired_df)
                 self.assertEqual(after_counts, {})
                 self.assertIn(expected, cast(str, repaired_df.iloc[0]["tagged_output"]))
@@ -407,7 +411,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
                 tagged_output = self._five_article_text(
                     "".join(["<section>1.1 First</section>", interim, "<section>1.3 Third</section>"])
                 )
-                repaired_df = _apply_safe_xml_tag_repairs_to_df(self._xml_build_df(tagged_output))
+                repaired_df = apply_safe_xml_tag_repairs_to_df(self._xml_build_df(tagged_output))
                 after_counts, _ = _hard_rule_result_for_df(repaired_df)
                 repaired_text = cast(str, repaired_df.iloc[0]["tagged_output"])
                 self.assertNotIn("<section>Section 1.2", repaired_text)
@@ -425,7 +429,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(before_counts[XML_REASON_BODY_STARTS_NON_ARTICLE], 0)
@@ -455,7 +459,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         )
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(before_counts[XML_REASON_SECTION_ARTICLE_MISMATCH], 0)
@@ -474,7 +478,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(sum(before_counts.values()), 0)
@@ -497,7 +501,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(sum(before_counts.values()), 0)
@@ -521,7 +525,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(before_counts[XML_REASON_BODY_STARTS_NON_ARTICLE], 0)
@@ -544,7 +548,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(before_counts[XML_REASON_SECTION_TITLE_INVALID_NUMBERING], 0)
@@ -567,7 +571,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(before_counts[XML_REASON_SECTION_TITLE_INVALID_NUMBERING], 0)
@@ -595,7 +599,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(before_counts[XML_REASON_SECTION_NON_SEQUENTIAL], 0)
@@ -622,7 +626,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(sum(before_counts.values()), 0)
@@ -645,7 +649,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(sum(before_counts.values()), 0)
@@ -666,7 +670,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(before_counts[XML_REASON_SECTION_TITLE_INVALID_NUMBERING], 0)
@@ -692,7 +696,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(sum(before_counts.values()), 0)
@@ -717,7 +721,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(sum(before_counts.values()), 0)
@@ -740,7 +744,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(before_counts[XML_REASON_SECTION_TITLE_INVALID_NUMBERING], 0)
@@ -766,7 +770,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(before_counts[XML_REASON_SECTION_TITLE_INVALID_NUMBERING], 0)
@@ -792,7 +796,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(before_counts[XML_REASON_SECTION_TITLE_INVALID_NUMBERING], 0)
@@ -815,7 +819,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(sum(before_counts.values()), 0)
@@ -845,7 +849,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(sum(before_counts.values()), 0)
@@ -877,7 +881,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         )
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(sum(before_counts.values()), 0)
@@ -904,7 +908,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         df = self._xml_build_df(tagged_output)
 
         before_counts, _ = _hard_rule_result_for_df(df)
-        repaired_df = _apply_safe_xml_tag_repairs_to_df(df)
+        repaired_df = apply_safe_xml_tag_repairs_to_df(df)
         after_counts, _ = _hard_rule_result_for_df(repaired_df)
 
         self.assertGreater(before_counts[XML_REASON_SECTION_ARTICLE_MISMATCH], 0)
@@ -917,12 +921,12 @@ class XMLVerifyAssetTests(unittest.TestCase):
         )
 
     def test_extract_article_number_accepts_numeric_formats_without_roman_false_positive(self) -> None:
-        self.assertEqual(_extract_article_number("ARTICLE IV Representations"), 4)
-        self.assertEqual(_extract_article_number("ARTICLE IIIA Representations"), 3)
-        self.assertEqual(_extract_article_number("3A Signing Shareholders"), 3)
-        self.assertEqual(_extract_article_number("1. Purchase and Sale"), 1)
-        self.assertEqual(_extract_article_number("Section 2. Consideration"), 2)
-        self.assertIsNone(_extract_article_number("Indemnification"))
+        self.assertEqual(extract_article_number("ARTICLE IV Representations"), 4)
+        self.assertEqual(extract_article_number("ARTICLE IIIA Representations"), 3)
+        self.assertEqual(extract_article_number("3A Signing Shareholders"), 3)
+        self.assertEqual(extract_article_number("1. Purchase and Sale"), 1)
+        self.assertEqual(extract_article_number("Section 2. Consideration"), 2)
+        self.assertIsNone(extract_article_number("Indemnification"))
 
     def test_find_hard_rule_violations_accepts_numeric_article_titles(self) -> None:
         root = ET.fromstring(

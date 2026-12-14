@@ -3,7 +3,7 @@
  * Leaderboards, Trends & Analyses, and Bulk Data dumps.
  */
 import { useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import type {
   AgreementDealTypeSummaryResponse,
   AgreementStatusSummaryResponse,
@@ -26,88 +26,84 @@ function queryError(error: unknown, fallback: string): string | null {
   return error ? errorMessage(error, fallback) : null;
 }
 
-/** Processing-status chart data (`v1/agreements-status-summary`). */
-export function useAgreementStatusSummary() {
-  const query = useQuery({
-    queryKey: keys.agreements.statusSummary,
-    queryFn: ({ signal }) =>
-      apiGet<AgreementStatusSummaryResponse>("v1/agreements-status-summary", undefined, {
-        signal,
-      }),
-    enabled: !IS_SERVER_RENDER,
+function useAggregateQuery<T>(
+  queryKey: readonly unknown[],
+  path: string,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey,
+    queryFn: ({ signal }) => apiGet<T>(path, undefined, { signal }),
+    enabled: enabled && !IS_SERVER_RENDER,
     staleTime: AGGREGATE_STALE_TIME_MS,
     gcTime: AGGREGATE_GC_TIME_MS,
   });
+}
+
+function aggregateResult<T>(query: UseQueryResult<T>, errorFallback: string) {
   return {
     data: query.data ?? null,
-    isLoading: query.isPending && query.fetchStatus !== "idle",
-    error: queryError(query.error, "Unable to load staging summary."),
+    error: queryError(query.error, errorFallback),
     /** The raw ApiError, so ErrorState can map its status. */
     apiError: query.error ?? null,
     refetch: query.refetch,
+  };
+}
+
+/*
+ * Two loading rules, on purpose. The Agreement Index panels count a query
+ * that has not started (prerender, or a panel not yet near the viewport) as
+ * not loading. The Leaderboards and Trends pages count it as loading, so
+ * their prerendered HTML holds the loading skeleton.
+ */
+
+/** Processing-status chart data (`v1/agreements-status-summary`). */
+export function useAgreementStatusSummary() {
+  const query = useAggregateQuery<AgreementStatusSummaryResponse>(
+    keys.agreements.statusSummary,
+    "v1/agreements-status-summary",
+  );
+  return {
+    ...aggregateResult(query, "Unable to load staging summary."),
+    isLoading: query.isPending && query.fetchStatus !== "idle",
   };
 }
 
 /** Deal-type chart data (`v1/agreements-deal-types-summary`); fetched once `enabled`. */
 export function useAgreementDealTypesSummary({ enabled = true }: { enabled?: boolean } = {}) {
-  const query = useQuery({
-    queryKey: keys.agreements.dealTypesSummary,
-    queryFn: ({ signal }) =>
-      apiGet<AgreementDealTypeSummaryResponse>("v1/agreements-deal-types-summary", undefined, {
-        signal,
-      }),
-    enabled: enabled && !IS_SERVER_RENDER,
-    staleTime: AGGREGATE_STALE_TIME_MS,
-    gcTime: AGGREGATE_GC_TIME_MS,
-  });
+  const query = useAggregateQuery<AgreementDealTypeSummaryResponse>(
+    keys.agreements.dealTypesSummary,
+    "v1/agreements-deal-types-summary",
+    enabled,
+  );
   return {
-    data: query.data ?? null,
+    ...aggregateResult(query, "Unable to load deal type summary."),
     isLoading: query.isPending && query.fetchStatus !== "idle",
     isLoaded: query.isSuccess,
-    error: queryError(query.error, "Unable to load deal type summary."),
-    /** The raw ApiError, so ErrorState can map its status. */
-    apiError: query.error ?? null,
-    refetch: query.refetch,
   };
 }
 
 /** `v1/counsel-leaderboards`. Cached for back-navigation (replaces the old sessionStorage cache). */
 export function useCounselLeaderboards() {
-  const query = useQuery({
-    queryKey: keys.counselLeaderboards,
-    queryFn: ({ signal }) =>
-      apiGet<CounselLeaderboardResponse>("v1/counsel-leaderboards", undefined, { signal }),
-    enabled: !IS_SERVER_RENDER,
-    staleTime: AGGREGATE_STALE_TIME_MS,
-    gcTime: AGGREGATE_GC_TIME_MS,
-  });
+  const query = useAggregateQuery<CounselLeaderboardResponse>(
+    keys.counselLeaderboards,
+    "v1/counsel-leaderboards",
+  );
   return {
-    data: query.data ?? null,
+    ...aggregateResult(query, "Unable to load counsel leaderboards."),
     isLoading: query.isPending,
-    error: queryError(query.error, "Unable to load counsel leaderboards."),
-    /** The raw ApiError, so ErrorState can map its status. */
-    apiError: query.error ?? null,
-    refetch: query.refetch,
   };
 }
 
 /** `v1/agreement-trends`. Cached for back-navigation (replaces the old sessionStorage cache). */
 export function useAgreementTrends() {
-  const query = useQuery({
-    queryKey: keys.agreements.trends,
-    queryFn: ({ signal }) =>
-      apiGet<AgreementTrendsResponse>("v1/agreement-trends", undefined, { signal }),
-    enabled: !IS_SERVER_RENDER,
-    staleTime: AGGREGATE_STALE_TIME_MS,
-    gcTime: AGGREGATE_GC_TIME_MS,
-  });
+  const query = useAggregateQuery<AgreementTrendsResponse>(
+    keys.agreements.trends,
+    "v1/agreement-trends",
+  );
   return {
-    data: query.data ?? null,
+    ...aggregateResult(query, "Unable to load trend analyses."),
     isLoading: query.isPending,
-    error: queryError(query.error, "Unable to load trend analyses."),
-    /** The raw ApiError, so ErrorState can map its status. */
-    apiError: query.error ?? null,
-    refetch: query.refetch,
   };
 }
 
@@ -153,7 +149,7 @@ export function useDumps() {
   useEffect(() => {
     const error = query.error;
     if (!error) return;
-    if (import.meta.env.DEV) logger.error("Error fetching dumps:", error);
+    logger.error("Error fetching dumps:", error);
     // One event per failure: HTTP errors carry their status, the rest a kind.
     if (isApiError(error) && !error.isNetworkError) {
       trackEvent("api_error", {

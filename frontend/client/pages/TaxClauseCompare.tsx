@@ -306,7 +306,7 @@ export default function TaxClauseCompare() {
                     )}
                     <p className="mt-3 whitespace-pre-wrap text-sm text-foreground">
                       {parts.map((part, idx) =>
-                        part.match ? (
+                        part.hit ? (
                           <mark
                             key={idx}
                             className="rounded bg-primary/20 px-0.5 text-foreground"

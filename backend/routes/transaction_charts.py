@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from flask import abort
+from flask import Response, abort
 from flask.views import MethodView
 from flask_smorest import Blueprint
 
@@ -78,10 +78,10 @@ def register_transaction_charts_routes(*, deps: TransactionChartsDeps) -> Bluepr
             return payload
 
     @transaction_charts_blp.after_request
-    def _no_shared_cache(response):  # type: ignore[no-untyped-def]
+    def _no_shared_cache(response: Response) -> Response:
         # The body depends on who asks, so no shared cache may keep it.
         response.headers["Cache-Control"] = "private, no-cache"
-        response.headers["Vary"] = "Cookie, Authorization, X-API-Key"
+        response.vary.update(["Cookie", "Authorization", "X-API-Key"])
         return response
 
     return transaction_charts_blp

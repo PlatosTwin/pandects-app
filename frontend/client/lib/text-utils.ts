@@ -102,3 +102,33 @@ export const pluralize = (word: string): string => {
   if (word.endsWith("s")) return word + "es";
   return word + "s";
 };
+
+export const escapeRegExp = (value: string): string =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+export interface TextSegment {
+  text: string;
+  hit: boolean;
+}
+
+/**
+ * Splits `text` into alternating plain and matching segments for a global
+ * `regex`. Zero-length matches are skipped. Always returns at least one
+ * segment.
+ */
+export function splitFindSegments(text: string, regex: RegExp | null): TextSegment[] {
+  if (!regex || !text) return [{ text, hit: false }];
+  const segments: TextSegment[] = [];
+  let cursor = 0;
+  regex.lastIndex = 0;
+  for (const match of text.matchAll(regex)) {
+    const start = match.index ?? 0;
+    const value = match[0];
+    if (!value) continue;
+    if (start > cursor) segments.push({ text: text.slice(cursor, start), hit: false });
+    segments.push({ text: value, hit: true });
+    cursor = start + value.length;
+  }
+  if (cursor < text.length) segments.push({ text: text.slice(cursor), hit: false });
+  return segments.length > 0 ? segments : [{ text, hit: false }];
+}

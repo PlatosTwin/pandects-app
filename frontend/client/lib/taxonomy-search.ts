@@ -126,3 +126,21 @@ export const filterTaxonomySearchEntries = (
       entry.l3Normalized?.includes(normalizedQuery),
   );
 };
+
+/** L1 results first, then L2, then L3; each level by its path, ignoring case. */
+export const sortTaxonomyResults = (
+  searchResults: TaxonomySearchEntry[],
+): TaxonomySearchEntry[] => {
+  const results = [...searchResults];
+  const depthRank = (entry: TaxonomySearchEntry) => (entry.l3 ? 2 : entry.l2 ? 1 : 0);
+  results.sort((a, b) => {
+    const level = depthRank(a) - depthRank(b);
+    if (level !== 0) return level;
+    const l1 = a.l1.localeCompare(b.l1, "en", { sensitivity: "base" });
+    if (l1 !== 0) return l1;
+    const l2 = (a.l2 ?? "").localeCompare(b.l2 ?? "", "en", { sensitivity: "base" });
+    if (l2 !== 0) return l2;
+    return (a.l3 ?? "").localeCompare(b.l3 ?? "", "en", { sensitivity: "base" });
+  });
+  return results;
+};

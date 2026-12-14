@@ -1,3 +1,5 @@
+import { escapeRegExp, splitFindSegments, type TextSegment } from "@/lib/text-utils";
+
 export interface PhraseFrequency {
   phrase: string;
   clauseCount: number;
@@ -129,23 +131,14 @@ export function extractNgrams(
   return dedupedByLonger.slice(0, opts.topK);
 }
 
-export function highlightPhrase(text: string, phrase: string): Array<{ text: string; match: boolean }> {
-  if (!phrase) return [{ text, match: false }];
-  const pattern = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
-  const regex = new RegExp(pattern, "gi");
-  const parts: Array<{ text: string; match: boolean }> = [];
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
-  while ((match = regex.exec(text)) !== null) {
-    if (match.index > lastIndex) {
-      parts.push({ text: text.slice(lastIndex, match.index), match: false });
-    }
-    parts.push({ text: match[0], match: true });
-    lastIndex = match.index + match[0].length;
-    if (match[0].length === 0) regex.lastIndex += 1;
-  }
-  if (lastIndex < text.length) {
-    parts.push({ text: text.slice(lastIndex), match: false });
-  }
-  return parts;
+/**
+ * Case-insensitive hits of `phrase` in `text`; each whitespace run in the
+ * phrase matches any whitespace run. Unlike the reader's find, the phrase is
+ * not trimmed. Empty text gives no segments.
+ */
+export function highlightPhrase(text: string, phrase: string): TextSegment[] {
+  if (!phrase) return [{ text, hit: false }];
+  if (!text) return [];
+  const pattern = escapeRegExp(phrase).replace(/\s+/g, "\\s+");
+  return splitFindSegments(text, new RegExp(pattern, "gi"));
 }

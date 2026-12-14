@@ -46,7 +46,7 @@ from backend.routes.auth.zitadel_config import (
     _zitadel_scopes,
     _zitadel_token_endpoint,
 )
-from backend.routes.deps import AuthDeps
+from backend.core.deps import AuthDeps
 
 
 # Re-export: tests clear the Zitadel API token cache through this module.

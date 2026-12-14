@@ -45,16 +45,6 @@ export async function listFavorites(): Promise<Favorite[]> {
   return res.favorites;
 }
 
-export async function listFavoritesForProject(
-  projectId: string,
-): Promise<Favorite[]> {
-  const params = new URLSearchParams({ project_id: projectId });
-  const res = await apiFetchJson<FavoritesListResponse>(
-    apiUrl(`v1/me/favorites?${params.toString()}`),
-  );
-  return res.favorites;
-}
-
 export async function listFavoriteProjects(): Promise<FavoriteProject[]> {
   const res = await apiFetchJson<FavoriteProjectsResponse>(
     apiUrl("v1/me/favorite-projects"),

@@ -28,7 +28,7 @@ from backend.filtering import (
     apply_agreement_filters,
     has_agreement_filters,
 )
-from backend.routes.deps import AccessContextProtocol, AgreementsDeps
+from backend.core.deps import AccessContextProtocol, AgreementsDeps
 from backend.schemas.public_api import AgreementsBulkArgsPayload
 from backend.schemas.sections import SectionsArgsPayload
 from backend.search_counts import build_search_count_cache_key
@@ -94,8 +94,6 @@ AGREEMENT_METADATA_COLUMNS: tuple[str, ...] = (
     "acquirer_pe",
     "url",
 )
-
-PayloadBuilder = Callable[[AgreementsDeps], dict[str, object]]
 
 # How many matched sections an agreement search result previews.
 MATCHED_SECTION_PREVIEW_LIMIT = 3
@@ -1898,9 +1896,8 @@ FILTER_OPTION_FIELDS: tuple[str, ...] = (
 )
 
 
-def clause_types_tree(deps: AgreementsDeps) -> dict[str, object]:
+def clause_types_tree() -> dict[str, object]:
     """Deprecated ``clause_types`` filter option: the ``GET /v1/taxonomy`` tree, verbatim."""
-    del deps
     return taxonomy_service.taxonomy_tree("clauses")
 
 
@@ -1947,7 +1944,7 @@ def filter_options_payload(deps: AgreementsDeps, requested_fields: tuple[str, ..
             )
         )
     if "clause_types" in requested_fields:
-        payload["clause_types"] = clause_types_tree(deps)
+        payload["clause_types"] = clause_types_tree()
     return payload
 
 
@@ -1983,7 +1980,6 @@ __all__ = [
     "FILTER_OPTION_FIELDS",
     "MATCHED_SECTION_PREVIEW_LIMIT",
     "METADATA_NOT_SUPPORTED_MESSAGE",
-    "PayloadBuilder",
     "agreement_metadata_columns",
     "agreement_trends_payload",
     "agreements_corpus_summary_payload",
