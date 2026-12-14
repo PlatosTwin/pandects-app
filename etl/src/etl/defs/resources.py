@@ -17,7 +17,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
 
 from etl.models.page_classifier_revamp.inference import ClassifierInference
-from etl.models.page_classifier_revamp.review_model import ReviewModelInference
+from etl.models.page_classifier_revamp.inference import ReviewModelInference
 from etl.models.ner.ner import NERInference
 from etl.models.ner.ner_constants import NER_CKPT_PATH, NER_LABEL_LIST
 from etl.models.page_classifier_revamp.page_classifier_constants import (

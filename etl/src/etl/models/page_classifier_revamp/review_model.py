@@ -9,7 +9,7 @@ import random
 from dataclasses import dataclass
 from pathlib import Path
 import importlib
-from typing import Protocol, TypedDict, cast
+from typing import Protocol, cast
 
 import joblib
 import numpy as np
@@ -44,7 +44,7 @@ from .inference import (
     DEFAULT_REVIEW_LOW_MARGIN_THRESHOLD,
     DEFAULT_REVIEW_VERY_LOW_CONFIDENCE_THRESHOLD,
     AgreementReviewSummary,
-    ClassifierInference,
+    ReviewArtifact,
     build_agreement_review_summary,
     review_summaries_to_frame,
 )
@@ -75,24 +75,6 @@ DEFAULT_REVIEW_VAL_CACHE_PATH = (
 
 def _log(message: str) -> None:
     print(message, flush=True)
-
-
-class ReviewPrediction(TypedDict):
-    agreement_uuid: str
-    needs_review: bool
-    review_probability: float
-    review_threshold: float
-    review_score: float
-
-
-class ReviewArtifact(TypedDict):
-    model: Pipeline
-    model_name: str
-    feature_columns: list[str]
-    threshold: float
-    page_model_hyperparameters: CRFHyperparameters
-    summary_thresholds: dict[str, float]
-    typesafe_features: dict[str, str] | None
 
 
 class ReviewCRFProtocol(Protocol):
@@ -1176,51 +1158,6 @@ def train_review_model(
         "selected_threshold": threshold,
         "val_flagged_agreement_count": cast(int, val_metrics["flagged_agreement_count"]),
     }
-
-
-class ReviewModelInference:
-    """Inference wrapper for the agreement-level review model."""
-
-    def __init__(
-        self,
-        model_path: str = CLASSIFIER_REVIEW_MODEL_PATH,
-        *,
-        page_classifier: ClassifierInference | None = None,
-    ):
-        artifact = cast(ReviewArtifact, cast(object, joblib.load(model_path)))
-        self.model = artifact["model"]
-        self.feature_columns = list(artifact["feature_columns"])
-        self.threshold = float(artifact["threshold"])
-        self.typesafe_features = artifact.get("typesafe_features")
-        self.page_classifier = page_classifier
-
-    def predict_from_summaries(
-        self,
-        summaries: list[AgreementReviewSummary],
-    ) -> list[ReviewPrediction]:
-        feature_frame = review_summaries_to_frame(summaries)
-        x_features = cast(pd.DataFrame, feature_frame[self.feature_columns])
-        probabilities = cast(np.ndarray, self.model.predict_proba(x_features))[:, 1]
-        outputs: list[ReviewPrediction] = []
-        for row, probability in zip(feature_frame.to_dict("records"), probabilities.tolist(), strict=True):
-            outputs.append(
-                {
-                    "agreement_uuid": str(row["agreement_uuid"]),
-                    "needs_review": bool(probability >= self.threshold),
-                    "review_probability": float(probability),
-                    "review_threshold": self.threshold,
-                    "review_score": float(row["review_score"]),
-                }
-            )
-        return outputs
-
-    def predict_from_dataframe(self, df: pd.DataFrame) -> list[ReviewPrediction]:
-        if self.page_classifier is None:
-            self.page_classifier = ClassifierInference()
-        if self.page_classifier.typesafe_features != self.typesafe_features:
-            raise ValueError("Review model and page classifier were trained with different TypeSafe features.")
-        summaries = self.page_classifier.summarize_review_risk(df)
-        return self.predict_from_summaries(summaries)
 
 
 def main() -> None:

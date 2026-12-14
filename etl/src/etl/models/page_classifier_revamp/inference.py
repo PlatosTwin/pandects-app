@@ -4,12 +4,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TypedDict, cast
+from typing import TYPE_CHECKING, TypedDict, cast
 
 import joblib
 import numpy as np
 import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.pipeline import Pipeline
 
 from .decoding import (
     DecodableCRFProtocol,
@@ -17,7 +18,11 @@ from .decoding import (
     predict_with_transition_overrides,
 )
 from .features import build_feature_sequences
-from .page_classifier_constants import CLASSIFIER_CRF_PATH, CLASSIFIER_LABEL_LIST
+from .page_classifier_constants import (
+    CLASSIFIER_CRF_PATH,
+    CLASSIFIER_LABEL_LIST,
+    CLASSIFIER_REVIEW_MODEL_PATH,
+)
 from .page_types import AgreementDocument
 from .postprocess import (
     POSTPROCESS_ANNEX_ENTRY_MAX_RATIO,
@@ -35,6 +40,9 @@ from .typesafe_judgments import (
     typesafe_artifact_metadata,
 )
 
+if TYPE_CHECKING:
+    from .crf_pipeline import CRFHyperparameters
+
 
 class ClassifierProbs(TypedDict):
     front_matter: float
@@ -48,6 +56,24 @@ class ClassifierPrediction(TypedDict):
     pred_class: str
     pred_probs: ClassifierProbs
     postprocess_modified: bool
+
+
+class ReviewPrediction(TypedDict):
+    agreement_uuid: str
+    needs_review: bool
+    review_probability: float
+    review_threshold: float
+    review_score: float
+
+
+class ReviewArtifact(TypedDict):
+    model: Pipeline
+    model_name: str
+    feature_columns: list[str]
+    threshold: float
+    page_model_hyperparameters: CRFHyperparameters
+    summary_thresholds: dict[str, float]
+    typesafe_features: dict[str, str] | None
 
 
 class AgreementReviewSummary(TypedDict):
@@ -543,41 +569,6 @@ class ClassifierInference:
                 }
         return [output_by_row_index[row_index] for row_index in range(prepared.row_count)]
 
-    def summarize_review_risk(
-        self,
-        df: pd.DataFrame,
-        *,
-        low_confidence_threshold: float = DEFAULT_REVIEW_LOW_CONFIDENCE_THRESHOLD,
-        very_low_confidence_threshold: float = DEFAULT_REVIEW_VERY_LOW_CONFIDENCE_THRESHOLD,
-        low_margin_threshold: float = DEFAULT_REVIEW_LOW_MARGIN_THRESHOLD,
-    ) -> list[AgreementReviewSummary]:
-        prepared = self._prepare_dataframe(df)
-        predictions, marginals, _ = self._predict_with_marginals(prepared.documents)
-        summaries = [
-            build_agreement_review_summary(
-                document.agreement_uuid,
-                predicted_labels,
-                marginal_rows,
-                low_confidence_threshold=low_confidence_threshold,
-                very_low_confidence_threshold=very_low_confidence_threshold,
-                low_margin_threshold=low_margin_threshold,
-            )
-            for document, predicted_labels, marginal_rows in zip(
-            prepared.documents,
-            predictions,
-            marginals,
-            strict=True,
-            )
-        ]
-
-        return sorted(
-            summaries,
-            key=lambda summary: (
-                -summary["review_score"],
-                summary["agreement_uuid"],
-            ),
-        )
-
     def _prepare_dataframe(self, df: pd.DataFrame) -> _PreparedInferenceBatch:
         required_columns = {"agreement_uuid", "text", "order"}
         missing_columns = required_columns - set(df.columns)
@@ -658,3 +649,40 @@ class ClassifierInference:
             processed_predictions.append(processed_labels)
             postprocess_modified_masks.append(modified_mask)
         return processed_predictions, marginals, postprocess_modified_masks
+
+
+class ReviewModelInference:
+    """Inference wrapper for the agreement-level review model."""
+
+    def __init__(
+        self,
+        model_path: str = CLASSIFIER_REVIEW_MODEL_PATH,
+        *,
+        page_classifier: ClassifierInference | None = None,
+    ):
+        artifact = cast(ReviewArtifact, cast(object, joblib.load(model_path)))
+        self.model = artifact["model"]
+        self.feature_columns = list(artifact["feature_columns"])
+        self.threshold = float(artifact["threshold"])
+        self.typesafe_features = artifact.get("typesafe_features")
+        self.page_classifier = page_classifier
+
+    def predict_from_summaries(
+        self,
+        summaries: list[AgreementReviewSummary],
+    ) -> list[ReviewPrediction]:
+        feature_frame = review_summaries_to_frame(summaries)
+        x_features = cast(pd.DataFrame, feature_frame[self.feature_columns])
+        probabilities = cast(np.ndarray, self.model.predict_proba(x_features))[:, 1]
+        outputs: list[ReviewPrediction] = []
+        for row, probability in zip(feature_frame.to_dict("records"), probabilities.tolist(), strict=True):
+            outputs.append(
+                {
+                    "agreement_uuid": str(row["agreement_uuid"]),
+                    "needs_review": bool(probability >= self.threshold),
+                    "review_probability": float(probability),
+                    "review_threshold": self.threshold,
+                    "review_score": float(row["review_score"]),
+                }
+            )
+        return outputs

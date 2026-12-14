@@ -15,13 +15,15 @@ from .inference import (
     ClassifierInference,
     ClassifierPrediction,
     ClassifierProbs,
+    ReviewModelInference,
+    ReviewPrediction,
     build_agreement_review_summary,
     review_summaries_to_frame,
 )
 from .page_classifier_constants import CLASSIFIER_CRF_PATH, CLASSIFIER_LABEL_LIST
 
 if TYPE_CHECKING:
-    from .review_model import ReviewModelInference, ReviewPrediction, train_review_model
+    from .review_model import train_review_model
 
 __all__ = [
     "PAGE_LABELS",
@@ -45,7 +47,7 @@ __all__ = [
 
 
 def __getattr__(name: str) -> object:
-    if name in {"ReviewModelInference", "ReviewPrediction", "train_review_model"}:
+    if name == "train_review_model":
         from . import review_model
 
         return getattr(review_model, name)

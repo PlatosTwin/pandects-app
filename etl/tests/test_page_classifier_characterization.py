@@ -35,11 +35,11 @@ from etl.models.page_classifier_revamp.features import (
 from etl.models.page_classifier_revamp.inference import (
     ClassifierInference,
     ClassifierPrediction,
+    ReviewModelInference,
     build_agreement_review_summary,
     review_summaries_to_frame,
 )
 from etl.models.page_classifier_revamp.page_types import PAGE_LABELS, AgreementDocument
-from etl.models.page_classifier_revamp.review_model import ReviewModelInference
 from etl.models.page_classifier_revamp.typesafe_judgments import (
     PageJudgment,
     append_typesafe_features,
