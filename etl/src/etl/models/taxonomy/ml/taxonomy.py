@@ -6,6 +6,9 @@ training and testing the taxonomy classifier using PyTorch Lightning with
 optional hyperparameter optimization via Optuna. It supports two modes for text
 representation: 'transformer' (HF model) and 'tfidf', and is configured for
 multi-label prediction (one or more classes per section).
+
+Run it as a module from etl/:
+  python -m etl.models.taxonomy.ml.taxonomy --help
 """
 # pyright: reportUnknownVariableType=false, reportUnknownMemberType=false, reportUnknownArgumentType=false, reportAny=false
 
@@ -20,7 +23,6 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Protocol, cast, Literal
-import sys
 
 # Environment config
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
@@ -51,43 +53,22 @@ from transformers import AutoTokenizer
 from transformers.tokenization_utils_base import PreTrainedTokenizerBase
 
 # Local modules
-if __package__ in (None, ""):
-    src_root = Path(__file__).resolve().parents[3]
-    if str(src_root) not in sys.path:
-        sys.path.append(str(src_root))
-    from etl.models.taxonomy.ml.taxonomy_constants import (  # type: ignore[reportMissingImports]
-        TAXONOMY_CKPT_PATH,
-        TAXONOMY_VECTORIZER_PATH,
-        TAXONOMY_TITLE_RULES_PATH,
-        TAXONOMY_EVAL_METRICS_PATH,
-    )
-    from etl.models.taxonomy.ml.taxonomy_classes import (  # type: ignore[reportMissingImports]
-        TransformerDataModule,
-        TfidfDataModule,
-        TaxonomyClassifier,
-    )
-    from etl.models.taxonomy.ml.taxonomy_text import (  # type: ignore[reportMissingImports]
-        clean_article_title,
-        clean_section_title,
-        combine_taxonomy_text,
-    )
-else:
-    from .taxonomy_constants import (
-        TAXONOMY_CKPT_PATH,
-        TAXONOMY_VECTORIZER_PATH,
-        TAXONOMY_TITLE_RULES_PATH,
-        TAXONOMY_EVAL_METRICS_PATH,
-    )
-    from .taxonomy_classes import (
-        TransformerDataModule,
-        TfidfDataModule,
-        TaxonomyClassifier,
-    )
-    from .taxonomy_text import (
-        clean_article_title,
-        clean_section_title,
-        combine_taxonomy_text,
-    )
+from .taxonomy_constants import (
+    TAXONOMY_CKPT_PATH,
+    TAXONOMY_VECTORIZER_PATH,
+    TAXONOMY_TITLE_RULES_PATH,
+    TAXONOMY_EVAL_METRICS_PATH,
+)
+from .taxonomy_classes import (
+    TransformerDataModule,
+    TfidfDataModule,
+    TaxonomyClassifier,
+)
+from .taxonomy_text import (
+    clean_article_title,
+    clean_section_title,
+    combine_taxonomy_text,
+)
 
 _ = seed_everything(42, workers=True, verbose=False)
 torch.set_float32_matmul_precision("high")

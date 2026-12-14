@@ -10,8 +10,6 @@ multi-label classification of sections. Supports two modes:
 
 # Standard library
 import os
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 from typing import Literal, Protocol, cast
 
@@ -39,15 +37,7 @@ from transformers.tokenization_utils_base import PreTrainedTokenizerBase
 from transformers.data.data_collator import DataCollatorWithPadding
 from transformers.optimization import get_linear_schedule_with_warmup  # pyright: ignore[reportUnknownVariableType]
 
-if __package__ in (None, ""):
-    src_root = Path(__file__).resolve().parents[3]
-    if str(src_root) not in sys.path:
-        sys.path.append(str(src_root))
-    from etl.models.taxonomy.ml.taxonomy_text import (  # type: ignore[reportMissingImports]
-        combine_taxonomy_text,
-    )
-else:
-    from .taxonomy_text import combine_taxonomy_text
+from .taxonomy_text import combine_taxonomy_text
 
 
 class _LogitsOutput(Protocol):
