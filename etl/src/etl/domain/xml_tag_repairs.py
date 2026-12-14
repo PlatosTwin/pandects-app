@@ -14,7 +14,6 @@ from dataclasses import dataclass, field
 
 SECTION_TAG_RE = re.compile(r"<section>(.*?)</section>", re.IGNORECASE | re.DOTALL)
 ARTICLE_TAG_RE = re.compile(r"<article>(.*?)</article>", re.IGNORECASE | re.DOTALL)
-STRUCTURAL_OPEN_RE = re.compile(r"(?=<section>|<article>|<page>|<pageUUID>)", re.IGNORECASE)
 OMITTED_HEADING_FRAGMENT_RE = re.compile(
     r"(?:\[?\s*(?:intentionally\s+)?(?:omitted|deleted|reserved)\.?\s*\]?|\*{3,})",
     re.IGNORECASE,

@@ -5,6 +5,7 @@ from etl.domain.g_sections import (
     build_section_search_text,
     extract_sections_from_xml,
     normalize_section_search_text,
+    parse_section_standard_ids,
     section_plain_text_from_xml,
 )
 
@@ -235,6 +236,48 @@ class ExtractSectionsFromXmlTests(unittest.TestCase):
         self.assertNotIn("Section 2.2 Second", cast(str, sections[0]["xml_content"]))
         self.assertEqual(sections[1]["section_uuid"], "section-21")
         self.assertEqual(sections[2]["section_uuid"], "section-22")
+
+
+class ParseSectionStandardIdsTests(unittest.TestCase):
+    def test_empty_values_parse_to_no_ids(self) -> None:
+        for raw in (None, "", "   ", "[]", []):
+            self.assertEqual(parse_section_standard_ids(raw), [], raw)
+
+    def test_bare_scalar_id_is_one_id(self) -> None:
+        self.assertEqual(parse_section_standard_ids(" tax "), ["tax"])
+        self.assertEqual(parse_section_standard_ids("12"), ["12"])
+
+    def test_json_string_is_one_id(self) -> None:
+        self.assertEqual(parse_section_standard_ids('"tax"'), ["tax"])
+
+    def test_json_list_is_stripped_and_deduped_in_order(self) -> None:
+        self.assertEqual(
+            parse_section_standard_ids('["ip", " tax ", "", "ip", "tax"]'),
+            ["ip", "tax"],
+        )
+
+    def test_python_list_is_accepted(self) -> None:
+        self.assertEqual(parse_section_standard_ids(["tax", "tax", " ip "]), ["tax", "ip"])
+
+    def test_numeric_list_items_become_ids(self) -> None:
+        self.assertEqual(parse_section_standard_ids('["a", 1]'), ["a", "1"])
+
+    def test_non_id_list_items_raise(self) -> None:
+        for raw in ("[null]", '[["a"]]', '[{"a": 1}]', "[true]", [None], [["a"]]):
+            with self.assertRaises(ValueError, msg=repr(raw)):
+                _ = parse_section_standard_ids(raw)
+
+    def test_malformed_json_raises(self) -> None:
+        for raw in ('["a",', '{"a": 1'):
+            with self.assertRaises(ValueError, msg=raw):
+                _ = parse_section_standard_ids(raw)
+
+    def test_other_json_values_and_types_raise(self) -> None:
+        for raw in ("null", "true", '{"a": 1}'):
+            with self.assertRaises(ValueError, msg=raw):
+                _ = parse_section_standard_ids(raw)
+        with self.assertRaises(TypeError):
+            _ = parse_section_standard_ids(5)
 
 
 if __name__ == "__main__":
