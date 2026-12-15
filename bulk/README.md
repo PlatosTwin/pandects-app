@@ -25,6 +25,8 @@ The public download and private production restore use separate table sets:
 - `private_restore_tables.txt` — internal serving tables added only to the private logical backup used for production restore.
 - `dump_row_filters.txt` — tables dumped with a `WHERE` condition, in both dumps. `xml` is dumped with `latest = 1`: the local table keeps every superseded version, but the dumps hold only each agreement's latest version (verified or not). Every recorded row count (restore manifest, changelog stats) counts only the dumped rows.
 - `table_lists.py` — the one Python reader of the three files above. Everything after `#` on a line is a comment. `push_to_r2.sh` has bash readers with the same comment and blank-line rules, and a test checks that its bash table reader gives the same result. The bash row filter loop stops the push when a line names a table but no condition, while the Python reader skips that line. The bash table reader deletes all whitespace in a line (`foo bar` becomes `foobar`), while the Python reader keeps it.
+- `r2_publish.py` — the Python steps of `push_to_r2.sh`: `validate-private` (the private table gate and the restore row counts), `upload` (artifacts, manifests and the `latest.*` pointers) and `upload-changelog`. Run `bulk/.venv/bin/python3 bulk/r2_publish.py --help` for the arguments.
+- `bulk_common.py` — code that the push and `restore_from_r2.py` share: the R2 constants, the FULLTEXT settings and integrity queries, the upload and download progress line, and the database option file writers. The bulk image copies it next to `restore_from_r2.py`.
 - `schema_docs/table_docs.yml` — hand-written table/column descriptions.
 - `schema_docs/generate_schema_docs.py` — introspects the live MariaDB schema, merges the descriptions, and regenerates two checked-in artifacts: `schema_docs/pandects.dbml` (published to [dbdocs.io](https://dbdocs.io/nmbogdan/Pandects) by `.github/workflows/publish-dbdocs.yml`) and `docs/docs/guides/bulk-data-schema.md` (deployed with the docs site).
 
@@ -37,12 +39,20 @@ bulk/.venv/bin/python3 bulk/schema_docs/generate_schema_docs.py
 ```
 
 The promoted private manifest records both table sets and exact row counts for
-every restored table. Before upload, `push_to_r2.sh` requires the private search
+every restored table. The public table counts come from the changelog precheck,
+which counts the public tables once; the private table gate counts only the
+private tables. Before upload, `push_to_r2.sh` requires the private search
 table to match the current searchable section set (including source-content
 hashes), use the expected default InnoDB FULLTEXT settings, and have its required
 FULLTEXT index. `restore_from_r2.py` verifies that every non-empty table has schema
 and data artifacts before resetting production, then validates all row counts,
 FULLTEXT settings, and source/hash coverage after loading.
+
+Neither script puts the database password on a command line. `push_to_r2.sh`
+writes it to two option files (mode 0600, in a private temporary folder that
+the script removes on exit) and passes `--defaults-extra-file` to `mydumper` and
+`mysqldump`. `restore_from_r2.py` does the same for `mariadb` and passes
+`--defaults-file` to `myloader`. The password must not contain a line break.
 
 Release order matters: build, converge, validate, and swap the local serving table;
 publish and verify a manifest-v2 snapshot; deploy the matching restore image; restore
@@ -138,9 +148,10 @@ Failure recovery:
 
   ```bash
   bulk/.venv/bin/python3 bulk/changelog/render_changelog.py render --json-out /tmp/changelog.json
-  # then upload /tmp/changelog.json to dumps/changelog_<ts>.json and copy it
-  # over dumps/changelog.json (both public-read). <ts> is the dump timestamp —
-  # it's recorded as "changelog_key" in dumps/latest.json.
+  bulk/.venv/bin/python3 bulk/r2_publish.py upload-changelog \
+    --timestamp <ts> --changelog-json /tmp/changelog.json
+  # <ts> is the dump timestamp (YYYY-MM-DD_HH-MM-SS). It is in the
+  # "changelog_key" of dumps/latest.json.
   ```
 
 - A failed push keeps its local artifacts, often several GB, in
