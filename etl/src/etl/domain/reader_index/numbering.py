@@ -8,6 +8,11 @@ import xml.etree.ElementTree as ET
 
 
 
+# _roman_to_int reads any run of i, v, x, l and c in either case and does not check
+# that the numeral is well formed ("iiii" is 4). Callers match a strict pattern first
+# (_ROMAN_NUM, _LOWER_ROMANS, GLUED_ARTICLE). The other Roman parsers in domain/
+# (heading_titles, xml_hard_rules, xml_tag_repairs, page_furniture/nonbody) apply other
+# rules. This one stays separate, because a change here changes reader payloads.
 _ROMAN = {"i": 1, "v": 5, "x": 10, "l": 50, "c": 100}
 
 

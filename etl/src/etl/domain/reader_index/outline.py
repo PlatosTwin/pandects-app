@@ -802,6 +802,9 @@ def _build_outline(root: ET.Element, by_el: dict[ET.Element, _Text]) -> _Outline
 GLUED_ARTICLE = re.compile(r"^\s*(?:ARTICLE|Article)\s+([IVXLC]+)[A-Z]")
 
 
+# heading_titles._split_glued_roman fixes the same glued heading in the XML builder,
+# with other rules: it also splits off the title and checks the title words. The two
+# stay apart because their acceptance rules differ.
 def _glued_roman(title: str, expected: int) -> str | None:
     """'ARTICLE VIISURVIVAL' (a missing space in the source): accept the roman
     prefix only when it is the next article number in sequence."""
