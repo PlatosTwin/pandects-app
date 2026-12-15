@@ -2,7 +2,7 @@
 """Reader index: outline, defined terms and cross-references for one agreement XML.
 
 Pure package, no DB code: an XML string goes in and a JSON-ready payload comes
-out. See docs/plans/smart-reader.md (Section 6) for the design and the anchor
+out. See design/smart-reader.md (Section 6) for the design and the anchor
 contract. In short:
 
 - An anchor is ``{"s": container, "t": ordinal}``. ``container`` is the uuid of

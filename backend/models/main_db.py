@@ -197,7 +197,7 @@ if _ENABLE_MAIN_DB_REFLECTION and not _SKIP_MAIN_DB_REFLECTION:
     )
 
     # In metadata order. The two optional tables may be absent: a schema without them
-    # must still boot. The smart-reader index (docs/plans/smart-reader.md) reaches prod
+    # must still boot. The smart-reader index (design/smart-reader.md) reaches prod
     # with the next push, and its endpoint 404s until then.
     _reflected: dict[str, Table] = {}
     for _table_name in _REFLECTED_MAIN_TABLES:
