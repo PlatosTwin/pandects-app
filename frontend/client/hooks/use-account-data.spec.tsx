@@ -83,7 +83,8 @@ describe("useAccountData", () => {
     expect(calls[0]).toBe("GET /v1/auth/api-keys");
     expect(calls.filter((c) => c.includes("api_key_id"))).toEqual([]);
     expect(calls).toContain("GET /v1/auth/usage?period=1w");
-    expect(result.current.usageKeyFilter).toBe("all");
+    // React Query tells observers on its next tick.
+    await waitFor(() => expect(result.current.usageKeyFilter).toBe("all"));
     expect(result.current.error).toBeNull();
   });
 
