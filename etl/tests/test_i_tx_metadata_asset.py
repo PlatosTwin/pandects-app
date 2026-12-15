@@ -2,6 +2,7 @@
 import importlib
 import io
 import json
+import re
 import threading
 import unittest
 from datetime import date
@@ -34,95 +35,51 @@ from etl.domain.i_tx_metadata_offline import (
     build_offline_counsel_update_params,
     parse_offline_counsel_response_text,
 )
-from fakes import FakeOpenAIClient
+from fakes import FakeDB, FakeEngine, FakeLog, FakeOpenAIClient, FakeResult, RecordingConnection, result_spec
 
 
-class _FakeResult:
-    def __init__(
-        self,
-        *,
-        rowcount: int = 0,
-        rows: list[dict[str, object]] | None = None,
-        scalar_rows: list[object] | None = None,
-    ) -> None:
-        self.rowcount = rowcount
-        self._rows = rows or []
-        self._scalar_rows = scalar_rows or []
-
-    def mappings(self) -> "_FakeResult":
-        return self
-
-    def fetchall(self) -> list[dict[str, object]]:
-        return self._rows
-
-    def scalars(self) -> "_FakeResult":
-        return self
-
-    def all(self) -> list[object]:
-        return self._scalar_rows
+# The old hand-written result offered these methods. A result built from
+# scalar values offers only the scalar methods, and one built from rows only
+# the mapping methods, so neither returns the other's rows.
+_OLD_RESULT_METHODS = ("mappings", "fetchall", "scalars", "all", "rowcount")
 
 
-class _FakeBeginContext:
-    def __init__(self, conn: object) -> None:
-        self._conn = conn
+def _result(
+    *,
+    rowcount: int = 0,
+    rows: list[dict[str, object]] | None = None,
+    scalar_rows: list[object] | None = None,
+) -> FakeResult:
+    if scalar_rows:
+        return FakeResult([(value,) for value in scalar_rows], rowcount=rowcount, spec=result_spec("scalars", "all", "rowcount"))
+    if rows:
+        return FakeResult(rows, rowcount=rowcount, spec=result_spec("mappings", "fetchall", "rowcount"))
+    return FakeResult(rowcount=rowcount, spec=result_spec(*_OLD_RESULT_METHODS))
 
-    def __enter__(self) -> object:
-        return self._conn
 
-    def __exit__(self, *_exc: object) -> None:
-        return None
-
-
-class _FakeOfflineConn:
+class _FakeOfflineConn(RecordingConnection):
     def __init__(self, rowcount: int, *, fail_on_execute: bool = False) -> None:
+        super().__init__(require_params=True)
         self.rowcount = rowcount
         self.fail_on_execute = fail_on_execute
-        self.executed_sql: list[str] = []
 
-    def execute(self, statement: object, _params: dict[str, object]) -> _FakeResult:
+    def execute(self, statement: object, params: object = None) -> FakeResult:
         if self.fail_on_execute:
             raise RuntimeError("database write failed")
-        self.executed_sql.append(str(statement))
-        return _FakeResult(rowcount=self.rowcount)
+        return super().execute(statement, params)
+
+    def respond(self, sql: str, params: object) -> FakeResult | None:
+        return _result(rowcount=self.rowcount)
 
 
-class _FakeOfflineEngine:
-    def __init__(self, conn: _FakeOfflineConn) -> None:
-        self._conn = conn
-
-    def begin(self) -> _FakeBeginContext:
-        return _FakeBeginContext(self._conn)
-
-
-class _FakeContent:
-    def __init__(self, text_value: str) -> None:
-        self._text_value = text_value
-
-    def text(self) -> str:
-        return self._text_value
-
-
-class _FakeFiles:
-    def __init__(self, text_value: str) -> None:
-        self._text_value = text_value
-
-    def content(self, _file_id: str) -> _FakeContent:
-        return _FakeContent(self._text_value)
-
-
-class _FakeOfflineClient:
-    def __init__(self, text_value: str) -> None:
-        self.files = _FakeFiles(text_value)
-
-
-class _FakeWebConn:
+class _FakeWebConn(RecordingConnection):
     def __init__(
         self,
         *,
         fail_on_update: bool = False,
         select_rows: list[dict[str, object]] | None = None,
     ) -> None:
-        self.executed_sql: list[str] = []
+        super().__init__(require_params=True)
         self.last_update_params: dict[str, object] | None = None
         self.update_params_history: list[dict[str, object]] = []
         self.last_select_params: dict[str, object] | None = None
@@ -144,40 +101,33 @@ class _FakeWebConn:
             }
         ]
 
-    def execute(self, statement: object, params: dict[str, object]) -> _FakeResult:
-        sql = str(statement)
-        self.executed_sql.append(sql)
+    def respond(self, sql: str, params: object) -> FakeResult | None:
+        values = cast(dict[str, object], params)
         if "FROM information_schema.tables" in sql:
-            return _FakeResult(scalar_rows=["tx_metadata_web_failures"])
+            return _result(scalar_rows=["tx_metadata_web_failures"])
         if "SELECT" in sql and "FROM pdx.agreements a" in sql:
-            self.last_select_params = dict(params)
+            self.last_select_params = dict(values)
             self.last_select_rows = self.select_rows
-            return _FakeResult(rows=self.select_rows)
+            return _result(rows=self.select_rows)
         if "INSERT INTO pdx.tx_metadata_web_failures" in sql:
             self.failure_upserts += 1
-            return _FakeResult(rowcount=1)
+            return _result(rowcount=1)
         if "DELETE FROM pdx.tx_metadata_web_failures" in sql:
             self.failure_clears += 1
-            return _FakeResult(rowcount=1)
+            return _result(rowcount=1)
         if "UPDATE pdx.agreements" in sql:
             if self.fail_on_update:
                 raise RuntimeError("database update failed")
-            self.last_update_params = dict(params)
-            self.update_params_history.append(dict(params))
+            self.last_update_params = dict(values)
+            self.update_params_history.append(dict(values))
             self.update_calls += 1
-            return _FakeResult(rowcount=1)
-        raise AssertionError(f"Unexpected SQL in test: {sql}")
+            return _result(rowcount=1)
+        return None
 
 
-class _FakeWebEngine:
-    def __init__(self, conn: _FakeWebConn) -> None:
-        self._conn = conn
+class _FakeCounselSelectionConn(RecordingConnection):
+    """`selection_sql` and `params_history` leave out the taxonomy node check."""
 
-    def begin(self) -> _FakeBeginContext:
-        return _FakeBeginContext(self._conn)
-
-
-class _FakeCounselSelectionConn:
     def __init__(
         self,
         *,
@@ -185,83 +135,56 @@ class _FakeCounselSelectionConn:
         section_rows: list[dict[str, object]],
         counsel_node_exists: bool = True,
     ) -> None:
+        super().__init__(require_params=True)
         self.candidate_rows = candidate_rows
         self.section_rows = section_rows
         self.counsel_node_exists = counsel_node_exists
         self.taxonomy_checks: list[dict[str, object]] = []
-        self.executed_sql: list[str] = []
+        self.selection_sql: list[str] = []
         self.last_params: dict[str, object] | None = None
         self.params_history: list[dict[str, object]] = []
 
-    def execute(self, statement: object, _params: dict[str, object]) -> _FakeResult:
-        sql = str(statement)
+    def respond(self, sql: str, params: object) -> FakeResult | None:
+        values = cast(dict[str, object], params)
         if "FROM pdx.taxonomy_l3" in sql:
-            self.taxonomy_checks.append(dict(_params))
-            return _FakeResult(scalar_rows=[1] if self.counsel_node_exists else [])
-        self.executed_sql.append(sql)
-        self.last_params = dict(_params)
-        self.params_history.append(dict(_params))
+            self.taxonomy_checks.append(dict(values))
+            return _result(scalar_rows=[1] if self.counsel_node_exists else [])
+        self.selection_sql.append(sql)
+        self.last_params = dict(values)
+        self.params_history.append(dict(values))
         if "FROM pdx.latest_sections_search_standard_ids lssi" in sql and "s.xml_content" in sql:
-            return _FakeResult(rows=self.section_rows)
-        return _FakeResult(rows=self.candidate_rows)
+            return _result(rows=self.section_rows)
+        return _result(rows=self.candidate_rows)
 
 
-class _FakeCounselSelectionEngine:
-    def __init__(self, conn: _FakeCounselSelectionConn) -> None:
-        self._conn = conn
-
-    def begin(self) -> _FakeBeginContext:
-        return _FakeBeginContext(self._conn)
-
-
-class _FakeMetadataSelectionConn:
+class _FakeMetadataSelectionConn(RecordingConnection):
     def __init__(self, rows: list[dict[str, object]]) -> None:
+        super().__init__(require_params=True)
         self.rows = rows
-        self.executed_sql: list[str] = []
         self.last_params: dict[str, object] | None = None
 
-    def execute(self, statement: object, _params: dict[str, object]) -> _FakeResult:
-        self.executed_sql.append(str(statement))
-        self.last_params = dict(_params)
-        return _FakeResult(rows=self.rows)
+    def respond(self, sql: str, params: object) -> FakeResult | None:
+        self.last_params = dict(cast(dict[str, object], params))
+        return _result(rows=self.rows)
 
 
-class _FakeMetadataSelectionEngine:
-    def __init__(self, conn: _FakeMetadataSelectionConn) -> None:
-        self._conn = conn
-
-    def begin(self) -> _FakeBeginContext:
-        return _FakeBeginContext(self._conn)
-
-
-class _NoopConn:
+class _NoopConn(RecordingConnection):
     def __init__(self, *, scalar_rows: list[object] | None = None) -> None:
+        super().__init__()
         self.scalar_rows = scalar_rows or []
-        self.executed_sql: list[str] = []
         self.params_history: list[dict[str, object]] = []
 
-    def execute(self, statement: object, params: dict[str, object] | None = None) -> _FakeResult:
-        self.executed_sql.append(str(statement))
-        self.params_history.append(dict(params or {}))
-        return _FakeResult(scalar_rows=self.scalar_rows)
+    def respond(self, sql: str, params: object) -> FakeResult | None:
+        self.params_history.append(dict(cast(dict[str, object] | None, params) or {}))
+        return _result(scalar_rows=self.scalar_rows)
 
 
-class _NoopEngine:
-    def __init__(self, conn: _NoopConn | None = None) -> None:
-        self._conn = conn or _NoopConn()
-
-    def begin(self) -> _FakeBeginContext:
-        return _FakeBeginContext(self._conn)
+def _noop_db() -> FakeDB[_NoopConn]:
+    return FakeDB(_NoopConn())
 
 
-class _FakeDbResource:
-    database = "pdx"
-
-    def __init__(self, engine: _NoopEngine | None = None) -> None:
-        self._engine = engine or _NoopEngine()
-
-    def get_engine(self) -> _NoopEngine:
-        return self._engine
+def _offline_client(output_text: str) -> FakeOpenAIClient:
+    return FakeOpenAIClient(output_text=output_text, text_as_method=True, offer=("files.content",))
 
 
 def _fake_web_search_output(search_count: int) -> list[object]:
@@ -403,18 +326,8 @@ class _FlakyWebClient:
         return self
 
 
-class _FakeLog:
-    def __init__(self) -> None:
-        self.info_calls: list[tuple[object, ...]] = []
-        self.warning_calls: list[tuple[object, ...]] = []
-
-    def info(self, *args: object, **kwargs: object) -> None:
-        self.info_calls.append(args)
-        _ = kwargs
-
-    def warning(self, *args: object, **kwargs: object) -> None:
-        self.warning_calls.append(args)
-        _ = kwargs
+def _fake_log() -> FakeLog:
+    return FakeLog(allow=("info", "warning"))
 
 
 # The SDK's own HTTP package: openai 3 sends requests through httpx2, openai 2 through
@@ -437,10 +350,10 @@ class _FailureRecordingWebConn(_FakeWebConn):
         super().__init__()
         self.failure_params: list[dict[str, object]] = []
 
-    def execute(self, statement: object, params: dict[str, object]) -> _FakeResult:
-        if "INSERT INTO pdx.tx_metadata_web_failures" in str(statement):
-            self.failure_params.append(dict(params))
-        return super().execute(statement, params)
+    def respond(self, sql: str, params: object) -> FakeResult | None:
+        if "INSERT INTO pdx.tx_metadata_web_failures" in sql:
+            self.failure_params.append(dict(cast(dict[str, object], params)))
+        return super().respond(sql, params)
 
 
 class TxMetadataProjectionRefreshTests(unittest.TestCase):
@@ -579,10 +492,10 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
                 },
             },
         }
-        client = _FakeOfflineClient(json.dumps(response_payload))
+        client = _offline_client(json.dumps(response_payload))
         conn = _FakeOfflineConn(rowcount=1)
-        engine = _FakeOfflineEngine(conn)
-        context = SimpleNamespace(log=_FakeLog())
+        engine = FakeEngine(conn)
+        context = SimpleNamespace(log=_fake_log())
 
         with patch("etl.defs.i_tx_metadata_asset.refresh_latest_sections_search") as refresh:
             updated, parse_errors, refreshed_uuids, processed_uuids = _apply_offline_batch_output(
@@ -601,7 +514,7 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
         refresh.assert_called_once_with(conn, "pdx", ["agreement-1"])
 
     def test_tx_metadata_asset_fails_fast_when_queue_run_mode_is_not_single_batch(self) -> None:
-        context = SimpleNamespace(log=_FakeLog())
+        context = SimpleNamespace(log=_fake_log())
         db = SimpleNamespace()
         pipeline_config = PipelineConfig(queue_run_mode=QueueRunMode.DRAIN)
 
@@ -631,10 +544,10 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
                 },
             },
         }
-        client = _FakeOfflineClient(json.dumps(response_payload))
+        client = _offline_client(json.dumps(response_payload))
         conn = _FakeOfflineConn(rowcount=1, fail_on_execute=True)
-        engine = _FakeOfflineEngine(conn)
-        context = SimpleNamespace(log=_FakeLog())
+        engine = FakeEngine(conn)
+        context = SimpleNamespace(log=_fake_log())
 
         with self.assertRaisesRegex(RuntimeError, "database write failed"):
             _ = _apply_offline_batch_output(
@@ -668,10 +581,10 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
                 },
             },
         }
-        client = _FakeOfflineClient(json.dumps(response_payload))
+        client = _offline_client(json.dumps(response_payload))
         conn = _FakeOfflineConn(rowcount=1)
-        engine = _FakeOfflineEngine(conn)
-        context = SimpleNamespace(log=_FakeLog())
+        engine = FakeEngine(conn)
+        context = SimpleNamespace(log=_fake_log())
 
         with patch("etl.defs.i_tx_metadata_asset.refresh_latest_sections_search") as refresh:
             updated, parse_errors, refreshed_uuids, processed_uuids = _apply_offline_batch_output(
@@ -708,10 +621,10 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
                 },
             },
         }
-        client = _FakeOfflineClient(json.dumps(response_payload))
+        client = _offline_client(json.dumps(response_payload))
         conn = _FakeOfflineConn(rowcount=0)
-        engine = _FakeOfflineEngine(conn)
-        context = SimpleNamespace(log=_FakeLog())
+        engine = FakeEngine(conn)
+        context = SimpleNamespace(log=_fake_log())
 
         with patch("etl.defs.i_tx_metadata_asset.refresh_latest_sections_search") as refresh:
             updated, parse_errors, refreshed_uuids, processed_uuids = _apply_offline_batch_output(
@@ -730,8 +643,8 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
         refresh.assert_not_called()
 
     def test_run_offline_mode_starts_metadata_processing_while_counsel_is_preparing(self) -> None:
-        context = SimpleNamespace(log=_FakeLog())
-        engine = _NoopEngine()
+        context = SimpleNamespace(log=_fake_log())
+        engine = FakeEngine(_NoopConn())
         creation_order: list[str] = []
         metadata_started = threading.Event()
 
@@ -786,8 +699,8 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
         self.assertEqual(processed_uuids, ["agreement-counsel", "agreement-metadata"])
 
     def test_run_offline_mode_rechecks_counsel_after_metadata_updates(self) -> None:
-        context = SimpleNamespace(log=_FakeLog())
-        engine = _NoopEngine()
+        context = SimpleNamespace(log=_fake_log())
+        engine = FakeEngine(_NoopConn())
         created_batch_kinds: list[str] = []
 
         def fake_create_offline_batch(*, batch_kind: str, **_kwargs: object) -> dict[str, object]:
@@ -862,8 +775,8 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
                 },
             ],
         )
-        engine = _FakeCounselSelectionEngine(conn)
-        context = SimpleNamespace(log=_FakeLog())
+        engine = FakeEngine(conn)
+        context = SimpleNamespace(log=_fake_log())
 
         lines = _build_offline_counsel_lines(
             context=cast(AssetExecutionContext, cast(object, context)),
@@ -882,7 +795,7 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
             any(
                 "FROM pdx.latest_sections_search_standard_ids lssi" in sql
                 and "lssi.standard_id = :counsel_standard_id" in sql
-                for sql in conn.executed_sql
+                for sql in conn.selection_sql
             )
         )
 
@@ -894,13 +807,13 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(RuntimeError, "d75eeddb4839a607 is not in pdx.taxonomy_l3"):
             _ = _build_offline_counsel_lines(
-                context=cast(AssetExecutionContext, cast(object, SimpleNamespace(log=_FakeLog()))),
-                engine=_FakeCounselSelectionEngine(conn),
+                context=cast(AssetExecutionContext, cast(object, SimpleNamespace(log=_fake_log()))),
+                engine=FakeEngine(conn),
                 schema="pdx",
                 agreements_table="pdx.agreements",
                 batch_size=10,
             )
-        self.assertEqual(conn.executed_sql, [])
+        self.assertEqual(conn.selection_sql, [])
 
     def test_create_offline_batch_uploads_jsonl_and_records_a_24h_batch(self) -> None:
         client = FakeOpenAIClient(offer=("files.create", "batches.create"))
@@ -910,8 +823,8 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
             {"custom_id": "agreement-2", "body": {"model": "gpt-5.4-mini", "input": "x"}},
         ]
         row = _create_offline_batch(
-            context=cast(AssetExecutionContext, cast(object, SimpleNamespace(log=_FakeLog()))),
-            engine=_NoopEngine(conn),
+            context=cast(AssetExecutionContext, cast(object, SimpleNamespace(log=_fake_log()))),
+            engine=FakeEngine(conn),
             client=cast(OpenAI, cast(object, client)),
             schema="pdx",
             batch_kind="counsel",
@@ -981,8 +894,8 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
                 },
             ],
         )
-        engine = _FakeCounselSelectionEngine(conn)
-        context = SimpleNamespace(log=_FakeLog())
+        engine = FakeEngine(conn)
+        context = SimpleNamespace(log=_fake_log())
 
         lines = _build_offline_counsel_lines(
             context=cast(AssetExecutionContext, cast(object, context)),
@@ -1002,7 +915,7 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
         )
         self.assertEqual({line["body"]["model"] for line in lines}, {"gpt-5.4-mini"})
         self.assertTrue(
-            any("missing_all_counsel_fields DESC" in sql and "filing_date ASC" in sql for sql in conn.executed_sql)
+            any("missing_all_counsel_fields DESC" in sql and "filing_date ASC" in sql for sql in conn.selection_sql)
         )
 
     def test_build_offline_counsel_lines_uses_full_explicit_scope_limit(self) -> None:
@@ -1024,8 +937,8 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
                 }
             ],
         )
-        engine = _FakeCounselSelectionEngine(conn)
-        context = SimpleNamespace(log=_FakeLog())
+        engine = FakeEngine(conn)
+        context = SimpleNamespace(log=_fake_log())
 
         _ = _build_offline_counsel_lines(
             context=cast(AssetExecutionContext, cast(object, context)),
@@ -1059,8 +972,8 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
                 },
             ]
         )
-        engine = _FakeMetadataSelectionEngine(conn)
-        context = SimpleNamespace(log=_FakeLog())
+        engine = FakeEngine(conn)
+        context = SimpleNamespace(log=_fake_log())
 
         lines = _build_offline_metadata_lines(
             context=cast(AssetExecutionContext, cast(object, context)),
@@ -1094,8 +1007,8 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
                 }
             ]
         )
-        engine = _FakeMetadataSelectionEngine(conn)
-        context = SimpleNamespace(log=_FakeLog())
+        engine = FakeEngine(conn)
+        context = SimpleNamespace(log=_fake_log())
 
         _ = _build_offline_metadata_lines(
             context=cast(AssetExecutionContext, cast(object, context)),
@@ -1128,8 +1041,8 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
 
     def test_run_web_search_mode_refreshes_projection_for_updated_agreement(self) -> None:
         conn = _FakeWebConn()
-        engine = _FakeWebEngine(conn)
-        context = SimpleNamespace(log=_FakeLog())
+        engine = FakeEngine(conn)
+        context = SimpleNamespace(log=_fake_log())
 
         with (
             patch(
@@ -1164,8 +1077,8 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
 
     def test_run_web_search_mode_can_include_all_explicit_scope_agreements(self) -> None:
         conn = _FakeWebConn()
-        engine = _FakeWebEngine(conn)
-        context = SimpleNamespace(log=_FakeLog())
+        engine = FakeEngine(conn)
+        context = SimpleNamespace(log=_fake_log())
 
         with (
             patch(
@@ -1195,8 +1108,8 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
                 self._agreement_row("agreement-requeue", initial_metadata_pass=0),
             ]
         )
-        engine = _FakeWebEngine(conn)
-        fake_log = _FakeLog()
+        engine = FakeEngine(conn)
+        fake_log = _fake_log()
         context = SimpleNamespace(log=fake_log)
         client = _RoutingWebClient(
             responses_by_input_fragment={
@@ -1219,10 +1132,10 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
 
         self.assertEqual(client.responses.models, ["gpt-5.4-mini", "gpt-5.4"])
         self.assertTrue(
-            any(call[0] == "tx_metadata_asset (web_search): starting chunk %s/%s with %s agreements using model %s" and call[4] == "gpt-5.4-mini" for call in fake_log.info_calls)
+            any(re.fullmatch(r"tx_metadata_asset \(web_search\): starting chunk \d+/\d+ with \d+ agreements using model gpt-5\.4-mini", m) for m in fake_log.infos)
         )
         self.assertTrue(
-            any(call[0] == "tx_metadata_asset (web_search): starting chunk %s/%s with %s agreements using model %s" and call[4] == "gpt-5.4" for call in fake_log.info_calls)
+            any(re.fullmatch(r"tx_metadata_asset \(web_search\): starting chunk \d+/\d+ with \d+ agreements using model gpt-5\.4", m) for m in fake_log.infos)
         )
 
     def test_run_web_search_mode_targets_retry_prompt_to_unresolved_fields(self) -> None:
@@ -1231,8 +1144,8 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
                 self._agreement_row("agreement-requeue", initial_metadata_pass=0),
             ]
         )
-        engine = _FakeWebEngine(conn)
-        context = SimpleNamespace(log=_FakeLog())
+        engine = FakeEngine(conn)
+        context = SimpleNamespace(log=_fake_log())
         client = _FakeWebClient(response_text=self._valid_web_search_payload())
 
         with (
@@ -1260,8 +1173,8 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
                 self._agreement_row("agreement-requeue", initial_metadata_pass=0),
             ]
         )
-        engine = _FakeWebEngine(conn)
-        context = SimpleNamespace(log=_FakeLog())
+        engine = FakeEngine(conn)
+        context = SimpleNamespace(log=_fake_log())
         retry_payload = json.dumps(
             {
                 "consideration_type": "all_cash",
@@ -1315,8 +1228,8 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
                 ),
             ]
         )
-        engine = _FakeWebEngine(conn)
-        fake_log = _FakeLog()
+        engine = FakeEngine(conn)
+        fake_log = _fake_log()
         context = SimpleNamespace(log=fake_log)
 
         with patch(
@@ -1335,13 +1248,13 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
         self.assertEqual(conn.failure_upserts, 1)
         self.assertEqual(summary["total_searches"], 0)
         self.assertTrue(
-            any("failed for agreement-bad-requeue" in str(call[0]) for call in fake_log.warning_calls)
+            any("failed for agreement-bad-requeue" in m for m in fake_log.warnings)
         )
 
     def test_run_web_search_mode_raises_on_database_update_error(self) -> None:
         conn = _FakeWebConn(fail_on_update=True)
-        engine = _FakeWebEngine(conn)
-        context = SimpleNamespace(log=_FakeLog())
+        engine = FakeEngine(conn)
+        context = SimpleNamespace(log=_fake_log())
 
         with patch(
             "etl.defs.i_tx_metadata_asset._oai_client",
@@ -1358,8 +1271,8 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
 
     def test_run_web_search_mode_retries_transient_response_error(self) -> None:
         conn = _FakeWebConn()
-        engine = _FakeWebEngine(conn)
-        context = SimpleNamespace(log=_FakeLog())
+        engine = FakeEngine(conn)
+        context = SimpleNamespace(log=_fake_log())
         flaky_responses = _FlakyResponsesClient(
             responses=[
                 _transient_api_error(),
@@ -1399,8 +1312,8 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
                 }
             ]
         )
-        engine = _FakeWebEngine(conn)
-        context = SimpleNamespace(log=_FakeLog())
+        engine = FakeEngine(conn)
+        context = SimpleNamespace(log=_fake_log())
 
         with (
             patch(
@@ -1434,8 +1347,8 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
                 }
             ]
         )
-        engine = _FakeWebEngine(conn)
-        context = SimpleNamespace(log=_FakeLog())
+        engine = FakeEngine(conn)
+        context = SimpleNamespace(log=_fake_log())
 
         with (
             patch(
@@ -1461,8 +1374,8 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
 
     def test_run_web_search_mode_records_request_failure(self) -> None:
         conn = _FakeWebConn()
-        engine = _FakeWebEngine(conn)
-        context = SimpleNamespace(log=_FakeLog())
+        engine = FakeEngine(conn)
+        context = SimpleNamespace(log=_fake_log())
         flaky_responses = _FlakyResponsesClient(
             responses=[
                 _transient_api_error(),
@@ -1489,8 +1402,8 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
         self.assertEqual(conn.failure_upserts, 1)
         self.assertEqual(conn.failure_clears, 0)
 
-    def _run_web_search_with(self, client_responses: _FlakyResponsesClient, conn: _FakeWebConn) -> _FakeLog:
-        fake_log = _FakeLog()
+    def _run_web_search_with(self, client_responses: _FlakyResponsesClient, conn: _FakeWebConn) -> FakeLog:
+        fake_log = _fake_log()
         with (
             patch(
                 "etl.defs.i_tx_metadata_asset._oai_client",
@@ -1500,7 +1413,7 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
         ):
             _ = _run_web_search_mode(
                 context=cast(AssetExecutionContext, cast(object, SimpleNamespace(log=fake_log))),
-                engine=_FakeWebEngine(conn),
+                engine=FakeEngine(conn),
                 schema="pdx",
                 agreements_table="pdx.agreements",
                 batch_size=10,
@@ -1521,7 +1434,7 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
         self.assertEqual(conn.failure_params[0]["last_raw_payload"], "not json at all")
         self.assertEqual(conn.failure_params[0]["error_stage"], "request_or_parse")
         self.assertIn("did not parse", str(conn.failure_params[0]["failure_reason"]))
-        self.assertTrue(any("did not parse" in str(call[0]) for call in fake_log.warning_calls))
+        self.assertTrue(any("did not parse" in m for m in fake_log.warnings))
 
     def test_run_web_search_mode_does_not_retry_a_timeout(self) -> None:
         conn = _FailureRecordingWebConn()
@@ -1541,8 +1454,8 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
             patch("etl.defs.i_tx_metadata_asset.refresh_latest_sections_search"),
         ):
             _ = _run_web_search_mode(
-                context=cast(AssetExecutionContext, cast(object, SimpleNamespace(log=_FakeLog()))),
-                engine=_FakeWebEngine(_FakeWebConn()),
+                context=cast(AssetExecutionContext, cast(object, SimpleNamespace(log=_fake_log()))),
+                engine=FakeEngine(_FakeWebConn()),
                 schema="pdx",
                 agreements_table="pdx.agreements",
                 batch_size=10,
@@ -1572,8 +1485,8 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
             for index in range(12)
         ]
         conn = _FakeWebConn(select_rows=select_rows)
-        engine = _FakeWebEngine(conn)
-        fake_log = _FakeLog()
+        engine = FakeEngine(conn)
+        fake_log = _fake_log()
         context = SimpleNamespace(log=fake_log)
 
         with (
@@ -1602,24 +1515,14 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
         )
         self.assertTrue(
             any(
-                call[:4] == (
-                    "tx_metadata_asset (web_search): finished chunk %s/%s attempted=%s request_failures=%s validation_failures=%s updated=%s refreshed_latest_sections_search=%s model=%s",
-                    1,
-                    2,
-                    10,
-                )
-                for call in fake_log.info_calls
+                m.startswith("tx_metadata_asset (web_search): finished chunk 1/2 attempted=10 request_failures=")
+                for m in fake_log.infos
             )
         )
         self.assertTrue(
             any(
-                call[:4] == (
-                    "tx_metadata_asset (web_search): finished chunk %s/%s attempted=%s request_failures=%s validation_failures=%s updated=%s refreshed_latest_sections_search=%s model=%s",
-                    2,
-                    2,
-                    2,
-                )
-                for call in fake_log.info_calls
+                m.startswith("tx_metadata_asset (web_search): finished chunk 2/2 attempted=2 request_failures=")
+                for m in fake_log.infos
             )
         )
 
@@ -1629,8 +1532,8 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
             for index in range(12)
         ]
         conn = _FakeWebConn(select_rows=select_rows)
-        engine = _FakeWebEngine(conn)
-        context = SimpleNamespace(log=_FakeLog())
+        engine = FakeEngine(conn)
+        context = SimpleNamespace(log=_fake_log())
         later_chunk_failures: dict[str, object] = {
             "agreement-10.htm": RuntimeError("later chunk failed"),
             "agreement-11.htm": RuntimeError("later chunk failed"),
@@ -1667,8 +1570,8 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
             self._agreement_row("agreement-validation-failure"),
         ]
         conn = _FakeWebConn(select_rows=select_rows)
-        engine = _FakeWebEngine(conn)
-        context = SimpleNamespace(log=_FakeLog())
+        engine = FakeEngine(conn)
+        context = SimpleNamespace(log=_fake_log())
         invalid_payload = json.dumps(
             {
                 "consideration_type": "all_cash",
@@ -1736,8 +1639,8 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
                 },
             ]
         )
-        engine = _FakeWebEngine(conn)
-        context = SimpleNamespace(log=_FakeLog())
+        engine = FakeEngine(conn)
+        context = SimpleNamespace(log=_fake_log())
         with (
             patch(
                 "etl.defs.i_tx_metadata_asset._oai_client",
@@ -1760,8 +1663,8 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
 
     def test_run_web_search_mode_uses_full_explicit_scope_limit(self) -> None:
         conn = _FakeWebConn()
-        engine = _FakeWebEngine(conn)
-        context = SimpleNamespace(log=_FakeLog())
+        engine = FakeEngine(conn)
+        context = SimpleNamespace(log=_fake_log())
         with (
             patch(
                 "etl.defs.i_tx_metadata_asset._oai_client",
@@ -1783,8 +1686,8 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
 
     def test_run_web_search_mode_expands_limit_for_forced_verification_uuids(self) -> None:
         conn = _FakeWebConn()
-        engine = _FakeWebEngine(conn)
-        context = SimpleNamespace(log=_FakeLog())
+        engine = FakeEngine(conn)
+        context = SimpleNamespace(log=_fake_log())
         with (
             patch(
                 "etl.defs.i_tx_metadata_asset._oai_client",
@@ -1810,8 +1713,8 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
 
     def test_run_web_search_mode_logs_failed_uuid_summary(self) -> None:
         conn = _FakeWebConn()
-        engine = _FakeWebEngine(conn)
-        fake_log = _FakeLog()
+        engine = FakeEngine(conn)
+        fake_log = _fake_log()
         context = SimpleNamespace(log=fake_log)
         flaky_responses = _FlakyResponsesClient(
             responses=[
@@ -1835,18 +1738,18 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
             )
 
         self.assertTrue(
-            any("failed agreements by stage" in str(call[0]) for call in fake_log.warning_calls)
+            any("failed agreements by stage" in m for m in fake_log.warnings)
         )
 
     def test_run_offline_mode_noops_for_explicit_empty_scope(self) -> None:
-        context = SimpleNamespace(log=_FakeLog())
+        context = SimpleNamespace(log=_fake_log())
         with patch(
             "etl.defs.i_tx_metadata_asset._oai_client",
             side_effect=AssertionError("empty scoped run should not create tx metadata clients"),
         ):
             result = _run_offline_mode(
                 context=cast(AssetExecutionContext, cast(object, context)),
-                engine=_NoopEngine(),
+                engine=FakeEngine(_NoopConn()),
                 schema="pdx",
                 agreements_table="pdx.agreements",
                 pages_table="pdx.pages",
@@ -1859,14 +1762,14 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
         self.assertEqual(result, [])
 
     def test_run_web_search_mode_noops_for_explicit_empty_scope(self) -> None:
-        context = SimpleNamespace(log=_FakeLog())
+        context = SimpleNamespace(log=_fake_log())
         with patch(
             "etl.defs.i_tx_metadata_asset.assert_tables_exist",
             side_effect=AssertionError("empty scoped run should not inspect web metadata tables"),
         ):
             result = _run_web_search_mode(
                 context=cast(AssetExecutionContext, cast(object, context)),
-                engine=_NoopEngine(),
+                engine=FakeEngine(_NoopConn()),
                 schema="pdx",
                 agreements_table="pdx.agreements",
                 batch_size=10,
@@ -1894,7 +1797,7 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
             decorated_fn = getattr(cast(object, ingestion_cleanup_a_tx_metadata_offline_asset.op.compute_fn), "decorated_fn")
             result = decorated_fn(
                 context=cast(AssetExecutionContext, cast(object, context)),
-                db=cast(object, _FakeDbResource()),
+                db=cast(object, _noop_db()),
                 pipeline_config=pipeline_config,
                 agreement_uuids=[],
             )
@@ -1928,7 +1831,7 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
             decorated_fn = getattr(cast(object, ingestion_cleanup_a_tx_metadata_web_search_asset.op.compute_fn), "decorated_fn")
             result = decorated_fn(
                 context=cast(AssetExecutionContext, cast(object, context)),
-                db=cast(object, _FakeDbResource()),
+                db=cast(object, _noop_db()),
                 pipeline_config=pipeline_config,
                 agreement_uuids=[],
             )
@@ -1961,9 +1864,9 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
         def _add_output_metadata(_metadata: object) -> None:
             return None
 
-        context = SimpleNamespace(log=_FakeLog(), add_output_metadata=_add_output_metadata)
+        context = SimpleNamespace(log=_fake_log(), add_output_metadata=_add_output_metadata)
         pipeline_config = PipelineConfig(tx_metadata_web_search_verify_recent_pending=True)
-        fake_db = _FakeDbResource()
+        fake_db = _noop_db()
 
         with (
             patch.object(PipelineConfig, "require_single_batch", return_value=None),
@@ -1999,9 +1902,9 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
         def _add_output_metadata(_metadata: object) -> None:
             return None
 
-        context = SimpleNamespace(log=_FakeLog(), add_output_metadata=_add_output_metadata)
+        context = SimpleNamespace(log=_fake_log(), add_output_metadata=_add_output_metadata)
         pipeline_config = PipelineConfig(tx_metadata_web_search_verify_recent_pending=False)
-        fake_db = _FakeDbResource()
+        fake_db = _noop_db()
 
         with (
             patch.object(PipelineConfig, "require_single_batch", return_value=None),
