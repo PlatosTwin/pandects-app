@@ -55,6 +55,9 @@ def _run_tagging_for_agreements(
         return []
     processed_agreement_uuids: set[str] = set()
 
+    # Each batch reads in one short transaction, tags with no connection
+    # open, and writes in a second short transaction, so NER inference never
+    # holds a connection or an InnoDB snapshot.
     while True:
         with engine.begin() as conn:
             if scoped_uuids:
@@ -107,35 +110,36 @@ def _run_tagging_for_agreements(
                 .fetchall()
             )
 
-            if not rows_mapping:
-                if scoped_uuids:
-                    break
-                last_uuid = str(agreement_uuids[-1])
-                continue
-
-            rows: list[TaggingRow] = [
-                cast(TaggingRow, cast(object, dict(r))) for r in rows_mapping
-            ]
-            tagged_pages = tag(
-                rows, inference_model, cast(TaggingContext, cast(object, context))
-            )
-
-            try:
-                insert_new_tags(tagged_pages, db.database, conn)
-                processed_agreement_uuids.update(
-                    str(row["agreement_uuid"])
-                    for row in rows_mapping
-                    if row.get("agreement_uuid") is not None
-                )
-                context.log.info("%s: successfully tagged %s pages", log_prefix, len(tagged_pages))
-            except Exception as e:
-                context.log.error(f"{log_prefix}: error upserting tags: {e}")
-                raise RuntimeError(e)
-
+        if not rows_mapping:
             if scoped_uuids:
                 break
-
             last_uuid = str(agreement_uuids[-1])
+            continue
+
+        rows: list[TaggingRow] = [
+            cast(TaggingRow, cast(object, dict(r))) for r in rows_mapping
+        ]
+        tagged_pages = tag(
+            rows, inference_model, cast(TaggingContext, cast(object, context))
+        )
+
+        try:
+            with engine.begin() as conn:
+                insert_new_tags(tagged_pages, db.database, conn)
+        except Exception:
+            context.log.exception("%s: error upserting tags", log_prefix)
+            raise
+        processed_agreement_uuids.update(
+            str(row["agreement_uuid"])
+            for row in rows_mapping
+            if row.get("agreement_uuid") is not None
+        )
+        context.log.info("%s: successfully tagged %s pages", log_prefix, len(tagged_pages))
+
+        if scoped_uuids:
+            break
+
+        last_uuid = str(agreement_uuids[-1])
 
         if single_batch_run:
             break
