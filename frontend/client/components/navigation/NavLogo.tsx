@@ -1,7 +1,7 @@
-import logo128Webp from "../../assets/logo-128.webp";
-import logo256Webp from "../../assets/logo-256.webp";
-import logo128Png from "../../assets/logo-128.png";
-import logo256Png from "../../assets/logo-256.png";
+import logo128Webp from "../../../assets/logo-128.webp";
+import logo256Webp from "../../../assets/logo-256.webp";
+import logo128Png from "../../../assets/logo-128.png";
+import logo256Png from "../../../assets/logo-256.png";
 
 export function NavLogo({ pandaTarget }: { pandaTarget?: string }) {
   return (

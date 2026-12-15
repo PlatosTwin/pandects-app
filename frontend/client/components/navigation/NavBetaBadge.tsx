@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 
 // The dialog loads on the first click, so Radix AlertDialog stays out of the
 // entry bundle.
-const NavBetaNotice = lazy(() => import("@/components/NavBetaNotice"));
+const NavBetaNotice = lazy(() => import("@/components/navigation/NavBetaNotice"));
 
 export function NavBetaBadge({ className }: { className?: string }) {
   const [isOpen, setIsOpen] = useState(false);

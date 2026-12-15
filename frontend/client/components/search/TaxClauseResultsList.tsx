@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { FlagAsInaccurateButton } from "@/components/FlagAsInaccurateButton";
 import { StarButton } from "@/components/StarButton";
-import type { ResultsDensity } from "@/components/ResultsToolbar";
+import type { ResultsDensity } from "@/components/search/ResultsToolbar";
 import { formatCompactCurrencyValue, formatEnumValue } from "@/lib/format-utils";
 import { cn } from "@/lib/utils";
 import type { TaxClauseSearchResult } from "@shared/tax-clauses";

@@ -12,7 +12,7 @@ import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { ResultsToolbar, type ResultsDensity, type ResultsSortField } from "@/components/ResultsToolbar";
+import { ResultsToolbar, type ResultsDensity, type ResultsSortField } from "@/components/search/ResultsToolbar";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useAuth } from "@/hooks/use-auth";
 import { useFilterOptions, useFilterOptionSearch } from "@/hooks/use-filter-options";

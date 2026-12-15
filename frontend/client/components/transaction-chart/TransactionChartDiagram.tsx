@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 
-import { TransactionChartHint } from "@/components/TransactionChartHint";
+import { TransactionChartHint } from "@/components/transaction-chart/TransactionChartHint";
 import { cn } from "@/lib/utils";
 import {
   BADGE_R,

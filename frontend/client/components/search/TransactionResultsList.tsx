@@ -7,7 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { ExternalLink } from "@/components/ui/external-link";
 import { FlagAsInaccurateButton } from "@/components/FlagAsInaccurateButton";
 import { StarButton } from "@/components/StarButton";
-import type { ResultsDensity, ResultsSortField } from "@/components/ResultsToolbar";
+import type { ResultsDensity, ResultsSortField } from "@/components/search/ResultsToolbar";
 import { formatCompactCurrencyValue, formatDateValue, formatEnumValue } from "@/lib/format-utils";
 import { formatIndustry } from "@/lib/naics";
 import { cn } from "@/lib/utils";

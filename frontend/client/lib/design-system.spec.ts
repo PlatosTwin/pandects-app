@@ -56,13 +56,13 @@ describe("design system", () => {
       .filter(({ source }) => /(?<![\w-])max-w-7xl(?![\w-])/.test(source))
       .map(({ name }) => name);
     expect(offenders).toEqual([]);
-    for (const file of ["components/Navigation.tsx", "components/Footer.tsx", "components/PageShell.tsx"]) {
+    for (const file of ["components/navigation/Navigation.tsx", "components/Footer.tsx", "components/PageShell.tsx"]) {
       expect(fs.readFileSync(path.join(clientRoot, file), "utf8"), file).toContain("app-frame");
     }
     expect(fs.readFileSync(path.join(clientRoot, "pages/search/SearchQueryBar.tsx"), "utf8")).toContain(
       "app-frame-bleed",
     );
-    expect(fs.readFileSync(path.join(clientRoot, "components/Navigation.tsx"), "utf8")).not.toContain(
+    expect(fs.readFileSync(path.join(clientRoot, "components/navigation/Navigation.tsx"), "utf8")).not.toContain(
       "app-frame-bleed",
     );
   });

@@ -12,7 +12,7 @@ import {
   type NavLinkItem,
 } from "@/components/navigation-links";
 import { NavItemLink, useShowLock } from "@/components/NavLinkParts";
-import { ThemeToggle } from "@/components/ThemeToggle";
+import { ThemeToggle } from "@/components/navigation/ThemeToggle";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 const AuthMenu = lazy(() =>
-  import("@/components/AuthMenu").then((mod) => ({ default: mod.AuthMenu })),
+  import("@/components/auth/AuthMenu").then((mod) => ({ default: mod.AuthMenu })),
 );
 
 function AuthMenuFallback() {

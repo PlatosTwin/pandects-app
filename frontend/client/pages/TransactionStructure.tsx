@@ -21,8 +21,8 @@ import {
   TransactionChartKey,
   TransactionChartLegend,
   entityTypeLine,
-} from "@/components/TransactionChartDiagram";
-import { TransactionChartHint } from "@/components/TransactionChartHint";
+} from "@/components/transaction-chart/TransactionChartDiagram";
+import { TransactionChartHint } from "@/components/transaction-chart/TransactionChartHint";
 import { Badge, badgeVariants } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Eyebrow } from "@/components/ui/eyebrow";

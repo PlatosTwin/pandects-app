@@ -4,7 +4,7 @@ import { ListTree, Search } from "lucide-react";
 
 import { PageShell } from "@/components/PageShell";
 import { EmptyState, ErrorState } from "@/components/StateMessage";
-import { TaxonomyExportButtons } from "@/components/TaxonomyExportButtons";
+import { TaxonomyExportButtons } from "@/components/taxonomy/TaxonomyExportButtons";
 import { TaxonomyNodePanel } from "@/components/taxonomy/TaxonomyNodePanel";
 import {
   countNoun,

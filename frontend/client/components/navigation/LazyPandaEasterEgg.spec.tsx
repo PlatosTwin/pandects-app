@@ -4,7 +4,7 @@ import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LazyPandaEasterEgg } from "./LazyPandaEasterEgg";
 
-vi.mock("@/components/PandaEasterEgg", () => ({ default: () => null }));
+vi.mock("@/components/navigation/PandaEasterEgg", () => ({ default: () => null }));
 
 function renderPanda() {
   return render(<LazyPandaEasterEgg containerRef={createRef<HTMLElement>()} />);
