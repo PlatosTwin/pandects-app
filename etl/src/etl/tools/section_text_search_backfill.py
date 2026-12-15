@@ -15,10 +15,9 @@ import argparse
 from pathlib import Path
 import re
 
-from dotenv import load_dotenv
 from sqlalchemy.engine import Engine
 
-from etl.utils.db_env import build_engine_from_env, validate_schema_name
+from etl.utils.db_env import build_engine_from_env, load_env_file, validate_schema_name
 from etl.utils.section_text_search import (
     refresh_section_text_search,
     select_section_text_backfill_agreements,
@@ -161,7 +160,7 @@ def run_backfill(engine: Engine, args: argparse.Namespace) -> None:
 
 def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
-    _ = load_dotenv(args.env_file, override=False)
+    _ = load_env_file(args.env_file)
     db = build_engine_from_env()
     run_backfill(db.get_engine(), args)
 

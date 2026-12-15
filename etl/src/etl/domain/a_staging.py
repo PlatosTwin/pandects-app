@@ -105,7 +105,7 @@ _AUTO_VERIFY_INCLUDE_PHRASES = (
 _AUTO_VERIFY_EXCLUDE_PHRASES = ("amend", "restate")
 
 
-def _compute_minhash(rendered_text: str) -> MinHash:
+def compute_minhash(rendered_text: str) -> MinHash:
     """Compute a MinHash signature for near-duplicate detection.
     
     Uses only the first 20,000 characters to focus on the main agreement content
@@ -153,7 +153,7 @@ def fetch_document_signature(
     if fetch_result is None:
         return None
     content, is_txt, is_html = fetch_result
-    agreement_text, page_count = _render_agreement_text_and_page_count(
+    agreement_text, page_count = render_agreement_text_and_page_count(
         content, is_txt=is_txt, is_html=is_html
     )
     return (
@@ -167,14 +167,14 @@ def fetch_exhibit_signature(exhibit_url: str, *, user_agent: str = SEC_USER_AGEN
     if fetch_result is None:
         return None
     content, is_txt, is_html = fetch_result
-    agreement_text, page_count = _render_agreement_text_and_page_count(
+    agreement_text, page_count = render_agreement_text_and_page_count(
         content, is_txt=is_txt, is_html=is_html
     )
     return ExhibitSignature(
         page_count=page_count,
         auto_status_verified=should_auto_verify_agreement(agreement_text, page_count),
         content_fingerprint=_compute_content_fingerprint(agreement_text),
-        minhash=_compute_minhash(agreement_text),
+        minhash=compute_minhash(agreement_text),
     )
 
 
@@ -264,7 +264,7 @@ def classify_exhibit_candidates(
                 context.log.info(f"Skipping unsupported file type: {candidate.exhibit_url}")
                 continue
             content, is_txt, is_html = fetch_result
-            agreement_text, page_count = _render_agreement_text_and_page_count(
+            agreement_text, page_count = render_agreement_text_and_page_count(
                 content, is_txt=is_txt, is_html=is_html
             )
             auto_status_verified = should_auto_verify_agreement(
@@ -409,7 +409,7 @@ def fetch_new_filings_sec_index(
     return results
 
 
-def _render_agreement_text_and_page_count(
+def render_agreement_text_and_page_count(
     content: str, is_txt: bool, is_html: bool
 ) -> tuple[str, int]:
     pages = split_to_pages(content, is_txt=is_txt, is_html=is_html)

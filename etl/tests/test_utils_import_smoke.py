@@ -45,7 +45,7 @@ _TOOLS_MODULES = (
     "xml_builder_change_report",
 )
 
-_PACKAGES = {"utils": _UTILS_MODULES, "tools": _TOOLS_MODULES}
+_PACKAGES: dict[str, tuple[str, ...]] = {"utils": _UTILS_MODULES, "tools": _TOOLS_MODULES}
 
 # Runs in a child process because an audit hook cannot be removed once added.
 _IMPORT_SCRIPT = """

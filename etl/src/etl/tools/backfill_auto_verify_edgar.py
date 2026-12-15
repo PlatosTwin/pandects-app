@@ -10,14 +10,10 @@ from __future__ import annotations
 
 import argparse
 import logging
-import os
 import threading
-import time
-from collections import deque
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
-from pathlib import Path
 from typing import cast
 
 import requests
@@ -26,16 +22,17 @@ from sqlalchemy.engine import Connection
 from requests.models import Response
 from requests.sessions import Session
 
-from etl.defs.resources import DBResource, PipelineConfig
+from etl.defs.resources import PipelineConfig
 from etl.domain.a_staging import (
-    _render_agreement_text_and_page_count,
+    render_agreement_text_and_page_count,
     should_auto_verify_agreement,
 )
-from etl.domain.a_staging_sec_fetch import _FETCH_MAX_RETRIES, _FETCH_RETRY_BACKOFF_BASE
+from etl.utils.db_env import ETL_ENV_PATH, db_resource_from_env, load_env_file
+from etl.utils.sec_fetch import SecRateLimiter, sec_get
 from etl.utils.sec_utils import SEC_USER_AGENT
 
 
-_ENV_PATH = Path(__file__).resolve().parents[3] / ".env"
+_LOG = logging.getLogger(__name__)
 _UPDATE_BATCH_SIZE = 200
 _SCAN_BATCH_SIZE = 100
 
@@ -60,105 +57,6 @@ class BatchOutcome:
     checked: int
     matched_uuids: list[str]
     failed: int
-
-
-class _SecRateLimitedFetcher:
-    def __init__(self, *, max_requests: int, window_seconds: float) -> None:
-        self._max_requests = max_requests
-        self._window_seconds = window_seconds
-        self._request_times: deque[float] = deque()
-        self._rate_lock = threading.Lock()
-        self._thread_local = threading.local()
-        self._sessions: list[Session] = []
-        self._sessions_lock = threading.Lock()
-
-    def close(self) -> None:
-        for session in self._sessions:
-            session.close()
-
-    def _acquire_rate_slot(self) -> None:
-        if self._max_requests <= 0 or self._window_seconds <= 0:
-            return
-        while True:
-            with self._rate_lock:
-                now = time.monotonic()
-                while self._request_times and now - self._request_times[0] >= self._window_seconds:
-                    _ = self._request_times.popleft()
-                if len(self._request_times) < self._max_requests:
-                    self._request_times.append(now)
-                    return
-                wait_seconds = self._window_seconds - (now - self._request_times[0])
-            time.sleep(wait_seconds)
-
-    def _get_session(self) -> Session:
-        session = getattr(self._thread_local, "session", None)
-        if session is None:
-            session = Session()
-            self._thread_local.session = session
-            with self._sessions_lock:
-                self._sessions.append(session)
-        return session
-
-    def rate_limited_get(self, url: str, **kwargs: object) -> Response:
-        self._acquire_rate_slot()
-        session = self._get_session()
-        session_get = cast(Callable[..., Response], session.get)
-        last_exception: Exception | None = None
-        for attempt in range(_FETCH_MAX_RETRIES):
-            try:
-                response = session_get(url, **kwargs)
-                response.raise_for_status()
-                return response
-            except requests.exceptions.HTTPError as exc:
-                error_response = cast(Response | None, exc.response)
-                status_code = (
-                    cast(int, cast(object, error_response.status_code))
-                    if error_response is not None
-                    else None
-                )
-                if status_code in {429, 500, 502, 503, 504}:
-                    last_exception = exc
-                    if attempt < _FETCH_MAX_RETRIES - 1:
-                        wait_time = _FETCH_RETRY_BACKOFF_BASE ** (attempt + 1)
-                        time.sleep(wait_time)
-                        continue
-                raise
-            except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as exc:
-                last_exception = exc
-                if attempt < _FETCH_MAX_RETRIES - 1:
-                    wait_time = _FETCH_RETRY_BACKOFF_BASE ** (attempt + 1)
-                    time.sleep(wait_time)
-                    continue
-                raise
-        if last_exception:
-            raise last_exception
-        raise RuntimeError("Unexpected: retry loop exited without result")
-
-
-def _load_env(path: Path) -> None:
-    if not path.exists():
-        logging.warning("Env file not found at %s; using existing environment.", path)
-        return
-    with path.open("r", encoding="utf-8") as handle:
-        for raw_line in handle:
-            line = raw_line.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            key, value = line.split("=", 1)
-            key = key.strip()
-            value = value.strip().strip('"').strip("'")
-            if key and key not in os.environ:
-                os.environ[key] = value
-
-
-def _build_db_resource() -> DBResource:
-    return DBResource(
-        user=os.environ["MARIADB_USER"],
-        password=os.environ["MARIADB_PASSWORD"],
-        host=os.environ["MARIADB_HOST"],
-        port=os.environ["MARIADB_PORT"],
-        database=os.environ["MARIADB_DATABASE"],
-    )
 
 
 def _iter_candidates(
@@ -236,7 +134,7 @@ def agreement_matches_auto_verify_rule(
     if fetch_result is None:
         return False
     content, is_txt, is_html = fetch_result
-    rendered_text, page_count = _render_agreement_text_and_page_count(
+    rendered_text, page_count = render_agreement_text_and_page_count(
         content,
         is_txt=is_txt,
         is_html=is_html,
@@ -254,15 +152,25 @@ def collect_matching_agreement_uuids(
 ) -> BatchOutcome:
     resolved_stats = stats or ScanStats()
     matched_uuids: list[str] = []
-    fetcher = _SecRateLimitedFetcher(
-        max_requests=rate_limit_max_requests,
-        window_seconds=rate_limit_window_seconds,
-    )
+    limiter = SecRateLimiter(rate_limit_max_requests, rate_limit_window_seconds)
+    thread_local = threading.local()
+    sessions: list[Session] = []
+    sessions_lock = threading.Lock()
+
+    def rate_limited_get(url: str, **kwargs: object) -> Response:
+        session = cast(Session | None, getattr(thread_local, "session", None))
+        if session is None:
+            session = Session()
+            thread_local.session = session
+            with sessions_lock:
+                sessions.append(session)
+        return sec_get(session.get, url, log=_LOG, limiter=limiter, **kwargs)
+
     try:
         def scan_candidate(candidate: AgreementCandidate) -> tuple[str, bool]:
             is_match = agreement_matches_auto_verify_rule(
                 candidate.url,
-                fetcher.rate_limited_get,
+                rate_limited_get,
             )
             return candidate.agreement_uuid, is_match
 
@@ -301,7 +209,8 @@ def collect_matching_agreement_uuids(
                     else:
                         resolved_stats.skipped_non_matches += 1
     finally:
-        fetcher.close()
+        for session in sessions:
+            session.close()
     return BatchOutcome(
         checked=resolved_stats.scanned,
         matched_uuids=matched_uuids,
@@ -382,8 +291,9 @@ def run(
         level=logging.INFO,
         format="%(asctime)s %(levelname)s backfill_auto_verify_edgar: %(message)s",
     )
-    _load_env(_ENV_PATH)
-    db = _build_db_resource()
+    if not load_env_file(ETL_ENV_PATH):
+        logging.warning("Env file not found at %s; using existing environment.", ETL_ENV_PATH)
+    db = db_resource_from_env()
     engine = db.get_engine()
 
     with engine.connect() as conn:

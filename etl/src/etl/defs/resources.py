@@ -19,6 +19,7 @@ from sqlalchemy.engine import URL, Engine
 from sqlalchemy.exc import DisconnectionError
 
 from etl.utils import billed
+from etl.utils.schema_guards import validate_schema_name
 from etl.models.page_classifier_revamp.inference import ClassifierInference
 from etl.models.page_classifier_revamp.inference import ReviewModelInference
 from etl.models.ner.ner_inference import NERInference
@@ -162,8 +163,13 @@ class DBResource(dg.ConfigurableResource[object]):
     _engine: Engine | None = PrivateAttr(default=None)
 
     def get_engine(self) -> Engine:
-        """Return this resource's SQLAlchemy engine, created on the first call."""
+        """Return this resource's SQLAlchemy engine, created on the first call.
+
+        Raises ValueError when the database name is not a plain SQL name: callers put it
+        into SQL text as the schema.
+        """
         if self._engine is None:
+            _ = validate_schema_name(self.database)
             url = URL.create(
                 "mariadb+mysqldb",
                 username=self.user,

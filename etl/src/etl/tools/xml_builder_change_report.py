@@ -47,15 +47,11 @@ _engine_cache: Any = None
 def _engine() -> Any:
     global _engine_cache
     if _engine_cache is None:
-        from etl.defs.resources import DBResource
+        from etl.utils.db_env import db_resource_from_env
 
-        _engine_cache = DBResource(
-            host=os.environ["MARIADB_HOST"],
-            port=os.environ.get("MARIADB_PORT", "3306"),
-            user=os.environ["MARIADB_USER"],
-            password=os.environ["MARIADB_PASSWORD"],
-            database=os.environ["MARIADB_DATABASE"],
-        ).get_engine()
+        # backend/.env may leave MARIADB_PORT out; the backend then uses 3306.
+        _ = os.environ.setdefault("MARIADB_PORT", "3306")
+        _engine_cache = db_resource_from_env().get_engine()
     return _engine_cache
 
 

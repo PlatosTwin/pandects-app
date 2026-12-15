@@ -16,15 +16,11 @@ from etl.defs.resources import PipelineConfig
 from etl.domain.a_staging import StagingFetchSettings, classify_exhibit_candidates
 from etl.domain.protocols import PrintLogger
 from etl.models.exhibit_classifier.exhibit_classifier import ExhibitClassifier
+from etl.models.exhibit_classifier.exhibit_classifier_constants import EXHIBIT_CLASSIFIER_PATH
 
 
 class _CliContext:
     log: PrintLogger = PrintLogger()
-
-
-def _default_model_path() -> Path:
-    base_dir = Path(__file__).resolve().parents[1]
-    return base_dir / "models" / "exhibit_classifier" / "model_files" / "exhibit-classifier.joblib"
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -44,7 +40,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     _ = parser.add_argument(
         "--model-path",
-        default=str(_default_model_path()),
+        default=str(EXHIBIT_CLASSIFIER_PATH),
         help="Path to the trained exhibit classifier model.",
     )
     _ = parser.add_argument(

@@ -1,23 +1,32 @@
-"""Local MariaDB engine construction from etl/.env, plus SQL-name validators.
+"""Database settings from the environment and env files, plus SQL-name validators.
 
-Committed home for the small pieces of DB plumbing that maintenance scripts
-share. Historically these lived in etl.utils.reset_stuck_agreements, which is
-gitignored, so committed modules importing from it could not run from a clean
-checkout.
+Every ETL tool and command that reads MARIADB_* from the environment builds its
+connection here, so one place decides which settings are required.
 """
 
 from __future__ import annotations
 
 import os
-import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
-from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
 
-SCHEMA_RE: Final[re.Pattern[str]] = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+from etl.utils.schema_guards import SCHEMA_RE as SCHEMA_RE
+from etl.utils.schema_guards import validate_schema_name as validate_schema_name
+
+if TYPE_CHECKING:
+    from etl.defs.resources import DBResource
+
+ETL_ENV_PATH: Final[Path] = Path(__file__).resolve().parents[3] / ".env"
+DB_SETTINGS: Final[tuple[str, ...]] = (
+    "MARIADB_USER",
+    "MARIADB_PASSWORD",
+    "MARIADB_HOST",
+    "MARIADB_PORT",
+    "MARIADB_DATABASE",
+)
 
 
 @dataclass(frozen=True)
@@ -29,11 +38,16 @@ class RuntimeDb:
         return self.engine
 
 
-def _load_local_env() -> None:
-    env_path = Path(__file__).resolve().parents[3] / ".env"
-    if not env_path.exists():
-        return
-    for raw_line in env_path.read_text().splitlines():
+def load_env_file(path: Path, *, required: bool = False) -> bool:
+    """Load KEY=VALUE lines into the environment. A key that is already set keeps its value.
+
+    Returns False when the file does not exist, or raises FileNotFoundError if required.
+    """
+    if not path.exists():
+        if required:
+            raise FileNotFoundError(f"env file not found: {path}")
+        return False
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
         line = raw_line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
@@ -41,31 +55,29 @@ def _load_local_env() -> None:
         key = key.strip()
         if not key or key in os.environ:
             continue
-        value = value.strip().strip('"').strip("'")
-        os.environ[key] = value
+        os.environ[key] = value.strip().strip('"').strip("'")
+    return True
 
 
-def _require_env(name: str) -> str:
-    value = os.getenv(name)
-    if value is None or value == "":
-        raise RuntimeError(f"Required environment variable {name} is missing.")
-    return value
+def db_resource_from_env(*, missing_hint: str = "") -> DBResource:
+    """A DBResource from the five MARIADB_* settings, which must all be set and non-empty."""
+    # Imported here so that importing this module does not load Dagster and the model code.
+    from etl.defs.resources import DBResource
+
+    missing = [name for name in DB_SETTINGS if not os.environ.get(name)]
+    if missing:
+        raise RuntimeError("Missing database settings: " + ", ".join(missing) + "." + missing_hint)
+    return DBResource(
+        user=os.environ["MARIADB_USER"],
+        password=os.environ["MARIADB_PASSWORD"],
+        host=os.environ["MARIADB_HOST"],
+        port=os.environ["MARIADB_PORT"],
+        database=os.environ["MARIADB_DATABASE"],
+    )
 
 
 def build_engine_from_env() -> RuntimeDb:
-    _load_local_env()
-    user = _require_env("MARIADB_USER")
-    password = _require_env("MARIADB_PASSWORD")
-    host = _require_env("MARIADB_HOST")
-    port = _require_env("MARIADB_PORT")
-    database = _require_env("MARIADB_DATABASE")
-    engine = create_engine(
-        f"mariadb+mysqldb://{user}:{password}@{host}:{port}/{database}"
-    )
-    return RuntimeDb(engine=engine, database=database)
-
-
-def validate_schema_name(schema: str) -> str:
-    if not SCHEMA_RE.fullmatch(schema):
-        raise ValueError(f"Invalid schema name: {schema!r}")
-    return schema
+    """Load etl/.env, then build the engine from MARIADB_*."""
+    _ = load_env_file(ETL_ENV_PATH)
+    db = db_resource_from_env()
+    return RuntimeDb(engine=db.get_engine(), database=db.database)
