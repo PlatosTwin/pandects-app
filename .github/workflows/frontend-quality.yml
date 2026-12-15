@@ -1,8 +1,41 @@
 name: Frontend Quality
 
-# Reusable quality checks for frontend/. Called by OSS Quality (PRs and
-# non-deploy pushes) and by Deploy Frontend (gates flyctl on a green run).
+# Quality checks for frontend/. Runs on PRs and non-deploy pushes, and is
+# called by Deploy Frontend (gates flyctl on a green run).
+
+# github.workflow is the caller's name under workflow_call, so the run inside
+# Deploy Frontend never shares a group with a standalone run on main.
+concurrency:
+  group: frontend-quality-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
+  pull_request:
+    paths:
+      - "frontend/**"
+      - "branding/**"
+      - "LICENSE.md"
+      - "backend/openapi/**"
+      # Read by frontend tests.
+      - "backend/services/transaction_chart_schema.py"
+      - "backend/schemas/transaction_charts.py"
+      - "backend/transaction_charts/examples/**"
+      - "etl/tests/fixtures/reader_offset_contract/**"
+      - ".nvmrc"
+      - ".github/workflows/frontend-quality.yml"
+  # Pushes to main that touch frontend/**, branding/** or LICENSE.md run
+  # these checks via Deploy Frontend, so they are not listed here.
+  push:
+    branches: [ main ]
+    paths:
+      - "backend/openapi/**"
+      # Read by frontend tests.
+      - "backend/services/transaction_chart_schema.py"
+      - "backend/schemas/transaction_charts.py"
+      - "backend/transaction_charts/examples/**"
+      - "etl/tests/fixtures/reader_offset_contract/**"
+      - ".nvmrc"
+      - ".github/workflows/frontend-quality.yml"
   workflow_call:
 
 permissions:
@@ -24,7 +57,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
-          node-version: "24"
+          node-version-file: ".nvmrc"
           cache: "npm"
           cache-dependency-path: "frontend/package-lock.json"
 
@@ -43,6 +76,9 @@ jobs:
 
       - name: Run frontend lint
         run: npm run lint
+
+      - name: Check for unused files, exports and dependencies
+        run: npm run check:unused
 
       # The deploy passes [build.args] from fly.toml to the Docker build, so
       # the client build here uses the same values from the same file.

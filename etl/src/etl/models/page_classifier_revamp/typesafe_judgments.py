@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any, TypedDict, cast
 
 import requests
+from requests.adapters import HTTPAdapter
 
 from .page_types import PAGE_LABELS, AgreementDocument, FeatureDict
 
@@ -293,6 +294,9 @@ def fetch_page_judgments(
         errors: dict[str, BaseException] = {}
         write_error: OSError | None = None
         with requests.Session() as session, ThreadPoolExecutor(max_workers=TYPESAFE_CONCURRENCY) as pool:
+            # The default pool keeps 10 connections; size it to the worker count so no thread's
+            # connection is dropped and reopened.
+            session.mount("https://", HTTPAdapter(pool_connections=1, pool_maxsize=TYPESAFE_CONCURRENCY))
             futures = {
                 pool.submit(_request_judgment, session, resolved_api_key, missing[key]): key for key in keys
             }

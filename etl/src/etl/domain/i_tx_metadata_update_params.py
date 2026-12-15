@@ -73,6 +73,7 @@ def _sanitize_web_search_metadata_obj(
     *,
     filing_date: object | None,
     pending_max_age_years: int,
+    today: date | None = None,
 ) -> Dict[str, Any]:
     sanitized = copy.deepcopy(tx_metadata_obj)
     metadata_sources = sanitized.get("metadata_sources")
@@ -130,7 +131,7 @@ def _sanitize_web_search_metadata_obj(
         except (TypeError, ValueError):
             filing_date_obj = None
         if filing_date_obj is not None:
-            cutoff = _date_years_ago(date.today(), pending_max_age_years)
+            cutoff = _date_years_ago(today or date.today(), pending_max_age_years)
             if filing_date_obj <= cutoff:
                 sanitized["deal_status"] = None
     return sanitized
@@ -167,27 +168,59 @@ def _close_before_announce_allowed_for_target(tx_metadata_obj: Dict[str, Any]) -
     return not target_public
 
 
-def build_tx_metadata_update_params(
-    *,
-    agreement_uuid: str,
-    tx_metadata_obj: Dict[str, Any],
-    filing_date: object | None = None,
-    pending_max_age_years: int = 3,
-) -> Dict[str, Any]:
-    if pending_max_age_years < 0:
-        raise ValueError("pending_max_age_years must be >= 0.")
+def _to_float_or_none(v: Any) -> Optional[float]:
+    if v is None:
+        return None
+    if isinstance(v, (int, float)):
+        return float(v)
+    raise TypeError("Price component must be a number or null.")
 
+
+def _validate_naics(code: object | None, *, field_name: str) -> Optional[str]:
+    if code is None:
+        return None
+    if not isinstance(code, str):
+        raise TypeError(f"{field_name} must be a string or null.")
+    c = code.strip()
+    if not re.fullmatch(r"\d{2}|\d{3}", c):
+        raise TypeError(f"{field_name} must be a 2- or 3-digit NAICS code string or null.")
+    return c
+
+
+def _validate_date_str(v: object | None, *, field_name: str) -> Optional[str]:
+    # Stricter than _parse_optional_date_like: only a string is accepted, and the
+    # error messages differ, so the two are kept apart.
+    if v is None:
+        return None
+    if not isinstance(v, str):
+        raise TypeError(f"{field_name} must be a string or null.")
+    s = v.strip()
+    m = re.match(r"^(\d{4}-\d{2}-\d{2})$", s)
+    if not m:
+        raise TypeError(f"{field_name} must be a YYYY-MM-DD string or null.")
+    try:
+        _ = datetime.strptime(m.group(1), "%Y-%m-%d")
+    except ValueError as exc:
+        raise TypeError(f"{field_name} must be a valid calendar date in YYYY-MM-DD format.") from exc
+    return m.group(1)
+
+
+def _price_params(
+    tx_metadata_obj: Dict[str, Any],
+) -> tuple[
+    Optional[str],
+    Optional[float],
+    Optional[float],
+    Optional[float],
+    Optional[float],
+    Optional[float],
+    Optional[float],
+]:
+    """Consideration, the cash, stock, assets, rollover and buyer-owned legs, and the total."""
     consideration = map_consideration_type_to_db(tx_metadata_obj.get("consideration_type"))
     price = tx_metadata_obj.get("purchase_price")
     if not isinstance(price, dict):
         raise TypeError("purchase_price must be an object.")
-
-    def _to_float_or_none(v: Any) -> Optional[float]:
-        if v is None:
-            return None
-        if isinstance(v, (int, float)):
-            return float(v)
-        raise TypeError("Price component must be a number or null.")
 
     price_cash = _to_float_or_none(price.get("cash"))
     price_stock = _to_float_or_none(price.get("stock"))
@@ -229,17 +262,19 @@ def build_tx_metadata_update_params(
             price_total = None
     if price_total is not None and price_total > 0.0 and price_rollover is not None:
         price_total = float(price_total + price_rollover)
+    return (
+        consideration,
+        price_cash,
+        price_stock,
+        price_assets,
+        price_rollover,
+        price_buyer_owned,
+        price_total,
+    )
 
-    target_type = map_public_flag_to_type(tx_metadata_obj.get("target_public"))
-    acquirer_type = map_public_flag_to_type(tx_metadata_obj.get("acquirer_public"))
 
-    target_pe = tx_metadata_obj.get("target_pe")
-    if target_pe is not None and not isinstance(target_pe, bool):
-        raise TypeError("target_pe must be a boolean or null.")
-    acquirer_pe = tx_metadata_obj.get("acquirer_pe")
-    if acquirer_pe is not None and not isinstance(acquirer_pe, bool):
-        raise TypeError("acquirer_pe must be a boolean or null.")
-
+def _cited_fields(tx_metadata_obj: Dict[str, Any]) -> tuple[Dict[str, Any], Optional[str], set[str]]:
+    """Check metadata_sources; return it, its notes and the fields its citations cover."""
     sources_obj = tx_metadata_obj.get("metadata_sources")
     if not isinstance(sources_obj, dict):
         raise TypeError("metadata_sources must be an object.")
@@ -275,41 +310,19 @@ def build_tx_metadata_update_params(
         if not isinstance(excerpt, str) or not excerpt.strip():
             raise TypeError("metadata_sources.citations[].excerpt must be a non-empty string.")
         cited_fields.add(field_name)
-    def _validate_naics(code: object | None, *, field_name: str) -> Optional[str]:
-        if code is None:
-            return None
-        if not isinstance(code, str):
-            raise TypeError(f"{field_name} must be a string or null.")
-        c = code.strip()
-        if not re.fullmatch(r"\d{2}|\d{3}", c):
-            raise TypeError(f"{field_name} must be a 2- or 3-digit NAICS code string or null.")
-        return c
+    return sources_obj, notes, cited_fields
 
-    target_industry = _validate_naics(
-        tx_metadata_obj.get("target_industry"), field_name="target_industry"
-    )
-    acquirer_industry = _validate_naics(
-        tx_metadata_obj.get("acquirer_industry"), field_name="acquirer_industry"
-    )
 
-    def _validate_date_str(v: object | None, *, field_name: str) -> Optional[str]:
-        if v is None:
-            return None
-        if not isinstance(v, str):
-            raise TypeError(f"{field_name} must be a string or null.")
-        s = v.strip()
-        m = re.match(r"^(\d{4}-\d{2}-\d{2})$", s)
-        if not m:
-            raise TypeError(f"{field_name} must be a YYYY-MM-DD string or null.")
-        try:
-            _ = datetime.strptime(m.group(1), "%Y-%m-%d")
-        except ValueError as exc:
-            raise TypeError(f"{field_name} must be a valid calendar date in YYYY-MM-DD format.") from exc
-        return m.group(1)
-
-    announce_date = _validate_date_str(tx_metadata_obj.get("announce_date"), field_name="announce_date")
-    close_date = _validate_date_str(tx_metadata_obj.get("close_date"), field_name="close_date")
-
+def _deal_status(
+    tx_metadata_obj: Dict[str, Any],
+    *,
+    announce_date: Optional[str],
+    close_date: Optional[str],
+    filing_date: object | None,
+    pending_max_age_years: int,
+    today: date | None,
+) -> Optional[str]:
+    """Check deal_status against the dates. A pending deal filed too long ago gets no status."""
     deal_status_raw = tx_metadata_obj.get("deal_status")
     deal_status = None
     if deal_status_raw is not None:
@@ -336,9 +349,63 @@ def build_tx_metadata_update_params(
         raise ValueError("deal_status='pending' requires close_date to be null.")
     filing_date_obj = _parse_optional_date_like(filing_date, field_name="filing_date")
     if deal_status == "pending" and filing_date_obj is not None:
-        cutoff = _date_years_ago(date.today(), pending_max_age_years)
+        cutoff = _date_years_ago(today or date.today(), pending_max_age_years)
         if filing_date_obj <= cutoff:
             deal_status = None
+    return deal_status
+
+
+def build_tx_metadata_update_params(
+    *,
+    agreement_uuid: str,
+    tx_metadata_obj: Dict[str, Any],
+    filing_date: object | None = None,
+    pending_max_age_years: int = 3,
+    today: date | None = None,
+) -> Dict[str, Any]:
+    if pending_max_age_years < 0:
+        raise ValueError("pending_max_age_years must be >= 0.")
+
+    (
+        consideration,
+        price_cash,
+        price_stock,
+        price_assets,
+        price_rollover,
+        price_buyer_owned,
+        price_total,
+    ) = _price_params(tx_metadata_obj)
+
+    target_type = map_public_flag_to_type(tx_metadata_obj.get("target_public"))
+    acquirer_type = map_public_flag_to_type(tx_metadata_obj.get("acquirer_public"))
+
+    target_pe = tx_metadata_obj.get("target_pe")
+    if target_pe is not None and not isinstance(target_pe, bool):
+        raise TypeError("target_pe must be a boolean or null.")
+    acquirer_pe = tx_metadata_obj.get("acquirer_pe")
+    if acquirer_pe is not None and not isinstance(acquirer_pe, bool):
+        raise TypeError("acquirer_pe must be a boolean or null.")
+
+    sources_obj, notes, cited_fields = _cited_fields(tx_metadata_obj)
+
+    target_industry = _validate_naics(
+        tx_metadata_obj.get("target_industry"), field_name="target_industry"
+    )
+    acquirer_industry = _validate_naics(
+        tx_metadata_obj.get("acquirer_industry"), field_name="acquirer_industry"
+    )
+
+    announce_date = _validate_date_str(tx_metadata_obj.get("announce_date"), field_name="announce_date")
+    close_date = _validate_date_str(tx_metadata_obj.get("close_date"), field_name="close_date")
+
+    deal_status = _deal_status(
+        tx_metadata_obj,
+        announce_date=announce_date,
+        close_date=close_date,
+        filing_date=filing_date,
+        pending_max_age_years=pending_max_age_years,
+        today=today,
+    )
 
     attitude = _validate_nullable_enum_standalone(
         tx_metadata_obj.get("attitude"),
@@ -459,12 +526,17 @@ def build_tx_metadata_update_params_web_search_only(
     search_count: int = 0,
     filing_date: object | None = None,
     pending_max_age_years: int = 3,
+    today: date | None = None,
 ) -> Dict[str, Any]:
-    """Build UPDATE params for web-search mode: same as full but omit target, acquirer, deal_type."""
+    """Build UPDATE params for web-search mode: same as full but omit target, acquirer, deal_type.
+
+    ``today`` anchors the pending-deal age cutoff; it defaults to the current date.
+    """
     sanitized_obj = _sanitize_web_search_metadata_obj(
         tx_metadata_obj,
         filing_date=filing_date,
         pending_max_age_years=pending_max_age_years,
+        today=today,
     )
     obj_with_deal_type = {
         **sanitized_obj,
@@ -479,5 +551,6 @@ def build_tx_metadata_update_params_web_search_only(
         tx_metadata_obj=obj_with_deal_type,
         filing_date=filing_date,
         pending_max_age_years=pending_max_age_years,
+        today=today,
     )
     return {k: v for k, v in params.items() if k not in ("target", "acquirer", "deal_type")}

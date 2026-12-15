@@ -284,5 +284,31 @@ class XmlPageTextTests(unittest.TestCase):
         self.assertIn("Employee;\n\nprovided", f_xml._xml_page_text(self._row("body", html=False)))
 
 
+class HiddenTagTests(unittest.TestCase):
+    def test_raw_check_is_wider_than_the_page_text_check(self) -> None:
+        # raw_block_joins and raw_spaces share is_hidden_tag. The HTML formatter's
+        # own check is kept apart and differs on these styles.
+        from bs4 import BeautifulSoup
+        from bs4.element import Tag
+
+        from etl.domain import raw_spaces
+        from etl.domain.b_html_format import _is_semantically_hidden_tag  # pyright: ignore[reportPrivateUsage]
+
+        self.assertIs(raw_spaces.is_hidden_tag, raw_block_joins.is_hidden_tag)
+        cases = {
+            "display:none": (True, True),
+            "display: none !important": (True, True),
+            "display:none!important": (True, False),
+            "visibility:hidden !important": (True, False),
+            "display:block;display:none": (True, False),
+            "font-weight:bold": (False, False),
+        }
+        for style, expected in cases.items():
+            with self.subTest(style=style):
+                tag = BeautifulSoup(f'<span style="{style}">x</span>', "html.parser").span
+                assert isinstance(tag, Tag)
+                self.assertEqual((raw_block_joins.is_hidden_tag(tag), _is_semantically_hidden_tag(tag)), expected)
+
+
 if __name__ == "__main__":
     unittest.main()

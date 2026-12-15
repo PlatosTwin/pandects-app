@@ -8,13 +8,13 @@ This folder holds the logic of each pipeline stage, apart from Dagster. The asse
 
 | Module | Used by | Pure | What it does |
 |---|---|---|---|
-| `a_staging.py` | defs: `a_staging_asset`; utils: `backfill_auto_verify_edgar`, `eval_dedupe_similarity` | no: SEC requests, exhibit classifier | Stage new filings: classify exhibit candidates, compute document signatures, merge batch duplicates; command-line run for debugging |
-| `a_staging_sec_fetch.py` | domain: `a_staging`; defs: `a_staging_asset`; utils: `backfill_auto_verify_edgar` | no: SEC requests | Read the SEC daily index (the company index when the form index is missing), find exhibit links in filings, fetch exhibit content with retries. A refused request, or a request that still fails after retries, raises so the staging day fails. A 404, a 410 or a malformed link skips only that filing. |
-| `b_pre_processing.py` | domain: `a_staging`; defs: `b_pre_processing_asset`; models: `exhibit_classifier/create_agreement_data` | no: SEC requests, page classifier (TypeSafe) | Pull agreement content, classify page types, build page rows |
+| `a_staging.py` | defs: `a_staging_asset`; utils: `backfill_auto_verify_edgar`, `eval_dedupe_similarity`, `staging_cli` | no: SEC requests through `etl.utils.sec_fetch`, exhibit classifier | Stage new filings: classify exhibit candidates, compute document signatures, keep one copy of each agreement in a batch |
+| `a_staging_sec_fetch.py` | utils: `backfill_auto_verify_edgar` | yes | Old import path of `etl/utils/sec_fetch.py`, which reads the SEC daily index, finds exhibit links and fetches exhibits and agreements with one retry policy. Kept only for scripts that still import it |
+| `b_pre_processing.py` | domain: `a_staging`; defs: `b_pre_processing_asset`; models: `exhibit_classifier/create_agreement_data` | no: SEC requests through `etl.utils.sec_fetch`, page classifier (TypeSafe) | Pull agreement content, classify page types, build page rows |
 | `b_html_format.py` | domain: `b_pre_processing` | no: Chrome subprocess (rendered mode only) | Turn HTML and text into clean page text, collapse tables, split pages |
 | `c_tagging.py` | defs: `c_tagging_asset` | yes | NER tagging over pages through a model protocol |
 | `d_ai_repair.py` | defs: `d_ai_repair_asset` | yes | AI repair of NER tags: window choice, prompts, batch lines, strict output parsing |
-| `f_xml.py` | domain: `xml_df_repairs`; defs: `f_xml_asset`, `f_xml_repair_cycle_asset`, `h_taxonomy_asset`; utils: `xml_builder_change_report` | yes | Assemble agreement XML from tagged pages |
+| `f_xml.py` | domain: `a_staging`, `staging_dedupe`, `xml_df_repairs`; defs: `f_xml_asset`, `f_xml_repair_cycle_asset`, `h_taxonomy_asset`; utils: `xml_builder_change_report` | yes | Assemble agreement XML from tagged pages |
 | `g_sections.py` | domain: `f_xml`, `tax_module`; defs: `g_sections_asset`; utils: `latest_sections_search`, `section_text_search` | yes | Extract sections and their search text from XML |
 | `h_taxonomy.py` | defs: `h_taxonomy_asset` | yes | Taxonomy prompts, request bodies and label serialization |
 | `i_tx_metadata.py` | defs: `i_tx_metadata_asset` | yes | Web-search transaction metadata: request bodies, retry context, response parsing and retry merge |
@@ -24,12 +24,13 @@ This folder holds the logic of each pipeline stage, apart from Dagster. The asse
 | `counsel.py` | defs: `i_tx_metadata_asset` | yes | Split, clean and name law-firm counsel |
 | `tax_module.py` | defs: `k_tax_module_asset` | yes | Find tax sections, extract tax clauses, build tax prompts |
 | `reader_index.py` | defs: `l_reader_index_asset`; utils: `reader_gold` | yes | Reader index: outline, defined terms and cross-references for one agreement XML |
-| `gating.py` | defs: `gating_asset`; utils: `post_asset_refresh` | no: runs SQL | Apply gating rules to the database |
-| `dedupe_signatures.py` | domain: `a_staging`; defs: `a_staging_asset`; utils: `agreement_signature_store`, `backfill_agreement_signatures`, `eval_dedupe_similarity` | yes | Content signatures and duplicate detection |
+| `gating.py` | agent: `cli` | yes | Old import path of `apply_gating`, which now lives in `etl/utils/gating_sql.py` |
+| `dedupe_signatures.py` | domain: `a_staging`, `staging_dedupe`; defs: `a_staging_asset`; utils: `agreement_signature_store`, `backfill_agreement_signatures`, `eval_dedupe_similarity` | yes | Content signatures and duplicate detection |
+| `staging_dedupe.py` | domain: `a_staging` | yes | Merge same-batch copies of one agreement and pick the copy to keep |
 | `taxonomy_pack.py` | no pipeline code (tests and `docs/plans/` scripts) | no: reads YAML files | Load and validate the taxonomy packs in `etl/taxonomy/` |
 | `xml_hard_rules.py` | domain: `xml_df_repairs`; defs: `d_ai_repair_asset`, `f_xml_asset`, `f_xml_repair_cycle_asset`; utils: `toc_validation_audit`, `xml_builder_change_report` | yes | Hard rules that decide whether an agreement XML tree is valid, and the reason codes for a failure |
 | `xml_df_repairs.py` | defs: `f_xml_asset`, `f_xml_repair_cycle_asset`; utils: `xml_builder_change_report` | yes | Safe tag repairs on the XML build DataFrames, kept only when they improve the hard-rule result |
-| `protocols.py` | domain: `c_tagging`, `h_taxonomy`; defs: `c_tagging_asset`, `h_taxonomy_asset` | yes | Shared structural types (`ContextProtocol`, `LoggerProtocol`) for domain functions that log through a Dagster context |
+| `protocols.py` | domain: `b_pre_processing`, `c_tagging`, `h_taxonomy`; defs: `c_tagging_asset`, `h_taxonomy_asset`; utils: `staging_cli` | yes | Shared structural types (`ContextProtocol`, `LoggerProtocol`) for domain functions that log through a Dagster context, and `PrintLogger` for calls without one |
 
 XML text-repair helpers, all pure:
 

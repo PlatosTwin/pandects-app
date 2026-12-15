@@ -1,3 +1,10 @@
+# Values here override the PipelineConfig defaults in
+# src/etl/defs/resources.py for every Dagster run and every etl.agent
+# command. Many differ from the code defaults (for example the batch
+# sizes), so read this file, not resources.py, to see what a run uses.
+#
+# staging_target_date caps staging: it ingests filings through this date.
+# Move it forward by hand at each data refresh.
 resources:
   pipeline_config:
     config:

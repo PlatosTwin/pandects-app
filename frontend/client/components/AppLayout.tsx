@@ -152,7 +152,7 @@ export function AppLayout() {
   }, []);
 
   useEffect(() => {
-    let cleanup = () => undefined;
+    let cleanup: () => void = () => {};
     const cancelScheduledInstall = scheduleWhenBrowserIdle(() => {
       cleanup = installOutboundLinkTracking();
     });

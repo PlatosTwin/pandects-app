@@ -29,11 +29,10 @@ from backend.routes.auth.zitadel_api import (
     ZitadelEmailVerificationRequiredError,
 )
 from backend.routes.auth.zitadel_config import (
+    _add_zitadel_resource_audience,
     _decode_zitadel_id_token,
     _website_zitadel_redirect_uri,
-    _zitadel_audience,
     _zitadel_client_id,
-    _zitadel_resource,
     _zitadel_token_endpoint,
 )
 from backend.core.deps import AuthDeps
@@ -736,12 +735,7 @@ class WebsiteAuthService:
             "code_verifier": code_verifier,
             "redirect_uri": _website_zitadel_redirect_uri(deps),
         }
-        resource = _zitadel_resource()
-        audience = _zitadel_audience()
-        if resource:
-            token_data["resource"] = resource
-        if audience:
-            token_data["audience"] = audience
+        _add_zitadel_resource_audience(token_data)
 
         token_payload = deps._oidc_fetch_json(_zitadel_token_endpoint(), data=token_data)
         access_token = token_payload.get("access_token")

@@ -1,4 +1,5 @@
 # pyright: reportAny=false, reportPrivateUsage=false
+import io
 import json
 import unittest
 from types import SimpleNamespace
@@ -258,6 +259,9 @@ class TaxonomyAssetTests(unittest.TestCase):
             }
         )
 
+        oai_client = FakeOpenAIClient(
+            output_text=output_text, offer=("files.create", "files.content", "batches.create")
+        )
         with (
             patch("etl.defs.h_taxonomy_asset.assert_tables_exist", return_value=None),
             patch(
@@ -273,12 +277,7 @@ class TaxonomyAssetTests(unittest.TestCase):
                     }
                 ],
             ),
-            patch(
-                "etl.defs.h_taxonomy_asset._oai_client",
-                return_value=FakeOpenAIClient(
-                    output_text=output_text, offer=("files.create", "files.content", "batches.create")
-                ),
-            ),
+            patch("etl.defs.h_taxonomy_asset._oai_client", return_value=oai_client),
             patch(
                 "etl.defs.h_taxonomy_asset._create_taxonomy_llm_lines",
                 wraps=taxonomy_asset_module._create_taxonomy_llm_lines,
@@ -310,6 +309,20 @@ class TaxonomyAssetTests(unittest.TestCase):
             )
 
         self.assertEqual(create_lines.call_args.kwargs["sections_per_request"], 1)
+        self.assertEqual(len(oai_client.files.created), 1)
+        upload = oai_client.files.created[0]
+        upload_file = cast(io.BytesIO, upload["file"])
+        self.assertEqual((upload["purpose"], upload_file.name), ("batch", "taxonomy_llm_requests.jsonl"))
+        request_lines = upload_file.getvalue().decode("utf-8").splitlines(keepends=True)
+        self.assertEqual(
+            "".join(request_lines),
+            "".join(json.dumps(json.loads(line), ensure_ascii=False) + "\n" for line in request_lines),
+        )
+        self.assertEqual({json.loads(line)["body"]["model"] for line in request_lines}, {"gpt-5.4-mini"})
+        self.assertEqual(
+            oai_client.batches.created,
+            [{"input_file_id": "file-1", "endpoint": "/v1/responses", "completion_window": "24h"}],
+        )
         self.assertEqual(conn.gold_update_payloads[0]["gold_label_payload"], '["law", "venue"]')
         self.assertEqual(conn.gold_update_payloads[0]["model_name"], "gpt-5.4-mini")
         apply_standard_ids_to_xml.assert_called_once_with(
@@ -476,6 +489,7 @@ class TaxonomyAssetTests(unittest.TestCase):
             taxonomy_section_title_regex=None,
             taxonomy_llm_model="gpt-5.4-mini",
             taxonomy_llm_sections_per_request=1,
+            enable_section_taxonomy=True,
             queue_run_mode=QueueRunMode.SINGLE_BATCH,
             runs_single_batch=lambda: True,
             resume_openai_batches=True,

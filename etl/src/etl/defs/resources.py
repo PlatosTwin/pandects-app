@@ -14,8 +14,9 @@ import dagster as dg
 import yaml
 from pydantic import PrivateAttr
 from typing_extensions import override
-from sqlalchemy import create_engine
-from sqlalchemy.engine import Engine
+from sqlalchemy import create_engine, event
+from sqlalchemy.engine import URL, Engine
+from sqlalchemy.exc import DisconnectionError
 
 from etl.utils import billed
 from etl.models.page_classifier_revamp.inference import ClassifierInference
@@ -34,6 +35,8 @@ from etl.models.taxonomy.ml.taxonomy_constants import (
 )
 
 PIPELINE_CONFIG_FILENAME = "pipeline_config.yaml"
+
+_READ_ONLY_SESSION_KEY = "etl_read_only_session"
 
 
 class PreProcessingMode(Enum):
@@ -156,17 +159,69 @@ class DBResource(dg.ConfigurableResource[object]):
     password: str
     database: str
 
+    _engine: Engine | None = PrivateAttr(default=None)
+
     def get_engine(self) -> Engine:
-        """Create a SQLAlchemy engine for the configured database."""
-        url = (
-            f"mariadb+mysqldb://{self.user}:{self.password}"
-            f"@{self.host}:{self.port}/{self.database}"
-        )
-        return create_engine(
-            url,
-            pool_pre_ping=True,
-            pool_recycle=3600,
-        )
+        """Return this resource's SQLAlchemy engine, created on the first call."""
+        if self._engine is None:
+            url = URL.create(
+                "mariadb+mysqldb",
+                username=self.user,
+                password=self.password,
+                host=self.host,
+                port=int(self.port),
+                database=self.database,
+            )
+            self._engine = create_engine(
+                url,
+                pool_pre_ping=True,
+                pool_recycle=3600,
+            )
+            _restore_read_write_after_read_only_sessions(self._engine)
+        return self._engine
+
+    @override
+    def teardown_after_execution(self, context: dg.InitResourceContext) -> None:
+        """Close the pooled connections when Dagster releases the resource."""
+        _ = context
+        if self._engine is not None:
+            self._engine.dispose()
+            self._engine = None
+
+
+def _restore_read_write_after_read_only_sessions(engine: Engine) -> None:
+    """Undo `SET SESSION TRANSACTION READ ONLY` before a pooled connection is reused.
+
+    Read-only etl.agent commands set that on their connection. The engine is
+    shared, so without this a later write in the same process could get the
+    read-only connection and fail with MariaDB error 1792.
+    """
+
+    @event.listens_for(engine, "before_cursor_execute")
+    def _mark_read_only(  # pyright: ignore[reportUnusedFunction]
+        conn: Any, cursor: Any, statement: str, parameters: Any, context: Any, executemany: bool
+    ) -> None:
+        _ = (cursor, parameters, context, executemany)
+        if " ".join(statement.split()).upper().startswith("SET SESSION TRANSACTION READ ONLY"):
+            conn.info[_READ_ONLY_SESSION_KEY] = True
+
+    @event.listens_for(engine, "checkout")
+    def _reset_read_only(  # pyright: ignore[reportUnusedFunction]
+        dbapi_connection: Any, connection_record: Any, connection_proxy: Any
+    ) -> None:
+        _ = connection_proxy
+        if not connection_record.info.get(_READ_ONLY_SESSION_KEY):
+            return
+        try:
+            cursor = dbapi_connection.cursor()
+            try:
+                cursor.execute("SET SESSION TRANSACTION READ WRITE")
+            finally:
+                cursor.close()
+        except Exception as exc:
+            # The pool drops this connection and checks out another one.
+            raise DisconnectionError("could not restore READ WRITE on a pooled connection") from exc
+        connection_record.info.pop(_READ_ONLY_SESSION_KEY, None)
 
 
 class ClassifierModel(dg.ConfigurableResource[object]):

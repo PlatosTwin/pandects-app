@@ -12,6 +12,7 @@ import csv
 import fcntl
 import importlib
 import json
+import logging
 import os
 import time
 import yaml
@@ -1133,4 +1134,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    # NERTagger reports its class weights through logging.
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     main()

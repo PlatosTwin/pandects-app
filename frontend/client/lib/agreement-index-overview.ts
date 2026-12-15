@@ -226,10 +226,8 @@ export function buildDealTypeChartData(
   const seriesByType = new Map(
     dealTypeSeries.map((series) => [series.dealType, series]),
   );
-  const yearMap = new Map<
-    number,
-    { year: number } & Record<string, number>
-  >();
+  type DealTypeYearRow = { year: number } & Record<string, number>;
+  const yearMap = new Map<number, DealTypeYearRow>();
 
   dealTypeSummary.forEach((row) => {
     const year = Number(row.year);
@@ -238,7 +236,7 @@ export function buildDealTypeChartData(
     const series = seriesByType.get(dealType);
     if (!series) return;
     const count = toCount(row.count);
-    const entry = yearMap.get(year) ?? { year };
+    const entry: DealTypeYearRow = yearMap.get(year) ?? { year };
     entry[series.key] = (entry[series.key] ?? 0) + count;
     yearMap.set(year, entry);
   });
@@ -275,18 +273,16 @@ export function buildStageSummaryRows(statusSummary: AgreementStatusYearRow[]) {
     { key: "2_tagging", label: "Tagging" },
     { key: "3_xml", label: "XML validation" },
   ] as const;
-  type StageKey = (typeof stageOrder)[number]["key"];
-  const stageMap = new Map<
-    StageKey,
-    { key: StageKey; label: string; staged: number; awaiting: number }
-  >(
-    stageOrder.map((stage) => [
-      stage.key,
-      { ...stage, staged: 0, awaiting: 0 },
-    ]),
+  const stageRows = stageOrder.map((stage) => ({
+    ...stage,
+    staged: 0,
+    awaiting: 0,
+  }));
+  const stageMap = new Map<string, (typeof stageRows)[number]>(
+    stageRows.map((stage) => [stage.key, stage]),
   );
   statusSummary.forEach((row) => {
-    const entry = stageMap.get(row.current_stage as StageKey);
+    const entry = stageMap.get(row.current_stage);
     if (!entry) return;
     const count = toCount(row.count);
     if (row.color === "yellow") {
@@ -295,7 +291,7 @@ export function buildStageSummaryRows(statusSummary: AgreementStatusYearRow[]) {
       entry.awaiting += count;
     }
   });
-  return stageOrder.map((stage) => stageMap.get(stage.key)!);
+  return stageRows;
 }
 
 export type StageSummaryRow = ReturnType<typeof buildStageSummaryRows>[number];

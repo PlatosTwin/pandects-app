@@ -77,6 +77,16 @@ def _zitadel_resource() -> str | None:
     return _zitadel_audience()
 
 
+def _add_zitadel_resource_audience(params: dict[str, str]) -> None:
+    """Add the configured resource and audience to authorize or token params."""
+    resource = _zitadel_resource()
+    audience = _zitadel_audience()
+    if resource:
+        params["resource"] = resource
+    if audience:
+        params["audience"] = audience
+
+
 def _zitadel_authorization_endpoint() -> str:
     raw = os.environ.get("MCP_OIDC_AUTHORIZATION_ENDPOINT", "").strip()
     if raw:

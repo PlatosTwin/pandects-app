@@ -1,9 +1,11 @@
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
 from __future__ import annotations
 
+import io
+import json
 import time
-from collections.abc import Callable, Mapping
-from typing import TYPE_CHECKING, Any, Literal
+from collections.abc import Callable, Iterable, Mapping
+from typing import TYPE_CHECKING, Any, Final, Literal
 
 from dagster import AssetExecutionContext
 from openai import (
@@ -19,6 +21,8 @@ if TYPE_CHECKING:
     from openai import OpenAI
 
 TERMINAL_BATCH_STATUSES = ("completed", "failed", "cancelled", "expired")
+
+COMPLETION_WINDOW: Final = "24h"
 
 # Retries after a 429 or 409, which reject the create before any batch exists.
 BATCH_CREATE_REJECTED_RETRIES = 2
@@ -81,6 +85,32 @@ def create_responses_batch_once(
                     + f"with input_file_id={input_file_id} in the OpenAI batch list and cancel it."
                 )
             raise
+
+
+def submit_jsonl_batch(
+    client: "OpenAI",
+    lines: Iterable[Mapping[str, Any]],
+    *,
+    filename: str,
+    sleep: Callable[[float], None] = time.sleep,
+) -> tuple[Any, Any]:
+    """Upload request lines as one JSONL file and create a /v1/responses batch on it.
+
+    Returns `(input_file, batch)`. The batch uses `COMPLETION_WINDOW`.
+    """
+    buf = io.StringIO()
+    for line in lines:
+        _ = buf.write(json.dumps(line, ensure_ascii=False) + "\n")
+    jsonl_bytes = io.BytesIO(buf.getvalue().encode("utf-8"))
+    jsonl_bytes.name = filename
+    input_file = client.files.create(purpose="batch", file=jsonl_bytes)
+    batch = create_responses_batch_once(
+        client,
+        input_file_id=input_file.id,
+        completion_window=COMPLETION_WINDOW,
+        sleep=sleep,
+    )
+    return input_file, batch
 
 
 def extract_output_text_from_batch_body(body: dict[str, Any]) -> str:
