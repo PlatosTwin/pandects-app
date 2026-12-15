@@ -63,6 +63,11 @@ class SchemaNameValidationTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(RuntimeError):
                 _ = self._configure(value)
 
+    def test_configure_main_db_skips_env_when_config_sets_the_schema(self) -> None:
+        with patch.dict(os.environ, {"MAIN_DB_SCHEMA": "bad.env"}):
+            app = self._configure("pdx")
+        self.assertEqual(app.config["MAIN_DB_SCHEMA"], "pdx")
+
     def test_configure_main_db_keeps_plain_and_empty_names(self) -> None:
         for value in ("pdx", " serving ", ""):
             with self.subTest(value=value):

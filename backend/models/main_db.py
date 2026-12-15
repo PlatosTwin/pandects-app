@@ -7,6 +7,7 @@ import re
 from datetime import date, datetime
 from functools import lru_cache
 from typing import Any, ClassVar, cast
+from urllib.parse import unquote
 
 from flask import current_app, has_app_context
 from sqlalchemy import (
@@ -108,12 +109,19 @@ def main_db_uri_from_env() -> str:
         raise RuntimeError(
             f"Main DB reflection requires MAIN_DATABASE_URI or all MariaDB env vars ({required}). Missing: {missing_list}."
         )
+    raw_port = os.environ.get("MARIADB_PORT", "").strip() or "3306"
+    try:
+        port = int(raw_port)
+    except ValueError:
+        raise ValueError(f"MARIADB_PORT must be a whole number; got {raw_port!r}.") from None
+    # The URI used to be an f-string that make_url parsed, which percent-decodes the
+    # user and password. Production secrets may rely on that, so keep decoding them.
     url = URL.create(
         "mysql+pymysql",
-        username=os.environ["MARIADB_USER"].strip(),
-        password=os.environ["MARIADB_PASSWORD"].strip(),
+        username=unquote(os.environ["MARIADB_USER"].strip()),
+        password=unquote(os.environ["MARIADB_PASSWORD"].strip()),
         host=os.environ["MARIADB_HOST"].strip(),
-        port=int(os.environ.get("MARIADB_PORT", "").strip() or "3306"),
+        port=port,
         database=os.environ["MARIADB_DATABASE"].strip(),
     )
     return url.render_as_string(hide_password=False)

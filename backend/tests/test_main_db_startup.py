@@ -349,7 +349,7 @@ class MainDbUriTests(unittest.TestCase):
             return main_db_uri_from_env()
 
     def test_password_with_url_characters_round_trips(self):
-        password = "p@ss:w/rd#50%?&="
+        password = "p@ss:w/rd#?&="
         url = make_url(self._uri(MARIADB_PASSWORD=password))
         self.assertEqual(url.drivername, "mysql+pymysql")
         self.assertEqual(url.username, "panda")
@@ -357,6 +357,15 @@ class MainDbUriTests(unittest.TestCase):
         self.assertEqual(url.host, "db.invalid")
         self.assertEqual(url.port, 3306)
         self.assertEqual(url.database, "pdx")
+
+    def test_percent_escapes_in_user_and_password_are_decoded_as_before(self):
+        url = make_url(self._uri(MARIADB_USER="pan%64a", MARIADB_PASSWORD="a%40b"))
+        self.assertEqual(url.username, "panda")
+        self.assertEqual(url.password, "a@b")
+
+    def test_non_numeric_port_names_the_variable(self):
+        with self.assertRaisesRegex(ValueError, "MARIADB_PORT"):
+            _ = self._uri(MARIADB_PORT="33o6")
 
     def test_plain_credentials_give_the_same_uri_as_before(self):
         self.assertEqual(
