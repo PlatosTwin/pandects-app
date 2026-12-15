@@ -9,4 +9,4 @@ This folder holds design documents, plans and their helper scripts. Nothing here
 
 Each helper script stays next to its plan, because tests and docs name it by path. For example, `etl/tests/test_taxonomy_pack_docs.py` runs `full-taxonomy/render_appendix.py` and fails when `tree.md` or `crosswalk.md` is stale.
 
-The span taxonomy plan is still in `docs/plans/` while its draft pull request is open.
+Draft PR 317 adds the span taxonomy plan in `docs/plans/`.
