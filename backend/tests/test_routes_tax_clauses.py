@@ -1,7 +1,6 @@
 """Tax-clause routes: taxonomy, search, agreement and section clauses."""
 
 import unittest
-from types import SimpleNamespace
 from unittest.mock import patch
 
 from sqlalchemy import text
@@ -164,7 +163,7 @@ class TaxClauseRoutesTests(MainRoutesTestCase):
 
     def test_tax_clauses_report_dump_version(self):
         dump = {"hash": "abc123", "dump_ts": "2026-10-01T00:00:00Z"}
-        with patch("backend.routes.tax_clauses.g", SimpleNamespace(dump_version=dump)):
+        with patch("backend.services.dumps.fetch_latest_dump_version", return_value=dump):
             client = self.app.test_client()
             with_dump = client.get("/v1/tax-clauses?page=1&page_size=10")
             without_dump = client.get("/v1/tax-clauses?page=1&page_size=10&include_dump=false")

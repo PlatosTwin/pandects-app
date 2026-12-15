@@ -1,11 +1,11 @@
 import unittest
-from threading import Lock
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from backend.search_counts import (
     build_search_count_cache_key,
     cached_exact_query_count,
     exact_query_count,
+    search_count_store,
 )
 
 
@@ -87,55 +87,49 @@ class BuildSearchCountCacheKeyTests(unittest.TestCase):
 
 
 class CachedExactQueryCountTests(unittest.TestCase):
-    def _call(
-        self,
-        query: object,
-        cache: dict[str, tuple[float, int]],
-        cache_key: str | None,
-        now,
-        ttl: float = 120.0,
-    ) -> int:
-        return cached_exact_query_count(
-            query=query,
-            cache_key=cache_key,
-            cache=cache,
-            lock=Lock(),
-            ttl_seconds=ttl,
-            max_keys=100,
-            to_int=_to_int,
-            now=now,
-        )
+    def setUp(self) -> None:
+        search_count_store.clear()
+        self.addCleanup(search_count_store.clear)
+
+    def _call(self, query: object, cache_key: str | None, now: float) -> int:
+        with patch("backend.core.caching.time.time", return_value=now):
+            return cached_exact_query_count(query, cache_key=cache_key)
 
     def test_hit_within_ttl_reuses_value_without_recounting(self):
         query = _fake_query(42)
-        cache: dict[str, tuple[float, int]] = {}
-        clock = [1000.0]
 
-        self.assertEqual(self._call(query, cache, "k", lambda: clock[0]), 42)
+        self.assertEqual(self._call(query, "k", 1000.0), 42)
         # A recount would now observe a different value; the cache must not.
         query.order_by.return_value.count.return_value = 999
-        clock[0] = 1050.0
-        self.assertEqual(self._call(query, cache, "k", lambda: clock[0]), 42)
+        self.assertEqual(self._call(query, "k", 1050.0), 42)
         self.assertEqual(query.order_by.return_value.count.call_count, 1)
 
     def test_value_is_recomputed_after_ttl_expiry(self):
         query = _fake_query(42)
-        cache: dict[str, tuple[float, int]] = {}
-        clock = [1000.0]
+        ttl = search_count_store.ttl_seconds
 
-        self.assertEqual(self._call(query, cache, "k", lambda: clock[0], ttl=10.0), 42)
+        self.assertEqual(self._call(query, "k", 1000.0), 42)
         query.order_by.return_value.count.return_value = 99
-        clock[0] = 1020.0
-        self.assertEqual(self._call(query, cache, "k", lambda: clock[0], ttl=10.0), 99)
+        self.assertEqual(self._call(query, "k", 1000.0 + ttl), 99)
 
     def test_none_cache_key_always_counts_fresh(self):
         query = _fake_query(7)
-        cache: dict[str, tuple[float, int]] = {}
 
-        self.assertEqual(self._call(query, cache, None, lambda: 0.0), 7)
-        self.assertEqual(cache, {})
+        self.assertEqual(self._call(query, None, 0.0), 7)
+        self.assertEqual(len(search_count_store), 0)
         query.order_by.return_value.count.return_value = 8
-        self.assertEqual(self._call(query, cache, None, lambda: 0.0), 8)
+        self.assertEqual(self._call(query, None, 0.0), 8)
+
+    def test_key_is_scoped_to_the_active_dump(self):
+        query = _fake_query(5)
+        with patch("backend.search_counts.current_dump_version_token", return_value="dump-a"):
+            self.assertEqual(self._call(query, "k", 0.0), 5)
+        query.order_by.return_value.count.return_value = 6
+        with patch("backend.search_counts.current_dump_version_token", return_value="dump-b"):
+            self.assertEqual(self._call(query, "k", 1.0), 6)
+        with patch("backend.core.caching.time.time", return_value=2.0):
+            self.assertEqual(search_count_store.get("dump-a|k"), 5)
+            self.assertEqual(search_count_store.get("dump-b|k"), 6)
 
     def test_exact_query_count_drops_order_by(self):
         query = _fake_query(5)

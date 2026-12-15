@@ -2,12 +2,12 @@ from __future__ import annotations
 
 from typing import cast
 
-from flask import g
 from flask_smorest import Blueprint
 from flask.views import MethodView
 
 from backend.routes.deps import SectionsDeps
 from backend.schemas.sections import SectionsArgsPayload, SectionsArgsSchema, SectionsResponseSchema
+from backend.services.dumps import with_dump_version
 from backend.services.sections_service import run_sections
 
 
@@ -37,9 +37,6 @@ def register_sections_routes(*, deps: SectionsDeps) -> Blueprint:
             ctx = deps._current_access_context()
             parsed_args = cast(SectionsArgsPayload, cast(object, args))
             result = run_sections(deps.sections_service_deps, ctx=ctx, parsed_args=parsed_args)
-            dump_version = getattr(g, "dump_version", None)
-            if dump_version is not None and bool(args.get("include_dump", True)):
-                result["dump_version"] = dump_version
-            return result
+            return with_dump_version(result, args)
 
     return sections_blp
