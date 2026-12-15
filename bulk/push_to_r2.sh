@@ -943,14 +943,17 @@ logical_manifest_key = f"logical_backups/{logical_manifest_path.name}"
 upload_with_progress(logical_manifest_path, logical_manifest_key, "private", "logical manifest")
 
 # ── Update latest.* Pointers ─────────────────────────────────────
+# Private pointers move first and dumps/latest.json last: the backend reads
+# it, so the public version changes only after every other pointer moved.
+# bulk/README.md ("Failure recovery") says how to finish by hand.
 print("🔁 Updating latest.* symlinks...")
 for src_key, dst_key in [
-    (dump_key,             "dumps/latest.sql.gz"),
-    (checksum_key,         "dumps/latest.sql.gz.sha256"),
-    (manifest_key,         "dumps/latest.json"),
     (logical_key,          "logical_backups/latest.tar.gz"),
     (logical_checksum_key, "logical_backups/latest.tar.gz.sha256"),
     (logical_manifest_key, "logical_backups/latest.json"),
+    (dump_key,             "dumps/latest.sql.gz"),
+    (checksum_key,         "dumps/latest.sql.gz.sha256"),
+    (manifest_key,         "dumps/latest.json"),
 ]:
     acl = "public-read" if dst_key.startswith("dumps/") else "private"
     update_latest_pointer(src_key, dst_key, acl=acl)

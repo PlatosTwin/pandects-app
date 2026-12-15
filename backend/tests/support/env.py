@@ -70,7 +70,10 @@ TEST_ENV = {
 }
 
 # Unset for every test: a value here would switch on production-only paths.
+# With no Resend key, email sends log and skip instead of calling Resend.
 TEST_ENV_UNSET = (
+    "RESEND_API_KEY",
+    "RESEND_FROM_EMAIL",
     "TURNSTILE_SITE_KEY",
     "TURNSTILE_SECRET_KEY",
     "FLY_APP_NAME",

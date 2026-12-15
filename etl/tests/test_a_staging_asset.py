@@ -10,11 +10,17 @@ from unittest.mock import MagicMock, patch
 from dagster import AssetExecutionContext
 from requests.exceptions import HTTPError, InvalidURL, MissingSchema, Timeout
 from requests.models import Response
+from sqlalchemy.exc import OperationalError
 
 from etl.defs.a_staging_asset import _latest_sec_index_date_available, staging_asset
 from etl.defs.resources import DBResource, PipelineConfig
-from etl.domain.a_staging import classify_exhibit_candidates
-from etl.domain.a_staging_sec_fetch import (
+from etl.domain.a_staging import (
+    FilingMetadata,
+    StagedFiling,
+    StagingFetchSettings,
+    classify_exhibit_candidates,
+)
+from etl.utils.sec_fetch import (
     DailyIndexListing,
     ExhibitCandidate,
     IndexFiling,
@@ -30,6 +36,10 @@ from etl.domain.a_staging_sec_fetch import (
     parse_daily_index_listing,
     parse_form_index_text,
     parse_index_file,
+)
+
+_FETCH_SETTINGS = StagingFetchSettings(
+    rate_limit_max_requests=10, rate_limit_window_seconds=1.025, max_workers=1, use_keyword_filter=True
 )
 
 _QTR1 = "https://www.sec.gov/Archives/edgar/daily-index/2026/QTR1"
@@ -93,6 +103,9 @@ class _FakeLog:
 
     def error(self, msg: str) -> None:
         self.messages.append(msg)
+
+    def exception(self, msg: str, *args: object) -> None:
+        self.messages.append(msg % args)
 
 
 class _ParseContext:
@@ -566,7 +579,7 @@ class StagingAssetTests(unittest.TestCase):
                     exhibit_classifier=cast(object, None),  # pyright: ignore[reportArgumentType]
                     context=_ParseContext(),
                     start_date="2026-03-11",
-                    pipeline_config=PipelineConfig(),
+                    fetch_settings=_FETCH_SETTINGS,
                     days_override=1,
                 )
                 with self.subTest(label):
@@ -601,12 +614,12 @@ class StagingAssetTests(unittest.TestCase):
             return False
 
         with (
-            patch("etl.domain.a_staging_sec_fetch.parse_index_file", return_value=filings),
+            patch("etl.utils.sec_fetch.parse_index_file", return_value=filings),
             patch(
-                "etl.domain.a_staging_sec_fetch.check_filing_for_keywords",
+                "etl.utils.sec_fetch.check_filing_for_keywords",
                 side_effect=_keyword_check,
             ),
-            patch("etl.domain.a_staging_sec_fetch.get_exhibit_links_from_index_page") as links,
+            patch("etl.utils.sec_fetch.get_exhibit_links_from_index_page") as links,
         ):
             with self.assertRaises(SecRequestRefused):
                 _ = fetch_material_exhibit_links(
@@ -646,7 +659,7 @@ class StagingAssetTests(unittest.TestCase):
                 exhibit_classifier=cast(object, None),  # pyright: ignore[reportArgumentType]
                 context=context,
                 start_date="2026-03-11",
-                pipeline_config=PipelineConfig(),
+                fetch_settings=_FETCH_SETTINGS,
                 days_override=1,
             )
 
@@ -669,6 +682,7 @@ class StagingAssetTests(unittest.TestCase):
         cutoff: datetime.date | None = None,
         listing_get: object = None,
         last_run: datetime.datetime | None = None,
+        config_overrides: dict[str, object] | None = None,
     ) -> tuple[object, _FakeConn, _FakeLog, MagicMock]:
         """Run staging from a cursor at 2026-03-10 (a Tuesday) with fakes.
 
@@ -682,7 +696,10 @@ class StagingAssetTests(unittest.TestCase):
         log = _FakeLog()
         context = SimpleNamespace(log=log)
         db = SimpleNamespace(database="pdx", get_engine=lambda: engine)
-        pipeline_config = PipelineConfig(staging_target_date=target_date)
+        pipeline_config = PipelineConfig(
+            staging_target_date=target_date,
+            **(config_overrides or {}),  # pyright: ignore[reportArgumentType]
+        )
 
         def _listing_factory(staging_context: object, _config: object) -> DailyIndexListing:
             if listing_get is None:
@@ -1107,6 +1124,47 @@ class StagingAssetTests(unittest.TestCase):
                 "PROGRESS staging 4/4 days, 0 filings",
             ],
         )
+
+    def test_staging_asset_passes_the_staging_settings_to_the_fetch(self) -> None:
+        outcome, _, _, fetch_new_filings = self._run_asset(
+            target_date="2026-03-11",
+            fetch_side_effect=[[]],
+            config_overrides={
+                "staging_rate_limit_max_requests": 3,
+                "staging_rate_limit_window_seconds": 2.5,
+                "staging_max_workers": 2,
+                "staging_use_keyword_filter": False,
+            },
+        )
+
+        self.assertEqual(outcome, 0)
+        self.assertEqual(
+            fetch_new_filings.call_args.kwargs["fetch_settings"],
+            StagingFetchSettings(
+                rate_limit_max_requests=3,
+                rate_limit_window_seconds=2.5,
+                max_workers=2,
+                use_keyword_filter=False,
+            ),
+        )
+
+    def test_staging_asset_upsert_error_keeps_its_type(self) -> None:
+        staged = StagedFiling(
+            metadata=FilingMetadata(agreement_uuid="a1", url="https://www.sec.gov/a.htm"),
+            signature=None,
+            cover_identity=None,
+        )
+        error = OperationalError("SELECT agreement_uuid", {}, Exception("lock wait timeout"))
+        with patch(
+            "etl.defs.a_staging_asset._select_existing_agreement_uuids", side_effect=error
+        ):
+            outcome, conn, log, _ = self._run_asset(
+                target_date="2026-03-11", fetch_side_effect=[[staged]]
+            )
+
+        self.assertIs(outcome, error)
+        self.assertIn("Error upserting agreements for 2026-03-11", log.messages)
+        self.assertTrue(conn.failed)
 
 
 if __name__ == "__main__":

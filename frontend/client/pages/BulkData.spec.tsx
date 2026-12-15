@@ -1,0 +1,101 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { createElement } from "react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { DumpInfo } from "@shared/insights";
+
+const mocks = vi.hoisted(() => ({
+  dumps: [] as DumpInfo[],
+  toast: vi.fn(),
+  trackEvent: vi.fn(),
+}));
+
+vi.mock("@/hooks/use-insights", () => ({
+  useDumps: () => ({
+    dumps: mocks.dumps,
+    latestSha256: mocks.dumps.find((dump) => dump.timestamp === "latest")?.sha256 ?? null,
+    latestSqlUrl: mocks.dumps.find((dump) => dump.timestamp === "latest")?.sql ?? null,
+    isLoading: false,
+    error: null,
+    apiError: null,
+    refetch: vi.fn(),
+  }),
+}));
+vi.mock("@/hooks/use-toast", () => ({ toast: mocks.toast }));
+vi.mock("@/lib/analytics", async (orig) => ({
+  ...(await orig<object>()),
+  trackEvent: mocks.trackEvent,
+}));
+
+import BulkData from "./BulkData";
+
+const SHA = "a".repeat(64);
+
+function renderPage() {
+  return render(createElement(MemoryRouter, null, createElement(BulkData)));
+}
+
+describe("BulkData", () => {
+  beforeEach(() => {
+    mocks.toast.mockReset();
+    mocks.trackEvent.mockReset();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("renders a dump whose manifest could not be read", () => {
+    // When the manifest read fails, the API omits sha256 and size_bytes.
+    mocks.dumps = [
+      {
+        timestamp: "2026-11-18_00-00-00",
+        sql: "https://bulk.example/db_dump_2026-11-18.sql.gz",
+        warning: "couldn't read manifest",
+      },
+    ];
+    renderPage();
+
+    const manifestButtons = screen.getAllByRole("button", { name: "Manifest" });
+    expect(manifestButtons.length).toBeGreaterThan(0);
+    for (const button of manifestButtons) {
+      expect(button).toHaveProperty("disabled", true);
+    }
+    for (const button of screen.getAllByRole("button", { name: "Copy SHA256" })) {
+      expect(button).toHaveProperty("disabled", true);
+    }
+  });
+
+  it("shows a toast when the manifest download fails", async () => {
+    mocks.dumps = [
+      {
+        timestamp: "latest",
+        sql: "https://bulk.example/latest.sql.gz",
+        sha256: SHA,
+        manifest: "https://bulk.example/latest.sql.gz.manifest.json",
+        size_bytes: 1024 * 1024,
+      },
+    ];
+    const fetchMock = vi.fn(async () => new Response("", { status: 500 }));
+    vi.stubGlobal("fetch", fetchMock);
+    renderPage();
+
+    const actions = screen.getAllByRole("button", { name: "Manifest" })[0];
+    await act(async () => {
+      fireEvent.click(actions);
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith("https://bulk.example/latest.sql.gz.manifest.json");
+    expect(mocks.trackEvent).toHaveBeenCalledWith("api_error", {
+      endpoint: "bulk/manifest",
+      status: 500,
+    });
+    expect(mocks.toast).toHaveBeenCalledWith({
+      title: "Download failed",
+      description: "Could not download the manifest. Try again.",
+      variant: "destructive",
+    });
+  });
+});

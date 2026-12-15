@@ -436,8 +436,8 @@ def _build_route_deps() -> tuple[SectionsDeps, AgreementsDeps, ReferenceDataDeps
         db=db,
     )
 
-    # The three wrappers below resolve their target through this module at
-    # call time, so tests can swap `backend.app._oauth_fetch_json` and friends.
+    # The wrappers below resolve their target through this module at call
+    # time, so tests can swap `backend.app._oauth_fetch_json` and friends.
     def _oauth_fetch_json_for_routes(
         url: str,
         *,
@@ -459,6 +459,11 @@ def _build_route_deps() -> tuple[SectionsDeps, AgreementsDeps, ReferenceDataDeps
 
     def _verify_turnstile_token_for_routes(*, token: str) -> None:
         _verify_turnstile_token(token=token)
+
+    def _is_agreement_section_eligible_for_routes(
+        agreement_uuid: str, section_uuid: str | None
+    ) -> bool:
+        return _is_agreement_section_eligible(agreement_uuid, section_uuid)
 
     def _authenticate_external_identity_for_routes(
         *, access_token: str, provider_name: str | None = None
@@ -506,7 +511,7 @@ def _build_route_deps() -> tuple[SectionsDeps, AgreementsDeps, ReferenceDataDeps
         _ensure_current_legal_acceptances=_ensure_current_legal_acceptances,
         _frontend_base_url=_frontend_base_url,
         _oidc_fetch_json=_oauth_fetch_json_for_routes,
-        _is_agreement_section_eligible=_is_agreement_section_eligible,
+        _is_agreement_section_eligible=_is_agreement_section_eligible_for_routes,
         _is_email_like=_is_email_like,
         _issue_session_token=_issue_session_token,
         _load_json=_load_json,

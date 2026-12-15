@@ -42,6 +42,7 @@ from etl.models.page_classifier_revamp.inference import (
     review_summaries_to_frame,
 )
 from etl.models.page_classifier_revamp.page_types import PAGE_LABELS, AgreementDocument
+from etl.models.page_classifier_revamp.postprocess import default_postprocess_parameters
 from etl.models.page_classifier_revamp.typesafe_judgments import (
     PageJudgment,
     append_typesafe_features,
@@ -337,7 +338,7 @@ def compute_snapshot() -> dict[str, object]:
             raise AssertionError("A classifier without TypeSafe features must not fetch judgments.")
         bare_artifact = _fit_crf_artifact(typesafe=False)
         del bare_artifact["postprocess_parameters"]
-        bare_artifact["overwritten_transitions"] = {}
+        del bare_artifact["overwritten_transitions"]
         bare = _load_classifier(bare_artifact, Path(tmpdir))
         snapshot["fallback_postprocess_parameters"] = dict(bare.postprocess_parameters)
         snapshot["fallback_transition_overrides_match_default"] = (
@@ -484,6 +485,38 @@ class TypesafeCachePathWiringTests(unittest.TestCase):
             _ = classifier.classify(_inference_frame())
 
             self.assertEqual(cache_paths, [Path(tmpdir) / "judgments.jsonl"])
+
+
+class DecodeSettingsTests(unittest.TestCase):
+    """An absent decode setting falls back to the default; a malformed one stops the load."""
+
+    def test_absent_settings_use_the_defaults_with_a_warning(self) -> None:
+        with self.assertLogs(inference_module.logger, level="WARNING") as logs:
+            overrides = inference_module._coerce_transition_overrides(None)
+            parameters = inference_module._coerce_postprocess_parameters(None)
+
+        self.assertEqual(overrides, monotonic_transition_overrides())
+        self.assertEqual(parameters, default_postprocess_parameters())
+        self.assertEqual(len(logs.records), 2)
+
+    def test_good_settings_are_read_as_stored(self) -> None:
+        stored_overrides = {("body", "toc"): -50.0}
+        stored_parameters = dict(default_postprocess_parameters(), back_window_size=9)
+
+        self.assertEqual(inference_module._coerce_transition_overrides(stored_overrides), stored_overrides)
+        self.assertEqual(inference_module._coerce_postprocess_parameters(stored_parameters), stored_parameters)
+
+    def test_malformed_transition_overrides_raise(self) -> None:
+        for value in ({}, [("body", "toc")], {"body->toc": -50.0}, {("body",): -50.0}):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                _ = inference_module._coerce_transition_overrides(value)
+
+    def test_malformed_postprocess_parameters_raise(self) -> None:
+        partial = dict(default_postprocess_parameters())
+        del partial["back_window_size"]
+        for value in ("defaults", [], partial):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                _ = inference_module._coerce_postprocess_parameters(value)
 
 
 if __name__ == "__main__":

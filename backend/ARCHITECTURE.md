@@ -129,6 +129,19 @@ The main website auth routes (prefix `/v1/auth`) are the Zitadel start, complete
 
 Auth DB schema changes go through Alembic only (`backend/alembic.ini`, `backend/migrations/`). Never add DDL at startup.
 
+## Main database
+
+`backend/models/main_db.py` reflects the main tables at import. With `SKIP_MAIN_DB_REFLECTION=1` it defines test-mode copies of them instead. A new main table goes into `_REFLECTED_MAIN_TABLES` and into the test-mode tables, and `backend/tests/test_main_db_startup.py` checks that each test-mode table matches the columns its model annotates.
+
+The connection URI is `MAIN_DATABASE_URI`, or one built from the `MARIADB_*` variables. The image ships only the PyMySQL driver, so a `MAIN_DATABASE_URI` with no driver or with `mysqldb` is switched to `pymysql` at startup, with a warning.
+
+The schema name comes from `MAIN_DB_SCHEMA` (default `pdx`) and reaches SQL in two ways:
+
+- ORM and Core queries name the placeholder schema `__main_schema__`, and the engine's `schema_translate_map` puts the real name in its place.
+- Raw `text()` SQL puts `schema_prefix()` (for example `pdx.`) in front of table names in an f-string.
+
+The raw form pastes the name into SQL, so startup refuses a schema name with characters other than letters, digits and underscores.
+
 ## Testing guardrails
 
 - `backend/tests/test_route_contracts.py`: route and operationId stability.

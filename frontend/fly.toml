@@ -1,7 +1,5 @@
-# fly.toml app configuration file generated for pandects-app on 2025-07-14T22:19:56-04:00
-#
-# See https://fly.io/docs/reference/configuration/ for information about how to use this file.
-#
+# Fly config for the frontend app (nginx serving the static build).
+# Reference: https://fly.io/docs/reference/configuration/
 
 app = 'pandects-app'
 primary_region = 'iad'

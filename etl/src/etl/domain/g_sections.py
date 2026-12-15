@@ -155,6 +155,7 @@ def section_plain_text_from_xml(xml_fragment: str) -> str:
 
 def normalize_section_search_text(plain_text: str) -> str:
     """Return the stable case-insensitive representation used for indexing."""
+    # Must match _normalized_query in backend/text_search.py, which normalizes search queries.
     normalized = unicodedata.normalize("NFKC", plain_text).casefold()
     return _WHITESPACE_RE.sub(" ", normalized).strip()
 

@@ -543,6 +543,7 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
                     tax_module_agreement_batch_size=10,
                     tax_module_llm_clauses_per_request=1,
                     tax_module_llm_model="gpt-5.4-mini",
+                    tax_module_relabel_on_model_change=False,
                     enable_tax_taxonomy=True,
                     resume_openai_batches=True,
                     queue_run_mode="SINGLE_BATCH",
