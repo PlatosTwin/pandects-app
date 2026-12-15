@@ -160,7 +160,6 @@ The tables below come from an import scan of `etl/src/etl` and `backend/`. **Pro
 | `taxonomy/ml/taxonomy_text.py` | Text helpers | Production, through `taxonomy/ml/inference.py`, `taxonomy/ml/taxonomy_classes.py`, `taxonomy/ml/title_rules.py` |
 | `taxonomy/ml/model_score.py` | Model-score weights | Production, through `taxonomy/ml/taxonomy_classes.py` |
 | `taxonomy/ml/taxonomy.py` | Taxonomy trainer and its CLI | Training only: script (`__main__`) |
-| `taxonomy/deepseek/` | Offline DeepSeek taxonomy labeling and evaluation scripts (see its `README.md`) | Training or evaluation only: 16 of its 18 Python files are scripts (`__main__`); `run_inference.sbatch` runs `batch_inference.py`; `encoding_dsv4.py` and `enrichment_lib.py` are imported only by scripts in the folder. Nothing outside the folder imports it. |
 
 Files that production loads at run time. Every `model_files/` folder is git-ignored (`etl/**/model_files/` in `.gitignore`), so each machine that runs the pipeline needs its own copy.
 

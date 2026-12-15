@@ -786,5 +786,5 @@ The two reads never swapped two concepts: every disagreement is a missed or an e
 
 - The span taxonomy plan on the branch of draft PR 317 (https://github.com/PlatosTwin/pandects-app/pull/317): sections 3, 5, 7, 12, 14 and 15.
 - The live trees in the local database (`taxonomy_l1`, `taxonomy_l2`, `taxonomy_l3`, `tax_clause_taxonomy_l1` to `l3`), read only.
-- `etl/src/etl/models/taxonomy/deepseek/taxonomy_enrichment.yaml`: the 140-leaf redesign.
+- `etl/src/etl/models/taxonomy/deepseek/taxonomy_enrichment.yaml` in git commit `4f8265c3`: the 140-leaf redesign. The folder was later removed; the ids are in `etl/taxonomy/legacy/section_v2.yaml`.
 - The corpus: `latest_sections_search` and `sections`, read only.
