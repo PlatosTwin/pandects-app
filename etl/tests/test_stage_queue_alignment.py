@@ -78,6 +78,10 @@ def _queue_reads(conn: RecordingConnection, builder_name: str) -> list[tuple[str
     return [(sql, params) for sql, params in conn.executed if _marker(builder_name) in sql]
 
 
+def _review_model(**_kwargs: object) -> object:
+    return object()
+
+
 def _context() -> AssetExecutionContext:
     return cast(AssetExecutionContext, cast(object, SimpleNamespace(log=FakeLog(allow=("info", "warning")))))
 
@@ -107,7 +111,7 @@ class StageQueueAlignmentTests(unittest.TestCase):
                         pipeline_config=PipelineConfig(pre_processing_agreement_batch_size=1),
                         classifier_model=cast(ClassifierModel, cast(object, SimpleNamespace(model=lambda: object()))),
                         review_model=cast(
-                            ReviewModel, cast(object, SimpleNamespace(model=lambda **_kwargs: object()))
+                            ReviewModel, cast(object, SimpleNamespace(model=_review_model))
                         ),
                         target_agreement_uuids=scope,
                         log_prefix="test",
@@ -320,7 +324,7 @@ class StageQueueAlignmentTests(unittest.TestCase):
                 with self.subTest(fetch=fetch.__name__, scoped=scope is not None):
                     conn = _queue_conn(name)
                     with _marked_builder(d_ai_repair_asset, name) as calls:
-                        rows = fetch(conn, "pdx", 10, target_agreement_uuids=scope)  # pyright: ignore[reportArgumentType]
+                        rows = fetch(conn, "pdx", 10, target_agreement_uuids=scope)
                     _ = self.assert_queue_read(conn, name, calls)
                     self.assertEqual(calls, [{"scoped": scope is not None}])
                     self.assertEqual(rows, [])

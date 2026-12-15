@@ -148,7 +148,7 @@ def _run_sections_for_agreements(
             staged: list[dict[str, object]] = []
             for r in rows:
                 xml_str = cast(str, r["xml"])
-                agr_uuid = str(r["agreement_uuid"])  # pyright: ignore[reportAny]
+                agr_uuid = str(r["agreement_uuid"])
                 xml_version = cast(int, r["xml_version"])
                 secs = extract_sections_from_xml(xml_str)
                 for s in secs:
