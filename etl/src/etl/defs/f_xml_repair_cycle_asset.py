@@ -60,7 +60,7 @@ def _close_unpulled_verify_batches_of_stage(
     if active_run is None:
         return []
     key_prefix = build_logical_batch_key(
-        logical_run_id=str(active_run["logical_run_id"]),
+        logical_run_id=str(active_run["logical_run_id"]),  # pyright: ignore[reportAny]
         stage_name=stage_name,
         default_key=None,
     )
@@ -69,8 +69,8 @@ def _close_unpulled_verify_batches_of_stage(
     schema = db.database
     with engine.begin() as conn:
         batch_ids = [
-            str(batch_id)
-            for batch_id in conn.execute(
+            str(batch_id)  # pyright: ignore[reportAny]
+            for batch_id in conn.execute(  # pyright: ignore[reportAny]
                 text(
                     f"""
                     SELECT batch_id
@@ -168,7 +168,7 @@ def _run_managed_post_repair_verify(
     def _batch_key(llm_targets: list[tuple[str, int]]) -> str | None:
         active_run = load_active_logical_run(context=context, db=db, job_name=job_name)
         return build_logical_batch_key(
-            logical_run_id=None if active_run is None else str(active_run["logical_run_id"]),
+            logical_run_id=None if active_run is None else str(active_run["logical_run_id"]),  # pyright: ignore[reportAny]
             stage_name=stage_name,
             default_key=agreement_version_batch_key(llm_targets),
         )
@@ -279,7 +279,7 @@ def _run_post_repair_build(
             context.log.info(
                 "%s: deferring new rebuilds because unpulled verify batch %s is waiting to resume.",
                 log_prefix,
-                stranded_verify_batch["batch_id"],
+                stranded_verify_batch["batch_id"],  # pyright: ignore[reportAny]
             )
             return []
 
@@ -352,7 +352,7 @@ def _run_post_repair_build(
             {"uuids": tuple(agreement_uuids)},
         ).mappings().fetchall()
         version_map = {
-            str(row["agreement_uuid"]): int(row["max_version"]) + 1
+            str(row["agreement_uuid"]): int(row["max_version"]) + 1  # pyright: ignore[reportAny]
             for row in existing_versions
         }
 

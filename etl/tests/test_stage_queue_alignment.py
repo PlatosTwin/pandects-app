@@ -324,7 +324,7 @@ class StageQueueAlignmentTests(unittest.TestCase):
                 with self.subTest(fetch=fetch.__name__, scoped=scope is not None):
                     conn = _queue_conn(name)
                     with _marked_builder(d_ai_repair_asset, name) as calls:
-                        rows = fetch(conn, "pdx", 10, target_agreement_uuids=scope)
+                        rows = fetch(conn, "pdx", 10, target_agreement_uuids=scope)  # pyright: ignore[reportArgumentType]
                     _ = self.assert_queue_read(conn, name, calls)
                     self.assertEqual(calls, [{"scoped": scope is not None}])
                     self.assertEqual(rows, [])

@@ -131,7 +131,7 @@ def _run_tagging_for_agreements(
             context.log.exception("%s: error upserting tags", log_prefix)
             raise
         processed_agreement_uuids.update(
-            str(row["agreement_uuid"])
+            str(row["agreement_uuid"])  # pyright: ignore[reportAny]
             for row in rows_mapping
             if row.get("agreement_uuid") is not None
         )

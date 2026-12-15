@@ -135,10 +135,10 @@ def _run_reader_index(
             )
             staged: list[dict[str, Any]] = []  # pyright: ignore[reportExplicitAny]
             for r in rows:
-                agreement_uuid = str(r["agreement_uuid"])
+                agreement_uuid = str(r["agreement_uuid"])  # pyright: ignore[reportAny]
                 try:
                     staged.append(
-                        reader_index_row(str(r["xml"]), agreement_uuid=agreement_uuid, xml_version=int(r["xml_version"]))
+                        reader_index_row(str(r["xml"]), agreement_uuid=agreement_uuid, xml_version=int(r["xml_version"]))  # pyright: ignore[reportAny]
                     )
                 except ET.ParseError as exc:
                     # verified XML should always parse; leave the row missing and keep going

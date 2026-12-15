@@ -234,7 +234,7 @@ def _reconcile_tags_for_requests(
             .fetchall()
         )
         source_verdict_agreement_uuids = {
-            str(row["agreement_uuid"]) for row in source_verdict_rows
+            str(row["agreement_uuid"]) for row in source_verdict_rows  # pyright: ignore[reportAny]
         }
 
         if not full_rows and not source_verdict_agreement_uuids:
@@ -265,8 +265,8 @@ def _reconcile_tags_for_requests(
         updated_agreements: set[str] = set()
         for row in full_rows:
             pages_considered += 1
-            agreement_uuid = str(row["agreement_uuid"])
-            page_uuid = str(row["page_uuid"])
+            agreement_uuid = str(row["agreement_uuid"])  # pyright: ignore[reportAny]
+            page_uuid = str(row["page_uuid"])  # pyright: ignore[reportAny]
             tagged_text = str(row["tagged_text"] or "")
             result = conn.execute(update_corrected, {"pid": page_uuid, "txt": tagged_text})
             if int(result.rowcount or 0) > 0:
