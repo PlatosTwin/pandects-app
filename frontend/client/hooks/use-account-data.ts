@@ -8,11 +8,17 @@ import { isAuthWakeupError, withAuthWakeRetry } from "@/lib/auth-wake";
 import { IS_SERVER_RENDER } from "@/lib/query-client";
 import { keys } from "@/lib/query-keys";
 
-/**
- * Refetch when the tab comes back into view, but not again within this window
- * (the page used to throttle its own focus listener to the same 1.2 s).
- */
-const ACCOUNT_STALE_MS = 1200;
+/** A focus or visibility refresh is skipped when the keys loaded this recently. */
+const FOCUS_REFRESH_THROTTLE_MS = 1200;
+
+type ApiKeyList = Awaited<ReturnType<typeof listApiKeys>>["keys"];
+
+/** The chosen key, or "all" when that key is no longer in the list. */
+function usableKeyFilter(keyFilter: string, apiKeys: ApiKeyList | undefined): string {
+  return keyFilter === "all" || (apiKeys ?? []).some((key) => key.id === keyFilter)
+    ? keyFilter
+    : "all";
+}
 
 /** Toast a failed first load once per failure. A failed background refetch only shows in the card. */
 function useFirstLoadErrorToast(error: Error | null, hasData: boolean, title: string) {
@@ -54,34 +60,37 @@ export function useAccountData({
     }
   }, []);
 
+  const loadKeys = useCallback(
+    async () => (await runWithWake(listApiKeys)).keys,
+    [runWithWake],
+  );
+  const loadUsage = useCallback(
+    (usagePeriod: UsagePeriod, keyId: string) =>
+      runWithWake(() =>
+        fetchUsage({ period: usagePeriod, apiKeyId: keyId === "all" ? undefined : keyId }),
+      ),
+    [runWithWake],
+  );
+
   const apiKeysQuery = useQuery({
     queryKey: keys.account.apiKeys(userId),
-    queryFn: async () => (await runWithWake(listApiKeys)).keys,
+    queryFn: loadKeys,
     enabled,
+    // Load fresh on every visit, as the page always has.
+    staleTime: 0,
     retry: false,
-    staleTime: ACCOUNT_STALE_MS,
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: false,
   });
   const apiKeys = enabled ? apiKeysQuery.data : undefined;
-
-  const usageKeyFilter =
-    keyFilter === "all" || (apiKeys ?? []).some((key) => key.id === keyFilter)
-      ? keyFilter
-      : "all";
+  const usageKeyFilter = usableKeyFilter(keyFilter, apiKeys);
 
   const usageQuery = useQuery({
     queryKey: keys.account.usage(userId, period, usageKeyFilter),
-    queryFn: () =>
-      runWithWake(() =>
-        fetchUsage({
-          period,
-          apiKeyId: usageKeyFilter === "all" ? undefined : usageKeyFilter,
-        }),
-      ),
+    queryFn: () => loadUsage(period, usageKeyFilter),
     enabled: enabled && apiKeys !== undefined,
+    staleTime: 0,
     retry: false,
-    staleTime: ACCOUNT_STALE_MS,
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: false,
     placeholderData: keepPreviousData,
   });
   const usage = enabled ? usageQuery.data : undefined;
@@ -89,19 +98,46 @@ export function useAccountData({
   useFirstLoadErrorToast(apiKeysQuery.error, apiKeysQuery.data !== undefined, "Failed to load account");
   useFirstLoadErrorToast(usageQuery.error, usageQuery.data !== undefined, "Failed to load usage");
 
-  /** Refetch keys and usage; rejects when either request fails. */
+  /**
+   * Refetch the keys, then usage for the chosen key (or "all" if it is gone),
+   * so usage is never asked for a deleted key. Rejects when either fails.
+   */
   const reload = useCallback(async () => {
-    await queryClient.refetchQueries(
-      { queryKey: keys.account.all(userId), type: "active" },
-      { throwOnError: true },
-    );
-  }, [queryClient, userId]);
+    const freshKeys = await queryClient.fetchQuery({
+      queryKey: keys.account.apiKeys(userId),
+      queryFn: loadKeys,
+      staleTime: 0,
+      retry: false,
+    });
+    const keyId = usableKeyFilter(keyFilter, freshKeys);
+    await queryClient.fetchQuery({
+      queryKey: keys.account.usage(userId, period, keyId),
+      queryFn: () => loadUsage(period, keyId),
+      staleTime: 0,
+      retry: false,
+    });
+  }, [keyFilter, loadKeys, loadUsage, period, queryClient, userId]);
 
-  /** Refetch after a change; a failure shows in the card, not as a rejection. */
-  const invalidate = useCallback(
-    () => queryClient.invalidateQueries({ queryKey: keys.account.all(userId) }),
-    [queryClient, userId],
-  );
+  /** Reload after a change; a failure shows in the card, not as a rejection. */
+  const invalidate = useCallback(() => reload().catch(() => undefined), [reload]);
+
+  // Refresh when the user comes back to the tab or window, at most once per
+  // throttle window; a request already in flight is reused.
+  useEffect(() => {
+    if (!enabled) return;
+    const refreshIfVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      const loadedAt = queryClient.getQueryState(keys.account.apiKeys(userId))?.dataUpdatedAt ?? 0;
+      if (Date.now() - loadedAt < FOCUS_REFRESH_THROTTLE_MS) return;
+      void invalidate();
+    };
+    window.addEventListener("focus", refreshIfVisible);
+    document.addEventListener("visibilitychange", refreshIfVisible);
+    return () => {
+      window.removeEventListener("focus", refreshIfVisible);
+      document.removeEventListener("visibilitychange", refreshIfVisible);
+    };
+  }, [enabled, invalidate, queryClient, userId]);
 
   const error = enabled ? (apiKeysQuery.error ?? usageQuery.error) : null;
   const loaded = apiKeys !== undefined && usage !== undefined;
