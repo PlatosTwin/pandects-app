@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any, Dict, List, Sequence, Tuple
 
 import dagster as dg
 from dagster import AssetExecutionContext
+from openai import APIConnectionError, APITimeoutError, InternalServerError, RateLimitError
 from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Connection
 
@@ -53,7 +54,10 @@ from etl.domain.i_tx_metadata_offline import (
     parse_offline_counsel_response_text,
     parse_offline_tx_metadata_response_text,
 )
-from etl.domain.i_tx_metadata_update_params import build_tx_metadata_update_params_web_search_only
+from etl.domain.i_tx_metadata_update_params import (
+    PENDING_MAX_AGE_YEARS,
+    build_tx_metadata_update_params_web_search_only,
+)
 from etl.utils.llm_models import (
     TX_METADATA_OFFLINE_MODEL,
     TX_METADATA_WEB_SEARCH_FIRST_MODEL,
@@ -89,10 +93,22 @@ OFFLINE_COUNSEL_BATCH_KIND = "counsel"
 # The "Notices" node (level 3) of the live section taxonomy (section_v1). Counsel
 # names appear in the notice addresses ("with a copy to").
 COUNSEL_SECTION_STANDARD_ID = "d75eeddb4839a607"
+# A web-search call is billed, so only these errors (which return no answer) are retried.
+# APITimeoutError is a subclass of APIConnectionError but is never retried: the server
+# can still finish, and bill, a call that timed out on the client.
+_WEB_SEARCH_TRANSIENT_ERRORS = (APIConnectionError, RateLimitError, InternalServerError)
 
 
 def _oai_client() -> "OpenAI":
     return billed.openai_client("tx_metadata_asset")
+
+
+def _web_search_client() -> "OpenAI":
+    """The OpenAI client for web search, with the SDK's own retries off.
+
+    The web-search loop does its own retries; SDK retries on top would multiply them.
+    """
+    return _oai_client().with_options(max_retries=0)
 
 
 def _has_text_sql(column_sql: str) -> str:
@@ -416,7 +432,7 @@ def _persist_web_search_successes(
                 response_usage=response_usage,
                 search_count=search_count,
                 filing_date=filing_date,
-                pending_max_age_years=3,
+                pending_max_age_years=PENDING_MAX_AGE_YEARS,
             )
         except (TypeError, ValueError, KeyError) as e:
             validation_failures += 1
@@ -2074,7 +2090,7 @@ def _run_web_search_mode(
         WEB_SEARCH_MAX_WORKERS,
         WEB_SEARCH_COMMIT_BATCH_SIZE,
     )
-    client = _oai_client()
+    client = _web_search_client()
 
     class _WebSearchRequestError(RuntimeError):
         def __init__(self, message: str, *, raw_payload: str | None = None) -> None:
@@ -2099,27 +2115,22 @@ def _run_web_search_mode(
                 f"failed to build web-search request: {exc}",
                 raw_payload=None,
             ) from exc
-        last_error: Exception | None = None
-        last_raw_payload: str | None = None
+        resp: Any = None
         for attempt in range(1, max_attempts + 1):
             try:
                 resp = client.responses.create(**body)  # type: ignore[arg-type]
-                raw_text = getattr(resp, "output_text", None) or ""
-                if not isinstance(raw_text, str):
-                    raise TypeError("output_text is not a string.")
-                usage = _extract_response_usage(resp)
-                search_count = _extract_web_search_count(resp)
-                last_raw_payload = raw_text
-                return (
-                    parse_tx_metadata_response_text_web_search(raw_text),
-                    raw_text,
-                    usage,
-                    search_count,
-                )
-            except Exception as exc:
-                last_error = exc
+                break
+            except APITimeoutError as exc:
+                raise _WebSearchRequestError(
+                    f"web-search request timed out (not retried; the call may still be billed): {exc}",
+                    raw_payload=None,
+                ) from exc
+            except _WEB_SEARCH_TRANSIENT_ERRORS as exc:
                 if attempt == max_attempts:
-                    break
+                    raise _WebSearchRequestError(
+                        f"web-search request failed after {max_attempts} attempts: {exc}",
+                        raw_payload=None,
+                    ) from exc
                 sleep_seconds = 2 ** (attempt - 1)
                 context.log.warning(
                     "%s: attempt %s/%s failed for %s: %s; retrying in %ss",
@@ -2131,12 +2142,23 @@ def _run_web_search_mode(
                     sleep_seconds,
                 )
                 time.sleep(sleep_seconds)
-        if last_error is None:
-            raise RuntimeError("Unexpected empty web-search failure state.")
-        raise _WebSearchRequestError(
-            f"web-search response failed after {max_attempts} attempts: {last_error}",
-            raw_payload=last_raw_payload,
-        ) from last_error
+            except Exception as exc:
+                raise _WebSearchRequestError(f"web-search request failed: {exc}", raw_payload=None) from exc
+        # The call is paid for from here on. A bad answer is not asked again: the error
+        # carries the raw text, and the caller logs it and keeps it in the failure record.
+        raw_text = getattr(resp, "output_text", None) or ""
+        if not isinstance(raw_text, str):
+            raise _WebSearchRequestError("web-search output_text is not a string.", raw_payload=repr(raw_text))
+        try:
+            usage = _extract_response_usage(resp)
+            search_count = _extract_web_search_count(resp)
+            parsed_payload = parse_tx_metadata_response_text_web_search(raw_text)
+        except Exception as exc:
+            raise _WebSearchRequestError(
+                f"web-search answer did not parse (not retried): {exc}",
+                raw_payload=raw_text,
+            ) from exc
+        return parsed_payload, raw_text, usage, search_count
 
     attempted = 0
     parsed = 0

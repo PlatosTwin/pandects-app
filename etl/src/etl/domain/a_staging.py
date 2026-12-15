@@ -95,6 +95,7 @@ class ExhibitSignature:
 # MinHash parameters for near-duplicate detection
 _MINHASH_NUM_PERM = 128  # Number of permutations (higher = more accurate, slower)
 _MINHASH_SHINGLE_SIZE = 5  # Size of word shingles
+# The auto-verify rule: owner ruling; do not change without the owner.
 _AUTO_VERIFY_FIRST_CHARS = 500
 _AUTO_VERIFY_MIN_PAGES = 15
 _AUTO_VERIFY_INCLUDE_PHRASES = (

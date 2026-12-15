@@ -6,6 +6,7 @@ from unittest.mock import patch
 from sqlalchemy.exc import OperationalError
 
 from backend.tests.support.app_case import AuthDbTestCase
+from backend.tests.support.assertions import assert_error
 from backend.app import db
 import backend.app as backend_app
 
@@ -47,7 +48,7 @@ class TemporaryAccessGateTests(AuthDbTestCase):
         # anonymous /me reaches the handler and returns 401, not the gate's 403.
         client = self.app.test_client()
         res = client.get("/v1/auth/me")
-        self.assertEqual(res.status_code, 401)
+        assert_error(self, res, 401, "unauthorized")
 
     @patch.dict(os.environ, _LOCKDOWN_ON)
     def test_healthz_is_not_gated(self):
@@ -59,7 +60,7 @@ class TemporaryAccessGateTests(AuthDbTestCase):
     def test_unknown_bearer_token_still_blocked(self):
         client = self.app.test_client()
         res = client.get("/v1/agreements", headers={"Authorization": "Bearer not-a-session"})
-        self.assertEqual(res.status_code, 403)
+        assert_error(self, res, 403, "forbidden")
 
     @patch.dict(os.environ, _LOCKDOWN_ON)
     def test_auth_db_error_answers_503_not_lockdown_403(self):
@@ -100,7 +101,7 @@ class TemporaryAccessGateTests(AuthDbTestCase):
         ):
             res = client.get("/v1/agreements", headers={"Authorization": "Bearer some-session"})
         self.assertEqual(tiers, ["user"])
-        self.assertEqual(res.status_code, 503)
+        assert_error(self, res, 503, "service_unavailable")
 
     @patch.dict(os.environ, _LOCKDOWN_ON)
     def test_auth_db_error_without_credentials_still_403(self):
@@ -112,9 +113,9 @@ class TemporaryAccessGateTests(AuthDbTestCase):
             patch("backend.auth.access.db.session.get", side_effect=outage),
         ):
             res = client.get("/v1/agreements")
-            self.assertEqual(res.status_code, 403)
+            assert_error(self, res, 403, "forbidden")
             res = client.get("/v1/agreements", headers={"Authorization": "Bearer "})
-            self.assertEqual(res.status_code, 403)
+            assert_error(self, res, 403, "forbidden")
 
     def test_predates_today_helper(self):
         now = backend_app._utc_now()

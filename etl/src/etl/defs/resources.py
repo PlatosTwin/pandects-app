@@ -5,6 +5,8 @@ including database connections, ML models, and pipeline configuration.
 """
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
 
+import logging
+import os
 from enum import Enum
 from pathlib import Path
 from types import UnionType
@@ -38,6 +40,41 @@ from etl.models.taxonomy.ml.taxonomy_constants import (
 PIPELINE_CONFIG_FILENAME = "pipeline_config.yaml"
 
 _READ_ONLY_SESSION_KEY = "etl_read_only_session"
+
+logger = logging.getLogger(__name__)
+
+ALLOWED_DB_HOSTS_SETTING = "ETL_ALLOWED_DB_HOSTS"
+_LOCAL_DB_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+# Fly private-network names reach the production database, so no setting allows them.
+_REFUSED_DB_HOST_SUFFIXES = (".flycast", ".internal")
+
+
+def _host_key(host: str) -> str:
+    return host.strip().strip("[]").rstrip(".").strip().lower()
+
+
+def check_db_host(host: str) -> None:
+    """Raise ValueError unless the ETL may connect to this database host.
+
+    The ETL writes to a local database only; production is refreshed by a restore.
+    A host other than localhost, 127.0.0.1 or ::1 must be listed in ETL_ALLOWED_DB_HOSTS
+    (comma-separated). Names ending in .flycast or .internal are always refused.
+    """
+    name = _host_key(host)
+    if name.endswith(_REFUSED_DB_HOST_SUFFIXES):
+        raise ValueError(f"Refusing database host {host!r}: it is on the Fly private network.")
+    if name in _LOCAL_DB_HOSTS:
+        return
+    allowed = {
+        _host_key(entry)
+        for entry in os.environ.get(ALLOWED_DB_HOSTS_SETTING, "").split(",")
+        if entry.strip()
+    }
+    if name not in allowed:
+        raise ValueError(
+            f"Refusing database host {host!r}: it is not local. "
+            + f"List it in {ALLOWED_DB_HOSTS_SETTING} to allow it."
+        )
 
 
 class PreProcessingMode(Enum):
@@ -165,11 +202,14 @@ class DBResource(dg.ConfigurableResource[object]):
     def get_engine(self) -> Engine:
         """Return this resource's SQLAlchemy engine, created on the first call.
 
-        Raises ValueError when the database name is not a plain SQL name: callers put it
-        into SQL text as the schema.
+        Raises ValueError when the database name is not a plain SQL name (callers put it
+        into SQL text as the schema), or when check_db_host refuses the host.
         """
         if self._engine is None:
             _ = validate_schema_name(self.database)
+            check_db_host(self.host)
+            # WARNING so that the target shows with default logging settings.
+            logger.warning("ETL database: %s:%s/%s", self.host, self.port, self.database)
             url = URL.create(
                 "mariadb+mysqldb",
                 username=self.user,

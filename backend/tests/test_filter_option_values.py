@@ -10,9 +10,8 @@ verified, and empty or NULL values.
 from __future__ import annotations
 
 import unittest
-from typing import ClassVar, cast
+from typing import cast
 
-from flask import Flask
 from sqlalchemy import text
 
 import backend.tests.test_mcp as mcp_fixture
@@ -68,13 +67,11 @@ _EDGE_ROWS: tuple[tuple[str, str, object, object, bool, int, str], ...] = (
 )
 
 
-class LiveFilterOptionValuesTests(unittest.TestCase):
-    app: ClassVar[Flask]
-
+class LiveFilterOptionValuesTests(mcp_fixture.McpFixtureCase):
     @classmethod
     def setUpClass(cls) -> None:
-        mcp_fixture.McpTests.setUpClass.__func__(cls)  # pyright: ignore[reportFunctionMemberAccess]
-        app_module = cls.app_module  # pyright: ignore[reportAttributeAccessIssue]
+        super().setUpClass()
+        app_module = cls.app_module
         with cls.app.app_context():
             with app_module.db.engine.begin() as conn:
                 for index, (uuid, target, gated, verified, has_section, latest, status) in enumerate(_EDGE_ROWS):

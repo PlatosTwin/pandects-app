@@ -7,6 +7,7 @@ from sqlalchemy import text
 from backend.core.caching import clear_all_ttl_caches
 
 from backend.tests.support.main_dataset import MainRoutesTestCase
+from backend.tests.support.assertions import assert_error
 
 
 class VisibilityRoutesTests(MainRoutesTestCase):
@@ -59,7 +60,7 @@ class VisibilityRoutesTests(MainRoutesTestCase):
             self.assertEqual(list_res.get_json().get("results", []), [])
 
             detail_res = client.get("/v1/agreements/a_gated_hidden")
-            self.assertEqual(detail_res.status_code, 404)
+            assert_error(self, detail_res, 404, "not_found")
 
             agreement_tax_res = client.get("/v1/agreements/a_gated_hidden/tax-clauses")
             self.assertEqual(agreement_tax_res.status_code, 200)

@@ -11,9 +11,8 @@ from __future__ import annotations
 import json
 import unittest
 from pathlib import Path
-from typing import ClassVar, cast
+from typing import cast
 
-from flask import Flask
 from sqlalchemy import text
 
 import backend.tests.test_mcp as mcp_fixture
@@ -55,16 +54,15 @@ REST_CASES: tuple[tuple[str, str], ...] = (
 )
 
 
-class McpOutputPinTests(unittest.TestCase):
-    app: ClassVar[Flask]
+class McpOutputPinTests(mcp_fixture.McpFixtureCase):
     maxDiff = None
 
     @classmethod
     def setUpClass(cls) -> None:
-        mcp_fixture.McpTests.setUpClass.__func__(cls)  # pyright: ignore[reportFunctionMemberAccess]
+        super().setUpClass()
         # a5 carries real NAICS codes (one a 4-digit code that rolls up to its sector)
         # and a section, so filter options, industry labels and counsel all have data.
-        app_module = cls.app_module  # pyright: ignore[reportAttributeAccessIssue]
+        app_module = cls.app_module
         with cls.app.app_context():
             with app_module.db.engine.begin() as conn:
                 conn.execute(
@@ -100,10 +98,6 @@ class McpOutputPinTests(unittest.TestCase):
                         "('a5', 'acquirer', 1, 'Skadden', 2)"
                     )
                 )
-
-    setUp = mcp_fixture.McpTests.setUp
-    _bearer = mcp_fixture.McpTests._bearer
-    _bearer_for_subject = mcp_fixture.McpTests._bearer_for_subject
 
     def _mcp(self, name: str, arguments: dict[str, object]) -> object:
         res = self.app.test_client().post(

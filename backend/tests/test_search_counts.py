@@ -1,6 +1,8 @@
 import unittest
 from unittest.mock import MagicMock, patch
 
+from sqlalchemy.orm import Query
+
 from backend.services.search_counts import (
     build_search_count_cache_key,
     cached_exact_query_count,
@@ -17,8 +19,8 @@ def _to_int(value: object, *, default: int = 0) -> int:
 
 
 def _fake_query(count_value: int) -> MagicMock:
-    query = MagicMock()
-    ordered = MagicMock()
+    query = MagicMock(spec=Query)
+    ordered = MagicMock(spec=Query)
     query.order_by.return_value = ordered
     ordered.count.return_value = count_value
     return query

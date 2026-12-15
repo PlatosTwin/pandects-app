@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import os
 import unittest
 from types import SimpleNamespace
@@ -13,9 +14,10 @@ from marshmallow import ValidationError
 from sqlalchemy import Column, MetaData, Table, Text, create_engine, event, select
 from sqlalchemy.dialects import mysql
 from sqlalchemy.exc import InternalError, OperationalError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Query, Session
 
 from backend.core.config import bounded_statement, configure_auth_bind, configure_main_db
+from backend.core.deps import SectionsServiceDeps
 from backend.models.main_db import Agreements, LatestSectionsSearch, SectionTextSearch
 from backend.services.search_counts import build_search_count_cache_key
 from backend.services.search_count_policy import sections_total_count_metadata
@@ -50,9 +52,21 @@ from backend.core.text_search import (
 
 _COUNT_POLICY = "backend.services.search_count_policy"
 
+# The fields have no class defaults, so spec=SectionsServiceDeps would not list them.
+_SECTIONS_DEPS_FIELDS = [field.name for field in dataclasses.fields(SectionsServiceDeps)]
+
+
+def _deps_mock() -> MagicMock:
+    # spec_set: a test that reads or sets a field the dataclass no longer has fails.
+    return MagicMock(name="deps", spec_set=_SECTIONS_DEPS_FIELDS)
+
+
+def _query_mock() -> MagicMock:
+    return MagicMock(name="query", spec=Query)
+
 
 def _chained_query() -> MagicMock:
-    query = MagicMock(name="query")
+    query = _query_mock()
     for method in ("execution_options", "join", "filter", "order_by", "offset", "limit", "with_entities"):
         getattr(query, method).return_value = query
     query.all.return_value = []
@@ -60,7 +74,7 @@ def _chained_query() -> MagicMock:
 
 
 def _service_deps(query: MagicMock, *, text_search_available: bool = True) -> MagicMock:
-    deps = MagicMock(name="deps")
+    deps = _deps_mock()
     deps.db.session.query.return_value = query
     deps.Agreements = Agreements
     deps.LatestSectionsSearch = LatestSectionsSearch
@@ -384,7 +398,7 @@ class SectionTextMatchExpressionTests(unittest.TestCase):
         )
 
     def test_does_not_join_text_table_without_a_query(self) -> None:
-        query = MagicMock()
+        query = _query_mock()
         result = apply_section_text_join(
             query,
             latest=MagicMock(),
@@ -396,7 +410,7 @@ class SectionTextMatchExpressionTests(unittest.TestCase):
         query.filter.assert_not_called()
 
     def test_rejects_blank_query_before_joining(self) -> None:
-        query = MagicMock()
+        query = _query_mock()
         with self.assertRaises(ValueError):
             apply_section_text_join(
                 query,
@@ -409,12 +423,12 @@ class SectionTextMatchExpressionTests(unittest.TestCase):
 
 class SectionTextCountTests(unittest.TestCase):
     def test_text_auto_count_prefers_a_credible_planner_estimate(self) -> None:
-        deps = MagicMock()
+        deps = _deps_mock()
         self.enterContext(patch(f"{_COUNT_POLICY}.estimated_query_row_count", return_value=125))
 
         result = sections_total_count_metadata(
             deps,
-            query=MagicMock(),
+            query=_query_mock(),
             page=1,
             page_size=10,
             item_count=10,
@@ -429,13 +443,13 @@ class SectionTextCountTests(unittest.TestCase):
         deps._cached_exact_query_count.assert_not_called()
 
     def test_auto_count_uses_exact_count_instead_of_a_page_lower_bound(self) -> None:
-        deps = MagicMock()
+        deps = _deps_mock()
         self.enterContext(patch(f"{_COUNT_POLICY}.estimated_query_row_count", return_value=10))
         deps._cached_exact_query_count.return_value = 37
 
         result = sections_total_count_metadata(
             deps,
-            query=MagicMock(),
+            query=_query_mock(),
             page=3,
             page_size=10,
             item_count=10,
@@ -479,7 +493,7 @@ class SectionTextSearchAvailabilityTests(unittest.TestCase):
         query.all.assert_called_once()
 
     def test_candidate_search_rejects_unavailable_index_before_joining(self) -> None:
-        query = MagicMock()
+        query = _query_mock()
         with self.assertRaisesRegex(ValidationError, "not available"):
             _ = apply_section_text_join(
                 query,
@@ -638,12 +652,12 @@ class SectionExactCountCacheTests(unittest.TestCase):
         query.one.assert_not_called()
 
     def test_exact_count_metadata_uses_the_shared_cache_key(self) -> None:
-        deps = MagicMock()
+        deps = _deps_mock()
         deps._cached_exact_query_count.return_value = 41
 
         result = sections_total_count_metadata(
             deps,
-            query=MagicMock(),
+            query=_query_mock(),
             page=4,
             page_size=10,
             item_count=10,

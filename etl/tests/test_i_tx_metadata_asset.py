@@ -1,15 +1,17 @@
 # pyright: reportAny=false, reportPrivateUsage=false, reportAttributeAccessIssue=false, reportUnknownMemberType=false, reportUnknownVariableType=false
+import importlib
 import io
 import json
 import threading
 import unittest
 from datetime import date
 from types import SimpleNamespace
-from typing import cast
+from typing import Any, cast
 from unittest.mock import patch
 
 from dagster import AssetExecutionContext, build_op_context
-from openai import OpenAI
+import openai
+from openai import APIConnectionError, APITimeoutError, BadRequestError, OpenAI
 from sqlalchemy.engine import Connection
 
 from etl.defs.resources import PipelineConfig, QueueRunMode
@@ -364,6 +366,11 @@ class _FakeWebClient:
             usage=usage,
             search_count=search_count,
         )
+        self.with_options_calls: list[dict[str, object]] = []
+
+    def with_options(self, **options: object) -> "_FakeWebClient":
+        self.with_options_calls.append(options)
+        return self
 
 
 class _RoutingWebClient:
@@ -379,6 +386,21 @@ class _RoutingWebClient:
             usage=usage,
             search_count=search_count,
         )
+        self.with_options_calls: list[dict[str, object]] = []
+
+    def with_options(self, **options: object) -> "_RoutingWebClient":
+        self.with_options_calls.append(options)
+        return self
+
+
+class _FlakyWebClient:
+    def __init__(self, responses: _FlakyResponsesClient) -> None:
+        self.responses = responses
+        self.with_options_calls: list[dict[str, object]] = []
+
+    def with_options(self, **options: object) -> "_FlakyWebClient":
+        self.with_options_calls.append(options)
+        return self
 
 
 class _FakeLog:
@@ -393,6 +415,32 @@ class _FakeLog:
     def warning(self, *args: object, **kwargs: object) -> None:
         self.warning_calls.append(args)
         _ = kwargs
+
+
+# The SDK's own HTTP package: openai 3 sends requests through httpx2, openai 2 through
+# httpx. The error's request and response must come from that package.
+_http: Any = importlib.import_module("httpx2" if int(openai.__version__.split(".")[0]) >= 3 else "httpx")
+
+
+def _responses_request() -> Any:
+    return _http.Request("POST", "https://api.openai.test/v1/responses")
+
+
+def _transient_api_error() -> APIConnectionError:
+    return APIConnectionError(request=_responses_request())
+
+
+class _FailureRecordingWebConn(_FakeWebConn):
+    """Keeps the parameters of each failure-record insert."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.failure_params: list[dict[str, object]] = []
+
+    def execute(self, statement: object, params: dict[str, object]) -> _FakeResult:
+        if "INSERT INTO pdx.tx_metadata_web_failures" in str(statement):
+            self.failure_params.append(dict(params))
+        return super().execute(statement, params)
 
 
 class TxMetadataProjectionRefreshTests(unittest.TestCase):
@@ -1314,11 +1362,11 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
         context = SimpleNamespace(log=_FakeLog())
         flaky_responses = _FlakyResponsesClient(
             responses=[
-                RuntimeError("transient web-search failure"),
+                _transient_api_error(),
                 self._valid_web_search_payload(),
             ]
         )
-        flaky_client = SimpleNamespace(responses=flaky_responses)
+        flaky_client = _FlakyWebClient(flaky_responses)
 
         with (
             patch("etl.defs.i_tx_metadata_asset._oai_client", return_value=flaky_client),
@@ -1417,12 +1465,13 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
         context = SimpleNamespace(log=_FakeLog())
         flaky_responses = _FlakyResponsesClient(
             responses=[
-                RuntimeError("transient web-search failure"),
-                RuntimeError("still failing"),
-                RuntimeError("final failure"),
+                _transient_api_error(),
+                _transient_api_error(),
+                _transient_api_error(),
+                self._valid_web_search_payload(),
             ]
         )
-        flaky_client = SimpleNamespace(responses=flaky_responses)
+        flaky_client = _FlakyWebClient(flaky_responses)
 
         with (
             patch("etl.defs.i_tx_metadata_asset._oai_client", return_value=flaky_client),
@@ -1436,8 +1485,86 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
                 batch_size=10,
             )
 
+        self.assertEqual(flaky_responses.calls, 3)
         self.assertEqual(conn.failure_upserts, 1)
         self.assertEqual(conn.failure_clears, 0)
+
+    def _run_web_search_with(self, client_responses: _FlakyResponsesClient, conn: _FakeWebConn) -> _FakeLog:
+        fake_log = _FakeLog()
+        with (
+            patch(
+                "etl.defs.i_tx_metadata_asset._oai_client",
+                return_value=_FlakyWebClient(client_responses),
+            ),
+            patch("etl.defs.i_tx_metadata_asset.time.sleep", return_value=None),
+        ):
+            _ = _run_web_search_mode(
+                context=cast(AssetExecutionContext, cast(object, SimpleNamespace(log=fake_log))),
+                engine=_FakeWebEngine(conn),
+                schema="pdx",
+                agreements_table="pdx.agreements",
+                batch_size=10,
+            )
+        return fake_log
+
+    def test_run_web_search_mode_does_not_pay_again_for_an_answer_that_does_not_parse(self) -> None:
+        conn = _FailureRecordingWebConn()
+        flaky_responses = _FlakyResponsesClient(
+            responses=["not json at all", self._valid_web_search_payload()]
+        )
+
+        fake_log = self._run_web_search_with(flaky_responses, conn)
+
+        self.assertEqual(flaky_responses.calls, 1)
+        self.assertEqual(conn.update_calls, 0)
+        self.assertEqual(len(conn.failure_params), 1)
+        self.assertEqual(conn.failure_params[0]["last_raw_payload"], "not json at all")
+        self.assertEqual(conn.failure_params[0]["error_stage"], "request_or_parse")
+        self.assertIn("did not parse", str(conn.failure_params[0]["failure_reason"]))
+        self.assertTrue(any("did not parse" in str(call[0]) for call in fake_log.warning_calls))
+
+    def test_run_web_search_mode_does_not_retry_a_timeout(self) -> None:
+        conn = _FailureRecordingWebConn()
+        timeout = APITimeoutError(request=_responses_request())
+        flaky_responses = _FlakyResponsesClient(responses=[timeout, self._valid_web_search_payload()])
+
+        _ = self._run_web_search_with(flaky_responses, conn)
+
+        self.assertEqual(flaky_responses.calls, 1)
+        self.assertEqual(len(conn.failure_params), 1)
+        self.assertIn("timed out", str(conn.failure_params[0]["failure_reason"]))
+
+    def test_run_web_search_mode_turns_off_the_sdk_retries(self) -> None:
+        client = _FlakyWebClient(_FlakyResponsesClient(responses=[self._valid_web_search_payload()]))
+        with (
+            patch("etl.defs.i_tx_metadata_asset._oai_client", return_value=client),
+            patch("etl.defs.i_tx_metadata_asset.refresh_latest_sections_search"),
+        ):
+            _ = _run_web_search_mode(
+                context=cast(AssetExecutionContext, cast(object, SimpleNamespace(log=_FakeLog()))),
+                engine=_FakeWebEngine(_FakeWebConn()),
+                schema="pdx",
+                agreements_table="pdx.agreements",
+                batch_size=10,
+            )
+
+        self.assertEqual(client.with_options_calls, [{"max_retries": 0}])
+        self.assertEqual(client.responses.calls, 1)
+
+    def test_run_web_search_mode_does_not_retry_a_rejected_request(self) -> None:
+        conn = _FailureRecordingWebConn()
+        rejected = BadRequestError(
+            "bad request",
+            response=_http.Response(400, request=_responses_request()),
+            body=None,
+        )
+        flaky_responses = _FlakyResponsesClient(responses=[rejected, self._valid_web_search_payload()])
+
+        _ = self._run_web_search_with(flaky_responses, conn)
+
+        self.assertEqual(flaky_responses.calls, 1)
+        self.assertEqual(len(conn.failure_params), 1)
+        self.assertIsNone(conn.failure_params[0]["last_raw_payload"])
 
     def test_run_web_search_mode_checkpoints_each_chunk_of_ten(self) -> None:
         select_rows = [
@@ -1693,7 +1820,7 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
                 RuntimeError("final failure"),
             ]
         )
-        flaky_client = SimpleNamespace(responses=flaky_responses)
+        flaky_client = _FlakyWebClient(flaky_responses)
 
         with (
             patch("etl.defs.i_tx_metadata_asset._oai_client", return_value=flaky_client),

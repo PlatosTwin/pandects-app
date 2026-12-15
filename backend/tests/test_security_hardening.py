@@ -34,7 +34,8 @@ class AssertZitadelNotificationSigningKeyTests(unittest.TestCase):
             assert_zitadel_notification_signing_key_configured,
         )
 
-        assert_zitadel_notification_signing_key_configured()
+        # The check passes by returning; it raises when the key is required.
+        self.assertIsNone(assert_zitadel_notification_signing_key_configured())
 
     def test_on_fly_missing_key_raises(self) -> None:
         os.environ["FLY_APP_NAME"] = "pandects-test"
@@ -53,7 +54,8 @@ class AssertZitadelNotificationSigningKeyTests(unittest.TestCase):
             assert_zitadel_notification_signing_key_configured,
         )
 
-        assert_zitadel_notification_signing_key_configured()
+        # The check passes by returning; it raises when the key is required.
+        self.assertIsNone(assert_zitadel_notification_signing_key_configured())
 
 
 class RequestIpAddressOnFlyTests(unittest.TestCase):
