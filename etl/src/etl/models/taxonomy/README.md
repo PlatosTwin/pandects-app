@@ -7,7 +7,7 @@ This folder holds model code that assigns agreement sections to the live section
 | `ml/` | Used by `h_taxonomy_asset` when `taxonomy_mode` is `ml` | The classifier, its trainer and its CLI. |
 | `deepseek/` | Paused research, not wired into Dagster | Work on the 140-leaf redesign (`section_v2`). See its own README before you run anything there. |
 
-The default `taxonomy_mode` in `etl/configs/pipeline_config.yaml` is `llm`. In that mode `h_taxonomy_asset` calls an LLM and does not load this model.
+The default `taxonomy_mode` in `etl/configs/pipeline_config.yaml` is `llm`. In that mode `h_taxonomy_asset` calls an LLM and does not load this model. In `ml` mode the asset writes every label whose probability is at or above its tuned decision threshold (the top label when none is), as a JSON array, the same shape that LLM mode writes.
 
 ## `ml/`
 

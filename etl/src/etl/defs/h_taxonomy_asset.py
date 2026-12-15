@@ -481,7 +481,7 @@ def _apply_ml_predictions(
     updates: list[dict[str, object]] = []
     mapping_by_agreement: dict[str, dict[str, str]] = defaultdict(dict)
     for meta, pred in zip(sec_idx, preds):
-        payload = serialize_taxonomy_labels([pred["label"]])
+        payload = serialize_taxonomy_labels(pred["pred_labels"])
         alt_probs = pred.get("alt_probs") or [0.0, 0.0, 0.0]
         updates.append(
             {
