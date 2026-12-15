@@ -13,6 +13,7 @@ from backend.models.main_db import (
     main_db_schema_from_env,
     main_db_uri_from_env,
     schema_translate_map,
+    validated_main_db_schema,
 )
 
 
@@ -259,7 +260,11 @@ def configure_main_db(target_app: Flask) -> None:
     config = app_config_map(target_app)
     if "SQLALCHEMY_DATABASE_URI" not in config:
         config["SQLALCHEMY_DATABASE_URI"] = main_db_uri_from_env()
-    _ = config.setdefault("MAIN_DB_SCHEMA", main_db_schema_from_env())
+    if "MAIN_DB_SCHEMA" not in config:
+        config["MAIN_DB_SCHEMA"] = main_db_schema_from_env()
+    schema = config["MAIN_DB_SCHEMA"]
+    if isinstance(schema, str):
+        _ = validated_main_db_schema(schema.strip())
     config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
     configured_engine_options = config.get("SQLALCHEMY_ENGINE_OPTIONS", {})
     engine_options = (
