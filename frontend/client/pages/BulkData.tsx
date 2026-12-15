@@ -1,4 +1,3 @@
-import type React from "react";
 import { API_BASE_URL } from "@/lib/api-config";
 import { getDocsUrl } from "@/lib/docs-url";
 import { formatDumpTimestamp } from "@/lib/dump-timestamp";
@@ -7,6 +6,7 @@ import type { DumpInfo } from "@shared/insights";
 import { trackEvent } from "@/lib/analytics";
 import { downloadBlob } from "@/lib/csv-export";
 import { logger } from "@/lib/logger";
+import { toast } from "@/hooks/use-toast";
 import { PageShell } from "@/components/PageShell";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -47,6 +47,11 @@ const downloadManifest = async (url: string) => {
           ? "network"
           : "unknown",
     });
+    toast({
+      title: "Download failed",
+      description: "Could not download the manifest. Try again.",
+      variant: "destructive",
+    });
   }
 };
 
@@ -78,7 +83,7 @@ function DumpActions({
     <div className={className}>
       <Button asChild variant={primary ? "default" : "outline"} size="sm">
         <a
-          href={dump.sql}
+          href={dump.sql ?? undefined}
           onClick={() => trackDownload("sql")}
           target="_blank"
           rel="noopener noreferrer"
@@ -92,7 +97,9 @@ function DumpActions({
         type="button"
         variant="outline"
         size="sm"
+        disabled={!dump.manifest}
         onClick={() => {
+          if (!dump.manifest) return;
           trackDownload("manifest");
           void downloadManifest(dump.manifest);
         }}
@@ -159,14 +166,15 @@ export default function BulkData() {
 
   const formatTimestamp = formatDumpTimestamp;
 
-  const formatSize = (bytes?: number): string => {
+  const formatSize = (bytes?: number | null): string => {
     if (!bytes) return "—";
     const megabytes = bytes / (1024 * 1024);
     if (megabytes >= 1024) return `${(megabytes / 1024).toFixed(2)} GB`;
     return `${megabytes.toFixed(1)} MB`;
   };
 
-  const formatSha256 = (sha256: string) => {
+  const formatSha256 = (sha256?: string | null) => {
+    if (!sha256) return "—";
     if (sha256.length <= 24) return sha256;
     return `${sha256.slice(0, 12)}…${sha256.slice(-12)}`;
   };
@@ -306,11 +314,15 @@ export default function BulkData() {
                   <dd className="mt-0.5 flex items-center gap-1">
                     <span
                       className="truncate font-mono text-sm text-foreground/80"
-                      title={latestDump.sha256}
+                      title={latestDump.sha256 ?? undefined}
                     >
                       {formatSha256(latestDump.sha256)}
                     </span>
-                    <CopyButton value={latestDump.sha256} label="Copy SHA256" />
+                    <CopyButton
+                      value={latestDump.sha256 ?? ""}
+                      disabled={!latestDump.sha256}
+                      label="Copy SHA256"
+                    />
                   </dd>
                 </div>
               </dl>
@@ -437,11 +449,15 @@ export default function BulkData() {
                           <div className="flex items-center gap-1">
                             <span
                               className="max-w-xs truncate font-mono text-sm text-foreground/80"
-                              title={dump.sha256}
+                              title={dump.sha256 ?? undefined}
                             >
                               {formatSha256(dump.sha256)}
                             </span>
-                            <CopyButton value={dump.sha256} label="Copy SHA256" />
+                            <CopyButton
+                              value={dump.sha256 ?? ""}
+                              disabled={!dump.sha256}
+                              label="Copy SHA256"
+                            />
                           </div>
                         </TableCell>
                         <TableCell className="whitespace-nowrap px-6 py-3 text-right text-sm tabular-nums text-foreground/90">
@@ -480,7 +496,11 @@ export default function BulkData() {
                         <span className="truncate font-mono text-xs text-foreground/90">
                           {formatSha256(dump.sha256)}
                         </span>
-                        <CopyButton value={dump.sha256} label="Copy SHA256" />
+                        <CopyButton
+                              value={dump.sha256 ?? ""}
+                              disabled={!dump.sha256}
+                              label="Copy SHA256"
+                            />
                       </div>
                     </div>
                     <DumpActions dump={dump} className="flex flex-wrap gap-2" />

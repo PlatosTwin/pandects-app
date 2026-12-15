@@ -22,8 +22,8 @@ export default tseslint.config(
       },
     },
     rules: {
-      // tsc (strict) already flags unused locals; ESLint re-flagging
-      // intentional `_`-prefixed placeholders is just noise.
+      // tsc (noUnusedLocals) also flags unused locals. Here ESLint lets
+      // intentional `_`-prefixed placeholders through.
       "@typescript-eslint/no-unused-vars": [
         "error",
         {

@@ -14,7 +14,7 @@ export const App = () => {
   const [queryClient] = useState(createQueryClient);
 
   useEffect(() => {
-    let cleanup = () => undefined;
+    let cleanup: () => void = () => {};
     const cancelScheduledInstall = scheduleWhenBrowserIdle(() => {
       cleanup = installGlobalErrorTracking();
     });
