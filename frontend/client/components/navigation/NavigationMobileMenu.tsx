@@ -20,9 +20,9 @@ import {
   useNavAuth,
   useShowLock,
 } from "@/components/NavLinkParts";
-import { NavBetaBadge } from "@/components/NavBetaBadge";
-import { NavLogo } from "@/components/NavLogo";
-import { ThemeToggleInline } from "@/components/ThemeToggle";
+import { NavBetaBadge } from "@/components/navigation/NavBetaBadge";
+import { NavLogo } from "@/components/navigation/NavLogo";
+import { ThemeToggleInline } from "@/components/navigation/ThemeToggle";
 import {
   Sheet,
   SheetClose,

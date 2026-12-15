@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 import { AuthContext } from "@/contexts/AuthContext";
 import NavigationDesktopMenus from "./NavigationDesktopMenus";
 import NavigationMobileMenu from "./NavigationMobileMenu";
-import Footer from "./Footer";
-import { AuthMenu } from "./AuthMenu";
+import Footer from "../Footer";
+import { AuthMenu } from "../auth/AuthMenu";
 import {
   DOCS_LINK,
   FOOTER_COLUMNS,
@@ -17,7 +17,7 @@ import {
   SEARCH_LINK,
   isGatedLink,
   isGroupActive,
-} from "./navigation-links";
+} from "../navigation-links";
 
 type AuthStatus = "loading" | "anonymous" | "authenticated";
 

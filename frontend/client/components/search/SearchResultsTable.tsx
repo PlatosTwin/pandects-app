@@ -12,7 +12,7 @@ import {
 import { useCopyToClipboard } from "@/components/ui/copy-button";
 import { FlagAsInaccurateButton } from "@/components/FlagAsInaccurateButton";
 import { StarButton } from "@/components/StarButton";
-import type { ResultsDensity } from "@/components/ResultsToolbar";
+import type { ResultsDensity } from "@/components/search/ResultsToolbar";
 import { useToast } from "@/hooks/use-toast";
 import { formatCompactCurrencyValue, formatEnumValue } from "@/lib/format-utils";
 import { cn } from "@/lib/utils";

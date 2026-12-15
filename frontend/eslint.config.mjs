@@ -38,10 +38,10 @@ export default tseslint.config(
     files: ["**/*.{ts,tsx}"],
     extends: [reactHooks.configs.flat.recommended],
     rules: {
-      // React Compiler-derived advisories. Real cleanups, but each one needs
-      // a deliberate refactor of effect/memo structure — burn down over time
-      // rather than gating CI on a rewrite of ~35 legacy sites.
-      "react-hooks/set-state-in-effect": "warn",
+      // Derive values during render or reset state with a `key` instead of
+      // setting state in an effect. The legacy sites are gone, so this gates CI.
+      "react-hooks/set-state-in-effect": "error",
+      // React Compiler advisory: stays a warning.
       "react-hooks/preserve-manual-memoization": "warn",
     },
   },

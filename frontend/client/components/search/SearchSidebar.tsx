@@ -11,8 +11,8 @@ import {
   TRANSACTION_CONSIDERATION_OPTIONS,
 } from "@/lib/constants";
 import { cn } from "@/lib/utils";
-import { CheckboxFilter, CheckboxList } from "@/components/CheckboxFilter";
-import { TextFilter } from "@/components/TextFilter";
+import { CheckboxFilter, CheckboxList } from "@/components/search/CheckboxFilter";
+import { TextFilter } from "@/components/search/TextFilter";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { formatIndustry } from "@/lib/naics";
 import type { SearchMode, SearchQueryFilters } from "@shared/search";

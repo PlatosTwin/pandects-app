@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useAuth } from "@/hooks/use-auth";
-import { LockdownNotice } from "@/components/LockdownNotice";
+import { LockdownNotice } from "@/components/auth/LockdownNotice";
 import { isAccessGateBypassed } from "@/lib/lockdown";
 
 // TEMPORARY (access lockdown): renders the wrapped data page only for signed-in

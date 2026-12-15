@@ -52,7 +52,7 @@ const chart = JSON.parse(
   readFileSync(
     path.resolve(
       __dirname,
-      "../../../backend/transaction_charts/examples/e1bb572c-7064-51f3-9e8c-7b4dbecfe4b9.json",
+      "../../../../backend/transaction_charts/examples/e1bb572c-7064-51f3-9e8c-7b4dbecfe4b9.json",
     ),
     "utf8",
   ),
