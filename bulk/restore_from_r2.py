@@ -264,6 +264,9 @@ def probe_myloader_help() -> str:
         )
     if "--directory" not in help_text:
         raise Exception("myloader --help did not advertise --directory; refusing to restore.")
+    # The load passes the password through --defaults-file.
+    if "--defaults-file" not in help_text:
+        raise Exception("myloader --help did not advertise --defaults-file; refusing to restore.")
     return help_text
 
 

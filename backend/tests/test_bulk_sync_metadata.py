@@ -190,6 +190,34 @@ class PushScriptFunctionTests(unittest.TestCase):
             self.assertIn("line break", result.stdout)
             self.assertEqual(list(Path(tmpdir).iterdir()), [])
 
+    def test_exit_trap_removes_option_files_and_keeps_the_status(self) -> None:
+        with TemporaryDirectory() as tmpdir:
+            session_dir = Path(tmpdir) / "session"
+            session_dir.mkdir()
+            script = (
+                "set -euo pipefail\n"
+                + _bash_function("write_db_option_files")
+                + _bash_function("on_exit")
+                + _bash_function("report_kept_artifacts")
+                + f'SESSION_DIR="{session_dir}"\n'
+                + 'DB_OPTION_DIR=""; REPORT_KEPT_ARTIFACTS=0\n'
+                + "trap on_exit EXIT\n"
+                + 'write_db_option_files; printf "%s" "$DB_OPTION_DIR"\n'
+                + 'REPORT_KEPT_ARTIFACTS="$1"\n'
+                + "false\n"
+            )
+            for report in ("0", "1"):
+                result = subprocess.run(
+                    ["bash", "-c", script, "bash", report],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    env={"PATH": "/usr/bin:/bin", "TMPDIR": tmpdir, "MARIADB_PASSWORD": "pw"},
+                )
+                self.assertEqual(result.returncode, 1)
+                self.assertFalse(Path(result.stdout).exists())
+                self.assertEqual("Push failed (exit 1)" in result.stderr, report == "1")
+
     def test_mydumper_args_read_the_password_from_the_option_file(self) -> None:
         result = subprocess.run(
             [
@@ -306,6 +334,7 @@ class BulkSyncMetadataTests(unittest.TestCase):
     def test_myloader_key_optimization_prefers_enum_flag(self) -> None:
         help_text = (
             "  --directory                Directory of the dump to import\n"
+            "  --defaults-file            Use a specific defaults file\n"
             "  --optimize-keys            Creates the table without the indexes unless "
             "SKIP is selected. Options: AFTER_IMPORT_PER_TABLE, AFTER_IMPORT_ALL_TABLES and SKIP\n"
             "  --optimize-keys-batchsize  Limits the amount of indexes per ALTER TABLE\n"
@@ -318,6 +347,7 @@ class BulkSyncMetadataTests(unittest.TestCase):
     def test_myloader_key_optimization_falls_back_to_boolean_flag(self) -> None:
         help_text = (
             "  --directory                Directory of the dump to import\n"
+            "  --defaults-file            Use a specific defaults file\n"
             "  --innodb-optimize-keys     Creates the table without the indexes and "
             "it adds them at the end\n"
         )
@@ -340,6 +370,7 @@ class BulkSyncMetadataTests(unittest.TestCase):
     def test_myloader_key_optimization_ignores_batchsize_only_match(self) -> None:
         help_text = (
             "  --directory                Directory of the dump to import\n"
+            "  --defaults-file            Use a specific defaults file\n"
             "  --optimize-keys-batchsize  Limits the amount of indexes per ALTER TABLE\n"
         )
         self.assertEqual(_RESTORE_MODULE.myloader_key_optimization_args(help_text), [])
@@ -373,9 +404,20 @@ class BulkSyncMetadataTests(unittest.TestCase):
             with self.assertRaisesRegex(Exception, "did not advertise --directory"):
                 _RESTORE_MODULE.probe_myloader_help()
 
+    def test_probe_myloader_help_fails_closed_without_defaults_file(self) -> None:
+        class _Result:
+            returncode = 0
+            stdout = "  --directory  Directory of the dump to import\n"
+            stderr = ""
+
+        with patch.object(_RESTORE_MODULE.subprocess, "run", return_value=_Result()):
+            with self.assertRaisesRegex(Exception, "did not advertise --defaults-file"):
+                _RESTORE_MODULE.probe_myloader_help()
+
     def test_restore_backup_uses_manifest_and_verifies_checksum_before_db_reset(self) -> None:
         help_text = (
             "  --directory      Directory of the dump to import\n"
+            "  --defaults-file  Use a specific defaults file\n"
             "  --optimize-keys  Options: AFTER_IMPORT_PER_TABLE, AFTER_IMPORT_ALL_TABLES and SKIP\n"
         )
         fake_client, subprocess_calls, extract_root, manifest = self._run_restore_backup(
@@ -431,6 +473,7 @@ class BulkSyncMetadataTests(unittest.TestCase):
     def test_restore_backup_uses_boolean_flag_when_only_that_is_advertised(self) -> None:
         help_text = (
             "  --directory             Directory of the dump to import\n"
+            "  --defaults-file         Use a specific defaults file\n"
             "  --innodb-optimize-keys  Creates the table without the indexes\n"
         )
         _, subprocess_calls, _, _ = self._run_restore_backup(myloader_help=help_text)
@@ -444,6 +487,7 @@ class BulkSyncMetadataTests(unittest.TestCase):
     def test_restore_backup_omits_key_flag_for_mydumper_0_10(self) -> None:
         help_text = (
             "  -d, --directory          Directory of the dump to import\n"
+            "  --defaults-file          Use a specific defaults file\n"
             "  -o, --overwrite-tables   Drop tables if they already exist\n"
         )
         _, subprocess_calls, _, _ = self._run_restore_backup(myloader_help=help_text)
@@ -466,7 +510,7 @@ class BulkSyncMetadataTests(unittest.TestCase):
         )
 
     def test_restore_backup_aborts_before_drop_on_checksum_mismatch(self) -> None:
-        help_text = "  --directory  Directory of the dump to import\n"
+        help_text = "  --directory  Directory of the dump to import\n  --defaults-file  x\n"
         with self.assertRaisesRegex(Exception, "checksum mismatch"):
             self._run_restore_backup(myloader_help=help_text, logical_sha256="0" * 64)
 
