@@ -507,5 +507,26 @@ class ReferenceDataRoutesTests(MainRoutesTestCase):
         )
 
 
+    def test_reference_routes_set_public_cache_headers(self):
+        client = self.app.test_client()
+        expected = {
+            "/v1/taxonomy": "public, max-age=21600",
+            "/v1/taxonomy/counts": "public, max-age=21600",
+            "/v1/taxonomy/tax-clauses": "public, max-age=21600",
+            "/v1/taxonomy/tax-clauses/counts": "public, max-age=21600",
+            "/v1/naics": "public, max-age=21600",
+            "/v1/counsel": "public, max-age=21600",
+            "/v1/filter-options": "public, max-age=21600",
+            "/v1/agreements-summary": "public, max-age=60",
+            "/v1/agreements-deal-types-summary": "public, max-age=60",
+        }
+        for path, cache_control in expected.items():
+            with self.subTest(path=path):
+                res = client.get(path)
+                self.assertEqual(res.status_code, 200)
+                self.assertEqual(res.headers.get("Cache-Control"), cache_control)
+                self.assertEqual(res.mimetype, "application/json")
+
+
 if __name__ == "__main__":
     unittest.main()

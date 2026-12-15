@@ -21,6 +21,7 @@ from werkzeug.exceptions import HTTPException
 from backend.auth import captcha_runtime, oauth_runtime
 from backend.core.caching import clear_all_ttl_caches
 from backend.services import dumps
+from backend.tests.support import env
 
 
 def _http_error(code: int, body: bytes) -> HTTPError:
@@ -178,6 +179,10 @@ class FetchLatestDumpVersionTests(_NetworkCase):
         super().setUp()
         clear_all_ttl_caches()
         self.addCleanup(clear_all_ttl_caches)
+        # The test env stubs the bulk host; these tests run the real reader.
+        self.enterContext(
+            patch.object(dumps, "_read_latest_dump_manifest", env.real_read_latest_dump_manifest)
+        )
 
     def _fetch(self, urlopen) -> object:
         with patch.object(dumps.urllib.request, "urlopen", urlopen):

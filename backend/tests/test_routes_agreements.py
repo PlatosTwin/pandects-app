@@ -5,7 +5,6 @@ import gzip
 import json
 import unittest
 from datetime import datetime, timezone
-from types import SimpleNamespace
 from unittest.mock import patch
 
 from sqlalchemy import text
@@ -858,7 +857,7 @@ class AgreementRoutesTests(MainRoutesTestCase):
 
     def test_search_agreements_direct_path_reports_dump_version(self):
         dump = {"hash": "abc123", "dump_ts": "2026-10-01T00:00:00Z"}
-        with patch("backend.routes.agreements.g", SimpleNamespace(dump_version=dump)):
+        with patch("backend.services.dumps.fetch_latest_dump_version", return_value=dump):
             client = self.app.test_client()
             with_dump = client.get("/v1/search/agreements?year=2020").get_json()
             without_dump = client.get("/v1/search/agreements?year=2020&include_dump=false").get_json()

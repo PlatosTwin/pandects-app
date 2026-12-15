@@ -12,8 +12,8 @@ _EXPECTED_PRIVATE_API_TABLES = {"section_text_search"}
 _MAIN_DB_MODELS_PATH = _REPO_ROOT / "backend" / "models" / "main_db.py"
 _PUBLIC_API_SOURCE_PATHS = (
     _REPO_ROOT / "backend" / "routes" / "agreements" / "__init__.py",
-    _REPO_ROOT / "backend" / "routes" / "agreements" / "helpers.py",
     _REPO_ROOT / "backend" / "routes" / "reference_data.py",
+    _REPO_ROOT / "backend" / "services" / "reference_data_service.py",
     *sorted((_REPO_ROOT / "backend" / "services" / "agreements").glob("*.py")),
     _REPO_ROOT / "backend" / "services" / "tax_clauses_service.py",
     _REPO_ROOT / "backend" / "services" / "sections_service.py",

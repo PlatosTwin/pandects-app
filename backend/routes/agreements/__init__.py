@@ -14,14 +14,14 @@ import os
 from collections.abc import Hashable
 from typing import cast
 
-from flask import Flask, Response, abort, g, jsonify, request
+from flask import Flask, Response, abort, jsonify, request
 from flask.views import MethodView
 from flask_smorest import Blueprint
 
 from backend.core.caching import ttl_cached
 from backend.redaction import READER_INDEX_REDACTION_VERSION, redact_reader_index
-from backend.routes.agreements.helpers import _cacheable_json_response
 from backend.core.deps import AgreementsDeps
+from backend.core.responses import public_cached_json
 from backend.schemas.public_api import (
     AgreementArgsPayload,
     AgreementArgsSchema,
@@ -38,6 +38,7 @@ from backend.schemas.public_api import (
 )
 from backend.schemas.sections import SectionsArgsPayload, SectionsArgsSchema
 from backend.services import tax_clauses_service
+from backend.services.dumps import with_dump_version
 from backend.services.agreements import (
     filter_options,
     listing,
@@ -93,13 +94,6 @@ def default_filter_options_cached(deps: AgreementsDeps) -> dict[str, object]:
     return filter_options.filter_options_payload(deps, filter_options.FILTER_OPTION_FIELDS)
 
 
-def _with_dump_version(payload: dict[str, object], args: dict[str, object]) -> dict[str, object]:
-    dump_version = getattr(g, "dump_version", None)
-    if dump_version is not None and bool(args.get("include_dump", True)):
-        payload["dump_version"] = dump_version
-    return payload
-
-
 def register_agreements_routes(
     target_app: Flask,
     *,
@@ -145,7 +139,7 @@ def register_agreements_routes(
             if parsed_args["include_xml"] and not ctx.is_authenticated:
                 abort(403, description="Authentication required when include_xml=true.")
             payload = listing.list_agreements(deps, ctx=ctx, parsed_args=parsed_args)
-            return _with_dump_version(payload, args)
+            return with_dump_version(payload, args)
 
     @agreement_search_blp.route("")
     class AgreementSearchResource(MethodView):
@@ -169,7 +163,7 @@ def register_agreements_routes(
             ctx = deps._current_access_context()
             parsed_args = cast(SectionsArgsPayload, cast(object, args))
             payload = search.search_agreements(deps, ctx=ctx, parsed_args=parsed_args)
-            return _with_dump_version(payload, args)
+            return with_dump_version(payload, args)
 
     @agreements_blp.route("/<string:agreement_uuid>")
     class AgreementResource(MethodView):
@@ -357,7 +351,7 @@ def register_agreements_routes(
         )
 
     def _summary_response(payload: dict[str, object]) -> tuple[Response, int]:
-        return _cacheable_json_response(payload, max_age=AGREEMENTS_SUMMARY_TTL_SECONDS)
+        return public_cached_json(payload, max_age=AGREEMENTS_SUMMARY_TTL_SECONDS), 200
 
     def get_agreements_status_summary() -> tuple[Response, int]:
         return _summary_response(agreements_status_summary_cached(deps))
@@ -389,9 +383,7 @@ def register_agreements_routes(
             payload = filter_options.filter_options_payload(deps, requested_fields)
         else:
             payload = default_filter_options_cached(deps)
-        resp = jsonify(payload)
-        resp.headers["Cache-Control"] = f"public, max-age={FILTER_OPTIONS_TTL_SECONDS}"
-        return resp, 200
+        return public_cached_json(payload, max_age=FILTER_OPTIONS_TTL_SECONDS), 200
 
     def get_filter_option_values(field_name: str) -> tuple[Response, int]:
         normalized_field_name = field_name.strip().lower()

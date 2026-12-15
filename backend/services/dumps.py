@@ -1,29 +1,37 @@
-"""Bulk-dump storage: the R2 client and the active dump version.
+"""Bulk-dump storage: the R2 client, the dump list and the active dump version.
 
-The R2 client backs ``/v1/dumps`` and ``/v1/changelog`` (wired through
-``ReferenceDataDeps``). The dump version is read from the public bulk host's
-``latest.json`` before every request and surfaced as ``X-Pandects-Dump-Hash``
-and in payloads that carry ``dump_version``.
+The R2 client backs ``/v1/dumps`` (``dump_list_cached``) and ``/v1/changelog``
+(wired through ``ReferenceDataDeps``). The dump version is read from the public
+bulk host's ``latest.json`` before every request and surfaced as
+``X-Pandects-Dump-Hash`` and in payloads that carry ``dump_version``.
 """
 
 from __future__ import annotations
 
+import http.client
 import json
+import logging
 import os
 import urllib.request
-from collections.abc import Iterable
-from typing import Protocol, TypedDict, cast
+from collections.abc import Hashable, Iterable, Mapping
+from typing import Any, Protocol, TypedDict, cast
 
 from boto3.session import Session
 from botocore.config import Config as BotoConfig
-from flask import Response, current_app, g
+from flask import Response, g
 
 from backend.core.caching import ttl_cached
+from backend.core.deps import ReferenceDataDeps
 
 R2_BUCKET_NAME = "pandects-bulk"
 R2_ENDPOINT = "https://7b5e7846d94ee35b35e21999fc4fad5b.r2.cloudflarestorage.com"
 PUBLIC_BULK_BASE_URL = "https://bulk.pandects.org"
 
+LATEST_DUMP_MANIFEST_URL = f"{PUBLIC_BULK_BASE_URL}/dumps/latest.json"
+
+DUMPS_CACHE_TTL_SECONDS = int(os.environ.get("DUMPS_CACHE_TTL_SECONDS", "300"))
+DUMPS_MANIFEST_CACHE_TTL_SECONDS = int(os.environ.get("DUMPS_MANIFEST_CACHE_TTL_SECONDS", "1800"))
+_DUMPS_MANIFEST_CACHE_MAX_KEYS = 256
 DUMP_VERSION_CACHE_TTL_SECONDS = int(os.environ.get("DUMP_VERSION_CACHE_TTL_SECONDS", "3600"))
 # How long to back off after a failed fetch. Without this, an outage of the
 # bulk host would make every request re-attempt the fetch and block on its
@@ -31,6 +39,17 @@ DUMP_VERSION_CACHE_TTL_SECONDS = int(os.environ.get("DUMP_VERSION_CACHE_TTL_SECO
 DUMP_VERSION_FAILURE_TTL_SECONDS = int(
     os.environ.get("DUMP_VERSION_FAILURE_TTL_SECONDS", "120")
 )
+
+# The role of each file under dumps/, by suffix. Longest suffix first, so a
+# ".sql.gz.manifest.json" file is not read as a ".json" manifest.
+_DUMP_FILE_ROLES: tuple[tuple[str, str], ...] = (
+    (".sql.gz.manifest.json", "manifest"),
+    (".sql.gz.sha256", "sha256"),
+    (".sql.gz", "sql"),
+    (".json", "manifest"),
+)
+
+logger = logging.getLogger(__name__)
 
 
 class DumpVersionInfo(TypedDict):
@@ -105,6 +124,113 @@ def build_r2_client() -> S3Client | None:
     return cast(S3Client, raw_client)
 
 
+def _single_slot(_deps: ReferenceDataDeps, /) -> Hashable:
+    """Cache key for a payload that does not vary by argument (the deps handle)."""
+    return ()
+
+
+def _dump_manifest_key(_client: object, _bucket: str, key: str, etag: str, /) -> Hashable:
+    return (key, etag)
+
+
+@ttl_cached(
+    DUMPS_MANIFEST_CACHE_TTL_SECONDS,
+    key=_dump_manifest_key,
+    max_keys=_DUMPS_MANIFEST_CACHE_MAX_KEYS,
+)
+def _dump_manifest_cached(client: object, bucket: str, key: str, etag: str) -> dict[str, object]:
+    """A dump manifest's JSON, reused while its ETag is unchanged. Raises on read failure."""
+    del etag  # part of the cache key only
+    return _read_dump_manifest(client, bucket, key)
+
+
+def _read_dump_manifest(client: object, bucket: str, key: str) -> dict[str, object]:
+    body = cast(Any, client).get_object(Bucket=bucket, Key=key)["Body"].read()
+    parsed_data = cast(object, json.loads(body))
+    return cast(dict[str, object], parsed_data) if isinstance(parsed_data, dict) else {}
+
+
+@ttl_cached(DUMPS_CACHE_TTL_SECONDS, key=_single_slot)
+def dump_list_cached(deps: ReferenceDataDeps) -> list[dict[str, object]]:
+    """Newest-first dump entries built from the R2 `dumps/` listing."""
+    client = deps.client
+    if client is None:
+        return []
+    s3_client = client
+    paginator = s3_client.get_paginator("list_objects_v2")
+    pages: Iterable[dict[str, object]] = paginator.paginate(
+        Bucket=deps.R2_BUCKET_NAME, Prefix="dumps/"
+    )
+
+    dumps_map: dict[str, dict[str, str]] = {}
+    for page in pages:
+        for obj in cast(list[dict[str, object]], page.get("Contents", [])):
+            key = obj.get("Key")
+            if not isinstance(key, str):
+                continue
+            etag = obj.get("ETag")
+            filename = key.rsplit("/", 1)[-1]
+            # changelog.json / changelog_<ts>.json live under dumps/
+            # but are not dump artifacts; without this skip they'd be
+            # misread as manifests of nonexistent dumps.
+            if filename == "changelog.json" or filename.startswith("changelog_"):
+                continue
+            for suffix, role in _DUMP_FILE_ROLES:
+                if not filename.endswith(suffix):
+                    continue
+                files = dumps_map.setdefault(filename[: -len(suffix)], {})
+                files[role] = key
+                # Only the listing's ETag of a .sql.gz.manifest.json keys the manifest cache.
+                if suffix == ".sql.gz.manifest.json" and isinstance(etag, str):
+                    files["manifest_etag"] = etag.strip('"')
+                break
+
+    dump_list: list[dict[str, object]] = []
+    for prefix, files in sorted(dumps_map.items(), reverse=True):
+        label = prefix.replace("db_dump_", "")
+        entry: dict[str, object] = {"timestamp": label}
+
+        if "sql" in files:
+            entry["sql"] = f"{deps.PUBLIC_BULK_BASE_URL}/{files['sql']}"
+
+        if "sha256" in files:
+            entry["sha256_url"] = f"{deps.PUBLIC_BULK_BASE_URL}/{files['sha256']}"
+
+        if "manifest" in files:
+            entry["manifest"] = f"{deps.PUBLIC_BULK_BASE_URL}/{files['manifest']}"
+            manifest_key = files["manifest"]
+            manifest_etag = files.get("manifest_etag")
+            try:
+                if manifest_key and isinstance(manifest_etag, str):
+                    data = _dump_manifest_cached(
+                        s3_client, deps.R2_BUCKET_NAME, manifest_key, manifest_etag
+                    )
+                else:
+                    data = _read_dump_manifest(s3_client, deps.R2_BUCKET_NAME, manifest_key)
+            except Exception:
+                # The exception text can carry R2 endpoint and key details; keep it in the logs.
+                logger.exception("dump_manifest_read_failed key=%s", manifest_key)
+                entry["warning"] = "couldn't read manifest"
+                data = {}
+            if "size_bytes" in data:
+                entry["size_bytes"] = data["size_bytes"]
+            if "sha256" in data:
+                entry["sha256"] = data["sha256"]
+            if "changelog_url" in data:
+                entry["changelog_url"] = data["changelog_url"]
+
+        dump_list.append(entry)
+
+    return dump_list
+
+
+def _read_latest_dump_manifest() -> bytes:
+    """The bulk host's ``latest.json``. Tests replace this (backend/tests/support/env.py)."""
+    req = urllib.request.Request(LATEST_DUMP_MANIFEST_URL, headers={"User-Agent": "pandects-api/1.0"})
+    with urllib.request.urlopen(req, timeout=5) as resp:
+        return cast(bytes, resp.read())
+
+
 @ttl_cached(DUMP_VERSION_CACHE_TTL_SECONDS, retry_none_after=DUMP_VERSION_FAILURE_TTL_SECONDS)
 def fetch_latest_dump_version() -> DumpVersionInfo | None:
     """The active dump's hash and timestamp, or None when the host is unreachable.
@@ -113,11 +239,11 @@ def fetch_latest_dump_version() -> DumpVersionInfo | None:
     ``DUMP_VERSION_FAILURE_TTL_SECONDS`` instead of retrying on every request.
     """
     try:
-        url = f"{PUBLIC_BULK_BASE_URL}/dumps/latest.json"
-        req = urllib.request.Request(url, headers={"User-Agent": "pandects-api/1.0"})
-        with urllib.request.urlopen(req, timeout=5) as resp:
-            manifest = cast(object, json.loads(resp.read()))
-    except Exception:
+        manifest = cast(object, json.loads(_read_latest_dump_manifest()))
+    except (OSError, ValueError, http.client.HTTPException):
+        # urllib errors and timeouts are OSError, a bad body is ValueError, and a
+        # broken HTTP exchange can raise http.client errors that are neither.
+        logger.warning("dump_version_fetch_failed url=%s", LATEST_DUMP_MANIFEST_URL, exc_info=True)
         return None
     if not isinstance(manifest, dict):
         return None
@@ -131,11 +257,15 @@ def fetch_latest_dump_version() -> DumpVersionInfo | None:
 
 def populate_dump_version() -> None:
     """before_request hook: stash the dump version on ``g``."""
-    # Tests must not depend on (or wait for) the live bulk host.
-    if current_app.testing:
-        g.dump_version = None
-        return
     g.dump_version = fetch_latest_dump_version()
+
+
+def with_dump_version(payload: dict[str, object], args: Mapping[str, object]) -> dict[str, object]:
+    """Add the active dump version to a search payload unless ``include_dump`` is false."""
+    dump_version = getattr(g, "dump_version", None)
+    if dump_version is not None and bool(args.get("include_dump", True)):
+        payload["dump_version"] = dump_version
+    return payload
 
 
 def attach_dump_version_header(response: Response) -> Response:
@@ -165,9 +295,12 @@ def current_dump_version_token() -> str:
 
 
 __all__ = [
+    "DUMPS_CACHE_TTL_SECONDS",
+    "DUMPS_MANIFEST_CACHE_TTL_SECONDS",
     "DUMP_VERSION_CACHE_TTL_SECONDS",
     "DUMP_VERSION_FAILURE_TTL_SECONDS",
     "DumpVersionInfo",
+    "LATEST_DUMP_MANIFEST_URL",
     "PUBLIC_BULK_BASE_URL",
     "R2_BUCKET_NAME",
     "R2_ENDPOINT",
@@ -175,6 +308,8 @@ __all__ = [
     "attach_dump_version_header",
     "build_r2_client",
     "current_dump_version_token",
+    "dump_list_cached",
     "fetch_latest_dump_version",
     "populate_dump_version",
+    "with_dump_version",
 ]
