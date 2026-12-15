@@ -48,7 +48,7 @@ from backend.mcp.tools.shared import (
     _agreements_summary_payload,
     _build_taxonomy_tree,
     _count_metadata_payload,
-    _counsel_names_by_agreement,
+    _attach_counsel,
     _counsel_payload,
     _decode_list_agreements_cursor,
     _decorate_industry_labels,
@@ -77,6 +77,7 @@ from backend.schemas.public_api import (
 )
 from backend.schemas.sections import SectionsArgsPayload
 from backend.schemas.tax_clauses import TaxClausesArgsPayload, TaxClausesArgsSchema
+from backend.services.agreements.listing import section_exists_filter, served_agreements_query
 from backend.services.agreements_service import (
     agreement_metadata_columns,
     get_agreement_row,
@@ -92,40 +93,43 @@ from backend.text_search import text_query_focus_terms
 from backend.services.tax_clauses_service import TaxClausesServiceDeps, run_tax_clauses
 
 
-def _partition_known_standard_ids(
-    agreements_deps: AgreementsDeps, standard_ids: list[str]
-) -> tuple[list[str], list[str]]:
-    """Split provided standard_ids into (recognized, unrecognized) order-preserving lists.
+def _partition_known_ids(db: Any, models: tuple[Any, ...], ids: list[str]) -> tuple[list[str], list[str]]:
+    """Split ids into (recognized, unrecognized) lists, in input order without repeats.
 
-    A standard_id is recognized only if it exists as a node in the L1/L2/L3 clause
-    taxonomy. Taxonomy expansion always echoes the raw input back, so membership must
-    be checked against the taxonomy tables directly to detect ids that silently match
-    nothing.
+    An id is recognized only if it is a ``standard_id`` in one of the taxonomy
+    ``models``. Taxonomy expansion echoes the raw input back, so membership is
+    checked against the taxonomy tables to detect ids that match nothing.
     """
-    if not standard_ids:
-        return [], []
-    unique_ids = {value for value in standard_ids if value}
+    unique_ids = {value for value in ids if value}
     if not unique_ids:
         return [], []
-    db = agreements_deps.db
     known: set[str] = set()
-    for model in (agreements_deps.TaxonomyL1, agreements_deps.TaxonomyL2, agreements_deps.TaxonomyL3):
+    for model in models:
         rows = cast(
             list[tuple[object]],
-            db.session.query(cast(Any, model).standard_id)
-            .filter(cast(Any, model).standard_id.in_(unique_ids))
-            .all(),
+            db.session.query(model.standard_id).filter(model.standard_id.in_(unique_ids)).all(),
         )
         known.update(value for (value,) in rows if isinstance(value, str))
     recognized: list[str] = []
     unrecognized: list[str] = []
     seen: set[str] = set()
-    for sid in standard_ids:
+    for sid in ids:
         if not sid or sid in seen:
             continue
         seen.add(sid)
         (recognized if sid in known else unrecognized).append(sid)
     return recognized, unrecognized
+
+
+def _partition_known_standard_ids(
+    agreements_deps: AgreementsDeps, standard_ids: list[str]
+) -> tuple[list[str], list[str]]:
+    """``_partition_known_ids`` over the L1/L2/L3 clause taxonomy."""
+    return _partition_known_ids(
+        agreements_deps.db,
+        (agreements_deps.TaxonomyL1, agreements_deps.TaxonomyL2, agreements_deps.TaxonomyL3),
+        standard_ids,
+    )
 
 
 _CLAUSE_FAMILY_ID_RE = re.compile(r"^[0-9a-f]{16}$")
@@ -134,41 +138,17 @@ _CLAUSE_FAMILY_ID_RE = re.compile(r"^[0-9a-f]{16}$")
 def _partition_known_tax_standard_ids(
     deps: AgreementsDeps | TaxClausesServiceDeps, tax_standard_ids: list[str]
 ) -> tuple[list[str], list[str]]:
-    """Tax-taxonomy counterpart to _partition_known_standard_ids.
+    """``_partition_known_ids`` over the L1/L2/L3 tax-clause taxonomy.
 
     The two taxonomies use different id shapes (16-hex clause-family vs dotted
-    ``tax.*``), so passing an id from the wrong namespace matches nothing. Without
-    this check the filter is dropped silently and the empty result is indistinguishable
-    from a genuine absence of tax clauses.
+    ``tax.*``), so an id from the wrong namespace matches nothing. This check
+    reports such an id instead of dropping the filter without a word.
     """
-    if not tax_standard_ids:
-        return [], []
-    unique_ids = {value for value in tax_standard_ids if value}
-    if not unique_ids:
-        return [], []
-    db = deps.db
-    known: set[str] = set()
-    for model in (
-        deps.TaxClauseTaxonomyL1,
-        deps.TaxClauseTaxonomyL2,
-        deps.TaxClauseTaxonomyL3,
-    ):
-        rows = cast(
-            list[tuple[object]],
-            db.session.query(cast(Any, model).standard_id)
-            .filter(cast(Any, model).standard_id.in_(unique_ids))
-            .all(),
-        )
-        known.update(value for (value,) in rows if isinstance(value, str))
-    recognized: list[str] = []
-    unrecognized: list[str] = []
-    seen: set[str] = set()
-    for sid in tax_standard_ids:
-        if not sid or sid in seen:
-            continue
-        seen.add(sid)
-        (recognized if sid in known else unrecognized).append(sid)
-    return recognized, unrecognized
+    return _partition_known_ids(
+        deps.db,
+        (deps.TaxClauseTaxonomyL1, deps.TaxClauseTaxonomyL2, deps.TaxClauseTaxonomyL3),
+        tax_standard_ids,
+    )
 
 
 def _tax_interpretation(unrecognized: list[str]) -> dict[str, object] | None:
@@ -192,6 +172,22 @@ def _tax_interpretation(unrecognized: list[str]) -> dict[str, object] | None:
             "taxonomy. Results below are NOT filtered by the intended concept."
         )
     return {"unrecognized_tax_standard_ids": unrecognized, "notes": notes}
+
+
+def _section_count_column(deps: AgreementsDeps) -> Any:
+    """The agreement's latest section count, as a labeled column for an agreements query."""
+    latest_sections = deps.LatestSectionsSearch
+    agreements = deps.Agreements
+    return (
+        deps.db.session.query(func.count(latest_sections.section_uuid))
+        .filter(latest_sections.agreement_uuid == agreements.agreement_uuid)
+        .correlate(agreements)
+        .scalar_subquery()
+    ).label("section_count")
+
+
+def _needs_counsel(requested_fields: list[str]) -> bool:
+    return not requested_fields or "target_counsel" in requested_fields or "acquirer_counsel" in requested_fields
 
 
 def _list_agreements(
@@ -226,48 +222,23 @@ def _list_agreements(
 
     page_size = _normalized_page_size(parsed_args["page_size"])
     agreements = deps.Agreements
-    agreement_counsel = deps.AgreementCounsel
-    counsel = deps.Counsel
-    xml = deps.XML
-    sections = deps.Sections
-    latest_sections = deps.LatestSectionsSearch
-    db = deps.db
     year_expr = deps._agreement_year_expr().label("year")
-    section_count_subquery = (
-        db.session.query(func.count(latest_sections.section_uuid))
-        .filter(latest_sections.agreement_uuid == agreements.agreement_uuid)
-        .correlate(agreements)
-        .scalar_subquery()
-    ).label("section_count")
-    q = (
-        db.session.query(*agreement_metadata_columns(deps), section_count_subquery)
-        .join(xml, deps._agreement_latest_xml_join_condition())
-        .filter(agreement_is_public_eligible_expr(agreements))
-    )
+    q = served_agreements_query(deps, *agreement_metadata_columns(deps), _section_count_column(deps))
 
     if include_xml:
-        q = q.add_columns(xml.xml.label("xml"))
+        q = q.add_columns(deps.XML.xml.label("xml"))
 
     for predicate in agreement_filter_predicates(
         agreements,
         parsed_args_raw,
-        agreement_counsel=agreement_counsel,
-        counsel=counsel,
+        agreement_counsel=deps.AgreementCounsel,
+        counsel=deps.Counsel,
     ):
         q = q.filter(predicate)
 
     section_uuid = parsed_args["section_uuid"]
     if section_uuid and section_uuid.strip():
-        section_exists = (
-            db.session.query(sections.section_uuid)
-            .filter(
-                sections.agreement_uuid == agreements.agreement_uuid,
-                sections.section_uuid == section_uuid.strip(),
-                sections.xml_version == xml.version,
-            )
-            .exists()
-        )
-        q = q.filter(section_exists)
+        q = q.filter(section_exists_filter(deps, section_uuid.strip()))
 
     standard_ids = [v for v in cast(list[str], parsed_args["standard_id"]) if v]
     unrecognized_standard_ids: list[str] = []
@@ -304,39 +275,18 @@ def _list_agreements(
     page_rows = rows[:page_size]
     label_by_code = naics_label_by_code()
 
-    need_counsel = (
-        not requested_fields or "target_counsel" in requested_fields or "acquirer_counsel" in requested_fields
-    )
-    counsel_by_agreement: dict[str, dict[str, list[str]]] = {}
-    if need_counsel:
-        page_agreement_uuids = [
-            uuid
-            for uuid in (
-                cast(str | None, deps._row_mapping_as_dict(row).get("agreement_uuid")) for row in page_rows
-            )
-            if isinstance(uuid, str)
-        ]
-        counsel_by_agreement = _counsel_names_by_agreement(
-            db=db,
-            agreement_counsel=agreement_counsel,
-            counsel=counsel,
-            agreement_uuids=page_agreement_uuids,
-        )
-
-    results: list[dict[str, object]] = []
+    items: list[dict[str, object]] = []
     for row in page_rows:
         row_map = deps._row_mapping_as_dict(row)
-        row_agreement_uuid = row_map.get("agreement_uuid")
         item = row_to_agreement_metadata(row_map, convert=_json_compatible_value)
         item["section_count"] = _json_compatible_value(row_map.get("section_count"))
         _decorate_industry_labels(item, label_by_code=label_by_code)
         if include_xml:
             item["xml"] = _json_compatible_value(row_map.get("xml"))
-        if need_counsel:
-            sides = counsel_by_agreement.get(cast(str, row_agreement_uuid), {"target": [], "acquirer": []})
-            item["target_counsel"] = list(sides.get("target", []))
-            item["acquirer_counsel"] = list(sides.get("acquirer", []))
-        results.append(_project_result_fields(item, requested_fields=requested_fields))
+        items.append(item)
+    if _needs_counsel(requested_fields):
+        _attach_counsel(items, deps=deps)
+    results = [_project_result_fields(item, requested_fields=requested_fields) for item in items]
 
     next_cursor: str | None = None
     if has_next:
@@ -448,64 +398,36 @@ def _search_agreements(
     requested_fields = cast(list[str], parsed_args.get("fields", []))
 
     agreements = deps.Agreements
-    agreement_counsel = deps.AgreementCounsel
-    counsel = deps.Counsel
-    xml = deps.XML
-    sections = deps.Sections
-    latest_sections = deps.LatestSectionsSearch
-    db = deps.db
     year_expr = deps._agreement_year_expr()
     sort_map = {"year": year_expr, "target": agreements.target, "acquirer": agreements.acquirer}
     sort_column = sort_map.get(sort_by, year_expr)
     order_by = sort_column.desc() if sort_dir == "desc" else sort_column.asc()
-    section_count_subquery = (
-        db.session.query(func.count(latest_sections.section_uuid))
-        .filter(latest_sections.agreement_uuid == agreements.agreement_uuid)
-        .correlate(agreements)
-        .scalar_subquery()
-    ).label("section_count")
 
-    q = (
-        db.session.query(
-            agreements.agreement_uuid,
-            year_expr.label("year"),
-            agreements.target,
-            agreements.acquirer,
-            agreements.filing_date,
-            agreements.url,
-            agreements.verified,
-            section_count_subquery,
-        )
-        .join(xml, deps._agreement_latest_xml_join_condition())
-        .filter(agreement_is_public_eligible_expr(agreements))
+    q = served_agreements_query(
+        deps,
+        agreements.agreement_uuid,
+        year_expr.label("year"),
+        agreements.target,
+        agreements.acquirer,
+        agreements.filing_date,
+        agreements.url,
+        agreements.verified,
+        _section_count_column(deps),
     )
-    count_q = (
-        db.session.query(func.count(agreements.agreement_uuid))
-        .select_from(agreements)
-        .join(xml, deps._agreement_latest_xml_join_condition())
-        .filter(agreement_is_public_eligible_expr(agreements))
-    )
+    count_q = served_agreements_query(deps, func.count(agreements.agreement_uuid))
 
     for predicate in agreement_filter_predicates(
         agreements,
         parsed_args,
-        agreement_counsel=agreement_counsel,
-        counsel=counsel,
+        agreement_counsel=deps.AgreementCounsel,
+        counsel=deps.Counsel,
     ):
         q = q.filter(predicate)
         count_q = count_q.filter(predicate)
 
     section_uuid = cast(str | None, parsed_args["section_uuid"])
     if section_uuid and section_uuid.strip():
-        section_exists = (
-            db.session.query(sections.section_uuid)
-            .filter(
-                sections.agreement_uuid == agreements.agreement_uuid,
-                sections.section_uuid == section_uuid.strip(),
-                sections.xml_version == xml.version,
-            )
-            .exists()
-        )
+        section_exists = section_exists_filter(deps, section_uuid.strip())
         q = q.filter(section_exists)
         count_q = count_q.filter(section_exists)
 
@@ -551,33 +473,12 @@ def _search_agreements(
     items = cast(list[object], q.offset(offset).limit(page_size).all())
     meta = deps._pagination_metadata(total_count=total_count, page=page, page_size=page_size)
 
-    need_counsel = (
-        not requested_fields or "target_counsel" in requested_fields or "acquirer_counsel" in requested_fields
-    )
-    counsel_by_agreement: dict[str, dict[str, list[str]]] = {}
-    if need_counsel:
-        page_agreement_uuids = [
-            uuid
-            for uuid in (
-                cast(str | None, deps._row_mapping_as_dict(cast(object, row)).get("agreement_uuid"))
-                for row in items
-            )
-            if isinstance(uuid, str)
-        ]
-        counsel_by_agreement = _counsel_names_by_agreement(
-            db=db,
-            agreement_counsel=agreement_counsel,
-            counsel=counsel,
-            agreement_uuids=page_agreement_uuids,
-        )
-
-    results: list[dict[str, object]] = []
+    page_items: list[dict[str, object]] = []
     for row in items:
         row_map = deps._row_mapping_as_dict(cast(object, row))
         verified_value = row_map.get("verified")
-        row_agreement_uuid = row_map.get("agreement_uuid")
         item: dict[str, object] = {
-            "agreement_uuid": _json_compatible_value(row_agreement_uuid),
+            "agreement_uuid": _json_compatible_value(row_map.get("agreement_uuid")),
             "year": _json_compatible_value(row_map.get("year")),
             "target": _json_compatible_value(row_map.get("target")),
             "acquirer": _json_compatible_value(row_map.get("acquirer")),
@@ -586,11 +487,10 @@ def _search_agreements(
             "verified": bool(verified_value) if verified_value is not None else False,
             "section_count": _json_compatible_value(row_map.get("section_count")),
         }
-        if need_counsel:
-            sides = counsel_by_agreement.get(cast(str, row_agreement_uuid), {"target": [], "acquirer": []})
-            item["target_counsel"] = list(sides.get("target", []))
-            item["acquirer_counsel"] = list(sides.get("acquirer", []))
-        results.append(_project_result_fields(item, requested_fields=requested_fields))
+        page_items.append(item)
+    if _needs_counsel(requested_fields):
+        _attach_counsel(page_items, deps=deps)
+    results = [_project_result_fields(item, requested_fields=requested_fields) for item in page_items]
 
     response = {
         "results": results,
@@ -680,18 +580,10 @@ def _get_agreements_batch(
     if not agreement_uuids:
         _abort_invalid_argument("No valid agreement_uuids provided.")
 
-    agreements = deps.Agreements
-    agreement_counsel = deps.AgreementCounsel
-    counsel = deps.Counsel
-    xml = deps.XML
-    db = deps.db
-    columns = agreement_metadata_columns(deps)
     rows = cast(
         list[object],
-        db.session.query(*columns)
-        .join(xml, deps._agreement_latest_xml_join_condition())
-        .filter(agreement_is_public_eligible_expr(agreements))
-        .filter(agreements.agreement_uuid.in_(agreement_uuids))
+        served_agreements_query(deps, *agreement_metadata_columns(deps))
+        .filter(deps.Agreements.agreement_uuid.in_(agreement_uuids))
         .all(),
     )
     row_by_uuid: dict[str, dict[str, object]] = {}
@@ -704,22 +596,13 @@ def _get_agreements_batch(
     resolved_uuids = [uuid for uuid in agreement_uuids if uuid in row_by_uuid]
     unresolved_uuids = [uuid for uuid in agreement_uuids if uuid not in row_by_uuid]
     label_by_code = naics_label_by_code()
-    counsel_by_agreement = _counsel_names_by_agreement(
-        db=db,
-        agreement_counsel=agreement_counsel,
-        counsel=counsel,
-        agreement_uuids=resolved_uuids,
-    )
 
     results: list[dict[str, object]] = []
     for uuid in resolved_uuids:
-        row_map = row_by_uuid[uuid]
-        item = row_to_agreement_metadata(row_map, convert=_json_compatible_value)
+        item = row_to_agreement_metadata(row_by_uuid[uuid], convert=_json_compatible_value)
         _decorate_industry_labels(item, label_by_code=label_by_code)
-        sides = counsel_by_agreement.get(uuid, {"target": [], "acquirer": []})
-        item["target_counsel"] = list(sides.get("target", []))
-        item["acquirer_counsel"] = list(sides.get("acquirer", []))
         results.append(item)
+    _attach_counsel(results, deps=deps)
 
     response: dict[str, object] = {
         "results": results,
@@ -1455,24 +1338,13 @@ def _search_sections(
         db = deps.db
         label_rows = cast(
             list[tuple[object, object]],
-            db.session.query(
-                cast(Any, agreements_deps.TaxonomyL1).standard_id,
-                cast(Any, agreements_deps.TaxonomyL1).label,
-            )
-            .filter(cast(Any, agreements_deps.TaxonomyL1).standard_id.in_(all_standard_ids))
-            .all()
-            + db.session.query(
-                cast(Any, agreements_deps.TaxonomyL2).standard_id,
-                cast(Any, agreements_deps.TaxonomyL2).label,
-            )
-            .filter(cast(Any, agreements_deps.TaxonomyL2).standard_id.in_(all_standard_ids))
-            .all()
-            + db.session.query(
-                cast(Any, agreements_deps.TaxonomyL3).standard_id,
-                cast(Any, agreements_deps.TaxonomyL3).label,
-            )
-            .filter(cast(Any, agreements_deps.TaxonomyL3).standard_id.in_(all_standard_ids))
-            .all(),
+            [
+                row
+                for model in (agreements_deps.TaxonomyL1, agreements_deps.TaxonomyL2, agreements_deps.TaxonomyL3)
+                for row in db.session.query(model.standard_id, model.label)
+                .filter(model.standard_id.in_(all_standard_ids))
+                .all()
+            ],
         )
         standard_id_labels: dict[str, str] = {
             sid: label

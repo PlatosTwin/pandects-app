@@ -801,9 +801,8 @@ def _counsel_names_by_agreement(
     """Batch-fetch canonical counsel names for a page of agreements, one query total.
 
     Returns ``{agreement_uuid: {"target": [names in position order], "acquirer": [...]}}``.
-    An agreement with no recorded counsel on a side is simply absent from that side's
-    list (not an error) -- filtering by ``any_counsel`` previously returned rows with no
-    way to tell which side the matched firm was on, which this closes.
+    An agreement with no recorded counsel on a side has an empty list for that side,
+    so a row matched by ``any_counsel`` still shows which side the firm is on.
     """
     result: dict[str, dict[str, list[str]]] = {}
     if not agreement_uuids:
@@ -828,6 +827,21 @@ def _counsel_names_by_agreement(
         if side in by_side:
             by_side[side].append(canonical_name)
     return result
+
+
+def _attach_counsel(items: list[dict[str, object]], *, deps: AgreementsDeps) -> None:
+    """Set ``target_counsel`` and ``acquirer_counsel`` on each item, by its agreement_uuid."""
+    agreement_uuids = [uuid for item in items if isinstance(uuid := item.get("agreement_uuid"), str)]
+    counsel_by_agreement = _counsel_names_by_agreement(
+        db=deps.db,
+        agreement_counsel=deps.AgreementCounsel,
+        counsel=deps.Counsel,
+        agreement_uuids=agreement_uuids,
+    )
+    for item in items:
+        sides = counsel_by_agreement.get(cast(str, item.get("agreement_uuid")), {"target": [], "acquirer": []})
+        item["target_counsel"] = list(sides.get("target", []))
+        item["acquirer_counsel"] = list(sides.get("acquirer", []))
 
 
 def _counsel_payload(
