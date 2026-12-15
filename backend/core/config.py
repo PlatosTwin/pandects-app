@@ -45,6 +45,9 @@ _DEV_CORS_ORIGINS = (
 )
 
 _DEFAULT_CORS_ORIGINS = _ALWAYS_CORS_ORIGINS + _DEV_CORS_ORIGINS
+
+# Named in user-facing auth messages and used as the welcome email's reply-to.
+SUPPORT_CONTACT_EMAIL = "nmbogdan@alumni.stanford.edu"
 _DB_POOL_RECYCLE_SECONDS = 240
 _DB_MAX_STATEMENT_SECONDS = 55
 _MYSQL_DIALECT_NAMES = frozenset({"mysql", "mariadb"})

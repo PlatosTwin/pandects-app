@@ -616,10 +616,14 @@ def register_mcp_identity_provider(
     return _PROVIDER_REGISTRY.register(name, provider_cls)
 
 
+class UnsupportedIdentityProviderError(RuntimeError):
+    """No MCP identity provider is registered under the requested name."""
+
+
 def _provider_by_name(provider_name: str) -> McpIdentityProvider:
     provider_cls = _PROVIDER_REGISTRY.get(provider_name)
     if provider_cls is None:
-        raise RuntimeError(f"Unsupported MCP identity provider: {provider_name}.")
+        raise UnsupportedIdentityProviderError(f"Unsupported MCP identity provider: {provider_name}.")
     return provider_cls()
 
 
