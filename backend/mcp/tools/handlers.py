@@ -9,7 +9,7 @@ from typing import Any, cast
 
 from flask import abort
 from marshmallow import Schema, fields as ma_fields, validate
-from sqlalchemy import asc, desc, func, or_, text
+from sqlalchemy import asc, desc, func, or_
 
 from backend.auth.mcp_runtime import McpPrincipal
 from backend.extensions import db
@@ -67,7 +67,6 @@ from backend.mcp.tools.shared import (
     _taxonomy_coverage,
 )
 from backend.models import McpFeedback
-from backend.models.main_db import XML_LATEST_OK_SQL
 from backend.routes.deps import AgreementsDeps, ReferenceDataDeps, SectionsServiceDeps
 from backend.schemas.public_api import (
     AgreementArgsPayload,
@@ -86,6 +85,7 @@ from backend.services.agreements_service import (
     tax_clause_count,
     tax_clause_rows,
 )
+from backend.services.agreements.filter_options import live_filter_option_values
 from backend.services.reference_labels import industry_labels_from, naics_label_by_code
 from backend.services.sections_service import run_sections
 from backend.text_search import text_query_focus_terms
@@ -1666,6 +1666,18 @@ def _get_section_tax_clauses(
     )
 
 
+_TRANSACTION_PRICE_BUCKET_FIELDS = frozenset(
+    {
+        "transaction_price_totals",
+        "transaction_price_stocks",
+        "transaction_price_cashes",
+        "transaction_price_assets",
+        "transaction_price_rollovers",
+        "transaction_price_buyer_owned",
+    }
+)
+
+
 def _list_filter_options(
     deps: AgreementsDeps,
     *,
@@ -1675,289 +1687,16 @@ def _list_filter_options(
     _require_scope(principal, "sections:search")
     requested_fields = cast(list[str], _validate_payload(McpFilterOptionsArgsSchema(), payload)["fields"])
     selected_fields = tuple(requested_fields) if requested_fields else _FILTER_OPTIONS_FIELDS
-    db = deps.db
-    agreements = deps.Agreements
-    schema_prefix = deps._schema_prefix
-    xml_eligible = (
-        "EXISTS ("
-        "  SELECT 1 FROM {t}xml x "
-        "  WHERE x.agreement_uuid = a.agreement_uuid "
-        "    AND {xml_ok}"
-        ")"
-    ).format(t=schema_prefix(), xml_ok=XML_LATEST_OK_SQL.format(alias="x"))
-    has_sections = (
-        "EXISTS ("
-        "  SELECT 1 FROM {t}sections s "
-        "  WHERE s.agreement_uuid = a.agreement_uuid"
-        ")"
-    ).format(t=schema_prefix())
-    is_public_eligible = (
-        "NOT (COALESCE(a.gated, 0) = 1 AND COALESCE(a.verified, 0) = 0)"
-        if "gated" in agreements.__table__.c
-        else "1 = 1"
-    )
-
     payload_out: dict[str, object] = {}
-    if "targets" in selected_fields:
-        payload_out["targets"] = [
-            cast(str, row[0])
-            for row in db.session.execute(
-                text(
-                    f"""
-                    SELECT DISTINCT a.target
-                    FROM {schema_prefix()}agreements a
-                    WHERE a.target IS NOT NULL
-                      AND a.target <> ''
-                      AND {is_public_eligible}
-                      AND {has_sections}
-                      AND {xml_eligible}
-                    ORDER BY a.target
-                    """
-                )
-            ).fetchall()
-        ]
-    if "acquirers" in selected_fields:
-        payload_out["acquirers"] = [
-            cast(str, row[0])
-            for row in db.session.execute(
-                text(
-                    f"""
-                    SELECT DISTINCT a.acquirer
-                    FROM {schema_prefix()}agreements a
-                    WHERE a.acquirer IS NOT NULL
-                      AND a.acquirer <> ''
-                      AND {is_public_eligible}
-                      AND {has_sections}
-                      AND {xml_eligible}
-                    ORDER BY a.acquirer
-                    """
-                )
-            ).fetchall()
-        ]
-    if "transaction_price_totals" in selected_fields:
-        payload_out["transaction_price_totals"] = list(_TRANSACTION_PRICE_BUCKET_OPTIONS)
-    if "transaction_price_stocks" in selected_fields:
-        payload_out["transaction_price_stocks"] = list(_TRANSACTION_PRICE_BUCKET_OPTIONS)
-    if "transaction_price_cashes" in selected_fields:
-        payload_out["transaction_price_cashes"] = list(_TRANSACTION_PRICE_BUCKET_OPTIONS)
-    if "transaction_price_assets" in selected_fields:
-        payload_out["transaction_price_assets"] = list(_TRANSACTION_PRICE_BUCKET_OPTIONS)
-    if "transaction_price_rollovers" in selected_fields:
-        payload_out["transaction_price_rollovers"] = list(_TRANSACTION_PRICE_BUCKET_OPTIONS)
-    if "transaction_price_buyer_owned" in selected_fields:
-        payload_out["transaction_price_buyer_owned"] = list(_TRANSACTION_PRICE_BUCKET_OPTIONS)
-    if "transaction_considerations" in selected_fields:
-        payload_out["transaction_considerations"] = [
-            cast(str, row[0])
-            for row in db.session.execute(
-                text(
-                    f"""
-                    SELECT DISTINCT a.transaction_consideration
-                    FROM {schema_prefix()}agreements a
-                    WHERE a.transaction_consideration IS NOT NULL
-                      AND a.transaction_consideration <> ''
-                      AND {is_public_eligible}
-                      AND {has_sections}
-                      AND {xml_eligible}
-                    ORDER BY a.transaction_consideration
-                    """
-                )
-            ).fetchall()
-        ]
-    if "target_types" in selected_fields:
-        payload_out["target_types"] = [
-            cast(str, row[0])
-            for row in db.session.execute(
-                text(
-                    f"""
-                    SELECT DISTINCT a.target_type
-                    FROM {schema_prefix()}agreements a
-                    WHERE a.target_type IS NOT NULL
-                      AND a.target_type <> ''
-                      AND {is_public_eligible}
-                      AND {has_sections}
-                      AND {xml_eligible}
-                    ORDER BY a.target_type
-                    """
-                )
-            ).fetchall()
-        ]
-    if "acquirer_types" in selected_fields:
-        payload_out["acquirer_types"] = [
-            cast(str, row[0])
-            for row in db.session.execute(
-                text(
-                    f"""
-                    SELECT DISTINCT a.acquirer_type
-                    FROM {schema_prefix()}agreements a
-                    WHERE a.acquirer_type IS NOT NULL
-                      AND a.acquirer_type <> ''
-                      AND {is_public_eligible}
-                      AND {has_sections}
-                      AND {xml_eligible}
-                    ORDER BY a.acquirer_type
-                    """
-                )
-            ).fetchall()
-        ]
-    if "target_counsels" in selected_fields:
-        payload_out["target_counsels"] = [
-            cast(str, row[0])
-            for row in db.session.execute(
-                text(
-                    f"""
-                    SELECT DISTINCT c.canonical_name
-                    FROM {schema_prefix()}agreement_counsel ac
-                    JOIN {schema_prefix()}counsel c
-                      ON c.counsel_id = ac.counsel_id
-                    JOIN {schema_prefix()}agreements a
-                      ON a.agreement_uuid = ac.agreement_uuid
-                    WHERE ac.side = 'target'
-                      AND c.canonical_name IS NOT NULL
-                      AND c.canonical_name <> ''
-                      AND {is_public_eligible}
-                      AND {has_sections}
-                      AND {xml_eligible}
-                    ORDER BY c.canonical_name
-                    """
-                )
-            ).fetchall()
-        ]
-    if "acquirer_counsels" in selected_fields:
-        payload_out["acquirer_counsels"] = [
-            cast(str, row[0])
-            for row in db.session.execute(
-                text(
-                    f"""
-                    SELECT DISTINCT c.canonical_name
-                    FROM {schema_prefix()}agreement_counsel ac
-                    JOIN {schema_prefix()}counsel c
-                      ON c.counsel_id = ac.counsel_id
-                    JOIN {schema_prefix()}agreements a
-                      ON a.agreement_uuid = ac.agreement_uuid
-                    WHERE ac.side = 'acquirer'
-                      AND c.canonical_name IS NOT NULL
-                      AND c.canonical_name <> ''
-                      AND {is_public_eligible}
-                      AND {has_sections}
-                      AND {xml_eligible}
-                    ORDER BY c.canonical_name
-                    """
-                )
-            ).fetchall()
-        ]
-    if "target_industries" in selected_fields:
-        payload_out["target_industries"] = [
-            cast(str, row[0])
-            for row in db.session.execute(
-                text(
-                    f"""
-                    SELECT DISTINCT a.target_industry
-                    FROM {schema_prefix()}agreements a
-                    WHERE a.target_industry IS NOT NULL
-                      AND a.target_industry <> ''
-                      AND {is_public_eligible}
-                      AND {has_sections}
-                      AND {xml_eligible}
-                    ORDER BY a.target_industry
-                    """
-                )
-            ).fetchall()
-        ]
-    if "acquirer_industries" in selected_fields:
-        payload_out["acquirer_industries"] = [
-            cast(str, row[0])
-            for row in db.session.execute(
-                text(
-                    f"""
-                    SELECT DISTINCT a.acquirer_industry
-                    FROM {schema_prefix()}agreements a
-                    WHERE a.acquirer_industry IS NOT NULL
-                      AND a.acquirer_industry <> ''
-                      AND {is_public_eligible}
-                      AND {has_sections}
-                      AND {xml_eligible}
-                    ORDER BY a.acquirer_industry
-                    """
-                )
-            ).fetchall()
-        ]
-    if "deal_statuses" in selected_fields:
-        payload_out["deal_statuses"] = [
-            cast(str, row[0])
-            for row in db.session.execute(
-                text(
-                    f"""
-                    SELECT DISTINCT a.deal_status
-                    FROM {schema_prefix()}agreements a
-                    WHERE a.deal_status IS NOT NULL
-                      AND a.deal_status <> ''
-                      AND {is_public_eligible}
-                      AND {has_sections}
-                      AND {xml_eligible}
-                    ORDER BY a.deal_status
-                    """
-                )
-            ).fetchall()
-        ]
-    if "attitudes" in selected_fields:
-        payload_out["attitudes"] = [
-            cast(str, row[0])
-            for row in db.session.execute(
-                text(
-                    f"""
-                    SELECT DISTINCT a.attitude
-                    FROM {schema_prefix()}agreements a
-                    WHERE a.attitude IS NOT NULL
-                      AND a.attitude <> ''
-                      AND {is_public_eligible}
-                      AND {has_sections}
-                      AND {xml_eligible}
-                    ORDER BY a.attitude
-                    """
-                )
-            ).fetchall()
-        ]
-    if "deal_types" in selected_fields:
-        payload_out["deal_types"] = [
-            cast(str, row[0])
-            for row in db.session.execute(
-                text(
-                    f"""
-                    SELECT DISTINCT a.deal_type
-                    FROM {schema_prefix()}agreements a
-                    WHERE a.deal_type IS NOT NULL
-                      AND a.deal_type <> ''
-                      AND {is_public_eligible}
-                      AND {has_sections}
-                      AND {xml_eligible}
-                    ORDER BY a.deal_type
-                    """
-                )
-            ).fetchall()
-        ]
-    if "purposes" in selected_fields:
-        payload_out["purposes"] = [
-            cast(str, row[0])
-            for row in db.session.execute(
-                text(
-                    f"""
-                    SELECT DISTINCT a.purpose
-                    FROM {schema_prefix()}agreements a
-                    WHERE a.purpose IS NOT NULL
-                      AND a.purpose <> ''
-                      AND {is_public_eligible}
-                      AND {has_sections}
-                      AND {xml_eligible}
-                    ORDER BY a.purpose
-                    """
-                )
-            ).fetchall()
-        ]
-    if "target_pes" in selected_fields:
-        payload_out["target_pes"] = ["true", "false"]
-    if "acquirer_pes" in selected_fields:
-        payload_out["acquirer_pes"] = ["true", "false"]
+    for field_name in _FILTER_OPTIONS_FIELDS:
+        if field_name not in selected_fields:
+            continue
+        if field_name in _TRANSACTION_PRICE_BUCKET_FIELDS:
+            payload_out[field_name] = list(_TRANSACTION_PRICE_BUCKET_OPTIONS)
+        elif field_name in ("target_pes", "acquirer_pes"):
+            payload_out[field_name] = ["true", "false"]
+        else:
+            payload_out[field_name] = live_filter_option_values(deps, field_name)
 
     industry_fields_present = {"target_industries", "acquirer_industries"} & set(selected_fields)
     if industry_fields_present:
@@ -1967,8 +1706,7 @@ def _list_filter_options(
         if all_industry_codes:
             # Same rollup as REST /v1/filter-options: an unlisted code gets its sector's label.
             payload_out["industry_labels"] = industry_labels_from(
-                sorted(all_industry_codes),
-                naics_label_by_code(),
+                sorted(all_industry_codes), naics_label_by_code()
             )
 
     filter_metadata = _filter_option_metadata()
