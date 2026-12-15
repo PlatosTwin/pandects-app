@@ -7,6 +7,7 @@ signed for one purpose must never load as another.
 import os
 import time
 import unittest
+from typing import ClassVar
 from unittest.mock import patch
 
 from flask import Flask, make_response
@@ -56,8 +57,14 @@ def _signed(salt: str, payload: object = _PAYLOAD) -> str:
 
 
 class SignedCookieTests(unittest.TestCase):
+    app: ClassVar[Flask]
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        cls.app = Flask(__name__)
+
     def setUp(self) -> None:
-        self.app = Flask(__name__)
         env_patch = patch.dict(
             os.environ,
             {"AUTH_SECRET_KEY": _SECRET, "SESSION_COOKIE_SAMESITE": "", "SESSION_COOKIE_SECURE": "0"},

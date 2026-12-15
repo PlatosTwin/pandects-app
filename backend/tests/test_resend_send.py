@@ -1,8 +1,10 @@
 """The Resend send path: the request it builds and when it skips sending."""
 
 import json
+from email.message import Message
 import os
 import unittest
+from typing import ClassVar
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 from urllib.request import Request
@@ -32,9 +34,15 @@ class _Recorder:
 
 
 class ResendSendTests(unittest.TestCase):
+    app: ClassVar[Flask]
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        cls.app = Flask(__name__)
+        cls.app.testing = True
+
     def setUp(self) -> None:
-        self.app = Flask(__name__)
-        self.app.testing = True
         ctx = self.app.app_context()
         ctx.push()
         self.addCleanup(ctx.pop)
@@ -103,7 +111,7 @@ class ResendSendTests(unittest.TestCase):
                 self.assertIn("Email send skipped", logs.output[0])
 
     def test_html_send_raises_delivery_errors(self) -> None:
-        http_error = HTTPError("https://api.resend.com/emails", 422, "bad", {}, None)  # type: ignore[arg-type]
+        http_error = HTTPError("https://api.resend.com/emails", 422, "bad", Message(), None)
         for error in (http_error, URLError("down")):
             with self.subTest(error=type(error).__name__):
                 with self.assertRaises(type(error)), self.assertLogs(self.app.logger, level="ERROR"):
