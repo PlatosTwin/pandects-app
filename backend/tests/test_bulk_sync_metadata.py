@@ -449,7 +449,7 @@ class BulkSyncMetadataTests(unittest.TestCase):
         self.assertEqual(probe[0], "myloader")
         probe_dir = probe[probe.index("--directory") + 1]
         self.assertEqual(Path(probe_dir).name, "myloader_probe")
-        self.assertEqual(self._probe_dir_files[probe_dir], ["metadata"])
+        self.assertEqual(self._probe_dir_files[probe_dir], {"metadata": "[config]\n"})
         self.assertEqual(probe[probe.index("--threads") + 1], "1")
         self.assertEqual(subprocess_calls[3][0], "mariadb")
         self.assertIn("DROP DATABASE IF EXISTS `pdx`", subprocess_calls[3][-1])
@@ -544,8 +544,15 @@ class BulkSyncMetadataTests(unittest.TestCase):
         # Call 1 is the mariadb login check; call 2 is the myloader probe.
         for fail_call in (1, 2):
             with self.subTest(fail_call=fail_call):
-                with self.assertRaises(subprocess.CalledProcessError):
+                with self.assertRaises(Exception) as raised:
                     self._run_restore_backup(myloader_help=help_text, fail_call=fail_call)
+                message = str(raised.exception)
+                if fail_call == 1:
+                    self.assertIn("login check failed (exit 1)", message)
+                    self.assertIn("Access denied for user 'panda'", message)
+                else:
+                    self.assertIsInstance(raised.exception, subprocess.CalledProcessError)
+                self.assertNotIn(_DB_PASSWORD, message)
                 calls = self._last_subprocess_calls
                 self.assertEqual(len(calls), fail_call + 1)
                 self.assertFalse(any("DROP DATABASE" in " ".join(call) for call in calls))
@@ -654,16 +661,18 @@ class BulkSyncMetadataTests(unittest.TestCase):
             subprocess_calls: list[list[str]] = []
 
             class _FakeCompletedProcess:
-                def __init__(self, stdout: str = "1\n", returncode: int = 0) -> None:
+                def __init__(
+                    self, stdout: str = "1\n", returncode: int = 0, stderr: str = ""
+                ) -> None:
                     self.stdout = stdout
-                    self.stderr = ""
+                    self.stderr = stderr
                     self.returncode = returncode
 
             self._last_subprocess_calls = subprocess_calls
 
             option_files: dict[str, tuple[str, int]] = {}
             self._option_files = option_files
-            probe_dir_files: dict[str, list[str]] = {}
+            probe_dir_files: dict[str, dict[str, str]] = {}
             self._probe_dir_files = probe_dir_files
 
             def _fake_subprocess_run(args: list[str], check: bool, **kwargs):  # type: ignore[no-untyped-def]
@@ -683,20 +692,31 @@ class BulkSyncMetadataTests(unittest.TestCase):
                 if args and args[0] == "myloader" and "--directory" in args:
                     directory = Path(args[args.index("--directory") + 1])
                     if directory != extract_root:
-                        probe_dir_files[str(directory)] = sorted(
-                            path.name for path in directory.iterdir()
-                        )
+                        probe_dir_files[str(directory)] = {
+                            path.name: path.read_text() for path in directory.iterdir()
+                        }
                 if len(subprocess_calls) - 1 == fail_call:
+                    if not check:
+                        return _FakeCompletedProcess(
+                            "",
+                            returncode=1,
+                            stderr=(
+                                "ERROR 1045 (28000): Access denied for user "
+                                "'panda'@'10.0.0.1' (using password: YES)\n"
+                            ),
+                        )
                     raise subprocess.CalledProcessError(1, args)
                 if args == ["myloader", "--help"]:
                     self.assertFalse(check)
                     if myloader_help is None:
                         raise FileNotFoundError("myloader")
                     return _FakeCompletedProcess(myloader_help)
-                self.assertTrue(check)
                 command = args[-1] if args and args[0] == "mariadb" else ""
                 if command == "SELECT 1":
+                    # The login check reads the exit status itself.
+                    self.assertFalse(check)
                     return _FakeCompletedProcess(login_output)
+                self.assertTrue(check)
                 if " UNION ALL " in command:
                     return _FakeCompletedProcess(
                         "".join(f"{table}\t1\n" for table in restore_tables)

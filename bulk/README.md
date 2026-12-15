@@ -56,8 +56,9 @@ the script removes on exit) and passes `--defaults-extra-file` to `mydumper` and
 The `mydumper` and `myloader` files always put the password in double quotes,
 because both programs remove one pair of quotes around a value. Before the
 drop, `restore_from_r2.py` checks both files: it runs `SELECT 1` through
-`mariadb`, and runs `myloader` on a folder that holds only an empty `metadata`
-file. That `myloader` run connects and sets session options, but loads nothing.
+`mariadb`, and runs `myloader` on a folder that holds only a `metadata` file
+with an empty `[config]` group. That `myloader` run connects and sets session
+options, but loads nothing. A failed `SELECT 1` shows the `mariadb` error text.
 
 Release order matters: build, converge, validate, and swap the local serving table;
 publish and verify a manifest-v2 snapshot; deploy the matching restore image; restore

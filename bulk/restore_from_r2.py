@@ -473,17 +473,23 @@ def load_and_verify(
             client_option_file, db_host, db_port, db_user,
             "--batch", "--skip-column-names", "-e", "SELECT 1",
         ),
-        check=True,
+        check=False,
         capture_output=True,
         text=True,
     )
+    if login.returncode != 0:
+        # mariadb's stderr names the user and host, never the password.
+        raise Exception(
+            f"mariadb login check failed (exit {login.returncode}): {login.stderr.strip()}"
+        )
     if login.stdout.strip() != "1":
         raise Exception(f"mariadb login check returned {login.stdout.strip()!r}, not 1.")
-    # A dump folder that holds only an empty metadata file makes myloader
-    # connect, set its session options and stop, without loading anything.
+    # A dump folder that holds only a metadata file with an empty [config]
+    # group makes myloader connect, set its session options and stop, without
+    # loading anything. myloader 0.21 refuses an empty metadata file.
     probe_dir = myloader_option_file.parent / "myloader_probe"
     probe_dir.mkdir()
-    (probe_dir / "metadata").touch()
+    (probe_dir / "metadata").write_text("[config]\n")
     subprocess.run(myloader_command(probe_dir, "1"), check=True)
 
     print("🧽 Resetting target database...")
