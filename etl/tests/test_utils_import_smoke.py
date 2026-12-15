@@ -30,6 +30,7 @@ _UTILS_MODULES = (
     "sec_utils",
     "section_text_search",
     "section_text_search_backfill",
+    "sql_dialect",
     "summary_data",
     "toc_validation_audit",
     "xml_builder_change_report",
