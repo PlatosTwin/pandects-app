@@ -189,14 +189,13 @@ ETL work needs private data. Most variables are `maintainer`.
 | `ANTHROPIC_API_KEY` | Read by `etl.utils.billed.anthropic_client`. No ETL step uses it today. Billed. Used only when billed providers are on. | none | yes |
 | `TYPESAFE_API_KEY` | TypeSafe page judgments in the page classifier. Billed. | none | yes |
 | `TYPESAFE_JUDGMENT_CACHE_PATH` | A JSONL file where page classification keeps each TypeSafe judgment it paid for. With it set, a second classification of the same page text costs nothing. Use an absolute path, and keep the file outside the repository. | none (no cache) | no |
-| `DEEPSEEK_API_KEY` | Taxonomy experiment scripts under `etl/src/etl/models/taxonomy/deepseek/`. Billed. Used only when billed providers are on. | none | yes |
+| `DEEPSEEK_API_KEY` | Read by `etl.utils.billed.deepseek_client`. No ETL step uses it today. Billed. Used only when billed providers are on. | none | yes |
 | `ETL_HTML_FORMATTER_MODE` | `legacy` or `rendered` HTML-to-text mode in pre-processing. | `legacy` | no |
 | `CHROME_BIN` | Chrome binary for the `rendered` mode. | the macOS Chrome path | no |
 | `PANDECTS_NER_ROOT`, `PANDECTS_REPO_ROOT` | Root of the NER folder (configs, data, eval metrics, logs, model files) in `etl/src/etl/models/ner/paths.py`. `PANDECTS_REPO_ROOT` is the older name; `PANDECTS_NER_ROOT` wins when both are set. | found from the file location | no |
 | `PANDECTS_ETL_ENV_FILE` | Path of the `etl/.env` that the `python -m etl.agent` commands read when `--env-file` is not given. A git worktree has no `etl/.env`, so a command run from one names the main checkout's file. | `etl/.env` beside the code | no |
 | `SKIP_MAIN_DB_REFLECTION` | Set to `1` when ETL tools import backend modules. | unset | no |
 | `DATA_PATH`, `SPLIT_VERSION`, `GIT_COMMIT`, `FINAL_FLAGS`, `FROZEN_CONFIG_PATH`, `SEED`, `NUM_WORKERS` | Overrides for the NER training jobs (`etl/src/etl/models/ner/run-ner*.sbatch`). | set at the top of the script | no |
-| `INPUT`, `OUTPUT`, `MODEL`, `TP_SIZE`, `MEM_FRACTION`, `MAX_RUNNING_REQUESTS`, `TRUST_REMOTE_CODE`, `MOE_RUNNER_BACKEND`, `MAX_NEW_TOKENS`, `LOG_LEVEL` | Overrides for the DeepSeek batch job, `etl/src/etl/models/taxonomy/deepseek/run_inference.sbatch`. | set at the top of the script | no |
 
 Test switch: `REGEN_READER_CONTRACT=1` rewrites the expected fixture of `etl/tests/test_reader_offset_contract.py`.
 

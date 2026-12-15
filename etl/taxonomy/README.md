@@ -88,7 +88,7 @@ The groups are the default level for browsing and filtering. A label on a concep
 | Scheme | The older tree |
 |---|---|
 | `section_v1` | The live section tree (12 / 61 / 99). Ids are the hashes in `taxonomy_l1`, `taxonomy_l2` and `taxonomy_l3`. |
-| `section_v2` | The 140-leaf redesign in `etl/src/etl/models/taxonomy/deepseek/taxonomy_enrichment.yaml`. |
+| `section_v2` | The 140-leaf redesign (12 / 62 / 140). Ids are in `legacy/section_v2.yaml`. Its research folder, `etl/src/etl/models/taxonomy/deepseek/`, was removed. Its last version is in git commit `3ac0aeed`. |
 | `tax_v1` | The tax clause tree (9 / 45 / 96), ids such as `tax.4.1.3`. |
 
 `relation` describes the new node compared with the older node:
