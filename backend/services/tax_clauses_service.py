@@ -148,7 +148,6 @@ def run_tax_clauses(
     page_rows = q.offset(offset).limit(page_size + 1).all()
     has_next = len(page_rows) > page_size
     item_rows = page_rows[:page_size]
-    item_count = len(item_rows)
 
     clause_uuids: list[str] = []
     for row in item_rows:

@@ -25,6 +25,9 @@
 unreleased:
 - type: mcp
   severity: minor
+  summary: 'Internal cleanup: an unused import is removed from the MCP output schema module. Tool names, arguments, results and errors do not change.'
+- type: mcp
+  severity: minor
   summary: 'Internal reorganization of the backend modules behind the MCP tools. Tool names, arguments, results and errors do not change.'
   details: >
     Shared backend helpers that the MCP tools use moved to new modules, and the tools now

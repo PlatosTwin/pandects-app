@@ -14,13 +14,15 @@ on:
       - "backend/**"
       - "emails/**"
       # Paths outside backend/ that backend tests or the OpenAPI check read.
-      # docs/docs/mcp/** is for test_mcp_docs.py (added in PR 358).
+      # docs/docs/mcp/** is for test_mcp_docs.py (added in PR 358), and
+      # marketplace/** is for test_marketplace_bundles.py.
       - "bulk/**"
       - "db/section_text_search.sql"
       - "docs/docs/guides/changelog.md"
       - "docs/docs/mcp/**"
       - "etl/src/etl/domain/reader_index/**"
       - "frontend/public/openapi.yaml"
+      - "marketplace/**"
       - ".github/workflows/backend-quality.yml"
   # Pushes to main that touch backend/** or emails/** run this workflow via
   # the gated Deploy Backend workflow (workflow_call). The other paths do
@@ -29,13 +31,15 @@ on:
     branches: [ main ]
     paths:
       # Paths outside backend/ that backend tests or the OpenAPI check read.
-      # docs/docs/mcp/** is for test_mcp_docs.py (added in PR 358).
+      # docs/docs/mcp/** is for test_mcp_docs.py (added in PR 358), and
+      # marketplace/** is for test_marketplace_bundles.py.
       - "bulk/**"
       - "db/section_text_search.sql"
       - "docs/docs/guides/changelog.md"
       - "docs/docs/mcp/**"
       - "etl/src/etl/domain/reader_index/**"
       - "frontend/public/openapi.yaml"
+      - "marketplace/**"
       - ".github/workflows/backend-quality.yml"
   workflow_call:
 
@@ -73,6 +77,17 @@ jobs:
           python -m venv backend/venv
           backend/venv/bin/python -m pip install --upgrade pip
           backend/venv/bin/python -m pip install -r backend/requirements-dev.txt
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
+      # Settings are in the root ruff.toml. The version is pinned here, in
+      # etl-quality.yml and in the Makefile; change all three together.
+      # bulk/ is linted here because its tests run in this workflow.
+      - name: Run ruff
+        run: uv tool run ruff@0.17.7 check backend bulk
 
       - name: Run basedpyright
         run: |

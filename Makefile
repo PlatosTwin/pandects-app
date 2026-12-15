@@ -7,12 +7,13 @@ CAFFEINATE := $(shell command -v caffeinate >/dev/null 2>&1 && echo caffeinate -
 BACKEND_PYTHON := backend/venv/bin/python
 # Relative to etl/.
 ETL_VENV := .venv
-# Same version as the ruff step in .github/workflows/etl-quality.yml.
+# Pinned in three places: here, backend-quality.yml and etl-quality.yml.
+# Change all three together.
 RUFF := uv tool run ruff@0.17.7
 
-.PHONY: help backend-test backend-test-one backend-typecheck api-check dev-backend-safe \
+.PHONY: help backend-test backend-test-one backend-typecheck api-check regen-api dev-backend-safe \
 	frontend-test frontend-typecheck frontend-lint dev-frontend docs-build \
-	etl-typecheck etl-test etl-lint env-docs-check changelog-render ci-local
+	etl-typecheck etl-test etl-lint backend-lint env-docs-check changelog-render ci-local
 
 help:
 	@printf '%s\n' \
@@ -21,6 +22,7 @@ help:
 		'  make backend-test-one T=backend.tests.test_x[.Class.test_name]  Run one backend test module or test' \
 		'  make backend-typecheck    Run backend basedpyright checks' \
 		'  make api-check            Check the committed OpenAPI specs and frontend API types are current' \
+		'  make regen-api            Regenerate the OpenAPI specs, frontend API types and docs API pages' \
 		'  make dev-backend-safe     Run the Flask backend with main DB reflection disabled' \
 		'  make frontend-test        Run frontend tests' \
 		'  make frontend-typecheck   Run frontend TypeScript checks' \
@@ -30,6 +32,7 @@ help:
 		'  make etl-typecheck        Run ETL basedpyright checks' \
 		'  make etl-test             Run ETL unit tests' \
 		'  make etl-lint             Run ruff on etl/' \
+		'  make backend-lint         Run ruff on backend/ and bulk/' \
 		'  make env-docs-check       Check ENVIRONMENT.md against the code' \
 		'  make changelog-render     Render the changelog and fail if the rendered files change' \
 		'  make ci-local             Run the main CI checks above, in CI order'
@@ -51,6 +54,11 @@ backend-typecheck:
 api-check:
 	$(CAFFEINATE) env SKIP_MAIN_DB_REFLECTION=1 $(BACKEND_PYTHON) -m backend.scripts.export_openapi --check
 	cd frontend && $(CAFFEINATE) npm run check:api
+
+# Writes what api-check checks, plus the docs API pages. Needs npm ci in
+# frontend/ and yarn install in docs/ first.
+regen-api:
+	$(CAFFEINATE) ./update.sh
 
 dev-backend-safe:
 	$(CAFFEINATE) env SKIP_MAIN_DB_REFLECTION=1 FLASK_APP=backend.app backend/venv/bin/flask run --port 5113
@@ -80,6 +88,9 @@ etl-test:
 etl-lint:
 	$(CAFFEINATE) $(RUFF) check etl
 
+backend-lint:
+	$(CAFFEINATE) $(RUFF) check backend bulk
+
 env-docs-check:
 	python3 scripts/check_env_docs.py
 
@@ -88,4 +99,4 @@ changelog-render:
 	git diff --exit-code bulk/changelog/CHANGELOG.md docs/docs/guides/changelog.md
 
 ci-local: env-docs-check backend-typecheck api-check backend-test frontend-lint frontend-typecheck frontend-test \
-	etl-lint etl-typecheck etl-test changelog-render docs-build
+	etl-lint backend-lint etl-typecheck etl-test changelog-render docs-build
