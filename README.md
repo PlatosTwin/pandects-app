@@ -8,6 +8,8 @@ This repo is open to outside contributions, but not every subsystem is equally a
 
 [ARCHITECTURE.md](ARCHITECTURE.md) maps the areas, the data flow, where new files go, the generated files, the checks, and what each merge deploys.
 
+[SUPPORT.md](SUPPORT.md) says where to ask for help.
+
 - `frontend/`: Vite + React client, build-time prerender code, shared frontend types
 - `backend/`: Flask API, auth/session logic, MCP routes, OpenAPI source
 - `docs/`: Docusaurus guides and API reference site
