@@ -20,6 +20,7 @@
     "gen:api": "node scripts/gen-api-types.mjs",
     "check:api": "node scripts/gen-api-types.mjs --check",
     "lint": "eslint .",
+    "check:unused": "knip",
     "typecheck": "node node_modules/typescript-7/bin/tsc"
   },
   "dependencies": {
@@ -70,6 +71,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.15.0",
     "jsdom": "^31.0.1",
+    "knip": "6.56.0",
     "openapi-typescript": "7.13.0",
     "postcss": "^8.5.34",
     "tailwindcss": "^4.3.5",
