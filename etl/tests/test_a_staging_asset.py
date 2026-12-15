@@ -15,7 +15,7 @@ from sqlalchemy.exc import OperationalError
 from etl.defs.a_staging_asset import _latest_sec_index_date_available, staging_asset
 from etl.defs.resources import DBResource, PipelineConfig
 from etl.domain.a_staging import FilingMetadata, StagedFiling, classify_exhibit_candidates
-from etl.domain.a_staging_sec_fetch import (
+from etl.utils.sec_fetch import (
     DailyIndexListing,
     ExhibitCandidate,
     IndexFiling,
@@ -605,12 +605,12 @@ class StagingAssetTests(unittest.TestCase):
             return False
 
         with (
-            patch("etl.domain.a_staging_sec_fetch.parse_index_file", return_value=filings),
+            patch("etl.utils.sec_fetch.parse_index_file", return_value=filings),
             patch(
-                "etl.domain.a_staging_sec_fetch.check_filing_for_keywords",
+                "etl.utils.sec_fetch.check_filing_for_keywords",
                 side_effect=_keyword_check,
             ),
-            patch("etl.domain.a_staging_sec_fetch.get_exhibit_links_from_index_page") as links,
+            patch("etl.utils.sec_fetch.get_exhibit_links_from_index_page") as links,
         ):
             with self.assertRaises(SecRequestRefused):
                 _ = fetch_material_exhibit_links(

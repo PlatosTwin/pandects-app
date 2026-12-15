@@ -10,6 +10,7 @@ from pathlib import Path
 # Listed by name: the owner keeps git-ignored local scripts in the same folder,
 # and this test must not import them.
 _UTILS_MODULES = (
+    "agreement_delete",
     "agreement_signature_store",
     "backfill_agreement_signatures",
     "backfill_auto_verify_edgar",
@@ -27,6 +28,7 @@ _UTILS_MODULES = (
     "post_asset_refresh",
     "reader_gold",
     "schema_guards",
+    "sec_fetch",
     "sec_utils",
     "section_text_search",
     "section_text_search_backfill",

@@ -25,14 +25,6 @@ from etl.domain.a_staging import (
     fetch_document_signature,
     fetch_new_filings_sec_index,
 )
-from etl.domain.a_staging_sec_fetch import (
-    DailyIndexListing,
-    SecDailyIndexUnavailable,
-    SecFetchError,
-    SecIndexListingUnavailable,
-    daily_index_listing_url,
-    next_quarter_start,
-)
 from etl.domain.dedupe_signatures import (
     LSH_INDEX_THRESHOLD,
     MINHASH_NUM_PERM,
@@ -67,6 +59,14 @@ from etl.utils.logical_job_runs import (
 from etl.utils.agreement_delete import delete_duplicate_agreements
 from etl.utils.db_utils import upsert_agreements as _upsert_agreements
 from etl.utils.schema_guards import assert_tables_exist
+from etl.utils.sec_fetch import (
+    DailyIndexListing,
+    SecDailyIndexUnavailable,
+    SecFetchError,
+    SecIndexListingUnavailable,
+    daily_index_listing_url,
+    next_quarter_start,
+)
 from etl.utils.sec_utils import SEC_USER_AGENT
 
 UpsertAgreements = Callable[[Sequence[FilingMetadata], str, Connection], None]

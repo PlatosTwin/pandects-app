@@ -8,14 +8,6 @@ from typing import Protocol, cast
 
 from datasketch import MinHash, MinHashLSH
 
-from etl.domain.a_staging_sec_fetch import (
-    ExhibitCandidate,
-    _Context,  # pyright: ignore[reportPrivateUsage]
-    _Logger,  # pyright: ignore[reportPrivateUsage]
-    _fetch_exhibit_content,  # pyright: ignore[reportPrivateUsage]
-    fetch_material_exhibit_links,
-    sec_fetch_error_for,
-)
 from etl.domain.b_pre_processing import format_content, split_to_pages
 from etl.domain.f_xml import get_uuid
 from etl.domain.dedupe_signatures import (
@@ -34,6 +26,14 @@ from etl.domain.dedupe_signatures import (
 )
 from etl.defs.resources import PipelineConfig
 from etl.models.exhibit_classifier.exhibit_classifier import ExhibitClassifier
+from etl.utils.sec_fetch import (
+    ExhibitCandidate,
+    _Context,  # pyright: ignore[reportPrivateUsage]
+    _Logger,  # pyright: ignore[reportPrivateUsage]
+    _fetch_exhibit_content,  # pyright: ignore[reportPrivateUsage]
+    fetch_material_exhibit_links,
+    sec_fetch_error_for,
+)
 from etl.utils.sec_utils import SEC_USER_AGENT
 
 
@@ -267,7 +267,7 @@ def classify_exhibit_candidates(
         if cached is None:
             try:
                 fetch_result = _fetch_exhibit_content(
-                    candidate.exhibit_url, user_agent=SEC_USER_AGENT
+                    candidate.exhibit_url, user_agent=SEC_USER_AGENT, log=context.log
                 )
             except Exception as e:
                 # A refusal or a failure after retries fails the day, so the

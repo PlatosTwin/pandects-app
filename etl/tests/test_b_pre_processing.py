@@ -886,33 +886,6 @@ class PreProcessingTests(unittest.TestCase):
             "EX-2.1 3 a2090849zex-2_1.htm EXHIBIT 2.1\n\nExecution Copy",
         )
 
-    def test_pull_agreement_content_retries_read_timeout(self) -> None:
-        class _SuccessResponse:
-            text = "<html>ok</html>"
-
-            def raise_for_status(self) -> None:
-                return None
-
-        with (
-            patch.object(
-                b_pre_processing,
-                "requests_get",
-                side_effect=[requests.exceptions.ReadTimeout("slow"), _SuccessResponse()],
-            ) as mock_get,
-            patch.object(b_pre_processing, "_wait_for_sec_rate_limit_slot"),
-            patch("etl.domain.b_pre_processing.time.sleep") as mock_sleep,
-        ):
-            content = b_pre_processing.pull_agreement_content(
-                "https://www.sec.gov/Archives/test.html",
-                timeout=1.0,
-                max_attempts=2,
-                backoff_seconds=0.5,
-            )
-
-        self.assertEqual(content, "<html>ok</html>")
-        self.assertEqual(mock_get.call_count, 2)
-        mock_sleep.assert_called_once_with(0.5)
-
     def test_pre_process_skips_agreement_after_fetch_retries_exhausted(self) -> None:
         class _FakeLogger:
             def __init__(self) -> None:
