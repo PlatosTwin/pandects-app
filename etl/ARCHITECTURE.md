@@ -170,7 +170,7 @@ Files that production loads at run time. Every `model_files/` folder is git-igno
 | `ReviewModel` | `page_classifier_revamp/model_files/page-classifier-review-model_dev_val-typesafe-sk19.joblib` | `CLASSIFIER_REVIEW_MODEL_PATH`, same file |
 | `TaggingModel` | `ner/model_files/ner-model-latest-revamp.ckpt`, plus the tokenizer named by the checkpoint's `model_name` (`AutoTokenizer.from_pretrained`) | `NER_CKPT_PATH`, `ner/ner_constants.py`. The folder is `<NER root>/model_files`, where `ner/paths.py` takes the NER root from `PANDECTS_NER_ROOT` or `PANDECTS_REPO_ROOT`, else the folder that holds `ner.py`. |
 | `TaxonomyModel` | `taxonomy/ml/model_files/dev-taxonomy-model.ckpt`; `taxonomy-tfidf.pkl` for a TF-IDF checkpoint, or the tokenizer named by the checkpoint for a transformer checkpoint; `taxonomy-title-rules.json` if it exists | `TAXONOMY_CKPT_PATH`, `TAXONOMY_VECTORIZER_PATH`, `TAXONOMY_TITLE_RULES_PATH`, `taxonomy/ml/taxonomy_constants.py` |
-| `defs/a_staging_asset.py` (no resource) | `exhibit_classifier/model_files/exhibit-classifier.joblib` | `_get_exhibit_classifier_path()`, `defs/a_staging_asset.py` |
+| `defs/a_staging_asset.py` (no resource) | `exhibit_classifier/model_files/exhibit-classifier.joblib` | `EXHIBIT_CLASSIFIER_PATH` in `models/exhibit_classifier/exhibit_classifier_constants.py` |
 
 Saved model files are loaded by path from the `*_constants.py` modules (`NER_CKPT_PATH`, `CLASSIFIER_CRF_PATH`, `TAXONOMY_CKPT_PATH`, and others). A pickle or checkpoint can name a class by its module path. Do not move or rename a class or function in `models/` before you check how each saved file is loaded.
 

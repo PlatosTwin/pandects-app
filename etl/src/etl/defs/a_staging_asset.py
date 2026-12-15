@@ -8,7 +8,6 @@ Returns the number of new filings processed.
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from pathlib import Path
 from typing import Callable, cast
 from zoneinfo import ZoneInfo
 
@@ -38,6 +37,7 @@ from etl.domain.dedupe_signatures import (
     same_edgar_accession,
 )
 from etl.models.exhibit_classifier.exhibit_classifier import ExhibitClassifier
+from etl.models.exhibit_classifier.exhibit_classifier_constants import EXHIBIT_CLASSIFIER_PATH
 from etl.utils.agreement_signature_store import (
     SIGNATURE_TABLE_NAMES,
     StoredSignature,
@@ -611,12 +611,6 @@ def _reconcile_corpus_duplicates(
     return len(resolutions), deleted_uuids
 
 
-def _get_exhibit_classifier_path() -> Path:
-    """Get the path to the exhibit classifier model."""
-    base_dir = Path(__file__).resolve().parents[1]
-    return base_dir / "models" / "exhibit_classifier" / "model_files" / "exhibit-classifier.joblib"
-
-
 class _DagsterLogAdapter:
     """Adapts Dagster context.log to the _Logger protocol expected by staging functions."""
 
@@ -778,7 +772,7 @@ def _run_staging(
         if last_run is None:
             last_run = datetime(2020, 12, 31)
 
-    classifier = ExhibitClassifier.load(_get_exhibit_classifier_path())
+    classifier = ExhibitClassifier.load(EXHIBIT_CLASSIFIER_PATH)
     staging_context = _DagsterContextAdapter(context)
     fetch_settings = StagingFetchSettings(
         rate_limit_max_requests=pipeline_config.staging_rate_limit_max_requests,
