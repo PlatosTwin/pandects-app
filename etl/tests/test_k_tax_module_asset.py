@@ -4,6 +4,7 @@
 import json
 import re
 import unittest
+from pathlib import Path
 from contextlib import ExitStack
 from types import SimpleNamespace
 from typing import cast
@@ -11,11 +12,13 @@ from unittest.mock import ANY, MagicMock, patch
 
 from dagster import AssetExecutionContext
 from openai import OpenAI
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.pool import StaticPool
 
 from etl.defs.k_tax_module_asset import (
+    TAX_MODULE_LLM_REQUESTS_MIGRATION,
+    TAX_MODULE_LLM_REQUESTS_TABLE,
     TAX_MODULE_MAX_AGREEMENTS_PER_OPENAI_BATCH,
     _chunk_agreement_uuids,
     _count_agreements_with_other_model_labels,
@@ -24,10 +27,15 @@ from etl.defs.k_tax_module_asset import (
     _fetch_agreement_uuids_for_tax_clauses,
     _fetch_taxonomy_json,
     _fetch_tax_clause_uuids_by_agreement,
+    _fetch_tax_module_requests,
+    _insert_tax_module_requests,
+    _next_tax_request_attempts,
     _read_tax_module_batch_requests,
     _resume_and_apply_tax_module_batch,
     _run_tax_module_for_agreements,
     _select_agreement_batch,
+    _set_pending_tax_module_requests_status,
+    _split_tax_retries,
     _tax_candidate_sql,
     ingestion_cleanup_a_tax_module_asset,
     ingestion_cleanup_b_tax_module_asset,
@@ -542,6 +550,9 @@ class _StoreConn(RecordingConnection):
         super().__init__()
         self._store = store
         self.pending: list[tuple[object, ...]] = []
+        # Writes to tax_module_llm_requests. Kept apart from `pending` so the clause and batch
+        # assertions stay as they are; both commit together.
+        self.pending_requests: list[tuple[object, ...]] = []
 
     def respond(self, sql: str, params: object) -> FakeResult | None:
         sql = " ".join(sql.split())
@@ -615,6 +626,7 @@ class _StoreBegin:
         if exc_type is None:
             self._store.committed.extend(self._conn.pending)
             self._store.transactions.append(list(self._conn.pending))
+            self._store.request_ops.extend(self._conn.pending_requests)
 
 
 def _agreement_of_clause(clause_uuid: str) -> str:
@@ -633,6 +645,7 @@ class _TaxStore:
         }
         self.committed: list[tuple[object, ...]] = []
         self.transactions: list[list[tuple[object, ...]]] = []
+        self.request_ops: list[tuple[object, ...]] = []
         self.lock_queries = 0
 
     def get_engine(self) -> "_TaxStore":
@@ -660,6 +673,32 @@ class _TaxStore:
                     for clause_uuid in clauses.pop(agreement_uuid, set()):
                         _ = labels.pop(clause_uuid, None)
         return clauses, labels
+
+    def requests(self) -> list[dict[str, object]]:
+        """Rows of tax_module_llm_requests, oldest first."""
+        rows: list[dict[str, object]] = []
+        for op in self.request_ops:
+            if op[0] == "insert":
+                for agreement_uuid, attempt in cast(tuple[tuple[str, int], ...], op[2]):
+                    rows.append(
+                        {
+                            "id": len(rows) + 1,
+                            "batch_id": op[1],
+                            "agreement_uuid": agreement_uuid,
+                            "attempt": attempt,
+                            "status": "pending",
+                        }
+                    )
+            else:
+                _, batch_id, status, agreement_uuids = op
+                for row in rows:
+                    if (
+                        row["batch_id"] == batch_id
+                        and row["status"] == "pending"
+                        and (agreement_uuids is None or row["agreement_uuid"] in cast(tuple[str, ...], agreement_uuids))
+                    ):
+                        row["status"] = status
+        return rows
 
     def applied_batch_ids(self) -> set[str]:
         return {str(op[1]) for op in self.committed if op[0] == "applied"}
@@ -970,6 +1009,30 @@ class _TaxRun:
             )
         )
 
+    def _fetch_requests(self, _conn: object, _schema: str, *, agreement_uuids: list[str]) -> list[dict[str, object]]:
+        return [row for row in self.store.requests() if row["agreement_uuid"] in agreement_uuids]
+
+    @staticmethod
+    def _insert_requests(
+        conn: _StoreConn, _schema: str, *, batch_id: str, attempt_by_agreement: dict[str, int]
+    ) -> None:
+        conn.pending_requests.append(("insert", batch_id, tuple(sorted(attempt_by_agreement.items()))))
+
+    @staticmethod
+    def _set_request_status(
+        conn: _StoreConn,
+        _schema: str,
+        *,
+        batch_id: str,
+        status: str,
+        agreement_uuids: list[str] | None = None,
+    ) -> None:
+        if agreement_uuids is not None and not agreement_uuids:
+            return
+        conn.pending_requests.append(
+            ("status", batch_id, status, None if agreement_uuids is None else tuple(agreement_uuids))
+        )
+
     @staticmethod
     def _delete_agreements(conn: _StoreConn, _schema: str, *, agreement_uuids: list[str]) -> None:
         conn.pending.append(("delete_agreements", tuple(agreement_uuids)))
@@ -1002,6 +1065,13 @@ class _TaxRun:
             )
             if self.real_apply
             else (patch("etl.defs.k_tax_module_asset._resume_and_apply_tax_module_batch", side_effect=self._stub_apply),)
+        ) + (
+            patch("etl.defs.k_tax_module_asset._fetch_tax_module_requests", side_effect=self._fetch_requests),
+            patch("etl.defs.k_tax_module_asset._insert_tax_module_requests", side_effect=self._insert_requests),
+            patch(
+                "etl.defs.k_tax_module_asset._set_pending_tax_module_requests_status",
+                side_effect=self._set_request_status,
+            ),
         )
         with (
             patch("etl.defs.k_tax_module_asset.TAX_MODULE_MAX_AGREEMENTS_PER_OPENAI_BATCH", 2),
@@ -1724,6 +1794,172 @@ class TaxModuleRetryAndRelabelTests(unittest.TestCase):
         self.assertIsNone(_read_tax_module_batch_requests(
                 _CTX, cast(OpenAI, cast(object, gone_client)), batch_id="b-1", input_file_id="file-1"
             ))
+
+
+class TaxModuleRequestTableTests(unittest.TestCase):
+    """tax_module_llm_requests: the resend cap and failed batches that a newer batch replaced."""
+
+    def test_request_that_never_reaches_the_model_is_sent_three_times_then_kept(self) -> None:
+        store = _TaxStore({"a-2": [_TAX_SECTION_SUFFIX]})
+        uploads: list[list[list[str]]] = []
+        runs: list[_TaxRun] = []
+        for idx in range(4):
+            client = _RecordingOpenAI(f"run{idx}", outcomes={1: "expired"})
+            run = _TaxRun(store, client, real_apply=True)
+            _ = run.call(tax_module_from_fresh_xml_asset, ["a-2"])
+            uploads.append(client.uploaded_clause_uuids)
+            runs.append(run)
+
+        self.assertEqual(uploads, [[["clause-a-2-tax"]]] * 3 + [[]])
+        self.assertEqual(
+            [(row["batch_id"], row["attempt"], row["status"]) for row in store.requests()],
+            [("run0-batch-1", 1, "failed"), ("run1-batch-1", 2, "failed"), ("run2-batch-1", 3, "exhausted")],
+        )
+        self.assertEqual(store.clause_uuids_by_agreement(), {"a-2": {"clause-a-2-tax"}})
+        self.assertEqual(sum(1 for op in store.committed if op[0] == "delete_agreements"), 2)
+        warnings = [str(call.args) for call in runs[2].log.warning.call_args_list]
+        self.assertTrue(any("exhausted" in w and "a-2" in w for w in warnings))
+
+    def test_answered_send_resets_the_attempt_count(self) -> None:
+        store = _TaxStore({"a-2": [_TAX_SECTION_SUFFIX]})
+        _ = _TaxRun(store, _RecordingOpenAI("first", outcomes={1: "expired"}), real_apply=True).call(
+            tax_module_from_fresh_xml_asset, ["a-2"]
+        )
+        _ = _TaxRun(store, _RecordingOpenAI("second"), real_apply=True).call(tax_module_from_fresh_xml_asset, ["a-2"])
+        # The sections changed, so a-2 is sent again: a new count starts.
+        store.committed.append(("clauses", ("a-2",), ()))
+        _ = _TaxRun(store, _RecordingOpenAI("third"), real_apply=True).call(tax_module_from_fresh_xml_asset, ["a-2"])
+
+        self.assertEqual(
+            [(row["attempt"], row["status"]) for row in store.requests()],
+            [(1, "failed"), (2, "applied"), (1, "applied")],
+        )
+
+    def test_old_failed_batch_keeps_the_rows_of_a_newer_send(self) -> None:
+        store = _TaxStore({"a-2": [_TAX_SECTION_SUFFIX]})
+        old = _RecordingOpenAI("old", outcomes={1: "expired"})
+        with patch("etl.defs.k_tax_module_asset._resume_and_apply_tax_module_batch"):
+            _ = _TaxRun(store, old, real_apply=True, resume=False).call(tax_module_from_fresh_xml_asset, ["a-2"])
+        # Another apply removed the rows of a-2, as a failed batch does, so a-2 is sent again
+        # while the old batch is still unapplied. Clause uuids are stable, so the new rows
+        # have the old batch's clause uuids.
+        store.committed.append(("delete_agreements", ("a-2",)))
+        new = _RecordingOpenAI("new")
+        with patch("etl.defs.k_tax_module_asset._resume_and_apply_tax_module_batch"):
+            _ = _TaxRun(store, new, real_apply=True, resume=False).call(tax_module_from_fresh_xml_asset, ["a-2"])
+        self.assertEqual(new.uploaded_clause_uuids, [["clause-a-2-tax"]])
+
+        applier = _RecordingOpenAI("applier")
+        run = _TaxRun(store, applier, real_apply=True, clients_by_batch_prefix={"old": old, "new": new})
+        _ = run.call(tax_module_from_fresh_xml_asset, ["a-2"])
+
+        self.assertEqual(run.resumed_batch_ids, ["old-batch-1", "new-batch-1"])
+        self.assertEqual(sum(1 for op in store.committed if op[0] == "delete_agreements"), 1)
+        self.assertEqual(store.clause_uuids_by_agreement(), {"a-2": {"clause-a-2-tax"}})
+        self.assertEqual(sorted(store.labels_by_clause()), ["clause-a-2-tax"])
+        self.assertEqual(applier.uploaded_clause_uuids, [])
+        self.assertEqual(
+            [(row["batch_id"], row["status"]) for row in store.requests()],
+            [("old-batch-1", "superseded"), ("new-batch-1", "applied")],
+        )
+        warnings = [str(call.args) for call in run.log.warning.call_args_list]
+        self.assertTrue(any("newer batch" in w and "a-2" in w for w in warnings))
+
+    def test_split_tax_retries(self) -> None:
+        requests: list[dict[str, object]] = [
+            {"id": 1, "batch_id": "b-old", "agreement_uuid": "a-new", "attempt": 1, "status": "pending"},
+            {"id": 2, "batch_id": "b-1", "agreement_uuid": "a-new", "attempt": 1, "status": "pending"},
+            {"id": 3, "batch_id": "b-1", "agreement_uuid": "a-last", "attempt": 3, "status": "pending"},
+            {"id": 4, "batch_id": "b-1", "agreement_uuid": "a-later", "attempt": 3, "status": "pending"},
+            {"id": 5, "batch_id": "b-2", "agreement_uuid": "a-later", "attempt": 1, "status": "pending"},
+            {"id": 6, "batch_id": "b-2", "agreement_uuid": "a-pre-table", "attempt": 1, "status": "pending"},
+        ]
+        resend, exhausted, superseded = _split_tax_retries(
+            requests,
+            batch_id="b-1",
+            agreement_uuids={"a-new", "a-last", "a-later", "a-pre-table", "a-none"},
+        )
+        # a-pre-table and a-none have no row for b-1 (a batch sent before the table existed).
+        self.assertEqual(resend, {"a-new", "a-none"})
+        self.assertEqual(exhausted, {"a-last"})
+        self.assertEqual(superseded, {"a-later", "a-pre-table"})
+
+    def test_missing_request_table_names_the_migration(self) -> None:
+        def _assert_tables_exist(_conn: object, *, schema: str, table_names: tuple[str, ...]) -> None:
+            if TAX_MODULE_LLM_REQUESTS_TABLE in table_names:
+                raise RuntimeError(f"Missing required table(s) in schema '{schema}': {TAX_MODULE_LLM_REQUESTS_TABLE}.")
+
+        store = _TaxStore({"a-1": [_TAX_SECTION_SUFFIX]})
+        run = _TaxRun(store, _RecordingOpenAI("run"))
+        with (
+            patch("etl.defs.k_tax_module_asset.assert_tables_exist", side_effect=_assert_tables_exist),
+            self.assertRaisesRegex(RuntimeError, re.escape(TAX_MODULE_LLM_REQUESTS_MIGRATION)),
+        ):
+            _ = _run_tax_module_for_agreements(
+                cast(AssetExecutionContext, cast(object, SimpleNamespace(log=MagicMock()))),
+                cast(DBResource, cast(object, store)),
+                run.pipeline_config,
+                target_agreement_uuids=["a-1"],
+                log_prefix="tax_module_asset",
+            )
+        self.assertEqual(store.committed, [])
+
+    def test_migration_creates_the_table_the_code_uses(self) -> None:
+        migration = Path(__file__).resolve().parents[2] / TAX_MODULE_LLM_REQUESTS_MIGRATION
+        ddl = migration.read_text(encoding="utf-8")
+        self.assertIn(f"CREATE TABLE IF NOT EXISTS {TAX_MODULE_LLM_REQUESTS_TABLE} (", ddl)
+        for column in ("id", "batch_id", "agreement_uuid", "attempt", "status", "created_at", "updated_at"):
+            self.assertRegex(ddl, rf"\n    {column} [A-Z]")
+        self.assertNotRegex(ddl.upper(), r"\b(ALTER|DROP|DELETE|UPDATE|INSERT)\b")
+
+
+def _sqlite_request_engine() -> Engine:
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+
+    @event.listens_for(engine, "connect")
+    def _add_utc_timestamp(dbapi_connection: object, _record: object) -> None:  # pyright: ignore[reportUnusedFunction]
+        getattr(dbapi_connection, "create_function")("UTC_TIMESTAMP", 0, lambda: "2026-12-15 00:00:00")
+
+    with engine.begin() as conn:
+        _ = conn.execute(text("ATTACH DATABASE ':memory:' AS pdx"))
+        _ = conn.execute(
+            text(
+                "CREATE TABLE pdx.tax_module_llm_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                + "batch_id TEXT NOT NULL, agreement_uuid TEXT NOT NULL, attempt INTEGER NOT NULL, "
+                + "status TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, "
+                + "UNIQUE (batch_id, agreement_uuid))"
+            )
+        )
+    return engine
+
+
+class TaxModuleRequestSqlTests(unittest.TestCase):
+    """The real request-table SQL on SQLite."""
+
+    def test_insert_fetch_and_status_updates(self) -> None:
+        engine = _sqlite_request_engine()
+        with engine.begin() as conn:
+            _insert_tax_module_requests(conn, "pdx", batch_id="b-1", attempt_by_agreement={"a-2": 2, "a-1": 1})
+            _insert_tax_module_requests(conn, "pdx", batch_id="b-2", attempt_by_agreement={"a-1": 1})
+            _set_pending_tax_module_requests_status(
+                conn, "pdx", batch_id="b-1", status="failed", agreement_uuids=["a-2"]
+            )
+            _set_pending_tax_module_requests_status(conn, "pdx", batch_id="b-1", status="exhausted", agreement_uuids=[])
+            _set_pending_tax_module_requests_status(conn, "pdx", batch_id="b-1", status="applied")
+            # Only pending rows change.
+            _set_pending_tax_module_requests_status(conn, "pdx", batch_id="b-1", status="closed")
+
+            rows = _fetch_tax_module_requests(conn, "pdx", agreement_uuids=["a-1", "a-2", "a-3"])
+            self.assertEqual(_fetch_tax_module_requests(conn, "pdx", agreement_uuids=[]), [])
+
+        self.assertEqual(
+            [(row["batch_id"], row["agreement_uuid"], row["attempt"], row["status"]) for row in rows],
+            [("b-1", "a-1", 1, "applied"), ("b-1", "a-2", 2, "failed"), ("b-2", "a-1", 1, "pending")],
+        )
+        self.assertEqual(
+            _next_tax_request_attempts(rows, ["a-1", "a-2", "a-3"]),
+            {"a-1": 1, "a-2": 3, "a-3": 1},
+        )
 
 
 def _sqlite_engine() -> Engine:

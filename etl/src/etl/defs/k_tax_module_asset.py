@@ -9,7 +9,12 @@ already applied. The apply reads the batch's output and error files whatever its
 applies every label they give. A request that did not reach the model (no line in either file,
 as in a failed, expired or cancelled batch, or a line with an error with no response or any
 error status other than 400, 413 and 422) makes the apply delete ALL tax clause rows and tax assignments of each agreement
-that had a clause in it, so the next run sends those agreements again. A clause that the
+that had a clause in it, so the next run sends those agreements again. Two limits apply, both
+read from tax_module_llm_requests (one row per agreement per batch, written with the batch
+row; DDL in etl/sql/migrations/20261215_tax_module_llm_requests.sql). An agreement that a
+newer batch sent again keeps its rows, since they now belong to that batch. An agreement whose
+request failed on attempt TAX_MODULE_MAX_REQUEST_ATTEMPTS (3) keeps its rows, is marked
+exhausted and is not sent again; the run logs a WARNING with its uuid. A clause that the
 model left out of an answer, an answer that did not parse, and a request that OpenAI rejected
 with a 400, 413 or 422 keep their rows and are not sent again: the run logs a WARNING with the
 agreement uuids. If the batch's input file is gone at OpenAI (files expire after 30 days) or
@@ -95,6 +100,9 @@ TAX_CLAUSE_TAXONOMY_L1_TABLE = "tax_clause_taxonomy_l1"
 TAX_CLAUSE_TAXONOMY_L2_TABLE = "tax_clause_taxonomy_l2"
 TAX_CLAUSE_TAXONOMY_L3_TABLE = "tax_clause_taxonomy_l3"
 TAX_MODULE_LLM_BATCHES_TABLE = "tax_module_llm_batches"
+TAX_MODULE_LLM_REQUESTS_TABLE = "tax_module_llm_requests"
+TAX_MODULE_LLM_REQUESTS_MIGRATION = "etl/sql/migrations/20261215_tax_module_llm_requests.sql"
+TAX_MODULE_MAX_REQUEST_ATTEMPTS = 3
 TAX_MODULE_LLM_REQUEST_FILENAME = "tax_module_llm_requests.jsonl"
 TAX_MODULE_MAX_AGREEMENTS_PER_OPENAI_BATCH = 250
 # A scoped run reads the input file of at most this many unapplied batches under other keys.
@@ -785,6 +793,131 @@ def _delete_tax_clauses_of_agreements(conn: Connection, schema: str, *, agreemen
     )
 
 
+def _fetch_tax_module_requests(
+    conn: Connection,
+    schema: str,
+    *,
+    agreement_uuids: list[str],
+) -> list[dict[str, Any]]:
+    """Return every request row of these agreements, oldest first."""
+    if not agreement_uuids:
+        return []
+    rows = conn.execute(
+        text(
+            f"""
+            SELECT id, batch_id, agreement_uuid, attempt, status
+            FROM {schema}.{TAX_MODULE_LLM_REQUESTS_TABLE}
+            WHERE agreement_uuid IN :agreement_uuids
+            ORDER BY id
+            """
+        ).bindparams(bindparam("agreement_uuids", expanding=True)),
+        {"agreement_uuids": tuple(agreement_uuids)},
+    ).mappings().fetchall()
+    return [dict(row) for row in rows]
+
+
+def _next_tax_request_attempts(requests: list[dict[str, Any]], agreement_uuids: list[str]) -> dict[str, int]:
+    """Attempt number of the next send: one more than the newest request when that one failed, else 1."""
+    newest_by_agreement = {str(row["agreement_uuid"]): row for row in requests}
+    attempts: dict[str, int] = {}
+    for agreement_uuid in agreement_uuids:
+        newest = newest_by_agreement.get(agreement_uuid)
+        if newest is not None and newest["status"] == "failed":
+            attempts[agreement_uuid] = int(newest["attempt"]) + 1
+        else:
+            attempts[agreement_uuid] = 1
+    return attempts
+
+
+def _insert_tax_module_requests(
+    conn: Connection,
+    schema: str,
+    *,
+    batch_id: str,
+    attempt_by_agreement: dict[str, int],
+) -> None:
+    _ = conn.execute(
+        text(
+            f"""
+            INSERT INTO {schema}.{TAX_MODULE_LLM_REQUESTS_TABLE} (
+                batch_id, agreement_uuid, attempt, status, created_at, updated_at
+            ) VALUES (
+                :batch_id, :agreement_uuid, :attempt, 'pending', UTC_TIMESTAMP(), UTC_TIMESTAMP()
+            )
+            """
+        ),
+        [
+            {"batch_id": batch_id, "agreement_uuid": agreement_uuid, "attempt": attempt}
+            for agreement_uuid, attempt in sorted(attempt_by_agreement.items())
+        ],
+    )
+
+
+def _set_pending_tax_module_requests_status(
+    conn: Connection,
+    schema: str,
+    *,
+    batch_id: str,
+    status: str,
+    agreement_uuids: list[str] | None = None,
+) -> None:
+    """Set the status of this batch's pending request rows: all of them, or those of agreement_uuids."""
+    if agreement_uuids is not None and not agreement_uuids:
+        return
+    params: dict[str, object] = {"batch_id": batch_id, "status": status}
+    agreement_clause = ""
+    if agreement_uuids is not None:
+        agreement_clause = "AND agreement_uuid IN :agreement_uuids"
+        params["agreement_uuids"] = tuple(agreement_uuids)
+    statement = text(
+        f"""
+        UPDATE {schema}.{TAX_MODULE_LLM_REQUESTS_TABLE}
+        SET status = :status, updated_at = UTC_TIMESTAMP()
+        WHERE batch_id = :batch_id
+          AND status = 'pending'
+          {agreement_clause}
+        """
+    )
+    if agreement_uuids is not None:
+        statement = statement.bindparams(bindparam("agreement_uuids", expanding=True))
+    _ = conn.execute(statement, params)
+
+
+def _split_tax_retries(
+    requests: list[dict[str, Any]],
+    *,
+    batch_id: str,
+    agreement_uuids: set[str],
+) -> tuple[set[str], set[str], set[str]]:
+    """Split the agreements of a batch's failed requests into (resend, exhausted, superseded).
+
+    superseded: another batch has a newer request for the agreement (a batch recorded before
+    the request table existed has no row, so any row is newer). Its clause rows belong to that
+    request and stay. exhausted: this batch's request was attempt TAX_MODULE_MAX_REQUEST_ATTEMPTS
+    or later; the clause rows stay so no run sends it again. resend: the rest.
+    """
+    own: dict[str, dict[str, Any]] = {}
+    newest_other_id: dict[str, int] = {}
+    for row in requests:
+        agreement_uuid = str(row["agreement_uuid"])
+        if str(row["batch_id"]) == batch_id:
+            own[agreement_uuid] = row
+        else:
+            newest_other_id[agreement_uuid] = max(int(row["id"]), newest_other_id.get(agreement_uuid, 0))
+    superseded = {
+        agreement_uuid
+        for agreement_uuid in agreement_uuids
+        if agreement_uuid in newest_other_id
+        and (agreement_uuid not in own or newest_other_id[agreement_uuid] > int(own[agreement_uuid]["id"]))
+    }
+    exhausted = {
+        agreement_uuid
+        for agreement_uuid in agreement_uuids - superseded
+        if agreement_uuid in own and int(own[agreement_uuid]["attempt"]) >= TAX_MODULE_MAX_REQUEST_ATTEMPTS
+    }
+    return agreement_uuids - superseded - exhausted, exhausted, superseded
+
+
 def _format_uuids(uuids: set[str] | list[str]) -> str:
     ordered = sorted(uuids)
     shown = ", ".join(ordered[:_LOGGED_UUIDS_MAX])
@@ -1016,7 +1149,7 @@ def _resume_and_apply_tax_module_batch(
                 schema=db.database,
                 conn=conn,
             )
-        retry_agreement_uuids = _fetch_agreement_uuids_for_tax_clauses(
+        failed_agreement_uuids = _fetch_agreement_uuids_for_tax_clauses(
             conn,
             schema=db.database,
             clause_uuids=sorted(failed_clause_uuids),
@@ -1027,7 +1160,12 @@ def _resume_and_apply_tax_module_batch(
                 schema=db.database,
                 clause_uuids=sorted(kept_clause_uuids),
             )
-            - retry_agreement_uuids
+            - failed_agreement_uuids
+        )
+        retry_agreement_uuids, exhausted_agreement_uuids, superseded_agreement_uuids = _split_tax_retries(
+            _fetch_tax_module_requests(conn, db.database, agreement_uuids=sorted(failed_agreement_uuids)),
+            batch_id=str(batch.id),
+            agreement_uuids=failed_agreement_uuids,
         )
         if retry_agreement_uuids:
             _delete_tax_clauses_of_agreements(
@@ -1035,6 +1173,19 @@ def _resume_and_apply_tax_module_batch(
                 db.database,
                 agreement_uuids=sorted(retry_agreement_uuids),
             )
+        for status, agreement_uuids in (
+            ("failed", retry_agreement_uuids),
+            ("exhausted", exhausted_agreement_uuids),
+            ("superseded", superseded_agreement_uuids),
+        ):
+            _set_pending_tax_module_requests_status(
+                conn,
+                db.database,
+                batch_id=str(batch.id),
+                status=status,
+                agreement_uuids=sorted(agreement_uuids),
+            )
+        _set_pending_tax_module_requests_status(conn, db.database, batch_id=str(batch.id), status="applied")
         _mark_tax_module_batch_applied(conn, db.database, batch_id=str(batch.id))
 
     if batch_requests is None:
@@ -1056,6 +1207,26 @@ def _resume_and_apply_tax_module_batch(
             len(retry_agreement_uuids),
             _format_uuids(retry_agreement_uuids),
         )
+    if exhausted_agreement_uuids:
+        context.log.warning(
+            "tax_module_asset: batch %s: requests for %s agreements did not reach the model on attempt %s or "
+            + "later (status=%s). Kept their tax clause rows and marked them exhausted, so no run sends them "
+            + "again: %s. To send them again, delete their tax clause rows (SQL in the module docstring).",
+            batch.id,
+            len(exhausted_agreement_uuids),
+            TAX_MODULE_MAX_REQUEST_ATTEMPTS,
+            batch.status,
+            _format_uuids(exhausted_agreement_uuids),
+        )
+    if superseded_agreement_uuids:
+        context.log.warning(
+            "tax_module_asset: batch %s: requests for %s agreements did not reach the model (status=%s), but a "
+            + "newer batch sent them again. Kept their tax clause rows for that batch: %s.",
+            batch.id,
+            len(superseded_agreement_uuids),
+            batch.status,
+            _format_uuids(superseded_agreement_uuids),
+        )
     if kept_clause_uuids:
         context.log.warning(
             "tax_module_asset: batch %s: %s clauses of %s agreements got no label (the model left them out, "
@@ -1074,6 +1245,7 @@ def _close_out_tax_module_batch(context: AssetExecutionContext, *, engine: Any, 
     with engine.begin() as conn:
         if _lock_tax_module_batch_is_applied(conn, db.database, batch_id=batch_id):
             return
+        _set_pending_tax_module_requests_status(conn, db.database, batch_id=batch_id, status="closed")
         _mark_tax_module_batch_applied(conn, db.database, batch_id=batch_id)
     context.log.info(
         "tax_module_asset: batch %s covers no current tax clause row; marked it applied without reading its output.",
@@ -1213,6 +1385,10 @@ def _run_tax_module_for_agreements(
                 TAX_MODULE_LLM_BATCHES_TABLE,
             ),
         )
+        try:
+            assert_tables_exist(conn, schema=schema, table_names=(TAX_MODULE_LLM_REQUESTS_TABLE,))
+        except RuntimeError as exc:
+            raise RuntimeError(f"{exc} Run {TAX_MODULE_LLM_REQUESTS_MIGRATION} before this asset.") from exc
 
     label_model_name = pipeline_config.tax_module_llm_model
     # None turns the model rule off in the selection and in the compare.
@@ -1371,9 +1547,14 @@ def _run_tax_module_for_agreements(
                 continue
 
             section_rows_by_uuid = {row["section_uuid"]: row for row in section_rows}
-            if taxonomy_json is None:
-                with engine.begin() as conn:
+            sent_agreement_uuids = sorted({clause["agreement_uuid"] for clause in clause_rows})
+            with engine.begin() as conn:
+                if taxonomy_json is None:
                     taxonomy_json = _fetch_taxonomy_json(conn, schema)
+                attempt_by_agreement = _next_tax_request_attempts(
+                    _fetch_tax_module_requests(conn, schema, agreement_uuids=sent_agreement_uuids),
+                    sent_agreement_uuids,
+                )
             lines = _create_llm_lines(
                 clause_rows=clause_rows,
                 section_rows_by_uuid=section_rows_by_uuid,
@@ -1404,6 +1585,12 @@ def _run_tax_module_for_agreements(
                     request_total=len(lines),
                     model_name=pipeline_config.tax_module_llm_model,
                     batch_key=batch_key,
+                )
+                _insert_tax_module_requests(
+                    conn,
+                    schema,
+                    batch_id=str(batch.id),
+                    attempt_by_agreement=attempt_by_agreement,
                 )
             context.log.info(
                 "%s: created batch %s with %s requests for %s agreements.",
