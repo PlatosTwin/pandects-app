@@ -98,7 +98,7 @@ class FakeResult:
     def mappings(self) -> "FakeResult":
         self._check("mappings")
         spec = self._child_spec(self.spec.mappings if self.spec else None)
-        return FakeResult(self.rows, rowcount=self._rowcount, spec=spec)
+        return FakeResult(self.rows, rowcount=self._rowcount, lastrowid=self._lastrowid, spec=spec)
 
     def fetchall(self) -> list[object]:
         self._check("fetchall")
