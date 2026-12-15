@@ -206,7 +206,7 @@ Test switch: `REGEN_READER_CONTRACT=1` rewrites the expected fixture of `etl/tes
 
 | Variable | Purpose | Default | Secret |
 |---|---|---|---|
-| `MARIADB_HOST`, `MARIADB_PORT`, `MARIADB_USER`, `MARIADB_PASSWORD` | Source or target database. | port `3306` | password: yes |
+| `MARIADB_HOST`, `MARIADB_PORT`, `MARIADB_USER`, `MARIADB_PASSWORD` | Source or target database. For `restore_prod.sh`, `MARIADB_PASSWORD` is a secret on the `pandects-bulk` app, not a shell value. | port `3306` | password: yes |
 | `MARIADB_DATABASE` | Database name. `push_to_r2.sh` requires it; its `pdx` fallback comes after that check. `restore_prod.sh` passes `pdx` to the restore machine. | none | no |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Cloudflare R2 credentials. | none | yes |
 | `MYDUMPER_THREADS`, `MYDUMPER_ROWS` | Dump tuning in `push_to_r2.sh`. | `6` and `100000` | no |
