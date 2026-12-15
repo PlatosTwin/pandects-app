@@ -1884,5 +1884,43 @@ class InsertAgreementScopeTests(unittest.TestCase):
         self.assertEqual(self._rows(db), [])
 
 
+class CompletedStagesColumnTests(unittest.TestCase):
+    def test_every_entry_point_fails_fast_without_the_completed_stages_column(self) -> None:
+        db = _FakeDB()
+        with db.get_engine().begin() as conn:
+            _ = conn.execute(text("ALTER TABLE pipeline_job_runs DROP COLUMN completed_stages_json"))
+        typed_db = cast(DBResource, cast(object, db))
+        context = cast(AssetExecutionContext, cast(object, SimpleNamespace(run_id="dagster-1")))
+        calls = {
+            "start": lambda: start_or_resume_logical_run(
+                context,
+                db=typed_db,
+                pipeline_config=_pipeline_config(),
+                job_name="ingestion_cleanup_a",
+                initial_stage="ingestion_cleanup_a_tagging",
+                selected_agreement_uuids=["agreement-1"],
+            ),
+            "load": lambda: load_active_logical_run(db=typed_db, job_name="ingestion_cleanup_a"),
+            "scope": lambda: load_active_scope_for_job(
+                context, db=typed_db, job_name="ingestion_cleanup_a", fallback_agreement_uuids=[]
+            ),
+            "mark": lambda: mark_logical_run_stage_completed(
+                db=typed_db, job_name="ingestion_cleanup_a", stage_name="ingestion_cleanup_a_tagging"
+            ),
+            "fail": lambda: mark_logical_run_failed(
+                db=typed_db, job_name="ingestion_cleanup_a", stage_name="ingestion_cleanup_a_tagging"
+            ),
+        }
+        for name, call in calls.items():
+            with self.subTest(name), self.assertRaisesRegex(
+                RuntimeError,
+                r"pipeline_job_runs has no completed_stages_json column\. "
+                + r"Apply etl/sql/migrations/20260409_pipeline_job_run_completed_stages\.sql",
+            ):
+                _ = call()
+        with db.get_engine().begin() as conn:
+            self.assertEqual(conn.execute(text("SELECT COUNT(*) FROM pipeline_job_runs")).scalar(), 0)
+
+
 if __name__ == "__main__":
     _ = unittest.main()

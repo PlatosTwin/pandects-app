@@ -35,6 +35,7 @@ _UTILS_MODULES = (
     "staging_cli",
     "section_text_search",
     "section_text_search_backfill",
+    "sql_dialect",
     "summary_data",
     "toc_validation_audit",
     "xml_builder_change_report",
@@ -80,7 +81,11 @@ def _tracked_utils_modules() -> set[str] | None:
         text=True,
         check=True,
     )
-    return {Path(line).stem for line in completed.stdout.split()}
+    # A package counts once, by its folder name.
+    return {
+        Path(line).relative_to("etl/src/etl/utils").with_suffix("").parts[0]
+        for line in completed.stdout.split()
+    }
 
 
 class UtilsImportSmokeTests(unittest.TestCase):
@@ -99,7 +104,10 @@ class UtilsImportSmokeTests(unittest.TestCase):
     def test_module_list_matches_the_tracked_files(self) -> None:
         utils_dir = Path(__file__).resolve().parents[1] / "src" / "etl" / "utils"
         for name in _UTILS_MODULES:
-            self.assertTrue((utils_dir / f"{name}.py").is_file(), name)
+            self.assertTrue(
+                (utils_dir / f"{name}.py").is_file() or (utils_dir / name / "__init__.py").is_file(),
+                name,
+            )
 
     def test_modules_import_without_env_reads_or_network(self) -> None:
         completed = subprocess.run(
