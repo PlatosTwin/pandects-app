@@ -8,6 +8,7 @@ import uuid
 from datetime import datetime, timedelta
 from unittest.mock import patch
 
+from flask import Response
 from sqlalchemy.exc import IntegrityError
 
 _USAGE_ENV = {
@@ -38,7 +39,7 @@ from backend.auth.legal_runtime import record_signon_event  # noqa: E402
 from backend.auth.mcp_oauth_runtime import access_token_claims  # noqa: E402
 from backend.auth.mcp_runtime import McpPrincipal, _claim_client_id  # noqa: E402
 from backend.auth.session_runtime import AccessContext, issue_session_token  # noqa: E402
-import backend.services.usage as usage_module  # noqa: E402
+import backend.services.usage_rollups as usage_rollups  # noqa: E402
 from backend.services.usage import (  # noqa: E402
     LATENCY_BUCKET_BOUNDS_MS,
     HourlyRollupAggregate,
@@ -312,6 +313,35 @@ class UsageCollectionTests(AuthDbTestCase):
             self.assertEqual(rows[0].request_bytes, 35)
             self.assertEqual(sum(rows[0].latency_buckets), 3)
 
+    def test_rollup_failures_log_under_the_usage_module_logger(self) -> None:
+        ctx = AccessContext(tier="user", user_id="u1")
+        failing = patch.object(
+            usage_rollups, "_record_hourly_rollup", side_effect=RuntimeError("boom")
+        )
+        with (
+            self.app.test_request_context("/v1/sections"),
+            failing,
+            self.assertLogs(level="ERROR") as logs,
+        ):
+            record_mcp_tool_usage(
+                user_id="u1",
+                client_id=None,
+                tool_name="search_sections",
+                outcome="ok",
+                error_category=None,
+                latency_ms=1,
+            )
+            record_web_session_usage(
+                ctx=ctx, response=Response(), auth_is_mocked=lambda: False
+            )
+        self.assertEqual(
+            [(r.name, r.getMessage()) for r in logs.records],
+            [
+                ("backend.services.usage", "mcp_usage_rollup_failed"),
+                ("backend.services.usage", "web_usage_rollup_failed"),
+            ],
+        )
+
     def test_rollup_commit_retries_after_concurrent_insert_race(self) -> None:
         """If another worker wins the INSERT race, the losing flush must
         retry and merge instead of dropping its snapshot."""
@@ -330,7 +360,7 @@ class UsageCollectionTests(AuthDbTestCase):
                 response_bytes=0,
             )
         }
-        real_flush = usage_module._flush_rollup_rows
+        real_flush = usage_rollups._flush_rollup_rows
         calls = {"n": 0}
 
         def racing_flush(**kwargs) -> None:
@@ -340,7 +370,7 @@ class UsageCollectionTests(AuthDbTestCase):
             real_flush(**kwargs)
 
         with self.app.app_context():
-            with patch.object(usage_module, "_flush_rollup_rows", racing_flush):
+            with patch.object(usage_rollups, "_flush_rollup_rows", racing_flush):
                 _commit_rollup_pending(
                     db=db,
                     model=McpUsageHourly,
