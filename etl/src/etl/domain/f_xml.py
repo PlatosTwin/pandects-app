@@ -693,6 +693,182 @@ def _join_cut_paragraphs(rows: Any, texts: list[str]) -> list[str]:
     return join_across_pages(pages).page_texts
 
 
+def _ordered_pages(temp: Any) -> Any:
+    """One agreement's rows in page order, with ``_xml_page_type`` (the gold label when set)."""
+    # Preserve order
+    if "page_order" in temp.columns:
+        temp = temp.sort_values(by=["page_order", "page_uuid"], kind="stable")
+    else:
+        temp = temp.sort_values(by=["page_uuid"], kind="stable")
+    temp["_xml_page_type"] = temp["source_page_type"]
+    if "gold_label" in temp.columns:
+        gold_label_mask = temp["gold_label"].map(_has_text_value)
+        temp.loc[gold_label_mask, "_xml_page_type"] = temp.loc[
+            gold_label_mask, "gold_label"
+        ]
+    return temp
+
+
+def _move_toc_tail(body_rows: Any, body_page_texts: list[str], body_id_texts: list[str]) -> tuple[list[str], list[str], list[str]]:
+    """Cut the end of the TOC printed above the preamble off the first body pages.
+
+    Returns the body page texts, the body id texts and the cut blocks (each with its page marker).
+    """
+    toc_tail_blocks: list[str] = []
+    toc_tail_counts = leading_toc_tail_lines(body_page_texts)
+    if toc_tail_counts:
+        body_page_texts, body_id_texts = list(body_page_texts), list(body_id_texts)
+    for page_index, line_count in enumerate(toc_tail_counts):
+        if not line_count:
+            continue
+        page_lines = body_page_texts[page_index].split("\n")
+        tail = "\n".join(page_lines[:line_count])
+        toc_tail_blocks.append(f"{tail}<pageUUID>{body_rows['page_uuid'].to_list()[page_index]}</pageUUID>")
+        body_page_texts[page_index] = "\n".join(page_lines[line_count:])
+        id_page_lines = body_id_texts[page_index].split("\n")
+        if len(id_page_lines) == len(page_lines):
+            body_id_texts[page_index] = "\n".join(id_page_lines[line_count:])
+    return body_page_texts, body_id_texts, toc_tail_blocks
+
+
+def _append_body(
+    root: ET.Element,
+    body_rows: Any,
+    body_page_texts: list[str],
+    body_id_texts: list[str],
+    agreement_uuid: str,
+    announcement_date: date,
+    url: str,
+    source_format: str,
+) -> None:
+    """Parse the body pages' headings into articles and sections under a new <body>."""
+    body_el = ET.SubElement(root, "body")
+    body_text = "\n".join(
+        f"{page_text}<pageUUID>{page_uuid}</pageUUID>"
+        for page_text, page_uuid in zip(body_page_texts, body_rows["page_uuid"].to_list())
+    )
+    body_text = strip_subsection_section_tags(body_text)
+    body_id_text = strip_subsection_section_tags(
+        "\n".join(
+            f"{page_text}<pageUUID>{page_uuid}</pageUUID>"
+            for page_text, page_uuid in zip(body_id_texts, body_rows["page_uuid"].to_list())
+        )
+    )
+    tmp_xml = convert_to_xml(
+        body_text,
+        agreement_uuid,
+        announcement_date,
+        url,
+        source_format,
+        inline_splits=_body_inline_split_evidence(body_rows),
+        **({} if body_id_text == body_text else {"id_tagged_text": body_id_text}),
+    )
+    tmp_root = ET.fromstring(tmp_xml)
+    # Include any leading content that appeared before the first heading within body pages
+    fm_tmp = tmp_root.find("frontMatter")
+    if fm_tmp is not None:
+        for child in list(fm_tmp):
+            body_el.append(child)
+    # Merge parsed body (articles/sections spanning pages)
+    body_tmp = tmp_root.find("body")
+    if body_tmp is not None:
+        for child in list(body_tmp):
+            body_el.append(child)
+
+
+def _agreement_xml(agreement_uuid: str, temp: Any) -> str:
+    """The pretty-printed XML of one agreement from its ordered rows."""
+    url = temp["url"].to_list()[0]
+    announcement_date = temp["filing_date"].to_list()[0]
+    source_format = "html" if temp["source_is_html"].to_list()[0] else "txt"
+
+    root = ET.Element("document", uuid=agreement_uuid)
+    _ = add_metadata_nodes(root, agreement_uuid, announcement_date, url, source_format)
+
+    # Containers by page type
+    fm_rows = temp[temp["_xml_page_type"] == "front_matter"]
+    toc_rows = temp[temp["_xml_page_type"] == "toc"]
+
+    # body (preserve page order; parse headings across all body pages)
+    body_rows = temp[temp["_xml_page_type"] == "body"]
+    body_source_texts = [_xml_page_text(r) for _, r in body_rows.iterrows()]
+    body_strip = strip_page_furniture(body_source_texts)
+
+    # sigPages and backMatter: page numbers and confirmed body furniture
+    # come off the page edges (they are rendered page by page).
+    nonbody_rows = temp[temp["_xml_page_type"].isin(["sig", "back_matter"])]
+    nonbody_texts = strip_nonbody_page_furniture(
+        [_xml_page_text(r) for _, r in nonbody_rows.iterrows()],
+        [int(o) for o in nonbody_rows["page_order"].to_list()] if "page_order" in nonbody_rows.columns
+        else list(range(len(nonbody_rows))),
+        body_page_texts=body_source_texts,
+        body_page_orders=[int(o) for o in body_rows["page_order"].to_list()] if "page_order" in body_rows.columns
+        else list(range(len(body_rows))),
+        body_removed=body_strip.removed,
+        page_types=nonbody_rows["_xml_page_type"].to_list(),
+    )
+
+    # Then the furniture the filed pages print at their edges, on all of them. The TOC
+    # texts are the tail-selected ones (running extras repeated across TOC pages stay out).
+    toc_drop_keys = _toc_running_extra_keys(toc_rows, temp[temp["_xml_page_type"] != "toc"])
+    fm_texts, toc_texts, body_page_texts, nonbody_texts = _strip_raw_edge_furniture(
+        [
+            (fm_rows, [_xml_page_text(r) for _, r in fm_rows.iterrows()]),
+            (toc_rows, [_xml_page_text(r, toc_drop_keys=toc_drop_keys) for _, r in toc_rows.iterrows()]),
+            (body_rows, body_strip.page_texts),
+            (nonbody_rows, nonbody_texts),
+        ]
+    )
+    # Spaces the filed page prints between glued words (and none beside a
+    # split hyphen); ids keep hashing the titles as they were.
+    body_id_texts = body_page_texts
+    fm_texts, toc_texts, body_page_texts, nonbody_texts = _restore_raw_spaces(
+        [(fm_rows, fm_texts), (toc_rows, toc_texts), (body_rows, body_page_texts), (nonbody_rows, nonbody_texts)]
+    )
+    # Paragraphs a page break cut; the page markers stay in order after them.
+    body_page_texts = _join_cut_paragraphs(body_rows, body_page_texts)
+    nonbody_text_by_uuid = dict(zip(nonbody_rows["page_uuid"].to_list(), nonbody_texts))
+
+    # The end of the TOC printed above the preamble on the first body pages goes back
+    # to the TOC zone, where it stays right before the body in reading order.
+    body_page_texts, body_id_texts, toc_tail_blocks = _move_toc_tail(body_rows, body_page_texts, body_id_texts)
+
+    # frontMatter and tableOfContents
+    for rows, texts, container_name in (
+        (fm_rows, fm_texts, "frontMatter"),
+        (toc_rows, toc_texts, "tableOfContents"),
+    ):
+        is_toc = container_name == "tableOfContents"
+        if rows.empty and not (is_toc and toc_tail_blocks):
+            continue
+        container_el = ET.SubElement(root, container_name)
+        page_blocks = [
+            f"{text}<pageUUID>{page_uuid}</pageUUID>" for text, page_uuid in zip(texts, rows["page_uuid"].to_list())
+        ]
+        if is_toc:
+            page_blocks += toc_tail_blocks
+        _add_text_nodes_simple(container_el, "\n".join(page_blocks))
+
+    if not body_rows.empty:
+        _append_body(root, body_rows, body_page_texts, body_id_texts, agreement_uuid, announcement_date, url, source_format)
+
+    for page_type, container_name in (("sig", "sigPages"), ("back_matter", "backMatter")):
+        rows = temp[temp["_xml_page_type"] == page_type]
+        if rows.empty:
+            continue
+        container_el = ET.SubElement(root, container_name)
+        text_block = "\n".join(
+            f"{nonbody_text_by_uuid[r['page_uuid']]}<pageUUID>{r['page_uuid']}</pageUUID>"
+            for _, r in rows.iterrows()
+        )
+        _add_text_nodes_simple(container_el, text_block)
+
+    xml_str = ET.tostring(root, encoding="unicode")
+    xml_str = collapse_text_into_definitions(xml_str)
+    xml_str = xml.dom.minidom.parseString(xml_str).toprettyxml(indent="  ")
+    return xml_str
+
+
 def generate_xml(
     df: Any, version_map: dict[str, int] | None = None
 ) -> tuple[list[XMLData], list[XMLGenerationFailure]]:
@@ -720,151 +896,8 @@ def generate_xml(
     rows_by_uuid = {key: rows for key, rows in df.groupby("agreement_uuid", sort=False)}
     for agreement_uuid in agreement_uuids:
         try:
-            temp = rows_by_uuid.get(agreement_uuid, df.iloc[:0]).copy()
-            # Preserve order
-            if "page_order" in temp.columns:
-                temp = temp.sort_values(by=["page_order", "page_uuid"], kind="stable")
-            else:
-                temp = temp.sort_values(by=["page_uuid"], kind="stable")
-            temp["_xml_page_type"] = temp["source_page_type"]
-            if "gold_label" in temp.columns:
-                gold_label_mask = temp["gold_label"].map(_has_text_value)
-                temp.loc[gold_label_mask, "_xml_page_type"] = temp.loc[
-                    gold_label_mask, "gold_label"
-                ]
-
-            url = temp["url"].to_list()[0]
-            announcement_date = temp["filing_date"].to_list()[0]
-            source_format = "html" if temp["source_is_html"].to_list()[0] else "txt"
-
-            root = ET.Element("document", uuid=agreement_uuid)
-            _ = add_metadata_nodes(root, agreement_uuid, announcement_date, url, source_format)
-
-            # Containers by page type
-            fm_rows = temp[temp["_xml_page_type"] == "front_matter"]
-            toc_rows = temp[temp["_xml_page_type"] == "toc"]
-
-            # body (preserve page order; parse headings across all body pages)
-            body_rows = temp[temp["_xml_page_type"] == "body"]
-            body_source_texts = [_xml_page_text(r) for _, r in body_rows.iterrows()]
-            body_strip = strip_page_furniture(body_source_texts)
-
-            # sigPages and backMatter: page numbers and confirmed body furniture
-            # come off the page edges (they are rendered page by page).
-            nonbody_rows = temp[temp["_xml_page_type"].isin(["sig", "back_matter"])]
-            nonbody_texts = strip_nonbody_page_furniture(
-                [_xml_page_text(r) for _, r in nonbody_rows.iterrows()],
-                [int(o) for o in nonbody_rows["page_order"].to_list()] if "page_order" in nonbody_rows.columns
-                else list(range(len(nonbody_rows))),
-                body_page_texts=body_source_texts,
-                body_page_orders=[int(o) for o in body_rows["page_order"].to_list()] if "page_order" in body_rows.columns
-                else list(range(len(body_rows))),
-                body_removed=body_strip.removed,
-                page_types=nonbody_rows["_xml_page_type"].to_list(),
-            )
-
-            # Then the furniture the filed pages print at their edges, on all of them. The TOC
-            # texts are the tail-selected ones (running extras repeated across TOC pages stay out).
-            toc_drop_keys = _toc_running_extra_keys(toc_rows, temp[temp["_xml_page_type"] != "toc"])
-            fm_texts, toc_texts, body_page_texts, nonbody_texts = _strip_raw_edge_furniture(
-                [
-                    (fm_rows, [_xml_page_text(r) for _, r in fm_rows.iterrows()]),
-                    (toc_rows, [_xml_page_text(r, toc_drop_keys=toc_drop_keys) for _, r in toc_rows.iterrows()]),
-                    (body_rows, body_strip.page_texts),
-                    (nonbody_rows, nonbody_texts),
-                ]
-            )
-            # Spaces the filed page prints between glued words (and none beside a
-            # split hyphen); ids keep hashing the titles as they were.
-            body_id_texts = body_page_texts
-            fm_texts, toc_texts, body_page_texts, nonbody_texts = _restore_raw_spaces(
-                [(fm_rows, fm_texts), (toc_rows, toc_texts), (body_rows, body_page_texts), (nonbody_rows, nonbody_texts)]
-            )
-            # Paragraphs a page break cut; the page markers stay in order after them.
-            body_page_texts = _join_cut_paragraphs(body_rows, body_page_texts)
-            nonbody_text_by_uuid = dict(zip(nonbody_rows["page_uuid"].to_list(), nonbody_texts))
-
-            # The end of the TOC printed above the preamble on the first body pages goes back
-            # to the TOC zone, where it stays right before the body in reading order.
-            toc_tail_blocks: list[str] = []
-            toc_tail_counts = leading_toc_tail_lines(body_page_texts)
-            if toc_tail_counts:
-                body_page_texts, body_id_texts = list(body_page_texts), list(body_id_texts)
-            for page_index, line_count in enumerate(toc_tail_counts):
-                if not line_count:
-                    continue
-                page_lines = body_page_texts[page_index].split("\n")
-                tail = "\n".join(page_lines[:line_count])
-                toc_tail_blocks.append(f"{tail}<pageUUID>{body_rows['page_uuid'].to_list()[page_index]}</pageUUID>")
-                body_page_texts[page_index] = "\n".join(page_lines[line_count:])
-                id_page_lines = body_id_texts[page_index].split("\n")
-                if len(id_page_lines) == len(page_lines):
-                    body_id_texts[page_index] = "\n".join(id_page_lines[line_count:])
-
-            # frontMatter and tableOfContents
-            for rows, texts, container_name in (
-                (fm_rows, fm_texts, "frontMatter"),
-                (toc_rows, toc_texts, "tableOfContents"),
-            ):
-                is_toc = container_name == "tableOfContents"
-                if rows.empty and not (is_toc and toc_tail_blocks):
-                    continue
-                container_el = ET.SubElement(root, container_name)
-                page_blocks = [
-                    f"{text}<pageUUID>{page_uuid}</pageUUID>" for text, page_uuid in zip(texts, rows["page_uuid"].to_list())
-                ]
-                if is_toc:
-                    page_blocks += toc_tail_blocks
-                _add_text_nodes_simple(container_el, "\n".join(page_blocks))
-
-            if not body_rows.empty:
-                body_el = ET.SubElement(root, "body")
-                body_text = "\n".join(
-                    f"{page_text}<pageUUID>{page_uuid}</pageUUID>"
-                    for page_text, page_uuid in zip(body_page_texts, body_rows["page_uuid"].to_list())
-                )
-                body_text = strip_subsection_section_tags(body_text)
-                body_id_text = strip_subsection_section_tags(
-                    "\n".join(
-                        f"{page_text}<pageUUID>{page_uuid}</pageUUID>"
-                        for page_text, page_uuid in zip(body_id_texts, body_rows["page_uuid"].to_list())
-                    )
-                )
-                tmp_xml = convert_to_xml(
-                    body_text,
-                    agreement_uuid,
-                    announcement_date,
-                    url,
-                    source_format,
-                    inline_splits=_body_inline_split_evidence(body_rows),
-                    **({} if body_id_text == body_text else {"id_tagged_text": body_id_text}),
-                )
-                tmp_root = ET.fromstring(tmp_xml)
-                # Include any leading content that appeared before the first heading within body pages
-                fm_tmp = tmp_root.find("frontMatter")
-                if fm_tmp is not None:
-                    for child in list(fm_tmp):
-                        body_el.append(child)
-                # Merge parsed body (articles/sections spanning pages)
-                body_tmp = tmp_root.find("body")
-                if body_tmp is not None:
-                    for child in list(body_tmp):
-                        body_el.append(child)
-
-            for page_type, container_name in (("sig", "sigPages"), ("back_matter", "backMatter")):
-                rows = temp[temp["_xml_page_type"] == page_type]
-                if rows.empty:
-                    continue
-                container_el = ET.SubElement(root, container_name)
-                text_block = "\n".join(
-                    f"{nonbody_text_by_uuid[r['page_uuid']]}<pageUUID>{r['page_uuid']}</pageUUID>"
-                    for _, r in rows.iterrows()
-                )
-                _add_text_nodes_simple(container_el, text_block)
-
-            xml_str = ET.tostring(root, encoding="unicode")
-            xml_str = collapse_text_into_definitions(xml_str)
-            xml_str = xml.dom.minidom.parseString(xml_str).toprettyxml(indent="  ")
+            temp = _ordered_pages(rows_by_uuid.get(agreement_uuid, df.iloc[:0]).copy())
+            xml_str = _agreement_xml(agreement_uuid, temp)
         except (ET.ParseError, ExpatError) as error:
             failures.append(
                 XMLGenerationFailure(agreement_uuid=agreement_uuid, error=str(error))
