@@ -83,6 +83,7 @@ from etl.utils.openai_batch import (
     submit_jsonl_batch,
 )
 from etl.utils.schema_guards import assert_tables_exist
+from etl.utils.taxonomy_tree_sql import fetch_taxonomy_json
 
 if TYPE_CHECKING:
     from openai import OpenAI
@@ -179,26 +180,7 @@ def _oai_client() -> "OpenAI":
 
 
 def _fetch_taxonomy_json(conn: Connection, schema: str) -> list[dict[str, Any]]:
-    rows = conn.execute(
-        text(
-            f"""
-            SELECT
-                l1.standard_id AS l1_standard_id,
-                l1.label AS l1_label,
-                l2.standard_id AS l2_standard_id,
-                l2.label AS l2_label,
-                l3.standard_id AS l3_standard_id,
-                l3.label AS l3_label
-            FROM {schema}.{TAX_CLAUSE_TAXONOMY_L1_TABLE} l1
-            LEFT JOIN {schema}.{TAX_CLAUSE_TAXONOMY_L2_TABLE} l2
-                ON l1.standard_id = l2.parent_id
-            LEFT JOIN {schema}.{TAX_CLAUSE_TAXONOMY_L3_TABLE} l3
-                ON l2.standard_id = l3.parent_id
-            ORDER BY l1.standard_id, l2.standard_id, l3.standard_id
-            """
-        )
-    ).mappings().fetchall()
-    return [dict(row) for row in rows]
+    return fetch_taxonomy_json(conn, schema, l1=TAX_CLAUSE_TAXONOMY_L1_TABLE, l2=TAX_CLAUSE_TAXONOMY_L2_TABLE, l3=TAX_CLAUSE_TAXONOMY_L3_TABLE)
 
 
 def _fetch_tax_section_standard_ids(conn: Connection, schema: str) -> set[str]:

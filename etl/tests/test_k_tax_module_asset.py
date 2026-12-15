@@ -22,6 +22,7 @@ from etl.defs.k_tax_module_asset import (
     _create_llm_lines,
     _delete_tax_clauses_of_agreements,
     _fetch_agreement_uuids_for_tax_clauses,
+    _fetch_taxonomy_json,
     _fetch_tax_clause_uuids_by_agreement,
     _read_tax_module_batch_requests,
     _resume_and_apply_tax_module_batch,
@@ -1956,6 +1957,42 @@ class TaxModuleSelectionSqlTests(unittest.TestCase):
                 label_model_name="model-new",
             )
             self.assertEqual(selected, ["a-2"])
+
+
+class TaxClauseTaxonomyTreeSqlTests(unittest.TestCase):
+    def test_tree_reads_the_tax_clause_tables_in_standard_id_order(self) -> None:
+        engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+        with engine.begin() as conn:
+            _ = conn.execute(text("ATTACH DATABASE ':memory:' AS pdx"))
+            for level in ("l1", "l2", "l3"):
+                parent = "" if level == "l1" else ", parent_id TEXT"
+                _ = conn.execute(
+                    text(f"CREATE TABLE pdx.tax_clause_taxonomy_{level} (standard_id TEXT, label TEXT{parent})")
+                )
+                # A same-named table outside the tax module must not be read.
+                _ = conn.execute(text(f"CREATE TABLE pdx.taxonomy_{level} (standard_id TEXT, label TEXT{parent})"))
+            _ = conn.execute(text("INSERT INTO pdx.taxonomy_l1 VALUES ('s1', 'Section tree')"))
+            _ = conn.execute(text("INSERT INTO pdx.tax_clause_taxonomy_l1 VALUES ('t2', 'Tax B'), ('t1', 'Tax A')"))
+            _ = conn.execute(text("INSERT INTO pdx.tax_clause_taxonomy_l2 VALUES ('t1.b', 'B', 't1'), ('t1.a', 'A', 't1')"))
+            _ = conn.execute(text("INSERT INTO pdx.tax_clause_taxonomy_l3 VALUES ('t1.a.1', 'A1', 't1.a')"))
+
+            rows = _fetch_taxonomy_json(cast(Connection, conn), "pdx")
+
+        self.assertEqual(
+            [(r["l1_standard_id"], r["l2_standard_id"], r["l3_standard_id"]) for r in rows],
+            [("t1", "t1.a", "t1.a.1"), ("t1", "t1.b", None), ("t2", None, None)],
+        )
+        self.assertEqual(
+            rows[0],
+            {
+                "l1_standard_id": "t1",
+                "l1_label": "Tax A",
+                "l2_standard_id": "t1.a",
+                "l2_label": "A",
+                "l3_standard_id": "t1.a.1",
+                "l3_label": "A1",
+            },
+        )
 
 
 if __name__ == "__main__":
