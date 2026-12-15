@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 from sqlalchemy import text
 
 from backend.core.caching import clear_all_ttl_caches
+from backend.search_counts import search_count_store
 from backend.services.taxonomy_service import clear_reference_caches
 
 from backend.tests.support.main_dataset import MainRoutesTestCase
@@ -194,7 +195,7 @@ class SectionRoutesTests(MainRoutesTestCase):
                 # search count cache (one fewer).
                 clear_reference_caches()
                 self.assertEqual(self.app.test_client().get(path).status_code, 200)
-                self.app_module._search_count_cache.clear()
+                search_count_store.clear()
                 _, statements = self._capture_statements(path)
                 self.assertLessEqual(len(statements), budget, "\n".join(statements))
 
