@@ -77,6 +77,9 @@ jobs:
       - name: Run frontend lint
         run: npm run lint
 
+      - name: Check for unused files, exports and dependencies
+        run: npm run check:unused
+
       # The deploy passes [build.args] from fly.toml to the Docker build, so
       # the client build here uses the same values from the same file.
       - name: Read build args from frontend/fly.toml

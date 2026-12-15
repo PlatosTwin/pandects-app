@@ -195,11 +195,11 @@ export function NerEvalMetrics({ data }: NerEvalMetricsProps) {
               </tr>
             </thead>
             <tbody className="font-mono text-muted-foreground">
-              {[
+              {([
                 { label: "Article", key: "ARTICLE", showS: false },
                 { label: "Section", key: "SECTION", showS: false },
                 { label: "Page", key: "PAGE", showS: true },
-              ].map((row) => (
+              ] as const).map((row) => (
                 <tr key={row.label} className="border-b border-border/50">
                   {(() => {
                     const availableValues = (["B", "I", "E", "S"] as const)

@@ -12,9 +12,9 @@ export const IS_SERVER_RENDER = typeof window === "undefined";
 /**
  * Creates a configured QueryClient.
  *
- * Defaults mirror the behavior of the hand-rolled hooks we are replacing:
- * - no automatic refetch on window focus (none of the legacy hooks did this)
- * - one retry on failure (legacy hooks logged + bailed; one retry is a mild improvement)
+ * Defaults:
+ * - no automatic refetch on window focus
+ * - one retry on failure
  * - 30s default staleTime so flipping between routes doesn't immediately refetch
  *
  * Per-query overrides should set staleTime explicitly when the data is known

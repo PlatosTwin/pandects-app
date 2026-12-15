@@ -5,7 +5,6 @@ import animate from "tailwindcss-animate";
 export default {
   // Dark styles apply on screen only, so printing from dark mode gives a light page.
   darkMode: ["variant", "@media not print { &:is(.dark *) }"],
-  content: ["./client/**/*.{ts,tsx}"],
   prefix: "",
   theme: {
     container: {
