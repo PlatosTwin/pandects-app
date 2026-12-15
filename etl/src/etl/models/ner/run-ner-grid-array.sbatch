@@ -21,8 +21,8 @@ fi
 export PYTHONUNBUFFERED=1
 # Load the base model from the local Hugging Face cache only.
 export HF_HUB_OFFLINE=1
-export GRID_PATH=${MNA_SCRATCH_ROOT}/mna/ner/configs/grid.csv
-export FROZEN_CONFIG_PATH=${MNA_SCRATCH_ROOT}/mna/ner/configs/frozen_experiment_config.yaml
+export GRID_PATH="${MNA_SCRATCH_ROOT}/mna/ner/configs/grid.csv"
+export FROZEN_CONFIG_PATH="${MNA_SCRATCH_ROOT}/mna/ner/configs/frozen_experiment_config.yaml"
 export DATA_PATH="${DATA_PATH:-${MNA_SCRATCH_ROOT}/mna/ner/data/ner-data-revamp.parquet}"
 export SPLIT_VERSION="${SPLIT_VERSION:-ner_data_revamp_v1}"
 export SEED="${SEED:-42}"
@@ -30,6 +30,6 @@ export GIT_COMMIT="${GIT_COMMIT:-unknown}"
 export NUM_WORKERS="${NUM_WORKERS:-3}"
 
 singularity exec --nv \
-	    --overlay ${MNA_SCRATCH_ROOT}/overlays/mna.ext3:ro \
+	    --overlay "${MNA_SCRATCH_ROOT}/overlays/mna.ext3:ro" \
 	    /share/apps/images/cuda12.6.3-cudnn9.5.1-ubuntu22.04.5.sif\
-	    /bin/bash -c "source /ext3/env.sh; cd ${MNA_SCRATCH_ROOT}/mna/ner && python run_from_grid.py --row-id ${SLURM_ARRAY_TASK_ID} --split-version ${SPLIT_VERSION} --seed ${SEED} --git-commit ${GIT_COMMIT} --grid-path ${GRID_PATH} --frozen-config-path ${FROZEN_CONFIG_PATH} --data-path ${DATA_PATH} --num-workers ${NUM_WORKERS}"
+	    /bin/bash -c "source /ext3/env.sh; cd \"${MNA_SCRATCH_ROOT}/mna/ner\" && python run_from_grid.py --row-id ${SLURM_ARRAY_TASK_ID} --split-version ${SPLIT_VERSION} --seed ${SEED} --git-commit ${GIT_COMMIT} --grid-path ${GRID_PATH} --frozen-config-path ${FROZEN_CONFIG_PATH} --data-path ${DATA_PATH} --num-workers ${NUM_WORKERS}"

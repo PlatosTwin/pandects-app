@@ -19,7 +19,7 @@ from etl.domain.a_staging import (
 )
 from etl.models.exhibit_classifier import create_agreement_data
 from etl.utils.sec_fetch import pull_agreement_content
-from etl.utils.sec_utils import SEC_CONTACT_EMAIL_ENV, sec_user_agent
+from etl.utils.sec_utils import SEC_CONTACT_EMAIL_ENV, SecContactMissing, sec_user_agent
 
 _URL = "https://www.sec.gov/Archives/edgar/data/1/2/ex2.htm"
 _UNSET = {SEC_CONTACT_EMAIL_ENV: ""}
@@ -43,10 +43,38 @@ class SecUserAgentTests(unittest.TestCase):
                 _ = sec_user_agent()
 
     def test_value_that_is_not_one_address_raises(self) -> None:
-        for value in ("not-an-address", "a@example.com b@example.com"):
+        for value in (
+            "not-an-address",
+            "a@example.com b@example.com",
+            "a@example.com,b@example.com",
+            "a@example.com;b@example.com",
+            "a@",
+            "@x.com",
+            "a@@x.com",
+            "a@b@x.com",
+            "a@localhost",
+            "<a@x.com>",
+            "Name <a@x.com>",
+            '"a"@x.com',
+            "a\u200b@x.com",
+            "a\x7f@x.com",
+            "a\u00e9@x.com",
+        ):
             with self.subTest(value=value), patch.dict(os.environ, {SEC_CONTACT_EMAIL_ENV: value}):
-                with self.assertRaisesRegex(RuntimeError, "must be one email address"):
+                with self.assertRaisesRegex(SecContactMissing, "must be one plain email address"):
                     _ = sec_user_agent()
+
+    def test_missing_message_does_not_promise_that_every_tool_loads_etl_env(self) -> None:
+        with patch.dict(os.environ, _UNSET):
+            with self.assertRaisesRegex(
+                SecContactMissing, r"in the environment \(for example in etl/\.env for tools"
+            ):
+                _ = sec_user_agent()
+
+    def test_plain_addresses_pass(self) -> None:
+        for value in ("a@x.com", "first.last+sec@sub.example.org"):
+            with self.subTest(value=value), patch.dict(os.environ, {SEC_CONTACT_EMAIL_ENV: value}):
+                self.assertEqual(sec_user_agent(), f"Pandects {value}")
 
     def test_user_agent_is_name_then_contact_email(self) -> None:
         with patch.dict(os.environ, {SEC_CONTACT_EMAIL_ENV: " sec-test@example.com "}):

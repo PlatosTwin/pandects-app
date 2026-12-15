@@ -63,6 +63,7 @@ from etl.agent.review.duplicates import (
 )
 from etl.agent.runtime import Runtime
 from etl.agent.state import PAGINATION_GATE_REASON, chunked, fetch_states, not_in_pipeline_reason
+from etl.utils.sec_utils import SecContactMissing
 
 PAGE_BREAK = "===== PAGE BREAK ====="
 VALID_CATEGORIES = ("merger", "stock_purchase", "asset_purchase_business", "bca_despac", "tender_offer", "a_and_r")
@@ -369,6 +370,8 @@ class ValidityContract(Contract):
             url, is_html, is_txt = kind
             try:
                 content = self.fetch(url)
+            except SecContactMissing:
+                raise
             except Exception as exc:
                 status = http_status(exc)
                 if status in GONE_STATUSES:

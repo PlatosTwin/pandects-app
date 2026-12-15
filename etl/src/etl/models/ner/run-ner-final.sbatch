@@ -29,6 +29,6 @@ export SEED="${SEED:-42}"
 export NUM_WORKERS="${NUM_WORKERS:-3}"
 
 singularity exec --nv \
-	    --overlay ${MNA_SCRATCH_ROOT}/overlays/mna.ext3:ro \
+	    --overlay "${MNA_SCRATCH_ROOT}/overlays/mna.ext3:ro" \
 	    /share/apps/images/cuda12.6.3-cudnn9.5.1-ubuntu22.04.5.sif\
-	    /bin/bash -c "source /ext3/env.sh; cd ${MNA_SCRATCH_ROOT}/mna/ner && python ner.py final-train --train-docs all --decoder-mode independent --split-version ${SPLIT_VERSION} --seed ${SEED} --data-path ${DATA_PATH} --frozen-config-path ${FROZEN_CONFIG_PATH} --git-commit ${GIT_COMMIT} --num-workers ${NUM_WORKERS} ${FINAL_FLAGS}"
+	    /bin/bash -c "source /ext3/env.sh; cd \"${MNA_SCRATCH_ROOT}/mna/ner\" && python ner.py final-train --train-docs all --decoder-mode independent --split-version ${SPLIT_VERSION} --seed ${SEED} --data-path ${DATA_PATH} --frozen-config-path ${FROZEN_CONFIG_PATH} --git-commit ${GIT_COMMIT} --num-workers ${NUM_WORKERS} ${FINAL_FLAGS}"
