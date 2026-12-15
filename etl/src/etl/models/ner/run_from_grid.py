@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import logging
 import os
 import sys
 from pathlib import Path
@@ -93,4 +94,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    # NERTagger reports its class weights through logging.
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     main()

@@ -129,7 +129,7 @@ The tables below come from an import scan of `etl/src/etl` and `backend/`. **Pro
 | `ner/ner_constants.py` | NER constants and the checkpoint path | Production: `defs/resources.py` |
 | `ner/ner_classes.py` | Lightning tagger, loss and CRF decoder (`NERTagger`) | Production, through `ner/ner_inference.py` |
 | `ner/torch_device.py` | Torch device choice | Production, through `ner/ner_inference.py` |
-| `ner/bioes.py` | BIOES tag helpers | Production, through `ner/ner_classes.py` |
+| `ner/bioes.py` | BIOES tag helpers | Production, through `ner/ner_inference.py` (`repair_stray_bioes`) and `ner/ner_classes.py` |
 | `ner/paths.py` | NER root folder and its subfolders | Production, through `ner/ner_constants.py` |
 | `ner/ner.py` | NER training CLI: tuning, grid runs, final training, audits | Training only: script (`__main__`), run by `run-ner.sbatch` and `run-ner-final.sbatch` |
 | `ner/run_from_grid.py` | Runs one row of `configs/grid.csv` | Training only: script (`__main__`), run by `run-ner-grid-array.sbatch` |

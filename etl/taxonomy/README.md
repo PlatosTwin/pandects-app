@@ -1,6 +1,6 @@
 # Taxonomy packs
 
-This folder is the source of truth for the Pandects provision taxonomy. The design and its reasons are in `docs/plans/full-taxonomy.md`. The packs are a draft (release `2026.1`). Nothing reads them in production yet.
+This folder is the source of truth for the Pandects provision taxonomy. The design and its reasons are in `docs/plans/full-taxonomy.md`. The packs are release `2026.1`, and their ids are frozen since PR 316. No Dagster asset reads them. `src/etl/domain/taxonomy_pack.py` (the loader and validator) and the scripts in `docs/plans/full-taxonomy/` read them.
 
 ## Layout
 

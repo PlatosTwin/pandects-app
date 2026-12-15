@@ -4,6 +4,8 @@ BIOES tag helpers: repair, span conversion, span metrics and decode constraints.
 
 # pyright: reportUnknownVariableType=false, reportUnknownMemberType=false, reportUnknownArgumentType=false, reportAny=false, reportUnnecessaryComparison=false
 
+from collections.abc import Collection
+
 import torch
 
 
@@ -14,76 +16,35 @@ def _singleton_tag(typ: str) -> str:
     return f"S-{typ}"
 
 
-def repair_bioes(tags: list[str]) -> list[str]:
+def repair_stray_bioes(tags: list[str], labels: Collection[str]) -> list[str]:
     """
-    Make a best-effort repair of illegal BIOES sequences.
-    - Lone I-* without a preceding B-*: -> B-*
-    - E-* without open entity: -> S-*, unless Article or Section,
-        then E (ideally never happens)
-    - B-* followed directly by O or B-*: -> S-* (close immediately),
-        unless Article or Section, then E (ideally never happens)
-    - I-* followed by O/B-*: -> E-* (close)
+    The BIOES repair the pipeline applies to NER predictions; evaluation uses it too.
+    - I-* or E-* at the start, or after O, E-* or S-*: -> B-*
+    - I-* or E-* after a B-* or I-* of another type: -> B-*
+    A tag stays as it is when `labels` has no B-* of its type. Spans are never
+    closed, so a B-* without a matching E-* stays open.
     """
-    repaired = tags[:]
-    open_type = None
-    for i, t in enumerate(repaired):
-        if t == "O":
-            if open_type is not None:
-                # close previous entity
-                repaired[i - 1] = f"E-{open_type}"
-                open_type = None
+    out = tags[:]
+    for t in range(len(out)):
+        lab = out[t]
+        if lab == "O" or lab.startswith(("B-", "S-")):
             continue
-
-        pref = t[0]  # B/I/E/S
-        typ = t[2:] if len(t) > 2 else ""
-        if pref == "B":
-            if open_type is not None:
-                repaired[i - 1] = f"E-{open_type}"
-            # peek next
-            nxt = repaired[i + 1] if i + 1 < len(repaired) else "O"
-            if nxt.startswith(("O", "B", "S")):
-                repaired[i] = _singleton_tag(typ)
-                open_type = None
-            else:
-                open_type = typ
-
-        elif pref == "I":
-            if open_type is None or typ != open_type:
-                # convert to B
-                repaired[i] = f"B-{typ}"
-                # same logic as B for immediate close
-                nxt = repaired[i + 1] if i + 1 < len(repaired) else "O"
-                if nxt.startswith(("O", "B", "S")):
-                    repaired[i] = _singleton_tag(typ)
-                    open_type = None
-                else:
-                    open_type = typ
-            else:
-                # potentially close if next breaks
-                nxt = repaired[i + 1] if i + 1 < len(repaired) else "O"
-                if nxt.startswith(("O", "B", "S")):
-                    repaired[i] = f"E-{typ}"
-                    open_type = None
-
-        elif pref == "E":
-            if open_type is None or typ != open_type:
-                repaired[i] = _singleton_tag(typ)
-                open_type = None
-            else:
-                open_type = None
-
-        elif pref == "S":
-            if open_type is not None:
-                repaired[i - 1] = f"E-{open_type}"
-                open_type = None
-            # S-* is already a closed single, nothing to do
-        else:
-            repaired[i] = "O"
-
-    if open_type is not None:
-        # close trailing open entity
-        repaired[-1] = f"E-{open_type}"
-    return repaired
+        if t == 0:
+            ent = lab.split("-", 1)[1]
+            if f"B-{ent}" in labels:
+                out[t] = f"B-{ent}"
+            continue
+        prev = out[t - 1]
+        if prev == "O" or prev.startswith(("E-", "S-")):
+            ent = lab.split("-", 1)[1]
+            if f"B-{ent}" in labels:
+                out[t] = f"B-{ent}"
+        elif prev.startswith(("B-", "I-")):
+            prev_ent = prev.split("-", 1)[1]
+            cur_ent = lab.split("-", 1)[1]
+            if prev_ent != cur_ent and f"B-{cur_ent}" in labels:
+                out[t] = f"B-{cur_ent}"
+    return out
 
 
 def tags_to_spans(tags: list[str]) -> list[tuple[int, int, str]]:
