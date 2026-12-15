@@ -141,7 +141,7 @@ def _load_env_file() -> None:
         return
     from dotenv import dotenv_values  # local import: only ``prepare`` reads the env file
 
-    for key, value in dotenv_values(env_path).items():
+    for key, value in dotenv_values(env_path, interpolate=False).items():
         if key.startswith("MARIADB_") and value is not None and key not in os.environ:
             os.environ[key] = value
 

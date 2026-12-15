@@ -216,6 +216,23 @@ class FetchLatestDumpVersionTests(_NetworkCase):
         clear_all_ttl_caches()
         self.assertIsNone(self._fetch(_boom))
 
+    def test_unexpected_parse_error_gives_none_and_backs_off(self) -> None:
+        nested = b"[" * 100_000
+        calls: list[int] = []
+
+        def _read() -> bytes:
+            calls.append(1)
+            return nested
+
+        with patch.object(dumps, "_read_latest_dump_manifest", _read):
+            with self.assertLogs("backend.services.dumps", level="ERROR"):
+                with patch("backend.core.caching.time.time", return_value=1000.0):
+                    self.assertIsNone(dumps.fetch_latest_dump_version())
+            back_off = dumps.DUMP_VERSION_FAILURE_TTL_SECONDS
+            with patch("backend.core.caching.time.time", return_value=1000.0 + back_off - 1):
+                self.assertIsNone(dumps.fetch_latest_dump_version())
+        self.assertEqual(len(calls), 1)
+
     def test_hook_sets_dump_hash_header_outside_testing(self) -> None:
         info: dumps.DumpVersionInfo = {"hash": "abc123", "dump_ts": "2026-12-01T00:00:00Z"}
         self.assertFalse(self.app.testing)

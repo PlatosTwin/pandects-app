@@ -11,11 +11,11 @@ from __future__ import annotations
 import json
 import logging
 import os
-from collections.abc import Hashable
 from typing import cast
 
 from backend.core.caching import ttl_cached
 from backend.core.deps import ReferenceDataDeps
+from backend.services.dumps import _single_slot
 
 COUNSEL_TTL_SECONDS = int(os.environ.get("COUNSEL_TTL_SECONDS", "21600"))
 NAICS_TTL_SECONDS = int(os.environ.get("NAICS_TTL_SECONDS", "21600"))
@@ -25,11 +25,6 @@ CHANGELOG_CACHE_TTL_SECONDS = int(os.environ.get("CHANGELOG_CACHE_TTL_SECONDS", 
 CHANGELOG_FAIL_TTL_SECONDS = 60
 
 logger = logging.getLogger(__name__)
-
-
-def _single_slot(_deps: ReferenceDataDeps, /) -> Hashable:
-    """Cache key for a payload that does not vary by argument (the deps handle)."""
-    return ()
 
 
 @ttl_cached(NAICS_TTL_SECONDS, key=_single_slot)

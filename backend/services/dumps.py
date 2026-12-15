@@ -245,6 +245,11 @@ def fetch_latest_dump_version() -> DumpVersionInfo | None:
         # broken HTTP exchange can raise http.client errors that are neither.
         logger.warning("dump_version_fetch_failed url=%s", LATEST_DUMP_MANIFEST_URL, exc_info=True)
         return None
+    except Exception:
+        # This runs before every request: no bad body (a RecursionError from
+        # deeply nested JSON, say) may turn it into a 500 on every route.
+        logger.exception("dump_version_fetch_unexpected url=%s", LATEST_DUMP_MANIFEST_URL)
+        return None
     if not isinstance(manifest, dict):
         return None
     manifest_map = cast(dict[str, object], manifest)
