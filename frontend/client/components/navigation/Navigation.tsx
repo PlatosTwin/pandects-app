@@ -1,16 +1,16 @@
 import { Link, useLocation } from "react-router-dom";
 import { Suspense, lazy, memo, useRef } from "react";
-import { LazyPandaEasterEgg } from "@/components/LazyPandaEasterEgg";
-import { NavBetaBadge } from "@/components/NavBetaBadge";
-import { NavLogo } from "@/components/NavLogo";
+import { LazyPandaEasterEgg } from "@/components/navigation/LazyPandaEasterEgg";
+import { NavBetaBadge } from "@/components/navigation/NavBetaBadge";
+import { NavLogo } from "@/components/navigation/NavLogo";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { trackEvent } from "@/lib/analytics";
 
 const NavigationDesktopMenus = lazy(
-  () => import("@/components/NavigationDesktopMenus"),
+  () => import("@/components/navigation/NavigationDesktopMenus"),
 );
 const NavigationMobileMenu = lazy(
-  () => import("@/components/NavigationMobileMenu"),
+  () => import("@/components/navigation/NavigationMobileMenu"),
 );
 
 function DesktopNavigationFallback() {

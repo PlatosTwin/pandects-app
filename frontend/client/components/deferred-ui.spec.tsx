@@ -9,7 +9,7 @@ import { useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AppProviders } from "@/components/AppProviders";
-import { NavBetaBadge } from "@/components/NavBetaBadge";
+import { NavBetaBadge } from "@/components/navigation/NavBetaBadge";
 import { toast } from "@/hooks/use-toast";
 import { createQueryClient } from "@/lib/query-client";
 

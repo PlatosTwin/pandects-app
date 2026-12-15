@@ -16,7 +16,7 @@ export function LazyPandaEasterEgg({ containerRef }: LazyPandaProps) {
     let cancelled = false;
 
     const load = () => {
-      void import("@/components/PandaEasterEgg").then((mod) => {
+      void import("@/components/navigation/PandaEasterEgg").then((mod) => {
         if (!cancelled) {
           setComponent(() => mod.default);
         }

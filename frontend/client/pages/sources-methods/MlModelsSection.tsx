@@ -15,17 +15,17 @@ import type {
 import { TOOLTIP_PANEL_CLASS } from "./tooltip-panel";
 
 const LazyClassifierEvalMetrics = lazy(() =>
-  import("@/components/ClassifierEvalMetrics").then((mod) => ({
+  import("@/components/eval-metrics/ClassifierEvalMetrics").then((mod) => ({
     default: mod.ClassifierEvalMetrics,
   })),
 );
 const LazyNerEvalMetrics = lazy(() =>
-  import("@/components/NerEvalMetrics").then((mod) => ({
+  import("@/components/eval-metrics/NerEvalMetrics").then((mod) => ({
     default: mod.NerEvalMetrics,
   })),
 );
 const LazyExhibitEvalMetrics = lazy(() =>
-  import("@/components/ExhibitEvalMetrics").then((mod) => ({
+  import("@/components/eval-metrics/ExhibitEvalMetrics").then((mod) => ({
     default: mod.ExhibitEvalMetrics,
   })),
 );

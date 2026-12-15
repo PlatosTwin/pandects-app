@@ -11,7 +11,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { NestedCheckboxFilter } from "@/components/NestedCheckboxFilter";
+import { NestedCheckboxFilter } from "@/components/search/NestedCheckboxFilter";
 import type { ClauseTypeTree } from "@/lib/clause-types";
 import { cn } from "@/lib/utils";
 import type { SearchMode, TextMatchMode } from "@shared/search";

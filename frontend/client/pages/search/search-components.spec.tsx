@@ -10,12 +10,12 @@ vi.mock("@/components/FlagAsInaccurateButton", () => ({
 }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 
-import { SearchResultsTable, type SearchResultsTableProps } from "@/components/SearchResultsTable";
-import { SearchSidebar, type SearchSidebarProps } from "@/components/SearchSidebar";
+import { SearchResultsTable, type SearchResultsTableProps } from "@/components/search/SearchResultsTable";
+import { SearchSidebar, type SearchSidebarProps } from "@/components/search/SearchSidebar";
 import {
   TransactionResultsList,
   type TransactionResultsListProps,
-} from "@/components/TransactionResultsList";
+} from "@/components/search/TransactionResultsList";
 import { createEmptySearchFilters } from "@/lib/url-params";
 import type { SearchResult } from "@shared/sections";
 import type { TransactionSearchResult } from "@shared/transactions";
