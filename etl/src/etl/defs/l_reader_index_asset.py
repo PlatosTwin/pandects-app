@@ -1,4 +1,4 @@
-"""Smart reader index (docs/plans/smart-reader.md): outline, defined terms and
+"""Smart reader index (design/smart-reader.md): outline, defined terms and
 cross-references for each latest verified XML, stored in `reader_index`.
 
 Manual asset, outside every job for now. A row is recomputed when the agreement's
