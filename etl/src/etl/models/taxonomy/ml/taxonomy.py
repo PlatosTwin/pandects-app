@@ -19,8 +19,10 @@ import time
 import json
 import logging
 import pickle
+import itertools
 import shutil
 from collections import Counter
+import dataclasses
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -136,8 +138,13 @@ def _utc_stamp() -> str:
     return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 
 
+_candidate_counter = itertools.count(1)
+
+
 def _new_candidate_dir() -> str:
-    return str(MODEL_FILES_DIR / "candidates" / _utc_stamp())
+    # The pid and counter keep two trainers started in the same second apart.
+    name = f"{_utc_stamp()}-{os.getpid()}-{next(_candidate_counter)}"
+    return str(MODEL_FILES_DIR / "candidates" / name)
 
 
 # The files production loads. The vectorizer exists only for a TF-IDF model.
@@ -147,7 +154,38 @@ _SERVED_PATHS: tuple[str, ...] = (
     TAXONOMY_EVAL_METRICS_PATH,
     TAXONOMY_VECTORIZER_PATH,
 )
-_OPTIONAL_SERVED_NAMES: frozenset[str] = frozenset({Path(TAXONOMY_VECTORIZER_PATH).name})
+_CKPT_NAME = Path(TAXONOMY_CKPT_PATH).name
+_VECTORIZER_NAME = Path(TAXONOMY_VECTORIZER_PATH).name
+
+
+def _candidate_mode(ckpt_path: Path) -> str:
+    """The `mode` that a checkpoint's hyper_parameters store: "tfidf" or "transformer"."""
+    checkpoint_obj = cast(object, torch.load(ckpt_path, map_location="cpu"))
+    hyper_parameters = (
+        checkpoint_obj.get("hyper_parameters") if isinstance(checkpoint_obj, dict) else None
+    )
+    mode = hyper_parameters.get("mode") if isinstance(hyper_parameters, dict) else None
+    if mode not in ("transformer", "tfidf"):
+        raise ValueError(f"Checkpoint {ckpt_path} has no valid `mode`; got {mode!r}.")
+    return cast(str, mode)
+
+
+def _serves_from(folder: Path, served_paths: Sequence[str]) -> bool:
+    """True when `folder` holds a served file, so a candidate there would overwrite it."""
+    return any(
+        (folder / Path(path).name).resolve() == Path(path).resolve() for path in served_paths
+    )
+
+
+def _replace_atomically(source: Path, target: Path) -> None:
+    """Copy `source` to a temp file beside `target`, then rename it over `target`."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_name(f".{target.name}.promote-tmp")
+    try:
+        _ = shutil.copy2(source, tmp)
+        os.replace(tmp, target)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def promote_candidate(
@@ -158,37 +196,57 @@ def promote_candidate(
 ) -> Path:
     """Copy a trained candidate over the served model files and return the backup folder.
 
-    First copies every served file that exists into `backup_dir` (default
-    model_files/backup/<UTC timestamp>/). Then copies each candidate file over
-    the served file of the same name. A served vectorizer with no candidate
-    vectorizer (a transformer candidate) is left in the backup only, so the
-    served files match the candidate.
+    Checks the candidate first: it must hold the checkpoint, the title rules and
+    the eval metrics, plus the vectorizer when its checkpoint mode is tfidf.
+    Then copies every served file that exists into `backup_dir` (default
+    model_files/backup/<UTC timestamp>/) and replaces each served file with the
+    candidate's, the checkpoint last. A transformer candidate has no vectorizer,
+    so the served one is removed and kept only in the backup. If any step
+    fails, the served files are put back from the backup before the error is
+    raised, so they are never a mix of old and new.
     """
     candidate = Path(candidate_dir)
-    missing = [
-        Path(path).name
-        for path in served_paths
-        if Path(path).name not in _OPTIONAL_SERVED_NAMES
-        and not (candidate / Path(path).name).is_file()
+    if _serves_from(candidate, served_paths):
+        raise ValueError(f"Candidate folder {candidate} holds the served files; nothing to promote.")
+    required = [
+        Path(path).name for path in served_paths if Path(path).name != _VECTORIZER_NAME
     ]
+    missing = [name for name in required if not (candidate / name).is_file()]
+    if not missing and _candidate_mode(candidate / _CKPT_NAME) == "tfidf":
+        missing = [
+            Path(path).name
+            for path in served_paths
+            if Path(path).name == _VECTORIZER_NAME and not (candidate / _VECTORIZER_NAME).is_file()
+        ]
     if missing:
         raise FileNotFoundError(
             f"Candidate folder {candidate} is missing {', '.join(missing)}; nothing was promoted."
         )
+
     backup = Path(backup_dir) if backup_dir is not None else MODEL_FILES_DIR / "backup" / _utc_stamp()
     backup.mkdir(parents=True, exist_ok=False)
-    for path in served_paths:
-        served = Path(path)
+    served_files = [Path(path) for path in served_paths]
+    for served in served_files:
         if served.is_file():
             _ = shutil.copy2(served, backup / served.name)
-    for path in served_paths:
-        served = Path(path)
-        source = candidate / served.name
-        if source.is_file():
-            served.parent.mkdir(parents=True, exist_ok=True)
-            _ = shutil.copy2(source, served)
-        elif served.is_file():
-            served.unlink()
+
+    # The checkpoint goes last: until it is in place, the old checkpoint is served.
+    ordered = sorted(served_files, key=lambda served: served.name == _CKPT_NAME)
+    try:
+        for served in ordered:
+            source = candidate / served.name
+            if source.is_file():
+                _replace_atomically(source, served)
+            elif served.is_file():
+                served.unlink()
+    except BaseException:
+        for served in served_files:
+            saved = backup / served.name
+            if saved.is_file():
+                _replace_atomically(saved, served)
+            elif served.is_file():
+                served.unlink()
+        raise
     return backup
 
 
@@ -210,9 +268,10 @@ class TaxonomyTrainer:
 
     def __init__(self, cfg: TaxonomyConfig) -> None:
         _seed_and_set_matmul_precision()
-        if cfg.output_dir is None:
-            cfg.output_dir = _new_candidate_dir()
-        self.cfg: TaxonomyConfig = cfg
+        # A copy: the trainer sets output_dir and the tuned threshold on its own config.
+        self.cfg: TaxonomyConfig = dataclasses.replace(
+            cfg, output_dir=cfg.output_dir if cfg.output_dir is not None else _new_candidate_dir()
+        )
         self._validate_model_score_config()
         if float(self.cfg.gradient_clip_val) < 0.0:
             raise ValueError("`gradient_clip_val` must be >= 0.")
@@ -2066,6 +2125,12 @@ def _parse_cli_args() -> argparse.Namespace:
     args = parser.parse_args()
     if args.promote and args.mode != "train":
         parser.error("--promote works only with --mode train.")
+    if (
+        args.promote
+        and args.output_dir is not None
+        and _serves_from(Path(cast(str, args.output_dir)), _SERVED_PATHS)
+    ):
+        parser.error("--promote needs an --output-dir apart from the served model files.")
     if args.promote and (args.title_rules_path or args.eval_metrics_path):
         parser.error(
             "--promote needs every file in the candidate folder; "

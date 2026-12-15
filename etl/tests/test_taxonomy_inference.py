@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 import torch
@@ -395,8 +395,9 @@ class TrainerOutputDirTests(unittest.TestCase):
             "etl.models.taxonomy.ml.taxonomy._utc_stamp", return_value="20261214T000000Z"
         ):
             trainer = self._trainer(None)
-        candidate = MODEL_FILES_DIR / "candidates" / "20261214T000000Z"
-        self.assertEqual(trainer.cfg.output_dir, str(candidate))
+        candidate = Path(cast(str, trainer.cfg.output_dir))
+        self.assertEqual(candidate.parent, MODEL_FILES_DIR / "candidates")
+        self.assertTrue(candidate.name.startswith(f"20261214T000000Z-{os.getpid()}-"))
         self.assertEqual(
             trainer._resolve_title_rules_path(), candidate / "taxonomy-title-rules.json"
         )
@@ -408,6 +409,26 @@ class TrainerOutputDirTests(unittest.TestCase):
         destination = copy_checkpoint.call_args.kwargs["destination_checkpoint"]
         self.assertEqual(destination, str(candidate / "dev-taxonomy-model.ckpt"))
         self.assertNotEqual(destination, TAXONOMY_CKPT_PATH)
+
+    def test_trainers_in_the_same_second_get_their_own_folder_and_keep_the_caller_config(
+        self,
+    ) -> None:
+        cfg = TaxonomyConfig(
+            data_parquet="unused.parquet",
+            model_name="unused",
+            label_list=["a", "b"],
+            mode="tfidf",
+            num_trials=1,
+            max_epochs=1,
+        )
+        with patch(
+            "etl.models.taxonomy.ml.taxonomy._utc_stamp", return_value="20261214T000000Z"
+        ):
+            first = TaxonomyTrainer(cfg)
+            second = TaxonomyTrainer(cfg)
+        self.assertIsNone(cfg.output_dir)
+        self.assertIsNot(first.cfg, cfg)
+        self.assertNotEqual(first.cfg.output_dir, second.cfg.output_dir)
 
     def test_output_dir_keeps_every_artifact_out_of_model_files(self) -> None:
         with TemporaryDirectory() as tmp:
@@ -479,49 +500,117 @@ class PromoteCandidateTests(unittest.TestCase):
             {Path(path).name for path in trainer_module._SERVED_PATHS}, set(self.NAMES)
         )
 
+    def _served(self, served_dir: Path) -> None:
+        for name in self.NAMES:
+            _ = (served_dir / name).write_text(f"old {name}")
+
+    def _candidate(self, candidate: Path, *, mode: str, with_vectorizer: bool) -> None:
+        torch.save({"hyper_parameters": {"mode": mode}}, candidate / "dev-taxonomy-model.ckpt")
+        for name in self.NAMES[1:]:
+            if name != "taxonomy-tfidf.pkl" or with_vectorizer:
+                _ = (candidate / name).write_text(f"new {name}")
+
+    def _assert_all_old(self, served_dir: Path) -> None:
+        self.assertEqual(
+            {path.name for path in served_dir.iterdir()}, set(self.NAMES), "temp files left"
+        )
+        for name in self.NAMES:
+            self.assertEqual((served_dir / name).read_text(), f"old {name}")
+
     def test_promote_backs_up_then_copies_the_candidate(self) -> None:
         with TemporaryDirectory() as tmp:
             served_dir, candidate, served_paths, backup = self._layout(tmp)
-            for name in self.NAMES:
-                _ = (served_dir / name).write_text(f"old {name}")
-                _ = (candidate / name).write_text(f"new {name}")
+            self._served(served_dir)
+            self._candidate(candidate, mode="tfidf", with_vectorizer=True)
 
             result = promote_candidate(str(candidate), served_paths=served_paths, backup_dir=str(backup))
 
             self.assertEqual(result, backup)
             for name in self.NAMES:
-                self.assertEqual((served_dir / name).read_text(), f"new {name}")
+                self.assertEqual(
+                    (served_dir / name).read_bytes(), (candidate / name).read_bytes()
+                )
                 self.assertEqual((backup / name).read_text(), f"old {name}")
+            self.assertEqual({path.name for path in served_dir.iterdir()}, set(self.NAMES))
 
     def test_transformer_candidate_moves_the_old_vectorizer_to_the_backup(self) -> None:
         with TemporaryDirectory() as tmp:
             served_dir, candidate, served_paths, backup = self._layout(tmp)
-            for name in self.NAMES:
-                _ = (served_dir / name).write_text(f"old {name}")
-                if name != "taxonomy-tfidf.pkl":
-                    _ = (candidate / name).write_text(f"new {name}")
+            self._served(served_dir)
+            self._candidate(candidate, mode="transformer", with_vectorizer=False)
 
             _ = promote_candidate(str(candidate), served_paths=served_paths, backup_dir=str(backup))
 
             self.assertFalse((served_dir / "taxonomy-tfidf.pkl").exists())
             self.assertEqual((backup / "taxonomy-tfidf.pkl").read_text(), "old taxonomy-tfidf.pkl")
             self.assertEqual(
-                (served_dir / "dev-taxonomy-model.ckpt").read_text(), "new dev-taxonomy-model.ckpt"
+                (served_dir / "dev-taxonomy-model.ckpt").read_bytes(),
+                (candidate / "dev-taxonomy-model.ckpt").read_bytes(),
             )
+
+    def test_tfidf_candidate_without_a_vectorizer_changes_nothing(self) -> None:
+        with TemporaryDirectory() as tmp:
+            served_dir, candidate, served_paths, backup = self._layout(tmp)
+            self._served(served_dir)
+            self._candidate(candidate, mode="tfidf", with_vectorizer=False)
+
+            with self.assertRaisesRegex(FileNotFoundError, "taxonomy-tfidf.pkl"):
+                _ = promote_candidate(str(candidate), served_paths=served_paths, backup_dir=str(backup))
+
+            self.assertFalse(backup.exists())
+            self._assert_all_old(served_dir)
 
     def test_incomplete_candidate_changes_nothing(self) -> None:
         with TemporaryDirectory() as tmp:
             served_dir, candidate, served_paths, backup = self._layout(tmp)
-            for name in self.NAMES:
-                _ = (served_dir / name).write_text(f"old {name}")
+            self._served(served_dir)
             _ = (candidate / "dev-taxonomy-model.ckpt").write_text("new")
 
             with self.assertRaisesRegex(FileNotFoundError, "taxonomy-title-rules.json"):
                 _ = promote_candidate(str(candidate), served_paths=served_paths, backup_dir=str(backup))
 
             self.assertFalse(backup.exists())
-            for name in self.NAMES:
-                self.assertEqual((served_dir / name).read_text(), f"old {name}")
+            self._assert_all_old(served_dir)
+
+    def test_a_failed_copy_puts_every_served_file_back(self) -> None:
+        real_replace = os.replace
+        # Promote renames rules, metrics, vectorizer, then the checkpoint. Fail at
+        # the second rename (one file already new) and at the checkpoint (three new).
+        for failing_call in (2, 4):
+            with self.subTest(failing_call=failing_call), TemporaryDirectory() as tmp:
+                served_dir, candidate, served_paths, backup = self._layout(tmp)
+                self._served(served_dir)
+                self._candidate(candidate, mode="tfidf", with_vectorizer=True)
+                calls: list[str] = []
+
+                def _replace(src: str | Path, dst: str | Path) -> None:
+                    calls.append(str(dst))
+                    if len(calls) == failing_call:
+                        raise OSError(28, "No space left on device")
+                    real_replace(src, dst)
+
+                with (
+                    patch("etl.models.taxonomy.ml.taxonomy.os.replace", side_effect=_replace),
+                    self.assertRaisesRegex(OSError, "No space left"),
+                ):
+                    _ = promote_candidate(
+                        str(candidate), served_paths=served_paths, backup_dir=str(backup)
+                    )
+
+                failed_name = "taxonomy-eval-metrics.json" if failing_call == 2 else "dev-taxonomy-model.ckpt"
+                self.assertEqual(Path(calls[failing_call - 1]).name, failed_name)
+                self._assert_all_old(served_dir)
+
+    def test_candidate_folder_that_holds_the_served_files_is_refused(self) -> None:
+        with TemporaryDirectory() as tmp:
+            served_dir, _, served_paths, backup = self._layout(tmp)
+            self._served(served_dir)
+
+            with self.assertRaisesRegex(ValueError, "holds the served files"):
+                _ = promote_candidate(str(served_dir), served_paths=served_paths, backup_dir=str(backup))
+
+            self.assertFalse(backup.exists())
+            self._assert_all_old(served_dir)
 
 
 class TrainerCliPromoteTests(unittest.TestCase):
@@ -555,6 +644,7 @@ class TrainerCliPromoteTests(unittest.TestCase):
             ["--mode", "test", "--promote"],
             ["--promote", "--title-rules-path", "/rules.json"],
             ["--promote", "--eval-metrics-path", "/metrics.json"],
+            ["--promote", "--output-dir", str(Path(TAXONOMY_CKPT_PATH).parent)],
         ):
             with self.subTest(argv=argv):
                 with (

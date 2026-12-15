@@ -37,7 +37,7 @@ Run from `etl/`, with the ETL virtualenv:
 .venv/bin/python -m etl.models.taxonomy.ml.taxonomy --help
 ```
 
-`--mode train` reads `ml/data/taxonomy-data.parquet` (also git-ignored). It writes the checkpoint, the vectorizer (TF-IDF mode), the title rules and `taxonomy-eval-metrics.json` into a new candidate folder, `ml/model_files/candidates/<UTC timestamp>/`, and never writes over the served model. TensorBoard logs go to `ml/logs/`. The CLI defaults are `--mode train` and `--model-mode tfidf`; the served checkpoint is a TF-IDF model.
+`--mode train` reads `ml/data/taxonomy-data.parquet` (also git-ignored). It writes the checkpoint, the vectorizer (TF-IDF mode), the title rules and `taxonomy-eval-metrics.json` into a new candidate folder, `ml/model_files/candidates/<UTC timestamp>-<pid>-<n>/`, and never writes over the served model. TensorBoard logs go to `ml/logs/`. The CLI defaults are `--mode train` and `--model-mode tfidf`; the served checkpoint is a TF-IDF model.
 
 `--output-dir <folder>` picks the candidate folder. An explicit `--title-rules-path` or `--eval-metrics-path` still wins over it. Git ignores everything under `model_files/`, so candidate folders stay out of commits.
 
@@ -47,6 +47,6 @@ To serve the new model, add `--promote`:
 .venv/bin/python -m etl.models.taxonomy.ml.taxonomy --mode train --model-mode tfidf --promote
 ```
 
-After training, `--promote` copies the served files (the checkpoint, the title rules, the vectorizer and `ml/eval_metrics/taxonomy-eval-metrics.json`) into `ml/model_files/backup/<UTC timestamp>/`, then copies the candidate over them. A transformer candidate has no vectorizer, so the old vectorizer then stays only in the backup. `--promote` refuses to run with `--title-rules-path` or `--eval-metrics-path`, because the candidate folder must hold every file. To serve a candidate you trained earlier, call `promote_candidate("<candidate folder>")` from `etl.models.taxonomy.ml.taxonomy`. To roll back, copy the files from a backup folder into `ml/model_files/` and `ml/eval_metrics/` by hand.
+After training, `--promote` checks the candidate first. It needs the checkpoint, the title rules and the eval metrics, plus the vectorizer when the checkpoint's mode is `tfidf`. It then copies the served files (the checkpoint, the title rules, the vectorizer and `ml/eval_metrics/taxonomy-eval-metrics.json`) into `ml/model_files/backup/<UTC timestamp>/` and replaces each served file with the candidate's, the checkpoint last. Each file is written to a temp file beside it and then renamed. If any step fails, the served files are put back from the backup, so they are never a mix of old and new. A transformer candidate has no vectorizer, so the old vectorizer then stays only in the backup. `--promote` refuses to run with `--title-rules-path`, `--eval-metrics-path`, or an `--output-dir` that holds the served files, because the candidate folder must hold every file and be apart from the served model. To serve a candidate you trained earlier, call `promote_candidate("<candidate folder>")` from `etl.models.taxonomy.ml.taxonomy`. To roll back, copy the files from a backup folder into `ml/model_files/` and `ml/eval_metrics/` by hand.
 
 `--mode test` runs the two built-in sample sections through the served model, or through the model in `--output-dir <folder>`.
