@@ -22,6 +22,7 @@ import {
   shouldHandleAuthWakeupMessage,
   withAuthWakeRetry,
 } from "@/lib/auth-wake";
+import { errorMessage } from "@/lib/api/client";
 
 type CallbackState =
   | { kind: "working" }
@@ -129,7 +130,7 @@ export default function AuthZitadelCallback() {
         }
         await finishSession(result);
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
+        const message = errorMessage(err, String(err));
         setWakePending(false);
         setState({ kind: "error", message });
       }
@@ -168,7 +169,7 @@ export default function AuthZitadelCallback() {
       await refresh();
       navigateToNextPath(navigate, result.next_path, { replace: true });
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err, String(err));
       setWakePending(false);
       setState({ kind: "error", message });
     } finally {

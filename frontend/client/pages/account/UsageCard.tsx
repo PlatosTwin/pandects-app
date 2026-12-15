@@ -1,14 +1,14 @@
-import type { Dispatch, RefObject, SetStateAction } from "react";
+import type { Dispatch, SetStateAction } from "react";
 import { eyebrowClassName } from "@/components/ui/eyebrow";
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ChartContainer, ChartTooltip } from "@/components/ui/chart";
-import { toast } from "@/hooks/use-toast";
 import type { UsagePeriod } from "@/lib/auth-types";
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
-import { AUTH_WAKEUP_MESSAGE, isAuthWakeupError } from "@/lib/auth-wake";
+import { AUTH_WAKEUP_MESSAGE } from "@/lib/auth-wake";
+import { formatCount } from "@/lib/format-utils";
 import {
   formatUsageDay,
   formatUsageTooltipDay,
@@ -19,11 +19,8 @@ import {
 type UsageCardProps = {
   usagePeriod: UsagePeriod;
   setUsagePeriod: Dispatch<SetStateAction<UsagePeriod>>;
-  usagePeriodRef: RefObject<UsagePeriod>;
   usageKeyFilter: string;
   setUsageKeyFilter: Dispatch<SetStateAction<string>>;
-  usageKeyFilterRef: RefObject<string>;
-  loadUsageData: (selection: { period: UsagePeriod; keyId: string }) => Promise<void>;
   usageTotal: number;
   selectedUsageKeyLabel: string;
   usageKeyOptions: { id: string; label: string }[];
@@ -36,11 +33,8 @@ type UsageCardProps = {
 export function UsageCard({
   usagePeriod,
   setUsagePeriod,
-  usagePeriodRef,
   usageKeyFilter,
   setUsageKeyFilter,
-  usageKeyFilterRef,
-  loadUsageData,
   usageTotal,
   selectedUsageKeyLabel,
   usageKeyOptions,
@@ -56,7 +50,7 @@ export function UsageCard({
           <h2 className="text-xl font-semibold">Usage</h2>
           <p className="mt-1 text-sm prose-copy">
             Total in selected {USAGE_RANGE_LABELS[usagePeriod]} period:{" "}
-            {usageTotal.toLocaleString()} API requests.
+            {formatCount(usageTotal)} API requests.
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
             Showing: {selectedUsageKeyLabel}
@@ -77,14 +71,6 @@ export function UsageCard({
                 }
                 if (value === usagePeriod) return;
                 setUsagePeriod(value);
-                usagePeriodRef.current = value;
-                void loadUsageData({
-                  period: value,
-                  keyId: usageKeyFilterRef.current,
-                }).catch((err) => {
-                  if (isAuthWakeupError(err)) return;
-                  toast({ title: "Failed to load usage", description: String(err) });
-                });
               }}
               variant="outline"
               size="sm"
@@ -115,14 +101,6 @@ export function UsageCard({
               onValueChange={(value) => {
                 if (value === usageKeyFilter) return;
                 setUsageKeyFilter(value);
-                usageKeyFilterRef.current = value;
-                void loadUsageData({
-                  period: usagePeriodRef.current,
-                  keyId: value,
-                }).catch((err) => {
-                  if (isAuthWakeupError(err)) return;
-                  toast({ title: "Failed to load usage", description: String(err) });
-                });
               }}
             >
               <SelectTrigger
@@ -178,7 +156,7 @@ export function UsageCard({
                   allowDecimals={false}
                   tickMargin={8}
                   width={48}
-                  tickFormatter={(value) => Number(value).toLocaleString()}
+                  tickFormatter={(value) => formatCount(Number(value))}
                 />
                 <ChartTooltip
                   cursor={{ strokeDasharray: "4 4" }}
@@ -194,7 +172,7 @@ export function UsageCard({
                         <div className="flex items-center justify-between gap-4">
                           <span className="text-muted-foreground">Day total</span>
                           <span className="font-mono tabular-nums text-foreground">
-                            {point.count.toLocaleString()}
+                            {formatCount(point.count)}
                           </span>
                         </div>
                         <div className="mt-1 flex items-center justify-between gap-4">
@@ -202,7 +180,7 @@ export function UsageCard({
                             Cumulative ({USAGE_RANGE_LABELS[usagePeriod]})
                           </span>
                           <span className="font-mono tabular-nums text-foreground">
-                            {point.cumulative.toLocaleString()}
+                            {formatCount(point.cumulative)}
                           </span>
                         </div>
                       </div>

@@ -11,6 +11,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { errorMessage } from "@/lib/api/client";
 
 const ASYNC_OPTION_CACHE = new Map<string, string[]>();
 
@@ -71,7 +72,7 @@ export function CheckboxFilter({
       } catch (error) {
         if (!cancelled) {
           setAsyncError(
-            error instanceof Error ? error.message : `Unable to load ${label.toLowerCase()} options.`,
+            errorMessage(error, `Unable to load ${label.toLowerCase()} options.`),
           );
           setAsyncOptions([]);
         }

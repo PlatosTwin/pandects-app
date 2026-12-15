@@ -5,7 +5,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { apiUrl } from "@/lib/api-config";
-import { ApiError } from "@/lib/api/client";
+import { ApiError, errorMessage } from "@/lib/api/client";
 import { fetchOAuthConsentClient, grantOAuthConsent } from "@/lib/auth-api";
 import {
   classifyOAuthClient,
@@ -147,7 +147,7 @@ export default function OAuthConsent() {
       // to the client's redirect_uri with the auth code.
       window.location.href = authorizeHref(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err, String(err)));
       setSubmitting(false);
     }
   };
