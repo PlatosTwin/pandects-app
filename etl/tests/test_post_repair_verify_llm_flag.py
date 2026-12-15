@@ -464,7 +464,7 @@ class ManagedRepairVerifyStageMarkTests(unittest.TestCase):
                 PipelineConfig(xml_enable_llm_verification=llm_on, resume_openai_batches=True),
                 SCOPE,
             )
-        return [call.kwargs for call in mark.call_args_list], client
+        return [dict(call.kwargs) for call in mark.call_args_list], client
 
     def test_a_failed_batch_leaves_the_stage_open(self) -> None:
         marks, client = self._run(llm_on=True, final_status="failed")
