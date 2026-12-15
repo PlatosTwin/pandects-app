@@ -9,3 +9,13 @@ class LoggerProtocol(Protocol):
 
 class ContextProtocol(Protocol):
     log: LoggerProtocol
+
+
+class PrintLogger:
+    """Prints log lines, for a domain function called without a Dagster context."""
+
+    def info(self, msg: str) -> None:
+        print(msg)
+
+    def warning(self, msg: str) -> None:
+        print(f"WARNING: {msg}")
