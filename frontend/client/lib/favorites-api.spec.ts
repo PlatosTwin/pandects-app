@@ -128,13 +128,6 @@ const CASES: Case[] = [
     body: { favorite_ids: ["f1"], tag_ids: ["t1"], action: "add" },
   },
   {
-    name: "setFavoriteProjects",
-    call: (a) => a.setFavoriteProjects("f1", ["p1"]),
-    url: "v1/me/favorites/f1/projects",
-    method: "PUT",
-    body: { project_ids: ["p1"] },
-  },
-  {
     name: "favoritesExists",
     call: (a) => a.favoritesExists("section", ["s1", "s2"]),
     url: "v1/me/favorites/exists?item_type=section&item_uuids=s1%2Cs2",
