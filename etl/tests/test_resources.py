@@ -1,12 +1,17 @@
 # pyright: reportAny=false
+import sqlite3
 import unittest
 from enum import Enum
-from typing import cast
+from typing import Any, cast
 from unittest.mock import patch
 
 import dagster as dg
+from sqlalchemy import create_engine, event, text
+from sqlalchemy.engine import Engine
+from sqlalchemy.pool import QueuePool
 
 from etl.defs.resources import (
+    _restore_read_write_after_read_only_sessions,  # pyright: ignore[reportPrivateUsage]
     AIRepairAttemptPriority,
     DBResource,
     PipelineConfig,
@@ -16,6 +21,11 @@ from etl.defs.resources import (
     get_resources,
     load_pipeline_config,
 )
+
+
+def _no_listeners() -> Any:
+    """Skip the event listeners, which a mocked engine cannot take."""
+    return patch("etl.defs.resources._restore_read_write_after_read_only_sessions")
 
 
 class DBResourceTests(unittest.TestCase):
@@ -29,7 +39,7 @@ class DBResourceTests(unittest.TestCase):
         )
 
     def test_get_engine_enables_stale_connection_protection(self) -> None:
-        with patch("etl.defs.resources.create_engine") as mock_create_engine:
+        with patch("etl.defs.resources.create_engine") as mock_create_engine, _no_listeners():
             _ = self._db().get_engine()
 
         mock_create_engine.assert_called_once()
@@ -51,7 +61,7 @@ class DBResourceTests(unittest.TestCase):
     def test_get_engine_returns_one_engine_per_resource(self) -> None:
         db = self._db()
 
-        with patch("etl.defs.resources.create_engine") as mock_create_engine:
+        with patch("etl.defs.resources.create_engine") as mock_create_engine, _no_listeners():
             first = db.get_engine()
             second = db.get_engine()
 
@@ -61,7 +71,7 @@ class DBResourceTests(unittest.TestCase):
     def test_teardown_disposes_the_engine(self) -> None:
         db = self._db()
 
-        with patch("etl.defs.resources.create_engine") as mock_create_engine:
+        with patch("etl.defs.resources.create_engine") as mock_create_engine, _no_listeners():
             engine = db.get_engine()
             db.teardown_after_execution(cast(dg.InitResourceContext, cast(object, None)))
             replacement = db.get_engine()
@@ -69,6 +79,104 @@ class DBResourceTests(unittest.TestCase):
         engine.dispose.assert_called_once_with()
         self.assertEqual(mock_create_engine.call_count, 2)
         self.assertIsNot(replacement, None)
+
+
+class _SessionCursor:
+    """A sqlite cursor that records MariaDB session statements instead of running them."""
+
+    def __init__(self, conn: "_SessionConnection") -> None:
+        self._conn: _SessionConnection = conn
+        self._cursor: sqlite3.Cursor = conn.raw.cursor()
+
+    def execute(self, statement: str, parameters: object = ()) -> object:
+        if statement.startswith("SET SESSION TRANSACTION"):
+            if self._conn.fail_set:
+                raise sqlite3.OperationalError("server has gone away")
+            self._conn.session_statements.append(statement)
+            return self
+        return self._cursor.execute(statement, cast(Any, parameters))
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(self._cursor, name)
+
+
+class _SessionConnection:
+    def __init__(self) -> None:
+        self.raw: sqlite3.Connection = sqlite3.connect(":memory:")
+        self.session_statements: list[str] = []
+        self.fail_set: bool = False
+
+    def cursor(self) -> _SessionCursor:
+        return _SessionCursor(self)
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(self.raw, name)
+
+
+class ReadOnlySessionResetTests(unittest.TestCase):
+    def _engine(self) -> tuple[Engine, list[_SessionConnection]]:
+        made: list[_SessionConnection] = []
+
+        def creator() -> _SessionConnection:
+            made.append(_SessionConnection())
+            return made[-1]
+
+        engine = create_engine("sqlite://", creator=creator, poolclass=QueuePool, pool_size=1)
+        _restore_read_write_after_read_only_sessions(engine)
+        return engine, made
+
+    def test_read_only_session_is_reset_before_the_connection_is_reused(self) -> None:
+        engine, made = self._engine()
+
+        with engine.connect() as conn:
+            _ = conn.execute(text("SET SESSION TRANSACTION READ ONLY"))
+        with engine.connect() as conn:
+            _ = conn.execute(text("SELECT 1"))
+        with engine.connect() as conn:
+            _ = conn.execute(text("SELECT 1"))
+
+        self.assertEqual(len(made), 1)
+        self.assertEqual(
+            made[0].session_statements,
+            ["SET SESSION TRANSACTION READ ONLY", "SET SESSION TRANSACTION READ WRITE"],
+        )
+
+    def test_connection_without_read_only_is_not_touched(self) -> None:
+        engine, made = self._engine()
+
+        for _ in range(2):
+            with engine.connect() as conn:
+                _ = conn.execute(text("SELECT 1"))
+
+        self.assertEqual(made[0].session_statements, [])
+
+    def test_failed_reset_replaces_the_connection_without_raising(self) -> None:
+        engine, made = self._engine()
+
+        with engine.connect() as conn:
+            _ = conn.execute(text("SET SESSION TRANSACTION READ ONLY"))
+        made[0].fail_set = True
+        with engine.connect() as conn:
+            self.assertEqual(conn.execute(text("SELECT 1")).scalar(), 1)
+        with engine.connect() as conn:
+            _ = conn.execute(text("SELECT 1"))
+
+        self.assertEqual(len(made), 2)
+        self.assertEqual(made[1].session_statements, [])
+
+    def test_db_resource_engine_has_the_reset(self) -> None:
+        db = DBResource(host="127.0.0.1", port="3306", user="u", password="p", database="pdx")
+
+        engine = db.get_engine()
+
+        self.assertTrue(event.contains(engine, "checkout", _checkout_listener(engine)))
+
+
+def _checkout_listener(engine: Engine) -> Any:
+    listeners = list(engine.pool.dispatch.checkout)
+    if len(listeners) != 1:
+        raise AssertionError(f"expected one checkout listener, got {len(listeners)}")
+    return listeners[0]
 
 
 class TaggingModelTests(unittest.TestCase):
