@@ -58,7 +58,7 @@ When a helper that tests patch or import moves to another module, make it public
 
 The ETL writes to the main MariaDB dataset. Schema changes are SQL files in `sql/migrations/`, named `YYYYMMDD_<what>.sql` and written with `IF NOT EXISTS` so a second run does no harm. The maintainer applies them by hand. Assets check their tables with `assert_tables_exist` (`src/etl/utils/schema_guards.py`). New code follows that pattern: put a new table, column or index in a migration, not in asset code.
 
-`.gitignore` ignores `*.sql`. A new migration file needs its own `!` line there before `git add` works.
+`.gitignore` ignores `*.sql`, except in `sql/migrations/`, where a new file is tracked by default. It also ignores three old local drafts by name. Do not run those: one deletes the current tax clause taxonomy, and two create an old shape of `transaction_charts`.
 
 ## Data shape rules
 
