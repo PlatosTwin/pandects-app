@@ -19,13 +19,13 @@ utils/            DB, SEC, batch and run-state helpers
 | `agent/` | `python -m etl.agent`: one command per step, scoped to a list of agreement uuids. See "Agent commands" below. | Imports `defs/` and everything below it. Nothing imports `agent/`. |
 | `domain/` | The logic of each stage: parsing, rules, prompt building, output parsing | Does not import `dagster`. Imports `models/` and `utils/`. One exception today: `domain/a_staging.py` imports `PipelineConfig` from `defs/resources.py`. |
 | `models/` | Model code, training scripts and inference wrappers | Does not import `defs/`. |
-| `utils/` | Shared helpers and operator tools | Some operator tools import `defs/` (for example `post_asset_refresh.py`, `logical_job_runs.py`). |
+| `utils/` | Shared helpers and operator tools | Some operator tools import `defs/` (for example `post_asset_refresh.py`, `logical_job_runs/`). |
 
 Put logic that a test can call without Dagster in `domain/`. Keep `defs/` to database reads and writes, batching, run state and Dagster wiring.
 
 ## Stages
 
-Asset modules carry a letter. The letter names the module; it is not the run order. The managed jobs run their stages in the order of `MANAGED_JOB_STAGE_SEQUENCE` in `utils/logical_job_runs.py`, which is the source of truth. For example, `regular_ingest` builds and verifies XML (f) before AI repair (d) and reconcile (e), and runs the tax module (k) before transaction metadata (i). Embeddings (j) and the reader index (l) are in no managed job. Most assets also have numbered Dagster names (`01_staging_asset`, ...). Most stages have several assets: a main one plus `regular_ingest_*` and `ingestion_cleanup_*` copies for those jobs.
+Asset modules carry a letter. The letter names the module; it is not the run order. The managed jobs run their stages in the order of `MANAGED_JOB_STAGE_SEQUENCE` in `utils/logical_job_runs/stages.py`, which is the source of truth. For example, `regular_ingest` builds and verifies XML (f) before AI repair (d) and reconcile (e), and runs the tax module (k) before transaction metadata (i). Embeddings (j) and the reader index (l) are in no managed job. Most assets also have numbered Dagster names (`01_staging_asset`, ...). Most stages have several assets: a main one plus `regular_ingest_*` and `ingestion_cleanup_*` copies for those jobs.
 
 | Module in `defs/` | Stage | Paid API |
 |---|---|---|
@@ -129,7 +129,7 @@ The tables below come from an import scan of `etl/src/etl` and `backend/`. **Pro
 | `ner/ner_constants.py` | NER constants and the checkpoint path | Production: `defs/resources.py` |
 | `ner/ner_classes.py` | Lightning tagger, loss and CRF decoder (`NERTagger`) | Production, through `ner/ner_inference.py` |
 | `ner/torch_device.py` | Torch device choice | Production, through `ner/ner_inference.py` |
-| `ner/bioes.py` | BIOES tag helpers | Production, through `ner/ner_classes.py` |
+| `ner/bioes.py` | BIOES tag helpers | Production, through `ner/ner_inference.py` (`repair_stray_bioes`) and `ner/ner_classes.py` |
 | `ner/paths.py` | NER root folder and its subfolders | Production, through `ner/ner_constants.py` |
 | `ner/ner.py` | NER training CLI: tuning, grid runs, final training, audits | Training only: script (`__main__`), run by `run-ner.sbatch` and `run-ner-final.sbatch` |
 | `ner/run_from_grid.py` | Runs one row of `configs/grid.csv` | Training only: script (`__main__`), run by `run-ner-grid-array.sbatch` |

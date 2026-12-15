@@ -52,6 +52,8 @@ uv tool run ruff@0.17.7 check etl   # from the repo root
 
 CI runs these checks (see "Checks" in the root `ARCHITECTURE.md`). CI sets no database or API credentials, so a new test must run without them. Tests use `unittest`. Put fixtures in `tests/fixtures/`.
 
+When a helper that tests patch or import moves to another module, make it public in its new home and update the `patch(...)` targets and imports in the same commit. Do not leave tests pointing at a private name in the old module.
+
 ## Migrations
 
 The ETL writes to the main MariaDB dataset. Schema changes are SQL files in `sql/migrations/`, named `YYYYMMDD_<what>.sql` and written with `IF NOT EXISTS` so a second run does no harm. The maintainer applies them by hand. Assets check their tables with `assert_tables_exist` (`src/etl/utils/schema_guards.py`). New code follows that pattern: put a new table, column or index in a migration, not in asset code.

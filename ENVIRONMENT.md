@@ -43,7 +43,7 @@ The backend loads `backend/.env` when it starts.
 | Variable | Purpose | Default | Secret | Access |
 |---|---|---|---|---|
 | `MARIADB_USER`, `MARIADB_PASSWORD`, `MARIADB_HOST`, `MARIADB_DATABASE` | Main MariaDB connection. | none | password: yes | maintainer |
-| `MARIADB_PORT` | Main MariaDB port, read by `backend/scripts/transaction_charts_run.py`. | `3306` | no | maintainer |
+| `MARIADB_PORT` | Main MariaDB port, read by the backend when `MAIN_DATABASE_URI` is unset and by `backend/scripts/transaction_charts_run.py`. | `3306` | no | maintainer |
 | `MAIN_DATABASE_URI` | Full main DB URI. When set, it wins over `MARIADB_*`. | none | yes | maintainer |
 | `MAIN_DB_SCHEMA` | Schema name of the main dataset. | `pdx` | no | maintainer |
 | `AUTH_DATABASE_URI` | Auth database URI. | local SQLite file `backend/auth_dev.sqlite` | yes | public |

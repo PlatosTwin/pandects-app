@@ -8,6 +8,14 @@ from typing import Any
 import defusedxml.ElementTree as DET
 
 
+# Anonymous callers see the focus section and at most this many neighbors on each side.
+MAX_NEIGHBOR_SECTIONS = 5
+
+
+def neighbor_sections_in_range(neighbor_sections: int) -> bool:
+    return 0 <= neighbor_sections <= MAX_NEIGHBOR_SECTIONS
+
+
 def _local_name(tag: str) -> str:
     if "}" in tag:
         return tag.rsplit("}", 1)[-1]
@@ -19,8 +27,8 @@ def _allowed_section_uuids(
 ) -> set[str]:
     """The focus section and its neighbors in document order: the sections an
     anonymous caller may read."""
-    if neighbor_sections < 0 or neighbor_sections > 5:
-        raise ValueError("neighborSections must be between 0 and 5.")
+    if not neighbor_sections_in_range(neighbor_sections):
+        raise ValueError(f"neighborSections must be between 0 and {MAX_NEIGHBOR_SECTIONS}.")
     ordered_uuids: list[str] = [
         el.attrib["uuid"]
         for el in root.iter()
@@ -119,7 +127,7 @@ def _visible_text_anchors(root: ET.Element, allowed: set[str]) -> set[str]:
     `redact_agreement_xml` for the same caller.
 
     Containers and ordinals follow the enricher's walk exactly
-    (etl/src/etl/domain/reader_index.py, `_collect_texts`): a section or article with
+    (etl/src/etl/domain/reader_index/texts.py, `_collect_texts`): a section or article with
     a uuid opens a container, anything else keeps its parent's, and each container
     counts its `<text>` elements in document order. Visibility follows
     `redact_agreement_xml`: a section's body survives only inside an allowed section,

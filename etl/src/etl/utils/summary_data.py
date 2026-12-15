@@ -356,6 +356,13 @@ def _ensure_agreement_trends_summary_tables(conn: Connection, *, schema: str) ->
 
 
 def _build_summary_temp_tables(conn: Connection, *, schema: str) -> None:
+    """Build the session's temp tables, committing after each one.
+
+    CREATE TEMPORARY TABLE ... SELECT holds shared row locks on its source
+    tables until the transaction ends, so each build commits at once. The
+    primary key is declared inline because ALTER TABLE commits implicitly in
+    MariaDB, even on a temporary table.
+    """
     pages_table = f"{schema}.pages"
     sections_table = f"{schema}.sections"
     xml_table = f"{schema}.xml"
@@ -364,7 +371,7 @@ def _build_summary_temp_tables(conn: Connection, *, schema: str) -> None:
     _ = conn.execute(
         text(
             f"""
-            CREATE TEMPORARY TABLE tmp_page_counts AS
+            CREATE TEMPORARY TABLE tmp_page_counts (PRIMARY KEY (agreement_uuid)) AS
             SELECT
                 agreement_uuid,
                 COUNT(*) AS page_count
@@ -374,13 +381,13 @@ def _build_summary_temp_tables(conn: Connection, *, schema: str) -> None:
             """
         )
     )
-    _ = conn.execute(text("ALTER TABLE tmp_page_counts ADD PRIMARY KEY (agreement_uuid)"))
+    conn.commit()
 
     _ = conn.execute(text("DROP TEMPORARY TABLE IF EXISTS tmp_pages_agg"))
     _ = conn.execute(
         text(
             """
-            CREATE TEMPORARY TABLE tmp_pages_agg AS
+            CREATE TEMPORARY TABLE tmp_pages_agg (PRIMARY KEY (agreement_uuid)) AS
             SELECT
                 pc.agreement_uuid,
                 pc.page_count
@@ -388,13 +395,13 @@ def _build_summary_temp_tables(conn: Connection, *, schema: str) -> None:
             """
         )
     )
-    _ = conn.execute(text("ALTER TABLE tmp_pages_agg ADD PRIMARY KEY (agreement_uuid)"))
+    conn.commit()
 
     _ = conn.execute(text("DROP TEMPORARY TABLE IF EXISTS tmp_sections_agg"))
     _ = conn.execute(
         text(
             f"""
-            CREATE TEMPORARY TABLE tmp_sections_agg AS
+            CREATE TEMPORARY TABLE tmp_sections_agg (PRIMARY KEY (agreement_uuid)) AS
             SELECT
                 s.agreement_uuid,
                 COUNT(*) AS section_count
@@ -409,13 +416,13 @@ def _build_summary_temp_tables(conn: Connection, *, schema: str) -> None:
             """
         )
     )
-    _ = conn.execute(text("ALTER TABLE tmp_sections_agg ADD PRIMARY KEY (agreement_uuid)"))
+    conn.commit()
 
     _ = conn.execute(text("DROP TEMPORARY TABLE IF EXISTS tmp_xml_latest"))
     _ = conn.execute(
         text(
             f"""
-            CREATE TEMPORARY TABLE tmp_xml_latest AS
+            CREATE TEMPORARY TABLE tmp_xml_latest (PRIMARY KEY (agreement_uuid)) AS
             SELECT
                 agreement_uuid,
                 version,
@@ -427,37 +434,37 @@ def _build_summary_temp_tables(conn: Connection, *, schema: str) -> None:
             """
         )
     )
-    _ = conn.execute(text("ALTER TABLE tmp_xml_latest ADD PRIMARY KEY (agreement_uuid)"))
+    conn.commit()
 
     _ = conn.execute(text("DROP TEMPORARY TABLE IF EXISTS tmp_xml_eligible"))
     _ = conn.execute(
         text(
             """
-            CREATE TEMPORARY TABLE tmp_xml_eligible AS
+            CREATE TEMPORARY TABLE tmp_xml_eligible (PRIMARY KEY (agreement_uuid)) AS
             SELECT agreement_uuid
             FROM tmp_xml_latest
             WHERE status = 'verified'
             """
         )
     )
-    _ = conn.execute(text("ALTER TABLE tmp_xml_eligible ADD PRIMARY KEY (agreement_uuid)"))
+    conn.commit()
 
     _ = conn.execute(text("DROP TEMPORARY TABLE IF EXISTS tmp_stage_state"))
     _ = conn.execute(
         text(
             f"""
-            CREATE TEMPORARY TABLE tmp_stage_state AS
+            CREATE TEMPORARY TABLE tmp_stage_state (PRIMARY KEY (agreement_uuid)) AS
             {canonical_stage_state_sql(schema, include_year=True)}
             """
         )
     )
-    _ = conn.execute(text("ALTER TABLE tmp_stage_state ADD PRIMARY KEY (agreement_uuid)"))
+    conn.commit()
 
     _ = conn.execute(text("DROP TEMPORARY TABLE IF EXISTS tmp_agreement_trends_base"))
     _ = conn.execute(
         text(
             f"""
-            CREATE TEMPORARY TABLE tmp_agreement_trends_base AS
+            CREATE TEMPORARY TABLE tmp_agreement_trends_base (PRIMARY KEY (agreement_uuid)) AS
             SELECT
                 a.agreement_uuid,
                 CASE
@@ -489,13 +496,13 @@ def _build_summary_temp_tables(conn: Connection, *, schema: str) -> None:
             """
         )
     )
-    _ = conn.execute(text("ALTER TABLE tmp_agreement_trends_base ADD PRIMARY KEY (agreement_uuid)"))
+    conn.commit()
 
     _ = conn.execute(text("DROP TEMPORARY TABLE IF EXISTS tmp_filter_option_base"))
     _ = conn.execute(
         text(
             f"""
-            CREATE TEMPORARY TABLE tmp_filter_option_base AS
+            CREATE TEMPORARY TABLE tmp_filter_option_base (PRIMARY KEY (agreement_uuid)) AS
             SELECT
                 a.agreement_uuid,
                 a.target,
@@ -512,13 +519,13 @@ def _build_summary_temp_tables(conn: Connection, *, schema: str) -> None:
             """
         )
     )
-    _ = conn.execute(text("ALTER TABLE tmp_filter_option_base ADD PRIMARY KEY (agreement_uuid)"))
+    conn.commit()
 
     _ = conn.execute(text("DROP TEMPORARY TABLE IF EXISTS tmp_agreement_index_base"))
     _ = conn.execute(
         text(
             f"""
-            CREATE TEMPORARY TABLE tmp_agreement_index_base AS
+            CREATE TEMPORARY TABLE tmp_agreement_index_base (PRIMARY KEY (agreement_uuid)) AS
             SELECT
                 a.agreement_uuid,
                 CASE
@@ -537,7 +544,7 @@ def _build_summary_temp_tables(conn: Connection, *, schema: str) -> None:
             """
         )
     )
-    _ = conn.execute(text("ALTER TABLE tmp_agreement_index_base ADD PRIMARY KEY (agreement_uuid)"))
+    conn.commit()
 
 
 def _refresh_filter_option_summary_table(conn: Connection, *, schema: str) -> None:
@@ -1281,11 +1288,12 @@ def refresh_summary_data(
     lock_name = f"{schema}.summary_data_refresh"
     lock_timeout_seconds = 300
 
-    with engine.begin() as conn:
+    with engine.connect() as conn:
         lock_result = conn.execute(
             text("SELECT GET_LOCK(:lock_name, :timeout_seconds) AS got_lock"),
             {"lock_name": lock_name, "timeout_seconds": lock_timeout_seconds},
         ).scalar()
+        conn.commit()
 
         if lock_result != 1:
             if context is not None:
@@ -1306,22 +1314,29 @@ def refresh_summary_data(
                 table="agreement_overview_summary",
             )
             _ensure_agreement_trends_summary_tables(conn, schema=schema)
-            for table in _SUMMARY_TABLES:
-                _ = conn.execute(text(f"TRUNCATE TABLE {schema}.{table}"))
+            conn.commit()
             _build_summary_temp_tables(conn, schema=schema)
-            _refresh_summary_table(conn, schema=schema)
-            _refresh_status_summary_table(conn, schema=schema)
-            _refresh_deal_type_summary_table(conn, schema=schema)
-            _refresh_agreement_overview_summary_table(conn, schema=schema)
-            _refresh_agreement_trends_summary_tables(conn, schema=schema)
-            _refresh_filter_option_summary_table(conn, schema=schema)
-            _refresh_metadata_field_coverage_summary_table(conn, schema=schema)
-            _refresh_counsel_leaderboard_summary_table(conn, schema=schema)
-            _refresh_agreement_index_summary_table(conn, schema=schema)
+            # MariaDB commits implicitly on TRUNCATE and on any DDL other than
+            # CREATE/DROP TEMPORARY TABLE, so none of them may run in here.
+            # Readers keep seeing the old rows until this commits.
+            with conn.begin():
+                for table in _SUMMARY_TABLES:
+                    _ = conn.execute(text(f"DELETE FROM {schema}.{table}"))
+                _refresh_summary_table(conn, schema=schema)
+                _refresh_status_summary_table(conn, schema=schema)
+                _refresh_deal_type_summary_table(conn, schema=schema)
+                _refresh_agreement_overview_summary_table(conn, schema=schema)
+                _refresh_agreement_trends_summary_tables(conn, schema=schema)
+                _refresh_filter_option_summary_table(conn, schema=schema)
+                _refresh_metadata_field_coverage_summary_table(conn, schema=schema)
+                _refresh_counsel_leaderboard_summary_table(conn, schema=schema)
+                _refresh_agreement_index_summary_table(conn, schema=schema)
         finally:
+            conn.rollback()
             _ = conn.execute(
                 text("SELECT RELEASE_LOCK(:lock_name)"), {"lock_name": lock_name}
             )
+            conn.commit()
 
     if context is not None:
         context.log.info("summary_data refreshed.")

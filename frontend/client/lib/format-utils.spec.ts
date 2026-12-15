@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { formatCount, formatDateValue, formatPercent } from "@/lib/format-utils";
 
 describe("formatDateValue", () => {
@@ -38,5 +38,28 @@ describe("formatPercent", () => {
     expect(formatPercent(12.34)).toBe("12.3%");
     expect(formatPercent(0)).toBe("0.0%");
     expect(formatPercent(97.176, 2)).toBe("97.18%");
+  });
+});
+
+describe("number formatting for a viewer outside the US", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  it("uses en-US grouping whatever the viewer's default locale", async () => {
+    const RealNumberFormat = Intl.NumberFormat;
+    // A German default locale would print 1234.5 as "1.234,5".
+    const GermanDefault = function (
+      locales?: Intl.LocalesArgument,
+      options?: Intl.NumberFormatOptions,
+    ) {
+      return new RealNumberFormat(locales ?? "de-DE", options);
+    } as unknown as typeof Intl.NumberFormat;
+    vi.stubGlobal("Intl", { ...Intl, NumberFormat: GermanDefault });
+    vi.resetModules();
+    const fresh = await import("@/lib/format-utils");
+    expect(fresh.formatNumber(1234.5)).toBe("1,234.5");
+    expect(fresh.formatCount(1234)).toBe("1,234");
   });
 });

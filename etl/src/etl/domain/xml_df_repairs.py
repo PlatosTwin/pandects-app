@@ -9,6 +9,7 @@ from typing import List, Protocol, Tuple, cast
 import pandas as pd
 
 from etl.domain.f_xml import generate_xml
+from etl.domain.missing_heading_tags import insert_missing_section_heading_tags
 from etl.domain.sentence_split_titles import repair_sentence_split_section_titles
 from etl.domain.xml_hard_rules import (
     SECTION_NONSEQ_DETAIL_RE,
@@ -29,7 +30,6 @@ from etl.domain.xml_tag_repairs import (
     XMLTagRepairStats,
     apply_body_start_tag_repairs,
     dedupe_adjacent_same_number_headings,
-    insert_missing_section_heading_tags,
     merge_number_only_section_titles,
     move_split_word_tails_into_headings,
     normalize_no_space_section_prefixes,

@@ -25,6 +25,7 @@ import { buildAgreementHref } from "@/lib/agreement-links";
 import { indexClauseTypeLabels, indexClauseTypePaths } from "@/lib/clause-type-index";
 import type { ClauseTypeTree } from "@/lib/clause-types";
 import { DEFAULT_PAGE_SIZE } from "@/lib/constants";
+import { formatCount } from "@/lib/format-utils";
 import {
   DEALS_SEARCH_CONFIG,
   KEYWORD_SEARCH_SUPPORT,
@@ -33,6 +34,7 @@ import {
   SECTIONS_SEARCH_CONFIG,
   TAX_CLAUSES_SEARCH_CONFIG,
 } from "@/lib/search-configs";
+import { readLocalStorage, writeLocalStorage } from "@/lib/storage";
 import { buildCompareHref, stashCompareClauses } from "@/lib/tax-compare-handoff";
 import {
   buildSearchStateParams,
@@ -115,12 +117,10 @@ function parseSort(params: URLSearchParams): { sortBy: SortField; sortDirection:
   };
 }
 
+const DENSITY_STORAGE_KEY = "pandects.resultsDensity";
+
 function readDensity(): ResultsDensity {
-  try {
-    return window.localStorage.getItem("pandects.resultsDensity") === "compact" ? "compact" : "comfy";
-  } catch {
-    return "comfy";
-  }
+  return readLocalStorage(DENSITY_STORAGE_KEY) === "compact" ? "compact" : "comfy";
 }
 
 /**
@@ -417,11 +417,7 @@ export default function Search() {
 
   const onDensityChange = (next: ResultsDensity) => {
     setDensity(next);
-    try {
-      window.localStorage.setItem("pandects.resultsDensity", next);
-    } catch {
-      // Storage unavailable: the choice lasts for this visit only.
-    }
+    writeLocalStorage(DENSITY_STORAGE_KEY, next);
   };
 
   const downloadCsv = (scope: "all" | "selected") => {
@@ -750,7 +746,7 @@ export default function Search() {
           <div className="border-t border-border p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
             <Button type="button" className="h-11 w-full" onClick={() => setMobileFiltersOpen(false)}>
               {active.hasSearched && !active.isSearching
-                ? `Show ${active.totalCountIsApproximate ? "about " : ""}${active.totalCount.toLocaleString()} results`
+                ? `Show ${active.totalCountIsApproximate ? "about " : ""}${formatCount(active.totalCount)} results`
                 : "Show results"}
             </Button>
           </div>

@@ -6,6 +6,8 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from typing import Dict, List, Tuple
 
+from etl.domain.roman import roman_to_int
+
 
 TAG_TREE_SKIP_TAGS = {"text", "page", "definition", "pageUUID"}
 XML_REASON_XML_PARSE_FAILURE = "xml_parse_failure"
@@ -117,6 +119,8 @@ TOC_SECTION_NUMBER_RE = re.compile(
 SECTION_NONSEQ_DETAIL_RE = re.compile(
     r"Non-sequential section number in article (?P<title>.+?): expected (?P<expected>\d+), found (?P<found>\d+)\."
 )
+# The same pattern as xml_tag_repairs.SECTION_TAG_RE (any case); f_xml.SECTION_TAG_RE
+# is case-sensitive.
 TAGGED_SECTION_TAG_RE = re.compile(r"<section>(.*?)</section>", re.IGNORECASE | re.DOTALL)
 TAGGED_STRUCTURAL_TAG_RE = re.compile(
     r"<(?P<tag>article|section)>(?P<title>.*?)</(?P=tag)>",
@@ -144,7 +148,6 @@ OMITTED_EMPTY_ARTICLE_RE = re.compile(
     r"(?:\b(?:intentionally\s+)?(?:omitted|deleted|reserved)\b|\*{3,})",
     re.IGNORECASE,
 )
-ROMAN_VALUES = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100, "D": 500, "M": 1000}
 
 
 @dataclass(frozen=True)
@@ -154,24 +157,13 @@ class XMLHardRuleViolation:
     page_uuids: Tuple[str, ...]
 
 
-def _roman_to_int(value: str) -> int | None:
-    roman = value.strip().upper()
-    if not roman:
-        return None
-    total = 0
-    prev = 0
-    for char in reversed(roman):
-        if char not in ROMAN_VALUES:
-            return None
-        current = ROMAN_VALUES[char]
-        if current < prev:
-            total -= current
-        else:
-            total += current
-            prev = current
-    return total
-
-
+# Four article-number parsers, kept apart because they accept different titles:
+# - here: "ARTICLE <n>", "SECTION <n>" or a bare leading number, with any Roman
+#   letters I-M, and an "A" suffix read as the base number ("ARTICLE IIIA" is 3);
+# - xml_tag_repairs._article_title_number: "ARTICLE <n>" only, any Roman letters;
+# - heading_titles.article_title_number: "ARTICLE <n>" with strict Roman numerals
+#   I to XXXIX only;
+# - reader_index.ARTICLE_NUM: also "PART", a single letter and spelled-out numbers.
 def extract_article_number(title: str) -> int | None:
     match = ARTICLE_NUMBER_RE.match(title)
     if match is None:
@@ -183,14 +175,14 @@ def extract_article_number(title: str) -> int | None:
             return None
         if token.isdigit():
             return int(token)
-        return _roman_to_int(token)
+        return roman_to_int(token)
     else:
         token = match.group(1) or match.group(2)
     if token is None:
         return None
     if token.isdigit():
         return int(token)
-    return _roman_to_int(token)
+    return roman_to_int(token)
 
 
 def _extract_article_number_from_elem(article_elem: ET.Element) -> int | None:
@@ -267,14 +259,14 @@ def _article_sort_key(title: str) -> float | None:
         token = a_match.group("article_number") or a_match.group("numeric_number")
         if token is None:
             return None
-        base = int(token) if token.isdigit() else _roman_to_int(token)
+        base = int(token) if token.isdigit() else roman_to_int(token)
         if base is None:
             return None
         return base + 0.5
     v_match = ARTICLE_A_VARIANT_RE.match(title)
     if v_match is not None and not _space_letter_is_split_title_word(title, v_match):
         token = v_match.group("number")
-        base = int(token) if token.isdigit() else _roman_to_int(token)
+        base = int(token) if token.isdigit() else roman_to_int(token)
         if base is None:
             return None
         return base + 0.5
@@ -283,7 +275,7 @@ def _article_sort_key(title: str) -> float | None:
         token = match.group(1) or match.group(2)
         if token is None:
             return None
-        n = int(token) if token.isdigit() else _roman_to_int(token)
+        n = int(token) if token.isdigit() else roman_to_int(token)
         if n is None:
             return None
         return float(n)
@@ -334,7 +326,7 @@ def bare_article_marker_number(title: str) -> int | None:
     token = match.group("number")
     if token.isdigit():
         return int(token)
-    return _roman_to_int(token)
+    return roman_to_int(token)
 
 
 def _article_has_substantive_non_section_content(article_elem: ET.Element) -> bool:

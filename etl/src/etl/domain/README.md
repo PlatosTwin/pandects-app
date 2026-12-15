@@ -8,13 +8,13 @@ This folder holds the logic of each pipeline stage, apart from Dagster. The asse
 
 | Module | Used by | Pure | What it does |
 |---|---|---|---|
-| `a_staging.py` | defs: `a_staging_asset`; utils: `backfill_auto_verify_edgar`, `eval_dedupe_similarity` | no: SEC requests, exhibit classifier | Stage new filings: classify exhibit candidates, compute document signatures, merge batch duplicates; command-line run for debugging |
-| `a_staging_sec_fetch.py` | domain: `a_staging`; defs: `a_staging_asset`; utils: `backfill_auto_verify_edgar` | no: SEC requests | Read the SEC daily index (the company index when the form index is missing), find exhibit links in filings, fetch exhibit content with retries. A refused request, or a request that still fails after retries, raises so the staging day fails. A 404, a 410 or a malformed link skips only that filing. |
-| `b_pre_processing.py` | domain: `a_staging`; defs: `b_pre_processing_asset`; models: `exhibit_classifier/create_agreement_data` | no: SEC requests, page classifier (TypeSafe) | Pull agreement content, classify page types, build page rows |
+| `a_staging.py` | defs: `a_staging_asset`; utils: `backfill_auto_verify_edgar`, `eval_dedupe_similarity`, `staging_cli` | no: SEC requests through `etl.utils.sec_fetch`, exhibit classifier | Stage new filings: classify exhibit candidates, compute document signatures, keep one copy of each agreement in a batch |
+| `a_staging_sec_fetch.py` | utils: `backfill_auto_verify_edgar` | yes | Old import path of `etl/utils/sec_fetch.py`, which reads the SEC daily index, finds exhibit links and fetches exhibits and agreements with one retry policy. Kept only for scripts that still import it |
+| `b_pre_processing.py` | domain: `a_staging`; defs: `b_pre_processing_asset`; models: `exhibit_classifier/create_agreement_data` | no: SEC requests through `etl.utils.sec_fetch`, page classifier (TypeSafe) | Pull agreement content, classify page types, build page rows |
 | `b_html_format.py` | domain: `b_pre_processing` | no: Chrome subprocess (rendered mode only) | Turn HTML and text into clean page text, collapse tables, split pages |
 | `c_tagging.py` | defs: `c_tagging_asset` | yes | NER tagging over pages through a model protocol |
 | `d_ai_repair.py` | defs: `d_ai_repair_asset` | yes | AI repair of NER tags: window choice, prompts, batch lines, strict output parsing |
-| `f_xml.py` | domain: `xml_df_repairs`; defs: `f_xml_asset`, `f_xml_repair_cycle_asset`, `h_taxonomy_asset`; utils: `xml_builder_change_report` | yes | Assemble agreement XML from tagged pages |
+| `f_xml.py` | domain: `a_staging`, `staging_dedupe`, `xml_df_repairs`; defs: `f_xml_asset`, `f_xml_repair_cycle_asset`, `h_taxonomy_asset`; utils: `xml_builder_change_report` | yes | Assemble agreement XML from tagged pages |
 | `g_sections.py` | domain: `f_xml`, `tax_module`; defs: `g_sections_asset`; utils: `latest_sections_search`, `section_text_search` | yes | Extract sections and their search text from XML |
 | `h_taxonomy.py` | defs: `h_taxonomy_asset` | yes | Taxonomy prompts, request bodies and label serialization |
 | `i_tx_metadata.py` | defs: `i_tx_metadata_asset` | yes | Web-search transaction metadata: request bodies, retry context, response parsing and retry merge |
@@ -23,13 +23,14 @@ This folder holds the logic of each pipeline stage, apart from Dagster. The asse
 | `i_tx_metadata_update_params.py` | defs: `i_tx_metadata_asset` | yes | Sanitize a web-search metadata response and build its database update params |
 | `counsel.py` | defs: `i_tx_metadata_asset` | yes | Split, clean and name law-firm counsel |
 | `tax_module.py` | defs: `k_tax_module_asset` | yes | Find tax sections, extract tax clauses, build tax prompts |
-| `reader_index.py` | defs: `l_reader_index_asset`; utils: `reader_gold` | yes | Reader index: outline, defined terms and cross-references for one agreement XML |
-| `gating.py` | defs: `gating_asset`; utils: `post_asset_refresh` | no: runs SQL | Apply gating rules to the database |
-| `dedupe_signatures.py` | domain: `a_staging`; defs: `a_staging_asset`; utils: `agreement_signature_store`, `backfill_agreement_signatures`, `eval_dedupe_similarity` | yes | Content signatures and duplicate detection |
+| `reader_index/` | defs: `l_reader_index_asset`; utils: `reader_gold` | yes | Reader index: outline, defined terms and cross-references for one agreement XML (a package; modules below) |
+| `gating.py` | agent: `cli` | yes | Old import path of `apply_gating`, which now lives in `etl/utils/gating_sql.py` |
+| `dedupe_signatures.py` | domain: `a_staging`, `staging_dedupe`; defs: `a_staging_asset`; utils: `agreement_signature_store`, `backfill_agreement_signatures`, `eval_dedupe_similarity` | yes | Content signatures and duplicate detection |
+| `staging_dedupe.py` | domain: `a_staging` | yes | Merge same-batch copies of one agreement and pick the copy to keep |
 | `taxonomy_pack.py` | no pipeline code (tests and `docs/plans/` scripts) | no: reads YAML files | Load and validate the taxonomy packs in `etl/taxonomy/` |
 | `xml_hard_rules.py` | domain: `xml_df_repairs`; defs: `d_ai_repair_asset`, `f_xml_asset`, `f_xml_repair_cycle_asset`; utils: `toc_validation_audit`, `xml_builder_change_report` | yes | Hard rules that decide whether an agreement XML tree is valid, and the reason codes for a failure |
 | `xml_df_repairs.py` | defs: `f_xml_asset`, `f_xml_repair_cycle_asset`; utils: `xml_builder_change_report` | yes | Safe tag repairs on the XML build DataFrames, kept only when they improve the hard-rule result |
-| `protocols.py` | domain: `c_tagging`, `h_taxonomy`; defs: `c_tagging_asset`, `h_taxonomy_asset` | yes | Shared structural types (`ContextProtocol`, `LoggerProtocol`) for domain functions that log through a Dagster context |
+| `protocols.py` | domain: `b_pre_processing`, `c_tagging`, `h_taxonomy`; defs: `c_tagging_asset`, `h_taxonomy_asset`; utils: `staging_cli` | yes | Shared structural types (`ContextProtocol`, `LoggerProtocol`) for domain functions that log through a Dagster context, and `PrintLogger` for calls without one |
 
 XML text-repair helpers, all pure:
 
@@ -45,7 +46,10 @@ XML text-repair helpers, all pure:
 | `raw_block_joins.py` | domain: `b_html_format`, `f_xml`, `raw_spaces` | Join paragraphs that the raw HTML prints as one block; parses HTML strings |
 | `raw_spaces.py` | domain: `f_xml` | Restore lost word spaces and drop added ones, using the filed page |
 | `txt_underlines.py` | domain: `f_xml` | Remove underline dash runs fused into `.txt` page text |
-| `xml_tag_repairs.py` | domain: `sentence_split_titles`, `xml_df_repairs` | Tag-boundary repairs for XML generation |
+| `xml_tag_repairs.py` | domain: `missing_heading_tags`, `sentence_split_titles`, `xml_df_repairs` | Tag-boundary repairs for XML generation |
+| `missing_heading_tags.py` | domain: `xml_df_repairs` | Tag an untagged section heading whose number fills a numbering gap |
+| `heading_text.py` | domain: `missing_heading_tags`, `sentence_split_titles` | Word helpers for heading titles (title case, sentence openers) |
+| `roman.py` | domain: `heading_titles`, `page_furniture`, `xml_hard_rules`, `xml_tag_repairs` | Roman numeral conversion |
 | `sentence_split_titles.py` | domain: `xml_df_repairs` | Move a section's closing tag out of the clause's first sentence |
 
 The `page_furniture/` package, one module per rule set. Importers use `etl.domain.page_furniture`:
@@ -56,6 +60,15 @@ The `page_furniture/` package, one module per rule set. Importers use `etl.domai
 - `raw_edge.py`: furniture that the page as filed confirms, on all pages.
 - `_common.py`: tuning constants, result types and the helpers the other modules share.
 
-Names: the letter prefix matches the asset module in `defs/`. Two modules have no prefix: `tax_module.py` serves `k_tax_module_asset.py`, and `reader_index.py` serves `l_reader_index_asset.py`. `h_taxonomy.py` (LLM taxonomy prompts), `tax_module.py` (tax clauses) and `taxonomy_pack.py` (taxonomy pack files) are three different things.
+The `reader_index/` package. Each module imports only the ones above it, and importers use `etl.domain.reader_index`:
+
+- `numbering.py`: Roman numerals and printed section numbers.
+- `texts.py`: the anchor walk over `<text>` elements, UTF-16 offsets and the text hash.
+- `outline.py`: articles, sections, paragraphs and attachments, with their printed numbers.
+- `definitions.py`: defined-term declarations and the forms their uses take.
+- `xrefs.py`: finding cross-references in text and resolving them against the outline.
+- `payload.py`: `build_reader_index`, `reader_index_row` and `ENRICHER_VERSION`.
+
+Names: the letter prefix matches the asset module in `defs/`. Two modules have no prefix: `tax_module.py` serves `k_tax_module_asset.py`, and `reader_index/` serves `l_reader_index_asset.py`. `h_taxonomy.py` (LLM taxonomy prompts), `tax_module.py` (tax clauses) and `taxonomy_pack.py` (taxonomy pack files) are three different things.
 
 A new module goes here when it holds stage logic that a test can call without Dagster. Keep it pure when you can, and add its row to this file.

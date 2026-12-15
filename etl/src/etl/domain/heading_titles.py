@@ -15,10 +15,11 @@ from __future__ import annotations
 
 import re
 
+from etl.domain.roman import roman_to_int
+
 # Strict Roman numerals from 1 to 39. Article numbers never go higher in this
 # corpus, and the cap keeps "XCLOSING" from reading as XC (90) + "LOSING".
 _STRICT_ROMAN_RE = re.compile(r"^(?=[IVX])X{0,3}(?:IX|IV|V?I{0,3})$")
-_ROMAN_VALUES = {"I": 1, "V": 5, "X": 10}
 
 # Title words that begin with a Roman-numeral letter. When the letters after
 # ARTICLE run together ("VIIINDEMNIFICATION"), the split that leaves one of
@@ -66,16 +67,7 @@ _LEADING_WORD_RE = re.compile(r"[A-Za-z]+")
 def _roman_value(token: str) -> int | None:
     if not _STRICT_ROMAN_RE.match(token):
         return None
-    total = 0
-    prev = 0
-    for char in reversed(token):
-        value = _ROMAN_VALUES[char]
-        if value < prev:
-            total -= value
-        else:
-            total += value
-            prev = value
-    return total
+    return roman_to_int(token)
 
 
 def _first_word(text: str) -> str:
@@ -93,6 +85,9 @@ def _split_glued_roman(
     `letters` is the run of Roman-numeral letters right after ARTICLE and
     `rest` is everything after it. Returns (numeral, title) or None when the
     heading is not a glued numeral + title.
+
+    reader_index._glued_roman reads the same headings by another rule: it takes
+    the Roman prefix only when it is the next article number in sequence.
     """
     glued = letters + rest
     # "IIIA REPRESENTATIONS", "IVB": a lettered article number, not glued.
@@ -184,6 +179,8 @@ def normalize_glued_section_title(title: str) -> str:
     return f"{match.group('prefix')} {title[match.end():]}"
 
 
+# One of four article-number parsers; xml_hard_rules.extract_article_number
+# lists them and how they differ.
 def article_title_number(title: str) -> int | None:
     """Parse the number of a normalized "ARTICLE <n>" heading, if any."""
     match = re.match(r"^\s*ARTICLE\s+(\d+|[IVX]+)\b", title, re.IGNORECASE)

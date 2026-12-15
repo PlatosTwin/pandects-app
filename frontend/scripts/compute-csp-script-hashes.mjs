@@ -1,10 +1,9 @@
-// Computes SHA-256 hashes of every inline <script> the SPA ever serves,
+// Computes SHA-256 hashes of every inline JavaScript <script> the SPA serves,
 // so CSP can drop 'unsafe-inline' from script-src.
 //
-// Inputs (no Vite build required — all inline-script content is deterministic
-// from source):
-//   1. frontend/index.html                          (gtag bootstrap, static JSON-LD)
-//   2. frontend/shared/route-manifest.mjs:PRERENDER_ROUTES   (per-route JSON-LD)
+// Input (no Vite build required): frontend/index.html (theme init and gtag
+// bootstrap). The prerendered pages add only JSON-LD blocks, which are data:
+// browsers never run them, so CSP does not check them and they need no hash.
 //
 // Output:
 //   frontend/shared/csp-script-hashes.generated.json — checked in so reviewers
@@ -19,9 +18,6 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 
-import { buildSeoPage, injectSeoDocument } from "../shared/seo-helpers.mjs";
-import { PRERENDER_ROUTES } from "../shared/route-manifest.mjs";
-import { CANONICAL_ORIGIN } from "./public-origin.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -33,9 +29,7 @@ const indexHtmlPath = path.join(repoRoot, "index.html");
 const outputPath = path.join(repoRoot, "shared", "csp-script-hashes.generated.json");
 
 // CSP hashes everything between <script ...> and </script> byte-for-byte. Inline
-// <script> elements are those without a `src=` attribute. We deliberately ignore
-// the `type` attribute — `<script type="application/ld+json">` is hashed the same
-// way as a JS script.
+// <script> elements are those without a `src=` attribute.
 const INLINE_SCRIPT_RE = /<script(?![^>]*\bsrc=)([^>]*)>([\s\S]*?)<\/script>/g;
 
 function sha256Base64(content) {
@@ -55,10 +49,8 @@ function inlineScriptHashes(html) {
   return hashes;
 }
 
-function describeAttrs(attrs) {
-  if (/type=["']application\/ld\+json["']/.test(attrs)) return "jsonld";
-  if (/type=["']module["']/.test(attrs)) return "module";
-  return "script";
+function isJsonLd(attrs) {
+  return /type=["']application\/ld\+json["']/.test(attrs);
 }
 
 const indexHtml = fs.readFileSync(indexHtmlPath, "utf8");
@@ -68,31 +60,15 @@ const byScript = {};
 const hashSet = new Set();
 
 for (const { attrs, body, hash } of baseInline) {
-  const kind = describeAttrs(attrs);
+  if (isJsonLd(attrs)) continue;
   // index.html carries two plain inline scripts; label them by content so the
   // manifest stays diffable.
-  const key =
-    kind === "jsonld"
-      ? "jsonld:index.html"
-      : body.includes("dataLayer")
-        ? "gtag-bootstrap"
-        : "theme-init";
+  const key = body.includes("dataLayer") ? "gtag-bootstrap" : "theme-init";
   byScript[key] = hash;
   hashSet.add(hash);
 }
 
-for (const route of PRERENDER_ROUTES) {
-  const seo = buildSeoPage(route.pathname, "", CANONICAL_ORIGIN);
-  const rendered = injectSeoDocument(indexHtml, seo);
-  for (const { attrs, hash } of inlineScriptHashes(rendered)) {
-    if (describeAttrs(attrs) !== "jsonld") continue;
-    byScript[`jsonld:${route.pathname}`] = hash;
-    hashSet.add(hash);
-  }
-}
-
 const manifest = {
-  origin: CANONICAL_ORIGIN,
   hashes: Array.from(hashSet).sort(),
   byScript,
 };

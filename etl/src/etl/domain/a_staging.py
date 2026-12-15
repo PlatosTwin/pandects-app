@@ -1,39 +1,31 @@
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
 # pyright: reportMissingTypeStubs=false
-import argparse
 import datetime
-import uuid
 from dataclasses import dataclass
-from pathlib import Path
-from typing import Protocol, cast
+from typing import Protocol
 
-from datasketch import MinHash, MinHashLSH
+from datasketch import MinHash
 
-from etl.domain.a_staging_sec_fetch import (
+from etl.domain.b_pre_processing import format_content, split_to_pages
+from etl.domain.f_xml import get_uuid
+from etl.domain.dedupe_signatures import (
+    CoverIdentity,
+    DocumentSignature,
+    compute_content_fingerprint,
+    compute_document_signature,
+    extract_cover_identity,
+)
+from etl.domain.staging_dedupe import (
+    AgreementCandidateResult as AgreementCandidateResult,
+    merge_batch_duplicates,
+)
+from etl.utils.sec_fetch import (
     ExhibitCandidate,
     _Context,  # pyright: ignore[reportPrivateUsage]
-    _Logger,  # pyright: ignore[reportPrivateUsage]
     _fetch_exhibit_content,  # pyright: ignore[reportPrivateUsage]
     fetch_material_exhibit_links,
     sec_fetch_error_for,
 )
-from etl.domain.b_pre_processing import format_content, split_to_pages
-from etl.domain.dedupe_signatures import (
-    CoverIdentity,
-    DocumentSignature,
-    DuplicateAction,
-    LSH_INDEX_THRESHOLD,
-    MINHASH_NUM_PERM,
-    SurvivorCandidate,
-    compute_content_fingerprint,
-    compute_document_signature,
-    decide_duplicate,
-    extract_cover_identity,
-    pick_survivor,
-    same_edgar_accession,
-)
-from etl.defs.resources import PipelineConfig
-from etl.models.exhibit_classifier.exhibit_classifier import ExhibitClassifier
 from etl.utils.sec_utils import SEC_USER_AGENT
 
 
@@ -62,11 +54,6 @@ class FilingMetadata:
     auto_status_verified: bool = False
 
 
-def get_uuid(x: str) -> str:
-    """Generate a UUID5 hash from the input string."""
-    return str(uuid.uuid5(uuid.NAMESPACE_DNS, x))
-
-
 class ExhibitClassifierProtocol(Protocol):
     decision_threshold: float
     min_chars_hard_negative: int
@@ -78,27 +65,6 @@ class ExhibitClassifierProtocol(Protocol):
     def predict_proba_batch(self, texts: list[str]) -> list[float]: ...
 
 
-@dataclass
-class AgreementCandidateResult:
-    """Classification result for a candidate agreement filing."""
-
-    candidate_url: str
-    is_ma_agreement: bool
-    ma_probability: float
-    form_type: str
-    filing_company_name: str
-    filing_company_cik: str
-    filing_date: str  # YYYYMMDD format from idx
-    exhibit_type: str  # "2" or "10"
-    page_count: int
-    auto_status_verified: bool
-    # Full-text content signature and cover identity for duplicate detection.
-    # None when computation failed; such candidates are never silently merged
-    # and get recorded in pending-reconciliation state by the staging asset.
-    signature: DocumentSignature | None
-    cover_identity: CoverIdentity | None
-
-
 @dataclass(frozen=True)
 class StagedFiling:
     """A staged filing plus the content signature persisted alongside it."""
@@ -106,6 +72,16 @@ class StagedFiling:
     metadata: FilingMetadata
     signature: DocumentSignature | None
     cover_identity: CoverIdentity | None
+
+
+@dataclass(frozen=True)
+class StagingFetchSettings:
+    """How the staging fetch reads SEC: request rate, worker threads, keyword scan."""
+
+    rate_limit_max_requests: int
+    rate_limit_window_seconds: float
+    max_workers: int
+    use_keyword_filter: bool
 
 
 @dataclass(frozen=True)
@@ -221,7 +197,7 @@ def classify_exhibit_candidates(
     exhibit_classifier: ExhibitClassifierProtocol,
     context: _Context,
     start_date: str,
-    pipeline_config: PipelineConfig,
+    fetch_settings: StagingFetchSettings,
     *,
     days_override: int | None = None,
 ) -> list[AgreementCandidateResult]:
@@ -243,10 +219,10 @@ def classify_exhibit_candidates(
         days=days_to_fetch,
         user_agent=SEC_USER_AGENT,
         context=context,
-        rate_limit_max_requests=pipeline_config.staging_rate_limit_max_requests,
-        rate_limit_window_seconds=pipeline_config.staging_rate_limit_window_seconds,
-        max_workers=pipeline_config.staging_max_workers,
-        use_keyword_filter=pipeline_config.staging_use_keyword_filter,
+        rate_limit_max_requests=fetch_settings.rate_limit_max_requests,
+        rate_limit_window_seconds=fetch_settings.rate_limit_window_seconds,
+        max_workers=fetch_settings.max_workers,
+        use_keyword_filter=fetch_settings.use_keyword_filter,
     )
     
     # Fetch content and filter out unsupported file types
@@ -272,7 +248,7 @@ def classify_exhibit_candidates(
         if cached is None:
             try:
                 fetch_result = _fetch_exhibit_content(
-                    candidate.exhibit_url, user_agent=SEC_USER_AGENT
+                    candidate.exhibit_url, user_agent=SEC_USER_AGENT, log=context.log
                 )
             except Exception as e:
                 # A refusal or a failure after retries fails the day, so the
@@ -367,70 +343,11 @@ def classify_exhibit_candidates(
     return results
 
 
-def _parse_idx_filing_date(filing_date: str) -> datetime.date:
-    return datetime.datetime.strptime(filing_date, "%Y%m%d").date()
-
-
-def _candidate_survivor_input(idx: int, candidate: AgreementCandidateResult) -> SurvivorCandidate:
-    # Encode batch order in ingested_date so recency tie-breaks follow .idx
-    # file order deterministically (later in the index = more recent).
-    return SurvivorCandidate(
-        agreement_uuid=get_uuid(candidate.candidate_url),
-        url=candidate.candidate_url,
-        filing_date=_parse_idx_filing_date(candidate.filing_date),
-        ingested_date=datetime.datetime.min + datetime.timedelta(seconds=idx),
-        page_count=candidate.page_count,
-    )
-
-
-def _should_merge_batch_pair(
-    left_idx: int,
-    left: AgreementCandidateResult,
-    right_idx: int,
-    right: AgreementCandidateResult,
-) -> bool:
-    """Decide whether two same-batch candidates are copies of the same agreement.
-
-    Only auto-merges on an exact fingerprint match or a content hit confirmed by
-    cover identity (matching dated-as-of, or an amends-and-restates newer copy).
-    Unconfirmed content hits are left un-merged on purpose: both copies get
-    ingested and the corpus-wide reconciliation flags the pair for review
-    instead of silently dropping one.
-    """
-    if left.signature is None or right.signature is None:
-        return False
-    same_accession = same_edgar_accession(left.candidate_url, right.candidate_url)
-    left_cover = left.cover_identity
-    right_cover = right.cover_identity
-    if left_cover is None or right_cover is None:
-        # Sibling exhibits of one filing are never duplicates, even byte-identical.
-        if same_accession:
-            return False
-        return left.signature.content_fingerprint == right.signature.content_fingerprint
-    left_key = (left.filing_date, left_idx)
-    right_key = (right.filing_date, right_idx)
-    if left_key >= right_key:
-        newer, older = left, right
-        newer_cover_ordered, older_cover_ordered = left_cover, right_cover
-    else:
-        newer, older = right, left
-        newer_cover_ordered, older_cover_ordered = right_cover, left_cover
-    assert newer.signature is not None and older.signature is not None
-    decision = decide_duplicate(
-        newer.signature,
-        newer_cover_ordered,
-        older.signature,
-        older_cover_ordered,
-        same_accession=same_accession,
-    )
-    return decision.action is DuplicateAction.AUTO_DEDUPE
-
-
 def fetch_new_filings_sec_index(
     exhibit_classifier: ExhibitClassifierProtocol,
     context: _Context,
     start_date: str,
-    pipeline_config: PipelineConfig,
+    fetch_settings: StagingFetchSettings,
     *,
     days_override: int | None = None,
 ) -> list[StagedFiling]:
@@ -454,92 +371,20 @@ def fetch_new_filings_sec_index(
         exhibit_classifier=exhibit_classifier,
         context=context,
         start_date=start_date,
-        pipeline_config=pipeline_config,
+        fetch_settings=fetch_settings,
         days_override=days_override,
     )
 
     # Filter to M&A candidates only
     ma_candidates = [c for c in all_candidates if c.is_ma_agreement]
 
-    # union-find structure: parent[i] = parent index, or self if root
-    parent: list[int] = list(range(len(ma_candidates)))
-
-    def find(x: int) -> int:
-        if parent[x] != x:
-            parent[x] = find(parent[x])  # path compression
-        return parent[x]
-
-    def union(x: int, y: int) -> None:
-        px, py = find(x), find(y)
-        if px != py:
-            # Always merge to lower index (earlier in queue)
-            if px < py:
-                parent[py] = px
-            else:
-                parent[px] = py
-
-    # LSH over FULL-TEXT minhashes at a low threshold: a copy embedded in a
-    # larger wrapper can have low Jaccard despite near-total containment, so
-    # the index only surfaces candidates and _should_merge_batch_pair decides.
-    lsh = MinHashLSH(threshold=LSH_INDEX_THRESHOLD, num_perm=MINHASH_NUM_PERM)
-    fingerprint_first_seen: dict[str, int] = {}
-
-    for idx, candidate in enumerate(ma_candidates):
-        if candidate.signature is None:
-            continue
-        first_seen_idx = fingerprint_first_seen.get(candidate.signature.content_fingerprint)
-        if first_seen_idx is None:
-            fingerprint_first_seen[candidate.signature.content_fingerprint] = idx
-        elif _should_merge_batch_pair(
-            first_seen_idx, ma_candidates[first_seen_idx], idx, candidate
-        ):
-            # Even exact fingerprints go through the decision gate: sibling
-            # exhibits of one accession must never merge.
-            union(idx, first_seen_idx)
-
-        # Query for similar items before inserting
-        similar_keys = lsh.query(candidate.signature.minhash)
-        for key in similar_keys:
-            other_idx = int(cast(str, key))
-            if _should_merge_batch_pair(
-                other_idx, ma_candidates[other_idx], idx, candidate
-            ):
-                union(idx, other_idx)
-        # Insert with index as key
-        lsh.insert(str(idx), candidate.signature.minhash)
-
-    # Group by root parent
-    groups: dict[int, list[tuple[int, AgreementCandidateResult]]] = {}
-    for idx, candidate in enumerate(ma_candidates):
-        root = find(idx)
-        if root not in groups:
-            groups[root] = []
-        groups[root].append((idx, candidate))
-
     results: list[StagedFiling] = []
-    for _, group in groups.items():
-        # Stable order: filing_date, then original index (.idx file order)
-        group.sort(key=lambda x: (x[1].filing_date, x[0]))
-
-        secondary_url: str | None = None
-        primary_idx, primary = group[0]
-
-        if len(group) > 1:
-            # Survivor rule: keep the most recent copy, unless it has
-            # drastically less parsed content than a complete one.
-            survivor_input = _candidate_survivor_input(primary_idx, primary)
-            by_url = {candidate.candidate_url: (idx, candidate) for idx, candidate in group}
-            for idx, candidate in group[1:]:
-                survivor_input, _ = pick_survivor(
-                    survivor_input, _candidate_survivor_input(idx, candidate)
-                )
-            primary_idx, primary = by_url[survivor_input.url]
-            other_urls = [
-                c.candidate_url for _, c in group if c.candidate_url != primary.candidate_url
-            ]
-            secondary_url = other_urls[0] if other_urls else None
+    for survivor in merge_batch_duplicates(ma_candidates):
+        primary = survivor.candidate
+        secondary_url = survivor.duplicate_urls[0] if survivor.duplicate_urls else None
+        if survivor.group_size > 1:
             context.log.info(
-                f"De-dup: {primary.candidate_url} (primary, survivor rule) has near-duplicate(s): {', '.join(other_urls)}"
+                f"De-dup: {primary.candidate_url} (primary, survivor rule) has near-duplicate(s): {', '.join(survivor.duplicate_urls)}"
             )
 
         results.append(
@@ -573,85 +418,3 @@ def _render_agreement_text_and_page_count(
         for page in pages
     ]
     return "\n\n".join(page for page in rendered_pages if page), len(pages)
-
-
-class _CliLogger:
-    def info(self, msg: str) -> None:
-        print(msg)
-
-    def warning(self, msg: str) -> None:
-        print(f"WARNING: {msg}")
-
-
-class _CliContext:
-    _log: _Logger = _CliLogger()
-
-    @property
-    def log(self) -> _Logger:
-        return self._log
-
-
-def _default_model_path() -> Path:
-    base_dir = Path(__file__).resolve().parents[1]
-    return base_dir / "models" / "exhibit_classifier" / "model_files" / "exhibit-classifier.joblib"
-
-
-# CLI for debug/troubleshoot (no Dagster, no DB): from repo root:
-#   cd etl && uv run python -m etl.domain.a_staging --start-date YYYY-MM-DD --days N
-# Optional: --model-path /path/to/exhibit-classifier.joblib
-# Writes results to etl/src/etl/models/exhibit_classifier/data/staging_data_<start>_<days>.txt
-
-
-def _parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="Run staging exhibit discovery and classification."
-    )
-    _ = parser.add_argument(
-        "--start-date",
-        required=True,
-        help="Start date in YYYY-MM-DD format.",
-    )
-    _ = parser.add_argument(
-        "--days",
-        type=int,
-        required=True,
-        help="Number of days after start-date to scan.",
-    )
-    _ = parser.add_argument(
-        "--model-path",
-        default=str(_default_model_path()),
-        help="Path to the trained exhibit classifier model.",
-    )
-    return parser.parse_args()
-
-
-def _run_cli() -> None:
-    args = _parse_args()
-    model_path = Path(cast(str, args.model_path))
-    start_date = cast(str, args.start_date)
-    days = cast(int, args.days)
-    classifier = ExhibitClassifier.load(model_path)
-    pipeline_config = PipelineConfig()
-    # Use classify_exhibit_candidates to get ALL candidates for logging
-    results = classify_exhibit_candidates(
-        exhibit_classifier=classifier,
-        context=_CliContext(),
-        start_date=start_date,
-        pipeline_config=pipeline_config,
-        days_override=days,
-    )
-
-    # Write ALL results to output file (not just M&A filings)
-    output_dir = Path(__file__).resolve().parents[1] / "models" / "exhibit_classifier" / "data"
-    output_file = output_dir / f"staging_data_{start_date}_{days}.txt"
-    with open(output_file, "w") as f:
-        _ = f.write(f"Found {len(results)} classified exhibit(s).\n")
-        for result in results:
-            _ = f.write(
-                f"{result.candidate_url} prob={result.ma_probability:.3f} is_ma={result.is_ma_agreement}\n"
-            )
-    print(f"Results written to {output_file}")
-
-
-if __name__ == "__main__":
-    _run_cli()

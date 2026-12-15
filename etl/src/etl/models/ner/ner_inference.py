@@ -12,26 +12,23 @@ if torch.cuda.is_available():
     torch.backends.cuda.matmul.allow_tf32 = True
     torch.backends.cudnn.allow_tf32 = True
 
-from transformers import AutoTokenizer
 from transformers.tokenization_utils_base import PreTrainedTokenizerBase
 
 if TYPE_CHECKING:
-    from .ner_constants import SPECIAL_TOKENS_TO_ADD
+    from .bioes import repair_stray_bioes
     from .ner_classes import NERTagger, ascii_lower
     from .torch_device import select_torch_device
 else:
     try:
-        from .ner_constants import SPECIAL_TOKENS_TO_ADD
+        from .bioes import repair_stray_bioes
         from .ner_classes import NERTagger, ascii_lower
         from .torch_device import select_torch_device
     except ImportError:  # pragma: no cover - supports running as a script
-        from ner_constants import SPECIAL_TOKENS_TO_ADD
+        from bioes import repair_stray_bioes
         from ner_classes import NERTagger, ascii_lower
         from torch_device import select_torch_device
 
 WindowItem: TypeAlias = dict[str, list[int]]
-
-SPECIAL_TOKENS: list[str] = [str(token) for token in SPECIAL_TOKENS_TO_ADD]
 
 
 class NERInference:
@@ -54,24 +51,18 @@ class NERInference:
     ) -> None:
         self.device = select_torch_device()
 
+        # The base model and tokenizer come from the local Hugging Face cache only.
         self.model: NERTagger = NERTagger.load_from_checkpoint(
-            ckpt_path, map_location=self.device
+            ckpt_path, map_location=self.device, local_files_only=True
         )
         _ = self.model.to(self.device)
         _ = self.model.eval()
 
-        # tokenizer consistent with training (special tokens added, no resize needed at inference)
         hparams = cast(object, self.model.hparams)
-        model_name = cast(str, getattr(hparams, "model_name"))
+        # NERTagger already added the special tokens and resized the embeddings to match.
         self.tokenizer: PreTrainedTokenizerBase = cast(
-            PreTrainedTokenizerBase,
-            AutoTokenizer.from_pretrained(model_name, use_fast=True),
+            PreTrainedTokenizerBase, self.model.tokenizer
         )
-        added_tokens = self.tokenizer.add_special_tokens(
-            {"additional_special_tokens": SPECIAL_TOKENS}
-        )
-        if added_tokens > 0:
-            _ = self.model.model.resize_token_embeddings(len(self.tokenizer))
 
         # Fallbacks for essential token IDs (safe-guards)
         pad_token_id = cast(int | None, self.tokenizer.pad_token_id)
@@ -111,25 +102,8 @@ class NERInference:
 
     # ---------------- Token aggregation over sliding windows (logit stitching) ----------------
     def _repair_bioes_ids(self, seq: list[int]) -> list[int]:
-        out = seq[:]
-        for t in range(len(out)):
-            lab = self.id2label[out[t]]
-            if lab == "O" or lab.startswith(("B-", "S-")):
-                continue
-            if t == 0:
-                ent = lab.split("-", 1)[1]
-                out[t] = self.label2id.get(f"B-{ent}", out[t])
-                continue
-            prev = self.id2label[out[t - 1]]
-            if prev == "O" or prev.startswith(("E-", "S-")):
-                ent = lab.split("-", 1)[1]
-                out[t] = self.label2id.get(f"B-{ent}", out[t])
-            elif prev.startswith(("B-", "I-")):
-                prev_ent = prev.split("-", 1)[1]
-                cur_ent = lab.split("-", 1)[1]
-                if prev_ent != cur_ent:
-                    out[t] = self.label2id.get(f"B-{cur_ent}", out[t])
-        return out
+        tags = repair_stray_bioes([self.id2label[i] for i in seq], self.label2id)
+        return [self.label2id[tag] for tag in tags]
 
     def _collapse_to_word_level(
         self,

@@ -2,9 +2,6 @@
 # Standard library
 import os
 import re
-import threading
-import time
-from collections import deque
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol, TypedDict, cast
@@ -13,7 +10,6 @@ from urllib.parse import urlparse
 # Third-party libraries
 import pandas as pd
 import requests
-from requests.api import get as requests_get
 
 from etl.domain.b_html_format import (
     PageFragment,
@@ -22,20 +18,12 @@ from etl.domain.b_html_format import (
     normalize_padded_quoted_terms as normalize_padded_quoted_terms,
     split_to_pages as split_to_pages,
 )
+from etl.domain.protocols import ContextProtocol as ContextProtocol, PrintLogger
 from etl.models.page_classifier_revamp.inference import (
     AgreementReviewSummary,
     build_agreement_review_summary,
 )
-from etl.utils.sec_utils import SEC_USER_AGENT
-
-
-# Rate limiting configuration
-_request_times: deque[float] = deque()
-_request_lock = threading.Lock()
-_RATE_LIMIT = 10  # requests per period
-_RATE_PERIOD = 1.025  # seconds
-_SEC_FETCH_MAX_ATTEMPTS = 3
-_SEC_FETCH_BACKOFF_SECONDS = 2.0
+from etl.utils.sec_fetch import pull_agreement_content as pull_agreement_content
 
 
 class ClassifierProbs(TypedDict):
@@ -73,14 +61,6 @@ class ReviewModelProtocol(Protocol):
         self,
         summaries: list[AgreementReviewSummary],
     ) -> list[ReviewPrediction]: ...
-
-
-class LoggerProtocol(Protocol):
-    def info(self, msg: str) -> None: ...
-
-
-class ContextProtocol(Protocol):
-    log: LoggerProtocol
 
 
 class AgreementRow(TypedDict):
@@ -129,80 +109,6 @@ class PageMetadata:
     review_flag: bool | None = None
     validation_priority: float | None = None
     gold_label: str | None = None
-
-
-def _wait_for_sec_rate_limit_slot() -> None:
-    with _request_lock:
-        now = time.time()
-        while _request_times and now - _request_times[0] >= _RATE_PERIOD:
-            _ = _request_times.popleft()
-
-        if len(_request_times) >= _RATE_LIMIT:
-            sleep_for = _RATE_PERIOD - (now - _request_times[0])
-            if sleep_for > 0:
-                time.sleep(sleep_for)
-
-        _request_times.append(time.time())
-
-
-def _is_retryable_sec_exception(exc: requests.exceptions.RequestException) -> bool:
-    if isinstance(exc, (requests.exceptions.Timeout, requests.exceptions.ConnectionError)):
-        return True
-    if not isinstance(exc, requests.exceptions.HTTPError):
-        return False
-    if exc.response is None:
-        return False
-    status_code = exc.response.status_code
-    return status_code == 429 or 500 <= status_code < 600
-
-
-def pull_agreement_content(
-    url: str,
-    timeout: float = 30.0,
-    *,
-    max_attempts: int = _SEC_FETCH_MAX_ATTEMPTS,
-    backoff_seconds: float = _SEC_FETCH_BACKOFF_SECONDS,
-) -> str:
-    """
-    Fetch the HTML content at the given URL with rate limiting.
-    Used in FROM_SCRATCH mode only.
-
-    Args:
-        url: The URL to pull.
-        timeout: Seconds to wait before timing out.
-        max_attempts: Number of attempts for retryable SEC failures.
-        backoff_seconds: Base delay between retries.
-
-    Returns:
-        The page's HTML content.
-
-    Raises:
-        requests.HTTPError: On bad HTTP status codes.
-        requests.exceptions.RequestException: On connection issues, timeouts, etc.
-    """
-    if max_attempts < 1:
-        raise ValueError("max_attempts must be at least 1.")
-
-    headers = {
-        "User-Agent": SEC_USER_AGENT,
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Encoding": "gzip, deflate",
-        "Host": "www.sec.gov",
-        "Connection": "keep-alive",
-    }
-    for attempt in range(1, max_attempts + 1):
-        _wait_for_sec_rate_limit_slot()
-        try:
-            resp = requests_get(url, headers=headers, timeout=timeout)
-            resp.raise_for_status()
-            return resp.text
-        except requests.exceptions.RequestException as exc:
-            should_retry = _is_retryable_sec_exception(exc)
-            if not should_retry or attempt == max_attempts:
-                raise
-            time.sleep(backoff_seconds * attempt)
-
-    raise RuntimeError("SEC fetch retry loop exited unexpectedly.")
 
 
 def classify(
@@ -369,6 +275,7 @@ def pre_process(
         Tuple of processed PageMetadata objects and a mapping of agreement UUIDs
         to whether they appear paginated.
     """
+    log = context.log if context else PrintLogger()
     staged_pages: list[PageMetadata] = []
     all_page_objs: list[PageMetadata] = []
     pagination_statuses: dict[str, bool] = {}
@@ -394,14 +301,10 @@ def pre_process(
         try:
             content = pull_agreement_content(raw_url)
         except requests.exceptions.RequestException as exc:
-            message = (
+            log.info(
                 f"Failed to fetch agreement {agreement['agreement_uuid']} from {raw_url} "
                 f"after SEC retries: {exc}. Skipping for now."
             )
-            if context:
-                context.log.info(message)
-            else:
-                print(message)
             continue
 
         # Split into individual pages
@@ -411,14 +314,9 @@ def pre_process(
         pagination_statuses[agreement["agreement_uuid"]] = is_paginated
 
         if not is_paginated:
-            if context:
-                context.log.info(
-                    f"Agreement {agreement['agreement_uuid']} likely is not paginated. Skipping page upload."
-                )
-            else:
-                print(
-                    f"Agreement {agreement['agreement_uuid']} likely is not paginated. Skipping page upload."
-                )
+            log.info(
+                f"Agreement {agreement['agreement_uuid']} likely is not paginated. Skipping page upload."
+            )
             continue
 
         # Format and classify
@@ -429,14 +327,9 @@ def pre_process(
             if not formatted:
                 continue
             if _count_alpha_tokens(formatted) > 2000:
-                if context:
-                    context.log.info(
-                        f"Agreement {agreement['agreement_uuid']} has a long page. Skipping page upload."
-                    )
-                else:
-                    print(
-                        f"Agreement {agreement['agreement_uuid']} has a long page. Skipping page upload."
-                    )
+                log.info(
+                    f"Agreement {agreement['agreement_uuid']} has a long page. Skipping page upload."
+                )
                 pagination_statuses[agreement["agreement_uuid"]] = False
                 page_objs = []
                 break
@@ -576,29 +469,3 @@ def cleanup(
     
     return mutable_page_objs
 
-
-if __name__ == "__main__":
-    from etl.models.page_classifier_revamp.inference import ClassifierInference
-    from etl.models.page_classifier_revamp.page_classifier_constants import (
-        CLASSIFIER_CRF_PATH,
-    )
-
-    clf_mdl = ClassifierInference(model_path=CLASSIFIER_CRF_PATH)
-
-    from etl.models.page_classifier_revamp.inference import ReviewModelInference
-
-    review_mdl = ReviewModelInference(page_classifier=clf_mdl)
-
-    _, _ = pre_process(
-        None,
-        [
-            {
-                "url": "https://www.sec.gov/Archives/edgar/data/1035884/000110465907050454/a07-17577_1ex2d1.htm",
-                "agreement_uuid": "foo",
-            }
-        ],
-        cast(ClassifierModelProtocol, cast(object, clf_mdl)),
-        cast(ReviewModelProtocol, cast(object, review_mdl)),
-    )
-
-    print()
