@@ -811,8 +811,6 @@ class AuthFlowTests(unittest.TestCase):
         existing_user_id = self._create_local_user(email="existing-google@example.com")
         original_oauth_fetch_json = backend_app._oauth_fetch_json
 
-        sent_verification = {"called": False}
-
         def _fake_oauth_fetch_json(
             url: str,
             *,

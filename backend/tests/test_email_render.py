@@ -46,17 +46,40 @@ class RenderReactEmailTemplateTests(unittest.TestCase):
         _ = tsx.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
         tsx.chmod(tsx.stat().st_mode | stat.S_IXUSR)
 
-    def _render(self) -> str:
+    def _render(self) -> tuple[str, str]:
         return email_runtime.render_react_email_template(
             template_name="verify-email", props={"VERIFY_URL": "https://example.com/v"}
         )
 
-    def test_render_returns_stdout_and_passes_props_on_stdin(self) -> None:
-        self._fake_tsx('read props; printf "<html>%s %s</html>\\n" "$2" "$props"')
-        self.assertEqual(
-            self._render(),
-            '<html>verify-email {"VERIFY_URL": "https://example.com/v"}</html>',
+    def _assert_503(self) -> None:
+        with self.assertRaises(HTTPException) as caught:
+            _ = self._render()
+        self.assertEqual(caught.exception.code, 503)
+
+    def test_render_returns_html_and_text_and_passes_props_on_stdin(self) -> None:
+        stdin_file = self.emails_dir / "stdin"
+        self._fake_tsx(
+            f'cat > "{stdin_file}"\n'
+            f'printf "\\n%s" "$2" >> "{stdin_file}"\n'
+            """echo '{"html": " <html>h</html> ", "text": " t "}'"""
         )
+        self.assertEqual(self._render(), ("<html>h</html>", "t"))
+        self.assertEqual(
+            stdin_file.read_text(encoding="utf-8").splitlines(),
+            ['{"VERIFY_URL": "https://example.com/v"}', "verify-email"],
+        )
+
+    def test_render_output_that_is_not_json_aborts_with_503(self) -> None:
+        self._fake_tsx("echo '<html>old output</html>'")
+        self._assert_503()
+
+    def test_render_output_without_text_aborts_with_503(self) -> None:
+        self._fake_tsx("""echo '{"html": "<html></html>"}'""")
+        self._assert_503()
+
+    def test_render_output_with_empty_html_aborts_with_503(self) -> None:
+        self._fake_tsx("""echo '{"html": " ", "text": "t"}'""")
+        self._assert_503()
 
     def test_render_failure_aborts_with_503(self) -> None:
         self._fake_tsx("echo broken >&2; exit 1")

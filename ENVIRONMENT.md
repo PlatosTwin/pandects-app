@@ -229,8 +229,7 @@ Test switch: `REGEN_READER_CONTRACT=1` rewrites the expected fixture of `etl/tes
 
 | Variable | Purpose | Secret |
 |---|---|---|
-| `MARIADB_ROOT_PASSWORD`, `MARIADB_PASSWORD` | Database passwords. | yes |
-| `MARIADB_HOST` | Database host. | no |
+| `MARIADB_ROOT_PASSWORD`, `MARIADB_PASSWORD` | Database passwords, set as Fly secrets on the `pandects-db` app. | yes |
 
 ## Docs
 
