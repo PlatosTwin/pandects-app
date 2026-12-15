@@ -8,7 +8,7 @@ import secrets
 from datetime import timedelta
 from functools import partial
 from collections.abc import Callable
-from typing import cast
+from typing import NoReturn, cast
 from urllib.parse import urlencode
 
 from flask import Blueprint, Flask, Response, abort, jsonify, make_response, request, current_app
@@ -19,7 +19,7 @@ from backend.auth import account, identity_links
 from backend.auth.account import AccountInputError
 from backend.auth.email_runtime import send_pandects_auth_email, verify_zitadel_signature
 from backend.auth.session_runtime import load_session_token as _load_session_token
-from backend.auth.mcp_runtime import McpAuthError
+from backend.auth.mcp_runtime import McpAuthError, UnsupportedIdentityProviderError
 from backend.routes.auth.cookies import (
     _clear_zitadel_link_cookie,
     _clear_zitadel_pending_cookie,
@@ -71,6 +71,17 @@ _ZITADEL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.@-]{0,199}$")
 _SUPPORT_CONTACT_EMAIL_SPELLED_OUT = (
     SUPPORT_CONTACT_EMAIL.replace("@", " [at] ").replace(".", " [dot] ")
 )
+
+
+def _abort_for_external_identity_error(exc: Exception) -> NoReturn:
+    """Map a failed external access-token check to the route's HTTP error."""
+    if isinstance(exc, UnsupportedIdentityProviderError):
+        abort(400, description="Unsupported external identity provider.")
+    if isinstance(exc, McpAuthError):
+        if exc.status_code >= 500:
+            abort(503, description="External identity provider is unavailable right now.")
+        abort(400, description="External access token is invalid or expired.")
+    abort(503, description="External identity provider is unavailable right now.")
 
 
 def _zitadel_authorize_start(
@@ -191,14 +202,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
                 provider_name=provider_name,
             )
         except Exception as exc:
-            message = str(exc)
-            if "Unsupported MCP identity provider" in message:
-                abort(400, description="Unsupported external identity provider.")
-            if isinstance(exc, McpAuthError):
-                if exc.status_code >= 500:
-                    abort(503, description="External identity provider is unavailable right now.")
-                abort(400, description="External access token is invalid or expired.")
-            abort(503, description="External identity provider is unavailable right now.")
+            _abort_for_external_identity_error(exc)
 
         try:
             status, link, code = _link_external_identity_for_user(
@@ -336,14 +340,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         except Exception as exc:
             deps.db.session.rollback()
             current_app.logger.exception("ZITADEL link completion failed.")
-            message = str(exc)
-            if "Unsupported MCP identity provider" in message:
-                abort(400, description="Unsupported external identity provider.")
-            if isinstance(exc, McpAuthError):
-                if exc.status_code >= 500:
-                    abort(503, description="External identity provider is unavailable right now.")
-                abort(400, description="External access token is invalid or expired.")
-            abort(503, description="External identity provider is unavailable right now.")
+            _abort_for_external_identity_error(exc)
 
         resp = make_response(
             jsonify(
@@ -551,14 +548,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         except Exception as exc:
             deps.db.session.rollback()
             current_app.logger.exception("ZITADEL website auth completion failed.")
-            message = str(exc)
-            if "Unsupported MCP identity provider" in message:
-                abort(400, description="Unsupported external identity provider.")
-            if isinstance(exc, McpAuthError):
-                if exc.status_code >= 500:
-                    abort(503, description="External identity provider is unavailable right now.")
-                abort(400, description="External access token is invalid or expired.")
-            abort(503, description="External identity provider is unavailable right now.")
+            _abort_for_external_identity_error(exc)
 
         response_payload = resp.get_json(silent=True)
         _clear_zitadel_web_cookie(resp)

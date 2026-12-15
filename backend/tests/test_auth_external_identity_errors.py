@@ -13,7 +13,7 @@ from backend.tests.test_auth_authorize_start import _STATE, _VERIFIER, _ZitadelC
 
 # backend.app reads the env at import, so the test support above comes first.
 import backend.app as backend_app
-from backend.auth.mcp_runtime import McpAuthError
+from backend.auth.mcp_runtime import McpAuthError, UnsupportedIdentityProviderError
 
 _UNSUPPORTED = (400, "Unsupported external identity provider.")
 _INVALID = (400, "External access token is invalid or expired.")
@@ -21,7 +21,7 @@ _UNAVAILABLE = (503, "External identity provider is unavailable right now.")
 
 # (exception raised by the identity check, expected status and message)
 _CASES = (
-    (RuntimeError("Unsupported MCP identity provider: nope."), _UNSUPPORTED),
+    (UnsupportedIdentityProviderError("Unsupported MCP identity provider: nope."), _UNSUPPORTED),
     (McpAuthError(status_code=401, message="bad token", www_authenticate="Bearer"), _INVALID),
     (McpAuthError(status_code=403, message="forbidden", www_authenticate="Bearer"), _INVALID),
     (McpAuthError(status_code=500, message="down", www_authenticate="Bearer"), _UNAVAILABLE),
