@@ -4,7 +4,7 @@ from dataclasses import replace
 from functools import lru_cache
 from typing import cast
 
-from marshmallow import ValidationError, fields as ma_fields, validate
+from marshmallow import ValidationError
 
 from backend.auth.mcp_runtime import McpPrincipal
 from backend.mcp.metrics import get_mcp_metrics_registry
@@ -17,15 +17,11 @@ from backend.mcp.tools.args_schemas import (
     list_agreements_args_schema,
     search_agreements_args_schema,
     McpAgreementTaxClausesArgsSchema,
-    McpAgreementIdentifierSchema,
     McpAgreementTrendsArgsSchema,
     McpBatchAgreementSectionsArgsSchema,
     McpBatchAgreementsArgsSchema,
     McpFilterOptionsArgsSchema,
     McpListAgreementSectionsArgsSchema,
-    McpListAgreementsExtraArgsSchema,
-    McpSearchAgreementsExtraArgsSchema,
-    McpSearchAgreementsFieldsArgsSchema,
     McpSectionArgsSchema,
     McpSectionsArgsSchema,
     McpSectionTaxClausesArgsSchema,
@@ -105,18 +101,12 @@ from backend.mcp.tools.output_schemas import (
 )
 from backend.mcp.tools.schema_utils import (
     _enum_array_schema,
-    _merge_schema_instances,
     _object_schema,
-    _schema_from_fields,
     _schema_input_schema,
     _structured_filter_properties,
 )
 from backend.routes.deps import AgreementsDeps, ReferenceDataDeps, SectionsServiceDeps
 from backend.services.tax_clauses_service import TaxClausesServiceDeps
-from backend.schemas.public_api import (
-    AgreementsBulkArgsSchema,
-    AgreementsIndexArgsSchema,
-)
 from backend.schemas.sections import SECTIONS_RESULT_METADATA_FIELDS
 from backend.schemas.tax_clauses import TaxClausesArgsSchema
 

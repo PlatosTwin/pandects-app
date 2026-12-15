@@ -79,11 +79,11 @@ the MCP surface. Machine-readable version:
 
 - **MCP:** MCP get_counsel_catalog rejects an invalid limit or query, tools/call answers the same over JSON and SSE, and get_server_metrics counts its own call.
 
-  get_counsel_catalog now validates its arguments. A limit that is not a positive integer (for example -1, 0, true or "5") or a query that is not a string returns a JSON-RPC -32602 error. Before, a negative or zero limit reached the SQL LIMIT, and a value of the wrong type was ignored. Null values and unknown keys are still accepted and ignored.
+  get_counsel_catalog now validates its arguments. A limit that is not a positive integer (for example -1, 0, 2.0, true or "5") or a query that is not a string returns a JSON-RPC -32602 error. Before, a negative or zero limit reached the SQL LIMIT, and a value of the wrong type, such as 2.0, was ignored. Null values and unknown keys are still accepted and ignored.
 
   The JSON and streamed (SSE) tools/call paths now share one error mapping, so an error has the same JSON-RPC code, message and data on both. A streamed get_server_metrics call used to report the metrics as they were just before the call; it now includes the call itself, as the JSON path always did.
 
-  NAICS industry labels in MCP results and in get_agreement_trends now come from the same cached map the REST API uses; the labels do not change. Tool names, arguments, input schemas and result shapes do not change.
+  NAICS industry labels in MCP results, in MCP get_agreement_trends and in REST /v1/agreement-trends now come from one cached map. The map is cached for up to 6 hours (TAXONOMY_TTL_SECONDS), so a change to the NAICS tables can take that long to show. In both trends responses, a NAICS code whose description is empty now shows the raw code instead of an empty label. All other labels are the same as before. Tool names, arguments, input schemas and result shapes do not change.
 
 ## 2026-11-18 — released 2026-11-18
 
