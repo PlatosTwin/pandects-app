@@ -7,8 +7,8 @@ import {
   type DragEndEvent,
 } from "@dnd-kit/core";
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Star } from "lucide-react";
 
 import { PageShell } from "@/components/PageShell";
@@ -33,6 +33,7 @@ import {
   fetchAgreementMetadataBatch,
   fetchSectionDetailsBatch,
 } from "@/components/favorites/api";
+import { filterFavorites, isFilter } from "@/components/favorites/helpers";
 import {
   EMPTY_FILTERS,
   type AgreementMetadata,
@@ -52,10 +53,12 @@ import {
   type FavoriteProject,
   type FavoriteTag,
 } from "@/lib/favorites-api";
+import { IS_SERVER_RENDER } from "@/lib/query-client";
 import { keys } from "@/lib/query-keys";
 
 const EMPTY_AGREEMENTS: Record<string, AgreementMetadata | null> = {};
 const EMPTY_SECTIONS: Record<string, SectionDetails | null> = {};
+const EMPTY_FAVORITES: Favorite[] = [];
 
 export default function FavoritesPage() {
   const { status, user } = useAuth();
@@ -68,8 +71,6 @@ export default function FavoritesPage() {
   } = useFavorites();
   const [filter, setFilter] = useState<Filter>("all");
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
-  const [favorites, setFavorites] = useState<Favorite[]>([]);
-  const [loading, setLoading] = useState(true);
   const [filters, setFilters] = useState<FavoriteFilters>(EMPTY_FILTERS);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkProjectId, setBulkProjectId] = useState("");
@@ -81,30 +82,49 @@ export default function FavoritesPage() {
     }),
   );
 
+  const signedIn = status === "authenticated" && !!user;
   useEffect(() => {
-    if (status !== "authenticated" || !user) return;
-    ensureProjectsLoaded();
-    setLoading(true);
-    listFavorites()
-      .then((rows) => {
-        const normalized = rows.map((row) => ({
-          ...row,
-          project_ids:
-            row.project_ids.length > 0 ? row.project_ids : [row.project_id],
-        }));
-        setFavorites(normalized);
-        for (const fav of normalized) {
-          setFavoriteTagsCache(fav.id, fav.tags);
-        }
-      })
-      .catch(() => {
-        toast({
-          title: "Couldn't load favorites",
-          variant: "destructive",
-        });
-      })
-      .finally(() => setLoading(false));
-  }, [status, user, toast, ensureProjectsLoaded, setFavoriteTagsCache]);
+    if (signedIn) ensureProjectsLoaded();
+  }, [signedIn, ensureProjectsLoaded]);
+
+  const queryClient = useQueryClient();
+  const userId = user?.id ?? null;
+  const listKey = useMemo(() => keys.favorites.list(userId), [userId]);
+  const favoritesQuery = useQuery({
+    queryKey: listKey,
+    queryFn: async () => {
+      const rows = await listFavorites();
+      const normalized = rows.map((row) => ({
+        ...row,
+        project_ids: row.project_ids.length > 0 ? row.project_ids : [row.project_id],
+      }));
+      for (const fav of normalized) {
+        setFavoriteTagsCache(fav.id, fav.tags);
+      }
+      return normalized;
+    },
+    enabled: signedIn && !IS_SERVER_RENDER,
+    // Load fresh on every visit, as the page always has; edits below write
+    // into this cache, so a background refetch is not needed.
+    staleTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const favorites = favoritesQuery.data ?? EMPTY_FAVORITES;
+  const loading = favoritesQuery.isPending;
+  const setFavorites = useCallback(
+    (update: (prev: Favorite[]) => Favorite[]) =>
+      queryClient.setQueryData<Favorite[]>(listKey, (prev) => (prev ? update(prev) : prev)),
+    [queryClient, listKey],
+  );
+
+  useEffect(() => {
+    if (!favoritesQuery.error) return;
+    toast({
+      title: "Couldn't load favorites",
+      variant: "destructive",
+    });
+  }, [favoritesQuery.error, toast]);
 
   // One batched request for agreement metadata (filtering + richer display)
   // instead of one request per favorite.
@@ -163,81 +183,22 @@ export default function FavoritesPage() {
     return next;
   }, [favorites]);
 
-  const visible = useMemo(() => {
-    const yearMin = filters.yearMin.trim() ? Number(filters.yearMin) : null;
-    const yearMax = filters.yearMax.trim() ? Number(filters.yearMax) : null;
-    const sizeMin = filters.sizeMinUsd.trim()
-      ? Number(filters.sizeMinUsd)
-      : null;
-    const sizeMax = filters.sizeMaxUsd.trim()
-      ? Number(filters.sizeMaxUsd)
-      : null;
-    const targetQ = filters.target.trim().toLowerCase();
-    const acquirerQ = filters.acquirer.trim().toLowerCase();
+  const visible = useMemo(
+    () => filterFavorites(favorites, { activeProjectId, filter, filters, agreementByUuid }),
+    [activeProjectId, filter, filters, favorites, agreementByUuid],
+  );
 
-    return favorites.filter((fav) => {
-      if (
-        activeProjectId !== null &&
-        !fav.project_ids.includes(activeProjectId) &&
-        fav.project_id !== activeProjectId
-      ) {
-        return false;
-      }
-      if (filter !== "all" && fav.item_type !== filter) return false;
-      if (filters.tagIds.length > 0) {
-        const ids = new Set(fav.tags.map((t) => t.id));
-        if (!filters.tagIds.every((id) => ids.has(id))) return false;
-      }
-
-      const agreement = fav.agreement_uuid
-        ? (agreementByUuid[fav.agreement_uuid] ?? null)
-        : null;
-      const ctxTarget = (
-        agreement?.target ??
-        (typeof fav.context?.target === "string"
-          ? (fav.context.target as string)
-          : "")
-      )
-        .toString()
-        .toLowerCase();
-      const ctxAcquirer = (
-        agreement?.acquirer ??
-        (typeof fav.context?.acquirer === "string"
-          ? (fav.context.acquirer as string)
-          : "")
-      )
-        .toString()
-        .toLowerCase();
-
-      if (targetQ && !ctxTarget.includes(targetQ)) return false;
-      if (acquirerQ && !ctxAcquirer.includes(acquirerQ)) return false;
-
-      // Year + size filters require agreement metadata to be loaded; if it
-      // hasn't loaded yet, exclude when the user has set those filters.
-      if (yearMin !== null || yearMax !== null) {
-        const year = agreement?.year ?? null;
-        if (year === null) return false;
-        if (yearMin !== null && year < yearMin) return false;
-        if (yearMax !== null && year > yearMax) return false;
-      }
-      if (sizeMin !== null || sizeMax !== null) {
-        const size = agreement?.transaction_price_total ?? null;
-        if (size === null) return false;
-        if (sizeMin !== null && size < sizeMin) return false;
-        if (sizeMax !== null && size > sizeMax) return false;
-      }
-      return true;
-    });
-  }, [activeProjectId, filter, filters, favorites, agreementByUuid]);
-
-  useEffect(() => {
-    setSelectedIds((prev) => {
-      if (prev.size === 0) return prev;
+  // Drop selected favorites that a filter change hid (adjusting state while
+  // rendering, instead of in an effect).
+  const [selectionVisible, setSelectionVisible] = useState(visible);
+  if (selectionVisible !== visible) {
+    setSelectionVisible(visible);
+    if (selectedIds.size > 0) {
       const visibleIds = new Set(visible.map((fav) => fav.id));
-      const next = new Set(Array.from(prev).filter((id) => visibleIds.has(id)));
-      return next.size === prev.size ? prev : next;
-    });
-  }, [visible]);
+      const next = new Set(Array.from(selectedIds).filter((id) => visibleIds.has(id)));
+      if (next.size !== selectedIds.size) setSelectedIds(next);
+    }
+  }
 
   if (status === "loading" || !user) {
     return (
@@ -499,7 +460,9 @@ export default function FavoritesPage() {
                   </div>
                   <Tabs
                     value={filter}
-                    onValueChange={(value) => setFilter(value as Filter)}
+                    onValueChange={(value) => {
+                      if (isFilter(value)) setFilter(value);
+                    }}
                     className="min-w-0"
                   >
                     <div className="max-w-full overflow-x-auto">

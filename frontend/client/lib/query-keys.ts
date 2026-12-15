@@ -91,6 +91,8 @@ export const keys = {
   },
   favorites: {
     all: ["favorites"] as const,
+    /** The user's whole favorites list (Favorites page). */
+    list: (userId: string | null) => ["favorites", "list", userId] as const,
     tags: ["favorites", "tags"] as const,
     projects: ["favorites", "projects"] as const,
     /** Batched agreement metadata for the Favorites page. */
