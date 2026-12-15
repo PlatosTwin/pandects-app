@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `261dc9f9`
+- Built from commit: `9bc5ea25`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -2198,7 +2198,7 @@ Nodes (9): _build_engine(), _load_results(), main(), _resolve_input(), _serializ
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `10.21 Enricher 0.10.0: blind body sample, body clause rules and the second review (2026-11-20)` connect `reader_index.py` to `public_api.py`, `10. Phases`, `AgreementReader.tsx`?**
-  _High betweenness centrality (0.188) - this node is a cross-community bridge._
+  _High betweenness centrality (0.177) - this node is a cross-community bridge._
 - **Are the 128 inferred relationships involving `PipelineConfig` (e.g. with `How to add an asset` and `Layers`) actually correct?**
   _`PipelineConfig` has 128 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `Public dump table allowlist`, `Bulk tooling dependencies (boto3, PyMySQL, PyYAML)`, `etl` to the rest of the system?**
@@ -2206,7 +2206,7 @@ _Questions this graph is uniquely positioned to answer:_
 - **Should `ner/config.py` be split into smaller, more focused modules?**
   _Cohesion score 0.06108597285067873 - nodes in this community are weakly interconnected._
 - **Why does `ReaderOutlineNode` connect `AgreementReader.tsx` to `reader_index.py`?**
-  _High betweenness centrality (0.173) - this node is a cross-community bridge._
+  _High betweenness centrality (0.165) - this node is a cross-community bridge._
 
 ### Low-confidence Hints
 _AMBIGUOUS edges — the extractor was unsure. Verify before acting on these._
