@@ -4,6 +4,7 @@ import unittest
 from collections.abc import Iterator
 from contextlib import contextmanager
 from decimal import Decimal
+from pathlib import Path
 from typing import cast
 from unittest.mock import Mock
 
@@ -12,6 +13,7 @@ from sqlalchemy.engine import Connection
 from etl.defs.resources import DBResource
 from etl.utils.pipeline_state_sql import canonical_stage_state_sql
 from etl.utils.summary_data import (
+    _SUMMARY_TABLES,
     _coerce_float,
     _coerce_int,
     _quantile,
@@ -25,11 +27,27 @@ _LOCK_RESULT = result_spec("scalar", "mappings", "all")
 _TRENDS_RESULT = result_spec("mappings", "all")
 
 
+_SUMMARY_TABLES_SQL = Path(__file__).resolve().parents[1] / "sql" / "migrations" / "20261215_summary_tables.sql"
+_SCHEMA_CHECK_RESULT = result_spec("scalars", "all")
+_OVERVIEW_ADDED_COLUMNS = ("metadata_covered_agreements", "taxonomy_covered_sections")
+
+
+def _schema_answer(
+    sql: str, *, tables: tuple[str, ...] = _SUMMARY_TABLES, columns: tuple[str, ...] = _OVERVIEW_ADDED_COLUMNS
+) -> FakeResult | None:
+    """Answer the summary schema check: which tables and added columns exist."""
+    if "FROM information_schema.tables" in sql:
+        return FakeResult([(name,) for name in tables], spec=_SCHEMA_CHECK_RESULT)
+    if "FROM information_schema.columns" in sql:
+        return FakeResult([(name,) for name in columns], spec=_SCHEMA_CHECK_RESULT)
+    return None
+
+
 def _lock_free(sql: str, _params: object) -> FakeResult:
-    """GET_LOCK succeeds; every other statement returns no rows."""
+    """GET_LOCK succeeds, the summary schema is complete, and every other statement returns no rows."""
     if "GET_LOCK" in sql:
         return FakeResult([{"got_lock": 1}])
-    return FakeResult()
+    return _schema_answer(sql) or FakeResult()
 
 
 class _TxnConnection(RecordingConnection):
@@ -261,25 +279,14 @@ class SummaryDataTests(unittest.TestCase):
             "NOT (COALESCE(a.gated, 0) = 1 AND COALESCE(a.verified, 0) = 0)",
             overview_insert_sql,
         )
-        ensure_table_sql = next(
-            sql
-            for sql in conn.executed_sql
-            if "CREATE TABLE IF NOT EXISTS pdx.agreement_overview_summary" in sql
+        # The overview table's DDL lives in the hand-run SQL file, not in the refresh.
+        summary_tables_sql = _SUMMARY_TABLES_SQL.read_text(encoding="utf-8")
+        self.assertIn("metadata_covered_agreements BIGINT NULL", summary_tables_sql)
+        self.assertIn("taxonomy_covered_sections BIGINT NULL", summary_tables_sql)
+        self.assertIn(
+            "ADD COLUMN IF NOT EXISTS metadata_covered_agreements BIGINT NULL", summary_tables_sql
         )
-        self.assertIn("metadata_covered_agreements BIGINT NULL", ensure_table_sql)
-        self.assertIn("taxonomy_covered_sections BIGINT NULL", ensure_table_sql)
-        self.assertTrue(
-            any(
-                "ADD COLUMN IF NOT EXISTS metadata_covered_agreements BIGINT NULL" in sql
-                for sql in conn.executed_sql
-            )
-        )
-        self.assertTrue(
-            any(
-                "ADD COLUMN IF NOT EXISTS taxonomy_covered_sections BIGINT NULL" in sql
-                for sql in conn.executed_sql
-            )
-        )
+        self.assertIn("ADD COLUMN IF NOT EXISTS taxonomy_covered_sections BIGINT NULL", summary_tables_sql)
         ownership_mix_insert_sql = next(
             sql
             for sql in conn.executed_sql
@@ -331,36 +338,16 @@ class SummaryDataTests(unittest.TestCase):
                 for sql in conn.executed_sql
             )
         )
-        self.assertTrue(
-            any(
-                "CREATE TABLE IF NOT EXISTS pdx.agreement_ownership_mix_summary" in sql
-                for sql in conn.executed_sql
-            )
-        )
-        self.assertTrue(
-            any(
-                "CREATE TABLE IF NOT EXISTS pdx.agreement_ownership_deal_size_summary" in sql
-                for sql in conn.executed_sql
-            )
-        )
-        self.assertTrue(
-            any(
-                "CREATE TABLE IF NOT EXISTS pdx.agreement_buyer_type_matrix_summary" in sql
-                for sql in conn.executed_sql
-            )
-        )
-        self.assertTrue(
-            any(
-                "CREATE TABLE IF NOT EXISTS pdx.agreement_target_industry_summary" in sql
-                for sql in conn.executed_sql
-            )
-        )
-        self.assertTrue(
-            any(
-                "CREATE TABLE IF NOT EXISTS pdx.agreement_industry_pairing_summary" in sql
-                for sql in conn.executed_sql
-            )
-        )
+        for table in (
+            "agreement_deal_type_summary",
+            "agreement_overview_summary",
+            "agreement_ownership_mix_summary",
+            "agreement_ownership_deal_size_summary",
+            "agreement_buyer_type_matrix_summary",
+            "agreement_target_industry_summary",
+            "agreement_industry_pairing_summary",
+        ):
+            self.assertIn(f"CREATE TABLE IF NOT EXISTS {table} (", summary_tables_sql)
 
     def test_refresh_summary_data_uses_canonical_stage_sql(self) -> None:
         conn = _run_refresh()
@@ -461,6 +448,44 @@ class RefreshSummaryTablesTests(unittest.TestCase):
         self.assertEqual(
             conn.events[-2:], ["SELECT RELEASE_LOCK(:lock_name)", "COMMIT"]
         )
+
+    def test_refresh_runs_no_ddl_on_permanent_tables(self) -> None:
+        conn = _run_refresh()
+
+        ddl = [
+            sql
+            for sql in conn.executed_sql
+            if re.match(r"^\s*(CREATE\s+TABLE|ALTER\s+TABLE)", sql, re.IGNORECASE)
+        ]
+        self.assertEqual(ddl, [])
+        checks = [sql for sql in conn.executed_sql if "information_schema" in sql]
+        self.assertEqual(len(checks), 2)
+        first_delete = next(i for i, sql in enumerate(conn.executed_sql) if sql.startswith("DELETE"))
+        self.assertLess(conn.executed_sql.index(checks[-1]), first_delete)
+
+    def test_missing_summary_table_stops_before_any_change_and_releases_the_lock(self) -> None:
+        def no_pairing_table(sql: str, params: object) -> FakeResult:
+            tables = tuple(t for t in _SUMMARY_TABLES if t != "agreement_industry_pairing_summary")
+            return _schema_answer(sql, tables=tables) or _lock_free(sql, params)
+
+        conn = _TxnConnection(no_pairing_table)
+        with self.assertRaisesRegex(RuntimeError, "agreement_industry_pairing_summary"):
+            refresh_summary_data(None, cast(DBResource, cast(object, _TxnDB(conn))))
+
+        self.assertFalse(any(sql.startswith(("DELETE", "INSERT", "CREATE")) for sql in conn.executed_sql))
+        self.assertEqual(conn.events[-2:], ["SELECT RELEASE_LOCK(:lock_name)", "COMMIT"])
+
+    def test_missing_overview_column_names_the_sql_file(self) -> None:
+        def no_taxonomy_column(sql: str, params: object) -> FakeResult:
+            return _schema_answer(sql, columns=("metadata_covered_agreements",)) or _lock_free(sql, params)
+
+        conn = _TxnConnection(no_taxonomy_column)
+        with self.assertRaisesRegex(
+            RuntimeError, r"taxonomy_covered_sections\. Run etl/sql/migrations/20261215_summary_tables\.sql"
+        ):
+            refresh_summary_data(None, cast(DBResource, cast(object, _TxnDB(conn))))
+
+        self.assertFalse(any(sql.startswith(("DELETE", "INSERT", "CREATE")) for sql in conn.executed_sql))
 
     def test_busy_lock_skips_the_refresh(self) -> None:
         context = Mock()

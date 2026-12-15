@@ -19,6 +19,11 @@ from etl.domain.i_tx_metadata_schema import (
 )
 
 
+# Owner ruling; do not change without the owner. A deal still "pending" with a filing
+# date this many years ago or more gets no deal_status.
+PENDING_MAX_AGE_YEARS = 3
+
+
 def build_web_search_runtime_metadata(
     *,
     response_usage: Dict[str, Any],
@@ -146,6 +151,7 @@ def map_consideration_type_to_db(value: Optional[str]) -> Optional[str]:
         return "stock"
     if value == "mixed":
         return "mixed"
+    # Owner ruling; do not change without the owner: "unknown" is stored as NULL.
     if value == "unknown":
         return None
     raise ValueError(f"Unexpected consideration_type: {value}")
@@ -160,6 +166,8 @@ def map_public_flag_to_type(value: object | None) -> Optional[str]:
 
 
 def _close_before_announce_allowed_for_target(tx_metadata_obj: Dict[str, Any]) -> bool:
+    """Owner ruling; do not change without the owner: a private target may close before
+    the announce date. A public or unknown target may not."""
     target_public = tx_metadata_obj.get("target_public")
     if target_public is None:
         return False
@@ -328,6 +336,7 @@ def _deal_status(
     if deal_status_raw is not None:
         if not isinstance(deal_status_raw, str):
             raise TypeError("deal_status must be a string or null.")
+        # Owner ruling; do not change without the owner: "unknown" is stored as NULL.
         if deal_status_raw == "unknown":
             deal_status = None
         else:
@@ -360,7 +369,7 @@ def build_tx_metadata_update_params(
     agreement_uuid: str,
     tx_metadata_obj: Dict[str, Any],
     filing_date: object | None = None,
-    pending_max_age_years: int = 3,
+    pending_max_age_years: int = PENDING_MAX_AGE_YEARS,
     today: date | None = None,
 ) -> Dict[str, Any]:
     if pending_max_age_years < 0:
@@ -525,7 +534,7 @@ def build_tx_metadata_update_params_web_search_only(
     response_usage: Dict[str, Any],
     search_count: int = 0,
     filing_date: object | None = None,
-    pending_max_age_years: int = 3,
+    pending_max_age_years: int = PENDING_MAX_AGE_YEARS,
     today: date | None = None,
 ) -> Dict[str, Any]:
     """Build UPDATE params for web-search mode: same as full but omit target, acquirer, deal_type.

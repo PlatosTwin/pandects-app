@@ -25,6 +25,13 @@ from etl.models.page_classifier_revamp.inference import (
 )
 from etl.utils.sec_fetch import pull_agreement_content as pull_agreement_content
 
+# The pagination gate. Owner ruling; do not change, and do not ingest what it skips,
+# without the owner. A filing with this many pages or fewer is treated as not paginated,
+# and a page with more alphabetic tokens than the limit marks the whole filing as not
+# paginated. Neither filing gets page rows.
+_PAGINATION_GATE_MAX_UNPAGINATED_PAGES = 10
+_PAGINATION_GATE_MAX_PAGE_ALPHA_TOKENS = 2000
+
 
 class ClassifierProbs(TypedDict):
     front_matter: float
@@ -310,7 +317,7 @@ def pre_process(
         # Split into individual pages
         pages = split_to_pages(content, is_txt, is_html)
 
-        is_paginated = len(pages) > 10
+        is_paginated = len(pages) > _PAGINATION_GATE_MAX_UNPAGINATED_PAGES
         pagination_statuses[agreement["agreement_uuid"]] = is_paginated
 
         if not is_paginated:
@@ -326,7 +333,7 @@ def pre_process(
             formatted = _format_page(page, is_txt, is_html)
             if not formatted:
                 continue
-            if _count_alpha_tokens(formatted) > 2000:
+            if _count_alpha_tokens(formatted) > _PAGINATION_GATE_MAX_PAGE_ALPHA_TOKENS:
                 log.info(
                     f"Agreement {agreement['agreement_uuid']} has a long page. Skipping page upload."
                 )
