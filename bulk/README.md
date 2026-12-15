@@ -129,9 +129,26 @@ Failure recovery:
   `dumps/latest.json`, so the public dump version changes only at the last
   copy. Copy the remaining pointers by hand from the keys in the log
   (`logical_backups/` pointers private, `dumps/` pointers public-read). Then
-  run the step 3b `render_changelog.py release` command from the script with
-  this push's timestamp and dump checksum, and upload the changelog as in the
-  next item. Or re-run the whole script, which publishes a new timestamp.
+  roll the changelog release (step 3b) by hand. The failed push keeps its
+  session folder `<BACKUP_ROOT>/<ts>/` (`/tmp/db_sync_artifacts/<ts>/` unless
+  `BULK_ARTIFACT_ROOT` is set), which holds the precheck's `row_counts.json`
+  and the dump checksum file:
+
+  ```bash
+  TS=<ts>   # the push timestamp, YYYY-MM-DD_HH-MM-SS
+  SESSION=/tmp/db_sync_artifacts/$TS
+  bulk/.venv/bin/python3 bulk/changelog/render_changelog.py release \
+    --version "${TS%%_*}" \
+    --released "$(date -u +"%Y-%m-%dT%H:%M:%SZ")" \
+    --dump-sha256 "$(cut -d' ' -f1 "$SESSION/public_$TS.sql.gz.sha256")" \
+    --dump-key "dumps/public_$TS.sql.gz" \
+    --dbml bulk/schema_docs/pandects.dbml \
+    --counts-in "$SESSION/row_counts.json" \
+    --json-out "$SESSION/changelog.json"
+  ```
+
+  Then upload `$SESSION/changelog.json` as in the next item. Or re-run the
+  whole script, which publishes a new timestamp.
 - Push fails **at step 3c** (roll-up done, changelog upload failed): do not
   revert the repo — the release is already stamped for a published dump.
   Re-render and upload by hand:
