@@ -25,7 +25,6 @@ from backend.services.sections_service import run_sections
 from backend.services.text_search_plans import (
     SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE,
     TEXT_PLAN_DATE_SCAN,
-    TEXT_PLAN_FULLTEXT,
     TEXT_QUERY_TOO_EXPENSIVE_MESSAGE,
     _TEXT_PLAN_COLD_RETRY_SECONDS,
     _remember_text_plan,
