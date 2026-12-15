@@ -1,0 +1,2135 @@
+{
+ "batch": {
+  "interpretation": {
+   "notes": [
+    "No retrievable agreement was found for agreement_uuid(s): missing. These are omitted from results entirely; they are not agreements with empty metadata. Verify the UUID with search_agreements or list_agreements."
+   ],
+   "unresolved_agreement_uuids": [
+    "missing"
+   ]
+  },
+  "results": [
+   {
+    "acquirer": "Grain Buyer",
+    "acquirer_counsel": [
+     "Skadden, Arps, Slate, Meagher & Flom LLP"
+    ],
+    "acquirer_industry": "1112",
+    "acquirer_industry_label": "Agriculture, Forestry, Fishing and Hunting",
+    "acquirer_pe": 0,
+    "acquirer_type": "public",
+    "agreement_uuid": "a5",
+    "announce_date": null,
+    "attitude": "hostile",
+    "close_date": null,
+    "deal_status": "pending",
+    "deal_type": "tender",
+    "exhibit_type": null,
+    "filing_company_cik": null,
+    "filing_company_name": null,
+    "filing_date": "2022-09-09",
+    "form_type": null,
+    "prob_filing": null,
+    "purpose": "financial",
+    "target": "Farm Target",
+    "target_counsel": [],
+    "target_industry": "111",
+    "target_industry_label": "Crop Production",
+    "target_pe": 1,
+    "target_type": "private",
+    "transaction_consideration": "stock",
+    "transaction_price_assets": null,
+    "transaction_price_buyer_owned": null,
+    "transaction_price_cash": null,
+    "transaction_price_rollover": null,
+    "transaction_price_stock": null,
+    "transaction_price_total": null,
+    "url": "http://example.com/a5",
+    "year": 2022
+   },
+   {
+    "acquirer": "Acquirer A",
+    "acquirer_counsel": [
+     "Skadden, Arps, Slate, Meagher & Flom LLP"
+    ],
+    "acquirer_industry": "tech",
+    "acquirer_industry_label": null,
+    "acquirer_pe": 0,
+    "acquirer_type": "public",
+    "agreement_uuid": "a1",
+    "announce_date": null,
+    "attitude": "friendly",
+    "close_date": null,
+    "deal_status": "complete",
+    "deal_type": "merger",
+    "exhibit_type": null,
+    "filing_company_cik": null,
+    "filing_company_name": null,
+    "filing_date": "2020-01-01",
+    "form_type": null,
+    "prob_filing": null,
+    "purpose": "strategic",
+    "target": "Target A",
+    "target_counsel": [
+     "Wachtell, Lipton, Rosen & Katz"
+    ],
+    "target_industry": "tech",
+    "target_industry_label": null,
+    "target_pe": 0,
+    "target_type": "public",
+    "transaction_consideration": "cash",
+    "transaction_price_assets": null,
+    "transaction_price_buyer_owned": null,
+    "transaction_price_cash": null,
+    "transaction_price_rollover": null,
+    "transaction_price_stock": null,
+    "transaction_price_total": null,
+    "url": "http://example.com/a1",
+    "year": 2020
+   }
+  ],
+  "returned_count": 2,
+  "unresolved_agreement_uuids": [
+   "missing"
+  ]
+ },
+ "filter_options_counsel": {
+  "acquirer_counsels": [
+   "Skadden, Arps, Slate, Meagher & Flom LLP",
+   "Wachtell, Lipton, Rosen & Katz"
+  ],
+  "field_metadata": {
+   "acquirer_counsels": {
+    "applies_to": [
+     "agreements",
+     "sections"
+    ],
+    "recommended_tools": [
+     "search_agreements",
+     "list_agreements",
+     "search_sections"
+    ],
+    "retrieval_parameter": "acquirer_counsel",
+    "value_kind": "exact_string"
+   },
+   "purposes": {
+    "applies_to": [
+     "agreements",
+     "sections"
+    ],
+    "recommended_tools": [
+     "search_agreements",
+     "list_agreements",
+     "search_sections"
+    ],
+    "retrieval_parameter": "purpose",
+    "value_kind": "exact_string"
+   },
+   "target_counsels": {
+    "applies_to": [
+     "agreements",
+     "sections"
+    ],
+    "examples": [
+     [
+      "Wachtell, Lipton, Rosen & Katz"
+     ]
+    ],
+    "recommended_tools": [
+     "search_agreements",
+     "list_agreements",
+     "search_sections"
+    ],
+    "retrieval_parameter": "target_counsel",
+    "value_kind": "exact_string"
+   }
+  },
+  "fields": [
+   "target_counsels",
+   "acquirer_counsels",
+   "purposes"
+  ],
+  "purposes": [
+   "financial",
+   "strategic"
+  ],
+  "retrieval_parameter_map": {
+   "acquirer_counsels": "acquirer_counsel",
+   "acquirer_industries": "acquirer_industry",
+   "acquirer_pes": "acquirer_pe",
+   "acquirer_types": "acquirer_type",
+   "acquirers": "acquirer",
+   "attitudes": "attitude",
+   "deal_statuses": "deal_status",
+   "deal_types": "deal_type",
+   "purposes": "purpose",
+   "target_counsels": "target_counsel",
+   "target_industries": "target_industry",
+   "target_pes": "target_pe",
+   "target_types": "target_type",
+   "targets": "target",
+   "transaction_considerations": "transaction_consideration",
+   "transaction_price_assets": "transaction_price_assets",
+   "transaction_price_buyer_owned": "transaction_price_buyer_owned",
+   "transaction_price_cashes": "transaction_price_cash",
+   "transaction_price_rollovers": "transaction_price_rollover",
+   "transaction_price_stocks": "transaction_price_stock",
+   "transaction_price_totals": "transaction_price_total"
+  },
+  "target_counsels": [
+   "Skadden, Arps, Slate, Meagher & Flom LLP",
+   "Wachtell, Lipton, Rosen & Katz"
+  ]
+ },
+ "filter_options_default": {
+  "acquirer_counsels": [
+   "Skadden, Arps, Slate, Meagher & Flom LLP",
+   "Wachtell, Lipton, Rosen & Katz"
+  ],
+  "acquirer_industries": [
+   "1112",
+   "tech"
+  ],
+  "acquirer_pes": [
+   "true",
+   "false"
+  ],
+  "acquirer_types": [
+   "public"
+  ],
+  "acquirers": [
+   "Acquirer A",
+   "Buyer B",
+   "Grain Buyer"
+  ],
+  "attitudes": [
+   "friendly",
+   "hostile"
+  ],
+  "deal_statuses": [
+   "complete",
+   "pending"
+  ],
+  "deal_types": [
+   "merger",
+   "tender"
+  ],
+  "field_metadata": {
+   "acquirer_counsels": {
+    "applies_to": [
+     "agreements",
+     "sections"
+    ],
+    "recommended_tools": [
+     "search_agreements",
+     "list_agreements",
+     "search_sections"
+    ],
+    "retrieval_parameter": "acquirer_counsel",
+    "value_kind": "exact_string"
+   },
+   "acquirer_industries": {
+    "applies_to": [
+     "agreements",
+     "sections"
+    ],
+    "recommended_tools": [
+     "search_agreements",
+     "list_agreements",
+     "search_sections"
+    ],
+    "retrieval_parameter": "acquirer_industry",
+    "value_kind": "exact_string"
+   },
+   "acquirer_pes": {
+    "allowed_values": [
+     "true",
+     "false"
+    ],
+    "applies_to": [
+     "agreements",
+     "sections"
+    ],
+    "recommended_tools": [
+     "search_agreements",
+     "list_agreements",
+     "search_sections"
+    ],
+    "retrieval_parameter": "acquirer_pe",
+    "value_kind": "string_boolean"
+   },
+   "acquirer_types": {
+    "applies_to": [
+     "agreements",
+     "sections"
+    ],
+    "recommended_tools": [
+     "search_agreements",
+     "list_agreements",
+     "search_sections"
+    ],
+    "retrieval_parameter": "acquirer_type",
+    "value_kind": "exact_string"
+   },
+   "acquirers": {
+    "applies_to": [
+     "agreements",
+     "sections"
+    ],
+    "examples": [
+     [
+      "Acquirer A"
+     ]
+    ],
+    "recommended_tools": [
+     "search_agreements",
+     "list_agreements",
+     "search_sections"
+    ],
+    "retrieval_parameter": "acquirer",
+    "value_kind": "exact_string"
+   },
+   "attitudes": {
+    "applies_to": [
+     "agreements",
+     "sections"
+    ],
+    "recommended_tools": [
+     "search_agreements",
+     "list_agreements",
+     "search_sections"
+    ],
+    "retrieval_parameter": "attitude",
+    "value_kind": "exact_string"
+   },
+   "deal_statuses": {
+    "applies_to": [
+     "agreements",
+     "sections"
+    ],
+    "recommended_tools": [
+     "search_agreements",
+     "list_agreements",
+     "search_sections"
+    ],
+    "retrieval_parameter": "deal_status",
+    "value_kind": "exact_string"
+   },
+   "deal_types": {
+    "applies_to": [
+     "agreements",
+     "sections"
+    ],
+    "recommended_tools": [
+     "search_agreements",
+     "list_agreements",
+     "search_sections"
+    ],
+    "retrieval_parameter": "deal_type",
+    "value_kind": "exact_string"
+   },
+   "purposes": {
+    "applies_to": [
+     "agreements",
+     "sections"
+    ],
+    "recommended_tools": [
+     "search_agreements",
+     "list_agreements",
+     "search_sections"
+    ],
+    "retrieval_parameter": "purpose",
+    "value_kind": "exact_string"
+   },
+   "target_counsels": {
+    "applies_to": [
+     "agreements",
+     "sections"
+    ],
+    "examples": [
+     [
+      "Wachtell, Lipton, Rosen & Katz"
+     ]
+    ],
+    "recommended_tools": [
+     "search_agreements",
+     "list_agreements",
+     "search_sections"
+    ],
+    "retrieval_parameter": "target_counsel",
+    "value_kind": "exact_string"
+   },
+   "target_industries": {
+    "applies_to": [
+     "agreements",
+     "sections"
+    ],
+    "recommended_tools": [
+     "search_agreements",
+     "list_agreements",
+     "search_sections"
+    ],
+    "retrieval_parameter": "target_industry",
+    "value_kind": "exact_string"
+   },
+   "target_pes": {
+    "allowed_values": [
+     "true",
+     "false"
+    ],
+    "applies_to": [
+     "agreements",
+     "sections"
+    ],
+    "recommended_tools": [
+     "search_agreements",
+     "list_agreements",
+     "search_sections"
+    ],
+    "retrieval_parameter": "target_pe",
+    "value_kind": "string_boolean"
+   },
+   "target_types": {
+    "applies_to": [
+     "agreements",
+     "sections"
+    ],
+    "recommended_tools": [
+     "search_agreements",
+     "list_agreements",
+     "search_sections"
+    ],
+    "retrieval_parameter": "target_type",
+    "value_kind": "exact_string"
+   },
+   "targets": {
+    "applies_to": [
+     "agreements",
+     "sections"
+    ],
+    "examples": [
+     [
+      "Target A"
+     ]
+    ],
+    "recommended_tools": [
+     "search_agreements",
+     "list_agreements",
+     "search_sections"
+    ],
+    "retrieval_parameter": "target",
+    "value_kind": "exact_string"
+   },
+   "transaction_considerations": {
+    "applies_to": [
+     "agreements",
+     "sections"
+    ],
+    "recommended_tools": [
+     "search_agreements",
+     "list_agreements",
+     "search_sections"
+    ],
+    "retrieval_parameter": "transaction_consideration",
+    "value_kind": "exact_string"
+   },
+   "transaction_price_assets": {
+    "allowed_values": [
+     "0 - 100M",
+     "100M - 250M",
+     "250M - 500M",
+     "500M - 750M",
+     "750M - 1B",
+     "1B - 2B",
+     "2B - 5B",
+     "5B - 10B",
+     "10B - 20B",
+     "20B+"
+    ],
+    "applies_to": [
+     "agreements",
+     "sections"
+    ],
+    "recommended_tools": [
+     "search_agreements",
+     "list_agreements",
+     "search_sections"
+    ],
+    "retrieval_parameter": "transaction_price_assets",
+    "value_kind": "bucket"
+   },
+   "transaction_price_buyer_owned": {
+    "allowed_values": [
+     "0 - 100M",
+     "100M - 250M",
+     "250M - 500M",
+     "500M - 750M",
+     "750M - 1B",
+     "1B - 2B",
+     "2B - 5B",
+     "5B - 10B",
+     "10B - 20B",
+     "20B+"
+    ],
+    "applies_to": [
+     "agreements",
+     "sections"
+    ],
+    "recommended_tools": [
+     "search_agreements",
+     "list_agreements",
+     "search_sections"
+    ],
+    "retrieval_parameter": "transaction_price_buyer_owned",
+    "value_kind": "bucket"
+   },
+   "transaction_price_cashes": {
+    "allowed_values": [
+     "0 - 100M",
+     "100M - 250M",
+     "250M - 500M",
+     "500M - 750M",
+     "750M - 1B",
+     "1B - 2B",
+     "2B - 5B",
+     "5B - 10B",
+     "10B - 20B",
+     "20B+"
+    ],
+    "applies_to": [
+     "agreements",
+     "sections"
+    ],
+    "recommended_tools": [
+     "search_agreements",
+     "list_agreements",
+     "search_sections"
+    ],
+    "retrieval_parameter": "transaction_price_cash",
+    "value_kind": "bucket"
+   },
+   "transaction_price_rollovers": {
+    "allowed_values": [
+     "0 - 100M",
+     "100M - 250M",
+     "250M - 500M",
+     "500M - 750M",
+     "750M - 1B",
+     "1B - 2B",
+     "2B - 5B",
+     "5B - 10B",
+     "10B - 20B",
+     "20B+"
+    ],
+    "applies_to": [
+     "agreements",
+     "sections"
+    ],
+    "recommended_tools": [
+     "search_agreements",
+     "list_agreements",
+     "search_sections"
+    ],
+    "retrieval_parameter": "transaction_price_rollover",
+    "value_kind": "bucket"
+   },
+   "transaction_price_stocks": {
+    "allowed_values": [
+     "0 - 100M",
+     "100M - 250M",
+     "250M - 500M",
+     "500M - 750M",
+     "750M - 1B",
+     "1B - 2B",
+     "2B - 5B",
+     "5B - 10B",
+     "10B - 20B",
+     "20B+"
+    ],
+    "applies_to": [
+     "agreements",
+     "sections"
+    ],
+    "recommended_tools": [
+     "search_agreements",
+     "list_agreements",
+     "search_sections"
+    ],
+    "retrieval_parameter": "transaction_price_stock",
+    "value_kind": "bucket"
+   },
+   "transaction_price_totals": {
+    "allowed_values": [
+     "0 - 100M",
+     "100M - 250M",
+     "250M - 500M",
+     "500M - 750M",
+     "750M - 1B",
+     "1B - 2B",
+     "2B - 5B",
+     "5B - 10B",
+     "10B - 20B",
+     "20B+"
+    ],
+    "applies_to": [
+     "agreements",
+     "sections"
+    ],
+    "examples": [
+     [
+      "100M - 250M"
+     ]
+    ],
+    "recommended_tools": [
+     "search_agreements",
+     "list_agreements",
+     "search_sections"
+    ],
+    "retrieval_parameter": "transaction_price_total",
+    "value_kind": "bucket"
+   }
+  },
+  "fields": [
+   "targets",
+   "acquirers",
+   "transaction_price_totals",
+   "transaction_price_stocks",
+   "transaction_price_cashes",
+   "transaction_price_assets",
+   "transaction_price_rollovers",
+   "transaction_price_buyer_owned",
+   "transaction_considerations",
+   "target_types",
+   "acquirer_types",
+   "target_counsels",
+   "acquirer_counsels",
+   "target_industries",
+   "acquirer_industries",
+   "deal_statuses",
+   "attitudes",
+   "deal_types",
+   "purposes",
+   "target_pes",
+   "acquirer_pes"
+  ],
+  "industry_labels": {
+   "111": "Crop Production",
+   "1112": "Agriculture, Forestry, Fishing and Hunting"
+  },
+  "purposes": [
+   "financial",
+   "strategic"
+  ],
+  "retrieval_parameter_map": {
+   "acquirer_counsels": "acquirer_counsel",
+   "acquirer_industries": "acquirer_industry",
+   "acquirer_pes": "acquirer_pe",
+   "acquirer_types": "acquirer_type",
+   "acquirers": "acquirer",
+   "attitudes": "attitude",
+   "deal_statuses": "deal_status",
+   "deal_types": "deal_type",
+   "purposes": "purpose",
+   "target_counsels": "target_counsel",
+   "target_industries": "target_industry",
+   "target_pes": "target_pe",
+   "target_types": "target_type",
+   "targets": "target",
+   "transaction_considerations": "transaction_consideration",
+   "transaction_price_assets": "transaction_price_assets",
+   "transaction_price_buyer_owned": "transaction_price_buyer_owned",
+   "transaction_price_cashes": "transaction_price_cash",
+   "transaction_price_rollovers": "transaction_price_rollover",
+   "transaction_price_stocks": "transaction_price_stock",
+   "transaction_price_totals": "transaction_price_total"
+  },
+  "target_counsels": [
+   "Skadden, Arps, Slate, Meagher & Flom LLP",
+   "Wachtell, Lipton, Rosen & Katz"
+  ],
+  "target_industries": [
+   "111",
+   "tech"
+  ],
+  "target_pes": [
+   "true",
+   "false"
+  ],
+  "target_types": [
+   "private",
+   "public"
+  ],
+  "targets": [
+   "Company B",
+   "Farm Target",
+   "Target A"
+  ],
+  "transaction_considerations": [
+   "cash",
+   "stock"
+  ],
+  "transaction_price_assets": [
+   "0 - 100M",
+   "100M - 250M",
+   "250M - 500M",
+   "500M - 750M",
+   "750M - 1B",
+   "1B - 2B",
+   "2B - 5B",
+   "5B - 10B",
+   "10B - 20B",
+   "20B+"
+  ],
+  "transaction_price_buyer_owned": [
+   "0 - 100M",
+   "100M - 250M",
+   "250M - 500M",
+   "500M - 750M",
+   "750M - 1B",
+   "1B - 2B",
+   "2B - 5B",
+   "5B - 10B",
+   "10B - 20B",
+   "20B+"
+  ],
+  "transaction_price_cashes": [
+   "0 - 100M",
+   "100M - 250M",
+   "250M - 500M",
+   "500M - 750M",
+   "750M - 1B",
+   "1B - 2B",
+   "2B - 5B",
+   "5B - 10B",
+   "10B - 20B",
+   "20B+"
+  ],
+  "transaction_price_rollovers": [
+   "0 - 100M",
+   "100M - 250M",
+   "250M - 500M",
+   "500M - 750M",
+   "750M - 1B",
+   "1B - 2B",
+   "2B - 5B",
+   "5B - 10B",
+   "10B - 20B",
+   "20B+"
+  ],
+  "transaction_price_stocks": [
+   "0 - 100M",
+   "100M - 250M",
+   "250M - 500M",
+   "500M - 750M",
+   "750M - 1B",
+   "1B - 2B",
+   "2B - 5B",
+   "5B - 10B",
+   "10B - 20B",
+   "20B+"
+  ],
+  "transaction_price_totals": [
+   "0 - 100M",
+   "100M - 250M",
+   "250M - 500M",
+   "500M - 750M",
+   "750M - 1B",
+   "1B - 2B",
+   "2B - 5B",
+   "5B - 10B",
+   "10B - 20B",
+   "20B+"
+  ]
+ },
+ "filter_options_industries": {
+  "acquirer_industries": [
+   "1112",
+   "tech"
+  ],
+  "field_metadata": {
+   "acquirer_industries": {
+    "applies_to": [
+     "agreements",
+     "sections"
+    ],
+    "recommended_tools": [
+     "search_agreements",
+     "list_agreements",
+     "search_sections"
+    ],
+    "retrieval_parameter": "acquirer_industry",
+    "value_kind": "exact_string"
+   },
+   "target_industries": {
+    "applies_to": [
+     "agreements",
+     "sections"
+    ],
+    "recommended_tools": [
+     "search_agreements",
+     "list_agreements",
+     "search_sections"
+    ],
+    "retrieval_parameter": "target_industry",
+    "value_kind": "exact_string"
+   }
+  },
+  "fields": [
+   "target_industries",
+   "acquirer_industries"
+  ],
+  "industry_labels": {
+   "111": "Crop Production",
+   "1112": "Agriculture, Forestry, Fishing and Hunting"
+  },
+  "retrieval_parameter_map": {
+   "acquirer_counsels": "acquirer_counsel",
+   "acquirer_industries": "acquirer_industry",
+   "acquirer_pes": "acquirer_pe",
+   "acquirer_types": "acquirer_type",
+   "acquirers": "acquirer",
+   "attitudes": "attitude",
+   "deal_statuses": "deal_status",
+   "deal_types": "deal_type",
+   "purposes": "purpose",
+   "target_counsels": "target_counsel",
+   "target_industries": "target_industry",
+   "target_pes": "target_pe",
+   "target_types": "target_type",
+   "targets": "target",
+   "transaction_considerations": "transaction_consideration",
+   "transaction_price_assets": "transaction_price_assets",
+   "transaction_price_buyer_owned": "transaction_price_buyer_owned",
+   "transaction_price_cashes": "transaction_price_cash",
+   "transaction_price_rollovers": "transaction_price_rollover",
+   "transaction_price_stocks": "transaction_price_stock",
+   "transaction_price_totals": "transaction_price_total"
+  },
+  "target_industries": [
+   "111",
+   "tech"
+  ]
+ },
+ "get_agreement_a1": {
+  "acquirer": "Acquirer A",
+  "acquirer_industry": "tech",
+  "acquirer_industry_label": null,
+  "acquirer_pe": 0,
+  "acquirer_type": "public",
+  "agreement_uuid": "a1",
+  "announce_date": null,
+  "attitude": "friendly",
+  "close_date": null,
+  "deal_status": "complete",
+  "deal_type": "merger",
+  "exhibit_type": null,
+  "filing_company_cik": null,
+  "filing_company_name": null,
+  "filing_date": "2020-01-01",
+  "form_type": null,
+  "prob_filing": null,
+  "purpose": "strategic",
+  "target": "Target A",
+  "target_industry": "tech",
+  "target_industry_label": null,
+  "target_pe": 0,
+  "target_type": "public",
+  "transaction_consideration": "cash",
+  "transaction_price_assets": null,
+  "transaction_price_buyer_owned": null,
+  "transaction_price_cash": null,
+  "transaction_price_rollover": null,
+  "transaction_price_stock": null,
+  "transaction_price_total": null,
+  "url": "http://example.com/a1",
+  "xml_included": false,
+  "year": 2020
+ },
+ "get_agreement_a5": {
+  "acquirer": "Grain Buyer",
+  "acquirer_industry": "1112",
+  "acquirer_industry_label": "Agriculture, Forestry, Fishing and Hunting",
+  "acquirer_pe": 0,
+  "acquirer_type": "public",
+  "agreement_uuid": "a5",
+  "announce_date": null,
+  "attitude": "hostile",
+  "close_date": null,
+  "deal_status": "pending",
+  "deal_type": "tender",
+  "exhibit_type": null,
+  "filing_company_cik": null,
+  "filing_company_name": null,
+  "filing_date": "2022-09-09",
+  "form_type": null,
+  "prob_filing": null,
+  "purpose": "financial",
+  "target": "Farm Target",
+  "target_industry": "111",
+  "target_industry_label": "Crop Production",
+  "target_pe": 1,
+  "target_type": "private",
+  "transaction_consideration": "stock",
+  "transaction_price_assets": null,
+  "transaction_price_buyer_owned": null,
+  "transaction_price_cash": null,
+  "transaction_price_rollover": null,
+  "transaction_price_stock": null,
+  "transaction_price_total": null,
+  "url": "http://example.com/a5",
+  "xml_included": false,
+  "year": 2022
+ },
+ "list_counsel_filter": {
+  "access": {
+   "message": null,
+   "tier": "mcp"
+  },
+  "has_next": false,
+  "next_cursor": null,
+  "page_size": 25,
+  "results": [
+   {
+    "acquirer": "Buyer B",
+    "acquirer_counsel": [
+     "Wachtell, Lipton, Rosen & Katz"
+    ],
+    "acquirer_industry": "tech",
+    "acquirer_industry_label": null,
+    "acquirer_pe": 0,
+    "acquirer_type": "public",
+    "agreement_uuid": "a2",
+    "announce_date": null,
+    "attitude": "friendly",
+    "close_date": null,
+    "deal_status": "complete",
+    "deal_type": "merger",
+    "exhibit_type": null,
+    "filing_company_cik": null,
+    "filing_company_name": null,
+    "filing_date": "2021-06-15",
+    "form_type": null,
+    "prob_filing": null,
+    "purpose": "strategic",
+    "section_count": 1,
+    "target": "Company B",
+    "target_counsel": [
+     "Skadden, Arps, Slate, Meagher & Flom LLP"
+    ],
+    "target_industry": "tech",
+    "target_industry_label": null,
+    "target_pe": 0,
+    "target_type": "public",
+    "transaction_consideration": "cash",
+    "transaction_price_assets": null,
+    "transaction_price_buyer_owned": null,
+    "transaction_price_cash": null,
+    "transaction_price_rollover": null,
+    "transaction_price_stock": null,
+    "transaction_price_total": null,
+    "url": "http://example.com/a2",
+    "year": 2021
+   }
+  ],
+  "returned_count": 1
+ },
+ "list_default": {
+  "access": {
+   "message": null,
+   "tier": "mcp"
+  },
+  "has_next": false,
+  "next_cursor": null,
+  "page_size": 25,
+  "results": [
+   {
+    "acquirer": "Acquirer A",
+    "acquirer_counsel": [
+     "Skadden, Arps, Slate, Meagher & Flom LLP"
+    ],
+    "acquirer_industry": "tech",
+    "acquirer_industry_label": null,
+    "acquirer_pe": 0,
+    "acquirer_type": "public",
+    "agreement_uuid": "a1",
+    "announce_date": null,
+    "attitude": "friendly",
+    "close_date": null,
+    "deal_status": "complete",
+    "deal_type": "merger",
+    "exhibit_type": null,
+    "filing_company_cik": null,
+    "filing_company_name": null,
+    "filing_date": "2020-01-01",
+    "form_type": null,
+    "prob_filing": null,
+    "purpose": "strategic",
+    "section_count": 3,
+    "target": "Target A",
+    "target_counsel": [
+     "Wachtell, Lipton, Rosen & Katz"
+    ],
+    "target_industry": "tech",
+    "target_industry_label": null,
+    "target_pe": 0,
+    "target_type": "public",
+    "transaction_consideration": "cash",
+    "transaction_price_assets": null,
+    "transaction_price_buyer_owned": null,
+    "transaction_price_cash": null,
+    "transaction_price_rollover": null,
+    "transaction_price_stock": null,
+    "transaction_price_total": null,
+    "url": "http://example.com/a1",
+    "year": 2020
+   },
+   {
+    "acquirer": "Buyer B",
+    "acquirer_counsel": [
+     "Wachtell, Lipton, Rosen & Katz"
+    ],
+    "acquirer_industry": "tech",
+    "acquirer_industry_label": null,
+    "acquirer_pe": 0,
+    "acquirer_type": "public",
+    "agreement_uuid": "a2",
+    "announce_date": null,
+    "attitude": "friendly",
+    "close_date": null,
+    "deal_status": "complete",
+    "deal_type": "merger",
+    "exhibit_type": null,
+    "filing_company_cik": null,
+    "filing_company_name": null,
+    "filing_date": "2021-06-15",
+    "form_type": null,
+    "prob_filing": null,
+    "purpose": "strategic",
+    "section_count": 1,
+    "target": "Company B",
+    "target_counsel": [
+     "Skadden, Arps, Slate, Meagher & Flom LLP"
+    ],
+    "target_industry": "tech",
+    "target_industry_label": null,
+    "target_pe": 0,
+    "target_type": "public",
+    "transaction_consideration": "cash",
+    "transaction_price_assets": null,
+    "transaction_price_buyer_owned": null,
+    "transaction_price_cash": null,
+    "transaction_price_rollover": null,
+    "transaction_price_stock": null,
+    "transaction_price_total": null,
+    "url": "http://example.com/a2",
+    "year": 2021
+   },
+   {
+    "acquirer": "Grain Buyer",
+    "acquirer_counsel": [
+     "Skadden, Arps, Slate, Meagher & Flom LLP"
+    ],
+    "acquirer_industry": "1112",
+    "acquirer_industry_label": "Agriculture, Forestry, Fishing and Hunting",
+    "acquirer_pe": 0,
+    "acquirer_type": "public",
+    "agreement_uuid": "a5",
+    "announce_date": null,
+    "attitude": "hostile",
+    "close_date": null,
+    "deal_status": "pending",
+    "deal_type": "tender",
+    "exhibit_type": null,
+    "filing_company_cik": null,
+    "filing_company_name": null,
+    "filing_date": "2022-09-09",
+    "form_type": null,
+    "prob_filing": null,
+    "purpose": "financial",
+    "section_count": 0,
+    "target": "Farm Target",
+    "target_counsel": [],
+    "target_industry": "111",
+    "target_industry_label": "Crop Production",
+    "target_pe": 1,
+    "target_type": "private",
+    "transaction_consideration": "stock",
+    "transaction_price_assets": null,
+    "transaction_price_buyer_owned": null,
+    "transaction_price_cash": null,
+    "transaction_price_rollover": null,
+    "transaction_price_stock": null,
+    "transaction_price_total": null,
+    "url": "http://example.com/a5",
+    "year": 2022
+   }
+  ],
+  "returned_count": 3
+ },
+ "list_fields": {
+  "access": {
+   "message": null,
+   "tier": "mcp"
+  },
+  "has_next": false,
+  "next_cursor": null,
+  "page_size": 25,
+  "results": [
+   {
+    "agreement_uuid": "a1",
+    "target_counsel": [
+     "Wachtell, Lipton, Rosen & Katz"
+    ]
+   },
+   {
+    "agreement_uuid": "a2",
+    "target_counsel": [
+     "Skadden, Arps, Slate, Meagher & Flom LLP"
+    ]
+   },
+   {
+    "agreement_uuid": "a5",
+    "target_counsel": []
+   }
+  ],
+  "returned_count": 3
+ },
+ "list_fields_no_counsel": {
+  "access": {
+   "message": null,
+   "tier": "mcp"
+  },
+  "has_next": false,
+  "next_cursor": null,
+  "page_size": 25,
+  "results": [
+   {
+    "agreement_uuid": "a1",
+    "target_industry": "tech"
+   },
+   {
+    "agreement_uuid": "a2",
+    "target_industry": "tech"
+   },
+   {
+    "agreement_uuid": "a5",
+    "target_industry": "111"
+   }
+  ],
+  "returned_count": 3
+ },
+ "list_section_uuid": {
+  "access": {
+   "message": null,
+   "tier": "mcp"
+  },
+  "has_next": false,
+  "next_cursor": null,
+  "page_size": 25,
+  "results": [
+   {
+    "acquirer": "Buyer B",
+    "acquirer_counsel": [
+     "Wachtell, Lipton, Rosen & Katz"
+    ],
+    "acquirer_industry": "tech",
+    "acquirer_industry_label": null,
+    "acquirer_pe": 0,
+    "acquirer_type": "public",
+    "agreement_uuid": "a2",
+    "announce_date": null,
+    "attitude": "friendly",
+    "close_date": null,
+    "deal_status": "complete",
+    "deal_type": "merger",
+    "exhibit_type": null,
+    "filing_company_cik": null,
+    "filing_company_name": null,
+    "filing_date": "2021-06-15",
+    "form_type": null,
+    "prob_filing": null,
+    "purpose": "strategic",
+    "section_count": 1,
+    "target": "Company B",
+    "target_counsel": [
+     "Skadden, Arps, Slate, Meagher & Flom LLP"
+    ],
+    "target_industry": "tech",
+    "target_industry_label": null,
+    "target_pe": 0,
+    "target_type": "public",
+    "transaction_consideration": "cash",
+    "transaction_price_assets": null,
+    "transaction_price_buyer_owned": null,
+    "transaction_price_cash": null,
+    "transaction_price_rollover": null,
+    "transaction_price_stock": null,
+    "transaction_price_total": null,
+    "url": "http://example.com/a2",
+    "year": 2021
+   }
+  ],
+  "returned_count": 1
+ },
+ "list_sorted_page": {
+  "access": {
+   "message": null,
+   "tier": "mcp"
+  },
+  "has_next": true,
+  "next_cursor": "eyJ2IjoyLCJzb3J0X2J5IjoiZmlsaW5nX2RhdGUiLCJzb3J0X2RpciI6ImRlc2MiLCJsYXN0X3NvcnRfdmFsdWUiOiIyMDIxLTA2LTE1IiwibGFzdF9hZ3JlZW1lbnRfdXVpZCI6ImEyIn0",
+  "page_size": 2,
+  "results": [
+   {
+    "acquirer": "Grain Buyer",
+    "acquirer_counsel": [
+     "Skadden, Arps, Slate, Meagher & Flom LLP"
+    ],
+    "acquirer_industry": "1112",
+    "acquirer_industry_label": "Agriculture, Forestry, Fishing and Hunting",
+    "acquirer_pe": 0,
+    "acquirer_type": "public",
+    "agreement_uuid": "a5",
+    "announce_date": null,
+    "attitude": "hostile",
+    "close_date": null,
+    "deal_status": "pending",
+    "deal_type": "tender",
+    "exhibit_type": null,
+    "filing_company_cik": null,
+    "filing_company_name": null,
+    "filing_date": "2022-09-09",
+    "form_type": null,
+    "prob_filing": null,
+    "purpose": "financial",
+    "section_count": 0,
+    "target": "Farm Target",
+    "target_counsel": [],
+    "target_industry": "111",
+    "target_industry_label": "Crop Production",
+    "target_pe": 1,
+    "target_type": "private",
+    "transaction_consideration": "stock",
+    "transaction_price_assets": null,
+    "transaction_price_buyer_owned": null,
+    "transaction_price_cash": null,
+    "transaction_price_rollover": null,
+    "transaction_price_stock": null,
+    "transaction_price_total": null,
+    "url": "http://example.com/a5",
+    "year": 2022
+   },
+   {
+    "acquirer": "Buyer B",
+    "acquirer_counsel": [
+     "Wachtell, Lipton, Rosen & Katz"
+    ],
+    "acquirer_industry": "tech",
+    "acquirer_industry_label": null,
+    "acquirer_pe": 0,
+    "acquirer_type": "public",
+    "agreement_uuid": "a2",
+    "announce_date": null,
+    "attitude": "friendly",
+    "close_date": null,
+    "deal_status": "complete",
+    "deal_type": "merger",
+    "exhibit_type": null,
+    "filing_company_cik": null,
+    "filing_company_name": null,
+    "filing_date": "2021-06-15",
+    "form_type": null,
+    "prob_filing": null,
+    "purpose": "strategic",
+    "section_count": 1,
+    "target": "Company B",
+    "target_counsel": [
+     "Skadden, Arps, Slate, Meagher & Flom LLP"
+    ],
+    "target_industry": "tech",
+    "target_industry_label": null,
+    "target_pe": 0,
+    "target_type": "public",
+    "transaction_consideration": "cash",
+    "transaction_price_assets": null,
+    "transaction_price_buyer_owned": null,
+    "transaction_price_cash": null,
+    "transaction_price_rollover": null,
+    "transaction_price_stock": null,
+    "transaction_price_total": null,
+    "url": "http://example.com/a2",
+    "year": 2021
+   }
+  ],
+  "returned_count": 2
+ },
+ "list_standard_id": {
+  "access": {
+   "message": null,
+   "tier": "mcp"
+  },
+  "has_next": false,
+  "interpretation": {
+   "notes": [
+    "Ignored unrecognized standard_id(s): bogus-id. Use get_clause_taxonomy or suggest_clause_families to obtain valid taxonomy IDs."
+   ],
+   "unrecognized_standard_ids": [
+    "bogus-id"
+   ]
+  },
+  "next_cursor": null,
+  "page_size": 25,
+  "results": [
+   {
+    "acquirer": "Acquirer A",
+    "acquirer_counsel": [
+     "Skadden, Arps, Slate, Meagher & Flom LLP"
+    ],
+    "acquirer_industry": "tech",
+    "acquirer_industry_label": null,
+    "acquirer_pe": 0,
+    "acquirer_type": "public",
+    "agreement_uuid": "a1",
+    "announce_date": null,
+    "attitude": "friendly",
+    "close_date": null,
+    "deal_status": "complete",
+    "deal_type": "merger",
+    "exhibit_type": null,
+    "filing_company_cik": null,
+    "filing_company_name": null,
+    "filing_date": "2020-01-01",
+    "form_type": null,
+    "prob_filing": null,
+    "purpose": "strategic",
+    "section_count": 3,
+    "target": "Target A",
+    "target_counsel": [
+     "Wachtell, Lipton, Rosen & Katz"
+    ],
+    "target_industry": "tech",
+    "target_industry_label": null,
+    "target_pe": 0,
+    "target_type": "public",
+    "transaction_consideration": "cash",
+    "transaction_price_assets": null,
+    "transaction_price_buyer_owned": null,
+    "transaction_price_cash": null,
+    "transaction_price_rollover": null,
+    "transaction_price_stock": null,
+    "transaction_price_total": null,
+    "url": "http://example.com/a1",
+    "year": 2020
+   },
+   {
+    "acquirer": "Buyer B",
+    "acquirer_counsel": [
+     "Wachtell, Lipton, Rosen & Katz"
+    ],
+    "acquirer_industry": "tech",
+    "acquirer_industry_label": null,
+    "acquirer_pe": 0,
+    "acquirer_type": "public",
+    "agreement_uuid": "a2",
+    "announce_date": null,
+    "attitude": "friendly",
+    "close_date": null,
+    "deal_status": "complete",
+    "deal_type": "merger",
+    "exhibit_type": null,
+    "filing_company_cik": null,
+    "filing_company_name": null,
+    "filing_date": "2021-06-15",
+    "form_type": null,
+    "prob_filing": null,
+    "purpose": "strategic",
+    "section_count": 1,
+    "target": "Company B",
+    "target_counsel": [
+     "Skadden, Arps, Slate, Meagher & Flom LLP"
+    ],
+    "target_industry": "tech",
+    "target_industry_label": null,
+    "target_pe": 0,
+    "target_type": "public",
+    "transaction_consideration": "cash",
+    "transaction_price_assets": null,
+    "transaction_price_buyer_owned": null,
+    "transaction_price_cash": null,
+    "transaction_price_rollover": null,
+    "transaction_price_stock": null,
+    "transaction_price_total": null,
+    "url": "http://example.com/a2",
+    "year": 2021
+   }
+  ],
+  "returned_count": 2
+ },
+ "rest_list_counsel": {
+  "body": {
+   "access": {
+    "message": "XML access requires authentication. Use include_xml=true with a signed-in user or API key.",
+    "tier": "anonymous"
+   },
+   "has_next": false,
+   "next_cursor": null,
+   "page_size": 25,
+   "results": [
+    {
+     "acquirer": "Acquirer A",
+     "acquirer_industry": "tech",
+     "acquirer_industry_label": null,
+     "acquirer_pe": 0,
+     "acquirer_type": "public",
+     "agreement_uuid": "a1",
+     "announce_date": null,
+     "attitude": "friendly",
+     "close_date": null,
+     "deal_status": "complete",
+     "deal_type": "merger",
+     "exhibit_type": null,
+     "filing_company_cik": null,
+     "filing_company_name": null,
+     "filing_date": "2020-01-01",
+     "form_type": null,
+     "prob_filing": null,
+     "purpose": "strategic",
+     "target": "Target A",
+     "target_industry": "tech",
+     "target_industry_label": null,
+     "target_pe": 0,
+     "target_type": "public",
+     "transaction_consideration": "cash",
+     "transaction_price_assets": null,
+     "transaction_price_buyer_owned": null,
+     "transaction_price_cash": null,
+     "transaction_price_rollover": null,
+     "transaction_price_stock": null,
+     "transaction_price_total": null,
+     "url": "http://example.com/a1",
+     "year": 2020
+    }
+   ],
+   "returned_count": 1
+  },
+  "status": 200
+ },
+ "rest_list_default": {
+  "body": {
+   "access": {
+    "message": "XML access requires authentication. Use include_xml=true with a signed-in user or API key.",
+    "tier": "anonymous"
+   },
+   "has_next": false,
+   "next_cursor": null,
+   "page_size": 25,
+   "results": [
+    {
+     "acquirer": "Acquirer A",
+     "acquirer_industry": "tech",
+     "acquirer_industry_label": null,
+     "acquirer_pe": 0,
+     "acquirer_type": "public",
+     "agreement_uuid": "a1",
+     "announce_date": null,
+     "attitude": "friendly",
+     "close_date": null,
+     "deal_status": "complete",
+     "deal_type": "merger",
+     "exhibit_type": null,
+     "filing_company_cik": null,
+     "filing_company_name": null,
+     "filing_date": "2020-01-01",
+     "form_type": null,
+     "prob_filing": null,
+     "purpose": "strategic",
+     "target": "Target A",
+     "target_industry": "tech",
+     "target_industry_label": null,
+     "target_pe": 0,
+     "target_type": "public",
+     "transaction_consideration": "cash",
+     "transaction_price_assets": null,
+     "transaction_price_buyer_owned": null,
+     "transaction_price_cash": null,
+     "transaction_price_rollover": null,
+     "transaction_price_stock": null,
+     "transaction_price_total": null,
+     "url": "http://example.com/a1",
+     "year": 2020
+    },
+    {
+     "acquirer": "Buyer B",
+     "acquirer_industry": "tech",
+     "acquirer_industry_label": null,
+     "acquirer_pe": 0,
+     "acquirer_type": "public",
+     "agreement_uuid": "a2",
+     "announce_date": null,
+     "attitude": "friendly",
+     "close_date": null,
+     "deal_status": "complete",
+     "deal_type": "merger",
+     "exhibit_type": null,
+     "filing_company_cik": null,
+     "filing_company_name": null,
+     "filing_date": "2021-06-15",
+     "form_type": null,
+     "prob_filing": null,
+     "purpose": "strategic",
+     "target": "Company B",
+     "target_industry": "tech",
+     "target_industry_label": null,
+     "target_pe": 0,
+     "target_type": "public",
+     "transaction_consideration": "cash",
+     "transaction_price_assets": null,
+     "transaction_price_buyer_owned": null,
+     "transaction_price_cash": null,
+     "transaction_price_rollover": null,
+     "transaction_price_stock": null,
+     "transaction_price_total": null,
+     "url": "http://example.com/a2",
+     "year": 2021
+    },
+    {
+     "acquirer": "Grain Buyer",
+     "acquirer_industry": "1112",
+     "acquirer_industry_label": "Agriculture, Forestry, Fishing and Hunting",
+     "acquirer_pe": 0,
+     "acquirer_type": "public",
+     "agreement_uuid": "a5",
+     "announce_date": null,
+     "attitude": "hostile",
+     "close_date": null,
+     "deal_status": "pending",
+     "deal_type": "tender",
+     "exhibit_type": null,
+     "filing_company_cik": null,
+     "filing_company_name": null,
+     "filing_date": "2022-09-09",
+     "form_type": null,
+     "prob_filing": null,
+     "purpose": "financial",
+     "target": "Farm Target",
+     "target_industry": "111",
+     "target_industry_label": "Crop Production",
+     "target_pe": 1,
+     "target_type": "private",
+     "transaction_consideration": "stock",
+     "transaction_price_assets": null,
+     "transaction_price_buyer_owned": null,
+     "transaction_price_cash": null,
+     "transaction_price_rollover": null,
+     "transaction_price_stock": null,
+     "transaction_price_total": null,
+     "url": "http://example.com/a5",
+     "year": 2022
+    }
+   ],
+   "returned_count": 3
+  },
+  "status": 200
+ },
+ "rest_list_page": {
+  "body": {
+   "access": {
+    "message": "XML access requires authentication. Use include_xml=true with a signed-in user or API key.",
+    "tier": "anonymous"
+   },
+   "has_next": true,
+   "next_cursor": "eyJhZ3JlZW1lbnRfdXVpZCI6ImExIn0",
+   "page_size": 1,
+   "results": [
+    {
+     "acquirer": "Acquirer A",
+     "acquirer_industry": "tech",
+     "acquirer_industry_label": null,
+     "acquirer_pe": 0,
+     "acquirer_type": "public",
+     "agreement_uuid": "a1",
+     "announce_date": null,
+     "attitude": "friendly",
+     "close_date": null,
+     "deal_status": "complete",
+     "deal_type": "merger",
+     "exhibit_type": null,
+     "filing_company_cik": null,
+     "filing_company_name": null,
+     "filing_date": "2020-01-01",
+     "form_type": null,
+     "prob_filing": null,
+     "purpose": "strategic",
+     "target": "Target A",
+     "target_industry": "tech",
+     "target_industry_label": null,
+     "target_pe": 0,
+     "target_type": "public",
+     "transaction_consideration": "cash",
+     "transaction_price_assets": null,
+     "transaction_price_buyer_owned": null,
+     "transaction_price_cash": null,
+     "transaction_price_rollover": null,
+     "transaction_price_stock": null,
+     "transaction_price_total": null,
+     "url": "http://example.com/a1",
+     "year": 2020
+    }
+   ],
+   "returned_count": 1
+  },
+  "status": 200
+ },
+ "rest_list_section_uuid": {
+  "body": {
+   "access": {
+    "message": "XML access requires authentication. Use include_xml=true with a signed-in user or API key.",
+    "tier": "anonymous"
+   },
+   "has_next": false,
+   "next_cursor": null,
+   "page_size": 25,
+   "results": [
+    {
+     "acquirer": "Buyer B",
+     "acquirer_industry": "tech",
+     "acquirer_industry_label": null,
+     "acquirer_pe": 0,
+     "acquirer_type": "public",
+     "agreement_uuid": "a2",
+     "announce_date": null,
+     "attitude": "friendly",
+     "close_date": null,
+     "deal_status": "complete",
+     "deal_type": "merger",
+     "exhibit_type": null,
+     "filing_company_cik": null,
+     "filing_company_name": null,
+     "filing_date": "2021-06-15",
+     "form_type": null,
+     "prob_filing": null,
+     "purpose": "strategic",
+     "target": "Company B",
+     "target_industry": "tech",
+     "target_industry_label": null,
+     "target_pe": 0,
+     "target_type": "public",
+     "transaction_consideration": "cash",
+     "transaction_price_assets": null,
+     "transaction_price_buyer_owned": null,
+     "transaction_price_cash": null,
+     "transaction_price_rollover": null,
+     "transaction_price_stock": null,
+     "transaction_price_total": null,
+     "url": "http://example.com/a2",
+     "year": 2021
+    }
+   ],
+   "returned_count": 1
+  },
+  "status": 200
+ },
+ "search_default": {
+  "count_metadata": {
+   "exact_count_requested": false,
+   "method": "query_count",
+   "mode": "exact",
+   "planning_reliability": "high"
+  },
+  "has_next": false,
+  "has_prev": false,
+  "interpretation": {
+   "applied_filters": [],
+   "heuristics_used": [],
+   "notes": [],
+   "taxonomy_filters": []
+  },
+  "next_num": null,
+  "page": 1,
+  "page_size": 25,
+  "prev_num": null,
+  "results": [
+   {
+    "acquirer": "Grain Buyer",
+    "acquirer_counsel": [
+     "Skadden, Arps, Slate, Meagher & Flom LLP"
+    ],
+    "agreement_uuid": "a5",
+    "filing_date": "2022-09-09",
+    "section_count": 0,
+    "target": "Farm Target",
+    "target_counsel": [],
+    "url": "http://example.com/a5",
+    "verified": false,
+    "year": 2022
+   },
+   {
+    "acquirer": "Buyer B",
+    "acquirer_counsel": [
+     "Wachtell, Lipton, Rosen & Katz"
+    ],
+    "agreement_uuid": "a2",
+    "filing_date": "2021-06-15",
+    "section_count": 1,
+    "target": "Company B",
+    "target_counsel": [
+     "Skadden, Arps, Slate, Meagher & Flom LLP"
+    ],
+    "url": "http://example.com/a2",
+    "verified": true,
+    "year": 2021
+   },
+   {
+    "acquirer": "Acquirer A",
+    "acquirer_counsel": [
+     "Skadden, Arps, Slate, Meagher & Flom LLP"
+    ],
+    "agreement_uuid": "a1",
+    "filing_date": "2020-01-01",
+    "section_count": 3,
+    "target": "Target A",
+    "target_counsel": [
+     "Wachtell, Lipton, Rosen & Katz"
+    ],
+    "url": "http://example.com/a1",
+    "verified": true,
+    "year": 2020
+   }
+  ],
+  "returned_count": 3,
+  "total_count": 3,
+  "total_count_is_approximate": false,
+  "total_pages": 1
+ },
+ "search_fields": {
+  "count_metadata": {
+   "exact_count_requested": false,
+   "method": "query_count",
+   "mode": "exact",
+   "planning_reliability": "high"
+  },
+  "has_next": false,
+  "has_prev": false,
+  "interpretation": {
+   "applied_filters": [],
+   "heuristics_used": [],
+   "notes": [],
+   "taxonomy_filters": []
+  },
+  "next_num": null,
+  "page": 1,
+  "page_size": 25,
+  "prev_num": null,
+  "results": [
+   {
+    "agreement_uuid": "a1",
+    "year": 2020
+   },
+   {
+    "agreement_uuid": "a5",
+    "year": 2022
+   },
+   {
+    "agreement_uuid": "a2",
+    "year": 2021
+   }
+  ],
+  "returned_count": 3,
+  "total_count": 3,
+  "total_count_is_approximate": false,
+  "total_pages": 1
+ },
+ "search_query": {
+  "count_metadata": {
+   "exact_count_requested": false,
+   "method": "query_count",
+   "mode": "exact",
+   "planning_reliability": "high"
+  },
+  "has_next": false,
+  "has_prev": false,
+  "interpretation": {
+   "applied_filters": [],
+   "heuristics_used": [
+    "prefix_name_match"
+   ],
+   "notes": [
+    "The free-text query uses prefix matching on target and acquirer names."
+   ],
+   "taxonomy_filters": []
+  },
+  "next_num": null,
+  "page": 1,
+  "page_size": 25,
+  "prev_num": null,
+  "results": [
+   {
+    "acquirer": "Acquirer A",
+    "acquirer_counsel": [
+     "Skadden, Arps, Slate, Meagher & Flom LLP"
+    ],
+    "agreement_uuid": "a1",
+    "filing_date": "2020-01-01",
+    "section_count": 3,
+    "target": "Target A",
+    "target_counsel": [
+     "Wachtell, Lipton, Rosen & Katz"
+    ],
+    "url": "http://example.com/a1",
+    "verified": true,
+    "year": 2020
+   }
+  ],
+  "returned_count": 1,
+  "total_count": 1,
+  "total_count_is_approximate": false,
+  "total_pages": 1
+ },
+ "search_section_uuid": {
+  "count_metadata": {
+   "exact_count_requested": false,
+   "method": "query_count",
+   "mode": "exact",
+   "planning_reliability": "high"
+  },
+  "has_next": false,
+  "has_prev": false,
+  "interpretation": {
+   "applied_filters": [
+    {
+     "field": "section_uuid",
+     "match_kind": "exact_metadata_filter",
+     "representation": "first_class_section_field"
+    }
+   ],
+   "heuristics_used": [],
+   "notes": [],
+   "taxonomy_filters": []
+  },
+  "next_num": null,
+  "page": 1,
+  "page_size": 25,
+  "prev_num": null,
+  "results": [
+   {
+    "acquirer": "Acquirer A",
+    "acquirer_counsel": [
+     "Skadden, Arps, Slate, Meagher & Flom LLP"
+    ],
+    "agreement_uuid": "a1",
+    "filing_date": "2020-01-01",
+    "section_count": 3,
+    "target": "Target A",
+    "target_counsel": [
+     "Wachtell, Lipton, Rosen & Katz"
+    ],
+    "url": "http://example.com/a1",
+    "verified": true,
+    "year": 2020
+   }
+  ],
+  "returned_count": 1,
+  "total_count": 1,
+  "total_count_is_approximate": false,
+  "total_pages": 1
+ },
+ "search_sections_metadata": {
+  "access": {
+   "message": null,
+   "tier": "mcp"
+  },
+  "count_metadata": {
+   "exact_count_requested": false,
+   "method": "query_count",
+   "mode": "exact",
+   "planning_reliability": "high"
+  },
+  "has_next": false,
+  "has_prev": false,
+  "interpretation": {
+   "applied_filters": [],
+   "heuristics_used": [],
+   "notes": [
+    "Taxonomy filters reflect clause-family assignments and may act as proxies for broader legal concepts.",
+    "Counts were computed exactly from the current filtered query."
+   ],
+   "taxonomy_filters": [
+    {
+     "match_mode": "expanded_descendants",
+     "standard_id": "2.1"
+    }
+   ]
+  },
+  "next_num": null,
+  "page": 1,
+  "page_size": 25,
+  "page_unique_agreement_count": 2,
+  "prev_num": null,
+  "results": [
+   {
+    "acquirer": "Buyer B",
+    "agreement_uuid": "a2",
+    "article_title": "ARTICLE I",
+    "filing_date": "2021-06-15",
+    "metadata": {
+     "acquirer_industry": "tech",
+     "acquirer_industry_label": null,
+     "target_industry": "tech",
+     "target_industry_label": null
+    },
+    "section_title": "Material Adverse Effect",
+    "section_uuid": "00000000-0000-0000-0000-000000000004",
+    "standard_id": [
+     "2.1",
+     "2.1.1"
+    ],
+    "target": "Company B",
+    "transaction_price_total": null,
+    "verified": true,
+    "year": 2021
+   },
+   {
+    "acquirer": "Acquirer A",
+    "agreement_uuid": "a1",
+    "article_title": "ARTICLE III",
+    "filing_date": "2020-01-01",
+    "metadata": {
+     "acquirer_industry": "tech",
+     "acquirer_industry_label": null,
+     "target_industry": "tech",
+     "target_industry_label": null
+    },
+    "section_title": "Material Adverse Effect",
+    "section_uuid": "00000000-0000-0000-0000-000000000003",
+    "standard_id": [
+     "2.1",
+     "2.1.1"
+    ],
+    "target": "Target A",
+    "transaction_price_total": null,
+    "verified": true,
+    "year": 2020
+   }
+  ],
+  "standard_id_labels": {
+   "2.1": "Material Adverse Effect",
+   "2.1.1": "Disproportionate Effects"
+  },
+  "total_count": 2,
+  "total_count_is_approximate": false,
+  "total_pages": 1
+ },
+ "search_standard_id": {
+  "count_metadata": {
+   "exact_count_requested": false,
+   "method": "query_count",
+   "mode": "exact",
+   "planning_reliability": "high"
+  },
+  "has_next": false,
+  "has_prev": false,
+  "interpretation": {
+   "applied_filters": [],
+   "heuristics_used": [],
+   "notes": [
+    "Taxonomy filters reflect clause-family assignments and may act as proxies for broader legal concepts.",
+    "Ignored unrecognized standard_id(s): bogus-id. Use get_clause_taxonomy or suggest_clause_families to obtain valid taxonomy IDs."
+   ],
+   "taxonomy_filters": [
+    {
+     "match_mode": "expanded_descendants",
+     "standard_id": "2.1"
+    },
+    {
+     "match_mode": "expanded_descendants",
+     "standard_id": "bogus-id"
+    }
+   ],
+   "unrecognized_standard_ids": [
+    "bogus-id"
+   ]
+  },
+  "next_num": null,
+  "page": 1,
+  "page_size": 25,
+  "prev_num": null,
+  "results": [
+   {
+    "acquirer": "Buyer B",
+    "acquirer_counsel": [
+     "Wachtell, Lipton, Rosen & Katz"
+    ],
+    "agreement_uuid": "a2",
+    "filing_date": "2021-06-15",
+    "section_count": 1,
+    "target": "Company B",
+    "target_counsel": [
+     "Skadden, Arps, Slate, Meagher & Flom LLP"
+    ],
+    "url": "http://example.com/a2",
+    "verified": true,
+    "year": 2021
+   },
+   {
+    "acquirer": "Acquirer A",
+    "acquirer_counsel": [
+     "Skadden, Arps, Slate, Meagher & Flom LLP"
+    ],
+    "agreement_uuid": "a1",
+    "filing_date": "2020-01-01",
+    "section_count": 3,
+    "target": "Target A",
+    "target_counsel": [
+     "Wachtell, Lipton, Rosen & Katz"
+    ],
+    "url": "http://example.com/a1",
+    "verified": true,
+    "year": 2020
+   }
+  ],
+  "returned_count": 2,
+  "total_count": 2,
+  "total_count_is_approximate": false,
+  "total_pages": 1
+ },
+ "search_year_query": {
+  "count_metadata": {
+   "exact_count_requested": false,
+   "method": "query_count",
+   "mode": "exact",
+   "planning_reliability": "high"
+  },
+  "has_next": false,
+  "has_prev": false,
+  "interpretation": {
+   "applied_filters": [
+    {
+     "field": "query",
+     "match_kind": "year_prefix_query",
+     "representation": "first_class_agreement_field"
+    }
+   ],
+   "heuristics_used": [],
+   "notes": [
+    "The free-text query was interpreted as a 4-digit agreement year."
+   ],
+   "taxonomy_filters": []
+  },
+  "next_num": null,
+  "page": 1,
+  "page_size": 25,
+  "prev_num": null,
+  "results": [
+   {
+    "acquirer": "Buyer B",
+    "acquirer_counsel": [
+     "Wachtell, Lipton, Rosen & Katz"
+    ],
+    "agreement_uuid": "a2",
+    "filing_date": "2021-06-15",
+    "section_count": 1,
+    "target": "Company B",
+    "target_counsel": [
+     "Skadden, Arps, Slate, Meagher & Flom LLP"
+    ],
+    "url": "http://example.com/a2",
+    "verified": true,
+    "year": 2021
+   }
+  ],
+  "returned_count": 1,
+  "total_count": 1,
+  "total_count_is_approximate": false,
+  "total_pages": 1
+ },
+ "trends": {
+  "industries": {
+   "target_industries_by_year": [
+    {
+     "deal_count": 1,
+     "industry": "Crop Production",
+     "total_transaction_value": 50000000.0,
+     "year": 2020
+    }
+   ]
+  },
+  "ownership": {
+   "buyer_type_matrix": [
+    {
+     "buyer_bucket": "public_buyer",
+     "deal_count": 1,
+     "median_transaction_value": 50000000.0,
+     "target_bucket": "public"
+    },
+    {
+     "buyer_bucket": "private_strategic",
+     "deal_count": 0,
+     "median_transaction_value": null,
+     "target_bucket": "public"
+    },
+    {
+     "buyer_bucket": "private_equity",
+     "deal_count": 0,
+     "median_transaction_value": null,
+     "target_bucket": "public"
+    },
+    {
+     "buyer_bucket": "other",
+     "deal_count": 0,
+     "median_transaction_value": null,
+     "target_bucket": "public"
+    },
+    {
+     "buyer_bucket": "public_buyer",
+     "deal_count": 0,
+     "median_transaction_value": null,
+     "target_bucket": "private"
+    },
+    {
+     "buyer_bucket": "private_strategic",
+     "deal_count": 0,
+     "median_transaction_value": null,
+     "target_bucket": "private"
+    },
+    {
+     "buyer_bucket": "private_equity",
+     "deal_count": 0,
+     "median_transaction_value": null,
+     "target_bucket": "private"
+    },
+    {
+     "buyer_bucket": "other",
+     "deal_count": 0,
+     "median_transaction_value": null,
+     "target_bucket": "private"
+    }
+   ],
+   "deal_size_by_year": [
+    {
+     "private_deal_count": 0,
+     "private_median_transaction_value": null,
+     "private_p25_transaction_value": null,
+     "private_p75_transaction_value": null,
+     "public_deal_count": 1,
+     "public_median_transaction_value": 50000000.0,
+     "public_p25_transaction_value": 50000000.0,
+     "public_p75_transaction_value": 50000000.0,
+     "year": 2020
+    }
+   ],
+   "mix_by_year": [
+    {
+     "private_deal_count": 0,
+     "private_total_transaction_value": 0.0,
+     "public_deal_count": 1,
+     "public_total_transaction_value": 50000000.0,
+     "year": 2020
+    }
+   ]
+  },
+  "sections_returned": [
+   "ownership",
+   "target_industries"
+  ]
+ }
+}

@@ -17,7 +17,6 @@ import os
 import random
 import time
 from pathlib import Path
-from threading import Lock
 from typing import Any, Protocol, cast
 from urllib.parse import urlencode
 
@@ -200,9 +199,8 @@ from backend.auth.session_runtime import (
     set_auth_cookies as _set_auth_cookies,
     set_csrf_cookie as _set_csrf_cookie,
 )
-from backend.search_counts import (
-    cached_exact_query_count as _search_counts_cached_exact_query_count,
-)
+from backend import search_counts as _search_counts
+from backend.search_counts import cached_exact_query_count as _cached_exact_query_count
 from backend.services import agreements_service
 from backend.services import dumps as _dumps
 from backend.services import notifications as _notifications
@@ -249,6 +247,9 @@ _send_signup_notification_email = _notifications.send_signup_notification_email
 _send_flag_notification_email = _notifications.send_flag_notification_email
 _is_agreement_section_eligible = _notifications.is_agreement_section_eligible
 
+# backend/tests/test_mcp.py clears this between tests.
+_search_count_cache = _search_counts.search_count_store
+
 R2_BUCKET_NAME = _dumps.R2_BUCKET_NAME
 PUBLIC_BULK_BASE_URL = _dumps.PUBLIC_BULK_BASE_URL
 _r2_client: _dumps.S3Client | None = _dumps.build_r2_client()
@@ -264,37 +265,9 @@ class _ApiExtension(Protocol):
         ...
 
 
-# ── Cached exact result counts for paginated search ───────────────────────
-# A search's match count depends only on its filter signature, so it is the
-# same on every page. Memoizing it per signature turns one COUNT-per-page into
-# one COUNT-per-search; values stay exact, just reused while fresh.
-_SEARCH_COUNT_CACHE_TTL_SECONDS = float(os.environ.get("SEARCH_COUNT_CACHE_TTL_SECONDS", "120"))
-_SEARCH_COUNT_CACHE_MAX_KEYS = int(os.environ.get("SEARCH_COUNT_CACHE_MAX_KEYS", "10000"))
-_search_count_cache: dict[str, tuple[float, int]] = {}
-_search_count_cache_lock = Lock()
 _SEARCH_EXPLAIN_ESTIMATE_ENABLED = (
     os.environ.get("SEARCH_EXPLAIN_ESTIMATE_ENABLED", "1").strip() != "0"
 )
-
-
-def _cached_exact_query_count(query: object, *, cache_key: str | None) -> int:
-    """Exact COUNT(*) for a search query, memoized per filter signature + dump.
-
-    `cache_key=None` bypasses the cache for an authoritative fresh count.
-    """
-    namespaced_key = (
-        None if cache_key is None else f"{_dumps.current_dump_version_token()}|{cache_key}"
-    )
-    return _search_counts_cached_exact_query_count(
-        query=query,
-        cache_key=namespaced_key,
-        cache=_search_count_cache,
-        lock=_search_count_cache_lock,
-        ttl_seconds=_SEARCH_COUNT_CACHE_TTL_SECONDS,
-        max_keys=_SEARCH_COUNT_CACHE_MAX_KEYS,
-        to_int=_to_int,
-        now=time.time,
-    )
 
 
 # ── Small adapters handed to route deps ───────────────────────────────────

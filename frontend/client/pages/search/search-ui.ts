@@ -8,6 +8,7 @@ import type { SearchMode, SearchQueryFilters } from "@shared/search";
 import type { ClauseTypeNode, ClauseTypeTree } from "@/lib/clause-types";
 import { AVAILABLE_YEARS, TRANSACTION_PRICE_OPTIONS } from "@/lib/constants";
 import { KEYWORD_SEARCH_SUPPORT } from "@/lib/search-configs";
+import { readLocalStorage, writeLocalStorage } from "@/lib/storage";
 import { decodeXmlEntities } from "@/lib/text-utils";
 
 // ---------------------------------------------------------------------------
@@ -378,9 +379,9 @@ function isRecentSearch(value: unknown): value is RecentSearch {
 }
 
 export function loadRecentSearches(): RecentSearch[] {
+  const raw = readLocalStorage(RECENT_SEARCHES_KEY);
+  if (!raw) return [];
   try {
-    const raw = window.localStorage.getItem(RECENT_SEARCHES_KEY);
-    if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.filter(isRecentSearch).slice(0, MAX_RECENT_SEARCHES) : [];
   } catch {
@@ -400,11 +401,7 @@ export function saveRecentSearch(
   const existing = loadRecentSearches();
   const rest = (replaceNewest ? existing.slice(1) : existing).filter((item) => item.search !== entry.search);
   const next = [entry, ...rest].slice(0, MAX_RECENT_SEARCHES);
-  try {
-    window.localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(next));
-  } catch {
-    // Storage unavailable (private mode, blocked): the list just isn't kept.
-  }
+  writeLocalStorage(RECENT_SEARCHES_KEY, JSON.stringify(next));
   return next;
 }
 

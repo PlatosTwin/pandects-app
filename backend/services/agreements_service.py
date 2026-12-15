@@ -12,7 +12,6 @@ from backend.services.agreements.metadata import (
 from backend.services.agreements.reads import get_agreement_row, get_section
 from backend.services.agreements.trends import (
     industry_pairings,
-    naics_label_by_code,
     ownership_trends,
     target_industries_by_year,
 )
@@ -23,7 +22,6 @@ __all__ = [
     "get_agreement_row",
     "get_section",
     "industry_pairings",
-    "naics_label_by_code",
     "ownership_trends",
     "row_to_agreement_metadata",
     "target_industries_by_year",

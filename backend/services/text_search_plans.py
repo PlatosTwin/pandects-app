@@ -7,8 +7,6 @@ decide when a plan is exhausted.
 
 from __future__ import annotations
 
-import threading
-import time
 from typing import Any, cast
 
 from marshmallow import ValidationError
@@ -17,6 +15,7 @@ from sqlalchemy.dialects.mysql import match as mysql_match
 from sqlalchemy.exc import DatabaseError, SQLAlchemyError
 from sqlalchemy.sql.elements import ColumnElement
 
+from backend.core.caching import TtlStore
 from backend.text_search import (
     TEXT_SEARCH_MAX_STATEMENT_SECONDS,
     compile_boolean_text_query,
@@ -74,80 +73,44 @@ _TEXT_PLAN_COLD_RETRY_SECONDS = 8
 _TEXT_COUNT_BUDGET_SECONDS = 4
 _TEXT_PLAN_CACHE_TTL_SECONDS = 900.0
 _TEXT_PLAN_CACHE_MAX_KEYS = 512
-_text_plan_cache: dict[str, tuple[float, str]] = {}
-_text_plan_cache_lock = threading.Lock()
+_text_plan_cache: TtlStore[str, str] = TtlStore(
+    ttl_seconds=_TEXT_PLAN_CACHE_TTL_SECONDS, max_keys=_TEXT_PLAN_CACHE_MAX_KEYS
+)
 # Counts that already blew the budget once. Re-running them on every page of the
 # same search burns the budget again to reach the same verdict.
-_text_count_unaffordable: dict[str, float] = {}
+_text_count_unaffordable: TtlStore[str, bool] = TtlStore(
+    ttl_seconds=_TEXT_PLAN_CACHE_TTL_SECONDS, max_keys=_TEXT_PLAN_CACHE_MAX_KEYS
+)
 
 
 def _remembered_text_plan(cache_key: str | None) -> str | None:
     if cache_key is None:
         return None
-    now = time.time()
-    with _text_plan_cache_lock:
-        entry = _text_plan_cache.get(cache_key)
-        if entry is None or (now - entry[0]) >= _TEXT_PLAN_CACHE_TTL_SECONDS:
-            return None
-        return entry[1]
+    return _text_plan_cache.get(cache_key)
 
 
 def _remember_text_plan(cache_key: str | None, plan: str) -> None:
     if cache_key is None:
         return
-    now = time.time()
-    with _text_plan_cache_lock:
-        expired = [
-            key
-            for key, (stamp, _plan) in _text_plan_cache.items()
-            if (now - stamp) >= _TEXT_PLAN_CACHE_TTL_SECONDS
-        ]
-        for key in expired:
-            del _text_plan_cache[key]
-        overflow = len(_text_plan_cache) - _TEXT_PLAN_CACHE_MAX_KEYS
-        if overflow > 0:
-            oldest = sorted(_text_plan_cache.items(), key=lambda item: item[1][0])
-            for key, _entry in oldest[:overflow]:
-                del _text_plan_cache[key]
-        _text_plan_cache[cache_key] = (now, plan)
+    _text_plan_cache.set(cache_key, plan)
 
 
 def reset_text_plan_cache() -> None:
     """Drop every remembered plan choice. Test seam; not used at runtime."""
-    with _text_plan_cache_lock:
-        _text_plan_cache.clear()
-        _text_count_unaffordable.clear()
+    _text_plan_cache.clear()
+    _text_count_unaffordable.clear()
 
 
 def _count_known_unaffordable(cache_key: str | None) -> bool:
     if cache_key is None:
         return False
-    now = time.time()
-    with _text_plan_cache_lock:
-        stamp = _text_count_unaffordable.get(cache_key)
-        if stamp is None or (now - stamp) >= _TEXT_PLAN_CACHE_TTL_SECONDS:
-            return False
-        return True
+    return _text_count_unaffordable.get(cache_key) is not None
 
 
 def _remember_count_unaffordable(cache_key: str | None) -> None:
     if cache_key is None:
         return
-    now = time.time()
-    with _text_plan_cache_lock:
-        expired = [
-            key
-            for key, stamp in _text_count_unaffordable.items()
-            if (now - stamp) >= _TEXT_PLAN_CACHE_TTL_SECONDS
-        ]
-        for key in expired:
-            del _text_count_unaffordable[key]
-        overflow = len(_text_count_unaffordable) - _TEXT_PLAN_CACHE_MAX_KEYS
-        if overflow > 0:
-            oldest = sorted(_text_count_unaffordable.items(), key=lambda item: item[1])
-            for key, _stamp in oldest[:overflow]:
-                del _text_count_unaffordable[key]
-        _text_count_unaffordable[cache_key] = now
+    _text_count_unaffordable.set(cache_key, True)
 
 
 def _error_code(exc: SQLAlchemyError) -> object | None:

@@ -6,6 +6,7 @@ from sqlalchemy import text
 
 from backend.core.deps import AgreementsDeps
 from backend.services.agreements.metadata import to_float_or_none
+from backend.services.reference_labels import naics_label_by_code
 
 
 def normalize_industry_label(raw_value: object, *, label_by_code: dict[str, str]) -> str:
@@ -18,25 +19,6 @@ def normalize_industry_label(raw_value: object, *, label_by_code: dict[str, str]
 # ---------------------------------------------------------------------------
 # Agreement trends (REST /v1/agreement-trends and MCP get_agreement_trends)
 # ---------------------------------------------------------------------------
-
-
-def naics_label_by_code(deps: AgreementsDeps) -> dict[str, str]:
-    schema_prefix = deps._schema_prefix()
-    label_by_code: dict[str, str] = {}
-    for table, code_col, desc_col in (
-        ("naics_sectors", "sector_code", "sector_desc"),
-        ("naics_sub_sectors", "sub_sector_code", "sub_sector_desc"),
-    ):
-        rows = deps.db.session.execute(
-            text(f"SELECT {code_col}, {desc_col} FROM {schema_prefix}{table}")
-        ).mappings().all()
-        for row in rows:
-            code = row.get(code_col)
-            label = row.get(desc_col)
-            if code is None or not isinstance(label, str):
-                continue
-            label_by_code[str(code)] = label
-    return label_by_code
 
 
 def ownership_trends(deps: AgreementsDeps) -> dict[str, list[dict[str, object]]]:
@@ -193,7 +175,7 @@ def industry_pairings(
 
 
 def agreement_trends_payload(deps: AgreementsDeps) -> dict[str, object]:
-    label_by_code = naics_label_by_code(deps)
+    label_by_code = naics_label_by_code()
     return {
         "ownership": ownership_trends(deps),
         "industries": {

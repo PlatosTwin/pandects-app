@@ -2,13 +2,10 @@ from __future__ import annotations
 
 import logging
 import os
-import time
 from typing import cast
 from urllib.parse import urlparse
 
-from flask import Blueprint, Flask, Response, g, jsonify, make_response, request
-from marshmallow import ValidationError
-from werkzeug.exceptions import HTTPException
+from flask import Blueprint, Flask, Response, g, jsonify, make_response
 
 from backend.auth.mcp_oauth_runtime import mcp_oauth_issuer, mcp_oauth_metadata
 from backend.auth.mcp_runtime import (
@@ -22,17 +19,18 @@ from backend.auth.mcp_runtime import (
 from backend.core.errors import error_code_for_status, json_error
 from backend.mcp.routes.deps import McpDeps
 from backend.mcp.routes.helpers import (
-    AUTHORIZATION_ERROR_MESSAGE,
     INVALID_JSON_RPC_PAYLOAD_MESSAGE,
     PROTECTED_RESOURCE_UNAVAILABLE_MESSAGE,
+    ToolCallError,
     _apply_protocol_headers,
+    _auth_error_response,
     _client_prefers_sse,
+    _dispatch_tool_call,
     _ensure_object_payload,
     _extract_progress_token,
     _issue_session_id,
     _json_rpc_error,
     _json_rpc_result,
-    _log_mcp_tool_event,
     _prompt_definitions,
     _read_resource,
     _render_prompt,
@@ -40,13 +38,9 @@ from backend.mcp.routes.helpers import (
     _resource_definitions,
     _sse_retry_probe_response,
     _stream_tool_call_response,
-    _summarize_validation_error,
-    _tool_http_exception_category,
     _tool_call_result,
-    _tool_http_exception_response,
-    metrics_registry,
 )
-from backend.mcp.tools import McpOutputValidationError, call_tool, tool_definitions
+from backend.mcp.tools import McpToolResult, call_tool, tool_definitions
 from backend.mcp.tools.instructions import SERVER_INSTRUCTIONS
 
 
@@ -128,21 +122,7 @@ def register_mcp_routes(target_app: Flask, *, deps: McpDeps) -> Blueprint:
         try:
             principal = authenticate_mcp_request()
         except McpAuthError as exc:
-            metrics_registry.record_auth_failure(status_code=exc.status_code)
-            return _json_rpc_error(
-                request_id=request_id,
-                code=-32001 if exc.status_code == 401 else -32003,
-                message=exc.message,
-                data={
-                    "category": "authentication",
-                    "status_code": exc.status_code,
-                    "reason": exc.reason,
-                    "action": exc.action,
-                    "client_message": exc.client_message,
-                },
-                status_code=exc.status_code,
-                www_authenticate=exc.www_authenticate,
-            )
+            return _auth_error_response(exc, request_id=request_id)
         # Read back by _log_mcp_tool_event so per-call usage rollups can be
         # keyed by user/client without threading the principal through every
         # dispatch error branch.
@@ -266,9 +246,9 @@ def register_mcp_routes(target_app: Flask, *, deps: McpDeps) -> Blueprint:
                     deps=deps,
                     progress_token=progress_token,
                 )
-            started_at = time.perf_counter()
-            try:
-                result = call_tool(
+
+            def _invoke() -> McpToolResult:
+                return call_tool(
                     tool_name,
                     arguments=cast(dict[str, object], arguments),
                     principal=principal,
@@ -277,154 +257,35 @@ def register_mcp_routes(target_app: Flask, *, deps: McpDeps) -> Blueprint:
                     reference_data_deps=deps.reference_data_deps,
                     tax_clauses_service_deps=deps.tax_clauses_service_deps,
                 )
-            except KeyError:
-                _log_mcp_tool_event(
-                    tool_name=tool_name,
-                    outcome="error",
-                    latency_ms=max(0, int((time.perf_counter() - started_at) * 1000)),
-                    request_id=request_id,
-                    scope_count=len(principal.scopes),
-                    error_category="unknown_tool",
-                )
+
+            outcome = _dispatch_tool_call(
+                _invoke, tool_name=tool_name, request_id=request_id, principal=principal
+            )
+            if isinstance(outcome, ToolCallError):
                 return _json_rpc_error(
                     request_id=request_id,
-                    code=-32601,
-                    message=f"Unknown tool: {tool_name}",
-                )
-            except ValidationError as exc:
-                _log_mcp_tool_event(
-                    tool_name=tool_name,
-                    outcome="error",
-                    latency_ms=max(0, int((time.perf_counter() - started_at) * 1000)),
-                    request_id=request_id,
-                    scope_count=len(principal.scopes),
-                    error_category="validation",
-                )
-                return _json_rpc_error(
-                    request_id=request_id,
-                    code=-32602,
-                    message=_summarize_validation_error(exc.messages),
-                    data=exc.messages,
-                )
-            except PermissionError as exc:
-                logger.warning(
-                    "mcp_tool_permission_denied",
-                    extra={
-                        "event": "mcp_tool_permission_denied",
-                        "tool_name": tool_name,
-                        "request_id": request_id,
-                        "scope_count": len(principal.scopes),
-                    },
-                    exc_info=exc,
-                )
-                _log_mcp_tool_event(
-                    tool_name=tool_name,
-                    outcome="error",
-                    latency_ms=max(0, int((time.perf_counter() - started_at) * 1000)),
-                    request_id=request_id,
-                    scope_count=len(principal.scopes),
-                    error_category="authorization",
-                )
-                return _json_rpc_error(
-                    request_id=request_id,
-                    code=-32003,
-                    message=AUTHORIZATION_ERROR_MESSAGE,
-                    data={"category": "authorization", "status_code": 403},
-                    status_code=403,
-                    www_authenticate='Bearer realm="pandects-mcp"',
-                )
-            except McpOutputValidationError as exc:
-                logger.exception(
-                    "mcp_tool_output_validation_failed",
-                    extra={
-                        "event": "mcp_tool_output_validation_failed",
-                        "tool_name": tool_name,
-                        "request_id": request_id,
-                        "scope_count": len(principal.scopes),
-                    },
-                )
-                _log_mcp_tool_event(
-                    tool_name=tool_name,
-                    outcome="error",
-                    latency_ms=max(0, int((time.perf_counter() - started_at) * 1000)),
-                    request_id=request_id,
-                    scope_count=len(principal.scopes),
-                    error_category="output_validation",
-                )
-                return _json_rpc_error(
-                    request_id=request_id,
-                    code=-32603,
-                    message="Tool result violated the advertised output contract.",
-                    data=exc.messages,
-                )
-            except HTTPException as exc:
-                _log_mcp_tool_event(
-                    tool_name=tool_name,
-                    outcome="error",
-                    latency_ms=max(0, int((time.perf_counter() - started_at) * 1000)),
-                    request_id=request_id,
-                    scope_count=len(principal.scopes),
-                    error_category=_tool_http_exception_category(exc),
-                )
-                error_code, error_message, error_data = _tool_http_exception_response(exc)
-                return _json_rpc_error(
-                    request_id=request_id,
-                    code=error_code,
-                    message=error_message,
-                    data=error_data,
-                )
-            latency_ms = max(0, int((time.perf_counter() - started_at) * 1000))
-            if tool_name == "get_server_metrics" and isinstance(result.structured_content, dict):
-                _log_mcp_tool_event(
-                    tool_name=tool_name,
-                    outcome="ok",
-                    latency_ms=latency_ms,
-                    request_id=request_id,
-                    scope_count=len(principal.scopes),
-                )
-                result = result.__class__(
-                    text=result.text,
-                    structured_content=metrics_registry.snapshot(),
-                )
-            else:
-                _log_mcp_tool_event(
-                    tool_name=tool_name,
-                    outcome="ok",
-                    latency_ms=latency_ms,
-                    request_id=request_id,
-                    scope_count=len(principal.scopes),
+                    code=outcome.code,
+                    message=outcome.message,
+                    data=outcome.data,
+                    status_code=outcome.status_code,
+                    www_authenticate=outcome.www_authenticate,
                 )
             return _json_rpc_result(
                 request_id=request_id,
-                result=_tool_call_result(result),
+                result=_tool_call_result(outcome),
             )
         return _json_rpc_error(
             request_id=request_id,
             code=-32601,
             message=f"Method not found: {method}",
-                )
+        )
 
     @mcp_blp.route("/mcp", methods=["DELETE"])
     def mcp_session_delete() -> Response:
         try:
             authenticate_mcp_request()
         except McpAuthError as exc:
-            metrics_registry.record_auth_failure(status_code=exc.status_code)
-            response = _json_rpc_error(
-                request_id=None,
-                code=-32001 if exc.status_code == 401 else -32003,
-                message=exc.message,
-                data={
-                    "category": "authentication",
-                    "status_code": exc.status_code,
-                    "reason": exc.reason,
-                    "action": exc.action,
-                    "client_message": exc.client_message,
-                },
-                status_code=exc.status_code,
-                www_authenticate=exc.www_authenticate,
-            )
-            return response
+            return _auth_error_response(exc, request_id=None)
         response = make_response("", 204)
         return _apply_protocol_headers(response)
 
@@ -433,21 +294,7 @@ def register_mcp_routes(target_app: Flask, *, deps: McpDeps) -> Blueprint:
         try:
             authenticate_mcp_request()
         except McpAuthError as exc:
-            metrics_registry.record_auth_failure(status_code=exc.status_code)
-            return _json_rpc_error(
-                request_id=None,
-                code=-32001 if exc.status_code == 401 else -32003,
-                message=exc.message,
-                data={
-                    "category": "authentication",
-                    "status_code": exc.status_code,
-                    "reason": exc.reason,
-                    "action": exc.action,
-                    "client_message": exc.client_message,
-                },
-                status_code=exc.status_code,
-                www_authenticate=exc.www_authenticate,
-            )
+            return _auth_error_response(exc, request_id=None)
 
         return _sse_retry_probe_response()
 

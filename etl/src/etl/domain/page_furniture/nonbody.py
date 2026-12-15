@@ -22,6 +22,7 @@ from etl.domain.page_furniture.body_lines import (
     furniture_kind,
 )
 from etl.domain.page_furniture.fused import _FUSED_DOC_ID_RE
+from etl.domain.roman import int_to_roman, roman_to_int
 
 
 # --- Signature and back-matter pages ---------------------------------------------
@@ -100,31 +101,15 @@ def _fits_body_sequence(order: int, value: int, anchors: list[list[tuple[int, in
 _SPACED_LABEL_RE = re.compile(r"(?P<prefix>[A-Z]{1,3}(?:-\d{1,2})?)\s?[-–—]\s?(?P<n>\d{1,3})")
 _DASHED_LABEL_RE = re.compile(r"[-–—]\s?(?P<prefix>[A-Z]{1,3})\s?[-–—]\s?(?P<n>\d{1,3})\s?[-–—]")
 _ROMAN_LINE_RE = re.compile(r"(?P<lead>[-–—]\s*)?(?P<roman>[ivxl]{1,7})(?P<trail>\s*[-–—])?")
-_ROMAN_DIGITS = {"i": 1, "v": 5, "x": 10, "l": 50}
 MAX_ROMAN_PAGE = 40
 
 
 def _roman_value(text: str, limit: int = MAX_ROMAN_PAGE) -> int | None:
     """The value of a well-formed lowercase roman number up to ``limit``."""
-    total = 0
-    for index, ch in enumerate(text):
-        value = _ROMAN_DIGITS[ch]
-        if index + 1 < len(text) and _ROMAN_DIGITS[text[index + 1]] > value:
-            total -= value
-        else:
-            total += value
-    if not 1 <= total <= limit or _to_roman(total) != text:
+    total = roman_to_int(text)
+    if total is None or not 1 <= total <= limit or int_to_roman(total).lower() != text:
         return None
     return total
-
-
-def _to_roman(value: int) -> str:
-    out = ""
-    for number, letters in ((50, "l"), (40, "xl"), (10, "x"), (9, "ix"), (5, "v"), (4, "iv"), (1, "i")):
-        while value >= number:
-            out += letters
-            value -= number
-    return out
 
 
 @dataclass(frozen=True)

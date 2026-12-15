@@ -1,5 +1,6 @@
 import type { TaxClauseSearchResult } from "@shared/tax-clauses";
 import { safeOriginPath } from "@/lib/agreement-links";
+import { readSessionStorage, removeSessionStorage, writeSessionStorage } from "@/lib/storage";
 
 /** Where the compare page's Back goes when it has no originating search. */
 export const DEFAULT_COMPARE_ORIGIN = "/search?mode=tax";
@@ -24,22 +25,25 @@ export const TAX_COMPARE_MIN = 2;
 export const TAX_COMPARE_MAX = 50;
 
 export function stashCompareClauses(clauses: TaxClauseSearchResult[]): void {
-  sessionStorage.setItem(STORAGE_KEY, JSON.stringify(clauses));
+  // A failed write keeps the old value, so drop it first: the compare page then
+  // shows nothing instead of an earlier selection.
+  removeSessionStorage(STORAGE_KEY);
+  writeSessionStorage(STORAGE_KEY, JSON.stringify(clauses));
 }
 
 export function loadCompareClauses(): TaxClauseSearchResult[] {
-  const raw = sessionStorage.getItem(STORAGE_KEY);
+  const raw = readSessionStorage(STORAGE_KEY);
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return [];
     return parsed as TaxClauseSearchResult[];
   } catch {
-    sessionStorage.removeItem(STORAGE_KEY);
+    removeSessionStorage(STORAGE_KEY);
     return [];
   }
 }
 
 export function clearCompareClauses(): void {
-  sessionStorage.removeItem(STORAGE_KEY);
+  removeSessionStorage(STORAGE_KEY);
 }
