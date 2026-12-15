@@ -1,6 +1,9 @@
 import { Button, Heading, Hr, Link, Section, Text } from '@react-email/components';
 import { EmailLayout, divider } from './layout';
 
+// Same address as SUPPORT_CONTACT_EMAIL in backend/core/config.py.
+const CONTACT_EMAIL = 'nmbogdan@alumni.stanford.edu';
+
 // The verify-email and reset-password templates: one call-to-action button,
 // the same URL as plain text, and the shared footer note.
 export const ActionEmail = ({
@@ -43,11 +46,8 @@ export const ActionEmail = ({
     <Text style={note}>
       If you didn&apos;t request this email, you can safely ignore it.
       Questions? Email{' '}
-      <Link
-        href="mailto:nmbogdan@alumni.stanford.edu"
-        style={emailLink}
-      >
-        nmbogdan@alumni.stanford.edu
+      <Link href={`mailto:${CONTACT_EMAIL}`} style={emailLink}>
+        {CONTACT_EMAIL}
       </Link>
       .
     </Text>

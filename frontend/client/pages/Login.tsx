@@ -21,6 +21,7 @@ import { navigateToNextPath, nextPathRequiresDocumentNavigation, safeNextPath } 
 import { setSessionToken } from "@/lib/auth-session";
 import { authSessionTransport } from "@/lib/auth-transport";
 import { prewarmAuthBackend, withAuthWakeRetry } from "@/lib/auth-wake";
+import { errorMessage } from "@/lib/api/client";
 
 type LoginState =
   | { kind: "form" }
@@ -138,7 +139,7 @@ export default function Login() {
       }
       await finishSession(result);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err, String(err)));
     } finally {
       setSubmitting(false);
     }
@@ -154,7 +155,7 @@ export default function Login() {
       window.location.assign(authorize_url);
     } catch (err) {
       setGoogleSubmitting(false);
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err, String(err)));
     }
   };
 
@@ -176,7 +177,7 @@ export default function Login() {
       }
       await finishSession(result);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err, String(err)));
     } finally {
       setSubmitting(false);
     }
@@ -200,7 +201,7 @@ export default function Login() {
         setResendCooldown(false);
       }, 30_000);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err, String(err)));
     } finally {
       setResending(false);
     }

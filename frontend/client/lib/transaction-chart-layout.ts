@@ -10,8 +10,6 @@
  * Everything here is pure geometry, so it is tested without a DOM.
  */
 import {
-  ENTITY_ROLE_LABELS,
-  ENTITY_TYPE_LABELS,
   type ActionKind,
   type ChartEntity,
   type ChartStep,
@@ -19,234 +17,57 @@ import {
   type EntityRole,
   type TransactionChart,
 } from "@shared/transaction-chart";
+import {
+  BOX_TEXT,
+  LABEL_MAX_LINES,
+  LABEL_MAX_TEXT_W,
+  LABEL_PAD_X,
+  LABEL_PAD_Y,
+  NODE_H,
+  NODE_W,
+  boxHeight,
+  boxTextLines,
+  textWidth,
+  wrapAtPhrase,
+  type BoxTextLines,
+} from "./transaction-chart-text";
+import {
+  center,
+  exitPoint,
+  flowPoint,
+  mean,
+  pointInRect,
+  quadraticPoint,
+  rectsOverlap,
+  segmentHitsRect,
+  type Point,
+  type Rect,
+} from "./transaction-chart-geometry";
+import {
+  assignLayers,
+  placeInOrder,
+  type Alignment,
+  type PanelEdge,
+  type Slot,
+} from "./transaction-chart-layers";
 
-export const NODE_W = 184;
-export const NODE_H = 84;
+export {
+  BOX_PAD_X,
+  BOX_TEXT,
+  CAPTION_DOT_W,
+  entityCaption,
+  entityTypeLine,
+  type BoxTextLines,
+} from "./transaction-chart-text";
+export { quadraticPoint, type Point, type Rect } from "./transaction-chart-geometry";
+
 export const H_GAP = 60;
 export const V_GAP = 76;
 export const PANEL_PAD = 24;
 export const BADGE_R = 10;
 const DUMMY_W = 20;
 
-// ── Text ──────────────────────────────────────────────────────────────────
-// The layout runs without a DOM, so it estimates text widths from character
-// classes. The estimates run a little wide on purpose: a box or a pill sized
-// from them holds the text the browser draws.
 
-/** Font size, line height and weight of each text in a box or a pill. */
-export const BOX_TEXT = {
-  caption: { size: 10, line: 13, bold: true, caps: true },
-  name: { size: 13, line: 16, bold: true, caps: false },
-  type: { size: 11, line: 14, bold: false, caps: false },
-  pill: { size: 11, line: 13, bold: false, caps: false },
-} as const;
-/** Most lines each text of a box may take before it is cut short. */
-export const BOX_MAX_LINES = { caption: 2, name: 4, type: 2 } as const;
-/** Horizontal padding of a box: square boxes, then rounded (group) boxes. */
-export const BOX_PAD_X = { square: 12, rounded: 16 } as const;
-/** Space of the side dot and its gap before the caption. */
-export const CAPTION_DOT_W = 12;
-const BOX_PAD_Y = 10;
-const BOX_TEXT_GAP = 2;
-const LABEL_PAD_X = 7;
-const LABEL_PAD_Y = 2.5;
-const LABEL_MAX_TEXT_W = 168;
-const LABEL_MAX_LINES = 2;
-
-type TextStyle = (typeof BOX_TEXT)[keyof typeof BOX_TEXT];
-
-const NARROW_CHARS = new Set(" il.,;:'\u2019!|()[]/-");
-const SEMI_NARROW_CHARS = new Set("fjrtI1");
-const WIDE_CHARS = new Set("mwMW%@&");
-
-/** Estimated width in pixels of `text` in the given style. */
-export function textWidth(text: string, style: TextStyle): number {
-  let ems = 0;
-  for (const raw of text) {
-    const char = style.caps ? raw.toUpperCase() : raw;
-    if (NARROW_CHARS.has(char)) ems += 0.3;
-    else if (SEMI_NARROW_CHARS.has(char)) ems += 0.4;
-    else if (WIDE_CHARS.has(char)) ems += 0.92;
-    else if (char >= "A" && char <= "Z") ems += style.caps ? 0.66 : 0.7;
-    else if (char >= "0" && char <= "9") ems += 0.62;
-    else ems += 0.58;
-  }
-  // Measured against Geist in the browser, this runs about 5% wide.
-  return ems * style.size * (style.bold ? 1.06 : 1) * 0.97;
-}
-
-/**
- * Greedy word wrap of `text` into lines no wider than `maxWidth`. When the
- * text needs more than `maxLines` lines, the last line ends with an ellipsis.
- */
-export function wrapText(
-  text: string,
-  maxWidth: number,
-  style: TextStyle,
-  maxLines: number,
-): { lines: string[]; cut: boolean } {
-  const lines: string[] = [];
-  let current = "";
-  const words = text.split(/\s+/).filter(Boolean);
-  for (const word of words) {
-    const candidate = current ? `${current} ${word}` : word;
-    if (textWidth(candidate, style) <= maxWidth) {
-      current = candidate;
-      continue;
-    }
-    if (current) lines.push(current);
-    current = word;
-    // A word wider than the line breaks where it must.
-    while (textWidth(current, style) > maxWidth && current.length > 1) {
-      let cut = current.length - 1;
-      while (cut > 1 && textWidth(current.slice(0, cut), style) > maxWidth)
-        cut -= 1;
-      lines.push(current.slice(0, cut));
-      current = current.slice(cut);
-    }
-  }
-  if (current) lines.push(current);
-  if (lines.length <= maxLines) return { lines, cut: false };
-  const kept = lines.slice(0, maxLines);
-  let last = kept[maxLines - 1];
-  while (last.length > 1 && textWidth(`${last}…`, style) > maxWidth)
-    last = last.slice(0, -1);
-  kept[maxLines - 1] = `${last.trimEnd()}…`;
-  return { lines: kept, cut: true };
-}
-
-/**
- * Like `wrapText`, but when the text takes two lines, split it at a
- * parenthesis, a semicolon or a comma where one fits, so each line reads as a
- * phrase: "Parent Common Stock" / "(Stock Election)". With no such place,
- * split where the two lines are most even, and never before a one-letter
- * word: "Domesticated Class A" / "Common Stock".
- */
-export function wrapAtPhrase(
-  text: string,
-  maxWidth: number,
-  style: TextStyle,
-  maxLines: number,
-): { lines: string[]; cut: boolean } {
-  const wrapped = wrapText(text, maxWidth, style, maxLines);
-  if (wrapped.cut || wrapped.lines.length !== 2) return wrapped;
-  const words = text.split(/\s+/).filter(Boolean);
-  let best: string[] | null = null;
-  let bestScore = Number.POSITIVE_INFINITY;
-  for (let split = 1; split < words.length; split += 1) {
-    if (words[split].length === 1) continue;
-    const atPhrase =
-      words[split].startsWith("(") || /[;,]$/.test(words[split - 1]);
-    const lines = [
-      words.slice(0, split).join(" "),
-      words.slice(split).join(" "),
-    ];
-    const width = Math.max(...lines.map((line) => textWidth(line, style)));
-    const score = width - (atPhrase ? maxWidth : 0);
-    if (width <= maxWidth && score < bestScore) {
-      best = lines;
-      bestScore = score;
-    }
-  }
-  return best ? { lines: best, cut: false } : wrapped;
-}
-
-/** "Delaware corporation", "Cayman Islands company", or null. */
-export function entityTypeLine(
-  entity: Pick<ChartEntity, "entity_type" | "jurisdiction">,
-): string | null {
-  const type =
-    entity.entity_type === "business"
-      ? null
-      : ENTITY_TYPE_LABELS[entity.entity_type];
-  if (entity.jurisdiction && type) return `${entity.jurisdiction} ${type}`;
-  if (entity.jurisdiction) return entity.jurisdiction;
-  if (!type) return null;
-  return type.charAt(0).toUpperCase() + type.slice(1);
-}
-
-/** The small caps line of a box: the agreement's latest term for the entity. */
-export function entityCaption(node: {
-  entity: Pick<ChartEntity, "term" | "role">;
-  survivorTerm: string | null;
-}): string {
-  const base = node.entity.term ?? ENTITY_ROLE_LABELS[node.entity.role];
-  return node.survivorTerm && node.survivorTerm !== base
-    ? node.survivorTerm
-    : base;
-}
-
-export interface BoxTextLines {
-  caption: number;
-  name: number;
-  type: number;
-  /** Some text needs more than its most lines and ends with an ellipsis. */
-  cut: boolean;
-}
-
-/** How many lines each text of an entity's box takes at `NODE_W`. */
-export function boxTextLines(
-  entity: ChartEntity,
-  survivorTerm: string | null,
-): BoxTextLines {
-  const rounded =
-    entity.entity_type === "group" || entity.entity_type === "individual";
-  const inner =
-    NODE_W - 2 - 2 * (rounded ? BOX_PAD_X.rounded : BOX_PAD_X.square);
-  let cut = false;
-  const count = (
-    text: string | null,
-    width: number,
-    style: TextStyle,
-    max: number,
-  ) => {
-    if (!text) return 0;
-    const wrapped = wrapText(text, width, style, max);
-    cut ||= wrapped.cut;
-    return wrapped.lines.length;
-  };
-  const lines = {
-    caption: count(
-      entityCaption({ entity, survivorTerm }),
-      inner - CAPTION_DOT_W,
-      BOX_TEXT.caption,
-      BOX_MAX_LINES.caption,
-    ),
-    name: count(entity.name, inner, BOX_TEXT.name, BOX_MAX_LINES.name),
-    type: count(
-      entityTypeLine(entity),
-      inner,
-      BOX_TEXT.type,
-      BOX_MAX_LINES.type,
-    ),
-  };
-  return { ...lines, cut };
-}
-
-/** Height of a box that holds the given lines; never less than `NODE_H`. */
-export function boxHeight(lines: BoxTextLines): number {
-  const blocks = [
-    lines.caption * BOX_TEXT.caption.line,
-    lines.name * BOX_TEXT.name.line,
-    lines.type * BOX_TEXT.type.line,
-  ].filter((height) => height > 0);
-  const content =
-    blocks.reduce((sum, height) => sum + height, 0) +
-    BOX_TEXT_GAP * Math.max(0, blocks.length - 1);
-  return Math.max(NODE_H, Math.ceil(content + 2 * BOX_PAD_Y + 2));
-}
-
-export interface Point {
-  x: number;
-  y: number;
-}
-
-export interface Rect {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
 
 export type EntitySide = "acquirer" | "target" | "neutral";
 
@@ -337,11 +158,6 @@ export interface LayoutPanel {
   height: number;
 }
 
-interface PanelEdge {
-  parent: string;
-  child: string;
-  label: string | null;
-}
 
 interface RawFlow {
   type: "action" | "consideration";
@@ -385,291 +201,6 @@ export function panelState(
   return { entities, edges };
 }
 
-// ── Layering ──────────────────────────────────────────────────────────────
-
-function topologicalOrder(ids: string[], edges: PanelEdge[]): string[] {
-  const incoming = new Map(ids.map((id) => [id, 0]));
-  for (const edge of edges)
-    incoming.set(edge.child, (incoming.get(edge.child) ?? 0) + 1);
-  const queue = ids.filter((id) => incoming.get(id) === 0);
-  const order: string[] = [];
-  while (queue.length > 0) {
-    const id = queue.shift() as string;
-    order.push(id);
-    for (const edge of edges) {
-      if (edge.parent !== id) continue;
-      const left = (incoming.get(edge.child) ?? 0) - 1;
-      incoming.set(edge.child, left);
-      if (left === 0) queue.push(edge.child);
-    }
-  }
-  // A validated chart has no cycle. If one slips through, keep every node.
-  for (const id of ids) if (!order.includes(id)) order.push(id);
-  return order;
-}
-
-function isAncestor(
-  edges: PanelEdge[],
-  ancestor: string,
-  node: string,
-): boolean {
-  const stack = [ancestor];
-  const seen = new Set<string>();
-  while (stack.length > 0) {
-    const current = stack.pop() as string;
-    if (seen.has(current)) continue;
-    seen.add(current);
-    for (const edge of edges) {
-      if (edge.parent !== current) continue;
-      if (edge.child === node) return true;
-      stack.push(edge.child);
-    }
-  }
-  return false;
-}
-
-interface Alignment {
-  from: string;
-  to: string;
-  /** How many more rows the panel may get to make this pair level. */
-  maxExtraRows: number;
-}
-
-function assignLayers(
-  ids: string[],
-  edges: PanelEdge[],
-  alignments: Alignment[],
-): Map<string, number> {
-  const order = topologicalOrder(ids, edges);
-  const compute = (minLayer: Map<string, number>) => {
-    const layer = new Map<string, number>();
-    for (const id of order) {
-      let value = minLayer.get(id) ?? 0;
-      for (const edge of edges) {
-        if (edge.child === id)
-          value = Math.max(value, (layer.get(edge.parent) ?? 0) + 1);
-      }
-      layer.set(id, value);
-    }
-    // Pull each owner down to sit right above its nearest child.
-    for (const id of [...order].reverse()) {
-      if (minLayer.has(id)) continue;
-      const childLayers = edges
-        .filter((edge) => edge.parent === id)
-        .map((edge) => layer.get(edge.child) as number);
-      if (childLayers.length === 0) continue;
-      layer.set(
-        id,
-        Math.max(layer.get(id) as number, Math.min(...childLayers) - 1),
-      );
-    }
-    // Close any row that the steps above left empty.
-    const used = [...new Set(layer.values())].sort((x, y) => x - y);
-    for (const [id, value] of layer) layer.set(id, used.indexOf(value));
-    return layer;
-  };
-  const rows = (layer: Map<string, number>) =>
-    Math.max(0, ...layer.values()) + 1;
-
-  let minLayer = new Map<string, number>();
-  let layer = compute(minLayer);
-  const baseRows = rows(layer);
-  const level: Array<[string, string]> = [];
-  // Put the two ends of a merger, and of other arrows when it costs little,
-  // on one row, so the arrow is level.
-  for (const pair of alignments) {
-    if (!layer.has(pair.from) || !layer.has(pair.to) || pair.from === pair.to)
-      continue;
-    if (layer.get(pair.from) === layer.get(pair.to)) {
-      level.push([pair.from, pair.to]);
-      continue;
-    }
-    if (
-      isAncestor(edges, pair.from, pair.to) ||
-      isAncestor(edges, pair.to, pair.from)
-    )
-      continue;
-    const trial = new Map(minLayer);
-    const row = Math.max(
-      layer.get(pair.from) as number,
-      layer.get(pair.to) as number,
-    );
-    trial.set(pair.from, Math.max(row, trial.get(pair.from) ?? 0));
-    trial.set(pair.to, Math.max(row, trial.get(pair.to) ?? 0));
-    const next = compute(trial);
-    const keepsEarlier = level.every(([x, y]) => next.get(x) === next.get(y));
-    if (
-      next.get(pair.from) === next.get(pair.to) &&
-      keepsEarlier &&
-      rows(next) <= baseRows + pair.maxExtraRows
-    ) {
-      minLayer = trial;
-      layer = next;
-      level.push([pair.from, pair.to]);
-    }
-  }
-  return layer;
-}
-
-// ── Ordering and coordinates ──────────────────────────────────────────────
-
-interface Slot {
-  id: string;
-  dummy: boolean;
-  w: number;
-  layer: number;
-  rank: number;
-  group: number;
-  cx: number;
-  up: string[];
-  down: string[];
-}
-
-/** Least-squares positions that keep the order and the minimum spacing. */
-function placeInOrder(desired: number[], separation: number[]): number[] {
-  // separation[i] is the minimum distance between item i-1 and item i.
-  const offsets: number[] = [];
-  let total = 0;
-  for (let i = 0; i < desired.length; i += 1) {
-    total += i === 0 ? 0 : separation[i];
-    offsets.push(total);
-  }
-  // Pool adjacent violators on desired - offset.
-  const blocks: Array<{ sum: number; count: number }> = [];
-  for (let i = 0; i < desired.length; i += 1) {
-    blocks.push({ sum: desired[i] - offsets[i], count: 1 });
-    while (blocks.length > 1) {
-      const last = blocks[blocks.length - 1];
-      const previous = blocks[blocks.length - 2];
-      if (previous.sum / previous.count <= last.sum / last.count) break;
-      previous.sum += last.sum;
-      previous.count += last.count;
-      blocks.pop();
-    }
-  }
-  const result: number[] = [];
-  for (const block of blocks) {
-    for (let i = 0; i < block.count; i += 1) {
-      result.push(block.sum / block.count + offsets[result.length]);
-    }
-  }
-  return result;
-}
-
-function mean(values: number[]): number {
-  return values.reduce((sum, value) => sum + value, 0) / values.length;
-}
-
-// ── Geometry helpers ──────────────────────────────────────────────────────
-
-function center(rect: Rect): Point {
-  return { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
-}
-
-function rectsOverlap(a: Rect, b: Rect, margin = 0): boolean {
-  return (
-    a.x < b.x + b.w + margin &&
-    b.x < a.x + a.w + margin &&
-    a.y < b.y + b.h + margin &&
-    b.y < a.y + a.h + margin
-  );
-}
-
-function pointInRect(point: Point, rect: Rect, margin = 0): boolean {
-  return (
-    point.x > rect.x - margin &&
-    point.x < rect.x + rect.w + margin &&
-    point.y > rect.y - margin &&
-    point.y < rect.y + rect.h + margin
-  );
-}
-
-/** Where the ray from the center of `rect` toward `toward` leaves the rect. */
-function exitPoint(
-  rect: Rect,
-  toward: Point,
-  from: Point = center(rect),
-): Point {
-  const dx = toward.x - from.x;
-  const dy = toward.y - from.y;
-  if (dx === 0 && dy === 0) return from;
-  let t = Number.POSITIVE_INFINITY;
-  if (dx > 0) t = Math.min(t, (rect.x + rect.w - from.x) / dx);
-  if (dx < 0) t = Math.min(t, (rect.x - from.x) / dx);
-  if (dy > 0) t = Math.min(t, (rect.y + rect.h - from.y) / dy);
-  if (dy < 0) t = Math.min(t, (rect.y - from.y) / dy);
-  return { x: from.x + dx * t, y: from.y + dy * t };
-}
-
-export function quadraticPoint(
-  a: Point,
-  control: Point,
-  b: Point,
-  t: number,
-): Point {
-  const u = 1 - t;
-  return {
-    x: u * u * a.x + 2 * u * t * control.x + t * t * b.x,
-    y: u * u * a.y + 2 * u * t * control.y + t * t * b.y,
-  };
-}
-
-function polylinePoint(points: Point[], t: number): Point {
-  const lengths: number[] = [];
-  let total = 0;
-  for (let i = 1; i < points.length; i += 1) {
-    const length = Math.hypot(
-      points[i].x - points[i - 1].x,
-      points[i].y - points[i - 1].y,
-    );
-    lengths.push(length);
-    total += length;
-  }
-  let remaining = total * t;
-  for (let i = 0; i < lengths.length; i += 1) {
-    if (remaining <= lengths[i] || i === lengths.length - 1) {
-      const ratio = lengths[i] === 0 ? 0 : remaining / lengths[i];
-      return {
-        x: points[i].x + (points[i + 1].x - points[i].x) * ratio,
-        y: points[i].y + (points[i + 1].y - points[i].y) * ratio,
-      };
-    }
-    remaining -= lengths[i];
-  }
-  return points[0];
-}
-
-function flowPoint(
-  flow: { points: Point[]; control: Point | null },
-  t: number,
-): Point {
-  if (flow.control) {
-    return quadraticPoint(
-      flow.points[0],
-      flow.control,
-      flow.points[flow.points.length - 1],
-      t,
-    );
-  }
-  return polylinePoint(flow.points, t);
-}
-
-function segmentHitsRect(
-  a: Point,
-  b: Point,
-  rect: Rect,
-  margin: number,
-): boolean {
-  const steps = Math.max(8, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 8));
-  for (let i = 0; i <= steps; i += 1) {
-    const point = {
-      x: a.x + ((b.x - a.x) * i) / steps,
-      y: a.y + ((b.y - a.y) * i) / steps,
-    };
-    if (pointInRect(point, rect, margin)) return true;
-  }
-  return false;
-}
 
 // ── Panel layout ──────────────────────────────────────────────────────────
 

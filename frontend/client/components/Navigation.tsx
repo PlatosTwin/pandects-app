@@ -1,8 +1,9 @@
 import { Link, useLocation } from "react-router-dom";
-import { Suspense, lazy, memo, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, memo, useRef } from "react";
 import { LazyPandaEasterEgg } from "@/components/LazyPandaEasterEgg";
 import { NavBetaBadge } from "@/components/NavBetaBadge";
 import { NavLogo } from "@/components/NavLogo";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { trackEvent } from "@/lib/analytics";
 
 const NavigationDesktopMenus = lazy(
@@ -37,11 +38,7 @@ function MobileNavigationFallback() {
 function NavigationComponent() {
   const location = useLocation();
   const navRef = useRef<HTMLElement | null>(null);
-  const [hasHydrated, setHasHydrated] = useState(false);
-
-  useEffect(() => {
-    setHasHydrated(true);
-  }, []);
+  const hasHydrated = useHydrated();
 
   return (
     <header className="sticky top-0 z-50 w-full print:hidden border-b border-border bg-background/95 backdrop-blur-sm supports-backdrop-filter:bg-background/90">

@@ -18,7 +18,6 @@ class AiRepairDomainTests(unittest.TestCase):
             text="Sample text.",
             decision=decision,
             model="gpt-5.4",
-            uncertain_spans=[],
             xml_version=7,
         )
 
@@ -41,7 +40,6 @@ class AiRepairDomainTests(unittest.TestCase):
                 text="Sample text.",
                 decision=decision,
                 model="gpt-5.4",
-                uncertain_spans=[],
             )
 
     def test_full_mode_user_prompt_is_raw_page_text_only(self) -> None:
@@ -70,7 +68,6 @@ class AiRepairDomainTests(unittest.TestCase):
             text="Sample text.",
             decision=decision,
             model="gpt-5.4",
-            uncertain_spans=[],
             xml_version=7,
         )
 
@@ -84,7 +81,6 @@ class AiRepairDomainTests(unittest.TestCase):
             text="5.22 Customers and Suppliers.",
             decision=decision,
             model="gpt-5.4",
-            uncertain_spans=[],
             xml_version=7,
             toc_context="Article 5 TOC section numbering: 5.20, 5.21, 5.22, 5.23",
         )

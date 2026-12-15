@@ -12,7 +12,6 @@ Required tables (managed via migrations):
 """
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
 
-import io
 import json
 import xml.etree.ElementTree as ET
 from typing import TYPE_CHECKING, Any, Dict, List, Tuple, Set, Optional
@@ -52,10 +51,17 @@ from etl.utils.pipeline_state_sql import (
     canonical_unverified_repaired_xml_requeue_sql,
 )
 from etl.utils.batch_keys import agreement_batch_key
+from etl.utils.llm_models import (
+    AI_REPAIR_FIRST_PASS_MODEL,
+    AI_REPAIR_RETRY_MODEL,
+    AI_REPAIR_SOURCE_VERDICT_MODEL,
+)
 from etl.utils.openai_batch import (
-    create_responses_batch_once,
+    COMPLETION_WINDOW,
+    TERMINAL_BATCH_STATUSES,
     extract_output_text_from_batch_body,
     read_openai_file_text,
+    submit_jsonl_batch,
 )
 from etl.utils.logical_job_runs import (
     build_logical_batch_scope_tag,
@@ -94,9 +100,6 @@ AI_REPAIR_SOURCE_VERDICT_XML_REASON_CODES: Tuple[str, ...] = (
     XML_REASON_SECTION_ARTICLE_MISMATCH,
 )
 
-AI_REPAIR_FIRST_PASS_MODEL = "gpt-5.4-mini"
-AI_REPAIR_RETRY_MODEL = "gpt-5.4"
-AI_REPAIR_SOURCE_VERDICT_MODEL = "gpt-5.4"
 XML_REASON_LLM_SOURCE_TEXT_BYPASS = "llm_source_text_hard_rule_bypass"
 SOURCE_TEXT_BYPASS_CONFIDENCE_THRESHOLD = 0.90
 SOURCE_VERDICT_MAX_FLAGGED_PAGES = 4
@@ -111,7 +114,6 @@ _ALLOWED_FULL_MODE_TAGS: Tuple[str, ...] = (
     "</page>",
 )
 
-_AI_REPAIR_TERMINAL_BATCH_STATUSES = ("completed", "failed", "cancelled", "expired")
 _AI_REPAIR_FAILED_BATCH_STATUSES = ("failed", "cancelled", "expired")
 
 
@@ -925,7 +927,7 @@ def _fetch_open_ai_repair_batch(
             LIMIT 1
             """
         ).bindparams(bindparam("terminal_statuses", expanding=True))
-        row = conn.execute(q, {"terminal_statuses": list(_AI_REPAIR_TERMINAL_BATCH_STATUSES)}).mappings().first()
+        row = conn.execute(q, {"terminal_statuses": list(TERMINAL_BATCH_STATUSES)}).mappings().first()
     else:
         q = text(
             f"""
@@ -945,7 +947,7 @@ def _fetch_open_ai_repair_batch(
         row = conn.execute(
             q,
             {
-                "terminal_statuses": list(_AI_REPAIR_TERMINAL_BATCH_STATUSES),
+                "terminal_statuses": list(TERMINAL_BATCH_STATUSES),
                 "batch_key": batch_key,
             },
         ).mappings().first()
@@ -1152,8 +1154,6 @@ def _enqueue_ai_repair_for_agreements(
     Target pages are derived from hard-rule XML violations for the latest invalid XML.
     """
     engine = db.get_engine()
-    batch_completion_window = "24h"
-    should_exit_after_tx = False
     resume_openai_batches = pipeline_config.resume_openai_batches
     explicit_scope = target_agreement_uuids is not None
     scoped_uuids = sorted(set(target_agreement_uuids or []))
@@ -1161,12 +1161,8 @@ def _enqueue_ai_repair_for_agreements(
         context.log.info("%s: explicit empty scope; no AI repair work to enqueue.", log_prefix)
         return []
 
-    enqueued_agreement_uuids: Set[str] = set()
-
-    if target_agreement_uuids is not None and not scoped_uuids:
-        context.log.info("%s: no upstream agreements to enqueue.", log_prefix)
-        return []
-
+    # 1) fetch candidate pages needing AI repair. The reads share one short
+    # transaction, which closes before the uploads to OpenAI.
     with engine.begin() as conn:
         assert_tables_exist(
             conn,
@@ -1182,15 +1178,13 @@ def _enqueue_ai_repair_for_agreements(
             ),
         )
 
-        # 1) fetch candidate pages needing AI repair
         batch_size = pipeline_config.xml_agreement_batch_size
-        page_budget = int(getattr(pipeline_config, "ai_repair_page_budget", 0) or 0)
+        page_budget = pipeline_config.ai_repair_page_budget
         agreement_limit = (
             None
             if page_budget > 0
             else (max(batch_size, len(scoped_uuids)) if scoped_uuids else batch_size)
         )
-        candidate_agreement_by_request_id: Dict[str, str] = {}
 
         preselected_candidates: List[Dict[str, Any]] | None = None
         if resume_openai_batches:
@@ -1253,33 +1247,21 @@ def _enqueue_ai_repair_for_agreements(
                     resumed_batch_id,
                 )
                 if resumed_agreement_uuids:
-                    enqueued_agreement_uuids.update(resumed_agreement_uuids)
                     context.log.info(
                         "%s: resuming stranded batch %s for %s agreements.",
                         log_prefix,
                         resumed_batch_id,
                         len(resumed_agreement_uuids),
                     )
-                    should_exit_after_tx = True
+                    return sorted(set(resumed_agreement_uuids))
 
-        if should_exit_after_tx:
-            pass
-        else:
-            candidates = (
-                preselected_candidates
-                if preselected_candidates is not None and batch_scope_tag is None
-                else None
-            )
-            if candidates is None:
-                candidates = _fetch_candidates(
-                    conn,
-                    db.database,
-                    agreement_limit=agreement_limit,
-                    target_agreement_uuids=scoped_uuids or None,
-                    page_budget=page_budget if page_budget > 0 else None,
-                    attempt_priority=pipeline_config.ai_repair_attempt_priority,
-                )
-            source_candidates = _fetch_source_verdict_candidates(
+        candidates = (
+            preselected_candidates
+            if preselected_candidates is not None and batch_scope_tag is None
+            else None
+        )
+        if candidates is None:
+            candidates = _fetch_candidates(
                 conn,
                 db.database,
                 agreement_limit=agreement_limit,
@@ -1287,202 +1269,204 @@ def _enqueue_ai_repair_for_agreements(
                 page_budget=page_budget if page_budget > 0 else None,
                 attempt_priority=pipeline_config.ai_repair_attempt_priority,
             )
-            if not candidates and not source_candidates:
-                context.log.info("%s: no candidates.", log_prefix)
-                should_exit_after_tx = True
-            else:
-                candidate_attempted_by_agreement = {
-                    str(r["agreement_uuid"]): int(r["ai_repair_attempted"])
-                    for r in [*candidates, *source_candidates]
-                }
-                candidate_agreement_count = len(candidate_attempted_by_agreement)
-                candidate_already_attempted = sum(
-                    1 for attempted in candidate_attempted_by_agreement.values() if attempted == 1
-                )
-                context.log.info(
-                    "%s: selected agreements total=%s unattempted=%s already_attempted=%s target_pages=%s",
-                    log_prefix,
-                    candidate_agreement_count,
-                    candidate_agreement_count - candidate_already_attempted,
-                    candidate_already_attempted,
-                    len(candidates),
-                )
-                context.log.info(
-                    "%s: selected source-verdict agreements=%s",
-                    log_prefix,
-                    len(source_candidates),
-                )
-                context.log.info(
-                    "%s: attempt priority=%s",
-                    log_prefix,
-                    pipeline_config.ai_repair_attempt_priority.value,
-                )
-
-            # 2) build full-page JSONL for targeted pages
-            request_lines_by_model: Dict[str, List[Dict[str, Any]]] = {}
-            lines_meta_by_model: Dict[str, List[Dict[str, Any]]] = {}
-            request_count_by_model: Dict[str, int] = {}
-            candidate_page_uuids = [str(row["page_uuid"]) for row in candidates]
-            candidate_reason_codes = _fetch_candidate_page_reason_codes(
-                conn,
-                db.database,
-                page_uuids=candidate_page_uuids,
+        source_candidates = _fetch_source_verdict_candidates(
+            conn,
+            db.database,
+            agreement_limit=agreement_limit,
+            target_agreement_uuids=scoped_uuids or None,
+            page_budget=page_budget if page_budget > 0 else None,
+            attempt_priority=pipeline_config.ai_repair_attempt_priority,
+        )
+        if not candidates and not source_candidates:
+            context.log.info("%s: no candidates.", log_prefix)
+        else:
+            candidate_attempted_by_agreement = {
+                str(r["agreement_uuid"]): int(r["ai_repair_attempted"])
+                for r in [*candidates, *source_candidates]
+            }
+            candidate_agreement_count = len(candidate_attempted_by_agreement)
+            candidate_already_attempted = sum(
+                1 for attempted in candidate_attempted_by_agreement.values() if attempted == 1
             )
-            candidate_xml_text_by_agreement = _fetch_latest_xml_text_by_agreement(
-                conn,
-                db.database,
-                agreement_uuids=sorted(
-                    {str(row["agreement_uuid"]) for row in candidates}
-                ),
+            context.log.info(
+                "%s: selected agreements total=%s unattempted=%s already_attempted=%s target_pages=%s",
+                log_prefix,
+                candidate_agreement_count,
+                candidate_agreement_count - candidate_already_attempted,
+                candidate_already_attempted,
+                len(candidates),
+            )
+            context.log.info(
+                "%s: selected source-verdict agreements=%s",
+                log_prefix,
+                len(source_candidates),
+            )
+            context.log.info(
+                "%s: attempt priority=%s",
+                log_prefix,
+                pipeline_config.ai_repair_attempt_priority.value,
             )
 
-            for row in candidates:
-                page_uuid = str(row["page_uuid"])
-                agreement_uuid = str(row["agreement_uuid"])
-                text = str(row["text"])
-                attempted = int(row["ai_repair_attempted"])
-                has_completed_requests = bool(int(row["has_completed_requests"]))
-                xml_version = int(row["xml_version"])
-                page_reason_codes = candidate_reason_codes.get(page_uuid, set())
-                toc_context: str | None = None
-                if page_reason_codes == {XML_REASON_SECTION_NON_SEQUENTIAL}:
-                    toc_context = _build_toc_context_for_page(
-                        page_uuid,
-                        candidate_xml_text_by_agreement.get(agreement_uuid, ""),
-                    )
-                model = _repair_model_for_candidate(
-                    attempted,
-                    has_completed_requests=has_completed_requests,
-                )
-                request_count_by_model[model] = request_count_by_model.get(model, 0) + 1
-                full_decision = RepairDecision(
-                    mode="full",
-                    windows=[(0, len(text))],
-                    token_map=[],
-                )
-                batch_lines, metas = build_jsonl_lines_for_page(
-                    page_uuid=page_uuid,
-                    text=text,
-                    decision=full_decision,
-                    model=model,
-                    uncertain_spans=[],
-                    xml_version=xml_version,
-                    toc_context=toc_context,
-                )
-                request_lines_by_model.setdefault(model, []).extend(batch_lines)
-                lines_meta_by_model.setdefault(model, []).extend(metas)
-                for meta in metas:
-                    candidate_agreement_by_request_id[str(meta["request_id"])] = agreement_uuid
+        candidate_page_uuids = [str(row["page_uuid"]) for row in candidates]
+        candidate_reason_codes = _fetch_candidate_page_reason_codes(
+            conn,
+            db.database,
+            page_uuids=candidate_page_uuids,
+        )
+        candidate_xml_text_by_agreement = _fetch_latest_xml_text_by_agreement(
+            conn,
+            db.database,
+            agreement_uuids=sorted(
+                {str(row["agreement_uuid"]) for row in candidates}
+            ),
+        )
 
-            for row in source_candidates:
-                agreement_uuid = str(row["agreement_uuid"])
-                xml_version = int(row["xml_version"])
-                line, meta = build_jsonl_line_for_source_text_verdict(
-                    agreement_uuid=agreement_uuid,
-                    xml_version=xml_version,
-                    anchor_page_uuid=str(row["anchor_page_uuid"]),
-                    model=AI_REPAIR_SOURCE_VERDICT_MODEL,
-                    reason_rows=list(row["reason_rows"]),
-                    page_contexts=list(row["page_contexts"]),
-                )
-                request_lines_by_model.setdefault(AI_REPAIR_SOURCE_VERDICT_MODEL, []).append(line)
-                lines_meta_by_model.setdefault(AI_REPAIR_SOURCE_VERDICT_MODEL, []).append(meta)
-                request_count_by_model[AI_REPAIR_SOURCE_VERDICT_MODEL] = (
-                    request_count_by_model.get(AI_REPAIR_SOURCE_VERDICT_MODEL, 0) + 1
-                )
-                candidate_agreement_by_request_id[str(meta["request_id"])] = agreement_uuid
+    # 2) build full-page JSONL for targeted pages
+    request_lines_by_model: Dict[str, List[Dict[str, Any]]] = {}
+    lines_meta_by_model: Dict[str, List[Dict[str, Any]]] = {}
+    request_count_by_model: Dict[str, int] = {}
+    candidate_agreement_by_request_id: Dict[str, str] = {}
 
-            all_lines_meta = [
-                meta
-                for metas in lines_meta_by_model.values()
-                for meta in metas
-            ]
-            if not all_lines_meta:
-                context.log.info("%s: nothing to enqueue.", log_prefix)
-                should_exit_after_tx = True
-            else:
-                # Check every mapping before the first upload, so this cannot fail after OpenAI
-                # accepted a batch.
-                agreement_uuids_by_model: Dict[str, Set[str]] = {}
-                for model, model_metas in lines_meta_by_model.items():
-                    batch_agreement_uuids: Set[str] = set()
-                    for meta in model_metas:
-                        request_id = str(meta["request_id"])
-                        if request_id not in candidate_agreement_by_request_id:
-                            raise ValueError(
-                                f"Missing agreement mapping for request_id={request_id} while marking XML AI-repair attempts."
-                            )
-                        batch_agreement_uuids.add(candidate_agreement_by_request_id[request_id])
-                    agreement_uuids_by_model[model] = batch_agreement_uuids
-                client = _oai_client()
-                llm_agreement_uuids = sorted(
-                    {
-                        agreement_uuid
-                        for model_agreement_set in agreement_uuids_by_model.values()
-                        for agreement_uuid in model_agreement_set
-                    }
-                )
-                if not llm_agreement_uuids:
-                    raise ValueError("ai_repair_enqueue_asset: failed to derive agreement UUIDs for enqueued lines.")
-                context.log.info(
-                    "%s: prepared requests by model=%s",
-                    log_prefix,
-                    dict(sorted(request_count_by_model.items())),
-                )
+    for row in candidates:
+        page_uuid = str(row["page_uuid"])
+        agreement_uuid = str(row["agreement_uuid"])
+        text = str(row["text"])
+        attempted = int(row["ai_repair_attempted"])
+        has_completed_requests = bool(int(row["has_completed_requests"]))
+        xml_version = int(row["xml_version"])
+        page_reason_codes = candidate_reason_codes.get(page_uuid, set())
+        toc_context: str | None = None
+        if page_reason_codes == {XML_REASON_SECTION_NON_SEQUENTIAL}:
+            toc_context = _build_toc_context_for_page(
+                page_uuid,
+                candidate_xml_text_by_agreement.get(agreement_uuid, ""),
+            )
+        model = _repair_model_for_candidate(
+            attempted,
+            has_completed_requests=has_completed_requests,
+        )
+        request_count_by_model[model] = request_count_by_model.get(model, 0) + 1
+        full_decision = RepairDecision(
+            mode="full",
+            windows=[(0, len(text))],
+            token_map=[],
+        )
+        batch_lines, metas = build_jsonl_lines_for_page(
+            page_uuid=page_uuid,
+            text=text,
+            decision=full_decision,
+            model=model,
+            xml_version=xml_version,
+            toc_context=toc_context,
+        )
+        request_lines_by_model.setdefault(model, []).extend(batch_lines)
+        lines_meta_by_model.setdefault(model, []).extend(metas)
+        for meta in metas:
+            candidate_agreement_by_request_id[str(meta["request_id"])] = agreement_uuid
 
-                marked_rows = 0
-                for model, model_lines in sorted(request_lines_by_model.items()):
-                    model_metas = lines_meta_by_model[model]
-                    model_batch_key = _ai_repair_batch_key(
-                        agreement_uuids=llm_agreement_uuids,
-                        model=model,
-                        scope_tag=batch_scope_tag,
-                    )
-                    jsonl_full_buf = io.StringIO()
-                    for line in model_lines:
-                        _ = jsonl_full_buf.write(json.dumps(line, ensure_ascii=False) + "\n")
-                    jsonl_bytes = io.BytesIO(jsonl_full_buf.getvalue().encode("utf-8"))
-                    jsonl_bytes.name = f"ai_repair_requests_full_{model}.jsonl"
-                    in_file = client.files.create(purpose="batch", file=jsonl_bytes)
-                    batch = create_responses_batch_once(
-                        client,
-                        input_file_id=in_file.id,
-                        completion_window=batch_completion_window,
-                    )
+    for row in source_candidates:
+        agreement_uuid = str(row["agreement_uuid"])
+        xml_version = int(row["xml_version"])
+        line, meta = build_jsonl_line_for_source_text_verdict(
+            agreement_uuid=agreement_uuid,
+            xml_version=xml_version,
+            anchor_page_uuid=str(row["anchor_page_uuid"]),
+            model=AI_REPAIR_SOURCE_VERDICT_MODEL,
+            reason_rows=list(row["reason_rows"]),
+            page_contexts=list(row["page_contexts"]),
+        )
+        request_lines_by_model.setdefault(AI_REPAIR_SOURCE_VERDICT_MODEL, []).append(line)
+        lines_meta_by_model.setdefault(AI_REPAIR_SOURCE_VERDICT_MODEL, []).append(meta)
+        request_count_by_model[AI_REPAIR_SOURCE_VERDICT_MODEL] = (
+            request_count_by_model.get(AI_REPAIR_SOURCE_VERDICT_MODEL, 0) + 1
+        )
+        candidate_agreement_by_request_id[str(meta["request_id"])] = agreement_uuid
 
-                    request_total = len(model_metas)
-                    batch_agreement_uuids = agreement_uuids_by_model[model]
-                    # OpenAI now runs and bills this batch, so commit its record at once: a later
-                    # model's failure must not roll it back. The queued request rows keep a rerun
-                    # from enqueueing these pages again.
-                    with engine.begin() as batch_conn:
-                        _insert_batch_row(
-                            batch_conn,
-                            db.database,
-                            batch,
-                            batch_completion_window,
-                            request_total,
-                            model_batch_key,
-                        )
-                        _insert_requests(batch_conn, db.database, batch.id, model_metas)
-                        marked_rows += _mark_xml_ai_repair_attempted(
-                            batch_conn, db.database, batch_agreement_uuids
-                        )
-                    enqueued_agreement_uuids.update(batch_agreement_uuids)
-                    context.log.info(
-                        "Enqueued OpenAI Batch %s (full, model=%s) with %s requests; input_file_id=%s",
-                        batch.id,
-                        model,
-                        request_total,
-                        in_file.id,
-                    )
-                context.log.info(
-                    "%s: marked ai_repair_attempted=1 on %s latest XML rows for %s agreements.",
-                    log_prefix,
-                    marked_rows,
-                    len(enqueued_agreement_uuids),
+    all_lines_meta = [
+        meta
+        for metas in lines_meta_by_model.values()
+        for meta in metas
+    ]
+    if not all_lines_meta:
+        context.log.info("%s: nothing to enqueue.", log_prefix)
+        return []
+
+    # Check every mapping before the first upload, so this cannot fail after OpenAI
+    # accepted a batch.
+    agreement_uuids_by_model: Dict[str, Set[str]] = {}
+    for model, model_metas in lines_meta_by_model.items():
+        batch_agreement_uuids: Set[str] = set()
+        for meta in model_metas:
+            request_id = str(meta["request_id"])
+            if request_id not in candidate_agreement_by_request_id:
+                raise ValueError(
+                    f"Missing agreement mapping for request_id={request_id} while marking XML AI-repair attempts."
                 )
+            batch_agreement_uuids.add(candidate_agreement_by_request_id[request_id])
+        agreement_uuids_by_model[model] = batch_agreement_uuids
+    client = _oai_client()
+    llm_agreement_uuids = sorted(
+        {
+            agreement_uuid
+            for model_agreement_set in agreement_uuids_by_model.values()
+            for agreement_uuid in model_agreement_set
+        }
+    )
+    if not llm_agreement_uuids:
+        raise ValueError("ai_repair_enqueue_asset: failed to derive agreement UUIDs for enqueued lines.")
+    context.log.info(
+        "%s: prepared requests by model=%s",
+        log_prefix,
+        dict(sorted(request_count_by_model.items())),
+    )
 
+    enqueued_agreement_uuids: Set[str] = set()
+    marked_rows = 0
+    for model, model_lines in sorted(request_lines_by_model.items()):
+        model_metas = lines_meta_by_model[model]
+        model_batch_key = _ai_repair_batch_key(
+            agreement_uuids=llm_agreement_uuids,
+            model=model,
+            scope_tag=batch_scope_tag,
+        )
+        in_file, batch = submit_jsonl_batch(
+            client,
+            model_lines,
+            filename=f"ai_repair_requests_full_{model}.jsonl",
+        )
+
+        request_total = len(model_metas)
+        batch_agreement_uuids = agreement_uuids_by_model[model]
+        # OpenAI now runs and bills this batch, so commit its record at once: a later
+        # model's failure must not roll it back. The queued request rows keep a rerun
+        # from enqueueing these pages again.
+        with engine.begin() as batch_conn:
+            _insert_batch_row(
+                batch_conn,
+                db.database,
+                batch,
+                COMPLETION_WINDOW,
+                request_total,
+                model_batch_key,
+            )
+            _insert_requests(batch_conn, db.database, batch.id, model_metas)
+            marked_rows += _mark_xml_ai_repair_attempted(
+                batch_conn, db.database, batch_agreement_uuids
+            )
+        enqueued_agreement_uuids.update(batch_agreement_uuids)
+        context.log.info(
+            "Enqueued OpenAI Batch %s (full, model=%s) with %s requests; input_file_id=%s",
+            batch.id,
+            model,
+            request_total,
+            in_file.id,
+        )
+    context.log.info(
+        "%s: marked ai_repair_attempted=1 on %s latest XML rows for %s agreements.",
+        log_prefix,
+        marked_rows,
+        len(enqueued_agreement_uuids),
+    )
     return sorted(enqueued_agreement_uuids)
 
 
@@ -1493,6 +1477,8 @@ def _select_ai_repair_scope(
 ) -> list[str]:
     engine = db.get_engine()
     schema = db.database
+    page_budget = pipeline_config.ai_repair_page_budget
+    agreement_limit = None if page_budget > 0 else pipeline_config.xml_agreement_batch_size
     with engine.begin() as conn:
         assert_tables_exist(
             conn,
@@ -1510,17 +1496,17 @@ def _select_ai_repair_scope(
         candidates = _fetch_candidates(
             conn,
             schema,
-            agreement_limit=None if int(getattr(pipeline_config, "ai_repair_page_budget", 0) or 0) > 0 else pipeline_config.xml_agreement_batch_size,
+            agreement_limit=agreement_limit,
             target_agreement_uuids=None,
-            page_budget=int(getattr(pipeline_config, "ai_repair_page_budget", 0) or 0) or None,
+            page_budget=page_budget or None,
             attempt_priority=pipeline_config.ai_repair_attempt_priority,
         )
         source_candidates = _fetch_source_verdict_candidates(
             conn,
             schema,
-            agreement_limit=None if int(getattr(pipeline_config, "ai_repair_page_budget", 0) or 0) > 0 else pipeline_config.xml_agreement_batch_size,
+            agreement_limit=agreement_limit,
             target_agreement_uuids=None,
-            page_budget=int(getattr(pipeline_config, "ai_repair_page_budget", 0) or 0) or None,
+            page_budget=page_budget or None,
             attempt_priority=pipeline_config.ai_repair_attempt_priority,
         )
     return sorted(

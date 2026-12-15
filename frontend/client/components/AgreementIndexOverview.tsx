@@ -32,7 +32,7 @@ import {
   sumStagedTotals,
 } from "@/lib/agreement-index-overview";
 import { spansSourceSplit } from "@/lib/chart-palette";
-import { formatPercent } from "@/lib/format-utils";
+import { formatCount, formatPercent } from "@/lib/format-utils";
 import { cn } from "@/lib/utils";
 import { buildYearAxisGuides } from "@/lib/year-axis";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -235,7 +235,7 @@ export function AgreementIndexOverview() {
             </dt>
             <dd className="mt-1 text-base font-semibold text-foreground">
               {typeof metric.value === "number"
-                ? metric.value.toLocaleString("en-US")
+                ? formatCount(metric.value)
                 : metric.value}
             </dd>
             <dd className="text-xs text-muted-foreground">{metric.detail}</dd>
@@ -254,7 +254,7 @@ export function AgreementIndexOverview() {
               </div>
               <div className="mt-2 text-base font-semibold text-foreground">
                 {typeof metric.value === "number"
-                  ? metric.value.toLocaleString("en-US")
+                  ? formatCount(metric.value)
                   : metric.value}
               </div>
               <div className="text-xs text-muted-foreground">
@@ -274,7 +274,7 @@ export function AgreementIndexOverview() {
               </div>
               <div className="mt-2 text-base font-semibold text-foreground">
                 {typeof metric.value === "number"
-                  ? metric.value.toLocaleString("en-US")
+                  ? formatCount(metric.value)
                   : metric.value}
               </div>
               <div className="text-xs text-muted-foreground">
@@ -302,7 +302,7 @@ export function AgreementIndexOverview() {
               <th scope="row">{metric.label}</th>
               <td>
                 {typeof metric.value === "number"
-                  ? metric.value.toLocaleString("en-US")
+                  ? formatCount(metric.value)
                   : metric.value}
               </td>
               <td>{metric.detail}</td>
@@ -325,7 +325,7 @@ export function AgreementIndexOverview() {
               {metric.label}
             </dt>
             <dd className="mt-1 text-base font-semibold text-foreground">
-              {metric.value.toLocaleString("en-US")}
+              {formatCount(metric.value)}
             </dd>
             <dd className="text-xs text-muted-foreground">
               {formatPercent(metric.pct)} of total
@@ -356,7 +356,7 @@ export function AgreementIndexOverview() {
               {dealTypeTotals.metrics.map((metric) => (
                 <TableCell key={metric.key} className="align-top">
                   <div className="text-base font-semibold text-foreground">
-                    {metric.value.toLocaleString("en-US")}
+                    {formatCount(metric.value)}
                   </div>
                   <div className="text-xs font-mono tabular-nums text-muted-foreground">
                     {formatPercent(metric.pct)} of total
@@ -406,7 +406,7 @@ export function AgreementIndexOverview() {
                   Staged
                 </dd>
                 <dd className="text-base font-semibold text-foreground">
-                  {row.staged.toLocaleString("en-US")}
+                  {formatCount(row.staged)}
                 </dd>
               </div>
               <div>
@@ -414,7 +414,7 @@ export function AgreementIndexOverview() {
                   Awaiting validation
                 </dd>
                 <dd className="text-base font-semibold text-foreground">
-                  {row.awaiting.toLocaleString("en-US")}
+                  {formatCount(row.awaiting)}
                 </dd>
               </div>
             </div>
@@ -455,10 +455,10 @@ export function AgreementIndexOverview() {
                   <StageLabel row={row} />
                 </TableCell>
                 <TableCell className="font-mono tabular-nums text-foreground">
-                  {row.staged.toLocaleString("en-US")}
+                  {formatCount(row.staged)}
                 </TableCell>
                 <TableCell className="font-mono tabular-nums text-foreground">
-                  {row.awaiting.toLocaleString("en-US")}
+                  {formatCount(row.awaiting)}
                 </TableCell>
               </TableRow>
             ))}
@@ -545,27 +545,27 @@ export function AgreementIndexOverview() {
                 {stagedChartData.map((row) => (
                   <tr key={`staged-row-${row.year}`}>
                     <th scope="row">{row.year}</th>
-                    <td>{row.processed.toLocaleString("en-US")}</td>
-                    <td>{row.awaiting.toLocaleString("en-US")}</td>
-                    <td>{row.staged.toLocaleString("en-US")}</td>
-                    <td>{row.notPaginated.toLocaleString("en-US")}</td>
+                    <td>{formatCount(row.processed)}</td>
+                    <td>{formatCount(row.awaiting)}</td>
+                    <td>{formatCount(row.staged)}</td>
+                    <td>{formatCount(row.notPaginated)}</td>
                     <td>
-                      {(
+                      {formatCount(
                         row.processed +
-                        row.awaiting +
-                        row.staged +
-                        row.notPaginated
-                      ).toLocaleString("en-US")}
+                          row.awaiting +
+                          row.staged +
+                          row.notPaginated,
+                      )}
                     </td>
                   </tr>
                 ))}
                 <tr>
                   <th scope="row">Total</th>
-                  <td>{stagedTotals.processed.toLocaleString("en-US")}</td>
-                  <td>{stagedTotals.awaiting.toLocaleString("en-US")}</td>
-                  <td>{stagedTotals.staged.toLocaleString("en-US")}</td>
-                  <td>{stagedTotals.notPaginated.toLocaleString("en-US")}</td>
-                  <td>{stagedTotals.total.toLocaleString("en-US")}</td>
+                  <td>{formatCount(stagedTotals.processed)}</td>
+                  <td>{formatCount(stagedTotals.awaiting)}</td>
+                  <td>{formatCount(stagedTotals.staged)}</td>
+                  <td>{formatCount(stagedTotals.notPaginated)}</td>
+                  <td>{formatCount(stagedTotals.total)}</td>
                 </tr>
               </tbody>
             </table></div>
@@ -644,10 +644,10 @@ export function AgreementIndexOverview() {
                         <th scope="row">{row.year}</th>
                         {dealTypeSeries.map((series) => (
                           <td key={`deal-type-cell-${row.year}-${series.key}`}>
-                            {Number(row[series.key] ?? 0).toLocaleString("en-US")}
+                            {formatCount(Number(row[series.key] ?? 0))}
                           </td>
                         ))}
-                        <td>{rowTotal.toLocaleString("en-US")}</td>
+                        <td>{formatCount(rowTotal)}</td>
                       </tr>
                     );
                   })}
@@ -655,10 +655,10 @@ export function AgreementIndexOverview() {
                     <th scope="row">Total</th>
                     {dealTypeSeries.map((series) => (
                       <td key={`deal-type-total-${series.key}`}>
-                        {series.total.toLocaleString("en-US")}
+                        {formatCount(series.total)}
                       </td>
                     ))}
-                    <td>{dealTypeTotals.total.toLocaleString("en-US")}</td>
+                    <td>{formatCount(dealTypeTotals.total)}</td>
                   </tr>
                 </tbody>
               </table></div>

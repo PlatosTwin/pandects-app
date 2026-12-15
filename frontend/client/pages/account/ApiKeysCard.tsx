@@ -15,7 +15,7 @@ const API_KEY_DELETE_ICON_BUTTON_CLASS =
 type ApiKeysCardProps = {
   apiKeysPending: boolean;
   setApiKeysPending: Dispatch<SetStateAction<boolean>>;
-  loadAccountData: (options?: { silent?: boolean }) => Promise<void>;
+  reloadAccountData: () => Promise<void>;
   accountDataLoading: boolean;
   accountDataBootstrapping: boolean;
   accountWakeLoading: boolean;
@@ -31,7 +31,7 @@ type ApiKeysCardProps = {
 export function ApiKeysCard({
   apiKeysPending,
   setApiKeysPending,
-  loadAccountData,
+  reloadAccountData,
   accountDataLoading,
   accountDataBootstrapping,
   accountWakeLoading,
@@ -67,7 +67,7 @@ export function ApiKeysCard({
             variant="outline"
             onClick={() => {
               setApiKeysPending(true);
-              loadAccountData()
+              reloadAccountData()
                 .catch((err) => {
                   toast({ title: "Failed to refresh", description: String(err) });
                 })

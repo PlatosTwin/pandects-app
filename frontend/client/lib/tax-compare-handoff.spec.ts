@@ -1,5 +1,18 @@
-import { describe, expect, it } from "vitest";
-import { buildCompareHref, compareOriginSearch } from "./tax-compare-handoff";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { TaxClauseSearchResult } from "@shared/tax-clauses";
+import {
+  buildCompareHref,
+  clearCompareClauses,
+  compareOriginSearch,
+  loadCompareClauses,
+  stashCompareClauses,
+} from "./tax-compare-handoff";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  window.sessionStorage.clear();
+});
 
 describe("tax compare origin", () => {
   it("carries the originating search through the compare link", () => {
@@ -16,5 +29,44 @@ describe("tax compare origin", () => {
     for (const from of [null, "", "//evil.test", "/\t/evil.test", "/favorites", "https://evil.test/search"]) {
       expect(compareOriginSearch(from)).toBe("/search?mode=tax");
     }
+  });
+});
+
+describe("tax compare handoff", () => {
+  const clauses = [{ id: "c1" }, { id: "c2" }] as unknown as TaxClauseSearchResult[];
+
+  it("stashes, loads and clears the selected clauses", () => {
+    stashCompareClauses(clauses);
+    expect(loadCompareClauses()).toEqual(clauses);
+    clearCompareClauses();
+    expect(loadCompareClauses()).toEqual([]);
+  });
+
+  it("drops a corrupt stash", () => {
+    window.sessionStorage.setItem("pandects.taxCompare.v1", "{not json");
+    expect(loadCompareClauses()).toEqual([]);
+    expect(window.sessionStorage.getItem("pandects.taxCompare.v1")).toBeNull();
+  });
+
+  it("leaves no earlier selection behind when the new stash cannot be written", () => {
+    stashCompareClauses([{ id: "old-a" }, { id: "old-b" }] as unknown as TaxClauseSearchResult[]);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    stashCompareClauses(clauses);
+    vi.restoreAllMocks();
+    expect(loadCompareClauses()).toEqual([]);
+  });
+
+  it("does not throw when session storage refuses access", () => {
+    const refuse = () => {
+      throw new DOMException("full", "QuotaExceededError");
+    };
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(refuse);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(refuse);
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(refuse);
+    expect(() => stashCompareClauses(clauses)).not.toThrow();
+    expect(loadCompareClauses()).toEqual([]);
+    expect(() => clearCompareClauses()).not.toThrow();
   });
 });

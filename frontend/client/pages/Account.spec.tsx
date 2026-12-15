@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { createElement } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -51,6 +52,9 @@ const USAGE = { total: 1234, by_day: [{ day: "2026-12-13", count: 1234 }] };
 
 let calls: string[];
 let failCreate: boolean;
+let failUsage: boolean;
+let keysBody: typeof KEYS;
+let queryClient: QueryClient;
 
 const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = String(input).replace(/^https?:\/\/[^/]+/, "");
@@ -60,13 +64,16 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => 
   }
   let status = 200;
   let body: unknown = { status: "ok" };
-  if (url.endsWith("/v1/auth/api-keys") && method === "GET") body = KEYS;
+  if (url.endsWith("/v1/auth/api-keys") && method === "GET") body = keysBody;
   else if (url.endsWith("/v1/auth/api-keys") && method === "POST") {
     if (failCreate) status = 500;
     body = failCreate
       ? { error: "create failed" }
       : { api_key: KEYS.keys[0], api_key_plaintext: "pdx_new_plaintext" };
-  } else if (url.startsWith("/v1/auth/usage")) body = USAGE;
+  } else if (url.startsWith("/v1/auth/usage")) {
+    if (failUsage) status = 500;
+    body = failUsage ? { error: "usage_down", message: "Usage is down" } : USAGE;
+  }
   return new Response(JSON.stringify(body), {
     status,
     headers: { "Content-Type": "application/json" },
@@ -80,9 +87,10 @@ const signedIn = (): AuthState => ({
   wakePending: false,
 });
 
-async function renderAccount(auth: AuthState) {
-  mocks.auth = auth;
-  render(
+function accountTree() {
+  return createElement(
+    QueryClientProvider,
+    { client: queryClient },
     createElement(
       MemoryRouter,
       { initialEntries: ["/account"] },
@@ -94,9 +102,15 @@ async function renderAccount(auth: AuthState) {
       ),
     ),
   );
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  });
+}
+
+async function renderAccount(auth: AuthState) {
+  mocks.auth = auth;
+  const view = render(accountTree());
+  // Keys load first, then usage: let both round trips settle.
+  await flush();
+  await flush();
+  return view;
 }
 
 async function flush() {
@@ -116,11 +130,15 @@ beforeAll(() => {
 beforeEach(() => {
   calls = [];
   failCreate = false;
+  failUsage = false;
+  keysBody = KEYS;
+  queryClient = new QueryClient();
   vi.stubGlobal("fetch", fetchMock);
 });
 
 afterEach(() => {
   cleanup();
+  queryClient.clear();
   vi.unstubAllGlobals();
   mocks.toast.mockReset();
   mocks.trackEvent.mockReset();
@@ -232,5 +250,59 @@ describe("Account page", () => {
     expect(calls.slice(2)).toEqual(['POST /v1/auth/account/delete {"confirm":"Delete"}']);
     expect(mocks.logout).toHaveBeenCalledTimes(1);
     expect(screen.getByText("home page")).toBeTruthy();
+  });
+
+  it("keeps the range on its own and resets it for the next user", async () => {
+    const view = await renderAccount(signedIn());
+    fireEvent.click(screen.getByRole("radio", { name: "1W" }));
+    await flush();
+    expect(screen.getByText(/Total in selected 1 week period:/)).toBeTruthy();
+
+    mocks.auth = { ...signedIn(), user: { id: "u2", email: "other@example.com" } };
+    view.rerender(accountTree());
+    await flush();
+    expect(screen.getByText(/Total in selected 1 month period:/)).toBeTruthy();
+    expect(calls.at(-1)).toBe("GET /v1/auth/usage?period=1m");
+  });
+
+  it("refetches keys and usage when the tab becomes visible again", async () => {
+    await renderAccount(signedIn());
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1300));
+    });
+    calls = [];
+    await act(async () => {
+      // Browsers fire visibilitychange at the document and it bubbles to window.
+      document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+    });
+    await flush();
+    expect(calls).toEqual(["GET /v1/auth/api-keys", "GET /v1/auth/usage?period=1m"]);
+    expect(mocks.toast).not.toHaveBeenCalled();
+  });
+
+  it("falls back to all keys when the chosen key is gone after a reload", async () => {
+    await renderAccount(signedIn());
+    keysBody = { keys: [KEYS.keys[1]!] };
+    fireEvent.click(
+      within(screen.getByRole("table", { name: "Active API keys" })).getByRole("button", {
+        name: "Revoke",
+      }),
+    );
+    await flush();
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Revoke key" }));
+    await flush();
+    expect(calls.filter((c) => c.includes("api_key_id"))).toEqual([]);
+    expect(screen.getByText("Showing: All keys")).toBeTruthy();
+  });
+
+  it("shows a failed first load in the card and in one toast", async () => {
+    failUsage = true;
+    await renderAccount(signedIn());
+    expect(screen.getByText("Account data unavailable")).toBeTruthy();
+    expect(screen.getByText("Usage is down.")).toBeTruthy();
+    expect(mocks.toast).toHaveBeenCalledTimes(1);
+    expect(mocks.toast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Failed to load usage" }),
+    );
   });
 });

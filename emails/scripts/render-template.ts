@@ -13,8 +13,10 @@ async function main(): Promise<void> {
   const props = raw.trim() ? (JSON.parse(raw) as Record<string, unknown>) : {};
   const Template = await loadTemplate(templateId);
 
-  const html = await render(React.createElement(Template, props));
-  process.stdout.write(html);
+  const element = React.createElement(Template, props);
+  const html = await render(element);
+  const text = await render(element, { plainText: true });
+  process.stdout.write(JSON.stringify({ html, text }));
 }
 
 main().catch((error: unknown) => {

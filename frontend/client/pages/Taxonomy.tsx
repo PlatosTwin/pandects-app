@@ -127,15 +127,14 @@ export default function Taxonomy() {
     };
   }, []);
 
+  // The tree waits for data; a search shows it at once, otherwise it mounts
+  // when the browser is idle (below).
+  const treeDataReady = !isLoading && taxonomyEntries.length > 0;
+  if (!treeDataReady && shouldRenderTree) setShouldRenderTree(false);
+  if (treeDataReady && hasQuery && !shouldRenderTree) setShouldRenderTree(true);
+
   useEffect(() => {
-    if (isLoading || taxonomyEntries.length === 0) {
-      setShouldRenderTree(false);
-      return;
-    }
-    if (hasQuery) {
-      setShouldRenderTree(true);
-      return;
-    }
+    if (isLoading || taxonomyEntries.length === 0 || hasQuery) return;
     const cancelDeferredTree = scheduleWhenBrowserIdle(() => {
       setShouldRenderTree(true);
     }, 1800);

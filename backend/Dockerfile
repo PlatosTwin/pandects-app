@@ -1,14 +1,18 @@
 # syntax=docker/dockerfile:1
 
 ARG PYTHON_VERSION=3.11
+ARG NODE_VERSION=24
+
+# The email templates render with Node at send time (emails/README.md). Take
+# Node from the official image so it matches .nvmrc, not Debian's package.
+FROM node:${NODE_VERSION}-slim AS node
 
 FROM python:${PYTHON_VERSION}-slim
 
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends \
-      nodejs \
-      npm \
-    && rm -rf /var/lib/apt/lists/*
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
+    ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 
 RUN python3 -m pip install --no-cache-dir --upgrade pip setuptools wheel
 

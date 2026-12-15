@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ArrowLeft, ExternalLink, Filter, X } from "lucide-react";
 import { PageShell } from "@/components/PageShell";
@@ -29,15 +29,11 @@ export default function TaxClauseCompare() {
   const location = useLocation();
   // The originating search travels as `from`, so Back restores its filters.
   const backHref = compareOriginSearch(new URLSearchParams(location.search).get("from"));
-  const [clauses, setClauses] = useState<TaxClauseSearchResult[]>([]);
+  const [clauses, setClauses] = useState<TaxClauseSearchResult[]>(loadCompareClauses);
   const [selectedPhrase, setSelectedPhrase] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [minN, setMinN] = useState<number>(3);
   const [maxN, setMaxN] = useState<number>(6);
-
-  useEffect(() => {
-    setClauses(loadCompareClauses());
-  }, []);
 
   const allStandardIds = useMemo(() => {
     const set = new Set<string>();

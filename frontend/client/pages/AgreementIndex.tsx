@@ -8,13 +8,13 @@ import { Button } from "@/components/ui/button";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAgreementSummary } from "@/hooks/use-agreement-summary";
-import { formatDateValue } from "@/lib/format-utils";
+import { formatCount, formatDateValue } from "@/lib/format-utils";
 
 const BROWSE_DEALS_HREF = "/search?mode=transactions";
 
 // Unlike formatCount in format-utils, shows "—" (not "0") for a missing value.
 const formatCountOrDash = (value: number | null | undefined) =>
-  typeof value === "number" ? value.toLocaleString("en-US") : "—";
+  typeof value === "number" ? formatCount(value) : "—";
 
 function StatCard({
   label,
