@@ -109,6 +109,7 @@ def _run_managed_post_repair_verify(
     *,
     upstream_agreement_uuids: List[str],
     job_name: str,
+    stage_name: str,
     request_filename: str,
 ) -> List[str]:
     """Verify a logical run's rebuilt XML in one batch.
@@ -117,7 +118,6 @@ def _run_managed_post_repair_verify(
     verification off, or after a completed batch was applied. Returns the
     agreements whose latest XML is verified afterwards.
     """
-    stage_name = f"{job_name}_post_repair_verify_xml"
     log_prefix = f"{job_name}_post_repair_verify_xml_asset"
     should_skip, current_stage = should_skip_managed_stage(
         context=context,
@@ -214,6 +214,7 @@ def _run_post_repair_build(
     *,
     upstream_agreement_uuids: List[str],
     job_name: str | None,
+    stage_name: str | None,
     empty_scope_message: str,
 ) -> List[str]:
     """
@@ -227,11 +228,12 @@ def _run_post_repair_build(
     """
     log_prefix = "post_repair_build_xml_asset" if job_name is None else f"{job_name}_post_repair_build_xml_asset"
     if job_name is not None:
+        assert stage_name is not None
         should_skip, current_stage = should_skip_managed_stage(
             context=context,
             db=db,
             job_name=job_name,
-            stage_name=f"{job_name}_post_repair_build_xml",
+            stage_name=stage_name,
         )
         if should_skip:
             context.log.info("%s: skipping because logical run already reached %s.", log_prefix, current_stage)
@@ -425,11 +427,12 @@ def _run_post_repair_build(
         )
 
     if job_name is not None:
+        assert stage_name is not None
         mark_logical_run_stage_completed(
             context=context,
             db=db,
             job_name=job_name,
-            stage_name=f"{job_name}_post_repair_build_xml",
+            stage_name=stage_name,
         )
     return sorted(set(generated_agreement_uuids))
 
@@ -450,6 +453,7 @@ def post_repair_build_xml_asset(
         pipeline_config,
         upstream_agreement_uuids=reconciled_agreement_uuids,
         job_name=None,
+        stage_name=None,
         empty_scope_message="post_repair_build_xml_asset: no upstream agreements from reconcile_tags.",
     )
 
@@ -500,6 +504,7 @@ def regular_ingest_post_repair_build_xml_asset(
         pipeline_config,
         upstream_agreement_uuids=reconciled_agreement_uuids,
         job_name="regular_ingest",
+        stage_name="regular_ingest_post_repair_build_xml",
         empty_scope_message="regular_ingest_post_repair_build_xml_asset: no upstream agreements from reconcile_tags.",
     )
 
@@ -520,6 +525,7 @@ def regular_ingest_post_repair_verify_xml_asset(
         pipeline_config,
         upstream_agreement_uuids=rebuilt_agreement_uuids,
         job_name="regular_ingest",
+        stage_name="regular_ingest_post_repair_verify_xml",
         request_filename="regular_ingest_post_repair_xml_verify_requests.jsonl",
     )
 
@@ -540,6 +546,7 @@ def ingestion_cleanup_a_post_repair_build_xml_asset(
         pipeline_config,
         upstream_agreement_uuids=reconciled_agreement_uuids,
         job_name="ingestion_cleanup_a",
+        stage_name="ingestion_cleanup_a_post_repair_build_xml",
         empty_scope_message="ingestion_cleanup_a_post_repair_build_xml_asset: no upstream agreements from ingestion_cleanup_a_reconcile_tags.",
     )
 
@@ -560,6 +567,7 @@ def ingestion_cleanup_a_post_repair_verify_xml_asset(
         pipeline_config,
         upstream_agreement_uuids=rebuilt_agreement_uuids,
         job_name="ingestion_cleanup_a",
+        stage_name="ingestion_cleanup_a_post_repair_verify_xml",
         request_filename="ingestion_cleanup_a_post_repair_verify_requests.jsonl",
     )
 
@@ -580,6 +588,7 @@ def ingestion_cleanup_b_post_repair_build_xml_asset(
         pipeline_config,
         upstream_agreement_uuids=reconciled_agreement_uuids,
         job_name="ingestion_cleanup_b",
+        stage_name="ingestion_cleanup_b_post_repair_build_xml",
         empty_scope_message="ingestion_cleanup_b_post_repair_build_xml_asset: no upstream agreements from ingestion_cleanup_b_reconcile_tags.",
     )
 
@@ -600,5 +609,6 @@ def ingestion_cleanup_b_post_repair_verify_xml_asset(
         pipeline_config,
         upstream_agreement_uuids=rebuilt_agreement_uuids,
         job_name="ingestion_cleanup_b",
+        stage_name="ingestion_cleanup_b_post_repair_verify_xml",
         request_filename="ingestion_cleanup_b_post_repair_verify_requests.jsonl",
     )

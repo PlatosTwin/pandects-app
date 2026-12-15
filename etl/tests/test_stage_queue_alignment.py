@@ -37,7 +37,9 @@ class StageQueueAlignmentTests(unittest.TestCase):
             re.MULTILINE,
         )
         self.assertRegex(fresh_src, fresh_pattern)
-        self.assertRegex(repair_src, repair_pattern)
+        # The repair cycle's verify assets share f_xml_asset._verify_xml_rows.
+        self.assertRegex(fresh_src, repair_pattern)
+        self.assertIn("_verify_xml_rows", repair_src)
 
     def test_sections_use_canonical_queue(self) -> None:
         src = self._read("src/etl/defs/g_sections_asset.py")
@@ -48,7 +50,8 @@ class StageQueueAlignmentTests(unittest.TestCase):
         cycle_src = self._read("src/etl/defs/f_xml_repair_cycle_asset.py")
         self.assertIn("canonical_ai_repair_enqueue_queue_sql", repair_src)
         self.assertIn("canonical_post_repair_build_queue_sql", cycle_src)
-        self.assertIn("canonical_post_repair_verify_queue_sql", cycle_src)
+        # The repair verify queue is chosen in f_xml_asset._fetch_xml_verify_queue.
+        self.assertIn("canonical_post_repair_verify_queue_sql", self._read("src/etl/defs/f_xml_asset.py"))
         self.assertIn("when coalesce(p.gold_label, p.source_page_type) = 'body' then", cycle_src.lower())
         self.assertIn("else p.processed_page_content", cycle_src.lower())
 
