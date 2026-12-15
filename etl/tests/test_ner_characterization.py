@@ -267,10 +267,11 @@ class NerInferenceLabelTests(unittest.TestCase):
 
 
 class _FakeCheckpointModel:
-    def __init__(self, id2label: dict[int, str], preserve_case: bool) -> None:
+    def __init__(self, id2label: dict[int, str], preserve_case: bool, tokenizer: object) -> None:
         self.hparams = SimpleNamespace(
             model_name="fake/base", id2label=id2label, preserve_case=preserve_case
         )
+        self.tokenizer = tokenizer
         self.model = MagicMock()
         self.devices: list[str] = []
 
@@ -283,8 +284,7 @@ class _FakeCheckpointModel:
 
 
 class _FakeHFTokenizer:
-    def __init__(self, added: int) -> None:
-        self._added = added
+    def __init__(self) -> None:
         self.pad_token_id: int | None = None
         self.cls_token_id: int | None = None
         self.sep_token_id: int | None = 5
@@ -294,14 +294,6 @@ class _FakeHFTokenizer:
         self.pad_token: str | None = None
         self.cls_token: str | None = None
         self.sep_token: str | None = "[SEP0]"
-        self.special_tokens_seen: list[dict[str, list[str]]] = []
-
-    def add_special_tokens(self, tokens: dict[str, list[str]]) -> int:
-        self.special_tokens_seen.append(tokens)
-        return self._added
-
-    def __len__(self) -> int:
-        return 77
 
 
 class NerInferenceInitTests(unittest.TestCase):
@@ -311,22 +303,19 @@ class NerInferenceInitTests(unittest.TestCase):
         mps: bool,
         cuda: bool,
         label_list: list[str] | None,
-        added: int = 0,
     ) -> tuple[NERInference, MagicMock, _FakeCheckpointModel, _FakeHFTokenizer]:
-        ckpt_model = _FakeCheckpointModel({i: lab for i, lab in ID2LABEL.items()}, True)
-        hf_tok = _FakeHFTokenizer(added)
+        hf_tok = _FakeHFTokenizer()
+        ckpt_model = _FakeCheckpointModel({i: lab for i, lab in ID2LABEL.items()}, True, hf_tok)
         with (
             patch("torch.backends.mps.is_available", return_value=mps),
             patch("torch.cuda.is_available", return_value=cuda),
             patch(
                 "etl.models.ner.ner_inference.NERTagger.load_from_checkpoint", return_value=ckpt_model
             ) as load,
-            patch("etl.models.ner.ner_inference.AutoTokenizer.from_pretrained", return_value=hf_tok) as tok,
         ):
             inference = NERInference(
                 ckpt_path="/fake.ckpt", label_list=label_list, review_threshold=0.8
             )
-        tok.assert_called_once_with("fake/base", use_fast=True)
         return inference, load, ckpt_model, hf_tok
 
     def test_device_order_is_mps_then_cuda_then_cpu(self) -> None:
@@ -340,7 +329,9 @@ class NerInferenceInitTests(unittest.TestCase):
                     mps=mps, cuda=cuda, label_list=LABELS
                 )
                 self.assertEqual(inference.device, expected)
-                load.assert_called_once_with("/fake.ckpt", map_location=expected)
+                load.assert_called_once_with(
+                    "/fake.ckpt", map_location=expected, local_files_only=True
+                )
                 self.assertEqual(ckpt_model.devices, [expected])
 
     def test_init_reads_labels_and_settings_from_checkpoint(self) -> None:
@@ -354,20 +345,49 @@ class NerInferenceInitTests(unittest.TestCase):
             (0.8, 32, 510, 256),
         )
         self.assertTrue(inference.preserve_case)
-        self.assertEqual(hf_tok.special_tokens_seen, [{"additional_special_tokens": []}])
         self.assertEqual(
             (hf_tok.pad_token, hf_tok.cls_token, hf_tok.sep_token), ("</s>", "<unk>", "[SEP0]")
         )
         ckpt_model.model.resize_token_embeddings.assert_not_called()
 
-    def test_init_resizes_embeddings_when_tokens_are_added(self) -> None:
-        _, _, ckpt_model, _ = self._build(mps=False, cuda=False, label_list=None, added=2)
+    def test_init_reuses_the_tokenizer_of_the_loaded_model(self) -> None:
+        inference, _, ckpt_model, hf_tok = self._build(mps=False, cuda=False, label_list=None)
 
-        ckpt_model.model.resize_token_embeddings.assert_called_once_with(77)
+        self.assertIs(inference.tokenizer, hf_tok)
+        ckpt_model.model.resize_token_embeddings.assert_not_called()
 
     def test_init_rejects_label_order_mismatch(self) -> None:
         with self.assertRaises(ValueError):
             _ = self._build(mps=False, cuda=False, label_list=list(reversed(LABELS)))
+
+
+class _StopAfterModelLoad(Exception):
+    pass
+
+
+class NerTaggerLoadTests(unittest.TestCase):
+    def test_local_files_only_reaches_both_base_model_loads(self) -> None:
+        for local_files_only in (True, False):
+            with (
+                self.subTest(local_files_only=local_files_only),
+                patch("etl.models.ner.ner_classes.AutoTokenizer.from_pretrained") as tok,
+                patch(
+                    "etl.models.ner.ner_classes.AutoModelForTokenClassification.from_pretrained",
+                    side_effect=_StopAfterModelLoad,
+                ) as model,
+            ):
+                with self.assertRaises(_StopAfterModelLoad):
+                    _ = NERTagger(
+                        model_name="fake/base",
+                        num_labels=len(LABELS),
+                        id2label=dict(ID2LABEL),
+                        learning_rate=1e-5,
+                        weight_decay=0.0,
+                        warmup_steps_pct=0.1,
+                        local_files_only=local_files_only,
+                    )
+                self.assertEqual(tok.call_args.kwargs["local_files_only"], local_files_only)
+                self.assertEqual(model.call_args.kwargs["local_files_only"], local_files_only)
 
 
 class NerTrainerDeviceTests(unittest.TestCase):
@@ -537,6 +557,7 @@ import {module}
 assert sys.path == before_path, "sys.path changed"
 assert torch.initial_seed() == before_seed, "torch was reseeded"
 assert "PL_GLOBAL_SEED" not in os.environ, "lightning seed was set"
+assert "HF_HUB_OFFLINE" not in os.environ, "Hugging Face offline mode was set"
 """
 
 
@@ -549,7 +570,11 @@ class NerImportSideEffectTests(unittest.TestCase):
                     capture_output=True,
                     text=True,
                     check=False,
-                    env={k: v for k, v in os.environ.items() if not k.startswith("PL_")},
+                    env={
+                        k: v
+                        for k, v in os.environ.items()
+                        if not k.startswith("PL_") and k != "HF_HUB_OFFLINE"
+                    },
                 )
                 self.assertEqual(result.returncode, 0, result.stderr[-2000:])
 

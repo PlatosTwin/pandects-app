@@ -16,7 +16,6 @@ from lightning.pytorch.utilities.types import LRSchedulerConfig
 import numpy as np
 
 # Environment config
-os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
 
 # ML frameworks & utilities
@@ -370,9 +369,12 @@ class NERTagger(pl.LightningModule):
         preserve_case: bool = False,
         metrics_output_dir: str | None = None,
         metrics_output_name: str = "ner_test_metrics.yaml",
+        local_files_only: bool = False,
     ):
         super().__init__()
-        self.save_hyperparameters()
+        # local_files_only describes how this process loads the base model, so the checkpoint
+        # does not keep it.
+        self.save_hyperparameters(ignore=["local_files_only"])
         self.learning_rate = float(learning_rate)
         self.weight_decay = float(weight_decay)
         self.warmup_steps_pct = float(warmup_steps_pct)
@@ -389,7 +391,9 @@ class NERTagger(pl.LightningModule):
         self.preserve_case = bool(preserve_case)
         self.use_crf = self.decoder_mode == "crf"
 
-        self.tokenizer = AutoTokenizer.from_pretrained(model_name, use_fast=True)
+        self.tokenizer = AutoTokenizer.from_pretrained(
+            model_name, use_fast=True, local_files_only=local_files_only
+        )
         self.tokenizer.add_special_tokens(
             {"additional_special_tokens": SPECIAL_TOKENS_TO_ADD}
         )
@@ -399,6 +403,7 @@ class NERTagger(pl.LightningModule):
             num_labels=self.num_labels,
             id2label=self.id2label,
             label2id=self.label2id,
+            local_files_only=local_files_only,
         )
         self.model.resize_token_embeddings(len(self.tokenizer))
         self.model.train()
