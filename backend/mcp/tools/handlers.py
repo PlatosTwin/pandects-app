@@ -355,6 +355,8 @@ def _prune_search_rate_limit_state(now: float) -> None:
 
 
 def _check_search_rate_limit(principal: McpPrincipal, *, text_query: bool = False) -> None:
+    # The counters live in this process's memory, so each gunicorn worker (and each
+    # machine) keeps its own count: an account can reach the limit once per worker.
     buckets: list[tuple[str, int, str]] = []
     if text_query:
         buckets.append(("text_query", _TEXT_QUERY_RATE_LIMIT_PER_MINUTE, "search_sections calls with text_query"))
@@ -376,7 +378,15 @@ def _check_search_rate_limit(principal: McpPrincipal, *, text_query: bool = Fals
             retry_after = max(1, int(window - (now - float(state["ts"]))))
             _abort_invalid_argument(
                 f"Search rate limit reached ({per_minute} {label} per minute per account). "
-                f"Retry in {retry_after} seconds."
+                f"Retry in {retry_after} seconds.",
+                data={
+                    "category": "rate_limited",
+                    "limit": bucket,
+                    "limit_per_minute": per_minute,
+                    "window_seconds": int(window),
+                    "retry_after_seconds": retry_after,
+                    "retryable": True,
+                },
             )
 
 
