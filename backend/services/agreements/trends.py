@@ -7,6 +7,7 @@ from sqlalchemy import text
 from backend.core.deps import AgreementsDeps
 from backend.services.agreements.metadata import to_float_or_none
 from backend.services.reference_labels import naics_label_by_code
+from backend.core.runtime_utils import to_int
 
 
 def normalize_industry_label(raw_value: object, *, label_by_code: dict[str, str]) -> str:
@@ -55,7 +56,7 @@ def ownership_trends(deps: AgreementsDeps) -> dict[str, list[dict[str, object]]]
 
     mix_by_year: dict[int, dict[str, object]] = {}
     for row in mix_rows:
-        year = deps._to_int(row.get("year"))
+        year = to_int(row.get("year"))
         year_row = mix_by_year.setdefault(
             year,
             {
@@ -68,14 +69,14 @@ def ownership_trends(deps: AgreementsDeps) -> dict[str, list[dict[str, object]]]
         )
         bucket = str(row.get("target_bucket") or "")
         if bucket in ("public", "private"):
-            year_row[f"{bucket}_deal_count"] = deps._to_int(row.get("deal_count"))
+            year_row[f"{bucket}_deal_count"] = to_int(row.get("deal_count"))
             year_row[f"{bucket}_total_transaction_value"] = (
                 to_float_or_none(row.get("total_transaction_value")) or 0.0
             )
 
     deal_size_by_year: dict[int, dict[str, object]] = {}
     for row in deal_size_rows:
-        year = deps._to_int(row.get("year"))
+        year = to_int(row.get("year"))
         year_row = deal_size_by_year.setdefault(
             year,
             {
@@ -92,7 +93,7 @@ def ownership_trends(deps: AgreementsDeps) -> dict[str, list[dict[str, object]]]
         )
         bucket = str(row.get("target_bucket") or "")
         if bucket in ("public", "private"):
-            year_row[f"{bucket}_deal_count"] = deps._to_int(row.get("deal_count"))
+            year_row[f"{bucket}_deal_count"] = to_int(row.get("deal_count"))
             for stat in ("p25", "median", "p75"):
                 year_row[f"{bucket}_{stat}_transaction_value"] = to_float_or_none(
                     row.get(f"{stat}_transaction_value")
@@ -110,7 +111,7 @@ def ownership_trends(deps: AgreementsDeps) -> dict[str, list[dict[str, object]]]
                 {
                     "target_bucket": target_bucket,
                     "buyer_bucket": buyer_bucket,
-                    "deal_count": deps._to_int(row.get("deal_count")) if row else 0,
+                    "deal_count": to_int(row.get("deal_count")) if row else 0,
                     "median_transaction_value": (
                         to_float_or_none(row.get("median_transaction_value")) if row else None
                     ),
@@ -138,9 +139,9 @@ def target_industries_by_year(
     ).mappings().all()
     return [
         {
-            "year": deps._to_int(row.get("year")),
+            "year": to_int(row.get("year")),
             "industry": normalize_industry_label(row.get("industry"), label_by_code=label_by_code),
-            "deal_count": deps._to_int(row.get("deal_count")),
+            "deal_count": to_int(row.get("deal_count")),
             "total_transaction_value": to_float_or_none(row.get("total_transaction_value")) or 0.0,
         }
         for row in rows
@@ -167,7 +168,7 @@ def industry_pairings(
             "acquirer_industry": normalize_industry_label(
                 row.get("acquirer_industry"), label_by_code=label_by_code
             ),
-            "deal_count": deps._to_int(row.get("deal_count")),
+            "deal_count": to_int(row.get("deal_count")),
             "total_transaction_value": to_float_or_none(row.get("total_transaction_value")) or 0.0,
         }
         for row in rows

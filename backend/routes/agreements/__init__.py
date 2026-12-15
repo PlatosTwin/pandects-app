@@ -18,7 +18,7 @@ from flask.views import MethodView
 from flask_smorest import Blueprint
 
 from backend.core.caching import ttl_cached
-from backend.redaction import MAX_NEIGHBOR_SECTIONS, neighbor_sections_in_range
+from backend.services.redaction import MAX_NEIGHBOR_SECTIONS, neighbor_sections_in_range
 from backend.core.deps import AgreementsDeps
 from backend.core.responses import public_cached_json
 from backend.schemas.public_api import (
@@ -46,6 +46,7 @@ from backend.services.agreements import (
     summaries,
     trends,
 )
+from backend.core.ids import SECTION_ID_RE
 
 __all__ = [
     "AGREEMENTS_SUMMARY_TTL_SECONDS",
@@ -179,15 +180,18 @@ def register_agreements_routes(
             focus_section_uuid = parsed_args.get("focus_section_uuid")
             if focus_section_uuid is not None:
                 focus_section_uuid = focus_section_uuid.strip()
-                if not deps._SECTION_ID_RE.match(focus_section_uuid):
+                if not SECTION_ID_RE.match(focus_section_uuid):
                     abort(400, description="Invalid focus_section_uuid.")
-            payload = reads.get_agreement(
-                deps,
-                ctx=ctx,
-                agreement_uuid=agreement_uuid,
-                focus_section_uuid=focus_section_uuid,
-                neighbor_sections=parsed_args["neighbor_sections"],
-            )
+            try:
+                payload = reads.get_agreement(
+                    deps,
+                    ctx=ctx,
+                    agreement_uuid=agreement_uuid,
+                    focus_section_uuid=focus_section_uuid,
+                    neighbor_sections=parsed_args["neighbor_sections"],
+                )
+            except ValueError as exc:
+                abort(400, description=str(exc))
             if payload is None:
                 abort(404)
             return payload
@@ -232,7 +236,7 @@ def register_agreements_routes(
             focus_section_uuid = parsed_args.get("focus_section_uuid")
             if focus_section_uuid is not None:
                 focus_section_uuid = focus_section_uuid.strip()
-                if not deps._SECTION_ID_RE.match(focus_section_uuid):
+                if not SECTION_ID_RE.match(focus_section_uuid):
                     abort(400, description="Invalid focus_section_uuid.")
             neighbor_sections = parsed_args["neighbor_sections"]
             if not neighbor_sections_in_range(neighbor_sections):
@@ -300,7 +304,7 @@ def register_agreements_routes(
         @sections_blp.response(200, SectionResponseSchema)
         def get(self, section_uuid: str) -> dict[str, object]:
             section_uuid = section_uuid.strip()
-            if not deps._SECTION_ID_RE.match(section_uuid):
+            if not SECTION_ID_RE.match(section_uuid):
                 abort(400, description="Invalid section_uuid.")
             payload = reads.get_section(deps, section_uuid)
             if payload is None:
@@ -331,7 +335,7 @@ def register_agreements_routes(
         @sections_blp.response(200, TaxClauseListResponseSchema)
         def get(self, section_uuid: str) -> dict[str, object]:
             section_uuid = section_uuid.strip()
-            if not deps._SECTION_ID_RE.match(section_uuid):
+            if not SECTION_ID_RE.match(section_uuid):
                 abort(400, description="Invalid section_uuid.")
             return {"clauses": tax_clauses_service.tax_clause_rows(deps, section_uuid=section_uuid)}
 

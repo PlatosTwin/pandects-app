@@ -22,7 +22,7 @@ from urllib.parse import urlencode
 
 import click
 from dotenv import load_dotenv
-from flask import Flask, Response, abort
+from flask import Flask, Response
 from flask_smorest import Blueprint
 from marshmallow import Schema
 from sqlalchemy import text
@@ -90,18 +90,11 @@ from backend.models.main_db import (
     TaxonomyL3,
     XML,
     agreement_latest_xml_join_condition as _agreement_latest_xml_join_condition,
-    agreement_year_expr as _agreement_year_expr,
     coalesced_section_standard_ids as _coalesced_section_standard_ids,
-    expand_tax_clause_taxonomy_standard_ids_cached as _expand_tax_clause_taxonomy_standard_ids_cached,
-    expand_taxonomy_standard_ids_cached as _expand_taxonomy_standard_ids_cached,
     metadata as _main_db_metadata,
     parse_section_standard_ids as _parse_section_standard_ids,
     schema_prefix as _schema_prefix,
     section_latest_xml_join_condition as _section_latest_xml_join_condition,
-    standard_id_filter_expr as _standard_id_filter_expr,
-    standard_id_agreement_filter_expr as _standard_id_agreement_filter_expr,
-    tax_clause_standard_id_filter_expr as _tax_clause_standard_id_filter_expr,
-    year_from_filing_date_value as _year_from_filing_date_value,
 )
 from backend.core.deps import (
     AgreementsDeps,
@@ -129,7 +122,7 @@ from backend.mcp.routes import McpDeps, register_mcp_routes
 from backend.routes.telemetry import register_telemetry_routes
 from backend.core import rate_limit as _rate_limit
 from backend.core.config import configure_app as _configure_app_core
-from backend.core.ids import SECTION_ID_RE, UUID_RE
+from backend.core.ids import UUID_RE
 from backend.core.errors import (
     json_error as _json_error,
     register_error_handlers as _register_error_handlers,
@@ -142,14 +135,8 @@ from backend.core.hooks import (
     set_security_headers as _set_security_headers_core,
 )
 from backend.core.runtime_utils import (
-    decode_agreements_cursor as _decode_agreements_cursor,
-    dedupe_preserve_order as _dedupe_preserve_order,
-    encode_agreements_cursor as _encode_agreements_cursor,
     load_json as _core_load_json,
     load_query as _core_load_query,
-    pagination_metadata as _pagination_metadata,
-    row_mapping_as_dict as _row_mapping_as_dict,
-    to_int as _to_int,
     utc_now as _utc_now,
     utc_today as _utc_today,
 )
@@ -199,15 +186,11 @@ from backend.auth.session_runtime import (
     set_auth_cookies as _set_auth_cookies,
     set_csrf_cookie as _set_csrf_cookie,
 )
-from backend import search_counts as _search_counts
-from backend.search_counts import cached_exact_query_count as _cached_exact_query_count
+from backend.services import search_counts as _search_counts
+from backend.services.search_counts import cached_exact_query_count as _cached_exact_query_count
 from backend.services import agreements_service
 from backend.services import dumps as _dumps
 from backend.services import notifications as _notifications
-from backend.services.search_count_policy import (
-    estimated_latest_sections_search_table_rows as _svc_estimated_latest_sections_search_table_rows,
-    estimated_query_row_count as _svc_estimated_query_row_count,
-)
 from backend.services.side_effects import record_request_usage as _record_request_usage
 
 # Retained for tests and modules that still import `metadata` from `backend.app`.
@@ -271,21 +254,6 @@ _SEARCH_EXPLAIN_ESTIMATE_ENABLED = (
 
 
 # ── Small adapters handed to route deps ───────────────────────────────────
-def _redact_agreement_xml(
-    xml_content: str, *, focus_section_uuid: str | None, neighbor_sections: int
-) -> str:
-    from backend.redaction import redact_agreement_xml
-
-    try:
-        return redact_agreement_xml(
-            xml_content,
-            focus_section_uuid=focus_section_uuid,
-            neighbor_sections=neighbor_sections,
-        )
-    except ValueError as exc:
-        abort(400, description=str(exc))
-
-
 def _load_json(schema: Schema) -> dict[str, object]:
     return _core_load_json(schema, json_error=_json_error)
 
@@ -310,38 +278,7 @@ def _build_sections_service_deps() -> SectionsServiceDeps:
         SectionTextSearch=SectionTextSearch,
         Sections=Sections,
         _SEARCH_EXPLAIN_ESTIMATE_ENABLED=_SEARCH_EXPLAIN_ESTIMATE_ENABLED,
-        _to_int=_to_int,
         _cached_exact_query_count=_cached_exact_query_count,
-        _estimated_query_row_count=_estimated_query_row_count,
-        _estimated_latest_sections_search_table_rows=_estimated_latest_sections_search_table_rows,
-        _row_mapping_as_dict=_row_mapping_as_dict,
-        _pagination_metadata=_pagination_metadata,
-        _dedupe_preserve_order=_dedupe_preserve_order,
-        _expand_taxonomy_standard_ids_cached=_expand_taxonomy_standard_ids_cached,
-        _standard_id_filter_expr=_standard_id_filter_expr,
-        _parse_section_standard_ids=_parse_section_standard_ids,
-        _year_from_filing_date_value=_year_from_filing_date_value,
-    )
-
-
-_shared_sections_service_deps: SectionsServiceDeps | None = None
-
-
-def _sections_service_deps_for_estimates() -> SectionsServiceDeps:
-    """One deps instance for the row-estimate adapters, built on first use."""
-    global _shared_sections_service_deps
-    if _shared_sections_service_deps is None:
-        _shared_sections_service_deps = _build_sections_service_deps()
-    return _shared_sections_service_deps
-
-
-def _estimated_query_row_count(query: object) -> int | None:
-    return _svc_estimated_query_row_count(_sections_service_deps_for_estimates(), query)
-
-
-def _estimated_latest_sections_search_table_rows() -> int | None:
-    return _svc_estimated_latest_sections_search_table_rows(
-        _sections_service_deps_for_estimates()
     )
 
 
@@ -357,13 +294,7 @@ def _build_tax_clauses_service_deps() -> TaxClausesServiceDeps:
         TaxClauseTaxonomyL2=TaxClauseTaxonomyL2,
         TaxClauseTaxonomyL3=TaxClauseTaxonomyL3,
         XML=XML,
-        _to_int=_to_int,
         _cached_exact_query_count=_cached_exact_query_count,
-        _row_mapping_as_dict=_row_mapping_as_dict,
-        _pagination_metadata=_pagination_metadata,
-        _expand_tax_clause_taxonomy_standard_ids_cached=_expand_tax_clause_taxonomy_standard_ids_cached,
-        _tax_clause_standard_id_filter_expr=_tax_clause_standard_id_filter_expr,
-        _year_from_filing_date_value=_year_from_filing_date_value,
     )
 
 
@@ -395,29 +326,10 @@ def _build_route_deps() -> tuple[SectionsDeps, AgreementsDeps, ReferenceDataDeps
         TaxClauseTaxonomyL3=TaxClauseTaxonomyL3,
         ReaderIndex=ReaderIndex,
         XML=XML,
-        _SECTION_ID_RE=SECTION_ID_RE,
-        _agreement_latest_xml_join_condition=_agreement_latest_xml_join_condition,
-        _agreement_year_expr=_agreement_year_expr,
-        _coalesced_section_standard_ids=_coalesced_section_standard_ids,
         _current_access_context=_current_access_context,
-        _decode_agreements_cursor=_decode_agreements_cursor,
-        _expand_taxonomy_standard_ids_cached=_expand_taxonomy_standard_ids_cached,
-        _expand_tax_clause_taxonomy_standard_ids_cached=_expand_tax_clause_taxonomy_standard_ids_cached,
-        _tax_clause_standard_id_filter_expr=_tax_clause_standard_id_filter_expr,
-        _encode_agreements_cursor=_encode_agreements_cursor,
         _load_query=_load_query,
-        _pagination_metadata=_pagination_metadata,
-        _parse_section_standard_ids=_parse_section_standard_ids,
-        _redact_agreement_xml=_redact_agreement_xml,
-        _row_mapping_as_dict=_row_mapping_as_dict,
         _schema_prefix=_schema_prefix,
-        _section_latest_xml_join_condition=_section_latest_xml_join_condition,
-        _standard_id_filter_expr=_standard_id_filter_expr,
-        _standard_id_agreement_filter_expr=_standard_id_agreement_filter_expr,
         _cached_exact_query_count=_cached_exact_query_count,
-        _estimated_query_row_count=_estimated_query_row_count,
-        _to_int=_to_int,
-        _year_from_filing_date_value=_year_from_filing_date_value,
         db=db,
     )
     reference_data_deps = ReferenceDataDeps(

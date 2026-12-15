@@ -5,11 +5,12 @@ from unittest.mock import patch
 from backend.tests.support.app_case import AuthDbTestCase
 import backend.app as backend_app
 from backend.core import rate_limit
+from backend.core.runtime_utils import pagination_metadata
 
 
 class PaginationAndAccessTests(AuthDbTestCase):
     def test_pagination_metadata_basic(self):
-        meta = backend_app._pagination_metadata(total_count=101, page=1, page_size=25)
+        meta = pagination_metadata(total_count=101, page=1, page_size=25)
         self.assertEqual(meta["total_pages"], 5)
         self.assertTrue(meta["has_next"])
         self.assertFalse(meta["has_prev"])
@@ -17,7 +18,7 @@ class PaginationAndAccessTests(AuthDbTestCase):
         self.assertIsNone(meta["prev_num"])
 
     def test_pagination_metadata_empty(self):
-        meta = backend_app._pagination_metadata(total_count=0, page=1, page_size=25)
+        meta = pagination_metadata(total_count=0, page=1, page_size=25)
         self.assertEqual(meta["total_pages"], 0)
         self.assertFalse(meta["has_next"])
         self.assertFalse(meta["has_prev"])

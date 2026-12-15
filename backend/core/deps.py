@@ -56,32 +56,6 @@ class CachedExactQueryCountProtocol(Protocol):
     def __call__(self, query: object, *, cache_key: str | None) -> int: ...
 
 
-class RowMappingAsDictProtocol(Protocol):
-    def __call__(self, row: object) -> dict[str, object]: ...
-
-
-class PaginationMetadataProtocol(Protocol):
-    def __call__(
-        self,
-        *,
-        total_count: int,
-        page: int,
-        page_size: int,
-        has_next_override: bool | None = None,
-        total_count_is_approximate: bool = False,
-    ) -> dict[str, object]: ...
-
-
-class RedactAgreementXmlProtocol(Protocol):
-    def __call__(
-        self,
-        xml_content: str,
-        *,
-        focus_section_uuid: str | None,
-        neighbor_sections: int,
-    ) -> str: ...
-
-
 class CreateApiKeyProtocol(Protocol):
     def __call__(self, *, user_id: str, name: str | None) -> tuple[ApiKeyLikeProtocol, str]: ...
 
@@ -184,17 +158,7 @@ class SectionsServiceDeps:
     SectionTextSearch: Any
     Sections: Any
     _SEARCH_EXPLAIN_ESTIMATE_ENABLED: bool
-    _to_int: ToIntProtocol
     _cached_exact_query_count: CachedExactQueryCountProtocol
-    _estimated_query_row_count: Callable[[object], int | None]
-    _estimated_latest_sections_search_table_rows: Callable[[], int | None]
-    _row_mapping_as_dict: RowMappingAsDictProtocol
-    _pagination_metadata: PaginationMetadataProtocol
-    _dedupe_preserve_order: Callable[[list[str]], list[str]]
-    _expand_taxonomy_standard_ids_cached: Callable[[tuple[str, ...]], tuple[str, ...]]
-    _standard_id_filter_expr: Callable[[list[str]], object]
-    _parse_section_standard_ids: Callable[[object], list[str]]
-    _year_from_filing_date_value: Callable[[object], int | None]
 
 
 @dataclass(frozen=True)
@@ -215,29 +179,10 @@ class AgreementsDeps:
     TaxClauseTaxonomyL2: Any
     TaxClauseTaxonomyL3: Any
     XML: Any
-    _SECTION_ID_RE: Pattern[str]
-    _agreement_latest_xml_join_condition: Callable[[], object]
-    _agreement_year_expr: Callable[..., Any]
-    _coalesced_section_standard_ids: Callable[..., Any]
     _current_access_context: Callable[[], AccessContextProtocol]
-    _decode_agreements_cursor: Callable[[str | None], str | None]
-    _expand_taxonomy_standard_ids_cached: Callable[[tuple[str, ...]], tuple[str, ...]]
-    _expand_tax_clause_taxonomy_standard_ids_cached: Callable[[tuple[str, ...]], tuple[str, ...]]
-    _tax_clause_standard_id_filter_expr: Callable[[list[str]], Any]
-    _encode_agreements_cursor: Callable[[str], str]
     _load_query: Callable[[Schema], dict[str, object]]
-    _pagination_metadata: PaginationMetadataProtocol
-    _parse_section_standard_ids: Callable[[object], list[str]]
-    _redact_agreement_xml: RedactAgreementXmlProtocol
-    _row_mapping_as_dict: RowMappingAsDictProtocol
     _schema_prefix: Callable[[], str]
-    _section_latest_xml_join_condition: Callable[[], object]
-    _standard_id_filter_expr: Callable[[list[str]], object]
-    _standard_id_agreement_filter_expr: Callable[[Any, list[str]], object]
     _cached_exact_query_count: CachedExactQueryCountProtocol
-    _estimated_query_row_count: Callable[[object], int | None]
-    _to_int: ToIntProtocol
-    _year_from_filing_date_value: Callable[[object], int | None]
     db: Any
     # None until the reader_index table exists in the serving schema.
     ReaderIndex: Any = None

@@ -11,7 +11,7 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-6 changes: 2 notable, 4 minor.
+7 changes: 2 notable, 5 minor.
 
 ### Notable (2)
 
@@ -55,7 +55,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`, `latest_sections_search`
 
-### Minor (4)
+### Minor (5)
 
 - **Schema:** sections.gold_label_model has a new value, agent, for section taxonomy labels written by an AI agent.
 
@@ -76,6 +76,10 @@ the MCP surface. Machine-readable version:
 - **API:** The API and the MCP tools serve an agreement only when its latest XML has passed validation.
 
   The serving rule used to accept a latest XML with an empty validation status, which means the XML has not been checked yet. It now requires the status "verified". The search tables behind /v1/sections follow the same rule from their next build, and the MCP list_filter_options tool now uses the shared rule, which also limits it to the latest XML version. In the 2026-11-18 release no latest XML has an empty status and only latest versions are published, so results do not change.
+
+- **MCP:** Internal reorganization of the backend modules behind the MCP tools. Tool names, arguments, results and errors do not change.
+
+  Shared backend helpers that the MCP tools use moved to new modules, and the tools now import them directly. A differential snapshot of MCP tool calls and REST responses is identical before and after the change.
 
 - **MCP:** MCP get_counsel_catalog rejects an invalid limit or query, tools/call answers the same over JSON and SSE, and get_server_metrics counts its own call.
 

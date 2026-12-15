@@ -1,24 +1,27 @@
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Protocol, cast
 
 from sqlalchemy import and_, asc, desc, false
 
 from backend.core.pagination import clamp_page_size, search_max_page_size
-from backend.filtering import agreement_is_public_eligible_expr, apply_agreement_filters
-from backend.models.main_db import xml_latest_ok_filter
+from backend.services.filtering import agreement_is_public_eligible_expr, apply_agreement_filters
+from backend.models.main_db import (
+    expand_tax_clause_taxonomy_standard_ids_cached,
+    section_latest_xml_join_condition,
+    tax_clause_standard_id_filter_expr,
+    xml_latest_ok_filter,
+    year_from_filing_date_value,
+)
 from backend.core.deps import (
     AccessContextProtocol,
     AgreementsDeps,
     CachedExactQueryCountProtocol,
-    PaginationMetadataProtocol,
-    RowMappingAsDictProtocol,
-    ToIntProtocol,
 )
-from backend.search_counts import build_search_count_cache_key
+from backend.services.search_counts import build_search_count_cache_key
 from backend.schemas.tax_clauses import TaxClausesArgsPayload
+from backend.core.runtime_utils import pagination_metadata, row_mapping_as_dict
 
 
 @dataclass(frozen=True)
@@ -33,15 +36,7 @@ class TaxClausesServiceDeps:
     TaxClauseTaxonomyL2: Any
     TaxClauseTaxonomyL3: Any
     XML: Any
-    _to_int: ToIntProtocol
     _cached_exact_query_count: CachedExactQueryCountProtocol
-    _row_mapping_as_dict: RowMappingAsDictProtocol
-    _pagination_metadata: PaginationMetadataProtocol
-    _expand_tax_clause_taxonomy_standard_ids_cached: Callable[
-        [tuple[str, ...]], tuple[str, ...]
-    ]
-    _tax_clause_standard_id_filter_expr: Callable[[list[str]], object]
-    _year_from_filing_date_value: Callable[[object], int | None]
 
 
 class _Query(Protocol):
@@ -66,11 +61,6 @@ def run_tax_clauses(
     clauses = deps.Clauses
     tax_clause_assignment = deps.TaxClauseAssignment
     xml = deps.XML
-    row_mapping_as_dict = deps._row_mapping_as_dict
-    pagination_metadata = deps._pagination_metadata
-    expand_cached = deps._expand_tax_clause_taxonomy_standard_ids_cached
-    tax_standard_id_filter_expr = deps._tax_clause_standard_id_filter_expr
-    year_from_filing_date = deps._year_from_filing_date_value
 
     tax_standard_ids = parsed_args["tax_standard_id"]
     section_uuid = parsed_args["section_uuid"]
@@ -123,9 +113,9 @@ def run_tax_clauses(
 
     if tax_standard_ids:
         key = tuple(sorted({value for value in tax_standard_ids if value}))
-        expanded = list(expand_cached(key))
+        expanded = list(expand_tax_clause_taxonomy_standard_ids_cached(key))
         if expanded:
-            q = q.filter(tax_standard_id_filter_expr(expanded))
+            q = q.filter(tax_clause_standard_id_filter_expr(expanded))
 
     if section_uuid and section_uuid.strip():
         q = q.filter(clauses.section_uuid == section_uuid.strip())
@@ -247,7 +237,7 @@ def run_tax_clauses(
                 "context_type": detail.get("context_type"),
                 "source_method": detail.get("source_method"),
                 "tax_standard_ids": sorted(set(assignments_by_uuid.get(clause_uuid_value, []))),
-                "year": year_from_filing_date(detail.get("filing_date")),
+                "year": year_from_filing_date_value(detail.get("filing_date")),
                 "target": detail.get("target"),
                 "acquirer": detail.get("acquirer"),
                 "verified": (
@@ -320,13 +310,13 @@ def _tax_clause_id_query(
         query = query.filter(clause_cols["section_uuid"] == section_uuid)
     if tax_standard_id:
         expanded = list(
-            deps._expand_tax_clause_taxonomy_standard_ids_cached(
+            expand_tax_clause_taxonomy_standard_ids_cached(
                 tuple(sorted({value for value in tax_standard_id if value}))
             )
         )
         if not expanded:
             return query.filter(false())
-        query = query.filter(deps._tax_clause_standard_id_filter_expr(expanded))
+        query = query.filter(tax_clause_standard_id_filter_expr(expanded))
     return query.order_by(
         asc(clause_cols["agreement_uuid"]),
         asc(clause_cols["section_uuid"]),
@@ -406,7 +396,7 @@ def tax_clause_rows(
                 section_cols["xml_version"] == clause_cols["xml_version"],
             ),
         )
-        .join(deps.XML, deps._section_latest_xml_join_condition())
+        .join(deps.XML, section_latest_xml_join_condition())
         .outerjoin(assignments, assignments.clause_uuid == clause_cols["clause_uuid"])
         .filter(
             clause_cols["module"] == "tax",
@@ -429,7 +419,7 @@ def tax_clause_rows(
 
     grouped: dict[str, dict[str, object]] = {}
     for row in rows:
-        row_map = deps._row_mapping_as_dict(cast(object, row))
+        row_map = row_mapping_as_dict(cast(object, row))
         clause_uuid = str(row_map["clause_uuid"])
         grouped_row = grouped.get(clause_uuid)
         if grouped_row is None:

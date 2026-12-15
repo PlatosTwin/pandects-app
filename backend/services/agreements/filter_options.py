@@ -7,10 +7,11 @@ from typing import cast
 from sqlalchemy import bindparam, text
 
 from backend.core.deps import AgreementsDeps
-from backend.filtering import agreement_is_public_eligible_expr
+from backend.services.filtering import agreement_is_public_eligible_expr
 from backend.models.main_db import xml_latest_ok_filter
 from backend.services import taxonomy_service
 from backend.services.reference_labels import industry_labels_for
+from backend.core.runtime_utils import row_mapping_as_dict
 
 
 # ---------------------------------------------------------------------------
@@ -55,7 +56,7 @@ def filter_options_payload(deps: AgreementsDeps, requested_fields: tuple[str, ..
         for field_name in summary_fields:
             payload[field_name] = []
         for row in rows:
-            row_dict = deps._row_mapping_as_dict(cast(object, row))
+            row_dict = row_mapping_as_dict(cast(object, row))
             field_name = row_dict.get("field_name")
             option_value = row_dict.get("option_value")
             if isinstance(field_name, str) and isinstance(option_value, str):

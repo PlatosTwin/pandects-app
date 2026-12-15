@@ -15,7 +15,7 @@ from werkzeug.exceptions import BadRequest
 
 from backend.core.pagination import AUTHENTICATED_MAX_PAGE_SIZE, clamp_page_size
 from backend.mcp.tools.constants import _STRUCTURED_FILTER_ARRAY_FIELDS
-from backend.filtering import agreement_is_public_eligible_expr
+from backend.services.filtering import agreement_is_public_eligible_expr
 from backend.services.agreements_service import (
     industry_pairings,
     ownership_trends,
@@ -26,6 +26,8 @@ from backend.services.snippets import extract_text_from_xml, focused_snippet
 from backend.services.taxonomy_service import build_taxonomy_tree
 from backend.routes.deps import AgreementsDeps, ReferenceDataDeps
 from backend.schemas.public_api import AgreementsBulkArgsPayload
+from backend.models.main_db import agreement_latest_xml_join_condition
+from backend.core.runtime_utils import to_int
 
 
 class AgentVisibleBadRequest(BadRequest):
@@ -885,7 +887,7 @@ def _agreements_summary_payload(deps: AgreementsDeps) -> dict[str, object]:
     agreements = deps.Agreements
     retrievable = (
         deps.db.session.query(func.count(func.distinct(agreements.agreement_uuid)))
-        .join(deps.XML, deps._agreement_latest_xml_join_condition())
+        .join(deps.XML, agreement_latest_xml_join_condition())
         .filter(agreement_is_public_eligible_expr(agreements))
         .scalar()
     )
@@ -904,9 +906,9 @@ def _agreements_summary_payload(deps: AgreementsDeps) -> dict[str, object]:
         )
     ).scalar()
     return {
-        "agreements": deps._to_int(cast(object, retrievable)),
-        "sections": deps._to_int(cast(object, sections)),
-        "pages": deps._to_int(cast(object, pages)),
+        "agreements": to_int(cast(object, retrievable)),
+        "sections": to_int(cast(object, sections)),
+        "pages": to_int(cast(object, pages)),
     }
 
 

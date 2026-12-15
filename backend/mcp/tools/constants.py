@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from backend.filtering import TRANSACTION_PRICE_BUCKETS
+from backend.services.filtering import TRANSACTION_PRICE_BUCKETS
 
 _SECTION_LIST_SORT_FIELDS = ("article_title", "section_title", "section_uuid", "document_order")
 _TRANSACTION_PRICE_BUCKET_OPTIONS = TRANSACTION_PRICE_BUCKETS

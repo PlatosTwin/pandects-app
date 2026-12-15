@@ -22,7 +22,7 @@ from typing import Any, cast
 from marshmallow import Schema
 from sqlalchemy.exc import SQLAlchemyError
 
-from backend.filtering import agreement_is_public_eligible_expr
+from backend.services.filtering import agreement_is_public_eligible_expr
 from backend.models.main_db import year_from_filing_date_value
 from backend.core.deps import AccessContextProtocol, UserLikeProtocol
 from backend.services.agreements.metadata import to_float_or_none

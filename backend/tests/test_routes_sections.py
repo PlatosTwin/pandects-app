@@ -7,10 +7,12 @@ from unittest.mock import MagicMock, patch
 from sqlalchemy import text
 
 from backend.core.caching import clear_all_ttl_caches
-from backend.search_counts import search_count_store
+from backend.services.search_counts import search_count_store
 from backend.services.taxonomy_service import clear_reference_caches
 
 from backend.tests.support.main_dataset import MainRoutesTestCase
+
+_COUNT_POLICY = "backend.services.search_count_policy"
 
 
 class SectionRoutesTests(MainRoutesTestCase):
@@ -331,10 +333,9 @@ class SectionRoutesTests(MainRoutesTestCase):
 
     def test_search_total_count_metadata_uses_table_estimate_for_unfiltered_search(self):
         with (
-            patch.object(self.app_module, "_estimated_query_row_count", return_value=None),
-            patch.object(
-                self.app_module,
-                "_estimated_latest_sections_search_table_rows",
+            patch(f"{_COUNT_POLICY}.estimated_query_row_count", return_value=None),
+            patch(
+                f"{_COUNT_POLICY}.estimated_latest_sections_search_table_rows",
                 return_value=488296,
             ),
         ):
@@ -351,7 +352,7 @@ class SectionRoutesTests(MainRoutesTestCase):
         self.assertTrue(is_approximate)
 
     def test_search_total_count_metadata_uses_query_estimate_for_filtered_search_beyond_page_one(self):
-        with patch.object(self.app_module, "_estimated_query_row_count", return_value=240):
+        with patch(f"{_COUNT_POLICY}.estimated_query_row_count", return_value=240):
             total_count, is_approximate = self._sections_total_count(
                 query=object(),
                 page=6,
@@ -389,7 +390,7 @@ class SectionRoutesTests(MainRoutesTestCase):
         ordered_query = MagicMock()
         query.order_by.return_value = ordered_query
         ordered_query.count.return_value = 163
-        with patch.object(self.app_module, "_estimated_query_row_count", return_value=120):
+        with patch(f"{_COUNT_POLICY}.estimated_query_row_count", return_value=120):
             total_count, is_approximate = self._sections_total_count(
                 query=query,
                 page=6,

@@ -18,13 +18,13 @@ mcp/*             MCP routes and tools
 | Layer | Owns | May import |
 |---|---|---|
 | `app.py` | `create_app`, the typed deps builders, request hooks and blueprint registration, CLI commands, the exact search-count cache | everything |
-| `routes/` | One blueprint module per resource. Parses arguments, applies route caches, shapes responses. | `services`, `schemas`, `core`, `auth`, `models`, the top-level helper modules |
-| `services/` | Queries and side effects shared by REST and MCP | `models`, `schemas`, `core` (including deps types from `core/deps.py`), `auth`, the top-level helper modules |
+| `routes/` | One blueprint module per resource. Parses arguments, applies route caches, shapes responses. | `services`, `schemas`, `core`, `auth`, `models`, `extensions` |
+| `services/` | Queries and side effects shared by REST and MCP | `models`, `schemas`, `core` (including deps types from `core/deps.py`), `auth`, `extensions` |
 | `models/` | `auth.py` (auth DB models), `main_db.py` (main DB reflection and connection) | `extensions` |
-| `schemas/` | Request and response schemas, the OpenAPI source | `filtering`, `text_search`, `services` (labels only) |
+| `schemas/` | Request and response schemas, the OpenAPI source | `services/filtering.py`, `core/text_search.py`, `services` (labels only) |
 | `core/` | Shared runtime plumbing and the deps contracts (`core/deps.py`) | `models`, `extensions`, `auth` (rate limits only) |
 | `auth/` | Auth runtimes | `core` (including `AuthDeps` from `core/deps.py`), `models`, `extensions` |
-| `mcp/` | `/mcp`, its metadata routes, and the tools | `services`, `auth`, `core`, `schemas`, `models`, `filtering`, `text_search`, `extensions`, deps types from `routes/deps.py` |
+| `mcp/` | `/mcp`, its metadata routes, and the tools | `services`, `auth`, `core`, `schemas`, `models`, `extensions`, deps types from `routes/deps.py` |
 
 Services, core, models, auth and MCP never import `backend.app` or `backend/routes/`. Core and models also stay below services, MCP and auth. `backend/tests/test_import_layering.py` enforces this. Its allowlist names the only exceptions: four MCP modules still take deps types through the re-export in `backend/routes/deps.py`, and `core/rate_limit.py` imports `auth/session_runtime.py`. The test also fails when an allowlist entry is no longer needed.
 
@@ -32,16 +32,12 @@ Top-level helper modules:
 
 | Module | Owns |
 |---|---|
-| `filtering.py` | The agreement metadata filter chain and the public-eligibility rule. Every REST route and MCP tool that filters agreements uses it. |
-| `search_counts.py` | Exact counts and the search-count cache key |
-| `text_search.py` | Parsing and compiling full-text search queries |
-| `redaction.py` | Redaction of agreement XML and of the reader index |
 | `extensions.py` | The SQLAlchemy `db` and the flask-smorest `api` |
 | `init_auth_db.py` | The Alembic entry point for the auth DB (the Fly release command) |
 
-`services/`: agreement queries (the `agreements/` package: `metadata.py` holds the one agreement metadata projection, `listing.py` the list and index, `search.py` agreement search, `reads.py` single-agreement and single-section reads, `summaries.py`, `trends.py` and `filter_options.py` their payloads), section search (`sections_service.py`, which runs `run_sections`), the text-search plan engine shared by section and agreement search (`text_search_plans.py`: the plan race, its remembered-plan cache and `budgeted_exact_count`), the section-search count policy and planner estimates (`search_count_policy.py`), favorites (`favorites_service.py`), usage events (`usage.py`), `dumps.py` (R2 client, the `/v1/dumps` list, active dump version), `reference_data_service.py` (NAICS, counsel and changelog payloads), `notifications.py` (maintainer emails), `side_effects.py` (background workers, usage recorder), `async_tasks.py` (the queue behind async side effects), `snippets.py` (XML excerpts for search), `reference_labels.py` (labels next to raw codes), `taxonomy_service.py` (taxonomy trees, labels, counts), `tax_clauses_service.py` (tax-clause search and the tax-clause reads for one agreement or section), `counsel_leaderboards.py`, `transaction_charts_service.py` and `transaction_chart_schema.py` (stored transaction structure charts). `agreements_service.py` is a temporary facade that re-exports 10 names (`agreement_metadata_columns`, `get_agreement_row`, `get_section`, `row_to_agreement_metadata`, `tax_clause_count`, `tax_clause_rows`, `industry_pairings`, `naics_label_by_code`, `ownership_trends`, `target_industries_by_year`) for the frozen MCP code and `app.py`; delete it when the MCP freeze ends, and import new code from `agreements/`.
+`services/`: the agreement metadata filter chain and the public-eligibility rule (`filtering.py`; every REST route and MCP tool that filters agreements uses it), exact counts and the search-count cache key (`search_counts.py`), redaction of agreement XML and of the reader index (`redaction.py`), agreement queries (the `agreements/` package: `metadata.py` holds the one agreement metadata projection, `listing.py` the list and index, `search.py` agreement search, `reads.py` single-agreement and single-section reads, `summaries.py`, `trends.py` and `filter_options.py` their payloads), section search (`sections_service.py`, which runs `run_sections`), the text-search plan engine shared by section and agreement search (`text_search_plans.py`: the plan race, its remembered-plan cache and `budgeted_exact_count`), the section-search count policy and planner estimates (`search_count_policy.py`), favorites (`favorites_service.py`), usage telemetry (`usage_events.py` for the per-request API-key event, `usage_buffer.py` for its buffered writer, `usage_rollups.py` for the hourly MCP and web-session rollups; `usage.py` re-exports them), `dumps.py` (R2 client, the `/v1/dumps` list, active dump version), `reference_data_service.py` (NAICS, counsel and changelog payloads), `notifications.py` (maintainer emails), `side_effects.py` (background workers, usage recorder), `async_tasks.py` (the queue behind async side effects), `snippets.py` (XML excerpts for search), `reference_labels.py` (labels next to raw codes), `taxonomy_service.py` (taxonomy trees, labels, counts), `tax_clauses_service.py` (tax-clause search and the tax-clause reads for one agreement or section), `counsel_leaderboards.py`, `transaction_charts_service.py` and `transaction_chart_schema.py` (stored transaction structure charts). `agreements_service.py` is a temporary facade that re-exports 10 names (`agreement_metadata_columns`, `get_agreement_row`, `get_section`, `row_to_agreement_metadata`, `tax_clause_count`, `tax_clause_rows`, `industry_pairings`, `naics_label_by_code`, `ownership_trends`, `target_industries_by_year`) for the frozen MCP code and `app.py`; delete it when the MCP freeze ends, and import new code from `agreements/`.
 
-`core/`: `config.py`, `deps.py` (deps contracts), `ids.py` (shared UUID patterns), `errors.py`, `hooks.py`, `rate_limit.py`, `caching.py` (`ttl_cached`, `TtlStore`), `responses.py` (`public_cached_json`), `fulltext_slots.py` (server-wide cap on concurrent full-text searches), `pagination.py`, `runtime_utils.py`.
+`core/`: `config.py`, `deps.py` (deps contracts), `ids.py` (shared UUID patterns), `errors.py`, `hooks.py`, `rate_limit.py`, `caching.py` (`ttl_cached`, `TtlStore`), `responses.py` (`public_cached_json`), `fulltext_slots.py` (server-wide cap on concurrent full-text searches), `pagination.py`, `runtime_utils.py`, `text_search.py` (parsing and compiling full-text search queries).
 
 ## Route dependency injection
 
@@ -66,7 +62,7 @@ Registration functions (called in `backend.app._register_blueprints`):
 
 ## How to add a route
 
-1. Put the query logic in `backend/services/`. Use `filtering.py` for agreement filters.
+1. Put the query logic in `backend/services/`. Use `services/filtering.py` for agreement filters.
 2. Add the handler to the resource's module in `backend/routes/`. Take what it needs from its deps object, not from module lookups.
 3. A public route documents its body with `@blp.response(status, Schema)` from `backend/schemas/`. An internal UI route adds a `UiOperation` in `backend/schemas/ui_api.py` (or `ui_auth.py`, `ui_favorites.py`).
 4. A new blueprint gets a `register_*` function and a call in `backend.app._register_blueprints`.
@@ -102,7 +98,7 @@ Registration functions (called in `backend.app._register_blueprints`):
 - It is bypassed when the app has `testing = True`. A test of caching itself sets `app.config["TTL_CACHE_IN_TESTS"] = True`.
 - `retry_none_after` treats a `None` result as an upstream failure: the last good value keeps serving and the call is not retried for that many seconds.
 - Route payload caches are module-level `ttl_cached` functions in `routes/agreements`, `services/reference_data_service.py` and `services/dumps.py`. Each TTL constant also sets the response's `Cache-Control: max-age` (through `core/responses.public_cached_json`). The TTLs come from env vars (see `ENVIRONMENT.md`).
-- `TtlStore` in the same module holds values that the caller computes and stores itself: the exact search-count cache in `search_counts.py` and the text-plan caches in `services/text_search_plans.py`. It stays active under `testing`, and `clear_all_ttl_caches()` clears it too.
+- `TtlStore` in the same module holds values that the caller computes and stores itself: the exact search-count cache in `services/search_counts.py` and the text-plan caches in `services/text_search_plans.py`. It stays active under `testing`, and `clear_all_ttl_caches()` clears it too.
 - `services/taxonomy_service.py` and `mcp/tools/changelog_info.py` keep their own caches.
 - Use `ttl_cached` for a new cache, or `TtlStore` when the caller computes the value.
 

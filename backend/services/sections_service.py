@@ -10,13 +10,13 @@ from sqlalchemy.exc import DatabaseError
 from backend.core.caching import ttl_cached
 from backend.core.fulltext_slots import fulltext_slot
 from backend.core.pagination import clamp_page_size, search_max_page_size
-from backend.filtering import (
+from backend.services.filtering import (
     apply_agreement_filters,
     has_agreement_filters,
     ineligible_agreement_uuids_query,
 )
 from backend.core.deps import AccessContextProtocol, SectionsServiceDeps
-from backend.search_counts import build_search_count_cache_key
+from backend.services.search_counts import build_search_count_cache_key
 from backend.services.dumps import current_dump_version_token
 from backend.services.search_count_policy import (
     estimated_query_row_count,
@@ -32,7 +32,18 @@ from backend.services.text_search_plans import (
     is_text_plan_exhausted_error,
 )
 from backend.schemas.sections import SectionsArgsPayload
-from backend.text_search import compile_phrase_text_pattern
+from backend.core.text_search import compile_phrase_text_pattern
+from backend.models.main_db import (
+    expand_taxonomy_standard_ids_cached,
+    parse_section_standard_ids,
+    standard_id_filter_expr,
+    year_from_filing_date_value,
+)
+from backend.core.runtime_utils import (
+    dedupe_preserve_order,
+    pagination_metadata,
+    row_mapping_as_dict,
+)
 
 
 # The gated-and-unverified agreements that still have latest_sections_search rows
@@ -350,10 +361,10 @@ def _section_id_query(
     expanded_standard_ids: list[str] = []
     if standard_ids:
         standard_ids_key = tuple(sorted({value for value in standard_ids if value}))
-        expanded_standard_ids = list(deps._expand_taxonomy_standard_ids_cached(standard_ids_key))
+        expanded_standard_ids = list(expand_taxonomy_standard_ids_cached(standard_ids_key))
         if expanded_standard_ids:
             standard_ids_expanded = set(expanded_standard_ids) != set(standard_ids_key)
-            q = q.filter(deps._standard_id_filter_expr(expanded_standard_ids))
+            q = q.filter(standard_id_filter_expr(expanded_standard_ids))
 
     if section_uuid and section_uuid.strip():
         q = q.filter(latest.section_uuid == section_uuid.strip())
@@ -530,7 +541,6 @@ def _hydrate_section_rows(
     db = deps.db
     latest = deps.LatestSectionsSearch
     sections = deps.Sections
-    row_mapping_as_dict = deps._row_mapping_as_dict
 
     details_by_uuid: dict[str, dict[str, object]] = {}
     if section_uuids:
@@ -580,7 +590,7 @@ def _hydrate_section_rows(
             "id": section_uuid_value,
             "agreement_uuid": detail_row.get("agreement_uuid"),
             "section_uuid": section_uuid_value,
-            "standard_id": deps._parse_section_standard_ids(
+            "standard_id": parse_section_standard_ids(
                 detail_row.get("section_standard_ids")
             ),
             "article_title": detail_row.get("article_title"),
@@ -589,7 +599,7 @@ def _hydrate_section_rows(
             "target": detail_row.get("target"),
             "filing_date": detail_row.get("filing_date"),
             "transaction_price_total": detail_row.get("transaction_price_total"),
-            "year": deps._year_from_filing_date_value(detail_row.get("filing_date")),
+            "year": year_from_filing_date_value(detail_row.get("filing_date")),
             "verified": (
                 bool(detail_row.get("verified"))
                 if detail_row.get("verified") is not None
@@ -660,17 +670,17 @@ def _run_sections(
     section_uuids = [
         section_id
         for item_row in item_rows
-        for section_id in [deps._row_mapping_as_dict(item_row).get("section_uuid")]
+        for section_id in [row_mapping_as_dict(item_row).get("section_uuid")]
         if isinstance(section_id, str)
     ]
     results = _hydrate_section_rows(
         deps,
         section_uuids=section_uuids,
-        requested_metadata_fields=deps._dedupe_preserve_order(parsed_args["metadata"]),
+        requested_metadata_fields=dedupe_preserve_order(parsed_args["metadata"]),
         include_xml=hydrate_xml,
     )
 
-    meta = deps._pagination_metadata(
+    meta = pagination_metadata(
         total_count=total_count,
         page=page,
         page_size=page_size,

@@ -12,12 +12,20 @@ from backend.core.pagination import (
     clamp_page_size,
     search_max_page_size,
 )
-from backend.filtering import agreement_is_public_eligible_expr, apply_agreement_filters
+from backend.services.filtering import agreement_is_public_eligible_expr, apply_agreement_filters
 from backend.schemas.public_api import AgreementsBulkArgsPayload
 from backend.services.agreements.metadata import (
     agreement_metadata_columns,
     row_to_agreement_metadata,
     to_float_or_none,
+)
+from backend.models.main_db import agreement_latest_xml_join_condition
+from backend.core.runtime_utils import (
+    decode_agreements_cursor,
+    encode_agreements_cursor,
+    pagination_metadata,
+    row_mapping_as_dict,
+    to_int,
 )
 
 
@@ -35,7 +43,7 @@ def served_agreements_query(deps: AgreementsDeps, *columns: Any) -> Any:
     return (
         deps.db.session.query(*columns)
         .select_from(agreements)
-        .join(deps.XML, deps._agreement_latest_xml_join_condition())
+        .join(deps.XML, agreement_latest_xml_join_condition())
         .filter(agreement_is_public_eligible_expr(agreements))
     )
 
@@ -71,7 +79,7 @@ def list_agreements(
 ) -> dict[str, object]:
     include_xml = parsed_args["include_xml"]
     page_size = clamp_page_size(parsed_args["page_size"], max_page_size=AUTHENTICATED_MAX_PAGE_SIZE)
-    after_agreement_uuid = deps._decode_agreements_cursor(parsed_args["cursor"])
+    after_agreement_uuid = decode_agreements_cursor(parsed_args["cursor"])
 
     agreements = deps.Agreements
     q = served_agreements_query(deps, *agreement_metadata_columns(deps))
@@ -101,7 +109,7 @@ def list_agreements(
 
     results: list[dict[str, object]] = []
     for row in page_rows:
-        row_map = deps._row_mapping_as_dict(row)
+        row_map = row_mapping_as_dict(row)
         payload = row_to_agreement_metadata(row_map)
         if include_xml:
             payload["xml"] = row_map.get("xml")
@@ -109,10 +117,10 @@ def list_agreements(
 
     next_cursor: str | None = None
     if has_next:
-        last_agreement_uuid = deps._row_mapping_as_dict(page_rows[-1]).get("agreement_uuid")
+        last_agreement_uuid = row_mapping_as_dict(page_rows[-1]).get("agreement_uuid")
         if not isinstance(last_agreement_uuid, str) or not last_agreement_uuid:
             raise RuntimeError("Agreements list query returned a row without agreement_uuid.")
-        next_cursor = deps._encode_agreements_cursor(last_agreement_uuid)
+        next_cursor = encode_agreements_cursor(last_agreement_uuid)
 
     return {
         "results": results,
@@ -162,7 +170,7 @@ def agreements_index(
             where_clauses.append("(target LIKE :query_like OR acquirer LIKE :query_like)")
             params["query_like"] = f"{query}%"
     where_sql = " AND ".join(where_clauses)
-    total_count = deps._to_int(
+    total_count = to_int(
         cast(
             object,
             db.session.execute(
@@ -193,13 +201,13 @@ def agreements_index(
         .mappings()
         .all()
     )
-    meta = deps._pagination_metadata(total_count=total_count, page=page, page_size=page_size)
+    meta = pagination_metadata(total_count=total_count, page=page, page_size=page_size)
 
     # The summary table carries only the sortable columns; deal terms for the
     # visible page come from the agreements table by primary key.
     page_uuids = [
         str(uuid)
-        for uuid in (deps._row_mapping_as_dict(cast(object, row)).get("agreement_uuid") for row in items)
+        for uuid in (row_mapping_as_dict(cast(object, row)).get("agreement_uuid") for row in items)
         if uuid
     ]
     deal_terms: dict[str, tuple[object, object]] = {}
@@ -218,7 +226,7 @@ def agreements_index(
 
     results: list[dict[str, object]] = []
     for row in items:
-        row_map = deps._row_mapping_as_dict(cast(object, row))
+        row_map = row_mapping_as_dict(cast(object, row))
         verified_value = row_map.get("verified")
         consideration_type, total_consideration = deal_terms.get(
             str(row_map.get("agreement_uuid")), (None, None)

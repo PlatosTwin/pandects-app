@@ -5,7 +5,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
-from backend.redaction import redact_agreement_xml, redact_reader_index
+from backend.services.redaction import redact_agreement_xml, redact_reader_index
 
 
 class TestXmlRedaction(unittest.TestCase):

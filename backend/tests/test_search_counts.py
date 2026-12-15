@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import MagicMock, patch
 
-from backend.search_counts import (
+from backend.services.search_counts import (
     build_search_count_cache_key,
     cached_exact_query_count,
     exact_query_count,
@@ -122,10 +122,10 @@ class CachedExactQueryCountTests(unittest.TestCase):
 
     def test_key_is_scoped_to_the_active_dump(self):
         query = _fake_query(5)
-        with patch("backend.search_counts.current_dump_version_token", return_value="dump-a"):
+        with patch("backend.services.search_counts.current_dump_version_token", return_value="dump-a"):
             self.assertEqual(self._call(query, "k", 0.0), 5)
         query.order_by.return_value.count.return_value = 6
-        with patch("backend.search_counts.current_dump_version_token", return_value="dump-b"):
+        with patch("backend.services.search_counts.current_dump_version_token", return_value="dump-b"):
             self.assertEqual(self._call(query, "k", 1.0), 6)
         with patch("backend.core.caching.time.time", return_value=2.0):
             self.assertEqual(search_count_store.get("dump-a|k"), 5)

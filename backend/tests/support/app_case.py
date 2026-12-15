@@ -14,7 +14,7 @@ from backend.tests.support.env import scoped_test_env
 
 # backend.app reads the env at import, so the env guard above comes first.
 import backend.app as backend_app
-from backend import search_counts
+from backend.services import search_counts
 from backend.app import create_test_app, db
 
 

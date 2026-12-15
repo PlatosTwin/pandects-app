@@ -25,6 +25,13 @@
 unreleased:
 - type: mcp
   severity: minor
+  summary: 'Internal reorganization of the backend modules behind the MCP tools. Tool names, arguments, results and errors do not change.'
+  details: >
+    Shared backend helpers that the MCP tools use moved to new modules, and the tools now
+    import them directly. A differential snapshot of MCP tool calls and REST responses is
+    identical before and after the change.
+- type: mcp
+  severity: minor
   summary: 'MCP get_counsel_catalog rejects an invalid limit or query, tools/call answers the same over JSON and SSE, and get_server_metrics counts its own call.'
   details: >
     get_counsel_catalog now validates its arguments. A limit that is not a positive integer

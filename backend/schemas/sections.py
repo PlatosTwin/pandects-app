@@ -4,9 +4,9 @@ from typing import TypedDict, cast
 
 from marshmallow import Schema, ValidationError, fields, post_dump, validate, validates_schema
 
-from backend.filtering import TRANSACTION_PRICE_BUCKETS
+from backend.services.filtering import TRANSACTION_PRICE_BUCKETS
 from backend.schemas.labels import IndustryLabelsSchema, StandardIdLabelsSchema, pe_flag_field
-from backend.text_search import compile_boolean_text_query, validate_text_query_syntax
+from backend.core.text_search import compile_boolean_text_query, validate_text_query_syntax
 
 
 SECTIONS_RESULT_METADATA_FIELDS = (
