@@ -35,6 +35,7 @@ from etl.utils.pipeline_state_sql import (
     canonical_components_cte_sql,
     canonical_unverified_repaired_xml_requeue_sql,
 )
+from fakes import FakeLog
 
 _XML_BUILT_AT = "2026-12-01 00:00:00"
 _TAGS_BEFORE = "2026-11-30 00:00:00"
@@ -59,15 +60,9 @@ REJECTED = "agr-11-rejected"  # agreements.status = 'invalid': out of the pipeli
 _DAGSTER_RUN_ID = "dagster-run-1"
 
 
-class _FakeLog:
-    def __init__(self) -> None:
-        self.messages: list[str] = []
-
-    def info(self, msg: str, *args: object) -> None:
-        self.messages.append(msg % args if args else msg)
-
-    def warning(self, msg: str, *args: object) -> None:
-        self.messages.append(msg % args if args else msg)
+def _fake_log() -> FakeLog:
+    """A log that records info and warning messages; other levels fail the test."""
+    return FakeLog(allow=("info", "warning"))
 
 
 class _BatchSent(Exception):
@@ -253,7 +248,7 @@ class RequeueUnverifiedRepairedXmlTests(unittest.TestCase):
         self.engine = _engine()
         engine = self.engine
         self.db = cast(DBResource, cast(object, SimpleNamespace(database="pdx", get_engine=lambda: engine)))
-        self.log = _FakeLog()
+        self.log = _fake_log()
         self.context = cast(
             AssetExecutionContext, cast(object, SimpleNamespace(log=self.log, run_id=_DAGSTER_RUN_ID))
         )
