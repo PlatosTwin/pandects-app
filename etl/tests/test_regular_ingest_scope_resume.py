@@ -21,78 +21,26 @@ from etl.defs.f_xml_repair_cycle_asset import (
 )
 from etl.defs.resources import DBResource, PipelineConfig
 from etl.utils.logical_job_runs import MANAGED_JOB_STAGE_SEQUENCE
+from fakes import FakeDB, FakeEngine, FakeLog, FakeResult, LogLevel, RecordingConnection, result_spec
 
 
-class _FakeLog:
-    def info(self, *_args: object, **_kwargs: object) -> None:
-        return None
-
-    def warning(self, *_args: object, **_kwargs: object) -> None:
-        return None
+# The old hand-written log offered only these levels.
+_LOG_LEVELS: tuple[LogLevel, ...] = ("info", "warning")
+# The old hand-written result offered only these methods.
+_RESULT = result_spec("mappings", "fetchall", "scalars", scalars=result_spec("all"))
 
 
-class _FakeResult:
-    def __init__(self, *, rows: list[dict[str, object]] | None = None) -> None:
-        self._rows = rows or []
-
-    class _Scalars:
-        def __init__(self, values: list[object]) -> None:
-            self._values = values
-
-        def all(self) -> list[object]:
-            return self._values
-
-    def mappings(self) -> "_FakeResult":
-        return self
-
-    def fetchall(self) -> list[dict[str, object]]:
-        return self._rows
-
-    def scalars(self) -> "_FakeResult._Scalars":
-        values = [next(iter(row.values()), None) for row in self._rows]
-        return _FakeResult._Scalars(values)
+def _fake_log() -> FakeLog:
+    return FakeLog(allow=_LOG_LEVELS)
 
 
-class _FakeConn:
-    def execute(self, statement: object, _params: dict[str, object] | None = None) -> _FakeResult:
-        sql = str(statement)
-        if "AND status = 'verified'" in sql:
-            return _FakeResult(rows=[])
-        if "latest ai_repair_attempted XML rows" in sql:
-            return _FakeResult(rows=[])
-        if "latest=1, and ai_repair_attempted=0" in sql:
-            return _FakeResult(rows=[])
-        if "canonical_post_repair_build_queue_sql" in sql:
-            return _FakeResult(rows=[])
-        return _FakeResult(rows=[])
+def _fake_conn() -> RecordingConnection:
+    """Every queue and lookup is empty."""
+    return RecordingConnection(lambda _sql, _params: FakeResult(), result_spec=_RESULT)
 
 
-class _FakeBeginContext:
-    def __init__(self, conn: _FakeConn) -> None:
-        self._conn = conn
-
-    def __enter__(self) -> _FakeConn:
-        return self._conn
-
-    def __exit__(self, *_exc: object) -> None:
-        return None
-
-
-class _FakeEngine:
-    def __init__(self) -> None:
-        self._conn = _FakeConn()
-
-    def begin(self) -> _FakeBeginContext:
-        return _FakeBeginContext(self._conn)
-
-
-class _FakeDB:
-    def __init__(self) -> None:
-        self.database = "pdx"
-        self._engine = _FakeEngine()
-
-    def get_engine(self) -> _FakeEngine:
-        return self._engine
+def _fake_db() -> FakeDB[RecordingConnection]:
+    return FakeDB(_fake_conn())
 
 
 def _fallback_scope(
@@ -126,12 +74,12 @@ _REGULAR_REPAIR_STAGES = (
 )
 
 
-class _CountingDB(_FakeDB):
+class _CountingDB(FakeDB[RecordingConnection]):
     def __init__(self) -> None:
-        super().__init__()
+        super().__init__(_fake_conn())
         self.engine_requests = 0
 
-    def get_engine(self) -> _FakeEngine:
+    def get_engine(self) -> FakeEngine[RecordingConnection]:
         self.engine_requests += 1
         return super().get_engine()
 
@@ -161,7 +109,7 @@ def _run_stage_on_resume(asset: object, active_run: dict[str, object]) -> dict[s
         decorated_fn = getattr(getattr(asset, "op").compute_fn, "decorated_fn")
         try:
             result = decorated_fn(
-                cast(AssetExecutionContext, cast(object, SimpleNamespace(log=_FakeLog()))),
+                cast(AssetExecutionContext, cast(object, SimpleNamespace(log=_fake_log()))),
                 cast(DBResource, cast(object, db)),
                 PipelineConfig(),
                 ["agreement-1"],
@@ -181,8 +129,8 @@ def _run_stage_on_resume(asset: object, active_run: dict[str, object]) -> dict[s
 
 class RegularIngestScopeResumeTests(unittest.TestCase):
     def test_regular_ingest_staging_skips_when_stage_already_completed(self) -> None:
-        db = _FakeDB()
-        context = SimpleNamespace(log=_FakeLog())
+        db = _fake_db()
+        context = SimpleNamespace(log=_fake_log())
         pipeline_config = PipelineConfig()
 
         with (
@@ -209,8 +157,8 @@ class RegularIngestScopeResumeTests(unittest.TestCase):
         self.assertEqual(result, ["agreement-1"])
 
     def test_regular_ingest_pre_processing_skips_pre_gating_for_empty_scope(self) -> None:
-        db = _FakeDB()
-        context = SimpleNamespace(log=_FakeLog())
+        db = _fake_db()
+        context = SimpleNamespace(log=_fake_log())
         pipeline_config = PipelineConfig()
         classifier_model = cast(object, SimpleNamespace())
         review_model = cast(object, SimpleNamespace())
@@ -244,8 +192,8 @@ class RegularIngestScopeResumeTests(unittest.TestCase):
         )
 
     def test_regular_ingest_pre_processing_skips_completed_stage(self) -> None:
-        db = _FakeDB()
-        context = SimpleNamespace(log=_FakeLog())
+        db = _fake_db()
+        context = SimpleNamespace(log=_fake_log())
         pipeline_config = PipelineConfig()
         classifier_model = cast(object, SimpleNamespace())
         review_model = cast(object, SimpleNamespace())
@@ -278,8 +226,8 @@ class RegularIngestScopeResumeTests(unittest.TestCase):
         self.assertEqual(result, ["agreement-1"])
 
     def test_regular_ingest_tagging_skips_completed_stage(self) -> None:
-        db = _FakeDB()
-        context = SimpleNamespace(log=_FakeLog())
+        db = _fake_db()
+        context = SimpleNamespace(log=_fake_log())
         pipeline_config = PipelineConfig()
         tagging_model = cast(object, SimpleNamespace())
 
@@ -306,8 +254,8 @@ class RegularIngestScopeResumeTests(unittest.TestCase):
         self.assertEqual(result, ["agreement-1"])
 
     def test_regular_ingest_xml_build_skips_completed_stage(self) -> None:
-        db = _FakeDB()
-        context = SimpleNamespace(log=_FakeLog())
+        db = _fake_db()
+        context = SimpleNamespace(log=_fake_log())
         pipeline_config = PipelineConfig()
 
         with (
@@ -332,8 +280,8 @@ class RegularIngestScopeResumeTests(unittest.TestCase):
         self.assertEqual(result, ["agreement-1"])
 
     def test_regular_ingest_xml_verify_does_not_resume_unrelated_stranded_batch(self) -> None:
-        db = _FakeDB()
-        context = SimpleNamespace(log=_FakeLog())
+        db = _fake_db()
+        context = SimpleNamespace(log=_fake_log())
         pipeline_config = cast(
             PipelineConfig,
             cast(object, SimpleNamespace(xml_agreement_batch_size=10, resume_openai_batches=True, xml_enable_llm_verification=True)),
@@ -365,8 +313,8 @@ class RegularIngestScopeResumeTests(unittest.TestCase):
         self.assertEqual(result, [])
 
     def test_regular_ingest_post_repair_build_does_not_defer_for_unrelated_verify_batch(self) -> None:
-        db = _FakeDB()
-        context = SimpleNamespace(log=_FakeLog())
+        db = _fake_db()
+        context = SimpleNamespace(log=_fake_log())
         pipeline_config = cast(
             PipelineConfig,
             cast(object, SimpleNamespace(xml_agreement_batch_size=10, resume_openai_batches=True, xml_enable_llm_verification=True)),
@@ -395,8 +343,8 @@ class RegularIngestScopeResumeTests(unittest.TestCase):
         self.assertEqual(result, [])
 
     def test_regular_ingest_post_repair_verify_does_not_resume_unrelated_stranded_batch(self) -> None:
-        db = _FakeDB()
-        context = SimpleNamespace(log=_FakeLog())
+        db = _fake_db()
+        context = SimpleNamespace(log=_fake_log())
         pipeline_config = cast(
             PipelineConfig,
             cast(object, SimpleNamespace(xml_agreement_batch_size=10, resume_openai_batches=True, xml_enable_llm_verification=True)),
