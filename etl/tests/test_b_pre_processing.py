@@ -825,61 +825,12 @@ class PreProcessingTests(unittest.TestCase):
 
         self.assertEqual(cleaned, text)
 
-    def test_format_content_uses_legacy_html_formatter_by_default(self) -> None:
-        html = "<div>ARTICLE I</div><div>THE MERGER</div>"
-
-        with patch.object(
-            b_html_format,
-            "_format_html_content_legacy",
-            return_value="legacy-result",
-        ) as mock_legacy, patch.object(
-            b_html_format,
-            "_format_html_content_rendered",
-            return_value="rendered-result",
-        ) as mock_rendered, patch.dict("os.environ", {}, clear=False):
-            text = format_content(html, is_txt=False, is_html=True)
-
-        self.assertEqual(text, "legacy-result")
-        mock_legacy.assert_called_once_with(html)
-        mock_rendered.assert_not_called()
-
-    def test_format_content_uses_rendered_html_formatter_when_gated_on(self) -> None:
-        html = "<div>ARTICLE I</div><div>THE MERGER</div>"
-
-        with patch.object(
-            b_html_format,
-            "_format_html_content_legacy",
-            return_value="legacy-result",
-        ) as mock_legacy, patch.object(
-            b_html_format,
-            "_format_html_content_rendered",
-            return_value="rendered-result",
-        ) as mock_rendered, patch.dict(
-            "os.environ",
-            {"ETL_HTML_FORMATTER_MODE": "rendered"},
-            clear=False,
-        ):
-            text = format_content(html, is_txt=False, is_html=True)
-
-        self.assertEqual(text, "rendered-result")
-        mock_rendered.assert_called_once_with(html)
-        mock_legacy.assert_not_called()
-
     def test_rendered_html_text_cleanup_strips_navigation_chrome(self) -> None:
-        dumped_dom = (
-            "<html><body><pre id=\"rendered-text\">"
+        text = b_html_format._normalize_rendered_visible_text(
             "EX-2.1 3 a2090849zex-2_1.htm EXHIBIT 2.1\n"
             "QuickLinks -- Click here to rapidly navigate through this document\n\n"
             "Execution Copy"
-            "</pre></body></html>"
         )
-
-        with patch.object(
-            b_html_format.subprocess,
-            "run",
-            return_value=Mock(stdout=dumped_dom),
-        ):
-            text = b_html_format._render_visible_html_text("<div>ignored</div>")
 
         self.assertEqual(
             text,

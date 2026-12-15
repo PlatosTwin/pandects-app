@@ -2,10 +2,7 @@
 
 import copy
 import difflib
-import os
 import re
-import subprocess
-import tempfile
 from collections.abc import Iterable
 from typing import NotRequired, TypedDict, cast
 
@@ -42,10 +39,6 @@ _RENDERED_RAPID_NAV_RE = re.compile(
 _RENDERED_BACK_TO_CONTENTS_RE = re.compile(
     r"(?i)^(?:back|return)\s+to\s+(?:the\s+)?(?:table of\s+)?contents$"
 )
-_HTML_FORMATTER_MODE_ENV = "ETL_HTML_FORMATTER_MODE"
-_HTML_FORMATTER_MODE_LEGACY = "legacy"
-_HTML_FORMATTER_MODE_RENDERED = "rendered"
-_DEFAULT_CHROME_BIN = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 
 
 class PageFragment(TypedDict):
@@ -225,61 +218,13 @@ def strip_rendered_navigation_chrome(text: str, *, max_nonempty_lines: int = 5) 
 
 
 def _normalize_rendered_visible_text(text: str) -> str:
+    # No caller here: a local script that compares page text with a browser imports it.
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     text = re.sub(r"[\u200B\u200C\u200D\u200E\u200F\u202A-\u202E\u2060\uFEFF]", "", text)
     text = re.sub(r"[^\S\n]+", " ", text)
     text = re.sub(r"[^\S\n]+(?=\n)", "", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
     return strip_rendered_navigation_chrome(text.strip())
-
-
-def _render_visible_html_text(content: str, *, timeout_seconds: int = 20) -> str:
-    chrome_bin = os.getenv("CHROME_BIN", _DEFAULT_CHROME_BIN)
-    wrapper = (
-        "<!doctype html><html><head><meta charset=\"utf-8\"></head><body>"
-        f"{content}"
-        "<script>"
-        "window.addEventListener('load', () => {"
-        "  const renderedText = document.body.innerText;"
-        "  document.body.innerHTML = '<pre id=\"rendered-text\"></pre>';"
-        "  document.getElementById('rendered-text').textContent = renderedText;"
-        "});"
-        "</script></body></html>"
-    )
-    with tempfile.NamedTemporaryFile(
-        mode="w", suffix=".html", encoding="utf-8", delete=False
-    ) as tmp:
-        tmp.write(wrapper)
-        tmp_path = tmp.name
-    try:
-        proc = subprocess.run(
-            [
-                chrome_bin,
-                "--headless=new",
-                "--disable-gpu",
-                "--no-sandbox",
-                "--allow-file-access-from-files",
-                "--virtual-time-budget=2000",
-                "--dump-dom",
-                f"file://{tmp_path}",
-            ],
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=timeout_seconds,
-        )
-    finally:
-        try:
-            os.unlink(tmp_path)
-        except FileNotFoundError:
-            pass
-
-    dumped_dom = proc.stdout
-    soup = BeautifulSoup(dumped_dom, "html.parser")
-    pre = soup.find("pre", id="rendered-text")
-    if pre is None:
-        raise RuntimeError("Rendered text extraction failed: missing rendered-text marker.")
-    return _normalize_rendered_visible_text(pre.get_text())
 
 
 _INLINE_ORDINAL_LEFT_RE = re.compile(r"(?<![0-9.,])(\d{1,4})$")
@@ -301,18 +246,6 @@ def _inline_boundary_inside_word(left: str, right: str) -> bool:
     return (
         _INLINE_POSSESSIVE_LEFT_RE.search(left) is not None
         and _INLINE_POSSESSIVE_RIGHT_RE.match(right) is not None
-    )
-
-
-def _get_html_formatter_mode() -> str:
-    mode = os.getenv(_HTML_FORMATTER_MODE_ENV, _HTML_FORMATTER_MODE_LEGACY).strip().lower()
-    if mode in {"", _HTML_FORMATTER_MODE_LEGACY}:
-        return _HTML_FORMATTER_MODE_LEGACY
-    if mode == _HTML_FORMATTER_MODE_RENDERED:
-        return _HTML_FORMATTER_MODE_RENDERED
-    raise ValueError(
-        f"Unsupported {_HTML_FORMATTER_MODE_ENV} value: {mode!r}. "
-        f"Expected '{_HTML_FORMATTER_MODE_LEGACY}' or '{_HTML_FORMATTER_MODE_RENDERED}'."
     )
 
 
@@ -1193,7 +1126,7 @@ def _should_use_relaxed_html_fallback(primary_text: str, relaxed_text: str) -> b
     )
 
 
-def _format_html_content_legacy(content: str) -> str:
+def _format_html_content(content: str) -> str:
     html = BeautifulSoup(content, "html.parser")
     html = collapse_source_line_breaks(html)
     cleaned = strip_formatting_tags(html)
@@ -1221,10 +1154,6 @@ def _format_html_content_legacy(content: str) -> str:
     return primary_text
 
 
-def _format_html_content_rendered(content: str) -> str:
-    return _render_visible_html_text(content)
-
-
 def format_content(content: str, is_txt: bool, is_html: bool) -> str:
     """
     Format content based on its source type.
@@ -1243,10 +1172,7 @@ def format_content(content: str, is_txt: bool, is_html: bool) -> str:
     if is_txt:
         return normalize_text(content)
     elif is_html:
-        mode = _get_html_formatter_mode()
-        if mode == _HTML_FORMATTER_MODE_RENDERED:
-            return _format_html_content_rendered(content)
-        return _format_html_content_legacy(content)
+        return _format_html_content(content)
     else:
         raise RuntimeError("Unknown page source type.")
 

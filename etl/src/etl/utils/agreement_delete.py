@@ -1,5 +1,5 @@
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false
-"""Hard-delete agreements and every row keyed on them.
+"""Hard-delete agreements and every row keyed on them, except KEPT_TABLES.
 
 Every table with an `agreement_uuid` or a `page_uuid` column must be in one
 of the tuples below. etl/tests/test_agreement_delete.py checks the tables
@@ -24,6 +24,7 @@ AGREEMENT_KEYED_DELETE_TABLES = (
     "agreement_index_summary",
     "ai_repair_source_verdicts",
     "transaction_charts",
+    "reader_index",
     "tx_metadata_web_failures",
     "tax_module_llm_requests",
     "pipeline_job_run_agreements",
@@ -44,6 +45,9 @@ SIGNATURE_STORE_TABLES = (
     "agreement_signatures",
     "agreement_signature_pending",
 )
+# Keyed on agreement_uuid, but kept when the agreement goes: the record of what
+# agents changed. Owner ruling 2026-12-15.
+KEPT_TABLES = ("agent_review_log",)
 
 
 def delete_duplicate_agreements(
