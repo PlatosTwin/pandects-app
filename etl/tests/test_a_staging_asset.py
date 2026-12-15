@@ -37,6 +37,7 @@ from etl.utils.sec_fetch import (
     parse_form_index_text,
     parse_index_file,
 )
+from fakes import FakeDB, FakeLog, FakeResult, LogLevel, RecordingConnection, result_spec
 
 _FETCH_SETTINGS = StagingFetchSettings(
     rate_limit_max_requests=10, rate_limit_window_seconds=1.025, max_workers=1, use_keyword_filter=True
@@ -89,92 +90,41 @@ def _listing_payload(*names: str) -> dict[str, object]:
     }
 
 
-class _FakeLog:
-    def __init__(self) -> None:
-        self.messages: list[str] = []
-        self.warnings: list[str] = []
-
-    def info(self, msg: str) -> None:
-        self.messages.append(msg)
-
-    def warning(self, msg: str) -> None:
-        self.messages.append(msg)
-        self.warnings.append(msg)
-
-    def error(self, msg: str) -> None:
-        self.messages.append(msg)
-
-    def exception(self, msg: str, *args: object) -> None:
-        self.messages.append(msg % args)
+# The old hand-written log offered these levels.
+_LOG_LEVELS: tuple[LogLevel, ...] = ("info", "warning", "error", "exception")
 
 
 class _ParseContext:
     def __init__(self) -> None:
-        self.log = _FakeLog()
+        self.log: FakeLog = FakeLog(allow=_LOG_LEVELS)
 
 
-class _SelectResult:
-    def __init__(self, value: datetime.datetime | None) -> None:
-        self._value = value
-
-    def scalar_one_or_none(self) -> datetime.datetime | None:
-        return self._value
-
-
-class _InsertResult:
-    def __init__(self, lastrowid: int) -> None:
-        self.lastrowid = lastrowid
-
-
-class _ExecuteResult:
-    def __init__(self, rowcount: int = 1) -> None:
-        self.rowcount = rowcount
-
-
-class _FakeConn:
+class _FakeConn(RecordingConnection):
     def __init__(self, last_run: datetime.datetime) -> None:
+        super().__init__()
         self._last_run = last_run
         self.progress_updates: list[dict[str, object]] = []
         self.success_update: dict[str, object] | None = None
         self.started_payload: dict[str, object] | None = None
         self.failed = False
 
-    def execute(self, statement: object, params: dict[str, object] | None = None) -> object:
-        sql = str(statement)
+    def respond(self, sql: str, params: object) -> FakeResult | None:
+        payload = cast(dict[str, object] | None, params)
         if "SELECT last_pulled_to" in sql:
-            return _SelectResult(self._last_run)
-        if "INSERT INTO pdx.pipeline_runs" in sql and params is not None:
-            self.started_payload = params
-            return _InsertResult(lastrowid=99)
-        if "status = 'SUCCEEDED'" in sql and params is not None:
-            self.success_update = params
-            return _ExecuteResult()
+            return FakeResult([(self._last_run,)], spec=result_spec("scalar_one_or_none"))
+        if "INSERT INTO pdx.pipeline_runs" in sql and payload is not None:
+            self.started_payload = payload
+            return FakeResult(lastrowid=99, spec=result_spec("lastrowid"))
+        if "status = 'SUCCEEDED'" in sql and payload is not None:
+            self.success_update = payload
+            return FakeResult(rowcount=1, spec=result_spec("rowcount"))
         if "status = 'FAILED'" in sql:
             self.failed = True
-            return _ExecuteResult()
-        if "SET last_pulled_to = :pulled_to" in sql and params is not None:
-            self.progress_updates.append(params)
-            return _ExecuteResult()
-        raise AssertionError(f"Unexpected SQL in test: {sql}")
-
-
-class _FakeBeginContext:
-    def __init__(self, conn: _FakeConn) -> None:
-        self._conn = conn
-
-    def __enter__(self) -> _FakeConn:
-        return self._conn
-
-    def __exit__(self, *_exc: object) -> None:
+            return FakeResult(rowcount=1, spec=result_spec("rowcount"))
+        if "SET last_pulled_to = :pulled_to" in sql and payload is not None:
+            self.progress_updates.append(payload)
+            return FakeResult(rowcount=1, spec=result_spec("rowcount"))
         return None
-
-
-class _FakeEngine:
-    def __init__(self, conn: _FakeConn) -> None:
-        self._conn = conn
-
-    def begin(self) -> _FakeBeginContext:
-        return _FakeBeginContext(self._conn)
 
 
 class StagingAssetTests(unittest.TestCase):
@@ -683,7 +633,7 @@ class StagingAssetTests(unittest.TestCase):
         listing_get: object = None,
         last_run: datetime.datetime | None = None,
         config_overrides: dict[str, object] | None = None,
-    ) -> tuple[object, _FakeConn, _FakeLog, MagicMock]:
+    ) -> tuple[object, _FakeConn, FakeLog, MagicMock]:
         """Run staging from a cursor at 2026-03-10 (a Tuesday) with fakes.
 
         Returns the result or the raised exception, the fake connection, the
@@ -692,10 +642,9 @@ class StagingAssetTests(unittest.TestCase):
         conn = _FakeConn(
             last_run=last_run if last_run is not None else datetime.datetime(2026, 3, 10, 17, 30)
         )
-        engine = _FakeEngine(conn)
-        log = _FakeLog()
+        log = FakeLog(allow=_LOG_LEVELS)
         context = SimpleNamespace(log=log)
-        db = SimpleNamespace(database="pdx", get_engine=lambda: engine)
+        db = FakeDB(conn)
         pipeline_config = PipelineConfig(
             staging_target_date=target_date,
             **(config_overrides or {}),  # pyright: ignore[reportArgumentType]
