@@ -46,8 +46,21 @@ class TaxonomyInput(TypedDict):
 
 
 class TaxonomyPrediction(TypedDict):
+    """One section's prediction. `TaxonomyInference.predict` fills every key; test
+    fakes may give only the required ones."""
+
     label: str
+    # The labels at or above their decision thresholds (the top label when none is).
+    # ML mode writes all of them, as LLM mode writes all of its categories.
+    pred_labels: list[str]
+    alt_labels: NotRequired[list[str]]
     alt_probs: NotRequired[list[float]]
+    pred_ids: NotRequired[list[int]]
+    pred_probs: NotRequired[list[float]]
+    top_pred_id: NotRequired[int]
+    top_pred_label: NotRequired[str]
+    top_confidence: NotRequired[float]
+    title_rule_label: NotRequired[str | None]
 
 
 class SectionIndex(TypedDict):

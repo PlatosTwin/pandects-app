@@ -573,8 +573,9 @@ class TaxonomyModelTests(unittest.TestCase):
         )
 
         self.assertEqual(outputs[0]["label"], "top")
-        self.assertEqual(outputs[0]["alt_labels"], ["alt-a", "alt-b", "alt-c"])
-        self.assertEqual(len(cast(list[float], outputs[0]["alt_probs"])), 3)
+        self.assertEqual(outputs[0].get("alt_labels"), ["alt-a", "alt-b", "alt-c"])
+        self.assertEqual(len(outputs[0].get("alt_probs", [])), 3)
+        self.assertEqual(outputs[0]["pred_labels"], ["top", "alt-a", "alt-b", "alt-c"])
 
     def test_taxonomy_resource_loads_real_inference_once(self) -> None:
         resource = TaxonomyModel()

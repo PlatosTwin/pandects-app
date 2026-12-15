@@ -53,6 +53,7 @@ from etl.utils.openai_batch import (
 )
 from etl.utils.post_asset_refresh import run_post_asset_refresh
 from etl.utils.schema_guards import assert_tables_exist
+from etl.utils.taxonomy_tree_sql import fetch_taxonomy_json
 
 if TYPE_CHECKING:
     from openai import OpenAI
@@ -121,26 +122,7 @@ def _llm_title_eligibility_clause() -> str:
 
 
 def _fetch_taxonomy_json(conn: Connection, schema: str) -> list[dict[str, Any]]:
-    rows = conn.execute(
-        text(
-            f"""
-            SELECT
-                l1.standard_id AS l1_standard_id,
-                l1.label AS l1_label,
-                l2.standard_id AS l2_standard_id,
-                l2.label AS l2_label,
-                l3.standard_id AS l3_standard_id,
-                l3.label AS l3_label
-            FROM {schema}.taxonomy_l1 l1
-            LEFT JOIN {schema}.taxonomy_l2 l2
-                ON l1.standard_id = l2.parent_id
-            LEFT JOIN {schema}.taxonomy_l3 l3
-                ON l2.standard_id = l3.parent_id
-            ORDER BY l1.standard_id, l2.standard_id, l3.standard_id
-            """
-        )
-    ).mappings()
-    return [dict(row) for row in rows]
+    return fetch_taxonomy_json(conn, schema, l1="taxonomy_l1", l2="taxonomy_l2", l3="taxonomy_l3")
 
 
 def _fetch_unapplied_taxonomy_llm_batch(
@@ -499,8 +481,7 @@ def _apply_ml_predictions(
     updates: list[dict[str, object]] = []
     mapping_by_agreement: dict[str, dict[str, str]] = defaultdict(dict)
     for meta, pred in zip(sec_idx, preds):
-        inferred_label = cast(str, cast(object, pred.get("label")))
-        payload = serialize_taxonomy_labels([inferred_label])
+        payload = serialize_taxonomy_labels(pred["pred_labels"])
         alt_probs = pred.get("alt_probs") or [0.0, 0.0, 0.0]
         updates.append(
             {
@@ -875,7 +856,7 @@ def _run_taxonomy_mode(
 
     ml_model: TaxonomyPredictor | None = None
     if mode == TaxonomyMode.ML:
-        ml_model = cast(TaxonomyPredictor, cast(object, taxonomy_model.model()))
+        ml_model = taxonomy_model.model()
 
     while True:
         if mode == TaxonomyMode.LLM and pipeline_config.resume_openai_batches:

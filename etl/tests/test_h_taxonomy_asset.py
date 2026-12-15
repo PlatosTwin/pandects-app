@@ -4,9 +4,11 @@ import json
 import unittest
 from types import SimpleNamespace
 from typing import cast
-from unittest.mock import ANY, patch
+from unittest.mock import ANY, MagicMock, patch
 
 from dagster import AssetExecutionContext
+from sqlalchemy import create_engine, text
+from sqlalchemy.pool import StaticPool
 
 import etl.defs.h_taxonomy_asset as taxonomy_asset_module
 from etl.defs.h_taxonomy_asset import regular_ingest_taxonomy_llm_asset, taxonomy_asset
@@ -87,7 +89,8 @@ def _fallback_scope(
 
 
 class TaxonomyAssetTests(unittest.TestCase):
-    def test_ml_mode_serializes_label_array_and_applies_regex_filter(self) -> None:
+    @staticmethod
+    def _run_ml_mode(prediction: dict[str, object]) -> tuple[_TaxonomyConn, MagicMock]:
         conn = _TaxonomyConn(
             sec_rows=[
                 {
@@ -121,7 +124,7 @@ class TaxonomyAssetTests(unittest.TestCase):
                 "etl.defs.h_taxonomy_asset.predict_taxonomy",
                 return_value=(
                     [{"section_uuid": "section-1", "agreement_uuid": "agreement-1"}],
-                    [{"label": "governing_law", "alt_probs": [0.9, 0.05, 0.05]}],
+                    [prediction],
                 ),
             ),
             patch(
@@ -139,6 +142,32 @@ class TaxonomyAssetTests(unittest.TestCase):
                 taxonomy_model=cast(object, taxonomy_model),
                 pipeline_config=cast(object, pipeline_config),
             )
+        return conn, apply_standard_ids_to_xml
+
+    def test_ml_mode_writes_every_thresholded_label(self) -> None:
+        conn, apply_standard_ids_to_xml = self._run_ml_mode(
+            {
+                "label": "governing_law",
+                "pred_labels": ["forum", "governing_law"],
+                "alt_probs": [0.8, 0.1, 0.05],
+            }
+        )
+
+        self.assertEqual(conn.update_payloads[0]["label"], '["forum", "governing_law"]')
+        self.assertAlmostEqual(cast(float, conn.update_payloads[0]["a"]), 0.8)
+        apply_standard_ids_to_xml.assert_called_once_with(
+            "<document />",
+            {"section-1": '["forum", "governing_law"]'},
+        )
+
+    def test_ml_mode_serializes_label_array_and_applies_regex_filter(self) -> None:
+        conn, apply_standard_ids_to_xml = self._run_ml_mode(
+            {
+                "label": "governing_law",
+                "pred_labels": ["governing_law"],
+                "alt_probs": [0.9, 0.05, 0.05],
+            }
+        )
 
         self.assertEqual(conn.update_payloads[0]["label"], '["governing_law"]')
         apply_standard_ids_to_xml.assert_called_once_with(
@@ -567,6 +596,48 @@ class TaxonomyAssetTests(unittest.TestCase):
             db=db,
             job_name="regular_ingest",
             stage_name="regular_ingest_taxonomy_llm",
+        )
+
+
+class SectionTaxonomyTreeSqlTests(unittest.TestCase):
+    def test_tree_reads_the_section_taxonomy_tables_in_standard_id_order(self) -> None:
+        engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+        with engine.begin() as conn:
+            _ = conn.execute(text("ATTACH DATABASE ':memory:' AS pdx"))
+            for level in ("l1", "l2", "l3"):
+                parent = "" if level == "l1" else ", parent_id TEXT"
+                _ = conn.execute(text(f"CREATE TABLE pdx.taxonomy_{level} (standard_id TEXT, label TEXT{parent})"))
+                # The tax-module tree must not be read.
+                _ = conn.execute(
+                    text(f"CREATE TABLE pdx.tax_clause_taxonomy_{level} (standard_id TEXT, label TEXT{parent})")
+                )
+            _ = conn.execute(text("INSERT INTO pdx.tax_clause_taxonomy_l1 VALUES ('t1', 'Tax')"))
+            _ = conn.execute(text("INSERT INTO pdx.taxonomy_l1 VALUES ('b', 'Second'), ('a', 'First')"))
+            _ = conn.execute(text("INSERT INTO pdx.taxonomy_l2 VALUES ('a.1', 'One', 'a')"))
+            _ = conn.execute(text("INSERT INTO pdx.taxonomy_l3 VALUES ('a.1.x', 'X', 'a.1')"))
+
+            rows = taxonomy_asset_module._fetch_taxonomy_json(conn, "pdx")
+
+        self.assertEqual(
+            rows,
+            [
+                {
+                    "l1_standard_id": "a",
+                    "l1_label": "First",
+                    "l2_standard_id": "a.1",
+                    "l2_label": "One",
+                    "l3_standard_id": "a.1.x",
+                    "l3_label": "X",
+                },
+                {
+                    "l1_standard_id": "b",
+                    "l1_label": "Second",
+                    "l2_standard_id": None,
+                    "l2_label": None,
+                    "l3_standard_id": None,
+                    "l3_label": None,
+                },
+            ],
         )
 
 
