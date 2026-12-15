@@ -127,7 +127,7 @@ def _visible_text_anchors(root: ET.Element, allowed: set[str]) -> set[str]:
     `redact_agreement_xml` for the same caller.
 
     Containers and ordinals follow the enricher's walk exactly
-    (etl/src/etl/domain/reader_index.py, `_collect_texts`): a section or article with
+    (etl/src/etl/domain/reader_index/texts.py, `_collect_texts`): a section or article with
     a uuid opens a container, anything else keeps its parent's, and each container
     counts its `<text>` elements in document order. Visibility follows
     `redact_agreement_xml`: a section's body survives only inside an allowed section,
