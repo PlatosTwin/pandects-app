@@ -14,6 +14,7 @@ from sqlalchemy import bindparam, text
 
 from etl.defs.resources import DBResource, PipelineConfig
 from etl.utils.schema_guards import assert_tables_exist
+from etl.utils.sql_dialect import is_sqlite, qualified_table
 
 _StageResult = TypeVar("_StageResult")
 
@@ -136,25 +137,9 @@ class LogicalJobRun:
     resumed_existing: bool
 
 
-def _is_sqlite_bind(bind: Any) -> bool:
-    return str(getattr(getattr(bind, "dialect", None), "name", "") or "").lower() == "sqlite"
-
-
-def _job_runs_table(schema: str, bind: Any | None = None) -> str:
-    if bind is not None and _is_sqlite_bind(bind):
-        return "pipeline_job_runs"
-    return f"{schema}.pipeline_job_runs"
-
-
-def _job_run_agreements_table(schema: str, bind: Any | None = None) -> str:
-    if bind is not None and _is_sqlite_bind(bind):
-        return "pipeline_job_run_agreements"
-    return f"{schema}.pipeline_job_run_agreements"
-
-
 def _job_runs_has_column(conn: Any, *, schema: str, column_name: str) -> bool:
-    table_name = _job_runs_table(schema, conn)
-    if _is_sqlite_bind(conn):
+    table_name = qualified_table(schema, "pipeline_job_runs", conn)
+    if is_sqlite(conn):
         rows = conn.execute(text(f"PRAGMA table_info({table_name})")).mappings().all()
         return any(str(row.get("name") or "") == column_name for row in rows)
     row = conn.execute(
@@ -265,8 +250,8 @@ def _insert_agreement_scope(
     logical_run_id: str,
     agreement_uuids: list[str],
 ) -> None:
-    table_name = _job_run_agreements_table(schema, conn)
-    if _is_sqlite_bind(conn):
+    table_name = qualified_table(schema, "pipeline_job_run_agreements", conn)
+    if is_sqlite(conn):
         insert_sql = text(
             f"""
             INSERT OR IGNORE INTO {table_name} (
@@ -313,7 +298,7 @@ def assert_logical_job_run_tables_exist(conn: Any, *, schema: str) -> None:
     if not hasattr(conn, "execute"):
         return
 
-    if _is_sqlite_bind(conn):
+    if is_sqlite(conn):
         expected_names = ("pipeline_job_runs", "pipeline_job_run_agreements")
         existing = set(
             conn.execute(
@@ -350,7 +335,7 @@ def fetch_active_logical_run(conn: Any, *, schema: str, job_name: str) -> dict[s
         text(
             f"""
             SELECT logical_run_id, job_name, status, current_stage, dagster_run_id, {completed_stages_expr}
-            FROM {_job_runs_table(schema, conn)}
+            FROM {qualified_table(schema, "pipeline_job_runs", conn)}
             WHERE job_name = :job_name
               AND status = :status
             ORDER BY started_at DESC, logical_run_id DESC
@@ -376,7 +361,7 @@ def _resumable_logical_runs(conn: Any, *, schema: str, job_name: str) -> list[di
         text(
             f"""
             SELECT logical_run_id, job_name, status, current_stage, started_at, updated_at, scope_size, dagster_run_id, {completed_stages_expr}
-            FROM {_job_runs_table(schema, conn)}
+            FROM {qualified_table(schema, "pipeline_job_runs", conn)}
             WHERE job_name = :job_name
               AND status IN :resumable_statuses
             """
@@ -415,7 +400,7 @@ def _fetch_running_run_for_dagster_run(
         text(
             f"""
             SELECT logical_run_id, job_name, status, current_stage, started_at, updated_at, scope_size, dagster_run_id, {completed_stages_expr}
-            FROM {_job_runs_table(schema, conn)}
+            FROM {qualified_table(schema, "pipeline_job_runs", conn)}
             WHERE job_name = :job_name
               AND status = :running_status
               AND dagster_run_id = :dagster_run_id
@@ -491,7 +476,7 @@ def _fetch_unfinished_run_for_reexecuted_dagster_run(
         text(
             f"""
             SELECT logical_run_id, job_name, status, current_stage, started_at, updated_at, scope_size, dagster_run_id, {completed_stages_expr}
-            FROM {_job_runs_table(schema, conn)}
+            FROM {qualified_table(schema, "pipeline_job_runs", conn)}
             WHERE job_name = :job_name
               AND status IN :resumable_statuses
             ORDER BY started_at DESC, logical_run_id DESC
@@ -583,7 +568,7 @@ def _claim_logical_run_row(
     result = conn.execute(
         text(
             f"""
-            UPDATE {_job_runs_table(schema, conn)}
+            UPDATE {qualified_table(schema, "pipeline_job_runs", conn)}
             SET dagster_run_id = :dagster_run_id,
                 status = :running_status,
                 updated_at = CURRENT_TIMESTAMP,
@@ -687,7 +672,7 @@ def load_logical_run_scope(conn: Any, *, schema: str, logical_run_id: str) -> li
             text(
                 f"""
                 SELECT agreement_uuid
-                FROM {_job_run_agreements_table(schema, conn)}
+                FROM {qualified_table(schema, "pipeline_job_run_agreements", conn)}
                 WHERE logical_run_id = :logical_run_id
                 ORDER BY scope_position ASC, agreement_uuid ASC
                 """
@@ -706,8 +691,8 @@ def fetch_agreement_uuids_in_unfinished_logical_runs(conn: Any, *, schema: str) 
         text(
             f"""
             SELECT DISTINCT a.agreement_uuid
-            FROM {_job_run_agreements_table(schema, conn)} a
-            JOIN {_job_runs_table(schema, conn)} r
+            FROM {qualified_table(schema, "pipeline_job_run_agreements", conn)} a
+            JOIN {qualified_table(schema, "pipeline_job_runs", conn)} r
                 ON r.logical_run_id = a.logical_run_id
             WHERE r.status IN :statuses
             """
@@ -723,7 +708,7 @@ def has_unfinished_logical_run(conn: Any, *, schema: str, job_name: str) -> bool
         text(
             f"""
             SELECT 1
-            FROM {_job_runs_table(schema, conn)}
+            FROM {qualified_table(schema, "pipeline_job_runs", conn)}
             WHERE job_name = :job_name
               AND status IN :statuses
             LIMIT 1
@@ -743,7 +728,7 @@ def _abandon_active_runs(
     _ = conn.execute(
         text(
             f"""
-            UPDATE {_job_runs_table(schema, conn)}
+            UPDATE {qualified_table(schema, "pipeline_job_runs", conn)}
             SET status = :abandoned_status,
                 finished_at = CURRENT_TIMESTAMP,
                 updated_at = CURRENT_TIMESTAMP
@@ -805,7 +790,7 @@ def _reconcile_orphaned_running_runs(
         text(
             f"""
             SELECT logical_run_id, dagster_run_id
-            FROM {_job_runs_table(schema, conn)}
+            FROM {qualified_table(schema, "pipeline_job_runs", conn)}
             WHERE job_name = :job_name
               AND status = :running_status
             """
@@ -821,7 +806,7 @@ def _reconcile_orphaned_running_runs(
         _ = conn.execute(
             text(
                 f"""
-                UPDATE {_job_runs_table(schema, conn)}
+                UPDATE {qualified_table(schema, "pipeline_job_runs", conn)}
                 SET status = :failed_status,
                     finished_at = CURRENT_TIMESTAMP,
                     updated_at = CURRENT_TIMESTAMP
@@ -1100,7 +1085,7 @@ def start_or_resume_logical_run(
         _ = conn.execute(
             text(
                 f"""
-                INSERT INTO {_job_runs_table(schema, conn)} (
+                INSERT INTO {qualified_table(schema, "pipeline_job_runs", conn)} (
                     {", ".join(insert_columns)}
                 ) VALUES (
                     {", ".join(insert_values)}
@@ -1176,7 +1161,7 @@ def mark_logical_run_failed(
                 text(
                     f"""
                     SELECT logical_run_id
-                    FROM {_job_runs_table(schema, conn)}
+                    FROM {qualified_table(schema, "pipeline_job_runs", conn)}
                     WHERE job_name = :job_name
                       AND status = :running_status
                       AND dagster_run_id = :dagster_run_id
@@ -1211,7 +1196,7 @@ def mark_logical_run_failed(
         _ = conn.execute(
             text(
                 f"""
-                UPDATE {_job_runs_table(schema, conn)}
+                UPDATE {qualified_table(schema, "pipeline_job_runs", conn)}
                 SET current_stage = :current_stage,
                     status = :failed_status,
                     updated_at = CURRENT_TIMESTAMP,
@@ -1309,7 +1294,7 @@ def mark_logical_run_stage_completed(
         _ = conn.execute(
             text(
                 f"""
-                UPDATE {_job_runs_table(schema, conn)}
+                UPDATE {qualified_table(schema, "pipeline_job_runs", conn)}
                 SET {", ".join(set_clauses)}
                 WHERE logical_run_id = :logical_run_id
                 """
