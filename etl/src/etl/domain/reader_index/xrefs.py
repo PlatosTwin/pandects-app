@@ -783,6 +783,202 @@ def _attachment_parent(ref: _Ref, ol: _Outline, tn: _Text, t: str) -> _Node | No
     return parent if tie else None
 
 
+def _resolve_missing_section(ref: _Ref, ol: _Outline, tn: _Text, base: str, subs: str, dotted_article: bool) -> tuple[str, str | None, list[str] | None]:
+    """A section reference whose number has no section node: a paragraph, a lettered group, an article or nothing."""
+    if base + subs in ol.subs:
+        return "resolved", ol.subs[base + subs].id, None
+    if base in ol.subs:  # "Section 5.16.1(c)" where 5.16.1 has no paragraph (c)
+        return "section_fallback", ol.subs[base].id, None
+    # "Section 8.1A(d)" with no section 8.1A: paragraph (d) of group "A." in Section 8.1
+    gm = re.fullmatch(r"(\d+(?:\.\d+)+)([A-Z])", base)
+    if gm and len(ol.sections.get(gm.group(1), [])) == 1:
+        group = f"{gm.group(1)}({gm.group(2)})"
+        if group in ol.groups and group + subs in ol.subs:
+            return "resolved", ol.subs[group + subs].id, None
+        if group in ol.groups:
+            return "section_fallback", ol.subs[group].id, None
+    # "Section 8" in agreements whose top level is "SECTION 8" (or "8."), or a flat item.
+    # Under "ARTICLE VIII" with sections 8.1, 8.2, a bare "Section 8" is a statute, another
+    # document or an exhibit's own section, and seldom the article (0.8.0 sample: 3 of 28 right).
+    if "." not in base and not subs and base in ol.articles and (_section_style_article(ol, base) or _self_cited_article(ref, ol, tn)):
+        arts = ol.articles[base]
+        if len(arts) > 1:
+            return "ambiguous", None, [a.id for a in arts]
+        return "resolved", arts[0].id, None
+    # "Section 2(c)" in a flat agreement whose item 2 has no paragraph (c) of its own
+    if "." not in base and subs and base in ol.flat_articles and len(ol.articles[base]) == 1:
+        if (one := _in_one_group(ol, base, subs)) is not None:
+            return "resolved", one.id, None
+        return "section_fallback", ol.articles[base][0].id, None
+    # L4: "Article 3.2.11" with no node falls back to the longest dotted section prefix that exists ("3.2"),
+    # when nothing follows the run ("as are granted by Article 5.12" of a foreign code has no such prefix)
+    if dotted_article and base.count(".") >= 2 and _plain_tail(ref.tail):
+        parts = base.split(".")
+        for k in range(len(parts) - 1, 1, -1):
+            pre = ".".join(parts[:k])
+            if pre in ol.subs:
+                return "section_fallback", ol.subs[pre].id, None
+            if len(ol.sections.get(pre, [])) == 1:
+                return "section_fallback", ol.sections[pre][0].id, None
+    if _is_large_bare_number(ref, ol, base, subs) or _names_other(ref):
+        return "external", None, None
+    return "unresolved", None, None
+
+
+def _resolve_qualified(ref: _Ref, ol: _Outline, tn: _Text, base: str, subs: str, nodes: list[_Node]) -> tuple[str, str | None, list[str] | None]:
+    """A clause printed with its section ("clause (ii) of Section 4.2") where the section has no such paragraph."""
+    # L9: "clauses (i) through (xxiii) of this Section 6.4" where (i) sits under 6.4(a): the one descendant
+    # of the printed section that ends in the clause
+    # Not when the clause is an inline item of the reference's own paragraph ("the foregoing clauses (i)-(iii)
+    # in this Section 2.6"), or the printed section goes on past the part read ("Section 6.01.(a)",
+    # "Section 8.4 (b) (i)"): 2 of 30 such links in the first corpus read went to the wrong paragraph
+    inline = tn.section_key == base and tn.text.count(subs) >= 2
+    # R1: "clause (i) of Section 6.4" where 6.4 opens "Parent shall (i) file ... and (ii) pay": the lead-in's
+    # own item, not the one paragraph deeper down that ends in "(i)"
+    # T2: only outside the lead-in's own references ("Subject to Section 6.4(i), Parent shall:" is not an item)
+    inline = inline or _lead_loose(ol, nodes[0].anchor.get("s", ""), subs)
+    if re.fullmatch(r"\([A-Za-z0-9]+\)", subs) and not inline and not _QUALIFIER_GOES_ON.match(ref.tail):
+        deep = [k for k in ol.subs if k.startswith(base + "(") and k.endswith(subs) and k not in ol.groups]
+        if len(deep) == 1:
+            return "resolved", ol.subs[deep[0]].id, None
+    # "clauses (i) through (v) of Section 3.4(c)" with no paragraph-level target: link the
+    # deepest printed ancestor that exists, which the reader sees named right there
+    parts = re.findall(r"\([A-Za-z0-9]+\)", subs)
+    for k in range(len(parts) - 1, 0, -1):
+        anc = ol.subs.get(base + "".join(parts[:k])) or _in_one_group(ol, base, "".join(parts[:k]))
+        if anc is not None:
+            return "section_fallback", anc.id, None
+    return "section_fallback", nodes[0].id, None
+
+
+def _resolve_section(ref: _Ref, ol: _Outline, tn: _Text, t: str, dotted_article: bool) -> tuple[str, str | None, list[str] | None]:
+    m = SECTION_TARGET.match(t)
+    if not m:
+        if (art := _roman_section_article(ref, ol, tn)) is not None:
+            return "resolved", art.id, None
+        # L1 for a number no section can have ("Section 1.368-2(g) of the Treasury regulations")
+        return ("external" if _names_other(ref) else "unresolved"), None, None
+    base = _norm_num(m.group(1))
+    subs = m.group(2)
+    nodes = ol.sections.get(base)
+    if not nodes:
+        return _resolve_missing_section(ref, ol, tn, base, subs, dotted_article)
+    if len(nodes) > 1:
+        return "ambiguous", None, [n.id for n in nodes]
+    if not subs:
+        return "resolved", nodes[0].id, None
+    sub = ol.subs.get(base + subs)
+    if sub is not None:
+        return "resolved", sub.id, None
+    if (one := _in_one_group(ol, base, subs)) is not None:
+        return "resolved", one.id, None
+    if ref.qualified:
+        return _resolve_qualified(ref, ol, tn, base, subs, nodes)
+    if ref.base_end <= ref.start and not ref.relative:
+        return "unresolved", None, None
+    # D1: "Section 6.4(e)(ii)" where (ii) is an item inside paragraph 6.4(e): the deepest printed ancestor
+    # paragraph that has a node, not the section. Every level down to it must be a single, ungrouped paragraph
+    # (a lettered group "8.1(A)" or a key printed twice in its section could be another paragraph).
+    # Not for relative items ("Sections 10.2(a), (e)(ii)"): their own head is not printed with them.
+    if not ref.relative:
+        parts = re.findall(r"\([A-Za-z0-9]+\)", subs)
+        best = None
+        for k in range(1, len(parts)):
+            key = base + "".join(parts[:k])
+            if key not in ol.subs or key in ol.groups or key in ol.dup_subs:
+                break
+            best = ol.subs[key]
+        if best is not None:
+            ref.para_fallback = True
+            return "section_fallback", best.id, None
+    # "Sections 10.2(a), (b) and (c)" with no subsection targets: the printed section is right there
+    return "section_fallback", nodes[0].id, None
+
+
+def _resolve_article(ref: _Ref, ol: _Outline, t: str) -> tuple[str, str | None, list[str] | None]:
+    key = t.split(".", 1)[0] if _ROMAN_LEAD.match(t) else t  # "Article IV.2" outside a Roman scheme
+    key = key.upper()
+    as_int = _SPELLED.index(t.lower()) + 1 if t.lower() in _SPELLED else _roman_to_int(key)
+    key = str(as_int) if as_int else key
+    arts = ol.articles.get(key)
+    if not arts:
+        return ("external" if _names_other(ref) else "unresolved"), None, None
+    if len(arts) > 1:
+        return "ambiguous", None, [a.id for a in arts]
+    return "resolved", arts[0].id, None
+
+
+def _resolve_attachment(ref: _Ref, ol: _Outline, tn: _Text, t: str) -> tuple[str, str | None, list[str] | None]:
+    node = ol.attachments.get(f"{ref.head} {t.lower()}")
+    if node is not None:
+        return "resolved", node.id, None
+    if (parent := _attachment_parent(ref, ol, tn, t)) is not None:
+        return "resolved", parent.id, None
+    if ref.head == "schedule" and re.fullmatch(r"\d+(?:\.\d+)+(?:\([A-Za-z0-9]+\))*", t):
+        return "disclosure_schedule", None, None
+    return "unlocated_attachment", None, None
+
+
+def _resolve_clause(ref: _Ref, ol: _Outline, tn: _Text, t: str, sec_text: str) -> tuple[str, str | None, list[str] | None]:
+    cur = tn.section_key
+    if (own := _own_paragraph(ref, ol, tn, t)) is not None:
+        # B1: "all personal property described in this clause (b)" inside paragraph (b): its own leading "(b)"
+        # made the count below call it an inline item
+        ref.own_para = True
+        return "resolved", own.id, None
+    # B3: "except as set forth in clause (b) below", printed twice, is not an inline item; the item counts as inline
+    # only when it occurs outside every reference and the paragraph's own leading number, or the tail names a
+    # definition, a rule or another document ("clause (i) of the definition of ..."), or a section is named later in
+    # the same clause ("clauses (a) and (b) and, solely ..., clauses (d) and (e) of Section 3.02")
+    old_inline = tn.text.count(t) >= 2
+    # T1: also when the tail names a sentence, a proviso or "such letter", or the section's own lead-in lists the
+    # item inline ("The Company shall not (a) sell assets or (b) incur debt")
+    if (
+        ref.loose >= 0 and not ref.other_tail and not _DEF_OR_RULE_TAIL.match(ref.tail) and not _B3_OTHER_TAIL.match(ref.tail)
+        and not _LATER_SECTION.match(tn.text, ref.end) and not _lead_loose(ol, tn.s, t)
+    ):
+        inline = ref.loose >= 1
+    else:
+        inline = old_inline
+    relaxed = old_inline and not inline  # B3 lifted the old count: it may add a link, never an "ambiguous"
+    if t.startswith("(") and inline:
+        # "clauses (i) and (iii) through (v)" inside a paragraph that enumerates (i)...(v)
+        # itself, typical of definitions: the items are inline, not subsections
+        ref.detail = "inline"
+        return "unresolved", None, None
+    if cur and t.startswith("("):
+        cands = [k for k in ol.subs if k.startswith(cur + "(") and k.endswith(t) and k not in ol.groups]
+        chosen: str | None = None
+        if len(cands) == 1:
+            chosen = cands[0]
+        elif len(cands) > 1:
+            if ref.parent_enum:
+                # the tail names the clause's parent: take that parent's clause, never the nearest one
+                hits = [k for k in cands if k[: k.rfind("(")].endswith(ref.parent_enum)]
+                if len(hits) == 1:
+                    chosen = hits[0]
+            elif not ref.other_tail:
+                chosen = _nearest_scope(ol, tn, cur, cands)
+        if chosen is not None:
+            if relaxed and _self_link(ref, ol.subs[chosen], tn, t):
+                # B3 guard: a bare "clause (a)" inside paragraph (a), with no "this", that would link the paragraph
+                # to itself: "such paragraphs (a) or (b)" meant Annex I's, "a combination of clauses (a) and (b)" the
+                # sentence's own alternatives (2026-11-21 read). Keep the old inline reading.
+                ref.detail = "inline"
+                return "unresolved", None, None
+            return "resolved", ol.subs[chosen].id, None
+        if len(cands) > 1:
+            if relaxed:
+                ref.detail = "inline"
+                return "unresolved", None, None
+            return "ambiguous", None, [ol.subs[k].id for k in cands]
+    if t.startswith("(") and sec_text.count(t) >= 2:
+        # an inline enumeration in the same section ("(i) ... (ii) ... clause (i) above");
+        # recorded, but there is no paragraph-level target to link yet
+        ref.detail = "inline"
+    return "unresolved", None, None
+
+
 def _resolve(ref: _Ref, ol: _Outline, tn: _Text, sec_text: str) -> tuple[str, str | None, list[str] | None]:
     """Returns (status, target id, ambiguous candidates)."""
     if ref.status == "unresolved" and ref.detail == "exhibit_local" and _names_other(ref):
@@ -803,181 +999,11 @@ def _resolve(ref: _Ref, ol: _Outline, tn: _Text, sec_text: str) -> tuple[str, st
     # "Article 2.1" in agreements that call their sections articles, when there is no article "2.1"
     dotted_article = ref.head == "article" and re.match(r"\d+\.\d", t) is not None
     if ref.head == "section" or numbered_clause or dotted_article:
-        m = SECTION_TARGET.match(t)
-        if not m:
-            if (art := _roman_section_article(ref, ol, tn)) is not None:
-                return "resolved", art.id, None
-            # L1 for a number no section can have ("Section 1.368-2(g) of the Treasury regulations")
-            return ("external" if _names_other(ref) else "unresolved"), None, None
-        base = _norm_num(m.group(1))
-        subs = m.group(2)
-        nodes = ol.sections.get(base)
-        if not nodes:
-            if base + subs in ol.subs:
-                return "resolved", ol.subs[base + subs].id, None
-            if base in ol.subs:  # "Section 5.16.1(c)" where 5.16.1 has no paragraph (c)
-                return "section_fallback", ol.subs[base].id, None
-            # "Section 8.1A(d)" with no section 8.1A: paragraph (d) of group "A." in Section 8.1
-            gm = re.fullmatch(r"(\d+(?:\.\d+)+)([A-Z])", base)
-            if gm and len(ol.sections.get(gm.group(1), [])) == 1:
-                group = f"{gm.group(1)}({gm.group(2)})"
-                if group in ol.groups and group + subs in ol.subs:
-                    return "resolved", ol.subs[group + subs].id, None
-                if group in ol.groups:
-                    return "section_fallback", ol.subs[group].id, None
-            # "Section 8" in agreements whose top level is "SECTION 8" (or "8."), or a flat item.
-            # Under "ARTICLE VIII" with sections 8.1, 8.2, a bare "Section 8" is a statute, another
-            # document or an exhibit's own section, and seldom the article (0.8.0 sample: 3 of 28 right).
-            if "." not in base and not subs and base in ol.articles and (_section_style_article(ol, base) or _self_cited_article(ref, ol, tn)):
-                arts = ol.articles[base]
-                if len(arts) > 1:
-                    return "ambiguous", None, [a.id for a in arts]
-                return "resolved", arts[0].id, None
-            # "Section 2(c)" in a flat agreement whose item 2 has no paragraph (c) of its own
-            if "." not in base and subs and base in ol.flat_articles and len(ol.articles[base]) == 1:
-                if (one := _in_one_group(ol, base, subs)) is not None:
-                    return "resolved", one.id, None
-                return "section_fallback", ol.articles[base][0].id, None
-            # L4: "Article 3.2.11" with no node falls back to the longest dotted section prefix that exists ("3.2"),
-            # when nothing follows the run ("as are granted by Article 5.12" of a foreign code has no such prefix)
-            if dotted_article and base.count(".") >= 2 and _plain_tail(ref.tail):
-                parts = base.split(".")
-                for k in range(len(parts) - 1, 1, -1):
-                    pre = ".".join(parts[:k])
-                    if pre in ol.subs:
-                        return "section_fallback", ol.subs[pre].id, None
-                    if len(ol.sections.get(pre, [])) == 1:
-                        return "section_fallback", ol.sections[pre][0].id, None
-            if _is_large_bare_number(ref, ol, base, subs) or _names_other(ref):
-                return "external", None, None
-            return "unresolved", None, None
-        if len(nodes) > 1:
-            return "ambiguous", None, [n.id for n in nodes]
-        if not subs:
-            return "resolved", nodes[0].id, None
-        sub = ol.subs.get(base + subs)
-        if sub is not None:
-            return "resolved", sub.id, None
-        if (one := _in_one_group(ol, base, subs)) is not None:
-            return "resolved", one.id, None
-        if ref.qualified:
-            # L9: "clauses (i) through (xxiii) of this Section 6.4" where (i) sits under 6.4(a): the one descendant
-            # of the printed section that ends in the clause
-            # Not when the clause is an inline item of the reference's own paragraph ("the foregoing clauses (i)-(iii)
-            # in this Section 2.6"), or the printed section goes on past the part read ("Section 6.01.(a)",
-            # "Section 8.4 (b) (i)"): 2 of 30 such links in the first corpus read went to the wrong paragraph
-            inline = tn.section_key == base and tn.text.count(subs) >= 2
-            # R1: "clause (i) of Section 6.4" where 6.4 opens "Parent shall (i) file ... and (ii) pay": the lead-in's
-            # own item, not the one paragraph deeper down that ends in "(i)"
-            # T2: only outside the lead-in's own references ("Subject to Section 6.4(i), Parent shall:" is not an item)
-            inline = inline or _lead_loose(ol, nodes[0].anchor.get("s", ""), subs)
-            if re.fullmatch(r"\([A-Za-z0-9]+\)", subs) and not inline and not _QUALIFIER_GOES_ON.match(ref.tail):
-                deep = [k for k in ol.subs if k.startswith(base + "(") and k.endswith(subs) and k not in ol.groups]
-                if len(deep) == 1:
-                    return "resolved", ol.subs[deep[0]].id, None
-            # "clauses (i) through (v) of Section 3.4(c)" with no paragraph-level target: link the
-            # deepest printed ancestor that exists, which the reader sees named right there
-            parts = re.findall(r"\([A-Za-z0-9]+\)", subs)
-            for k in range(len(parts) - 1, 0, -1):
-                anc = ol.subs.get(base + "".join(parts[:k])) or _in_one_group(ol, base, "".join(parts[:k]))
-                if anc is not None:
-                    return "section_fallback", anc.id, None
-            return "section_fallback", nodes[0].id, None
-        if ref.base_end <= ref.start and not ref.relative:
-            return "unresolved", None, None
-        # D1: "Section 6.4(e)(ii)" where (ii) is an item inside paragraph 6.4(e): the deepest printed ancestor
-        # paragraph that has a node, not the section. Every level down to it must be a single, ungrouped paragraph
-        # (a lettered group "8.1(A)" or a key printed twice in its section could be another paragraph).
-        # Not for relative items ("Sections 10.2(a), (e)(ii)"): their own head is not printed with them.
-        if not ref.relative:
-            parts = re.findall(r"\([A-Za-z0-9]+\)", subs)
-            best = None
-            for k in range(1, len(parts)):
-                key = base + "".join(parts[:k])
-                if key not in ol.subs or key in ol.groups or key in ol.dup_subs:
-                    break
-                best = ol.subs[key]
-            if best is not None:
-                ref.para_fallback = True
-                return "section_fallback", best.id, None
-        # "Sections 10.2(a), (b) and (c)" with no subsection targets: the printed section is right there
-        return "section_fallback", nodes[0].id, None
+        return _resolve_section(ref, ol, tn, t, dotted_article)
     if ref.head == "article":
-        key = t.split(".", 1)[0] if _ROMAN_LEAD.match(t) else t  # "Article IV.2" outside a Roman scheme
-        key = key.upper()
-        as_int = _SPELLED.index(t.lower()) + 1 if t.lower() in _SPELLED else _roman_to_int(key)
-        key = str(as_int) if as_int else key
-        arts = ol.articles.get(key)
-        if not arts:
-            return ("external" if _names_other(ref) else "unresolved"), None, None
-        if len(arts) > 1:
-            return "ambiguous", None, [a.id for a in arts]
-        return "resolved", arts[0].id, None
+        return _resolve_article(ref, ol, t)
     if ref.head in ("exhibit", "schedule", "annex", "appendix"):
-        node = ol.attachments.get(f"{ref.head} {t.lower()}")
-        if node is not None:
-            return "resolved", node.id, None
-        if (parent := _attachment_parent(ref, ol, tn, t)) is not None:
-            return "resolved", parent.id, None
-        if ref.head == "schedule" and re.fullmatch(r"\d+(?:\.\d+)+(?:\([A-Za-z0-9]+\))*", t):
-            return "disclosure_schedule", None, None
-        return "unlocated_attachment", None, None
+        return _resolve_attachment(ref, ol, tn, t)
     if ref.head in ("clause", "paragraph"):
-        cur = tn.section_key
-        if (own := _own_paragraph(ref, ol, tn, t)) is not None:
-            # B1: "all personal property described in this clause (b)" inside paragraph (b): its own leading "(b)"
-            # made the count below call it an inline item
-            ref.own_para = True
-            return "resolved", own.id, None
-        # B3: "except as set forth in clause (b) below", printed twice, is not an inline item; the item counts as inline
-        # only when it occurs outside every reference and the paragraph's own leading number, or the tail names a
-        # definition, a rule or another document ("clause (i) of the definition of ..."), or a section is named later in
-        # the same clause ("clauses (a) and (b) and, solely ..., clauses (d) and (e) of Section 3.02")
-        old_inline = tn.text.count(t) >= 2
-        # T1: also when the tail names a sentence, a proviso or "such letter", or the section's own lead-in lists the
-        # item inline ("The Company shall not (a) sell assets or (b) incur debt")
-        if (
-            ref.loose >= 0 and not ref.other_tail and not _DEF_OR_RULE_TAIL.match(ref.tail) and not _B3_OTHER_TAIL.match(ref.tail)
-            and not _LATER_SECTION.match(tn.text, ref.end) and not _lead_loose(ol, tn.s, t)
-        ):
-            inline = ref.loose >= 1
-        else:
-            inline = old_inline
-        relaxed = old_inline and not inline  # B3 lifted the old count: it may add a link, never an "ambiguous"
-        if t.startswith("(") and inline:
-            # "clauses (i) and (iii) through (v)" inside a paragraph that enumerates (i)...(v)
-            # itself, typical of definitions: the items are inline, not subsections
-            ref.detail = "inline"
-            return "unresolved", None, None
-        if cur and t.startswith("("):
-            cands = [k for k in ol.subs if k.startswith(cur + "(") and k.endswith(t) and k not in ol.groups]
-            chosen: str | None = None
-            if len(cands) == 1:
-                chosen = cands[0]
-            elif len(cands) > 1:
-                if ref.parent_enum:
-                    # the tail names the clause's parent: take that parent's clause, never the nearest one
-                    hits = [k for k in cands if k[: k.rfind("(")].endswith(ref.parent_enum)]
-                    if len(hits) == 1:
-                        chosen = hits[0]
-                elif not ref.other_tail:
-                    chosen = _nearest_scope(ol, tn, cur, cands)
-            if chosen is not None:
-                if relaxed and _self_link(ref, ol.subs[chosen], tn, t):
-                    # B3 guard: a bare "clause (a)" inside paragraph (a), with no "this", that would link the paragraph
-                    # to itself: "such paragraphs (a) or (b)" meant Annex I's, "a combination of clauses (a) and (b)" the
-                    # sentence's own alternatives (2026-11-21 read). Keep the old inline reading.
-                    ref.detail = "inline"
-                    return "unresolved", None, None
-                return "resolved", ol.subs[chosen].id, None
-            if len(cands) > 1:
-                if relaxed:
-                    ref.detail = "inline"
-                    return "unresolved", None, None
-                return "ambiguous", None, [ol.subs[k].id for k in cands]
-        if t.startswith("(") and sec_text.count(t) >= 2:
-            # an inline enumeration in the same section ("(i) ... (ii) ... clause (i) above");
-            # recorded, but there is no paragraph-level target to link yet
-            ref.detail = "inline"
-        return "unresolved", None, None
+        return _resolve_clause(ref, ol, tn, t, sec_text)
     return "unresolved", None, None
