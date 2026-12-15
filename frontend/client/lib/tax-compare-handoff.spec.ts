@@ -48,6 +48,16 @@ describe("tax compare handoff", () => {
     expect(window.sessionStorage.getItem("pandects.taxCompare.v1")).toBeNull();
   });
 
+  it("leaves no earlier selection behind when the new stash cannot be written", () => {
+    stashCompareClauses([{ id: "old-a" }, { id: "old-b" }] as unknown as TaxClauseSearchResult[]);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    stashCompareClauses(clauses);
+    vi.restoreAllMocks();
+    expect(loadCompareClauses()).toEqual([]);
+  });
+
   it("does not throw when session storage refuses access", () => {
     const refuse = () => {
       throw new DOMException("full", "QuotaExceededError");

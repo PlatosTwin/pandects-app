@@ -8,6 +8,15 @@ import type {
 import { formatNumber } from "@/lib/format-utils";
 import { cn } from "@/lib/utils";
 
+/** A tooltip value in en-US; a range value prints as "1,000,2,000" as before. */
+export function formatTooltipValue(value: ValueType): string {
+  const format = (part: number | string) =>
+    typeof part === "number" ? formatNumber(part) : part;
+  return typeof value === "number" || typeof value === "string"
+    ? format(value)
+    : value.map(format).join(",");
+}
+
 // Format: { THEME_NAME: CSS_SELECTOR }
 const THEMES = { light: "", dark: ".dark" } as const;
 
@@ -246,9 +255,7 @@ const ChartTooltipContent = React.forwardRef<
                       </div>
                       {item.value && (
                         <span className="font-mono font-medium tabular-nums text-foreground">
-                          {typeof item.value === "number"
-                            ? formatNumber(item.value)
-                            : String(item.value)}
+                          {formatTooltipValue(item.value)}
                         </span>
                       )}
                     </div>

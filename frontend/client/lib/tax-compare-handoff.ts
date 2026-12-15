@@ -25,6 +25,9 @@ export const TAX_COMPARE_MIN = 2;
 export const TAX_COMPARE_MAX = 50;
 
 export function stashCompareClauses(clauses: TaxClauseSearchResult[]): void {
+  // A failed write keeps the old value, so drop it first: the compare page then
+  // shows nothing instead of an earlier selection.
+  removeSessionStorage(STORAGE_KEY);
   writeSessionStorage(STORAGE_KEY, JSON.stringify(clauses));
 }
 
