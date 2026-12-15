@@ -1,5 +1,6 @@
 # pyright: reportAny=false, reportPrivateUsage=false
 import datetime
+import os
 import threading
 import unittest
 from collections.abc import Callable
@@ -127,6 +128,10 @@ class _FakeConn(RecordingConnection):
         return None
 
 
+_SEC_CONTACT = {"SEC_CONTACT_EMAIL": "sec-test@example.com"}
+
+
+@patch.dict(os.environ, _SEC_CONTACT)
 class StagingAssetTests(unittest.TestCase):
     def test_parse_index_file_raises_when_form_and_company_index_return_404(self) -> None:
         response = cast(Response, cast(object, SimpleNamespace(status_code=404)))
@@ -650,7 +655,10 @@ class StagingAssetTests(unittest.TestCase):
             **(config_overrides or {}),  # pyright: ignore[reportArgumentType]
         )
 
-        def _listing_factory(staging_context: object, _config: object) -> DailyIndexListing:
+        def _listing_factory(
+            staging_context: object, _config: object, user_agent: str
+        ) -> DailyIndexListing:
+            self.assertEqual(user_agent, "Pandects sec-test@example.com")
             if listing_get is None:
                 raise AssertionError("the quarter listing was not expected to be read")
             return DailyIndexListing(

@@ -68,7 +68,7 @@ from etl.utils.sec_fetch import (
     daily_index_listing_url,
     next_quarter_start,
 )
-from etl.utils.sec_utils import SEC_USER_AGENT
+from etl.utils.sec_utils import sec_user_agent
 
 UpsertAgreements = Callable[[Sequence[FilingMetadata], str, Connection], None]
 upsert_agreements = cast(UpsertAgreements, _upsert_agreements)
@@ -448,6 +448,7 @@ def _retry_pending_signatures(
     context: AssetExecutionContext,
     engine: Engine,
     schema: str,
+    user_agent: str,
 ) -> None:
     """Retry signature computation for candidates recorded in pending state.
 
@@ -470,7 +471,7 @@ def _retry_pending_signatures(
                 clear_pending(conn, schema, [entry.agreement_uuid])
             continue
         try:
-            result = fetch_document_signature(entry.url)
+            result = fetch_document_signature(entry.url, user_agent=user_agent)
         except Exception as exc:
             context.log.warning(
                 f"Dedupe guard: pending signature retry failed for {entry.url}: {exc}"
@@ -662,10 +663,10 @@ def _latest_sec_index_date_available(today: date | None = None) -> date:
 
 
 def _make_daily_index_listing(
-    context: _DagsterContextAdapter, pipeline_config: PipelineConfig
+    context: _DagsterContextAdapter, pipeline_config: PipelineConfig, user_agent: str
 ) -> DailyIndexListing:
     return DailyIndexListing(
-        SEC_USER_AGENT,
+        user_agent,
         context,
         rate_limit_max_requests=pipeline_config.staging_rate_limit_max_requests,
         rate_limit_window_seconds=pipeline_config.staging_rate_limit_window_seconds,
@@ -749,6 +750,8 @@ def _run_staging(
     pipeline_config: PipelineConfig,
 ) -> tuple[int, list[str]]:
     target_date = _parse_staging_target_date(pipeline_config.staging_target_date)
+    # Read the SEC contact before any database write or SEC request.
+    user_agent = sec_user_agent()
     engine = db.get_engine()
     schema = db.database
     agreements_table = f"{schema}.agreements"
@@ -857,7 +860,7 @@ def _run_staging(
                         break
                     if daily_index_listing is None:
                         daily_index_listing = _make_daily_index_listing(
-                            staging_context, pipeline_config
+                            staging_context, pipeline_config, user_agent
                         )
                     decision = _decide_missing_index_day(
                         daily_index_listing, index_date, latest_expected_index_date
@@ -944,7 +947,7 @@ def _run_staging(
         # EDGAR retry fetches run outside any write transaction; the
         # reconciliation pass itself is one transaction and scopes itself from
         # the persisted reconciled_at flag (not the in-memory ingest list).
-        _retry_pending_signatures(context, engine, schema)
+        _retry_pending_signatures(context, engine, schema, user_agent)
         with engine.begin() as conn:
             _, deleted_uuids = _reconcile_corpus_duplicates(context, conn, schema)
         scoped_agreement_uuids = sorted(inserted_agreement_uuids - deleted_uuids)

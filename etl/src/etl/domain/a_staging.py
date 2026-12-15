@@ -26,7 +26,7 @@ from etl.utils.sec_fetch import (
     fetch_material_exhibit_links,
     sec_fetch_error_for,
 )
-from etl.utils.sec_utils import SEC_USER_AGENT
+from etl.utils.sec_utils import sec_user_agent
 
 
 @dataclass
@@ -143,14 +143,17 @@ def _compute_content_fingerprint(rendered_text: str) -> str:
 
 
 def fetch_document_signature(
-    exhibit_url: str, *, user_agent: str = SEC_USER_AGENT
+    exhibit_url: str, *, user_agent: str | None = None
 ) -> tuple[DocumentSignature, CoverIdentity] | None:
     """Fetch a document and compute its full-text signature and cover identity.
 
     Returns None for unsupported file types. Raises on fetch failures so
     callers can record the candidate for retry instead of silently skipping.
+    Without user_agent, it reads the SEC contact setting (sec_user_agent).
     """
-    fetch_result = _fetch_exhibit_content(exhibit_url, user_agent=user_agent)
+    fetch_result = _fetch_exhibit_content(
+        exhibit_url, user_agent=sec_user_agent() if user_agent is None else user_agent
+    )
     if fetch_result is None:
         return None
     content, is_txt, is_html = fetch_result
@@ -163,8 +166,12 @@ def fetch_document_signature(
     )
 
 
-def fetch_exhibit_signature(exhibit_url: str, *, user_agent: str = SEC_USER_AGENT) -> ExhibitSignature | None:
-    fetch_result = _fetch_exhibit_content(exhibit_url, user_agent=user_agent)
+def fetch_exhibit_signature(
+    exhibit_url: str, *, user_agent: str | None = None
+) -> ExhibitSignature | None:
+    fetch_result = _fetch_exhibit_content(
+        exhibit_url, user_agent=sec_user_agent() if user_agent is None else user_agent
+    )
     if fetch_result is None:
         return None
     content, is_txt, is_html = fetch_result
@@ -215,10 +222,11 @@ def classify_exhibit_candidates(
     if days_override is None:
         raise ValueError("days_override is required for classify_exhibit_candidates.")
     days_to_fetch = days_override
+    user_agent = sec_user_agent()
     exhibit_candidates = fetch_material_exhibit_links(
         start_date=start_date,
         days=days_to_fetch,
-        user_agent=SEC_USER_AGENT,
+        user_agent=user_agent,
         context=context,
         rate_limit_max_requests=fetch_settings.rate_limit_max_requests,
         rate_limit_window_seconds=fetch_settings.rate_limit_window_seconds,
@@ -249,7 +257,7 @@ def classify_exhibit_candidates(
         if cached is None:
             try:
                 fetch_result = _fetch_exhibit_content(
-                    candidate.exhibit_url, user_agent=SEC_USER_AGENT, log=context.log
+                    candidate.exhibit_url, user_agent=user_agent, log=context.log
                 )
             except Exception as e:
                 # A refusal or a failure after retries fails the day, so the

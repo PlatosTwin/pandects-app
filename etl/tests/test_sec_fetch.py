@@ -4,6 +4,7 @@
 No test here opens a network connection.
 """
 
+import os
 import unittest
 from types import SimpleNamespace
 from typing import cast
@@ -218,6 +219,7 @@ class SecRateLimiterTests(unittest.TestCase):
         self.assertEqual((limiter._max_requests, limiter._window_seconds), (10, 1.025))
 
 
+@patch.dict(os.environ, {"SEC_CONTACT_EMAIL": "sec-test@example.com"})
 class PullAgreementContentTests(unittest.TestCase):
     def _pull(self, http: _FakeHttp, **kwargs: object) -> tuple[str, _FakeClock, _CountingLimiter]:
         clock = _FakeClock()
@@ -244,7 +246,7 @@ class PullAgreementContentTests(unittest.TestCase):
         self.assertEqual(kwargs["timeout"], 1.0)
         headers = cast(dict[str, str], kwargs["headers"])
         self.assertEqual(headers["Host"], "www.sec.gov")
-        self.assertIn("User-Agent", headers)
+        self.assertEqual(headers["User-Agent"], "Pandects sec-test@example.com")
 
     def test_default_policy_is_three_attempts_with_waits_of_2_and_4_seconds(self) -> None:
         http = _FakeHttp(_response(502), _response(429), _response(text="x"))
