@@ -29,8 +29,8 @@ RUN apt-get update \
 COPY requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir -r /app/requirements.txt
 
-# Copy the restore script and the table list reader it imports
-COPY restore_from_r2.py table_lists.py /app/
+# Copy the restore script and the modules it imports
+COPY restore_from_r2.py bulk_common.py table_lists.py /app/
 COPY public_tables.txt private_restore_tables.txt /app/
 
 # Verify

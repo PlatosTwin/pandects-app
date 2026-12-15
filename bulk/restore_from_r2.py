@@ -4,18 +4,30 @@ import shutil
 import subprocess
 import sys
 import tarfile
-import threading
+import tempfile
 import re
 from pathlib import Path
 from typing import cast
 
 from boto3.session import Session as Boto3Session
 
+from bulk_common import (
+    FT_ENABLE_STOPWORD,
+    FT_MIN_TOKEN_SIZE,
+    FT_SERVER_STOPWORD_TABLE,
+    R2_BUCKET_NAME,
+    R2_ENDPOINT,
+    SECTION_TEXT_SEARCH_INTEGRITY_COLUMNS,
+    SECTION_TEXT_SEARCH_INTEGRITY_SQL,
+    ProgressPrinter,
+    mariadb_client_option_text,
+    mydumper_option_text,
+    sha256_file,
+    write_private_file,
+)
 from table_lists import read_table_list
 
 # Configuration
-R2_BUCKET_NAME = "pandects-bulk"
-R2_ENDPOINT = "https://7b5e7846d94ee35b35e21999fc4fad5b.r2.cloudflarestorage.com"
 R2_ACCESS_KEY_ID = os.environ.get("R2_ACCESS_KEY_ID")
 R2_SECRET_ACCESS_KEY = os.environ.get("R2_SECRET_ACCESS_KEY")
 
@@ -27,74 +39,6 @@ LOGICAL_LATEST_MANIFEST_KEY = "logical_backups/latest.json"
 MANIFEST_VERSION = 2
 PUBLIC_TABLES_PATH = Path(__file__).with_name("public_tables.txt")
 PRIVATE_RESTORE_TABLES_PATH = Path(__file__).with_name("private_restore_tables.txt")
-
-
-class ProgressPrinter:
-    def __init__(self, label: str, total_bytes: int) -> None:
-        self.label = label
-        self.total_bytes = total_bytes
-        self.seen_bytes = 0
-        self.last_percent = -1
-        self.last_line_length = 0
-        self.lock = threading.Lock()
-
-    @staticmethod
-    def _format_bytes(num_bytes: int) -> str:
-        units = ["B", "KB", "MB", "GB", "TB"]
-        value = float(num_bytes)
-        unit = units[0]
-        for unit in units:
-            if value < 1024 or unit == units[-1]:
-                break
-            value /= 1024
-        if unit == "B":
-            return f"{int(value)} {unit}"
-        return f"{value:.1f} {unit}"
-
-    def __call__(self, chunk_size: int) -> None:
-        with self.lock:
-            self.seen_bytes += chunk_size
-            if self.total_bytes == 0:
-                percent = 100
-            else:
-                percent = min(int(self.seen_bytes * 100 / self.total_bytes), 100)
-
-            if percent != self.last_percent or self.seen_bytes >= self.total_bytes:
-                progress = (
-                    f"\r   {self.label}: {percent:3d}% "
-                    f"({self._format_bytes(self.seen_bytes)}/"
-                    f"{self._format_bytes(self.total_bytes)})"
-                )
-                padded_progress = progress.ljust(self.last_line_length)
-                sys.stdout.write(padded_progress)
-                sys.stdout.flush()
-                self.last_percent = percent
-                self.last_line_length = len(padded_progress)
-
-    def finish(self) -> None:
-        with self.lock:
-            if self.last_percent < 100:
-                progress = (
-                    f"\r   {self.label}: 100% "
-                    f"({self._format_bytes(self.total_bytes)}/"
-                    f"{self._format_bytes(self.total_bytes)})"
-                )
-                padded_progress = progress.ljust(self.last_line_length)
-                sys.stdout.write(padded_progress)
-            else:
-                sys.stdout.write("\r".ljust(self.last_line_length))
-            sys.stdout.write("\n")
-            sys.stdout.flush()
-
-
-def sha256_file(path: Path) -> str:
-    import hashlib
-
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def read_table_allowlist(path: Path) -> list[str]:
@@ -320,7 +264,29 @@ def probe_myloader_help() -> str:
         )
     if "--directory" not in help_text:
         raise Exception("myloader --help did not advertise --directory; refusing to restore.")
+    # The load passes the password through --defaults-file.
+    if "--defaults-file" not in help_text:
+        raise Exception("myloader --help did not advertise --defaults-file; refusing to restore.")
     return help_text
+
+
+def mariadb_command(
+    option_file: Path, db_host: str, db_port: str, db_user: str, *args: str
+) -> list[str]:
+    """A mariadb client call that reads the password from option_file."""
+    # --defaults-extra-file must come first for the MariaDB client programs.
+    return [
+        "mariadb",
+        f"--defaults-extra-file={option_file}",
+        "--protocol=TCP",
+        "--host",
+        db_host,
+        "--port",
+        db_port,
+        "--user",
+        db_user,
+        *args,
+    ]
 
 
 def restore_backup():
@@ -436,51 +402,107 @@ def restore_backup():
     if rewritten_files:
         print(f"🧼 Stripped DEFINER clauses from {rewritten_files} trigger SQL files", flush=True)
 
-    print("🧽 Resetting target database...")
-    reset_sql = f"DROP DATABASE IF EXISTS `{db_name}`; CREATE DATABASE `{db_name}`;"
-    subprocess.run(
-        [
-            "mariadb",
-            "--protocol=TCP",
+    # mariadb and myloader read the password from 0600 option files, so it
+    # never shows in a process listing.
+    option_dir = Path(tempfile.mkdtemp(prefix="restore_db_"))
+    try:
+        client_option_file = option_dir / "client.cnf"
+        myloader_option_file = option_dir / "myloader.cnf"
+        write_private_file(client_option_file, mariadb_client_option_text(db_pass))
+        write_private_file(myloader_option_file, mydumper_option_text("myloader", db_pass))
+        load_and_verify(
+            client_option_file=client_option_file,
+            myloader_option_file=myloader_option_file,
+            db_host=db_host,
+            db_port=db_port,
+            db_user=db_user,
+            db_name=db_name,
+            myloader_threads=myloader_threads,
+            key_optimization_args=key_optimization_args,
+            manifest=manifest,
+            restore_table_row_counts=restore_table_row_counts,
+        )
+    finally:
+        shutil.rmtree(option_dir)
+
+    print("✅ Restore Complete. The database is ready.")
+
+
+def load_and_verify(
+    *,
+    client_option_file: Path,
+    myloader_option_file: Path,
+    db_host: str,
+    db_port: str,
+    db_user: str,
+    db_name: str,
+    myloader_threads: str,
+    key_optimization_args: list[str],
+    manifest: dict[str, object],
+    restore_table_row_counts: dict[str, int],
+) -> None:
+    """Reset the database, load the dump with myloader, and verify it."""
+
+    def myloader_command(directory: Path, threads: str) -> list[str]:
+        return [
+            "myloader",
+            "--defaults-file",
+            str(myloader_option_file),
+            "--directory",
+            str(directory),
             "--host",
             db_host,
             "--port",
             db_port,
             "--user",
             db_user,
-            f"--password={db_pass}",
-            "-e",
-            reset_sql,
-        ],
+            "--database",
+            db_name,
+            "--threads",
+            threads,
+            *key_optimization_args,
+            "--verbose",
+            "3",
+        ]
+
+    # Check that both option files log in before the DROP: a bad password
+    # would otherwise surface only after the database is gone.
+    print("🔐 Checking database logins before the reset...")
+    login = subprocess.run(
+        mariadb_command(
+            client_option_file, db_host, db_port, db_user,
+            "--batch", "--skip-column-names", "-e", "SELECT 1",
+        ),
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if login.returncode != 0:
+        # mariadb's stderr names the user and host, never the password.
+        raise Exception(
+            f"mariadb login check failed (exit {login.returncode}): {login.stderr.strip()}"
+        )
+    if login.stdout.strip() != "1":
+        raise Exception(f"mariadb login check returned {login.stdout.strip()!r}, not 1.")
+    # A dump folder that holds only a metadata file with an empty [config]
+    # group makes myloader connect, set its session options and stop, without
+    # loading anything. myloader 0.21 refuses an empty metadata file.
+    probe_dir = myloader_option_file.parent / "myloader_probe"
+    probe_dir.mkdir()
+    (probe_dir / "metadata").write_text("[config]\n")
+    subprocess.run(myloader_command(probe_dir, "1"), check=True)
+
+    print("🧽 Resetting target database...")
+    reset_sql = f"DROP DATABASE IF EXISTS `{db_name}`; CREATE DATABASE `{db_name}`;"
+    subprocess.run(
+        mariadb_command(client_option_file, db_host, db_port, db_user, "-e", reset_sql),
         check=True,
     )
 
     print(f"📥 Loading logical dump into remote DB (myloader, threads={myloader_threads})...")
-    subprocess.run(
-        [
-            "myloader",
-            "--directory",
-            str(BACKUP_DIR),
-            "--host",
-            db_host,
-            "--port",
-            db_port,
-            "--user",
-            db_user,
-            "--password",
-            db_pass,
-            "--database",
-            db_name,
-            "--threads",
-            str(myloader_threads),
-            *key_optimization_args,
-            "--verbose",
-            "3",
-        ],
-        check=True,
-    )
+    subprocess.run(myloader_command(BACKUP_DIR, str(myloader_threads)), check=True)
 
-    readiness_sql = """
+    readiness_sql = f"""
         SELECT CASE WHEN
             EXISTS (
                 SELECT 1 FROM information_schema.TABLES
@@ -500,29 +522,24 @@ def restore_backup():
                   AND TABLE_NAME = 'section_text_search'
                   AND COLUMN_NAME = 'source_xml_sha256'
             )
-            AND @@innodb_ft_min_token_size = 3
-            AND @@innodb_ft_enable_stopword = 1
-            AND COALESCE(@@innodb_ft_server_stopword_table, '') = ''
+            AND @@innodb_ft_min_token_size = {FT_MIN_TOKEN_SIZE}
+            AND @@innodb_ft_enable_stopword = {FT_ENABLE_STOPWORD}
+            AND COALESCE(@@innodb_ft_server_stopword_table, '') = '{FT_SERVER_STOPWORD_TABLE}'
         THEN 1 ELSE 0 END
     """
     readiness = subprocess.run(
-        [
-            "mariadb",
-            "--protocol=TCP",
-            "--host",
+        mariadb_command(
+            client_option_file,
             db_host,
-            "--port",
             db_port,
-            "--user",
             db_user,
-            f"--password={db_pass}",
             "--database",
             db_name,
             "--batch",
             "--skip-column-names",
             "--execute",
             readiness_sql,
-        ],
+        ),
         check=True,
         capture_output=True,
         text=True,
@@ -541,23 +558,18 @@ def restore_backup():
         for table in restore_table_row_counts
     )
     actual_counts_result = subprocess.run(
-        [
-            "mariadb",
-            "--protocol=TCP",
-            "--host",
+        mariadb_command(
+            client_option_file,
             db_host,
-            "--port",
             db_port,
-            "--user",
             db_user,
-            f"--password={db_pass}",
             "--database",
             db_name,
             "--batch",
             "--skip-column-names",
             "--execute",
             count_sql,
-        ],
+        ),
         check=True,
         capture_output=True,
         text=True,
@@ -576,65 +588,19 @@ def restore_backup():
             )
 
     if "section_text_search" in cast(list[str], manifest["private_restore_tables"]):
-        integrity_sql = """
-            SELECT
-                (SELECT COUNT(*) FROM latest_sections_search),
-                (SELECT COUNT(*) FROM section_text_search),
-                (
-                    SELECT COUNT(*)
-                    FROM latest_sections_search source
-                    LEFT JOIN section_text_search target
-                      ON target.section_uuid = source.section_uuid
-                    WHERE target.section_uuid IS NULL
-                ),
-                (
-                    SELECT COUNT(*)
-                    FROM section_text_search target
-                    LEFT JOIN latest_sections_search source
-                      ON source.section_uuid = target.section_uuid
-                    WHERE source.section_uuid IS NULL
-                ),
-                (
-                    SELECT COUNT(*)
-                    FROM latest_sections_search source
-                    JOIN sections source_section
-                      ON source_section.section_uuid = source.section_uuid
-                    JOIN section_text_search target
-                      ON target.section_uuid = source.section_uuid
-                    WHERE NOT (target.agreement_uuid <=> source.agreement_uuid)
-                       OR NOT (target.xml_version <=> source_section.xml_version)
-                ),
-                (
-                    SELECT COUNT(*)
-                    FROM latest_sections_search source
-                    JOIN sections source_section
-                      ON source_section.section_uuid = source.section_uuid
-                    JOIN section_text_search target
-                      ON target.section_uuid = source.section_uuid
-                    WHERE NOT (
-                        target.source_xml_sha256
-                        <=> UNHEX(SHA2(source_section.xml_content, 256))
-                    )
-                )
-        """
         integrity_result = subprocess.run(
-            [
-                "mariadb",
-                "--protocol=TCP",
-                "--host",
+            mariadb_command(
+                client_option_file,
                 db_host,
-                "--port",
                 db_port,
-                "--user",
                 db_user,
-                f"--password={db_pass}",
                 "--database",
                 db_name,
                 "--batch",
                 "--skip-column-names",
                 "--execute",
-                integrity_sql,
-            ],
+                SECTION_TEXT_SEARCH_INTEGRITY_SQL,
+            ),
             check=True,
             capture_output=True,
             text=True,
@@ -642,7 +608,7 @@ def restore_backup():
         integrity_values = [
             int(value) for value in integrity_result.stdout.split()
         ]
-        if len(integrity_values) != 6:
+        if len(integrity_values) != len(SECTION_TEXT_SEARCH_INTEGRITY_COLUMNS):
             raise Exception("Could not parse restored section_text_search integrity result.")
         source_count, target_count, missing, extra, version_mismatch, hash_mismatch = (
             integrity_values
@@ -664,8 +630,6 @@ def restore_backup():
                     sort_keys=True,
                 )
             )
-
-    print("✅ Restore Complete. The database is ready.")
 
 
 if __name__ == "__main__":
