@@ -1298,29 +1298,3 @@ def _server_capabilities_output_schema() -> dict[str, object]:
         additional_properties=False,
     )
 
-
-_ANY_COUNSEL_OVERRIDE: dict[str, object] = {
-    "type": "array",
-    "items": {"type": "string"},
-    "description": "Filter to agreements where the firm appears on either side (target or acquirer). Use instead of target_counsel + acquirer_counsel when side is unknown.",
-}
-_YEAR_RANGE_OVERRIDES: dict[str, dict[str, object]] = {
-    "year_min": {
-        "type": ["integer", "null"],
-        "description": "Earliest filing year to include (inclusive). Use with year_max for a range; use year for specific individual years.",
-    },
-    "year_max": {
-        "type": ["integer", "null"],
-        "description": "Latest filing year to include (inclusive). Use with year_min for a range.",
-    },
-    "filed_after": {
-        "type": ["string", "null"],
-        "description": "Include only agreements with filing_date >= this date (ISO 8601: YYYY-MM-DD). Provides sub-year precision over year_min.",
-        "examples": ["2022-06-01"],
-    },
-    "filed_before": {
-        "type": ["string", "null"],
-        "description": "Include only agreements with filing_date < this date (ISO 8601: YYYY-MM-DD). Provides sub-year precision over year_max.",
-        "examples": ["2024-01-01"],
-    },
-}

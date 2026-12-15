@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable, cast
 
-from marshmallow import Schema, ValidationError
+from marshmallow import Schema
 
 from backend.auth.mcp_runtime import McpPrincipal
 
@@ -49,11 +49,7 @@ def _require_scope(principal: McpPrincipal, scope: str) -> None:
 
 
 def _validate_payload(schema: Schema, payload: dict[str, object]) -> dict[str, object]:
-    try:
-        loaded = schema.load(payload)
-    except ValidationError:
-        raise
-    return cast(dict[str, object], loaded)
+    return cast(dict[str, object], schema.load(payload))
 
 
 def _matches_schema_type(expected_type: object, value: object) -> bool:
