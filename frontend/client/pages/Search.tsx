@@ -33,6 +33,7 @@ import {
   SECTIONS_SEARCH_CONFIG,
   TAX_CLAUSES_SEARCH_CONFIG,
 } from "@/lib/search-configs";
+import { readLocalStorage, writeLocalStorage } from "@/lib/storage";
 import { buildCompareHref, stashCompareClauses } from "@/lib/tax-compare-handoff";
 import {
   buildSearchStateParams,
@@ -115,12 +116,10 @@ function parseSort(params: URLSearchParams): { sortBy: SortField; sortDirection:
   };
 }
 
+const DENSITY_STORAGE_KEY = "pandects.resultsDensity";
+
 function readDensity(): ResultsDensity {
-  try {
-    return window.localStorage.getItem("pandects.resultsDensity") === "compact" ? "compact" : "comfy";
-  } catch {
-    return "comfy";
-  }
+  return readLocalStorage(DENSITY_STORAGE_KEY) === "compact" ? "compact" : "comfy";
 }
 
 /**
@@ -417,11 +416,7 @@ export default function Search() {
 
   const onDensityChange = (next: ResultsDensity) => {
     setDensity(next);
-    try {
-      window.localStorage.setItem("pandects.resultsDensity", next);
-    } catch {
-      // Storage unavailable: the choice lasts for this visit only.
-    }
+    writeLocalStorage(DENSITY_STORAGE_KEY, next);
   };
 
   const downloadCsv = (scope: "all" | "selected") => {
