@@ -1,9 +1,11 @@
 import os
 import json
 import threading
-import tempfile
 import unittest
-from typing import TYPE_CHECKING, cast
+from collections.abc import Generator
+from contextlib import contextmanager
+from types import ModuleType
+from typing import TYPE_CHECKING, ClassVar, cast
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from urllib.request import Request, urlopen
@@ -16,7 +18,7 @@ from sqlalchemy import text
 from werkzeug.exceptions import BadRequest
 from werkzeug.serving import BaseWSGIServer, make_server
 
-from backend.mcp.metrics import get_mcp_metrics_registry
+from backend.tests.support.app_case import MainDbTestCase
 
 if TYPE_CHECKING:
     from backend.auth.mcp_runtime import ExternalIdentity
@@ -191,56 +193,40 @@ def _normalized_capabilities_snapshot(payload: dict[str, object]) -> dict[str, o
     }
 
 
-def _set_default_env(main_db_uri: str, auth_db_uri: str) -> None:
+# On top of the shared test env.
+_MCP_TEST_ENV = {
     # Keep the capabilities changelog section deterministic and offline-safe.
-    os.environ["MCP_CHANGELOG_FETCH"] = "0"
-    os.environ["SKIP_MAIN_DB_REFLECTION"] = "1"
-    os.environ["TEMPORARY_ACCESS_LOCKDOWN"] = "0"
-    os.environ["MAIN_DATABASE_URI"] = main_db_uri
-    os.environ["MAIN_DB_SCHEMA"] = ""
-    os.environ.setdefault("MARIADB_USER", "root")
-    os.environ.setdefault("MARIADB_PASSWORD", "password")
-    os.environ.setdefault("MARIADB_HOST", "127.0.0.1")
-    os.environ.setdefault("MARIADB_DATABASE", "pdx")
-    os.environ.setdefault("AUTH_SECRET_KEY", "test-auth-secret")
-    os.environ["PUBLIC_API_BASE_URL"] = "http://localhost:5000"
-    os.environ["PUBLIC_FRONTEND_BASE_URL"] = "http://localhost:8080"
-    os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
-    os.environ["AUTH_DATABASE_URI"] = auth_db_uri
-    os.environ["MCP_OIDC_ISSUER"] = "https://issuer.example.com"
-    os.environ["MCP_OIDC_AUDIENCE"] = "pandects-mcp"
-    os.environ["MCP_OIDC_JWKS_URL"] = "https://issuer.example.com/jwks"
-    os.environ["MCP_OIDC_SIGNING_ALGORITHMS"] = "HS256"
+    "MCP_CHANGELOG_FETCH": "0",
+    "MCP_OIDC_ISSUER": "https://issuer.example.com",
+    "MCP_OIDC_AUDIENCE": "pandects-mcp",
+    "MCP_OIDC_JWKS_URL": "https://issuer.example.com/jwks",
+    "MCP_OIDC_SIGNING_ALGORITHMS": "HS256",
+}
 
 
-class McpTests(unittest.TestCase):
+class McpFixtureCase(MainDbTestCase):
+    """The MCP app with fixture agreements, one linked user and HS256 tokens.
+
+    Other MCP test modules subclass it to reuse the fixture.
+    """
+
+    mcp_runtime: ClassVar[ModuleType]
+
+    @classmethod
+    @contextmanager
+    def _test_env(cls) -> Generator[None]:
+        with super()._test_env():
+            os.environ.update(_MCP_TEST_ENV)
+            yield
+
     @classmethod
     def setUpClass(cls) -> None:
-        main_db = tempfile.NamedTemporaryFile(prefix="pandects_mcp_main_", suffix=".sqlite", delete=False)
-        main_db.close()
-        cls.addClassCleanup(os.unlink, main_db.name)
-        auth_db = tempfile.NamedTemporaryFile(prefix="pandects_mcp_auth_", suffix=".sqlite", delete=False)
-        auth_db.close()
-        cls.addClassCleanup(os.unlink, auth_db.name)
-        _set_default_env(f"sqlite:///{main_db.name}", f"sqlite:///{auth_db.name}")
-
-        import backend.app as app_module
+        super().setUpClass()
         import backend.auth.mcp_runtime as mcp_runtime
 
-        cls.app_module = app_module
         cls.mcp_runtime = mcp_runtime
-        sqlite_uri = f"sqlite:///{main_db.name}"
-        cls.app = cls.app_module.create_test_app(
-            config_overrides={
-                "MAIN_DB_SCHEMA": "",
-                "SQLALCHEMY_DATABASE_URI": sqlite_uri,
-                "SQLALCHEMY_BINDS": {"auth": f"sqlite:///{auth_db.name}"},
-            }
-        )
         with cls.app.app_context():
             engine = cls.app_module.db.engine
-            cls.app_module.metadata.create_all(engine)
-            cls.app_module.db.create_all(bind_key="auth")
             with engine.begin() as conn:
                 conn.execute(
                     text(
@@ -636,21 +622,6 @@ class McpTests(unittest.TestCase):
                     )
                 )
 
-            user = cls.app_module.AuthUser()
-            user.id = "00000000-0000-0000-0000-0000000000f1"
-            user.email = "mcp@example.com"
-            user.password_hash = None
-            user.email_verified_at = datetime.now(timezone.utc).replace(tzinfo=None)
-            cls.app_module.db.session.add(user)
-            cls.app_module.db.session.flush()
-
-            subject = cls.app_module.AuthExternalSubject()
-            subject.user_id = user.id
-            subject.issuer = "https://issuer.example.com"
-            subject.subject = "sub-123"
-            cls.app_module.db.session.add(subject)
-            cls.app_module.db.session.commit()
-
         class DummyJwkClient:
             def get_signing_key_from_jwt(self, _token: str):
                 return type("SigningKey", (), {"key": "test-signing-secret"})()
@@ -661,19 +632,22 @@ class McpTests(unittest.TestCase):
             cls.addClassCleanup(runtime_patch.stop)
 
     def setUp(self) -> None:
-        get_mcp_metrics_registry().reset()
-        self.mcp_runtime._oidc_discovery_document.cache_clear()
-        # MCP routes share the same rate-limit / login-throttle dicts as
-        # the rest of the Flask app. Clear them so a previous test's
-        # state can't make this one flap on the rate-limiter.
-        self.app_module._rate_limit_state.clear()
-        self.app_module._endpoint_rate_limit_state.clear()
-        self.app_module._account_login_failure_state.clear()
-        self.app_module._api_key_last_used_touch_state.clear()
-        self.app_module._search_count_cache.clear()
-        from backend.mcp.tools import handlers as mcp_handlers
+        super().setUp()
+        with self.app.app_context():
+            user = self.app_module.AuthUser()
+            user.id = "00000000-0000-0000-0000-0000000000f1"
+            user.email = "mcp@example.com"
+            user.password_hash = None
+            user.email_verified_at = datetime.now(timezone.utc).replace(tzinfo=None)
+            self.app_module.db.session.add(user)
+            self.app_module.db.session.flush()
 
-        mcp_handlers._search_rate_limit_state.clear()
+            subject = self.app_module.AuthExternalSubject()
+            subject.user_id = user.id
+            subject.issuer = "https://issuer.example.com"
+            subject.subject = "sub-123"
+            self.app_module.db.session.add(subject)
+            self.app_module.db.session.commit()
 
     def _bearer(self, scope: str = "sections:search agreements:search agreements:read") -> str:
         return self._bearer_for_subject(subject="sub-123", scope=scope)
@@ -696,6 +670,8 @@ class McpTests(unittest.TestCase):
         )
         return f"Bearer {token}"
 
+
+class McpTests(McpFixtureCase):
     def _call_tool(self, name: str, arguments: dict[str, object], *, scope: str | None = None):
         client = self.app.test_client()
         return client.post(

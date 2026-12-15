@@ -19,14 +19,6 @@ from backend.tests.support import env as guard_env
 TESTS_DIR = Path(__file__).resolve().parent
 REPO_ROOT = TESTS_DIR.parent.parent
 
-# These files import a dotenv loader before any backend.tests module, so run
-# alone as top-level modules they read backend/.env. Other open PRs edit them,
-# so they were left unchanged:
-# - test_auth.py and test_mcp.py import backend.app; PR 319 edits them.
-# The exemption ends when each file imports backend.tests.support first: then
-# remove it from this set (the test below fails while a listed file passes).
-ALLOWLIST = frozenset({"test_auth.py", "test_mcp.py"})
-
 GUARD_LINE = "from backend.tests.support import env as env  # noqa: F401  (installs the env guard)"
 
 
@@ -206,11 +198,6 @@ class SupportImportOrderTests(unittest.TestCase):
             f"{name}:{line} imports code that reads backend/.env before the test env guard. "
             f"Add this line above it: {GUARD_LINE}"
             for name, line in sorted(unguarded.items())
-            if name not in ALLOWLIST
-        ]
-        problems += [
-            f"{name} now loads the guard first; remove it from ALLOWLIST in {Path(__file__).name}."
-            for name in sorted(ALLOWLIST - set(unguarded))
         ]
         self.assertEqual(problems, [], "\n".join(problems))
 

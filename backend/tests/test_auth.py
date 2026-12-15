@@ -1,5 +1,4 @@
 import os
-import tempfile
 import unittest
 import hashlib
 import hmac
@@ -8,54 +7,39 @@ import threading
 import time
 import uuid
 from base64 import urlsafe_b64encode
-from collections.abc import Mapping
+from collections.abc import Generator, Mapping
+from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from urllib.parse import parse_qs, urlparse
 from unittest.mock import patch
 from typing import cast
 from sqlalchemy import text
 
+from backend.tests.support.app_case import AuthDbTestCase
+from backend.app import create_test_app
+from backend.extensions import db
+from backend.models.auth import ApiKey, ApiUsageDaily, AuthExternalSubject, AuthOAuthAuthorizationCode, AuthOAuthClient, AuthOAuthRefreshToken, AuthOAuthUserGrant, AuthUser, LegalAcceptance
+import backend.app as backend_app
+from backend.auth import api_keys as api_keys_module
+from backend.auth import email_runtime as email_runtime_module
+from backend.services import notifications as notifications_module
+from backend.services.async_tasks import AsyncTaskRunner
+from backend.services import side_effects as side_effects_module
+import backend.routes.auth as auth_routes
+from werkzeug.exceptions import Conflict, NotFound, Unauthorized
 
-def _set_default_env() -> None:
-    os.environ["SKIP_MAIN_DB_REFLECTION"] = "1"
-    os.environ["TEMPORARY_ACCESS_LOCKDOWN"] = "0"
-    os.environ["MARIADB_USER"] = "root"
-    os.environ["MARIADB_PASSWORD"] = "password"
-    os.environ["MARIADB_HOST"] = "127.0.0.1"
-    os.environ["MARIADB_DATABASE"] = "pdx"
-    os.environ["AUTH_SECRET_KEY"] = "test-auth-secret"
-    os.environ["PUBLIC_API_BASE_URL"] = "http://localhost:5000"
-    os.environ["PUBLIC_FRONTEND_BASE_URL"] = "http://localhost:8080"
-    os.environ["GOOGLE_OAUTH_CLIENT_ID"] = "test-google-client-id"
-    os.environ["GOOGLE_OAUTH_CLIENT_SECRET"] = "test-google-client-secret"
-    os.environ["MCP_ZITADEL_CLIENT_ID"] = "test-zitadel-client-id"
-    os.environ["MCP_OIDC_ISSUER"] = "https://pandects-test-zitadel.example.com"
-    os.environ["MCP_OIDC_AUDIENCE"] = "https://api.pandects.org/mcp"
-    _ = os.environ.pop("AUTH_ZITADEL_PROJECT_ID", None)
-    _ = os.environ.pop("AUTH_ZITADEL_PROJECT_NAME", None)
-    os.environ["TURNSTILE_ENABLED"] = "0"
-    _ = os.environ.pop("TURNSTILE_SITE_KEY", None)
-    _ = os.environ.pop("TURNSTILE_SECRET_KEY", None)
-
-
-_set_default_env()
-
-_AUTH_DB_TEMP = tempfile.NamedTemporaryFile(prefix="pandects_auth_", suffix=".sqlite", delete=False)
-_AUTH_DB_TEMP.close()
-os.environ["AUTH_DATABASE_URI"] = f"sqlite:///{_AUTH_DB_TEMP.name}"
-
-
-from backend.app import create_test_app  # noqa: E402
-from backend.extensions import db  # noqa: E402
-from backend.models.auth import ApiKey, ApiUsageDaily, AuthExternalSubject, AuthOAuthAuthorizationCode, AuthOAuthClient, AuthOAuthRefreshToken, AuthOAuthUserGrant, AuthUser, LegalAcceptance  # noqa: E402
-import backend.app as backend_app  # noqa: E402
-from backend.auth import api_keys as api_keys_module  # noqa: E402
-from backend.auth import email_runtime as email_runtime_module  # noqa: E402
-from backend.services import notifications as notifications_module  # noqa: E402
-from backend.services.async_tasks import AsyncTaskRunner  # noqa: E402
-from backend.services import side_effects as side_effects_module  # noqa: E402
-import backend.routes.auth as auth_routes  # noqa: E402
-from werkzeug.exceptions import Conflict, NotFound, Unauthorized  # noqa: E402
+# On top of the shared test env. The session transport stays unset, so it is
+# the production default (cookie) unless a test sets it.
+_AUTH_TEST_ENV = {
+    "MCP_ZITADEL_CLIENT_ID": "test-zitadel-client-id",
+    "MCP_OIDC_ISSUER": "https://pandects-test-zitadel.example.com",
+    "MCP_OIDC_AUDIENCE": "https://api.pandects.org/mcp",
+}
+_AUTH_TEST_ENV_UNSET = (
+    "AUTH_SESSION_TRANSPORT",
+    "AUTH_ZITADEL_PROJECT_ID",
+    "AUTH_ZITADEL_PROJECT_NAME",
+)
 
 
 def _make_api_usage_daily(*, api_key_id: str, day: date, count: int) -> object:
@@ -70,48 +54,19 @@ _FLAG_AGREEMENT_UUID = "11111111-1111-4111-8111-111111111111"
 _FLAG_OTHER_AGREEMENT_UUID = "22222222-2222-4222-8222-222222222222"
 _FLAG_SECTION_UUID = "33333333-3333-4333-8333-333333333333"
 
-class AuthFlowTests(unittest.TestCase):
+class AuthFlowTests(AuthDbTestCase):
     @classmethod
-    def setUpClass(cls) -> None:
-        cls.app = create_test_app(
-            config_overrides={
-                "SQLALCHEMY_BINDS": {"auth": f"sqlite:///{_AUTH_DB_TEMP.name}"},
-            }
-        )
-        with cls.app.app_context():
-            db.create_all(bind_key="auth")
+    @contextmanager
+    def _test_env(cls) -> Generator[None]:
+        with super()._test_env():
+            os.environ.update(_AUTH_TEST_ENV)
+            for key in _AUTH_TEST_ENV_UNSET:
+                _ = os.environ.pop(key, None)
+            yield
 
     def setUp(self) -> None:
         self._drain_async_side_effects()
-        env_patch = patch.dict(os.environ)
-        env_patch.start()
-        self.addCleanup(env_patch.stop)
-        _set_default_env()
-        with self.app.app_context():
-            engine = db.engines["auth"]
-            with engine.begin() as conn:
-                conn.execute(text("DELETE FROM auth_sessions"))
-                conn.execute(text("DELETE FROM auth_password_reset_tokens"))
-                conn.execute(text("DELETE FROM api_request_events"))
-                conn.execute(text("DELETE FROM api_usage_hourly"))
-                conn.execute(text("DELETE FROM api_usage_daily_ips"))
-                conn.execute(text("DELETE FROM api_usage_daily"))
-                conn.execute(text("DELETE FROM api_keys"))
-                conn.execute(text("DELETE FROM legal_acceptances"))
-                conn.execute(text("DELETE FROM auth_external_subjects"))
-                conn.execute(text("DELETE FROM auth_signon_events"))
-                # OAuth tables: FK order matters — codes/refresh/grants
-                # reference clients; grants also reference users.
-                conn.execute(text("DELETE FROM auth_oauth_authorization_codes"))
-                conn.execute(text("DELETE FROM auth_oauth_refresh_tokens"))
-                conn.execute(text("DELETE FROM auth_oauth_user_grants"))
-                conn.execute(text("DELETE FROM auth_oauth_clients"))
-                conn.execute(text("DELETE FROM auth_users"))
-        backend_app._rate_limit_state.clear()
-        backend_app._endpoint_rate_limit_state.clear()
-        backend_app._account_login_failure_state.clear()
-        backend_app._api_key_last_used_touch_state.clear()
-        auth_routes._ZITADEL_API_TOKEN_CACHE.clear()
+        super().setUp()
 
     def _drain_async_side_effects(self) -> None:
         # Signup notifications run on the app's background thread and look up
@@ -4697,7 +4652,7 @@ class AuthFlowTests(unittest.TestCase):
         try:
             app = create_test_app(
                 config_overrides={
-                    "SQLALCHEMY_BINDS": {"auth": f"sqlite:///{_AUTH_DB_TEMP.name}"},
+                    "SQLALCHEMY_BINDS": {"auth": self.auth_db_uri},
                 }
             )
             client = app.test_client()
@@ -5348,10 +5303,6 @@ class AuthFlowTests(unittest.TestCase):
             os.environ["TURNSTILE_ENABLED"] = "0"
 
         self.assertEqual(res.status_code, 200)
-
-
-def tearDownModule() -> None:
-    os.unlink(_AUTH_DB_TEMP.name)
 
 
 if __name__ == "__main__":

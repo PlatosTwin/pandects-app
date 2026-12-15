@@ -2,35 +2,22 @@
 
 Each case sends the same call through both paths and compares the JSON-RPC
 error (or result) that comes back. The fixture database and tokens are the
-ones ``test_mcp.McpTests`` builds; its tests are not re-run here.
+ones ``test_mcp.McpFixtureCase`` builds; its tests are not re-run here.
 """
 
 from __future__ import annotations
 
 import json
 import unittest
-from typing import ClassVar, cast
+from typing import cast
 from unittest.mock import patch
-
-from flask import Flask
 
 import backend.tests.test_mcp as mcp_fixture
 
 _ALL_SCOPES = "sections:search agreements:search agreements:read"
 
 
-class McpDispatchPathTests(unittest.TestCase):
-    app: ClassVar[Flask]
-
-    @classmethod
-    def setUpClass(cls) -> None:
-        # Build the same app and fixture rows as McpTests, on this class.
-        mcp_fixture.McpTests.setUpClass.__func__(cls)  # pyright: ignore[reportFunctionMemberAccess]
-
-    setUp = mcp_fixture.McpTests.setUp
-    _bearer = mcp_fixture.McpTests._bearer
-    _bearer_for_subject = mcp_fixture.McpTests._bearer_for_subject
-
+class McpDispatchPathTests(mcp_fixture.McpFixtureCase):
     def _request(self, name: str, arguments: dict[str, object], *, scope: str, sse: bool):
         params: dict[str, object] = {"name": name, "arguments": arguments}
         headers = {"Authorization": self._bearer(scope=scope)}
