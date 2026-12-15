@@ -1086,9 +1086,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             report = account.parse_flag_report(data)
         except AccountInputError as exc:
             abort(400, description=exc.message)
-        if not current_app.testing and not deps._is_agreement_section_eligible(
-            report.agreement_uuid, report.section_uuid
-        ):
+        if not deps._is_agreement_section_eligible(report.agreement_uuid, report.section_uuid):
             abort(
                 400,
                 description="Agreement or section not found or not eligible for flagging.",
