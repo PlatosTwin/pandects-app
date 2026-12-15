@@ -1,0 +1,14 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`transaction chart layout > lays out every example chart exactly as before 1`] = `
+{
+  "12c0c645-ef99-598b-ae69-93646439ecc8.json": "19e58162eb439366ab6406b75e5f9de4ce9b17aa1676499368268ed3cb78da2c",
+  "283d6182-6b97-5290-945d-9bb707b58342.json": "87147b7e8e8da2827680d7f649fa93c0b52fbc94efac4099f5aba8aa179e2baa",
+  "c010f1b8-fab6-53bf-8d75-2244c4d1c14a.json": "24c9213435024a1b844813979a8ebdaae843a58600813f5d631037616a86898a",
+  "d22d13dd-5636-5314-83b4-4f6dbc54483f.json": "4cc5e0477a21b506cf151c0c8d1b310ddeb3a70a2d80757a3db0b0388001f8cf",
+  "d6c15dc7-cda7-5d37-8117-b09110544323.json": "11f1968606e0ea8dd72d7d88e4cdcb702f22783aedbd2367f1e1974bc7d062e8",
+  "e1bb572c-7064-51f3-9e8c-7b4dbecfe4b9.json": "8972d1997ef27d6b257ca04d0db2c1229be55605ec50874d2f4be61c59004146",
+  "e6ef8e96-61a9-57cf-b90f-0f57cf7e7d12.json": "b8351fbececf5509e26983888f26adbde5249aa67897a72eeacb4353b1687cbc",
+  "fd3a5351-fcb4-5a47-8635-76b0aafe998d.json": "5e01c6a66a7f5d5344dcda4bba666b5e320b50aa8ef62da398d3825a1bc6ef68",
+}
+`;
