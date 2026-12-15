@@ -25,6 +25,7 @@ import { buildAgreementHref } from "@/lib/agreement-links";
 import { indexClauseTypeLabels, indexClauseTypePaths } from "@/lib/clause-type-index";
 import type { ClauseTypeTree } from "@/lib/clause-types";
 import { DEFAULT_PAGE_SIZE } from "@/lib/constants";
+import { formatCount } from "@/lib/format-utils";
 import {
   DEALS_SEARCH_CONFIG,
   KEYWORD_SEARCH_SUPPORT,
@@ -745,7 +746,7 @@ export default function Search() {
           <div className="border-t border-border p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
             <Button type="button" className="h-11 w-full" onClick={() => setMobileFiltersOpen(false)}>
               {active.hasSearched && !active.isSearching
-                ? `Show ${active.totalCountIsApproximate ? "about " : ""}${active.totalCount.toLocaleString()} results`
+                ? `Show ${active.totalCountIsApproximate ? "about " : ""}${formatCount(active.totalCount)} results`
                 : "Show results"}
             </Button>
           </div>
