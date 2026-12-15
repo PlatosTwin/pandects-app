@@ -106,7 +106,7 @@ See `backend/MCP.md` for how these fit together. Website sign-in through Zitadel
 | `MCP_RESOURCE_URL` | OAuth protected-resource URL. | `{MCP_PUBLIC_BASE_URL}/mcp` | no | public |
 | `MCP_SERVER_NAME` | Server name in `initialize`. | `pandects-mcp` | no | public |
 | `MCP_SERVER_VERSION` | Server version in `initialize`. | `0.1.0` | no | public |
-| `MCP_PROTOCOL_VERSION` | MCP protocol version. | `2025-11-05` | no | public |
+| `MCP_PROTOCOL_VERSION` | MCP protocol version. | `2025-06-18` | no | public |
 | `MCP_SUPPORTED_SCOPES` | Comma-separated scopes in the resource metadata. | the four Pandects scopes | no | public |
 | `MCP_OAUTH_ISSUER` | Issuer of the built-in OAuth server. | `{PUBLIC_API_BASE_URL}/v1/auth/oauth` | no | public |
 | `MCP_OAUTH_ACCESS_TOKEN_TTL_SECONDS` | Access token life (at least 60). | `600` | no | public |

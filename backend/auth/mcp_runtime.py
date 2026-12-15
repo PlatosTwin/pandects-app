@@ -108,7 +108,7 @@ _mcp_identity_provider: "McpIdentityProvider | None" = None
 
 def mcp_protocol_version() -> str:
     raw = os.environ.get("MCP_PROTOCOL_VERSION", "").strip()
-    return raw or "2025-11-05"
+    return raw or "2025-06-18"
 
 
 def mcp_server_name() -> str:

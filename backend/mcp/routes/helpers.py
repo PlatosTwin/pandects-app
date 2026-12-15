@@ -105,7 +105,8 @@ def _tool_http_exception_response(
     both the JSON and SSE dispatch paths to keep their error contracts identical.
     """
     if exc.code == 400:
-        return -32602, _bad_request_message(exc), None
+        data = exc.data if isinstance(exc, AgentVisibleBadRequest) else None
+        return -32602, _bad_request_message(exc), data
     if exc.code == 404:
         return NOT_FOUND_ERROR_CODE, NOT_FOUND_MESSAGE, {"category": "not_found", "status_code": 404}
     if exc.code == 503 and getattr(exc, "retryable", False) is True:

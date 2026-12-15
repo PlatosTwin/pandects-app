@@ -1115,6 +1115,30 @@ class McpTests(McpFixtureCase):
         self.assertTrue(res.headers["Mcp-Session-Id"].strip())
         self.assertIn("MCP-Protocol-Version", res.headers)
 
+    def test_initialize_without_client_version_uses_default_protocol_version(self):
+        client = self.app.test_client()
+        with patch.dict(os.environ, {"MCP_PROTOCOL_VERSION": ""}):
+            res = client.post(
+                "/mcp",
+                headers={"Authorization": self._bearer()},
+                json={"jsonrpc": "2.0", "id": 1, "method": "initialize"},
+            )
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.get_json()["result"]["protocolVersion"], "2025-06-18")
+        self.assertEqual(res.headers["MCP-Protocol-Version"], "2025-06-18")
+
+    def test_mcp_protocol_version_env_overrides_the_default(self):
+        client = self.app.test_client()
+        with patch.dict(os.environ, {"MCP_PROTOCOL_VERSION": "2025-03-26"}):
+            res = client.post(
+                "/mcp",
+                headers={"Authorization": self._bearer()},
+                json={"jsonrpc": "2.0", "id": 1, "method": "initialize"},
+            )
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.get_json()["result"]["protocolVersion"], "2025-03-26")
+        self.assertEqual(res.headers["MCP-Protocol-Version"], "2025-03-26")
+
     def test_post_returns_sse_when_client_prefers_event_stream(self):
         client = self.app.test_client()
         res = client.post(
@@ -2352,6 +2376,17 @@ class McpTests(McpFixtureCase):
                 error["message"],
             )
             self.assertIn("Retry in 30 seconds", error["message"])
+            self.assertEqual(
+                error["data"],
+                {
+                    "category": "rate_limited",
+                    "limit": "text_query",
+                    "limit_per_minute": _TEXT_QUERY_RATE_LIMIT_PER_MINUTE,
+                    "window_seconds": 60,
+                    "retry_after_seconds": 30,
+                    "retryable": True,
+                },
+            )
 
             clock["now"] += 30.0
             res = self._call_tool("search_sections", text_search_args)
@@ -2400,6 +2435,17 @@ class McpTests(McpFixtureCase):
                 error["message"],
             )
             self.assertIn("Retry in 60 seconds", error["message"])
+            self.assertEqual(
+                error["data"],
+                {
+                    "category": "rate_limited",
+                    "limit": "search",
+                    "limit_per_minute": _SEARCH_RATE_LIMIT_PER_MINUTE,
+                    "window_seconds": 60,
+                    "retry_after_seconds": 60,
+                    "retryable": True,
+                },
+            )
 
     def test_search_sections_omits_snippet_fields_by_default(self):
         res = self._call_tool("search_sections", {"page_size": 5})
