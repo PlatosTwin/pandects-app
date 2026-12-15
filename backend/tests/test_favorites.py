@@ -1,3 +1,4 @@
+import dataclasses
 import unittest
 from typing import cast
 from unittest.mock import patch
@@ -6,11 +7,11 @@ from flask import Flask
 from sqlalchemy import text
 
 from backend.tests.support.app_case import AuthDbTestCase, MainDbTestCase
+from backend.tests.support.assertions import assert_error
 from backend.auth.session_runtime import AccessContext
 from backend.extensions import db
-from backend.models import Agreements, Clauses, Favorite, FavoriteProject, FavoriteProjectAssignment, FavoriteTag, FavoriteTagAssignment, Sections, XML
 from backend.models.auth import AuthUser
-from backend.routes.favorites import FavoritesDeps, register_favorites_routes
+from backend.routes.favorites import register_favorites_routes
 import backend.app as backend_app
 
 
@@ -52,29 +53,14 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
         db.init_app(test_app)
         register_favorites_routes(
             test_app,
-            deps=FavoritesDeps(
-                Favorite=Favorite,
-                FavoriteProject=FavoriteProject,
-                FavoriteProjectAssignment=FavoriteProjectAssignment,
-                FavoriteTag=FavoriteTag,
-                FavoriteTagAssignment=FavoriteTagAssignment,
-                Sections=Sections,
-                Clauses=Clauses,
-                Agreements=Agreements,
-                XML=XML,
-                db=db,
-                _section_latest_xml_join_condition=backend_app._section_latest_xml_join_condition,
-                _agreement_latest_xml_join_condition=backend_app._agreement_latest_xml_join_condition,
-                _coalesced_section_standard_ids=backend_app._coalesced_section_standard_ids,
-                _parse_section_standard_ids=backend_app._parse_section_standard_ids,
+            deps=dataclasses.replace(
+                backend_app._build_favorites_deps(),
                 _require_auth_db=lambda: None,
                 _require_verified_user=lambda: (
                     user,
                     AccessContext(tier=tier, user_id=user.id),
                 ),
                 _auth_is_mocked=lambda: False,
-                _load_json=backend_app._load_json,
-                _utc_now=backend_app._utc_now,
             ),
         )
         return test_app.test_client()
@@ -82,7 +68,7 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
     def test_unauthenticated_listing_returns_401(self):
         client = self.app.test_client()
         res = client.get("/v1/me/favorites")
-        self.assertEqual(res.status_code, 401)
+        assert_error(self, res, 401, "unauthorized")
 
     def test_api_key_access_is_forbidden(self):
         with self.app.app_context():
@@ -255,7 +241,7 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
         res = client_b.get("/v1/me/favorites")
         self.assertEqual(res.get_json()["favorites"], [])
         res = client_b.delete(f"/v1/me/favorites/{favorite_id}")
-        self.assertEqual(res.status_code, 404)
+        assert_error(self, res, 404, "not_found")
 
     def test_tag_create_list_and_assign(self):
         client = self._client_with_bearer()
@@ -379,7 +365,7 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
             f"/v1/me/favorites/{b_fav_id}/tags",
             json={"tag_ids": [a_tag_id]},
         )
-        self.assertEqual(res.status_code, 404)
+        assert_error(self, res, 404, "not_found")
 
     def test_bulk_add_and_remove_tags(self):
         client = self._client_with_bearer()
@@ -459,7 +445,7 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
                 "action": "add",
             },
         )
-        self.assertEqual(res.status_code, 404)
+        assert_error(self, res, 404, "not_found")
 
     def test_project_crud_filter_and_bulk_move(self):
         client = self._client_with_bearer()
@@ -560,9 +546,9 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
             f"/v1/me/favorite-projects/{project_id}",
             json={"name": "Not mine"},
         )
-        self.assertEqual(res.status_code, 404)
+        assert_error(self, res, 404, "not_found")
         res = client_b.delete(f"/v1/me/favorite-projects/{project_id}")
-        self.assertEqual(res.status_code, 404)
+        assert_error(self, res, 404, "not_found")
 
     def test_invalid_item_type_rejected(self):
         client = self._client_with_bearer()
@@ -570,7 +556,7 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
             "/v1/me/favorites",
             json={"item_type": "garbage", "item_uuid": "x"},
         )
-        self.assertEqual(res.status_code, 400)
+        assert_error(self, res, 400, "validation_error")
 
 
 class FavoritesAgreementMetadataTests(_BearerClientMixin, MainDbTestCase):
@@ -612,7 +598,7 @@ class FavoritesAgreementMetadataTests(_BearerClientMixin, MainDbTestCase):
             "/v1/me/favorites/agreement-metadata",
             json={"agreement_uuids": ["fav-meta-1"]},
         )
-        self.assertEqual(res.status_code, 401)
+        assert_error(self, res, 401, "unauthorized")
 
     def test_year_follows_the_shared_filing_date_rule(self):
         # filing_date is TEXT; the year rule trims it, as every other payload does.
@@ -664,19 +650,19 @@ class FavoritesAgreementMetadataTests(_BearerClientMixin, MainDbTestCase):
             "/v1/me/favorites/agreement-metadata",
             json={"agreement_uuids": []},
         )
-        self.assertEqual(res.status_code, 400)
+        assert_error(self, res, 400, "bad_request")
 
         res = client.post(
             "/v1/me/favorites/agreement-metadata",
             json={"agreement_uuids": [f"uuid-{i}" for i in range(501)]},
         )
-        self.assertEqual(res.status_code, 400)
+        assert_error(self, res, 400, "bad_request")
 
         res = client.post(
             "/v1/me/favorites/agreement-metadata",
             json={},
         )
-        self.assertEqual(res.status_code, 400)
+        assert_error(self, res, 400, "validation_error")
 
 
 class FavoritesSectionDetailsTests(_BearerClientMixin, MainDbTestCase):
@@ -720,7 +706,7 @@ class FavoritesSectionDetailsTests(_BearerClientMixin, MainDbTestCase):
             "/v1/me/favorites/section-details",
             json={"section_uuids": ["fav-sec-1"]},
         )
-        self.assertEqual(res.status_code, 401)
+        assert_error(self, res, 401, "unauthorized")
 
     def test_batch_returns_only_latest_verified_sections(self):
         client = self._client_with_bearer()
@@ -769,19 +755,19 @@ class FavoritesSectionDetailsTests(_BearerClientMixin, MainDbTestCase):
             "/v1/me/favorites/section-details",
             json={"section_uuids": []},
         )
-        self.assertEqual(res.status_code, 400)
+        assert_error(self, res, 400, "bad_request")
 
         res = client.post(
             "/v1/me/favorites/section-details",
             json={"section_uuids": [f"uuid-{i}" for i in range(501)]},
         )
-        self.assertEqual(res.status_code, 400)
+        assert_error(self, res, 400, "bad_request")
 
         res = client.post(
             "/v1/me/favorites/section-details",
             json={},
         )
-        self.assertEqual(res.status_code, 400)
+        assert_error(self, res, 400, "validation_error")
 
 
 

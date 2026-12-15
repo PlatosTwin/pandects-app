@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import unittest
-from typing import ClassVar, cast
-
-from flask import Flask
+from typing import cast
 
 import backend.tests.test_mcp as mcp_fixture
 
@@ -104,17 +102,7 @@ class SharedArgSchemaTests(unittest.TestCase):
         self.assertIs(search_agreements_args_schema(), search_agreements_args_schema())
 
 
-class CounselCatalogArgTests(unittest.TestCase):
-    app: ClassVar[Flask]
-
-    @classmethod
-    def setUpClass(cls) -> None:
-        mcp_fixture.McpTests.setUpClass.__func__(cls)  # pyright: ignore[reportFunctionMemberAccess]
-
-    setUp = mcp_fixture.McpTests.setUp
-    _bearer = mcp_fixture.McpTests._bearer
-    _bearer_for_subject = mcp_fixture.McpTests._bearer_for_subject
-
+class CounselCatalogArgTests(mcp_fixture.McpFixtureCase):
     def _call(self, arguments: dict[str, object]) -> dict[str, object]:
         res = self.app.test_client().post(
             "/mcp",
