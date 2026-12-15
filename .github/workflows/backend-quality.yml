@@ -84,7 +84,7 @@ jobs:
           enable-cache: false
 
       # Settings are in the root ruff.toml. The version is pinned here, in
-      # etl-quality.yml and in the Makefile (etl-lint); change all together.
+      # etl-quality.yml and in the Makefile; change all three together.
       # bulk/ is linted here because its tests run in this workflow.
       - name: Run ruff
         run: uv tool run ruff@0.17.7 check backend bulk
