@@ -207,32 +207,53 @@ def _run_managed_post_repair_verify(
         )
 
 
-@dg.asset(
-    name="05-04_post_repair_build_xml",
-    ins={"reconciled_agreement_uuids": dg.AssetIn(key=reconcile_tags.key)},
-)
-def post_repair_build_xml_asset(
+def _run_post_repair_build(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    reconciled_agreement_uuids: List[str],
+    *,
+    upstream_agreement_uuids: List[str],
+    job_name: str | None,
+    empty_scope_message: str,
 ) -> List[str]:
     """
     Rebuild XML only for agreements that:
       - currently have latest XML marked invalid,
       - have been attempted by AI repair, and
       - have newer tagged outputs than that invalid XML version.
+
+    With a job_name, the build runs as that logical run's managed stage: it uses the
+    run's scope and marks the stage completed only after it wrote new XML.
     """
+    log_prefix = "post_repair_build_xml_asset" if job_name is None else f"{job_name}_post_repair_build_xml_asset"
+    if job_name is not None:
+        should_skip, current_stage = should_skip_managed_stage(
+            context=context,
+            db=db,
+            job_name=job_name,
+            stage_name=f"{job_name}_post_repair_build_xml",
+        )
+        if should_skip:
+            context.log.info("%s: skipping because logical run already reached %s.", log_prefix, current_stage)
+            return []
     agreement_batch_size = pipeline_config.xml_agreement_batch_size
-    target_agreement_uuids = sorted(set(reconciled_agreement_uuids))
+    if job_name is not None:
+        upstream_agreement_uuids = load_active_scope_for_job(
+            context,
+            db=db,
+            job_name=job_name,
+            fallback_agreement_uuids=upstream_agreement_uuids,
+        )
+    target_agreement_uuids = sorted(set(upstream_agreement_uuids))
     scoped_limit = max(agreement_batch_size, len(target_agreement_uuids))
     if not target_agreement_uuids:
-        context.log.info("post_repair_build_xml_asset: no upstream agreements from reconcile_tags.")
+        context.log.info(empty_scope_message)
         return []
     if len(target_agreement_uuids) > agreement_batch_size:
         context.log.info(
-            "post_repair_build_xml_asset: upstream scope has %s agreements, exceeding xml_agreement_batch_size=%s; "
+            "%s: upstream scope has %s agreements, exceeding xml_agreement_batch_size=%s; "
             + "processing the full run-scoped repair set.",
+            log_prefix,
             len(target_agreement_uuids),
             agreement_batch_size,
         )
@@ -244,9 +265,10 @@ def post_repair_build_xml_asset(
     tagged_outputs_table = f"{schema}.tagged_outputs"
     xml_table = f"{schema}.xml"
 
-    # With LLM verification off no verify asset pulls a repair batch, so a leftover
-    # one must not hold back the rebuilds.
-    if pipeline_config.resume_openai_batches and pipeline_config.xml_enable_llm_verification:
+    # Only the unmanaged verify asset resumes a stranded repair batch by scope, so only
+    # the unmanaged build waits for it. With LLM verification off no verify asset pulls
+    # a repair batch, so a leftover one must not hold back the rebuilds.
+    if job_name is None and pipeline_config.resume_openai_batches and pipeline_config.xml_enable_llm_verification:
         with engine.begin() as conn:
             stranded_verify_batch = _fetch_unpulled_xml_verify_batch(
                 conn,
@@ -255,7 +277,8 @@ def post_repair_build_xml_asset(
             )
         if stranded_verify_batch is not None:
             context.log.info(
-                "post_repair_build_xml_asset: deferring new rebuilds because unpulled verify batch %s is waiting to resume.",
+                "%s: deferring new rebuilds because unpulled verify batch %s is waiting to resume.",
+                log_prefix,
                 stranded_verify_batch["batch_id"],
             )
             return []
@@ -336,19 +359,21 @@ def post_repair_build_xml_asset(
         df = apply_safe_xml_tag_repairs_to_df(
             df,
             context=context,
-            log_prefix="post_repair_build_xml_asset",
+            log_prefix=log_prefix,
         )
         xml, xml_generation_failures = generate_xml(df, version_map)
         for failure in xml_generation_failures:
             context.log.warning(
-                "post_repair_build_xml_asset: skipping XML generation due to parse error for agreement_uuid=%s: %s",
+                "%s: skipping XML generation due to parse error for agreement_uuid=%s: %s",
+                log_prefix,
                 failure.agreement_uuid,
                 failure.error,
             )
 
         if not xml:
             context.log.warning(
-                "post_repair_build_xml_asset: all %s agreements failed XML parsing for this batch.",
+                "%s: all %s agreements failed XML parsing for this batch.",
+                log_prefix,
                 len(agreement_uuids),
             )
             return []
@@ -392,13 +417,41 @@ def post_repair_build_xml_asset(
             generated_agreement_uuids,
         )
         context.log.info(
-            "post_repair_build_xml_asset: generated XML for %s agreements; marked ai_repair_attempted on %s latest rows; refreshed latest_sections_search rows=%s.",
+            "%s: generated XML for %s agreements; marked ai_repair_attempted on %s latest rows; refreshed latest_sections_search rows=%s.",
+            log_prefix,
             len(generated_agreement_uuids),
             int(marked),
             refreshed,
         )
 
+    if job_name is not None:
+        mark_logical_run_stage_completed(
+            context=context,
+            db=db,
+            job_name=job_name,
+            stage_name=f"{job_name}_post_repair_build_xml",
+        )
     return sorted(set(generated_agreement_uuids))
+
+
+@dg.asset(
+    name="05-04_post_repair_build_xml",
+    ins={"reconciled_agreement_uuids": dg.AssetIn(key=reconcile_tags.key)},
+)
+def post_repair_build_xml_asset(
+    context: AssetExecutionContext,
+    db: DBResource,
+    pipeline_config: PipelineConfig,
+    reconciled_agreement_uuids: List[str],
+) -> List[str]:
+    return _run_post_repair_build(
+        context,
+        db,
+        pipeline_config,
+        upstream_agreement_uuids=reconciled_agreement_uuids,
+        job_name=None,
+        empty_scope_message="post_repair_build_xml_asset: no upstream agreements from reconcile_tags.",
+    )
 
 
 @dg.asset(
@@ -441,167 +494,14 @@ def regular_ingest_post_repair_build_xml_asset(
     pipeline_config: PipelineConfig,
     reconciled_agreement_uuids: List[str],
 ) -> List[str]:
-    should_skip, current_stage = should_skip_managed_stage(
-        context=context,
-        db=db,
-        job_name="regular_ingest",
-        stage_name="regular_ingest_post_repair_build_xml",
-    )
-    if should_skip:
-        context.log.info(
-            "regular_ingest_post_repair_build_xml_asset: skipping because logical run already reached %s.",
-            current_stage,
-        )
-        return []
-    agreement_batch_size = pipeline_config.xml_agreement_batch_size
-    target_agreement_uuids = load_active_scope_for_job(
+    return _run_post_repair_build(
         context,
-        db=db,
+        db,
+        pipeline_config,
+        upstream_agreement_uuids=reconciled_agreement_uuids,
         job_name="regular_ingest",
-        fallback_agreement_uuids=reconciled_agreement_uuids,
+        empty_scope_message="regular_ingest_post_repair_build_xml_asset: no upstream agreements from reconcile_tags.",
     )
-    target_agreement_uuids = sorted(set(target_agreement_uuids))
-    scoped_limit = max(agreement_batch_size, len(target_agreement_uuids))
-    if not target_agreement_uuids:
-        context.log.info("regular_ingest_post_repair_build_xml_asset: no upstream agreements from reconcile_tags.")
-        return []
-
-    engine = db.get_engine()
-    schema = db.database
-    agreements_table = f"{schema}.agreements"
-    pages_table = f"{schema}.pages"
-    tagged_outputs_table = f"{schema}.tagged_outputs"
-    xml_table = f"{schema}.xml"
-
-    with engine.begin() as conn:
-        agreement_uuids = (
-            conn.execute(
-                text(canonical_post_repair_build_queue_sql(schema, scoped=True)).bindparams(
-                    bindparam("target_uuids", expanding=True)
-                ),
-                {"limit": scoped_limit, "target_uuids": target_agreement_uuids},
-            )
-            .scalars()
-            .all()
-        )
-        if not agreement_uuids:
-            return []
-
-        rows = (
-            conn.execute(
-                text(
-                    f"""
-                    SELECT
-                        p.agreement_uuid,
-                        p.page_uuid,
-                        p.page_order,
-                        p.raw_page_content,
-                        COALESCE(p.gold_label, p.source_page_type) AS source_page_type,
-                        CASE
-                            WHEN COALESCE(p.gold_label, p.source_page_type) = 'body' THEN
-                                COALESCE(
-                                    tgo.tagged_text_gold,
-                                    tgo.tagged_text_corrected,
-                                    tgo.tagged_text,
-                                    p.processed_page_content
-                                )
-                            ELSE p.processed_page_content
-                        END AS tagged_output,
-                        url,
-                        acquirer,
-                        target,
-                        filing_date,
-                        source_is_txt,
-                        source_is_html
-                    FROM {pages_table} p
-                    JOIN {agreements_table} a
-                        ON p.agreement_uuid = a.agreement_uuid
-                    LEFT JOIN {tagged_outputs_table} tgo
-                        ON p.page_uuid = tgo.page_uuid
-                    WHERE p.agreement_uuid IN :uuids
-                    ORDER BY p.agreement_uuid, p.page_order
-                    """
-                ),
-                {"uuids": tuple(agreement_uuids)},
-            )
-            .mappings()
-            .fetchall()
-        )
-
-        df = pd.DataFrame(rows)
-        existing_versions = conn.execute(
-            text(
-                f"""
-                SELECT agreement_uuid, MAX(version) AS max_version
-                FROM {xml_table}
-                WHERE agreement_uuid IN :uuids
-                GROUP BY agreement_uuid
-                """
-            ),
-            {"uuids": tuple(agreement_uuids)},
-        ).mappings().fetchall()
-        version_map = {
-            str(row["agreement_uuid"]): int(row["max_version"]) + 1
-            for row in existing_versions
-        }
-
-        df = apply_safe_xml_tag_repairs_to_df(
-            df,
-            context=context,
-            log_prefix="regular_ingest_post_repair_build_xml_asset",
-        )
-        xml, xml_generation_failures = generate_xml(df, version_map)
-        for failure in xml_generation_failures:
-            context.log.warning(
-                "regular_ingest_post_repair_build_xml_asset: skipping XML generation due to parse error for agreement_uuid=%s: %s",
-                failure.agreement_uuid,
-                failure.error,
-            )
-        if not xml:
-            return []
-
-        generated_agreement_uuids = [str(item.agreement_uuid) for item in xml]
-        upsert_xml(xml, db.database, conn)
-        _ = conn.execute(
-            text(
-                f"""
-                UPDATE {xml_table} x
-                JOIN (
-                    SELECT agreement_uuid, MAX(version) AS max_version
-                    FROM {xml_table}
-                    WHERE agreement_uuid IN :uuids
-                    GROUP BY agreement_uuid
-                ) m ON x.agreement_uuid = m.agreement_uuid
-                SET x.latest = CASE
-                    WHEN x.version = m.max_version THEN 1
-                    ELSE 0
-                END
-                WHERE x.agreement_uuid IN :uuids
-                """
-            ).bindparams(bindparam("uuids", expanding=True)),
-            {"uuids": generated_agreement_uuids},
-        )
-        _ = conn.execute(
-            text(
-                f"""
-                UPDATE {xml_table}
-                SET ai_repair_attempted = 1
-                WHERE agreement_uuid IN :uuids
-                  AND latest = 1
-                  AND NOT (ai_repair_attempted <=> 1)
-                """
-            ).bindparams(bindparam("uuids", expanding=True)),
-            {"uuids": generated_agreement_uuids},
-        )
-        _ = refresh_latest_sections_search(conn, db.database, generated_agreement_uuids)
-
-    mark_logical_run_stage_completed(
-        context=context,
-        db=db,
-        job_name="regular_ingest",
-        stage_name="regular_ingest_post_repair_build_xml",
-    )
-    return sorted(set(generated_agreement_uuids))
 
 
 @dg.asset(
@@ -634,167 +534,14 @@ def ingestion_cleanup_a_post_repair_build_xml_asset(
     pipeline_config: PipelineConfig,
     reconciled_agreement_uuids: List[str],
 ) -> List[str]:
-    should_skip, current_stage = should_skip_managed_stage(
-        context=context,
-        db=db,
-        job_name="ingestion_cleanup_a",
-        stage_name="ingestion_cleanup_a_post_repair_build_xml",
-    )
-    if should_skip:
-        context.log.info(
-            "ingestion_cleanup_a_post_repair_build_xml_asset: skipping because logical run already reached %s.",
-            current_stage,
-        )
-        return []
-    agreement_batch_size = pipeline_config.xml_agreement_batch_size
-    target_agreement_uuids = load_active_scope_for_job(
+    return _run_post_repair_build(
         context,
-        db=db,
+        db,
+        pipeline_config,
+        upstream_agreement_uuids=reconciled_agreement_uuids,
         job_name="ingestion_cleanup_a",
-        fallback_agreement_uuids=reconciled_agreement_uuids,
+        empty_scope_message="ingestion_cleanup_a_post_repair_build_xml_asset: no upstream agreements from ingestion_cleanup_a_reconcile_tags.",
     )
-    target_agreement_uuids = sorted(set(target_agreement_uuids))
-    scoped_limit = max(agreement_batch_size, len(target_agreement_uuids))
-    if not target_agreement_uuids:
-        context.log.info("ingestion_cleanup_a_post_repair_build_xml_asset: no upstream agreements from ingestion_cleanup_a_reconcile_tags.")
-        return []
-
-    engine = db.get_engine()
-    schema = db.database
-    agreements_table = f"{schema}.agreements"
-    pages_table = f"{schema}.pages"
-    tagged_outputs_table = f"{schema}.tagged_outputs"
-    xml_table = f"{schema}.xml"
-
-    with engine.begin() as conn:
-        agreement_uuids = (
-            conn.execute(
-                text(canonical_post_repair_build_queue_sql(schema, scoped=True)).bindparams(
-                    bindparam("target_uuids", expanding=True)
-                ),
-                {"limit": scoped_limit, "target_uuids": target_agreement_uuids},
-            )
-            .scalars()
-            .all()
-        )
-        if not agreement_uuids:
-            return []
-
-        rows = (
-            conn.execute(
-                text(
-                    f"""
-                    SELECT
-                        p.agreement_uuid,
-                        p.page_uuid,
-                        p.page_order,
-                        p.raw_page_content,
-                        COALESCE(p.gold_label, p.source_page_type) AS source_page_type,
-                        CASE
-                            WHEN COALESCE(p.gold_label, p.source_page_type) = 'body' THEN
-                                COALESCE(
-                                    tgo.tagged_text_gold,
-                                    tgo.tagged_text_corrected,
-                                    tgo.tagged_text,
-                                    p.processed_page_content
-                                )
-                            ELSE p.processed_page_content
-                        END AS tagged_output,
-                        url,
-                        acquirer,
-                        target,
-                        filing_date,
-                        source_is_txt,
-                        source_is_html
-                    FROM {pages_table} p
-                    JOIN {agreements_table} a
-                        ON p.agreement_uuid = a.agreement_uuid
-                    LEFT JOIN {tagged_outputs_table} tgo
-                        ON p.page_uuid = tgo.page_uuid
-                    WHERE p.agreement_uuid IN :uuids
-                    ORDER BY p.agreement_uuid, p.page_order
-                    """
-                ),
-                {"uuids": tuple(agreement_uuids)},
-            )
-            .mappings()
-            .fetchall()
-        )
-
-        df = pd.DataFrame(rows)
-        existing_versions = conn.execute(
-            text(
-                f"""
-                SELECT agreement_uuid, MAX(version) AS max_version
-                FROM {xml_table}
-                WHERE agreement_uuid IN :uuids
-                GROUP BY agreement_uuid
-                """
-            ),
-            {"uuids": tuple(agreement_uuids)},
-        ).mappings().fetchall()
-        version_map = {
-            str(row["agreement_uuid"]): int(row["max_version"]) + 1
-            for row in existing_versions
-        }
-
-        df = apply_safe_xml_tag_repairs_to_df(
-            df,
-            context=context,
-            log_prefix="ingestion_cleanup_a_post_repair_build_xml_asset",
-        )
-        xml, xml_generation_failures = generate_xml(df, version_map)
-        for failure in xml_generation_failures:
-            context.log.warning(
-                "ingestion_cleanup_a_post_repair_build_xml_asset: skipping XML generation due to parse error for agreement_uuid=%s: %s",
-                failure.agreement_uuid,
-                failure.error,
-            )
-        if not xml:
-            return []
-
-        generated_agreement_uuids = [str(item.agreement_uuid) for item in xml]
-        upsert_xml(xml, db.database, conn)
-        _ = conn.execute(
-            text(
-                f"""
-                UPDATE {xml_table} x
-                JOIN (
-                    SELECT agreement_uuid, MAX(version) AS max_version
-                    FROM {xml_table}
-                    WHERE agreement_uuid IN :uuids
-                    GROUP BY agreement_uuid
-                ) m ON x.agreement_uuid = m.agreement_uuid
-                SET x.latest = CASE
-                    WHEN x.version = m.max_version THEN 1
-                    ELSE 0
-                END
-                WHERE x.agreement_uuid IN :uuids
-                """
-            ).bindparams(bindparam("uuids", expanding=True)),
-            {"uuids": generated_agreement_uuids},
-        )
-        _ = conn.execute(
-            text(
-                f"""
-                UPDATE {xml_table}
-                SET ai_repair_attempted = 1
-                WHERE agreement_uuid IN :uuids
-                  AND latest = 1
-                  AND NOT (ai_repair_attempted <=> 1)
-                """
-            ).bindparams(bindparam("uuids", expanding=True)),
-            {"uuids": generated_agreement_uuids},
-        )
-        _ = refresh_latest_sections_search(conn, db.database, generated_agreement_uuids)
-
-    mark_logical_run_stage_completed(
-        context=context,
-        db=db,
-        job_name="ingestion_cleanup_a",
-        stage_name="ingestion_cleanup_a_post_repair_build_xml",
-    )
-    return sorted(set(generated_agreement_uuids))
 
 
 @dg.asset(
@@ -827,167 +574,14 @@ def ingestion_cleanup_b_post_repair_build_xml_asset(
     pipeline_config: PipelineConfig,
     reconciled_agreement_uuids: List[str],
 ) -> List[str]:
-    should_skip, current_stage = should_skip_managed_stage(
-        context=context,
-        db=db,
-        job_name="ingestion_cleanup_b",
-        stage_name="ingestion_cleanup_b_post_repair_build_xml",
-    )
-    if should_skip:
-        context.log.info(
-            "ingestion_cleanup_b_post_repair_build_xml_asset: skipping because logical run already reached %s.",
-            current_stage,
-        )
-        return []
-    agreement_batch_size = pipeline_config.xml_agreement_batch_size
-    target_agreement_uuids = load_active_scope_for_job(
+    return _run_post_repair_build(
         context,
-        db=db,
+        db,
+        pipeline_config,
+        upstream_agreement_uuids=reconciled_agreement_uuids,
         job_name="ingestion_cleanup_b",
-        fallback_agreement_uuids=reconciled_agreement_uuids,
+        empty_scope_message="ingestion_cleanup_b_post_repair_build_xml_asset: no upstream agreements from ingestion_cleanup_b_reconcile_tags.",
     )
-    target_agreement_uuids = sorted(set(target_agreement_uuids))
-    scoped_limit = max(agreement_batch_size, len(target_agreement_uuids))
-    if not target_agreement_uuids:
-        context.log.info("ingestion_cleanup_b_post_repair_build_xml_asset: no upstream agreements from ingestion_cleanup_b_reconcile_tags.")
-        return []
-
-    engine = db.get_engine()
-    schema = db.database
-    agreements_table = f"{schema}.agreements"
-    pages_table = f"{schema}.pages"
-    tagged_outputs_table = f"{schema}.tagged_outputs"
-    xml_table = f"{schema}.xml"
-
-    with engine.begin() as conn:
-        agreement_uuids = (
-            conn.execute(
-                text(canonical_post_repair_build_queue_sql(schema, scoped=True)).bindparams(
-                    bindparam("target_uuids", expanding=True)
-                ),
-                {"limit": scoped_limit, "target_uuids": target_agreement_uuids},
-            )
-            .scalars()
-            .all()
-        )
-        if not agreement_uuids:
-            return []
-
-        rows = (
-            conn.execute(
-                text(
-                    f"""
-                    SELECT
-                        p.agreement_uuid,
-                        p.page_uuid,
-                        p.page_order,
-                        p.raw_page_content,
-                        COALESCE(p.gold_label, p.source_page_type) AS source_page_type,
-                        CASE
-                            WHEN COALESCE(p.gold_label, p.source_page_type) = 'body' THEN
-                                COALESCE(
-                                    tgo.tagged_text_gold,
-                                    tgo.tagged_text_corrected,
-                                    tgo.tagged_text,
-                                    p.processed_page_content
-                                )
-                            ELSE p.processed_page_content
-                        END AS tagged_output,
-                        url,
-                        acquirer,
-                        target,
-                        filing_date,
-                        source_is_txt,
-                        source_is_html
-                    FROM {pages_table} p
-                    JOIN {agreements_table} a
-                        ON p.agreement_uuid = a.agreement_uuid
-                    LEFT JOIN {tagged_outputs_table} tgo
-                        ON p.page_uuid = tgo.page_uuid
-                    WHERE p.agreement_uuid IN :uuids
-                    ORDER BY p.agreement_uuid, p.page_order
-                    """
-                ),
-                {"uuids": tuple(agreement_uuids)},
-            )
-            .mappings()
-            .fetchall()
-        )
-
-        df = pd.DataFrame(rows)
-        existing_versions = conn.execute(
-            text(
-                f"""
-                SELECT agreement_uuid, MAX(version) AS max_version
-                FROM {xml_table}
-                WHERE agreement_uuid IN :uuids
-                GROUP BY agreement_uuid
-                """
-            ),
-            {"uuids": tuple(agreement_uuids)},
-        ).mappings().fetchall()
-        version_map = {
-            str(row["agreement_uuid"]): int(row["max_version"]) + 1
-            for row in existing_versions
-        }
-
-        df = apply_safe_xml_tag_repairs_to_df(
-            df,
-            context=context,
-            log_prefix="ingestion_cleanup_b_post_repair_build_xml_asset",
-        )
-        xml, xml_generation_failures = generate_xml(df, version_map)
-        for failure in xml_generation_failures:
-            context.log.warning(
-                "ingestion_cleanup_b_post_repair_build_xml_asset: skipping XML generation due to parse error for agreement_uuid=%s: %s",
-                failure.agreement_uuid,
-                failure.error,
-            )
-        if not xml:
-            return []
-
-        generated_agreement_uuids = [str(item.agreement_uuid) for item in xml]
-        upsert_xml(xml, db.database, conn)
-        _ = conn.execute(
-            text(
-                f"""
-                UPDATE {xml_table} x
-                JOIN (
-                    SELECT agreement_uuid, MAX(version) AS max_version
-                    FROM {xml_table}
-                    WHERE agreement_uuid IN :uuids
-                    GROUP BY agreement_uuid
-                ) m ON x.agreement_uuid = m.agreement_uuid
-                SET x.latest = CASE
-                    WHEN x.version = m.max_version THEN 1
-                    ELSE 0
-                END
-                WHERE x.agreement_uuid IN :uuids
-                """
-            ).bindparams(bindparam("uuids", expanding=True)),
-            {"uuids": generated_agreement_uuids},
-        )
-        _ = conn.execute(
-            text(
-                f"""
-                UPDATE {xml_table}
-                SET ai_repair_attempted = 1
-                WHERE agreement_uuid IN :uuids
-                  AND latest = 1
-                  AND NOT (ai_repair_attempted <=> 1)
-                """
-            ).bindparams(bindparam("uuids", expanding=True)),
-            {"uuids": generated_agreement_uuids},
-        )
-        _ = refresh_latest_sections_search(conn, db.database, generated_agreement_uuids)
-
-    mark_logical_run_stage_completed(
-        context=context,
-        db=db,
-        job_name="ingestion_cleanup_b",
-        stage_name="ingestion_cleanup_b_post_repair_build_xml",
-    )
-    return sorted(set(generated_agreement_uuids))
 
 
 @dg.asset(
