@@ -497,10 +497,10 @@ export default function BulkData() {
                           {formatSha256(dump.sha256)}
                         </span>
                         <CopyButton
-                              value={dump.sha256 ?? ""}
-                              disabled={!dump.sha256}
-                              label="Copy SHA256"
-                            />
+                          value={dump.sha256 ?? ""}
+                          disabled={!dump.sha256}
+                          label="Copy SHA256"
+                        />
                       </div>
                     </div>
                     <DumpActions dump={dump} className="flex flex-wrap gap-2" />
