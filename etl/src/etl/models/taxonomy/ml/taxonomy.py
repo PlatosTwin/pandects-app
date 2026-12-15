@@ -51,6 +51,8 @@ from optuna.exceptions import TrialPruned
 from optuna_integration import PyTorchLightningPruningCallback
 
 # Local modules
+from etl.domain.h_taxonomy import TaxonomyInput
+
 from .taxonomy_constants import (
     TAXONOMY_CKPT_PATH,
     TAXONOMY_VECTORIZER_PATH,
@@ -1778,7 +1780,7 @@ class TaxonomyTrainer:
             raise RuntimeError("Missing `test_rows['section_text']` for test evaluation.")
 
         y_true = np.asarray(cast(list[list[int]], label_vectors_obj), dtype=np.int64)
-        test_inputs = [
+        test_inputs: list[TaxonomyInput] = [
             {
                 "article_title": str(a),
                 "section_title": str(s),
@@ -1989,7 +1991,7 @@ def _parse_cli_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def _load_test_samples() -> list[dict[str, str]]:
+def _load_test_samples() -> list[TaxonomyInput]:
     return [
         {
             "article_title": "Representations and Warranties",

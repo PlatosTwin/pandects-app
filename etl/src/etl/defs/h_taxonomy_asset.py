@@ -499,8 +499,7 @@ def _apply_ml_predictions(
     updates: list[dict[str, object]] = []
     mapping_by_agreement: dict[str, dict[str, str]] = defaultdict(dict)
     for meta, pred in zip(sec_idx, preds):
-        inferred_label = cast(str, cast(object, pred.get("label")))
-        payload = serialize_taxonomy_labels([inferred_label])
+        payload = serialize_taxonomy_labels([pred["label"]])
         alt_probs = pred.get("alt_probs") or [0.0, 0.0, 0.0]
         updates.append(
             {
@@ -875,7 +874,7 @@ def _run_taxonomy_mode(
 
     ml_model: TaxonomyPredictor | None = None
     if mode == TaxonomyMode.ML:
-        ml_model = cast(TaxonomyPredictor, cast(object, taxonomy_model.model()))
+        ml_model = taxonomy_model.model()
 
     while True:
         if mode == TaxonomyMode.LLM and pipeline_config.resume_openai_batches:
