@@ -25,10 +25,11 @@ on:
       # scripts/ and scans update.sh. ETL Quality runs the same check on etl/**.
       - "scripts/**"
       - "update.sh"
-      - ".github/workflows/oss-quality.yml"
-      - ".github/workflows/frontend-quality.yml"
+      # The env-docs check reads the env: blocks of every workflow.
+      - ".github/workflows/**"
   push:
     branches: [ main ]
+    # frontend/** and branding/** are pull request only: changes reach main through PRs.
     paths:
       - "README.md"
       - "CONTRIBUTING.md"
@@ -46,8 +47,8 @@ on:
       # scripts/ and scans update.sh. ETL Quality runs the same check on etl/**.
       - "scripts/**"
       - "update.sh"
-      - ".github/workflows/oss-quality.yml"
-      - ".github/workflows/frontend-quality.yml"
+      # The env-docs check reads the env: blocks of every workflow.
+      - ".github/workflows/**"
 
 permissions:
   contents: read
