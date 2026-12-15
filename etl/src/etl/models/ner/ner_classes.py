@@ -8,6 +8,7 @@ Datasets live in `ner_datasets.py`; BIOES helpers live in `bioes.py`.
 # pyright: reportUnknownVariableType=false, reportUnknownMemberType=false, reportUnknownArgumentType=false, reportAny=false, reportUnnecessaryComparison=false
 
 # Standard library
+import logging
 import os
 from typing import Protocol, TYPE_CHECKING, TypedDict, cast
 import yaml
@@ -60,6 +61,8 @@ else:
             tags_to_spans,
         )
 
+
+logger = logging.getLogger(__name__)
 
 # ASCII-only, length-preserving lowercase (A-Z -> a-z)
 _ASCII_LOWER_TBL = str.maketrans({chr(i): chr(i + 32) for i in range(65, 91)})
@@ -432,11 +435,9 @@ class NERTagger(pl.LightningModule):
             class_weight_map[label_name] = weight
             class_weights.append(weight)
         class_weight_tensor = torch.tensor(class_weights, dtype=torch.float32)
-        print(
-            "NER class weights: "
-            + ", ".join(
-                f"{label} -> {weight:g}" for label, weight in class_weight_map.items()
-            )
+        logger.info(
+            "NER class weights: %s",
+            ", ".join(f"{label} -> {weight:g}" for label, weight in class_weight_map.items()),
         )
         self.class_weight_map = class_weight_map
         self.focal_loss_fn = FocalLoss(

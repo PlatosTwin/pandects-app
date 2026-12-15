@@ -5,6 +5,8 @@ The expected values were produced by the code on origin/main 926f1349. They pin
 behavior, not correctness: a change in any value means the NER output changed.
 """
 
+import contextlib
+import io
 import os
 import re
 import subprocess
@@ -388,6 +390,29 @@ class NerTaggerLoadTests(unittest.TestCase):
                     )
                 self.assertEqual(tok.call_args.kwargs["local_files_only"], local_files_only)
                 self.assertEqual(model.call_args.kwargs["local_files_only"], local_files_only)
+
+    def test_class_weights_go_to_the_log_not_stdout(self) -> None:
+        stdout = io.StringIO()
+        with (
+            patch("etl.models.ner.ner_classes.AutoTokenizer.from_pretrained"),
+            patch(
+                "etl.models.ner.ner_classes.AutoModelForTokenClassification.from_pretrained",
+                return_value=MagicMock(),
+            ),
+            contextlib.redirect_stdout(stdout),
+            self.assertLogs("etl.models.ner.ner_classes", level="INFO") as logs,
+        ):
+            _ = NERTagger(
+                model_name="fake/base",
+                num_labels=len(LABELS),
+                id2label=dict(ID2LABEL),
+                learning_rate=1e-5,
+                weight_decay=0.0,
+                warmup_steps_pct=0.1,
+            )
+
+        self.assertEqual(stdout.getvalue(), "")
+        self.assertIn("NER class weights: O -> 1", logs.output[0])
 
 
 class NerTrainerDeviceTests(unittest.TestCase):
