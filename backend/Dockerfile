@@ -6,9 +6,6 @@ FROM python:${PYTHON_VERSION}-slim
 
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
-      build-essential \
-      pkg-config \
-      libmariadb-dev \
       nodejs \
       npm \
     && rm -rf /var/lib/apt/lists/*
