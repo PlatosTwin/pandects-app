@@ -31,115 +31,65 @@ from etl.defs.resources import (
 )
 from etl.utils.batch_keys import agreement_batch_key
 from etl.utils.logical_job_runs import MANAGED_JOB_STAGE_SEQUENCE
-from fakes import FakeOpenAIShell
+from fakes import (
+    FakeDB,
+    FakeEngine,
+    FakeLog,
+    FakeOpenAIClient,
+    FakeResult,
+    LogLevel,
+    RecordingConnection,
+    result_spec,
+)
 
 
-class _FakeLog:
-    def info(self, *_args: object, **_kwargs: object) -> None:
-        return None
+# The old hand-written log offered only these levels.
+_LOG_LEVELS: tuple[LogLevel, ...] = ("info", "warning")
+# The old hand-written result offered only these methods.
+_RESULT = result_spec("mappings", "fetchall", "first", "scalars", scalars=result_spec("all"))
 
-    def warning(self, *_args: object, **_kwargs: object) -> None:
-        return None
-
-
-class _FakeResult:
-    def __init__(self, *, rows: list[dict[str, object]] | None = None) -> None:
-        self._rows = rows or []
-
-    class _Scalars:
-        def __init__(self, values: list[object]) -> None:
-            self._values = values
-
-        def all(self) -> list[object]:
-            return self._values
-
-    def mappings(self) -> "_FakeResult":
-        return self
-
-    def fetchall(self) -> list[dict[str, object]]:
-        return self._rows
-
-    def first(self) -> dict[str, object] | None:
-        return self._rows[0] if self._rows else None
-
-    def scalars(self) -> "_FakeResult._Scalars":
-        values = [next(iter(row.values()), None) for row in self._rows]
-        return _FakeResult._Scalars(values)
+_SECTION_ROW: dict[str, object] = {
+    "agreement_uuid": "agreement-1",
+    "section_uuid": "section-1",
+    "article_title": "ARTICLE I",
+    "article_title_normed": "tax matters",
+    "section_title": "Section 1.1 Taxes",
+    "section_title_normed": "taxes",
+    "xml_content": "<section>Tax text</section>",
+    "xml_version": 2,
+    "section_standard_id": None,
+    "section_standard_id_gold_label": None,
+}
 
 
-class _FakeConn:
-    def execute(self, statement: object, _params: object | None = None) -> _FakeResult:
-        sql = str(statement)
-        if "AND status = 'verified'" in sql:
-            return _FakeResult(rows=[])
-        if "latest ai_repair_attempted XML rows" in sql:
-            return _FakeResult(rows=[])
-        if "latest=1, and ai_repair_attempted=0" in sql:
-            return _FakeResult(rows=[])
-        if "SELECT DISTINCT s.agreement_uuid" in sql:
-            return _FakeResult(rows=[{"agreement_uuid": "agreement-1"}])
-        if "FROM pdx.sections s" in sql and "section_uuid" in sql:
-            return _FakeResult(
-                rows=[
-                    {
-                        "agreement_uuid": "agreement-1",
-                        "section_uuid": "section-1",
-                        "article_title": "ARTICLE I",
-                        "article_title_normed": "tax matters",
-                        "section_title": "Section 1.1 Taxes",
-                        "section_title_normed": "taxes",
-                        "xml_content": "<section>Tax text</section>",
-                        "xml_version": 2,
-                        "section_standard_id": None,
-                        "section_standard_id_gold_label": None,
-                    }
-                ]
-            )
-        return _FakeResult(rows=[])
-
-
-class _FakeBeginContext:
-    def __init__(self, conn: _FakeConn) -> None:
-        self._conn = conn
-
-    def __enter__(self) -> _FakeConn:
-        return self._conn
-
-    def __exit__(self, *_exc: object) -> None:
-        return None
-
-
-class _FakeEngine:
-    def __init__(self) -> None:
-        self._conn = _FakeConn()
-
-    def begin(self) -> _FakeBeginContext:
-        return _FakeBeginContext(self._conn)
-
-
-class _FakeDB:
-    def __init__(self) -> None:
-        self.database = "pdx"
-        self._engine = _FakeEngine()
-
-    def get_engine(self) -> _FakeEngine:
-        return self._engine
-
-
-class _FakeBatchFiles:
-    def create(self, **_kwargs: object) -> SimpleNamespace:
-        return SimpleNamespace(id="file-1")
-
-
-class _FakeBatchAPI:
-    def create(self, **_kwargs: object) -> SimpleNamespace:
-        return SimpleNamespace(
-            id="batch-1",
-            status="in_progress",
-            input_file_id="file-1",
-            output_file_id=None,
-            error_file_id=None,
+def _respond(sql: str, _params: object) -> FakeResult:
+    """Empty queues, except one agreement and one tax section for the section reads."""
+    if any(
+        marker in sql
+        for marker in (
+            "AND status = 'verified'",
+            "latest ai_repair_attempted XML rows",
+            "latest=1, and ai_repair_attempted=0",
         )
+    ):
+        return FakeResult()
+    if "SELECT DISTINCT s.agreement_uuid" in sql:
+        return FakeResult([{"agreement_uuid": "agreement-1"}])
+    if "FROM pdx.sections s" in sql and "section_uuid" in sql:
+        return FakeResult([_SECTION_ROW])
+    return FakeResult()
+
+
+def _fake_log() -> FakeLog:
+    return FakeLog(allow=_LOG_LEVELS)
+
+
+def _fake_conn() -> RecordingConnection:
+    return RecordingConnection(_respond, result_spec=_RESULT)
+
+
+def _fake_db() -> FakeDB[RecordingConnection]:
+    return FakeDB(_fake_conn())
 
 
 def _fallback_scope(
@@ -173,12 +123,12 @@ _CLEANUP_A_REPAIR_STAGES = (
 )
 
 
-class _CountingDB(_FakeDB):
+class _CountingDB(FakeDB[RecordingConnection]):
     def __init__(self) -> None:
-        super().__init__()
+        super().__init__(_fake_conn())
         self.engine_requests = 0
 
-    def get_engine(self) -> _FakeEngine:
+    def get_engine(self) -> FakeEngine[RecordingConnection]:
         self.engine_requests += 1
         return super().get_engine()
 
@@ -208,7 +158,7 @@ def _run_stage_on_resume(asset: object, active_run: dict[str, object]) -> dict[s
         decorated_fn = getattr(getattr(asset, "op").compute_fn, "decorated_fn")
         try:
             result = decorated_fn(
-                cast(AssetExecutionContext, cast(object, SimpleNamespace(log=_FakeLog()))),
+                cast(AssetExecutionContext, cast(object, SimpleNamespace(log=_fake_log()))),
                 cast(DBResource, cast(object, db)),
                 PipelineConfig(),
                 ["agreement-1"],
@@ -228,8 +178,8 @@ def _run_stage_on_resume(asset: object, active_run: dict[str, object]) -> dict[s
 
 class IngestionCleanupScopeResumeTests(unittest.TestCase):
     def test_cleanup_a_xml_verify_does_not_resume_unrelated_stranded_batch(self) -> None:
-        db = _FakeDB()
-        context = SimpleNamespace(log=_FakeLog())
+        db = _fake_db()
+        context = SimpleNamespace(log=_fake_log())
         pipeline_config = cast(
             PipelineConfig,
             cast(object, SimpleNamespace(xml_agreement_batch_size=10, resume_openai_batches=True, xml_enable_llm_verification=True)),
@@ -261,8 +211,8 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
         self.assertEqual(result, [])
 
     def test_cleanup_a_ai_repair_enqueue_uses_scope_specific_batch_keys(self) -> None:
-        context = SimpleNamespace(log=_FakeLog())
-        db = _FakeDB()
+        context = SimpleNamespace(log=_fake_log())
+        db = _fake_db()
         pipeline_config = cast(
             PipelineConfig,
             cast(
@@ -316,8 +266,8 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
         )
 
     def test_cleanup_b_ai_repair_enqueue_does_not_resume_unrelated_global_batches(self) -> None:
-        context = SimpleNamespace(log=_FakeLog())
-        db = _FakeDB()
+        context = SimpleNamespace(log=_fake_log())
+        db = _fake_db()
         pipeline_config = cast(
             PipelineConfig,
             cast(
@@ -384,8 +334,8 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
         self.assertTrue(all("batch_key" in call.kwargs for call in fetch_batch.call_args_list))
 
     def test_cleanup_b_ai_repair_enqueue_skips_when_failed_run_already_reached_later_stage(self) -> None:
-        context = SimpleNamespace(log=_FakeLog())
-        db = _FakeDB()
+        context = SimpleNamespace(log=_fake_log())
+        db = _fake_db()
         pipeline_config = cast(
             PipelineConfig,
             cast(
@@ -428,8 +378,8 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
         self.assertEqual(result, [])
 
     def test_cleanup_a_post_repair_build_does_not_defer_for_unrelated_verify_batch(self) -> None:
-        db = _FakeDB()
-        context = SimpleNamespace(log=_FakeLog())
+        db = _fake_db()
+        context = SimpleNamespace(log=_fake_log())
         pipeline_config = cast(
             PipelineConfig,
             cast(object, SimpleNamespace(xml_agreement_batch_size=10, resume_openai_batches=True, xml_enable_llm_verification=True)),
@@ -458,8 +408,8 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
         self.assertEqual(result, [])
 
     def test_cleanup_a_post_repair_verify_does_not_resume_unrelated_stranded_batch(self) -> None:
-        db = _FakeDB()
-        context = SimpleNamespace(log=_FakeLog())
+        db = _fake_db()
+        context = SimpleNamespace(log=_fake_log())
         pipeline_config = cast(
             PipelineConfig,
             cast(object, SimpleNamespace(xml_agreement_batch_size=10, resume_openai_batches=True, xml_enable_llm_verification=True)),
@@ -491,8 +441,8 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
         self.assertEqual(result, [])
 
     def test_cleanup_a_taxonomy_uses_full_scope_batch_key_for_create_and_resume(self) -> None:
-        context = SimpleNamespace(log=_FakeLog())
-        db = SimpleNamespace(database="pdx", get_engine=lambda: _FakeEngine())
+        context = SimpleNamespace(log=_fake_log())
+        db = SimpleNamespace(database="pdx", get_engine=lambda: FakeEngine(_fake_conn()))
         taxonomy_model = SimpleNamespace(model=lambda: object())
         pipeline_config = SimpleNamespace(
             taxonomy_agreement_batch_size=10,
@@ -535,8 +485,8 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
         self.assertEqual(create_batch.call_args.kwargs["batch_key_override"], expected_scope_key)
 
     def test_cleanup_a_tax_module_uses_scope_batch_key_for_resume_and_create(self) -> None:
-        context = SimpleNamespace(log=_FakeLog())
-        db = _FakeDB()
+        context = SimpleNamespace(log=_fake_log())
+        db = _fake_db()
         pipeline_config = cast(
             PipelineConfig,
             cast(
@@ -586,7 +536,7 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
             patch("etl.defs.k_tax_module_asset._create_llm_lines", return_value=[{"custom_id": "line-1"}]) as create_lines,
             patch(
                 "etl.defs.k_tax_module_asset._oai_client",
-                return_value=FakeOpenAIShell(files=_FakeBatchFiles(), batches=_FakeBatchAPI()),
+                return_value=FakeOpenAIClient(offer=("files.create", "batches.create")),
             ),
             patch("etl.defs.k_tax_module_asset._resume_and_apply_tax_module_batch", return_value=None),
         ):
