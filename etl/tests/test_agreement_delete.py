@@ -4,6 +4,7 @@ from pathlib import Path
 
 from etl.utils.agreement_delete import (
     AGREEMENT_KEYED_DELETE_TABLES,
+    KEPT_TABLES,
     PAGE_KEYED_DELETE_TABLES,
     SIGNATURE_STORE_TABLES,
     delete_duplicate_agreements,
@@ -23,10 +24,6 @@ _SCHEMA_FILES = (
 _KEY_COLUMNS = frozenset({"agreement_uuid", "page_uuid"})
 # delete_duplicate_agreements deletes these itself, after the keyed tables.
 _DELETED_LAST = frozenset({"agreements", "pages"})
-# Keyed tables that the delete leaves in place today. The owner has not yet
-# ruled whether their rows go with the agreement. Do not add to this list
-# without a ruling.
-_AWAITING_RULING = frozenset({"reader_index", "agent_review_log"})
 
 _DBML_TABLE = re.compile(r"^Table (\w+) \{(.*?)^\}", re.S | re.M)
 _DBML_COLUMN = re.compile(r"^\s+(\w+) ", re.M)
@@ -66,7 +63,7 @@ class AgreementDeleteSchemaTests(unittest.TestCase):
             | set(PAGE_KEYED_DELETE_TABLES)
             | set(SIGNATURE_STORE_TABLES)
             | _DELETED_LAST
-            | _AWAITING_RULING
+            | set(KEPT_TABLES)
         )
         missing = sorted(set(_keyed_tables()) - accounted)
         self.assertEqual(
@@ -85,8 +82,12 @@ class AgreementDeleteSchemaTests(unittest.TestCase):
             if table in tables:
                 self.assertIn("page_uuid", tables[table], table)
 
-    def test_tables_awaiting_a_ruling_still_exist(self) -> None:
-        self.assertEqual(sorted(_AWAITING_RULING - set(_keyed_tables())), [])
+    def test_kept_tables_are_only_the_agent_review_log(self) -> None:
+        # Owner ruling 2026-12-15. Do not add a table without a ruling.
+        self.assertEqual(KEPT_TABLES, ("agent_review_log",))
+        self.assertIn("agent_review_log", _keyed_tables())
+        self.assertIn("reader_index", AGREEMENT_KEYED_DELETE_TABLES)
+        self.assertNotIn("agent_review_log", AGREEMENT_KEYED_DELETE_TABLES)
 
 
 class DeleteDuplicateAgreementsTests(unittest.TestCase):
