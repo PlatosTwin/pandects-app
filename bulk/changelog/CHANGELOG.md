@@ -11,7 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-9 changes: 3 notable, 6 minor.
+10 changes: 3 notable, 7 minor.
+
+| Area | Breaking | Notable | Minor | Total |
+| --- | ---: | ---: | ---: | ---: |
+| Schema | – | – | 1 | 1 |
+| Data | – | 2 | 1 | 3 |
+| API | – | – | 2 | 2 |
+| MCP | – | 1 | 3 | 4 |
 
 ### Notable (3)
 
@@ -61,7 +68,7 @@ the MCP surface. Machine-readable version:
 
   A search call over the per-account rate limit still returns JSON-RPC -32602 with the same message. The error now also has a data object: category "rate_limited", limit ("search" for the 120 search calls per minute, "text_query" for the 30 search_sections calls with a text_query per minute), limit_per_minute, window_seconds, retry_after_seconds and retryable true. A client can use category to tell a rate limit from a bad argument. Each server worker process counts calls on its own, so an account can make up to the limit once per worker.
 
-### Minor (6)
+### Minor (7)
 
 - **Schema:** sections.gold_label_model has a new value, agent, for section taxonomy labels written by an AI agent.
 
@@ -70,6 +77,12 @@ the MCP surface. Machine-readable version:
   About 14,250 labels in 137 agreements ingested in December 2026 carry the new value. In the working data they had a label and a NULL gold_label_model; none of them was in a published dump before. A query that lists or filters the known model names should allow for the new value.
 
   **Tables:** `sections`
+
+- **Data:** Two law firms that were listed under several names are merged: Johnston Allison & Hord and Wikborg Rein.
+
+  The counsel table loses four rows. Johnston, Allison & Hord, P.A. and Johnston, Allison & Hord, PA join Johnston Allison & Hord. Wikborg, Rein & Co. and Wikborg Rein Advokatfirma AS join Wikborg Rein. agreement_counsel and the leaderboard and filter-option summaries use the kept name. The counsel text printed in each agreement (raw_name) does not change.
+
+  **Tables:** `counsel`, `agreement_counsel`, `agreement_counsel_leaderboard_summary`, `agreement_filter_option_summary`
 
 - **API:** ReaderOutlineNode has a new optional boolean field, inferred, for outline numbers the filed text does not print.
 

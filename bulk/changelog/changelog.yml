@@ -23,6 +23,15 @@
 # minor = additive/cosmetic.
 
 unreleased:
+- type: data
+  severity: minor
+  summary: 'Two law firms that were listed under several names are merged: Johnston Allison & Hord and Wikborg Rein.'
+  details: >
+    The counsel table loses four rows. Johnston, Allison & Hord, P.A. and Johnston, Allison &
+    Hord, PA join Johnston Allison & Hord. Wikborg, Rein & Co. and Wikborg Rein Advokatfirma AS
+    join Wikborg Rein. agreement_counsel and the leaderboard and filter-option summaries use
+    the kept name. The counsel text printed in each agreement (raw_name) does not change.
+  tables: [counsel, agreement_counsel, agreement_counsel_leaderboard_summary, agreement_filter_option_summary]
 - type: mcp
   severity: notable
   summary: 'MCP now reports protocol version 2025-06-18 by default, and a search rate-limit error carries details in its JSON-RPC data field.'

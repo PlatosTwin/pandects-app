@@ -1,6 +1,6 @@
 import unittest
 
-from etl.domain.counsel import format_counsel_display_name, split_counsel_names
+from etl.domain.counsel import canonicalize_counsel_name, format_counsel_display_name, split_counsel_names
 
 
 def _split(value: str) -> list[str | None]:
@@ -44,7 +44,31 @@ SINGLE_FIRM_NAMES: list[str] = [
 ]
 
 
+# Each printed form names one firm, so it must give the same stored name and key.
+ONE_FIRM_FORMS: dict[str, list[str]] = {
+    "Johnston Allison & Hord": ["Johnston, Allison & Hord, P.A.", "Johnston, Allison & Hord, PA"],
+    "Richards, Layton & Finger": [
+        "Richards, Layton & Finger, P.A.",
+        "Richards Layton & Finger, P.A.",
+        "Richards, Layton & Finger, PA",
+    ],
+    "Robinson Bradshaw & Hinson": [
+        "Robinson, Bradshaw & Hinson, P.A.",
+        "Robinson Bradshaw & Hinson, P.A.",
+        "Robinson Bradshaw & Hinson, PA",
+    ],
+    "Wikborg Rein": ["Wikborg, Rein & Co.", "Wikborg Rein Advokatfirma AS"],
+}
+
+
 class CounselSplitTests(unittest.TestCase):
+    def test_forms_of_one_firm_share_a_name_and_key(self) -> None:
+        for name, forms in ONE_FIRM_FORMS.items():
+            for form in forms:
+                with self.subTest(form=form):
+                    self.assertEqual(_split(form), [name])
+                    self.assertEqual(canonicalize_counsel_name(form), canonicalize_counsel_name(name))
+
     def test_joined_firms_are_split(self) -> None:
         for value, expected in JOINED_CASES:
             with self.subTest(value=value):
