@@ -72,11 +72,12 @@ class DBResourceTests(unittest.TestCase):
         db = self._db()
 
         with patch("etl.defs.resources.create_engine") as mock_create_engine, _no_listeners():
-            engine = db.get_engine()
+            db.get_engine()
+            dispose = mock_create_engine.return_value.dispose
             db.teardown_after_execution(cast(dg.InitResourceContext, cast(object, None)))
             replacement = db.get_engine()
 
-        engine.dispose.assert_called_once_with()
+        dispose.assert_called_once_with()
         self.assertEqual(mock_create_engine.call_count, 2)
         self.assertIsNot(replacement, None)
 
