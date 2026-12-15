@@ -1,4 +1,5 @@
 # pyright: reportAny=false
+import os
 import sqlite3
 import unittest
 from collections.abc import Generator
@@ -103,6 +104,62 @@ class DBResourceTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "Invalid schema name"):
                         _ = db.get_engine()
                 mock_create_engine.assert_not_called()
+
+    def _db_at(self, host: str) -> DBResource:
+        return DBResource(host=host, port="3306", user="u", password="p", database="pdx")
+
+    def test_get_engine_accepts_local_hosts_without_any_setting(self) -> None:
+        for host in ("127.0.0.1", "localhost", "LOCALHOST", "::1", "[::1]"):
+            with self.subTest(host=host):
+                with (
+                    patch.dict(os.environ, {}, clear=True),
+                    patch("etl.defs.resources.create_engine") as mock_create_engine,
+                    _no_listeners(),
+                ):
+                    _ = self._db_at(host).get_engine()
+                mock_create_engine.assert_called_once()
+
+    def test_get_engine_refuses_a_host_that_is_not_local(self) -> None:
+        for host in ("db.example.com", "10.0.0.5", "pandects-db.fly.dev"):
+            with self.subTest(host=host):
+                with (
+                    patch.dict(os.environ, {}, clear=True),
+                    patch("etl.defs.resources.create_engine") as mock_create_engine,
+                ):
+                    with self.assertRaisesRegex(ValueError, "not local.*ETL_ALLOWED_DB_HOSTS"):
+                        _ = self._db_at(host).get_engine()
+                mock_create_engine.assert_not_called()
+
+    def test_get_engine_accepts_a_host_listed_in_the_setting(self) -> None:
+        with (
+            patch.dict(os.environ, {"ETL_ALLOWED_DB_HOSTS": " other.example , db.Example.com "}, clear=True),
+            patch("etl.defs.resources.create_engine") as mock_create_engine,
+            _no_listeners(),
+        ):
+            _ = self._db_at("DB.example.com").get_engine()
+        mock_create_engine.assert_called_once()
+
+    def test_get_engine_always_refuses_fly_private_network_hosts(self) -> None:
+        for host in ("pandects-db.flycast", "pandects-db.internal", "PANDECTS-DB.FLYCAST."):
+            with self.subTest(host=host):
+                with (
+                    patch.dict(os.environ, {"ETL_ALLOWED_DB_HOSTS": host}, clear=True),
+                    patch("etl.defs.resources.create_engine") as mock_create_engine,
+                ):
+                    with self.assertRaisesRegex(ValueError, "Fly private network"):
+                        _ = self._db_at(host).get_engine()
+                mock_create_engine.assert_not_called()
+
+    def test_get_engine_logs_the_target_once(self) -> None:
+        db = self._db()
+        with (
+            patch("etl.defs.resources.create_engine"),
+            _no_listeners(),
+            self.assertLogs("etl.defs.resources", level="INFO") as logs,
+        ):
+            _ = db.get_engine()
+            _ = db.get_engine()
+        self.assertEqual(logs.output, ["INFO:etl.defs.resources:ETL database: 127.0.0.1:3306/pdx"])
 
     def test_teardown_disposes_the_engine(self) -> None:
         db = self._db()
