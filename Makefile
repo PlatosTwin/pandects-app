@@ -10,7 +10,7 @@ ETL_VENV := .venv
 # Same version as the ruff step in .github/workflows/etl-quality.yml.
 RUFF := uv tool run ruff@0.17.7
 
-.PHONY: help backend-test backend-test-one backend-typecheck api-check dev-backend-safe \
+.PHONY: help backend-test backend-test-one backend-typecheck api-check regen-api dev-backend-safe \
 	frontend-test frontend-typecheck frontend-lint dev-frontend docs-build \
 	etl-typecheck etl-test etl-lint env-docs-check changelog-render ci-local
 
@@ -21,6 +21,7 @@ help:
 		'  make backend-test-one T=backend.tests.test_x[.Class.test_name]  Run one backend test module or test' \
 		'  make backend-typecheck    Run backend basedpyright checks' \
 		'  make api-check            Check the committed OpenAPI specs and frontend API types are current' \
+		'  make regen-api            Regenerate the OpenAPI specs, frontend API types and docs API pages' \
 		'  make dev-backend-safe     Run the Flask backend with main DB reflection disabled' \
 		'  make frontend-test        Run frontend tests' \
 		'  make frontend-typecheck   Run frontend TypeScript checks' \
@@ -51,6 +52,11 @@ backend-typecheck:
 api-check:
 	$(CAFFEINATE) env SKIP_MAIN_DB_REFLECTION=1 $(BACKEND_PYTHON) -m backend.scripts.export_openapi --check
 	cd frontend && $(CAFFEINATE) npm run check:api
+
+# Writes what api-check checks, plus the docs API pages. Needs npm ci in
+# frontend/ and yarn install in docs/ first.
+regen-api:
+	$(CAFFEINATE) ./update.sh
 
 dev-backend-safe:
 	$(CAFFEINATE) env SKIP_MAIN_DB_REFLECTION=1 FLASK_APP=backend.app backend/venv/bin/flask run --port 5113

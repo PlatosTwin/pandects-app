@@ -1,20 +1,13 @@
-# Fly Postgres Notes
+# Auth database (Fly Postgres)
 
-## Purpose
+This folder is for maintainers. Outside contributors do not need it: without `AUTH_DATABASE_URI`, the backend uses a local SQLite file (see [ENVIRONMENT.md](../ENVIRONMENT.md)).
 
-`pg/` documents maintainer access patterns for the separate auth database when it is hosted on Fly Postgres.
+## What runs in production
 
-## Who this is for
-
-This directory is maintainer-oriented. Outside contributors normally do not need anything here because local auth defaults to sqlite.
-
-## Main use case
-
-This directory exists only as maintainer reference for auth DB access patterns.
-
-## Important note
-
-Do not treat anything in this directory as part of normal public onboarding. It is optional and maintainer-only.
+- The production auth database (users, sessions, API keys, legal acceptances) is a Fly Postgres app. It is separate from the main MariaDB database that holds the agreements.
+- The backend reaches it over the Fly private network. `fly.toml` here records the app's machine size, volume, services and health checks.
+- Nothing in this repository deploys this app. No workflow reads `pg/`, and `fly.toml` here changes nothing until a maintainer runs `fly deploy` by hand.
+- Only Alembic changes the schema. The backend's Fly release command (`python3 -m backend.init_auth_db`, see `backend/fly.toml`) runs the migrations in `backend/migrations/` before each backend deploy. See "Auth DB schema migrations" in [backend/README.md](../backend/README.md).
 
 ## Wiping the auth tables
 
