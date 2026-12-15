@@ -161,12 +161,20 @@ For each case the judge picks `fix` (label or tag-text fixes), `hand_accept` (th
 .venv/bin/python -m etl.agent step sections --uuids-file W/xml_repair_r1/applied_uuids.txt --apply
 ```
 
-The apply step also limits how much body text a repair may change, so that a repair cannot hide or rewrite agreement text. A skip with one of these reasons is correct: report the agreement for the owner and leave it.
+A small repair is applied on the judge's word. A large repair needs a second review, so that no single judge can hide or rewrite agreement text. Agents settle these cases themselves: do not send a curable agreement to the owner.
 
-- A text fix may add or remove only `<section>` and `<article>` heading tags, and each tag must keep its partner on the same page. Page markers stay as they are.
-- Changed body text may not pass 300 characters around one page or 1,000 characters for the agreement, summed over all rounds. Body text that a label fix moves out of or into the body counts too.
-- An agreement whose current pages build no XML that parses goes to the owner.
-- An agreement with an earlier repair that has no logged measure goes to the owner.
+A repair needs a second review when one of these holds:
+
+- A text fix changes tag-like text other than `<section>` and `<article>` heading tags (a `<page>` marker, stray HTML such as `<u>`), or leaves a heading tag without its partner on the same page.
+- The text fixes change more than a few characters outside the heading tags (80 per fix, 160 per page, 400 per agreement).
+- The changed body text passes 600 characters around one page or 3,000 characters for the agreement, summed over all rounds. Body text that a label fix moves out of or into the body counts too.
+- A body page that leaves the body has heading tags or more than 300 words.
+- The current pages build no XML that parses, or an earlier repair of the agreement has no logged measure.
+- The XML to hand-accept has a `<page>` marker with more than 20 characters of text.
+
+For each such repair, `validate` writes the request `W/xml_repair_r1/second/<uuid>.md`: the reasons, and the page texts before and after the fixes. Give each request to a second reviewer, an agent that did not write that repair. The reviewer writes `second/<uuid>.json` in the format the request gives. Then run `validate` and `apply` again. Without the approval, apply skips the agreement with the reason "needs a second review". An approval holds only for the exact output file it names, and apply logs it with its reasons in `agent_review_log` (action `second_review`).
+
+No review lifts these: a fix may never change a `<pageUUID>` marker or add invisible format characters, no heading title may hold more than 300 characters, and a `fix` must pass the hard rules in the simulated rebuild.
 
 `sections` runs first so that a hand-accepted XML gets its sections before `xml_build` looks at it. Repeat with a new folder (`r2`, `r3`) for what is still invalid. An XML that a person set invalid is retired and never comes back through this contract. Never invent sections: a printed article without section headings stays article-level text.
 
@@ -226,6 +234,8 @@ Done means every agreement in scope is `processed`, `invalid_agreement`, `retire
 | `in/<uuid>.*` | `prepare` | What the judge reads |
 | `out/<uuid>.json` | the judge | One judgment per agreement |
 | `applied_uuids.txt` | `apply` | The uuid file for the next steps; written only when something was applied |
+| `second/<uuid>.md` | `validate` (xml-repair) | The request for a second review of a large repair |
+| `second/<uuid>.json` | the second reviewer | The approval or refusal of that repair |
 | `owner_actions.json` | `apply` (validity, duplicates) | Decisions that need the owner, such as a copy to retire |
 | `PROVIDER.json` | `judge` | Which output files the billed provider wrote; absent on an agent run |
 
