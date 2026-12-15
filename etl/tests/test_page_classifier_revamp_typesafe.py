@@ -151,6 +151,20 @@ class FetchPageJudgmentsTests(unittest.TestCase):
         # The first failed write does not stop the loop: every page's judgment reaches the cache.
         self.assertEqual(len(stored), len(DOCUMENT.page_texts))
 
+    def test_the_shared_session_pools_one_connection_per_worker(self) -> None:
+        sessions: list[requests.Session] = []
+
+        def request(session: requests.Session, _api_key: str, _state: dict[str, str]) -> tj.PageJudgment:
+            sessions.append(session)
+            return _judgment()
+
+        with mock.patch.object(tj, "_request_judgment", side_effect=request):
+            _ = tj.fetch_page_judgments([DOCUMENT], api_key="k")
+
+        adapter = sessions[0].get_adapter(tj.TYPESAFE_API_URL)
+        assert isinstance(adapter, requests.adapters.HTTPAdapter)
+        self.assertEqual(adapter.poolmanager.connection_pool_kw["maxsize"], tj.TYPESAFE_CONCURRENCY)
+
     def test_non_retryable_status_raises(self) -> None:
         with mock.patch.object(requests.Session, "post", return_value=_response(402)), mock.patch.object(
             time, "sleep"
