@@ -62,10 +62,7 @@ def _service_deps(query: MagicMock, *, text_search_available: bool = True) -> Ma
     deps.Agreements = Agreements
     deps.LatestSectionsSearch = LatestSectionsSearch
     deps.SectionTextSearch = SectionTextSearch if text_search_available else None
-    deps._dedupe_preserve_order = lambda values: values
-    deps._to_int = lambda value, default=0: int(cast(int, value))
-    deps._row_mapping_as_dict = lambda row: dict(cast(dict[str, object], row))
-    deps._pagination_metadata.return_value = {}
+    deps._cached_exact_query_count.return_value = 0
     deps._estimated_latest_sections_search_table_rows.return_value = 0
     return deps
 

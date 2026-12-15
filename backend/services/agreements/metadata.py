@@ -7,6 +7,7 @@ from decimal import Decimal
 from typing import Any
 
 from backend.core.deps import AgreementsDeps
+from backend.models.main_db import agreement_year_expr
 
 
 # ---------------------------------------------------------------------------
@@ -55,7 +56,7 @@ def agreement_metadata_columns(deps: AgreementsDeps) -> list[Any]:
     columns: list[Any] = []
     for name in AGREEMENT_METADATA_COLUMNS:
         if name == "year":
-            columns.append(deps._agreement_year_expr().label("year"))
+            columns.append(agreement_year_expr().label("year"))
         else:
             columns.append(getattr(agreements, name).label(name))
     return columns

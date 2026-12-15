@@ -16,6 +16,13 @@ from backend.services.agreements.metadata import (
     agreement_metadata_columns,
     row_to_agreement_metadata,
 )
+from backend.models.main_db import (
+    agreement_latest_xml_join_condition,
+    coalesced_section_standard_ids,
+    parse_section_standard_ids,
+    section_latest_xml_join_condition,
+)
+from backend.core.runtime_utils import row_mapping_as_dict
 
 
 # ---------------------------------------------------------------------------
@@ -35,7 +42,7 @@ def get_agreement_row(
         columns.append(xml.xml.label("xml"))
     row = (
         deps.db.session.query(*columns)
-        .join(xml, deps._agreement_latest_xml_join_condition())
+        .join(xml, agreement_latest_xml_join_condition())
         .filter(
             agreements.agreement_uuid == agreement_uuid,
             agreement_is_public_eligible_expr(agreements),
@@ -44,7 +51,7 @@ def get_agreement_row(
     )
     if row is None:
         return None
-    return deps._row_mapping_as_dict(cast(object, row))
+    return row_mapping_as_dict(cast(object, row))
 
 
 def get_agreement(
@@ -99,7 +106,7 @@ def get_reader_index_row(
     row = (
         deps.db.session.query(*columns)
         .select_from(agreements)
-        .join(xml, deps._agreement_latest_xml_join_condition())
+        .join(xml, agreement_latest_xml_join_condition())
         .join(
             reader_index,
             and_(
@@ -115,7 +122,7 @@ def get_reader_index_row(
     )
     if row is None:
         return None
-    return deps._row_mapping_as_dict(cast(object, row))
+    return row_mapping_as_dict(cast(object, row))
 
 
 def reader_index_etag(
@@ -167,7 +174,7 @@ def list_agreement_sections(deps: AgreementsDeps, agreement_uuid: str) -> dict[s
     db = deps.db
     agreement_exists = (
         db.session.query(agreements.agreement_uuid)
-        .join(xml, deps._agreement_latest_xml_join_condition())
+        .join(xml, agreement_latest_xml_join_condition())
         .filter(
             agreements.agreement_uuid == agreement_uuid,
             agreement_is_public_eligible_expr(agreements),
@@ -185,7 +192,7 @@ def list_agreement_sections(deps: AgreementsDeps, agreement_uuid: str) -> dict[s
             sections.section_title.label("section_title"),
             sections.article_order.label("article_order"),
             sections.section_order.label("section_order"),
-            deps._coalesced_section_standard_ids().label("section_standard_ids"),
+            coalesced_section_standard_ids().label("section_standard_ids"),
         )
         .join(
             xml,
@@ -212,9 +219,9 @@ def list_agreement_sections(deps: AgreementsDeps, agreement_uuid: str) -> dict[s
                 "section_title": row_map.get("section_title"),
                 "article_order": row_map.get("article_order"),
                 "section_order": row_map.get("section_order"),
-                "standard_id": deps._parse_section_standard_ids(row_map.get("section_standard_ids")),
+                "standard_id": parse_section_standard_ids(row_map.get("section_standard_ids")),
             }
-            for row_map in (deps._row_mapping_as_dict(row) for row in rows)
+            for row_map in (row_mapping_as_dict(row) for row in rows)
         ],
     }
 
@@ -231,12 +238,12 @@ def get_section(deps: AgreementsDeps, section_uuid: str) -> dict[str, object] | 
         deps.db.session.query(
             sections.agreement_uuid.label("agreement_uuid"),
             sections.section_uuid.label("section_uuid"),
-            deps._coalesced_section_standard_ids().label("section_standard_ids"),
+            coalesced_section_standard_ids().label("section_standard_ids"),
             sections.xml_content.label("xml_content"),
             sections.article_title.label("article_title"),
             sections.section_title.label("section_title"),
         )
-        .join(deps.XML, deps._section_latest_xml_join_condition())
+        .join(deps.XML, section_latest_xml_join_condition())
         .join(agreements, agreements.agreement_uuid == sections.agreement_uuid)
         .filter(
             sections.section_uuid == section_uuid,
@@ -246,8 +253,8 @@ def get_section(deps: AgreementsDeps, section_uuid: str) -> dict[str, object] | 
     )
     if row is None:
         return None
-    row_map = deps._row_mapping_as_dict(cast(object, row))
-    standard_ids = deps._parse_section_standard_ids(row_map.get("section_standard_ids"))
+    row_map = row_mapping_as_dict(cast(object, row))
+    standard_ids = parse_section_standard_ids(row_map.get("section_standard_ids"))
     return {
         "agreement_uuid": row_map.get("agreement_uuid"),
         "section_uuid": row_map.get("section_uuid"),

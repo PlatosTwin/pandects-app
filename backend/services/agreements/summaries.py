@@ -12,6 +12,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from backend.core.deps import AgreementsDeps
 from backend.services.agreements.metadata import to_float_or_none
 from backend.services.counsel_leaderboards import build_counsel_leaderboards_from_summary_rows
+from backend.core.runtime_utils import row_mapping_as_dict, to_int
 
 logger = logging.getLogger(__name__)
 
@@ -91,18 +92,18 @@ def metadata_field_coverage(deps: AgreementsDeps) -> list[dict[str, object]]:
         .all()
     )
     sorted_rows = sorted(
-        (deps._row_mapping_as_dict(cast(object, row)) for row in rows),
+        (row_mapping_as_dict(cast(object, row)) for row in rows),
         key=metadata_field_coverage_sort_key,
     )
     return [
         {
             "field": row_dict.get("field_name"),
             "label": row_dict.get("label"),
-            "ingested_eligible_agreements": deps._to_int(row_dict.get("ingested_eligible_agreements")),
-            "ingested_covered_agreements": deps._to_int(row_dict.get("ingested_covered_agreements")),
+            "ingested_eligible_agreements": to_int(row_dict.get("ingested_eligible_agreements")),
+            "ingested_covered_agreements": to_int(row_dict.get("ingested_covered_agreements")),
             "ingested_coverage_pct": to_float_or_none(row_dict.get("ingested_coverage_pct")),
-            "processed_eligible_agreements": deps._to_int(row_dict.get("processed_eligible_agreements")),
-            "processed_covered_agreements": deps._to_int(row_dict.get("processed_covered_agreements")),
+            "processed_eligible_agreements": to_int(row_dict.get("processed_eligible_agreements")),
+            "processed_covered_agreements": to_int(row_dict.get("processed_covered_agreements")),
             "processed_coverage_pct": to_float_or_none(row_dict.get("processed_coverage_pct")),
             "note": row_dict.get("note"),
         }
@@ -131,7 +132,7 @@ def agreements_status_summary_payload(deps: AgreementsDeps) -> dict[str, object]
         .first()
     )
     overview = (
-        deps._row_mapping_as_dict(cast(object, overview_row)) if overview_row is not None else {}
+        row_mapping_as_dict(cast(object, overview_row)) if overview_row is not None else {}
     )
     rows = (
         db.session.execute(
@@ -149,21 +150,21 @@ def agreements_status_summary_payload(deps: AgreementsDeps) -> dict[str, object]
     )
     years: list[dict[str, object]] = []
     for row in rows:
-        row_dict = deps._row_mapping_as_dict(cast(object, row))
+        row_dict = row_mapping_as_dict(cast(object, row))
         years.append(
             {
-                "year": deps._to_int(row_dict.get("year")),
+                "year": to_int(row_dict.get("year")),
                 "color": row_dict.get("color"),
                 "current_stage": row_dict.get("current_stage"),
-                "count": deps._to_int(row_dict.get("count")),
+                "count": to_int(row_dict.get("count")),
             }
         )
     return {
         "years": years,
         "latest_filing_date": _iso_date_or_none(overview.get("latest_filing_date")),
-        "metadata_covered_agreements": deps._to_int(overview.get("metadata_covered_agreements")),
+        "metadata_covered_agreements": to_int(overview.get("metadata_covered_agreements")),
         "metadata_coverage_pct": to_float_or_none(overview.get("metadata_coverage_pct")),
-        "taxonomy_covered_sections": deps._to_int(overview.get("taxonomy_covered_sections")),
+        "taxonomy_covered_sections": to_int(overview.get("taxonomy_covered_sections")),
         "taxonomy_coverage_pct": to_float_or_none(overview.get("taxonomy_coverage_pct")),
         "metadata_field_coverage": metadata_field_coverage(deps),
     }
@@ -186,12 +187,12 @@ def agreements_deal_types_summary_payload(deps: AgreementsDeps) -> dict[str, obj
     )
     years: list[dict[str, object]] = []
     for row in rows:
-        row_dict = deps._row_mapping_as_dict(cast(object, row))
+        row_dict = row_mapping_as_dict(cast(object, row))
         years.append(
             {
-                "year": deps._to_int(row_dict.get("year")),
+                "year": to_int(row_dict.get("year")),
                 "deal_type": str(row_dict.get("deal_type") or "unknown"),
-                "count": deps._to_int(row_dict.get("count")),
+                "count": to_int(row_dict.get("count")),
             }
         )
     return {"years": years}
@@ -226,7 +227,7 @@ def agreements_corpus_summary_payload(deps: AgreementsDeps) -> dict[str, object]
     # Agreements a user can browse and search (eligible, latest XML verified);
     # `agreements` counts every eligible agreement ingested.
     try:
-        processed_agreements = deps._to_int(
+        processed_agreements = to_int(
             cast(
                 object,
                 db.session.execute(
@@ -237,15 +238,15 @@ def agreements_corpus_summary_payload(deps: AgreementsDeps) -> dict[str, object]
     except SQLAlchemyError:
         logger.warning("agreement_index_summary_count_failed", exc_info=True)
         processed_agreements = None
-    row_dict = deps._row_mapping_as_dict(cast(object, row)) if row is not None else {}
+    row_dict = row_mapping_as_dict(cast(object, row)) if row is not None else {}
     overview = (
-        deps._row_mapping_as_dict(cast(object, overview_row)) if overview_row is not None else {}
+        row_mapping_as_dict(cast(object, overview_row)) if overview_row is not None else {}
     )
     return {
-        "agreements": deps._to_int(row_dict.get("agreements")),
+        "agreements": to_int(row_dict.get("agreements")),
         "processed_agreements": processed_agreements,
-        "sections": deps._to_int(row_dict.get("sections")),
-        "pages": deps._to_int(row_dict.get("pages")),
+        "sections": to_int(row_dict.get("sections")),
+        "pages": to_int(row_dict.get("pages")),
         "latest_filing_date": _iso_date_or_none(overview.get("latest_filing_date")),
     }
 
@@ -265,5 +266,5 @@ def counsel_leaderboards_payload(deps: AgreementsDeps) -> dict[str, object]:
         .all()
     )
     return build_counsel_leaderboards_from_summary_rows(
-        [deps._row_mapping_as_dict(cast(object, row)) for row in rows]
+        [row_mapping_as_dict(cast(object, row)) for row in rows]
     )

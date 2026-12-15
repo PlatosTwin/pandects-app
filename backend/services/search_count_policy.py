@@ -8,6 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.core.deps import SectionsServiceDeps
+from backend.core.runtime_utils import to_int
 
 
 class _CompilableStatement(Protocol):
@@ -37,7 +38,6 @@ def estimated_query_row_count(deps: SectionsServiceDeps, query: object) -> int |
     if not deps._SEARCH_EXPLAIN_ESTIMATE_ENABLED:
         return None
     db = deps.db
-    to_int = deps._to_int
     bind = db.session.get_bind()
     if bind.dialect.name == "sqlite":
         return None
@@ -89,7 +89,7 @@ def estimated_latest_sections_search_table_rows(deps: SectionsServiceDeps) -> in
         return None
     if row is None:
         return None
-    return deps._to_int(row.get("TABLE_ROWS"))
+    return to_int(row.get("TABLE_ROWS"))
 
 
 def sections_total_count_metadata(

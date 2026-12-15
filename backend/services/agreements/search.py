@@ -40,6 +40,13 @@ from backend.services.snippets import (
     text_match_snippet,
 )
 from backend.core.text_search import TEXT_SEARCH_MAX_STATEMENT_SECONDS, compile_phrase_text_pattern
+from backend.models.main_db import (
+    agreement_latest_xml_join_condition,
+    expand_taxonomy_standard_ids_cached,
+    parse_section_standard_ids,
+    standard_id_filter_expr,
+)
+from backend.core.runtime_utils import pagination_metadata, row_mapping_as_dict, to_int
 
 
 # Budget for the text plan when no sort-ordered fallback exists (all_terms/any_terms).
@@ -152,7 +159,7 @@ def _search_agreements_direct(
     agreements = deps.Agreements
     direct_query = (
         deps.db.session.query(*agreement_metadata_columns(deps))
-        .join(deps.XML, deps._agreement_latest_xml_join_condition())
+        .join(deps.XML, agreement_latest_xml_join_condition())
         .filter(agreement_is_public_eligible_expr(agreements))
     )
     direct_query = apply_agreement_filters(
@@ -182,7 +189,7 @@ def _search_agreements_direct(
         else build_search_count_cache_key("agreements_search:direct", parsed_args)
     )
     total_count = deps._cached_exact_query_count(direct_query, cache_key=count_cache_key)
-    meta = deps._pagination_metadata(
+    meta = pagination_metadata(
         total_count=total_count,
         page=page,
         page_size=page_size,
@@ -191,7 +198,7 @@ def _search_agreements_direct(
     )
     results: list[dict[str, object]] = []
     for row in page_rows:
-        payload = row_to_agreement_metadata(deps._row_mapping_as_dict(row))
+        payload = row_to_agreement_metadata(row_mapping_as_dict(row))
         payload["match_count"] = 0
         payload["matched_sections"] = []
         results.append(payload)
@@ -205,11 +212,11 @@ def _search_agreements_direct(
     }
 
 
-def _expanded_standard_ids(deps: AgreementsDeps, standard_ids: list[str]) -> list[str]:
+def _expanded_standard_ids(standard_ids: list[str]) -> list[str]:
     if not standard_ids:
         return []
     standard_ids_key = tuple(sorted({value for value in standard_ids if value}))
-    return list(deps._expand_taxonomy_standard_ids_cached(standard_ids_key))
+    return list(expand_taxonomy_standard_ids_cached(standard_ids_key))
 
 
 def _build_agreement_search_match_query(
@@ -235,9 +242,9 @@ def _build_agreement_search_match_query(
         agreement_counsel=deps.AgreementCounsel,
         counsel=deps.Counsel,
     )
-    expanded = _expanded_standard_ids(deps, parsed_args["standard_id"])
+    expanded = _expanded_standard_ids(parsed_args["standard_id"])
     if expanded:
-        q = q.filter(deps._standard_id_filter_expr(expanded))
+        q = q.filter(standard_id_filter_expr(expanded))
     section_uuid = parsed_args["section_uuid"]
     if section_uuid and section_uuid.strip():
         q = q.filter(latest.section_uuid == section_uuid.strip())
@@ -266,7 +273,7 @@ def _taxonomy_only_aggregated_query(
         return None
     if has_agreement_filters(args_mapping(parsed_args)):
         return None
-    expanded = _expanded_standard_ids(deps, parsed_args["standard_id"])
+    expanded = _expanded_standard_ids(parsed_args["standard_id"])
     if not expanded:
         return None
     mapping = deps.LatestSectionsSearchStandardId
@@ -330,7 +337,7 @@ def _search_agreements_by_clause(
         else build_search_count_cache_key("agreements_search:clause", parsed_args)
     )
     total_count = deps._cached_exact_query_count(aggregated_query, cache_key=count_cache_key)
-    meta = deps._pagination_metadata(
+    meta = pagination_metadata(
         total_count=total_count,
         page=page,
         page_size=page_size,
@@ -341,12 +348,12 @@ def _search_agreements_by_clause(
     agreement_ids: list[str] = []
     match_count_by_agreement: dict[str, int] = {}
     for row in page_rows:
-        row_map = deps._row_mapping_as_dict(row)
+        row_map = row_mapping_as_dict(row)
         agreement_id = row_map.get("agreement_uuid")
         if not isinstance(agreement_id, str):
             continue
         agreement_ids.append(agreement_id)
-        match_count_by_agreement[agreement_id] = deps._to_int(row_map.get("match_count"))
+        match_count_by_agreement[agreement_id] = to_int(row_map.get("match_count"))
 
     matched_sections_by_agreement: dict[str, list[dict[str, object]]] = defaultdict(list)
     if agreement_ids:
@@ -387,7 +394,7 @@ def _search_agreements_by_clause(
             .all(),
         )
         for row in preview_rows:
-            row_map = deps._row_mapping_as_dict(row)
+            row_map = row_mapping_as_dict(row)
             agreement_id = row_map.get("agreement_uuid")
             if not isinstance(agreement_id, str):
                 continue
@@ -396,7 +403,7 @@ def _search_agreements_by_clause(
                     "section_uuid": row_map.get("section_uuid"),
                     "article_title": row_map.get("article_title"),
                     "section_title": row_map.get("section_title"),
-                    "standard_id": deps._parse_section_standard_ids(
+                    "standard_id": parse_section_standard_ids(
                         row_map.get("section_standard_ids")
                     ),
                     "snippet": strip_xml_snippet(row_map.get("xml_content")),
@@ -438,7 +445,7 @@ def _agreement_results_for_ids(
     )
     details_by_id: dict[str, dict[str, object]] = {}
     for row in detail_rows:
-        row_map = deps._row_mapping_as_dict(row)
+        row_map = row_mapping_as_dict(row)
         agreement_id = row_map.get("agreement_uuid")
         if isinstance(agreement_id, str):
             details_by_id[agreement_id] = row_map
@@ -482,9 +489,9 @@ def _section_level_predicates(
 ) -> list[Any]:
     latest = deps.LatestSectionsSearch
     predicates: list[Any] = []
-    expanded = _expanded_standard_ids(deps, parsed_args["standard_id"])
+    expanded = _expanded_standard_ids(parsed_args["standard_id"])
     if expanded:
-        predicates.append(deps._standard_id_filter_expr(expanded))
+        predicates.append(standard_id_filter_expr(expanded))
     section_uuid = parsed_args["section_uuid"]
     if section_uuid and section_uuid.strip():
         predicates.append(latest.section_uuid == section_uuid.strip())
@@ -630,7 +637,7 @@ def _search_agreements_by_text(
     agreement_ids = [
         agreement_id
         for row in page_rows
-        for agreement_id in [deps._row_mapping_as_dict(row).get("agreement_uuid")]
+        for agreement_id in [row_mapping_as_dict(row).get("agreement_uuid")]
         if isinstance(agreement_id, str)
     ]
 
@@ -677,7 +684,7 @@ def _search_agreements_by_text(
         match_count_by_agreement=match_count_by_agreement,
         matched_sections_by_agreement=matched_sections_by_agreement,
     )
-    meta = deps._pagination_metadata(
+    meta = pagination_metadata(
         total_count=total_count,
         page=page,
         page_size=page_size,
@@ -732,15 +739,15 @@ def _text_matched_sections(
     )
     ordered_by_agreement: dict[str, list[tuple[int, int, str]]] = defaultdict(list)
     for row in rows:
-        row_map = deps._row_mapping_as_dict(row)
+        row_map = row_mapping_as_dict(row)
         agreement_id = row_map.get("agreement_uuid")
         section_uuid = row_map.get("section_uuid")
         if not isinstance(agreement_id, str) or not isinstance(section_uuid, str):
             continue
         ordered_by_agreement[agreement_id].append(
             (
-                deps._to_int(row_map.get("article_order")),
-                deps._to_int(row_map.get("section_order")),
+                to_int(row_map.get("article_order")),
+                to_int(row_map.get("section_order")),
                 section_uuid,
             )
         )
@@ -769,7 +776,7 @@ def _text_matched_sections(
     )
     details_by_section: dict[str, dict[str, object]] = {}
     for row in detail_rows:
-        row_map = deps._row_mapping_as_dict(row)
+        row_map = row_mapping_as_dict(row)
         section_uuid = row_map.get("section_uuid")
         if isinstance(section_uuid, str):
             details_by_section[section_uuid] = row_map
@@ -788,7 +795,7 @@ def _text_matched_sections(
                 "section_uuid": section_uuid,
                 "article_title": detail.get("article_title"),
                 "section_title": detail.get("section_title"),
-                "standard_id": deps._parse_section_standard_ids(detail.get("section_standard_ids")),
+                "standard_id": parse_section_standard_ids(detail.get("section_standard_ids")),
                 "snippet": snippet or None,
                 "matched_terms": matched_terms,
             }

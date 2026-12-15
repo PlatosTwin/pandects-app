@@ -9,6 +9,7 @@ from sqlalchemy import text
 from sqlalchemy.dialects import mysql as mysql_dialect
 
 from backend.core.caching import clear_all_ttl_caches
+from backend.models.main_db import agreement_year_expr, year_from_filing_date_value
 
 from backend.tests.support.main_dataset import MainRoutesTestCase
 
@@ -407,7 +408,7 @@ class ReferenceDataRoutesTests(MainRoutesTestCase):
             patch.object(self.app_module.db.session, "get_bind", return_value=mysql_bind),
         ):
             compiled = str(
-                self.app_module._agreement_year_expr().compile(
+                agreement_year_expr().compile(
                     dialect=mysql_dialect.dialect(),
                     compile_kwargs={"literal_binds": True},
                 )
@@ -419,10 +420,10 @@ class ReferenceDataRoutesTests(MainRoutesTestCase):
 
     def test_year_from_filing_date_value_accepts_date_objects(self):
         self.assertEqual(
-            self.app_module._year_from_filing_date_value(datetime(2024, 1, 1, 12, 0, 0)),
+            year_from_filing_date_value(datetime(2024, 1, 1, 12, 0, 0)),
             2024,
         )
-        self.assertEqual(self.app_module._year_from_filing_date_value(date(2023, 6, 1)), 2023)
+        self.assertEqual(year_from_filing_date_value(date(2023, 6, 1)), 2023)
 
     def test_naics_hierarchy(self):
         client = self.app.test_client()

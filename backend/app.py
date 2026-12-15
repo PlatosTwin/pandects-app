@@ -90,18 +90,11 @@ from backend.models.main_db import (
     TaxonomyL3,
     XML,
     agreement_latest_xml_join_condition as _agreement_latest_xml_join_condition,
-    agreement_year_expr as _agreement_year_expr,
     coalesced_section_standard_ids as _coalesced_section_standard_ids,
-    expand_tax_clause_taxonomy_standard_ids_cached as _expand_tax_clause_taxonomy_standard_ids_cached,
-    expand_taxonomy_standard_ids_cached as _expand_taxonomy_standard_ids_cached,
     metadata as _main_db_metadata,
     parse_section_standard_ids as _parse_section_standard_ids,
     schema_prefix as _schema_prefix,
     section_latest_xml_join_condition as _section_latest_xml_join_condition,
-    standard_id_filter_expr as _standard_id_filter_expr,
-    standard_id_agreement_filter_expr as _standard_id_agreement_filter_expr,
-    tax_clause_standard_id_filter_expr as _tax_clause_standard_id_filter_expr,
-    year_from_filing_date_value as _year_from_filing_date_value,
 )
 from backend.core.deps import (
     AgreementsDeps,
@@ -129,7 +122,7 @@ from backend.mcp.routes import McpDeps, register_mcp_routes
 from backend.routes.telemetry import register_telemetry_routes
 from backend.core import rate_limit as _rate_limit
 from backend.core.config import configure_app as _configure_app_core
-from backend.core.ids import SECTION_ID_RE, UUID_RE
+from backend.core.ids import UUID_RE
 from backend.core.errors import (
     json_error as _json_error,
     register_error_handlers as _register_error_handlers,
@@ -142,14 +135,8 @@ from backend.core.hooks import (
     set_security_headers as _set_security_headers_core,
 )
 from backend.core.runtime_utils import (
-    decode_agreements_cursor as _decode_agreements_cursor,
-    dedupe_preserve_order as _dedupe_preserve_order,
-    encode_agreements_cursor as _encode_agreements_cursor,
     load_json as _core_load_json,
     load_query as _core_load_query,
-    pagination_metadata as _pagination_metadata,
-    row_mapping_as_dict as _row_mapping_as_dict,
-    to_int as _to_int,
     utc_now as _utc_now,
     utc_today as _utc_today,
 )
@@ -310,17 +297,9 @@ def _build_sections_service_deps() -> SectionsServiceDeps:
         SectionTextSearch=SectionTextSearch,
         Sections=Sections,
         _SEARCH_EXPLAIN_ESTIMATE_ENABLED=_SEARCH_EXPLAIN_ESTIMATE_ENABLED,
-        _to_int=_to_int,
         _cached_exact_query_count=_cached_exact_query_count,
         _estimated_query_row_count=_estimated_query_row_count,
         _estimated_latest_sections_search_table_rows=_estimated_latest_sections_search_table_rows,
-        _row_mapping_as_dict=_row_mapping_as_dict,
-        _pagination_metadata=_pagination_metadata,
-        _dedupe_preserve_order=_dedupe_preserve_order,
-        _expand_taxonomy_standard_ids_cached=_expand_taxonomy_standard_ids_cached,
-        _standard_id_filter_expr=_standard_id_filter_expr,
-        _parse_section_standard_ids=_parse_section_standard_ids,
-        _year_from_filing_date_value=_year_from_filing_date_value,
     )
 
 
@@ -357,13 +336,7 @@ def _build_tax_clauses_service_deps() -> TaxClausesServiceDeps:
         TaxClauseTaxonomyL2=TaxClauseTaxonomyL2,
         TaxClauseTaxonomyL3=TaxClauseTaxonomyL3,
         XML=XML,
-        _to_int=_to_int,
         _cached_exact_query_count=_cached_exact_query_count,
-        _row_mapping_as_dict=_row_mapping_as_dict,
-        _pagination_metadata=_pagination_metadata,
-        _expand_tax_clause_taxonomy_standard_ids_cached=_expand_tax_clause_taxonomy_standard_ids_cached,
-        _tax_clause_standard_id_filter_expr=_tax_clause_standard_id_filter_expr,
-        _year_from_filing_date_value=_year_from_filing_date_value,
     )
 
 
@@ -395,29 +368,12 @@ def _build_route_deps() -> tuple[SectionsDeps, AgreementsDeps, ReferenceDataDeps
         TaxClauseTaxonomyL3=TaxClauseTaxonomyL3,
         ReaderIndex=ReaderIndex,
         XML=XML,
-        _SECTION_ID_RE=SECTION_ID_RE,
-        _agreement_latest_xml_join_condition=_agreement_latest_xml_join_condition,
-        _agreement_year_expr=_agreement_year_expr,
-        _coalesced_section_standard_ids=_coalesced_section_standard_ids,
         _current_access_context=_current_access_context,
-        _decode_agreements_cursor=_decode_agreements_cursor,
-        _expand_taxonomy_standard_ids_cached=_expand_taxonomy_standard_ids_cached,
-        _expand_tax_clause_taxonomy_standard_ids_cached=_expand_tax_clause_taxonomy_standard_ids_cached,
-        _tax_clause_standard_id_filter_expr=_tax_clause_standard_id_filter_expr,
-        _encode_agreements_cursor=_encode_agreements_cursor,
         _load_query=_load_query,
-        _pagination_metadata=_pagination_metadata,
-        _parse_section_standard_ids=_parse_section_standard_ids,
         _redact_agreement_xml=_redact_agreement_xml,
-        _row_mapping_as_dict=_row_mapping_as_dict,
         _schema_prefix=_schema_prefix,
-        _section_latest_xml_join_condition=_section_latest_xml_join_condition,
-        _standard_id_filter_expr=_standard_id_filter_expr,
-        _standard_id_agreement_filter_expr=_standard_id_agreement_filter_expr,
         _cached_exact_query_count=_cached_exact_query_count,
         _estimated_query_row_count=_estimated_query_row_count,
-        _to_int=_to_int,
-        _year_from_filing_date_value=_year_from_filing_date_value,
         db=db,
     )
     reference_data_deps = ReferenceDataDeps(
