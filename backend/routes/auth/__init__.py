@@ -7,10 +7,11 @@ import re
 import secrets
 from datetime import timedelta
 from functools import partial
+from collections.abc import Callable
 from typing import cast
 from urllib.parse import urlencode
 
-from flask import Blueprint, Flask, abort, jsonify, make_response, request, current_app
+from flask import Blueprint, Flask, Response, abort, jsonify, make_response, request, current_app
 from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.exceptions import HTTPException
 
@@ -38,14 +39,13 @@ from backend.routes.auth.website_auth import (
 from backend.routes.auth.zitadel_api import ZitadelApiClient
 from backend.routes.auth.zitadel_api import _TOKEN_CACHE
 from backend.routes.auth.zitadel_config import (
+    _add_zitadel_resource_audience,
     _build_pkce_challenge,
     _website_zitadel_redirect_uri,
-    _zitadel_audience,
     _zitadel_authorization_endpoint,
     _zitadel_client_id,
     _zitadel_google_idp_id,
     _zitadel_redirect_uri,
-    _zitadel_resource,
     _zitadel_scopes,
     _zitadel_token_endpoint,
 )
@@ -71,6 +71,45 @@ _ZITADEL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.@-]{0,199}$")
 _SUPPORT_CONTACT_EMAIL_SPELLED_OUT = (
     SUPPORT_CONTACT_EMAIL.replace("@", " [at] ").replace(".", " [dot] ")
 )
+
+
+def _zitadel_authorize_start(
+    deps: AuthDeps,
+    *,
+    redirect_uri: Callable[[AuthDeps], str],
+    cookie_fields: dict[str, str],
+    set_cookie: Callable[[Response, dict[str, str]], None],
+    leading_params: dict[str, str] | None = None,
+    trailing_params: dict[str, str] | None = None,
+) -> Response:
+    """Start a ZITADEL PKCE sign-in: return the authorize URL and set the state cookie.
+
+    ``leading_params`` go before resource and audience, ``trailing_params``
+    after them, so each start route keeps its parameter order.
+    """
+    state = secrets.token_urlsafe(32)
+    code_verifier = secrets.token_urlsafe(64)
+    code_challenge = _build_pkce_challenge(code_verifier)
+    cookie_payload = {"state": state, "code_verifier": code_verifier, **cookie_fields}
+    params = {
+        "client_id": _zitadel_client_id(),
+        "redirect_uri": redirect_uri(deps),
+        "response_type": "code",
+        "scope": _zitadel_scopes(),
+        "state": state,
+        "code_challenge": code_challenge,
+        "code_challenge_method": "S256",
+        **(leading_params or {}),
+    }
+    _add_zitadel_resource_audience(params)
+    params.update(trailing_params or {})
+
+    resp = make_response(
+        jsonify({"authorize_url": f"{_zitadel_authorization_endpoint()}?{urlencode(params)}"})
+    )
+    resp.headers["Cache-Control"] = "no-store"
+    set_cookie(resp, cookie_payload)
+    return resp
 
 
 def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
@@ -218,41 +257,12 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         _ = user
 
         next_path = deps._safe_next_path(request.args.get("next")) or "/account"
-        state = secrets.token_urlsafe(32)
-        code_verifier = secrets.token_urlsafe(64)
-        code_challenge = _build_pkce_challenge(code_verifier)
-        cookie_payload = {
-            "state": state,
-            "code_verifier": code_verifier,
-            "next": next_path,
-            "provider": "zitadel",
-        }
-        params = {
-            "client_id": _zitadel_client_id(),
-            "redirect_uri": _zitadel_redirect_uri(deps),
-            "response_type": "code",
-            "scope": _zitadel_scopes(),
-            "state": state,
-            "code_challenge": code_challenge,
-            "code_challenge_method": "S256",
-        }
-        resource = _zitadel_resource()
-        audience = _zitadel_audience()
-        if resource:
-            params["resource"] = resource
-        if audience:
-            params["audience"] = audience
-
-        resp = make_response(
-            jsonify(
-                {
-                    "authorize_url": f"{_zitadel_authorization_endpoint()}?{urlencode(params)}",
-                }
-            )
+        return _zitadel_authorize_start(
+            deps,
+            redirect_uri=_zitadel_redirect_uri,
+            cookie_fields={"next": next_path, "provider": "zitadel"},
+            set_cookie=_set_zitadel_link_cookie,
         )
-        resp.headers["Cache-Control"] = "no-store"
-        _set_zitadel_link_cookie(resp, cookie_payload)
-        return resp
 
     @auth_blp.route("/external-subjects/zitadel/complete", methods=["POST"])
     def auth_zitadel_link_complete():
@@ -300,12 +310,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             "code_verifier": code_verifier,
             "redirect_uri": _zitadel_redirect_uri(deps),
         }
-        resource = _zitadel_resource()
-        audience = _zitadel_audience()
-        if resource:
-            token_data["resource"] = resource
-        if audience:
-            token_data["audience"] = audience
+        _add_zitadel_resource_audience(token_data)
 
         try:
             token_payload = deps._oidc_fetch_json(_zitadel_token_endpoint(), data=token_data)
@@ -371,47 +376,20 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         if prompt is not None and prompt not in allowed_prompts:
             abort(400, description="Unsupported auth prompt.")
 
-        state = secrets.token_urlsafe(32)
-        code_verifier = secrets.token_urlsafe(64)
-        code_challenge = _build_pkce_challenge(code_verifier)
-        cookie_payload = {
-            "state": state,
-            "code_verifier": code_verifier,
-            "next": next_path,
-            "provider": provider_name,
-        }
-        params = {
-            "client_id": _zitadel_client_id(),
-            "redirect_uri": _website_zitadel_redirect_uri(deps),
-            "response_type": "code",
-            "scope": _zitadel_scopes(),
-            "state": state,
-            "code_challenge": code_challenge,
-            "code_challenge_method": "S256",
-        }
-        resource = _zitadel_resource()
-        audience = _zitadel_audience()
-        if resource:
-            params["resource"] = resource
-        if audience:
-            params["audience"] = audience
+        trailing_params: dict[str, str] = {}
         if prompt is not None:
-            params["prompt"] = prompt
+            trailing_params["prompt"] = prompt
         if provider_name == "google":
             idp_hint = os.environ.get("AUTH_ZITADEL_GOOGLE_IDP_HINT", "").strip()
             if idp_hint:
-                params["idp_hint"] = idp_hint
-
-        resp = make_response(
-            jsonify(
-                {
-                    "authorize_url": f"{_zitadel_authorization_endpoint()}?{urlencode(params)}",
-                }
-            )
+                trailing_params["idp_hint"] = idp_hint
+        return _zitadel_authorize_start(
+            deps,
+            redirect_uri=_website_zitadel_redirect_uri,
+            cookie_fields={"next": next_path, "provider": provider_name},
+            set_cookie=_set_zitadel_web_cookie,
+            trailing_params=trailing_params,
         )
-        resp.headers["Cache-Control"] = "no-store"
-        _set_zitadel_web_cookie(resp, cookie_payload)
-        return resp
 
     @auth_blp.route("/mcp-token/start", methods=["GET"])
     def auth_mcp_token_start():
@@ -422,43 +400,13 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         _ = user
 
         next_path = deps._safe_next_path(request.args.get("next")) or "/account"
-        state = secrets.token_urlsafe(32)
-        code_verifier = secrets.token_urlsafe(64)
-        code_challenge = _build_pkce_challenge(code_verifier)
-        cookie_payload = {
-            "state": state,
-            "code_verifier": code_verifier,
-            "next": next_path,
-            "provider": "zitadel",
-            "flow": "mcp_token",
-        }
-        params = {
-            "client_id": _zitadel_client_id(),
-            "redirect_uri": _website_zitadel_redirect_uri(deps),
-            "response_type": "code",
-            "scope": _zitadel_scopes(),
-            "state": state,
-            "code_challenge": code_challenge,
-            "code_challenge_method": "S256",
-            "prompt": "login",
-        }
-        resource = _zitadel_resource()
-        audience = _zitadel_audience()
-        if resource:
-            params["resource"] = resource
-        if audience:
-            params["audience"] = audience
-
-        resp = make_response(
-            jsonify(
-                {
-                    "authorize_url": f"{_zitadel_authorization_endpoint()}?{urlencode(params)}",
-                }
-            )
+        return _zitadel_authorize_start(
+            deps,
+            redirect_uri=_website_zitadel_redirect_uri,
+            cookie_fields={"next": next_path, "provider": "zitadel", "flow": "mcp_token"},
+            set_cookie=_set_zitadel_web_cookie,
+            leading_params={"prompt": "login"},
         )
-        resp.headers["Cache-Control"] = "no-store"
-        _set_zitadel_web_cookie(resp, cookie_payload)
-        return resp
 
     @auth_blp.route("/zitadel/google/start", methods=["GET"])
     def auth_zitadel_google_start():

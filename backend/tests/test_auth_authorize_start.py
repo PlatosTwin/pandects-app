@@ -259,6 +259,36 @@ class AuthorizeStartPinTests(_ZitadelCase):
             _url(_base_params("https://app.example.com/web-callback") + [("prompt", "login")]),
         )
 
+    def test_missing_config_errors_keep_their_order(self) -> None:
+        token = self._verified_token()
+        paths = (
+            "/v1/auth/external-subjects/zitadel/start",
+            "/v1/auth/zitadel/start",
+            "/v1/auth/mcp-token/start",
+        )
+        unset_redirects = {
+            "MCP_ZITADEL_REDIRECT_URI": "",
+            "AUTH_ZITADEL_REDIRECT_URI": "",
+            "PUBLIC_FRONTEND_BASE_URL": "",
+        }
+        for path in paths:
+            with self.subTest(path=path):
+                with patch.dict(os.environ, {**unset_redirects, "MCP_ZITADEL_CLIENT_ID": ""}):
+                    res = self.client.get(path, headers={"Authorization": f"Bearer {token}"})
+                self.assertEqual(
+                    (res.status_code, res.get_json()["message"]),
+                    (503, "ZITADEL linking is not configured (missing MCP_ZITADEL_CLIENT_ID)."),
+                )
+                with patch.dict(os.environ, unset_redirects):
+                    res = self.client.get(path, headers={"Authorization": f"Bearer {token}"})
+                self.assertEqual(
+                    (res.status_code, res.get_json()["message"]),
+                    (503, "Google auth is not configured (missing PUBLIC_FRONTEND_BASE_URL)."),
+                )
+                with patch.dict(os.environ, {"MCP_ZITADEL_AUDIENCE": "", "MCP_OIDC_AUDIENCE": ""}):
+                    with self.assertRaisesRegex(RuntimeError, "MCP_OIDC_AUDIENCE is required"):
+                        self.client.get(path, headers={"Authorization": f"Bearer {token}"})
+
     def test_start_cookie_is_secure_when_samesite_none(self) -> None:
         with patch.dict(os.environ, {"SESSION_COOKIE_SAMESITE": "none", "SESSION_COOKIE_SECURE": "1"}):
             res = self._start("/v1/auth/zitadel/start")
