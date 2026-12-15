@@ -10,20 +10,20 @@ from __future__ import annotations
 import json
 import logging
 import time
-from datetime import date, datetime
-from decimal import Decimal
-from typing import Any, cast
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from typing import cast
 from uuid import uuid4
 
 from flask import Response, g, jsonify, make_response, request, stream_with_context
 from marshmallow import ValidationError
 from werkzeug.exceptions import BadRequest, HTTPException
 
-from backend.auth.mcp_runtime import mcp_protocol_version
+from backend.auth.mcp_runtime import McpAuthError, McpPrincipal, mcp_protocol_version
 from backend.mcp.metrics import get_mcp_metrics_registry
 from backend.mcp.routes.deps import McpDeps
 from backend.mcp.tools import McpOutputValidationError, McpToolResult, call_tool
-from backend.mcp.tools.shared import AgentVisibleBadRequest
+from backend.mcp.tools.shared import AgentVisibleBadRequest, _json_compatible_structure
 from backend.services.usage import record_mcp_tool_usage
 
 
@@ -159,20 +159,6 @@ def _apply_protocol_headers(response: Response) -> Response:
     return response
 
 
-def _json_compatible(value: object) -> object:
-    if isinstance(value, datetime):
-        return value.isoformat()
-    if isinstance(value, date):
-        return value.isoformat()
-    if isinstance(value, Decimal):
-        return float(value)
-    if isinstance(value, dict):
-        return {str(key): _json_compatible(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_json_compatible(item) for item in value]
-    return value
-
-
 # Above this many characters the JSON mirror is dropped. Full-text XML pages
 # (list_agreements with include_xml, uncapped get_sections_batch) run to tens of MB,
 # and a second copy in content would raise peak memory on the 1 GB serving VM by a
@@ -206,13 +192,13 @@ def _tool_call_result(result: McpToolResult) -> dict[str, object]:
 
 
 def _json_response(payload: dict[str, object], status_code: int) -> Response:
-    return make_response(jsonify(_json_compatible(payload)), status_code)
+    return make_response(jsonify(_json_compatible_structure(payload)), status_code)
 
 
 def _sse_body(payload: dict[str, object]) -> str:
     event_id = uuid4().hex
     try:
-        data = json.dumps(_json_compatible(payload), separators=(",", ":"))
+        data = json.dumps(_json_compatible_structure(payload), separators=(",", ":"))
     except TypeError:
         logger.exception("mcp_sse_payload_serialization_failed")
         raise
@@ -300,12 +286,135 @@ def _encode_sse_event(payload: dict[str, object]) -> str:
     return _sse_body(payload)
 
 
+@dataclass(frozen=True)
+class ToolCallError:
+    """A failed tools/call, as the JSON-RPC error both dispatch paths send."""
+
+    code: int
+    message: str
+    data: object | None = None
+    # Used by the JSON path only: an SSE stream has already sent its 200 status.
+    status_code: int = 200
+    www_authenticate: str | None = None
+
+    def error_payload(self) -> dict[str, object]:
+        payload: dict[str, object] = {"code": self.code, "message": self.message}
+        if self.data is not None:
+            payload["data"] = self.data
+        return payload
+
+
+def _auth_error_response(exc: McpAuthError, *, request_id: object) -> Response:
+    metrics_registry.record_auth_failure(status_code=exc.status_code)
+    return _json_rpc_error(
+        request_id=request_id,
+        code=-32001 if exc.status_code == 401 else -32003,
+        message=exc.message,
+        data={
+            "category": "authentication",
+            "status_code": exc.status_code,
+            "reason": exc.reason,
+            "action": exc.action,
+            "client_message": exc.client_message,
+        },
+        status_code=exc.status_code,
+        www_authenticate=exc.www_authenticate,
+    )
+
+
+def _dispatch_tool_call(
+    invoke: Callable[[], McpToolResult],
+    *,
+    tool_name: str,
+    request_id: object,
+    principal: McpPrincipal,
+) -> McpToolResult | ToolCallError:
+    """Run one tool call and map its failures to the shared JSON-RPC error contract.
+
+    The JSON and SSE paths both dispatch through here, so their error codes,
+    messages, logs and metrics are the same. ``invoke`` runs the tool; each path
+    passes its own so a test can patch the ``call_tool`` it imports.
+    """
+    started_at = time.perf_counter()
+    scope_count = len(principal.scopes)
+
+    def _log(outcome: str, error_category: str | None = None) -> None:
+        _log_mcp_tool_event(
+            tool_name=tool_name,
+            outcome=outcome,
+            latency_ms=max(0, int((time.perf_counter() - started_at) * 1000)),
+            request_id=request_id,
+            scope_count=scope_count,
+            error_category=error_category,
+        )
+
+    try:
+        result = invoke()
+    except KeyError:
+        _log("error", "unknown_tool")
+        return ToolCallError(code=-32601, message=f"Unknown tool: {tool_name}")
+    except ValidationError as exc:
+        _log("error", "validation")
+        return ToolCallError(
+            code=-32602,
+            message=_summarize_validation_error(exc.messages),
+            data=exc.messages,
+        )
+    except PermissionError as exc:
+        logger.warning(
+            "mcp_tool_permission_denied",
+            extra={
+                "event": "mcp_tool_permission_denied",
+                "tool_name": tool_name,
+                "request_id": request_id,
+                "scope_count": scope_count,
+            },
+            exc_info=exc,
+        )
+        _log("error", "authorization")
+        return ToolCallError(
+            code=-32003,
+            message=AUTHORIZATION_ERROR_MESSAGE,
+            data={"category": "authorization", "status_code": 403},
+            status_code=403,
+            www_authenticate='Bearer realm="pandects-mcp"',
+        )
+    except McpOutputValidationError as exc:
+        logger.exception(
+            "mcp_tool_output_validation_failed",
+            extra={
+                "event": "mcp_tool_output_validation_failed",
+                "tool_name": tool_name,
+                "request_id": request_id,
+                "scope_count": scope_count,
+            },
+        )
+        _log("error", "output_validation")
+        return ToolCallError(
+            code=-32603,
+            message="Tool result violated the advertised output contract.",
+            data=exc.messages,
+        )
+    except HTTPException as exc:
+        _log("error", _tool_http_exception_category(exc))
+        error_code, error_message, error_data = _tool_http_exception_response(exc)
+        return ToolCallError(code=error_code, message=error_message, data=error_data)
+    _log("ok")
+    # The metrics tool reports the registry as of the end of its own call.
+    if tool_name == "get_server_metrics" and isinstance(result.structured_content, dict):
+        result = result.__class__(
+            text=result.text,
+            structured_content=metrics_registry.snapshot(),
+        )
+    return result
+
+
 def _stream_tool_call_response(
     *,
     request_id: object,
     tool_name: str,
     arguments: dict[str, object],
-    principal: Any,
+    principal: McpPrincipal,
     deps: McpDeps,
     progress_token: object,
 ) -> Response:
@@ -321,136 +430,29 @@ def _stream_tool_call_response(
             },
         }
 
-    def generator() -> "Any":
+    def _invoke() -> McpToolResult:
+        return call_tool(
+            tool_name,
+            arguments=arguments,
+            principal=principal,
+            sections_service_deps=deps.sections_service_deps,
+            agreements_deps=deps.agreements_deps,
+            reference_data_deps=deps.reference_data_deps,
+            tax_clauses_service_deps=deps.tax_clauses_service_deps,
+        )
+
+    def generator() -> Iterator[str]:
         yield _encode_sse_event(
             _progress_event(0.0, 1.0, f"Starting {tool_name}")
         )
-        started_at = time.perf_counter()
-        scope_count = len(getattr(principal, "scopes", []) or [])
-        try:
-            result = call_tool(
-                tool_name,
-                arguments=arguments,
-                principal=cast(Any, principal),
-                sections_service_deps=deps.sections_service_deps,
-                agreements_deps=deps.agreements_deps,
-                reference_data_deps=deps.reference_data_deps,
-                tax_clauses_service_deps=deps.tax_clauses_service_deps,
-            )
-        except KeyError:
-            _log_mcp_tool_event(
-                tool_name=tool_name,
-                outcome="error",
-                latency_ms=max(0, int((time.perf_counter() - started_at) * 1000)),
-                request_id=request_id,
-                scope_count=scope_count,
-                error_category="unknown_tool",
-            )
-            yield _encode_sse_event(
-                {
-                    "jsonrpc": "2.0",
-                    "id": request_id,
-                    "error": {"code": -32601, "message": f"Unknown tool: {tool_name}"},
-                }
-            )
-            return
-        except ValidationError as exc:
-            _log_mcp_tool_event(
-                tool_name=tool_name,
-                outcome="error",
-                latency_ms=max(0, int((time.perf_counter() - started_at) * 1000)),
-                request_id=request_id,
-                scope_count=scope_count,
-                error_category="validation",
-            )
-            yield _encode_sse_event(
-                {
-                    "jsonrpc": "2.0",
-                    "id": request_id,
-                    "error": {
-                        "code": -32602,
-                        "message": _summarize_validation_error(exc.messages),
-                        "data": exc.messages,
-                    },
-                }
-            )
-            return
-        except PermissionError:
-            _log_mcp_tool_event(
-                tool_name=tool_name,
-                outcome="error",
-                latency_ms=max(0, int((time.perf_counter() - started_at) * 1000)),
-                request_id=request_id,
-                scope_count=scope_count,
-                error_category="authorization",
-            )
-            yield _encode_sse_event(
-                {
-                    "jsonrpc": "2.0",
-                    "id": request_id,
-                    "error": {
-                        "code": -32003,
-                        "message": AUTHORIZATION_ERROR_MESSAGE,
-                        "data": {"category": "authorization", "status_code": 403},
-                    },
-                }
-            )
-            return
-        except McpOutputValidationError as exc:
-            _log_mcp_tool_event(
-                tool_name=tool_name,
-                outcome="error",
-                latency_ms=max(0, int((time.perf_counter() - started_at) * 1000)),
-                request_id=request_id,
-                scope_count=scope_count,
-                error_category="output_validation",
-            )
-            yield _encode_sse_event(
-                {
-                    "jsonrpc": "2.0",
-                    "id": request_id,
-                    "error": {
-                        "code": -32603,
-                        "message": "Tool result violated the advertised output contract.",
-                        "data": exc.messages,
-                    },
-                }
-            )
-            return
-        except HTTPException as exc:
-            _log_mcp_tool_event(
-                tool_name=tool_name,
-                outcome="error",
-                latency_ms=max(0, int((time.perf_counter() - started_at) * 1000)),
-                request_id=request_id,
-                scope_count=scope_count,
-                error_category=_tool_http_exception_category(exc),
-            )
-            error_code, error_message, error_data = _tool_http_exception_response(exc)
-            error_payload: dict[str, object] = {"code": error_code, "message": error_message}
-            if error_data is not None:
-                error_payload["data"] = error_data
-            yield _encode_sse_event(
-                {
-                    "jsonrpc": "2.0",
-                    "id": request_id,
-                    "error": error_payload,
-                }
-            )
-            return
-        latency_ms = max(0, int((time.perf_counter() - started_at) * 1000))
-        if tool_name == "get_server_metrics" and isinstance(result.structured_content, dict):
-            result = result.__class__(
-                text=result.text,
-                structured_content=metrics_registry.snapshot(),
-            )
-        _log_mcp_tool_event(
-            tool_name=tool_name,
-            outcome="ok",
-            latency_ms=latency_ms,
-            request_id=request_id,
-            scope_count=scope_count,
+        outcome = _dispatch_tool_call(
+            _invoke, tool_name=tool_name, request_id=request_id, principal=principal
         )
+        if isinstance(outcome, ToolCallError):
+            yield _encode_sse_event(
+                {"jsonrpc": "2.0", "id": request_id, "error": outcome.error_payload()}
+            )
+            return
         yield _encode_sse_event(
             _progress_event(1.0, 1.0, f"{tool_name} complete")
         )
@@ -458,7 +460,7 @@ def _stream_tool_call_response(
             {
                 "jsonrpc": "2.0",
                 "id": request_id,
-                "result": _tool_call_result(result),
+                "result": _tool_call_result(outcome),
             }
         )
 

@@ -23,6 +23,14 @@
 # minor = additive/cosmetic.
 
 unreleased:
+- type: mcp
+  severity: minor
+  summary: 'MCP tools/call answers the same over JSON and over a streamed (SSE) response, and get_server_metrics now counts its own call on both.'
+  details: >
+    The JSON and streamed tools/call paths now share one error mapping, so an error has the
+    same JSON-RPC code, message and data on both. A streamed get_server_metrics call used to
+    report the metrics as they were just before the call; it now includes the call itself, as
+    the JSON path always did. Tool names, arguments and result shapes do not change.
 - type: schema
   severity: minor
   summary: 'sections.gold_label_model has a new value, agent, for section taxonomy labels written by an AI agent.'
