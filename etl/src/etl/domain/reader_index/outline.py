@@ -384,30 +384,8 @@ def _count_between(n: int, fixed: dict[int, int]) -> tuple[dict[int, int], set[i
     return out, set(run), fits, misfits
 
 
-def _positional_numbers(root: ET.Element, by_el: dict[ET.Element, _Text], roman: bool) -> _Positional:
-    """Numbers for sections whose headings lost them ("Section i.. Merger.", "Closing.", ".1 Consideration", or
-    "Section 1.1" printed in every article).
-
-    Fixed points come first. A printed "N.M" in Article N that no other section prints stands. A section with no
-    such heading that says "this Section N.M" about itself (in most of its "this Section" phrases, and as the only
-    section to say so) is Section N.M. Between fixed points the sections are counted: the k-th after Section N.M
-    is N.(M+k), but only when the count arrives exactly one below the next fixed point. Otherwise a section is
-    missing or extra in the XML, and that stretch gets no numbers.
-
-    The stretch after an article's last fixed point (or a whole article with none) has no such check. It is
-    numbered only when the agreement shows that counting works in it: at least two self-stated numbers sit where
-    the count puts them, and at most one in five does not.
-
-    When the printed article numbers do not get that far (an article prints no usable number, or most printed
-    section numbers do not fit the article they sit in), the same is tried with article numbers taken from the
-    text: an article is the one its sections name ("this Section 4.2", "this Article IV"), a unique printed number
-    stands otherwise, and the articles between are counted like sections. That numbering replaces the printed one
-    only if the check above then passes.
-    """
-    pos = _Positional()
-    body = root.find("body")
-    if body is None:
-        return pos
+def _collect_articles(body: ET.Element) -> list[tuple[ET.Element, list[ET.Element]]]:
+    """Each article in the body with the sections inside it, in document order."""
     arts: list[tuple[ET.Element, list[ET.Element]]] = []
 
     def collect(el: ET.Element, owner: list[ET.Element] | None) -> None:
@@ -422,81 +400,79 @@ def _positional_numbers(root: ET.Element, by_el: dict[ET.Element, _Text], roman:
                 collect(child, owner)
 
     collect(body, None)
-    if not arts:
-        return pos
-    printed: dict[ET.Element, str] = {}
-    count: Counter[str] = Counter()
-    said: dict[ET.Element, str | None] = {}
-    for _, secs in arts:
-        for sec in secs:
-            sn = _section_num(sec.get("title") or "", roman)
-            if sn:
-                printed[sec] = sn[0]
-                count[sn[0]] += 1
-            said[sec] = _majority(
-                [_norm_num(m.group(1)) for t in sec.iter("text") if t in by_el for m in THIS_SECTION.finditer(by_el[t].text)]
-            )
-    said_count = Counter(v for v in said.values() if v)
+    return arts
 
-    def plan(keys: list[str | None]) -> _Positional:
-        out = _Positional()
-        tail: list[tuple[ET.Element, str]] = []
-        fixed_keys: set[str] = set()
-        lone: set[ET.Element] = set()
-        per_article: list[tuple[str, list[ET.Element], dict[int, int], set[int]]] = []
-        for (_, secs), key in zip(arts, keys):
-            if not key:
+
+def _plan_positions(
+    arts: list[tuple[ET.Element, list[ET.Element]]],
+    keys: list[str | None],
+    printed: dict[ET.Element, str],
+    count: Counter[str],
+    said: dict[ET.Element, str | None],
+    said_count: Counter[str],
+) -> _Positional:
+    """Section numbers for articles numbered `keys`, from fixed points and counting between them."""
+    out = _Positional()
+    tail: list[tuple[ET.Element, str]] = []
+    fixed_keys: set[str] = set()
+    lone: set[ET.Element] = set()
+    per_article: list[tuple[str, list[ET.Element], dict[int, int], set[int]]] = []
+    for (_, secs), key in zip(arts, keys):
+        if not key:
+            continue
+        own = re.compile(re.escape(key) + r"\.(\d+)")
+        fixed: dict[int, int] = {}
+        for i, sec in enumerate(secs):
+            num = printed.get(sec)
+            if num and count[num] == 1 and (m := own.fullmatch(num)):
+                fixed[i] = int(m.group(1))
+                out.printed.add(sec)
+                fixed_keys.add(num)
+        per_article.append((key, secs, fixed, set()))
+    for key, secs, fixed, stated in per_article:
+        own = re.compile(re.escape(key) + r"\.(\d+)")
+        for i, sec in enumerate(secs):
+            num = said[sec]
+            if i not in fixed and num and said_count[num] == 1 and num not in fixed_keys and (m := own.fullmatch(num)):
+                fixed[i] = int(m.group(1))
+                stated.add(i)
+        # A stated number that counting agrees with from nowhere (not from the article's start, not from another
+        # fixed point) is either left by an earlier draft ("this Section 3.5" in the sixth section) or follows a
+        # section missing from the XML. Its section gets no number, but it still stops the count around it.
+        for i in stated:
+            if fixed[i] != i + 1 and not any(fixed[j] - fixed[i] == j - i for j in fixed if j != i):
+                lone.add(secs[i])
+    for key, _, fixed, _ in per_article:
+        fixed_keys.update(f"{key}.{n}" for n in fixed.values())
+    for key, secs, fixed, stated in per_article:
+        numbers, after_last, fits, misfits = _count_between(len(secs), fixed)
+        if fixed and secs[max(fixed)] in lone:
+            after_last = set()  # nothing is counted on from a stated number that nothing agrees with
+            numbers = {i: n for i, n in numbers.items() if i <= max(fixed)}
+        # Printed numbers that follow each other say nothing about counting; a stated or a counted one does
+        checked = [i for i in fixed if i in stated or (i > 0 and i - 1 not in fixed)]
+        good = sum(1 for i in checked if numbers.get(i - 1, 0) == fixed[i] - 1 or (i == 0 and fixed[i] == 1))
+        out.fits += good
+        out.misfits += len(checked) - good
+        for i, n in numbers.items():
+            sec, num = secs[i], f"{key}.{n}"
+            if sec in out.printed or sec in lone or (i not in fixed and num in fixed_keys):
                 continue
-            own = re.compile(re.escape(key) + r"\.(\d+)")
-            fixed: dict[int, int] = {}
-            for i, sec in enumerate(secs):
-                num = printed.get(sec)
-                if num and count[num] == 1 and (m := own.fullmatch(num)):
-                    fixed[i] = int(m.group(1))
-                    out.printed.add(sec)
-                    fixed_keys.add(num)
-            per_article.append((key, secs, fixed, set()))
-        for key, secs, fixed, stated in per_article:
-            own = re.compile(re.escape(key) + r"\.(\d+)")
-            for i, sec in enumerate(secs):
-                num = said[sec]
-                if i not in fixed and num and said_count[num] == 1 and num not in fixed_keys and (m := own.fullmatch(num)):
-                    fixed[i] = int(m.group(1))
-                    stated.add(i)
-            # A stated number that counting agrees with from nowhere (not from the article's start, not from another
-            # fixed point) is either left by an earlier draft ("this Section 3.5" in the sixth section) or follows a
-            # section missing from the XML. Its section gets no number, but it still stops the count around it.
-            for i in stated:
-                if fixed[i] != i + 1 and not any(fixed[j] - fixed[i] == j - i for j in fixed if j != i):
-                    lone.add(secs[i])
-        for key, _, fixed, _ in per_article:
-            fixed_keys.update(f"{key}.{n}" for n in fixed.values())
-        for key, secs, fixed, stated in per_article:
-            numbers, after_last, fits, misfits = _count_between(len(secs), fixed)
-            if fixed and secs[max(fixed)] in lone:
-                after_last = set()  # nothing is counted on from a stated number that nothing agrees with
-                numbers = {i: n for i, n in numbers.items() if i <= max(fixed)}
-            # Printed numbers that follow each other say nothing about counting; a stated or a counted one does
-            checked = [i for i in fixed if i in stated or (i > 0 and i - 1 not in fixed)]
-            good = sum(1 for i in checked if numbers.get(i - 1, 0) == fixed[i] - 1 or (i == 0 and fixed[i] == 1))
-            out.fits += good
-            out.misfits += len(checked) - good
-            for i, n in numbers.items():
-                sec, num = secs[i], f"{key}.{n}"
-                if sec in out.printed or sec in lone or (i not in fixed and num in fixed_keys):
-                    continue
-                if i in after_last:
-                    tail.append((sec, num))
-                elif num not in out.keys:
-                    out.sections[sec] = num
-                    out.keys.add(num)
-        if out.fits >= 2 and out.misfits * 5 <= out.fits:
-            for sec, num in tail:
-                if num not in out.keys:
-                    out.sections[sec] = num
-                    out.keys.add(num)
-        return out
+            if i in after_last:
+                tail.append((sec, num))
+            elif num not in out.keys:
+                out.sections[sec] = num
+                out.keys.add(num)
+    if out.fits >= 2 and out.misfits * 5 <= out.fits:
+        for sec, num in tail:
+            if num not in out.keys:
+                out.sections[sec] = num
+                out.keys.add(num)
+    return out
 
+
+def _printed_article_keys(arts: list[tuple[ET.Element, list[ET.Element]]]) -> list[str | None]:
+    """Each article's printed number, when it is a digit key that no earlier article printed."""
     by_print: list[str | None] = []
     seen: set[str] = set()
     last = 0
@@ -507,14 +483,13 @@ def _positional_numbers(root: ET.Element, by_el: dict[ET.Element, _Text], roman:
             seen.add(key)
             last = int(key)
         by_print.append(key)
-    pos = plan(by_print)
-    if (pos.fits >= 2 and pos.misfits * 5 <= pos.fits) or len(arts) < 3:
-        return pos
-    # Every article prints its own number and most printed section numbers stand in it: the printed numbers do
-    # get that far. A few "this Section 6.6" phrases that count one article less are stale drafting, not lost numbers.
-    if all(by_print) and 2 * len(pos.printed) > len(printed):
-        return pos
+    return by_print
 
+
+def _article_numbers_from_text(
+    arts: list[tuple[ET.Element, list[ET.Element]]], by_el: dict[ET.Element, _Text], said: dict[ET.Element, str | None], by_print: list[str | None]
+) -> list[str | None]:
+    """Article numbers taken from the text: stated numbers, printed ones that agree with them, and counting."""
     # Article numbers from the text
     stated_art: list[str | None] = []
     for art, secs in arts:
@@ -557,196 +532,164 @@ def _positional_numbers(root: ET.Element, by_el: dict[ET.Element, _Text], roman:
                     numbers.pop(j, None)
     twice = {n for n, c in Counter(numbers.values()).items() if c > 1}
     by_text: list[str | None] = [str(numbers[i]) if i in numbers and numbers[i] not in twice else None for i in range(len(arts))]
+    return by_text
+
+
+def _positional_numbers(root: ET.Element, by_el: dict[ET.Element, _Text], roman: bool) -> _Positional:
+    """Numbers for sections whose headings lost them ("Section i.. Merger.", "Closing.", ".1 Consideration", or
+    "Section 1.1" printed in every article).
+
+    Fixed points come first. A printed "N.M" in Article N that no other section prints stands. A section with no
+    such heading that says "this Section N.M" about itself (in most of its "this Section" phrases, and as the only
+    section to say so) is Section N.M. Between fixed points the sections are counted: the k-th after Section N.M
+    is N.(M+k), but only when the count arrives exactly one below the next fixed point. Otherwise a section is
+    missing or extra in the XML, and that stretch gets no numbers.
+
+    The stretch after an article's last fixed point (or a whole article with none) has no such check. It is
+    numbered only when the agreement shows that counting works in it: at least two self-stated numbers sit where
+    the count puts them, and at most one in five does not.
+
+    When the printed article numbers do not get that far (an article prints no usable number, or most printed
+    section numbers do not fit the article they sit in), the same is tried with article numbers taken from the
+    text: an article is the one its sections name ("this Section 4.2", "this Article IV"), a unique printed number
+    stands otherwise, and the articles between are counted like sections. That numbering replaces the printed one
+    only if the check above then passes.
+    """
+    pos = _Positional()
+    body = root.find("body")
+    if body is None:
+        return pos
+    arts = _collect_articles(body)
+    if not arts:
+        return pos
+    printed: dict[ET.Element, str] = {}
+    count: Counter[str] = Counter()
+    said: dict[ET.Element, str | None] = {}
+    for _, secs in arts:
+        for sec in secs:
+            sn = _section_num(sec.get("title") or "", roman)
+            if sn:
+                printed[sec] = sn[0]
+                count[sn[0]] += 1
+            said[sec] = _majority(
+                [_norm_num(m.group(1)) for t in sec.iter("text") if t in by_el for m in THIS_SECTION.finditer(by_el[t].text)]
+            )
+    said_count = Counter(v for v in said.values() if v)
+
+    by_print = _printed_article_keys(arts)
+    pos = _plan_positions(arts, by_print, printed, count, said, said_count)
+    if (pos.fits >= 2 and pos.misfits * 5 <= pos.fits) or len(arts) < 3:
+        return pos
+    # Every article prints its own number and most printed section numbers stand in it: the printed numbers do
+    # get that far. A few "this Section 6.6" phrases that count one article less are stale drafting, not lost numbers.
+    if all(by_print) and 2 * len(pos.printed) > len(printed):
+        return pos
+
+    # Article numbers from the text
+    by_text = _article_numbers_from_text(arts, by_el, said, by_print)
     if by_text == by_print:
         return pos
-    alt = plan(by_text)
+    alt = _plan_positions(arts, by_text, printed, count, said, said_count)
     if alt.fits >= 2 and alt.misfits * 5 <= alt.fits:
         alt.articles = {art: key for (art, _), key in zip(arts, by_text) if key}
         return alt
     return pos
 
 
-def _build_outline(root: ET.Element, by_el: dict[ET.Element, _Text]) -> _Outline:
-    ol = _Outline()
-    ol.roman_sections = _roman_scheme(root)
-    pos = _positional_numbers(root, by_el, ol.roman_sections)
-    ol.positional_sections = len(pos.sections)
-    runon = _runon_letters(
-        root, by_el, lambda sec: pos.sections.get(sec) or ((_section_num(sec.get("title") or "", ol.roman_sections) or (None,))[0])
-    )
-    renumbered: dict[ET.Element, tuple[str, str] | None] = {}  # body sections, once any number is inferred
+def _add_subs(
+    ol: _Outline, by_el: dict[ET.Element, _Text], el: ET.Element, num: str, uuid: str, node: _Node, run: tuple[str, dict[str, str]] | None = None
+) -> None:
+    """Subsection nodes under `node` from the numbered paragraphs inside `el`.
 
-    def add_section(sec: ET.Element, parent: list[_Node]) -> None:
-        stitle = sec.get("title") or ""
-        uuid = sec.get("uuid")
-        inferred = pos.sections.get(sec)
-        sn = (inferred, inferred) if inferred else _section_num(stitle, ol.roman_sections)
-        # A printed number that an inferred one took, or one printed under articles numbered by position
-        if sn and not inferred and (sn[0] in pos.keys or (pos.articles and sec not in pos.printed)):
-            sn = None
-        if pos.sections:
-            renumbered[sec] = sn
-        if not sn or not uuid:
-            ol.unnumbered_sections += 1
-            return
-        num, label = sn
-        node = _Node(ol.unique_id(f"s{num}"), "section", label, stitle, {"s": uuid}, inferred=bool(inferred))
-        parent.append(node)
-        ol.sections.setdefault(num, []).append(node)
-        if len(ol.sections[num]) > 1:
-            return  # duplicate number after a bad parse: no subsection targets either
-        n0 = len(ol.subs)
-        add_subs(sec, num, uuid, node, runon.get(sec))
-        first = min((n.anchor["t"] for n in list(ol.subs.values())[n0:] if "t" in n.anchor), default=None)
-        lead = [tn.text for t_el in sec.iter("text") if (tn := by_el.get(t_el)) is not None and (first is None or tn.t < first)]
-        if lead:
-            ol.lead_text[uuid] = " ".join(lead)
-        printed = {num: label} | {k: v for k, v in ol.para_labels.items() if k.startswith(num + ".")}
-        if any(k != v for k, v in printed.items()):
-            prefixes = sorted(printed, key=len, reverse=True)
-            relabel = list(node.children)
-            while relabel:  # "8.2(e)" is shown as printed, "VIII.2(e)"; a printed "8.2.1" paragraph keeps its number
-                sub = relabel.pop()
-                for p in prefixes:
-                    if sub.label == p or sub.label.startswith(p + "("):
-                        sub.label = printed[p] + sub.label[len(p) :]
-                        break
-                relabel.extend(sub.children)
+    `run` (R3, _runon_letters): the letter before this section's run-on letters and the printed -> position map.
+    The section's own paragraph letters then follow position ("(d)" is key "3.2(a)"), and those nodes are inferred.
+    """
+    seed, remap = run if run else (None, {})
 
-    def add_subs(el: ET.Element, num: str, uuid: str, node: _Node, run: tuple[str, dict[str, str]] | None = None) -> None:
-        """Subsection nodes under `node` from the numbered paragraphs inside `el`.
-
-        `run` (R3, _runon_letters): the letter before this section's run-on letters and the printed -> position map.
-        The section's own paragraph letters then follow position ("(d)" is key "3.2(a)"), and those nodes are inferred.
-        """
-        seed, remap = run if run else (None, {})
-
-        def make_key(stk: list[tuple[str, str]]) -> tuple[str, bool]:
-            if remap and base == num and stk and stk[0][0] == "alpha" and stk[0][1] in remap:
-                return base + f"({remap[stk[0][1]]})" + "".join(f"({tk})" for _, tk in stk[1:]), True
-            return base + "".join(f"({tk})" for _, tk in stk), False
-        stack: list[tuple[str, str]] = []  # (kind, token) per level
-        base = num  # the latest dotted paragraph ("5.16.1") owns the "(a)" paragraphs after it
-        outer: list[tuple[str, str]] = []  # the section-level stack from before the first dotted paragraph
-        foreign = False  # after a dotted paragraph numbered for another section: record nothing
-        groups = _lettered_groups([tn.text for t_el in el.iter("text") if (tn := by_el.get(t_el))])
-        for t_el in el.iter("text"):
-            tn = by_el.get(t_el)
-            if tn is None:
-                continue
-            txt = tn.text
-            dm = DECIMAL_PARA.match(txt) or (ROMAN_DECIMAL_PARA.match(txt) if ol.roman_sections else None)
-            # "Section 5.12.5 of the Company Disclosure Schedule sets forth ...": a schedule item, not paragraph 5.12.5
-            if dm and DISCLOSURE.match(txt[dm.end() :]):
-                dm = None
-            if dm:
-                key = _norm_num(_deroman(dm.group(1)))
-                if key != dm.group(1):
-                    ol.para_labels.setdefault(key, dm.group(1))
-                foreign = not key.startswith(num + ".")
-                if foreign:
-                    continue
-                if key in ol.subs:
-                    ol.dup_subs.add(key)
-                else:
-                    sub = _Node(ol.unique_id(f"s{key}"), "sub", key, txt.strip()[:80], {"s": uuid, "t": tn.t})
-                    ol.subs[key] = sub
-                    node.children.append(sub)
-                    ol.numbered_paras.add((uuid, tn.t))
-                if base == num:
-                    outer = stack
-                base, stack = key, []
-                continue
+    def make_key(stk: list[tuple[str, str]]) -> tuple[str, bool]:
+        if remap and base == num and stk and stk[0][0] == "alpha" and stk[0][1] in remap:
+            return base + f"({remap[stk[0][1]]})" + "".join(f"({tk})" for _, tk in stk[1:]), True
+        return base + "".join(f"({tk})" for _, tk in stk), False
+    stack: list[tuple[str, str]] = []  # (kind, token) per level
+    base = num  # the latest dotted paragraph ("5.16.1") owns the "(a)" paragraphs after it
+    outer: list[tuple[str, str]] = []  # the section-level stack from before the first dotted paragraph
+    foreign = False  # after a dotted paragraph numbered for another section: record nothing
+    groups = _lettered_groups([tn.text for t_el in el.iter("text") if (tn := by_el.get(t_el))])
+    for t_el in el.iter("text"):
+        tn = by_el.get(t_el)
+        if tn is None:
+            continue
+        txt = tn.text
+        dm = DECIMAL_PARA.match(txt) or (ROMAN_DECIMAL_PARA.match(txt) if ol.roman_sections else None)
+        # "Section 5.12.5 of the Company Disclosure Schedule sets forth ...": a schedule item, not paragraph 5.12.5
+        if dm and DISCLOSURE.match(txt[dm.end() :]):
+            dm = None
+        if dm:
+            key = _norm_num(_deroman(dm.group(1)))
+            if key != dm.group(1):
+                ol.para_labels.setdefault(key, dm.group(1))
+            foreign = not key.startswith(num + ".")
             if foreign:
                 continue
-            gm = GROUP_PARA.match(txt) if groups and base == num else None
-            if gm:
-                key = f"{num}({gm.group(1)})"
-                if key in ol.subs:
-                    ol.dup_subs.add(key)
-                else:
-                    sub = _Node(ol.unique_id(f"s{key}"), "sub", key, txt.strip()[:80], {"s": uuid, "t": tn.t})
-                    ol.subs[key] = sub
-                    node.children.append(sub)
-                ol.groups.add(key)
-                stack = [("GROUP", gm.group(1))]
-                continue
-            pm = ENUM_PREFIX.match(txt)
-            if not pm:
-                continue
-            tokens = ENUM_TOKEN.findall(pm.group(1))
-            # "(b)" after "(a) ...: 5.16.1 ... 5.16.2 ..." continues the section's own list
-            og = 1 if outer and outer[0][0] == "GROUP" else 0
-            if (
-                base != num
-                and len(outer) > og
-                and _follows(outer[og], tokens[0])
-                and not (stack and _follows(stack[0], tokens[0]))
-            ):
-                base, stack = num, outer[: og + 1]
-            g = 1 if stack and stack[0][0] == "GROUP" else 0  # the group letter stays above every level
-            # R3: a run-on section's first "(i)" continues the letter before it ("(h)"), so it is not a roman item
-            kinds = _classify_tokens(tokens, stack[g:] if stack or seed is None or base != num else [("alpha", seed)], bool(remap))
-            level = next((i for i, (k, _) in enumerate(stack) if i >= g and k == kinds[0]), len(stack))
-            stack = stack[:level]
-            for i, (k, tok) in enumerate(zip(kinds, tokens)):
-                stack.append((k, tok))
-                key, by_position = make_key(stack)
-                if key in ol.subs:
-                    if i == len(tokens) - 1:  # this paragraph's own number again ("(e)" twice), not "(a)(i)" after "(a)"
-                        ol.dup_subs.add(key)
-                    continue
-                parent_key = key[: key.rfind("(")]
-                parent_node = ol.subs.get(parent_key, node)
-                sub = _Node(ol.unique_id(f"s{key}"), "sub", key, txt.strip()[:80], {"s": uuid, "t": tn.t}, inferred=by_position)
+            if key in ol.subs:
+                ol.dup_subs.add(key)
+            else:
+                sub = _Node(ol.unique_id(f"s{key}"), "sub", key, txt.strip()[:80], {"s": uuid, "t": tn.t})
                 ol.subs[key] = sub
-                parent_node.children.append(sub)
+                node.children.append(sub)
+                ol.numbered_paras.add((uuid, tn.t))
+            if base == num:
+                outer = stack
+            base, stack = key, []
+            continue
+        if foreign:
+            continue
+        gm = GROUP_PARA.match(txt) if groups and base == num else None
+        if gm:
+            key = f"{num}({gm.group(1)})"
+            if key in ol.subs:
+                ol.dup_subs.add(key)
+            else:
+                sub = _Node(ol.unique_id(f"s{key}"), "sub", key, txt.strip()[:80], {"s": uuid, "t": tn.t})
+                ol.subs[key] = sub
+                node.children.append(sub)
+            ol.groups.add(key)
+            stack = [("GROUP", gm.group(1))]
+            continue
+        pm = ENUM_PREFIX.match(txt)
+        if not pm:
+            continue
+        tokens = ENUM_TOKEN.findall(pm.group(1))
+        # "(b)" after "(a) ...: 5.16.1 ... 5.16.2 ..." continues the section's own list
+        og = 1 if outer and outer[0][0] == "GROUP" else 0
+        if (
+            base != num
+            and len(outer) > og
+            and _follows(outer[og], tokens[0])
+            and not (stack and _follows(stack[0], tokens[0]))
+        ):
+            base, stack = num, outer[: og + 1]
+        g = 1 if stack and stack[0][0] == "GROUP" else 0  # the group letter stays above every level
+        # R3: a run-on section's first "(i)" continues the letter before it ("(h)"), so it is not a roman item
+        kinds = _classify_tokens(tokens, stack[g:] if stack or seed is None or base != num else [("alpha", seed)], bool(remap))
+        level = next((i for i, (k, _) in enumerate(stack) if i >= g and k == kinds[0]), len(stack))
+        stack = stack[:level]
+        for i, (k, tok) in enumerate(zip(kinds, tokens)):
+            stack.append((k, tok))
+            key, by_position = make_key(stack)
+            if key in ol.subs:
+                if i == len(tokens) - 1:  # this paragraph's own number again ("(e)" twice), not "(a)(i)" after "(a)"
+                    ol.dup_subs.add(key)
+                continue
+            parent_key = key[: key.rfind("(")]
+            parent_node = ol.subs.get(parent_key, node)
+            sub = _Node(ol.unique_id(f"s{key}"), "sub", key, txt.strip()[:80], {"s": uuid, "t": tn.t}, inferred=by_position)
+            ol.subs[key] = sub
+            parent_node.children.append(sub)
 
-    last_article: list[int] = [0]
 
-    def walk(el: ET.Element, parent: list[_Node]) -> None:
-        for child in el:
-            if child.tag == "article":
-                title = child.get("title") or ""
-                uuid = child.get("uuid")
-                if pos.articles:
-                    pk = (pos.articles[child], pos.articles[child]) if child in pos.articles else None
-                else:
-                    pk = _printed_article_key(title, last_article[0] + 1)
-                if pk and uuid:
-                    key, raw = pk
-                    if key.isdigit():
-                        last_article[0] = int(key)
-                    node = _Node(ol.unique_id(f"a{key}"), "article", raw, title, {"s": uuid}, inferred=bool(pos.articles))
-                    parent.append(node)
-                    ol.articles.setdefault(key, []).append(node)
-                    # flat: no <section> inside, and no "1.1 ..." paragraphs a parse left untagged
-                    if (
-                        key.isdigit()
-                        and child.find(".//section") is None
-                        and not any(
-                            SECTION_PARA.match(by_el[t].text) for t in child.iter("text") if t in by_el
-                        )
-                    ):
-                        ol.flat_articles.add(key)
-                        if len(ol.articles[key]) == 1:
-                            add_subs(child, key, uuid, node)
-                    walk(child, node.children)
-                else:
-                    walk(child, parent)
-            elif child.tag == "section":
-                add_section(child, parent)
-            elif child.tag != "text":
-                walk(child, parent)
-
-    body = root.find("body")
-    if body is not None:
-        walk(body, ol.roots)
-    if renumbered:  # the texts of those sections: "clause (b)" and a term's "in Section ..." go by the new number
-        for tn in by_el.values():
-            if tn.section_el in renumbered:
-                tn.section_key, tn.section_label = renumbered[tn.section_el] or (None, None)
-
+def _add_attachments(ol: _Outline, root: ET.Element, by_el: dict[ET.Element, _Text]) -> None:
+    """Attachment nodes ("EXHIBIT C", "Annex 2.02(a)") from the back matter headings, with their title words."""
     back = root.find("backMatter")
     if back is not None:
         titled: _Node | None = None  # the last attachment heading, while its title may go on in the next text
@@ -782,6 +725,9 @@ def _build_outline(root: ET.Element, by_el: dict[ET.Element, _Text]) -> _Outline
             ol.attachment_words[node.id] = _content_words(txt[m.end(2) :])
             ol.attachment_titles[node.id] = txt
             titled = node
+
+
+def _drop_duplicate_subs(ol: _Outline) -> None:
     # Subsections of a duplicated section or flat item can't say which copy they belong to
     dup = [n + "." for n, v in ol.sections.items() if len(v) > 1] + [n + "(" for n, v in ol.sections.items() if len(v) > 1]
     dup += [k + "(" for k in ol.flat_articles if len(ol.articles[k]) > 1]
@@ -789,6 +735,9 @@ def _build_outline(root: ET.Element, by_el: dict[ET.Element, _Text]) -> _Outline
         prefixes = tuple(dup)
         ol.subs = {k: v for k, v in ol.subs.items() if not k.startswith(prefixes)}
         ol.groups = {k for k in ol.groups if k in ol.subs}
+
+
+def _inherit_inferred(ol: _Outline) -> None:
     # R2: a paragraph node under an inferred section or article carries the inferred number in its label ("1.2(a)")
     stack = [(n, False) for n in ol.roots]
     while stack:
@@ -796,6 +745,103 @@ def _build_outline(root: ET.Element, by_el: dict[ET.Element, _Text]) -> _Outline
         if n.kind == "sub" and inherited:
             n.inferred = True
         stack.extend((c, n.inferred) for c in n.children)
+
+
+def _build_outline(root: ET.Element, by_el: dict[ET.Element, _Text]) -> _Outline:
+    ol = _Outline()
+    ol.roman_sections = _roman_scheme(root)
+    pos = _positional_numbers(root, by_el, ol.roman_sections)
+    ol.positional_sections = len(pos.sections)
+    runon = _runon_letters(
+        root, by_el, lambda sec: pos.sections.get(sec) or ((_section_num(sec.get("title") or "", ol.roman_sections) or (None,))[0])
+    )
+    renumbered: dict[ET.Element, tuple[str, str] | None] = {}  # body sections, once any number is inferred
+
+    def add_section(sec: ET.Element, parent: list[_Node]) -> None:
+        stitle = sec.get("title") or ""
+        uuid = sec.get("uuid")
+        inferred = pos.sections.get(sec)
+        sn = (inferred, inferred) if inferred else _section_num(stitle, ol.roman_sections)
+        # A printed number that an inferred one took, or one printed under articles numbered by position
+        if sn and not inferred and (sn[0] in pos.keys or (pos.articles and sec not in pos.printed)):
+            sn = None
+        if pos.sections:
+            renumbered[sec] = sn
+        if not sn or not uuid:
+            ol.unnumbered_sections += 1
+            return
+        num, label = sn
+        node = _Node(ol.unique_id(f"s{num}"), "section", label, stitle, {"s": uuid}, inferred=bool(inferred))
+        parent.append(node)
+        ol.sections.setdefault(num, []).append(node)
+        if len(ol.sections[num]) > 1:
+            return  # duplicate number after a bad parse: no subsection targets either
+        n0 = len(ol.subs)
+        _add_subs(ol, by_el, sec, num, uuid, node, runon.get(sec))
+        first = min((n.anchor["t"] for n in list(ol.subs.values())[n0:] if "t" in n.anchor), default=None)
+        lead = [tn.text for t_el in sec.iter("text") if (tn := by_el.get(t_el)) is not None and (first is None or tn.t < first)]
+        if lead:
+            ol.lead_text[uuid] = " ".join(lead)
+        printed = {num: label} | {k: v for k, v in ol.para_labels.items() if k.startswith(num + ".")}
+        if any(k != v for k, v in printed.items()):
+            prefixes = sorted(printed, key=len, reverse=True)
+            relabel = list(node.children)
+            while relabel:  # "8.2(e)" is shown as printed, "VIII.2(e)"; a printed "8.2.1" paragraph keeps its number
+                sub = relabel.pop()
+                for p in prefixes:
+                    if sub.label == p or sub.label.startswith(p + "("):
+                        sub.label = printed[p] + sub.label[len(p) :]
+                        break
+                relabel.extend(sub.children)
+
+    last_article: list[int] = [0]
+
+    def walk(el: ET.Element, parent: list[_Node]) -> None:
+        for child in el:
+            if child.tag == "article":
+                title = child.get("title") or ""
+                uuid = child.get("uuid")
+                if pos.articles:
+                    pk = (pos.articles[child], pos.articles[child]) if child in pos.articles else None
+                else:
+                    pk = _printed_article_key(title, last_article[0] + 1)
+                if pk and uuid:
+                    key, raw = pk
+                    if key.isdigit():
+                        last_article[0] = int(key)
+                    node = _Node(ol.unique_id(f"a{key}"), "article", raw, title, {"s": uuid}, inferred=bool(pos.articles))
+                    parent.append(node)
+                    ol.articles.setdefault(key, []).append(node)
+                    # flat: no <section> inside, and no "1.1 ..." paragraphs a parse left untagged
+                    if (
+                        key.isdigit()
+                        and child.find(".//section") is None
+                        and not any(
+                            SECTION_PARA.match(by_el[t].text) for t in child.iter("text") if t in by_el
+                        )
+                    ):
+                        ol.flat_articles.add(key)
+                        if len(ol.articles[key]) == 1:
+                            _add_subs(ol, by_el, child, key, uuid, node)
+                    walk(child, node.children)
+                else:
+                    walk(child, parent)
+            elif child.tag == "section":
+                add_section(child, parent)
+            elif child.tag != "text":
+                walk(child, parent)
+
+    body = root.find("body")
+    if body is not None:
+        walk(body, ol.roots)
+    if renumbered:  # the texts of those sections: "clause (b)" and a term's "in Section ..." go by the new number
+        for tn in by_el.values():
+            if tn.section_el in renumbered:
+                tn.section_key, tn.section_label = renumbered[tn.section_el] or (None, None)
+
+    _add_attachments(ol, root, by_el)
+    _drop_duplicate_subs(ol)
+    _inherit_inferred(ol)
     return ol
 
 
