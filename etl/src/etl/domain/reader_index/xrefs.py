@@ -239,6 +239,171 @@ def _section_range_end(base: str, hyphen: str, before: str) -> str | None:
     return f"{m.group(1)}.{end}"
 
 
+def _extend_last_item(run: list[_Ref], text: str, pos: int, hm: re.Match[str], head: str) -> int | None:
+    """Mend the run's last item when the text at `pos` continues its number. Returns the new position, or None
+    when nothing continues it."""
+    # "Section 4,02": a comma typed for the period
+    if (cm := OCR_COMMA.match(text, pos)) and re.fullmatch(r"\d+", run[-1].target):
+        last = run[-1]
+        last.target, last.end, last.base_end = f"{last.target}.{cm.group(1)}", cm.end(), cm.end()
+        return cm.end()
+    # "Section 1.368-3", "Section 1.1502-6(a)": a regulation number, not "1.368" and a list member "3".
+    # The whole number fits no section, so it stays unresolved unless its tail makes it external.
+    if re.fullmatch(r"\d+[A-Z]?(?:\.\d+[A-Z]?)+", run[-1].target) and (rm := REG_HYPHEN.match(text, pos)):
+        last = run[-1]
+        end = _section_range_end(last.target, rm.group(0), text[max(0, hm.start() - 40) : hm.start()]) if head == "section" else None
+        stop = rm.start() + 1 + len(end.split(".")[1]) if end else 0
+        # "Section 1.1-5 of the Disclosure Schedule" is one schedule item, numbered "1.1-5"
+        if end and not DISCLOSURE.match(LEFTOVER_ITEMS.sub("", text[stop : stop + 90], count=1)):
+            # L8: "Sections 7.16-17 (Taxes)" is a range, 7.16 through 7.17; the second member prints only "17"
+            run.append(_Ref(head, end, rm.start() + 1, stop, stop))
+            return stop
+        last.target, last.end = last.target + re.sub(r"\s", "", rm.group(0)), rm.end()
+        return rm.end()
+    # "Section 1. 6(c)", "Section 9. 0 3(a)": a space inside the number; the reference is to
+    # Section 1.6(c) and Section 9.03(a)
+    if head == "section" and not run[-1].relative:
+        last, sm, sep = run[-1], None, ""
+        if re.fullmatch(r"\d+", last.target):
+            sm, sep = SPLIT_DOT.match(text, pos), "."
+        elif re.fullmatch(r"\d+\.0", last.target):
+            sm = ZERO_SPLIT.match(text, pos)
+        if sm:
+            last.target = f"{last.target}{sep}{sm.group(1)}" + re.sub(r"\s", "", sm.group(2))
+            last.end, last.base_end = sm.end(), sm.end(1)
+            return sm.end()
+    return None
+
+
+def _relative_member(run: list[_Ref], text: str, pos: int, item_pos: int, im: re.Match[str], item: str, head: str) -> _Ref | None:
+    """The relative member "(c)" that continues the run, or None when the run ends before it."""
+    # a relative member "(c)" only continues the run when the previous item ends in
+    # an enumerator of the same kind: "414(b), (c)" yes; "7.6(b), (ii) Everest" no
+    prev = run[-1].target if run else ""
+    pm = re.search(r"\(([A-Za-z0-9]{1,6})\)$", prev)
+    tok_m = ENUM_TOKEN.match(item)
+    if not pm or tok_m is None or _enum_kind(pm.group(1)) != _enum_kind(tok_m.group(1)):
+        return None
+    # "Section 3.2(d), or (b) the termination": a list moves forward; (b) after (d) is a new item.
+    # Outside a range it moves in small steps: "Section 9.2(b) or (y) to the extent" is an
+    # inline (x)/(y) pair, and "Section 5.1(d)(i)), and (ii)" leaves the parenthetical
+    gap = _enum_ordinal(tok_m.group(1)) - _enum_ordinal(pm.group(1))
+    joiner = text[pos:item_pos]
+    if gap <= 0 or (gap > 30 and not re.search(r"through|to|[\-–]", joiner)) or ")" in joiner:
+        return None
+    # "Section 8.1 (d), or (y) Section 8.1 (c)", "Section 7.08(d)), (e) by taking": an item that
+    # opens a phrase is an inline enumerator, not a list member
+    if not RELATIVE_FOLLOW.match(text, im.end()):
+        return None
+    return _Ref(head, prev[: pm.start()] + item, im.start(), im.end(), im.start(), relative=True)
+
+
+def _collect_run(text: str, hm: re.Match[str], head: str) -> tuple[list[_Ref], int]:
+    """The items printed after the head `hm` ("Sections 3.1, 3.2(a) and (b)"), and the position after the last."""
+    pos = hm.end()
+    run: list[_Ref] = []
+    first = True
+    while True:
+        item_pos = pos
+        if run and (mended := _extend_last_item(run, text, pos, hm, head)) is not None:
+            pos = mended
+            continue
+        if not first:
+            jm = REF_JOIN.match(text, pos)
+            if not jm:
+                break
+            item_pos = jm.end()
+        # only consume a joiner when an item follows it: in "Section 3.14(a) to the Disclosure
+        # Schedule" the "to" belongs to the tail, not to a range
+        im = (ROMAN_ITEM if head in _IN_DOCUMENT_HEADS else ATTACHMENT_ITEM).match(text, item_pos) or REF_ITEM.match(text, item_pos)
+        if not im and head == "article":
+            im = SPELLED_ITEM.match(text, item_pos)
+        if not im:
+            break
+        item = re.sub(r"\s", "", im.group(1))  # "6.2 (a)" is "6.2(a)"
+        if item[-1].isdigit() and GLUED_HEAD.match(text, im.end()):
+            break  # "Section 6.4Section 6.3(a)": the number runs into the next reference
+        if not first and item.startswith("("):
+            member = _relative_member(run, text, pos, item_pos, im, item, head)
+            if member is None:
+                break
+            run.append(member)
+            pos = im.end()
+            continue
+        bm = re.match(r"(?:\d+|" + _ROMAN_NUM + r"(?=\.\d))[A-Z]?(?:\.\d+[A-Z]?)*", item)
+        base_end = im.start() + (bm.end() if bm else len(item))
+        run.append(_Ref(head, item, hm.start() if first else im.start(), im.end(), base_end))
+        pos = im.end()
+        first = False
+    return run, pos
+
+
+def _run_tail(text: str, pos: int) -> str:
+    """The 90 characters after a run, without the stray items and words that hide what the run cites."""
+    # "Section 1.3.22. of the Company Disclosure Letter": a stray period before the tail
+    tail = re.sub(r"^\.(?=\s+(?:of|to|in|under)\b)", "", text[pos : pos + 90])
+    # "Section 4.14(b), (c), (m) or (o) of the Code": items the run did not take still lead to the tail
+    tail = LEFTOVER_ITEMS.sub("", tail, count=1)
+    # "Sections 2.2 to 2.5, inclusive, of the Distribution Agreement": the tail follows the "inclusive"
+    return INCLUSIVE.sub("", tail, count=1)
+
+
+def _run_status(
+    text: str, hm: re.Match[str], pos: int, tail: str, before: str, in_exhibit: bool, back: bool, self_marker: bool
+) -> tuple[str, str]:
+    """(status, detail) of a run from the words around it. An empty status is a reference into this agreement;
+    an empty detail leaves each item's own."""
+    lower_head = hm.group(1) in ("section", "sections", "article", "articles")
+    self_doc = (SELF_DOC_FROM_EXHIBIT if in_exhibit else SELF_DOC).match(tail)
+    if COLON_NUMBER.match(text, pos):
+        # "articles 7:17 DCC", "section 2:107a": civil-code numbering, never this agreement's
+        return "external", ""
+    if AUTHORITY_BEFORE.search(before):
+        return "external", ""
+    if DISCLOSURE.match(tail):
+        return "disclosure_schedule", ""
+    if lower_head and DISCLOSURE_BEFORE.search(before):
+        # "Seller Disclosure Schedule section 3.4(c)"; an index table's "Company Disclosure Schedule Section 2"
+        # names a term and where it is defined
+        return "disclosure_schedule", ""
+    if not self_doc and not self_marker and (
+        STATUTE.match(tail)
+        or OTHER_DOC.match(tail)
+        or (ACT_LATER.search(tail[:70]) is not None if back else _act_later(tail))
+        # a lowercase "section 9 of the Decree", "article 15 of the DCC" is how other documents and foreign
+        # statutes are cited; this agreement's own sections are capitalized or "of this Agreement"
+        or (lower_head and LOWER_HEAD_OTHER.match(tail))
+    ):
+        return "external", ""
+    if THEREOF_AFTER.match(tail):
+        # "Sections 8.2 and 9.1 thereof": the sections of a document named just before
+        return "unresolved", "other_document"
+    if not self_marker and (om := OTHER_ATTACHMENT_TAIL.match(tail)):
+        return ("disclosure_schedule" if re.search(r"(?i:disclosure)|Schedules?$", om.group(0)) else "external"), ""
+    if ATTACHMENT_TAIL.match(tail):
+        # "paragraph 3 of Schedule 2", "Section 2 of Exhibit B": the attachment's own numbering
+        return "unresolved", "attachment_local"
+    if in_exhibit and not self_doc:
+        # an exhibit's bare "Section 2.1" usually means its own paragraphs; those
+        # need attachment segmentation (Phase 4), so do not guess
+        return "unresolved", ""
+    return "", ""
+
+
+def _qualify_clauses(run: list[_Ref], text: str, pos: int, tail: str) -> None:
+    """"clause (ii) of Section 4.2": a clause or paragraph run whose section is printed next to it becomes a
+    section reference."""
+    qm = QUALIFIED.match(tail)
+    qm = qm or (_late_qualifier(text, pos) if run[0].head in ("clause", "paragraph") else None)
+    if qm and run[0].head in ("clause", "paragraph"):
+        for r in run:
+            if r.target.startswith("(") and not r.status:
+                # "clause (ii) of Section 4. 2": the section number may carry a stray space
+                r.head, r.target = "section", re.sub(r"\s", "", qm.group(1)) + r.target
+                r.base_end = r.start  # never fall back on a clause-only span
+                r.qualified = True
+
+
 def _find_refs(text: str, in_exhibit: bool, back: bool = False) -> list[_Ref]:
     # back: the text is in back matter, where "this Section 6.3" is an attached document's own section, so the
     # self markers and the verb guard do not apply there (2026-11-20 corpus read: 24 of 26 such links were wrong)
@@ -255,150 +420,21 @@ def _find_refs(text: str, in_exhibit: bool, back: bool = False) -> list[_Ref]:
             continue
         head = hm.group(1).lower().rstrip("s")
         head = _HEAD_NORM.get(head, head)
-        pos = hm.end()
-        run: list[_Ref] = []
-        first = True
-        while True:
-            item_pos = pos
-            # "Section 4,02": a comma typed for the period
-            if run and (cm := OCR_COMMA.match(text, pos)) and re.fullmatch(r"\d+", run[-1].target):
-                last = run[-1]
-                last.target, last.end, last.base_end = f"{last.target}.{cm.group(1)}", cm.end(), cm.end()
-                pos = cm.end()
-                continue
-            # "Section 1.368-3", "Section 1.1502-6(a)": a regulation number, not "1.368" and a list member "3".
-            # The whole number fits no section, so it stays unresolved unless its tail makes it external.
-            if run and re.fullmatch(r"\d+[A-Z]?(?:\.\d+[A-Z]?)+", run[-1].target) and (rm := REG_HYPHEN.match(text, pos)):
-                last = run[-1]
-                end = _section_range_end(last.target, rm.group(0), text[max(0, hm.start() - 40) : hm.start()]) if head == "section" else None
-                stop = rm.start() + 1 + len(end.split(".")[1]) if end else 0
-                # "Section 1.1-5 of the Disclosure Schedule" is one schedule item, numbered "1.1-5"
-                if end and not DISCLOSURE.match(LEFTOVER_ITEMS.sub("", text[stop : stop + 90], count=1)):
-                    # L8: "Sections 7.16-17 (Taxes)" is a range, 7.16 through 7.17; the second member prints only "17"
-                    run.append(_Ref(head, end, rm.start() + 1, stop, stop))
-                    pos = stop
-                    continue
-                last.target, last.end = last.target + re.sub(r"\s", "", rm.group(0)), rm.end()
-                pos = rm.end()
-                continue
-            # "Section 1. 6(c)", "Section 9. 0 3(a)": a space inside the number; the reference is to
-            # Section 1.6(c) and Section 9.03(a)
-            if run and head == "section" and not run[-1].relative:
-                last, sm, sep = run[-1], None, ""
-                if re.fullmatch(r"\d+", last.target):
-                    sm, sep = SPLIT_DOT.match(text, pos), "."
-                elif re.fullmatch(r"\d+\.0", last.target):
-                    sm = ZERO_SPLIT.match(text, pos)
-                if sm:
-                    last.target = f"{last.target}{sep}{sm.group(1)}" + re.sub(r"\s", "", sm.group(2))
-                    last.end, last.base_end = sm.end(), sm.end(1)
-                    pos = sm.end()
-                    continue
-            if not first:
-                jm = REF_JOIN.match(text, pos)
-                if not jm:
-                    break
-                item_pos = jm.end()
-            # only consume a joiner when an item follows it: in "Section 3.14(a) to the Disclosure
-            # Schedule" the "to" belongs to the tail, not to a range
-            im = (ROMAN_ITEM if head in _IN_DOCUMENT_HEADS else ATTACHMENT_ITEM).match(text, item_pos) or REF_ITEM.match(text, item_pos)
-            if not im and head == "article":
-                im = SPELLED_ITEM.match(text, item_pos)
-            if not im:
-                break
-            item = re.sub(r"\s", "", im.group(1))  # "6.2 (a)" is "6.2(a)"
-            if item[-1].isdigit() and GLUED_HEAD.match(text, im.end()):
-                break  # "Section 6.4Section 6.3(a)": the number runs into the next reference
-            if not first and item.startswith("("):
-                # a relative member "(c)" only continues the run when the previous item ends in
-                # an enumerator of the same kind: "414(b), (c)" yes; "7.6(b), (ii) Everest" no
-                prev = run[-1].target if run else ""
-                pm = re.search(r"\(([A-Za-z0-9]{1,6})\)$", prev)
-                tok_m = ENUM_TOKEN.match(item)
-                if not pm or tok_m is None or _enum_kind(pm.group(1)) != _enum_kind(tok_m.group(1)):
-                    break
-                # "Section 3.2(d), or (b) the termination": a list moves forward; (b) after (d) is a new item.
-                # Outside a range it moves in small steps: "Section 9.2(b) or (y) to the extent" is an
-                # inline (x)/(y) pair, and "Section 5.1(d)(i)), and (ii)" leaves the parenthetical
-                gap = _enum_ordinal(tok_m.group(1)) - _enum_ordinal(pm.group(1))
-                joiner = text[pos:item_pos]
-                if gap <= 0 or (gap > 30 and not re.search(r"through|to|[\-–]", joiner)) or ")" in joiner:
-                    break
-                # "Section 8.1 (d), or (y) Section 8.1 (c)", "Section 7.08(d)), (e) by taking": an item that
-                # opens a phrase is an inline enumerator, not a list member
-                if not RELATIVE_FOLLOW.match(text, im.end()):
-                    break
-                run.append(_Ref(head, prev[: pm.start()] + item, im.start(), im.end(), im.start(), relative=True))
-                pos = im.end()
-                continue
-            bm = re.match(r"(?:\d+|" + _ROMAN_NUM + r"(?=\.\d))[A-Z]?(?:\.\d+[A-Z]?)*", item)
-            base_end = im.start() + (bm.end() if bm else len(item))
-            run.append(_Ref(head, item, hm.start() if first else im.start(), im.end(), base_end))
-            pos = im.end()
-            first = False
+        run, pos = _collect_run(text, hm, head)
         if not run:
             continue
-        # "Section 1.3.22. of the Company Disclosure Letter": a stray period before the tail
-        tail = re.sub(r"^\.(?=\s+(?:of|to|in|under)\b)", "", text[pos : pos + 90])
-        # "Section 4.14(b), (c), (m) or (o) of the Code": items the run did not take still lead to the tail
-        tail = LEFTOVER_ITEMS.sub("", tail, count=1)
-        # "Sections 2.2 to 2.5, inclusive, of the Distribution Agreement": the tail follows the "inclusive"
-        tail = INCLUSIVE.sub("", tail, count=1)
+        tail = _run_tail(text, pos)
         before = text[max(0, hm.start() - 40) : hm.start()]
-        lower_head = hm.group(1) in ("section", "sections", "article", "articles")
-        self_doc = (SELF_DOC_FROM_EXHIBIT if in_exhibit else SELF_DOC).match(tail)
         # "this Section 6.3", "Section 6.3 hereof": the document's own section, whatever the sentence names later
         self_marker = not back and bool(THIS_BEFORE.search(before) or HEREOF_TAIL.match(tail))
-        status = ""
-        if COLON_NUMBER.match(text, pos):
-            # "articles 7:17 DCC", "section 2:107a": civil-code numbering, never this agreement's
-            status = "external"
-        elif AUTHORITY_BEFORE.search(before):
-            status = "external"
-        elif DISCLOSURE.match(tail):
-            status = "disclosure_schedule"
-        elif lower_head and DISCLOSURE_BEFORE.search(before):
-            # "Seller Disclosure Schedule section 3.4(c)"; an index table's "Company Disclosure Schedule Section 2"
-            # names a term and where it is defined
-            status = "disclosure_schedule"
-        elif not self_doc and not self_marker and (
-            STATUTE.match(tail)
-            or OTHER_DOC.match(tail)
-            or (ACT_LATER.search(tail[:70]) is not None if back else _act_later(tail))
-            # a lowercase "section 9 of the Decree", "article 15 of the DCC" is how other documents and foreign
-            # statutes are cited; this agreement's own sections are capitalized or "of this Agreement"
-            or (lower_head and LOWER_HEAD_OTHER.match(tail))
-        ):
-            status = "external"
-        elif THEREOF_AFTER.match(tail):
-            # "Sections 8.2 and 9.1 thereof": the sections of a document named just before
-            status = "unresolved"
-            for r in run:
-                r.detail = "other_document"
-        elif not self_marker and (om := OTHER_ATTACHMENT_TAIL.match(tail)):
-            status = "disclosure_schedule" if re.search(r"(?i:disclosure)|Schedules?$", om.group(0)) else "external"
-        elif ATTACHMENT_TAIL.match(tail):
-            # "paragraph 3 of Schedule 2", "Section 2 of Exhibit B": the attachment's own numbering
-            status = "unresolved"
-            for r in run:
-                r.detail = "attachment_local"
-        elif in_exhibit and not self_doc:
-            # an exhibit's bare "Section 2.1" usually means its own paragraphs; those
-            # need attachment segmentation (Phase 4), so do not guess
-            status = "unresolved"
+        status, detail = _run_status(text, hm, pos, tail, before, in_exhibit, back, self_marker)
         for r in run:
             r.status = status
+            if detail:
+                r.detail = detail
             if status == "unresolved" and not r.detail:
                 r.detail = "exhibit_local"
-        qm = QUALIFIED.match(tail)
-        qm = qm or (_late_qualifier(text, pos) if run[0].head in ("clause", "paragraph") else None)
-        if qm and run[0].head in ("clause", "paragraph"):
-            for r in run:
-                if r.target.startswith("(") and not r.status:
-                    # "clause (ii) of Section 4. 2": the section number may carry a stray space
-                    r.head, r.target = "section", re.sub(r"\s", "", qm.group(1)) + r.target
-                    r.base_end = r.start  # never fall back on a clause-only span
-                    r.qualified = True
+        _qualify_clauses(run, text, pos, tail)
         last_sec = _thereof_section(run, text, hm.start(), last_sec)
         for r in run:
             if r.head == "schedule" and SEC_FORM.match(r.target):
