@@ -32,7 +32,6 @@ their tax clause rows; the next run sends them again:
     DELETE FROM clauses WHERE module = 'tax' AND agreement_uuid IN (...);
 """
 
-import io
 import re
 import json
 from typing import TYPE_CHECKING, Any, Literal, cast
@@ -77,10 +76,11 @@ from etl.utils.logical_job_runs import (
     should_skip_managed_stage,
 )
 from etl.utils.openai_batch import (
-    create_responses_batch_once,
+    COMPLETION_WINDOW,
     extract_output_text_from_batch_body,
     poll_batch_until_terminal,
     read_openai_file_text,
+    submit_jsonl_batch,
 )
 from etl.utils.schema_guards import assert_tables_exist
 
@@ -95,7 +95,6 @@ TAX_CLAUSE_TAXONOMY_L2_TABLE = "tax_clause_taxonomy_l2"
 TAX_CLAUSE_TAXONOMY_L3_TABLE = "tax_clause_taxonomy_l3"
 TAX_MODULE_LLM_BATCHES_TABLE = "tax_module_llm_batches"
 TAX_MODULE_LLM_REQUEST_FILENAME = "tax_module_llm_requests.jsonl"
-TAX_MODULE_LLM_COMPLETION_WINDOW = "24h"
 TAX_MODULE_MAX_AGREEMENTS_PER_OPENAI_BATCH = 250
 # A scoped run reads the input file of at most this many unapplied batches under other keys.
 TAX_MODULE_MAX_OTHER_KEY_BATCHES_PER_RUN = 20
@@ -1234,9 +1233,8 @@ def _run_tax_module_for_agreements(
         )
 
     label_model_name = pipeline_config.tax_module_llm_model
-    # None turns the model rule off in the selection and in the compare. A config without the
-    # field (an older fake or caller) gets the default: off, so nothing is relabeled.
-    relabel_on_model_change = bool(getattr(pipeline_config, "tax_module_relabel_on_model_change", False))
+    # None turns the model rule off in the selection and in the compare.
+    relabel_on_model_change = pipeline_config.tax_module_relabel_on_model_change
     relabel_model_name = label_model_name if relabel_on_model_change else None
     if relabel_model_name is None:
         with engine.begin() as conn:
@@ -1403,18 +1401,8 @@ def _run_tax_module_for_agreements(
                 batch_key=batch_key,
             )
 
-            jsonl_buf = io.StringIO()
-            for line in lines:
-                _ = jsonl_buf.write(json.dumps(line, ensure_ascii=False) + "\n")
-            jsonl_bytes = io.BytesIO(jsonl_buf.getvalue().encode("utf-8"))
-            jsonl_bytes.name = TAX_MODULE_LLM_REQUEST_FILENAME
             client = _oai_client()
-            input_file = client.files.create(purpose="batch", file=jsonl_bytes)
-            batch = create_responses_batch_once(
-                client,
-                input_file_id=input_file.id,
-                completion_window=TAX_MODULE_LLM_COMPLETION_WINDOW,
-            )
+            _, batch = submit_jsonl_batch(client, lines, filename=TAX_MODULE_LLM_REQUEST_FILENAME)
             # OpenAI now runs and bills this batch, so commit its record at once: a later
             # chunk's failure must not roll it back. The resume lookup finds the batch row by
             # batch_key, its output is applied to these clause rows, and the current clause
@@ -1430,7 +1418,7 @@ def _run_tax_module_for_agreements(
                     conn,
                     schema,
                     batch=batch,
-                    completion_window=TAX_MODULE_LLM_COMPLETION_WINDOW,
+                    completion_window=COMPLETION_WINDOW,
                     request_total=len(lines),
                     model_name=pipeline_config.tax_module_llm_model,
                     batch_key=batch_key,
@@ -1445,7 +1433,7 @@ def _run_tax_module_for_agreements(
             batch_rows.append(
                 {
                     "batch_id": batch.id,
-                    "completion_window": TAX_MODULE_LLM_COMPLETION_WINDOW,
+                    "completion_window": COMPLETION_WINDOW,
                     "request_total": len(lines),
                     "model_name": pipeline_config.tax_module_llm_model,
                     "batch_key": batch_key,
@@ -1584,7 +1572,7 @@ def _run_managed_tax_module_asset(
         job_name=job_name,
         fallback_agreement_uuids=fallback_agreement_uuids,
     )
-    if not getattr(pipeline_config, "enable_tax_taxonomy", False):
+    if not pipeline_config.enable_tax_taxonomy:
         context.log.info(
             "%s: skipping tax taxonomy because enable_tax_taxonomy=false.",
             log_prefix,

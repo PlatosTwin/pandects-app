@@ -1,4 +1,5 @@
 # pyright: reportAny=false, reportPrivateUsage=false, reportAttributeAccessIssue=false, reportUnknownMemberType=false, reportUnknownVariableType=false
+import io
 import json
 import threading
 import unittest
@@ -17,6 +18,7 @@ from etl.defs.i_tx_metadata_asset import (
     _build_offline_counsel_lines,
     _build_offline_metadata_lines,
     _counsel_offline_update_sql,
+    _create_offline_batch,
     _run_offline_mode,
     _run_web_search_mode,
     _select_recent_pending_agreement_uuids_for_web_search,
@@ -30,6 +32,7 @@ from etl.domain.i_tx_metadata_offline import (
     build_offline_counsel_update_params,
     parse_offline_counsel_response_text,
 )
+from fakes import FakeOpenAIClient
 
 
 class _FakeResult:
@@ -178,15 +181,21 @@ class _FakeCounselSelectionConn:
         *,
         candidate_rows: list[dict[str, object]],
         section_rows: list[dict[str, object]],
+        counsel_node_exists: bool = True,
     ) -> None:
         self.candidate_rows = candidate_rows
         self.section_rows = section_rows
+        self.counsel_node_exists = counsel_node_exists
+        self.taxonomy_checks: list[dict[str, object]] = []
         self.executed_sql: list[str] = []
         self.last_params: dict[str, object] | None = None
         self.params_history: list[dict[str, object]] = []
 
     def execute(self, statement: object, _params: dict[str, object]) -> _FakeResult:
         sql = str(statement)
+        if "FROM pdx.taxonomy_l3" in sql:
+            self.taxonomy_checks.append(dict(_params))
+            return _FakeResult(scalar_rows=[1] if self.counsel_node_exists else [])
         self.executed_sql.append(sql)
         self.last_params = dict(_params)
         self.params_history.append(dict(_params))
@@ -818,7 +827,9 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
 
         self.assertEqual(len(lines), 1)
         self.assertEqual(lines[0]["custom_id"], "agreement-1")
+        self.assertEqual(lines[0]["body"]["model"], "gpt-5.4-mini")
         self.assertIn("Target name: Target A", str(lines[0]["body"]["input"][0]["content"]))
+        self.assertEqual(conn.taxonomy_checks, [{"counsel_standard_id": "d75eeddb4839a607"}])
         self.assertTrue(
             any(
                 "FROM pdx.latest_sections_search_standard_ids lssi" in sql
@@ -826,6 +837,58 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
                 for sql in conn.executed_sql
             )
         )
+
+    def test_build_offline_counsel_lines_raises_when_the_taxonomy_lacks_the_counsel_node(self) -> None:
+        conn = _FakeCounselSelectionConn(
+            candidate_rows=[{"agreement_uuid": "agreement-1", "target": "T", "acquirer": "A"}],
+            section_rows=[],
+            counsel_node_exists=False,
+        )
+        with self.assertRaisesRegex(RuntimeError, "d75eeddb4839a607 is not in pdx.taxonomy_l3"):
+            _ = _build_offline_counsel_lines(
+                context=cast(AssetExecutionContext, cast(object, SimpleNamespace(log=_FakeLog()))),
+                engine=_FakeCounselSelectionEngine(conn),
+                schema="pdx",
+                agreements_table="pdx.agreements",
+                batch_size=10,
+            )
+        self.assertEqual(conn.executed_sql, [])
+
+    def test_create_offline_batch_uploads_jsonl_and_records_a_24h_batch(self) -> None:
+        client = FakeOpenAIClient(offer=("files.create", "batches.create"))
+        conn = _NoopConn()
+        lines: list[dict[str, object]] = [
+            {"custom_id": "agreement-1", "body": {"model": "gpt-5.4-mini", "input": "Soci\u00e9t\u00e9"}},
+            {"custom_id": "agreement-2", "body": {"model": "gpt-5.4-mini", "input": "x"}},
+        ]
+        row = _create_offline_batch(
+            context=cast(AssetExecutionContext, cast(object, SimpleNamespace(log=_FakeLog()))),
+            engine=_NoopEngine(conn),
+            client=cast(OpenAI, cast(object, client)),
+            schema="pdx",
+            batch_kind="counsel",
+            lines=lines,
+            request_filename="tx_metadata_offline_counsel_requests.jsonl",
+            log_prefix="test",
+            batch_key="key-1",
+        )
+        upload = client.files.created[0]
+        self.assertEqual(upload["purpose"], "batch")
+        upload_file = cast(io.BytesIO, upload["file"])
+        self.assertEqual(upload_file.name, "tx_metadata_offline_counsel_requests.jsonl")
+        self.assertEqual(
+            upload_file.getvalue(),
+            "".join(json.dumps(line, ensure_ascii=False) + "\n" for line in lines).encode("utf-8"),
+        )
+        self.assertEqual(
+            client.batches.created,
+            [{"input_file_id": "file-1", "endpoint": "/v1/responses", "completion_window": "24h"}],
+        )
+        self.assertEqual(
+            row,
+            {"batch_id": "batch-1", "completion_window": "24h", "request_total": 2, "batch_key": "key-1"},
+        )
+        self.assertTrue(any(params.get("completion_window") == "24h" for params in conn.params_history))
 
     def test_build_offline_counsel_lines_prioritizes_missing_all_fields_then_oldest_filing_date(self) -> None:
         conn = _FakeCounselSelectionConn(
@@ -889,6 +952,7 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
                 "agreement-oldest-partial",
             ],
         )
+        self.assertEqual({line["body"]["model"] for line in lines}, {"gpt-5.4-mini"})
         self.assertTrue(
             any("missing_all_counsel_fields DESC" in sql and "filing_date ASC" in sql for sql in conn.executed_sql)
         )
@@ -967,6 +1031,7 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
                 "agreement-oldest-partial",
             ],
         )
+        self.assertEqual({line["body"]["model"] for line in lines}, {"gpt-5.4-mini"})
         self.assertTrue(
             any("missing_all_metadata_fields DESC" in sql and "filing_date ASC" in sql for sql in conn.executed_sql)
         )

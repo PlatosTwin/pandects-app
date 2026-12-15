@@ -733,10 +733,10 @@ class MetadataContract(Contract):
 
     def billed_label(self, runtime: Runtime) -> str:
         """The provider label `judge_billed` records. Builds no client and reads nothing."""
-        from etl.domain.i_tx_metadata_offline import build_offline_tx_metadata_request_body
+        from etl.utils.llm_models import TX_METADATA_OFFLINE_MODEL
 
         _ = runtime
-        return "billed:" + str(build_offline_tx_metadata_request_body("", "")["body"]["model"])
+        return "billed:" + TX_METADATA_OFFLINE_MODEL
 
     def judge_billed(self, runtime: Runtime, rdir: ReviewDir, manifest: dict[str, Any], emit: Printer) -> str:
         """The asset's own offline prompts, one synchronous request each, same output files.

@@ -265,6 +265,7 @@ class TaxModuleAssetTests(unittest.TestCase):
                     tax_module_llm_clauses_per_request=1,
                     tax_module_llm_model="gpt-5.4-mini",
                     tax_module_relabel_on_model_change=False,
+                    enable_tax_taxonomy=True,
                     resume_openai_batches=True,
                     queue_run_mode="SINGLE_BATCH",
                     runs_single_batch=lambda: True,
@@ -831,6 +832,8 @@ class _RecordingOpenAI:
     ) -> None:
         self.name = name
         self.uploaded_clause_uuids: list[list[str]] = []
+        self.uploads: list[tuple[str, str, bytes]] = []
+        self.batch_creates: list[dict[str, str]] = []
         self.created_batch_ids: list[str] = []
         self.files_by_id: dict[str, str] = {}
         self.peers: list[_RecordingOpenAI] = []
@@ -846,8 +849,9 @@ class _RecordingOpenAI:
         )
 
     def _create_file(self, *, purpose: str, file: object) -> object:
-        _ = purpose
-        payload = cast(bytes, getattr(file, "getvalue")()).decode("utf-8")
+        raw = cast(bytes, getattr(file, "getvalue")())
+        self.uploads.append((purpose, str(getattr(file, "name")), raw))
+        payload = raw.decode("utf-8")
         self.uploaded_clause_uuids.append(sorted(re.findall(r"Clause UUID: ([^.]+)\.", payload)))
         file_id = f"{self.name}-file-{len(self.uploaded_clause_uuids)}"
         self.files_by_id[file_id] = payload
@@ -866,8 +870,9 @@ class _RecordingOpenAI:
         raise KeyError(file_id)
 
     def _create_batch(self, *, input_file_id: str, endpoint: str, completion_window: str) -> object:
-        _ = endpoint
-        _ = completion_window
+        self.batch_creates.append(
+            {"input_file_id": input_file_id, "endpoint": endpoint, "completion_window": completion_window}
+        )
         if len(self.created_batch_ids) + 1 == self._fail_on_batch_create:
             raise RuntimeError("batch create failed")
         batch_id = f"{self.name}-batch-{len(self.created_batch_ids) + 1}"
@@ -1179,6 +1184,25 @@ class TaxModuleChunkCommitTests(unittest.TestCase):
 
                 self.assertEqual(result, _SCOPE)
                 self.assertEqual(client.uploaded_clause_uuids, [list(_CHUNK_1_CLAUSES), list(_CHUNK_2_CLAUSES)])
+                for purpose, filename, raw in client.uploads:
+                    self.assertEqual((purpose, filename), ("batch", "tax_module_llm_requests.jsonl"))
+                    request_lines = raw.decode("utf-8").splitlines(keepends=True)
+                    self.assertEqual(
+                        "".join(request_lines).encode("utf-8"),
+                        "".join(
+                            json.dumps(json.loads(line), ensure_ascii=False) + "\n" for line in request_lines
+                        ).encode("utf-8"),
+                    )
+                    self.assertEqual(
+                        {json.loads(line)["body"]["model"] for line in request_lines}, {"gpt-5.4-mini"}
+                    )
+                self.assertEqual(
+                    client.batch_creates,
+                    [
+                        {"input_file_id": f"run-file-{n}", "endpoint": "/v1/responses", "completion_window": "24h"}
+                        for n in (1, 2)
+                    ],
+                )
                 self.assertEqual(
                     store.committed,
                     [
