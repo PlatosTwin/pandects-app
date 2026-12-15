@@ -376,8 +376,8 @@ window.location.replace({json.dumps(login_url)});
         resp = make_response(body, 200)
         resp.headers["Content-Type"] = "text/html; charset=utf-8"
         resp.headers["Cache-Control"] = "no-store"
-        # Clear any stale pending cookie left over from prior versions; resume now
-        # relies on the `next=` query string, not on this cookie.
+        # Resume reads the `next=` query string and never this cookie. Nothing sets
+        # it, so clear any copy a browser still holds.
         _clear_oauth_authorize_cookie(resp)
         return resp
 
