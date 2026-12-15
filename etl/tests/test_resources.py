@@ -1,13 +1,15 @@
 # pyright: reportAny=false
 import sqlite3
 import unittest
+from collections.abc import Generator
+from contextlib import contextmanager
 from enum import Enum
 from typing import Any, cast
 from unittest.mock import patch
 
 import dagster as dg
 from sqlalchemy import create_engine, event, text
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import URL, Engine, make_url
 from sqlalchemy.pool import QueuePool
 
 from etl.defs.resources import (
@@ -21,6 +23,22 @@ from etl.defs.resources import (
     get_resources,
     load_pipeline_config,
 )
+
+
+@contextmanager
+def _sqlite_create_engine() -> Generator[list[tuple[object, dict[str, object]]]]:
+    """Record what `get_engine` passes to `create_engine` and return a sqlite engine.
+
+    The tests then need no MariaDB driver, and the listeners attach to a real engine.
+    """
+    calls: list[tuple[object, dict[str, object]]] = []
+
+    def fake_create_engine(url: object, **kwargs: object) -> Engine:
+        calls.append((url, kwargs))
+        return create_engine("sqlite://")
+
+    with patch("etl.defs.resources.create_engine", side_effect=fake_create_engine):
+        yield calls
 
 
 def _no_listeners() -> Any:
@@ -49,14 +67,23 @@ class DBResourceTests(unittest.TestCase):
         )
 
     def test_get_engine_keeps_special_characters_in_password(self) -> None:
-        engine = self._db(password="p@ss/w:rd%1").get_engine()
+        with _sqlite_create_engine() as calls:
+            _ = self._db(password="p@ss/w:rd%1").get_engine()
 
-        self.assertEqual(engine.url.drivername, "mariadb+mysqldb")
-        self.assertEqual(engine.url.username, "user")
-        self.assertEqual(engine.url.password, "p@ss/w:rd%1")
-        self.assertEqual(engine.url.host, "127.0.0.1")
-        self.assertEqual(engine.url.port, 3306)
-        self.assertEqual(engine.url.database, "pdx")
+        self.assertEqual(len(calls), 1)
+        url = cast(URL, calls[0][0])
+        self.assertIsInstance(url, URL)
+        self.assertEqual(url.drivername, "mariadb+mysqldb")
+        self.assertEqual(url.username, "user")
+        self.assertEqual(url.password, "p@ss/w:rd%1")
+        self.assertEqual(url.host, "127.0.0.1")
+        self.assertEqual(url.port, 3306)
+        self.assertEqual(url.database, "pdx")
+        # The rendered string parses back to the same password.
+        reparsed = make_url(url.render_as_string(hide_password=False))
+        self.assertEqual(reparsed.password, "p@ss/w:rd%1")
+        self.assertEqual(reparsed.host, "127.0.0.1")
+        self.assertEqual(reparsed.database, "pdx")
 
     def test_get_engine_returns_one_engine_per_resource(self) -> None:
         db = self._db()
@@ -168,9 +195,11 @@ class ReadOnlySessionResetTests(unittest.TestCase):
     def test_db_resource_engine_has_the_reset(self) -> None:
         db = DBResource(host="127.0.0.1", port="3306", user="u", password="p", database="pdx")
 
-        engine = db.get_engine()
+        with _sqlite_create_engine():
+            engine = db.get_engine()
 
         self.assertTrue(event.contains(engine, "checkout", _checkout_listener(engine)))
+        self.assertEqual(len(list(engine.dispatch.before_cursor_execute)), 1)
 
 
 def _checkout_listener(engine: Engine) -> Any:
