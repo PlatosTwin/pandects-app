@@ -27,6 +27,7 @@ from etl.defs import (
 from etl.defs.f_xml_asset import XML_VERIFY_BATCH_SCOPE_DEFAULT, XML_VERIFY_BATCH_SCOPE_REPAIR
 from etl.defs.resources import ClassifierModel, DBResource, PipelineConfig, ReviewModel, TaggingModel
 from etl.utils import pipeline_state_sql
+from etl.utils.batch_keys import agreement_version_batch_key
 from fakes import FakeDB, FakeLog, FakeResult, RecordingConnection
 
 _SCOPE = ["agreement-1", "agreement-2", "agreement-3"]
@@ -208,9 +209,85 @@ class StageQueueAlignmentTests(unittest.TestCase):
         self.assertEqual(len(xml_reads), 1)
         self.assertIn("AND latest = 1", xml_reads[0])
 
-    def test_repair_verify_uses_the_shared_verify_steps_with_the_repair_scope(self) -> None:
-        self.assertIs(f_xml_repair_cycle_asset._verify_xml_rows, f_xml_asset._verify_xml_rows)
-        self.assertIs(f_xml_repair_cycle_asset._fetch_xml_verify_queue, f_xml_asset._fetch_xml_verify_queue)
+    def test_managed_repair_verify_uses_the_repair_scope(self) -> None:
+        conn = RecordingConnection(lambda _sql, _params: FakeResult())
+        module = f_xml_repair_cycle_asset
+        with (
+            patch.object(module, "should_skip_managed_stage", return_value=(False, None)),
+            patch.object(module, "load_active_scope_for_job", return_value=_SCOPE),
+            patch.object(module, "assert_tables_exist", return_value=None),
+            patch.object(module, "_fetch_xml_verify_queue", return_value=_SCOPE) as fetch_queue,
+            patch.object(module, "_verify_xml_rows", return_value=([], False)) as verify_rows,
+            patch.object(module, "_close_unpulled_verify_batches_of_stage", return_value=0),
+            patch.object(module, "mark_logical_run_stage_completed", return_value=None),
+        ):
+            _ = module._run_managed_post_repair_verify(
+                _context(),
+                _db(conn),
+                PipelineConfig(xml_enable_llm_verification=False),
+                upstream_agreement_uuids=_SCOPE,
+                job_name="regular_ingest",
+                stage_name="regular_ingest_post_repair_verify_xml",
+                request_filename="verify.jsonl",
+            )
+        self.assertEqual(fetch_queue.call_args.kwargs["batch_scope"], XML_VERIFY_BATCH_SCOPE_REPAIR)
+        self.assertEqual(verify_rows.call_count, 1)
+        self.assertEqual(verify_rows.call_args.kwargs["batch_scope"], XML_VERIFY_BATCH_SCOPE_REPAIR)
+
+    def _run_xml_verify(self, conn: RecordingConnection, batch_scope: str) -> list[str]:
+        return f_xml_asset._run_xml_verify(
+            _context(),
+            _db(conn),
+            PipelineConfig(xml_agreement_batch_size=1, xml_enable_llm_verification=False),
+            upstream_agreement_uuids=_SCOPE,
+            batch_scope=batch_scope,
+            log_prefix="test",
+            request_filename="verify.jsonl",
+            empty_scope_message="no scope",
+            no_eligible_message="nothing eligible",
+        )
+
+    def test_fresh_verify_accepts_at_most_one_upstream_batch(self) -> None:
+        with (
+            patch.object(f_xml_asset, "assert_tables_exist", return_value=None),
+            self.assertRaisesRegex(ValueError, "at most one upstream XML batch"),
+        ):
+            _ = self._run_xml_verify(RecordingConnection(), XML_VERIFY_BATCH_SCOPE_DEFAULT)
+
+        # The repair cycle verifies its whole upstream set instead.
+        with (
+            patch.object(f_xml_asset, "assert_tables_exist", return_value=None),
+            patch.object(f_xml_asset, "_fetch_xml_verify_queue", return_value=[]) as fetch_queue,
+        ):
+            _ = self._run_xml_verify(RecordingConnection(), XML_VERIFY_BATCH_SCOPE_REPAIR)
+        self.assertEqual(fetch_queue.call_args.kwargs["limit"], len(_SCOPE))
+
+    def test_unmanaged_verify_keys_batches_by_agreement_and_version(self) -> None:
+        with (
+            patch.object(f_xml_asset, "assert_tables_exist", return_value=None),
+            patch.object(f_xml_asset, "_fetch_xml_verify_queue", return_value=_SCOPE[:1]),
+            patch.object(f_xml_asset, "_verify_xml_rows", return_value=([], False)) as verify_rows,
+        ):
+            _ = f_xml_asset._run_xml_verify(
+                _context(),
+                _db(RecordingConnection()),
+                PipelineConfig(xml_enable_llm_verification=False),
+                upstream_agreement_uuids=_SCOPE[:1],
+                batch_scope=XML_VERIFY_BATCH_SCOPE_DEFAULT,
+                log_prefix="test",
+                request_filename="verify.jsonl",
+                empty_scope_message="no scope",
+                no_eligible_message="nothing eligible",
+            )
+        self.assertIs(verify_rows.call_args.kwargs["batch_key_for"], agreement_version_batch_key)
+
+    def test_unmanaged_repair_verify_uses_the_repair_scope(self) -> None:
+        asset = f_xml_repair_cycle_asset.post_repair_verify_xml_asset
+        decorated_fn = getattr(asset.op.compute_fn, "decorated_fn")
+        with patch.object(f_xml_repair_cycle_asset, "_run_xml_verify", return_value=[]) as run_verify:
+            _ = decorated_fn(_context(), _db(RecordingConnection()), PipelineConfig(), _SCOPE)
+        self.assertEqual(run_verify.call_count, 1)
+        self.assertEqual(run_verify.call_args.kwargs["batch_scope"], XML_VERIFY_BATCH_SCOPE_REPAIR)
 
     def test_sections_use_canonical_queue(self) -> None:
         name = "canonical_fresh_sections_queue_sql"
