@@ -10,6 +10,7 @@ does not import Optuna or seed the global random generators.
 import os
 import json
 import pickle
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Protocol, cast, Literal
 
@@ -25,6 +26,8 @@ from transformers import AutoTokenizer
 from transformers.tokenization_utils_base import PreTrainedTokenizerBase
 
 # Local modules
+from etl.domain.h_taxonomy import TaxonomyInput, TaxonomyPrediction
+
 from .taxonomy_constants import (
     TAXONOMY_VECTORIZER_PATH,
     TAXONOMY_TITLE_RULES_PATH,
@@ -272,7 +275,7 @@ class TaxonomyInference:
     def _apply_title_rule_boost_to_batch(
         self,
         probs: torch.Tensor,
-        batch_rows: list[dict[str, str]],
+        batch_rows: Sequence[TaxonomyInput],
     ) -> tuple[torch.Tensor, list[str | None]]:
         if probs.ndim != 2:
             raise ValueError(f"Expected rank-2 probability tensor, got ndim={probs.ndim}.")
@@ -308,8 +311,8 @@ class TaxonomyInference:
             applied_rules.append(rule_label)
         return boosted, applied_rules
 
-    def predict(self, rows: list[dict[str, str]]) -> list[dict[str, object]]:
-        out: list[dict[str, object]] = []
+    def predict(self, rows: Sequence[TaxonomyInput]) -> list[TaxonomyPrediction]:
+        out: list[TaxonomyPrediction] = []
         batch_size = 32
         for start in range(0, len(rows), batch_size):
             batch_rows = rows[start : start + batch_size]
