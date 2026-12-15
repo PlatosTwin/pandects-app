@@ -193,6 +193,40 @@ def _normalized_capabilities_snapshot(payload: dict[str, object]) -> dict[str, o
     }
 
 
+def _ordered_like(value: object, reference: object) -> object:
+    # The app's JSON output sorts keys; keep the fixture's key order so a
+    # rewritten fixture diffs only where the content changed.
+    if isinstance(value, dict) and isinstance(reference, dict):
+        ref = cast(dict[str, object], reference)
+        items = cast(dict[str, object], value)
+        keys = [key for key in ref if key in items] + [key for key in items if key not in ref]
+        return {key: _ordered_like(items[key], ref.get(key)) for key in keys}
+    if isinstance(value, list) and isinstance(reference, list):
+        ref_items = cast(list[object], reference)
+        return [
+            _ordered_like(item, ref_items[index] if index < len(ref_items) else None)
+            for index, item in enumerate(cast(list[object], value))
+        ]
+    return value
+
+
+def _assert_matches_snapshot(case: unittest.TestCase, name: str, actual: object) -> None:
+    """Compare with tests/fixtures/<name>.
+
+    With UPDATE_MCP_SNAPSHOTS=1 the test writes ``actual`` to the fixture and
+    skips instead; review the fixture diff before committing it.
+    """
+    path = os.path.join(os.path.dirname(__file__), "fixtures", name)
+    with open(path, "r", encoding="utf-8") as snapshot_file:
+        expected = cast(object, json.load(snapshot_file))
+    if os.environ.get("UPDATE_MCP_SNAPSHOTS") == "1":
+        with open(path, "w", encoding="utf-8") as snapshot_file:
+            json.dump(_ordered_like(actual, expected), snapshot_file, indent=2, ensure_ascii=False)
+            _ = snapshot_file.write("\n")
+        case.skipTest(f"Wrote fixtures/{name}.")
+    case.assertEqual(actual, expected)
+
+
 # On top of the shared test env.
 _MCP_TEST_ENV = {
     # Keep the capabilities changelog section deterministic and offline-safe.
@@ -2912,19 +2946,13 @@ class McpTests(McpFixtureCase):
         )
         self.assertEqual(res.status_code, 200)
         tools = _normalized_tools_snapshot(res.get_json()["result"]["tools"])
-        snapshot_path = os.path.join(os.path.dirname(__file__), "fixtures", "mcp_tools_list_snapshot.json")
-        with open(snapshot_path, "r", encoding="utf-8") as snapshot_file:
-            expected = json.load(snapshot_file)
-        self.assertEqual(tools, expected)
+        _assert_matches_snapshot(self, "mcp_tools_list_snapshot.json", tools)
 
     def test_server_capabilities_snapshot(self):
         res = self._call_tool("get_server_capabilities", {"sections": ["server", "auth_help", "tool_index", "field_inventory", "concept_notes", "tool_limitations", "workflows", "tools"]})
         self.assertEqual(res.status_code, 200)
         payload = _normalized_capabilities_snapshot(res.get_json()["result"]["structuredContent"])
-        snapshot_path = os.path.join(os.path.dirname(__file__), "fixtures", "mcp_server_capabilities_snapshot.json")
-        with open(snapshot_path, "r", encoding="utf-8") as snapshot_file:
-            expected = json.load(snapshot_file)
-        self.assertEqual(payload, expected)
+        _assert_matches_snapshot(self, "mcp_server_capabilities_snapshot.json", payload)
 
     def test_summary_and_trends_tools(self):
         summary_res = self._call_tool("get_agreements_summary", {})

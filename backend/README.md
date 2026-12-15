@@ -48,6 +48,12 @@ make backend-test-one T=backend.tests.test_favorites
 make backend-test-one T=backend.tests.test_favorites.FavoritesRoutesTests.test_patch_note_and_delete
 ```
 
+The MCP contract tests compare `tools/list` and `get_server_capabilities` with `backend/tests/fixtures/mcp_tools_list_snapshot.json` and `mcp_server_capabilities_snapshot.json`. After an intended change to a tool or to the capabilities payload, rewrite both fixtures, review their diff, and run the tests again without the variable:
+
+```bash
+UPDATE_MCP_SNAPSHOTS=1 make backend-test-one T=backend.tests.test_mcp
+```
+
 Run the backend without touching the main MariaDB reflection path:
 
 ```bash
