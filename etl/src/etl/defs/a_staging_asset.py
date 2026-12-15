@@ -546,7 +546,7 @@ def _reconcile_corpus_duplicates(
         context.log.warning(
             f"Dedupe guard: {len(missing)} edgar agreements have no persisted "
             "signature; recording them as pending. Run "
-            "etl/src/etl/utils/backfill_agreement_signatures.py to backfill in bulk."
+            "etl/src/etl/tools/backfill_agreement_signatures.py to backfill in bulk."
         )
         for agreement in missing:
             record_pending_if_absent(

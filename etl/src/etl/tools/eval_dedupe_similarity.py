@@ -9,7 +9,7 @@ including the Wood Sage pair -- the hardest known negative). Each pair carries
 an orientation-insensitive pair id and its adjudication provenance.
 
 Document text comes exclusively from the local pdx.dedupe_eval_documents
-corpus, materialized by etl.utils.build_dedupe_eval_corpus and pinned by the
+corpus, materialized by etl.tools.build_dedupe_eval_corpus and pinned by the
 committed etl/data/dedupe_eval/corpus_manifest.json; a missing or drifted
 corpus fails loudly before any scoring. The pdx.dedupe_plan_20260805{,b,c}
 and pdx.dedupe_bak_20260805* tables are pure disaster-recovery backups now --
@@ -27,7 +27,7 @@ Compares:
   supersession, party-metadata conflict, same-accession hard block).
 
 Usage (from repo root):
-    caffeinate -i etl/.venv/bin/python -m etl.utils.eval_dedupe_similarity
+    caffeinate -i etl/.venv/bin/python -m etl.tools.eval_dedupe_similarity
 """
 
 from __future__ import annotations

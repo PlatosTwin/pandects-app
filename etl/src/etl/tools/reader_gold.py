@@ -5,8 +5,8 @@
 docs/plans/smart-reader/gold_rubric.md, plus a map from paragraph ids to
 anchors. ``score`` compares an enricher payload with adjudicated gold labels.
 
-    python -m etl.utils.reader_gold packet XML_FILE OUT_DIR
-    python -m etl.utils.reader_gold score XML_FILE GOLD_JSON
+    python -m etl.tools.reader_gold packet XML_FILE OUT_DIR
+    python -m etl.tools.reader_gold score XML_FILE GOLD_JSON
 """
 
 from __future__ import annotations

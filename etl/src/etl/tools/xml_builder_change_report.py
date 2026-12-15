@@ -7,9 +7,9 @@ hard rules). Nothing is written to the database.
 Run it once per code version, then compare the two dumps:
 
     # old code (an exported copy of origin/main's etl/src) and new code
-    PYTHONPATH=<old etl/src> python -m etl.utils.xml_builder_change_report dump --out old.jsonl
-    PYTHONPATH=<new etl/src> python -m etl.utils.xml_builder_change_report dump --out new.jsonl
-    python -m etl.utils.xml_builder_change_report compare old.jsonl new.jsonl --out affected.tsv
+    PYTHONPATH=<old etl/src> python -m etl.tools.xml_builder_change_report dump --out old.jsonl
+    PYTHONPATH=<new etl/src> python -m etl.tools.xml_builder_change_report dump --out new.jsonl
+    python -m etl.tools.xml_builder_change_report compare old.jsonl new.jsonl --out affected.tsv
 
 The MARIADB_* variables from backend/.env must be set. "Served" means the
 agreement has rows in latest_sections_search.
@@ -133,7 +133,7 @@ def dump(out_path: str, workers: int, limit: int | None, uuids_file: str | None)
     todo = [u for u in uuids if u not in done]
     print(f"{len(uuids)} agreements, {len(done)} already dumped, {len(todo)} to build", file=sys.stderr)
     # Import by module name so spawned workers can unpickle the function.
-    from etl.utils.xml_builder_change_report import _safe_build as build
+    from etl.tools.xml_builder_change_report import _safe_build as build
 
     with open(out_path, "a") as out, mp.get_context("spawn").Pool(workers) as pool:
         for i, record in enumerate(pool.imap_unordered(build, todo, chunksize=4), 1):

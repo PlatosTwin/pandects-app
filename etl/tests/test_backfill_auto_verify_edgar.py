@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import requests
 
-from etl.utils.backfill_auto_verify_edgar import (
+from etl.tools.backfill_auto_verify_edgar import (
     AgreementCandidate,
     ScanStats,
     apply_status_updates,
@@ -27,7 +27,7 @@ class BackfillAutoVerifyEdgarTests(unittest.TestCase):
         ]
 
         with patch(
-            "etl.utils.backfill_auto_verify_edgar.agreement_matches_auto_verify_rule",
+            "etl.tools.backfill_auto_verify_edgar.agreement_matches_auto_verify_rule",
             side_effect=[True, False],
         ):
             outcome = collect_matching_agreement_uuids(
@@ -45,7 +45,7 @@ class BackfillAutoVerifyEdgarTests(unittest.TestCase):
         candidates = [AgreementCandidate("agreement-1", "https://example.com/1.htm")]
 
         with patch(
-            "etl.utils.backfill_auto_verify_edgar.agreement_matches_auto_verify_rule",
+            "etl.tools.backfill_auto_verify_edgar.agreement_matches_auto_verify_rule",
             side_effect=requests.exceptions.Timeout("boom"),
         ):
             outcome = collect_matching_agreement_uuids(

@@ -20,7 +20,7 @@ from etl.utils.section_text_search import (
     select_section_text_drift_details,
     select_section_text_drifted_agreements,
 )
-from etl.utils.section_text_search_backfill import parse_args, run_backfill
+from etl.tools.section_text_search_backfill import parse_args, run_backfill
 
 
 def _register_sha256(raw_connection: sqlite3.Connection) -> None:
