@@ -59,7 +59,6 @@ from backend.mcp.tools.shared import (
     _json_compatible_value,
     _keyset_order_by,
     _keyset_pagination_filter,
-    _naics_label_map,
     _naics_payload,
     _normalized_page,
     _normalized_page_size,
@@ -87,7 +86,7 @@ from backend.services.agreements_service import (
     tax_clause_count,
     tax_clause_rows,
 )
-from backend.services.reference_labels import industry_labels_from
+from backend.services.reference_labels import industry_labels_from, naics_label_by_code
 from backend.services.sections_service import run_sections
 from backend.text_search import text_query_focus_terms
 from backend.services.tax_clauses_service import TaxClausesServiceDeps, run_tax_clauses
@@ -303,7 +302,7 @@ def _list_agreements(
     rows = cast(list[object], q.order_by(*order_by_clauses).limit(page_size + 1).all())
     has_next = len(rows) > page_size
     page_rows = rows[:page_size]
-    naics_label_by_code = _naics_label_map(db=db, schema_prefix=deps._schema_prefix())
+    label_by_code = naics_label_by_code()
 
     need_counsel = (
         not requested_fields or "target_counsel" in requested_fields or "acquirer_counsel" in requested_fields
@@ -330,7 +329,7 @@ def _list_agreements(
         row_agreement_uuid = row_map.get("agreement_uuid")
         item = row_to_agreement_metadata(row_map, convert=_json_compatible_value)
         item["section_count"] = _json_compatible_value(row_map.get("section_count"))
-        _decorate_industry_labels(item, label_by_code=naics_label_by_code)
+        _decorate_industry_labels(item, label_by_code=label_by_code)
         if include_xml:
             item["xml"] = _json_compatible_value(row_map.get("xml"))
         if need_counsel:
@@ -644,7 +643,7 @@ def _get_agreement(
     response = row_to_agreement_metadata(row_map, convert=_json_compatible_value)
     response["xml_included"] = include_xml
     _decorate_industry_labels(
-        response, label_by_code=_naics_label_map(db=db, schema_prefix=deps._schema_prefix())
+        response, label_by_code=naics_label_by_code()
     )
     if include_xml:
         xml_content_obj = row_map.get("xml")
@@ -704,7 +703,7 @@ def _get_agreements_batch(
 
     resolved_uuids = [uuid for uuid in agreement_uuids if uuid in row_by_uuid]
     unresolved_uuids = [uuid for uuid in agreement_uuids if uuid not in row_by_uuid]
-    naics_label_by_code = _naics_label_map(db=db, schema_prefix=deps._schema_prefix())
+    label_by_code = naics_label_by_code()
     counsel_by_agreement = _counsel_names_by_agreement(
         db=db,
         agreement_counsel=agreement_counsel,
@@ -716,7 +715,7 @@ def _get_agreements_batch(
     for uuid in resolved_uuids:
         row_map = row_by_uuid[uuid]
         item = row_to_agreement_metadata(row_map, convert=_json_compatible_value)
-        _decorate_industry_labels(item, label_by_code=naics_label_by_code)
+        _decorate_industry_labels(item, label_by_code=label_by_code)
         sides = counsel_by_agreement.get(uuid, {"target": [], "acquirer": []})
         item["target_counsel"] = list(sides.get("target", []))
         item["acquirer_counsel"] = list(sides.get("acquirer", []))
@@ -1489,11 +1488,9 @@ def _search_sections(
         if isinstance(metadata, dict) and ("target_industry" in metadata or "acquirer_industry" in metadata)
     ]
     if metadata_dicts:
-        naics_label_by_code = _naics_label_map(
-            db=deps.db, schema_prefix=agreements_deps._schema_prefix()
-        )
+        label_by_code = naics_label_by_code()
         for metadata in metadata_dicts:
-            _decorate_industry_labels(cast(dict[str, object], metadata), label_by_code=naics_label_by_code)
+            _decorate_industry_labels(cast(dict[str, object], metadata), label_by_code=label_by_code)
 
     count = len(results)
     return McpToolResult(
@@ -1971,7 +1968,7 @@ def _list_filter_options(
             # Same rollup as REST /v1/filter-options: an unlisted code gets its sector's label.
             payload_out["industry_labels"] = industry_labels_from(
                 sorted(all_industry_codes),
-                _naics_label_map(db=db, schema_prefix=schema_prefix()),
+                naics_label_by_code(),
             )
 
     filter_metadata = _filter_option_metadata()

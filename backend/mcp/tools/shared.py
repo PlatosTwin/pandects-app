@@ -18,11 +18,10 @@ from backend.mcp.tools.constants import _STRUCTURED_FILTER_ARRAY_FIELDS
 from backend.filtering import agreement_is_public_eligible_expr
 from backend.services.agreements_service import (
     industry_pairings,
-    naics_label_by_code,
     ownership_trends,
     target_industries_by_year,
 )
-from backend.services.reference_labels import resolve_naics_label
+from backend.services.reference_labels import naics_label_by_code, resolve_naics_label
 from backend.services.snippets import extract_text_from_xml, focused_snippet
 from backend.services.taxonomy_service import build_taxonomy_tree
 from backend.routes.deps import AgreementsDeps, ReferenceDataDeps
@@ -763,27 +762,6 @@ def _naics_payload(deps: ReferenceDataDeps) -> dict[str, object]:
     return {"sectors": sectors}
 
 
-def _naics_label_map(*, db: Any, schema_prefix: str) -> dict[str, str]:
-    """Map raw NAICS sector/subsector codes to their human-readable descriptions.
-
-    Agreement industry columns store bare codes (e.g. "334"); an LLM otherwise has
-    to make a separate get_naics_catalog call to decode them. Both sector (2-digit)
-    and subsector (3-digit) codes share one flat map since either can appear.
-    """
-    label_by_code: dict[str, str] = {}
-    for table, code_col, desc_col in (
-        ("naics_sectors", "sector_code", "sector_desc"),
-        ("naics_sub_sectors", "sub_sector_code", "sub_sector_desc"),
-    ):
-        rows = db.session.execute(
-            text(f"SELECT CAST({code_col} AS CHAR), {desc_col} FROM {schema_prefix}{table}")
-        ).fetchall()
-        for code, desc in rows:
-            if code is not None and isinstance(desc, str) and desc:
-                label_by_code[str(code)] = desc
-    return label_by_code
-
-
 def _decorate_industry_labels(
     payload: dict[str, object],
     *,
@@ -964,7 +942,7 @@ def _agreement_trends_payload(
         }
 
     label_by_code: dict[str, str] = (
-        naics_label_by_code(deps) if requested & {"target_industries", "pairings"} else {}
+        naics_label_by_code() if requested & {"target_industries", "pairings"} else {}
     )
     industries: dict[str, object] = {}
     if "target_industries" in requested:
