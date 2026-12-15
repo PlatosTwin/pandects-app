@@ -1,5 +1,6 @@
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
 import re
+from bisect import bisect_right
 import xml.dom.minidom
 import xml.etree.ElementTree as ET
 import uuid
@@ -203,6 +204,92 @@ def _drop_orphan_heading_period(content: str) -> str:
     return content[:start] + content[start + 1:].lstrip(" \t")
 
 
+# The headings convert_to_xml reads, and the page markers that place them on a page.
+_HEADING_TAG_RE = re.compile(r"<(article|section)>(.*?)</\1>", re.DOTALL)
+_PAGE_UUID_MARKER_RE = re.compile(r"<pageUUID>(.*?)</pageUUID>", re.DOTALL)
+
+# A definition line opens with a quoted term followed by "means", "shall mean"
+# or "shall have the meaning" (A), or with two quoted terms joined by "or", or a
+# quoted term and up to five more words, before that verb (B).
+_DEFINITION_LINE_A_RE = re.compile(
+    r'^[\u201C\u201D"]'  # opening curly or straight quote
+    + r'[^"\u201C\u201D]+'  # the term itself
+    + r'[\u201C\u201D"]\s+'  # closing quote + space
+    + r"(?:mean|means|shall have the meaning|shall mean)\b",
+    re.IGNORECASE,
+)
+_DEFINITION_LINE_B_RE = re.compile(
+    r"""(?xi)                       # case‐insensitive, verbose
+    (?:                             # two alternatives:
+      [\u201C\u201D"]               #   opening curly or straight quote
+      ([^"\u201C\u201D]+)           #   term1
+      [\u201C\u201D"]               #   closing quote
+      \s+or\s+
+      [\u201C\u201D"]               #   opening quote for term2
+      ([^"\u201C\u201D]+)           #   term2
+      [\u201C\u201D"]               #   closing quote
+      \s+
+      (?:mean|means|shall\ mean|shall\ have\ the\ meaning)
+    |
+      [\u201C\u201D"]               #   opening quote
+      ([^"\u201C\u201D]+)           #   term
+      [\u201C\u201D"]               #   closing quote
+      (?:\s+\S+){0,5}               #   up to 4 words
+      \s+
+      (?:mean|means|shall\ mean|shall\ have\ the\ meaning)
+    )
+    \b""",
+    re.IGNORECASE | re.VERBOSE,
+)
+_DEFINITION_TERM_RE = re.compile(r'^[\u201C\u201D"]([^"\u201C\u201D]+)[\u201C\u201D"]')
+
+
+def _add_text_node(parent: ET.Element, classified: str, text: str) -> None:
+    """Add one line fragment as a <pageUUID>, <page>, <definition> or <text> child.
+
+    ``classified`` decides the element kind; the element holds ``text`` (the same
+    fragment after any rejoins that must not change its kind).
+    """
+    if re.fullmatch(r"<pageUUID>.*?</pageUUID>", classified, re.DOTALL):
+        m_uuid = re.search(r"<pageUUID>(.*?)</pageUUID>", classified, re.DOTALL)
+        pu = ET.SubElement(parent, "pageUUID")
+        pu.text = m_uuid.group(1).strip() if m_uuid else classified
+    elif re.fullmatch(r"<page>.*?</page>", classified, re.DOTALL):
+        m_page = re.search(r"<page>(.*?)</page>", classified, re.DOTALL)
+        p = ET.SubElement(parent, "page")
+        p.text = m_page.group(1).strip() if m_page else classified
+    elif _DEFINITION_LINE_A_RE.match(classified) or _DEFINITION_LINE_B_RE.match(classified):
+        # The first quoted term, lowercased, is the definition's term.
+        m_term = _DEFINITION_TERM_RE.match(text)
+        term_val = m_term.group(1).lower() if m_term else ""
+        d = ET.SubElement(parent, "definition", standardID="<placeholder>", term=term_val)
+        d.text = text
+    else:
+        t = ET.SubElement(parent, "text")
+        t.text = text
+
+
+def _add_body_text_nodes(
+    parent: ET.Element, text_block: str, inline_splits: InlineSplitEvidence | None
+) -> None:
+    """Add a body text block's fragments, with the punctuation tightened and split ordinals rejoined."""
+    for stripped in _iter_line_fragments(text_block):
+        # The element kind is decided on the text before split ordinals and
+        # possessives are rejoined, so the rejoin never turns a <text> into
+        # a <definition>; the element keeps the rejoined text.
+        joined = stripped
+        if not stripped.startswith("<page"):
+            stripped = tighten_space_before_punctuation(stripped)
+            joined = inline_splits.join(stripped) if inline_splits is not None else stripped
+        _add_text_node(parent, stripped, joined)
+
+
+def _add_text_nodes_simple(parent: ET.Element, text_block: str) -> None:
+    """Add a text block's fragments as they are (front matter, contents, sig and back pages)."""
+    for stripped in _iter_line_fragments(text_block):
+        _add_text_node(parent, stripped, stripped)
+
+
 def convert_to_xml(
     tagged_text: str,
     agreement_uuid: str,
@@ -240,116 +327,33 @@ def convert_to_xml(
     # Find all <article> or <section> headings and their positions.
     # We infer each heading's source page UUID from the first page marker that
     # appears after the heading start in the flattened body text.
-    pattern = re.compile(r"<(article|section)>(.*?)</\1>", re.DOTALL)
-    page_uuid_pattern = re.compile(r"<pageUUID>(.*?)</pageUUID>", re.DOTALL)
-    matches = list(pattern.finditer(tagged_text))
+    matches = list(_HEADING_TAG_RE.finditer(tagged_text))
     id_titles = heading_id_titles(id_tagged_text, matches) if id_tagged_text is not None else None
     page_uuid_markers = [
         (m.start(), m.group(1).strip())
-        for m in page_uuid_pattern.finditer(tagged_text)
+        for m in _PAGE_UUID_MARKER_RE.finditer(tagged_text)
         if m.group(1).strip()
     ]
+    marker_positions = [marker_pos for marker_pos, _ in page_uuid_markers]
 
     def heading_page_uuid(heading_start: int) -> str | None:
         if not page_uuid_markers:
             return None
-        for marker_pos, marker_page_uuid in page_uuid_markers:
-            if heading_start < marker_pos:
-                return marker_page_uuid
-        return page_uuid_markers[-1][1]
+        # The first marker after the heading start, else the last marker.
+        index = bisect_right(marker_positions, heading_start)
+        return page_uuid_markers[min(index, len(page_uuid_markers) - 1)][1]
 
     root = ET.Element("document", uuid=agreement_uuid)
 
     # Add metadata
     _ = add_metadata_nodes(root, agreement_uuid, filing_date, url, source_format)
 
-    # Helper to add <text>, <definition>, <pageUUID> or <page> children
-    def add_text_nodes(parent: ET.Element, text_block: str) -> None:
-        """
-        Add text nodes to the parent element based on content patterns.
-
-        Args:
-            parent: Parent XML element.
-            text_block: Text content to process.
-        """
-        # Definition: starts with "…some text…" means …
-        definition_re_a = re.compile(
-            r'^[\u201C\u201D"]'  # opening curly or straight quote
-            + r'[^"\u201C\u201D]+'  # the term itself
-            + r'[\u201C\u201D"]\s+'  # closing quote + space
-            + r"(?:mean|means|shall have the meaning|shall mean)\b",
-            re.IGNORECASE,
-        )
-        term_re = re.compile(r'^[\u201C\u201D"]([^"\u201C\u201D]+)[\u201C\u201D"]')
-
-        definition_re_b = re.compile(
-            r"""(?xi)                       # case‐insensitive, verbose
-            (?:                             # two alternatives:
-              [\u201C\u201D"]               #   opening curly or straight quote
-              ([^"\u201C\u201D]+)           #   term1
-              [\u201C\u201D"]               #   closing quote
-              \s+or\s+                      
-              [\u201C\u201D"]               #   opening quote for term2
-              ([^"\u201C\u201D]+)           #   term2
-              [\u201C\u201D"]               #   closing quote
-              \s+
-              (?:mean|means|shall\ mean|shall\ have\ the\ meaning)
-            |
-              [\u201C\u201D"]               #   opening quote
-              ([^"\u201C\u201D]+)           #   term
-              [\u201C\u201D"]               #   closing quote
-              (?:\s+\S+){0,5}               #   up to 4 words
-              \s+
-              (?:mean|means|shall\ mean|shall\ have\ the\ meaning)
-            )
-            \b""",
-            re.IGNORECASE | re.VERBOSE,
-        )
-
-        for stripped in _iter_line_fragments(text_block):
-            # The element kind is decided on the text before split ordinals and
-            # possessives are rejoined, so the rejoin never turns a <text> into
-            # a <definition>; the element keeps the rejoined text.
-            joined = stripped
-            if not stripped.startswith("<page"):
-                stripped = tighten_space_before_punctuation(stripped)
-                joined = inline_splits.join(stripped) if inline_splits is not None else stripped
-
-            # 1) <pageUUID>
-            if re.fullmatch(r"<pageUUID>.*?</pageUUID>", stripped, re.DOTALL):
-                m_uuid = re.search(r"<pageUUID>(.*?)</pageUUID>", stripped, re.DOTALL)
-                pu = ET.SubElement(parent, "pageUUID")
-                pu.text = m_uuid.group(1).strip() if m_uuid else stripped
-
-            # 2) <page>…</page>
-            elif re.fullmatch(r"<page>.*?</page>", stripped, re.DOTALL):
-                m_page = re.search(r"<page>(.*?)</page>", stripped, re.DOTALL)
-                p = ET.SubElement(parent, "page")
-                p.text = m_page.group(1).strip() if m_page else stripped
-
-            # 3) <definition> if it starts with "…" means …
-            elif definition_re_a.match(stripped) or definition_re_b.match(stripped):
-                # Extract the first quoted term, lowercase it
-                m_term = term_re.match(joined)
-                term_val = m_term.group(1).lower() if m_term else ""
-
-                # Now include it as an attribute
-                d = ET.SubElement(
-                    parent, "definition", standardID="<placeholder>", term=term_val
-                )
-                d.text = joined
-
-            # 4) Otherwise normal <text>
-            else:
-                t = ET.SubElement(parent, "text")
-                t.text = joined
-
     # 1) Leading text → <frontMatter>
     first_pos = matches[0].start() if matches else len(tagged_text)
     leading = tagged_text[:first_pos].strip()
     if leading:
         rec = ET.SubElement(root, "frontMatter")
-        add_text_nodes(rec, leading)
+        _add_body_text_nodes(rec, leading, inline_splits)
 
     # 2) Create <body> wrapper and then process articles/sections into it
     body = ET.SubElement(root, "body")
@@ -405,7 +409,7 @@ def convert_to_xml(
 
             section_count = 0
             if content:
-                add_text_nodes(current_article, content)
+                _add_body_text_nodes(current_article, content, inline_splits)
 
         else:  # section
             # If no current article, attach section directly under body.
@@ -434,7 +438,7 @@ def convert_to_xml(
                 section_attrs["pageUUID"] = source_page_uuid
             sec = ET.SubElement(container, "section", attrib=section_attrs)
             if content:
-                add_text_nodes(sec, content)
+                _add_body_text_nodes(sec, content, inline_splits)
 
     # Note: trailing text after the final heading remains within the last article/section's content.
 
@@ -710,46 +714,13 @@ def generate_xml(
     if version_map is None:
         version_map = {}
 
-    # Helper: add simple nodes (text/definition/page/pageUUID) to container
-    def add_text_nodes_simple(parent: ET.Element, text_block: str) -> None:
-        definition_re_a = re.compile(
-            r'^[\u201C\u201D\"][^"\u201C\u201D]+[\u201C\u201D\"]\s+(?:mean|means|shall have the meaning|shall mean)\b',
-            re.IGNORECASE,
-        )
-        term_re = re.compile(r'^[\u201C\u201D\"]([^"\u201C\u201D]+)[\u201C\u201D\"]')
-        definition_re_b = re.compile(
-            r"""(?xi)
-            (?:
-              [\u201C\u201D\"][^"\u201C\u201D]+[\u201C\u201D\"]\s+or\s+[\u201C\u201D\"][^"\u201C\u201D]+[\u201C\u201D\"]\s+(?:mean|means|shall\ mean|shall\ have\ the\ meaning)
-            |
-              [\u201C\u201D\"][^"\u201C\u201D]+[\u201C\u201D\"](?:\s+\S+){0,5}\s+(?:mean|means|shall\ mean|shall\ have\ the\ meaning)
-            )\b
-            """,
-            re.IGNORECASE | re.VERBOSE,
-        )
-
-        for stripped in _iter_line_fragments(text_block):
-            if re.fullmatch(r"<pageUUID>.*?</pageUUID>", stripped, re.DOTALL):
-                m_uuid = re.search(r"<pageUUID>(.*?)</pageUUID>", stripped, re.DOTALL)
-                pu = ET.SubElement(parent, "pageUUID")
-                pu.text = m_uuid.group(1).strip() if m_uuid else stripped
-            elif re.fullmatch(r"<page>.*?</page>", stripped, re.DOTALL):
-                m_page = re.search(r"<page>(.*?)</page>", stripped, re.DOTALL)
-                p = ET.SubElement(parent, "page")
-                p.text = m_page.group(1).strip() if m_page else stripped
-            elif definition_re_a.match(stripped) or definition_re_b.match(stripped):
-                m_term = term_re.match(stripped)
-                term_val = m_term.group(1).lower() if m_term else ""
-                d = ET.SubElement(parent, "definition", standardID="<placeholder>", term=term_val)
-                d.text = stripped
-            else:
-                t = ET.SubElement(parent, "text")
-                t.text = stripped
-
     agreement_uuids = df["agreement_uuid"].unique().tolist()
+    # One pass over the frame. A null uuid has no group; its empty frame fails
+    # below as before.
+    rows_by_uuid = {key: rows for key, rows in df.groupby("agreement_uuid", sort=False)}
     for agreement_uuid in agreement_uuids:
         try:
-            temp = df[df["agreement_uuid"] == agreement_uuid].copy()
+            temp = rows_by_uuid.get(agreement_uuid, df.iloc[:0]).copy()
             # Preserve order
             if "page_order" in temp.columns:
                 temp = temp.sort_values(by=["page_order", "page_uuid"], kind="stable")
@@ -844,7 +815,7 @@ def generate_xml(
                 ]
                 if is_toc:
                     page_blocks += toc_tail_blocks
-                add_text_nodes_simple(container_el, "\n".join(page_blocks))
+                _add_text_nodes_simple(container_el, "\n".join(page_blocks))
 
             if not body_rows.empty:
                 body_el = ET.SubElement(root, "body")
@@ -889,7 +860,7 @@ def generate_xml(
                     f"{nonbody_text_by_uuid[r['page_uuid']]}<pageUUID>{r['page_uuid']}</pageUUID>"
                     for _, r in rows.iterrows()
                 )
-                add_text_nodes_simple(container_el, text_block)
+                _add_text_nodes_simple(container_el, text_block)
 
             xml_str = ET.tostring(root, encoding="unicode")
             xml_str = collapse_text_into_definitions(xml_str)
