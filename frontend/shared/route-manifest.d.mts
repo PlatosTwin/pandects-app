@@ -21,10 +21,16 @@ export interface RouteDefinition {
   priority?: string;
 }
 
+/** A route with a path parameter, matched by `pattern`. */
+export interface DynamicRouteDefinition extends RouteDefinition {
+  pattern: RegExp;
+}
+
 export declare const INDEX_FOLLOW: string;
 export declare const NOINDEX: string;
 export declare const NOINDEX_FOLLOW: string;
 export declare const ROUTE_MANIFEST: RouteDefinition[];
+export declare const DYNAMIC_ROUTES: DynamicRouteDefinition[];
 export declare const ROUTE_DEFINITION_BY_PATH: Map<string, RouteDefinition>;
 export declare const SITEMAP_ROUTES: RouteDefinition[];
 export declare const PRERENDER_ROUTES: RouteDefinition[];

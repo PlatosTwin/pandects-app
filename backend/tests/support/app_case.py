@@ -14,6 +14,7 @@ from backend.tests.support.env import scoped_test_env
 
 # backend.app reads the env at import, so the env guard above comes first.
 import backend.app as backend_app
+from backend import search_counts
 from backend.app import create_test_app, db
 
 
@@ -29,7 +30,7 @@ def reset_runtime_state() -> None:
     backend_app._rate_limit_state.clear()
     backend_app._endpoint_rate_limit_state.clear()
     backend_app._account_login_failure_state.clear()
-    backend_app._search_count_cache.clear()
+    search_counts.search_count_store.clear()
     backend_app._api_key_last_used_touch_state.clear()
 
 

@@ -4,7 +4,7 @@ from dagster import AssetExecutionContext
 from sqlalchemy.engine import Connection
 
 from etl.defs.resources import DBResource, PipelineConfig
-from etl.domain.gating import apply_gating
+from etl.utils.gating_sql import apply_gating
 from etl.utils.summary_data import refresh_summary_data
 
 _END_OF_JOB_REFRESH_ASSET_NAMES = {

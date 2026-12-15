@@ -36,13 +36,12 @@ Top-level helper modules:
 | `search_counts.py` | Exact counts and the search-count cache key |
 | `text_search.py` | Parsing and compiling full-text search queries |
 | `redaction.py` | Redaction of agreement XML and of the reader index |
-| `summary_specs.py` | Metadata field-coverage specs for the summaries |
 | `extensions.py` | The SQLAlchemy `db` and the flask-smorest `api` |
 | `init_auth_db.py` | The Alembic entry point for the auth DB (the Fly release command) |
 
-`services/`: agreement queries (the `agreements/` package: `metadata.py` holds the one agreement metadata projection, `listing.py` the list and index, `search.py` agreement search, `reads.py` single-agreement and single-section reads, `summaries.py`, `trends.py` and `filter_options.py` their payloads), section search (`sections_service.py`, which runs `run_sections`), the text-search plan engine shared by section and agreement search (`text_search_plans.py`: the plan race, its remembered-plan cache and `budgeted_exact_count`), the section-search count policy and planner estimates (`search_count_policy.py`), favorites (`favorites_service.py`), usage events (`usage.py`), `dumps.py` (R2 client, active dump version), `notifications.py` (maintainer emails), `side_effects.py` (background workers, usage recorder), `async_tasks.py` (the queue behind async side effects), `snippets.py` (XML excerpts for search), `reference_labels.py` (labels next to raw codes), `taxonomy_service.py` (taxonomy trees, labels, counts), `tax_clauses_service.py` (tax-clause search and the tax-clause reads for one agreement or section), `counsel_leaderboards.py`, `transaction_charts_service.py` and `transaction_chart_schema.py` (stored transaction structure charts). `agreements_service.py` is a temporary facade that re-exports 10 names (`agreement_metadata_columns`, `get_agreement_row`, `get_section`, `row_to_agreement_metadata`, `tax_clause_count`, `tax_clause_rows`, `industry_pairings`, `naics_label_by_code`, `ownership_trends`, `target_industries_by_year`) for the frozen MCP code and `app.py`; delete it when the MCP freeze ends, and import new code from `agreements/`.
+`services/`: agreement queries (the `agreements/` package: `metadata.py` holds the one agreement metadata projection, `listing.py` the list and index, `search.py` agreement search, `reads.py` single-agreement and single-section reads, `summaries.py`, `trends.py` and `filter_options.py` their payloads), section search (`sections_service.py`, which runs `run_sections`), the text-search plan engine shared by section and agreement search (`text_search_plans.py`: the plan race, its remembered-plan cache and `budgeted_exact_count`), the section-search count policy and planner estimates (`search_count_policy.py`), favorites (`favorites_service.py`), usage events (`usage.py`), `dumps.py` (R2 client, the `/v1/dumps` list, active dump version), `reference_data_service.py` (NAICS, counsel and changelog payloads), `notifications.py` (maintainer emails), `side_effects.py` (background workers, usage recorder), `async_tasks.py` (the queue behind async side effects), `snippets.py` (XML excerpts for search), `reference_labels.py` (labels next to raw codes), `taxonomy_service.py` (taxonomy trees, labels, counts), `tax_clauses_service.py` (tax-clause search and the tax-clause reads for one agreement or section), `counsel_leaderboards.py`, `transaction_charts_service.py` and `transaction_chart_schema.py` (stored transaction structure charts). `agreements_service.py` is a temporary facade that re-exports 10 names (`agreement_metadata_columns`, `get_agreement_row`, `get_section`, `row_to_agreement_metadata`, `tax_clause_count`, `tax_clause_rows`, `industry_pairings`, `naics_label_by_code`, `ownership_trends`, `target_industries_by_year`) for the frozen MCP code and `app.py`; delete it when the MCP freeze ends, and import new code from `agreements/`.
 
-`core/`: `config.py`, `deps.py` (deps contracts), `ids.py` (shared UUID patterns), `errors.py`, `hooks.py`, `rate_limit.py`, `caching.py` (`ttl_cached`), `fulltext_slots.py` (server-wide cap on concurrent full-text searches), `pagination.py`, `runtime_utils.py`.
+`core/`: `config.py`, `deps.py` (deps contracts), `ids.py` (shared UUID patterns), `errors.py`, `hooks.py`, `rate_limit.py`, `caching.py` (`ttl_cached`, `TtlStore`), `responses.py` (`public_cached_json`), `fulltext_slots.py` (server-wide cap on concurrent full-text searches), `pagination.py`, `runtime_utils.py`.
 
 ## Route dependency injection
 
@@ -102,9 +101,10 @@ Registration functions (called in `backend.app._register_blueprints`):
 - `backend/core/caching.py` provides `ttl_cached(seconds, *, key=None, max_keys=None, retry_none_after=None)`. The decorated function is thread-safe, keyed by its arguments, bounded by `max_keys`, and has `.cache_clear()`, `.cache_set(value, *args)` and `.cache_len()`. `clear_all_ttl_caches()` clears every instance.
 - It is bypassed when the app has `testing = True`. A test of caching itself sets `app.config["TTL_CACHE_IN_TESTS"] = True`.
 - `retry_none_after` treats a `None` result as an upstream failure: the last good value keeps serving and the call is not retried for that many seconds.
-- Route payload caches are module-level `ttl_cached` functions next to their routes in `routes/agreements` and `routes/reference_data.py`. Each TTL constant also sets the response's `Cache-Control: max-age`. The TTLs come from env vars (see `ENVIRONMENT.md`).
-- `services/taxonomy_service.py` and `mcp/tools/changelog_info.py` keep their own caches. The exact search-count cache lives in `app.py` over `search_counts.py`. The text-plan cache lives in `services/text_search_plans.py`.
-- Use `ttl_cached` for a new cache.
+- Route payload caches are module-level `ttl_cached` functions in `routes/agreements`, `services/reference_data_service.py` and `services/dumps.py`. Each TTL constant also sets the response's `Cache-Control: max-age` (through `core/responses.public_cached_json`). The TTLs come from env vars (see `ENVIRONMENT.md`).
+- `TtlStore` in the same module holds values that the caller computes and stores itself: the exact search-count cache in `search_counts.py` and the text-plan caches in `services/text_search_plans.py`. It stays active under `testing`, and `clear_all_ttl_caches()` clears it too.
+- `services/taxonomy_service.py` and `mcp/tools/changelog_info.py` keep their own caches.
+- Use `ttl_cached` for a new cache, or `TtlStore` when the caller computes the value.
 
 ## Auth
 
@@ -128,6 +128,19 @@ Website sign-in uses pages in the web app backed by Zitadel. On the first succes
 The main website auth routes (prefix `/v1/auth`) are the Zitadel start, complete and finalize routes, password sign-in and sign-up, email verification and password reset. `backend/routes/auth/__init__.py` lists them all. A Zitadel email HTTP provider can call `POST /zitadel/notifications/email`. The backend checks the `Zitadel-Signature` header with `AUTH_ZITADEL_NOTIFICATION_SIGNING_KEY`. The variables are in `ENVIRONMENT.md` ("Website auth, email and other services").
 
 Auth DB schema changes go through Alembic only (`backend/alembic.ini`, `backend/migrations/`). Never add DDL at startup.
+
+## Main database
+
+`backend/models/main_db.py` reflects the main tables at import. With `SKIP_MAIN_DB_REFLECTION=1` it defines test-mode copies of them instead. A new main table goes into `_REFLECTED_MAIN_TABLES` and into the test-mode tables, and `backend/tests/test_main_db_startup.py` checks that each test-mode table matches the columns its model annotates.
+
+The connection URI is `MAIN_DATABASE_URI`, or one built from the `MARIADB_*` variables. The image ships only the PyMySQL driver, so a `MAIN_DATABASE_URI` with no driver or with `mysqldb` is switched to `pymysql` at startup, with a warning.
+
+The schema name comes from `MAIN_DB_SCHEMA` (default `pdx`) and reaches SQL in two ways:
+
+- ORM and Core queries name the placeholder schema `__main_schema__`, and the engine's `schema_translate_map` puts the real name in its place.
+- Raw `text()` SQL puts `schema_prefix()` (for example `pdx.`) in front of table names in an f-string.
+
+The raw form pastes the name into SQL, so startup refuses a schema name with characters other than letters, digits and underscores.
 
 ## Testing guardrails
 

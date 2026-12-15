@@ -10,9 +10,9 @@ from sqlalchemy.engine import Connection
 from etl.utils import billed
 from etl.defs.g_sections_asset import sections_asset
 from etl.defs.resources import DBResource, EmbedTarget, PipelineConfig
+from etl.utils.llm_models import VOYAGE_EMBED_MODEL
 from etl.utils.post_asset_refresh import run_post_asset_refresh
 
-_VOYAGE_MODEL = "voyage-4-large"
 _VOYAGE_EMBED_BATCH_SIZE = 128
 
 
@@ -111,7 +111,16 @@ def _select_focus_sections(
                 f"""
                 SELECT section_uuid, agreement_uuid, xml_content
                 FROM {sections_table}
-                WHERE COALESCE(section_standard_id_gold_label, section_standard_id) = :focus_section
+                WHERE (
+                    COALESCE(section_standard_id_gold_label, section_standard_id) = :focus_section
+                    OR (
+                        JSON_VALID(COALESCE(section_standard_id_gold_label, section_standard_id))
+                        AND JSON_CONTAINS(
+                            COALESCE(section_standard_id_gold_label, section_standard_id),
+                            JSON_QUOTE(:focus_section)
+                        )
+                    )
+                  )
                   AND embedding IS NULL
                 ORDER BY agreement_uuid, section_uuid
                 LIMIT :lim
@@ -128,7 +137,7 @@ def _embed_documents(client: Any, documents: List[str]) -> List[List[float]]:
         batch = documents[i : i + _VOYAGE_EMBED_BATCH_SIZE]
         response = client.embed(
             batch,
-            model=_VOYAGE_MODEL,
+            model=VOYAGE_EMBED_MODEL,
             input_type="document",
         )
         embeddings.extend(response.embeddings)

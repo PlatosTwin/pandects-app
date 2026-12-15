@@ -121,13 +121,15 @@ export function formatPercent(value: number, fractionDigits = 1): string {
   return `${value.toFixed(fractionDigits)}%`;
 }
 
+const NUMBER_FORMAT = new Intl.NumberFormat("en-US");
+
 /**
- * Formats a number with locale-specific formatting (simple version)
+ * Formats a number with en-US grouping and up to 3 decimals (1234.5 -> "1,234.5")
  * @param value - Number
  * @returns Formatted number string
  */
 export function formatNumber(value: number): string {
-  return new Intl.NumberFormat().format(value);
+  return NUMBER_FORMAT.format(value);
 }
 
 /**

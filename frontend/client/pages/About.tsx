@@ -24,7 +24,7 @@ import { PageShell } from "@/components/PageShell";
 import { SectionHeader } from "@/components/SectionHeader";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAgreementSummary } from "@/hooks/use-agreement-summary";
-import { formatDateValue } from "@/lib/format-utils";
+import { formatCount, formatDateValue } from "@/lib/format-utils";
 import { DOCS_HOME_URL, GITHUB_URL } from "@/components/navigation-links";
 import { Link } from "react-router-dom";
 import { useIsLockedOut } from "@/components/NavLinkParts";
@@ -239,12 +239,12 @@ export default function About() {
                                 <span className="sr-only">Loading {label}</span>
                               </>
                             ) : (
-                              (
-                                (key === "processed_agreements"
+                              formatCount(
+                                key === "processed_agreements"
                                   ? (summary?.processed_agreements ??
                                     summary?.agreements)
-                                  : summary?.[key]) ?? 0
-                              ).toLocaleString("en-US")
+                                  : summary?.[key],
+                              )
                             )}
                           </div>
                           <div className="text-xs text-muted-foreground">
