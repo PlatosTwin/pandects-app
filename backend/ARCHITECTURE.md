@@ -36,7 +36,6 @@ Top-level helper modules:
 | `search_counts.py` | Exact counts and the search-count cache key |
 | `text_search.py` | Parsing and compiling full-text search queries |
 | `redaction.py` | Redaction of agreement XML and of the reader index |
-| `summary_specs.py` | Metadata field-coverage specs for the summaries |
 | `extensions.py` | The SQLAlchemy `db` and the flask-smorest `api` |
 | `init_auth_db.py` | The Alembic entry point for the auth DB (the Fly release command) |
 

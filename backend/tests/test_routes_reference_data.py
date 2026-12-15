@@ -507,6 +507,44 @@ class ReferenceDataRoutesTests(MainRoutesTestCase):
         )
 
 
+    def test_agreements_summary_logs_a_missing_overview_table(self):
+        # The base dataset drops agreement_overview_summary.
+        with self.assertLogs("backend.services.agreements.summaries", level="WARNING") as logs:
+            res = self.app.test_client().get("/v1/agreements-summary")
+        self.assertEqual(res.status_code, 200)
+        self.assertIsNone(res.get_json()["latest_filing_date"])
+        self.assertIn("agreement_overview_summary_read_failed", logs.output[0])
+
+    def test_metadata_field_coverage_rows_follow_the_display_order(self):
+        from backend.services.agreements.summaries import metadata_field_coverage_sort_key
+
+        display_order = [
+            "transaction_consideration",
+            "transaction_price_total",
+            "transaction_price_cash",
+            "transaction_price_stock",
+            "transaction_price_assets",
+            "target_type",
+            "acquirer_type",
+            "target_counsel",
+            "acquirer_counsel",
+            "target_pe",
+            "acquirer_pe",
+            "target_industry",
+            "acquirer_industry",
+            "announce_date",
+            "close_date",
+            "deal_status",
+            "attitude",
+            "deal_type",
+            "purpose",
+        ]
+        rows = [{"field_name": name} for name in ["zz_unknown", "aa_unknown", *reversed(display_order)]]
+        self.assertEqual(
+            [row["field_name"] for row in sorted(rows, key=metadata_field_coverage_sort_key)],
+            [*display_order, "aa_unknown", "zz_unknown"],
+        )
+
     def test_reference_routes_set_public_cache_headers(self):
         client = self.app.test_client()
         expected = {
