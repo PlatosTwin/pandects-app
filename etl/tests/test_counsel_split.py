@@ -47,7 +47,11 @@ SINGLE_FIRM_NAMES: list[str] = [
 # Each printed form names one firm, so it must give the same stored name and key.
 ONE_FIRM_FORMS: dict[str, list[str]] = {
     "Johnston Allison & Hord": ["Johnston, Allison & Hord, P.A.", "Johnston, Allison & Hord, PA"],
-    "Richards, Layton & Finger": ["Richards, Layton & Finger, P.A.", "Richards Layton & Finger, P.A."],
+    "Richards, Layton & Finger": [
+        "Richards, Layton & Finger, P.A.",
+        "Richards Layton & Finger, P.A.",
+        "Richards, Layton & Finger, PA",
+    ],
     "Robinson Bradshaw & Hinson": [
         "Robinson, Bradshaw & Hinson, P.A.",
         "Robinson Bradshaw & Hinson, P.A.",

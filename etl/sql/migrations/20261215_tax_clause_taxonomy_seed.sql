@@ -1,7 +1,30 @@
--- Tax clause taxonomy reference rows (9 groups, 45 topics, 96 clauses).
+-- Tax clause taxonomy tables and their reference rows (9 groups, 45 topics, 96 clauses).
 -- Generated from the local pdx tables on 2026-12-15. It replaces an uncommitted April 2026 draft with
 -- different ids and labels, which deleted the tables first. This file deletes nothing: it adds
--- missing rows and resets label and parent_id, so a second run changes nothing.
+-- missing rows and resets label and parent_id, so a second run changes nothing. If a database
+-- holds rows of the April draft, remove those by hand.
+
+CREATE TABLE IF NOT EXISTS tax_clause_taxonomy_l1 (
+    standard_id VARCHAR(64) NOT NULL,
+    label TEXT NULL,
+    PRIMARY KEY (standard_id)
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS tax_clause_taxonomy_l2 (
+    standard_id VARCHAR(64) NOT NULL,
+    label TEXT NULL,
+    parent_id VARCHAR(64) NULL,
+    PRIMARY KEY (standard_id),
+    KEY idx_tax_clause_taxonomy_l2_parent (parent_id)
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS tax_clause_taxonomy_l3 (
+    standard_id VARCHAR(64) NOT NULL,
+    label TEXT NULL,
+    parent_id VARCHAR(64) NULL,
+    PRIMARY KEY (standard_id),
+    KEY idx_tax_clause_taxonomy_l3_parent (parent_id)
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO tax_clause_taxonomy_l1 (standard_id, label)
 VALUES

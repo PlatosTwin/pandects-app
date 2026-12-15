@@ -254,6 +254,7 @@ _PREFERRED_DISPLAY_BY_NORMALIZED = {
     "nutter mclennen fish": "Nutter McClennen & Fish",
     "richards layton finger": "Richards, Layton & Finger",
     "richards layton finger p a": "Richards, Layton & Finger",
+    "richards layton finger pa": "Richards, Layton & Finger",
     "rim n": "Rimon",
     "robinson bradshaw hinson p a": "Robinson Bradshaw & Hinson",
     "robinson bradshaw hinson pa": "Robinson Bradshaw & Hinson",

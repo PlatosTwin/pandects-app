@@ -55,8 +55,8 @@ backend/build/
 .dagster_home
 *.sqlite
 # SQL dumps can land anywhere, so *.sql stays broad. A SQL file outside
-# etl/sql/migrations/ needs its own exception line here. Migrations are
-# tracked by default; the three names ignored below are superseded drafts
+# etl/sql/migrations/ needs its own exception line here. Every file in that
+# folder is tracked by default; the three names ignored below are superseded drafts
 # that must not be run.
 *.sql
 !db/section_text_search.sql
