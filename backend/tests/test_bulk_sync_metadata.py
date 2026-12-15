@@ -1,7 +1,9 @@
 """Tests for the bulk dataset tools in bulk/.
 
 They cover bulk/push_to_r2.sh, bulk/restore_from_r2.py, bulk/table_lists.py
-and the table list readers in bulk/changelog and bulk/schema_docs. They live
+and the table list readers in bulk/changelog and bulk/schema_docs.
+backend/tests/test_bulk_publish.py covers bulk/r2_publish.py and
+bulk/bulk_common.py. They live
 in backend/tests because the backend unit test job is the only CI job that
 runs Python tests, and that job runs only when backend/** changes.
 """
@@ -23,10 +25,16 @@ from unittest.mock import patch
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _PUSH_TO_R2_PATH = _REPO_ROOT / "bulk" / "push_to_r2.sh"
 _RESTORE_FROM_R2_PATH = _REPO_ROOT / "bulk" / "restore_from_r2.py"
-# restore_from_r2.py runs as a script next to table_lists.py (bulk/ here,
-# /app in the bulk image), so its directory must be on the import path.
+# restore_from_r2.py runs as a script next to table_lists.py and
+# bulk_common.py (bulk/ here, /app in the bulk image), so its directory must
+# be on the import path.
 if str(_REPO_ROOT / "bulk") not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT / "bulk"))
+
+import bulk_common  # noqa: E402  # pyright: ignore[reportMissingImports]
+
+
+_DB_PASSWORD = 'pw "with" #odd\\chars'
 
 
 def _load_module(name: str, path: Path) -> ModuleType:
@@ -135,6 +143,77 @@ class PushScriptFunctionTests(unittest.TestCase):
                 "# Finished dump at: 2026-12-01 00:10:00\n",
             )
 
+    def test_db_option_files_match_the_python_writers(self) -> None:
+        password = ' p w#"q\\z;$x`\t'
+        with TemporaryDirectory() as tmpdir:
+            result = subprocess.run(
+                [
+                    "bash",
+                    "-c",
+                    "set -euo pipefail\n"
+                    + _bash_function("write_db_option_files")
+                    + 'write_db_option_files; printf "%s" "$DB_OPTION_DIR"',
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+                env={"PATH": "/usr/bin:/bin", "TMPDIR": tmpdir, "MARIADB_PASSWORD": password},
+            )
+            option_dir = Path(result.stdout)
+            self.assertEqual(option_dir.parent, Path(tmpdir))
+            self.assertEqual(option_dir.stat().st_mode & 0o777, 0o700)
+            client = option_dir / "client.cnf"
+            mydumper = option_dir / "mydumper.cnf"
+            self.assertEqual(client.read_text(), bulk_common.mariadb_client_option_text(password))
+            self.assertEqual(
+                mydumper.read_text(), bulk_common.mydumper_option_text("mydumper", password)
+            )
+            self.assertEqual(client.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(mydumper.stat().st_mode & 0o777, 0o600)
+
+    def test_db_option_files_refuse_a_line_break(self) -> None:
+        with TemporaryDirectory() as tmpdir:
+            result = subprocess.run(
+                [
+                    "bash",
+                    "-c",
+                    "set -euo pipefail\n"
+                    + _bash_function("write_db_option_files")
+                    + "write_db_option_files",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+                env={"PATH": "/usr/bin:/bin", "TMPDIR": tmpdir, "MARIADB_PASSWORD": "a\nb"},
+            )
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("line break", result.stdout)
+            self.assertEqual(list(Path(tmpdir).iterdir()), [])
+
+    def test_mydumper_args_read_the_password_from_the_option_file(self) -> None:
+        result = subprocess.run(
+            [
+                "bash",
+                "-c",
+                _bash_function("mydumper_conn_args")
+                + 'mydumper_conn_args; printf "%s\\n" "${MYDUMPER_ARGS[@]}"',
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+            env={
+                "PATH": "/usr/bin:/bin",
+                "DB_OPTION_DIR": "/opt/opts",
+                "MARIADB_HOST": "db",
+                "MARIADB_USER": "u",
+                "MARIADB_PASSWORD": "secret",
+                "TARGET_DB": "pdx",
+            },
+        )
+        args = result.stdout.splitlines()
+        self.assertEqual(args[0], "--defaults-extra-file=/opt/opts/mydumper.cnf")
+        self.assertFalse(any("secret" in arg or "--password" in arg for arg in args))
+
     def test_merge_mydumper_metadata_fails_without_a_table_section(self) -> None:
         with TemporaryDirectory() as tmpdir:
             main = Path(tmpdir) / "metadata"
@@ -149,13 +228,12 @@ class PushScriptFunctionTests(unittest.TestCase):
 
 
 class PushScriptSourceTests(unittest.TestCase):
-    """Text checks on push_to_r2.sh.
+    """Text checks on the orchestration in push_to_r2.sh.
 
-    The dump commands and the Python in the script's heredocs need a live
-    database and R2, so no test can run them. These checks pin the lines that
-    keep private data out of the public dump and keep the restore manifest
-    complete. Replace them with behavior tests when that Python moves into a
-    module.
+    The dump commands need a live database, so no test can run them. These
+    checks pin the lines that keep private data out of the public dump and
+    keep the password out of argv. The Python steps live in
+    bulk/r2_publish.py and have behavior tests in test_bulk_publish.py.
     """
 
     def test_push_script_loads_db_env_from_backend_and_only_r2_env_from_bulk(self) -> None:
@@ -164,12 +242,26 @@ class PushScriptSourceTests(unittest.TestCase):
         self.assertIn('load_r2_env "${SCRIPT_DIR}/.env"', script)
         self.assertNotIn('source "${SCRIPT_DIR}/.env"', script)
 
-    def test_push_script_promotes_logical_latest_metadata(self) -> None:
+    def test_push_script_runs_its_python_steps_from_r2_publish(self) -> None:
         script = _PUSH_TO_R2_PATH.read_text()
-        self.assertIn('logical_backups/latest.tar.gz', script)
-        self.assertIn('logical_backups/latest.tar.gz.sha256', script)
-        self.assertIn('logical_backups/latest.json', script)
-        self.assertIn('"logical_sha256"', script)
+        validate = script.index('r2_publish.py" validate-private')
+        first_dump = script.index('run_logical_dump "$LOGICAL_DIR"')
+        upload = script.index('r2_publish.py" upload \\')
+        release = script.index('render_changelog.py" release')
+        upload_changelog = script.index('r2_publish.py" upload-changelog')
+        self.assertLess(validate, first_dump)
+        self.assertLess(first_dump, upload)
+        self.assertLess(upload, release)
+        self.assertLess(release, upload_changelog)
+        self.assertIn('--public-row-counts "$ROW_COUNTS_FILE"', script)
+        # No Python is fed to the interpreter on stdin any more.
+        self.assertFalse(re.search(r'"\$PYTHON_BIN" - ', script))
+        self.assertFalse("<<EOF" in script or "<<'PY'" in script)
+
+    def test_push_script_never_puts_the_password_in_argv(self) -> None:
+        script = _PUSH_TO_R2_PATH.read_text()
+        self.assertNotIn("--password", script)
+        self.assertEqual(script.count("write_db_option_files\n"), 2)
 
     def test_push_script_separates_public_and_private_restore_tables(self) -> None:
         script = _PUSH_TO_R2_PATH.read_text()
@@ -177,22 +269,12 @@ class PushScriptSourceTests(unittest.TestCase):
         self.assertIn('table allowlist not found:', script)
         self.assertIn('run_logical_dump "$LOGICAL_DIR" "${RESTORE_TABLES[@]}"', script)
         self.assertIn('run_public_sql_dump "$SQL_DUMP_FILE" "${PUBLIC_TABLES[@]}"', script)
-        self.assertIn('"private_restore_tables"', script)
 
-    def test_push_script_applies_row_filters_to_both_dumps_and_counts(self) -> None:
+    def test_push_script_applies_row_filters_to_both_dumps(self) -> None:
         script = _PUSH_TO_R2_PATH.read_text()
         self.assertIn('DUMP_ROW_FILTERS_FILE="${SCRIPT_DIR}/dump_row_filters.txt"', script)
         self.assertIn('--where="$where"', script)
         self.assertIn('--where="$(row_filter_for "$table")"', script)
-        self.assertIn('where = f" WHERE {row_filters[table]}"', script)
-
-    def test_push_script_gates_private_table_integrity_and_records_counts(self) -> None:
-        script = _PUSH_TO_R2_PATH.read_text()
-        self.assertIn("source_section.xml_version", script)
-        self.assertIn("target.source_xml_sha256", script)
-        self.assertIn("source_hash_mismatch_count", script)
-        self.assertIn('"private_table_row_counts": private_table_row_counts', script)
-        self.assertIn('"restore_table_row_counts": restore_table_row_counts', script)
 
 
 class R2ConstantsTests(unittest.TestCase):
@@ -201,16 +283,18 @@ class R2ConstantsTests(unittest.TestCase):
     def test_bulk_and_backend_name_the_same_r2_bucket_and_hosts(self) -> None:
         from backend.services import dumps
 
+        self.assertEqual(bulk_common.R2_BUCKET_NAME, dumps.R2_BUCKET_NAME)
+        self.assertEqual(bulk_common.R2_ENDPOINT, dumps.R2_ENDPOINT)
+        self.assertEqual(bulk_common.PUBLIC_DEV_BASE, dumps.PUBLIC_BULK_BASE_URL)
+        self.assertIs(_RESTORE_MODULE.R2_BUCKET_NAME, bulk_common.R2_BUCKET_NAME)
+        self.assertIs(_RESTORE_MODULE.R2_ENDPOINT, bulk_common.R2_ENDPOINT)
         script = _PUSH_TO_R2_PATH.read_text()
         push_values = {
             name: value
             for name, value in re.findall(r'^([A-Z0-9_]+)="([^"]*)"$', script, re.MULTILINE)
         }
-        self.assertEqual(push_values["R2_BUCKET_NAME"], dumps.R2_BUCKET_NAME)
-        self.assertEqual(push_values["R2_ENDPOINT"], dumps.R2_ENDPOINT)
-        self.assertEqual(push_values["PUBLIC_DEV_BASE"], dumps.PUBLIC_BULK_BASE_URL)
-        self.assertEqual(_RESTORE_MODULE.R2_BUCKET_NAME, dumps.R2_BUCKET_NAME)
-        self.assertEqual(_RESTORE_MODULE.R2_ENDPOINT, dumps.R2_ENDPOINT)
+        self.assertEqual(push_values["R2_BUCKET_NAME"], bulk_common.R2_BUCKET_NAME)
+        self.assertNotIn("R2_ENDPOINT", push_values)
 
 
 class BulkSyncMetadataTests(unittest.TestCase):
@@ -323,6 +407,23 @@ class BulkSyncMetadataTests(unittest.TestCase):
         self.assertIn("SELECT 'section_text_search', COUNT(*)", subprocess_calls[4][-1])
         self.assertEqual(subprocess_calls[5][0], "mariadb")
         self.assertIn("source_xml_sha256", subprocess_calls[5][-1])
+        # The password reaches mariadb and myloader only through 0600 option
+        # files, which are gone once the restore returns.
+        for call in subprocess_calls:
+            self.assertFalse(any(_DB_PASSWORD in arg or "--password" in arg for arg in call))
+        for call in (subprocess_calls[1], *subprocess_calls[3:]):
+            self.assertTrue(call[1].startswith("--defaults-extra-file="), call)
+            self.assertEqual(
+                self._option_files[call[1].split("=", 1)[1]],
+                (bulk_common.mariadb_client_option_text(_DB_PASSWORD), 0o600),
+            )
+        myloader_file = subprocess_calls[2][subprocess_calls[2].index("--defaults-file") + 1]
+        self.assertEqual(
+            self._option_files[myloader_file],
+            (bulk_common.mydumper_option_text("myloader", _DB_PASSWORD), 0o600),
+        )
+        for path in self._option_files:
+            self.assertFalse(Path(path).exists())
         # extract_root existence is asserted inside _run_restore_backup while the
         # temporary directory is still alive.
         self.assertIsInstance(extract_root, Path)
@@ -467,8 +568,23 @@ class BulkSyncMetadataTests(unittest.TestCase):
 
             self._last_subprocess_calls = subprocess_calls
 
+            option_files: dict[str, tuple[str, int]] = {}
+            self._option_files = option_files
+
             def _fake_subprocess_run(args: list[str], check: bool, **kwargs):  # type: ignore[no-untyped-def]
                 subprocess_calls.append(args)
+                for index, arg in enumerate(args):
+                    path = None
+                    if arg.startswith("--defaults-extra-file="):
+                        path = arg.split("=", 1)[1]
+                    elif arg == "--defaults-file":
+                        path = args[index + 1]
+                    if path is not None:
+                        option_path = Path(path)
+                        option_files[path] = (
+                            option_path.read_text(),
+                            option_path.stat().st_mode & 0o777,
+                        )
                 if args == ["myloader", "--help"]:
                     self.assertFalse(check)
                     if myloader_help is None:
@@ -501,7 +617,7 @@ class BulkSyncMetadataTests(unittest.TestCase):
                         "MARIADB_HOST": "pandects-db.internal",
                         "MARIADB_PORT": "3306",
                         "MARIADB_USER": "panda",
-                        "MARIADB_PASSWORD": "pw",
+                        "MARIADB_PASSWORD": _DB_PASSWORD,
                         "MARIADB_DATABASE": "pdx",
                         "MYLOADER_THREADS": "6",
                     },
