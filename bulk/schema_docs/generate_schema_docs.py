@@ -288,7 +288,7 @@ def render_dbml(
         "  Note: '''",
         "    Schema of the Pandects public bulk dump — every table in",
         f"    {DUMP_URL}.",
-        f"    Full column reference: https://pandects.org/docs (Bulk Data Schema guide).",
+        "    Full column reference: https://pandects.org/docs (Bulk Data Schema guide).",
         "  '''",
         "}",
         "",

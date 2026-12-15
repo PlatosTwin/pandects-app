@@ -78,6 +78,17 @@ jobs:
           backend/venv/bin/python -m pip install --upgrade pip
           backend/venv/bin/python -m pip install -r backend/requirements-dev.txt
 
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
+      # Settings are in the root ruff.toml. The version is pinned here, in
+      # etl-quality.yml and in the Makefile; change all three together.
+      # bulk/ is linted here because its tests run in this workflow.
+      - name: Run ruff
+        run: uv tool run ruff@0.17.7 check backend bulk
+
       - name: Run basedpyright
         run: |
           backend/venv/bin/python -m basedpyright --outputjson -p backend/pyrightconfig.json > /tmp/basedpyright.json || true

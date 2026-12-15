@@ -14,7 +14,6 @@ from backend.mcp.tools.constants import (
 )
 from backend.mcp.tools.schema_utils import (
     _array_of,
-    _filter_option_metadata,
     _object_schema,
     _pagination_response_properties,
 )

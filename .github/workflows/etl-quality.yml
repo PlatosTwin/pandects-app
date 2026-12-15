@@ -75,8 +75,8 @@ jobs:
             --python "${{ steps.python.outputs.python-path }}" \
             --no-install-package mysqlclient
 
-      # Settings are in the root ruff.toml. The version is pinned here and in
-      # the Makefile (etl-lint); change both together.
+      # Settings are in the root ruff.toml. The version is pinned here, in
+      # backend-quality.yml and in the Makefile; change all three together.
       - name: Run ruff
         run: uv tool run ruff@0.17.7 check etl
 
