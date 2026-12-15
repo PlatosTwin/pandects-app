@@ -172,7 +172,7 @@ def _fetch_agreement(connection: Any, agreement_uuid: str) -> dict[str, object] 
             "SELECT a.target, a.acquirer, a.filing_date, a.deal_type, a.transaction_consideration, "
             "a.target_type, a.acquirer_type, a.url, x.xml, x.version "
             "FROM agreements a JOIN xml x ON x.agreement_uuid = a.agreement_uuid AND x.latest = 1 "
-            # Same rule as the served XML (XML_LATEST_OK_SQL in backend/models/main_db.py).
+            # Same rule as the served XML (xml_latest_ok_filter in backend/models/main_db.py).
             "AND x.status = 'verified' "
             "WHERE a.agreement_uuid = %s",
             (agreement_uuid,),

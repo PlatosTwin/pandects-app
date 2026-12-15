@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import cast
+from typing import Any, cast
 
 from sqlalchemy import asc, text
 
@@ -25,6 +25,39 @@ def args_mapping(parsed_args: object) -> dict[str, object]:
     return cast(dict[str, object], parsed_args)
 
 
+def served_agreements_query(deps: AgreementsDeps, *columns: Any) -> Any:
+    """A query over the agreements the public surfaces serve, selecting ``columns``.
+
+    Each row is an agreement joined to its latest verified XML, limited to
+    public-eligible agreements.
+    """
+    agreements = deps.Agreements
+    return (
+        deps.db.session.query(*columns)
+        .select_from(agreements)
+        .join(deps.XML, deps._agreement_latest_xml_join_condition())
+        .filter(agreement_is_public_eligible_expr(agreements))
+    )
+
+
+def section_exists_filter(deps: AgreementsDeps, section_uuid: str) -> Any:
+    """True for an agreement whose served XML version holds the section ``section_uuid``.
+
+    Use in a query built by ``served_agreements_query``: it correlates on the
+    agreements and XML rows of that query.
+    """
+    sections = deps.Sections
+    return (
+        deps.db.session.query(sections.section_uuid)
+        .filter(
+            sections.agreement_uuid == deps.Agreements.agreement_uuid,
+            sections.section_uuid == section_uuid,
+            sections.xml_version == deps.XML.version,
+        )
+        .exists()
+    )
+
+
 # ---------------------------------------------------------------------------
 # GET /v1/agreements (keyset listing)
 # ---------------------------------------------------------------------------
@@ -41,16 +74,9 @@ def list_agreements(
     after_agreement_uuid = deps._decode_agreements_cursor(parsed_args["cursor"])
 
     agreements = deps.Agreements
-    xml = deps.XML
-    sections = deps.Sections
-    db = deps.db
-    q = (
-        db.session.query(*agreement_metadata_columns(deps))
-        .join(xml, deps._agreement_latest_xml_join_condition())
-        .filter(agreement_is_public_eligible_expr(agreements))
-    )
+    q = served_agreements_query(deps, *agreement_metadata_columns(deps))
     if include_xml:
-        q = q.add_columns(xml.xml.label("xml"))
+        q = q.add_columns(deps.XML.xml.label("xml"))
     q = apply_agreement_filters(
         q,
         agreements,
@@ -61,16 +87,7 @@ def list_agreements(
 
     section_uuid = parsed_args["section_uuid"]
     if section_uuid and section_uuid.strip():
-        section_exists = (
-            db.session.query(sections.section_uuid)
-            .filter(
-                sections.agreement_uuid == agreements.agreement_uuid,
-                sections.section_uuid == section_uuid.strip(),
-                sections.xml_version == xml.version,
-            )
-            .exists()
-        )
-        q = q.filter(section_exists)
+        q = q.filter(section_exists_filter(deps, section_uuid.strip()))
 
     if after_agreement_uuid:
         q = q.filter(agreements.agreement_uuid > after_agreement_uuid)

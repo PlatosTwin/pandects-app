@@ -8,6 +8,7 @@ Datasets live in `ner_datasets.py`; BIOES helpers live in `bioes.py`.
 # pyright: reportUnknownVariableType=false, reportUnknownMemberType=false, reportUnknownArgumentType=false, reportAny=false, reportUnnecessaryComparison=false
 
 # Standard library
+import logging
 import os
 from typing import Protocol, TYPE_CHECKING, TypedDict, cast
 import yaml
@@ -16,7 +17,6 @@ from lightning.pytorch.utilities.types import LRSchedulerConfig
 import numpy as np
 
 # Environment config
-os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
 
 # ML frameworks & utilities
@@ -38,7 +38,7 @@ if TYPE_CHECKING:
         build_bioes_constraints,
         prf1_from_spans,
         prf1_from_spans_lenient,
-        repair_bioes,
+        repair_stray_bioes,
         tags_to_spans,
     )
 else:
@@ -48,7 +48,7 @@ else:
             build_bioes_constraints,
             prf1_from_spans,
             prf1_from_spans_lenient,
-            repair_bioes,
+            repair_stray_bioes,
             tags_to_spans,
         )
     except ImportError:  # pragma: no cover - supports running as a script
@@ -57,10 +57,12 @@ else:
             build_bioes_constraints,
             prf1_from_spans,
             prf1_from_spans_lenient,
-            repair_bioes,
+            repair_stray_bioes,
             tags_to_spans,
         )
 
+
+logger = logging.getLogger(__name__)
 
 # ASCII-only, length-preserving lowercase (A-Z -> a-z)
 _ASCII_LOWER_TBL = str.maketrans({chr(i): chr(i + 32) for i in range(65, 91)})
@@ -370,9 +372,12 @@ class NERTagger(pl.LightningModule):
         preserve_case: bool = False,
         metrics_output_dir: str | None = None,
         metrics_output_name: str = "ner_test_metrics.yaml",
+        local_files_only: bool = False,
     ):
         super().__init__()
-        self.save_hyperparameters()
+        # local_files_only describes how this process loads the base model, so the checkpoint
+        # does not keep it.
+        self.save_hyperparameters(ignore=["local_files_only"])
         self.learning_rate = float(learning_rate)
         self.weight_decay = float(weight_decay)
         self.warmup_steps_pct = float(warmup_steps_pct)
@@ -389,7 +394,9 @@ class NERTagger(pl.LightningModule):
         self.preserve_case = bool(preserve_case)
         self.use_crf = self.decoder_mode == "crf"
 
-        self.tokenizer = AutoTokenizer.from_pretrained(model_name, use_fast=True)
+        self.tokenizer = AutoTokenizer.from_pretrained(
+            model_name, use_fast=True, local_files_only=local_files_only
+        )
         self.tokenizer.add_special_tokens(
             {"additional_special_tokens": SPECIAL_TOKENS_TO_ADD}
         )
@@ -399,6 +406,7 @@ class NERTagger(pl.LightningModule):
             num_labels=self.num_labels,
             id2label=self.id2label,
             label2id=self.label2id,
+            local_files_only=local_files_only,
         )
         self.model.resize_token_embeddings(len(self.tokenizer))
         self.model.train()
@@ -427,11 +435,9 @@ class NERTagger(pl.LightningModule):
             class_weight_map[label_name] = weight
             class_weights.append(weight)
         class_weight_tensor = torch.tensor(class_weights, dtype=torch.float32)
-        print(
-            "NER class weights: "
-            + ", ".join(
-                f"{label} -> {weight:g}" for label, weight in class_weight_map.items()
-            )
+        logger.info(
+            "NER class weights: %s",
+            ", ".join(f"{label} -> {weight:g}" for label, weight in class_weight_map.items()),
         )
         self.class_weight_map = class_weight_map
         self.focal_loss_fn = FocalLoss(
@@ -1310,7 +1316,8 @@ class NERTagger(pl.LightningModule):
 
             pred_tags = [self.id2label[i] for i in pred_ids]
             gold_tags = [self.id2label[i] for i in gold_ids]
-            pred_tags = repair_bioes(pred_tags)
+            # The same repair as NERInference, so the metrics score the rule the pipeline uses.
+            pred_tags = repair_stray_bioes(pred_tags, set(self.id2label.values()))
 
             offsets_full = self._tok_offsets.get(doc_id)
             if offsets_full is None:

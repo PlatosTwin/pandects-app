@@ -1,5 +1,8 @@
 # pyright: reportAny=false, reportPrivateUsage=false
+import re
 import unittest
+from collections.abc import Iterator
+from contextlib import contextmanager
 from decimal import Decimal
 from typing import cast
 from unittest.mock import Mock
@@ -15,7 +18,7 @@ from etl.utils.summary_data import (
     _refresh_agreement_trends_summary_tables,
     refresh_summary_data,
 )
-from fakes import FakeDB, FakeResult, RecordingConnection, result_spec
+from fakes import FakeResult, RecordingConnection, Responder, result_spec
 
 # The old hand-written results offered only these methods.
 _LOCK_RESULT = result_spec("scalar", "mappings", "all")
@@ -27,6 +30,95 @@ def _lock_free(sql: str, _params: object) -> FakeResult:
     if "GET_LOCK" in sql:
         return FakeResult([{"got_lock": 1}])
     return FakeResult()
+
+
+class _TxnConnection(RecordingConnection):
+    """A RecordingConnection that also logs COMMIT, ROLLBACK and BEGIN.
+
+    Like a SQLAlchemy 2.0 Connection, the first statement after a commit or
+    rollback opens a transaction, and `begin()` refuses to run inside one.
+    """
+
+    def __init__(self, respond: Responder) -> None:
+        super().__init__(respond, result_spec=_LOCK_RESULT)
+        self.events: list[str] = []
+        self._in_transaction: bool = False
+
+    def execute(self, statement: object, params: object = None) -> FakeResult:
+        self.events.append(str(statement))
+        self._in_transaction = True
+        return super().execute(statement, params)
+
+    def commit(self) -> None:
+        self.events.append("COMMIT")
+        self._in_transaction = False
+
+    def rollback(self) -> None:
+        self.events.append("ROLLBACK")
+        self._in_transaction = False
+
+    @contextmanager
+    def begin(self) -> Iterator["_TxnConnection"]:
+        if self._in_transaction:
+            raise AssertionError("begin() called inside an open transaction")
+        self.events.append("BEGIN")
+        self._in_transaction = True
+        try:
+            yield self
+        except BaseException:
+            self.rollback()
+            raise
+        self.commit()
+
+
+class _ConnectEngine:
+    def __init__(self, conn: _TxnConnection) -> None:
+        self.conn: _TxnConnection = conn
+
+    @contextmanager
+    def connect(self) -> Iterator[_TxnConnection]:
+        yield self.conn
+
+
+class _TxnDB:
+    """Stands in for `DBResource` with an engine that offers `connect()`."""
+
+    def __init__(self, conn: _TxnConnection) -> None:
+        self.database: str = "pdx"
+        self._engine: _ConnectEngine = _ConnectEngine(conn)
+
+    def get_engine(self) -> _ConnectEngine:
+        return self._engine
+
+
+def _run_refresh(
+    respond: Responder = _lock_free, context: Mock | None = None
+) -> _TxnConnection:
+    conn = _TxnConnection(respond)
+    refresh_summary_data(context, cast(DBResource, cast(object, _TxnDB(conn))))
+    return conn
+
+
+# Statements that make MariaDB commit implicitly. CREATE and DROP TEMPORARY
+# TABLE are the only DDL that does not.
+_IMPLICIT_COMMIT = re.compile(
+    r"^\s*(TRUNCATE|ALTER|RENAME|CREATE\s+(?!TEMPORARY\b)|DROP\s+(?!TEMPORARY\b))",
+    re.IGNORECASE,
+)
+
+
+def _refresh_transaction(conn: _TxnConnection) -> list[str]:
+    """The statements between the one BEGIN and the COMMIT or ROLLBACK after it."""
+    begins = [index for index, event in enumerate(conn.events) if event == "BEGIN"]
+    if len(begins) != 1:
+        raise AssertionError(f"expected one BEGIN, got {len(begins)}")
+    start = begins[0] + 1
+    end = next(
+        index
+        for index in range(start, len(conn.events))
+        if conn.events[index] in ("COMMIT", "ROLLBACK")
+    )
+    return conn.events[start:end]
 
 
 class SummaryDataTests(unittest.TestCase):
@@ -67,49 +159,46 @@ class SummaryDataTests(unittest.TestCase):
                 self.assertEqual(_coerce_float(value), expected)
 
     def test_refresh_summary_data_updates_deal_type_summary(self) -> None:
-        conn = RecordingConnection(_lock_free, result_spec=_LOCK_RESULT)
-        db = FakeDB(conn)
-
-        refresh_summary_data(None, cast(DBResource, cast(object, db)))
+        conn = _run_refresh()
 
         self.assertTrue(
-            any("TRUNCATE TABLE pdx.agreement_deal_type_summary" in sql for sql in conn.executed_sql)
+            any("DELETE FROM pdx.agreement_deal_type_summary" in sql for sql in conn.executed_sql)
         )
         self.assertTrue(
-            any("TRUNCATE TABLE pdx.agreement_overview_summary" in sql for sql in conn.executed_sql)
+            any("DELETE FROM pdx.agreement_overview_summary" in sql for sql in conn.executed_sql)
         )
         self.assertTrue(
-            any("TRUNCATE TABLE pdx.agreement_ownership_mix_summary" in sql for sql in conn.executed_sql)
+            any("DELETE FROM pdx.agreement_ownership_mix_summary" in sql for sql in conn.executed_sql)
         )
         self.assertTrue(
-            any("TRUNCATE TABLE pdx.agreement_ownership_deal_size_summary" in sql for sql in conn.executed_sql)
+            any("DELETE FROM pdx.agreement_ownership_deal_size_summary" in sql for sql in conn.executed_sql)
         )
         self.assertTrue(
-            any("TRUNCATE TABLE pdx.agreement_buyer_type_matrix_summary" in sql for sql in conn.executed_sql)
+            any("DELETE FROM pdx.agreement_buyer_type_matrix_summary" in sql for sql in conn.executed_sql)
         )
         self.assertTrue(
-            any("TRUNCATE TABLE pdx.agreement_target_industry_summary" in sql for sql in conn.executed_sql)
+            any("DELETE FROM pdx.agreement_target_industry_summary" in sql for sql in conn.executed_sql)
         )
         self.assertTrue(
-            any("TRUNCATE TABLE pdx.agreement_industry_pairing_summary" in sql for sql in conn.executed_sql)
+            any("DELETE FROM pdx.agreement_industry_pairing_summary" in sql for sql in conn.executed_sql)
         )
         self.assertTrue(
-            any("TRUNCATE TABLE pdx.agreement_filter_option_summary" in sql for sql in conn.executed_sql)
+            any("DELETE FROM pdx.agreement_filter_option_summary" in sql for sql in conn.executed_sql)
         )
         self.assertTrue(
             any(
-                "TRUNCATE TABLE pdx.agreement_metadata_field_coverage_summary" in sql
+                "DELETE FROM pdx.agreement_metadata_field_coverage_summary" in sql
                 for sql in conn.executed_sql
             )
         )
         self.assertTrue(
             any(
-                "TRUNCATE TABLE pdx.agreement_counsel_leaderboard_summary" in sql
+                "DELETE FROM pdx.agreement_counsel_leaderboard_summary" in sql
                 for sql in conn.executed_sql
             )
         )
         self.assertTrue(
-            any("TRUNCATE TABLE pdx.agreement_index_summary" in sql for sql in conn.executed_sql)
+            any("DELETE FROM pdx.agreement_index_summary" in sql for sql in conn.executed_sql)
         )
         summary_insert_sql = next(
             sql
@@ -119,7 +208,7 @@ class SummaryDataTests(unittest.TestCase):
         sections_agg_sql = next(
             sql
             for sql in conn.executed_sql
-            if "CREATE TEMPORARY TABLE tmp_sections_agg AS" in sql
+            if "CREATE TEMPORARY TABLE tmp_sections_agg (PRIMARY KEY (agreement_uuid)) AS" in sql
         )
         self.assertIn("AND x.latest = 1", sections_agg_sql)
         self.assertIn("AND x.status = 'verified'", sections_agg_sql)
@@ -274,12 +363,10 @@ class SummaryDataTests(unittest.TestCase):
         )
 
     def test_refresh_summary_data_uses_canonical_stage_sql(self) -> None:
-        conn = RecordingConnection(_lock_free, result_spec=_LOCK_RESULT)
-        db = FakeDB(conn)
-        refresh_summary_data(None, cast(DBResource, cast(object, db)))
+        conn = _run_refresh()
 
         stage_sql = next(
-            sql for sql in conn.executed_sql if "CREATE TEMPORARY TABLE tmp_stage_state AS" in sql
+            sql for sql in conn.executed_sql if "CREATE TEMPORARY TABLE tmp_stage_state (PRIMARY KEY (agreement_uuid)) AS" in sql
         )
         # The stage query itself runs on SQLite in test_pipeline_state_sql; here
         # it must be embedded unchanged, so the summary cannot drift from it.
@@ -287,7 +374,7 @@ class SummaryDataTests(unittest.TestCase):
             " ".join(stage_sql.split()),
             " ".join(
                 (
-                    "CREATE TEMPORARY TABLE tmp_stage_state AS "
+                    "CREATE TEMPORARY TABLE tmp_stage_state (PRIMARY KEY (agreement_uuid)) AS "
                     + canonical_stage_state_sql("pdx", include_year=True)
                 ).split()
             ),
@@ -295,53 +382,92 @@ class SummaryDataTests(unittest.TestCase):
 
 
 class RefreshSummaryTablesTests(unittest.TestCase):
-    def test_truncates_every_summary_table_once_in_order(self) -> None:
-        conn = RecordingConnection(_lock_free, result_spec=_LOCK_RESULT)
-        db = FakeDB(conn)
+    def test_deletes_every_summary_table_once_in_order_inside_the_transaction(self) -> None:
         context = Mock()
         context.instance.get_runs = Mock(side_effect=AssertionError("should not inspect other runs"))
 
-        refresh_summary_data(context, cast(DBResource, cast(object, db)))
+        conn = _run_refresh(context=context)
 
         context.instance.get_runs.assert_not_called()
         context.log.info.assert_called_once_with("summary_data refreshed.")
-        truncates = [sql for sql in conn.executed_sql if sql.startswith("TRUNCATE")]
+        transaction = _refresh_transaction(conn)
+        deletes = [sql for sql in conn.executed_sql if sql.startswith("DELETE")]
         self.assertEqual(
-            truncates,
+            deletes,
             [
-                "TRUNCATE TABLE pdx.summary_data",
-                "TRUNCATE TABLE pdx.agreement_status_summary",
-                "TRUNCATE TABLE pdx.agreement_deal_type_summary",
-                "TRUNCATE TABLE pdx.agreement_overview_summary",
-                "TRUNCATE TABLE pdx.agreement_ownership_mix_summary",
-                "TRUNCATE TABLE pdx.agreement_ownership_deal_size_summary",
-                "TRUNCATE TABLE pdx.agreement_buyer_type_matrix_summary",
-                "TRUNCATE TABLE pdx.agreement_target_industry_summary",
-                "TRUNCATE TABLE pdx.agreement_industry_pairing_summary",
-                "TRUNCATE TABLE pdx.agreement_filter_option_summary",
-                "TRUNCATE TABLE pdx.agreement_metadata_field_coverage_summary",
-                "TRUNCATE TABLE pdx.agreement_counsel_leaderboard_summary",
-                "TRUNCATE TABLE pdx.agreement_index_summary",
+                "DELETE FROM pdx.summary_data",
+                "DELETE FROM pdx.agreement_status_summary",
+                "DELETE FROM pdx.agreement_deal_type_summary",
+                "DELETE FROM pdx.agreement_overview_summary",
+                "DELETE FROM pdx.agreement_ownership_mix_summary",
+                "DELETE FROM pdx.agreement_ownership_deal_size_summary",
+                "DELETE FROM pdx.agreement_buyer_type_matrix_summary",
+                "DELETE FROM pdx.agreement_target_industry_summary",
+                "DELETE FROM pdx.agreement_industry_pairing_summary",
+                "DELETE FROM pdx.agreement_filter_option_summary",
+                "DELETE FROM pdx.agreement_metadata_field_coverage_summary",
+                "DELETE FROM pdx.agreement_counsel_leaderboard_summary",
+                "DELETE FROM pdx.agreement_index_summary",
             ],
         )
-        first_truncate = conn.executed_sql.index(truncates[0])
-        last_ensure = max(
-            index for index, sql in enumerate(conn.executed_sql) if "CREATE TABLE IF NOT EXISTS" in sql
+        self.assertEqual(transaction[: len(deletes)], deletes)
+        self.assertEqual(conn.events[conn.events.index(transaction[-1]) + 1], "COMMIT")
+
+    def test_no_implicit_commit_statement_runs_inside_the_transaction(self) -> None:
+        conn = _run_refresh()
+
+        transaction = _refresh_transaction(conn)
+        inserts = [sql for sql in transaction if "INSERT INTO pdx." in sql]
+        self.assertGreaterEqual(len(inserts), 13)
+        self.assertEqual(
+            [sql for sql in transaction if _IMPLICIT_COMMIT.match(sql)], []
         )
-        first_temp_table = next(
-            index for index, sql in enumerate(conn.executed_sql) if "CREATE TEMPORARY TABLE" in sql
+        # ALTER commits even on a temporary table, so temp keys are declared inline.
+        self.assertFalse(any("ALTER TABLE tmp_" in sql for sql in conn.executed_sql))
+        self.assertFalse(any(sql.lstrip().startswith("TRUNCATE") for sql in conn.executed_sql))
+        begin = conn.events.index("BEGIN")
+        for index, sql in enumerate(conn.events):
+            if "CREATE TABLE IF NOT EXISTS" in sql or "CREATE TEMPORARY TABLE" in sql:
+                self.assertLess(index, begin, sql)
+
+    def test_each_temp_table_commits_as_soon_as_it_is_built(self) -> None:
+        conn = _run_refresh()
+
+        temp_builds = [
+            index
+            for index, sql in enumerate(conn.events)
+            if sql.lstrip().startswith("CREATE TEMPORARY TABLE")
+        ]
+        self.assertEqual(len(temp_builds), 9)
+        for index in temp_builds:
+            sql = conn.events[index]
+            self.assertIn("(PRIMARY KEY (agreement_uuid)) AS", sql)
+            self.assertEqual(conn.events[index + 1], "COMMIT", sql)
+
+    def test_failure_rolls_back_the_transaction_and_releases_the_lock(self) -> None:
+        def fail_on_index_insert(sql: str, params: object) -> FakeResult:
+            if "INSERT INTO pdx.agreement_index_summary" in sql:
+                raise RuntimeError("insert failed")
+            return _lock_free(sql, params)
+
+        conn = _TxnConnection(fail_on_index_insert)
+        with self.assertRaisesRegex(RuntimeError, "insert failed"):
+            refresh_summary_data(None, cast(DBResource, cast(object, _TxnDB(conn))))
+
+        transaction = _refresh_transaction(conn)
+        end = conn.events.index(transaction[-1]) + 1
+        self.assertEqual(conn.events[end], "ROLLBACK")
+        self.assertNotIn("COMMIT", conn.events[conn.events.index("BEGIN") : end])
+        self.assertEqual(
+            conn.events[-2:], ["SELECT RELEASE_LOCK(:lock_name)", "COMMIT"]
         )
-        self.assertLess(last_ensure, first_truncate)
-        self.assertLess(conn.executed_sql.index(truncates[-1]), first_temp_table)
 
     def test_busy_lock_skips_the_refresh(self) -> None:
-        conn = RecordingConnection(
-            lambda _sql, _params: FakeResult([{"got_lock": 0}]), result_spec=_LOCK_RESULT
-        )
-        db = FakeDB(conn)
         context = Mock()
 
-        refresh_summary_data(context, cast(DBResource, cast(object, db)))
+        conn = _run_refresh(
+            lambda _sql, _params: FakeResult([{"got_lock": 0}]), context=context
+        )
 
         self.assertEqual(
             conn.executed_sql, ["SELECT GET_LOCK(:lock_name, :timeout_seconds) AS got_lock"]

@@ -211,7 +211,6 @@ def _set_default_env(main_db_uri: str, auth_db_uri: str) -> None:
     os.environ["MCP_OIDC_AUDIENCE"] = "pandects-mcp"
     os.environ["MCP_OIDC_JWKS_URL"] = "https://issuer.example.com/jwks"
     os.environ["MCP_OIDC_SIGNING_ALGORITHMS"] = "HS256"
-    os.environ["MCP_OIDC_AUTHORIZATION_SERVER_URL"] = "https://issuer.example.com"
 
 
 class McpTests(unittest.TestCase):

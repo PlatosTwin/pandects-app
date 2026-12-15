@@ -20,12 +20,10 @@
     "forceConsistentCasingInFileNames": true,
 
     /* Linting */
-    "strict": false,
-    "noUnusedLocals": false,
+    "strict": true,
+    "noUnusedLocals": true,
     "noUnusedParameters": false,
-    "noImplicitAny": false,
     "noFallthroughCasesInSwitch": false,
-    "strictNullChecks": false,
 
     /* Path mapping */
     "paths": {
@@ -37,8 +35,10 @@
   "include": [
     "client/**/*",
     "shared/**/*",
+    "prerender/**/*",
     "../branding/**/*.json",
-    "vite.config.ts"
+    "vite.config.ts",
+    "vite.config.prerender.ts"
   ],
   "exclude": ["node_modules", "dist"]
 }

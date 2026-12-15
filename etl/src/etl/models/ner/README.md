@@ -149,7 +149,7 @@ Supported public commands:
 The Dagster pipeline imports six modules from this folder: `ner_inference.py`, `ner_classes.py`, `ner_constants.py`, `bioes.py`, `paths.py` and `torch_device.py`.
 
 - `defs/resources.py` builds `TaggingModel`. It creates `NERInference` from `ner_inference.py` with `NER_CKPT_PATH`, `NER_LABEL_LIST` and `NER_REVIEW_THRESHOLD` from `ner_constants.py`.
-- `NERInference` loads `NERTagger` (`ner_classes.py`) from `model_files/ner-model-latest-revamp.ckpt`. It loads the base model and tokenizer (`answerdotai/ModernBERT-base`) through Hugging Face `from_pretrained`, which uses the local cache but can contact the Hugging Face Hub: the `HF_HUB_OFFLINE` value that `ner_classes.py` sets comes too late to take effect.
+- `NERInference` loads `NERTagger` (`ner_classes.py`) from `model_files/ner-model-latest-revamp.ckpt`. It passes `local_files_only=True`, so the base model and tokenizer (`answerdotai/ModernBERT-base`) load from the local Hugging Face cache and never contact the Hugging Face Hub. It uses the tokenizer that `NERTagger` loaded, with the special tokens already added. The `.sbatch` jobs set `HF_HUB_OFFLINE=1` for training on the cluster.
 - `domain/c_tagging.py` calls `NERInference.label()` on page text.
 
 Everything else here is for training and evaluation.

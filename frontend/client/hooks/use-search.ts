@@ -571,5 +571,3 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
     },
   };
 }
-
-export type UseSearchResult<TResult> = ReturnType<typeof useSearch<TResult>>;
