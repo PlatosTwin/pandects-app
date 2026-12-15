@@ -78,6 +78,14 @@ data files into the main directory, and merges its table section into the main
 `metadata` file, so myloader restores one directory. The two passes are
 separate snapshots, which is one more reason to quiesce writes during the dump.
 
+A full push publishes to the public bucket, so it has two guards. First it
+fetches `origin/main` and stops unless `HEAD` is that commit and nothing under
+`bulk/`, `docs/docs/guides/bulk-data-schema.md` or
+`docs/docs/guides/changelog.md` has local changes (untracked files count;
+ignored files such as `bulk/.env` and `bulk/.venv` do not). Then it prints the
+commit and asks you to type `publish`; any other answer stops the push before
+any dump or upload. `--dump-only` skips both guards.
+
 To try the dumps without uploading anything, run only the dump step into an
 empty scratch directory (optionally limited to a few tables):
 
@@ -99,12 +107,27 @@ restore is still running when the script is interrupted or times out, it
 leaves the restore machine and the scaled-up DB alone and prints how to finish
 by hand. Expect it to run for hours: the 2026-09 restore took 4h13m, most
 of it building the `section_text_search` FULLTEXT index during load,
-because the image's mydumper 0.10.0 cannot defer key creation. Deploy the
-restore image first whenever the restore script changed:
+because the image's mydumper 0.10.0 cannot defer key creation.
+
+`restore_prod.sh` stops before it changes anything unless both of these hold:
+
+- The newest `pandects-bulk` release has an image labeled `bulk-<commit>`, and
+  every file the image is built from (`bulk/Dockerfile` and its `COPY`
+  sources) is the same at that commit as on `origin/main`. Deploy the image
+  from a clean checkout of `origin/main`, so the label names what was built.
+- The `pandects-bulk` app has a `MARIADB_PASSWORD` secret. The restore machine
+  reads the password from it, so the password is never in the machine config
+  or on a command line. The script does not read a password from your shell.
 
 ```bash
-cd bulk && fly deploy --app pandects-bulk
-MARIADB_PASSWORD=... bash bulk/restore_prod.sh
+# Whenever an image file changed (the script tells you):
+git switch main && git pull --ff-only
+cd bulk && fly deploy --app pandects-bulk --image-label "bulk-$(git rev-parse HEAD)" && cd ..
+# Once, and again when the panda password changes:
+read -r -s -p 'panda password: ' PW; echo
+printf 'MARIADB_PASSWORD=%s\n' "$PW" | fly secrets import --stage --app pandects-bulk; unset PW
+# Then:
+bash bulk/restore_prod.sh
 ```
 
 Before resetting production, `restore_from_r2.py` probes `myloader --help` and passes `--optimize-keys AFTER_IMPORT_PER_TABLE`, `--innodb-optimize-keys`, or no key-optimization flag depending on what the installed build advertises; it aborts before the drop if myloader cannot run.
@@ -204,8 +227,9 @@ other line there. It sources `backend/.env` after start-up, so a value there
 wins over the same key in the shell.
 
 `restore_from_r2.py` reads its settings from the machine's environment.
-`restore_prod.sh` passes the `MARIADB_*` settings and `MYLOADER_THREADS` with
-`--env`; it does not pass the R2 keys, so they must already be set on the
+`restore_prod.sh` passes `MARIADB_HOST`, `MARIADB_PORT`, `MARIADB_USER`,
+`MARIADB_DATABASE` and `MYLOADER_THREADS` with `--env`. It does not pass
+`MARIADB_PASSWORD` or the R2 keys, so they must already be secrets on the
 `pandects-bulk` app. `MYLOADER_THREADS` defaults to `2` in
 `restore_from_r2.py` and to `4` in `restore_prod.sh`. The other
 `restore_prod.sh` overrides are listed in the comment at the top of that script.

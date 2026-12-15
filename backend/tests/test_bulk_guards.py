@@ -1,0 +1,309 @@
+"""Tests for the publish guard in bulk/push_to_r2.sh and the image and secret
+guards in bulk/restore_prod.sh.
+
+Each test copies the script into a scratch git repository with a local
+"origin", and puts stub programs (fly, mydumper, the bulk venv python) on
+PATH, so nothing reaches R2, Fly or a database.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+_BULK = _REPO_ROOT / "bulk"
+
+_LOGGING_STUB = """#!/bin/bash
+printf '%s\\n' "$*" >> "$STUB_LOG"
+"""
+
+_PYTHON_STUB = """#!/bin/bash
+printf 'python %s\\n' "$*" >> "$STUB_LOG"
+[ "$1" = "-c" ] && exit 0
+exit 7
+"""
+
+_FLY_STUB = """#!/bin/bash
+printf 'fly %s\\n' "$*" >> "$STUB_LOG"
+case "$1 $2" in
+  "auth whoami") exit 0 ;;
+  "secrets list") printf '%s\\n' "$FAKE_SECRETS_JSON" ;;
+  "releases --app") printf '[{"ImageRef": "%s"}]\\n' "$FAKE_IMAGE_REF" ;;
+  "machine list")
+    if [ "$3 $4" = "--app pandects-db" ]; then
+      echo '[{"id": "db1", "region": "iad", "config": {"guest": {"cpu_kind": "shared", "cpus": 2, "memory_mb": 1024}}}]'
+    else
+      echo '[]'
+    fi
+    ;;
+  "machine exec") echo DB_READY ;;
+  "machine run") exit 9 ;;
+esac
+exit 0
+"""
+
+
+def _write_exe(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    path.chmod(0o755)
+
+
+class _GitScratch:
+    """A scratch repository with a bare "origin" and isolated git config."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self.repo = root / "repo"
+        self.bin = root / "bin"
+        self.log = root / "stub.log"
+        gitconfig = root / "gitconfig"
+        gitconfig.write_text(
+            "[user]\n\tname = Test\n\temail = test@example.com\n"
+            "[init]\n\tdefaultBranch = main\n"
+            "[commit]\n\tgpgsign = false\n"
+        )
+        self.env = {
+            "PATH": f"{self.bin}:{os.environ['PATH']}",
+            "HOME": str(root),
+            "TMPDIR": str(root),
+            "GIT_CONFIG_GLOBAL": str(gitconfig),
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "STUB_LOG": str(self.log),
+        }
+        self.bin.mkdir()
+        self.git("init", "--bare", "-q", str(root / "origin.git"), cwd=root)
+        self.git("init", "-q", str(self.repo), cwd=root)
+        self.git("remote", "add", "origin", str(root / "origin.git"))
+
+    def git(self, *args: str, cwd: Path | None = None) -> str:
+        result = subprocess.run(
+            ["git", *args],
+            cwd=cwd or self.repo,
+            env=self.env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return result.stdout.strip()
+
+    def write(self, rel: str, text: str) -> None:
+        path = self.repo / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def commit(self, message: str, push: bool = True) -> str:
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", message)
+        if push:
+            self.git("push", "-q", "origin", "HEAD:main")
+        return self.git("rev-parse", "HEAD")
+
+    def stub_log(self) -> str:
+        return self.log.read_text() if self.log.exists() else ""
+
+
+class PushPublishGuardTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = TemporaryDirectory()
+        self.s = _GitScratch(Path(self._tmp.name))
+        self.s.write(".gitignore", ".venv/\n")
+        (self.s.repo / "bulk").mkdir()
+        for name in (
+            "push_to_r2.sh",
+            "public_tables.txt",
+            "private_restore_tables.txt",
+            "dump_row_filters.txt",
+        ):
+            shutil.copy(_BULK / name, self.s.repo / "bulk" / name)
+        self.s.write("docs/docs/guides/changelog.md", "changelog\n")
+        self.s.commit("initial")
+        _write_exe(self.s.repo / "bulk" / ".venv" / "bin" / "python3", _PYTHON_STUB)
+        _write_exe(self.s.bin / "mydumper", _LOGGING_STUB)
+        self.s.env.update(
+            {
+                "R2_ACCESS_KEY_ID": "test-key-id",
+                "R2_SECRET_ACCESS_KEY": "test-secret",
+                "MARIADB_HOST": "127.0.0.1",
+                "MARIADB_USER": "test",
+                "MARIADB_PASSWORD": "test-password",
+                "MARIADB_DATABASE": "pdx",
+                "BULK_ARTIFACT_ROOT": str(self.s.root / "artifacts"),
+            }
+        )
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def _push(self, typed: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["bash", str(self.s.repo / "bulk" / "push_to_r2.sh")],
+            env=self.s.env,
+            input=typed,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+
+    def _assert_stopped_before_any_work(self, result: subprocess.CompletedProcess[str]) -> None:
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("Nothing was published", result.stdout)
+        self.assertNotIn("generate_schema_docs.py", self.s.stub_log())
+        self.assertNotIn("Starting Full Sync", result.stdout)
+
+    def test_head_ahead_of_origin_main_refuses(self) -> None:
+        self.s.write("README.md", "local only\n")
+        self.s.commit("not pushed", push=False)
+        result = self._push("publish\n")
+        self._assert_stopped_before_any_work(result)
+        self.assertIn("is not origin/main", result.stdout)
+        self.assertNotIn("Type publish", result.stdout)
+
+    def test_head_behind_origin_main_refuses(self) -> None:
+        self.s.write("README.md", "newer on main\n")
+        self.s.commit("on main")
+        self.s.git("reset", "-q", "--hard", "HEAD~1")
+        result = self._push("publish\n")
+        self._assert_stopped_before_any_work(result)
+        self.assertIn("is not origin/main", result.stdout)
+
+    def test_local_change_to_a_bulk_input_refuses(self) -> None:
+        with (self.s.repo / "bulk" / "public_tables.txt").open("a") as handle:
+            handle.write("extra_table\n")
+        result = self._push("publish\n")
+        self._assert_stopped_before_any_work(result)
+        self.assertIn("bulk/public_tables.txt", result.stdout)
+
+    def test_untracked_file_in_bulk_refuses(self) -> None:
+        self.s.write("bulk/scratch.txt", "x\n")
+        result = self._push("publish\n")
+        self._assert_stopped_before_any_work(result)
+        self.assertIn("bulk/scratch.txt", result.stdout)
+
+    def test_wrong_typed_word_refuses(self) -> None:
+        for typed in ("yes\n", "Publish\n", "publish now\n", ""):
+            with self.subTest(typed=typed):
+                result = self._push(typed)
+                self._assert_stopped_before_any_work(result)
+                self.assertIn("Type publish to continue", result.stdout)
+                self.assertIn("Not confirmed", result.stdout)
+
+    def test_typed_publish_on_origin_main_proceeds(self) -> None:
+        result = self._push("publish\n")
+        # The python stub stops the run at the first real step.
+        self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
+        self.assertIn("Starting Full Sync", result.stdout)
+        self.assertIn(self.s.git("rev-parse", "HEAD"), result.stdout)
+        self.assertIn("schema_docs/generate_schema_docs.py", self.s.stub_log())
+
+
+class RestoreProdGuardTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = TemporaryDirectory()
+        self.s = _GitScratch(Path(self._tmp.name))
+        shutil.copytree(_BULK, self.s.repo / "bulk", ignore=shutil.ignore_patterns(
+            ".venv", ".env", "__pycache__", "changelog", "schema_docs"
+        ))
+        self.base = self.s.commit("initial")
+        self.s.write("bulk/restore_from_r2.py", "# changed restore code\n")
+        self.changed = self.s.commit("change the restore script")
+        self.s.write("README.md", "unrelated change\n")
+        self.main = self.s.commit("unrelated change")
+        _write_exe(self.s.bin / "fly", _FLY_STUB)
+        self.s.env.update(
+            {
+                "FAKE_SECRETS_JSON": json.dumps(
+                    [{"Name": "R2_ACCESS_KEY_ID"}, {"Name": "MARIADB_PASSWORD"}]
+                ),
+                "DB_READY_TIMEOUT_SECS": "30",
+            }
+        )
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def _restore(self, image_ref: str) -> subprocess.CompletedProcess[str]:
+        env = dict(self.s.env, FAKE_IMAGE_REF=image_ref)
+        return subprocess.run(
+            ["bash", str(self.s.repo / "bulk" / "restore_prod.sh")],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+
+    def _assert_refused_before_scaling(self, result: subprocess.CompletedProcess[str]) -> None:
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertNotIn("fly scale", self.s.stub_log())
+        self.assertNotIn("fly machine run", self.s.stub_log())
+
+    def _run_lines(self) -> list[str]:
+        return [line for line in self.s.stub_log().splitlines() if line.startswith("fly machine run")]
+
+    def test_outdated_image_refuses(self) -> None:
+        result = self._restore(f"registry.fly.io/pandects-bulk:bulk-{self.base}")
+        self._assert_refused_before_scaling(result)
+        self.assertIn("is outdated", result.stderr)
+        self.assertIn("bulk/restore_from_r2.py", result.stderr)
+        self.assertIn(f"--image-label bulk-{self.main}", result.stderr)
+
+    def test_unlabeled_image_refuses(self) -> None:
+        result = self._restore("registry.fly.io/pandects-bulk:deployment-01JABCDEF")
+        self._assert_refused_before_scaling(result)
+        self.assertIn("no bulk-<commit> label", result.stderr)
+
+    def test_image_from_unknown_commit_refuses(self) -> None:
+        result = self._restore("registry.fly.io/pandects-bulk:bulk-" + "a" * 40)
+        self._assert_refused_before_scaling(result)
+        self.assertIn("does not have", result.stderr)
+
+    def test_missing_password_secret_refuses(self) -> None:
+        self.s.env["FAKE_SECRETS_JSON"] = json.dumps([{"Name": "R2_ACCESS_KEY_ID"}])
+        result = self._restore(f"registry.fly.io/pandects-bulk:bulk-{self.main}")
+        self._assert_refused_before_scaling(result)
+        self.assertIn("fly secrets import --stage --app pandects-bulk", result.stderr)
+
+    def test_current_image_proceeds_without_the_password_in_the_machine_config(self) -> None:
+        # The image commit predates an unrelated change on main: still current.
+        image = f"registry.fly.io/pandects-bulk:bulk-{self.changed}@sha256:{'b' * 64}"
+        self.s.env["FAKE_SECRETS_JSON"] = json.dumps([{"name": "MARIADB_PASSWORD"}])
+        self.s.env["MARIADB_PASSWORD"] = "local-shell-password"
+        result = self._restore(image)
+        # The fly stub fails `machine run`, which stops the script after launch.
+        self.assertEqual(result.returncode, 9, result.stdout + result.stderr)
+        runs = self._run_lines()
+        self.assertEqual(len(runs), 1)
+        self.assertIn(image, runs[0])
+        self.assertNotIn("MARIADB_PASSWORD", runs[0])
+        self.assertNotIn("local-shell-password", self.s.stub_log())
+        self.assertIn("fly scale vm performance-2x", self.s.stub_log())
+
+    def test_db_sql_keeps_the_password_off_the_mariadb_command_line(self) -> None:
+        script = (_BULK / "restore_prod.sh").read_text()
+        match = re.search(r"^db_sql\(\) \{\n(.*?)\n\}", script, re.S | re.M)
+        assert match is not None
+        self.assertIn("MYSQL_PWD=", match.group(1))
+        self.assertNotIn("-p", match.group(1).replace("-upanda", ""))
+
+    def test_image_inputs_match_the_dockerfile(self) -> None:
+        dockerfile = (_BULK / "Dockerfile").read_text()
+        sources = {"bulk/Dockerfile"}
+        for line in dockerfile.splitlines():
+            if line.startswith("COPY "):
+                sources.update(f"bulk/{name}" for name in line.split()[1:-1])
+        script = (_BULK / "restore_prod.sh").read_text()
+        match = re.search(r"^BULK_IMAGE_INPUTS=\(\n(.*?)\n\)", script, re.S | re.M)
+        assert match is not None
+        self.assertEqual(set(match.group(1).split()), sources)
+
+
+if __name__ == "__main__":
+    unittest.main()

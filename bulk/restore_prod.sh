@@ -8,12 +8,17 @@
 # left alone (killing myloader mid-load would leave production partial).
 #
 # Usage:
-#   MARIADB_PASSWORD=... bash bulk/restore_prod.sh [--keep-scaled]
+#   bash bulk/restore_prod.sh [--keep-scaled]
 #
-# MARIADB_PASSWORD is the production `panda` password (prompted for if unset
-# and stdin is a terminal). Overridable env: DB_APP, BULK_APP, RESTORE_VM_SIZE,
+# The restore machine reads the production `panda` password from the
+# MARIADB_PASSWORD secret of the bulk app; this script never handles it.
+# The script refuses to start unless the newest bulk image carries the label
+# bulk-<commit> and that commit builds the same image as origin/main (see
+# BULK_IMAGE_INPUTS). Overridable env: DB_APP, BULK_APP, RESTORE_VM_SIZE,
 # RESTORE_VM_MEMORY, BULK_VM_SIZE, MYLOADER_THREADS, RESTORE_TIMEOUT_SECS.
 set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 DB_APP=${DB_APP:-pandects-db}
 BULK_APP=${BULK_APP:-pandects-bulk}
@@ -31,7 +36,7 @@ KEEP_SCALED=0
 for arg in "$@"; do
   case "$arg" in
     --keep-scaled) KEEP_SCALED=1 ;;
-    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
     *) echo "Unknown argument: $arg" >&2; exit 2 ;;
   esac
 done
@@ -41,6 +46,7 @@ die() { echo "ERROR: $*" >&2; exit 1; }
 
 command -v fly >/dev/null 2>&1 || die "fly is required"
 command -v python3 >/dev/null 2>&1 || die "python3 is required"
+command -v git >/dev/null 2>&1 || die "git is required"
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -62,9 +68,10 @@ wait_for_db() {
 }
 
 # Runs one SQL statement as `panda` against pdx on the DB machine. The SQL may
-# contain single quotes but not double quotes.
+# contain single quotes but not double quotes. The password goes through
+# MYSQL_PWD, so it is not on the mariadb command line.
 db_sql() {
-  db_exec "sh -c \"mariadb -upanda -p\\\"\\\$MARIADB_PASSWORD\\\" -N -e \\\"$1\\\" pdx\""
+  db_exec "sh -c \"MYSQL_PWD=\\\"\\\$MARIADB_PASSWORD\\\" mariadb -upanda -N -e \\\"$1\\\" pdx\""
 }
 
 # Prints "<id> <size-name> <memory_mb> <region>" for the single DB machine.
@@ -110,11 +117,20 @@ else:
 # ---------------------------------------------------------------------------
 fly auth whoami >/dev/null 2>&1 || die "not logged in to fly (run: fly auth login)"
 
-if [[ -z "${MARIADB_PASSWORD:-}" ]]; then
-  [[ -t 0 ]] || die "MARIADB_PASSWORD is not set"
-  read -r -s -p "Production MariaDB password for user panda: " MARIADB_PASSWORD
-  echo
-  [[ -n "$MARIADB_PASSWORD" ]] || die "empty password"
+# The restore machine gets the password as an app secret, so it never shows in
+# the machine config or on a command line.
+BULK_SECRETS=$(fly secrets list --app "$BULK_APP" --json | python3 -c '
+import json, sys
+for secret in json.load(sys.stdin):
+    print(secret.get("Name") or secret.get("name") or "")
+') || die "could not list the $BULK_APP secrets"
+if ! grep -qxF MARIADB_PASSWORD <<< "$BULK_SECRETS"; then
+  echo "The $BULK_APP app has no MARIADB_PASSWORD secret. Set it once (the password is read without echo):" >&2
+  printf '%s\n' "  read -r -s -p 'panda password: ' PW; echo; printf 'MARIADB_PASSWORD=%s\n' \"\$PW\" | fly secrets import --stage --app $BULK_APP; unset PW" >&2
+  die "missing secret MARIADB_PASSWORD on $BULK_APP"
+fi
+if [[ -n "${MARIADB_PASSWORD:-}" ]]; then
+  echo "Note: MARIADB_PASSWORD in this shell is not used; the restore uses the $BULK_APP secret."
 fi
 
 DB_INFO=$(db_machine_info)
@@ -125,7 +141,39 @@ log "DB machine $DB_MACHINE ($DB_REGION) is currently $ORIG_VM_SIZE / ${ORIG_VM_
 BULK_IMAGE=$(fly releases --app "$BULK_APP" --json | python3 -c 'import json, sys; print(json.load(sys.stdin)[0]["ImageRef"])')
 [[ -n "$BULK_IMAGE" ]] || die "could not resolve the latest $BULK_APP image"
 log "Restore image: $BULK_IMAGE"
-echo "    (deploy a fresh one first if the restore script changed: cd bulk && fly deploy --app $BULK_APP)"
+
+# The files the bulk image is built from: bulk/Dockerfile and its COPY sources.
+# A test checks this list against the Dockerfile.
+BULK_IMAGE_INPUTS=(
+  bulk/Dockerfile
+  bulk/requirements.txt
+  bulk/restore_from_r2.py
+  bulk/bulk_common.py
+  bulk/table_lists.py
+  bulk/public_tables.txt
+  bulk/private_restore_tables.txt
+)
+git -C "$REPO_ROOT" fetch --quiet origin main || die "could not fetch origin main"
+EXPECTED_COMMIT=$(git -C "$REPO_ROOT" rev-parse origin/main)
+DEPLOY_HINT="Deploy the image from a clean checkout of origin/main: cd bulk && fly deploy --app $BULK_APP --image-label bulk-$EXPECTED_COMMIT"
+IMAGE_REF=${BULK_IMAGE%%@*}
+IMAGE_TAG=${IMAGE_REF##*:}
+if [[ ! "$IMAGE_TAG" =~ ^bulk-([0-9a-f]{40})$ ]]; then
+  echo "$DEPLOY_HINT" >&2
+  die "the $BULK_APP image has no bulk-<commit> label, so its age is unknown"
+fi
+IMAGE_COMMIT=${BASH_REMATCH[1]}
+if ! git -C "$REPO_ROOT" cat-file -e "${IMAGE_COMMIT}^{commit}" 2>/dev/null; then
+  echo "$DEPLOY_HINT" >&2
+  die "the image label names commit $IMAGE_COMMIT, which this repository does not have"
+fi
+if ! git -C "$REPO_ROOT" diff --quiet "$IMAGE_COMMIT" "$EXPECTED_COMMIT" -- "${BULK_IMAGE_INPUTS[@]}"; then
+  echo "These image files changed between the image commit and origin/main:" >&2
+  git -C "$REPO_ROOT" diff --name-only "$IMAGE_COMMIT" "$EXPECTED_COMMIT" -- "${BULK_IMAGE_INPUTS[@]}" >&2
+  echo "$DEPLOY_HINT" >&2
+  die "the $BULK_APP image ($IMAGE_COMMIT) is outdated"
+fi
+log "Restore image matches origin/main ($EXPECTED_COMMIT) for every image file"
 
 # ---------------------------------------------------------------------------
 # Cleanup: runs on every exit path
@@ -202,7 +250,6 @@ fly machine run "$BULK_IMAGE" \
   --env MARIADB_HOST="${DB_APP}.internal" \
   --env MARIADB_PORT=3306 \
   --env MARIADB_USER=panda \
-  --env MARIADB_PASSWORD="$MARIADB_PASSWORD" \
   --env MARIADB_DATABASE=pdx \
   --env MYLOADER_THREADS="$MYLOADER_THREADS" \
   python3 /app/restore_from_r2.py
