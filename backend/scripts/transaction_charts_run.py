@@ -139,10 +139,11 @@ def _load_env_file() -> None:
     env_path = Path(os.environ.get("TRANSACTION_CHARTS_ENV_FILE", REPO_ROOT / "backend" / ".env"))
     if not env_path.is_file():
         return
-    for line in env_path.read_text(encoding="utf-8").splitlines():
-        key, sep, value = line.partition("=")
-        if sep and key.startswith("MARIADB_") and key not in os.environ:
-            os.environ[key] = value.strip().strip('"').strip("'")
+    from dotenv import dotenv_values  # local import: only ``prepare`` reads the env file
+
+    for key, value in dotenv_values(env_path).items():
+        if key.startswith("MARIADB_") and value is not None and key not in os.environ:
+            os.environ[key] = value
 
 
 def _connect() -> Any:
