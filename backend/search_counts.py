@@ -10,12 +10,22 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from collections.abc import Mapping
-from typing import Any, Callable, Protocol, cast
+from typing import Protocol, cast
 
+from backend.core.caching import TtlStore
+from backend.core.deps import ToIntProtocol
+from backend.core.runtime_utils import to_int
+from backend.services.dumps import current_dump_version_token
 
-class ToIntProtocol(Protocol):
-    def __call__(self, value: object, *, default: int = 0) -> int: ...
+SEARCH_COUNT_CACHE_TTL_SECONDS = float(os.environ.get("SEARCH_COUNT_CACHE_TTL_SECONDS", "120"))
+SEARCH_COUNT_CACHE_MAX_KEYS = int(os.environ.get("SEARCH_COUNT_CACHE_MAX_KEYS", "10000"))
+# Exact counts per dump-scoped filter signature (see cached_exact_query_count).
+search_count_store: TtlStore[str, int] = TtlStore(
+    ttl_seconds=SEARCH_COUNT_CACHE_TTL_SECONDS,
+    max_keys=SEARCH_COUNT_CACHE_MAX_KEYS,
+)
 
 
 class _StatementQuery(Protocol):
@@ -71,61 +81,31 @@ def build_search_count_cache_key(scope: str, parsed_args: Mapping[str, object]) 
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()
 
 
-def cached_exact_query_count(
-    *,
-    query: object,
-    cache_key: str | None,
-    cache: dict[str, tuple[float, int]],
-    lock: Any,
-    ttl_seconds: float,
-    max_keys: int,
-    to_int: ToIntProtocol,
-    now: Callable[[], float],
-) -> int:
-    """Exact `COUNT(*)` for `query`, memoized per `cache_key` for `ttl_seconds`.
+def cached_exact_query_count(query: object, *, cache_key: str | None) -> int:
+    """Exact `COUNT(*)` for a search query, memoized per filter signature and dump.
 
     `cache_key=None` bypasses the cache and always runs a fresh count (used when
     a caller explicitly requests an authoritative, uncached total).
     """
     if cache_key is None:
         return exact_query_count(query, to_int)
-
-    current = now()
-    with lock:
-        entry = cache.get(cache_key)
-        if entry is not None and (current - entry[0]) < ttl_seconds:
-            return entry[1]
-
-    # Run the COUNT outside the lock: it can hit the database and must not
-    # serialize unrelated count requests behind one slow query. A concurrent
+    scoped_key = f"{current_dump_version_token()}|{cache_key}"
+    cached = search_count_store.get(scoped_key)
+    if cached is not None:
+        return cached
+    # Run the COUNT outside the store's lock: it can hit the database and must
+    # not serialize unrelated count requests behind one slow query. A concurrent
     # miss only costs a redundant COUNT, never a wrong value.
     value = exact_query_count(query, to_int)
-
-    with lock:
-        _prune_count_cache(cache, max_keys, ttl_seconds, current)
-        cache[cache_key] = (current, value)
+    search_count_store.set(scoped_key, value)
     return value
 
 
-def _prune_count_cache(
-    cache: dict[str, tuple[float, int]],
-    max_keys: int,
-    ttl_seconds: float,
-    now_ts: float,
-) -> None:
-    expired = [key for key, (ts, _value) in cache.items() if (now_ts - ts) >= ttl_seconds]
-    for key in expired:
-        del cache[key]
-    overflow = len(cache) - max_keys
-    if overflow > 0:
-        oldest = sorted(cache.items(), key=lambda item: item[1][0])[:overflow]
-        for key, _entry in oldest:
-            del cache[key]
-
-
 __all__ = [
-    "ToIntProtocol",
+    "SEARCH_COUNT_CACHE_MAX_KEYS",
+    "SEARCH_COUNT_CACHE_TTL_SECONDS",
     "exact_query_count",
     "build_search_count_cache_key",
     "cached_exact_query_count",
+    "search_count_store",
 ]

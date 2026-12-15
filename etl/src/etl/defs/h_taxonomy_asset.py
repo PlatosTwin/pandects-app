@@ -1,6 +1,5 @@
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
 
-import io
 import json
 from collections import defaultdict
 from typing import TYPE_CHECKING, Any, cast
@@ -46,10 +45,11 @@ from etl.utils.logical_job_runs import (
     should_skip_managed_stage,
 )
 from etl.utils.openai_batch import (
-    create_responses_batch_once,
+    COMPLETION_WINDOW,
     extract_output_text_from_batch_body,
     poll_batch_until_terminal,
     read_openai_file_text,
+    submit_jsonl_batch,
 )
 from etl.utils.post_asset_refresh import run_post_asset_refresh
 from etl.utils.schema_guards import assert_tables_exist
@@ -61,7 +61,6 @@ if TYPE_CHECKING:
 TAXONOMY_LLM_BATCHES_TABLE = "taxonomy_llm_batches"
 TAXONOMY_LLM_REQUEST_FILENAME = "taxonomy_llm_requests.jsonl"
 DEFAULT_TAXONOMY_LLM_SECTIONS_PER_REQUEST = 5
-TAXONOMY_LLM_COMPLETION_WINDOW = "24h"
 
 
 def _oai_client() -> "OpenAI":
@@ -802,24 +801,13 @@ def _create_and_apply_taxonomy_llm_batch(
         context.log.info("%s: no request lines to submit.", log_prefix)
         return
 
-    jsonl_buf = io.StringIO()
-    for line in lines:
-        _ = jsonl_buf.write(json.dumps(line, ensure_ascii=False) + "\n")
-    jsonl_bytes = io.BytesIO(jsonl_buf.getvalue().encode("utf-8"))
-    jsonl_bytes.name = TAXONOMY_LLM_REQUEST_FILENAME
-
-    input_file = client.files.create(purpose="batch", file=jsonl_bytes)
-    batch = create_responses_batch_once(
-        client,
-        input_file_id=input_file.id,
-        completion_window=TAXONOMY_LLM_COMPLETION_WINDOW,
-    )
+    _, batch = submit_jsonl_batch(client, lines, filename=TAXONOMY_LLM_REQUEST_FILENAME)
     with engine.begin() as conn:
         _upsert_taxonomy_llm_batch_row(
             conn,
             db.database,
             batch=batch,
-            completion_window=TAXONOMY_LLM_COMPLETION_WINDOW,
+            completion_window=COMPLETION_WINDOW,
             request_total=len(lines),
             model_name=model_name,
             batch_key=batch_key,
@@ -839,7 +827,7 @@ def _create_and_apply_taxonomy_llm_batch(
         sections_table=sections_table,
         batch_row={
             "batch_id": batch.id,
-            "completion_window": TAXONOMY_LLM_COMPLETION_WINDOW,
+            "completion_window": COMPLETION_WINDOW,
             "request_total": len(lines),
             "model_name": model_name,
             "batch_key": batch_key,
@@ -1049,7 +1037,7 @@ def _run_managed_taxonomy_asset(
         job_name=job_name,
         fallback_agreement_uuids=fallback_agreement_uuids,
     )
-    if mode == TaxonomyMode.LLM and not getattr(pipeline_config, "enable_section_taxonomy", False):
+    if mode == TaxonomyMode.LLM and not pipeline_config.enable_section_taxonomy:
         context.log.info(
             "%s: skipping section taxonomy because enable_section_taxonomy=false.",
             log_prefix,

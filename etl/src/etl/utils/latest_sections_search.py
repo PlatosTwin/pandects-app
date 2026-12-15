@@ -9,12 +9,7 @@ from sqlalchemy import inspect
 
 from etl.domain.g_sections import parse_section_standard_ids
 from etl.utils.section_text_search import prune_section_text_search
-
-
-def _qualified_table(schema: str, table_name: str) -> str:
-    if not schema:
-        return table_name
-    return f"{schema}.{table_name}"
+from etl.utils.sql_dialect import qualified_table
 
 
 def _assert_latest_sections_search_columns(conn: Connection, schema: str) -> None:
@@ -65,9 +60,9 @@ def _assert_latest_sections_search_columns(conn: Connection, schema: str) -> Non
     missing = [column for column in required_columns if column not in existing_columns]
     if missing:
         missing_csv = ", ".join(missing)
-        qualified_table = _qualified_table(schema, "latest_sections_search")
+        table = qualified_table(schema, "latest_sections_search")
         raise RuntimeError(
-            f"{qualified_table} is missing required columns: {missing_csv}. "
+            f"{table} is missing required columns: {missing_csv}. "
             + "Apply the latest schema migration before refreshing latest_sections_search."
         )
 
@@ -83,14 +78,14 @@ def refresh_latest_sections_search(
 
     _assert_latest_sections_search_columns(conn, schema)
 
-    latest_sections_search_table = _qualified_table(schema, "latest_sections_search")
-    latest_sections_search_standard_ids_table = _qualified_table(
+    latest_sections_search_table = qualified_table(schema, "latest_sections_search")
+    latest_sections_search_standard_ids_table = qualified_table(
         schema,
         "latest_sections_search_standard_ids",
     )
-    agreements_table = _qualified_table(schema, "agreements")
-    sections_table = _qualified_table(schema, "sections")
-    xml_table = _qualified_table(schema, "xml")
+    agreements_table = qualified_table(schema, "agreements")
+    sections_table = qualified_table(schema, "sections")
+    xml_table = qualified_table(schema, "xml")
     delete_sql = text(
         f"""
         DELETE FROM {latest_sections_search_table}

@@ -25,15 +25,11 @@ on:
       # scripts/ and scans update.sh. ETL Quality runs the same check on etl/**.
       - "scripts/**"
       - "update.sh"
-      - ".github/workflows/oss-quality.yml"
-      - ".github/workflows/frontend-quality.yml"
-  # frontend/** and branding/** are intentionally absent from the push
-  # paths: pushes to main that touch them (or LICENSE.md) run the same
-  # frontend checks via the gated Deploy Frontend workflow, so listing them
-  # here would only duplicate the run. Deploy Docs also builds the docs on a
-  # branding/** push.
+      # The env-docs check reads the env: blocks of every workflow.
+      - ".github/workflows/**"
   push:
     branches: [ main ]
+    # frontend/** and branding/** are pull request only: changes reach main through PRs.
     paths:
       - "README.md"
       - "CONTRIBUTING.md"
@@ -51,8 +47,8 @@ on:
       # scripts/ and scans update.sh. ETL Quality runs the same check on etl/**.
       - "scripts/**"
       - "update.sh"
-      - ".github/workflows/oss-quality.yml"
-      - ".github/workflows/frontend-quality.yml"
+      # The env-docs check reads the env: blocks of every workflow.
+      - ".github/workflows/**"
 
 permissions:
   contents: read
@@ -84,63 +80,3 @@ jobs:
 
       - name: Check ENVIRONMENT.md against the code
         run: python3 scripts/check_env_docs.py
-
-  frontend:
-    uses: ./.github/workflows/frontend-quality.yml
-
-  emails:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: emails
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-
-      - name: Set up Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: "24"
-          cache: "npm"
-          cache-dependency-path: "emails/package-lock.json"
-
-      - name: Install email dependencies
-        run: npm ci
-
-      - name: Typecheck templates and scripts
-        run: npm run typecheck
-
-      - name: Render every template
-        run: npm run check:render
-
-  docs:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: docs
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-
-      - name: Set up Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: "24"
-          cache: "yarn"
-          cache-dependency-path: "docs/yarn.lock"
-
-      - name: Install docs dependencies
-        run: |
-          corepack enable
-          for attempt in 1 2 3; do
-            yarn install --frozen-lockfile && break
-            if [ "$attempt" -eq 3 ]; then
-              exit 1
-            fi
-            sleep 5
-          done
-
-      - name: Build docs
-        run: |
-          corepack enable
-          yarn build

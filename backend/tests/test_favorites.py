@@ -592,7 +592,8 @@ class FavoritesAgreementMetadataTests(_BearerClientMixin, MainDbTestCase):
                         "'150000000', 0, 1), "
                         "('fav-meta-3', NULL, 'No Date Target', NULL, NULL, 1, NULL), "
                         "('fav-meta-4', '2022-03-01', 'No XML Target', "
-                        "'No XML Acquirer', '75000000', 1, 0)"
+                        "'No XML Acquirer', '75000000', 1, 0), "
+                        "('fav-meta-5', ' 2019-05-01', 'Padded Target', NULL, NULL, 1, 0)"
                     )
                 )
                 conn.execute(
@@ -600,7 +601,8 @@ class FavoritesAgreementMetadataTests(_BearerClientMixin, MainDbTestCase):
                         "INSERT INTO xml (agreement_uuid, version, status, latest) VALUES "
                         "('fav-meta-1', 1, 'verified', 1), "
                         "('fav-meta-3', 1, 'verified', 1), "
-                        "('fav-meta-4', 1, 'draft', 1)"
+                        "('fav-meta-4', 1, 'draft', 1), "
+                        "('fav-meta-5', 1, 'verified', 1)"
                     )
                 )
 
@@ -611,6 +613,15 @@ class FavoritesAgreementMetadataTests(_BearerClientMixin, MainDbTestCase):
             json={"agreement_uuids": ["fav-meta-1"]},
         )
         self.assertEqual(res.status_code, 401)
+
+    def test_year_follows_the_shared_filing_date_rule(self):
+        # filing_date is TEXT; the year rule trims it, as every other payload does.
+        res = self._client_with_bearer().post(
+            "/v1/me/favorites/agreement-metadata",
+            json={"agreement_uuids": ["fav-meta-5"]},
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.get_json()["agreements"]["fav-meta-5"]["year"], 2019)
 
     def test_batch_returns_only_eligible_agreements(self):
         client = self._client_with_bearer()

@@ -26,6 +26,10 @@ Rules:
   failure, keeps serving the last good value (or ``None``), and suppresses
   retries for that many seconds instead of re-blocking every call on the
   upstream timeout.
+
+``TtlStore`` is the same expiry rule for callers that build their own key and
+compute the value themselves (search counts, text-plan choices). It stays
+active under ``TESTING``; ``clear_all_ttl_caches()`` clears it too.
 """
 
 from __future__ import annotations
@@ -42,6 +46,8 @@ from flask import current_app, has_app_context
 
 P = ParamSpec("P")
 R = TypeVar("R")
+K = TypeVar("K", bound=Hashable)
+V = TypeVar("V")
 
 TESTING_OPT_IN_CONFIG_KEY = "TTL_CACHE_IN_TESTS"
 
@@ -155,6 +161,56 @@ class TtlCachedFunction(Generic[P, R]):
 _REGISTRY: WeakSet[TtlCachedFunction[Any, Any]] = WeakSet()
 
 
+class TtlStore(Generic[K, V]):
+    """Values per key, each fresh for ``ttl_seconds``. Thread-safe.
+
+    The caller computes a value outside the store and ``set``s it, so a slow
+    computation never holds the lock. ``set`` first drops expired entries, then
+    the oldest ones until at most ``max_keys`` remain.
+    """
+
+    def __init__(self, *, ttl_seconds: float, max_keys: int) -> None:
+        self.ttl_seconds: float = float(ttl_seconds)
+        self.max_keys: int = max_keys
+        self._entries: dict[K, tuple[float, V]] = {}
+        self._lock: Lock = Lock()
+        _STORES.add(self)
+
+    def get(self, key: K) -> V | None:
+        """The fresh value for ``key``, else None."""
+        now = time.time()
+        with self._lock:
+            entry = self._entries.get(key)
+        if entry is None or now - entry[0] >= self.ttl_seconds:
+            return None
+        return entry[1]
+
+    def set(self, key: K, value: V) -> None:
+        now = time.time()
+        with self._lock:
+            expired = [k for k, (stamp, _v) in self._entries.items() if now - stamp >= self.ttl_seconds]
+            for k in expired:
+                del self._entries[k]
+            _ = self._entries.pop(key, None)
+            overflow = len(self._entries) + 1 - self.max_keys
+            if overflow > 0:
+                oldest = sorted(self._entries.items(), key=lambda item: item[1][0])
+                for k, _entry in oldest[:overflow]:
+                    del self._entries[k]
+            self._entries[key] = (now, value)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._entries.clear()
+
+    def __len__(self) -> int:
+        with self._lock:
+            return len(self._entries)
+
+
+_STORES: WeakSet[TtlStore[Any, Any]] = WeakSet()
+
+
 def ttl_cached(
     seconds: float,
     *,
@@ -186,11 +242,14 @@ def ttl_cached(
 def clear_all_ttl_caches() -> None:
     for cached in list(_REGISTRY):
         cached.cache_clear()
+    for store in list(_STORES):
+        store.clear()
 
 
 __all__ = [
     "TESTING_OPT_IN_CONFIG_KEY",
     "TtlCachedFunction",
+    "TtlStore",
     "clear_all_ttl_caches",
     "ttl_cached",
     "ttl_caching_active",

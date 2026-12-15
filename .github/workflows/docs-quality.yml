@@ -1,0 +1,61 @@
+name: Docs Quality
+
+concurrency:
+  group: docs-quality-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  pull_request:
+    paths:
+      - "docs/**"
+      - "branding/**"
+      - "frontend/public/openapi.yaml"
+      - ".nvmrc"
+      - ".github/workflows/docs-quality.yml"
+  # Pushes to main that touch branding/** or the OpenAPI spec build the docs
+  # in Deploy Docs.
+  push:
+    branches: [ main ]
+    paths:
+      - "docs/**"
+      - ".nvmrc"
+      - ".github/workflows/docs-quality.yml"
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: docs
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: ".nvmrc"
+          cache: "yarn"
+          cache-dependency-path: "docs/yarn.lock"
+
+      - name: Install docs dependencies
+        run: |
+          corepack enable
+          for attempt in 1 2 3; do
+            yarn install --frozen-lockfile && break
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            sleep 5
+          done
+
+      - name: Build docs
+        run: |
+          corepack enable
+          yarn build

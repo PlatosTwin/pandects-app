@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import date, datetime
 from typing import cast
 
@@ -11,7 +12,8 @@ from sqlalchemy.exc import SQLAlchemyError
 from backend.core.deps import AgreementsDeps
 from backend.services.agreements.metadata import to_float_or_none
 from backend.services.counsel_leaderboards import build_counsel_leaderboards_from_summary_rows
-from backend.summary_specs import METADATA_FIELD_COVERAGE_CONFIG
+
+logger = logging.getLogger(__name__)
 
 
 def _iso_date_or_none(value: object) -> object:
@@ -26,8 +28,31 @@ def _iso_date_or_none(value: object) -> object:
 # Corpus summaries (cached by the routes)
 # ---------------------------------------------------------------------------
 
+# Display order of the coverage rows. The ETL (etl/src/etl/utils/summary_data.py)
+# owns the coverage rules; this list only orders its rows.
+_METADATA_FIELD_COVERAGE_FIELDS: tuple[str, ...] = (
+    "transaction_consideration",
+    "transaction_price_total",
+    "transaction_price_cash",
+    "transaction_price_stock",
+    "transaction_price_assets",
+    "target_type",
+    "acquirer_type",
+    "target_counsel",
+    "acquirer_counsel",
+    "target_pe",
+    "acquirer_pe",
+    "target_industry",
+    "acquirer_industry",
+    "announce_date",
+    "close_date",
+    "deal_status",
+    "attitude",
+    "deal_type",
+    "purpose",
+)
 _METADATA_FIELD_COVERAGE_DISPLAY_ORDER = {
-    config["field"]: index for index, config in enumerate(METADATA_FIELD_COVERAGE_CONFIG)
+    field: index for index, field in enumerate(_METADATA_FIELD_COVERAGE_FIELDS)
 }
 
 
@@ -196,6 +221,7 @@ def agreements_corpus_summary_payload(deps: AgreementsDeps) -> dict[str, object]
             )
         ).mappings().first()
     except SQLAlchemyError:
+        logger.warning("agreement_overview_summary_read_failed", exc_info=True)
         overview_row = None
     # Agreements a user can browse and search (eligible, latest XML verified);
     # `agreements` counts every eligible agreement ingested.
@@ -209,6 +235,7 @@ def agreements_corpus_summary_payload(deps: AgreementsDeps) -> dict[str, object]
             )
         )
     except SQLAlchemyError:
+        logger.warning("agreement_index_summary_count_failed", exc_info=True)
         processed_agreements = None
     row_dict = deps._row_mapping_as_dict(cast(object, row)) if row is not None else {}
     overview = (

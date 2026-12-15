@@ -24,25 +24,16 @@ _ZITADEL_PENDING_COOKIE_MAX_AGE = 60 * 20
 _OAUTH_AUTHORIZE_COOKIE_NAME = "pdcts_oauth_authorize"
 
 
-def _zitadel_link_cookie_serializer() -> URLSafeTimedSerializer:
+_ZITADEL_LINK_COOKIE_SALT = "pandects-zitadel-link-cookie"
+_ZITADEL_WEB_COOKIE_SALT = "pandects-zitadel-web-cookie"
+_ZITADEL_PENDING_COOKIE_SALT = "pandects-zitadel-pending-cookie"
+
+
+def _signed_cookie_serializer(salt: str) -> URLSafeTimedSerializer:
     secret = os.environ.get("AUTH_SECRET_KEY")
     if not secret:
         abort(503, description="Auth is not configured (missing AUTH_SECRET_KEY).")
-    return URLSafeTimedSerializer(secret_key=secret, salt="pandects-zitadel-link-cookie")
-
-
-def _zitadel_web_cookie_serializer() -> URLSafeTimedSerializer:
-    secret = os.environ.get("AUTH_SECRET_KEY")
-    if not secret:
-        abort(503, description="Auth is not configured (missing AUTH_SECRET_KEY).")
-    return URLSafeTimedSerializer(secret_key=secret, salt="pandects-zitadel-web-cookie")
-
-
-def _zitadel_pending_cookie_serializer() -> URLSafeTimedSerializer:
-    secret = os.environ.get("AUTH_SECRET_KEY")
-    if not secret:
-        abort(503, description="Auth is not configured (missing AUTH_SECRET_KEY).")
-    return URLSafeTimedSerializer(secret_key=secret, salt="pandects-zitadel-pending-cookie")
+    return URLSafeTimedSerializer(secret_key=secret, salt=salt)
 
 
 def _set_signed_cookie(
@@ -101,7 +92,7 @@ def _clear_signed_cookie(*, name: str, path: str, resp) -> None:
 def _set_zitadel_link_cookie(resp, payload: dict[str, str]) -> None:
     _set_signed_cookie(
         name=_ZITADEL_LINK_COOKIE_NAME,
-        serializer=_zitadel_link_cookie_serializer(),
+        serializer=_signed_cookie_serializer(_ZITADEL_LINK_COOKIE_SALT),
         payload=payload,
         max_age=_ZITADEL_LINK_COOKIE_MAX_AGE,
         path="/v1/auth/external-subjects/zitadel/complete",
@@ -112,7 +103,7 @@ def _set_zitadel_link_cookie(resp, payload: dict[str, str]) -> None:
 def _load_zitadel_link_cookie() -> dict[str, str] | None:
     return _load_signed_cookie(
         name=_ZITADEL_LINK_COOKIE_NAME,
-        serializer=_zitadel_link_cookie_serializer(),
+        serializer=_signed_cookie_serializer(_ZITADEL_LINK_COOKIE_SALT),
         max_age=_ZITADEL_LINK_COOKIE_MAX_AGE,
     )
 
@@ -128,7 +119,7 @@ def _clear_zitadel_link_cookie(resp) -> None:
 def _set_zitadel_web_cookie(resp, payload: dict[str, str]) -> None:
     _set_signed_cookie(
         name=_ZITADEL_WEB_COOKIE_NAME,
-        serializer=_zitadel_web_cookie_serializer(),
+        serializer=_signed_cookie_serializer(_ZITADEL_WEB_COOKIE_SALT),
         payload=payload,
         max_age=_ZITADEL_WEB_COOKIE_MAX_AGE,
         path="/v1/auth/zitadel/complete",
@@ -139,7 +130,7 @@ def _set_zitadel_web_cookie(resp, payload: dict[str, str]) -> None:
 def _load_zitadel_web_cookie() -> dict[str, str] | None:
     return _load_signed_cookie(
         name=_ZITADEL_WEB_COOKIE_NAME,
-        serializer=_zitadel_web_cookie_serializer(),
+        serializer=_signed_cookie_serializer(_ZITADEL_WEB_COOKIE_SALT),
         max_age=_ZITADEL_WEB_COOKIE_MAX_AGE,
     )
 
@@ -155,7 +146,7 @@ def _clear_zitadel_web_cookie(resp) -> None:
 def _set_zitadel_pending_cookie(resp, payload: dict[str, str]) -> None:
     _set_signed_cookie(
         name=_ZITADEL_PENDING_COOKIE_NAME,
-        serializer=_zitadel_pending_cookie_serializer(),
+        serializer=_signed_cookie_serializer(_ZITADEL_PENDING_COOKIE_SALT),
         payload=payload,
         max_age=_ZITADEL_PENDING_COOKIE_MAX_AGE,
         path="/v1/auth/zitadel/finalize",
@@ -166,7 +157,7 @@ def _set_zitadel_pending_cookie(resp, payload: dict[str, str]) -> None:
 def _load_zitadel_pending_cookie() -> dict[str, str] | None:
     return _load_signed_cookie(
         name=_ZITADEL_PENDING_COOKIE_NAME,
-        serializer=_zitadel_pending_cookie_serializer(),
+        serializer=_signed_cookie_serializer(_ZITADEL_PENDING_COOKIE_SALT),
         max_age=_ZITADEL_PENDING_COOKIE_MAX_AGE,
     )
 

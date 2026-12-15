@@ -22,10 +22,12 @@ from openai import (
 )
 
 from etl.utils.openai_batch import (
+    COMPLETION_WINDOW,
     create_responses_batch_once,
     extract_output_text_from_batch_body,
     poll_batch_until_terminal,
     read_openai_file_text,
+    submit_jsonl_batch,
 )
 from fakes import FakeLog, FakeOpenAIClient
 
@@ -351,6 +353,82 @@ class CreateResponsesBatchOnceTests(unittest.TestCase):
         )
         # The caller's client keeps its own retry setting for every other call.
         self.assertEqual(client.max_retries, 2)
+
+
+_FILE_JSON = {
+    "id": "file-in",
+    "object": "file",
+    "bytes": 1,
+    "created_at": 1,
+    "filename": "requests.jsonl",
+    "purpose": "batch",
+    "status": "processed",
+}
+
+_REQUEST_LINES = [
+    {"custom_id": "a", "method": "POST", "url": "/v1/responses", "body": {"model": "m", "input": "café § 1"}},
+    {"custom_id": "b", "method": "POST", "url": "/v1/responses", "body": {"model": "m", "input": "x"}},
+]
+
+# The upload body the assets built by hand before submit_jsonl_batch existed.
+_EXPECTED_JSONL = (
+    '{"custom_id": "a", "method": "POST", "url": "/v1/responses", "body": {"model": "m", "input": "café § 1"}}\n'
+    + '{"custom_id": "b", "method": "POST", "url": "/v1/responses", "body": {"model": "m", "input": "x"}}\n'
+).encode("utf-8")
+
+
+class SubmitJsonlBatchTests(unittest.TestCase):
+    def test_completion_window_is_24h(self) -> None:
+        self.assertEqual(COMPLETION_WINDOW, "24h")
+
+    def test_uploads_the_lines_as_utf8_jsonl_and_creates_one_batch(self) -> None:
+        client = FakeOpenAIClient(offer=("files.create", "batches.create"))
+        input_file, batch = submit_jsonl_batch(
+            cast(OpenAI, cast(object, client)), _REQUEST_LINES, filename="requests.jsonl"
+        )
+        self.assertEqual(len(client.files.created), 1)
+        upload = client.files.created[0]
+        self.assertEqual(upload["purpose"], "batch")
+        upload_file = cast(Any, upload["file"])
+        self.assertEqual(upload_file.name, "requests.jsonl")
+        self.assertEqual(upload_file.getvalue(), _EXPECTED_JSONL)
+        self.assertEqual(
+            client.batches.created,
+            [{"input_file_id": "file-1", "endpoint": "/v1/responses", "completion_window": "24h"}],
+        )
+        self.assertEqual(client.with_options_calls, [{"max_retries": 0}])
+        self.assertEqual(getattr(input_file, "id"), "file-1")
+        self.assertEqual(getattr(batch, "id"), "batch-1")
+
+    def test_sends_the_same_http_requests_as_before(self) -> None:
+        client, sent = _sdk_client(
+            _responses(_http.Response(200, json=_FILE_JSON), _http.Response(200, json=_BATCH_JSON))
+        )
+        input_file, batch = submit_jsonl_batch(client, _REQUEST_LINES, filename="requests.jsonl")
+        self.assertEqual(getattr(input_file, "id"), "file-in")
+        self.assertEqual(getattr(batch, "id"), "batch_abc")
+        self.assertEqual([r.url.path for r in sent], ["/v1/files", "/v1/batches"])
+        upload = sent[0].read()
+        self.assertIn(b'filename="requests.jsonl"', upload)
+        self.assertIn(b"\r\n\r\n" + _EXPECTED_JSONL + b"\r\n", upload)
+        self.assertEqual(
+            json.loads(sent[1].content),
+            {"input_file_id": "file-in", "endpoint": "/v1/responses", "completion_window": "24h"},
+        )
+
+    def test_rejected_create_is_retried_through_the_given_sleep(self) -> None:
+        client, sent = _sdk_client(
+            _responses(
+                _http.Response(200, json=_FILE_JSON),
+                _error(429, {"retry-after": "2"}),
+                _http.Response(200, json=_BATCH_JSON),
+            )
+        )
+        waits: list[float] = []
+        _, batch = submit_jsonl_batch(client, _REQUEST_LINES, filename="requests.jsonl", sleep=waits.append)
+        self.assertEqual(getattr(batch, "id"), "batch_abc")
+        self.assertEqual([r.url.path for r in sent], ["/v1/files", "/v1/batches", "/v1/batches"])
+        self.assertEqual(waits, [2.0])
 
 
 _RESPONSE_WRAPPERS = ("with_raw_response", "with_streaming_response")

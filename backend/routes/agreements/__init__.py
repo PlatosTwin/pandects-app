@@ -9,19 +9,18 @@ endpoints and the default filter-options payload keep an in-process
 from __future__ import annotations
 
 import gzip
-import json
 import os
 from collections.abc import Hashable
 from typing import cast
 
-from flask import Flask, Response, abort, g, jsonify, request
+from flask import Flask, Response, abort, jsonify, request
 from flask.views import MethodView
 from flask_smorest import Blueprint
 
 from backend.core.caching import ttl_cached
-from backend.redaction import READER_INDEX_REDACTION_VERSION, redact_reader_index
-from backend.routes.agreements.helpers import _cacheable_json_response
+from backend.redaction import MAX_NEIGHBOR_SECTIONS, neighbor_sections_in_range
 from backend.core.deps import AgreementsDeps
+from backend.core.responses import public_cached_json
 from backend.schemas.public_api import (
     AgreementArgsPayload,
     AgreementArgsSchema,
@@ -38,6 +37,7 @@ from backend.schemas.public_api import (
 )
 from backend.schemas.sections import SectionsArgsPayload, SectionsArgsSchema
 from backend.services import tax_clauses_service
+from backend.services.dumps import with_dump_version
 from backend.services.agreements import (
     filter_options,
     listing,
@@ -93,13 +93,6 @@ def default_filter_options_cached(deps: AgreementsDeps) -> dict[str, object]:
     return filter_options.filter_options_payload(deps, filter_options.FILTER_OPTION_FIELDS)
 
 
-def _with_dump_version(payload: dict[str, object], args: dict[str, object]) -> dict[str, object]:
-    dump_version = getattr(g, "dump_version", None)
-    if dump_version is not None and bool(args.get("include_dump", True)):
-        payload["dump_version"] = dump_version
-    return payload
-
-
 def register_agreements_routes(
     target_app: Flask,
     *,
@@ -145,7 +138,7 @@ def register_agreements_routes(
             if parsed_args["include_xml"] and not ctx.is_authenticated:
                 abort(403, description="Authentication required when include_xml=true.")
             payload = listing.list_agreements(deps, ctx=ctx, parsed_args=parsed_args)
-            return _with_dump_version(payload, args)
+            return with_dump_version(payload, args)
 
     @agreement_search_blp.route("")
     class AgreementSearchResource(MethodView):
@@ -169,7 +162,7 @@ def register_agreements_routes(
             ctx = deps._current_access_context()
             parsed_args = cast(SectionsArgsPayload, cast(object, args))
             payload = search.search_agreements(deps, ctx=ctx, parsed_args=parsed_args)
-            return _with_dump_version(payload, args)
+            return with_dump_version(payload, args)
 
     @agreements_blp.route("/<string:agreement_uuid>")
     class AgreementResource(MethodView):
@@ -242,8 +235,11 @@ def register_agreements_routes(
                 if not deps._SECTION_ID_RE.match(focus_section_uuid):
                     abort(400, description="Invalid focus_section_uuid.")
             neighbor_sections = parsed_args["neighbor_sections"]
-            if neighbor_sections < 0 or neighbor_sections > 5:
-                abort(400, description="neighbor_sections must be between 0 and 5.")
+            if not neighbor_sections_in_range(neighbor_sections):
+                abort(
+                    400,
+                    description=f"neighbor_sections must be between 0 and {MAX_NEIGHBOR_SECTIONS}.",
+                )
             redact = not ctx.is_authenticated
             agreement_uuid = agreement_uuid.strip()
             # versions first: a browser revalidates on every view, and a 304 should not
@@ -253,10 +249,14 @@ def register_agreements_routes(
             )
             if row is None:
                 abort(404)
-            window = f"-r{READER_INDEX_REDACTION_VERSION}-{focus_section_uuid or ''}-{neighbor_sections}"
 
             def _etag(r: dict[str, object]) -> str:
-                return f"{r['xml_version']}-{r['enricher_version']}" + (window if redact else "")
+                return reads.reader_index_etag(
+                    r,
+                    redact=redact,
+                    focus_section_uuid=focus_section_uuid,
+                    neighbor_sections=neighbor_sections,
+                )
 
             etag = _etag(row)
             if request.if_none_match.contains_weak(etag):
@@ -268,17 +268,12 @@ def register_agreements_routes(
                 if row is None:
                     abort(404)
                 etag = _etag(row)  # the row may have been rebuilt between the two reads
-                body = cast(bytes, row["payload_gz"])
-                if redact:
-                    payload = json.loads(gzip.decompress(body))
-                    payload = redact_reader_index(
-                        payload,
-                        cast(str, row.get("xml") or ""),
-                        focus_section_uuid=focus_section_uuid,
-                        neighbor_sections=neighbor_sections,
-                    )
-                    raw = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-                    body = gzip.compress(raw, compresslevel=6)
+                body = reads.reader_index_body(
+                    row,
+                    redact=redact,
+                    focus_section_uuid=focus_section_uuid,
+                    neighbor_sections=neighbor_sections,
+                )
                 if request.accept_encodings.quality("gzip") > 0:
                     resp = Response(body, status=200, mimetype="application/json")
                     resp.headers["Content-Encoding"] = "gzip"
@@ -357,7 +352,7 @@ def register_agreements_routes(
         )
 
     def _summary_response(payload: dict[str, object]) -> tuple[Response, int]:
-        return _cacheable_json_response(payload, max_age=AGREEMENTS_SUMMARY_TTL_SECONDS)
+        return public_cached_json(payload, max_age=AGREEMENTS_SUMMARY_TTL_SECONDS), 200
 
     def get_agreements_status_summary() -> tuple[Response, int]:
         return _summary_response(agreements_status_summary_cached(deps))
@@ -389,9 +384,7 @@ def register_agreements_routes(
             payload = filter_options.filter_options_payload(deps, requested_fields)
         else:
             payload = default_filter_options_cached(deps)
-        resp = jsonify(payload)
-        resp.headers["Cache-Control"] = f"public, max-age={FILTER_OPTIONS_TTL_SECONDS}"
-        return resp, 200
+        return public_cached_json(payload, max_age=FILTER_OPTIONS_TTL_SECONDS), 200
 
     def get_filter_option_values(field_name: str) -> tuple[Response, int]:
         normalized_field_name = field_name.strip().lower()

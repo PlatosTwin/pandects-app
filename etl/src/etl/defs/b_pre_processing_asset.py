@@ -68,6 +68,8 @@ def _run_pre_processing_from_scratch(
         return []
     processed_agreement_uuids: set[str] = set()
 
+    # Each batch reads in one short transaction, fetches and classifies with
+    # no connection open, and writes in a second short transaction.
     while True:
         with engine.begin() as conn:
             if scoped_uuids:
@@ -93,9 +95,6 @@ def _run_pre_processing_from_scratch(
                     .scalars()
                     .all()
                 )
-            if not agreement_uuids:
-                break
-
             rows = (
                 conn.execute(
                     text(
@@ -109,21 +108,24 @@ def _run_pre_processing_from_scratch(
                     {"uuids": agreement_uuids},
                 )
                 .fetchall()
+                if agreement_uuids
+                else []
             )
 
-            if not rows:
-                break
+        if not rows:
+            break
 
-            agreements: list[AgreementRow] = [
-                {"agreement_uuid": r[0], "url": r[1]} for r in rows
-            ]
-            staged_pages, pagination_statuses = pre_process(
-                cast(PreProcessContext, cast(object, context)),
-                agreements,
-                inference_model,
-                review_inference_model,
-            )
+        agreements: list[AgreementRow] = [
+            {"agreement_uuid": r[0], "url": r[1]} for r in rows
+        ]
+        staged_pages, pagination_statuses = pre_process(
+            cast(PreProcessContext, cast(object, context)),
+            agreements,
+            inference_model,
+            review_inference_model,
+        )
 
+        with engine.begin() as conn:
             if pagination_statuses:
                 _ = conn.execute(
                     text(
@@ -161,17 +163,14 @@ def _run_pre_processing_from_scratch(
                         len(staged_pages),
                         agreement_count,
                     )
-                except Exception as e:
-                    context.log.error(f"{log_prefix}: error upserting pages: {e}")
-                    raise RuntimeError(e)
+                except Exception:
+                    context.log.exception("%s: error upserting pages", log_prefix)
+                    raise
 
-            if scoped_uuids:
-                break
-
-            last_uuid = rows[-1][0]
-
-        if single_batch_run:
+        if scoped_uuids or single_batch_run:
             break
+
+        last_uuid = rows[-1][0]
 
     return sorted(processed_agreement_uuids)
 
@@ -312,47 +311,48 @@ def pre_processing_asset(
                     {"last_uuid": last_uuid, "batch_size": batch_size},
                 )
                 rows = result.fetchall()
-                if not rows:
-                    break
-                last_uuid = max(r[0] for r in rows)
+            if not rows:
+                break
+            last_uuid = max(r[0] for r in rows)
 
-                # Process existing pages
-                pages = [
+            # Process existing pages
+            pages = [
+                cast(
+                    CleanupRow,
                     cast(
-                        CleanupRow,
-                        cast(
-                            object,
-                            {
-                                "agreement_uuid": cast(str, r[0]),
-                                "page_uuid": cast(str | None, r[1]),
-                                "content": cast(str, r[2]),
-                                "page_order": cast(int, r[3]),
-                                "is_txt": cast(bool, r[4]),
-                                "is_html": cast(bool, r[5]),
-                                "gold_label": cast(str | None, r[6]),
-                                "processed_page_content": cast(str | None, r[7]),
-                                "source_page_type": cast(str | None, r[8]),
-                                "page_type_prob_front_matter": cast(float | None, r[9]),
-                                "page_type_prob_toc": cast(float | None, r[10]),
-                                "page_type_prob_body": cast(float | None, r[11]),
-                                "page_type_prob_sig": cast(float | None, r[12]),
-                                "page_type_prob_back_matter": cast(float | None, r[13]),
-                                "postprocess_modified": cast(bool | None, r[14]),
-                                "review_flag": cast(bool | None, r[15]),
-                                "validation_priority": cast(float | None, r[16]),
-                            },
-                        ),
-                    )
-                    for r in rows
-                ]
-                staged_pages = cleanup(pages, inference_model, review_inference_model)
+                        object,
+                        {
+                            "agreement_uuid": cast(str, r[0]),
+                            "page_uuid": cast(str | None, r[1]),
+                            "content": cast(str, r[2]),
+                            "page_order": cast(int, r[3]),
+                            "is_txt": cast(bool, r[4]),
+                            "is_html": cast(bool, r[5]),
+                            "gold_label": cast(str | None, r[6]),
+                            "processed_page_content": cast(str | None, r[7]),
+                            "source_page_type": cast(str | None, r[8]),
+                            "page_type_prob_front_matter": cast(float | None, r[9]),
+                            "page_type_prob_toc": cast(float | None, r[10]),
+                            "page_type_prob_body": cast(float | None, r[11]),
+                            "page_type_prob_sig": cast(float | None, r[12]),
+                            "page_type_prob_back_matter": cast(float | None, r[13]),
+                            "postprocess_modified": cast(bool | None, r[14]),
+                            "review_flag": cast(bool | None, r[15]),
+                            "validation_priority": cast(float | None, r[16]),
+                        },
+                    ),
+                )
+                for r in rows
+            ]
+            staged_pages = cleanup(pages, inference_model, review_inference_model)
 
-                if staged_pages:
+            if staged_pages:
+                with engine.begin() as conn:
                     try:
                         update_pages_by_uuid(
                             staged_pages, db.database, conn
                         )
-                        
+
                         num_agr = len(set(p["agreement_uuid"] for p in pages))
                         num_pages = len(staged_pages)
                         totals_dict["agreements"] += num_agr
@@ -361,10 +361,10 @@ def pre_processing_asset(
                         context.log.info(
                             f"Successfully updated {num_pages} pages from {num_agr} agreements. Total pages: {totals_dict['pages']}. Total agreements: {totals_dict['agreements']}"
                         )
-                        
-                    except Exception as e:
-                        context.log.error(f"Error upserting pages: {e}")
-                        raise RuntimeError(e)
+
+                    except Exception:
+                        context.log.exception("Error upserting pages")
+                        raise
 
             if single_batch_run:
                 break

@@ -257,3 +257,9 @@ on them, and on any bordered, rounded `bg-card` surface with no shadow.
 
 Surfaces: `backdrop-blur` is for sticky bars and overlays only, never static
 cards. Cards are opaque `bg-card`.
+
+## Known gaps
+
+Places where the code does not yet follow this guide:
+
+- The `Landing` hero card uses `backdrop-blur-sm` on a static surface.
