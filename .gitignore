@@ -68,6 +68,7 @@ etl/sql/migrations/*
 !etl/sql/migrations/20260805_agreement_signatures.sql
 !etl/sql/migrations/20261022_reader_index.sql
 !etl/sql/migrations/20261214_agent_review.sql
+!etl/sql/migrations/20261215_summary_tables.sql
 *.csv
 !etl/src/etl/models/ner/configs/grid.csv
 *.parquet

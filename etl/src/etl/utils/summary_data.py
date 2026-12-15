@@ -4,11 +4,12 @@
 from collections import defaultdict
 from decimal import Decimal
 from dagster import AssetExecutionContext
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Connection
 
 from etl.defs.resources import DBResource
 from etl.utils.pipeline_state_sql import canonical_stage_state_sql
+from etl.utils.schema_guards import assert_tables_exist
 
 
 # Every table that refresh_summary_data empties and rebuilds.
@@ -241,118 +242,34 @@ def _summary_eligible_agreement_where_sql(*, alias: str = "a") -> str:
     )
 
 
-def _ensure_deal_type_summary_table(
-    conn: Connection,
-    *,
-    schema: str,
-    table: str,
-) -> None:
-    """Ensure deal type summary table exists."""
-    _ = conn.execute(
-        text(
-            f"""
-            CREATE TABLE IF NOT EXISTS {schema}.{table} (
-                year INT NOT NULL,
-                deal_type VARCHAR(64) NOT NULL,
-                `count` BIGINT NOT NULL,
-                PRIMARY KEY (year, deal_type)
-            )
-            """
-        )
-    )
+# Columns added after agreement_overview_summary first shipped. The table DDL lives in
+# etl/sql/migrations/20261215_summary_tables.sql, which the maintainer runs by hand.
+_OVERVIEW_SUMMARY_ADDED_COLUMNS = ("metadata_covered_agreements", "taxonomy_covered_sections")
 
 
-def _ensure_agreement_overview_summary_table(
-    conn: Connection,
-    *,
-    schema: str,
-    table: str,
-) -> None:
-    _ = conn.execute(
-        text(
-            f"""
-            CREATE TABLE IF NOT EXISTS {schema}.{table} (
-                singleton_key TINYINT NOT NULL,
-                metadata_covered_agreements BIGINT NULL,
-                metadata_coverage_pct DECIMAL(5, 1) NULL,
-                taxonomy_covered_sections BIGINT NULL,
-                taxonomy_coverage_pct DECIMAL(5, 1) NULL,
-                latest_filing_date DATE NULL,
-                PRIMARY KEY (singleton_key)
-            )
-            """
-        )
+def _assert_summary_schema(conn: Connection, *, schema: str) -> None:
+    """Fail before the refresh when a summary table or a later-added column is missing."""
+    assert_tables_exist(conn, schema=schema, table_names=_SUMMARY_TABLES)
+    present = set(
+        conn.execute(
+            text(
+                """
+                SELECT column_name
+                FROM information_schema.columns
+                WHERE table_schema = :schema
+                  AND table_name = 'agreement_overview_summary'
+                  AND column_name IN :column_names
+                """
+            ).bindparams(bindparam("column_names", expanding=True)),
+            {"schema": schema, "column_names": list(_OVERVIEW_SUMMARY_ADDED_COLUMNS)},
+        ).scalars().all()
     )
-    _ = conn.execute(
-        text(
-            f"""
-            ALTER TABLE {schema}.{table}
-            ADD COLUMN IF NOT EXISTS metadata_covered_agreements BIGINT NULL
-            """
+    missing = [name for name in _OVERVIEW_SUMMARY_ADDED_COLUMNS if name not in present]
+    if missing:
+        raise RuntimeError(
+            f"Missing column(s) in {schema}.agreement_overview_summary: {', '.join(missing)}. "
+            + "Run etl/sql/migrations/20261215_summary_tables.sql before this refresh."
         )
-    )
-    _ = conn.execute(
-        text(
-            f"""
-            ALTER TABLE {schema}.{table}
-            ADD COLUMN IF NOT EXISTS taxonomy_covered_sections BIGINT NULL
-            """
-        )
-    )
-
-
-def _ensure_agreement_trends_summary_tables(conn: Connection, *, schema: str) -> None:
-    table_sql = (
-        f"""
-        CREATE TABLE IF NOT EXISTS {schema}.agreement_ownership_mix_summary (
-            year INT NOT NULL,
-            target_bucket VARCHAR(32) NOT NULL,
-            deal_count BIGINT NOT NULL,
-            total_transaction_value DECIMAL(24, 2) NOT NULL,
-            PRIMARY KEY (year, target_bucket)
-        )
-        """,
-        f"""
-        CREATE TABLE IF NOT EXISTS {schema}.agreement_ownership_deal_size_summary (
-            year INT NOT NULL,
-            target_bucket VARCHAR(32) NOT NULL,
-            deal_count BIGINT NOT NULL,
-            p25_transaction_value DECIMAL(24, 2) NULL,
-            median_transaction_value DECIMAL(24, 2) NULL,
-            p75_transaction_value DECIMAL(24, 2) NULL,
-            PRIMARY KEY (year, target_bucket)
-        )
-        """,
-        f"""
-        CREATE TABLE IF NOT EXISTS {schema}.agreement_buyer_type_matrix_summary (
-            target_bucket VARCHAR(32) NOT NULL,
-            buyer_bucket VARCHAR(32) NOT NULL,
-            deal_count BIGINT NOT NULL,
-            median_transaction_value DECIMAL(24, 2) NULL,
-            PRIMARY KEY (target_bucket, buyer_bucket)
-        )
-        """,
-        f"""
-        CREATE TABLE IF NOT EXISTS {schema}.agreement_target_industry_summary (
-            year INT NOT NULL,
-            industry VARCHAR(255) NOT NULL,
-            deal_count BIGINT NOT NULL,
-            total_transaction_value DECIMAL(24, 2) NOT NULL,
-            PRIMARY KEY (year, industry)
-        )
-        """,
-        f"""
-        CREATE TABLE IF NOT EXISTS {schema}.agreement_industry_pairing_summary (
-            target_industry VARCHAR(255) NOT NULL,
-            acquirer_industry VARCHAR(255) NOT NULL,
-            deal_count BIGINT NOT NULL,
-            total_transaction_value DECIMAL(24, 2) NOT NULL,
-            PRIMARY KEY (target_industry, acquirer_industry)
-        )
-        """,
-    )
-    for sql in table_sql:
-        _ = conn.execute(text(sql))
 
 
 def _build_summary_temp_tables(conn: Connection, *, schema: str) -> None:
@@ -1303,17 +1220,7 @@ def refresh_summary_data(
             return
 
         try:
-            _ensure_deal_type_summary_table(
-                conn,
-                schema=schema,
-                table="agreement_deal_type_summary",
-            )
-            _ensure_agreement_overview_summary_table(
-                conn,
-                schema=schema,
-                table="agreement_overview_summary",
-            )
-            _ensure_agreement_trends_summary_tables(conn, schema=schema)
+            _assert_summary_schema(conn, schema=schema)
             conn.commit()
             _build_summary_temp_tables(conn, schema=schema)
             # MariaDB commits implicitly on TRUNCATE and on any DDL other than
