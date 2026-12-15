@@ -336,7 +336,7 @@ class RegularIngestScopeResumeTests(unittest.TestCase):
         context = SimpleNamespace(log=_FakeLog())
         pipeline_config = cast(
             PipelineConfig,
-            cast(object, SimpleNamespace(xml_agreement_batch_size=10, resume_openai_batches=True)),
+            cast(object, SimpleNamespace(xml_agreement_batch_size=10, resume_openai_batches=True, xml_enable_llm_verification=True)),
         )
 
         with (
@@ -369,7 +369,7 @@ class RegularIngestScopeResumeTests(unittest.TestCase):
         context = SimpleNamespace(log=_FakeLog())
         pipeline_config = cast(
             PipelineConfig,
-            cast(object, SimpleNamespace(xml_agreement_batch_size=10, resume_openai_batches=True)),
+            cast(object, SimpleNamespace(xml_agreement_batch_size=10, resume_openai_batches=True, xml_enable_llm_verification=True)),
         )
 
         with (
@@ -399,7 +399,7 @@ class RegularIngestScopeResumeTests(unittest.TestCase):
         context = SimpleNamespace(log=_FakeLog())
         pipeline_config = cast(
             PipelineConfig,
-            cast(object, SimpleNamespace(xml_agreement_batch_size=10, resume_openai_batches=True)),
+            cast(object, SimpleNamespace(xml_agreement_batch_size=10, resume_openai_batches=True, xml_enable_llm_verification=True)),
         )
 
         with (

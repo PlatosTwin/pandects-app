@@ -1,10 +1,8 @@
 """Assemble tagged sections into XML documents and verify XML tree structure."""
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
+# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false, reportPrivateUsage=false
 
-import io
 import json
-import xml.etree.ElementTree as ET
-from typing import TYPE_CHECKING, Any, Dict, List, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Tuple
 
 import pandas as pd
 
@@ -22,13 +20,12 @@ from etl.defs.c_tagging_asset import (
 from etl.defs.resources import DBResource, PipelineConfig
 from etl.domain.f_xml import generate_xml
 from etl.domain.xml_df_repairs import apply_safe_xml_tag_repairs_to_df
+from etl.defs.xml_verify_flow import _classify_rows_for_verify
 from etl.domain.xml_hard_rules import (
-    TAG_TREE_SKIP_TAGS,
     XML_REASON_LLM_INVALID,
-    XML_REASON_TAG_TREE_RENDER_FAILURE,
-    XML_REASON_XML_PARSE_FAILURE,
-    extract_toc_section_sequences,
-    find_hard_rule_violations,
+    XML_REASON_XML_PARSE_FAILURE as XML_REASON_XML_PARSE_FAILURE,
+    extract_toc_section_sequences as extract_toc_section_sequences,
+    find_hard_rule_violations as find_hard_rule_violations,
 )
 from etl.utils.db_utils import upsert_xml
 from etl.utils.batch_keys import agreement_version_batch_key
@@ -42,15 +39,17 @@ from etl.utils.logical_job_runs import (
     start_or_resume_logical_run,
 )
 from etl.utils.openai_batch import (
-    create_responses_batch_once,
+    COMPLETION_WINDOW,
     extract_output_text_from_batch_body,
     poll_batch_until_terminal,
     read_openai_file_text,
+    submit_jsonl_batch,
 )
 from etl.utils.latest_sections_search import refresh_latest_sections_search
 from etl.utils.pipeline_state_sql import (
     canonical_fresh_xml_build_queue_sql,
     canonical_fresh_xml_verify_queue_sql,
+    canonical_post_repair_verify_queue_sql,
 )
 from etl.utils.schema_guards import assert_tables_exist
 
@@ -60,22 +59,6 @@ if TYPE_CHECKING:
 
 XML_VERIFY_BATCH_SCOPE_DEFAULT = "default"
 XML_VERIFY_BATCH_SCOPE_REPAIR = "repair"
-XML_VERIFY_INSTRUCTIONS = (
-    "Validate an agreement XML tag tree and return JSON with key `status` only. "
-    "Apply these hard rules exactly: "
-    "1) Empty articles are allowed, but at most one article may have zero sections, "
-    "excluding articles whose titles mark them as omitted, deleted, reserved, or ***. "
-    "2) Within each article, sections must start at 1 and be strictly sequential with no gaps, "
-    "unless the XML's own tableOfContents shows the same local section-number jump or the "
-    "expected/skipped section number is absent from the body text and titles. "
-    "3) Every section title must begin with a valid section number prefix in one of these forms: "
-    "`Section A.B ...`, `Sections A.B ...`, `SECTION A.B ...`, `A.B ...`, or `3A.B ...`; "
-    "titles that do not match this are invalid. "
-    "4) In `<body>`, the first structural child must be an `<article>`, and the first article must be Article I/1. "
-    "If any hard rule fails, return status='invalid'. "
-    "If all hard rules pass and structure is coherent, return status='verified'. "
-    "If still unclear, return status=null."
-)
 
 
 def _oai_client() -> "OpenAI":
@@ -340,86 +323,6 @@ def _fetch_latest_verified_agreement_uuids(
     return [str(row) for row in rows]
 
 
-
-
-def _render_tag_tree_from_root(root: ET.Element) -> str:
-    lines: List[str] = []
-
-    def _walk(elem: ET.Element, indent: int) -> None:
-        attrs = []
-        for key in ("title", "order", "standardId"):
-            if key in elem.attrib:
-                attrs.append(f'{key}="{elem.attrib[key]}"')
-        attr_str = " " + " ".join(attrs) if attrs else ""
-        lines.append("    " * indent + f"{elem.tag}{attr_str}")
-        for child in elem:
-            if child.tag not in TAG_TREE_SKIP_TAGS:
-                _walk(child, indent + 1)
-
-    _walk(root, indent=0)
-    return "\n".join(lines)
-
-
-def _build_xml_verify_toc_context(root: ET.Element) -> str | None:
-    toc_sequences = extract_toc_section_sequences(root)
-    if not toc_sequences:
-        return None
-    lines: List[str] = []
-    for article_num in sorted(toc_sequences):
-        sequence = toc_sequences[article_num]
-        if not sequence:
-            continue
-        numbering = ", ".join(f"{article_num}.{section_num}" for section_num in sequence)
-        lines.append(f"Article {article_num}: {numbering}")
-    if not lines:
-        return None
-    return "XML tableOfContents numbering:\n" + "\n".join(lines)
-
-
-def _build_xml_verify_batch_request_body(
-    *,
-    custom_id: str,
-    tag_tree: str,
-    model: str,
-    toc_context: str | None = None,
-) -> Dict[str, Any]:
-    schema: Dict[str, Any] = {
-        "type": "object",
-        "additionalProperties": False,
-        "properties": {
-            "status": {
-                "anyOf": [
-                    {"type": "string", "enum": ["verified", "invalid"]},
-                    {"type": "null"},
-                ]
-            }
-        },
-        "required": ["status"],
-    }
-    input_text = f"XML tag tree:\n{tag_tree}"
-    if toc_context is not None and toc_context.strip():
-        input_text += f"\n\n{toc_context.strip()}"
-    body: Dict[str, Any] = {
-        "model": model,
-        "instructions": XML_VERIFY_INSTRUCTIONS,
-        "input": input_text,
-        "text": {
-            "format": {
-                "type": "json_schema",
-                "name": "xml_tree_validation",
-                "strict": True,
-                "schema": schema,
-            }
-        },
-    }
-    return {
-        "custom_id": custom_id,
-        "method": "POST",
-        "url": "/v1/responses",
-        "body": body,
-    }
-
-
 def _parse_xml_verify_response_text(raw_text: str) -> str | None:
     obj = json.loads(raw_text)
     if not isinstance(obj, dict):
@@ -637,13 +540,6 @@ def _set_xml_status_with_reasons(
             {"agreement_uuid": agreement_uuid, "version": version},
         )
     return int(result.rowcount or 0)
-
-
-def _xml_llm_verification_enabled(pipeline_config: PipelineConfig) -> bool:
-    raw_value = getattr(pipeline_config, "xml_enable_llm_verification", None)
-    if raw_value is None:
-        return True
-    return bool(raw_value)
 
 
 def _mark_xml_rows_verified(
@@ -1111,91 +1007,55 @@ def ingestion_cleanup_c_xml_asset(
     )
 
 
-@dg.asset(
-    name="04-02_verify_xml",
-    ins={"built_xml_agreement_uuids": dg.AssetIn(key=xml_asset.key)},
-)
-def xml_verify_asset(
-    context: AssetExecutionContext,
-    db: DBResource,
-    pipeline_config: PipelineConfig,
-    built_xml_agreement_uuids: List[str],
+def _fetch_xml_verify_queue(
+    engine: Any,
+    schema: str,
+    *,
+    batch_scope: str,
+    target_agreement_uuids: List[str],
+    limit: int,
 ) -> List[str]:
-    agreement_batch_size = pipeline_config.xml_agreement_batch_size
-    llm_verification_enabled = _xml_llm_verification_enabled(pipeline_config)
-    resume_openai_batches = (
-        pipeline_config.resume_openai_batches and llm_verification_enabled
+    """Agreements in the target set whose latest XML waits for this scope's verification."""
+    queue_sql = (
+        canonical_post_repair_verify_queue_sql(schema, scoped=True)
+        if batch_scope == XML_VERIFY_BATCH_SCOPE_REPAIR
+        else canonical_fresh_xml_verify_queue_sql(schema, scoped=True)
     )
-    target_agreement_uuids = sorted(set(built_xml_agreement_uuids))
+    queue_q = text(queue_sql).bindparams(bindparam("auuids", expanding=True))
+    with engine.begin() as conn:
+        return [
+            str(row)
+            for row in conn.execute(
+                queue_q,
+                {"lim": limit, "auuids": target_agreement_uuids},
+            ).scalars().all()
+        ]
 
-    engine = db.get_engine()
-    schema = db.database
+
+def _verify_xml_rows(
+    context: AssetExecutionContext,
+    engine: Any,
+    client: "OpenAI | None",
+    *,
+    schema: str,
+    agreement_uuids: List[str],
+    llm_verification_enabled: bool,
+    resume_openai_batches: bool,
+    batch_scope: str,
+    batch_key_for: Callable[[List[Tuple[str, int]]], str | None],
+    request_filename: str,
+    log_prefix: str,
+    source_text_bypass: Callable[[Connection, List[str]], int] | None = None,
+) -> Tuple[List[str], bool]:
+    """Verify the latest XML of these agreements: hard rules first, then one model batch.
+
+    Rows that fail the hard rules are marked invalid. With LLM verification off, the
+    rest are marked verified. With it on, the rest go to one OpenAI batch, or to the
+    unpulled batch with the same key when resume is on. Returns the agreements
+    selected for verification and whether a completed batch was applied.
+    """
     xml_table = f"{schema}.xml"
-    client = _oai_client() if llm_verification_enabled else None
-
-    with engine.begin() as conn:
-        assert_tables_exist(conn, schema=schema, table_names=("xml_verify_batches", "xml_status_reasons"))
-
-    if resume_openai_batches:
-        assert client is not None
-        with engine.begin() as conn:
-            stranded_batch = _fetch_unpulled_xml_verify_batch(
-                conn,
-                schema,
-                batch_scope=XML_VERIFY_BATCH_SCOPE_DEFAULT,
-            )
-        if stranded_batch is not None:
-            try:
-                stranded_agreement_uuids = _load_xml_verify_batch_agreement_uuids(
-                    client,
-                    stranded_batch,
-                )
-            except Exception as e:
-                context.log.warning(
-                    "xml_verify_asset: failed to load agreement scope for unpulled batch %s: %s",
-                    stranded_batch["batch_id"],
-                    e,
-                )
-            else:
-                target_scope = set(target_agreement_uuids)
-                stranded_scope = set(stranded_agreement_uuids)
-                if not target_scope or target_scope != stranded_scope:
-                    return _resume_xml_verify_batch(
-                        context,
-                        engine,
-                        client,
-                        schema=schema,
-                        xml_table=xml_table,
-                        batch_scope=XML_VERIFY_BATCH_SCOPE_DEFAULT,
-                        batch_row=stranded_batch,
-                        agreement_uuids=stranded_agreement_uuids,
-                        log_prefix="xml_verify_asset",
-                        hard_invalid_updated=0,
-                    )
-
-    if not target_agreement_uuids:
-        context.log.info("xml_verify_asset: no upstream agreements from xml_asset.")
-        return []
-    if len(target_agreement_uuids) > agreement_batch_size:
-        raise ValueError(
-            "xml_verify_asset received more upstream agreements than xml_agreement_batch_size; "
-            + "run-scoped XML verification accepts at most one upstream XML batch."
-        )
-
-    queue_q = text(canonical_fresh_xml_verify_queue_sql(schema, scoped=True)).bindparams(
-        bindparam("auuids", expanding=True)
-    )
-    with engine.begin() as conn:
-        eligible_uuids = conn.execute(
-            queue_q,
-            {"lim": agreement_batch_size, "auuids": target_agreement_uuids},
-        ).scalars().all()
-    if not eligible_uuids:
-        context.log.info(
-            "xml_verify_asset: no upstream-selected XML rows with status IS NULL, latest=1, and ai_repair_attempted=0."
-        )
-        return []
-
+    xml_status_reasons_table = f"{schema}.xml_status_reasons"
     select_q = text(
         f"""
         SELECT agreement_uuid, version, xml
@@ -1206,103 +1066,19 @@ def xml_verify_asset(
         """
     ).bindparams(bindparam("auuids", expanding=True))
     with engine.begin() as conn:
-        rows = conn.execute(
-            select_q,
-            {"auuids": tuple(eligible_uuids)},
-        ).mappings().fetchall()
+        rows = conn.execute(select_q, {"auuids": tuple(agreement_uuids)}).mappings().fetchall()
 
     selected_for_verify = [str(row["agreement_uuid"]) for row in rows]
-
-    lines: List[Dict[str, Any]] = []
-    direct_verify_rows: List[Tuple[str, int]] = []
-    hard_invalid_rows: List[Dict[str, Any]] = []
-    for row in rows:
-        agreement_uuid = str(row["agreement_uuid"])
-        version = int(row["version"])
-        xml_text = row["xml"]
-        try:
-            root = ET.fromstring(str(xml_text))
-        except Exception as e:
-            hard_invalid_rows.append(
-                {
-                    "agreement_uuid": agreement_uuid,
-                    "version": version,
-                    "reason_rows": [
-                        {
-                            "reason_code": XML_REASON_XML_PARSE_FAILURE,
-                            "reason_detail": f"XML parse failure: {e}",
-                            "page_uuid": None,
-                        }
-                    ],
-                }
-            )
-            continue
-
-        hard_rule_violations = find_hard_rule_violations(root)
-        if hard_rule_violations:
-            reason_rows: List[Dict[str, Any]] = []
-            for violation in hard_rule_violations:
-                if violation.page_uuids:
-                    for page_uuid in violation.page_uuids:
-                        reason_rows.append(
-                            {
-                                "reason_code": violation.reason_code,
-                                "reason_detail": violation.reason_detail,
-                                "page_uuid": page_uuid,
-                            }
-                        )
-                else:
-                    reason_rows.append(
-                        {
-                            "reason_code": violation.reason_code,
-                            "reason_detail": violation.reason_detail,
-                            "page_uuid": None,
-                        }
-                    )
-            hard_invalid_rows.append(
-                {
-                    "agreement_uuid": agreement_uuid,
-                    "version": version,
-                    "reason_rows": reason_rows,
-                }
-            )
-            continue
-
-        if not llm_verification_enabled:
-            direct_verify_rows.append((agreement_uuid, version))
-            continue
-
-        try:
-            tag_tree = _render_tag_tree_from_root(root)
-        except Exception as e:
-            hard_invalid_rows.append(
-                {
-                    "agreement_uuid": agreement_uuid,
-                    "version": version,
-                    "reason_rows": [
-                        {
-                            "reason_code": XML_REASON_TAG_TREE_RENDER_FAILURE,
-                            "reason_detail": f"Tag tree render failure: {e}",
-                            "page_uuid": None,
-                        }
-                    ],
-                }
-            )
-            continue
-
-        custom_id = f"{agreement_uuid}|{version}"
-        lines.append(
-            _build_xml_verify_batch_request_body(
-                custom_id=custom_id,
-                tag_tree=tag_tree,
-                model="gpt-5.4-mini",
-                toc_context=_build_xml_verify_toc_context(root),
-            )
-        )
+    # Only fresh verification sends the tableOfContents numbering to the model.
+    lines, direct_verify_rows, hard_invalid_rows = _classify_rows_for_verify(
+        rows,
+        llm_verification_enabled=llm_verification_enabled,
+        include_toc_context=batch_scope == XML_VERIFY_BATCH_SCOPE_DEFAULT,
+    )
 
     hard_invalid_updated = 0
     if hard_invalid_rows:
-        xml_status_reasons_table = f"{schema}.xml_status_reasons"
+        source_bypassed = 0
         with engine.begin() as conn:
             for row in hard_invalid_rows:
                 hard_invalid_updated += _set_xml_status_with_reasons(
@@ -1314,28 +1090,33 @@ def xml_verify_asset(
                     status="invalid",
                     reason_rows=list(row["reason_rows"]),
                 )
+            if source_text_bypass is not None:
+                source_bypassed = source_text_bypass(conn, [str(row["agreement_uuid"]) for row in hard_invalid_rows])
 
-        sample_reasons = ", ".join(
-            f"{r['agreement_uuid']}@v{r['version']}[{r['reason_rows'][0]['reason_code']}]: {r['reason_rows'][0]['reason_detail']}"
-            for r in hard_invalid_rows[:3]
-        )
-        context.log.info(
-            "xml_verify_asset: hard-rule invalidated %s XML rows before LLM. samples=%s",
-            len(hard_invalid_rows),
-            sample_reasons,
-        )
-        reason_counts: Dict[str, int] = {}
-        for row in hard_invalid_rows:
-            reason_codes = {
-                str(reason_row["reason_code"])
-                for reason_row in list(row["reason_rows"])
-            }
-            for reason_code in reason_codes:
-                reason_counts[reason_code] = reason_counts.get(reason_code, 0) + 1
-        context.log.info(
-            "xml_verify_asset: hard-rule reason counts=%s",
-            reason_counts,
-        )
+        if source_text_bypass is not None:
+            context.log.info(
+                "%s: hard-rule invalidated %s XML rows before LLM; source_text_bypassed=%s.",
+                log_prefix,
+                len(hard_invalid_rows),
+                source_bypassed,
+            )
+        else:
+            sample_reasons = ", ".join(
+                f"{r['agreement_uuid']}@v{r['version']}[{r['reason_rows'][0]['reason_code']}]: {r['reason_rows'][0]['reason_detail']}"
+                for r in hard_invalid_rows[:3]
+            )
+            context.log.info(
+                "%s: hard-rule invalidated %s XML rows before LLM. samples=%s",
+                log_prefix,
+                len(hard_invalid_rows),
+                sample_reasons,
+            )
+            reason_counts: Dict[str, int] = {}
+            for row in hard_invalid_rows:
+                reason_codes = {str(reason_row["reason_code"]) for reason_row in list(row["reason_rows"])}
+                for reason_code in reason_codes:
+                    reason_counts[reason_code] = reason_counts.get(reason_code, 0) + 1
+            context.log.info("%s: hard-rule reason counts=%s", log_prefix, reason_counts)
 
     if not llm_verification_enabled:
         direct_verified_updated = 0
@@ -1344,130 +1125,264 @@ def xml_verify_asset(
                 direct_verified_updated = _mark_xml_rows_verified(
                     conn,
                     xml_table,
-                    f"{schema}.xml_status_reasons",
+                    xml_status_reasons_table,
                     rows=direct_verify_rows,
                 )
         context.log.info(
-            "xml_verify_asset: bypassed LLM verification by config; directly verified=%s, hard_invalid_updated=%s",
+            "%s: bypassed LLM verification by config; directly verified=%s, hard_invalid_updated=%s",
+            log_prefix,
             direct_verified_updated,
             hard_invalid_updated,
         )
-        return selected_for_verify
+        return selected_for_verify, False
 
     if not lines:
         context.log.info(
-            "xml_verify_asset: no LLM submissions required after hard-rule checks; hard_invalid_updated=%s",
+            "%s: no LLM submissions required after hard-rule checks; hard_invalid_updated=%s",
+            log_prefix,
             hard_invalid_updated,
         )
-        return selected_for_verify
+        return selected_for_verify, False
 
+    assert client is not None
     llm_targets = sorted({_parse_custom_id(str(line["custom_id"])) for line in lines})
-    if not llm_targets:
-        raise ValueError("xml_verify_asset: no (agreement_uuid, version) targets derived from LLM lines.")
-    verify_batch_key = agreement_version_batch_key(llm_targets)
+    verify_batch_key = batch_key_for(llm_targets)
     context.log.info(
-        "xml_verify_asset: selected agreements=%s, llm_requests=%s, hard_invalid=%s",
+        "%s: selected agreements=%s, llm_requests=%s, hard_invalid=%s",
+        log_prefix,
         len(selected_for_verify),
         len(lines),
         len(hard_invalid_rows),
     )
-    assert client is not None
 
     if resume_openai_batches:
         with engine.begin() as conn:
             existing_batch = _fetch_unpulled_xml_verify_batch(
                 conn,
                 schema,
-                batch_scope=XML_VERIFY_BATCH_SCOPE_DEFAULT,
+                batch_scope=batch_scope,
                 batch_key=verify_batch_key,
             )
         if existing_batch is not None:
             context.log.info(
-                "xml_verify_asset: resuming matching unpulled batch %s for batch_key=%s.",
+                "%s: resuming matching unpulled batch %s for batch_key=%s.",
+                log_prefix,
                 existing_batch["batch_id"],
-                verify_batch_key[:12],
+                str(verify_batch_key)[:12],
             )
-            return _resume_xml_verify_batch(
+            _ = _resume_xml_verify_batch(
                 context,
                 engine,
                 client,
                 schema=schema,
                 xml_table=xml_table,
-                batch_scope=XML_VERIFY_BATCH_SCOPE_DEFAULT,
+                batch_scope=batch_scope,
                 batch_row=existing_batch,
                 agreement_uuids=selected_for_verify,
-                log_prefix="xml_verify_asset",
+                log_prefix=log_prefix,
                 hard_invalid_updated=hard_invalid_updated,
             )
+            return selected_for_verify, False
 
-    jsonl_buf = io.StringIO()
-    for line in lines:
-        _ = jsonl_buf.write(json.dumps(line, ensure_ascii=False) + "\n")
-    jsonl_bytes = io.BytesIO(jsonl_buf.getvalue().encode("utf-8"))
-    jsonl_bytes.name = "xml_verify_requests.jsonl"
-
-    input_file = client.files.create(purpose="batch", file=jsonl_bytes)
-    completion_window = "24h"
-    batch = create_responses_batch_once(
-        client,
-        input_file_id=input_file.id,
-        completion_window=completion_window,
-    )
+    _, batch = submit_jsonl_batch(client, lines, filename=request_filename)
     with engine.begin() as conn:
         _upsert_xml_verify_batch_row(
             conn,
             schema,
             batch=batch,
-            completion_window=completion_window,
+            completion_window=COMPLETION_WINDOW,
             request_total=len(lines),
-            batch_scope=XML_VERIFY_BATCH_SCOPE_DEFAULT,
+            batch_scope=batch_scope,
             batch_key=verify_batch_key,
         )
     context.log.info(
-        f"xml_verify_asset: created batch {batch.id} with {len(lines)} requests; polling until complete."
+        "%s: created batch %s with %s requests; polling until complete.",
+        log_prefix,
+        batch.id,
+        len(lines),
     )
 
-    final_batch = poll_batch_until_terminal(
-        context,
-        client,
-        batch.id,
-        log_prefix="xml_verify_asset",
-    )
+    final_batch = poll_batch_until_terminal(context, client, batch.id, log_prefix=log_prefix)
     with engine.begin() as conn:
         _upsert_xml_verify_batch_row(
             conn,
             schema,
             batch=final_batch,
-            completion_window=completion_window,
+            completion_window=COMPLETION_WINDOW,
             request_total=len(lines),
-            batch_scope=XML_VERIFY_BATCH_SCOPE_DEFAULT,
+            batch_scope=batch_scope,
             batch_key=verify_batch_key,
         )
 
     if final_batch.status != "completed":
         context.log.warning(
-            f"xml_verify_asset: batch {final_batch.id} ended with status={final_batch.status}; no status updates applied."
+            "%s: batch %s ended with status=%s; no status updates applied.",
+            log_prefix,
+            final_batch.id,
+            final_batch.status,
         )
         with engine.begin() as conn:
             _mark_xml_verify_batch_pulled(conn, schema, final_batch.id)
-        return selected_for_verify
+        return selected_for_verify, False
 
     updated, parse_errors = _apply_xml_verify_batch_output(
         context=context,
         engine=engine,
         client=client,
         xml_table=xml_table,
-        xml_status_reasons_table=f"{schema}.xml_status_reasons",
+        xml_status_reasons_table=xml_status_reasons_table,
         batch=final_batch,
-        log_prefix="xml_verify_asset",
+        log_prefix=log_prefix,
     )
     with engine.begin() as conn:
         _mark_xml_verify_batch_pulled(conn, schema, final_batch.id)
     context.log.info(
-        f"xml_verify_asset: batch {final_batch.id} completed; updated={updated}, parse_errors={parse_errors}, hard_invalid_updated={hard_invalid_updated}"
+        "%s: batch %s completed; updated=%s, parse_errors=%s, hard_invalid_updated=%s",
+        log_prefix,
+        final_batch.id,
+        updated,
+        parse_errors,
+        hard_invalid_updated,
     )
+    return selected_for_verify, True
 
+
+def _run_xml_verify(
+    context: AssetExecutionContext,
+    db: DBResource,
+    pipeline_config: PipelineConfig,
+    *,
+    upstream_agreement_uuids: List[str],
+    batch_scope: str,
+    log_prefix: str,
+    request_filename: str,
+    empty_scope_message: str,
+    no_eligible_message: str,
+    source_text_bypass: Callable[[Connection, List[str]], int] | None = None,
+) -> List[str]:
+    """Verify one upstream XML batch outside a logical run.
+
+    An unpulled batch of the same scope for other agreements is resumed first, and
+    its agreements are returned instead. Fresh verification accepts at most one
+    upstream XML batch; the repair cycle verifies its whole upstream set.
+    """
+    repair = batch_scope == XML_VERIFY_BATCH_SCOPE_REPAIR
+    agreement_batch_size = pipeline_config.xml_agreement_batch_size
+    llm_verification_enabled = pipeline_config.xml_enable_llm_verification
+    resume_openai_batches = pipeline_config.resume_openai_batches and llm_verification_enabled
+    target_agreement_uuids = sorted(set(upstream_agreement_uuids))
+
+    engine = db.get_engine()
+    schema = db.database
+    xml_table = f"{schema}.xml"
+    # The repair cycle builds its client only when it has work, so an empty run and
+    # a run with LLM verification off pass with billed providers off.
+    client = _oai_client() if llm_verification_enabled and not repair else None
+
+    with engine.begin() as conn:
+        assert_tables_exist(conn, schema=schema, table_names=("xml_verify_batches", "xml_status_reasons"))
+
+    if resume_openai_batches:
+        with engine.begin() as conn:
+            stranded_batch = _fetch_unpulled_xml_verify_batch(conn, schema, batch_scope=batch_scope)
+        if stranded_batch is not None:
+            stranded_client = client if client is not None else _oai_client()
+            try:
+                stranded_agreement_uuids = _load_xml_verify_batch_agreement_uuids(stranded_client, stranded_batch)
+            except Exception as e:
+                context.log.warning(
+                    "%s: failed to load agreement scope for unpulled batch %s: %s",
+                    log_prefix,
+                    stranded_batch["batch_id"],
+                    e,
+                )
+            else:
+                target_scope = set(target_agreement_uuids)
+                stranded_scope = set(stranded_agreement_uuids)
+                if not target_scope or target_scope != stranded_scope:
+                    return _resume_xml_verify_batch(
+                        context,
+                        engine,
+                        stranded_client,
+                        schema=schema,
+                        xml_table=xml_table,
+                        batch_scope=batch_scope,
+                        batch_row=stranded_batch,
+                        agreement_uuids=stranded_agreement_uuids,
+                        log_prefix=log_prefix,
+                        hard_invalid_updated=0,
+                    )
+
+    if not target_agreement_uuids:
+        context.log.info(empty_scope_message)
+        return []
+    if len(target_agreement_uuids) > agreement_batch_size:
+        if not repair:
+            raise ValueError(
+                f"{log_prefix} received more upstream agreements than xml_agreement_batch_size; "
+                + "run-scoped XML verification accepts at most one upstream XML batch."
+            )
+        context.log.info(
+            "%s: upstream scope has %s agreements, exceeding xml_agreement_batch_size=%s; "
+            + "processing the full run-scoped repair set.",
+            log_prefix,
+            len(target_agreement_uuids),
+            agreement_batch_size,
+        )
+
+    eligible_uuids = _fetch_xml_verify_queue(
+        engine,
+        schema,
+        batch_scope=batch_scope,
+        target_agreement_uuids=target_agreement_uuids,
+        limit=max(agreement_batch_size, len(target_agreement_uuids)),
+    )
+    if not eligible_uuids:
+        context.log.info(no_eligible_message)
+        return []
+    if llm_verification_enabled and client is None:
+        client = _oai_client()
+
+    selected_for_verify, _ = _verify_xml_rows(
+        context,
+        engine,
+        client,
+        schema=schema,
+        agreement_uuids=eligible_uuids,
+        llm_verification_enabled=llm_verification_enabled,
+        resume_openai_batches=resume_openai_batches,
+        batch_scope=batch_scope,
+        batch_key_for=agreement_version_batch_key,
+        request_filename=request_filename,
+        log_prefix=log_prefix,
+        source_text_bypass=source_text_bypass,
+    )
     return selected_for_verify
+
+
+@dg.asset(
+    name="04-02_verify_xml",
+    ins={"built_xml_agreement_uuids": dg.AssetIn(key=xml_asset.key)},
+)
+def xml_verify_asset(
+    context: AssetExecutionContext,
+    db: DBResource,
+    pipeline_config: PipelineConfig,
+    built_xml_agreement_uuids: List[str],
+) -> List[str]:
+    return _run_xml_verify(
+        context,
+        db,
+        pipeline_config,
+        upstream_agreement_uuids=built_xml_agreement_uuids,
+        batch_scope=XML_VERIFY_BATCH_SCOPE_DEFAULT,
+        log_prefix="xml_verify_asset",
+        request_filename="xml_verify_requests.jsonl",
+        empty_scope_message="xml_verify_asset: no upstream agreements from xml_asset.",
+        no_eligible_message=(
+            "xml_verify_asset: no upstream-selected XML rows with status IS NULL, latest=1, and ai_repair_attempted=0."
+        ),
+    )
 
 
 def _run_scoped_fresh_xml_verify(
@@ -1485,11 +1400,13 @@ def _run_scoped_fresh_xml_verify(
     mark_stage_on_empty_scope: bool = False,
     mark_stage_on_no_eligible: bool = False,
 ) -> List[str]:
+    """Verify a logical run's fresh XML in chunks of xml_agreement_batch_size.
+
+    Returns the agreements whose latest XML is verified afterwards.
+    """
     agreement_batch_size = pipeline_config.xml_agreement_batch_size
-    llm_verification_enabled = _xml_llm_verification_enabled(pipeline_config)
-    resume_openai_batches = (
-        pipeline_config.resume_openai_batches and llm_verification_enabled
-    )
+    llm_verification_enabled = pipeline_config.xml_enable_llm_verification
+    resume_openai_batches = pipeline_config.resume_openai_batches and llm_verification_enabled
     target_agreement_uuids = sorted(set(target_scope))
 
     engine = db.get_engine()
@@ -1516,269 +1433,42 @@ def _run_scoped_fresh_xml_verify(
             mark_logical_run_stage_completed(context=context, db=db, job_name=job_name, stage_name=stage_name)
         return []
 
-    queue_q = text(canonical_fresh_xml_verify_queue_sql(schema, scoped=True)).bindparams(
-        bindparam("auuids", expanding=True)
+    eligible_uuids = _fetch_xml_verify_queue(
+        engine,
+        schema,
+        batch_scope=XML_VERIFY_BATCH_SCOPE_DEFAULT,
+        target_agreement_uuids=target_agreement_uuids,
+        limit=max(agreement_batch_size, len(target_agreement_uuids)),
     )
-    with engine.begin() as conn:
-        eligible_uuids = [
-            str(row)
-            for row in conn.execute(
-                queue_q,
-                {"lim": max(agreement_batch_size, len(target_agreement_uuids)), "auuids": target_agreement_uuids},
-            ).scalars().all()
-        ]
     if not eligible_uuids:
         context.log.info(no_eligible_message)
         if mark_stage_on_no_eligible:
             mark_logical_run_stage_completed(context=context, db=db, job_name=job_name, stage_name=stage_name)
         return []
 
-    select_q = text(
-        f"""
-        SELECT agreement_uuid, version, xml
-        FROM {xml_table}
-        WHERE agreement_uuid IN :auuids
-          AND latest = 1
-        ORDER BY agreement_uuid ASC
-        """
-    ).bindparams(bindparam("auuids", expanding=True))
-
-    verified_agreement_uuids: set[str] = set()
-    for start in range(0, len(eligible_uuids), agreement_batch_size):
-        chunk_uuids = eligible_uuids[start : start + agreement_batch_size]
-        with engine.begin() as conn:
-            rows = conn.execute(select_q, {"auuids": tuple(chunk_uuids)}).mappings().fetchall()
-
-        selected_for_verify = [str(row["agreement_uuid"]) for row in rows]
-        lines: List[Dict[str, Any]] = []
-        direct_verify_rows: List[Tuple[str, int]] = []
-        hard_invalid_rows: List[Dict[str, Any]] = []
-        for row in rows:
-            agreement_uuid = str(row["agreement_uuid"])
-            version = int(row["version"])
-            xml_text = row["xml"]
-            try:
-                root = ET.fromstring(str(xml_text))
-            except Exception as e:
-                hard_invalid_rows.append(
-                    {
-                        "agreement_uuid": agreement_uuid,
-                        "version": version,
-                        "reason_rows": [
-                            {
-                                "reason_code": XML_REASON_XML_PARSE_FAILURE,
-                                "reason_detail": f"XML parse failure: {e}",
-                                "page_uuid": None,
-                            }
-                        ],
-                    }
-                )
-                continue
-
-            hard_rule_violations = find_hard_rule_violations(root)
-            if hard_rule_violations:
-                reason_rows: List[Dict[str, Any]] = []
-                for violation in hard_rule_violations:
-                    if violation.page_uuids:
-                        for page_uuid in violation.page_uuids:
-                            reason_rows.append(
-                                {
-                                    "reason_code": violation.reason_code,
-                                    "reason_detail": violation.reason_detail,
-                                    "page_uuid": page_uuid,
-                                }
-                            )
-                    else:
-                        reason_rows.append(
-                            {
-                                "reason_code": violation.reason_code,
-                                "reason_detail": violation.reason_detail,
-                                "page_uuid": None,
-                            }
-                        )
-                hard_invalid_rows.append(
-                    {
-                        "agreement_uuid": agreement_uuid,
-                        "version": version,
-                        "reason_rows": reason_rows,
-                    }
-                )
-                continue
-
-            if not llm_verification_enabled:
-                direct_verify_rows.append((agreement_uuid, version))
-                continue
-
-            try:
-                tag_tree = _render_tag_tree_from_root(root)
-            except Exception as e:
-                hard_invalid_rows.append(
-                    {
-                        "agreement_uuid": agreement_uuid,
-                        "version": version,
-                        "reason_rows": [
-                            {
-                                "reason_code": XML_REASON_TAG_TREE_RENDER_FAILURE,
-                                "reason_detail": f"Tag tree render failure: {e}",
-                                "page_uuid": None,
-                            }
-                        ],
-                    }
-                )
-                continue
-
-            custom_id = f"{agreement_uuid}|{version}"
-            lines.append(
-                _build_xml_verify_batch_request_body(
-                    custom_id=custom_id,
-                    tag_tree=tag_tree,
-                    model="gpt-5.4-mini",
-                    toc_context=_build_xml_verify_toc_context(root),
-                )
-            )
-
-        hard_invalid_updated = 0
-        if hard_invalid_rows:
-            xml_status_reasons_table = f"{schema}.xml_status_reasons"
-            with engine.begin() as conn:
-                for row in hard_invalid_rows:
-                    hard_invalid_updated += _set_xml_status_with_reasons(
-                        conn,
-                        xml_table,
-                        xml_status_reasons_table,
-                        agreement_uuid=str(row["agreement_uuid"]),
-                        version=int(row["version"]),
-                        status="invalid",
-                        reason_rows=list(row["reason_rows"]),
-                    )
-
-        if not llm_verification_enabled:
-            if direct_verify_rows:
-                with engine.begin() as conn:
-                    _ = _mark_xml_rows_verified(
-                        conn,
-                        xml_table,
-                        f"{schema}.xml_status_reasons",
-                        rows=direct_verify_rows,
-                    )
-            with engine.begin() as conn:
-                verified_agreement_uuids.update(
-                    _fetch_latest_verified_agreement_uuids(
-                        conn,
-                        xml_table=xml_table,
-                        agreement_uuids=selected_for_verify,
-                    )
-                )
-            continue
-
-        if not lines:
-            with engine.begin() as conn:
-                verified_agreement_uuids.update(
-                    _fetch_latest_verified_agreement_uuids(
-                        conn,
-                        xml_table=xml_table,
-                        agreement_uuids=selected_for_verify,
-                    )
-                )
-            continue
-
-        llm_targets = sorted({_parse_custom_id(str(line["custom_id"])) for line in lines})
-        if not llm_targets:
-            raise ValueError(f"{log_prefix}: no (agreement_uuid, version) targets derived from LLM lines.")
+    def _batch_key(llm_targets: List[Tuple[str, int]]) -> str | None:
         active_run = load_active_logical_run(context=context, db=db, job_name=job_name)
-        verify_batch_key = build_logical_batch_key(
+        return build_logical_batch_key(
             logical_run_id=None if active_run is None else str(active_run["logical_run_id"]),
             stage_name=stage_name,
             default_key=agreement_version_batch_key(llm_targets),
         )
-        assert client is not None
 
-        if resume_openai_batches:
-            with engine.begin() as conn:
-                existing_batch = _fetch_unpulled_xml_verify_batch(
-                    conn,
-                    schema,
-                    batch_scope=XML_VERIFY_BATCH_SCOPE_DEFAULT,
-                    batch_key=verify_batch_key,
-                )
-            if existing_batch is not None:
-                _ = _resume_xml_verify_batch(
-                    context,
-                    engine,
-                    client,
-                    schema=schema,
-                    xml_table=xml_table,
-                    batch_scope=XML_VERIFY_BATCH_SCOPE_DEFAULT,
-                    batch_row=existing_batch,
-                    agreement_uuids=selected_for_verify,
-                    log_prefix=log_prefix,
-                    hard_invalid_updated=hard_invalid_updated,
-                )
-                with engine.begin() as conn:
-                    verified_agreement_uuids.update(
-                        _fetch_latest_verified_agreement_uuids(
-                            conn,
-                            xml_table=xml_table,
-                            agreement_uuids=selected_for_verify,
-                        )
-                    )
-                continue
-
-        jsonl_buf = io.StringIO()
-        for line in lines:
-            _ = jsonl_buf.write(json.dumps(line, ensure_ascii=False) + "\n")
-        jsonl_bytes = io.BytesIO(jsonl_buf.getvalue().encode("utf-8"))
-        jsonl_bytes.name = f"{request_filename_prefix}_{start}.jsonl"
-
-        input_file = client.files.create(purpose="batch", file=jsonl_bytes)
-        completion_window = "24h"
-        batch = create_responses_batch_once(
+    verified_agreement_uuids: set[str] = set()
+    for start in range(0, len(eligible_uuids), agreement_batch_size):
+        selected_for_verify, _ = _verify_xml_rows(
+            context,
+            engine,
             client,
-            input_file_id=input_file.id,
-            completion_window=completion_window,
+            schema=schema,
+            agreement_uuids=eligible_uuids[start : start + agreement_batch_size],
+            llm_verification_enabled=llm_verification_enabled,
+            resume_openai_batches=resume_openai_batches,
+            batch_scope=XML_VERIFY_BATCH_SCOPE_DEFAULT,
+            batch_key_for=_batch_key,
+            request_filename=f"{request_filename_prefix}_{start}.jsonl",
+            log_prefix=log_prefix,
         )
-        with engine.begin() as conn:
-            _upsert_xml_verify_batch_row(
-                conn,
-                schema,
-                batch=batch,
-                completion_window=completion_window,
-                request_total=len(lines),
-                batch_scope=XML_VERIFY_BATCH_SCOPE_DEFAULT,
-                batch_key=verify_batch_key,
-            )
-
-        final_batch = poll_batch_until_terminal(context, client, batch.id, log_prefix=log_prefix)
-        with engine.begin() as conn:
-            _upsert_xml_verify_batch_row(
-                conn,
-                schema,
-                batch=final_batch,
-                completion_window=completion_window,
-                request_total=len(lines),
-                batch_scope=XML_VERIFY_BATCH_SCOPE_DEFAULT,
-                batch_key=verify_batch_key,
-            )
-
-        if final_batch.status == "completed":
-            _ = _apply_xml_verify_batch_output(
-                context=context,
-                engine=engine,
-                client=client,
-                xml_table=xml_table,
-                xml_status_reasons_table=f"{schema}.xml_status_reasons",
-                batch=final_batch,
-                log_prefix=log_prefix,
-            )
-        else:
-            context.log.warning(
-                "%s: batch %s ended with status=%s; no status updates applied.",
-                log_prefix,
-                final_batch.id,
-                final_batch.status,
-            )
-        with engine.begin() as conn:
-            _mark_xml_verify_batch_pulled(conn, schema, final_batch.id)
         with engine.begin() as conn:
             verified_agreement_uuids.update(
                 _fetch_latest_verified_agreement_uuids(

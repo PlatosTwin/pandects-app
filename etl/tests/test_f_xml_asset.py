@@ -15,13 +15,17 @@ from dagster import AssetExecutionContext
 from openai import OpenAI
 from etl.defs.resources import DBResource, PipelineConfig
 from etl.defs.f_xml_asset import (
-    XML_VERIFY_INSTRUCTIONS,
-    _build_xml_verify_batch_request_body,
-    _build_xml_verify_toc_context,
-    _render_tag_tree_from_root,
     _reason_rows_changed,
     _apply_xml_verify_batch_output,
     xml_verify_asset,
+)
+from etl.defs.xml_verify_flow import (
+    XML_VERIFY_INSTRUCTIONS,
+    _build_xml_verify_batch_request_body,
+    _build_xml_verify_toc_context,
+    _classify_rows_for_verify,
+    _render_tag_tree_from_root,
+    _violations_to_reason_rows,
 )
 from etl.domain.xml_df_repairs import (
     _hard_rule_result_for_df,
@@ -39,6 +43,8 @@ from etl.domain.xml_hard_rules import (
     XML_REASON_ARTICLES_OUT_OF_ORDER,
     XML_REASON_TOO_FEW_ARTICLES,
     XML_REASON_TOO_MANY_EMPTY_ARTICLES,
+    XML_REASON_XML_PARSE_FAILURE,
+    XMLHardRuleViolation,
     _article_sort_key,
     extract_article_number,
     find_hard_rule_violations,
@@ -2414,6 +2420,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         pipeline_config = SimpleNamespace(
             xml_agreement_batch_size=10,
             resume_openai_batches=True,
+            xml_enable_llm_verification=True,
         )
         context = SimpleNamespace(log=FakeLog())
 
@@ -2500,6 +2507,82 @@ class XMLVerifyAssetTests(unittest.TestCase):
         self.assertFalse(
             any("INSERT INTO pdx.xml_verify_batches" in sql for sql, _ in conn.executed)
         )
+
+
+def _five_article_xml(*, first_article: int = 1, toc: bool = False) -> str:
+    articles = "".join(
+        f'<article title="ARTICLE {n}" order="{n}">'
+        + f'<section title="Section {n}.1 First" order="1"><text>a</text></section>'
+        + f'<section title="Section {n}.2 Second" order="2"><text>b</text></section>'
+        + "</article>"
+        for n in range(first_article, first_article + 5)
+    )
+    toc_xml = (
+        "<tableOfContents><text>Section 1.1 First</text><text>Section 1.2 Second</text></tableOfContents>"
+        if toc
+        else ""
+    )
+    return f"<document>{toc_xml}<body>{articles}</body></document>"
+
+
+class ClassifyRowsForVerifyTests(unittest.TestCase):
+    ROWS = [
+        {"agreement_uuid": "a-broken", "version": 2, "xml": "<document><body"},
+        {"agreement_uuid": "a-rule", "version": 3, "xml": _five_article_xml(first_article=2)},
+        {"agreement_uuid": "a-good", "version": 4, "xml": _five_article_xml(toc=True)},
+    ]
+
+    def test_violations_become_one_reason_row_per_page_or_one_without_a_page(self) -> None:
+        rows = _violations_to_reason_rows(
+            [
+                XMLHardRuleViolation(reason_code="r1", reason_detail="d1", page_uuids=("p1", "p2")),
+                XMLHardRuleViolation(reason_code="r2", reason_detail="d2", page_uuids=()),
+            ]
+        )
+        self.assertEqual(
+            rows,
+            [
+                {"reason_code": "r1", "reason_detail": "d1", "page_uuid": "p1"},
+                {"reason_code": "r1", "reason_detail": "d1", "page_uuid": "p2"},
+                {"reason_code": "r2", "reason_detail": "d2", "page_uuid": None},
+            ],
+        )
+
+    def test_llm_off_verifies_rows_that_pass_the_hard_rules_directly(self) -> None:
+        lines, direct, hard_invalid = _classify_rows_for_verify(
+            self.ROWS, llm_verification_enabled=False, include_toc_context=True
+        )
+        self.assertEqual(lines, [])
+        self.assertEqual(direct, [("a-good", 4)])
+        self.assertEqual([(r["agreement_uuid"], r["version"]) for r in hard_invalid], [("a-broken", 2), ("a-rule", 3)])
+        self.assertEqual(hard_invalid[0]["reason_rows"][0]["reason_code"], XML_REASON_XML_PARSE_FAILURE)
+        self.assertTrue(str(hard_invalid[0]["reason_rows"][0]["reason_detail"]).startswith("XML parse failure: "))
+        self.assertEqual(
+            [r["reason_code"] for r in hard_invalid[1]["reason_rows"]],
+            [v.reason_code for v in find_hard_rule_violations(ET.fromstring(str(self.ROWS[1]["xml"])))],
+        )
+
+    def test_llm_on_sends_one_request_line_with_toc_context_only_when_asked(self) -> None:
+        for include_toc in (True, False):
+            with self.subTest(include_toc=include_toc):
+                lines, direct, hard_invalid = _classify_rows_for_verify(
+                    self.ROWS, llm_verification_enabled=True, include_toc_context=include_toc
+                )
+                root = ET.fromstring(str(self.ROWS[2]["xml"]))
+                self.assertEqual(direct, [])
+                self.assertEqual(len(hard_invalid), 2)
+                self.assertEqual(
+                    lines,
+                    [
+                        _build_xml_verify_batch_request_body(
+                            custom_id="a-good|4",
+                            tag_tree=_render_tag_tree_from_root(root),
+                            model="gpt-5.4-mini",
+                            toc_context=_build_xml_verify_toc_context(root) if include_toc else None,
+                        )
+                    ],
+                )
+                self.assertEqual("XML tableOfContents numbering" in str(lines[0]["body"]["input"]), include_toc)
 
 
 if __name__ == "__main__":

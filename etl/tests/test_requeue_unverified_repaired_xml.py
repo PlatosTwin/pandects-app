@@ -365,7 +365,7 @@ class RequeueUnverifiedRepairedXmlTests(unittest.TestCase):
         with ExitStack() as stack:
             _ = stack.enter_context(patch(f"{module}._oai_client", return_value=client))
             _ = stack.enter_context(patch(f"{module}.assert_tables_exist", return_value=None))
-            _ = stack.enter_context(patch(f"{module}.find_hard_rule_violations", return_value=[]))
+            _ = stack.enter_context(patch("etl.defs.xml_verify_flow.find_hard_rule_violations", return_value=[]))
             verify_fn = getattr(ingestion_cleanup_b_post_repair_verify_xml_asset.op.compute_fn, "decorated_fn")
             with self.assertRaises(_BatchSent):
                 verify_fn(self.context, self.db, config, [])
