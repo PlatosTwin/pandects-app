@@ -29,4 +29,6 @@ Jupyter notebooks that call the public Pandects API at `https://api.pandects.org
    jupyter lab
    ```
 
-`pandects_api_agreement_attributes.ipynb` also reads these optional variables: `PANDECTS_PAGE_SIZE` (default 25), `PANDECTS_REQUEST_PAUSE_S` (default 0.1), `PANDECTS_READ_TIMEOUT_S` (default 180) and `PANDECTS_RESET_AGREEMENT_CACHE` (set to `1` to download the agreements again instead of using its cache in `examples/.cache/`).
+`pandects_api_agreement_attributes.ipynb` also reads these optional variables: `PANDECTS_PAGE_SIZE` (default 25), `PANDECTS_REQUEST_PAUSE_S` (default 0.1), `PANDECTS_READ_TIMEOUT_S` (default 180) and `PANDECTS_RESET_AGREEMENT_CACHE` (set to `1` to download the agreements again instead of using its cache).
+
+The cache path in that notebook is `examples/.cache`, relative to the kernel's working folder. Jupyter starts the kernel in the notebook's folder, so the cache lands in `examples/examples/.cache/` in this repository.
