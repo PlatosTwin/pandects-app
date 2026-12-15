@@ -2,7 +2,6 @@
 # pyright: reportMissingTypeStubs=false
 import argparse
 import datetime
-import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, cast
@@ -18,6 +17,7 @@ from etl.domain.a_staging_sec_fetch import (
     sec_fetch_error_for,
 )
 from etl.domain.b_pre_processing import format_content, split_to_pages
+from etl.domain.f_xml import get_uuid
 from etl.domain.dedupe_signatures import (
     CoverIdentity,
     DocumentSignature,
@@ -60,11 +60,6 @@ class FilingMetadata:
     exhibit_type: str | None = None  # "2" or "10"
     secondary_filing_url: str | None = None  # URL of duplicate filing if detected
     auto_status_verified: bool = False
-
-
-def get_uuid(x: str) -> str:
-    """Generate a UUID5 hash from the input string."""
-    return str(uuid.uuid5(uuid.NAMESPACE_DNS, x))
 
 
 class ExhibitClassifierProtocol(Protocol):

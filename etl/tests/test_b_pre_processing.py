@@ -971,6 +971,25 @@ class PreProcessingTests(unittest.TestCase):
             )
         )
 
+    def test_pre_process_without_context_prints_its_log_lines(self) -> None:
+        agreements: list[AgreementRow] = [
+            AgreementRow(agreement_uuid="agreement-short", url="https://www.sec.gov/Archives/a.html"),
+        ]
+        with (
+            patch.object(b_pre_processing, "pull_agreement_content", return_value="<html></html>"),
+            patch.object(b_pre_processing, "split_to_pages", return_value=[{"content": "page"}]),
+            patch("builtins.print") as mock_print,
+        ):
+            staged_pages, pagination_statuses = pre_process(
+                None, agreements, classifier_model=Mock(), review_model=Mock()
+            )
+
+        self.assertEqual(staged_pages, [])
+        self.assertEqual(pagination_statuses, {"agreement-short": False})
+        mock_print.assert_called_once_with(
+            "Agreement agreement-short likely is not paginated. Skipping page upload."
+        )
+
     def test_format_content_reads_blank_lines_inside_a_block_as_a_space(self) -> None:
         # bf2abb1c-c1a2-5214-b631-b11166225648 page 4: blank lines inside one <div>.
         html = (

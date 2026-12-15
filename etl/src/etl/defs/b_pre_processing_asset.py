@@ -161,9 +161,9 @@ def _run_pre_processing_from_scratch(
                         len(staged_pages),
                         agreement_count,
                     )
-                except Exception as e:
-                    context.log.error(f"{log_prefix}: error upserting pages: {e}")
-                    raise RuntimeError(e)
+                except Exception:
+                    context.log.exception("%s: error upserting pages", log_prefix)
+                    raise
 
             if scoped_uuids:
                 break
@@ -362,9 +362,9 @@ def pre_processing_asset(
                             f"Successfully updated {num_pages} pages from {num_agr} agreements. Total pages: {totals_dict['pages']}. Total agreements: {totals_dict['agreements']}"
                         )
                         
-                    except Exception as e:
-                        context.log.error(f"Error upserting pages: {e}")
-                        raise RuntimeError(e)
+                    except Exception:
+                        context.log.exception("Error upserting pages")
+                        raise
 
             if single_batch_run:
                 break

@@ -22,6 +22,7 @@ from etl.domain.b_html_format import (
     normalize_padded_quoted_terms as normalize_padded_quoted_terms,
     split_to_pages as split_to_pages,
 )
+from etl.domain.protocols import ContextProtocol as ContextProtocol, PrintLogger
 from etl.models.page_classifier_revamp.inference import (
     AgreementReviewSummary,
     build_agreement_review_summary,
@@ -73,14 +74,6 @@ class ReviewModelProtocol(Protocol):
         self,
         summaries: list[AgreementReviewSummary],
     ) -> list[ReviewPrediction]: ...
-
-
-class LoggerProtocol(Protocol):
-    def info(self, msg: str) -> None: ...
-
-
-class ContextProtocol(Protocol):
-    log: LoggerProtocol
 
 
 class AgreementRow(TypedDict):
@@ -369,6 +362,7 @@ def pre_process(
         Tuple of processed PageMetadata objects and a mapping of agreement UUIDs
         to whether they appear paginated.
     """
+    log = context.log if context else PrintLogger()
     staged_pages: list[PageMetadata] = []
     all_page_objs: list[PageMetadata] = []
     pagination_statuses: dict[str, bool] = {}
@@ -394,14 +388,10 @@ def pre_process(
         try:
             content = pull_agreement_content(raw_url)
         except requests.exceptions.RequestException as exc:
-            message = (
+            log.info(
                 f"Failed to fetch agreement {agreement['agreement_uuid']} from {raw_url} "
                 f"after SEC retries: {exc}. Skipping for now."
             )
-            if context:
-                context.log.info(message)
-            else:
-                print(message)
             continue
 
         # Split into individual pages
@@ -411,14 +401,9 @@ def pre_process(
         pagination_statuses[agreement["agreement_uuid"]] = is_paginated
 
         if not is_paginated:
-            if context:
-                context.log.info(
-                    f"Agreement {agreement['agreement_uuid']} likely is not paginated. Skipping page upload."
-                )
-            else:
-                print(
-                    f"Agreement {agreement['agreement_uuid']} likely is not paginated. Skipping page upload."
-                )
+            log.info(
+                f"Agreement {agreement['agreement_uuid']} likely is not paginated. Skipping page upload."
+            )
             continue
 
         # Format and classify
@@ -429,14 +414,9 @@ def pre_process(
             if not formatted:
                 continue
             if _count_alpha_tokens(formatted) > 2000:
-                if context:
-                    context.log.info(
-                        f"Agreement {agreement['agreement_uuid']} has a long page. Skipping page upload."
-                    )
-                else:
-                    print(
-                        f"Agreement {agreement['agreement_uuid']} has a long page. Skipping page upload."
-                    )
+                log.info(
+                    f"Agreement {agreement['agreement_uuid']} has a long page. Skipping page upload."
+                )
                 pagination_statuses[agreement["agreement_uuid"]] = False
                 page_objs = []
                 break
@@ -576,29 +556,3 @@ def cleanup(
     
     return mutable_page_objs
 
-
-if __name__ == "__main__":
-    from etl.models.page_classifier_revamp.inference import ClassifierInference
-    from etl.models.page_classifier_revamp.page_classifier_constants import (
-        CLASSIFIER_CRF_PATH,
-    )
-
-    clf_mdl = ClassifierInference(model_path=CLASSIFIER_CRF_PATH)
-
-    from etl.models.page_classifier_revamp.inference import ReviewModelInference
-
-    review_mdl = ReviewModelInference(page_classifier=clf_mdl)
-
-    _, _ = pre_process(
-        None,
-        [
-            {
-                "url": "https://www.sec.gov/Archives/edgar/data/1035884/000110465907050454/a07-17577_1ex2d1.htm",
-                "agreement_uuid": "foo",
-            }
-        ],
-        cast(ClassifierModelProtocol, cast(object, clf_mdl)),
-        cast(ReviewModelProtocol, cast(object, review_mdl)),
-    )
-
-    print()

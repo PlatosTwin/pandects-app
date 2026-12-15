@@ -14,7 +14,7 @@ This folder holds the logic of each pipeline stage, apart from Dagster. The asse
 | `b_html_format.py` | domain: `b_pre_processing` | no: Chrome subprocess (rendered mode only) | Turn HTML and text into clean page text, collapse tables, split pages |
 | `c_tagging.py` | defs: `c_tagging_asset` | yes | NER tagging over pages through a model protocol |
 | `d_ai_repair.py` | defs: `d_ai_repair_asset` | yes | AI repair of NER tags: window choice, prompts, batch lines, strict output parsing |
-| `f_xml.py` | domain: `xml_df_repairs`; defs: `f_xml_asset`, `f_xml_repair_cycle_asset`, `h_taxonomy_asset`; utils: `xml_builder_change_report` | yes | Assemble agreement XML from tagged pages |
+| `f_xml.py` | domain: `a_staging`, `xml_df_repairs`; defs: `f_xml_asset`, `f_xml_repair_cycle_asset`, `h_taxonomy_asset`; utils: `xml_builder_change_report` | yes | Assemble agreement XML from tagged pages |
 | `g_sections.py` | domain: `f_xml`, `tax_module`; defs: `g_sections_asset`; utils: `latest_sections_search`, `section_text_search` | yes | Extract sections and their search text from XML |
 | `h_taxonomy.py` | defs: `h_taxonomy_asset` | yes | Taxonomy prompts, request bodies and label serialization |
 | `i_tx_metadata.py` | defs: `i_tx_metadata_asset` | yes | Web-search transaction metadata: request bodies, retry context, response parsing and retry merge |
@@ -29,7 +29,7 @@ This folder holds the logic of each pipeline stage, apart from Dagster. The asse
 | `taxonomy_pack.py` | no pipeline code (tests and `docs/plans/` scripts) | no: reads YAML files | Load and validate the taxonomy packs in `etl/taxonomy/` |
 | `xml_hard_rules.py` | domain: `xml_df_repairs`; defs: `d_ai_repair_asset`, `f_xml_asset`, `f_xml_repair_cycle_asset`; utils: `toc_validation_audit`, `xml_builder_change_report` | yes | Hard rules that decide whether an agreement XML tree is valid, and the reason codes for a failure |
 | `xml_df_repairs.py` | defs: `f_xml_asset`, `f_xml_repair_cycle_asset`; utils: `xml_builder_change_report` | yes | Safe tag repairs on the XML build DataFrames, kept only when they improve the hard-rule result |
-| `protocols.py` | domain: `c_tagging`, `h_taxonomy`; defs: `c_tagging_asset`, `h_taxonomy_asset` | yes | Shared structural types (`ContextProtocol`, `LoggerProtocol`) for domain functions that log through a Dagster context |
+| `protocols.py` | domain: `b_pre_processing`, `c_tagging`, `h_taxonomy`; defs: `c_tagging_asset`, `h_taxonomy_asset` | yes | Shared structural types (`ContextProtocol`, `LoggerProtocol`) for domain functions that log through a Dagster context, and `PrintLogger` for calls without one |
 
 XML text-repair helpers, all pure:
 

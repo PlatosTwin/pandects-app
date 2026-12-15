@@ -10,10 +10,11 @@ from unittest.mock import MagicMock, patch
 from dagster import AssetExecutionContext
 from requests.exceptions import HTTPError, InvalidURL, MissingSchema, Timeout
 from requests.models import Response
+from sqlalchemy.exc import OperationalError
 
 from etl.defs.a_staging_asset import _latest_sec_index_date_available, staging_asset
 from etl.defs.resources import DBResource, PipelineConfig
-from etl.domain.a_staging import classify_exhibit_candidates
+from etl.domain.a_staging import FilingMetadata, StagedFiling, classify_exhibit_candidates
 from etl.domain.a_staging_sec_fetch import (
     DailyIndexListing,
     ExhibitCandidate,
@@ -93,6 +94,9 @@ class _FakeLog:
 
     def error(self, msg: str) -> None:
         self.messages.append(msg)
+
+    def exception(self, msg: str, *args: object) -> None:
+        self.messages.append(msg % args)
 
 
 class _ParseContext:
@@ -1107,6 +1111,24 @@ class StagingAssetTests(unittest.TestCase):
                 "PROGRESS staging 4/4 days, 0 filings",
             ],
         )
+
+    def test_staging_asset_upsert_error_keeps_its_type(self) -> None:
+        staged = StagedFiling(
+            metadata=FilingMetadata(agreement_uuid="a1", url="https://www.sec.gov/a.htm"),
+            signature=None,
+            cover_identity=None,
+        )
+        error = OperationalError("SELECT agreement_uuid", {}, Exception("lock wait timeout"))
+        with patch(
+            "etl.defs.a_staging_asset._select_existing_agreement_uuids", side_effect=error
+        ):
+            outcome, conn, log, _ = self._run_asset(
+                target_date="2026-03-11", fetch_side_effect=[[staged]]
+            )
+
+        self.assertIs(outcome, error)
+        self.assertIn("Error upserting agreements for 2026-03-11", log.messages)
+        self.assertTrue(conn.failed)
 
 
 if __name__ == "__main__":
