@@ -37,7 +37,6 @@ import { useTransactionChart } from "@/hooks/use-transaction-chart";
 import { isTransactionChartsEnabled, transactionStructureHref } from "@/lib/transaction-charts";
 import { SectionActions } from "@/components/reader/SectionActions";
 import {
-  isSmartReaderEnabled,
   readContentsOpen,
   readTermHighlightMode,
   writeContentsOpen,
@@ -100,14 +99,12 @@ export function AgreementReader({
     focusSectionUuid ?? null,
   );
   const [matchStripOpen, setMatchStripOpen] = useState(true);
-  // ---- Smart reader (flagged) ---------------------------------------------
-  const [smartReader] = useState(isSmartReaderEnabled);
   // Off by default: the query only runs when structure charts are switched on.
   const [structureChartsEnabled] = useState(isTransactionChartsEnabled);
   const structureChart = useTransactionChart(agreementUuid, structureChartsEnabled);
   const [termMode, setTermModeState] = useState<TermHighlightMode>(readTermHighlightMode);
   const [overlay, setOverlay] = useState<ReaderOverlay | null>(null);
-  const readerIndex = useReaderIndex(agreementUuid, focusSectionUuid, smartReader);
+  const readerIndex = useReaderIndex(agreementUuid, focusSectionUuid);
   // The document renders in a transition so a 500-section agreement doesn't
   // freeze the header while it mounts; the skeleton stays up meanwhile.
   const [renderedXml, setRenderedXml] = useState<string | null>(null);
