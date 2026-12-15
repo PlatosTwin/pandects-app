@@ -9,7 +9,6 @@ endpoints and the default filter-options payload keep an in-process
 from __future__ import annotations
 
 import gzip
-import json
 import os
 from collections.abc import Hashable
 from typing import cast
@@ -19,7 +18,7 @@ from flask.views import MethodView
 from flask_smorest import Blueprint
 
 from backend.core.caching import ttl_cached
-from backend.redaction import READER_INDEX_REDACTION_VERSION, redact_reader_index
+from backend.redaction import MAX_NEIGHBOR_SECTIONS, neighbor_sections_in_range
 from backend.core.deps import AgreementsDeps
 from backend.core.responses import public_cached_json
 from backend.schemas.public_api import (
@@ -236,8 +235,11 @@ def register_agreements_routes(
                 if not deps._SECTION_ID_RE.match(focus_section_uuid):
                     abort(400, description="Invalid focus_section_uuid.")
             neighbor_sections = parsed_args["neighbor_sections"]
-            if neighbor_sections < 0 or neighbor_sections > 5:
-                abort(400, description="neighbor_sections must be between 0 and 5.")
+            if not neighbor_sections_in_range(neighbor_sections):
+                abort(
+                    400,
+                    description=f"neighbor_sections must be between 0 and {MAX_NEIGHBOR_SECTIONS}.",
+                )
             redact = not ctx.is_authenticated
             agreement_uuid = agreement_uuid.strip()
             # versions first: a browser revalidates on every view, and a 304 should not
@@ -247,10 +249,14 @@ def register_agreements_routes(
             )
             if row is None:
                 abort(404)
-            window = f"-r{READER_INDEX_REDACTION_VERSION}-{focus_section_uuid or ''}-{neighbor_sections}"
 
             def _etag(r: dict[str, object]) -> str:
-                return f"{r['xml_version']}-{r['enricher_version']}" + (window if redact else "")
+                return reads.reader_index_etag(
+                    r,
+                    redact=redact,
+                    focus_section_uuid=focus_section_uuid,
+                    neighbor_sections=neighbor_sections,
+                )
 
             etag = _etag(row)
             if request.if_none_match.contains_weak(etag):
@@ -262,17 +268,12 @@ def register_agreements_routes(
                 if row is None:
                     abort(404)
                 etag = _etag(row)  # the row may have been rebuilt between the two reads
-                body = cast(bytes, row["payload_gz"])
-                if redact:
-                    payload = json.loads(gzip.decompress(body))
-                    payload = redact_reader_index(
-                        payload,
-                        cast(str, row.get("xml") or ""),
-                        focus_section_uuid=focus_section_uuid,
-                        neighbor_sections=neighbor_sections,
-                    )
-                    raw = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-                    body = gzip.compress(raw, compresslevel=6)
+                body = reads.reader_index_body(
+                    row,
+                    redact=redact,
+                    focus_section_uuid=focus_section_uuid,
+                    neighbor_sections=neighbor_sections,
+                )
                 if request.accept_encodings.quality("gzip") > 0:
                     resp = Response(body, status=200, mimetype="application/json")
                     resp.headers["Content-Encoding"] = "gzip"

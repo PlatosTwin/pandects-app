@@ -627,8 +627,11 @@ class AgreementRoutesTests(MainRoutesTestCase):
         self.assertTrue(body["outline"][0]["inferred"])
         self.assertTrue(body["outline"][0]["children"][0]["inferred"])
         self.assertNotIn("HIDE", res.get_data(as_text=True))
-        # the redacted variant has its own validator
-        self.assertNotEqual(res.headers["ETag"], 'W/"2-0.4.0"')
+        # the redacted variant has its own validator: redaction rules version and window
+        self.assertEqual(res.headers["ETag"], f'W/"2-0.4.0-r2-{self._KEEP}-0"')
+        self.assertEqual(
+            client.get("/v1/agreements/a1/reader-index").headers["ETag"], 'W/"2-0.4.0-r2--1"'
+        )
 
         wide = client.get(f"/v1/agreements/a1/reader-index?focus_section_uuid={self._KEEP}&neighbor_sections=1")
         self.assertEqual(len(wide.get_json()["xrefs"]), 2)
