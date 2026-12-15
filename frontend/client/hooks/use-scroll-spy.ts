@@ -172,12 +172,29 @@ export function useScrollSpy({
     };
   }, [handleJumpScroll]);
 
+  // While disabled there is no current section. Cleared again whenever the
+  // inputs that rebuild the observer change, as the observer effect does.
+  const [clearedFor, setClearedFor] = useState<{ contentKey: unknown; topOffset: number } | null>(
+    null,
+  );
+  if (!enabled) {
+    if (
+      clearedFor === null ||
+      clearedFor.contentKey !== contentKey ||
+      clearedFor.topOffset !== topOffset
+    ) {
+      setClearedFor({ contentKey, topOffset });
+      setActiveId(null);
+    }
+  } else if (clearedFor !== null) {
+    setClearedFor(null);
+  }
+
   useEffect(() => {
     if (!enabled) {
       orderedElementsRef.current = [];
       intersectingRef.current = new Set();
       activeElementRef.current = null;
-      setActiveId(null);
       return;
     }
     const container = containerRef.current;

@@ -103,23 +103,44 @@ export function TableOfContents({
     [isFiltered, tocItems],
   );
 
-  useEffect(() => {
-    if (!targetSectionUuid) return;
-    setExpandedItems((prev) => {
-      const next = new Set(prev);
-      findAndExpandParents(tocItems, targetSectionUuid, next);
-      return next;
-    });
-  }, [tocItems, targetSectionUuid]);
-
-  useEffect(() => {
-    if (!activeItemId) return;
-    setExpandedItems((prev) => {
-      const next = new Set(prev);
-      findAndExpandParents(tocItems, activeItemId, next);
-      return next.size === prev.size ? prev : next;
-    });
-  }, [tocItems, activeItemId]);
+  // Expand the parents of the target section, and of the active entry, each
+  // time the list or that id changes.
+  const [expandedForTarget, setExpandedForTarget] = useState<{
+    items: TOCItem[];
+    id: string | undefined;
+  } | null>(null);
+  if (
+    expandedForTarget === null ||
+    expandedForTarget.items !== tocItems ||
+    expandedForTarget.id !== targetSectionUuid
+  ) {
+    setExpandedForTarget({ items: tocItems, id: targetSectionUuid });
+    if (targetSectionUuid) {
+      setExpandedItems((prev) => {
+        const next = new Set(prev);
+        findAndExpandParents(tocItems, targetSectionUuid, next);
+        return next;
+      });
+    }
+  }
+  const [expandedForActive, setExpandedForActive] = useState<{
+    items: TOCItem[];
+    id: string | null | undefined;
+  } | null>(null);
+  if (
+    expandedForActive === null ||
+    expandedForActive.items !== tocItems ||
+    expandedForActive.id !== activeItemId
+  ) {
+    setExpandedForActive({ items: tocItems, id: activeItemId });
+    if (activeItemId) {
+      setExpandedItems((prev) => {
+        const next = new Set(prev);
+        findAndExpandParents(tocItems, activeItemId, next);
+        return next.size === prev.size ? prev : next;
+      });
+    }
+  }
 
   // Keep the active entry visible inside the TOC's scroll container, unless
   // the user is interacting with the TOC themselves.

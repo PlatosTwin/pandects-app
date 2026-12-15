@@ -69,7 +69,13 @@ export function TurnstileWidget({
   const widgetIdRef = useRef<string | null>(null);
   const onTokenRef = useRef(onToken);
   const onErrorRef = useRef(onError);
-  const [status, setStatus] = useState<TurnstileStatus>("idle");
+  const [status, setStatus] = useState<TurnstileStatus>(siteKey ? "loading" : "idle");
+  // A new site key renders a new widget, which starts out loading.
+  const [statusSiteKey, setStatusSiteKey] = useState(siteKey);
+  if (statusSiteKey !== siteKey) {
+    setStatusSiteKey(siteKey);
+    if (siteKey) setStatus("loading");
+  }
 
   useEffect(() => {
     onTokenRef.current = onToken;
@@ -87,7 +93,6 @@ export function TurnstileWidget({
 
   useEffect(() => {
     if (!siteKey) return;
-    setStatus("loading");
     onTokenRef.current(null);
 
     let canceled = false;
