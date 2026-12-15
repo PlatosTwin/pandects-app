@@ -8,7 +8,7 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, FileSearch, ListTree, X } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { useAgreementQuery, useAgreementSections, useReaderIndex } from "@/hooks/use-agreement";
 import { useAuth } from "@/hooks/use-auth";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -17,7 +17,6 @@ import { useFavorites } from "@/contexts/FavoritesContext";
 import { XMLRenderer } from "@/components/XMLRenderer";
 import { ErrorState } from "@/components/StateMessage";
 import { Button } from "@/components/ui/button";
-import { ExternalLink } from "@/components/ui/external-link";
 import {
   Sheet,
   SheetContent,
@@ -27,11 +26,13 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { FindBar } from "@/components/reader/FindBar";
 import { MatchStrip } from "@/components/reader/MatchStrip";
-import { ReaderContents, buildSectionTypeOptions } from "@/components/reader/ReaderContents";
+import { ReaderContents } from "@/components/reader/ReaderContents";
 import { ReaderHeader, type AgreementTextSize } from "@/components/reader/ReaderHeader";
-import { useTaxonomy } from "@/hooks/use-taxonomy";
-import { indexClauseTypePaths } from "@/lib/clause-type-index";
 import { ReaderDetails } from "@/components/reader/ReaderDetails";
+import { ReaderContentsPanel } from "@/components/reader/ReaderContentsPanel";
+import { ReaderFacts } from "@/components/reader/ReaderFacts";
+import { ReaderSkeleton } from "@/components/reader/ReaderSkeleton";
+import { dealMetadata } from "@/components/reader/deal-facts";
 import { useTransactionChart } from "@/hooks/use-transaction-chart";
 import { isTransactionChartsEnabled, transactionStructureHref } from "@/lib/transaction-charts";
 import { SectionActions } from "@/components/reader/SectionActions";
@@ -43,27 +44,19 @@ import {
   writeTermHighlightMode,
   type TermHighlightMode,
 } from "@/components/reader/reader-preferences";
-import { ReaderOverlayLayer, outlineNodeName } from "@/components/reader/ReaderOverlayLayer";
-import { outlineTrail, type ReaderOverlay } from "@/lib/reader-index";
+import { ReaderOverlayLayer } from "@/components/reader/ReaderOverlayLayer";
+import type { ReaderOverlay } from "@/lib/reader-index";
 import { extractSectionPlainText, sectionShortLabel } from "@/components/reader/section-text";
-import { useFindInDocument } from "@/components/reader/use-find-in-document";
-import { useFindShortcut } from "@/components/reader/use-find-shortcut";
+import { useOutlineNav } from "@/components/reader/use-outline-nav";
+import { useReaderFind } from "@/components/reader/use-reader-find";
 import { useReaderHistory } from "@/components/reader/use-reader-history";
 import { useReaderJump } from "@/components/reader/use-reader-jump";
+import { useSearchMatches } from "@/components/reader/use-search-matches";
+import { useSectionTypeFilter } from "@/components/reader/use-section-type-filter";
 import { useStickyBottom } from "@/components/reader/use-sticky-bottom";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useReaderMatches } from "@/components/reader/use-reader-data";
 import { parseAgreementOrigin } from "@/lib/agreement-links";
-import { buildAccountPathWithNext } from "@/lib/auth-next";
-import {
-  formatBooleanValue,
-  formatCompactCurrencyValue,
-  formatDateValue,
-  formatEnumValue,
-  formatTextValue,
-} from "@/lib/format-utils";
-import { formatIndustry } from "@/lib/naics";
-import { decodeXmlEntities } from "@/lib/text-utils";
 import { cn } from "@/lib/utils";
 
 interface AgreementReaderProps {
@@ -74,48 +67,6 @@ interface AgreementReaderProps {
 }
 
 const DESKTOP_CONTENTS_QUERY = "(min-width: 1024px)";
-
-interface DocSectionInfo {
-  title: string;
-  order: number;
-}
-
-const HEADING_TAG_RE = /<(article|section)\b([^>]*)>/g;
-const UUID_ATTR_RE = /\buuid="([^"]*)"/;
-const TITLE_ATTR_RE = /\btitle="([^"]*)"/;
-
-/** uuid -> title + document order for every article/section in the XML. */
-function indexDocumentSections(xml: string): Map<string, DocSectionInfo> {
-  const map = new Map<string, DocSectionInfo>();
-  let order = 0;
-  for (const match of xml.matchAll(HEADING_TAG_RE)) {
-    const uuid = match[2].match(UUID_ATTR_RE)?.[1];
-    if (!uuid || map.has(uuid)) continue;
-    map.set(uuid, { title: match[2].match(TITLE_ATTR_RE)?.[1] ?? "", order: order++ });
-  }
-  return map;
-}
-
-function ReaderSkeleton() {
-  return (
-    <div className="app-frame py-6" role="status">
-      <span className="sr-only">Loading agreement</span>
-      <div aria-hidden="true" className="space-y-6">
-        <div className="flex h-12 items-center gap-3">
-          <Skeleton className="h-6 w-24" />
-          <Skeleton className="h-6 flex-1" />
-        </div>
-        <div className="grid gap-8 lg:grid-cols-[300px_minmax(0,1fr)]">
-          <Skeleton className="hidden h-96 w-full lg:block" />
-          <div className="mx-auto w-full max-w-[calc(72ch+4rem)] space-y-3">
-            <Skeleton className="h-4 w-2/3" />
-            <Skeleton className="h-[60vh] w-full" />
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 export function AgreementReader({
   agreementUuid,
@@ -132,8 +83,6 @@ export function AgreementReader({
   } = useAgreementQuery(agreementUuid, focusSectionUuid);
   const { sections: sectionIndex, error: sectionIndexError } =
     useAgreementSections(agreementUuid);
-  // Parent labels for the section-type chips (the index only has leaf labels).
-  const { taxonomyTree } = useTaxonomy({ enabled: sectionIndex.length > 0 });
 
   const origin = useMemo(() => parseAgreementOrigin(backTo), [backTo]);
   const matchesQuery = useReaderMatches(origin, agreementUuid);
@@ -147,9 +96,6 @@ export function AgreementReader({
   const [detailsSheetOpen, setDetailsSheetOpen] = useState(false);
   const [showBodyOnly, setShowBodyOnly] = useState(false);
   const [textSize, setTextSize] = useState<AgreementTextSize>("medium");
-  const [sectionType, setSectionType] = useState("all");
-  const [findOpen, setFindOpen] = useState(false);
-  const [findQuery, setFindQuery] = useState("");
   const [currentMatchUuid, setCurrentMatchUuid] = useState<string | null>(
     focusSectionUuid ?? null,
   );
@@ -169,8 +115,6 @@ export function AgreementReader({
 
   const headerRef = useRef<HTMLElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  const findInputRef = useRef<HTMLInputElement>(null);
-  const findButtonRef = useRef<HTMLButtonElement>(null);
 
   const xml = agreement?.xml ?? null;
   const docReady = xml !== null && renderedXml === xml;
@@ -200,28 +144,8 @@ export function AgreementReader({
   });
 
   // ---- Document indexes ----------------------------------------------------
-  const docSections = useMemo(
-    () => (xml ? indexDocumentSections(xml) : new Map<string, DocSectionInfo>()),
-    [xml],
-  );
-
-  const clauseTypePathById = useMemo(
-    () => (taxonomyTree ? indexClauseTypePaths(taxonomyTree) : {}),
-    [taxonomyTree],
-  );
-  const sectionTypeOptions = useMemo(
-    () => buildSectionTypeOptions(sectionIndex, clauseTypePathById),
-    [sectionIndex, clauseTypePathById],
-  );
-
-  const visibleSectionUuids = useMemo(() => {
-    if (sectionType === "all") return null;
-    return new Set(
-      sectionIndex
-        .filter((item) => item.standard_id.includes(sectionType))
-        .map((item) => item.section_uuid),
-    );
-  }, [sectionIndex, sectionType]);
+  const { sectionType, setSectionType, sectionTypeOptions, visibleSectionUuids } =
+    useSectionTypeFilter(sectionIndex);
 
   // Batch-load section favorites once so starred sections show their star
   // without each heading asking separately.
@@ -234,19 +158,11 @@ export function AgreementReader({
   }, [ensureLoaded, sectionIndex, user]);
 
   // ---- Matches from the originating search ---------------------------------
-  const matchedUuids = useMemo(() => {
-    const fromSearch = (matchesQuery.data?.sectionUuids ?? []).filter((uuid) =>
-      docSections.has(uuid),
-    );
-    const list = new Set(fromSearch);
-    if (focusSectionUuid && docSections.has(focusSectionUuid)) list.add(focusSectionUuid);
-    return Array.from(list).sort(
-      (a, b) => (docSections.get(a)?.order ?? 0) - (docSections.get(b)?.order ?? 0),
-    );
-  }, [docSections, focusSectionUuid, matchesQuery.data]);
-  const matchedSet = useMemo(() => new Set(matchedUuids), [matchedUuids]);
-  const matchTotal = Math.max(matchedUuids.length, matchesQuery.data?.totalCount ?? 0);
-  const matchHasMore = matchTotal > matchedUuids.length;
+  const { docSections, matchedUuids, matchedSet, matchTotal, matchHasMore } = useSearchMatches(
+    xml,
+    matchesQuery.data,
+    focusSectionUuid,
+  );
   const currentMatchIndex = currentMatchUuid ? matchedUuids.indexOf(currentMatchUuid) : -1;
 
   // ---- Jumping and history ------------------------------------------------
@@ -272,7 +188,6 @@ export function AgreementReader({
     docReady,
     jumpToOutline,
   });
-
 
   // A new focus (e.g. a pasted section link within the same agreement)
   // becomes the current match.
@@ -305,30 +220,20 @@ export function AgreementReader({
   );
 
   // ---- Find in agreement ----------------------------------------------------
-  const find = useFindInDocument({
+  const {
+    findOpen,
+    findQuery,
+    setFindQuery,
+    find,
+    openFind,
+    closeFind,
+    findInputRef,
+    findButtonRef,
+  } = useReaderFind({
     containerRef: contentRef,
-    query: findOpen ? findQuery : "",
     topOffset: stickyBottom,
     contentKey: docReady ? renderedXml : null,
   });
-
-  const openFind = useCallback(() => {
-    setFindOpen(true);
-    window.requestAnimationFrame(() => {
-      findInputRef.current?.focus();
-      findInputRef.current?.select();
-    });
-  }, []);
-
-  const closeFind = useCallback(() => {
-    setFindOpen(false);
-    setFindQuery("");
-    window.requestAnimationFrame(() => findButtonRef.current?.focus());
-  }, []);
-
-
-  useFindShortcut(findInputRef, openFind);
-
 
   // ---- Section actions ------------------------------------------------------
   const target = agreement?.target ?? null;
@@ -355,26 +260,7 @@ export function AgreementReader({
   // ---- Panels ----------------------------------------------------------------
   const showContentsPanel = isDesktopContents && contentsOpen;
 
-  // Breadcrumb for the section the scroll-spy says is current.
-  const breadcrumb = useMemo(() => {
-    const node = spyActiveId ? overlay?.outlineByUuid.get(spyActiveId) : undefined;
-    if (!overlay || !node) return null;
-    return outlineTrail(overlay, node.id).map((item) => ({
-      id: item.id,
-      text:
-        item.kind === "article"
-          ? outlineNodeName(item)
-          : decodeXmlEntities(item.title) || outlineNodeName(item),
-    }));
-  }, [overlay, spyActiveId]);
-
-  const subsectionsFor = useCallback(
-    (sectionUuid: string) =>
-      (overlay?.outlineByUuid.get(sectionUuid)?.children ?? []).filter(
-        (child) => child.kind === "sub",
-      ),
-    [overlay],
-  );
+  const { breadcrumb, subsectionsFor } = useOutlineNav(overlay, spyActiveId);
   const toggleContents = () => {
     if (isDesktopContents) setContentsOpen(!contentsOpen);
     else setTocSheetOpen(true);
@@ -410,55 +296,6 @@ export function AgreementReader({
   const acquirerName = agreement.acquirer?.trim() || "";
   const title = targetName || acquirerName || "Agreement";
   const showAcquirer = Boolean(targetName && acquirerName);
-
-  const targetIndustryDisplay = formatIndustry(
-    agreement.target_industry,
-    agreement.target_industry_label,
-  );
-  const acquirerIndustryDisplay = formatIndustry(
-    agreement.acquirer_industry,
-    agreement.acquirer_industry_label,
-  );
-  const metadata = [
-    { label: "Target", value: formatTextValue(agreement.target) },
-    { label: "Acquirer", value: formatTextValue(agreement.acquirer) },
-    { label: "Filed", value: formatDateValue(agreement.filing_date) },
-    { label: "Announced", value: formatDateValue(agreement.announce_date) },
-    { label: "Closed", value: formatDateValue(agreement.close_date) },
-    { label: "Deal type", value: formatEnumValue(agreement.deal_type) },
-    { label: "Status", value: formatEnumValue(agreement.deal_status) },
-    { label: "Attitude", value: formatEnumValue(agreement.attitude) },
-    { label: "Purpose", value: formatEnumValue(agreement.purpose) },
-    { label: "Consideration", value: formatEnumValue(agreement.transaction_consideration) },
-    { label: "Value", value: formatCompactCurrencyValue(agreement.transaction_price_total) },
-    { label: "Target industry", value: formatTextValue(targetIndustryDisplay) },
-    { label: "Acquirer industry", value: formatTextValue(acquirerIndustryDisplay) },
-    { label: "Target PE", value: formatBooleanValue(agreement.target_pe) },
-    { label: "Acquirer PE", value: formatBooleanValue(agreement.acquirer_pe) },
-  ];
-
-  const facts: Array<{ key: string; label: string; value: string }> = [];
-  if (agreement.year) facts.push({ key: "year", label: "Year", value: String(agreement.year) });
-  if (agreement.transaction_price_total !== null) {
-    facts.push({
-      key: "value",
-      label: "Value",
-      value: formatCompactCurrencyValue(agreement.transaction_price_total),
-    });
-  }
-  if (agreement.deal_type) {
-    facts.push({ key: "type", label: "Deal type", value: formatEnumValue(agreement.deal_type) });
-  }
-  if (agreement.deal_status) {
-    facts.push({ key: "status", label: "Status", value: formatEnumValue(agreement.deal_status) });
-  }
-  if (agreement.filing_date) {
-    facts.push({
-      key: "filed",
-      label: "Filed",
-      value: `Filed ${formatDateValue(agreement.filing_date)}`,
-    });
-  }
 
   const agreementTextSizeClass =
     textSize === "small"
@@ -513,7 +350,7 @@ export function AgreementReader({
 
   const details = (
     <ReaderDetails
-      metadata={metadata}
+      metadata={dealMetadata(agreement)}
       filingUrl={agreement.url ?? null}
       structureHref={
         structureChart.data?.status === "ok" ? transactionStructureHref(agreementUuid) : null
@@ -574,32 +411,9 @@ export function AgreementReader({
         )}
       >
         {showContentsPanel ? (
-          <aside
-            aria-label="Contents"
-            className="sticky self-start overflow-y-auto rounded-xl border border-border bg-card shadow-raised print:hidden print:shadow-none"
-            style={{
-              top: `${stickyBottom + 12}px`,
-              maxHeight: `calc(100vh - ${stickyBottom + 24}px)`,
-            }}
-          >
-            <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-border bg-card px-3 py-2">
-              <ListTree className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-              <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                Contents
-              </h2>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="ml-auto h-8 w-8 text-muted-foreground hover:text-foreground"
-                onClick={() => setContentsOpen(false)}
-                aria-label="Hide contents"
-              >
-                <X aria-hidden="true" />
-              </Button>
-            </div>
-            <div className="py-2">{contents}</div>
-          </aside>
+          <ReaderContentsPanel stickyBottom={stickyBottom} onHide={() => setContentsOpen(false)}>
+            {contents}
+          </ReaderContentsPanel>
         ) : null}
 
         <div className="min-w-0">
@@ -614,62 +428,12 @@ export function AgreementReader({
                 : "mx-auto",
             )}
           >
-            <div
-              className={cn(
-                "mb-4 space-y-1.5 print:hidden",
-                // From lg up the acquirer line is hidden. Tailwind 3's space-y
-                // still put its gap above the next line; keep that spacing.
-                showAcquirer && "lg:pt-1.5",
-              )}
-            >
-              {showAcquirer ? (
-                <p className="text-sm text-muted-foreground lg:hidden">
-                  Acquired by {acquirerName}
-                </p>
-              ) : null}
-              {facts.length > 0 || agreement.url ? (
-                <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-muted-foreground">
-                  {facts.map((fact, index) => (
-                    <span key={fact.key} className="inline-flex items-center gap-2">
-                      {index > 0 ? <span aria-hidden="true">·</span> : null}
-                      <span title={fact.label}>
-                        <span className="sr-only">{fact.label}: </span>
-                        {fact.value}
-                      </span>
-                    </span>
-                  ))}
-                  {agreement.url ? (
-                    <span className="inline-flex items-center gap-2">
-                      {facts.length > 0 ? <span aria-hidden="true">·</span> : null}
-                      <ExternalLink
-                        href={agreement.url}
-                        className="text-primary underline-offset-4 hover:underline"
-                      >
-                        SEC filing
-                      </ExternalLink>
-                    </span>
-                  ) : null}
-                </p>
-              ) : null}
-              {agreement.is_redacted ? (
-                <p className="flex items-start gap-1.5 text-xs text-warning">
-                  <FileSearch className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>
-                    {focusSectionUuid
-                      ? "Full text is limited in anonymous mode; text around your matched section may be redacted."
-                      : "Full text is limited in anonymous mode; some text may be redacted."}{" "}
-                    <Link
-                      to={buildAccountPathWithNext(
-                        `${window.location.pathname}${window.location.search}`,
-                      )}
-                      className="font-medium underline underline-offset-2"
-                    >
-                      Sign in
-                    </Link>
-                  </span>
-                </p>
-              ) : null}
-            </div>
+            <ReaderFacts
+              agreement={agreement}
+              acquirerName={acquirerName}
+              showAcquirer={showAcquirer}
+              focusSectionUuid={focusSectionUuid}
+            />
 
             <article
               className="rounded-xl border border-border bg-card shadow-raised p-4 sm:p-8 print:rounded-none print:border-none print:p-0 print:shadow-none"
