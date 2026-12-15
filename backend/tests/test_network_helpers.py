@@ -254,7 +254,6 @@ class FetchLatestDumpVersionTests(_NetworkCase):
 
 class OidcDiscoveryTests(_NetworkCase):
     _WELL_KNOWN = "https://issuer.example.com/.well-known/openid-configuration"
-    urls: list[str]
 
     def setUp(self) -> None:
         super().setUp()
@@ -263,32 +262,35 @@ class OidcDiscoveryTests(_NetworkCase):
         os.environ["MCP_OIDC_ISSUER"] = "https://issuer.example.com/"
         for key in ("MCP_OIDC_DISCOVERY_URL", "MCP_OIDC_JWKS_URL", "MCP_OIDC_INTROSPECTION_ENDPOINT"):
             os.environ.pop(key, None)
-        self.urls: list[str] = []
 
-    def _serve(self, body: bytes | None = None, error: Exception | None = None) -> None:
+    def _serve(self, body: bytes | None = None, error: Exception | None = None) -> list[str]:
+        """Patch urlopen for the test; the returned list records each URL fetched."""
+        urls: list[str] = []
+
         def _urlopen(url: str, *, timeout: float) -> _ManifestResponse:
             self.assertEqual(timeout, 5)
-            self.urls.append(url)
+            urls.append(url)
             if error is not None:
                 raise error
             assert body is not None
             return _ManifestResponse(body)
 
         self.enterContext(patch.object(mcp_runtime, "urlopen", _urlopen))
+        return urls
 
     def test_document_is_read_once_from_the_issuer_well_known_url(self) -> None:
-        self._serve(b'{"jwks_uri": "https://issuer.example.com/keys"}')
+        urls = self._serve(b'{"jwks_uri": "https://issuer.example.com/keys"}')
         first = mcp_runtime._oidc_discovery_document()
         second = mcp_runtime._oidc_discovery_document()
         self.assertEqual(first, {"jwks_uri": "https://issuer.example.com/keys"})
         self.assertIs(first, second)
-        self.assertEqual(self.urls, [self._WELL_KNOWN])
+        self.assertEqual(urls, [self._WELL_KNOWN])
 
     def test_explicit_discovery_url_wins(self) -> None:
         os.environ["MCP_OIDC_DISCOVERY_URL"] = " https://other.example.com/discovery "
-        self._serve(b"{}")
+        urls = self._serve(b"{}")
         mcp_runtime._oidc_discovery_document()
-        self.assertEqual(self.urls, ["https://other.example.com/discovery"])
+        self.assertEqual(urls, ["https://other.example.com/discovery"])
 
     def test_bad_documents_and_network_errors_raise_and_are_not_cached(self) -> None:
         cases: tuple[tuple[bytes | None, Exception | None, str], ...] = (
@@ -308,20 +310,20 @@ class OidcDiscoveryTests(_NetworkCase):
                     with self.assertRaisesRegex(RuntimeError, message):
                         mcp_runtime._oidc_discovery_document()
         # A failure is not cached: the next call fetches again.
-        self._serve(b'{"issuer": "https://issuer.example.com"}')
+        urls = self._serve(b'{"issuer": "https://issuer.example.com"}')
         self.assertEqual(mcp_runtime._oidc_discovery_document(), {"issuer": "https://issuer.example.com"})
-        self.assertEqual(self.urls, [self._WELL_KNOWN])
+        self.assertEqual(urls, [self._WELL_KNOWN])
 
     def test_env_endpoints_win_without_a_fetch(self) -> None:
         os.environ["MCP_OIDC_JWKS_URL"] = " https://keys.example.com/jwks "
         os.environ["MCP_OIDC_INTROSPECTION_ENDPOINT"] = " https://keys.example.com/introspect "
-        self._serve(error=AssertionError("discovery must not be fetched"))
+        urls = self._serve(error=AssertionError("discovery must not be fetched"))
         self.assertEqual(mcp_runtime.mcp_jwks_url(), "https://keys.example.com/jwks")
         self.assertEqual(mcp_runtime.mcp_introspection_endpoint(), "https://keys.example.com/introspect")
-        self.assertEqual(self.urls, [])
+        self.assertEqual(urls, [])
 
     def test_endpoints_fall_back_to_the_discovery_document(self) -> None:
-        self._serve(
+        _ = self._serve(
             b'{"jwks_uri": "https://issuer.example.com/keys",'
             b' "introspection_endpoint": "https://issuer.example.com/introspect"}'
         )
@@ -332,7 +334,7 @@ class OidcDiscoveryTests(_NetworkCase):
         for document in (b"{}", b'{"jwks_uri": "  ", "introspection_endpoint": 7}'):
             with self.subTest(document=document):
                 mcp_runtime._oidc_discovery_document.cache_clear()
-                self._serve(document)
+                _ = self._serve(document)
                 with self.assertRaisesRegex(RuntimeError, "missing jwks_uri"):
                     mcp_runtime.mcp_jwks_url()
                 with self.assertRaisesRegex(RuntimeError, "missing introspection_endpoint"):
