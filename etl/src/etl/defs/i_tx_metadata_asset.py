@@ -15,7 +15,6 @@ Runs in batched mode only. Mode and batch size via PipelineConfig.
 """
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
 
-import io
 import json
 import time
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
@@ -55,11 +54,17 @@ from etl.domain.i_tx_metadata_offline import (
     parse_offline_tx_metadata_response_text,
 )
 from etl.domain.i_tx_metadata_update_params import build_tx_metadata_update_params_web_search_only
+from etl.utils.llm_models import (
+    TX_METADATA_OFFLINE_MODEL,
+    TX_METADATA_WEB_SEARCH_FIRST_MODEL,
+    TX_METADATA_WEB_SEARCH_RETRY_MODEL,
+)
 from etl.utils.openai_batch import (
-    create_responses_batch_once,
+    COMPLETION_WINDOW,
     extract_output_text_from_batch_body,
     poll_batch_until_terminal,
     read_openai_file_text,
+    submit_jsonl_batch,
 )
 from etl.utils.batch_keys import agreement_batch_key
 from etl.utils.latest_sections_search import refresh_latest_sections_search
@@ -81,6 +86,8 @@ WEB_SEARCH_MAX_WORKERS = 30
 WEB_SEARCH_COMMIT_BATCH_SIZE = 10
 OFFLINE_METADATA_BATCH_KIND = "metadata"
 OFFLINE_COUNSEL_BATCH_KIND = "counsel"
+# The "Notices" node (level 3) of the live section taxonomy (section_v1). Counsel
+# names appear in the notice addresses ("with a copy to").
 COUNSEL_SECTION_STANDARD_ID = "d75eeddb4839a607"
 
 
@@ -170,8 +177,8 @@ def _select_recent_pending_agreement_uuids_for_web_search(
 
 def _web_search_model_for_agreement(agreement_row: Dict[str, Any]) -> str:
     if int(agreement_row.get("initial_metadata_pass", 1) or 0) == 1:
-        return "gpt-5.4-mini"
-    return "gpt-5.4"
+        return TX_METADATA_WEB_SEARCH_FIRST_MODEL
+    return TX_METADATA_WEB_SEARCH_RETRY_MODEL
 
 
 def _fetch_unapplied_offline_batch(
@@ -1617,32 +1624,21 @@ def _create_offline_batch(
     log_prefix: str,
     batch_key: str,
 ) -> dict[str, Any]:
-    jsonl_buf = io.StringIO()
-    for line in lines:
-        _ = jsonl_buf.write(json.dumps(line, ensure_ascii=False) + "\n")
-    jsonl_bytes = io.BytesIO(jsonl_buf.getvalue().encode("utf-8"))
-    jsonl_bytes.name = request_filename
-    in_file = client.files.create(purpose="batch", file=jsonl_bytes)
-    completion_window = "24h"
-    batch = create_responses_batch_once(
-        client,
-        input_file_id=in_file.id,
-        completion_window=completion_window,
-    )
+    _, batch = submit_jsonl_batch(client, lines, filename=request_filename)
     with engine.begin() as conn:
         _upsert_offline_batch_row(
             conn,
             schema,
             batch_kind=batch_kind,
             batch=batch,
-            completion_window=completion_window,
+            completion_window=COMPLETION_WINDOW,
             request_total=len(lines),
             batch_key=batch_key,
         )
     context.log.info("%s: created batch %s with %s requests.", log_prefix, batch.id, len(lines))
     return {
         "batch_id": batch.id,
-        "completion_window": completion_window,
+        "completion_window": COMPLETION_WINDOW,
         "request_total": len(lines),
         "batch_key": batch_key,
     }
@@ -1793,8 +1789,21 @@ def _build_offline_metadata_lines(
         if not concat:
             context.log.warning("%s: no page text for %s; skipping.", log_prefix, agreement_uuid)
             continue
-        lines.append(build_offline_tx_metadata_request_body(agreement_uuid, concat, model="gpt-5.4-mini"))
+        lines.append(build_offline_tx_metadata_request_body(agreement_uuid, concat, model=TX_METADATA_OFFLINE_MODEL))
     return lines
+
+
+def _assert_counsel_standard_id_exists(conn: Connection, schema: str) -> None:
+    """Raise when the taxonomy lacks the counsel node, which would select no sections."""
+    found = conn.execute(
+        text(f"SELECT 1 FROM {schema}.taxonomy_l3 WHERE standard_id = :counsel_standard_id"),
+        {"counsel_standard_id": COUNSEL_SECTION_STANDARD_ID},
+    ).scalars().all()
+    if not found:
+        raise RuntimeError(
+            f"COUNSEL_SECTION_STANDARD_ID {COUNSEL_SECTION_STANDARD_ID} is not in {schema}.taxonomy_l3; "
+            + "the counsel pass would select no sections. Update the id to the taxonomy's Notices node."
+        )
 
 
 def _build_offline_counsel_lines(
@@ -1891,6 +1900,7 @@ def _build_offline_counsel_lines(
         ).bindparams(bindparam("agreement_uuids", expanding=True))
     )
     with engine.begin() as conn:
+        _assert_counsel_standard_id_exists(conn, schema)
         candidate_rows = conn.execute(
             candidate_q,
             {
@@ -1938,7 +1948,7 @@ def _build_offline_counsel_lines(
                 section_text=joined_text,
                 target_name=target_by_agreement[agreement_uuid],
                 acquirer_name=acquirer_by_agreement[agreement_uuid],
-                model="gpt-5.4-mini",
+                model=TX_METADATA_OFFLINE_MODEL,
             )
         )
     return lines
@@ -2194,7 +2204,7 @@ def _run_web_search_mode(
             model_name,
             [agreement for agreement in agreements if _web_search_model_for_agreement(agreement) == model_name],
         )
-        for model_name in ("gpt-5.4-mini", "gpt-5.4")
+        for model_name in (TX_METADATA_WEB_SEARCH_FIRST_MODEL, TX_METADATA_WEB_SEARCH_RETRY_MODEL)
     ]
     agreement_groups = [(model_name, group) for model_name, group in agreement_groups if group]
     total_chunks = sum(
@@ -2203,9 +2213,11 @@ def _run_web_search_mode(
     )
     completed_chunk_count = 0
     context.log.info(
-        "tx_metadata_asset (web_search): selected by model gpt-5.4-mini=%s gpt-5.4=%s",
-        sum(1 for agreement in agreements if _web_search_model_for_agreement(agreement) == "gpt-5.4-mini"),
-        sum(1 for agreement in agreements if _web_search_model_for_agreement(agreement) == "gpt-5.4"),
+        "tx_metadata_asset (web_search): selected by model %s=%s %s=%s",
+        TX_METADATA_WEB_SEARCH_FIRST_MODEL,
+        sum(1 for agreement in agreements if _web_search_model_for_agreement(agreement) == TX_METADATA_WEB_SEARCH_FIRST_MODEL),
+        TX_METADATA_WEB_SEARCH_RETRY_MODEL,
+        sum(1 for agreement in agreements if _web_search_model_for_agreement(agreement) == TX_METADATA_WEB_SEARCH_RETRY_MODEL),
     )
 
     for model_name, queued_agreements in agreement_groups:

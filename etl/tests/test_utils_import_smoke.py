@@ -21,6 +21,7 @@ _UTILS_MODULES = (
     "dedupe_eval_dataset",
     "eval_dedupe_similarity",
     "latest_sections_search",
+    "llm_models",
     "logical_job_runs",
     "openai_batch",
     "pipeline_state_sql",
