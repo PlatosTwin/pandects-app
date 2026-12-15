@@ -231,14 +231,9 @@ def _send_resend_email(
     api_key = resend_api_key()
     sender = resend_sender()
     if api_key is None or sender is None:
-        if current_app.testing:
-            return
         current_app.logger.warning(
             "Email send skipped (missing RESEND_API_KEY/RESEND_FROM_EMAIL)."
         )
-        return
-
-    if current_app.testing:
         return
 
     payload: dict[str, object] = {

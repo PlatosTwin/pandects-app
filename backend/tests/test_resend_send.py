@@ -1,0 +1,125 @@
+"""The Resend send path: the request it builds and when it skips sending."""
+
+import json
+import os
+import unittest
+from unittest.mock import patch
+from urllib.error import HTTPError, URLError
+from urllib.request import Request
+
+from flask import Flask
+
+from backend.tests.support import env as env  # noqa: F401  (installs the env guard)
+from backend.auth import email_runtime
+
+_RESEND_ENV = {
+    "RESEND_API_KEY": "re_test_key",
+    "RESEND_FROM_EMAIL": "noreply@example.com",
+    "RESEND_FROM_NAME": "Pandects",
+}
+
+
+class _Recorder:
+    def __init__(self, error: Exception | None = None) -> None:
+        self.requests: list[tuple[Request, float]] = []
+        self.error = error
+
+    def __call__(self, req: Request, *, timeout: float) -> bytes:
+        self.requests.append((req, timeout))
+        if self.error is not None:
+            raise self.error
+        return b"{}"
+
+
+class ResendSendTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.app = Flask(__name__)
+        self.app.testing = True
+        ctx = self.app.app_context()
+        ctx.push()
+        self.addCleanup(ctx.pop)
+
+    def _send(self, recorder: _Recorder, env: dict[str, str], **kwargs) -> None:
+        with patch.dict(os.environ, env), patch.object(email_runtime, "_urlopen_read_bytes", recorder):
+            email_runtime.send_resend_html_email(to_email="to@example.com", **kwargs)
+
+    def test_request_shape(self) -> None:
+        recorder = _Recorder()
+        with patch.object(email_runtime.uuid, "uuid4") as uuid4:
+            uuid4.return_value.hex = "ref123"
+            self._send(
+                recorder,
+                _RESEND_ENV,
+                subject="Subject",
+                html="<p>Hi</p>",
+                text="Hi",
+                reply_to="reply@example.com",
+                scheduled_at="2026-01-01T00:00:00Z",
+            )
+        ((req, timeout),) = recorder.requests
+        self.assertEqual(timeout, 15)
+        self.assertEqual(req.full_url, "https://api.resend.com/emails")
+        self.assertEqual(req.get_method(), "POST")
+        self.assertEqual(
+            dict(req.header_items()),
+            {
+                "Authorization": "Bearer re_test_key",
+                "Content-type": "application/json",
+                "Accept": "application/json",
+                "User-agent": "PandectsBackend/1.0 (+https://pandects.org)",
+            },
+        )
+        assert isinstance(req.data, bytes)
+        self.assertEqual(
+            json.loads(req.data),
+            {
+                "from": "Pandects <noreply@example.com>",
+                "to": ["to@example.com"],
+                "subject": "Subject",
+                "headers": {"X-Entity-Ref-ID": "ref123"},
+                "reply_to": ["reply@example.com"],
+                "scheduled_at": "2026-01-01T00:00:00Z",
+                "text": "Hi",
+                "html": "<p>Hi</p>",
+            },
+        )
+
+    def test_optional_fields_are_left_out_when_blank(self) -> None:
+        recorder = _Recorder()
+        self._send(recorder, _RESEND_ENV, subject="S", html="<p>x</p>", text=" ", reply_to=" ")
+        ((req, _timeout),) = recorder.requests
+        assert isinstance(req.data, bytes)
+        self.assertEqual(
+            sorted(json.loads(req.data)), ["from", "headers", "html", "subject", "to"]
+        )
+
+    def test_missing_key_or_sender_skips_the_request(self) -> None:
+        for missing in ("RESEND_API_KEY", "RESEND_FROM_EMAIL"):
+            with self.subTest(missing=missing):
+                recorder = _Recorder()
+                with self.assertLogs(self.app.logger, level="WARNING") as logs:
+                    self._send(recorder, {**_RESEND_ENV, missing: ""}, subject="S", html="<p>x</p>")
+                self.assertEqual(recorder.requests, [])
+                self.assertIn("Email send skipped", logs.output[0])
+
+    def test_html_send_raises_delivery_errors(self) -> None:
+        http_error = HTTPError("https://api.resend.com/emails", 422, "bad", {}, None)  # type: ignore[arg-type]
+        for error in (http_error, URLError("down")):
+            with self.subTest(error=type(error).__name__):
+                with self.assertRaises(type(error)), self.assertLogs(self.app.logger, level="ERROR"):
+                    self._send(_Recorder(error), _RESEND_ENV, subject="S", html="<p>x</p>")
+
+    def test_text_send_logs_delivery_errors(self) -> None:
+        recorder = _Recorder(URLError("down"))
+        with (
+            patch.dict(os.environ, _RESEND_ENV),
+            patch.object(email_runtime, "_urlopen_read_bytes", recorder),
+            self.assertLogs(self.app.logger, level="ERROR") as logs,
+        ):
+            email_runtime.send_resend_text_email(to_email="to@example.com", subject="S", text="body")
+        self.assertEqual(len(recorder.requests), 1)
+        self.assertIn("network error", logs.output[0])
+
+
+if __name__ == "__main__":
+    unittest.main()
