@@ -23,7 +23,7 @@ from flask import current_app
 from sqlalchemy import Select, and_, distinct, func, not_, select, union_all
 
 from backend.extensions import db
-from backend.filtering import agreement_is_public_eligible_expr
+from backend.services.filtering import agreement_is_public_eligible_expr
 from backend.models.main_db import (
     XML,
     Agreements,

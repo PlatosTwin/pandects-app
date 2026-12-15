@@ -348,7 +348,7 @@ class AgreementRoutesTests(MainRoutesTestCase):
         self.assertNotEqual(seen_totals[1], (2 - 1) * 3 + 3 + 1)
 
     def test_search_agreements_count_is_cached_across_pages(self):
-        import backend.search_counts as search_counts
+        import backend.services.search_counts as search_counts
 
         self._seed_industry_agreements(industry="zcache", count=6)
         client = self.app.test_client()
@@ -370,7 +370,7 @@ class AgreementRoutesTests(MainRoutesTestCase):
         self.assertEqual(spy.call_count, 1)
 
     def test_search_agreements_count_mode_exact_bypasses_cache(self):
-        import backend.search_counts as search_counts
+        import backend.services.search_counts as search_counts
 
         self._seed_industry_agreements(industry="zexact", count=4)
         client = self.app.test_client()
@@ -783,7 +783,7 @@ class AgreementRoutesTests(MainRoutesTestCase):
                 self.assertTrue(listed, f"case {case!r} should match at least one agreement")
 
     def test_unknown_price_bucket_is_rejected_with_valid_values(self):
-        from backend.filtering import TRANSACTION_PRICE_BUCKETS
+        from backend.services.filtering import TRANSACTION_PRICE_BUCKETS
 
         client = self.app.test_client()
         paths = ("/v1/sections", "/v1/search/agreements", "/v1/agreements", "/v1/tax-clauses")
@@ -829,7 +829,7 @@ class AgreementRoutesTests(MainRoutesTestCase):
                 self.assertEqual(searched, expected)
 
     def test_agreement_filter_predicates_are_empty_without_filters(self):
-        from backend.filtering import agreement_filter_predicates, has_agreement_filters
+        from backend.services.filtering import agreement_filter_predicates, has_agreement_filters
 
         with self.app.app_context():
             agreements = self.app_module.Agreements

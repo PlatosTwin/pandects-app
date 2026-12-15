@@ -154,7 +154,7 @@ class MainDbStartupTests(unittest.TestCase):
         from sqlalchemy import select
         from sqlalchemy.dialects import mysql
 
-        from backend.filtering import build_transaction_price_bucket_filter
+        from backend.services.filtering import build_transaction_price_bucket_filter
 
         for model in (mod.Agreements, mod.LatestSectionsSearch):
             for column_name in _NULL_FALLBACK_COLUMNS:

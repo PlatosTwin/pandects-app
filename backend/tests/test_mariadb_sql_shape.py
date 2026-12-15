@@ -17,7 +17,7 @@ from backend.services.text_search_plans import (
     build_section_text_candidate_expression,
     build_section_text_match_expression,
 )
-from backend.text_search import compile_boolean_text_query
+from backend.core.text_search import compile_boolean_text_query
 
 _TABLE = Table("section_text_search", MetaData(), Column("normalized_text", Text))
 _BOOLEAN_TERM_RE = re.compile(r"^\+?[a-z0-9_'’]+\*?$")

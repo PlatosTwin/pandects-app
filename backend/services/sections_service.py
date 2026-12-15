@@ -10,13 +10,13 @@ from sqlalchemy.exc import DatabaseError
 from backend.core.caching import ttl_cached
 from backend.core.fulltext_slots import fulltext_slot
 from backend.core.pagination import clamp_page_size, search_max_page_size
-from backend.filtering import (
+from backend.services.filtering import (
     apply_agreement_filters,
     has_agreement_filters,
     ineligible_agreement_uuids_query,
 )
 from backend.core.deps import AccessContextProtocol, SectionsServiceDeps
-from backend.search_counts import build_search_count_cache_key
+from backend.services.search_counts import build_search_count_cache_key
 from backend.services.dumps import current_dump_version_token
 from backend.services.search_count_policy import (
     estimated_query_row_count,
@@ -32,7 +32,7 @@ from backend.services.text_search_plans import (
     is_text_plan_exhausted_error,
 )
 from backend.schemas.sections import SectionsArgsPayload
-from backend.text_search import compile_phrase_text_pattern
+from backend.core.text_search import compile_phrase_text_pattern
 
 
 # The gated-and-unverified agreements that still have latest_sections_search rows

@@ -7,7 +7,7 @@ from typing import Any, Protocol, cast
 from sqlalchemy import and_, asc, desc, false
 
 from backend.core.pagination import clamp_page_size, search_max_page_size
-from backend.filtering import agreement_is_public_eligible_expr, apply_agreement_filters
+from backend.services.filtering import agreement_is_public_eligible_expr, apply_agreement_filters
 from backend.models.main_db import xml_latest_ok_filter
 from backend.core.deps import (
     AccessContextProtocol,
@@ -17,7 +17,7 @@ from backend.core.deps import (
     RowMappingAsDictProtocol,
     ToIntProtocol,
 )
-from backend.search_counts import build_search_count_cache_key
+from backend.services.search_counts import build_search_count_cache_key
 from backend.schemas.tax_clauses import TaxClausesArgsPayload
 
 

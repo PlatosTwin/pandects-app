@@ -1,5 +1,5 @@
 /**
- * Client-side mirror of the backend keyword rules (backend/text_search.py and
+ * Client-side mirror of the backend keyword rules (backend/core/text_search.py and
  * the `text_query` validators in backend/schemas/sections.py). The API answers
  * a rejected keyword with a generic 422, so the query bar checks these first
  * and explains the problem inline.

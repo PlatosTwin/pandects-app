@@ -7,7 +7,7 @@ from typing import cast
 from sqlalchemy import bindparam, text
 
 from backend.core.deps import AgreementsDeps
-from backend.filtering import agreement_is_public_eligible_expr
+from backend.services.filtering import agreement_is_public_eligible_expr
 from backend.models.main_db import xml_latest_ok_filter
 from backend.services import taxonomy_service
 from backend.services.reference_labels import industry_labels_for

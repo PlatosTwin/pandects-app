@@ -12,7 +12,7 @@ from backend.core.pagination import (
     clamp_page_size,
     search_max_page_size,
 )
-from backend.filtering import agreement_is_public_eligible_expr, apply_agreement_filters
+from backend.services.filtering import agreement_is_public_eligible_expr, apply_agreement_filters
 from backend.schemas.public_api import AgreementsBulkArgsPayload
 from backend.services.agreements.metadata import (
     agreement_metadata_columns,

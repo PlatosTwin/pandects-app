@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 from sqlalchemy import text
 
 from backend.core.caching import clear_all_ttl_caches
-from backend.search_counts import search_count_store
+from backend.services.search_counts import search_count_store
 from backend.services.taxonomy_service import clear_reference_caches
 
 from backend.tests.support.main_dataset import MainRoutesTestCase

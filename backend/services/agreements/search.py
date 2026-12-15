@@ -13,13 +13,13 @@ from sqlalchemy.exc import DatabaseError
 from backend.core.deps import AccessContextProtocol, AgreementsDeps
 from backend.core.fulltext_slots import fulltext_slot
 from backend.core.pagination import clamp_page_size, search_max_page_size
-from backend.filtering import (
+from backend.services.filtering import (
     agreement_is_public_eligible_expr,
     apply_agreement_filters,
     has_agreement_filters,
 )
 from backend.schemas.sections import SectionsArgsPayload
-from backend.search_counts import build_search_count_cache_key
+from backend.services.search_counts import build_search_count_cache_key
 from backend.services.agreements.listing import args_mapping
 from backend.services.agreements.metadata import (
     agreement_metadata_columns,
@@ -39,7 +39,7 @@ from backend.services.snippets import (
     text_match_patterns,
     text_match_snippet,
 )
-from backend.text_search import TEXT_SEARCH_MAX_STATEMENT_SECONDS, compile_phrase_text_pattern
+from backend.core.text_search import TEXT_SEARCH_MAX_STATEMENT_SECONDS, compile_phrase_text_pattern
 
 
 # Budget for the text plan when no sort-ordered fallback exists (all_terms/any_terms).

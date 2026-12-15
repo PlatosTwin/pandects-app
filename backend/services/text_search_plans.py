@@ -16,7 +16,7 @@ from sqlalchemy.exc import DatabaseError, SQLAlchemyError
 from sqlalchemy.sql.elements import ColumnElement
 
 from backend.core.caching import TtlStore
-from backend.text_search import (
+from backend.core.text_search import (
     TEXT_SEARCH_MAX_STATEMENT_SECONDS,
     compile_boolean_text_query,
     compile_phrase_text_pattern,

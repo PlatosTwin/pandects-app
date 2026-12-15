@@ -199,8 +199,8 @@ from backend.auth.session_runtime import (
     set_auth_cookies as _set_auth_cookies,
     set_csrf_cookie as _set_csrf_cookie,
 )
-from backend import search_counts as _search_counts
-from backend.search_counts import cached_exact_query_count as _cached_exact_query_count
+from backend.services import search_counts as _search_counts
+from backend.services.search_counts import cached_exact_query_count as _cached_exact_query_count
 from backend.services import agreements_service
 from backend.services import dumps as _dumps
 from backend.services import notifications as _notifications
@@ -274,7 +274,7 @@ _SEARCH_EXPLAIN_ESTIMATE_ENABLED = (
 def _redact_agreement_xml(
     xml_content: str, *, focus_section_uuid: str | None, neighbor_sections: int
 ) -> str:
-    from backend.redaction import redact_agreement_xml
+    from backend.services.redaction import redact_agreement_xml
 
     try:
         return redact_agreement_xml(

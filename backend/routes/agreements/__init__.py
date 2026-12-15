@@ -18,7 +18,7 @@ from flask.views import MethodView
 from flask_smorest import Blueprint
 
 from backend.core.caching import ttl_cached
-from backend.redaction import MAX_NEIGHBOR_SECTIONS, neighbor_sections_in_range
+from backend.services.redaction import MAX_NEIGHBOR_SECTIONS, neighbor_sections_in_range
 from backend.core.deps import AgreementsDeps
 from backend.core.responses import public_cached_json
 from backend.schemas.public_api import (

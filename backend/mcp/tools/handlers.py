@@ -12,7 +12,7 @@ from sqlalchemy import asc, desc, func, or_
 
 from backend.auth.mcp_runtime import McpPrincipal
 from backend.extensions import db
-from backend.filtering import agreement_filter_predicates, agreement_is_public_eligible_expr
+from backend.services.filtering import agreement_filter_predicates, agreement_is_public_eligible_expr
 from backend.mcp.tools.args_schemas import (
     McpAgreementArgsSchema,
     McpAgreementTaxClausesArgsSchema,
@@ -87,7 +87,7 @@ from backend.services.agreements_service import (
 from backend.services.agreements.filter_options import live_filter_option_values
 from backend.services.reference_labels import industry_labels_from, naics_label_by_code
 from backend.services.sections_service import run_sections
-from backend.text_search import text_query_focus_terms
+from backend.core.text_search import text_query_focus_terms
 from backend.services.tax_clauses_service import TaxClausesServiceDeps, run_tax_clauses
 
 

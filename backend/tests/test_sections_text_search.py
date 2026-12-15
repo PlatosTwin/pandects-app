@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from backend.core.config import bounded_statement, configure_auth_bind, configure_main_db
 from backend.models.main_db import Agreements, LatestSectionsSearch, SectionTextSearch
-from backend.search_counts import build_search_count_cache_key
+from backend.services.search_counts import build_search_count_cache_key
 from backend.services.search_count_policy import sections_total_count_metadata
 from backend.services.sections_service import run_sections
 from backend.services.text_search_plans import (
@@ -36,7 +36,7 @@ from backend.services.text_search_plans import (
     reset_text_plan_cache,
 )
 from backend.schemas.sections import SectionsArgsPayload, SectionsArgsSchema
-from backend.text_search import (
+from backend.core.text_search import (
     MAX_ANY_TEXT_SEARCH_TERMS,
     MAX_TEXT_PREFIX_TERMS,
     MAX_TEXT_QUERY_CHARS,

@@ -10,8 +10,8 @@ from typing import cast
 from sqlalchemy import and_, asc
 
 from backend.core.deps import AccessContextProtocol, AgreementsDeps
-from backend.filtering import agreement_is_public_eligible_expr
-from backend.redaction import READER_INDEX_REDACTION_VERSION, redact_reader_index
+from backend.services.filtering import agreement_is_public_eligible_expr
+from backend.services.redaction import READER_INDEX_REDACTION_VERSION, redact_reader_index
 from backend.services.agreements.metadata import (
     agreement_metadata_columns,
     row_to_agreement_metadata,
