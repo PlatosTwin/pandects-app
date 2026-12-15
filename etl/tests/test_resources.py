@@ -95,6 +95,15 @@ class DBResourceTests(unittest.TestCase):
         self.assertIs(first, second)
         mock_create_engine.assert_called_once()
 
+    def test_get_engine_rejects_a_database_name_that_is_not_a_plain_sql_name(self) -> None:
+        for database in ("pdx; DROP TABLE agreements", "pdx-staging", "", "1pdx"):
+            with self.subTest(database=database):
+                db = DBResource(host="127.0.0.1", port="3306", user="u", password="p", database=database)
+                with patch("etl.defs.resources.create_engine") as mock_create_engine:
+                    with self.assertRaisesRegex(ValueError, "Invalid schema name"):
+                        _ = db.get_engine()
+                mock_create_engine.assert_not_called()
+
     def test_teardown_disposes_the_engine(self) -> None:
         db = self._db()
 

@@ -30,6 +30,7 @@ from etl.defs.resources import (
     TaggingModel,
     load_pipeline_config,
 )
+from etl.utils import db_env
 
 ETL_ROOT = Path(__file__).resolve().parents[3]
 ENV_FILE_VARIABLE = "PANDECTS_ETL_ENV_FILE"
@@ -81,15 +82,7 @@ def load_env_file(path: Path | None = None) -> Path | None:
         raise FileNotFoundError(f"env file not found: {path}")
     if env_path is None:
         return None
-    for raw_line in env_path.read_text().splitlines():
-        line = raw_line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        key = key.strip()
-        if not key or key in os.environ:
-            continue
-        os.environ[key] = value.strip().strip('"').strip("'")
+    _ = db_env.load_env_file(env_path, required=True)
     return env_path
 
 
@@ -100,23 +93,8 @@ def _env_path_from_variable() -> Path | None:
 
 def db_resource_from_env() -> DBResource:
     """A `DBResource` from `MARIADB_*`. `dg.EnvVar` resolves only inside a Dagster run."""
-    missing = [
-        name
-        for name in ("MARIADB_USER", "MARIADB_PASSWORD", "MARIADB_HOST", "MARIADB_PORT", "MARIADB_DATABASE")
-        if not os.environ.get(name)
-    ]
-    if missing:
-        raise RuntimeError(
-            "Missing database settings: "
-            + ", ".join(missing)
-            + f". Pass --env-file or set {ENV_FILE_VARIABLE} to the etl/.env to use."
-        )
-    return DBResource(
-        user=os.environ["MARIADB_USER"],
-        password=os.environ["MARIADB_PASSWORD"],
-        host=os.environ["MARIADB_HOST"],
-        port=os.environ["MARIADB_PORT"],
-        database=os.environ["MARIADB_DATABASE"],
+    return db_env.db_resource_from_env(
+        missing_hint=f" Pass --env-file or set {ENV_FILE_VARIABLE} to the etl/.env to use."
     )
 
 

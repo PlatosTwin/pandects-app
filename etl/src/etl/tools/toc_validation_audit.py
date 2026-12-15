@@ -26,6 +26,7 @@ from etl.domain.xml_hard_rules import (
     toc_consistent_article_numbers,
 )
 from etl.defs.resources import DBResource
+from etl.utils.db_env import db_resource_from_env, load_env_file
 
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -129,29 +130,11 @@ def _categorize_section_non_sequential_miss(
     return "uncategorized"
 
 
-def _load_env(path: Path) -> None:
-    if not path.exists():
-        raise RuntimeError(f"Expected env file at {path}")
-    with path.open("r", encoding="utf-8") as handle:
-        for raw_line in handle:
-            line = raw_line.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            key, value = line.split("=", 1)
-            key = key.strip()
-            value = value.strip().strip('"').strip("'")
-            if key:
-                os.environ[key] = value
-
-
-def _build_db_resource() -> DBResource:
-    return DBResource(
-        user=os.environ["MARIADB_USER"],
-        password=os.environ["MARIADB_PASSWORD"],
-        host=os.environ["MARIADB_HOST"],
-        port=os.environ.get("MARIADB_PORT", "3306"),
-        database=os.environ["MARIADB_DATABASE"],
-    )
+def _load_db() -> DBResource:
+    _ = load_env_file(BACKEND_ENV_PATH, required=True)
+    # backend/.env may leave MARIADB_PORT out; the backend then uses 3306.
+    _ = os.environ.setdefault("MARIADB_PORT", "3306")
+    return db_resource_from_env()
 
 
 def _fetch_records_by_agreement_uuids(db: DBResource, agreement_uuids: list[str]) -> list[AgreementRecord]:
@@ -378,8 +361,7 @@ def _parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = _parse_args()
-    _load_env(BACKEND_ENV_PATH)
-    db = _build_db_resource()
+    db = _load_db()
 
     target_uuids: list[str] = []
     if args.tooltip_examples:
