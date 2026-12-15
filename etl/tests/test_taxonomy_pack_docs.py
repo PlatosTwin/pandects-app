@@ -6,7 +6,7 @@ from types import ModuleType
 from etl.domain import taxonomy_pack
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-APPENDIX_DIR = REPO_ROOT / "design" / "full-taxonomy"
+APPENDIX_DIR = REPO_ROOT / "docs" / "plans" / "full-taxonomy"
 
 
 def _load_renderer() -> ModuleType:
@@ -32,7 +32,7 @@ class TaxonomyPackDocsTests(unittest.TestCase):
         self.assertEqual(
             self.renderer.render_tree(self.taxonomy),
             expected,
-            "tree.md is stale. Run: etl/.venv/bin/python design/full-taxonomy/render_appendix.py",
+            "tree.md is stale. Run: etl/.venv/bin/python docs/plans/full-taxonomy/render_appendix.py",
         )
 
     def test_crosswalk_md_matches_packs(self) -> None:
@@ -40,7 +40,7 @@ class TaxonomyPackDocsTests(unittest.TestCase):
         self.assertEqual(
             self.renderer.render_crosswalk(self.taxonomy),
             expected,
-            "crosswalk.md is stale. Run: etl/.venv/bin/python design/full-taxonomy/render_appendix.py",
+            "crosswalk.md is stale. Run: etl/.venv/bin/python docs/plans/full-taxonomy/render_appendix.py",
         )
 
 

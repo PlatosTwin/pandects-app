@@ -26,12 +26,12 @@ This document belongs to the span taxonomy plan (draft PR 317, https://github.co
 | `etl/taxonomy/README.md` | Field reference and the rules for changes. |
 | `etl/src/etl/domain/taxonomy_pack.py` | Loader and validator. Run `etl/.venv/bin/python -m etl.domain.taxonomy_pack`. |
 | `etl/tests/test_taxonomy_pack.py` | 82 tests. Run from `etl/` with `.venv/bin/python -m unittest tests.test_taxonomy_pack`. |
-| `design/full-taxonomy/tree.md` | Every node, generated from the packs. |
-| `design/full-taxonomy/crosswalk.md` | Every older leaf and the nodes it maps to, generated from the packs. |
-| `design/full-taxonomy/title_coverage.py` | The coverage measurement in section 6. |
-| `design/full-taxonomy/prevalence.py` | The prevalence measurement in section 4.4. It reads two read-only exports from the database. |
-| `design/full-taxonomy/prevalence_patterns.tsv` | The 160 text patterns that `prevalence.py` uses. |
-| `design/full-taxonomy/render_appendix.py` | Writes `tree.md` and `crosswalk.md`. |
+| `docs/plans/full-taxonomy/tree.md` | Every node, generated from the packs. |
+| `docs/plans/full-taxonomy/crosswalk.md` | Every older leaf and the nodes it maps to, generated from the packs. |
+| `docs/plans/full-taxonomy/title_coverage.py` | The coverage measurement in section 6. |
+| `docs/plans/full-taxonomy/prevalence.py` | The prevalence measurement in section 4.4. It reads two read-only exports from the database. |
+| `docs/plans/full-taxonomy/prevalence_patterns.tsv` | The 160 text patterns that `prevalence.py` uses. |
+| `docs/plans/full-taxonomy/render_appendix.py` | Writes `tree.md` and `crosswalk.md`. |
 
 ## 3. Design
 
@@ -276,7 +276,7 @@ Three results of the audit need a note:
 
 **Default filter level.** The 54 groups are the default level for browsing and filtering. A label on a concept counts for its group and its branch, so a filter on a group returns every section that carries one of the group's concepts. An error between two concepts of one group does not change a filter on the group. The groups cannot be the only level: "Governing Law and Forum" as one topic cannot answer "which law governs" or "which deals have no jury waiver".
 
-**How to reproduce.** Export the section titles and the section text with the two read-only queries in the docstring of `prevalence.py` (the text export is about 3 GB). Then run `etl/.venv/bin/python design/full-taxonomy/prevalence.py sections.tsv text.tsv --per-concept`. It needs ripgrep and about 10 minutes. The "current packs" columns are its output. The "first draft" columns come from the same method on the first draft.
+**How to reproduce.** Export the section titles and the section text with the two read-only queries in the docstring of `prevalence.py` (the text export is about 3 GB). Then run `etl/.venv/bin/python docs/plans/full-taxonomy/prevalence.py sections.tsv text.tsv --per-concept`. It needs ripgrep and about 10 minutes. The "current packs" columns are its output. The "first draft" columns come from the same method on the first draft.
 
 **Limits.** The text patterns are unreviewed. The patterns for `ma.rep.insurance_business`, `ma.consideration.seller_note` and `ma.asset.risk_of_loss` clearly match too much. The merge list rests on one reader's judgment of what researchers filter on, plus the counts above, and on one model review. A person who knows the literature should confirm it. No model accuracy was measured.
 
@@ -343,7 +343,7 @@ The question: what share of the sections in the corpus map cleanly to a leaf?
 
 The corpus is the table `latest_sections_search`: 12,198 agreements and 1,196,581 sections, read on 2026-11-22 with one read-only query. 58,486 sections (4.9%) have no title. The rest carry 133,055 distinct titles after normalization.
 
-`design/full-taxonomy/title_coverage.py` holds 405 rules. A rule is a pattern for a title, sometimes limited to an article type. "Insurance" under a representations article maps to `ma.rep.insurance`, and "Insurance" under a covenants article maps to the directors' and officers' insurance covenant. Each rule names one target: a concept, or a navigation node when a section with that title normally holds several concepts.
+`docs/plans/full-taxonomy/title_coverage.py` holds 405 rules. A rule is a pattern for a title, sometimes limited to an article type. "Insurance" under a representations article maps to `ma.rep.insurance`, and "Insurance" under a covenants article maps to the directors' and officers' insurance covenant. Each rule names one target: a concept, or a navigation node when a section with that title normally holds several concepts.
 
 The script splits a title on ";" and maps each part. It then puts the section in one class:
 

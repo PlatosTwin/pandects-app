@@ -1,8 +1,8 @@
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportExplicitAny=false
-"""Gold-set tooling for the reader index (design/smart-reader.md, Section 9).
+"""Gold-set tooling for the reader index (docs/plans/smart-reader.md, Section 9).
 
 ``build_packet`` turns one agreement XML into the labeling packet described in
-design/smart-reader/gold_rubric.md, plus a map from paragraph ids to
+docs/plans/smart-reader/gold_rubric.md, plus a map from paragraph ids to
 anchors. ``score`` compares an enricher payload with adjudicated gold labels.
 
     python -m etl.tools.reader_gold packet XML_FILE OUT_DIR

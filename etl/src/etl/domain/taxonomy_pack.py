@@ -3,7 +3,7 @@ Load and validate the taxonomy packs under etl/taxonomy/.
 
 The YAML files there are the source of truth for the span taxonomy
 (the span taxonomy plan of draft PR 317, https://github.com/PlatosTwin/pandects-app/pull/317,
-and design/full-taxonomy.md). This module
+and docs/plans/full-taxonomy.md). This module
 reads them and checks them. It needs no network and no database.
 
 Run from the repo root:

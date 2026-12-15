@@ -138,7 +138,7 @@
 }
 
 @utility reader-term {
-  /* Smart reader overlay (design/smart-reader.md, Section 6.5). Thousands
+  /* Smart reader overlay (docs/plans/smart-reader.md, Section 6.5). Thousands
      of these render per agreement, so they are classes, not utility strings. */
   @apply cursor-pointer rounded-sm underline decoration-primary/70 decoration-dotted decoration-[1.5px] underline-offset-4 hover:bg-primary/10 hover:decoration-primary print:no-underline;
 

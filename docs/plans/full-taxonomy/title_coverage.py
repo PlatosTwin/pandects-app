@@ -1,7 +1,7 @@
 """
 Measure how much of the corpus the taxonomy packs cover, by section title.
 
-This is a coverage check for design/full-taxonomy.md. It is not a labeler:
+This is a coverage check for docs/plans/full-taxonomy.md. It is not a labeler:
 labels will come from body text (see the plan). It reads a TSV exported with a
 read-only query and writes nothing but a report to stdout.
 
@@ -11,7 +11,7 @@ Export the input from the repo root (read-only):
       FROM latest_sections_search" > sections.tsv
 
 Run:
-  etl/.venv/bin/python design/full-taxonomy/title_coverage.py sections.tsv \
+  etl/.venv/bin/python docs/plans/full-taxonomy/title_coverage.py sections.tsv \
       [--unmapped 200] [--by-concept]
 
 Each title is split on ";" into parts. A rule maps a part to one concept (a
@@ -36,7 +36,7 @@ import sys
 import unicodedata
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "etl" / "src"))
 
 csv.field_size_limit(10**9)

@@ -178,7 +178,7 @@ def redact_reader_index(
     neighbor_sections: int,
 ) -> dict[str, Any]:
     """The reader index an anonymous caller may see next to the XML that
-    `redact_agreement_xml` gives them (design/smart-reader.md, Section 6.4).
+    `redact_agreement_xml` gives them (docs/plans/smart-reader.md, Section 6.4).
 
     Term uses and cross-references outside the visible text are dropped. A
     declaration outside it becomes ``{"redacted": true, "label": "Section 1.1"}``, so

@@ -13,7 +13,7 @@ import {
 
 // The same fixture etl/tests/test_reader_offset_contract.py pins on the
 // enricher side: expected.json is the enricher's text per anchor key and the
-// payload it built (design/smart-reader.md, Section 6.3).
+// payload it built (docs/plans/smart-reader.md, Section 6.3).
 const FIXTURE = new URL(
   "../../../etl/tests/fixtures/reader_offset_contract/",
   import.meta.url,

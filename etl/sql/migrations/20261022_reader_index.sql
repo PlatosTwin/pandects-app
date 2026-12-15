@@ -1,4 +1,4 @@
--- Smart reader index (design/smart-reader.md, Section 6.2): one row per
+-- Smart reader index (docs/plans/smart-reader.md, Section 6.2): one row per
 -- agreement XML version, computed by the 12_reader_index asset from latest
 -- verified XML. The asset asserts this table exists and never issues DDL.
 -- Idempotent; apply to the pdx schema. Before it reaches prod it also needs

@@ -1,4 +1,4 @@
-// The smart reader's view of the reader index (design/smart-reader.md,
+// The smart reader's view of the reader index (docs/plans/smart-reader.md,
 // Sections 6.3 and 6.5): stand-off anchors into the agreement XML for the
 // outline, defined terms and cross-references.
 //

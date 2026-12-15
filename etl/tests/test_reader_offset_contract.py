@@ -1,5 +1,5 @@
 """The anchor and offset contract between the enricher and the reader
-(design/smart-reader.md, Section 6.3).
+(docs/plans/smart-reader.md, Section 6.3).
 
 fixtures/reader_offset_contract/agreement.xml has curly quotes, entities, a
 non-breaking space, a non-BMP character, a <definition>, a page marker and a
