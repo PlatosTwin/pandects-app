@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, TypedDict, cast
 
@@ -39,6 +40,8 @@ from .typesafe_judgments import (
 
 if TYPE_CHECKING:
     from .crf_pipeline import CRFHyperparameters
+
+logger = logging.getLogger(__name__)
 
 
 class ClassifierProbs(TypedDict):
@@ -128,12 +131,19 @@ class _PreparedInferenceBatch:
 
 
 def _coerce_transition_overrides(value: object) -> dict[tuple[str, str], float]:
-    if not isinstance(value, dict) or not value:
+    if value is None:
+        logger.warning(
+            "CRF artifact has no overwritten_transitions; using the default monotonic transitions."
+        )
         return monotonic_transition_overrides()
+    if not isinstance(value, dict) or not value:
+        raise ValueError(f"CRF artifact overwritten_transitions must be a non-empty dict, got {value!r}.")
     overrides: dict[tuple[str, str], float] = {}
     for transition, weight in value.items():
         if not isinstance(transition, tuple) or len(transition) != 2:
-            return monotonic_transition_overrides()
+            raise ValueError(
+                f"CRF artifact overwritten_transitions has a malformed transition {transition!r}."
+            )
         overrides[(str(transition[0]), str(transition[1]))] = float(weight)
     return overrides
 
@@ -150,8 +160,13 @@ def _coerce_typesafe_features(value: object) -> dict[str, str] | None:
 
 
 def _coerce_postprocess_parameters(value: object) -> PostprocessParameters:
-    if not isinstance(value, dict):
+    if value is None:
+        logger.warning(
+            "CRF artifact has no postprocess_parameters; using the default postprocess parameters."
+        )
         return default_postprocess_parameters()
+    if not isinstance(value, dict):
+        raise ValueError(f"CRF artifact postprocess_parameters must be a dict, got {value!r}.")
     required_keys = {
         "early_back_relative_page_max",
         "back_window_size",
@@ -159,8 +174,11 @@ def _coerce_postprocess_parameters(value: object) -> PostprocessParameters:
         "annex_entry_max_ratio",
         "late_back_trigger_relative_page",
     }
-    if required_keys - set(value):
-        return default_postprocess_parameters()
+    missing_keys = required_keys - set(value)
+    if missing_keys:
+        raise ValueError(
+            f"CRF artifact postprocess_parameters is missing {sorted(missing_keys)}."
+        )
     return {
         "early_back_relative_page_max": float(value["early_back_relative_page_max"]),
         "back_window_size": int(value["back_window_size"]),
