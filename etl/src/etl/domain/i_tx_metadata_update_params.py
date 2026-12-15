@@ -1,4 +1,4 @@
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportExplicitAny=false
+# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
 """Turn a web-search metadata response into database update params."""
 
 from __future__ import annotations
@@ -7,7 +7,7 @@ import copy
 import json
 import re
 from datetime import date, datetime
-from typing import Any, TypedDict, cast
+from typing import Any, Dict, Optional
 
 from etl.domain.i_tx_metadata_schema import (
     CITABLE_FIELDS_WITH_DEAL_TYPE,
@@ -19,44 +19,12 @@ from etl.domain.i_tx_metadata_schema import (
 )
 
 
-class TxMetadataUpdateParams(TypedDict):
-    """Bind params for the web-search tx metadata UPDATE; keys match its SQL bind names."""
-
-    consideration: str | None
-    price_cash: float | None
-    price_stock: float | None
-    price_assets: float | None
-    price_rollover: float | None
-    price_buyer_owned: float | None
-    price_total: float | None
-    target_type: str | None
-    acquirer_type: str | None
-    target_pe: bool | None
-    acquirer_pe: bool | None
-    target_industry: str | None
-    acquirer_industry: str | None
-    announce_date: str | None
-    close_date: str | None
-    deal_status: str | None
-    attitude: str | None
-    purpose: str | None
-    metadata_sources: str
-    metadata_uncited_fields: str
-    uuid: str
-
-
-class TxMetadataUpdateParamsWithDealType(TxMetadataUpdateParams):
-    """The full builder's params: the web-search params plus deal_type."""
-
-    deal_type: str | None
-
-
 def build_web_search_runtime_metadata(
     *,
-    response_usage: dict[str, Any],
+    response_usage: Dict[str, Any],
     search_count: int = 0,
-) -> dict[str, Any]:
-    token_usage: dict[str, int] = {}
+) -> Dict[str, Any]:
+    token_usage: Dict[str, int] = {}
     for key in TOKEN_USAGE_REQUIRED_FIELDS:
         value = response_usage.get(key)
         if not isinstance(value, int):
@@ -69,7 +37,7 @@ def build_web_search_runtime_metadata(
     return {"token_usage": token_usage, "search_count": search_count}
 
 
-def _parse_optional_date_like(value: object | None, *, field_name: str) -> date | None:
+def _parse_optional_date_like(value: object | None, *, field_name: str) -> Optional[date]:
     if value is None:
         return None
     if isinstance(value, datetime):
@@ -101,12 +69,12 @@ def _date_years_ago(anchor: date, years: int) -> date:
 
 
 def _sanitize_web_search_metadata_obj(
-    tx_metadata_obj: dict[str, Any],
+    tx_metadata_obj: Dict[str, Any],
     *,
     filing_date: object | None,
     pending_max_age_years: int,
     today: date | None = None,
-) -> dict[str, Any]:
+) -> Dict[str, Any]:
     sanitized = copy.deepcopy(tx_metadata_obj)
     metadata_sources = sanitized.get("metadata_sources")
     if isinstance(metadata_sources, dict):
@@ -126,7 +94,7 @@ def _sanitize_web_search_metadata_obj(
                 except (TypeError, ValueError):
                     citation["published_at"] = None
 
-    def _safe_date_string(field_name: str) -> str | None:
+    def _safe_date_string(field_name: str) -> Optional[str]:
         raw_value = sanitized.get(field_name)
         if raw_value is None:
             return None
@@ -169,7 +137,7 @@ def _sanitize_web_search_metadata_obj(
     return sanitized
 
 
-def map_consideration_type_to_db(value: str | None) -> str | None:
+def map_consideration_type_to_db(value: Optional[str]) -> Optional[str]:
     if value is None:
         return None
     if value == "all_cash":
@@ -183,7 +151,7 @@ def map_consideration_type_to_db(value: str | None) -> str | None:
     raise ValueError(f"Unexpected consideration_type: {value}")
 
 
-def map_public_flag_to_type(value: object | None) -> str | None:
+def map_public_flag_to_type(value: object | None) -> Optional[str]:
     if value is None:
         return None
     if not isinstance(value, bool):
@@ -191,7 +159,7 @@ def map_public_flag_to_type(value: object | None) -> str | None:
     return "public" if value else "private"
 
 
-def _close_before_announce_allowed_for_target(tx_metadata_obj: dict[str, Any]) -> bool:
+def _close_before_announce_allowed_for_target(tx_metadata_obj: Dict[str, Any]) -> bool:
     target_public = tx_metadata_obj.get("target_public")
     if target_public is None:
         return False
@@ -200,7 +168,7 @@ def _close_before_announce_allowed_for_target(tx_metadata_obj: dict[str, Any]) -
     return not target_public
 
 
-def _to_float_or_none(v: Any) -> float | None:
+def _to_float_or_none(v: Any) -> Optional[float]:
     if v is None:
         return None
     if isinstance(v, (int, float)):
@@ -208,7 +176,7 @@ def _to_float_or_none(v: Any) -> float | None:
     raise TypeError("Price component must be a number or null.")
 
 
-def _validate_naics(code: object | None, *, field_name: str) -> str | None:
+def _validate_naics(code: object | None, *, field_name: str) -> Optional[str]:
     if code is None:
         return None
     if not isinstance(code, str):
@@ -219,7 +187,7 @@ def _validate_naics(code: object | None, *, field_name: str) -> str | None:
     return c
 
 
-def _validate_date_str(v: object | None, *, field_name: str) -> str | None:
+def _validate_date_str(v: object | None, *, field_name: str) -> Optional[str]:
     # Stricter than _parse_optional_date_like: only a string is accepted, and the
     # error messages differ, so the two are kept apart.
     if v is None:
@@ -238,15 +206,15 @@ def _validate_date_str(v: object | None, *, field_name: str) -> str | None:
 
 
 def _price_params(
-    tx_metadata_obj: dict[str, Any],
+    tx_metadata_obj: Dict[str, Any],
 ) -> tuple[
-    str | None,
-    float | None,
-    float | None,
-    float | None,
-    float | None,
-    float | None,
-    float | None,
+    Optional[str],
+    Optional[float],
+    Optional[float],
+    Optional[float],
+    Optional[float],
+    Optional[float],
+    Optional[float],
 ]:
     """Consideration, the cash, stock, assets, rollover and buyer-owned legs, and the total."""
     consideration = map_consideration_type_to_db(tx_metadata_obj.get("consideration_type"))
@@ -305,7 +273,7 @@ def _price_params(
     )
 
 
-def _cited_fields(tx_metadata_obj: dict[str, Any]) -> tuple[dict[str, Any], str | None, set[str]]:
+def _cited_fields(tx_metadata_obj: Dict[str, Any]) -> tuple[Dict[str, Any], Optional[str], set[str]]:
     """Check metadata_sources; return it, its notes and the fields its citations cover."""
     sources_obj = tx_metadata_obj.get("metadata_sources")
     if not isinstance(sources_obj, dict):
@@ -346,14 +314,14 @@ def _cited_fields(tx_metadata_obj: dict[str, Any]) -> tuple[dict[str, Any], str 
 
 
 def _deal_status(
-    tx_metadata_obj: dict[str, Any],
+    tx_metadata_obj: Dict[str, Any],
     *,
-    announce_date: str | None,
-    close_date: str | None,
+    announce_date: Optional[str],
+    close_date: Optional[str],
     filing_date: object | None,
     pending_max_age_years: int,
     today: date | None,
-) -> str | None:
+) -> Optional[str]:
     """Check deal_status against the dates. A pending deal filed too long ago gets no status."""
     deal_status_raw = tx_metadata_obj.get("deal_status")
     deal_status = None
@@ -390,11 +358,11 @@ def _deal_status(
 def build_tx_metadata_update_params(
     *,
     agreement_uuid: str,
-    tx_metadata_obj: dict[str, Any],
+    tx_metadata_obj: Dict[str, Any],
     filing_date: object | None = None,
     pending_max_age_years: int = 3,
     today: date | None = None,
-) -> TxMetadataUpdateParamsWithDealType:
+) -> Dict[str, Any]:
     if pending_max_age_years < 0:
         raise ValueError("pending_max_age_years must be >= 0.")
 
@@ -553,13 +521,13 @@ def build_tx_metadata_update_params(
 def build_tx_metadata_update_params_web_search_only(
     *,
     agreement_uuid: str,
-    tx_metadata_obj: dict[str, Any],
-    response_usage: dict[str, Any],
+    tx_metadata_obj: Dict[str, Any],
+    response_usage: Dict[str, Any],
     search_count: int = 0,
     filing_date: object | None = None,
     pending_max_age_years: int = 3,
     today: date | None = None,
-) -> TxMetadataUpdateParams:
+) -> Dict[str, Any]:
     """Build UPDATE params for web-search mode: same as full but omit target, acquirer, deal_type.
 
     ``today`` anchors the pending-deal age cutoff; it defaults to the current date.
@@ -585,8 +553,4 @@ def build_tx_metadata_update_params_web_search_only(
         pending_max_age_years=pending_max_age_years,
         today=today,
     )
-    # A TypedDict is a plain dict at runtime; the comprehension drops deal_type.
-    return cast(
-        TxMetadataUpdateParams,
-        cast(object, {k: v for k, v in params.items() if k not in ("target", "acquirer", "deal_type")}),
-    )
+    return {k: v for k, v in params.items() if k not in ("target", "acquirer", "deal_type")}
