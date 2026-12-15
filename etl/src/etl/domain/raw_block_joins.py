@@ -79,7 +79,7 @@ _HIDDEN_STYLE_RE = re.compile(
     r"(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse))", re.IGNORECASE
 )
 # Characters the page-text extractor drops (normalize_text).
-_DROPPED_CHARS_RE = re.compile(r"[\x00-\x08\x0B\x0C\x0E-\x1F\u200B\u200C\u200D\u200E\u200F\u202A-\u202E\u2060\uFEFF]")
+DROPPED_CHARS_RE = re.compile(r"[\x00-\x08\x0B\x0C\x0E-\x1F\u200B\u200C\u200D\u200E\u200F\u202A-\u202E\u2060\uFEFF]")
 _BLANK_LINE_RE = re.compile(r"\n[^\S\n]*\n")
 _WS_RE = re.compile(r"\s+")
 
@@ -118,20 +118,25 @@ class BlockJoinResult:
     joins: list[dict[str, object]] = field(default_factory=list)
 
 
-def _style(tag: Tag) -> str:
+def tag_style(tag: Tag) -> str:
     value = tag.get("style")
     if isinstance(value, list):
         return " ".join(value)
     return str(value or "")
 
 
-def _is_hidden(tag: Tag) -> bool:
+def is_hidden_tag(tag: Tag) -> bool:
+    # Shared with raw_spaces. b_html_format._is_semantically_hidden_tag is a
+    # stricter variant kept apart on purpose: it reads only the first display
+    # declaration and needs an exact visibility value, so it does not hide
+    # "display:none!important", "visibility:hidden !important" or a second
+    # "display:none" after "display:block".
     if tag.has_attr("hidden"):
         return True
     aria = tag.get("aria-hidden")
     if str(" ".join(aria) if isinstance(aria, list) else aria or "").strip().lower() == "true":
         return True
-    return bool(_HIDDEN_STYLE_RE.search(_style(tag)))
+    return bool(_HIDDEN_STYLE_RE.search(tag_style(tag)))
 
 
 def _collapse_ws(text: str) -> str:
@@ -156,7 +161,7 @@ class _StreamBuilder:
 
     def text_node(self, text: str, *, pre: bool, in_block: bool) -> None:
         text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\u00a0", " ")
-        text = _DROPPED_CHARS_RE.sub("", text)
+        text = DROPPED_CHARS_RE.sub("", text)
         if pre:
             for i, line in enumerate(text.split("\n")):
                 if i:
@@ -186,13 +191,13 @@ class _StreamBuilder:
             name = (child.name or "").lower()
             if name in _SKIP_TAGS:
                 continue
-            if _is_hidden(child):
+            if is_hidden_tag(child):
                 self.boundary()
                 continue
             if name == "br":
                 self.boundary()
                 continue
-            style = _style(child)
+            style = tag_style(child)
             child_pre = pre or name in PRE_TAG_NAMES or bool(PRE_STYLE_RE.search(style))
             if name in _ROOT_TAGS:
                 self.walk(child, pre=child_pre, in_block=in_block)
@@ -214,14 +219,14 @@ class _StreamBuilder:
 # boundaries). After a matched end tag the break is already there. A <br> is
 # not used: html.parser nests the text after a later ``<br/>`` inside a
 # ``<br>`` start tag, which would drop that text from the stream.
-_NON_INLINE_END_TAG_RE = re.compile(
+NON_INLINE_END_TAG_RE = re.compile(
     r"</(?!(?:" + "|".join(sorted(INLINE_TAG_NAMES, key=len, reverse=True)) + r")\s*>)[A-Za-z][A-Za-z0-9:-]*\s*>",
     re.IGNORECASE,
 )
 
 
 def raw_stream(raw_html: str) -> RawStream:
-    soup = BeautifulSoup(_NON_INLINE_END_TAG_RE.sub(r"\g<0><rbj-break></rbj-break>", raw_html), "html.parser")
+    soup = BeautifulSoup(NON_INLINE_END_TAG_RE.sub(r"\g<0><rbj-break></rbj-break>", raw_html), "html.parser")
     builder = _StreamBuilder()
     builder.walk(soup, pre=False, in_block=False)
     text = "".join(builder.chars)
@@ -336,7 +341,7 @@ def _before_first_alnum(text: str) -> str:
     return text
 
 
-def _nonspace(text: str) -> str:
+def nonspace(text: str) -> str:
     return _WS_RE.sub("", text)
 
 
@@ -346,12 +351,12 @@ def _raw_joiner(raw: RawStream, rp1: int, rp2: int, tail_rest: str, head_rest: s
     if raw.blocks[rp1] != raw.blocks[rp2]:
         return None
     seg = raw.text[rp1 + 1 : rp2]
-    expected = _nonspace(tail_rest) + _nonspace(head_rest)
-    if _nonspace(seg) != expected:
+    expected = nonspace(tail_rest) + nonspace(head_rest)
+    if nonspace(seg) != expected:
         return None
     # Walk past the first line's trailing characters; what follows, up to the
     # second line's first character, is the junction.
-    need = len(_nonspace(tail_rest))
+    need = len(nonspace(tail_rest))
     i = 0
     while need and i < len(seg):
         if not seg[i].isspace():
@@ -364,10 +369,10 @@ def _raw_joiner(raw: RawStream, rp1: int, rp2: int, tail_rest: str, head_rest: s
     return (" " if gap else ""), "\n" in gap
 
 
-_PREFILTER_SKIP_RE = re.compile(
+PREFILTER_SKIP_RE = re.compile(
     r"<!--.*?-->|<(script|style|noscript|template|head|title)\b.*?</\1\s*>", re.DOTALL | re.IGNORECASE
 )
-_PREFILTER_TAG_RE = re.compile(r"<(/?)([A-Za-z][A-Za-z0-9:-]*)[^>]*>|<[^>]*>")
+PREFILTER_TAG_RE = re.compile(r"<(/?)([A-Za-z][A-Za-z0-9:-]*)[^>]*>|<[^>]*>")
 _PREFILTER_DROP_RE = re.compile(r"[^\w|]|_")
 _PREFILTER_NO_BREAK_TAGS = INLINE_TAG_NAMES | _ROOT_TAGS
 
@@ -385,7 +390,7 @@ def _prefilter_alnum(raw_html: str) -> tuple[str, frozenset[int]]:
         name = m.group(2)
         return "" if name is not None and name.lower() in _PREFILTER_NO_BREAK_TAGS else "|"
 
-    text = _PREFILTER_TAG_RE.sub(tag, _PREFILTER_SKIP_RE.sub("", raw_html))
+    text = PREFILTER_TAG_RE.sub(tag, PREFILTER_SKIP_RE.sub("", raw_html))
     segments = _PREFILTER_DROP_RE.sub("", html.unescape(text)).split("|")
     breaks: set[int] = set()
     offset = 0
