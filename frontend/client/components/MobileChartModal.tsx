@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
+import { useHydrated } from "@/hooks/use-hydrated";
 
 type MobileChartModalProps = {
   open: boolean;
@@ -18,12 +19,9 @@ export function MobileChartModal({
   children,
 }: MobileChartModalProps) {
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
-  const [mounted, setMounted] = useState(false);
+  // The portal needs document.body, so nothing renders until after hydration.
+  const mounted = useHydrated();
   const descriptionId = useId();
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   useEffect(() => {
     if (!open || !mounted) return;

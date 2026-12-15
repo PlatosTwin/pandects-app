@@ -97,7 +97,6 @@ export function useAgreementSections(agreementUuid: string | null | undefined) {
 export function useReaderIndex(
   agreementUuid: string | null | undefined,
   focusSectionUuid: string | null | undefined,
-  enabled: boolean,
 ) {
   const query = useQuery({
     queryKey: keys.agreement.readerIndex(agreementUuid ?? "", focusSectionUuid),
@@ -115,7 +114,7 @@ export function useReaderIndex(
         throw error;
       }
     },
-    enabled: enabled && !IS_SERVER_RENDER && Boolean(agreementUuid),
+    enabled: !IS_SERVER_RENDER && Boolean(agreementUuid),
     staleTime: AGREEMENT_STALE_TIME_MS,
     retry: 1,
   });

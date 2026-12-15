@@ -654,9 +654,11 @@ export function XMLRenderer({
 
   // Path-based collapse ids shift when the rendered tree changes, so reset
   // collapse state whenever the document or the body-only view changes.
-  useEffect(() => {
+  const [collapseScope, setCollapseScope] = useState({ xmlContent, showBodyOnly });
+  if (collapseScope.xmlContent !== xmlContent || collapseScope.showBodyOnly !== showBodyOnly) {
+    setCollapseScope({ xmlContent, showBodyOnly });
     setCollapsedTags(new Set());
-  }, [xmlContent, showBodyOnly]);
+  }
 
   // On a reader jump (TOC, match stepping, deep link) expand any collapsed
   // ancestors so the target actually renders and can be scrolled to.
@@ -664,18 +666,30 @@ export function XMLRenderer({
   // uuids on the root->target path expands every ancestor of the target.
   const revealUuid = revealRequest?.uuid;
   const revealSeq = revealRequest?.seq;
-  useEffect(() => {
+  const [revealed, setRevealed] = useState<{
+    uuid: string | undefined;
+    seq: number | undefined;
+    paths: typeof uuidPaths;
+  } | null>(null);
+  if (
+    revealed === null ||
+    revealed.uuid !== revealUuid ||
+    revealed.seq !== revealSeq ||
+    revealed.paths !== uuidPaths
+  ) {
+    setRevealed({ uuid: revealUuid, seq: revealSeq, paths: uuidPaths });
     const pathUuids = revealUuid ? (uuidPaths.get(revealUuid) ?? []) : [];
-    if (pathUuids.length === 0) return;
-    setCollapsedTags((prev) => {
-      let changed = false;
-      const next = new Set(prev);
-      for (const uuid of pathUuids) {
-        if (next.delete(uuid)) changed = true;
-      }
-      return changed ? next : prev;
-    });
-  }, [revealUuid, revealSeq, uuidPaths]);
+    if (pathUuids.length > 0) {
+      setCollapsedTags((prev) => {
+        let changed = false;
+        const next = new Set(prev);
+        for (const uuid of pathUuids) {
+          if (next.delete(uuid)) changed = true;
+        }
+        return changed ? next : prev;
+      });
+    }
+  }
 
   const normalizedFindQuery = findQuery.trim();
   const findRegex = useMemo(
