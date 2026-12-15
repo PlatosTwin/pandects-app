@@ -24,6 +24,23 @@
 
 unreleased:
 - type: mcp
+  severity: notable
+  summary: 'MCP now reports protocol version 2025-06-18 by default, and a search rate-limit error carries details in its JSON-RPC data field.'
+  details: >
+    The default MCP protocol version changes from 2025-11-05, which is not a published MCP
+    revision, to 2025-06-18. Every /mcp response sends this value in the MCP-Protocol-Version
+    header, and initialize returns it when the client sends no protocolVersion. A client that
+    sends a protocolVersion still gets its own value back in initialize. The
+    MCP_PROTOCOL_VERSION environment variable still overrides the default.
+
+    A search call over the per-account rate limit still returns JSON-RPC -32602 with the same
+    message. The error now also has a data object: category "rate_limited", limit ("search"
+    for the 120 search calls per minute, "text_query" for the 30 search_sections calls with a
+    text_query per minute), limit_per_minute, window_seconds, retry_after_seconds and
+    retryable true. A client can use category to tell a rate limit from a bad argument. Each
+    server worker process counts calls on its own, so an account can make up to the limit once
+    per worker.
+- type: mcp
   severity: minor
   summary: 'Internal cleanup: an unused import is removed from the MCP output schema module. Tool names, arguments, results and errors do not change.'
 - type: mcp

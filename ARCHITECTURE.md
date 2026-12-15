@@ -67,7 +67,7 @@ docs/ renders frontend/public/openapi.yaml
 | Public guides | `docs/docs/` |
 | Repo-wide checks | `scripts/` |
 | Local one-off scripts and scratch data | Git-ignored folders only. For ETL work use `etl/scratch/` (see its README). Never commit them. |
-| Design notes and plans | `docs/plans/` |
+| Design notes and plans (not published) | `design/` (see its README) |
 
 `CLAUDE.md` and `AGENTS.md` files are git-ignored. They hold local instructions and are never committed.
 

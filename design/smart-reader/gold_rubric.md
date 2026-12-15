@@ -1,6 +1,6 @@
 # Reader-index gold labeling rubric (v1.5)
 
-Used to label the gold set in docs/plans/smart-reader.md Section 9. A drafter labels one packet; a checker reviews the draft. Label what a careful lawyer reading the filing would say, **not** what a regex would find. You never see the enricher's output.
+Used to label the gold set in design/smart-reader.md Section 9. A drafter labels one packet; a checker reviews the draft. Label what a careful lawyer reading the filing would say, **not** what a regex would find. You never see the enricher's output.
 
 ## The packet
 

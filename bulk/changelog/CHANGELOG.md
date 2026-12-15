@@ -11,9 +11,9 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-8 changes: 2 notable, 6 minor.
+9 changes: 3 notable, 6 minor.
 
-### Notable (2)
+### Notable (3)
 
 - **Data:** reader_index rebuilt with enricher 0.10.0: 2,488,796 cross-references in the main agreement text now link to their target, 28,447 more than at 0.9.0.
 
@@ -54,6 +54,12 @@ the MCP surface. Machine-readable version:
   In all, 8 fields changed on 5 agreements: 4 buyer-owned values filled, 2 totals and 2 cash legs lowered. 294 served agreements now hold a buyer-owned value, $281.39 billion in all, 2 of them with no total. Readers have now read the field on 5,267 of the 12,198 served agreements. On the other 6,931 no screen or lookup flagged the agreement and no reader read the field: an empty value there means that no stake was found, not that the buyer held none, and a total that is a headline for the whole company may still include the buyer's stake.
 
   **Tables:** `agreements`, `latest_sections_search`
+
+- **MCP:** MCP now reports protocol version 2025-06-18 by default, and a search rate-limit error carries details in its JSON-RPC data field.
+
+  The default MCP protocol version changes from 2025-11-05, which is not a published MCP revision, to 2025-06-18. Every /mcp response sends this value in the MCP-Protocol-Version header, and initialize returns it when the client sends no protocolVersion. A client that sends a protocolVersion still gets its own value back in initialize. The MCP_PROTOCOL_VERSION environment variable still overrides the default.
+
+  A search call over the per-account rate limit still returns JSON-RPC -32602 with the same message. The error now also has a data object: category "rate_limited", limit ("search" for the 120 search calls per minute, "text_query" for the 30 search_sections calls with a text_query per minute), limit_per_minute, window_seconds, retry_after_seconds and retryable true. A client can use category to tell a rate limit from a bad argument. Each server worker process counts calls on its own, so an account can make up to the limit once per worker.
 
 ### Minor (6)
 

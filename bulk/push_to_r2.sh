@@ -13,7 +13,9 @@ Usage: bulk/push_to_r2.sh
 
 With no arguments: regenerate schema docs, run the changelog prechecks, take
 the private logical backup and the public SQL dump, upload both to R2, and
-roll the changelog release.
+roll the changelog release. This full push runs only when HEAD is origin/main
+and the bulk/ files and the two generated docs guides have no local changes,
+and only after you type "publish" at the prompt.
 
 --dump-only OUTPUT_DIR   Only take the two dumps (OUTPUT_DIR/logical and
                          OUTPUT_DIR/public.sql.gz) against the local MariaDB
@@ -494,6 +496,54 @@ if [ ! -x "$PYTHON_BIN" ]; then
     echo "   bulk/.venv/bin/python3 -m pip install -r bulk/requirements.txt"
     exit 1
 fi
+
+# ── Publish guard ───────────────────────────────────────────────
+# A full push publishes a public dump and stamps a changelog release from this
+# checkout. It runs only from the commit on origin/main, with no local changes
+# to the files that shape the dump, and only after the user types "publish".
+PUBLISH_INPUT_PATHS=(
+  "bulk"
+  "docs/docs/guides/bulk-data-schema.md"
+  "docs/docs/guides/changelog.md"
+)
+check_publish_preflight() {
+  local head main dirty
+  if ! git -C "$REPO_ROOT" fetch --quiet origin main; then
+    echo "❌ Error: could not fetch origin main. Nothing was published."
+    exit 1
+  fi
+  head="$(git -C "$REPO_ROOT" rev-parse HEAD)"
+  main="$(git -C "$REPO_ROOT" rev-parse origin/main)"
+  if [ "$head" != "$main" ]; then
+    echo "❌ Error: HEAD (${head}) is not origin/main (${main}). Nothing was published."
+    echo "   Check out origin/main (git switch main && git pull --ff-only), then rerun."
+    exit 1
+  fi
+  dirty="$(git -C "$REPO_ROOT" status --porcelain --untracked-files=all -- "${PUBLISH_INPUT_PATHS[@]}")"
+  if [ -n "$dirty" ]; then
+    echo "❌ Error: these files have local changes. Commit or remove them first. Nothing was published."
+    printf '%s\n' "$dirty"
+    exit 1
+  fi
+  PUBLISH_COMMIT="$head"
+}
+
+confirm_publish() {
+  local answer=""
+  echo "This push publishes a new public dump to the R2 bucket ${R2_BUCKET_NAME},"
+  echo "moves the latest pointers to it, and stamps a changelog release from"
+  echo "commit ${PUBLISH_COMMIT}."
+  printf 'Type publish to continue: '
+  # Exact match, no trimming. A last line without a newline does not count.
+  if ! IFS= read -r answer || [ "$answer" != "publish" ]; then
+    echo ""
+    echo "❌ Not confirmed. Nothing was published."
+    exit 1
+  fi
+}
+
+check_publish_preflight
+confirm_publish
 
 write_db_option_files
 

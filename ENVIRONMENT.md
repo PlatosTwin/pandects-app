@@ -106,7 +106,7 @@ See `backend/MCP.md` for how these fit together. Website sign-in through Zitadel
 | `MCP_RESOURCE_URL` | OAuth protected-resource URL. | `{MCP_PUBLIC_BASE_URL}/mcp` | no | public |
 | `MCP_SERVER_NAME` | Server name in `initialize`. | `pandects-mcp` | no | public |
 | `MCP_SERVER_VERSION` | Server version in `initialize`. | `0.1.0` | no | public |
-| `MCP_PROTOCOL_VERSION` | MCP protocol version. | `2025-11-05` | no | public |
+| `MCP_PROTOCOL_VERSION` | MCP protocol version. | `2025-06-18` | no | public |
 | `MCP_SUPPORTED_SCOPES` | Comma-separated scopes in the resource metadata. | the four Pandects scopes | no | public |
 | `MCP_OAUTH_ISSUER` | Issuer of the built-in OAuth server. | `{PUBLIC_API_BASE_URL}/v1/auth/oauth` | no | public |
 | `MCP_OAUTH_ACCESS_TOKEN_TTL_SECONDS` | Access token life (at least 60). | `600` | no | public |
@@ -205,7 +205,7 @@ Test switch: `REGEN_READER_CONTRACT=1` rewrites the expected fixture of `etl/tes
 
 | Variable | Purpose | Default | Secret |
 |---|---|---|---|
-| `MARIADB_HOST`, `MARIADB_PORT`, `MARIADB_USER`, `MARIADB_PASSWORD` | Source or target database. | port `3306` | password: yes |
+| `MARIADB_HOST`, `MARIADB_PORT`, `MARIADB_USER`, `MARIADB_PASSWORD` | Source or target database. For `restore_prod.sh`, `MARIADB_PASSWORD` is a secret on the `pandects-bulk` app, not a shell value. | port `3306` | password: yes |
 | `MARIADB_DATABASE` | Database name. `push_to_r2.sh` requires it; its `pdx` fallback comes after that check. `restore_prod.sh` passes `pdx` to the restore machine. | none | no |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Cloudflare R2 credentials. | none | yes |
 | `MYDUMPER_THREADS`, `MYDUMPER_ROWS` | Dump tuning in `push_to_r2.sh`. | `6` and `100000` | no |

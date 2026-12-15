@@ -37,12 +37,17 @@ class AgentVisibleBadRequest(BadRequest):
     contract deliberately keeps those opaque. Handlers raise this type instead to opt a
     specific, self-correcting message ("Invalid section_uuid: <x>") into the JSON-RPC
     error, which is the difference between an agent fixing its call and blindly retrying.
+    ``data``, when set, goes into the JSON-RPC error's ``data`` field.
     """
 
+    def __init__(self, description: str, *, data: dict[str, object] | None = None) -> None:
+        super().__init__(description=description)
+        self.data = data
 
-def _abort_invalid_argument(description: str) -> NoReturn:
+
+def _abort_invalid_argument(description: str, *, data: dict[str, object] | None = None) -> NoReturn:
     """Reject a tool call with a reason the calling agent is allowed to see."""
-    raise AgentVisibleBadRequest(description=description)
+    raise AgentVisibleBadRequest(description, data=data)
 
 
 def _normalized_page(page: int) -> int:
