@@ -14,6 +14,9 @@ from etl.domain.i_tx_metadata import (
 from etl.domain.i_tx_metadata_offline import build_offline_tx_metadata_request_body
 from etl.domain.i_tx_metadata_schema import json_schema_transaction_metadata_web_search_only
 from etl.domain.i_tx_metadata_update_params import (
+    _validate_date_str,  # pyright: ignore[reportPrivateUsage]
+    _validate_naics,  # pyright: ignore[reportPrivateUsage]
+    build_tx_metadata_update_params,
     build_tx_metadata_update_params_web_search_only,
     build_web_search_runtime_metadata,
 )
@@ -1125,3 +1128,41 @@ class TxMetadataDomainTests(unittest.TestCase):
                 response_usage=self._usage(),
                 search_count=-1,
             )
+
+    def test_today_anchors_the_pending_age_cutoff(self) -> None:
+        # Filed 2020-01-01 with a 3-year limit: the cutoff passes the filing date on 2023-01-01.
+        for today, expected in ((date(2022, 12, 31), "pending"), (date(2023, 1, 1), None)):
+            with self.subTest(today=today):
+                params = build_tx_metadata_update_params_web_search_only(
+                    agreement_uuid="agreement-1",
+                    tx_metadata_obj=self._valid_web_search_obj(),
+                    response_usage=self._usage(),
+                    filing_date="2020-01-01",
+                    pending_max_age_years=3,
+                    today=today,
+                )
+                self.assertEqual(params["deal_status"], expected)
+                full = build_tx_metadata_update_params(
+                    agreement_uuid="agreement-1",
+                    tx_metadata_obj=self._valid_web_search_obj(),
+                    filing_date="2020-01-01",
+                    pending_max_age_years=3,
+                    today=today,
+                )
+                self.assertEqual(full["deal_status"], expected)
+
+    def test_field_validators_keep_their_messages(self) -> None:
+        self.assertIsNone(_validate_naics(None, field_name="target_industry"))
+        self.assertEqual(_validate_naics(" 523 ", field_name="target_industry"), "523")
+        with self.assertRaisesRegex(TypeError, "^target_industry must be a string or null.$"):
+            _ = _validate_naics(52, field_name="target_industry")
+        with self.assertRaisesRegex(TypeError, "^target_industry must be a 2- or 3-digit NAICS code string or null.$"):
+            _ = _validate_naics("5231", field_name="target_industry")
+        self.assertIsNone(_validate_date_str(None, field_name="close_date"))
+        self.assertEqual(_validate_date_str(" 2024-02-29 ", field_name="close_date"), "2024-02-29")
+        with self.assertRaisesRegex(TypeError, "^close_date must be a string or null.$"):
+            _ = _validate_date_str(date(2024, 1, 1), field_name="close_date")
+        with self.assertRaisesRegex(TypeError, "^close_date must be a YYYY-MM-DD string or null.$"):
+            _ = _validate_date_str("2024/01/01", field_name="close_date")
+        with self.assertRaisesRegex(TypeError, "^close_date must be a valid calendar date in YYYY-MM-DD format.$"):
+            _ = _validate_date_str("2023-02-29", field_name="close_date")
