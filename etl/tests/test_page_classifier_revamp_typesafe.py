@@ -9,6 +9,7 @@ from typing import cast
 from unittest import mock
 
 import requests
+from requests.adapters import HTTPAdapter
 
 from etl.models.page_classifier_revamp import typesafe_judgments as tj
 from etl.models.page_classifier_revamp.page_types import AgreementDocument, FeatureDict
@@ -162,7 +163,7 @@ class FetchPageJudgmentsTests(unittest.TestCase):
             _ = tj.fetch_page_judgments([DOCUMENT], api_key="k")
 
         adapter = sessions[0].get_adapter(tj.TYPESAFE_API_URL)
-        assert isinstance(adapter, requests.adapters.HTTPAdapter)
+        assert isinstance(adapter, HTTPAdapter)
         self.assertEqual(adapter.poolmanager.connection_pool_kw["maxsize"], tj.TYPESAFE_CONCURRENCY)
 
     def test_non_retryable_status_raises(self) -> None:
