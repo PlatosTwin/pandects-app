@@ -148,14 +148,18 @@ def _run(asset: object, *, llm_on: bool, client: object) -> dict[str, object]:
     log = _FakeLog()
     config = PipelineConfig(xml_enable_llm_verification=llm_on, resume_openai_batches=True)
     module = "etl.defs.f_xml_repair_cycle_asset"
+    # The unmanaged asset and the shared verify steps live in f_xml_asset.
+    oai_client = MagicMock(return_value=client)
+    stranded = MagicMock(return_value=None)
     with ExitStack() as stack:
-        oai_client = stack.enter_context(patch(f"{module}._oai_client", return_value=client))
-        _ = stack.enter_context(patch(f"{module}.assert_tables_exist", return_value=None))
+        for shared_module in (module, "etl.defs.f_xml_asset"):
+            _ = stack.enter_context(patch(f"{shared_module}._oai_client", new=oai_client))
+            _ = stack.enter_context(patch(f"{shared_module}.assert_tables_exist", return_value=None))
+            _ = stack.enter_context(patch(f"{shared_module}._fetch_unpulled_xml_verify_batch", new=stranded))
         _ = stack.enter_context(patch("etl.defs.xml_verify_flow.find_hard_rule_violations", side_effect=_hard_rule_violations))
         bypasses = stack.enter_context(
             patch(f"{module}.apply_source_text_bypasses_for_agreements", return_value=0)
         )
-        stranded = stack.enter_context(patch(f"{module}._fetch_unpulled_xml_verify_batch", return_value=None))
         _ = stack.enter_context(patch(f"{module}.should_skip_managed_stage", return_value=(False, None)))
         _ = stack.enter_context(patch(f"{module}.load_active_scope_for_job", return_value=SCOPE))
         _ = stack.enter_context(patch(f"{module}.load_active_logical_run", return_value=None))

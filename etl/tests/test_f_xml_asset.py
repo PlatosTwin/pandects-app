@@ -2420,6 +2420,7 @@ class XMLVerifyAssetTests(unittest.TestCase):
         pipeline_config = SimpleNamespace(
             xml_agreement_batch_size=10,
             resume_openai_batches=True,
+            xml_enable_llm_verification=True,
         )
         context = SimpleNamespace(log=FakeLog())
 
