@@ -24,6 +24,7 @@ LOGICAL_RUN_STATUS_FAILED = "FAILED"
 LOGICAL_RUN_STATUS_ABANDONED = "ABANDONED"
 
 _SCOPE_INSERT_CHUNK_SIZE = 1000
+_COMPLETED_STAGES_MIGRATION = "etl/sql/migrations/20260409_pipeline_job_run_completed_stages.sql"
 
 MANAGED_LOGICAL_JOB_NAMES = {
     "regular_ingest",
@@ -135,37 +136,6 @@ class LogicalJobRun:
     completed_stages: list[str]
     agreement_uuids: list[str]
     resumed_existing: bool
-
-
-def _job_runs_has_column(conn: Any, *, schema: str, column_name: str) -> bool:
-    table_name = qualified_table(schema, "pipeline_job_runs", conn)
-    if is_sqlite(conn):
-        rows = conn.execute(text(f"PRAGMA table_info({table_name})")).mappings().all()
-        return any(str(row.get("name") or "") == column_name for row in rows)
-    row = conn.execute(
-        text(
-            """
-            SELECT 1
-            FROM information_schema.columns
-            WHERE table_schema = :schema
-              AND table_name = :table_name
-              AND column_name = :column_name
-            LIMIT 1
-            """
-        ),
-        {
-            "schema": schema,
-            "table_name": table_name.split(".")[-1],
-            "column_name": column_name,
-        },
-    ).first()
-    return row is not None
-
-
-def _job_runs_completed_stages_expr(conn: Any, *, schema: str) -> str:
-    if _job_runs_has_column(conn, schema=schema, column_name="completed_stages_json"):
-        return "completed_stages_json"
-    return "NULL AS completed_stages_json"
 
 
 def _stage_sort_key(job_name: str, stage_name: str) -> tuple[int, str]:
@@ -320,21 +290,46 @@ def assert_logical_job_run_tables_exist(conn: Any, *, schema: str) -> None:
                 f"Missing required table(s) in schema '{schema}': {missing_csv}. "
                 + "Create these tables via migrations before running this asset."
             )
-        return
-
-    assert_tables_exist(
-        conn,
-        schema=schema,
-        table_names=("pipeline_job_runs", "pipeline_job_run_agreements"),
-    )
+        columns = conn.execute(text("PRAGMA table_info(pipeline_job_runs)")).mappings().all()
+        has_completed_stages = any(str(row.get("name") or "") == "completed_stages_json" for row in columns)
+    else:
+        assert_tables_exist(
+            conn,
+            schema=schema,
+            table_names=("pipeline_job_runs", "pipeline_job_run_agreements"),
+        )
+        has_completed_stages = (
+            conn.execute(
+                text(
+                    """
+            SELECT 1
+            FROM information_schema.columns
+            WHERE table_schema = :schema
+              AND table_name = :table_name
+              AND column_name = :column_name
+            LIMIT 1
+            """
+                ),
+                {
+                    "schema": schema,
+                    "table_name": "pipeline_job_runs",
+                    "column_name": "completed_stages_json",
+                },
+            ).first()
+            is not None
+        )
+    if not has_completed_stages:
+        raise RuntimeError(
+            f"{qualified_table(schema, 'pipeline_job_runs', conn)} has no completed_stages_json column. "
+            + f"Apply {_COMPLETED_STAGES_MIGRATION} before running this asset."
+        )
 
 
 def fetch_active_logical_run(conn: Any, *, schema: str, job_name: str) -> dict[str, Any] | None:
-    completed_stages_expr = _job_runs_completed_stages_expr(conn, schema=schema)
     row = conn.execute(
         text(
             f"""
-            SELECT logical_run_id, job_name, status, current_stage, dagster_run_id, {completed_stages_expr}
+            SELECT logical_run_id, job_name, status, current_stage, dagster_run_id, completed_stages_json
             FROM {qualified_table(schema, "pipeline_job_runs", conn)}
             WHERE job_name = :job_name
               AND status = :status
@@ -354,13 +349,12 @@ def fetch_active_logical_run(conn: Any, *, schema: str, job_name: str) -> dict[s
 
 def _resumable_logical_runs(conn: Any, *, schema: str, job_name: str) -> list[dict[str, Any]]:
     """Unfinished logical runs for a job, the one furthest along first."""
-    completed_stages_expr = _job_runs_completed_stages_expr(conn, schema=schema)
     rows = [
         _hydrate_logical_run_row(job_name, dict(row))
         for row in conn.execute(
         text(
             f"""
-            SELECT logical_run_id, job_name, status, current_stage, started_at, updated_at, scope_size, dagster_run_id, {completed_stages_expr}
+            SELECT logical_run_id, job_name, status, current_stage, started_at, updated_at, scope_size, dagster_run_id, completed_stages_json
             FROM {qualified_table(schema, "pipeline_job_runs", conn)}
             WHERE job_name = :job_name
               AND status IN :resumable_statuses
@@ -395,11 +389,10 @@ def _fetch_running_run_for_dagster_run(
 ) -> dict[str, Any] | None:
     if not dagster_run_id:
         return None
-    completed_stages_expr = _job_runs_completed_stages_expr(conn, schema=schema)
     row = conn.execute(
         text(
             f"""
-            SELECT logical_run_id, job_name, status, current_stage, started_at, updated_at, scope_size, dagster_run_id, {completed_stages_expr}
+            SELECT logical_run_id, job_name, status, current_stage, started_at, updated_at, scope_size, dagster_run_id, completed_stages_json
             FROM {qualified_table(schema, "pipeline_job_runs", conn)}
             WHERE job_name = :job_name
               AND status = :running_status
@@ -471,11 +464,10 @@ def _fetch_unfinished_run_for_reexecuted_dagster_run(
     if not parent_run_id and not root_run_id:
         return None
     family_run_ids = {str(run_id) for run_id in (parent_run_id, root_run_id) if run_id}
-    completed_stages_expr = _job_runs_completed_stages_expr(conn, schema=schema)
     rows = conn.execute(
         text(
             f"""
-            SELECT logical_run_id, job_name, status, current_stage, started_at, updated_at, scope_size, dagster_run_id, {completed_stages_expr}
+            SELECT logical_run_id, job_name, status, current_stage, started_at, updated_at, scope_size, dagster_run_id, completed_stages_json
             FROM {qualified_table(schema, "pipeline_job_runs", conn)}
             WHERE job_name = :job_name
               AND status IN :resumable_statuses
@@ -1050,6 +1042,7 @@ def start_or_resume_logical_run(
             "job_name",
             "status",
             "current_stage",
+            "completed_stages_json",
             "dagster_run_id",
             "config_json",
             "scope_size",
@@ -1062,6 +1055,7 @@ def start_or_resume_logical_run(
             ":job_name",
             ":status",
             ":current_stage",
+            ":completed_stages_json",
             ":dagster_run_id",
             ":config_json",
             ":scope_size",
@@ -1074,14 +1068,11 @@ def start_or_resume_logical_run(
             "job_name": job_name,
             "status": LOGICAL_RUN_STATUS_RUNNING,
             "current_stage": initial_stage,
+            "completed_stages_json": json.dumps([]),
             "dagster_run_id": _current_dagster_run_id(context),
             "config_json": _pipeline_config_payload(pipeline_config),
             "scope_size": len(scope),
         }
-        if _job_runs_has_column(conn, schema=schema, column_name="completed_stages_json"):
-            insert_columns.insert(4, "completed_stages_json")
-            insert_values.insert(4, ":completed_stages_json")
-            params["completed_stages_json"] = json.dumps([])
         _ = conn.execute(
             text(
                 f"""
@@ -1286,9 +1277,8 @@ def mark_logical_run_stage_completed(
                     "finished_at = CURRENT_TIMESTAMP",
                 ]
             )
-        if _job_runs_has_column(conn, schema=schema, column_name="completed_stages_json"):
-            params["completed_stages_json"] = _encode_completed_stages(job_name, completed_stages)
-            set_clauses.insert(1, "completed_stages_json = :completed_stages_json")
+        params["completed_stages_json"] = _encode_completed_stages(job_name, completed_stages)
+        set_clauses.insert(1, "completed_stages_json = :completed_stages_json")
         if complete_run:
             params["completed_status"] = LOGICAL_RUN_STATUS_COMPLETED
         _ = conn.execute(

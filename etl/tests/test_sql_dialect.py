@@ -98,11 +98,12 @@ class LogicalJobRunsMariaDBTextTests(unittest.TestCase):
             ],
         )
 
-    def test_fetch_active_run_reads_the_schema_table(self) -> None:
-        conn = _MariaDBConn({"information_schema.columns": [(1,)]})
+    def test_fetch_active_run_selects_completed_stages_directly(self) -> None:
+        conn = _MariaDBConn()
         self.assertIsNone(logical_job_runs.fetch_active_logical_run(conn, schema="pdx", job_name="regular_ingest"))
         self.assertEqual(
-            conn.statements[-1],
+            conn.statements,
+            [
             "\n"
             + "            SELECT logical_run_id, job_name, status, current_stage, dagster_run_id, completed_stages_json\n"
             + "            FROM pdx.pipeline_job_runs\n"
@@ -110,8 +111,33 @@ class LogicalJobRunsMariaDBTextTests(unittest.TestCase):
             + "              AND status = :status\n"
             + "            ORDER BY started_at DESC, logical_run_id DESC\n"
             + "            LIMIT 1\n"
+            + "            "
+            ],
+        )
+
+    def test_table_check_also_checks_the_completed_stages_column(self) -> None:
+        tables = {"information_schema.tables": ["pipeline_job_runs", "pipeline_job_run_agreements"]}
+        conn = _MariaDBConn({**tables, "information_schema.columns": [(1,)]})
+        logical_job_runs.assert_logical_job_run_tables_exist(conn, schema="pdx")
+        self.assertEqual(len(conn.statements), 2)
+        self.assertEqual(
+            conn.statements[1],
+            "\n"
+            + "            SELECT 1\n"
+            + "            FROM information_schema.columns\n"
+            + "            WHERE table_schema = :schema\n"
+            + "              AND table_name = :table_name\n"
+            + "              AND column_name = :column_name\n"
+            + "            LIMIT 1\n"
             + "            ",
         )
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            r"^pdx\.pipeline_job_runs has no completed_stages_json column\. "
+            + r"Apply etl/sql/migrations/20260409_pipeline_job_run_completed_stages\.sql",
+        ):
+            logical_job_runs.assert_logical_job_run_tables_exist(_MariaDBConn(tables), schema="pdx")
 
     def test_claim_update_checks_the_expected_owner(self) -> None:
         conn = _MariaDBConn()
