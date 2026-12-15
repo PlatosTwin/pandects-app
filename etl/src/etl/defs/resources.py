@@ -15,7 +15,7 @@ import yaml
 from pydantic import PrivateAttr
 from typing_extensions import override
 from sqlalchemy import create_engine
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import URL, Engine
 
 from etl.utils import billed
 from etl.models.page_classifier_revamp.inference import ClassifierInference
@@ -156,17 +156,33 @@ class DBResource(dg.ConfigurableResource[object]):
     password: str
     database: str
 
+    _engine: Engine | None = PrivateAttr(default=None)
+
     def get_engine(self) -> Engine:
-        """Create a SQLAlchemy engine for the configured database."""
-        url = (
-            f"mariadb+mysqldb://{self.user}:{self.password}"
-            f"@{self.host}:{self.port}/{self.database}"
-        )
-        return create_engine(
-            url,
-            pool_pre_ping=True,
-            pool_recycle=3600,
-        )
+        """Return this resource's SQLAlchemy engine, created on the first call."""
+        if self._engine is None:
+            url = URL.create(
+                "mariadb+mysqldb",
+                username=self.user,
+                password=self.password,
+                host=self.host,
+                port=int(self.port),
+                database=self.database,
+            )
+            self._engine = create_engine(
+                url,
+                pool_pre_ping=True,
+                pool_recycle=3600,
+            )
+        return self._engine
+
+    @override
+    def teardown_after_execution(self, context: dg.InitResourceContext) -> None:
+        """Close the pooled connections when Dagster releases the resource."""
+        _ = context
+        if self._engine is not None:
+            self._engine.dispose()
+            self._engine = None
 
 
 class ClassifierModel(dg.ConfigurableResource[object]):

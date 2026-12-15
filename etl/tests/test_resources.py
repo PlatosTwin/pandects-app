@@ -4,6 +4,8 @@ from enum import Enum
 from typing import cast
 from unittest.mock import patch
 
+import dagster as dg
+
 from etl.defs.resources import (
     AIRepairAttemptPriority,
     DBResource,
@@ -17,23 +19,56 @@ from etl.defs.resources import (
 
 
 class DBResourceTests(unittest.TestCase):
-    def test_get_engine_enables_stale_connection_protection(self) -> None:
-        db = DBResource(
+    def _db(self, password: str = "password") -> DBResource:
+        return DBResource(
             host="127.0.0.1",
             port="3306",
             user="user",
-            password="password",
+            password=password,
             database="pdx",
         )
 
+    def test_get_engine_enables_stale_connection_protection(self) -> None:
         with patch("etl.defs.resources.create_engine") as mock_create_engine:
-            _ = db.get_engine()
+            _ = self._db().get_engine()
 
-        mock_create_engine.assert_called_once_with(
-            "mariadb+mysqldb://user:password@127.0.0.1:3306/pdx",
-            pool_pre_ping=True,
-            pool_recycle=3600,
+        mock_create_engine.assert_called_once()
+        self.assertEqual(
+            mock_create_engine.call_args.kwargs,
+            {"pool_pre_ping": True, "pool_recycle": 3600},
         )
+
+    def test_get_engine_keeps_special_characters_in_password(self) -> None:
+        engine = self._db(password="p@ss/w:rd%1").get_engine()
+
+        self.assertEqual(engine.url.drivername, "mariadb+mysqldb")
+        self.assertEqual(engine.url.username, "user")
+        self.assertEqual(engine.url.password, "p@ss/w:rd%1")
+        self.assertEqual(engine.url.host, "127.0.0.1")
+        self.assertEqual(engine.url.port, 3306)
+        self.assertEqual(engine.url.database, "pdx")
+
+    def test_get_engine_returns_one_engine_per_resource(self) -> None:
+        db = self._db()
+
+        with patch("etl.defs.resources.create_engine") as mock_create_engine:
+            first = db.get_engine()
+            second = db.get_engine()
+
+        self.assertIs(first, second)
+        mock_create_engine.assert_called_once()
+
+    def test_teardown_disposes_the_engine(self) -> None:
+        db = self._db()
+
+        with patch("etl.defs.resources.create_engine") as mock_create_engine:
+            engine = db.get_engine()
+            db.teardown_after_execution(cast(dg.InitResourceContext, cast(object, None)))
+            replacement = db.get_engine()
+
+        engine.dispose.assert_called_once_with()
+        self.assertEqual(mock_create_engine.call_count, 2)
+        self.assertIsNot(replacement, None)
 
 
 class TaggingModelTests(unittest.TestCase):
