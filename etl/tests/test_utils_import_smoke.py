@@ -31,6 +31,7 @@ _UTILS_MODULES = (
     "section_text_search",
     "sql_dialect",
     "summary_data",
+    "taxonomy_tree_sql",
 )
 
 _TOOLS_MODULES = (

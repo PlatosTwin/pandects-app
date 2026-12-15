@@ -19,10 +19,14 @@ import time
 import json
 import logging
 import pickle
+import itertools
+import shutil
 from collections import Counter
+import dataclasses
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from collections.abc import Sequence
 from typing import cast, Literal
 
 # Environment config
@@ -51,7 +55,10 @@ from optuna.exceptions import TrialPruned
 from optuna_integration import PyTorchLightningPruningCallback
 
 # Local modules
+from etl.domain.h_taxonomy import TaxonomyInput
+
 from .taxonomy_constants import (
+    MODEL_FILES_DIR,
     TAXONOMY_CKPT_PATH,
     TAXONOMY_VECTORIZER_PATH,
     TAXONOMY_TITLE_RULES_PATH,
@@ -70,9 +77,6 @@ from .taxonomy_text import (
 from .inference import LogitsOutput, TaxonomyInference
 from .model_score import normalized_weights, validate_model_score_weights
 from .title_rules import resolve_title_rule_label, sort_prefix_rules
-
-_ = seed_everything(42, workers=True, verbose=False)
-torch.set_float32_matmul_precision("high")
 
 logger = logging.getLogger(__name__)
 
@@ -115,8 +119,135 @@ class TaxonomyConfig:
     title_rules_path: str | None = None
     dataloader_num_workers: int = 0
     gradient_clip_val: float = 1.0
-    # None writes over the served files in model_files/ and eval_metrics/.
+    # None: a new folder, model_files/candidates/<UTC timestamp>/. The trainer
+    # never writes the served files; promote_candidate copies a candidate over them.
     output_dir: str | None = None
+
+
+def _seed_and_set_matmul_precision() -> None:
+    """Seed every random generator and set the float32 matmul precision for a run.
+
+    Called by the trainer and the CLI, never at import: importing this module
+    must not change global random or torch state.
+    """
+    _ = seed_everything(42, workers=True, verbose=False)
+    torch.set_float32_matmul_precision("high")
+
+
+def _utc_stamp() -> str:
+    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+
+
+_candidate_counter = itertools.count(1)
+
+
+def _new_candidate_dir() -> str:
+    # The pid and counter keep two trainers started in the same second apart.
+    name = f"{_utc_stamp()}-{os.getpid()}-{next(_candidate_counter)}"
+    return str(MODEL_FILES_DIR / "candidates" / name)
+
+
+# The files production loads. The vectorizer exists only for a TF-IDF model.
+_SERVED_PATHS: tuple[str, ...] = (
+    TAXONOMY_CKPT_PATH,
+    TAXONOMY_TITLE_RULES_PATH,
+    TAXONOMY_EVAL_METRICS_PATH,
+    TAXONOMY_VECTORIZER_PATH,
+)
+_CKPT_NAME = Path(TAXONOMY_CKPT_PATH).name
+_VECTORIZER_NAME = Path(TAXONOMY_VECTORIZER_PATH).name
+
+
+def _candidate_mode(ckpt_path: Path) -> str:
+    """The `mode` that a checkpoint's hyper_parameters store: "tfidf" or "transformer"."""
+    checkpoint_obj = cast(object, torch.load(ckpt_path, map_location="cpu"))
+    hyper_parameters = (
+        checkpoint_obj.get("hyper_parameters") if isinstance(checkpoint_obj, dict) else None
+    )
+    mode = hyper_parameters.get("mode") if isinstance(hyper_parameters, dict) else None
+    if mode not in ("transformer", "tfidf"):
+        raise ValueError(f"Checkpoint {ckpt_path} has no valid `mode`; got {mode!r}.")
+    return cast(str, mode)
+
+
+def _serves_from(folder: Path, served_paths: Sequence[str]) -> bool:
+    """True when `folder` holds a served file, so a candidate there would overwrite it."""
+    return any(
+        (folder / Path(path).name).resolve() == Path(path).resolve() for path in served_paths
+    )
+
+
+def _replace_atomically(source: Path, target: Path) -> None:
+    """Copy `source` to a temp file beside `target`, then rename it over `target`."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_name(f".{target.name}.promote-tmp")
+    try:
+        _ = shutil.copy2(source, tmp)
+        os.replace(tmp, target)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def promote_candidate(
+    candidate_dir: str,
+    *,
+    served_paths: Sequence[str] = _SERVED_PATHS,
+    backup_dir: str | None = None,
+) -> Path:
+    """Copy a trained candidate over the served model files and return the backup folder.
+
+    Checks the candidate first: it must hold the checkpoint, the title rules and
+    the eval metrics, plus the vectorizer when its checkpoint mode is tfidf.
+    Then copies every served file that exists into `backup_dir` (default
+    model_files/backup/<UTC timestamp>/) and replaces each served file with the
+    candidate's, the checkpoint last. A transformer candidate has no vectorizer,
+    so the served one is removed and kept only in the backup. If any step
+    fails, the served files are put back from the backup before the error is
+    raised, so they are never a mix of old and new.
+    """
+    candidate = Path(candidate_dir)
+    if _serves_from(candidate, served_paths):
+        raise ValueError(f"Candidate folder {candidate} holds the served files; nothing to promote.")
+    required = [
+        Path(path).name for path in served_paths if Path(path).name != _VECTORIZER_NAME
+    ]
+    missing = [name for name in required if not (candidate / name).is_file()]
+    if not missing and _candidate_mode(candidate / _CKPT_NAME) == "tfidf":
+        missing = [
+            Path(path).name
+            for path in served_paths
+            if Path(path).name == _VECTORIZER_NAME and not (candidate / _VECTORIZER_NAME).is_file()
+        ]
+    if missing:
+        raise FileNotFoundError(
+            f"Candidate folder {candidate} is missing {', '.join(missing)}; nothing was promoted."
+        )
+
+    backup = Path(backup_dir) if backup_dir is not None else MODEL_FILES_DIR / "backup" / _utc_stamp()
+    backup.mkdir(parents=True, exist_ok=False)
+    served_files = [Path(path) for path in served_paths]
+    for served in served_files:
+        if served.is_file():
+            _ = shutil.copy2(served, backup / served.name)
+
+    # The checkpoint goes last: until it is in place, the old checkpoint is served.
+    ordered = sorted(served_files, key=lambda served: served.name == _CKPT_NAME)
+    try:
+        for served in ordered:
+            source = candidate / served.name
+            if source.is_file():
+                _replace_atomically(source, served)
+            elif served.is_file():
+                served.unlink()
+    except BaseException:
+        for served in served_files:
+            saved = backup / served.name
+            if saved.is_file():
+                _replace_atomically(saved, served)
+            elif served.is_file():
+                served.unlink()
+        raise
+    return backup
 
 
 def _artifact_path(output_dir: str | None, default_path: str) -> str:
@@ -136,7 +267,11 @@ class TaxonomyTrainer:
     """
 
     def __init__(self, cfg: TaxonomyConfig) -> None:
-        self.cfg: TaxonomyConfig = cfg
+        _seed_and_set_matmul_precision()
+        # A copy: the trainer sets output_dir and the tuned threshold on its own config.
+        self.cfg: TaxonomyConfig = dataclasses.replace(
+            cfg, output_dir=cfg.output_dir if cfg.output_dir is not None else _new_candidate_dir()
+        )
         self._validate_model_score_config()
         if float(self.cfg.gradient_clip_val) < 0.0:
             raise ValueError("`gradient_clip_val` must be >= 0.")
@@ -1770,7 +1905,7 @@ class TaxonomyTrainer:
             raise RuntimeError("Missing `test_rows['section_text']` for test evaluation.")
 
         y_true = np.asarray(cast(list[list[int]], label_vectors_obj), dtype=np.int64)
-        test_inputs = [
+        test_inputs: list[TaxonomyInput] = [
             {
                 "article_title": str(a),
                 "section_title": str(s),
@@ -1910,6 +2045,7 @@ class TaxonomyTrainer:
             threshold_sweep=threshold_sweep,
         )
         logger.info("Saved test evaluation metrics to %s", eval_metrics_path)
+        logger.info("Wrote the candidate model to %s", self.cfg.output_dir)
 
     def _trainer_precision(self) -> PrecisionInput:
         if self.device in ("mps", "cuda"):
@@ -1973,15 +2109,37 @@ def _parse_cli_args() -> argparse.Namespace:
         default=None,
         help=(
             "Folder for the checkpoint, TF-IDF vectorizer, title rules and eval metrics. "
-            "Default: write over the files that production loads, in model_files/ and "
-            "eval_metrics/. In test mode, read the model from this folder."
+            "Default in train mode: a new folder, model_files/candidates/<UTC timestamp>/. "
+            "In test mode, read the model from this folder; default: the served model."
+        ),
+    )
+    _ = parser.add_argument(
+        "--promote",
+        action="store_true",
+        help=(
+            "Train mode only. After training, back up the served model files to "
+            "model_files/backup/<UTC timestamp>/ and copy the candidate over them."
         ),
     )
 
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.promote and args.mode != "train":
+        parser.error("--promote works only with --mode train.")
+    if (
+        args.promote
+        and args.output_dir is not None
+        and _serves_from(Path(cast(str, args.output_dir)), _SERVED_PATHS)
+    ):
+        parser.error("--promote needs an --output-dir apart from the served model files.")
+    if args.promote and (args.title_rules_path or args.eval_metrics_path):
+        parser.error(
+            "--promote needs every file in the candidate folder; "
+            "do not pass --title-rules-path or --eval-metrics-path."
+        )
+    return args
 
 
-def _load_test_samples() -> list[dict[str, str]]:
+def _load_test_samples() -> list[TaxonomyInput]:
     return [
         {
             "article_title": "Representations and Warranties",
@@ -2002,6 +2160,7 @@ def main() -> None:
     """
     args = _parse_cli_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
+    _seed_and_set_matmul_precision()
     if args.mode == "train":
         cfg = TaxonomyConfig(
             data_parquet=str(args.data_parquet),
@@ -2040,6 +2199,10 @@ def main() -> None:
         )
         trainer = TaxonomyTrainer(cfg)
         trainer.run()
+        if args.promote:
+            candidate_dir = cast(str, trainer.cfg.output_dir)
+            backup = promote_candidate(candidate_dir)
+            logger.info("Promoted %s to the served model; the old files are in %s", candidate_dir, backup)
         return
 
     output_dir = cast(str | None, args.output_dir)

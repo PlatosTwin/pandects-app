@@ -21,7 +21,7 @@ tools/            hand-run operator tools (python -m etl.tools.<name>)
 | `domain/` | The logic of each stage: parsing, rules, prompt building, output parsing | Does not import `dagster`. Imports `models/` and `utils/`. One exception today: `domain/a_staging.py` imports `PipelineConfig` from `defs/resources.py`. |
 | `models/` | Model code, training scripts and inference wrappers | Does not import `defs/`. |
 | `utils/` | Shared helpers and operator tools | Some operator tools import `defs/` (for example `post_asset_refresh.py`, `logical_job_runs/`). |
-| `tools/` | Hand-run tools for backfills, audits and evaluations. None runs in a Dagster job. | May import everything except `agent/`. Nothing outside `tools/` imports them. |
+| `tools/` | Hand-run tools for backfills, audits and evaluations. None runs in a Dagster job. | May import everything except `agent/`. No pipeline code imports them. |
 
 Put logic that a test can call without Dagster in `domain/`. Keep `defs/` to database reads and writes, batching, run state and Dagster wiring.
 
