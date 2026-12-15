@@ -84,7 +84,7 @@ Never edit these by hand. Change the source and run the command.
 | `docs/static/llms*` (git-ignored) | `yarn gen-llms` in `docs/` (part of the docs build) | Docs pages and the API spec |
 | `bulk/changelog/CHANGELOG.md`, `docs/docs/guides/changelog.md` | `python3 bulk/changelog/render_changelog.py render` (needs PyYAML) | `bulk/changelog/changelog.yml` |
 | `bulk/schema_docs/pandects.dbml`, `docs/docs/guides/bulk-data-schema.md` | `bulk/schema_docs/generate_schema_docs.py` (needs the live database; maintainer only) | `bulk/schema_docs/table_docs.yml` and the database schema |
-| `etl/tests/fixtures/reader_offset_contract/expected.json` | `REGEN_READER_CONTRACT=1` with `tests.test_reader_offset_contract`, from `etl/` | `etl/src/etl/domain/reader_index.py` |
+| `etl/tests/fixtures/reader_offset_contract/expected.json` | `REGEN_READER_CONTRACT=1` with `tests.test_reader_offset_contract`, from `etl/` | `etl/src/etl/domain/reader_index/` |
 | `graphify-out/**` | The `Graphify Graph` workflow, on each push to `main` | The whole repo |
 
 CI fails on a stale spec (`export_openapi --check`, `npm run check:api`). `backend/tests/test_changelog.py` checks the changelog renders. Never commit `graphify-out/` from a branch.
