@@ -12,7 +12,7 @@ from typing import cast
 from fakes import FakeResult, RecordingConnection
 from sqlalchemy.engine import Connection
 
-from etl.domain.gating import apply_tagged_outputs_gating, apply_xml_gating
+from etl.utils.gating_sql import apply_tagged_outputs_gating, apply_xml_gating
 
 
 def _normalize(sql: str) -> str:

@@ -16,3 +16,6 @@ class PrintLogger:
 
     def info(self, msg: str) -> None:
         print(msg)
+
+    def warning(self, msg: str) -> None:
+        print(f"WARNING: {msg}")

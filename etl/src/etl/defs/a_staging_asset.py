@@ -22,6 +22,7 @@ from etl.defs.resources import DBResource, PipelineConfig
 from etl.domain.a_staging import (
     FilingMetadata,
     StagedFiling,
+    StagingFetchSettings,
     fetch_document_signature,
     fetch_new_filings_sec_index,
 )
@@ -779,6 +780,12 @@ def _run_staging(
 
     classifier = ExhibitClassifier.load(_get_exhibit_classifier_path())
     staging_context = _DagsterContextAdapter(context)
+    fetch_settings = StagingFetchSettings(
+        rate_limit_max_requests=pipeline_config.staging_rate_limit_max_requests,
+        rate_limit_window_seconds=pipeline_config.staging_rate_limit_window_seconds,
+        max_workers=pipeline_config.staging_max_workers,
+        use_keyword_filter=pipeline_config.staging_use_keyword_filter,
+    )
 
     days_to_fetch = max(0, (target_date - last_run.date()).days)
     if days_to_fetch == 0:
@@ -835,7 +842,7 @@ def _run_staging(
                         exhibit_classifier=classifier,
                         context=staging_context,
                         start_date=start_date_for_fetch,
-                        pipeline_config=pipeline_config,
+                        fetch_settings=fetch_settings,
                         days_override=1,
                     )
                 except SecFetchError as exc:

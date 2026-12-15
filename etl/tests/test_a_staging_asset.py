@@ -14,7 +14,12 @@ from sqlalchemy.exc import OperationalError
 
 from etl.defs.a_staging_asset import _latest_sec_index_date_available, staging_asset
 from etl.defs.resources import DBResource, PipelineConfig
-from etl.domain.a_staging import FilingMetadata, StagedFiling, classify_exhibit_candidates
+from etl.domain.a_staging import (
+    FilingMetadata,
+    StagedFiling,
+    StagingFetchSettings,
+    classify_exhibit_candidates,
+)
 from etl.utils.sec_fetch import (
     DailyIndexListing,
     ExhibitCandidate,
@@ -31,6 +36,10 @@ from etl.utils.sec_fetch import (
     parse_daily_index_listing,
     parse_form_index_text,
     parse_index_file,
+)
+
+_FETCH_SETTINGS = StagingFetchSettings(
+    rate_limit_max_requests=10, rate_limit_window_seconds=1.025, max_workers=1, use_keyword_filter=True
 )
 
 _QTR1 = "https://www.sec.gov/Archives/edgar/daily-index/2026/QTR1"
@@ -570,7 +579,7 @@ class StagingAssetTests(unittest.TestCase):
                     exhibit_classifier=cast(object, None),  # pyright: ignore[reportArgumentType]
                     context=_ParseContext(),
                     start_date="2026-03-11",
-                    pipeline_config=PipelineConfig(),
+                    fetch_settings=_FETCH_SETTINGS,
                     days_override=1,
                 )
                 with self.subTest(label):
@@ -650,7 +659,7 @@ class StagingAssetTests(unittest.TestCase):
                 exhibit_classifier=cast(object, None),  # pyright: ignore[reportArgumentType]
                 context=context,
                 start_date="2026-03-11",
-                pipeline_config=PipelineConfig(),
+                fetch_settings=_FETCH_SETTINGS,
                 days_override=1,
             )
 
@@ -673,6 +682,7 @@ class StagingAssetTests(unittest.TestCase):
         cutoff: datetime.date | None = None,
         listing_get: object = None,
         last_run: datetime.datetime | None = None,
+        config_overrides: dict[str, object] | None = None,
     ) -> tuple[object, _FakeConn, _FakeLog, MagicMock]:
         """Run staging from a cursor at 2026-03-10 (a Tuesday) with fakes.
 
@@ -686,7 +696,10 @@ class StagingAssetTests(unittest.TestCase):
         log = _FakeLog()
         context = SimpleNamespace(log=log)
         db = SimpleNamespace(database="pdx", get_engine=lambda: engine)
-        pipeline_config = PipelineConfig(staging_target_date=target_date)
+        pipeline_config = PipelineConfig(
+            staging_target_date=target_date,
+            **(config_overrides or {}),  # pyright: ignore[reportArgumentType]
+        )
 
         def _listing_factory(staging_context: object, _config: object) -> DailyIndexListing:
             if listing_get is None:
@@ -1110,6 +1123,29 @@ class StagingAssetTests(unittest.TestCase):
                 "PROGRESS staging 3/4 days, 0 filings",
                 "PROGRESS staging 4/4 days, 0 filings",
             ],
+        )
+
+    def test_staging_asset_passes_the_staging_settings_to_the_fetch(self) -> None:
+        outcome, _, _, fetch_new_filings = self._run_asset(
+            target_date="2026-03-11",
+            fetch_side_effect=[[]],
+            config_overrides={
+                "staging_rate_limit_max_requests": 3,
+                "staging_rate_limit_window_seconds": 2.5,
+                "staging_max_workers": 2,
+                "staging_use_keyword_filter": False,
+            },
+        )
+
+        self.assertEqual(outcome, 0)
+        self.assertEqual(
+            fetch_new_filings.call_args.kwargs["fetch_settings"],
+            StagingFetchSettings(
+                rate_limit_max_requests=3,
+                rate_limit_window_seconds=2.5,
+                max_workers=2,
+                use_keyword_filter=False,
+            ),
         )
 
     def test_staging_asset_upsert_error_keeps_its_type(self) -> None:
