@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `af5f7f19`
+- Built from commit: `29699b3e`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -574,10 +574,10 @@
   .github/workflows/backend-quality.yml → backend/ARCHITECTURE.md
 - `10.9.1 After the flag went on (2026-11-18)` --references--> `tocEntryOutlineId()`  [INFERRED]
   docs/plans/smart-reader.md → frontend/client/lib/reader-index.ts
-- `6.1 Enricher (ETL)` --references--> `text_hash()`  [INFERRED]
-  docs/plans/smart-reader.md → etl/src/etl/domain/reader_index/texts.py
 - `6.3 Payload and the anchor contract` --references--> `normalizeXmlText()`  [INFERRED]
   docs/plans/smart-reader.md → frontend/client/lib/agreement-toc-text.ts
+- `6.1 Enricher (ETL)` --references--> `text_hash()`  [INFERRED]
+  docs/plans/smart-reader.md → etl/src/etl/domain/reader_index/texts.py
 - `6.4 API` --references--> `get_section()`  [INFERRED]
   docs/plans/smart-reader.md → backend/services/agreements/reads.py
 
@@ -2197,7 +2197,7 @@ Nodes (3): _csv_arg(), list_favorites(), list_favorites()
   docs/docs/pandects/list-dumps.api.mdx · relation: conceptually_related_to
 
 ## Knowledge Gaps
-- **44 isolated node(s):** `Public dump table allowlist`, `Bulk tooling dependencies (boto3, PyMySQL, PyYAML)`, `etl`, `RFC-8252`, `linkify` (+39 more)
+- **44 isolated node(s):** `Public dump table allowlist`, `Bulk tooling dependencies (boto3, PyMySQL, PyYAML)`, `etl`, `linkify`, `RFC-6749` (+39 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 5865 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **182 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
@@ -2205,13 +2205,13 @@ Nodes (3): _csv_arg(), list_favorites(), list_favorites()
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `10.21 Enricher 0.10.0: blind body sample, body clause rules and the second review (2026-11-20)` connect `re` to `labels.py`, `10. Phases`, `reader-index.ts`, `TableOfContents.tsx`?**
-  _High betweenness centrality (0.146) - this node is a cross-community bridge._
+  _High betweenness centrality (0.162) - this node is a cross-community bridge._
 - **What connects `Public dump table allowlist`, `Bulk tooling dependencies (boto3, PyMySQL, PyYAML)`, `etl` to the rest of the system?**
   _44 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `DBResource` be split into smaller, more focused modules?**
   _Cohesion score 0.06352718078381796 - nodes in this community are weakly interconnected._
 - **Why does `ReaderOutlineNode` connect `TableOfContents.tsx` to `AgreementReader.tsx`, `re`, `ReaderOverlayLayer.tsx`, `reader-index.ts`?**
-  _High betweenness centrality (0.130) - this node is a cross-community bridge._
+  _High betweenness centrality (0.146) - this node is a cross-community bridge._
 - **Should `k_tax_module_asset.py` be split into smaller, more focused modules?**
   _Cohesion score 0.046492921492921495 - nodes in this community are weakly interconnected._
 
