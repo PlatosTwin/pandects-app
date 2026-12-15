@@ -1,4 +1,3 @@
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false
 """Restore word spaces the page text lost, and drop spaces it added, using the filed page.
 
 The HTML page text loses or gains white space at a few kinds of markup:
@@ -40,6 +39,7 @@ from __future__ import annotations
 import html
 import re
 from dataclasses import dataclass, field
+from typing import cast
 from collections.abc import Mapping
 
 from bs4 import BeautifulSoup
@@ -461,7 +461,7 @@ def _candidates(view: _PageView, words: set[str]) -> tuple[list[int], list[int]]
 
 def _letter_words(words: set[str]) -> set[str]:
     """The casefolded letter runs of a page's words ("Aktiengesellschaft," -> "aktiengesellschaft")."""
-    return {run.casefold() for word in words for run in _LETTER_RUN_RE.findall(word)}
+    return {run.casefold() for word in words for run in cast("list[str]", _LETTER_RUN_RE.findall(word))}
 
 
 @dataclass

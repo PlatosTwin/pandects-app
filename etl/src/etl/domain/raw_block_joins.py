@@ -1,4 +1,3 @@
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false
 """Join page-text paragraphs that the raw HTML prints as one block.
 
 HTML page extraction sometimes breaks one printed paragraph into several
@@ -483,7 +482,7 @@ def join_raw_block_splits(page_text: str, raw_html: str | None, *, collect: bool
     # Most pages have textual candidates but no junction that is unbroken in
     # the raw; check that cheaply before parsing the page.
     cheap = _prefilter_alnum(raw_html)
-    keyed = []
+    keyed: list[tuple[int, int, str, str, bool]] = []
     for candidate in candidates:
         ka, kb = last_alnum_of_line.get(candidate[0]), first_alnum_of_line.get(candidate[1])
         if ka is None or kb is None or kb != ka + 1:

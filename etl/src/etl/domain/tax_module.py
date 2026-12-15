@@ -1,14 +1,16 @@
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportExplicitAny=false
 from __future__ import annotations
 
 import json
 import re
 import uuid
 from html import unescape
-from typing import Any, TypedDict
+from typing import Any, TypedDict, cast
 
 from etl.domain.g_sections import parse_section_standard_ids
 
+
+# A JSON-shaped dict: a JSON schema, a request body, or a taxonomy node.
+_JsonDict = dict[str, Any]  # pyright: ignore[reportExplicitAny]
 
 _TAG_RE = re.compile(r"<[^>]+>")
 _SPACE_RE = re.compile(r"\s+")
@@ -398,7 +400,7 @@ def extract_tax_clauses(row: TaxSectionRow) -> list[TaxClauseRecord]:
     return _tax_clause_records_from_candidates(row, clauses)
 
 
-_TAX_MODULE_RESPONSE_SCHEMA: dict[str, Any] = {
+_TAX_MODULE_RESPONSE_SCHEMA: _JsonDict = {
     "type": "object",
     "properties": {
         "assignments": {
@@ -419,11 +421,11 @@ _TAX_MODULE_RESPONSE_SCHEMA: dict[str, Any] = {
 }
 
 
-def tax_module_response_schema() -> dict[str, Any]:
+def tax_module_response_schema() -> _JsonDict:
     return _TAX_MODULE_RESPONSE_SCHEMA
 
 
-def build_tax_clause_llm_instructions(taxonomy_json: list[dict[str, Any]]) -> str:
+def build_tax_clause_llm_instructions(taxonomy_json: list[_JsonDict]) -> str:
     taxonomy_json_text = json.dumps(taxonomy_json, ensure_ascii=False)
     return f"""
 # Identity
@@ -480,9 +482,9 @@ def build_tax_clause_llm_request_body(
     *,
     custom_id: str,
     clause_payloads: list[str],
-    taxonomy_json: list[dict[str, Any]],
+    taxonomy_json: list[_JsonDict],
     model: str,
-) -> dict[str, Any]:
+) -> _JsonDict:
     return {
         "custom_id": custom_id,
         "method": "POST",
@@ -505,23 +507,25 @@ def build_tax_clause_llm_request_body(
 
 
 def parse_tax_clause_llm_response_text(raw_text: str) -> dict[str, list[str]]:
-    obj = json.loads(raw_text)
+    obj = cast(object, json.loads(raw_text))
     if not isinstance(obj, dict):
         raise ValueError("Response JSON is not an object.")
+    obj = cast("dict[str, object]", obj)
     assignments = obj.get("assignments")
     if not isinstance(assignments, list):
         raise ValueError("Missing assignments list.")
     parsed: dict[str, list[str]] = {}
-    for assignment in assignments:
+    for assignment in cast("list[object]", assignments):
         if not isinstance(assignment, dict):
             raise ValueError("Assignment is not an object.")
+        assignment = cast("dict[str, object]", assignment)
         clause_uuid = assignment.get("clause_uuid")
         categories = assignment.get("categories")
         if not isinstance(clause_uuid, str):
             raise ValueError("clause_uuid must be a string.")
         if not isinstance(categories, list) or not all(
-            isinstance(category, str) for category in categories
+            isinstance(category, str) for category in cast("list[object]", categories)
         ):
             raise ValueError("categories must be a list of strings.")
-        parsed[clause_uuid] = [category.strip() for category in categories if category.strip()]
+        parsed[clause_uuid] = [category.strip() for category in cast("list[str]", categories) if category.strip()]
     return parsed

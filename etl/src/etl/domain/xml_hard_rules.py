@@ -1,10 +1,8 @@
 """Hard rules that decide whether an agreement XML tree is valid."""
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
 
 import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
-from typing import Dict, List, Tuple
 
 from etl.domain.roman import roman_to_int
 
@@ -154,7 +152,7 @@ OMITTED_EMPTY_ARTICLE_RE = re.compile(
 class XMLHardRuleViolation:
     reason_code: str
     reason_detail: str
-    page_uuids: Tuple[str, ...]
+    page_uuids: tuple[str, ...]
 
 
 # Four article-number parsers, kept apart because they accept different titles:
@@ -282,7 +280,7 @@ def _article_sort_key(title: str) -> float | None:
     return None
 
 
-def extract_section_numbers(title: str) -> Tuple[int, int] | None:
+def extract_section_numbers(title: str) -> tuple[int, int] | None:
     match = SECTION_NUMBER_RE.match(title)
     if not match:
         return None
@@ -305,7 +303,7 @@ def _section_title_has_letter_suffix(title: str) -> bool:
     return SECTION_LETTER_SUFFIX_RE.match(title, match.end()) is not None
 
 
-def _article_uses_local_one_section_numbering(section_children: List[ET.Element]) -> bool:
+def _article_uses_local_one_section_numbering(section_children: list[ET.Element]) -> bool:
     if not section_children:
         return False
     for expected_section_num, section_elem in enumerate(section_children, start=1):
@@ -365,8 +363,8 @@ def _article_text_starts_with_section_heading(
     return False
 
 
-def _iter_nonempty_text_nodes(root: ET.Element) -> List[str]:
-    values: List[str] = []
+def _iter_nonempty_text_nodes(root: ET.Element) -> list[str]:
+    values: list[str] = []
     for node in root.iter():
         if node.tag == "pageUUID":
             continue
@@ -379,11 +377,11 @@ def _iter_nonempty_text_nodes(root: ET.Element) -> List[str]:
     return values
 
 
-def extract_toc_section_sequences(root: ET.Element) -> Dict[int, List[int]]:
+def extract_toc_section_sequences(root: ET.Element) -> dict[int, list[int]]:
     toc = root.find("tableOfContents")
     if toc is None:
         return {}
-    sequences: Dict[int, List[int]] = {}
+    sequences: dict[int, list[int]] = {}
     toc_text = "\n".join(_iter_nonempty_text_nodes(toc))
     for match in TOC_SECTION_NUMBER_RE.finditer(toc_text):
         article_num = int(match.group("article"))
@@ -392,16 +390,16 @@ def extract_toc_section_sequences(root: ET.Element) -> Dict[int, List[int]]:
     return sequences
 
 
-def extract_body_section_sequences(root: ET.Element) -> Dict[int, List[int]]:
+def extract_body_section_sequences(root: ET.Element) -> dict[int, list[int]]:
     body = root.find("body")
     if body is None:
         return {}
-    sequences: Dict[int, List[int]] = {}
+    sequences: dict[int, list[int]] = {}
     for article_elem in [child for child in list(body) if child.tag == "article"]:
         article_num = _extract_article_number_from_elem(article_elem)
         if article_num is None:
             continue
-        article_sequence: List[int] = []
+        article_sequence: list[int] = []
         for section_elem in [child for child in list(article_elem) if child.tag == "section"]:
             section_title = section_elem.attrib.get("title", "")
             parsed_numbers = extract_section_numbers(section_title)
@@ -416,11 +414,11 @@ def extract_body_section_sequences(root: ET.Element) -> Dict[int, List[int]]:
     return sequences
 
 
-def extract_body_page_uuid_article_map(root: ET.Element) -> Dict[str, Tuple[int, ...]]:
+def extract_body_page_uuid_article_map(root: ET.Element) -> dict[str, tuple[int, ...]]:
     body = root.find("body")
     if body is None:
         return {}
-    page_articles: Dict[str, List[int]] = {}
+    page_articles: dict[str, list[int]] = {}
     for article_elem in [child for child in list(body) if child.tag == "article"]:
         article_num = _extract_article_number_from_elem(article_elem)
         if article_num is None:
@@ -499,7 +497,7 @@ def toc_consistent_article_numbers(root: ET.Element) -> set[int]:
 
 
 def toc_has_matching_local_gap(
-    toc_sequences: Dict[int, List[int]],
+    toc_sequences: dict[int, list[int]],
     *,
     article_num: int | None,
     expected_section_num: int,
@@ -522,7 +520,7 @@ def toc_has_matching_local_gap(
     )
 
 
-def _collect_page_uuids(root: ET.Element) -> Tuple[str, ...]:
+def _collect_page_uuids(root: ET.Element) -> tuple[str, ...]:
     attr_uuid = (
         root.attrib.get("pageUUID")
         or root.attrib.get("page_uuid")
@@ -532,7 +530,7 @@ def _collect_page_uuids(root: ET.Element) -> Tuple[str, ...]:
         attr_uuid = attr_uuid.strip()
         if attr_uuid:
             return (attr_uuid,)
-    page_uuids: List[str] = []
+    page_uuids: list[str] = []
     seen: set[str] = set()
     for node in root.iter("pageUUID"):
         text_val = (node.text or "").strip()
@@ -553,8 +551,8 @@ def _section_title_has_additional_numbering(title: str) -> bool:
     return re.search(r"\b(?:SECTIONS?\s+)?\d+\s*\.\s*\d+\b", suffix, re.IGNORECASE) is not None
 
 
-def _merge_page_uuid_targets(*page_uuid_groups: Tuple[str, ...]) -> Tuple[str, ...]:
-    merged: List[str] = []
+def _merge_page_uuid_targets(*page_uuid_groups: tuple[str, ...]) -> tuple[str, ...]:
+    merged: list[str] = []
     seen: set[str] = set()
     for group in page_uuid_groups:
         for page_uuid in group:
@@ -603,11 +601,11 @@ def _section_body_number_mention_page_uuids(
     *,
     article_num: int,
     section_num: int,
-) -> Tuple[str, ...]:
+) -> tuple[str, ...]:
     pattern = _section_number_search_pattern(article_num, section_num)
-    page_uuids: List[str] = []
+    page_uuids: list[str] = []
 
-    def add_page_uuids(values: Tuple[str, ...]) -> None:
+    def add_page_uuids(values: tuple[str, ...]) -> None:
         for page_uuid in values:
             if page_uuid not in page_uuids:
                 page_uuids.append(page_uuid)
@@ -638,7 +636,7 @@ def _text_starts_with_article_heading(text_value: str, article_num: int) -> bool
     return extract_section_numbers(text_value) is None
 
 
-def _nearest_page_uuid_for_child(parent: ET.Element, child_index: int) -> Tuple[str, ...]:
+def _nearest_page_uuid_for_child(parent: ET.Element, child_index: int) -> tuple[str, ...]:
     children = list(parent)
     child_page_uuids = _collect_page_uuids(children[child_index])
     if child_page_uuids:
@@ -663,8 +661,8 @@ def _article_heading_page_uuids_in_section(
     section_elem: ET.Element,
     *,
     article_num: int,
-) -> Tuple[str, ...]:
-    page_uuids: List[str] = []
+) -> tuple[str, ...]:
+    page_uuids: list[str] = []
     for idx, child in enumerate(list(section_elem)):
         if child.tag in {"page", "pageUUID"}:
             continue
@@ -677,8 +675,8 @@ def _article_heading_page_uuids_in_section(
     return tuple(page_uuids)
 
 
-def _toc_marker_page_uuids_in_section(section_elem: ET.Element) -> Tuple[str, ...]:
-    page_uuids: List[str] = []
+def _toc_marker_page_uuids_in_section(section_elem: ET.Element) -> tuple[str, ...]:
+    page_uuids: list[str] = []
     for idx, child in enumerate(list(section_elem)):
         if child.tag in {"page", "pageUUID"}:
             continue
@@ -695,8 +693,8 @@ def _target_section_article_mismatch_page_uuids(
     *,
     previous_section_elem: ET.Element | None,
     section_article_num: int,
-    section_page_uuids: Tuple[str, ...],
-) -> Tuple[str, ...]:
+    section_page_uuids: tuple[str, ...],
+) -> tuple[str, ...]:
     if previous_section_elem is None:
         return section_page_uuids
     previous_article_heading_page_uuids = _article_heading_page_uuids_in_section(
@@ -711,11 +709,11 @@ def _target_section_article_mismatch_page_uuids(
     )
 
 
-def _iter_body_number_search_values(root: ET.Element) -> List[str]:
+def _iter_body_number_search_values(root: ET.Element) -> list[str]:
     body = root.find("body")
     if body is None:
         return []
-    values: List[str] = []
+    values: list[str] = []
     for node in body.iter():
         if node.tag == "pageUUID":
             continue
@@ -781,9 +779,9 @@ def _target_section_non_sequential_page_uuids(
     section_article_num: int,
     expected_section_num: int,
     found_section_num: int,
-    current_page_uuids: Tuple[str, ...],
-    previous_page_uuids: Tuple[str, ...],
-) -> Tuple[str, ...]:
+    current_page_uuids: tuple[str, ...],
+    previous_page_uuids: tuple[str, ...],
+) -> tuple[str, ...]:
     """
     Target the page most likely to contain the root cause of a numbering gap.
 
@@ -823,7 +821,7 @@ def _target_section_non_sequential_page_uuids(
     return current_page_uuids
 
 
-def _article_number_gap_violations(articles: List[ET.Element]) -> List[XMLHardRuleViolation]:
+def _article_number_gap_violations(articles: list[ET.Element]) -> list[XMLHardRuleViolation]:
     """Flag adjacent whole-number articles whose numbers skip (Article 8 then Article 10).
 
     An untagged article heading folds the whole article into the previous one, and the
@@ -837,8 +835,8 @@ def _article_number_gap_violations(articles: List[ET.Element]) -> List[XMLHardRu
     headings take too many forms ("5. Indemnification.", "A RTICLE V", "ARTICLE FIVE")
     to prove a number absent, so a genuine source skip is hand-accepted.
     """
-    violations: List[XMLHardRuleViolation] = []
-    previous: Tuple[int, ET.Element] | None = None
+    violations: list[XMLHardRuleViolation] = []
+    previous: tuple[int, ET.Element] | None = None
     for article_elem in articles:
         key = _article_sort_key(article_elem.attrib.get("title", ""))
         if key is None:
@@ -870,13 +868,13 @@ def _article_number_gap_violations(articles: List[ET.Element]) -> List[XMLHardRu
     return violations
 
 
-def _sig_page_texts(root: ET.Element) -> List[Tuple[str, str]]:
+def _sig_page_texts(root: ET.Element) -> list[tuple[str, str]]:
     """(text, page_uuid) for each page in <sigPages>, in document order."""
     sig_pages = root.find("sigPages")
     if sig_pages is None:
         return []
-    pages: List[Tuple[str, str]] = []
-    lines: List[str] = [sig_pages.text or ""]
+    pages: list[tuple[str, str]] = []
+    lines: list[str] = [sig_pages.text or ""]
     for child in list(sig_pages):
         if child.tag == "pageUUID":
             pages.append(("\n".join(lines), (child.text or "").strip()))
@@ -887,7 +885,7 @@ def _sig_page_texts(root: ET.Element) -> List[Tuple[str, str]]:
     return pages
 
 
-def _provision_lines_before_witness(text: str) -> List[str]:
+def _provision_lines_before_witness(text: str) -> list[str]:
     """Lines before IN WITNESS WHEREOF that read like agreement provisions.
 
     Captions, legends, DocuSign ids and notary blocks are skipped; what's left is a
@@ -897,7 +895,7 @@ def _provision_lines_before_witness(text: str) -> List[str]:
     witness = SIG_PAGE_WITNESS_RE.search(text)
     if witness is None:
         return []
-    provision_lines: List[str] = []
+    provision_lines: list[str] = []
     for raw_line in text[: witness.start()].split("\n"):
         line = raw_line.strip()
         if not re.search(r"[a-z]", line) or SIG_PAGE_NON_BODY_LINE_RE.search(line):
@@ -915,7 +913,7 @@ def _provision_lines_before_witness(text: str) -> List[str]:
     return provision_lines
 
 
-def _sig_page_body_text_violations(root: ET.Element) -> List[XMLHardRuleViolation]:
+def _sig_page_body_text_violations(root: ET.Element) -> list[XMLHardRuleViolation]:
     for text, page_uuid in _sig_page_texts(root):
         if SIG_PAGE_WITNESS_RE.search(text) is None:
             continue
@@ -935,8 +933,8 @@ def _sig_page_body_text_violations(root: ET.Element) -> List[XMLHardRuleViolatio
     return []
 
 
-def find_hard_rule_violations(root: ET.Element) -> List[XMLHardRuleViolation]:
-    violations: List[XMLHardRuleViolation] = []
+def find_hard_rule_violations(root: ET.Element) -> list[XMLHardRuleViolation]:
+    violations: list[XMLHardRuleViolation] = []
     toc_sequences = extract_toc_section_sequences(root)
     toc_consistent_articles = toc_consistent_article_numbers(root)
     body = root.find("body")
@@ -1033,7 +1031,7 @@ def find_hard_rule_violations(root: ET.Element) -> List[XMLHardRuleViolation]:
     violations.extend(_article_number_gap_violations(articles))
 
     empty_article_count = 0
-    empty_article_page_uuids: List[str] = []
+    empty_article_page_uuids: list[str] = []
     for article_elem in articles:
         article_title = article_elem.attrib.get("title", "")
         article_num = _extract_article_number_from_elem(article_elem)
@@ -1057,7 +1055,7 @@ def find_hard_rule_violations(root: ET.Element) -> List[XMLHardRuleViolation]:
 
         expected_section_num = 1
         previous_section_elem: ET.Element | None = None
-        previous_section_page_uuids: Tuple[str, ...] = ()
+        previous_section_page_uuids: tuple[str, ...] = ()
         uses_local_one_section_numbering = _article_uses_local_one_section_numbering(
             section_children
         )

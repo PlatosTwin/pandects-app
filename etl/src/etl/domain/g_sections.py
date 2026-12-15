@@ -1,15 +1,14 @@
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
 from __future__ import annotations
 
 import json
 import re
 import unicodedata
 import uuid
-from typing import Any, Dict, List
+from typing import Any, cast
 import xml.etree.ElementTree as ET
 
 
-_NUM_WORDS: List[str] = [
+_NUM_WORDS: list[str] = [
     "zero",
     "one",
     "two",
@@ -76,20 +75,20 @@ def parse_section_standard_ids(raw: object) -> list[str]:
     if raw is None:
         return []
     if isinstance(raw, list):
-        items: list[object] = list(raw)
+        items: list[object] = list(cast("list[object]", raw))
     elif isinstance(raw, str):
         serialized = raw.strip()
         if not serialized:
             return []
         try:
-            parsed: object = json.loads(serialized)
+            parsed = cast(object, json.loads(serialized))
         except json.JSONDecodeError:
             # A taxonomy id never starts with a bracket, so this is broken JSON.
             if serialized[0] in "[{":
                 raise ValueError("section_standard_id holds malformed JSON.") from None
             return [serialized]
         if isinstance(parsed, list):
-            items = list(parsed)
+            items = list(cast("list[object]", parsed))
         elif isinstance(parsed, str):
             items = [parsed]
         elif isinstance(parsed, (int, float)) and not isinstance(parsed, bool):
@@ -118,11 +117,11 @@ def _local_tag_name(tag: str) -> str:
     return tag.rsplit("}", 1)[-1].casefold()
 
 
-def _visible_text_chunks(element: ET.Element) -> List[str]:
+def _visible_text_chunks(element: ET.Element) -> list[str]:
     if _local_tag_name(element.tag) in _NON_CONTENT_TAGS:
         return []
 
-    chunks: List[str] = []
+    chunks: list[str] = []
     if element.text:
         chunks.append(element.text)
     for child in element:
@@ -194,7 +193,7 @@ def clean_section_title(title: str) -> str:
 
 
 def get_inner_xml(elem: ET.Element) -> str:
-    parts: List[str] = []
+    parts: list[str] = []
     if elem.text:
         parts.append(elem.text)
     for child in elem:
@@ -203,7 +202,7 @@ def get_inner_xml(elem: ET.Element) -> str:
 
 
 def get_article_level_xml_excluding_sections(article: ET.Element) -> str:
-    parts: List[str] = []
+    parts: list[str] = []
     if article.text:
         parts.append(article.text)
     for child in article:
@@ -247,7 +246,7 @@ def _without_agreement_opening(element: ET.Element) -> ET.Element:
     return trimmed
 
 
-def _pre_article_definitions_row(root: ET.Element, body: ET.Element) -> Dict[str, Any] | None:
+def _pre_article_definitions_row(root: ET.Element, body: ET.Element) -> dict[str, Any] | None:  # pyright: ignore[reportExplicitAny]
     """The article-level row for a definitions block printed before Article 1, or None.
 
     Some agreements print their definitions between the recitals and Article 1.
@@ -316,10 +315,10 @@ def _pre_article_definitions_row(root: ET.Element, body: ET.Element) -> Dict[str
     }
 
 
-def extract_sections_from_xml(xml_str: str) -> List[Dict[str, Any]]:
+def extract_sections_from_xml(xml_str: str) -> list[dict[str, Any]]:  # pyright: ignore[reportExplicitAny]
     root = ET.fromstring(xml_str)
 
-    out: List[Dict[str, Any]] = []
+    out: list[dict[str, Any]] = []  # pyright: ignore[reportExplicitAny]
 
     body = root.find(".//body")
     if body is None:
