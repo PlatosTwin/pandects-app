@@ -27,13 +27,13 @@ import html
 import re
 from dataclasses import dataclass
 
-from etl.domain.xml_tag_repairs import (
-    XMLTagRepairStats,
-    _SENTENCE_OPENERS,
-    _TITLE_SMALL_WORDS,
-    _is_title_case,
-    _strip_word,
+from etl.domain.heading_text import (
+    SENTENCE_OPENERS,
+    TITLE_SMALL_WORDS,
+    is_title_case,
+    strip_word,
 )
+from etl.domain.xml_tag_repairs import XMLTagRepairStats
 
 REPAIR_NAME = "repair_sentence_split_section_titles"
 
@@ -84,7 +84,7 @@ _PARTY_RE = re.compile(rf"{_PARTY_WORDS}")
 _GLUED_RE = re.compile(r"[a-z’')](?P<word>[A-Z][a-z]+)")
 _GLUED_OPENERS = frozenset("the each nothing neither none promptly following".split())
 # Words that positively start a clause sentence.
-_SENTENCE_START_WORDS = _SENTENCE_OPENERS | frozenset(
+_SENTENCE_START_WORDS = SENTENCE_OPENERS | frozenset(
     "none neither nothing to both either every until should pending once save under".split()
 )
 # A run-in heading ends right before one of these (once it holds a content word).
@@ -109,7 +109,7 @@ _SENTENCE_END_RE = re.compile(rf"\.(?={_HSPACE}+[A-Z\x22“(]|{_HSPACE}*(?:\n|$)
 
 
 def _norm(word: str) -> str:
-    return _strip_word(word.replace("’", "'").replace("‘", "'")).lower()
+    return strip_word(word.replace("’", "'").replace("‘", "'")).lower()
 
 
 # --- layout evidence from the source HTML -------------------------------------------------
@@ -224,17 +224,17 @@ def _run_in_heading_end(joined: str, context: str | None = None) -> int | None:
     words = list(re.finditer(r"\S+", line))
     if len(words) < 2:
         return None
-    first = _strip_word(words[0].group())
+    first = strip_word(words[0].group())
     if not first or not first[0].isupper() or _REFERENCE_START_RE.match(first):
         return None
-    second = _strip_word(words[1].group())
+    second = strip_word(words[1].group())
     if first.lower() in _SENTENCE_START_WORDS and not (first.lower() == "no" and second[:1].isupper()):
         return None
     norms = [_norm(w.group()) for w in words]
     content_before = 1
     for i in range(1, min(len(words), _RUN_MAX_WORDS + 1)):
         token = words[i].group()
-        word = _strip_word(token)
+        word = strip_word(token)
         if not word:
             return None
         lower = word.lower()
@@ -242,8 +242,8 @@ def _run_in_heading_end(joined: str, context: str | None = None) -> int | None:
             if words[i - 1].group().endswith(",") and word[:1].isupper() and lower in _RUN_STOP_WORDS:
                 return _run_end(words, i)  # "No Undisclosed Liabilities, (Except for ..."
             return None  # a period or comma inside the run: not a plain run-in heading
-        nxt = _strip_word(words[i + 1].group()) if i + 1 < len(words) else ""
-        after = " ".join(_strip_word(w.group()).lower() for w in words[i + 1 : i + 3])
+        nxt = strip_word(words[i + 1].group()) if i + 1 < len(words) else ""
+        after = " ".join(strip_word(w.group()).lower() for w in words[i + 1 : i + 3])
         # An adjacent repeat of the run's last 1-3 words: "Acquisition Sub Acquisition Sub".
         for k in (3, 2, 1):
             if i - k >= 0 and i + k <= len(words) and norms[i : i + k] == norms[i - k : i] and norms[i]:
@@ -251,12 +251,12 @@ def _run_in_heading_end(joined: str, context: str | None = None) -> int | None:
         if word.isupper() and len(word) > 1 and lower in _RUN_STOP_WORDS and not first.isupper():
             return None  # "Disclosure IF THE DISCLOSURE SUMMARY ...": an all-caps clause
         if word[0].isupper():
-            previous = _strip_word(words[i - 1].group())
+            previous = strip_word(words[i - 1].group())
             if lower in _RUN_STOP_WORDS and (
                 nxt[:1].islower()
                 or lower in _SUBJECT_STOP_WORDS
                 or nxt == ""
-                or (previous[:1].islower() and previous.lower() not in _TITLE_SMALL_WORDS)
+                or (previous[:1].islower() and previous.lower() not in TITLE_SMALL_WORDS)
             ):
                 return _run_end(words, i)  # "Sellers’ obligations On Closing ..."
             subject_verb = _SUBJECT_VERB_RE.fullmatch(nxt.lower()) or (
@@ -265,7 +265,7 @@ def _run_in_heading_end(joined: str, context: str | None = None) -> int | None:
             # A list is the subject itself: "Sellers and Asset Sellers shall", "Holdings and
             # each of Alpha Holdings and Beta Holdings agrees".
             joins_list = any(norms[j] in ("and", "or") for j in range(1, i))
-            party_list = joins_list and any(_PARTY_RE.fullmatch(_strip_word(w.group())) for w in words[:i])
+            party_list = joins_list and any(_PARTY_RE.fullmatch(strip_word(w.group())) for w in words[:i])
             if subject_verb and _PARTY_RE.fullmatch(word) and not party_list:
                 if words[i - 1].group().endswith(";"):
                     return None  # "Seller; Buyer shall": two parties, not a heading
@@ -277,24 +277,24 @@ def _run_in_heading_end(joined: str, context: str | None = None) -> int | None:
                 return _run_end(words, i, subject=True)  # "... Memorandum Century shall"
             if _REFERENCE_START_RE.match(word) and nxt[:1].isdigit():
                 return _run_end(words, i)  # "Separate undertakings Clauses 17.1.1 ..."
-            if lower not in _TITLE_SMALL_WORDS:
+            if lower not in TITLE_SMALL_WORDS:
                 content_before += 1
             continue
         if _CLAUSE_VERB_RE.fullmatch(lower):
             return None
-        if lower not in _TITLE_SMALL_WORDS:
+        if lower not in TITLE_SMALL_WORDS:
             content_before += 1
     return None
 
 
 def _run_end(words: list[re.Match[str]], i: int, subject: bool = False) -> int | None:
-    run = [_strip_word(w.group()) for w in words[:i]]
-    if not run or run[-1].lower() in _TITLE_SMALL_WORDS or len(run) > _RUN_MAX_WORDS:
+    run = [strip_word(w.group()) for w in words[:i]]
+    if not run or run[-1].lower() in TITLE_SMALL_WORDS or len(run) > _RUN_MAX_WORDS:
         return None
-    content = [w for w in run if w.lower() not in _TITLE_SMALL_WORDS and w.lower() not in _SENTENCE_START_WORDS]
+    content = [w for w in run if w.lower() not in TITLE_SMALL_WORDS and w.lower() not in _SENTENCE_START_WORDS]
     if not content or (subject and run[0].lower() == "no" and len(content) < 2):
         return None  # "No" + " Seller shall", "No Majority" + " Seller shall": the clause's subject
-    lowercase = [w for w in run if w and w[0].islower() and w.lower() not in _TITLE_SMALL_WORDS]
+    lowercase = [w for w in run if w and w[0].islower() and w.lower() not in TITLE_SMALL_WORDS]
     if (
         len(lowercase) > 2
         or any(_CLAUSE_VERB_RE.fullmatch(w.lower()) for w in run)
@@ -344,7 +344,7 @@ def _abbreviation_cut_end(rest: str, follow: str) -> int | None:
         or _norm(words[0]) in title_words  # "AT&T." + " AT&T Broadband, LLC, a Delaware ..."
         or _CLAUSE_VERB_RE.search(fragment) is not None
         or len(rest) + end > _EXTENDED_TITLE_MAX_CHARS
-        or not _is_title_case(rest + fragment)
+        or not is_title_case(rest + fragment)
     ):
         return None
     return len(rest) + end
@@ -368,7 +368,7 @@ def _past_sentence_end(rest: str, follow: str) -> int | None:
         return end  # an initial: the clause's first words are "W. P. Carey will ..."
     if len(words) <= 3 and not tail.endswith(".") and re.match(r"\s*(?:\([a-z0-9]{1,4}\)\s*)?[a-z]", follow):
         return end  # the clause's subject: "Seller" + " (i) has ..."
-    if _CLAUSE_VERB_RE.search(tail) is not None and not _is_title_case(tail) and not _strip_word(words[-1])[:1].isupper():
+    if _CLAUSE_VERB_RE.search(tail) is not None and not is_title_case(tail) and not strip_word(words[-1])[:1].isupper():
         return end  # "Guarantee. RTL hereby guarantees payment.", not "Notices. Time is of the Essence."
     return None
 
@@ -397,7 +397,7 @@ def _looks_like_heading(heading: str) -> bool:
 
 
 def _verb_follows(follow: str) -> bool:
-    words = [_strip_word(w).lower() for w in follow.split()[:2]]
+    words = [strip_word(w).lower() for w in follow.split()[:2]]
     if not words:
         return False
     if _SUBJECT_VERB_RE.fullmatch(words[0]):
@@ -409,21 +409,21 @@ def _sentence_signal(rest: str, follow: str, split_token: bool) -> bool:
     """Positive evidence that the words after the number start the clause's sentence."""
     words = rest.split()
     first = _norm(words[0])
-    second = _strip_word(words[1]) if len(words) > 1 else _strip_word(follow.split()[0] if follow.split() else "")
+    second = strip_word(words[1]) if len(words) > 1 else strip_word(follow.split()[0] if follow.split() else "")
     if first in _SENTENCE_START_WORDS and not (first == "no" and second[:1].isupper()):
         return True  # "A party’", "Subject to clauses", "The Buyer", "Each of the Warranties"
     if split_token:
         return True  # "A party’" + "s exercise": the tag splits a word
     if _REFERENCE_START_RE.match(words[0]) and len(words) > 1 and words[1][:1].isdigit():
         return True  # "Clause 11.12 and 11.13 apply" + " notwithstanding ..."
-    if first != "" and _norm(words[-1]) in _TITLE_SMALL_WORDS and _CLAUSE_VERB_RE.search(" ".join(follow.split()[:8])):
+    if first != "" and _norm(words[-1]) in TITLE_SMALL_WORDS and _CLAUSE_VERB_RE.search(" ".join(follow.split()[:8])):
         return True  # "Completion of" + " this agreement shall take place ..."
     if not words[0][:1].isupper():
         return False
-    if len(words) <= 5 and _is_title_case(rest) and _verb_follows(follow):
+    if len(words) <= 5 and is_title_case(rest) and _verb_follows(follow):
         return True  # the whole of rest is the subject: "Kerr-McGee" + " shall ...", "Seller" + " shall ..."
-    verb = next((i for i, w in enumerate(words) if _SUBJECT_VERB_RE.fullmatch(_strip_word(w))), None)
-    return verb is not None and 1 <= verb <= 6 and all(w[:1].isupper() or w.lower() in _TITLE_SMALL_WORDS for w in words[:verb])
+    verb = next((i for i, w in enumerate(words) if _SUBJECT_VERB_RE.fullmatch(strip_word(w))), None)
+    return verb is not None and 1 <= verb <= 6 and all(w[:1].isupper() or w.lower() in TITLE_SMALL_WORDS for w in words[:verb])
 
 
 def _glued_cut(rest: str, follow: str) -> int | None:
@@ -434,7 +434,7 @@ def _glued_cut(rest: str, follow: str) -> int | None:
         after = rest[match.end("word") :] + follow
         if not re.search(r"[A-Za-z]", before):
             continue
-        if word.lower() in _SENTENCE_OPENERS | _GLUED_OPENERS:
+        if word.lower() in SENTENCE_OPENERS | _GLUED_OPENERS:
             if re.match(r"\s*[a-z(]", after) or re.search(r"\s[a-z]", after[:40]):
                 return match.start("word")
         elif _PARTY_RE.fullmatch(word) and re.search(r"[\s-]", before.strip()) and _verb_follows(after):
@@ -514,11 +514,11 @@ def _repair_sentence_split_title(
         # A sentence, not a heading: a lowercase content word ("collectively"), but not
         # "Obligations are Several, Not Joint." or "Sellers are Responsible for Taxes, Fees and Costs".
         lowercase_word = any(
-            w[:1].islower() and _norm(w) not in _TITLE_SMALL_WORDS for w in predicate.split()
+            w[:1].islower() and _norm(w) not in TITLE_SMALL_WORDS for w in predicate.split()
         )
         if (
             lowercase_word
-            and _is_title_case(inner_term.group("term"))
+            and is_title_case(inner_term.group("term"))
             and _norm(inner_term.group("term").split()[0]) not in _NOT_A_TERM_START
             and _CLAUSE_VERB_RE.search(inner_term.group("term")) is None
         ):
@@ -544,16 +544,16 @@ def _repair_sentence_split_title(
     ):
         run_on_term = None  # "This Agreement is" + " intended ...", "It is" + " agreed ..."
     if run_on_term is not None and len(run_on_term.group("term").split()) <= 5:
-        return result(len(run_on_term.group("term"))) if _is_title_case(run_on_term.group("term")) else None
+        return result(len(run_on_term.group("term"))) if is_title_case(run_on_term.group("term")) else None
     if (
         re.match(r"[^\S\r\n]+(?:is|are)\b", follow)
         and len(rest.split()) <= 5
-        and _is_title_case(rest)
+        and is_title_case(rest)
         and not re.search(r"\b(?:the|a|an|The|A|An)\b", rest)
         and _norm(rest.split()[0]) not in _NOT_A_TERM_START
     ):
         return None
-    if split_token and not digit_split and _is_title_case(rest) and last not in "’'":
+    if split_token and not digit_split and is_title_case(rest) and last not in "’'":
         return None  # "Non-U" + "S. Plans": a heading split inside a word
     if rest.rstrip().endswith(".") and not digit_split and _CLAUSE_VERB_RE.search(rest) is None:
         return None  # "5.7 eSpeed SEC Documents." + " ...": a complete heading
@@ -572,7 +572,7 @@ def _repair_sentence_split_title(
                 and len(words) <= _HEADING_MAX_WORDS
                 and _CLAUSE_VERB_RE.search(heading) is None
                 and heading[-1:] not in ":,;"
-                and _norm(words[-1]) not in _TITLE_SMALL_WORDS
+                and _norm(words[-1]) not in TITLE_SMALL_WORDS
                 and heading.count("(") == heading.count(")")
                 # "Subject to" + " clause 5.2.1, ...": a cross-reference, not a heading.
                 and re.fullmatch(r"(?:sub-?)?(?:clauses?|sections?|paragraphs?|articles?)", _norm(words[-1])) is None
@@ -600,7 +600,7 @@ def _repair_sentence_split_title(
                 or heading.rstrip()[-1:] in ",:;("
                 or heading.count("(") != heading.count(")")
                 or re.search(r"[\x22“”]", heading) is not None
-                or _norm(words[-1]) in _TITLE_SMALL_WORDS
+                or _norm(words[-1]) in TITLE_SMALL_WORDS
                 or (
                     _REFERENCE_START_RE.match(words[0])
                     and len(words) > 1
@@ -612,7 +612,7 @@ def _repair_sentence_split_title(
                 or (
                     _norm(words[0]) in _SENTENCE_START_WORDS
                     and not (_norm(words[0]) == "no" and len(words) > 1 and words[1][:1].isupper())
-                    and not _is_title_case(heading)  # "The Parties' Covenants", "The Escrow Agent"
+                    and not is_title_case(heading)  # "The Parties' Covenants", "The Escrow Agent"
                 )
             ):
                 if (
@@ -623,8 +623,8 @@ def _repair_sentence_split_title(
                     # A lead-in or a run-in heading is not set off: "The Suspensive Conditions in:" + " 3.4.1",
                     # "<u>No Undisclosed Liabilities</u>, (Except ...".
                     and heading.rstrip()[-1:] not in ",:;("
-                    and _norm(words[-1]) not in _TITLE_SMALL_WORDS
-                    and (_is_title_case(heading) or _norm(words[0]) not in _SENTENCE_START_WORDS)
+                    and _norm(words[-1]) not in TITLE_SMALL_WORDS
+                    and (is_title_case(heading) or _norm(words[0]) not in _SENTENCE_START_WORDS)
                 ):
                     return None  # a short set-off heading we cannot place: never strip it
                 found = None
@@ -634,7 +634,7 @@ def _repair_sentence_split_title(
     # The tag stopped short of a real heading or defined term: move the closing tag out.
     may_extend = _REFERENCE_START_RE.match(rest) is None
     term = _UNQUOTED_TERM_RE.match(joined)
-    if may_extend and term is not None and len(term.group("term")) > len(rest) and _is_title_case(term.group("term")):
+    if may_extend and term is not None and len(term.group("term")) > len(rest) and is_title_case(term.group("term")):
         return result(len(term.group("term")))  # "Buyer’" + "s Representative means ..."
     heading_end = _split_heading_end(joined, _EXTENDED_TITLE_MAX_CHARS)
     if (
@@ -646,7 +646,7 @@ def _repair_sentence_split_title(
         and _norm(rest.split()[0]) not in _SENTENCE_START_WORDS
         and _ADVERB_RE.fullmatch(_norm(rest.split()[0])) is None  # "Promptly following the Signing Date,"
         and (
-            _is_title_case(joined[:heading_end])
+            is_title_case(joined[:heading_end])
             or (joined[heading_end : heading_end + 1] == "\n" and _looks_like_heading(joined[:heading_end]))
         )
     ):
@@ -672,9 +672,9 @@ def _repair_sentence_split_title(
         title = rest[: found_split.start()]
         title_words = title.split()
         if (
-            _is_title_case(title)
+            is_title_case(title)
             and _norm(title_words[0]) not in _SENTENCE_START_WORDS
-            and title_words[-1].lower() not in _TITLE_SMALL_WORDS
+            and title_words[-1].lower() not in TITLE_SMALL_WORDS
         ):
             return result(found_split.start())
 
