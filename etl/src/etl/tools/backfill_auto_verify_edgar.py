@@ -29,7 +29,7 @@ from etl.domain.a_staging import (
 )
 from etl.utils.db_env import ETL_ENV_PATH, db_resource_from_env, load_env_file
 from etl.utils.sec_fetch import SecRateLimiter, sec_get
-from etl.utils.sec_utils import SEC_USER_AGENT
+from etl.utils.sec_utils import sec_user_agent
 
 
 _LOG = logging.getLogger(__name__)
@@ -118,7 +118,7 @@ def _fetch_exhibit_content_with_get(
     suffix = path.lower().rsplit(".", 1)[-1] if "." in path else ""
     if suffix not in {"txt", "htm", "html"}:
         return None
-    headers = {"User-Agent": SEC_USER_AGENT}
+    headers = {"User-Agent": sec_user_agent()}
     response = rate_limited_get(exhibit_url, headers=headers, timeout=timeout)
     content = response.text
     if suffix in {"htm", "html"}:
@@ -293,6 +293,8 @@ def run(
     )
     if not load_env_file(ETL_ENV_PATH):
         logging.warning("Env file not found at %s; using existing environment.", ETL_ENV_PATH)
+    # Stop before the database scan when the SEC contact is missing.
+    _ = sec_user_agent()
     db = db_resource_from_env()
     engine = db.get_engine()
 

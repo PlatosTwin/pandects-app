@@ -15,6 +15,21 @@ The current supported pipeline is:
 - validation-set experiment sweeps
 - test-set evaluation only for the final selected recipe
 
+## HPC
+
+The three `run-ner*.sbatch` jobs hold no account, user name or scratch path. Pass them when you submit:
+
+```bash
+MNA_SCRATCH_ROOT=/scratch/<user> sbatch --account=<account> \
+  --output=<log dir>/%j.out --error=<log dir>/%j.err \
+  run-ner.sbatch
+```
+
+- `MNA_SCRATCH_ROOT` is the scratch folder that holds `mna/ner/` (code, `configs/`, `data/`) and `overlays/mna.ext3`. A job without it stops at once with an error.
+- `--account` is the cluster account. Slurm rejects the job if the cluster needs one and none is given. You can set `SBATCH_ACCOUNT` instead.
+- Without `--output` and `--error`, Slurm writes `slurm-<job id>.out` in the folder you submit from. For the grid array, use `%A_%a` in place of `%j`.
+- Add `--mail-user=<email>` to get job mail at that address. The jobs keep `--mail-type=ALL`.
+
 ## Commands
 
 ### Hyperparameter tuning

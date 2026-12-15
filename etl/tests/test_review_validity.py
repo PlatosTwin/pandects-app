@@ -16,6 +16,7 @@ from typing_extensions import override
 from etl.agent.review import base, validity
 from etl.agent.review.base import ReviewDir, ReviewLog, SkipApply, run_apply, run_prepare, run_validate
 from etl.agent.review.validity import BRIEF, FetchRefused, ValidityContract
+from etl.utils.sec_utils import SecContactMissing
 from etl.agent.state import AgreementState
 
 NEW = "11111111-1111-5111-8111-111111111111"
@@ -376,6 +377,19 @@ class PrepareTests(unittest.TestCase):
         with patch("etl.domain.b_pre_processing.pull_agreement_content", lambda url: calls.append(url) or "x"):
             self.assertEqual(ValidityContract().fetch(URL), "x")
         self.assertEqual(calls, [URL])
+
+
+    def test_missing_sec_contact_passes_through_unwrapped(self) -> None:
+        db = _DB([_agreement(NEW)], [])
+        with tempfile.TemporaryDirectory() as tmp:
+
+            def missing_contact(_url: str) -> str:
+                raise SecContactMissing("SEC_CONTACT_EMAIL is not set.")
+
+            with self.assertRaises(SecContactMissing) as caught:
+                _ = self._prepare(db, missing_contact, Path(tmp) / "run")
+            self.assertNotIsInstance(caught.exception, FetchRefused)
+            self.assertNotIn("403", str(caught.exception))
 
 
 class ValidateTests(unittest.TestCase):

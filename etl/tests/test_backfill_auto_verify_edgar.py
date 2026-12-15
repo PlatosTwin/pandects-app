@@ -1,4 +1,5 @@
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportArgumentType=false, reportAny=false
+import os
 import unittest
 from typing import cast
 from unittest.mock import patch
@@ -42,6 +43,7 @@ def _response(status: int, body: str = "") -> requests.Response:
     return response
 
 
+@patch.dict(os.environ, {"SEC_CONTACT_EMAIL": "sec-test@example.com"})
 class BackfillAutoVerifyEdgarTests(unittest.TestCase):
     def test_collect_matching_agreement_uuids_is_case_insensitive(self) -> None:
         candidates = [

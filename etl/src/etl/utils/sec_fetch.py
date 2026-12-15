@@ -27,7 +27,7 @@ from requests.api import get as requests_get
 from requests.models import Response
 from requests.sessions import Session
 
-from etl.utils.sec_utils import SEC_USER_AGENT
+from etl.utils.sec_utils import sec_user_agent
 
 _MODULE_LOG = logging.getLogger(__name__)
 
@@ -279,7 +279,7 @@ def pull_agreement_content(
     requests.exceptions.RequestException on a connection problem or timeout.
     """
     headers = {
-        "User-Agent": SEC_USER_AGENT,
+        "User-Agent": sec_user_agent(),
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         "Accept-Encoding": "gzip, deflate",
         "Host": "www.sec.gov",
