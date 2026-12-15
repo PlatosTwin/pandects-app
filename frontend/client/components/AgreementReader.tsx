@@ -7,51 +7,28 @@ import {
   useTransition,
 } from "react";
 import type { ReactNode } from "react";
-import { Link, useLocation, useNavigate, useNavigationType } from "react-router-dom";
-import {
-  ArrowLeft,
-  FileSearch,
-  Info,
-  ListTree,
-  MoreHorizontal,
-  Search,
-  X,
-} from "lucide-react";
-import { StarButton } from "@/components/StarButton";
+import { Link } from "react-router-dom";
+import { ArrowLeft, FileSearch, ListTree, X } from "lucide-react";
 import { useAgreementQuery, useAgreementSections, useReaderIndex } from "@/hooks/use-agreement";
 import { useAuth } from "@/hooks/use-auth";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useScrollSpy } from "@/hooks/use-scroll-spy";
-import { useToast } from "@/hooks/use-toast";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { XMLRenderer } from "@/components/XMLRenderer";
 import { ErrorState } from "@/components/StateMessage";
 import { Button } from "@/components/ui/button";
 import { ExternalLink } from "@/components/ui/external-link";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Sheet,
   SheetContent,
   SheetDescription,
   SheetTitle,
 } from "@/components/ui/sheet";
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useCopyToClipboard } from "@/components/ui/copy-button";
 import { FindBar } from "@/components/reader/FindBar";
 import { MatchStrip } from "@/components/reader/MatchStrip";
-import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
 import { ReaderContents, buildSectionTypeOptions } from "@/components/reader/ReaderContents";
+import { ReaderHeader, type AgreementTextSize } from "@/components/reader/ReaderHeader";
 import { useTaxonomy } from "@/hooks/use-taxonomy";
 import { indexClauseTypePaths } from "@/lib/clause-type-index";
 import { ReaderDetails } from "@/components/reader/ReaderDetails";
@@ -67,21 +44,16 @@ import {
   type TermHighlightMode,
 } from "@/components/reader/reader-preferences";
 import { ReaderOverlayLayer, outlineNodeName } from "@/components/reader/ReaderOverlayLayer";
-import {
-  anchorKey,
-  outlineTrail,
-  type ReaderOutlineNode,
-  type ReaderOverlay,
-  type ReaderXref,
-} from "@/lib/reader-index";
+import { outlineTrail, type ReaderOverlay } from "@/lib/reader-index";
 import { extractSectionPlainText, sectionShortLabel } from "@/components/reader/section-text";
 import { useFindInDocument } from "@/components/reader/use-find-in-document";
+import { useFindShortcut } from "@/components/reader/use-find-shortcut";
+import { useReaderHistory } from "@/components/reader/use-reader-history";
+import { useReaderJump } from "@/components/reader/use-reader-jump";
+import { useStickyBottom } from "@/components/reader/use-sticky-bottom";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useReaderMatches } from "@/components/reader/use-reader-data";
-import {
-  buildAgreementHref,
-  parseAgreementOrigin,
-} from "@/lib/agreement-links";
+import { parseAgreementOrigin } from "@/lib/agreement-links";
 import { buildAccountPathWithNext } from "@/lib/auth-next";
 import {
   formatBooleanValue,
@@ -91,7 +63,6 @@ import {
   formatTextValue,
 } from "@/lib/format-utils";
 import { formatIndustry } from "@/lib/naics";
-import { prefersReducedMotion } from "@/lib/scroll";
 import { decodeXmlEntities } from "@/lib/text-utils";
 import { cn } from "@/lib/utils";
 
@@ -102,10 +73,6 @@ interface AgreementReaderProps {
   backTo?: string | null;
 }
 
-type AgreementTextSize = "small" | "medium" | "large";
-
-/** Site navigation bar height (Navigation.tsx `h-16`); the reader header pins below it. */
-const SITE_NAV_HEIGHT = 64;
 const DESKTOP_CONTENTS_QUERY = "(min-width: 1024px)";
 
 interface DocSectionInfo {
@@ -127,61 +94,6 @@ function indexDocumentSections(xml: string): Map<string, DocSectionInfo> {
     map.set(uuid, { title: match[2].match(TITLE_ATTR_RE)?.[1] ?? "", order: order++ });
   }
   return map;
-}
-
-/** Containers that are regions, not sections; the scroll-spy ids them by element id. */
-const REGION_CONTAINERS = new Set(["frontMatter", "tableOfContents", "body", "sigPages", "backMatter"]);
-const FLASH_MS = 1800;
-
-/** History state the smart reader puts on entries it creates or leaves. */
-interface ReaderHistoryState {
-  /** Scroll position to restore when the user comes Back to this entry. */
-  readerY?: number;
-  /** Set on the entry a cross-reference pushed: the outline id it went to. */
-  readerJump?: string;
-  /** "Section 5.2(c)": where that cross-reference was. */
-  readerBack?: string;
-}
-
-function spyIdFor(container: string): string {
-  return REGION_CONTAINERS.has(container) ? `agreement-region-${container}` : container;
-}
-
-/** The section, or subsection, an anchor key sits in, for the Back chip. */
-function placeOfAnchor(overlay: ReaderOverlay, key: string): string | null {
-  const cut = key.lastIndexOf("/");
-  const container = key.slice(0, cut);
-  const t = Number(key.slice(cut + 1));
-  const node = overlay.outlineByUuid.get(container);
-  if (!node) return null;
-  let place: ReaderOutlineNode = node;
-  for (const child of node.children ?? []) {
-    if (child.anchor.s === container && child.anchor.t != null && child.anchor.t <= t) place = child;
-  }
-  return outlineNodeName(place);
-}
-
-/** Selector for a rendered article or section; uuids are escaped. */
-export function sectionSelector(uuid: string): string {
-  return `[data-section-uuid="${CSS.escape(uuid)}"]`;
-}
-
-/**
- * `location.state` as reader history state: the same object (other keys
- * kept) when the reader's own fields have their types, else null.
- */
-export function readHistoryState(state: unknown): ReaderHistoryState | null {
-  if (typeof state !== "object" || state === null) return null;
-  const { readerY, readerJump, readerBack } = state as Record<string, unknown>;
-  if (readerY !== undefined && typeof readerY !== "number") return null;
-  if (readerJump !== undefined && typeof readerJump !== "string") return null;
-  if (readerBack !== undefined && typeof readerBack !== "string") return null;
-  return state as ReaderHistoryState;
-}
-
-function isMacPlatform() {
-  if (typeof navigator === "undefined") return false;
-  return /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent);
 }
 
 function ReaderSkeleton() {
@@ -229,12 +141,9 @@ export function AgreementReader({
   const isDesktopContents = useMediaQuery(DESKTOP_CONTENTS_QUERY);
   const { user } = useAuth();
   const { ensureLoaded } = useFavorites();
-  const { toast } = useToast();
-  const { copy } = useCopyToClipboard();
 
   const [contentsOpen, setContentsOpenState] = useState(readContentsOpen);
   const [tocSheetOpen, setTocSheetOpen] = useState(false);
-  const [detailsOpen, setDetailsOpen] = useState(false);
   const [detailsSheetOpen, setDetailsSheetOpen] = useState(false);
   const [showBodyOnly, setShowBodyOnly] = useState(false);
   const [textSize, setTextSize] = useState<AgreementTextSize>("medium");
@@ -245,11 +154,6 @@ export function AgreementReader({
     focusSectionUuid ?? null,
   );
   const [matchStripOpen, setMatchStripOpen] = useState(true);
-  const [jumpingUuid, setJumpingUuid] = useState<string | null>(focusSectionUuid ?? null);
-  const [revealRequest, setRevealRequest] = useState<{ uuid: string; seq: number } | null>(
-    null,
-  );
-  const [stickyBottom, setStickyBottom] = useState(SITE_NAV_HEIGHT + 48);
   // ---- Smart reader (flagged) ---------------------------------------------
   const [smartReader] = useState(isSmartReaderEnabled);
   // Off by default: the query only runs when structure charts are switched on.
@@ -258,10 +162,6 @@ export function AgreementReader({
   const [termMode, setTermModeState] = useState<TermHighlightMode>(readTermHighlightMode);
   const [overlay, setOverlay] = useState<ReaderOverlay | null>(null);
   const readerIndex = useReaderIndex(agreementUuid, focusSectionUuid, smartReader);
-  const navigate = useNavigate();
-  const location = useLocation();
-  const navigationType = useNavigationType();
-  const historyState = readHistoryState(location.state);
   // The document renders in a transition so a 500-section agreement doesn't
   // freeze the header while it mounts; the skeleton stays up meanwhile.
   const [renderedXml, setRenderedXml] = useState<string | null>(null);
@@ -271,11 +171,6 @@ export function AgreementReader({
   const contentRef = useRef<HTMLDivElement>(null);
   const findInputRef = useRef<HTMLInputElement>(null);
   const findButtonRef = useRef<HTMLButtonElement>(null);
-  const stickyBottomRef = useRef(stickyBottom);
-  const revealSeqRef = useRef(0);
-  const jumpTimerRef = useRef<number | null>(null);
-  const flashTimerRef = useRef<number | null>(null);
-  const handledLocationKeyRef = useRef<string | null>(null);
 
   const xml = agreement?.xml ?? null;
   const docReady = xml !== null && renderedXml === xml;
@@ -295,22 +190,7 @@ export function AgreementReader({
     writeContentsOpen(open);
   }, []);
 
-  // ---- Sticky header measurement -------------------------------------------
-  useEffect(() => {
-    const element = headerRef.current;
-    if (!element) return;
-    const update = () => {
-      // `top-16` is 4rem, which tracks the root font size.
-      const stickyTop = parseFloat(window.getComputedStyle(element).top) || SITE_NAV_HEIGHT;
-      const next = stickyTop + element.getBoundingClientRect().height;
-      stickyBottomRef.current = next;
-      setStickyBottom(next);
-    };
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [agreement]);
+  const { stickyBottom, stickyBottomRef } = useStickyBottom(headerRef, agreement);
 
   const { activeId: spyActiveId, notifyJump } = useScrollSpy({
     containerRef: contentRef,
@@ -369,199 +249,30 @@ export function AgreementReader({
   const matchHasMore = matchTotal > matchedUuids.length;
   const currentMatchIndex = currentMatchUuid ? matchedUuids.indexOf(currentMatchUuid) : -1;
 
-  // ---- Jumping ------------------------------------------------------------
-  const finishJump = useCallback(() => {
-    if (jumpTimerRef.current !== null) window.clearTimeout(jumpTimerRef.current);
-    jumpTimerRef.current = null;
-    setJumpingUuid(null);
-  }, []);
-
-  const scrollToElement = useCallback(
-    (element: Element, instant: boolean) => {
-      const rect = element.getBoundingClientRect();
-      const top = Math.max(0, window.scrollY + rect.top - stickyBottomRef.current - 16);
-      const distance = Math.abs(top - window.scrollY);
-      // Smooth-scrolling across a long agreement takes seconds; jump instead.
-      const smooth =
-        !instant && !prefersReducedMotion() && distance < window.innerHeight * 3;
-      window.scrollTo({ top, behavior: smooth ? "smooth" : "auto" });
-      if (jumpTimerRef.current !== null) window.clearTimeout(jumpTimerRef.current);
-      jumpTimerRef.current = window.setTimeout(finishJump, smooth ? 700 : 150);
-    },
-    [finishJump],
-  );
-
-  const flashElement = useCallback((element: Element) => {
-    if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
-    element.classList.remove("reader-flash");
-    // Restart the animation when the same target is flashed twice.
-    void (element as HTMLElement).offsetWidth;
-    element.classList.add("reader-flash");
-    flashTimerRef.current = window.setTimeout(() => element.classList.remove("reader-flash"), FLASH_MS);
-  }, []);
-
-  /**
-   * Expand the collapsed ancestors of `container` (a section/article uuid or
-   * a region), then scroll to the element `selector` finds.
-   */
-  const scrollToTarget = useCallback(
-    (
-      selector: string,
-      container: string,
-      options?: { instant?: boolean; flash?: boolean },
-    ) => {
-      // When the exact target never renders (redacted, or outside the
-      // body-only view) land on its section or region instead.
-      const fallback = REGION_CONTAINERS.has(container)
-        ? `#agreement-region-${container}`
-        : sectionSelector(container);
-      revealSeqRef.current += 1;
-      setRevealRequest({ uuid: container, seq: revealSeqRef.current });
-      setJumpingUuid(container);
-      notifyJump(spyIdFor(container));
-      setTocSheetOpen(false);
-      const attempt = (retriesLeft: number) => {
-        const element = contentRef.current?.querySelector(selector);
-        if (!element) {
-          // The target may sit inside a collapsed article: the reveal request
-          // expands it on the next render, so retry briefly.
-          if (retriesLeft > 0) {
-            window.setTimeout(() => attempt(retriesLeft - 1), 80);
-            return;
-          }
-          const container = contentRef.current?.querySelector(fallback);
-          if (container) scrollToElement(container, options?.instant ?? false);
-          else finishJump();
-          return;
-        }
-        scrollToElement(element, options?.instant ?? false);
-        if (options?.flash) flashElement(element);
-      };
-      attempt(6);
-    },
-    [finishJump, flashElement, notifyJump, scrollToElement],
-  );
-
-  const scrollToSection = useCallback(
-    (sectionUuid: string, options?: { instant?: boolean }) =>
-      scrollToTarget(sectionSelector(sectionUuid), sectionUuid, options),
-    [scrollToTarget],
-  );
-
-  const scrollToTextAnchor = useCallback(
-    (key: string, container: string, options?: { instant?: boolean }) =>
-      scrollToTarget(`[data-anchor="${CSS.escape(key)}"]`, container, { ...options, flash: true }),
-    [scrollToTarget],
-  );
-
-  /** Jump to an outline node: sections and articles by uuid, subsections by text anchor. */
-  const jumpToOutline = useCallback(
-    (id: string, options?: { instant?: boolean }): boolean => {
-      const node = overlay?.outlineById.get(id);
-      if (!node) return false;
-      if (node.anchor.t == null || !overlay?.alignedOutline.has(id)) {
-        scrollToTarget(
-          REGION_CONTAINERS.has(node.anchor.s)
-            ? `#agreement-region-${node.anchor.s}`
-            : sectionSelector(node.anchor.s),
-          node.anchor.s,
-          options,
-        );
-      }
-      else scrollToTextAnchor(anchorKey(node.anchor), node.anchor.s, options);
-      return true;
-    },
-    [overlay, scrollToTarget, scrollToTextAnchor],
-  );
-
-  // A cross-reference jump is a history entry: Back returns to the citing
-  // text (the entry left behind keeps its scroll position), and the new
-  // entry's hash is the target's outline id, so the URL can be shared.
-  const followOutline = useCallback(
-    (target: string, source: HTMLElement) => {
-      if (!target || !overlay?.outlineById.has(target)) return;
-      const sourceKey = source.closest("[data-anchor]")?.getAttribute("data-anchor");
-      const here = { pathname: window.location.pathname, search: window.location.search };
-      navigate(
-        { ...here, hash: window.location.hash },
-        { replace: true, state: { ...historyState, readerY: window.scrollY } satisfies ReaderHistoryState },
-      );
-      navigate(
-        { ...here, hash: `#${encodeURIComponent(target)}` },
-        {
-          state: {
-            readerJump: target,
-            readerBack:
-              (sourceKey && placeOfAnchor(overlay, sourceKey)) ||
-              // An entry of the printed table of contents has no text anchor.
-              (source.closest("[data-outline-id]") ? "Table of Contents" : undefined),
-          } satisfies ReaderHistoryState,
-        },
-      );
-      jumpToOutline(target);
-    },
-    [historyState, jumpToOutline, navigate, overlay],
-  );
-  const followXref = useCallback(
-    (xref: ReaderXref, source: HTMLElement) => {
-      if (xref.target) followOutline(xref.target, source);
-    },
-    [followOutline],
-  );
-
-  const scrollToAnchor = useCallback(
-    (anchorId: string) => {
-      const element = document.getElementById(anchorId);
-      if (!element) return;
-      notifyJump(anchorId);
-      setTocSheetOpen(false);
-      scrollToElement(element, false);
-    },
-    [notifyJump, scrollToElement],
-  );
-
-  useEffect(
-    () => () => {
-      if (jumpTimerRef.current !== null) window.clearTimeout(jumpTimerRef.current);
-      if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
-    },
-    [],
-  );
-
-  // Back/Forward and deep links. Entries this reader pushed are handled where
-  // they're pushed; a POP restores the scroll position the entry was left at,
-  // or resolves its `#s4.3(b)` hash through the outline. A hash also wins
-  // over a focus section on first load, so a URL copied after following a
-  // cross-reference opens where it was copied; the focus still sets the
-  // redaction window and the match marker.
-  useEffect(() => {
-    if (!overlay || !docReady) return;
-    if (handledLocationKeyRef.current === location.key) return;
-    const isFirst = handledLocationKeyRef.current === null;
-    handledLocationKeyRef.current = location.key;
-    if (navigationType !== "POP") return;
-    if (historyState?.readerY != null) {
-      window.scrollTo({ top: historyState.readerY });
-      return;
-    }
-    const hash = location.hash.slice(1);
-    if (!hash) return;
-    let id = hash;
-    try {
-      id = decodeURIComponent(hash);
-    } catch {
-      // A malformed escape: try the raw hash.
-    }
-    jumpToOutline(id, { instant: isFirst });
-  }, [
-    docReady,
-    historyState,
+  // ---- Jumping and history ------------------------------------------------
+  const closeTocSheet = useCallback(() => setTocSheetOpen(false), []);
+  const {
+    jumpingUuid,
+    setJumpingUuid,
+    revealRequest,
+    scrollToSection,
+    scrollToTextAnchor,
     jumpToOutline,
-    location.hash,
-    location.key,
-    navigationType,
+    scrollToAnchor,
+  } = useReaderJump({
+    contentRef,
+    stickyBottomRef,
     overlay,
-  ]);
+    notifyJump,
+    onJump: closeTocSheet,
+    initialJumpingUuid: focusSectionUuid ?? null,
+  });
+  const { historyState, followOutline, followXref, goBack } = useReaderHistory({
+    overlay,
+    docReady,
+    jumpToOutline,
+  });
+
 
   // A new focus (e.g. a pasted section link within the same agreement)
   // becomes the current match.
@@ -615,19 +326,9 @@ export function AgreementReader({
     window.requestAnimationFrame(() => findButtonRef.current?.focus());
   }, []);
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
-      if (event.key.toLowerCase() !== "f") return;
-      // A second ⌘F while the find input has focus falls through to the
-      // browser's own find.
-      if (document.activeElement === findInputRef.current) return;
-      event.preventDefault();
-      openFind();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [openFind]);
+
+  useFindShortcut(findInputRef, openFind);
+
 
   // ---- Section actions ------------------------------------------------------
   const target = agreement?.target ?? null;
@@ -819,11 +520,6 @@ export function AgreementReader({
       }
     />
   );
-  const shortcutHint = isMacPlatform() ? "⌘F" : "Ctrl F";
-  const iconButtonClass = "h-10 w-10 shrink-0 text-muted-foreground hover:text-foreground";
-  const labeledButtonClass =
-    "h-10 shrink-0 gap-1.5 px-2.5 text-muted-foreground hover:text-foreground";
-
   const findBar = (
     <FindBar
       ref={findInputRef}
@@ -838,228 +534,36 @@ export function AgreementReader({
   return (
     <div style={{ overflowX: "clip" }}>
       {/* The one sticky row. Opaque so body text never shows through. */}
-      <header
-        ref={headerRef}
-        className="sticky top-16 z-30 border-b border-border bg-background print:hidden"
-      >
-        <div className="app-frame">
-          <div className="relative flex h-12 items-center gap-1 sm:gap-2">
-            <ReaderBackLink origin={origin} compact={isMobile} />
-            <div className="flex min-w-0 flex-1 items-baseline gap-1.5">
-              <h1
-                id="agreement-reader-title"
-                className="min-w-0 truncate text-base font-semibold text-foreground sm:text-lg"
-                title={showAcquirer ? `${title}, acquired by ${acquirerName}` : title}
-              >
-                {title}
-              </h1>
-              {showAcquirer ? (
-                <span
-                  className="hidden min-w-0 shrink truncate text-sm text-muted-foreground lg:inline"
-                  title={`Acquired by ${acquirerName}`}
-                >
-                  <span aria-hidden="true">← </span>
-                  <span className="sr-only">acquired by </span>
-                  {acquirerName}
-                </span>
-              ) : null}
-            </div>
-
-            {findOpen && !isMobile ? (
-              findBar
-            ) : (
-              <Button
-                ref={findButtonRef}
-                type="button"
-                variant="ghost"
-                size="sm"
-                className={isMobile ? iconButtonClass : labeledButtonClass}
-                onClick={openFind}
-                aria-label={isMobile ? "Find in agreement" : undefined}
-                aria-keyshortcuts={isMacPlatform() ? "Meta+F" : "Control+F"}
-              >
-                <Search className="h-4 w-4" aria-hidden="true" />
-                {isMobile ? null : (
-                  <>
-                    Find
-                    <kbd className="ml-0.5 hidden rounded border border-border bg-muted px-1 font-sans text-[10px] font-medium text-muted-foreground md:inline">
-                      {shortcutHint}
-                    </kbd>
-                  </>
-                )}
-              </Button>
-            )}
-
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className={cn(
-                isMobile ? iconButtonClass : labeledButtonClass,
-                showContentsPanel && "bg-accent/60 text-foreground",
-              )}
-              onClick={toggleContents}
-              aria-expanded={isDesktopContents ? contentsOpen : undefined}
-              aria-label={isMobile ? "Contents" : undefined}
-            >
-              <ListTree className="h-4 w-4" aria-hidden="true" />
-              {isMobile ? null : "Contents"}
-            </Button>
-
-            {isMobile ? null : (
-              <Popover open={detailsOpen} onOpenChange={setDetailsOpen}>
-                <PopoverTrigger asChild>
-                  <Button type="button" variant="ghost" size="sm" className={labeledButtonClass}>
-                    <Info className="h-4 w-4" aria-hidden="true" />
-                    Details
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent
-                  align="end"
-                  className="max-h-[min(70vh,36rem)] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto"
-                  aria-label="Deal details"
-                >
-                  {details}
-                </PopoverContent>
-              </Popover>
-            )}
-
-            <StarButton
-              itemType="agreement"
-              itemUuid={agreementUuid}
-              context={{
-                target: agreement.target,
-                acquirer: agreement.acquirer,
-                filing_date: agreement.filing_date,
-              }}
-              className="shrink-0"
-              buttonClassName="h-10 w-10"
-              showTagSwatches={false}
-            />
-
-            <DropdownMenu modal={false}>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className={cn(iconButtonClass, "-mr-2")}
-                  aria-label="More options"
-                >
-                  <MoreHorizontal aria-hidden="true" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-52">
-                {isMobile ? (
-                  <>
-                    <DropdownMenuItem onSelect={() => setDetailsSheetOpen(true)}>
-                      <Info className="mr-2 h-4 w-4" aria-hidden="true" />
-                      Deal details
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                  </>
-                ) : null}
-                <DropdownMenuCheckboxItem
-                  checked={showBodyOnly}
-                  onCheckedChange={(checked) => setShowBodyOnly(checked === true)}
-                  onSelect={(event) => event.preventDefault()}
-                >
-                  Show body only
-                </DropdownMenuCheckboxItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuLabel>Text size</DropdownMenuLabel>
-                <DropdownMenuRadioGroup
-                  value={textSize}
-                  onValueChange={(value) => setTextSize(value as AgreementTextSize)}
-                >
-                  <DropdownMenuRadioItem value="small">Small</DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="medium">Medium</DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="large">Large</DropdownMenuRadioItem>
-                </DropdownMenuRadioGroup>
-                <DropdownMenuSeparator />
-                {overlay ? (
-                  <>
-                    <DropdownMenuLabel>Defined terms</DropdownMenuLabel>
-                    <DropdownMenuRadioGroup
-                      value={termMode}
-                      onValueChange={(value) => setTermMode(value as TermHighlightMode)}
-                    >
-                      <DropdownMenuRadioItem value="distinctive">Underline</DropdownMenuRadioItem>
-                      <DropdownMenuRadioItem value="all">
-                        Underline all, incl. common words
-                      </DropdownMenuRadioItem>
-                      <DropdownMenuRadioItem value="off">Off</DropdownMenuRadioItem>
-                    </DropdownMenuRadioGroup>
-                    <DropdownMenuSeparator />
-                  </>
-                ) : null}
-                <DropdownMenuItem
-                  onSelect={() => {
-                    const href = `${window.location.origin}${buildAgreementHref({ agreementUuid })}`;
-                    void copy(href).then((ok) =>
-                      toast(
-                        ok
-                          ? { title: "Link copied" }
-                          : { title: "Couldn't copy the link", variant: "destructive" },
-                      ),
-                    );
-                  }}
-                >
-                  Copy link to agreement
-                </DropdownMenuItem>
-                {agreement.url ? (
-                  <DropdownMenuItem asChild>
-                    <ExternalLink href={agreement.url} className="flex w-full">
-                      View SEC filing
-                    </ExternalLink>
-                  </DropdownMenuItem>
-                ) : null}
-              </DropdownMenuContent>
-            </DropdownMenu>
-
-            {findOpen && isMobile ? (
-              <div className="absolute inset-y-0 -inset-x-1 flex items-center bg-background px-1">
-                {findBar}
-              </div>
-            ) : null}
-          </div>
-
-          {/* The row is kept while there is an index, even outside any
-              section, so the sticky header doesn't change height mid-scroll. */}
-          {overlay ? (
-            <nav
-              aria-label="Current section"
-              className="-mt-1 hidden h-6 min-w-0 text-xs text-muted-foreground md:block"
-            >
-              <ol className="flex min-w-0 items-center gap-1.5">
-                {(breadcrumb ?? []).map((item, index) => (
-                  <li key={item.id} className="flex min-w-0 items-center gap-1.5">
-                    {index > 0 ? <span aria-hidden="true">›</span> : null}
-                    <button
-                      type="button"
-                      className="min-w-0 truncate rounded-sm hover:text-foreground hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-                      onClick={() => jumpToOutline(item.id)}
-                      aria-current={
-                        index === (breadcrumb?.length ?? 0) - 1 ? "location" : undefined
-                      }
-                    >
-                      {item.text}
-                    </button>
-                  </li>
-                ))}
-              </ol>
-            </nav>
-          ) : null}
-
-          {/* Match strip: under the header on md+, a floating bar on phones so
-              the sticky chrome stays one row. */}
-          {matchStrip ? (
-            <div className="max-md:fixed max-md:inset-x-3 max-md:bottom-3 max-md:z-30 md:flex md:pb-2">
-              {matchStrip}
-            </div>
-          ) : null}
-        </div>
-      </header>
+      <ReaderHeader
+        headerRef={headerRef}
+        agreementUuid={agreementUuid}
+        agreement={agreement}
+        origin={origin}
+        isMobile={isMobile}
+        isDesktopContents={isDesktopContents}
+        title={title}
+        acquirerName={acquirerName}
+        showAcquirer={showAcquirer}
+        findOpen={findOpen}
+        findBar={findBar}
+        findButtonRef={findButtonRef}
+        onOpenFind={openFind}
+        contentsOpen={contentsOpen}
+        showContentsPanel={showContentsPanel}
+        onToggleContents={toggleContents}
+        details={details}
+        onOpenDetailsSheet={() => setDetailsSheetOpen(true)}
+        showBodyOnly={showBodyOnly}
+        onShowBodyOnlyChange={setShowBodyOnly}
+        textSize={textSize}
+        onTextSizeChange={setTextSize}
+        hasOverlay={overlay !== null}
+        termMode={termMode}
+        onTermModeChange={setTermMode}
+        breadcrumb={breadcrumb}
+        onJumpToOutline={jumpToOutline}
+        matchStrip={matchStrip}
+      />
 
       <section
         aria-labelledby="agreement-reader-title"
@@ -1239,7 +743,7 @@ export function AgreementReader({
             "fixed left-1/2 z-30 -translate-x-1/2 gap-1.5 rounded-full bg-background shadow-overlay print:hidden",
             showMatchStrip ? "max-md:bottom-20 md:bottom-6" : "bottom-6",
           )}
-          onClick={() => navigate(-1)}
+          onClick={goBack}
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           {historyState.readerBack ? `Back to ${historyState.readerBack}` : "Back"}

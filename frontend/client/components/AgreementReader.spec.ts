@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { readHistoryState, sectionSelector } from "./AgreementReader";
+import { readHistoryState } from "@/components/reader/use-reader-history";
+import { sectionSelector } from "@/components/reader/use-reader-jump";
 
 describe("sectionSelector", () => {
   it("escapes uuids so any value finds its section", () => {
