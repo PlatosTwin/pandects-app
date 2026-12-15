@@ -22,8 +22,9 @@ Output  out/<uuid>.json       {"action": "fix" | "hand_accept" | "leave",
 Apply   only high confidence, and only while the latest XML is the version that
         was reviewed and no tag changed since it was built.
         Never allowed: a text fix that changes a `<pageUUID>` marker or adds
-          a Unicode format character, and fixes after which a heading title is
-          over-long (it holds body text).
+          or moves an invisible character, and fixes after which a heading
+          title is over-long (it holds body text) or holds a page marker (a
+          heading tagged across a page break).
         Second review: a repair over one of the limits below is written only
           when a second reviewer approved it. `validate` writes the request
           `second/<uuid>.md` (the reasons and the page texts before and after
@@ -53,7 +54,7 @@ Apply   only high confidence, and only while the latest XML is the version that
           scoped `xml_build` step takes the agreement.
         hand_accept: the latest XML becomes `status='verified'`,
           `status_source='manual'`, with the reason columns cleared. It is
-          refused when that XML has an over-long heading title, and needs a
+          refused when that XML has an over-long heading title or a page marker in a title, and needs a
           second review when it has an over-long `<page>` marker. The
           `xml_status_reasons` rows stay as the record of why it failed, as for
           the earlier hand-accepts. With fixes, the fixes are written as for
@@ -549,7 +550,12 @@ def measure_body_text_change(
         return BodyTextChange(window=0, window_page=None, total=0, problems=[], review_reasons=[])
     hard = [long_title_problem(built_after.long_titles)] if built_after.long_titles else []
     if built_after.marker_titles:
-        hard.append(marker_title_problem(built_after.marker_titles))
+        built_first = None if before_xml is None else body_text(before_xml)
+        already = built_first is not None and bool(built_first.marker_titles)
+        hard.append(
+            marker_title_problem(built_after.marker_titles)
+            + (" (the build before the fixes already has such a title: the repair must retag that heading too)" if already else "")
+        )
     found: list[str] = []
     built_before = None if before_xml is None else body_text(before_xml)
     if built_before is None:
@@ -671,7 +677,8 @@ def marker_problems(
             _PAGE_TOKEN_RE.findall(old_text) != _PAGE_TOKEN_RE.findall(new_text)
         ):
             found.append(f"text fixes on {page_uuid} change a <page> marker")
-        if _unclosed_headings(old_text) != _unclosed_headings(new_text):
+        # Only a tag the fixes leave unpaired: a fix that pairs or removes one is fine.
+        if Counter(_unclosed_headings(new_text)) - Counter(_unclosed_headings(old_text)):
             found.append(
                 f"text fixes on {page_uuid} leave a <section> or <article> tag without its partner on the page; "
                 + "the builder would pair it with a tag on another page"
@@ -940,6 +947,8 @@ def relabel_reasons(pages: Sequence[dict[str, Any]], fixes: dict[str, Any]) -> l
 
 
 DIFF_CONTEXT_WORDS = 12
+# Words shown from each end of a page that a label fix moves to another zone.
+RELABEL_EXCERPT_WORDS = 60
 
 
 def fix_diff(pages: Sequence[dict[str, Any]], fixed: Sequence[dict[str, Any]]) -> list[str]:
@@ -962,6 +971,12 @@ def fix_diff(pages: Sequence[dict[str, Any]], fixed: Sequence[dict[str, Any]]) -
             + str(new["source_page_type"])
         )
         old_words, new_words = old_text.split(), new_text.split()
+        if page["source_page_type"] != new["source_page_type"]:
+            # The reviewer must see what enters or leaves the body without opening `in/`.
+            shown_words = new_words if len(new_words) <= 2 * RELABEL_EXCERPT_WORDS else [
+                *new_words[:RELABEL_EXCERPT_WORDS], "[...]", *new_words[-RELABEL_EXCERPT_WORDS:]
+            ]
+            lines.append(f"text of the relabeled page ({len(new_words)} words): " + " ".join(shown_words))
         if old_words == new_words:
             lines.append(
                 f"(the text does not change: {len(old_words)} words)"
@@ -1088,8 +1103,9 @@ def second_request_text(
         '     "explanation": "one or two plain sentences: what you checked and why you approve or decline"}',
         "",
         "The approval holds only for this exact output file and this exact request. Apply refuses it when",
-        "the database shows a change that this request does not show. The one thing apply may add is an",
-        "earlier repair of this agreement that left no measure; the approval covers that too.",
+        "the database holds other page texts than this request shows. The one thing apply may add is what",
+        "earlier repairs of this agreement did: one that left no measure, or changes that with this one",
+        "pass the limit for the agreement. The approval covers that too.",
         "",
         f"action: {judgment['action']} | confidence: {judgment['confidence']} | category: {judgment['category']}",
         f"explanation: {judgment['explanation']}",
@@ -1139,7 +1155,9 @@ For each agreement, write `out/<uuid>.json`:
   under its new label. `old` must occur exactly once in that text: copy it from `pages.json` and
   include enough context to make it unique. Several text fixes on one page apply in order.
 - Never allowed, whoever reviews: a fix that adds, removes or changes a `<pageUUID>...</pageUUID>`
-  marker; a fix that adds Unicode format characters such as zero-width spaces; fixes after which a
+  marker; a fix that adds or moves invisible characters such as zero-width spaces; a heading title
+  that holds a page marker (tag a heading that a page break splits on its first page only); fixes
+  after which a
   heading title is longer than {{MAX_TITLE}} characters (moving a closing tag past a paragraph
   puts the paragraph in a title: never do that); a hand-accept of an XML with such a title.
 - You may repair an edge case that the parser cannot handle, also when the repair is large. A
@@ -1155,8 +1173,9 @@ For each agreement, write `out/<uuid>.json`:
     the agreement by at most {{MAX_AGREEMENT_TEXT}}.
   - Every heading tag you add or move has its partner on the same page: the builder pairs a tag
     left open on one page with a tag on a later page. A heading that a page break splits is
-    tagged on its first page only (`<section>Section 1.13</section>`): a title that holds a page
-    marker is never allowed.
+    tagged on its first page only (`<section>Section 1.13</section>`).
+  - A heading tag in a spelling the builder does not read (`<SECTION>`, `<section id=1>`) may be
+    removed or rewritten as the exact tag; it may not be added.
   - The body text stays. Validate and apply build the XML before and after your fixes and compare,
     word by word, the text outside article and section titles and outside page markers, without
     spaces. Every deleted, replaced or inserted character counts, and a gain never makes up for a
@@ -1650,7 +1669,12 @@ class XmlRepairContract(Contract):
 
     @staticmethod
     def _second_review(
-        agreement_uuid: str, judgment: Any, shown: Sequence[str], database_only: Sequence[str] = ()
+        agreement_uuid: str,
+        judgment: Any,
+        shown: Sequence[str],
+        database_only: Sequence[str] = (),
+        *,
+        request_text: str | None = None,
     ) -> dict[str, Any] | None:
         """The approved second review when the reasons need one. Raises `SkipApply` when it is missing.
 
@@ -1658,6 +1682,9 @@ class XmlRepairContract(Contract):
         apply finds them again from the database, and any that the request did
         not list means the database differs from what the reviewer saw.
         `database_only` are reasons no request can show (an earlier apply).
+        `request_text` is the request built again from the database rows: the
+        approval counts only when it names exactly that text, so the reviewer
+        saw the page texts that apply writes, not a folder file someone edited.
         """
         reasons = [*shown, *database_only]
         if not reasons:
@@ -1678,6 +1705,15 @@ class XmlRepairContract(Contract):
                 "the database shows a change that the second reviewer's request did not show; prepare this "
                 + "agreement again: "
                 + "; ".join(unseen[:MAX_REASONS_SHOWN])
+            )
+        if shown and (
+            request_text is None
+            or hashlib.sha256(request_text.encode()).hexdigest() != review.get("request_sha256")
+        ):
+            raise SkipApply(
+                "the request the second reviewer approved does not show the page texts the database holds (the "
+                + "files in in/ differ from the database); "
+                + "prepare this agreement again"
             )
         return {**review, "reasons": reasons}
 
@@ -1764,10 +1800,25 @@ class XmlRepairContract(Contract):
         # the earlier applies bring (the agreement limit) is one no request can show.
         shown = [*own, *trial.round_reasons]
         later = [reason for reason in trial.review_reasons if reason not in trial.round_reasons]
+        # The request as `validate` writes it, built here from the database rows.
+        request_text = (
+            second_request_text(
+                agreement_uuid,
+                str(judgment.get("judgment_sha256") or ""),
+                judgment,
+                shown,
+                fix_diff(pages, trial.fixed),
+                heading_diff(trial.before_xml, trial.xml_text),
+            )
+            if shown
+            else None
+        )
         return _Plan(
             xml_version=reviewed, pages=pages, fixed=fixed, body_text_change=trial.body_text_change,
             unmeasured=trial.unmeasured,
-            second_review=self._second_review(agreement_uuid, judgment, shown, [*later, *earlier_reasons]),
+            second_review=self._second_review(
+                agreement_uuid, judgment, shown, [*later, *earlier_reasons], request_text=request_text
+            ),
         )
 
     def _earlier_body_text_change(self, conn: Connection, schema: str, agreement_uuid: str) -> tuple[int, list[str]]:

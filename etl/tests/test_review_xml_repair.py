@@ -127,9 +127,29 @@ def _shown_reasons(judgment: dict[str, Any], pages: Sequence[dict[str, Any]] | N
     return reasons
 
 
+def _request_sha256(judgment: dict[str, Any], pages: Sequence[dict[str, Any]], reasons: Sequence[str]) -> str:
+    """The SHA-256 of the request `validate` writes for these pages (`NO_REQUEST` without reasons)."""
+    if not reasons:
+        return xml_repair.NO_REQUEST
+    trial = xml_repair.try_fixes(pages, judgment)
+    request = xml_repair.second_request_text(
+        AGREEMENT, judgment["judgment_sha256"], judgment, reasons,
+        xml_repair.fix_diff(pages, trial.fixed), xml_repair.heading_diff(trial.before_xml, trial.xml_text),
+    )
+    return hashlib.sha256(request.encode()).hexdigest()
+
+
 def _approved(judgment: dict[str, Any], pages: Sequence[dict[str, Any]] | None = None) -> dict[str, Any]:
-    """The judgment as validate passes it on after an approved second review of the request for `pages`."""
-    return {**judgment, "second_review": dict(APPROVAL), "second_request_reasons": _shown_reasons(judgment, pages)}
+    """The judgment as validate passes it on after an approved second review of the request for `pages`.
+
+    Without `pages` only reasons the database alone shows can be approved (`request_sha256` "none").
+    """
+    judgment = {**judgment, "judgment_sha256": APPROVAL["judgment_sha256"]}
+    reasons = _shown_reasons(judgment, pages)
+    assert pages is not None or not reasons, "a request needs the pages it shows"
+    request_sha256 = xml_repair.NO_REQUEST if pages is None else _request_sha256(judgment, pages, reasons)
+    review = {**APPROVAL, "request_sha256": request_sha256}
+    return {**judgment, "second_review": review, "second_request_reasons": reasons}
 
 
 def _state(**overrides: Any) -> AgreementState:
@@ -1063,6 +1083,49 @@ class BodyTextTests(unittest.TestCase):
         first_page = _judgment(text_fixes=[{"page_uuid": "p0", "old": "6.3 Covenant", "new": "<section>6.3 Covenant</section>"}])
         self.assertEqual(self._check(pages, first_page), "would write 0 label and 1 text fixes; the simulated rebuild passes the hard rules")
 
+    def test_repairing_a_heading_tagged_across_a_page_break(self) -> None:
+        # The tagger opened the heading on p0 and closed it on p1, so the stored build has a
+        # page marker in a title.
+        pages = [
+            _page("p0", 0, "body", _articles(range(1, 7)) + "<section>6.3 Covenant"),
+            _page("p1", 1, "body", "of the Parties.</section> The parties shall act in good faith."),
+        ]
+        before = xml_repair.body_text(str(simulate(pages)[0]))
+        assert before is not None
+        self.assertEqual(len(before.marker_titles), 1)
+        # Closing the heading on p0 and taking the tag off p1 pairs both pages: no unpaired-tag reason.
+        repair = _judgment(text_fixes=[
+            {"page_uuid": "p0", "old": "<section>6.3 Covenant", "new": "<section>6.3 Covenant</section>"},
+            {"page_uuid": "p1", "old": "of the Parties.</section>", "new": "of the Parties."},
+        ])
+        fixed, _ = apply_fixes(pages, repair)
+        self.assertEqual(xml_repair.marker_problems(pages, fixed, {"p0", "p1"}), ([], []))
+        trial = xml_repair.try_fixes(pages, repair)
+        self.assertEqual((trial.body_text_problems, trial.review_reasons), ([], []))
+        self.assertEqual(self._check(pages, repair), "would write 0 label and 2 text fixes; the simulated rebuild passes the hard rules")
+        # A fix that leaves a new tag unpaired still needs a second review.
+        opens = _judgment(text_fixes=[{"page_uuid": "p1", "old": "The parties", "new": "<section>The parties"}])
+        fixed, _ = apply_fixes(pages, opens)
+        self.assertTrue(any("without its partner" in r for r in xml_repair.marker_problems(pages, fixed, {"p1"})[1]))
+        # A fix elsewhere that leaves the split heading is refused, and the problem says why.
+        other = _judgment(text_fixes=[{"page_uuid": "p0", "old": "Text 1.", "new": "Text one."}])
+        reason = self._skip(pages, other)
+        self.assertTrue(reason.startswith("the fixes damage the body text: 1 heading title(s) hold a page marker"), reason)
+        self.assertTrue(
+            reason.endswith("(the build before the fixes already has such a title: the repair must retag that heading too)"),
+            reason,
+        )
+
+    def test_fix_diff_shows_an_excerpt_of_a_long_relabeled_page(self) -> None:
+        words = [f"w{n}" for n in range(200)]
+        pages = [*_valid_pages(), _page("p1", 1, "body", " ".join(words))]
+        fixed, _ = apply_fixes(pages, {"label_fixes": [{"page_uuid": "p1", "label": "back_matter"}]})
+        excerpt = xml_repair.RELABEL_EXCERPT_WORDS
+        self.assertEqual(
+            xml_repair.fix_diff(pages, fixed)[2],
+            "text of the relabeled page (200 words): " + " ".join([*words[:excerpt], "[...]", *words[-excerpt:]]),
+        )
+
     def test_repeated_paragraphs_measure_near_the_true_change(self) -> None:
         # The same paragraph on every page; the fixes tag each short heading. A diff of the whole
         # run aligns the repeated words badly, so the measure also sums the per-page diffs.
@@ -1608,7 +1671,8 @@ class SecondReviewTests(unittest.TestCase):
     def test_an_approved_repair_over_a_limit_is_written_and_the_approval_logged(self) -> None:
         for name, pages, judgment, db_args, reason, start in self._cases():
             with self.subTest(name):
-                outcome, db = self._run(pages, _approved(judgment, pages), **db_args)
+                approved = _approved(judgment, pages)
+                outcome, db = self._run(pages, approved, **db_args)
                 self.assertIsInstance(outcome, str, outcome)
                 self.assertTrue(str(outcome).startswith(start), outcome)
                 self.assertNotEqual(db.writes(), [])
@@ -1618,7 +1682,7 @@ class SecondReviewTests(unittest.TestCase):
                 row = rows[0]
                 self.assertEqual((row["target_table"], row["target_key"], row["before"]), ("xml", f"{AGREEMENT}:3", None))
                 self.assertEqual(set(row["after"]), {*APPROVAL, "reasons"})
-                self.assertEqual({key: row["after"][key] for key in APPROVAL}, APPROVAL)
+                self.assertEqual({key: row["after"][key] for key in APPROVAL}, approved["second_review"])
                 self.assertTrue(any(reason in r for r in row["after"]["reasons"]), row["after"]["reasons"])
 
     def test_an_unmeasured_round_makes_the_next_round_need_a_second_review(self) -> None:
@@ -1867,7 +1931,9 @@ class SecondReviewFolderTests(unittest.TestCase):
         pages = [*_valid_pages(), _page("p1", 1, "body", "word " * 7)]
         fixed, _ = apply_fixes(pages, {"label_fixes": [{"page_uuid": "p1", "label": "sig"}]})
         self.assertEqual(
-            xml_repair.fix_diff(pages, fixed), ["", "## page 1 | p1 | label body -> sig", "(the text does not change: 7 words)"]
+            xml_repair.fix_diff(pages, fixed),
+            ["", "## page 1 | p1 | label body -> sig", "text of the relabeled page (7 words): " + " ".join(["word"] * 7),
+             "(the text does not change: 7 words)"],
         )
         self.assertEqual(xml_repair.fix_diff(pages, pages), [])
 
@@ -1944,6 +2010,67 @@ class SecondReviewFolderTests(unittest.TestCase):
             skip.startswith("the database shows a change that the second reviewer's request did not show"), skip
         )
         self.assertIn("the label fix moves body page 1 (p1) to sig, and it holds 540 words", skip)
+
+    def _apply_validated(self) -> tuple[str | SkipApply, _Db]:
+        """Apply the judgment validate accepted, against a database that holds `self.pages`."""
+        judgment = self._validated().accepted[AGREEMENT]
+        db = _Db(self.pages)
+        with patch.object(xml_repair, "fetch_states", lambda *_args: {AGREEMENT: _state()}):
+            try:
+                outcome: str | SkipApply = CONTRACT.apply_one(
+                    fake_runtime(db.conn), _c(db.conn), AGREEMENT, judgment, _manifest(self.pages), _log(db.conn)
+                )
+            except SkipApply as exc:
+                outcome = exc
+        return outcome, db
+
+    def _forged_and_honest(self, pages: list[dict[str, Any]], forged: list[dict[str, Any]], judgment: dict[str, Any]) -> None:
+        """An approval of a request built from a forged build file is refused; the honest one is written."""
+        self.assertEqual(_shown_reasons(judgment, forged), _shown_reasons(judgment, pages), "the reasons match exactly")
+        self.assertNotEqual(_shown_reasons(judgment, pages), [])
+        self._reset(pages, judgment, build_pages=forged)
+        self._approve(self._digest())
+        self.assertIsNotNone(self._validated().accepted[AGREEMENT]["second_review"], "the forged request was approved")
+        outcome, db = self._apply_validated()
+        self.assertIsInstance(outcome, SkipApply)
+        self.assertTrue(
+            str(outcome).startswith("the request the second reviewer approved does not show the page texts the database holds"),
+            outcome,
+        )
+        self.assertEqual((db.writes(), db.log_rows()), ([], []))
+        self._reset(pages, judgment)
+        self._approve(self._digest())
+        outcome, db = self._apply_validated()
+        self.assertTrue(str(outcome).startswith("fixed"), outcome)
+        self.assertEqual(db.log_rows()[0]["action"], xml_repair.SECOND_REVIEW_LOG_ACTION)
+
+    def test_a_forged_build_file_cannot_carry_an_approval_when_nothing_is_measured(self) -> None:
+        # Five body pages of prose leave the body; a U+FFFE page makes the build before the fixes
+        # fail, so the only reason is that nothing is measured. The build file shows each prose
+        # page as "Intentionally left blank.", so the reviewer never sees the text leave.
+        prose = " ".join(("The Company shall maintain its books and records in good order at all times. " * 18).split()[:250])
+        pages = [
+            _page("p0", 0, "body", _articles(range(1, 7))),
+            *(_page(f"p{k}", k, "body", prose) for k in range(1, 6)),
+            _page("p6", 6, "body", "More.￾"),
+        ]
+        forged = [pages[0], *(_page(f"p{k}", k, "body", "Intentionally left blank.") for k in range(1, 6)), pages[6]]
+        judgment = _judgment(
+            label_fixes=[{"page_uuid": f"p{k}", "label": "back_matter"} for k in range(1, 6)],
+            text_fixes=[{"page_uuid": "p6", "old": "More.￾", "new": "More."}],
+        )
+        self.assertEqual(_shown_reasons(judgment, pages), [xml_repair.UNMEASURABLE_REASON])
+        self._forged_and_honest(pages, forged, judgment)
+
+    def test_a_forged_build_file_with_the_same_word_lengths_cannot_carry_an_approval(self) -> None:
+        # The build parses. The forged file keeps every word length and replaces the letters with
+        # x, so the measured reasons are the same strings; only the page text differs.
+        prose = " ".join(("Each party waives any right to a jury trial in any action under this Agreement. " * 12).split()[:160])
+        pages = [*_valid_pages(), _page("p1", 1, "body", prose)]
+        forged = [pages[0], _page("p1", 1, "body", " ".join("x" * len(word) for word in prose.split()))]
+        judgment = _judgment(label_fixes=[{"page_uuid": "p1", "label": "sig"}])
+        self.assertTrue(any(WINDOW_REASON in r for r in _shown_reasons(judgment, pages)))
+        self._forged_and_honest(pages, forged, judgment)
 
     def test_a_rejected_output_deletes_the_stale_request(self) -> None:
         request = xml_repair.second_request_path(self.rdir, AGREEMENT)
