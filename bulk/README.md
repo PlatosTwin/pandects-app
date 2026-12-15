@@ -120,6 +120,18 @@ Failure recovery:
 
 - Push fails **before** step 3b (dump or upload failed): the repo is
   untouched; fix the cause and re-run the whole script.
+- Push fails **while it updates the `latest.*` pointers** (end of step 3):
+  every artifact is already uploaded. The script copies the pointers in this
+  order and prints each copy (`↪ <pointer> <= <source key>`):
+  `logical_backups/latest.tar.gz`, `logical_backups/latest.tar.gz.sha256`,
+  `logical_backups/latest.json`, `dumps/latest.sql.gz`,
+  `dumps/latest.sql.gz.sha256`, then `dumps/latest.json`. The backend reads
+  `dumps/latest.json`, so the public dump version changes only at the last
+  copy. Copy the remaining pointers by hand from the keys in the log
+  (`logical_backups/` pointers private, `dumps/` pointers public-read). Then
+  run the step 3b `render_changelog.py release` command from the script with
+  this push's timestamp and dump checksum, and upload the changelog as in the
+  next item. Or re-run the whole script, which publishes a new timestamp.
 - Push fails **at step 3c** (roll-up done, changelog upload failed): do not
   revert the repo — the release is already stamped for a published dump.
   Re-render and upload by hand:
@@ -166,6 +178,9 @@ See also the root `ENVIRONMENT.md`.
 
 ## Maintainer-only dependencies and quirks
 
+- The bulk image (`bulk/Dockerfile`) uses Python 3.12, while the backend and
+  ETL use Python 3.11. The bulk scripts run only in that image and in
+  `bulk/.venv`, so the two versions do not need to match.
 - requires access to the source MariaDB data
 - requires R2 credentials for upload
 - publishes public artifacts and should be treated as an operational workflow, not a casual contributor entrypoint
