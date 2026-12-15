@@ -1,4 +1,4 @@
-"""Helpers that parse untrusted remote responses: Turnstile, OAuth and the dump manifest.
+"""Helpers that parse untrusted remote responses: Turnstile, OAuth, OIDC discovery and the dump manifest.
 
 Each test patches the network call with ``patch.object`` and runs the real
 parser, so the fail-open and fail-closed branches run without a network.
@@ -18,7 +18,7 @@ from urllib.request import Request
 from flask import Flask, Response, g
 from werkzeug.exceptions import HTTPException
 
-from backend.auth import captcha_runtime, oauth_runtime
+from backend.auth import captcha_runtime, mcp_runtime, oauth_runtime
 from backend.core.caching import clear_all_ttl_caches
 from backend.services import dumps
 from backend.tests.support import env
@@ -249,6 +249,94 @@ class FetchLatestDumpVersionTests(_NetworkCase):
                 dumps.populate_dump_version()
             response = dumps.attach_dump_version_header(Response("{}"))
         self.assertNotIn("X-Pandects-Dump-Hash", response.headers)
+
+
+
+class OidcDiscoveryTests(_NetworkCase):
+    _WELL_KNOWN = "https://issuer.example.com/.well-known/openid-configuration"
+    urls: list[str]
+
+    def setUp(self) -> None:
+        super().setUp()
+        mcp_runtime._oidc_discovery_document.cache_clear()
+        self.addCleanup(mcp_runtime._oidc_discovery_document.cache_clear)
+        os.environ["MCP_OIDC_ISSUER"] = "https://issuer.example.com/"
+        for key in ("MCP_OIDC_DISCOVERY_URL", "MCP_OIDC_JWKS_URL", "MCP_OIDC_INTROSPECTION_ENDPOINT"):
+            os.environ.pop(key, None)
+        self.urls: list[str] = []
+
+    def _serve(self, body: bytes | None = None, error: Exception | None = None) -> None:
+        def _urlopen(url: str, *, timeout: float) -> _ManifestResponse:
+            self.assertEqual(timeout, 5)
+            self.urls.append(url)
+            if error is not None:
+                raise error
+            assert body is not None
+            return _ManifestResponse(body)
+
+        self.enterContext(patch.object(mcp_runtime, "urlopen", _urlopen))
+
+    def test_document_is_read_once_from_the_issuer_well_known_url(self) -> None:
+        self._serve(b'{"jwks_uri": "https://issuer.example.com/keys"}')
+        first = mcp_runtime._oidc_discovery_document()
+        second = mcp_runtime._oidc_discovery_document()
+        self.assertEqual(first, {"jwks_uri": "https://issuer.example.com/keys"})
+        self.assertIs(first, second)
+        self.assertEqual(self.urls, [self._WELL_KNOWN])
+
+    def test_explicit_discovery_url_wins(self) -> None:
+        os.environ["MCP_OIDC_DISCOVERY_URL"] = " https://other.example.com/discovery "
+        self._serve(b"{}")
+        mcp_runtime._oidc_discovery_document()
+        self.assertEqual(self.urls, ["https://other.example.com/discovery"])
+
+    def test_bad_documents_and_network_errors_raise_and_are_not_cached(self) -> None:
+        cases: tuple[tuple[bytes | None, Exception | None, str], ...] = (
+            (b'["jwks_uri"]', None, "not a JSON object"),
+            (b"not json", None, "Failed to load"),
+            (None, URLError("down"), "Failed to load"),
+            (None, OSError("reset"), "Failed to load"),
+        )
+        for body, error, message in cases:
+            with self.subTest(body=body, error=error):
+                with patch.object(mcp_runtime, "urlopen") as urlopen:
+                    if error is not None:
+                        urlopen.side_effect = error
+                    else:
+                        assert body is not None
+                        urlopen.return_value = _ManifestResponse(body)
+                    with self.assertRaisesRegex(RuntimeError, message):
+                        mcp_runtime._oidc_discovery_document()
+        # A failure is not cached: the next call fetches again.
+        self._serve(b'{"issuer": "https://issuer.example.com"}')
+        self.assertEqual(mcp_runtime._oidc_discovery_document(), {"issuer": "https://issuer.example.com"})
+        self.assertEqual(self.urls, [self._WELL_KNOWN])
+
+    def test_env_endpoints_win_without_a_fetch(self) -> None:
+        os.environ["MCP_OIDC_JWKS_URL"] = " https://keys.example.com/jwks "
+        os.environ["MCP_OIDC_INTROSPECTION_ENDPOINT"] = " https://keys.example.com/introspect "
+        self._serve(error=AssertionError("discovery must not be fetched"))
+        self.assertEqual(mcp_runtime.mcp_jwks_url(), "https://keys.example.com/jwks")
+        self.assertEqual(mcp_runtime.mcp_introspection_endpoint(), "https://keys.example.com/introspect")
+        self.assertEqual(self.urls, [])
+
+    def test_endpoints_fall_back_to_the_discovery_document(self) -> None:
+        self._serve(
+            b'{"jwks_uri": "https://issuer.example.com/keys",'
+            b' "introspection_endpoint": "https://issuer.example.com/introspect"}'
+        )
+        self.assertEqual(mcp_runtime.mcp_jwks_url(), "https://issuer.example.com/keys")
+        self.assertEqual(mcp_runtime.mcp_introspection_endpoint(), "https://issuer.example.com/introspect")
+
+    def test_missing_or_blank_discovered_endpoints_raise(self) -> None:
+        for document in (b"{}", b'{"jwks_uri": "  ", "introspection_endpoint": 7}'):
+            with self.subTest(document=document):
+                mcp_runtime._oidc_discovery_document.cache_clear()
+                self._serve(document)
+                with self.assertRaisesRegex(RuntimeError, "missing jwks_uri"):
+                    mcp_runtime.mcp_jwks_url()
+                with self.assertRaisesRegex(RuntimeError, "missing introspection_endpoint"):
+                    mcp_runtime.mcp_introspection_endpoint()
 
 
 if __name__ == "__main__":
