@@ -10,8 +10,11 @@
 --   (2, 3, ...). The run stops sending an agreement after 3 attempts.
 -- status:
 --   pending     the batch is not applied yet.
---   applied     the batch was applied and this agreement's requests reached
---               the model.
+--   applied     the batch was applied and the agreement is not counted as
+--               failed. Its requests reached the model, or a request failed
+--               but the agreement had no tax clause row with that clause
+--               uuid any more (another apply removed or replaced the rows),
+--               or the batch's input file could not be read.
 --   failed      a request did not reach the model; the agreement's tax clause
 --               rows were deleted so the next run sends it again.
 --   exhausted   a request did not reach the model on the last allowed

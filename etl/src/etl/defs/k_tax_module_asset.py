@@ -14,7 +14,11 @@ read from tax_module_llm_requests (one row per agreement per batch, written with
 row; DDL in etl/sql/migrations/20261215_tax_module_llm_requests.sql). An agreement that a
 newer batch sent again keeps its rows, since they now belong to that batch. An agreement whose
 request failed on attempt TAX_MODULE_MAX_REQUEST_ATTEMPTS (3) keeps its rows, is marked
-exhausted and is not sent again; the run logs a WARNING with its uuid. A clause that the
+exhausted and is not sent again; the run logs a WARNING with its uuid. Every other request
+row of an applied batch gets status applied, which means "not counted as failed": that also
+covers a failed request whose agreement no longer has a clause row with that clause uuid
+(another apply removed or replaced the rows), and a batch whose input file could not be
+read. A clause that the
 model left out of an answer, an answer that did not parse, and a request that OpenAI rejected
 with a 400, 413 or 422 keep their rows and are not sent again: the run logs a WARNING with the
 agreement uuids. If the batch's input file is gone at OpenAI (files expire after 30 days) or

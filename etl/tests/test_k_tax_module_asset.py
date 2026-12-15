@@ -627,6 +627,7 @@ class _StoreBegin:
             self._store.committed.extend(self._conn.pending)
             self._store.transactions.append(list(self._conn.pending))
             self._store.request_ops.extend(self._conn.pending_requests)
+            self._store.request_transactions.append(list(self._conn.pending_requests))
 
 
 def _agreement_of_clause(clause_uuid: str) -> str:
@@ -646,6 +647,8 @@ class _TaxStore:
         self.committed: list[tuple[object, ...]] = []
         self.transactions: list[list[tuple[object, ...]]] = []
         self.request_ops: list[tuple[object, ...]] = []
+        # Request-table writes of each transaction, in the same order as `transactions`.
+        self.request_transactions: list[list[tuple[object, ...]]] = []
         self.lock_queries = 0
 
     def get_engine(self) -> "_TaxStore":
@@ -1819,6 +1822,22 @@ class TaxModuleRequestTableTests(unittest.TestCase):
         self.assertEqual(sum(1 for op in store.committed if op[0] == "delete_agreements"), 2)
         warnings = [str(call.args) for call in runs[2].log.warning.call_args_list]
         self.assertTrue(any("exhausted" in w and "a-2" in w for w in warnings))
+
+    def test_request_rows_commit_with_the_batch_row(self) -> None:
+        store = _TaxStore(_THREE)
+        _ = _TaxRun(store, _RecordingOpenAI("run")).call(tax_module_from_fresh_xml_asset, _SCOPE)
+
+        batch_transactions = [
+            idx for idx, transaction in enumerate(store.transactions) if any(op[0] == "batch" for op in transaction)
+        ]
+        self.assertEqual(len(batch_transactions), 2)
+        self.assertEqual(
+            [store.request_transactions[idx] for idx in batch_transactions],
+            [
+                [("insert", "run-batch-1", (("a-1", 1), ("a-2", 1)))],
+                [("insert", "run-batch-2", (("a-3", 1),))],
+            ],
+        )
 
     def test_answered_send_resets_the_attempt_count(self) -> None:
         store = _TaxStore({"a-2": [_TAX_SECTION_SUFFIX]})
