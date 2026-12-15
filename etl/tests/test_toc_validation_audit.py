@@ -1,7 +1,7 @@
 # pyright: reportAny=false, reportPrivateUsage=false
 import unittest
 
-from etl.utils.toc_validation_audit import (
+from etl.tools.toc_validation_audit import (
     _categorize_section_non_sequential_miss,
     _consistent_non_sequential_articles,
     _toc_conflict_articles,

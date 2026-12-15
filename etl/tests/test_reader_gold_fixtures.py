@@ -10,7 +10,7 @@ TARGET_ID = re.compile(r"^(?:a[0-9A-Z]+|s[0-9A-Z.]+(?:\([A-Za-z0-9]+\))*|x-[a-z]
 
 
 class ReaderGoldFixtureTests(unittest.TestCase):
-    """The gold set is scored against the database's XML (etl.utils.reader_gold), so CI only
+    """The gold set is scored against the database's XML (etl.tools.reader_gold), so CI only
     checks that every fixture is adjudicated and internally consistent."""
 
     def test_fixtures_are_adjudicated_and_consistent(self) -> None:

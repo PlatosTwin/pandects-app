@@ -14,7 +14,7 @@ etl/data/dedupe_eval/corpus_manifest.json and any drift is a hard failure;
 dataset changes -- commit the result).
 
 Usage (from repo root):
-    caffeinate -i etl/.venv/bin/python -m etl.utils.build_dedupe_eval_corpus
+    caffeinate -i etl/.venv/bin/python -m etl.tools.build_dedupe_eval_corpus
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ if __package__ in {None, ""}:
     if str(src_root) not in sys.path:
         sys.path.insert(0, str(src_root))
 
-from etl.utils.backfill_agreement_signatures import load_agreement_text_from_pages
+from etl.tools.backfill_agreement_signatures import load_agreement_text_from_pages
 from etl.utils.db_env import build_engine_from_env, validate_schema_name
 from etl.utils.dedupe_eval_dataset import (
     CORPUS_MANIFEST_PATH,

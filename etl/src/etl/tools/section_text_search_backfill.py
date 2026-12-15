@@ -5,7 +5,7 @@ backfills should target an unindexed shadow table, validate coverage, build its
 FULLTEXT index, and then swap tables.
 
 Usage (from repo root):
-    caffeinate -i etl/.venv/bin/python -m etl.utils.section_text_search_backfill \
+    caffeinate -i etl/.venv/bin/python -m etl.tools.section_text_search_backfill \
         --schema pdx --target-table section_text_search_v2
 """
 

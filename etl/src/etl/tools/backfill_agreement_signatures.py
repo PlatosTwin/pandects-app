@@ -7,7 +7,7 @@ staging dedupe guard has a complete corpus to compare against. No EDGAR
 requests are made.
 
 Usage (from repo root):
-    caffeinate -i etl/.venv/bin/python -m etl.utils.backfill_agreement_signatures \
+    caffeinate -i etl/.venv/bin/python -m etl.tools.backfill_agreement_signatures \
         --schema pdx --create-tables
 
 Idempotent: --create-tables uses CREATE TABLE IF NOT EXISTS, and signatures are
