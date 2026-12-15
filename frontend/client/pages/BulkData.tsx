@@ -183,7 +183,10 @@ export default function BulkData() {
   // The "latest" alias has no date of its own; its dated twin shares the hash.
   const latestDatedTwin = latestDump
     ? dumps.find(
-        (dump) => dump.timestamp !== "latest" && dump.sha256 === latestDump.sha256,
+        (dump) =>
+          dump.timestamp !== "latest" &&
+          !!latestDump.sha256 &&
+          dump.sha256 === latestDump.sha256,
       ) ?? null
     : null;
   const historyDumps = dumps.filter((dump) => dump.timestamp !== "latest");
@@ -329,7 +332,8 @@ export default function BulkData() {
               <div className="flex flex-wrap items-center gap-2">
                 <DumpActions dump={latestDump} className="flex flex-wrap gap-2" primary />
                 <CopyButton
-                  value={`wget ${latestDump.sql}`}
+                  value={latestDump.sql ? `wget ${latestDump.sql}` : ""}
+                  disabled={!latestDump.sql}
                   label="Copy wget command for latest SQL"
                   showLabel
                   idleText="Copy wget"

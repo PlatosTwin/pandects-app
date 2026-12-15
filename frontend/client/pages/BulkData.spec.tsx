@@ -48,7 +48,7 @@ describe("BulkData", () => {
   });
 
   it("renders a dump whose manifest could not be read", () => {
-    // The API omits sha256, size_bytes and manifest when the manifest read fails.
+    // When the manifest read fails, the API omits sha256 and size_bytes.
     mocks.dumps = [
       {
         timestamp: "2026-11-18_00-00-00",
