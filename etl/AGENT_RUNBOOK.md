@@ -172,7 +172,9 @@ A repair needs a second review when one of these holds:
 - The current pages build no XML that parses, or an earlier repair of the agreement has no logged measure.
 - The XML to hand-accept has a `<page>` marker with more than 20 characters of text.
 
-For each such repair, `validate` writes the request `W/xml_repair_r1/second/<uuid>.md`: the reasons, and the page texts before and after the fixes. Give each request to a second reviewer, an agent that did not write that repair. The reviewer writes `second/<uuid>.json` in the format the request gives. Then run `validate` and `apply` again. Without the approval, apply skips the agreement with the reason "needs a second review". An approval holds only for the exact output file it names, and apply logs it with its reasons in `agent_review_log` (action `second_review`).
+For each such repair, `validate` writes the request `W/xml_repair_r1/second/<uuid>.md`: the reasons, and the page texts before and after the fixes. Give each request to a second reviewer, an agent that did not write that repair. The reviewer writes `second/<uuid>.json` in the format the request gives. Then run `validate` and `apply` again. Without the approval, apply skips the agreement with the reason "needs a second review". An approval holds only for the exact output file and request it names, and apply logs it with its reasons in `agent_review_log` (action `second_review`). Apply refuses an approval when the database shows a change that the request did not show: prepare that agreement again.
+
+Two reasons come only from the database, so `validate` writes no request for them: an earlier repair with no logged measure, and a plain hand-accept of an XML with a long `<page>` marker. The apply dry run names them in its skip reason. The second reviewer then reads the case in `in/` and writes the approval with `request_sha256` set to `none`.
 
 No review lifts these: a fix may never change a `<pageUUID>` marker or add invisible format characters, no heading title may hold more than 300 characters, and a `fix` must pass the hard rules in the simulated rebuild.
 

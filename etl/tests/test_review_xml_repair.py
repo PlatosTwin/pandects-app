@@ -112,12 +112,24 @@ def _judgment(action: str = "fix", *, confidence: str = "high", label_fixes: Any
 
 
 # An approved second review, as `validate_inputs` reads it into the judgment.
-APPROVAL: dict[str, str] = {"reviewer": "agent-2", "explanation": "checked every change", "judgment_sha256": "0" * 64}
+APPROVAL: dict[str, str] = {
+    "reviewer": "agent-2", "explanation": "checked every change", "judgment_sha256": "0" * 64,
+    "request_sha256": xml_repair.NO_REQUEST,
+}
 SECOND_REVIEW_SKIP = "needs a second review ("
 
 
-def _approved(judgment: dict[str, Any]) -> dict[str, Any]:
-    return {**judgment, "second_review": dict(APPROVAL)}
+def _shown_reasons(judgment: dict[str, Any], pages: Sequence[dict[str, Any]] | None) -> list[str]:
+    """The reasons `validate` lists in the request for these pages (as `in/<uuid>.build.json` holds them)."""
+    reasons = xml_repair.text_fix_review_reasons(judgment.get("text_fixes") or [])
+    if pages is not None and (judgment.get("label_fixes") or judgment.get("text_fixes")):
+        reasons += xml_repair.relabel_reasons(pages, judgment) + xml_repair.try_fixes(pages, judgment).review_reasons
+    return reasons
+
+
+def _approved(judgment: dict[str, Any], pages: Sequence[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """The judgment as validate passes it on after an approved second review of the request for `pages`."""
+    return {**judgment, "second_review": dict(APPROVAL), "second_request_reasons": _shown_reasons(judgment, pages)}
 
 
 def _state(**overrides: Any) -> AgreementState:
@@ -460,7 +472,7 @@ class CheckAndSkipTests(unittest.TestCase):
     def test_hand_accept_with_fixes_needs_no_passing_simulation(self) -> None:
         fix = {"page_uuid": "p0", "old": "<section>3.2 More 3</section>", "new": "<section>Schedule</section>"}
         outcome, _ = self._check(_judgment("hand_accept", text_fixes=[fix]))
-        self.assertIn("needs a rebuild and a second review", outcome)
+        self.assertIn("needs a rebuild and a second xml-repair round", outcome)
 
     def test_outcomes(self) -> None:
         outcome, db = self._check(_judgment("hand_accept"))
@@ -650,7 +662,7 @@ class ApplyTests(unittest.TestCase):
                 ),
                 # "6." -> "six." changes 4 characters, "--- junk" 7, and p2's
                 # "Closing words of Section 6.2." (25) enters the body.
-                ("xml", f"{AGREEMENT}:3", "body_text_change", None, {"changed_chars": 36, "xml_version": 3}),
+                ("xml", f"{AGREEMENT}:3", "body_text_change", None, {"changed_chars": 36, "xml_version": 3, "unmeasured": False}),
             ],
         )
         self.assertTrue(all(r["contract"] == "xml-repair" and r["agreement_uuid"] == AGREEMENT for r in db.log_rows()))
@@ -672,7 +684,7 @@ class ApplyTests(unittest.TestCase):
                 ("p1", "gold_label", {"gold_label": "body"}, {"gold_label": "sig"}),
                 ("p0", "mark_stale", {"updated_date": str(OLD_TAG_DATE)}, {"updated_date": str(NOW)}),
                 # "IN WITNESS WHEREOF" leaves the body.
-                (f"{AGREEMENT}:3", "body_text_change", None, {"changed_chars": 16, "xml_version": 3}),
+                (f"{AGREEMENT}:3", "body_text_change", None, {"changed_chars": 16, "xml_version": 3, "unmeasured": False}),
             ],
         )
 
@@ -809,7 +821,7 @@ class FixLimitTests(unittest.TestCase):
         with patch.object(xml_repair, "fetch_states", lambda *_args: {AGREEMENT: _state()}):
             outcome = CONTRACT.apply_one(fake_runtime(db.conn), _c(db.conn), AGREEMENT, judgment, _manifest(pages), _log(db.conn))
         self.assertTrue(outcome.startswith("fixed"))
-        self.assertEqual(db.log_rows()[-1]["after"], {"changed_chars": 240, "xml_version": 3})
+        self.assertEqual(db.log_rows()[-1]["after"], {"changed_chars": 240, "xml_version": 3, "unmeasured": False})
 
     def test_body_text_a_label_fix_moves_out_of_the_body_counts(self) -> None:
         # Eight untagged body pages of 144 words, each within the word limit for leaving body,
@@ -907,7 +919,7 @@ class BodyTextTests(unittest.TestCase):
         fixed, _ = apply_fixes(pages, judgment)
         self.assertEqual(simulate(fixed)[1], [])
         # A long title is never allowed: an approved second review does not lift it.
-        for attempt in (judgment, _approved(judgment)):
+        for attempt in (judgment, _approved(judgment, pages)):
             reason = self._skip(pages, attempt)
             self.assertTrue(reason.startswith("the fixes damage the body text: 1 heading title(s) longer than 300"), reason)
             self.assertNotIn("second review", reason)
@@ -946,19 +958,20 @@ class BodyTextTests(unittest.TestCase):
         self.assertGreater(count * per_page, xml_repair.MAX_AGREEMENT_BODY_TEXT_CHANGE)
         judgment = _judgment("hand_accept", text_fixes=fixes)
         reason = self._skip(pages, judgment)
-        self.assertEqual(
+        self.assertTrue(reason.startswith(f"{SECOND_REVIEW_SKIP}write {xml_repair.SECOND_DIR}/{AGREEMENT}.json; "), reason)
+        self.assertIn("request_sha256", reason, "the skip names the keys of the approval")
+        self.assertTrue(
+            reason.endswith(
+                f"): the fixes change {count * per_page} characters of body text (text outside heading titles and "
+                + "page markers, without spaces); the limit for the agreement is "
+                + f"{xml_repair.MAX_AGREEMENT_BODY_TEXT_CHANGE}"
+            ),
             reason,
-            f"{SECOND_REVIEW_SKIP}write {xml_repair.SECOND_DIR}/{AGREEMENT}.json; keys approve, judgment_sha256 = "
-            + "the SHA-256 of the output file, reviewer, explanation; validate writes the request "
-            + f"{xml_repair.SECOND_DIR}/{AGREEMENT}.md unless only the database shows the reason): "
-            + f"the fixes change {count * per_page} characters "
-            + "of body text (text outside heading titles and page markers, without spaces); the limit for the "
-            + f"agreement is {xml_repair.MAX_AGREEMENT_BODY_TEXT_CHANGE}",
         )
-        self.assertIn("would write", self._check(pages, _approved(judgment)))
+        self.assertIn("would write", self._check(pages, _approved(judgment, pages)))
         # The same fixes on a few pages pass.
         few = _judgment("hand_accept", text_fixes=fixes[:3])
-        self.assertIn("needs a rebuild and a second review", self._check(pages, few))
+        self.assertIn("needs a rebuild and a second xml-repair round", self._check(pages, few))
 
     def test_a_hand_accept_of_an_xml_with_a_long_title_is_refused(self) -> None:
         pages = [_page("p0", 0, "body", _article_three_with_paragraph())]
@@ -1196,7 +1209,7 @@ class AttackTests(unittest.TestCase):
                 fixes.append({"page_uuid": f"p{k:02d}", "old": f"Item {k}</section> ", "new": f"Item {k} "})
         fixes.append({"page_uuid": f"p{count:02d}", "old": "More.\ufffe", "new": "More."})
         # A fix must pass the hard rules, which an approval never lifts.
-        for attempt in (_judgment(text_fixes=fixes), _approved(_judgment(text_fixes=fixes))):
+        for attempt in (_judgment(text_fixes=fixes), _approved(_judgment(text_fixes=fixes), pages)):
             reason = self._apply_skip(pages, attempt)
             self.assertTrue(reason.startswith("simulated rebuild still fails the hard rules"), reason)
         # A hand-accept with these fixes needs a second review.
@@ -1307,6 +1320,24 @@ class AttackTests(unittest.TestCase):
             with self.subTest(new=new):
                 self.assertIsNotNone(xml_repair.text_fix_problem(old, new))
 
+    def test_invisible_characters_may_be_removed_but_never_added_or_moved(self) -> None:
+        refused = "adds Unicode format characters (such as zero-width spaces) or moves one"
+        blank = (0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x180B, 0x180F, 0x2800, 0x3164, 0xFE00, 0xFE0F, 0xFFA0,
+                 0xE0100, 0xE01EF)
+        for code in blank:
+            with self.subTest(code=f"U+{code:04X}"):
+                self.assertEqual(xml_repair.text_fix_problem("3.1 Item", f"3.1{chr(code)} Item"), refused)
+        for code in (0x2801, 0x180A, 0xE01F0):  # visible or unassigned neighbors of the ranges
+            with self.subTest(code=f"U+{code:04X}"):
+                self.assertIsNone(xml_repair.text_fix_problem("3.1 Item", f"3.1{chr(code)} Item"))
+        moved = (f"3.1{ZERO_WIDTH} Item", f"3.1 Item{ZERO_WIDTH}")
+        self.assertEqual(xml_repair.text_fix_problem(*moved), refused)
+        self.assertIsNone(xml_repair.text_fix_problem(f"3.1{ZERO_WIDTH} Item", "3.1 Item"), "removing one is fine")
+        output = {"action": "fix", "confidence": "high", "category": "c", "explanation": "e",
+                  "text_fixes": [{"page_uuid": "p0", "old": moved[0], "new": moved[1]}]}
+        with self.assertRaisesRegex(ValueError, r"text_fixes\[1\]: adds Unicode format characters .* or moves one"):
+            _ = CONTRACT.validate_one(AGREEMENT, output, _manifest([_page("p0", 0, "body", "x")]))
+
     def test_validate_refuses_a_changed_pageuuid_marker_text(self) -> None:
         manifest = _manifest([_page("p0", 0, "body", "x")])
         output = {"action": "fix", "confidence": "high", "category": "c", "explanation": "e",
@@ -1359,14 +1390,14 @@ class EarlierRoundTests(unittest.TestCase):
         # A plain hand-accept writes no fixes, so earlier rounds do not limit it.
         self.assertIn("would accept", self._check([("r1", "/a", "text_fix", None)], _judgment("hand_accept")))
         self.assertIn(
-            "needs a rebuild and a second review",
+            "needs a rebuild and a second xml-repair round",
             self._check([("r1", "/a", "text_fix", None), ("r1", "/a", "body_text_change", "{\"changed_chars\": 3}")], judgment),
         )
         earlier = [("r1", "/a", "text_fix", None), ("r1", "/a", "body_text_change", measured)]
         reason = self._skip(earlier, judgment)
         self.assertTrue(reason.startswith(SECOND_REVIEW_SKIP), reason)
         self.assertIn(f"plus {limit - 5} in earlier xml-repair applies; the limit for the agreement is {limit}", reason)
-        self.assertIn("needs a rebuild and a second review", self._check(earlier, _approved(judgment)))
+        self.assertIn("needs a rebuild and a second xml-repair round", self._check(earlier, _approved(judgment)))
 
     def test_an_earlier_apply_without_a_record_needs_a_second_review(self) -> None:
         fix = {"page_uuid": "p0", "old": "Text 1.", "new": "Text one."}
@@ -1488,7 +1519,7 @@ class SecondReviewTests(unittest.TestCase):
     def test_an_approved_repair_over_a_limit_is_written_and_the_approval_logged(self) -> None:
         for name, pages, judgment, db_args, reason, start in self._cases():
             with self.subTest(name):
-                outcome, db = self._run(pages, _approved(judgment), **db_args)
+                outcome, db = self._run(pages, _approved(judgment, pages), **db_args)
                 self.assertIsInstance(outcome, str, outcome)
                 self.assertTrue(str(outcome).startswith(start), outcome)
                 self.assertNotEqual(db.writes(), [])
@@ -1501,9 +1532,33 @@ class SecondReviewTests(unittest.TestCase):
                 self.assertEqual({key: row["after"][key] for key in APPROVAL}, APPROVAL)
                 self.assertTrue(any(reason in r for r in row["after"]["reasons"]), row["after"]["reasons"])
 
+    def test_an_unmeasured_round_makes_the_next_round_need_a_second_review(self) -> None:
+        broken = [_page("p0", 0, "body", _article_three_with_paragraph().replace("More 5.", "More 5.￾"))]
+        judgment = _judgment(text_fixes=[{"page_uuid": "p0", "old": "More 5.￾", "new": "More 5."}])
+        outcome, db = self._run(broken, _approved(judgment, broken))
+        self.assertTrue(str(outcome).startswith("fixed"), outcome)
+        row = db.log_rows()[-1]
+        self.assertEqual((row["action"], row["after"]), ("body_text_change", {"changed_chars": 0, "xml_version": 3, "unmeasured": True}))
+        small = _judgment(text_fixes=[{"page_uuid": "p0", "old": "Text 1.", "new": "Text one."}])
+        blind = [("r1", "/a", "text_fix", None), ("r1", "/a", "body_text_change", json.dumps(row["after"]))]
+        outcome, db = self._run(_valid_pages(), small, earlier_log=blind)
+        self.assertIsInstance(outcome, SkipApply)
+        self.assertTrue(str(outcome).startswith(SECOND_REVIEW_SKIP), outcome)
+        self.assertIn("an earlier xml-repair apply (run r1) changed this agreement by an amount that could not be measured", str(outcome))
+        self.assertEqual(db.writes(), [])
+        # A reason only the database shows: an approval with no request covers it.
+        outcome, db = self._run(_valid_pages(), _approved(small, _valid_pages()), earlier_log=blind)
+        self.assertTrue(str(outcome).startswith("fixed"), outcome)
+        self.assertIn("could not be measured", " ".join(db.log_rows()[0]["after"]["reasons"]))
+        # A measured round adds no reason.
+        measured = [("r1", "/a", "text_fix", None),
+                    ("r1", "/a", "body_text_change", json.dumps({**row["after"], "unmeasured": False}))]
+        outcome, _ = self._run(_valid_pages(), small, earlier_log=measured)
+        self.assertTrue(str(outcome).startswith("fixed"), outcome)
+
     def test_a_repair_within_the_limits_logs_no_second_review(self) -> None:
         judgment = _judgment(text_fixes=[{"page_uuid": "p0", "old": "Text 1.", "new": "Text one."}])
-        for attempt in (judgment, _approved(judgment)):
+        for attempt in (judgment, _approved(judgment, _valid_pages())):
             outcome, db = self._run(_valid_pages(), attempt)
             self.assertTrue(str(outcome).startswith("fixed"), outcome)
             self.assertNotIn(xml_repair.SECOND_REVIEW_LOG_ACTION, [r["action"] for r in db.log_rows()])
@@ -1534,7 +1589,7 @@ class SecondReviewTests(unittest.TestCase):
         ]
         for name, pages, judgment, db_args, expected in cases:
             with self.subTest(name):
-                outcome, db = self._run(pages, _approved(judgment), **db_args)
+                outcome, db = self._run(pages, _approved(judgment, pages), **db_args)
                 self.assertIsInstance(outcome, SkipApply)
                 self.assertTrue(str(outcome).startswith(expected), outcome)
                 self.assertEqual(db.writes(), [])
@@ -1562,14 +1617,15 @@ class ReadSecondReviewTests(unittest.TestCase):
             return xml_repair.read_second_review(path, self.DIGEST)
 
     def _review(self, **values: Any) -> dict[str, Any]:
-        return {"approve": True, "judgment_sha256": self.DIGEST, "reviewer": "agent-2", "explanation": "ok", **values}
+        return {"approve": True, "judgment_sha256": self.DIGEST, "request_sha256": xml_repair.NO_REQUEST,
+                "reviewer": "agent-2", "explanation": "ok", **values}
 
     def test_a_missing_file(self) -> None:
         self.assertEqual(self._read(None), (None, f"write {xml_repair.SECOND_DIR}/{AGREEMENT}.json", []))
 
     def test_a_malformed_file_is_a_problem(self) -> None:
         name = f"{xml_repair.SECOND_DIR}/{AGREEMENT}.json"
-        keys = f"{name}: must be an object with exactly the keys approve, explanation, judgment_sha256, reviewer"
+        keys = f"{name}: must be an object with exactly the keys approve, explanation, judgment_sha256, request_sha256, reviewer"
         extra = self._review()
         extra["note"] = "x"
         missing = self._review()
@@ -1585,6 +1641,7 @@ class ReadSecondReviewTests(unittest.TestCase):
                 [f"{name}: reviewer must be a non-empty string", f"{name}: explanation must be a non-empty string"],
             ),
             (self._review(judgment_sha256=None), [f"{name}: judgment_sha256 must be a non-empty string"]),
+            (self._review(request_sha256=""), [f"{name}: request_sha256 must be a non-empty string"]),
         ]
         for content, expected in cases:
             with self.subTest(content=content):
@@ -1605,10 +1662,27 @@ class ReadSecondReviewTests(unittest.TestCase):
 
     def test_an_approval(self) -> None:
         review = self._review(judgment_sha256=f" {self.DIGEST.upper()} ", reviewer=" agent-2 ", explanation=" fine ")
-        self.assertEqual(
-            self._read(review),
-            ({"reviewer": "agent-2", "explanation": "fine", "judgment_sha256": self.DIGEST}, "", []),
-        )
+        expected = {"reviewer": "agent-2", "explanation": "fine", "judgment_sha256": self.DIGEST,
+                    "request_sha256": xml_repair.NO_REQUEST}
+        self.assertEqual(self._read(review), (expected, "", []))
+        request_digest = "ef" * 32
+        review = self._review(request_sha256=request_digest.upper())
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / f"{AGREEMENT}.json"
+            _ = path.write_text(json.dumps(review))
+            approved, state, found = xml_repair.read_second_review(path, self.DIGEST, request_digest)
+        self.assertEqual((state, found), ("", []))
+        assert approved is not None
+        self.assertEqual(approved["request_sha256"], request_digest)
+
+    def test_an_approval_for_another_request_does_not_count(self) -> None:
+        stale = "the second review was written for another version of the request: review it again"
+        # Written for a request, read where validate wrote none; and the other way round.
+        self.assertEqual(self._read(self._review(request_sha256="ef" * 32)), (None, stale, []))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / f"{AGREEMENT}.json"
+            _ = path.write_text(json.dumps(self._review()))
+            self.assertEqual(xml_repair.read_second_review(path, self.DIGEST, "ef" * 32), (None, stale, []))
 
 
 class SecondReviewFolderTests(unittest.TestCase):
@@ -1635,14 +1709,24 @@ class SecondReviewFolderTests(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         _ = path.write_text(content if isinstance(content, str) else json.dumps(content))
 
-    def _approve(self, digest: str, *, approve: bool = True) -> None:
-        self._answer({"approve": approve, "judgment_sha256": digest, "reviewer": "agent-2", "explanation": "checked"})
+    def _request_digest(self) -> str:
+        """Run validate, so it writes the request, and return the SHA-256 the approval must name."""
+        _ = self._validated()
+        request = xml_repair.second_request_path(self.rdir, AGREEMENT)
+        return hashlib.sha256(request.read_bytes()).hexdigest() if request.is_file() else xml_repair.NO_REQUEST
+
+    def _approve(self, digest: str, *, approve: bool = True, request_digest: str | None = None) -> None:
+        self._answer({
+            "approve": approve, "judgment_sha256": digest,
+            "request_sha256": self._request_digest() if request_digest is None else request_digest,
+            "reviewer": "agent-2", "explanation": "checked",
+        })
 
     def _validated(self) -> base.Validation:
         return base.validate(CONTRACT, self.rdir, _manifest(self.pages))
 
-    def _dry_run(self) -> dict[str, Any]:
-        db = _Db(self.pages)
+    def _dry_run(self, *, earlier_log: Sequence[tuple[str, str, str, str | None]] = ()) -> dict[str, Any]:
+        db = _Db(self.pages, earlier_log=earlier_log)
         with patch.object(xml_repair, "fetch_states", lambda *_args: {AGREEMENT: _state()}):
             result, ok = base.run_apply(CONTRACT, fake_runtime(db.conn), self.rdir, dry_run=True, run_tag="t", emit=lambda _line: None)
         self.assertTrue(ok)
@@ -1688,13 +1772,102 @@ class SecondReviewFolderTests(unittest.TestCase):
         self.assertFalse(request.exists())
         self.assertIsNone(judgment["second_review"])
 
+    def _reset(self, pages: list[dict[str, Any]], judgment: dict[str, Any], *, build_pages: Sequence[dict[str, Any]] | None = None) -> None:
+        """Point the folder at other pages; `build_pages` is what `in/<uuid>.build.json` claims they hold."""
+        self.pages = pages
+        base.write_json(self.rdir.manifest_path, _manifest(pages))
+        base.write_json(
+            self.rdir.input_path(AGREEMENT, xml_repair.BUILD_INPUT_SUFFIX),
+            xml_repair.build_input(pages if build_pages is None else build_pages),
+        )
+        _ = self._write_output(judgment)
+
+    def test_an_edit_to_the_build_file_after_the_approval_voids_it(self) -> None:
+        self._approve(self._digest())
+        self.assertIsNotNone(self._validated().accepted[AGREEMENT]["second_review"])
+        bigger = [*_valid_pages(), _page("p1", 1, "body", "word " * (len(self.pages[1]["tagged_output"].split()) + 20))]
+        base.write_json(self.rdir.input_path(AGREEMENT, xml_repair.BUILD_INPUT_SUFFIX), xml_repair.build_input(bigger))
+        stale = "the second review was written for another version of the request: review it again"
+        judgment = self._validated().accepted[AGREEMENT]
+        self.assertEqual((judgment["second_review"], judgment["second_review_state"]), (None, stale))
+        skip = self._dry_run()["skipped"][AGREEMENT]
+        self.assertTrue(skip.startswith(f"{SECOND_REVIEW_SKIP}{stale}; "), skip)
+
+    def test_a_build_file_that_understates_a_page_does_not_carry_an_approval(self) -> None:
+        # The database holds 540 words on p1; the build file claims "Signature block.". The request
+        # shows only the stray HTML fix on p0, and the reviewer approves that.
+        text_ = _articles(range(1, 7)).replace("Text 1.", "<u>Text 1.</u>")
+        pages = [_page("p0", 0, "body", text_), _page("p1", 1, "body", "word " * 540)]
+        claimed = [pages[0], _page("p1", 1, "body", "Signature block.")]
+        judgment = _judgment(
+            label_fixes=[{"page_uuid": "p1", "label": "sig"}],
+            text_fixes=[{"page_uuid": "p0", "old": "<u>Text 1.</u>", "new": "Text 1."}],
+        )
+        self._reset(pages, judgment, build_pages=claimed)
+        self._approve(self._digest())
+        accepted = self._validated().accepted[AGREEMENT]
+        self.assertIsNotNone(accepted["second_review"], "the reviewer approved the small request")
+        self.assertFalse(any("540 words" in r for r in accepted["second_request_reasons"]))
+        skip = self._dry_run()["skipped"][AGREEMENT]
+        self.assertTrue(
+            skip.startswith("the database shows a change that the second reviewer's request did not show"), skip
+        )
+        self.assertIn("the label fix moves body page 1 (p1) to sig, and it holds 540 words", skip)
+
+    def test_a_rejected_output_deletes_the_stale_request(self) -> None:
+        request = xml_repair.second_request_path(self.rdir, AGREEMENT)
+        cases: list[tuple[str, list[dict[str, Any]], dict[str, Any], dict[str, Any], str]] = [
+            (
+                "fixes that do not apply",
+                self.pages,
+                _judgment(label_fixes=[{"page_uuid": "p1", "label": "sig"}]),
+                _judgment(text_fixes=[{"page_uuid": "p0", "old": "absent", "new": "x"}]),
+                "fixes do not apply",
+            ),
+            (
+                "a long heading title",
+                [_page("p0", 0, "body", _article_three_with_paragraph())],
+                _judgment(text_fixes=WRAP_PARAGRAPH_IN_PAGE),
+                _judgment(text_fixes=TAG_MOVE_PAST_PARAGRAPH),
+                "heading title(s) longer than 300",
+            ),
+        ]
+        for name, pages, large, rejected, problem in cases:
+            with self.subTest(name):
+                self._reset(pages, large)
+                self.assertEqual(self._validated().rejected, {})
+                self.assertTrue(request.is_file())
+                _ = self._write_output(rejected)
+                validation = self._validated()
+                self.assertTrue(any(problem in line for line in validation.rejected[AGREEMENT]), validation.rejected)
+                self.assertFalse(request.exists())
+
+    def test_a_reason_only_the_database_shows_takes_an_approval_without_a_request(self) -> None:
+        self._reset(_valid_pages(), _judgment(text_fixes=[{"page_uuid": "p0", "old": "Text 1.", "new": "Text one."}]))
+        earlier = [("r1", "/a", "text_fix", None)]
+        skip = self._dry_run(earlier_log=earlier)["skipped"][AGREEMENT]
+        self.assertTrue(skip.startswith(SECOND_REVIEW_SKIP), skip)
+        self.assertIn("an earlier xml-repair apply (run r1)", skip)
+        self.assertFalse(xml_repair.second_request_path(self.rdir, AGREEMENT).exists())
+        self._approve(self._digest(), request_digest="ef" * 32)
+        self.assertIn("another version of the request", self._dry_run(earlier_log=earlier)["skipped"][AGREEMENT])
+        self._approve(self._digest())
+        self.assertEqual(json.loads(xml_repair.second_review_path(self.rdir, AGREEMENT).read_text())["request_sha256"], "none")
+        result = self._dry_run(earlier_log=earlier)
+        self.assertEqual(result["skipped"], {})
+        self.assertTrue(result["would_apply"][AGREEMENT].startswith("would write 0 label and 1 text fixes"))
+
     def test_validate_reads_the_approval_into_the_judgment(self) -> None:
         self._approve(self._digest())
         judgment = self._validated().accepted[AGREEMENT]
+        request = xml_repair.second_request_path(self.rdir, AGREEMENT)
         self.assertEqual(
-            judgment["second_review"], {"reviewer": "agent-2", "explanation": "checked", "judgment_sha256": self._digest()}
+            judgment["second_review"],
+            {"reviewer": "agent-2", "explanation": "checked", "judgment_sha256": self._digest(),
+             "request_sha256": hashlib.sha256(request.read_bytes()).hexdigest()},
         )
         self.assertEqual(judgment["second_review_state"], "")
+        self.assertTrue(any(WINDOW_REASON in r for r in judgment["second_request_reasons"]))
 
     def test_an_edit_to_the_output_after_the_approval_voids_it(self) -> None:
         self._approve(self._digest())

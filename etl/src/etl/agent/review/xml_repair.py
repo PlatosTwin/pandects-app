@@ -57,7 +57,7 @@ Apply   only high confidence, and only while the latest XML is the version that
           second review when it has an over-long `<page>` marker. The
           `xml_status_reasons` rows stay as the record of why it failed, as for
           the earlier hand-accepts. With fixes, the fixes are written as for
-          `fix`; the agreement is then rebuilt and accepted in a second review.
+          `fix`; the agreement is then rebuilt and accepted in a second round.
         leave: nothing is written.
 
 Not taken: an invalid XML that a person set by hand (`status_source='manual'`,
@@ -171,7 +171,9 @@ BUILD_INPUT_SUFFIX = ".build.json"
 # `second/<uuid>.md` (the request: the reasons and the text before and after the
 # fixes); the second reviewer writes `second/<uuid>.json` (the answer).
 SECOND_DIR = "second"
-SECOND_REVIEW_KEYS = frozenset({"approve", "judgment_sha256", "reviewer", "explanation"})
+SECOND_REVIEW_KEYS = frozenset({"approve", "judgment_sha256", "request_sha256", "reviewer", "explanation"})
+# What `request_sha256` holds when `validate` wrote no request: only the database shows the reason.
+NO_REQUEST = "none"
 # The action of the log row that records an approved second review.
 SECOND_REVIEW_LOG_ACTION = "second_review"
 PARSE_FAILURE = "xml_parse_failure"
@@ -201,9 +203,41 @@ def strip_heading_tags(value: str) -> str:
     return _BUILDER_HEADING_TAG_RE.sub("", value)
 
 
+# Code points that print nothing but are not in category Cf (Unicode default-ignorable
+# and blank letters): combining grapheme joiner, Hangul fillers, Khmer inherent vowels,
+# Mongolian and other variation selectors, the blank Braille pattern.
+_INVISIBLE_RANGES = (
+    (0x034F, 0x034F), (0x115F, 0x1160), (0x17B4, 0x17B5), (0x180B, 0x180F), (0x2800, 0x2800),
+    (0x3164, 0x3164), (0xFE00, 0xFE0F), (0xFFA0, 0xFFA0), (0xE0100, 0xE01EF),
+)
+
+
+def _invisible(ch: str) -> bool:
+    """A character the reader does not show: Unicode format characters and the other blank code points."""
+    return unicodedata.category(ch) == "Cf" or any(low <= ord(ch) <= high for low, high in _INVISIBLE_RANGES)
+
+
+def _invisible_in_place(value: str) -> Counter[tuple[str, str, str]]:
+    """Each invisible character with the visible characters next to it, counted."""
+    visible_before = ""
+    found: list[tuple[str, str]] = []
+    out: Counter[tuple[str, str, str]] = Counter()
+    for ch in value:
+        if _invisible(ch):
+            found.append((visible_before, ch))
+        else:
+            for before, invisible in found:
+                out[(before, invisible, ch)] += 1
+            found = []
+            visible_before = ch
+    for before, invisible in found:
+        out[(before, invisible, "")] += 1
+    return out
+
+
 def _format_chars(value: str) -> int:
     """Unicode format characters (category Cf), such as zero-width spaces."""
-    return sum(1 for ch in value if unicodedata.category(ch) == "Cf")
+    return sum(1 for ch in value if _invisible(ch))
 
 
 def _other_tags(value: str) -> list[str]:
@@ -228,14 +262,15 @@ def text_fix_problem(old: str, new: str) -> str | None:
     """Why a text fix is never allowed, or None.
 
     No fix may add, remove or change a piece of a `<pageUUID>` marker, and no
-    fix may add a Unicode format character (a zero-width space, for example).
+    fix may add an invisible character (a zero-width space, for example) or
+    move one to another place. Removing one is fine.
     """
     if _PAGE_UUID_TOKEN_RE.findall(old) != _PAGE_UUID_TOKEN_RE.findall(new) or (
         _PAGE_UUID_MARKER_RE.findall(old) != _PAGE_UUID_MARKER_RE.findall(new)
     ):
         return "adds, removes or changes a <pageUUID> marker; those markers must stay as they are"
-    if _format_chars(new) > _format_chars(old):
-        return "adds Unicode format characters (such as zero-width spaces)"
+    if _format_chars(new) > _format_chars(old) or _invisible_in_place(new) - _invisible_in_place(old):
+        return "adds Unicode format characters (such as zero-width spaces) or moves one"
     return None
 
 
@@ -299,7 +334,7 @@ def _words(value: str | None) -> list[str]:
     """The words of a text, without Unicode format characters; empty words dropped."""
     if not value:
         return []
-    words = ("".join(ch for ch in word if unicodedata.category(ch) != "Cf") for word in value.split())
+    words = ("".join(ch for ch in word if not _invisible(ch)) for word in value.split())
     return [word for word in words if word]
 
 
@@ -813,6 +848,10 @@ class _Trial:
     review_reasons: list[str]
     # characters of body text the fixes change in the agreement
     body_text_change: int
+    # True when the build before the fixes did not parse, so `body_text_change` measures nothing
+    unmeasured: bool
+    # the reasons of this round alone, as `validate` finds them without the earlier applies
+    round_reasons: list[str]
 
 
 def try_fixes(pages: Sequence[dict[str, Any]], fixes: dict[str, Any], *, earlier_total: int = 0) -> _Trial:
@@ -827,6 +866,7 @@ def try_fixes(pages: Sequence[dict[str, Any]], fixes: dict[str, Any], *, earlier
     text_fixed = {str(fix["page_uuid"]) for fix in text_fixes}
     change = measure_body_text_change(before_xml, xml_text, pages, fixed, earlier_total=earlier_total)
     marker_hard, marker_reasons = marker_problems(pages, fixed, text_fixed)
+    alone = change if not earlier_total else measure_body_text_change(before_xml, xml_text, pages, fixed)
     return _Trial(
         fixed=fixed,
         found=found,
@@ -835,6 +875,8 @@ def try_fixes(pages: Sequence[dict[str, Any]], fixes: dict[str, Any], *, earlier
         body_text_problems=marker_hard + change.problems,
         review_reasons=marker_reasons + change.review_reasons,
         body_text_change=change.total,
+        unmeasured=UNMEASURABLE_REASON in change.review_reasons,
+        round_reasons=marker_reasons + alone.review_reasons,
     )
 
 
@@ -888,11 +930,17 @@ def second_review_path(rdir: ReviewDir, agreement_uuid: str) -> Path:
     return rdir.root / SECOND_DIR / f"{agreement_uuid}.json"
 
 
-def read_second_review(path: Path, digest: str) -> tuple[dict[str, Any] | None, str, list[str]]:
+def read_second_review(
+    path: Path, digest: str, request_digest: str = NO_REQUEST
+) -> tuple[dict[str, Any] | None, str, list[str]]:
     """Read `second/<uuid>.json`. Returns (the approval or None, why there is none, problems with the file).
 
-    An approval counts only for the output file it was written for: its
-    `judgment_sha256` must be the SHA-256 of `out/<uuid>.json` as it is now.
+    An approval counts only for the output file and the request it was written
+    for: its `judgment_sha256` must be the SHA-256 of `out/<uuid>.json` as it is
+    now, and its `request_sha256` that of `second/<uuid>.md` as `validate` writes
+    it now (`none` when there is no request). The request lists the reasons and
+    shows the page texts, so an approval never covers a change the reviewer did
+    not see.
     """
     if not path.is_file():
         return None, f"write {SECOND_DIR}/{path.name}", []
@@ -908,17 +956,24 @@ def read_second_review(path: Path, digest: str) -> tuple[dict[str, Any] | None, 
     found: list[str] = []
     if not isinstance(review["approve"], bool):
         found.append(f"{SECOND_DIR}/{path.name}: approve must be true or false")
-    for key in ("judgment_sha256", "reviewer", "explanation"):
+    for key in ("judgment_sha256", "request_sha256", "reviewer", "explanation"):
         if not isinstance(review[key], str) or not review[key].strip():
             found.append(f"{SECOND_DIR}/{path.name}: {key} must be a non-empty string")
     if found:
         return None, "", found
     if review["judgment_sha256"].strip().lower() != digest:
         return None, "the second review was written for another version of the output file: review it again", []
+    if review["request_sha256"].strip().lower() != request_digest:
+        return None, "the second review was written for another version of the request: review it again", []
     if not review["approve"]:
         return None, f"the second reviewer {review['reviewer'].strip()} declined: {review['explanation'].strip()}", []
     return (
-        {"reviewer": review["reviewer"].strip(), "explanation": review["explanation"].strip(), "judgment_sha256": digest},
+        {
+            "reviewer": review["reviewer"].strip(),
+            "explanation": review["explanation"].strip(),
+            "judgment_sha256": digest,
+            "request_sha256": request_digest,
+        },
         "",
         [],
     )
@@ -938,11 +993,13 @@ def second_request_text(agreement_uuid: str, digest: str, judgment: dict[str, An
         "",
         '    {"approve": true | false,',
         f'     "judgment_sha256": "{digest}",',
+        '     "request_sha256": "the SHA-256 of this file (shasum -a 256 <this file>)",',
         '     "reviewer": "who you are, for example agent-2",',
         '     "explanation": "one or two plain sentences: what you checked and why you approve or decline"}',
         "",
-        "The approval holds only for this exact output file. Apply may add reasons it reads from the",
-        "database (an earlier repair of this agreement); the approval covers those too.",
+        "The approval holds only for this exact output file and this exact request. Apply refuses it when",
+        "the database shows a change that this request does not show. The one thing apply may add is an",
+        "earlier repair of this agreement that left no measure; the approval covers that too.",
         "",
         f"action: {judgment['action']} | confidence: {judgment['confidence']} | category: {judgment['category']}",
         f"explanation: {judgment['explanation']}",
@@ -1015,12 +1072,13 @@ For each agreement, write `out/<uuid>.json`:
     hand-accept holds no such marker.
   - The current pages build an XML that parses (otherwise the change cannot be measured).
   - A label fix moves a page out of body only when that page has no `<section>` or `<article>` tag
-    and at most {{MAX_WORDS}} words.
+    and at most {{MAX_WORDS}} words. Its text also counts against the body text limit above, so
+    in practice a page of more than about 100 words needs the second review.
 - The second review: for each repair over a limit, `validate` writes the request
   `second/<uuid>.md` with the reasons and the page texts before and after your fixes. A second
   reviewer, an agent that did not write the repair, reads it and answers in `second/<uuid>.json`
-  (the request gives the format). The approval holds only for the exact output file it names, so
-  a change to `out/<uuid>.json` needs a new review. Never write the second review of your own
+  (the request gives the format). The approval holds only for the exact output file and request
+  it names, so a change to `out/<uuid>.json` needs a new review. Never write the second review of your own
   repair. Until it is approved, apply skips the agreement as "needs a second review".
 - A page you relabel to body gets no tags: the tagging model does not run on it again. If it holds a
   heading, add the `<article>` or `<section>` tag yourself with a text fix on that page (quote its
@@ -1030,7 +1088,8 @@ For each agreement, write `out/<uuid>.json`:
 - Only `high` confidence is applied. Use `medium` or `low` to send a case back to a person.
 - Test a fix before you write it: `simulate_fix(conn, schema, uuid, fixes)` in
   `etl.agent.review.xml_repair` returns the violations of the rebuilt XML (with any change to the body
-  text) and the fixes that did not apply. A `fix` is applied only when both are empty.
+  text) and the fixes that did not apply. A `fix` is applied only when both are empty, apart from
+  lines that start with "needs a second review": those wait for the second reviewer.
 - Work one agreement at a time and write its file before you start the next.
 - Check your files with `python -m etl.agent review xml-repair validate --dir <this folder>`.
 
@@ -1049,7 +1108,8 @@ For each agreement, write `out/<uuid>.json`:
 3. Odd but consistent numbering (duplicates, restarts, IV-A, 3A to 3D, lettered articles, "5A"
    before "5"): tag every real heading exactly as printed and hand-accept. When the tags are already
    right, choose `hand_accept` with no fixes. When tags must change first, choose `hand_accept` with
-   the fixes: they are written, the agreement is rebuilt, and a second review accepts the new XML.
+   the fixes: they are written, the agreement is rebuilt, and a second xml-repair round (a new
+   review folder, no approver needed) hand-accepts the new XML.
 4. Unnumbered headings: hand-accept only when the filing prints no heading numbers anywhere by
    design. If the table of contents or the cross-references show that one or a few numbers were
    dropped, add them from the table of contents. If all or most were dropped, leave it invalid.
@@ -1168,6 +1228,8 @@ class _Plan:
     fixed: list[dict[str, Any]]
     # characters of body text the fixes change (0 for a plain hand-accept)
     body_text_change: int = 0
+    # True when the build before the fixes did not parse: the change could not be measured
+    unmeasured: bool = False
     # the approved second review and the reasons it lifted; None when none was needed
     second_review: dict[str, Any] | None = None
 
@@ -1452,30 +1514,47 @@ class XmlRepairContract(Contract):
         if _has_fixes(judgment) and path.is_file():
             pages = read_build_input(path)
             trial = try_fixes(pages, judgment)
+            if trial.found or trial.body_text_problems:
+                # A rejected repair has no request: one from an earlier version no longer holds.
+                second_request_path(rdir, agreement_uuid).unlink(missing_ok=True)
             if trial.found:
                 return ["fixes do not apply: " + "; ".join(trial.found[:MAX_REASONS_SHOWN])]
             if trial.body_text_problems:
                 return trial.body_text_problems
             reasons += relabel_reasons(pages, judgment) + trial.review_reasons
             diff = fix_diff(pages, trial.fixed)
-        review, state, found = read_second_review(second_review_path(rdir, agreement_uuid), digest)
+        request = second_request_path(rdir, agreement_uuid)
+        request_digest = NO_REQUEST
+        if reasons:
+            request_text = second_request_text(agreement_uuid, digest, judgment, reasons, diff)
+            request.parent.mkdir(parents=True, exist_ok=True)
+            _ = request.write_text(request_text)
+            request_digest = hashlib.sha256(request_text.encode()).hexdigest()
+        else:
+            # A request from an earlier, larger version of the repair no longer holds.
+            request.unlink(missing_ok=True)
+        review, state, found = read_second_review(second_review_path(rdir, agreement_uuid), digest, request_digest)
         if found:
             return found
         judgment["judgment_sha256"] = digest
         judgment["second_review"] = review
         judgment["second_review_state"] = state
-        request = second_request_path(rdir, agreement_uuid)
-        if reasons:
-            request.parent.mkdir(parents=True, exist_ok=True)
-            _ = request.write_text(second_request_text(agreement_uuid, digest, judgment, reasons, diff))
-        else:
-            # A request from an earlier, larger version of the repair no longer holds.
-            request.unlink(missing_ok=True)
+        # What the request showed the reviewer, for apply to compare with the database.
+        judgment["second_request_reasons"] = reasons
         return []
 
     @staticmethod
-    def _second_review(agreement_uuid: str, judgment: Any, reasons: Sequence[str]) -> dict[str, Any] | None:
-        """The approved second review when the reasons need one. Raises `SkipApply` when it is missing."""
+    def _second_review(
+        agreement_uuid: str, judgment: Any, shown: Sequence[str], database_only: Sequence[str] = ()
+    ) -> dict[str, Any] | None:
+        """The approved second review when the reasons need one. Raises `SkipApply` when it is missing.
+
+        `shown` are the reasons the request must have shown the reviewer:
+        apply finds them again from the database, and any that the request did
+        not list means the database differs from what the reviewer saw.
+        `database_only` are reasons no request can show (an earlier apply).
+        """
+        reasons = [*shown, *database_only]
         if not reasons:
             return None
         review = judgment.get("second_review")
@@ -1483,12 +1562,19 @@ class XmlRepairContract(Contract):
             state = judgment.get("second_review_state") or f"write {SECOND_DIR}/{agreement_uuid}.json"
             digest = judgment.get("judgment_sha256") or "the SHA-256 of the output file"
             raise SkipApply(
-                f"needs a second review ({state}; keys approve, judgment_sha256 = {digest}, reviewer, explanation; "
-                + f"validate writes the request {SECOND_DIR}/{agreement_uuid}.md unless only the database shows the "
-                + "reason): "
+                f"needs a second review ({state}; keys approve, judgment_sha256 = {digest}, request_sha256 = the "
+                + f"SHA-256 of the request {SECOND_DIR}/{agreement_uuid}.md that validate writes, or \"{NO_REQUEST}\" "
+                + "when only the database shows the reason and there is no request, reviewer, explanation): "
                 + "; ".join(reasons[:MAX_REASONS_SHOWN])
             )
-        return {**review, "reasons": list(reasons)}
+        seen = set(judgment.get("second_request_reasons") or ())
+        if unseen := [reason for reason in shown if reason not in seen]:
+            raise SkipApply(
+                "the database shows a change that the second reviewer's request did not show; prepare this "
+                + "agreement again: "
+                + "; ".join(unseen[:MAX_REASONS_SHOWN])
+            )
+        return {**review, "reasons": reasons}
 
     def _plan(self, conn: Connection, schema: str, agreement_uuid: str, judgment: Any, manifest: dict[str, Any]) -> _Plan:
         """Check a judgment against the database. Raises `SkipApply` when apply must not write."""
@@ -1537,7 +1623,7 @@ class XmlRepairContract(Contract):
             )
             return _Plan(
                 xml_version=reviewed, pages=[], fixed=[],
-                second_review=self._second_review(agreement_uuid, judgment, reasons),
+                second_review=self._second_review(agreement_uuid, judgment, [], reasons),
             )
         pages = load_pages(conn, schema, agreement_uuid)
         reviewed_labels = {str(p["page_uuid"]): p["label"] for p in manifest["items"][agreement_uuid]["pages"]}
@@ -1566,15 +1652,15 @@ class XmlRepairContract(Contract):
                 )
             if section_count(xml_text) == 0:
                 raise SkipApply(NO_SECTIONS_REASON)
-        reasons = [
-            *text_fix_review_reasons(judgment["text_fixes"]),
-            *relabel_reasons(pages, judgment),
-            *trial.review_reasons,
-            *earlier_reasons,
-        ]
+        own = [*text_fix_review_reasons(judgment["text_fixes"]), *relabel_reasons(pages, judgment)]
+        # The reasons of this round alone must be the ones the request showed. A reason that only
+        # the earlier applies bring (the agreement limit) is one no request can show.
+        shown = [*own, *trial.round_reasons]
+        later = [reason for reason in trial.review_reasons if reason not in trial.round_reasons]
         return _Plan(
             xml_version=reviewed, pages=pages, fixed=fixed, body_text_change=trial.body_text_change,
-            second_review=self._second_review(agreement_uuid, judgment, reasons),
+            unmeasured=trial.unmeasured,
+            second_review=self._second_review(agreement_uuid, judgment, shown, [*later, *earlier_reasons]),
         )
 
     def _earlier_body_text_change(self, conn: Connection, schema: str, agreement_uuid: str) -> tuple[int, list[str]]:
@@ -1619,11 +1705,15 @@ class XmlRepairContract(Contract):
         ).fetchall()
         measured: dict[tuple[str, str], int] = {}
         fixed_rounds: set[tuple[str, str]] = set()
+        # applies whose change could not be measured (the build before them did not parse)
+        blind: set[tuple[str, str]] = set()
         for run_tag, source_dir, action, after_json in rows:
             key = (str(run_tag), str(source_dir))
             if action == BODY_TEXT_LOG_ACTION:
                 after = cast("dict[str, Any]", json.loads(str(after_json or "{}")))
                 measured[key] = measured.get(key, 0) + int(after.get("changed_chars", 0))
+                if after.get("unmeasured"):
+                    blind.add(key)
             else:
                 fixed_rounds.add(key)
         reasons: list[str] = []
@@ -1631,6 +1721,11 @@ class XmlRepairContract(Contract):
             reasons.append(
                 f"an earlier xml-repair apply (run {unmeasured[0][0]}) wrote fixes to this agreement "
                 + "without a record of the body text it changed, so the agreement limit cannot be checked"
+            )
+        if blind:
+            reasons.append(
+                f"an earlier xml-repair apply (run {sorted(blind)[0][0]}) changed this agreement by an amount that "
+                + "could not be measured, so the agreement limit cannot be checked"
             )
         return sum(measured.values()), reasons
 
@@ -1642,7 +1737,7 @@ class XmlRepairContract(Contract):
         if judgment["action"] == "fix":
             return f"would write {counts}; the simulated rebuild passes the hard rules"
         if _has_fixes(judgment):
-            return f"would write {counts}, then the agreement needs a rebuild and a second review to accept it"
+            return f"would write {counts}, then the agreement needs a rebuild and a second xml-repair round to accept it"
         return f"would accept XML version {plan.xml_version} as verified (status_source manual)"
 
     def apply_one(
@@ -1852,7 +1947,11 @@ class XmlRepairContract(Contract):
             target_key=f"{agreement_uuid}:{plan.xml_version}",
             action=BODY_TEXT_LOG_ACTION,
             before=None,
-            after={"changed_chars": plan.body_text_change, "xml_version": plan.xml_version},
+            after={
+                "changed_chars": plan.body_text_change,
+                "xml_version": plan.xml_version,
+                "unmeasured": plan.unmeasured,
+            },
         )
         return rows
 
