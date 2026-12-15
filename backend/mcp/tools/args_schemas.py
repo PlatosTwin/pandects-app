@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+from functools import lru_cache
 from typing import Any, cast
 
-from marshmallow import Schema, fields as ma_fields, validate
+from marshmallow import EXCLUDE, Schema, fields as ma_fields, validate
 
 from backend.mcp.tools.constants import (
     _FEEDBACK_CATEGORY_VALUES,
@@ -15,7 +16,12 @@ from backend.mcp.tools.constants import (
     _TRENDS_SECTIONS_ALL,
     _TRENDS_SECTIONS_DEFAULT,
 )
-from backend.schemas.public_api import AgreementArgsSchema
+from backend.mcp.tools.schema_utils import _merge_schema_instances
+from backend.schemas.public_api import (
+    AgreementArgsSchema,
+    AgreementsBulkArgsSchema,
+    AgreementsIndexArgsSchema,
+)
 from backend.schemas.sections import SectionsArgsSchema
 
 
@@ -323,4 +329,82 @@ class McpFilterOptionsArgsSchema(Schema):
             ma_fields.Str(validate=validate.OneOf(list(_FILTER_OPTIONS_FIELDS))),
             load_default=[],
         ),
+    )
+
+
+class McpSuggestClauseFamiliesArgsSchema(Schema):
+    concept = ma_fields.Str(
+        required=True,
+        validate=validate.Length(min=1),
+        metadata={"description": "Plain-English M&A legal concept or clause type, e.g. 'MAE carveouts', 'no-shop', 'reverse termination fee', 'tax-free reorganization'."},
+    )
+    taxonomy = ma_fields.Str(
+        load_default="clauses",
+        validate=validate.OneOf(["clauses", "tax_clauses"]),
+        metadata={"description": "`clauses` (default) returns 16-hex standard_id nodes for search_sections; `tax_clauses` returns dotted tax.* ids for search_tax_clauses."},
+    )
+    top_k = ma_fields.Int(
+        load_default=5,
+        validate=validate.Range(min=1, max=10),
+        metadata={"description": "Number of ranked suggestions to return (1-10)."},
+    )
+
+
+class McpSectionSnippetArgsSchema(Schema):
+    section_uuid = ma_fields.Str(required=True, validate=validate.Length(min=1))
+    focus_terms = ma_fields.List(ma_fields.Str(), load_default=[])
+    max_chars = ma_fields.Int(load_default=400, validate=validate.Range(min=120, max=1200))
+
+
+class McpBatchSectionSnippetsArgsSchema(Schema):
+    section_uuids = ma_fields.List(
+        ma_fields.Str(),
+        required=True,
+        validate=validate.Length(min=1, max=20),
+    )
+    focus_terms = ma_fields.List(ma_fields.Str(), load_default=[])
+    max_chars = ma_fields.Int(load_default=400, validate=validate.Range(min=120, max=1200))
+
+
+class McpBatchSectionsArgsSchema(Schema):
+    section_uuids = ma_fields.List(
+        ma_fields.Str(),
+        required=True,
+        validate=validate.Length(min=1, max=10),
+    )
+    max_xml_chars = ma_fields.Int(load_default=10000, allow_none=True, validate=validate.Range(min=500, max=20000))
+
+
+class McpCounselCatalogArgsSchema(Schema):
+    """get_counsel_catalog arguments.
+
+    The advertised input schema is written by hand in the tool spec. Unknown keys
+    and null values are accepted and ignored, as the tool always did.
+    """
+
+    class Meta:
+        unknown = EXCLUDE
+
+    query = ma_fields.Str(allow_none=True, load_default=None)
+    limit = ma_fields.Int(strict=True, allow_none=True, load_default=None, validate=validate.Range(min=1))
+
+
+@lru_cache(maxsize=1)
+def search_agreements_args_schema() -> Schema:
+    """The merged schema search_agreements advertises and validates against."""
+    return _merge_schema_instances(
+        AgreementsIndexArgsSchema(),
+        AgreementsBulkArgsSchema(),
+        McpSearchAgreementsExtraArgsSchema(),
+        McpSearchAgreementsFieldsArgsSchema(),
+    )
+
+
+@lru_cache(maxsize=1)
+def list_agreements_args_schema() -> Schema:
+    """The merged schema list_agreements advertises and validates against."""
+    return _merge_schema_instances(
+        AgreementsBulkArgsSchema(),
+        McpSearchAgreementsExtraArgsSchema(),
+        McpListAgreementsExtraArgsSchema(),
     )
