@@ -977,6 +977,8 @@ def fix_diff(pages: Sequence[dict[str, Any]], fixed: Sequence[dict[str, Any]]) -
                 *new_words[:RELABEL_EXCERPT_WORDS], "[...]", *new_words[-RELABEL_EXCERPT_WORDS:]
             ]
             lines.append(f"text of the relabeled page ({len(new_words)} words): " + " ".join(shown_words))
+            if len(new_words) > 2 * RELABEL_EXCERPT_WORDS:
+                lines.append("(the middle is left out: read the whole page from the database, not from `in/`)")
         if old_words == new_words:
             lines.append(
                 f"(the text does not change: {len(old_words)} words)"
