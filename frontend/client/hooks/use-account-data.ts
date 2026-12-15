@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/hooks/use-toast";
 import { errorMessage } from "@/lib/api/client";
@@ -20,10 +20,19 @@ function usableKeyFilter(keyFilter: string, apiKeys: ApiKeyList | undefined): st
     : "all";
 }
 
-/** Toast a failed first load once per failure. A failed background refetch only shows in the card. */
+/**
+ * Toast once when the first load fails. Refetches that keep failing before any
+ * data arrives stay silent; the card shows the error. Data resets the guard.
+ */
 function useFirstLoadErrorToast(error: Error | null, hasData: boolean, title: string) {
+  const toasted = useRef(false);
   useEffect(() => {
-    if (!error || hasData || isAuthWakeupError(error)) return;
+    if (hasData) {
+      toasted.current = false;
+      return;
+    }
+    if (!error || toasted.current || isAuthWakeupError(error)) return;
+    toasted.current = true;
     toast({ title, description: String(error) });
   }, [error, hasData, title]);
 }
@@ -76,8 +85,10 @@ export function useAccountData({
     queryKey: keys.account.apiKeys(userId),
     queryFn: loadKeys,
     enabled,
-    // Load fresh on every visit, as the page always has.
+    // Load fresh on every visit, as the page always has: nothing is kept
+    // after the page closes.
     staleTime: 0,
+    gcTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
   });
@@ -89,6 +100,7 @@ export function useAccountData({
     queryFn: () => loadUsage(period, usageKeyFilter),
     enabled: enabled && apiKeys !== undefined,
     staleTime: 0,
+    gcTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
     placeholderData: keepPreviousData,
@@ -107,6 +119,7 @@ export function useAccountData({
       queryKey: keys.account.apiKeys(userId),
       queryFn: loadKeys,
       staleTime: 0,
+      gcTime: 0,
       retry: false,
     });
     const keyId = usableKeyFilter(keyFilter, freshKeys);
@@ -114,6 +127,7 @@ export function useAccountData({
       queryKey: keys.account.usage(userId, period, keyId),
       queryFn: () => loadUsage(period, keyId),
       staleTime: 0,
+      gcTime: 0,
       retry: false,
     });
   }, [keyFilter, loadKeys, loadUsage, period, queryClient, userId]);

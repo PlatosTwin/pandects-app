@@ -104,9 +104,11 @@ export default function FavoritesPage() {
       return normalized;
     },
     enabled: signedIn && !IS_SERVER_RENDER,
-    // Load fresh on every visit, as the page always has; edits below write
-    // into this cache, so a background refetch is not needed.
+    // Load fresh on every visit, as the page always has: nothing is kept
+    // after the page closes. Edits below write into this cache, so a
+    // background refetch is not needed.
     staleTime: 0,
+    gcTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
   });

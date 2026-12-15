@@ -96,6 +96,18 @@ describe("Favorites page", () => {
     expect(cached?.map((row) => row.project_ids)).toEqual([["p1"], ["p1"]]);
   });
 
+  it("keeps no list in the cache after the page closes", async () => {
+    api.listFavorites.mockResolvedValue([fav({ id: "a", item_uuid: "s1" })]);
+    const client = await renderPage();
+    expect(client.getQueryData(["favorites", "list", "u1"])).toBeDefined();
+
+    cleanup();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(client.getQueryData(["favorites", "list", "u1"])).toBeUndefined();
+  });
+
   it("filters by the type tab", async () => {
     api.listFavorites.mockResolvedValue([
       fav({ id: "a", item_uuid: "s1" }),

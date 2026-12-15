@@ -1,16 +1,8 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "ignore": [
-    "client/components/ui/**"
-  ],
-  "ignoreFiles": [
-    "client/critical.css"
-  ],
-  "ignoreDependencies": [
-    "react-remove-scroll-bar"
-  ],
-  "ignoreBinaries": [
-    "openssl"
-  ],
+  "ignore": ["client/components/ui/**"],
+  "ignoreFiles": ["client/critical.css"],
+  "ignoreDependencies": ["react-remove-scroll-bar"],
+  "ignoreBinaries": ["openssl"],
   "ignoreExportsUsedInFile": true
 }

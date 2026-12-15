@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/hooks/use-toast", () => ({ toast: vi.fn() }));
 
+import { toast } from "@/hooks/use-toast";
 import { useAccountData } from "./use-account-data";
 
 const KEY = {
@@ -19,6 +20,8 @@ const KEY = {
 
 let calls: string[];
 let keyList: (typeof KEY)[];
+let failKeys: boolean;
+let failUsage: boolean;
 let client: QueryClient;
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -29,6 +32,9 @@ beforeEach(() => {
   client = new QueryClient();
   calls = [];
   keyList = [KEY];
+  failKeys = false;
+  failUsage = false;
+  vi.mocked(toast).mockClear();
   vi.stubGlobal("window", globalThis);
   vi.stubGlobal(
     "fetch",
@@ -36,6 +42,13 @@ beforeEach(() => {
       const url = String(input).replace(/^https?:\/\/[^/]+/, "");
       if (url.endsWith("/csrf")) return new Response("{}");
       calls.push(`${(init?.method ?? "GET").toUpperCase()} ${url}`);
+      const down = url.startsWith("/v1/auth/usage") ? failUsage : failKeys;
+      if (down) {
+        return new Response(JSON.stringify({ error: "down" }), {
+          status: 500,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
       if (url.startsWith("/v1/auth/usage")) {
         const gone = url.includes("api_key_id=") && !keyList.some((k) => url.includes(k.id));
         return new Response(JSON.stringify(gone ? { error: "not_found" } : { total: 3, by_day: [] }), {
@@ -55,6 +68,18 @@ afterEach(() => {
   client.clear();
   vi.unstubAllGlobals();
 });
+
+/** Fire a window focus event, then let the refetch it starts settle. */
+async function focusAndSettle() {
+  await act(async () => {
+    window.dispatchEvent(new Event("focus"));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+}
+
+function accountQueryCount() {
+  return client.getQueryCache().findAll({ queryKey: ["account"] }).length;
+}
 
 describe("useAccountData", () => {
   it("loads keys, then usage for the chosen key", async () => {
@@ -98,5 +123,50 @@ describe("useAccountData", () => {
     });
     expect(calls).toEqual([]);
     expect(result.current).toMatchObject({ apiKeys: [], usageTotal: 0, loaded: false, error: null });
+  });
+
+  it("toasts a failed keys load once, even when focus refetches keep failing", async () => {
+    failKeys = true;
+    const { result } = renderHook(
+      () => useAccountData({ userId: "u1", period: "1w", keyFilter: "all" }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.error).not.toBeNull());
+    await focusAndSettle();
+    await focusAndSettle();
+    await focusAndSettle();
+
+    expect(calls.filter((c) => c === "GET /v1/auth/api-keys").length).toBe(4);
+    expect(toast).toHaveBeenCalledTimes(1);
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Failed to load account" }));
+  });
+
+  it("toasts a failed usage load once, even when focus refetches keep failing", async () => {
+    failUsage = true;
+    const { result } = renderHook(
+      () => useAccountData({ userId: "u1", period: "1w", keyFilter: "all" }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.error).not.toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, 1300));
+    await focusAndSettle();
+    await focusAndSettle();
+    await focusAndSettle();
+
+    expect(calls.filter((c) => c.startsWith("GET /v1/auth/usage")).length).toBeGreaterThan(1);
+    expect(toast).toHaveBeenCalledTimes(1);
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Failed to load usage" }));
+  });
+
+  it("keeps nothing in the cache after the page closes", async () => {
+    const { result, unmount } = renderHook(
+      () => useAccountData({ userId: "u1", period: "1w", keyFilter: "k1" }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    expect(accountQueryCount()).toBeGreaterThan(0);
+
+    unmount();
+    await waitFor(() => expect(accountQueryCount()).toBe(0));
   });
 });
