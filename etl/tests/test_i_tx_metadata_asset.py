@@ -1,15 +1,16 @@
 # pyright: reportAny=false, reportPrivateUsage=false, reportAttributeAccessIssue=false, reportUnknownMemberType=false, reportUnknownVariableType=false
+import importlib
 import io
 import json
 import threading
 import unittest
 from datetime import date
 from types import SimpleNamespace
-from typing import cast
+from typing import Any, cast
 from unittest.mock import patch
 
 from dagster import AssetExecutionContext, build_op_context
-import httpx
+import openai
 from openai import APIConnectionError, APITimeoutError, BadRequestError, OpenAI
 from sqlalchemy.engine import Connection
 
@@ -416,8 +417,17 @@ class _FakeLog:
         _ = kwargs
 
 
+# The SDK's own HTTP package: openai 3 sends requests through httpx2, openai 2 through
+# httpx. The error's request and response must come from that package.
+_http: Any = importlib.import_module("httpx2" if int(openai.__version__.split(".")[0]) >= 3 else "httpx")
+
+
+def _responses_request() -> Any:
+    return _http.Request("POST", "https://api.openai.test/v1/responses")
+
+
 def _transient_api_error() -> APIConnectionError:
-    return APIConnectionError(request=httpx.Request("POST", "https://api.openai.test/v1/responses"))
+    return APIConnectionError(request=_responses_request())
 
 
 class _FailureRecordingWebConn(_FakeWebConn):
@@ -1515,7 +1525,7 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
 
     def test_run_web_search_mode_does_not_retry_a_timeout(self) -> None:
         conn = _FailureRecordingWebConn()
-        timeout = APITimeoutError(request=httpx.Request("POST", "https://api.openai.test/v1/responses"))
+        timeout = APITimeoutError(request=_responses_request())
         flaky_responses = _FlakyResponsesClient(responses=[timeout, self._valid_web_search_payload()])
 
         _ = self._run_web_search_with(flaky_responses, conn)
@@ -1545,9 +1555,7 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
         conn = _FailureRecordingWebConn()
         rejected = BadRequestError(
             "bad request",
-            response=httpx.Response(
-                400, request=httpx.Request("POST", "https://api.openai.test/v1/responses")
-            ),
+            response=_http.Response(400, request=_responses_request()),
             body=None,
         )
         flaky_responses = _FlakyResponsesClient(responses=[rejected, self._valid_web_search_payload()])
