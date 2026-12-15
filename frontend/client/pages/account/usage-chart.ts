@@ -63,3 +63,40 @@ export function formatUsageTooltipDay(isoDay: string): string {
 export function utcDayToIso(utcMs: number): string {
   return new Date(utcMs).toISOString().slice(0, 10);
 }
+
+/**
+ * One point per UTC day, with a running total. Fixed ranges end today; "all"
+ * runs from the first to the last day with usage.
+ */
+export function buildUsageChartPoints(
+  byDay: ReadonlyArray<{ day: string; count: number }>,
+  period: UsagePeriod,
+  todayIso: string,
+): UsageChartPoint[] {
+  const byDayMap = new Map(byDay.map((row) => [row.day, Math.max(0, Number(row.count))]));
+  const todayMs = parseIsoDayToUtcMs(todayIso);
+
+  const sortedDays = [...new Set(byDay.map((row) => row.day))].sort();
+  if (period === "all" && sortedDays.length === 0) return [];
+
+  let startMs: number;
+  let endMs = todayMs;
+  if (period === "all") {
+    startMs = parseIsoDayToUtcMs(sortedDays[0]);
+    endMs = parseIsoDayToUtcMs(sortedDays[sortedDays.length - 1]);
+  } else {
+    startMs = todayMs - (USAGE_RANGE_WINDOW_DAYS[period] - 1) * USAGE_DAY_MS;
+  }
+
+  if (endMs < startMs) return [];
+
+  const points: UsageChartPoint[] = [];
+  let cumulative = 0;
+  for (let dayMs = startMs; dayMs <= endMs; dayMs += USAGE_DAY_MS) {
+    const day = utcDayToIso(dayMs);
+    const count = byDayMap.get(day) ?? 0;
+    cumulative += count;
+    points.push({ day, count, cumulative });
+  }
+  return points;
+}

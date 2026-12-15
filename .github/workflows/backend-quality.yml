@@ -19,7 +19,7 @@ on:
       - "db/section_text_search.sql"
       - "docs/docs/guides/changelog.md"
       - "docs/docs/mcp/**"
-      - "etl/src/etl/domain/reader_index.py"
+      - "etl/src/etl/domain/reader_index/**"
       - "frontend/public/openapi.yaml"
       - ".github/workflows/backend-quality.yml"
   # Pushes to main that touch backend/** or emails/** run this workflow via
@@ -34,7 +34,7 @@ on:
       - "db/section_text_search.sql"
       - "docs/docs/guides/changelog.md"
       - "docs/docs/mcp/**"
-      - "etl/src/etl/domain/reader_index.py"
+      - "etl/src/etl/domain/reader_index/**"
       - "frontend/public/openapi.yaml"
       - ".github/workflows/backend-quality.yml"
   workflow_call:

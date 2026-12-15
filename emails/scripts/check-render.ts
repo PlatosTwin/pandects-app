@@ -36,17 +36,31 @@ for (const templateId of caseIds) {
     failures.push(`${templateId}: render exited with ${proc.status}: ${proc.stderr.trim()}`);
     continue;
   }
-  const html = proc.stdout.trim();
-  if (!html.startsWith('<!DOCTYPE html')) {
-    failures.push(`${templateId}: output is not an HTML document.`);
+  let rendered: { html?: unknown; text?: unknown };
+  try {
+    rendered = JSON.parse(proc.stdout) as { html?: unknown; text?: unknown };
+  } catch {
+    failures.push(`${templateId}: output is not JSON.`);
+    continue;
+  }
+  const { html, text } = rendered;
+  if (typeof html !== 'string' || !html.startsWith('<!DOCTYPE html')) {
+    failures.push(`${templateId}: html is not an HTML document.`);
+    continue;
+  }
+  if (typeof text !== 'string' || text.includes('<')) {
+    failures.push(`${templateId}: text is not plain text.`);
+    continue;
   }
   for (const [key, value] of Object.entries(props)) {
-    if (!html.includes(value)) {
-      failures.push(`${templateId}: output does not contain the ${key} value.`);
+    for (const [part, body] of [['html', html], ['text', text]]) {
+      if (!body.includes(value)) {
+        failures.push(`${templateId}: ${part} does not contain the ${key} value.`);
+      }
     }
   }
   if (failures.length === failuresBefore) {
-    process.stdout.write(`ok ${templateId} (${html.length} bytes)\n`);
+    process.stdout.write(`ok ${templateId} (html ${html.length} bytes, text ${text.length} bytes)\n`);
   }
 }
 

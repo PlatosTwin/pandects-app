@@ -1,6 +1,5 @@
 import type { components } from "@shared/api.gen";
-import { apiUrl } from "@/lib/api-config";
-import { apiFetchJson } from "@/lib/api/client";
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut, apiRequest } from "@/lib/api/client";
 
 // Response types are generated from the backend spec (shared/api.gen.ts).
 type Schemas = components["schemas"];
@@ -41,25 +40,22 @@ export type FavoriteUpsertResponse = Omit<Schemas["FavoriteCreateResponse"], "fa
 };
 
 export async function listFavorites(): Promise<Favorite[]> {
-  const res = await apiFetchJson<FavoritesListResponse>(apiUrl("v1/me/favorites"));
+  const res = await apiGet<FavoritesListResponse>("v1/me/favorites");
   return res.favorites;
 }
 
 export async function listFavoriteProjects(): Promise<FavoriteProject[]> {
-  const res = await apiFetchJson<FavoriteProjectsResponse>(
-    apiUrl("v1/me/favorite-projects"),
-  );
+  const res = await apiGet<FavoriteProjectsResponse>("v1/me/favorite-projects");
   return res.projects;
 }
 
 export async function createProject(
   input: Schemas["ProjectCreate"],
 ): Promise<FavoriteProject> {
-  const res = await apiFetchJson<Schemas["FavoriteProjectCreateResponse"]>(apiUrl("v1/me/favorite-projects"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
+  const res = await apiPost<Schemas["FavoriteProjectCreateResponse"]>(
+    "v1/me/favorite-projects",
+    input,
+  );
   return res.project;
 }
 
@@ -67,13 +63,9 @@ export async function patchProject(
   id: string,
   input: Schemas["ProjectUpdate"],
 ): Promise<FavoriteProject> {
-  const res = await apiFetchJson<Schemas["FavoriteProjectResponse"]>(
-    apiUrl(`v1/me/favorite-projects/${id}`),
-    {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(input),
-    },
+  const res = await apiPatch<Schemas["FavoriteProjectResponse"]>(
+    `v1/me/favorite-projects/${id}`,
+    input,
   );
   return res.project;
 }
@@ -82,11 +74,10 @@ export async function deleteProject(
   id: string,
   reassignProjectId?: string,
 ): Promise<Schemas["FavoriteProjectDeleteResponse"]> {
-  const params = reassignProjectId
-    ? `?${new URLSearchParams({ reassign_project_id: reassignProjectId }).toString()}`
-    : "";
-  return apiFetchJson<Schemas["FavoriteProjectDeleteResponse"]>(apiUrl(`v1/me/favorite-projects/${id}${params}`), {
+  return apiRequest<Schemas["FavoriteProjectDeleteResponse"]>(`v1/me/favorite-projects/${id}`, {
     method: "DELETE",
+    // A blank id means "no reassignment": leave it out of the query.
+    params: { reassign_project_id: reassignProjectId || undefined },
   });
 }
 
@@ -94,22 +85,20 @@ export async function bulkMoveFavorites(
   favoriteIds: string[],
   projectId: string,
 ): Promise<Schemas["FavoritesBulkMoveResponse"]> {
-  return apiFetchJson<Schemas["FavoritesBulkMoveResponse"]>(apiUrl("v1/me/favorites/bulk-move"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ favorite_ids: favoriteIds, project_id: projectId }),
-  });
+  return apiPost<Schemas["FavoritesBulkMoveResponse"]>(
+    "v1/me/favorites/bulk-move",
+    { favorite_ids: favoriteIds, project_id: projectId },
+  );
 }
 
 export async function bulkCopyFavorites(
   favoriteIds: string[],
   projectIds: string[],
 ): Promise<Schemas["FavoritesBulkCopyResponse"]> {
-  return apiFetchJson<Schemas["FavoritesBulkCopyResponse"]>(apiUrl("v1/me/favorites/bulk-copy"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ favorite_ids: favoriteIds, project_ids: projectIds }),
-  });
+  return apiPost<Schemas["FavoritesBulkCopyResponse"]>(
+    "v1/me/favorites/bulk-copy",
+    { favorite_ids: favoriteIds, project_ids: projectIds },
+  );
 }
 
 export async function bulkUpdateFavoriteTags(
@@ -117,30 +106,11 @@ export async function bulkUpdateFavoriteTags(
   tagIds: string[],
   action: Schemas["FavoritesBulkTags"]["action"],
 ): Promise<Schemas["FavoritesBulkTagsResponse"]> {
-  return apiFetchJson<Schemas["FavoritesBulkTagsResponse"]>(apiUrl("v1/me/favorites/bulk-tags"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
+  return apiPost<Schemas["FavoritesBulkTagsResponse"]>("v1/me/favorites/bulk-tags", {
       favorite_ids: favoriteIds,
       tag_ids: tagIds,
       action,
-    }),
-  });
-}
-
-export async function setFavoriteProjects(
-  favoriteId: string,
-  projectIds: string[],
-): Promise<string[]> {
-  const res = await apiFetchJson<Schemas["FavoriteProjectIdsResponse"]>(
-    apiUrl(`v1/me/favorites/${favoriteId}/projects`),
-    {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ project_ids: projectIds }),
-    },
-  );
-  return res.project_ids;
+    });
 }
 
 // Each UUID costs 39 characters of query string, and the API server rejects a
@@ -161,13 +131,10 @@ export async function favoritesExists(
   }
   const responses = await Promise.all(
     batches.map((batch) => {
-      const params = new URLSearchParams({
+      return apiGet<FavoritesExistsResponse>("v1/me/favorites/exists", {
         item_type: itemType,
         item_uuids: batch.join(","),
       });
-      return apiFetchJson<FavoritesExistsResponse>(
-        apiUrl(`v1/me/favorites/exists?${params.toString()}`),
-      );
     }),
   );
   return Object.assign({}, ...responses.map((res) => res.favorites)) as Record<string, string>;
@@ -176,13 +143,9 @@ export async function favoritesExists(
 export async function upsertFavorite(
   input: FavoriteCreateInput,
 ): Promise<FavoriteUpsertResponse> {
-  const response = await apiFetchJson<Schemas["FavoriteCreateResponse"]>(
-    apiUrl("v1/me/favorites?view=minimal"),
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(input),
-    },
+  const response = await apiPost<Schemas["FavoriteCreateResponse"]>(
+    "v1/me/favorites?view=minimal",
+    input,
   );
   return {
     ...response,
@@ -199,76 +162,48 @@ export async function patchFavorite(
   id: string,
   input: Schemas["FavoriteUpdate"],
 ): Promise<Schemas["FavoriteResponse"]> {
-  return apiFetchJson<Schemas["FavoriteResponse"]>(apiUrl(`v1/me/favorites/${id}`), {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
+  return apiPatch<Schemas["FavoriteResponse"]>(`v1/me/favorites/${id}`, input);
 }
 
 export async function deleteFavorite(id: string): Promise<void> {
-  await apiFetchJson<Schemas["FavoriteDeletedResponse"]>(apiUrl(`v1/me/favorites/${id}`), {
-    method: "DELETE",
-  });
+  await apiDelete<Schemas["FavoriteDeletedResponse"]>(`v1/me/favorites/${id}`);
 }
 
 export async function listTags(): Promise<FavoriteTag[]> {
-  const res = await apiFetchJson<Schemas["FavoriteTagListResponse"]>(apiUrl("v1/me/tags"));
+  const res = await apiGet<Schemas["FavoriteTagListResponse"]>("v1/me/tags");
   return res.tags;
 }
 
 export async function createTag(
   input: Schemas["TagCreate"],
 ): Promise<Schemas["FavoriteTagCreateResponse"]> {
-  return apiFetchJson<Schemas["FavoriteTagCreateResponse"]>(
-    apiUrl("v1/me/tags"),
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(input),
-    },
-  );
+  return apiPost<Schemas["FavoriteTagCreateResponse"]>("v1/me/tags", input);
 }
 
 export async function patchTag(
   id: string,
   input: Schemas["TagUpdate"],
 ): Promise<FavoriteTag> {
-  const res = await apiFetchJson<Schemas["FavoriteTagResponse"]>(
-    apiUrl(`v1/me/tags/${id}`),
-    {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(input),
-    },
-  );
+  const res = await apiPatch<Schemas["FavoriteTagResponse"]>(`v1/me/tags/${id}`, input);
   return res.tag;
 }
 
 export async function deleteTag(id: string): Promise<void> {
-  await apiFetchJson<Schemas["FavoriteDeletedResponse"]>(apiUrl(`v1/me/tags/${id}`), {
-    method: "DELETE",
-  });
+  await apiDelete<Schemas["FavoriteDeletedResponse"]>(`v1/me/tags/${id}`);
 }
 
 export async function setFavoriteTags(
   favoriteId: string,
   tagIds: string[],
 ): Promise<FavoriteTag[]> {
-  const res = await apiFetchJson<Schemas["FavoriteTagsResponse"]>(
-    apiUrl(`v1/me/favorites/${favoriteId}/tags`),
-    {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ tag_ids: tagIds }),
-    },
+  const res = await apiPut<Schemas["FavoriteTagsResponse"]>(
+    `v1/me/favorites/${favoriteId}/tags`,
+    { tag_ids: tagIds },
   );
   return res.tags;
 }
 
 export async function getFavoriteTags(favoriteId: string): Promise<FavoriteTag[]> {
-  const res = await apiFetchJson<Schemas["FavoriteTagsResponse"]>(
-    apiUrl(`v1/me/favorites/${favoriteId}/tags`),
-  );
+  const res = await apiGet<Schemas["FavoriteTagsResponse"]>(`v1/me/favorites/${favoriteId}/tags`);
   return res.tags;
 }

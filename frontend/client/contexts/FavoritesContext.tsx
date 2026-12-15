@@ -36,6 +36,9 @@ import {
 
 type StarMap = Record<string, string>;
 
+const EMPTY_TAGS: FavoriteTag[] = [];
+const EMPTY_PROJECTS: FavoriteProject[] = [];
+
 interface FavoritesContextValue {
   isStarred: (itemType: FavoriteItemType, itemUuid: string) => boolean;
   favoriteIdFor: (
@@ -125,21 +128,32 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   const [tagsEnabled, setTagsEnabled] = useState(false);
   const [projectsEnabled, setProjectsEnabled] = useState(false);
 
-  // Reset all state on sign-in/sign-out.
+  // Reset all state on sign-in/sign-out: state while rendering, the ref and
+  // the query cache in an effect.
+  const [stateUserId, setStateUserId] = useState<string | null>(userId);
+  if (stateUserId !== userId) {
+    setStateUserId(userId);
+    setByType({ section: {}, agreement: {}, tax_clause: {} });
+    setFavoriteTagsMap({});
+    setTagsEnabled(false);
+    setProjectsEnabled(false);
+  }
   const lastUserRef = useRef<string | null>(null);
   useEffect(() => {
     if (lastUserRef.current === userId) return;
     lastUserRef.current = userId;
-    setByType({ section: {}, agreement: {}, tax_clause: {} });
     requestedRef.current = {
       section: new Set(),
       agreement: new Set(),
       tax_clause: new Set(),
     };
-    setFavoriteTagsMap({});
-    setTagsEnabled(false);
-    setProjectsEnabled(false);
-    queryClient.removeQueries({ queryKey: keys.favorites.all });
+    // The new user's own list (keyed by user id) may already be loading.
+    const ownList = keys.favorites.list(userId);
+    queryClient.removeQueries({
+      queryKey: keys.favorites.all,
+      predicate: (query) =>
+        !ownList.every((part, index) => query.queryKey[index] === part),
+    });
   }, [userId, queryClient]);
 
   // --- Catalogs via React Query ---
@@ -149,7 +163,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     enabled: !!userId && tagsEnabled && !IS_SERVER_RENDER,
     staleTime: 5 * 60 * 1000,
   });
-  const tags = tagsQuery.data ?? [];
+  const tags = tagsQuery.data ?? EMPTY_TAGS;
 
   const projectsQuery = useQuery({
     queryKey: keys.favorites.projects,
@@ -157,7 +171,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     enabled: !!userId && projectsEnabled && !IS_SERVER_RENDER,
     staleTime: 5 * 60 * 1000,
   });
-  const projects = projectsQuery.data ?? [];
+  const projects = projectsQuery.data ?? EMPTY_PROJECTS;
 
   // --- Existence map ---
   const ensureLoaded = useCallback(

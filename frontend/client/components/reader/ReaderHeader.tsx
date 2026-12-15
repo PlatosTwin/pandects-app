@@ -1,0 +1,331 @@
+import { useState } from "react";
+import type { ReactNode, Ref } from "react";
+import { Info, ListTree, MoreHorizontal, Search } from "lucide-react";
+import type { Agreement } from "@shared/agreement";
+import { StarButton } from "@/components/StarButton";
+import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
+import type { TermHighlightMode } from "@/components/reader/reader-preferences";
+import { Button } from "@/components/ui/button";
+import { useCopyToClipboard } from "@/components/ui/copy-button";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { ExternalLink } from "@/components/ui/external-link";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useToast } from "@/hooks/use-toast";
+import { buildAgreementHref, type AgreementOrigin } from "@/lib/agreement-links";
+import { cn } from "@/lib/utils";
+
+export type AgreementTextSize = "small" | "medium" | "large";
+
+function isMacPlatform() {
+  if (typeof navigator === "undefined") return false;
+  return /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent);
+}
+
+interface ReaderHeaderProps {
+  headerRef: Ref<HTMLElement>;
+  agreementUuid: string;
+  agreement: Agreement;
+  origin: AgreementOrigin | null;
+  isMobile: boolean;
+  isDesktopContents: boolean;
+  title: string;
+  acquirerName: string;
+  showAcquirer: boolean;
+  findOpen: boolean;
+  findBar: ReactNode;
+  findButtonRef: Ref<HTMLButtonElement>;
+  onOpenFind: () => void;
+  contentsOpen: boolean;
+  showContentsPanel: boolean;
+  onToggleContents: () => void;
+  /** Deal details: a popover here on desktop, a sheet (opened from the menu) on phones. */
+  details: ReactNode;
+  onOpenDetailsSheet: () => void;
+  showBodyOnly: boolean;
+  onShowBodyOnlyChange: (value: boolean) => void;
+  textSize: AgreementTextSize;
+  onTextSizeChange: (value: AgreementTextSize) => void;
+  /** Set when the smart-reader index loaded: shows the term menu and the breadcrumb row. */
+  hasOverlay: boolean;
+  termMode: TermHighlightMode;
+  onTermModeChange: (mode: TermHighlightMode) => void;
+  breadcrumb: Array<{ id: string; text: string }> | null;
+  onJumpToOutline: (id: string) => void;
+  matchStrip: ReactNode;
+}
+
+/** The reader's one sticky row: title, find, contents, details, star and the options menu. */
+export function ReaderHeader({
+  headerRef,
+  agreementUuid,
+  agreement,
+  origin,
+  isMobile,
+  isDesktopContents,
+  title,
+  acquirerName,
+  showAcquirer,
+  findOpen,
+  findBar,
+  findButtonRef,
+  onOpenFind,
+  contentsOpen,
+  showContentsPanel,
+  onToggleContents,
+  details,
+  onOpenDetailsSheet,
+  showBodyOnly,
+  onShowBodyOnlyChange,
+  textSize,
+  onTextSizeChange,
+  hasOverlay,
+  termMode,
+  onTermModeChange,
+  breadcrumb,
+  onJumpToOutline,
+  matchStrip,
+}: ReaderHeaderProps) {
+  const { toast } = useToast();
+  const { copy } = useCopyToClipboard();
+  const [detailsOpen, setDetailsOpen] = useState(false);
+
+  const shortcutHint = isMacPlatform() ? "⌘F" : "Ctrl F";
+  const iconButtonClass = "h-10 w-10 shrink-0 text-muted-foreground hover:text-foreground";
+  const labeledButtonClass =
+    "h-10 shrink-0 gap-1.5 px-2.5 text-muted-foreground hover:text-foreground";
+
+  return (
+    <header
+      ref={headerRef}
+      className="sticky top-16 z-30 border-b border-border bg-background print:hidden"
+    >
+      <div className="app-frame">
+        <div className="relative flex h-12 items-center gap-1 sm:gap-2">
+          <ReaderBackLink origin={origin} compact={isMobile} />
+          <div className="flex min-w-0 flex-1 items-baseline gap-1.5">
+            <h1
+              id="agreement-reader-title"
+              className="min-w-0 truncate text-base font-semibold text-foreground sm:text-lg"
+              title={showAcquirer ? `${title}, acquired by ${acquirerName}` : title}
+            >
+              {title}
+            </h1>
+            {showAcquirer ? (
+              <span
+                className="hidden min-w-0 shrink truncate text-sm text-muted-foreground lg:inline"
+                title={`Acquired by ${acquirerName}`}
+              >
+                <span aria-hidden="true">← </span>
+                <span className="sr-only">acquired by </span>
+                {acquirerName}
+              </span>
+            ) : null}
+          </div>
+
+          {findOpen && !isMobile ? (
+            findBar
+          ) : (
+            <Button
+              ref={findButtonRef}
+              type="button"
+              variant="ghost"
+              size="sm"
+              className={isMobile ? iconButtonClass : labeledButtonClass}
+              onClick={onOpenFind}
+              aria-label={isMobile ? "Find in agreement" : undefined}
+              aria-keyshortcuts={isMacPlatform() ? "Meta+F" : "Control+F"}
+            >
+              <Search className="h-4 w-4" aria-hidden="true" />
+              {isMobile ? null : (
+                <>
+                  Find
+                  <kbd className="ml-0.5 hidden rounded border border-border bg-muted px-1 font-sans text-[10px] font-medium text-muted-foreground md:inline">
+                    {shortcutHint}
+                  </kbd>
+                </>
+              )}
+            </Button>
+          )}
+
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className={cn(
+              isMobile ? iconButtonClass : labeledButtonClass,
+              showContentsPanel && "bg-accent/60 text-foreground",
+            )}
+            onClick={onToggleContents}
+            aria-expanded={isDesktopContents ? contentsOpen : undefined}
+            aria-label={isMobile ? "Contents" : undefined}
+          >
+            <ListTree className="h-4 w-4" aria-hidden="true" />
+            {isMobile ? null : "Contents"}
+          </Button>
+
+          {isMobile ? null : (
+            <Popover open={detailsOpen} onOpenChange={setDetailsOpen}>
+              <PopoverTrigger asChild>
+                <Button type="button" variant="ghost" size="sm" className={labeledButtonClass}>
+                  <Info className="h-4 w-4" aria-hidden="true" />
+                  Details
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent
+                align="end"
+                className="max-h-[min(70vh,36rem)] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto"
+                aria-label="Deal details"
+              >
+                {details}
+              </PopoverContent>
+            </Popover>
+          )}
+
+          <StarButton
+            itemType="agreement"
+            itemUuid={agreementUuid}
+            context={{
+              target: agreement.target,
+              acquirer: agreement.acquirer,
+              filing_date: agreement.filing_date,
+            }}
+            className="shrink-0"
+            buttonClassName="h-10 w-10"
+            showTagSwatches={false}
+          />
+
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className={cn(iconButtonClass, "-mr-2")}
+                aria-label="More options"
+              >
+                <MoreHorizontal aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-52">
+              {isMobile ? (
+                <>
+                  <DropdownMenuItem onSelect={onOpenDetailsSheet}>
+                    <Info className="mr-2 h-4 w-4" aria-hidden="true" />
+                    Deal details
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                </>
+              ) : null}
+              <DropdownMenuCheckboxItem
+                checked={showBodyOnly}
+                onCheckedChange={(checked) => onShowBodyOnlyChange(checked === true)}
+                onSelect={(event) => event.preventDefault()}
+              >
+                Show body only
+              </DropdownMenuCheckboxItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel>Text size</DropdownMenuLabel>
+              <DropdownMenuRadioGroup
+                value={textSize}
+                onValueChange={(value) => onTextSizeChange(value as AgreementTextSize)}
+              >
+                <DropdownMenuRadioItem value="small">Small</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="medium">Medium</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="large">Large</DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator />
+              {hasOverlay ? (
+                <>
+                  <DropdownMenuLabel>Defined terms</DropdownMenuLabel>
+                  <DropdownMenuRadioGroup
+                    value={termMode}
+                    onValueChange={(value) => onTermModeChange(value as TermHighlightMode)}
+                  >
+                    <DropdownMenuRadioItem value="distinctive">Underline</DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="all">
+                      Underline all, incl. common words
+                    </DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="off">Off</DropdownMenuRadioItem>
+                  </DropdownMenuRadioGroup>
+                  <DropdownMenuSeparator />
+                </>
+              ) : null}
+              <DropdownMenuItem
+                onSelect={() => {
+                  const href = `${window.location.origin}${buildAgreementHref({ agreementUuid })}`;
+                  void copy(href).then((ok) =>
+                    toast(
+                      ok
+                        ? { title: "Link copied" }
+                        : { title: "Couldn't copy the link", variant: "destructive" },
+                    ),
+                  );
+                }}
+              >
+                Copy link to agreement
+              </DropdownMenuItem>
+              {agreement.url ? (
+                <DropdownMenuItem asChild>
+                  <ExternalLink href={agreement.url} className="flex w-full">
+                    View SEC filing
+                  </ExternalLink>
+                </DropdownMenuItem>
+              ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          {findOpen && isMobile ? (
+            <div className="absolute inset-y-0 -inset-x-1 flex items-center bg-background px-1">
+              {findBar}
+            </div>
+          ) : null}
+        </div>
+
+        {/* The row is kept while there is an index, even outside any
+            section, so the sticky header doesn't change height mid-scroll. */}
+        {hasOverlay ? (
+          <nav
+            aria-label="Current section"
+            className="-mt-1 hidden h-6 min-w-0 text-xs text-muted-foreground md:block"
+          >
+            <ol className="flex min-w-0 items-center gap-1.5">
+              {(breadcrumb ?? []).map((item, index) => (
+                <li key={item.id} className="flex min-w-0 items-center gap-1.5">
+                  {index > 0 ? <span aria-hidden="true">›</span> : null}
+                  <button
+                    type="button"
+                    className="min-w-0 truncate rounded-sm hover:text-foreground hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                    onClick={() => onJumpToOutline(item.id)}
+                    aria-current={
+                      index === (breadcrumb?.length ?? 0) - 1 ? "location" : undefined
+                    }
+                  >
+                    {item.text}
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </nav>
+        ) : null}
+
+        {/* Match strip: under the header on md+, a floating bar on phones so
+            the sticky chrome stays one row. */}
+        {matchStrip ? (
+          <div className="max-md:fixed max-md:inset-x-3 max-md:bottom-3 max-md:z-30 md:flex md:pb-2">
+            {matchStrip}
+          </div>
+        ) : null}
+      </div>
+    </header>
+  );
+}

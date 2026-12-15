@@ -166,7 +166,6 @@ Vite reads `VITE_*` values at build time from `frontend/.env.local` or the shell
 | `VITE_DISABLE_ANALYTICS` | `1` turns off Google Analytics and first-party telemetry. | off | public |
 | `VITE_GA_MEASUREMENT_ID` | Google Analytics id. | the site's id in code | public |
 | `VITE_GA_DEBUG_MODE` | `1` sends GA events with `debug_mode`. | off | public |
-| `VITE_SMART_READER` | `1` turns on the smart reader for everyone in a production build. It is always on in dev. | off | public |
 | `VITE_TRANSACTION_CHARTS` | `1` shows transaction structure charts. | off | public |
 | `VITE_DISABLE_PANDA_EASTER_EGG` | `1` turns off the easter egg. | off | public |
 | `VITE_PANDA_END_STYLE` | Easter egg end style. | default style | public |
@@ -229,8 +228,7 @@ Test switch: `REGEN_READER_CONTRACT=1` rewrites the expected fixture of `etl/tes
 
 | Variable | Purpose | Secret |
 |---|---|---|
-| `MARIADB_ROOT_PASSWORD`, `MARIADB_PASSWORD` | Database passwords. | yes |
-| `MARIADB_HOST` | Database host. | no |
+| `MARIADB_ROOT_PASSWORD`, `MARIADB_PASSWORD` | Database passwords, set as Fly secrets on the `pandects-db` app. | yes |
 
 ## Docs
 

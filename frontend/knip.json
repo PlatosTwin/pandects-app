@@ -4,9 +4,5 @@
   "ignoreFiles": ["client/critical.css"],
   "ignoreDependencies": ["react-remove-scroll-bar"],
   "ignoreBinaries": ["openssl"],
-  "ignoreExportsUsedInFile": true,
-  "ignoreIssues": {
-    "client/lib/api/client.ts": ["exports"],
-    "client/lib/favorites-api.ts": ["exports"]
-  }
+  "ignoreExportsUsedInFile": true
 }

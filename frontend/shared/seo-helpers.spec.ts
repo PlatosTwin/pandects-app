@@ -30,6 +30,39 @@ describe("SEO routing policy", () => {
     },
   );
 
+  const uuid = "0f8fad5b-d9cb-469f-a165-70867728950e";
+
+  it.each([`/agreements/${uuid}`, "/agreements/any-id", `/agreements/${uuid}/`])(
+    "serves the agreement viewer for %s",
+    (pathname) => {
+      const seo = buildSeoPage(pathname, "", origin);
+      expect(seo.status).toBe(200);
+      expect(seo.title).toBe("Agreement Viewer | Pandects");
+      expect(seo.robots).toBe("noindex,follow");
+      expect(seo.xRobotsTag).toBe("noindex, follow");
+      expect(seo.canonical).toBe(`https://pandects.org${pathname.replace(/\/$/, "")}`);
+    },
+  );
+
+  it.each([
+    `/agreements/${uuid}/transaction-structure`,
+    `/agreements/${uuid.toUpperCase()}/transaction-structure`,
+  ])("serves the transaction structure page for %s", (pathname) => {
+    const seo = buildSeoPage(pathname, "?step=2", origin);
+    expect(seo.status).toBe(200);
+    expect(seo.title).toBe("Transaction Structure | Pandects");
+    expect(seo.robots).toBe("noindex,follow");
+    expect(seo.pageName).toBe("Transaction Structure");
+  });
+
+  it.each([
+    "/agreements",
+    "/agreements/a/b",
+    "/agreements/not-a-uuid/transaction-structure",
+  ])("returns a 404 for the near miss %s", (pathname) => {
+    expect(buildSeoPage(pathname, "", origin).status).toBe(404);
+  });
+
   it("returns a noindex 404 policy for unknown routes", () => {
     const seo = buildSeoPage("/does-not-exist", "", origin);
     expect(seo.status).toBe(404);

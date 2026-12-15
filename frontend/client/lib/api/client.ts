@@ -265,14 +265,3 @@ export function apiDelete<T>(
 ): Promise<T> {
   return apiRequest<T>(path, { ...init, method: "DELETE" });
 }
-
-/**
- * Drop-in for the old `authFetchJson(url, init)`: takes a full URL (usually
- * `apiUrl(...)`) and a raw RequestInit. Prefer `apiGet` / `apiPost` in new code.
- */
-export function apiFetchJson<T>(
-  url: string | URL,
-  init: RequestInit = {},
-): Promise<T> {
-  return apiRequest<T>(String(url), init);
-}

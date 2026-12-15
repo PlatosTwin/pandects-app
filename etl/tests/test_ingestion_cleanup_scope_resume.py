@@ -271,6 +271,7 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
                     xml_agreement_batch_size=25,
                     resume_openai_batches=True,
                     ai_repair_attempt_priority=AIRepairAttemptPriority.NOT_ATTEMPTED_FIRST,
+                    ai_repair_page_budget=0,
                 ),
             ),
         )
@@ -325,6 +326,7 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
                     xml_agreement_batch_size=25,
                     resume_openai_batches=True,
                     ai_repair_attempt_priority=AIRepairAttemptPriority.NOT_ATTEMPTED_FIRST,
+                    ai_repair_page_budget=0,
                 ),
             ),
         )

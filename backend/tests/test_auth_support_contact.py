@@ -43,44 +43,51 @@ class SupportContactTests(AuthDbTestCase):
             "nmbogdan [at] alumni [dot] stanford [dot] edu.",
         )
 
-    def _auth_email_text(self, notification_type: str) -> str:
+    def _auth_email(self, notification_type: str, code: str | None = None):
         with (
             self.app.app_context(),
-            patch.object(email_runtime, "render_react_email_template", return_value="<p>x</p>"),
+            patch.object(
+                email_runtime,
+                "render_react_email_template",
+                return_value=("<p>x</p>", "Rendered text"),
+            ) as render,
             patch.object(email_runtime, "send_resend_html_email") as send,
         ):
             email_runtime.send_pandects_auth_email(
                 notification_type=notification_type,
                 to_email="to@example.com",
                 action_url="https://pandects.org/act",
+                code=code,
             )
-        return send.call_args.kwargs["text"]
+        return render, send.call_args.kwargs
 
-    def test_auth_email_texts(self) -> None:
-        self.assertEqual(
-            self._auth_email_text("verify-email"),
-            "Verify your email\n\n"
-            "Thanks for signing up. Verify your email to gain access to the API "
-            "and unlock full search results.\n\n"
-            "Verify email: https://pandects.org/act\n\n"
-            "If you didn't request this email, you can safely ignore it.\n"
-            "Questions? Email nmbogdan@alumni.stanford.edu.",
-        )
-        self.assertEqual(
-            self._auth_email_text("reset-password"),
-            "Reset your password\n\n"
-            "We received a request to reset your password. Use the link below to choose a new one.\n\n"
-            "Reset password: https://pandects.org/act\n\n"
-            "If you didn't request this email, you can safely ignore it.\n"
-            "Questions? Email nmbogdan@alumni.stanford.edu.",
-        )
+    def test_auth_emails_send_the_rendered_text(self) -> None:
+        for notification_type, url_prop in (
+            ("verify-email", "VERIFY_URL"),
+            ("reset-password", "RESET_URL"),
+        ):
+            render, sent = self._auth_email(notification_type)
+            self.assertEqual(render.call_args.kwargs["template_name"], notification_type)
+            self.assertEqual(
+                render.call_args.kwargs["props"][url_prop], "https://pandects.org/act"
+            )
+            self.assertEqual(sent["html"], "<p>x</p>")
+            self.assertEqual(sent["text"], "Rendered text")
+
+    def test_auth_email_text_keeps_the_verification_code(self) -> None:
+        _, sent = self._auth_email("verify-email", code=" 123456 ")
+        self.assertEqual(sent["text"], "Rendered text\n\nVerification code: 123456")
 
     def test_welcome_email_reply_to(self) -> None:
         with (
             self.app.app_context(),
-            patch.object(email_runtime, "render_react_email_template", return_value="<p>x</p>"),
+            patch.object(
+                email_runtime,
+                "render_react_email_template",
+                return_value=("<p>x</p>", "Rendered welcome"),
+            ),
             patch.object(email_runtime, "send_resend_html_email") as send,
         ):
             email_runtime.send_welcome_email(to_email="to@example.com", name="Ada Lovelace")
         self.assertEqual(send.call_args.kwargs["reply_to"], "nmbogdan@alumni.stanford.edu")
-        self.assertTrue(send.call_args.kwargs["text"].startswith("Hi Ada,\n\n"))
+        self.assertEqual(send.call_args.kwargs["text"], "Rendered welcome")
