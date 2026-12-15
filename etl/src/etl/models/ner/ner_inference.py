@@ -15,13 +15,16 @@ if torch.cuda.is_available():
 from transformers.tokenization_utils_base import PreTrainedTokenizerBase
 
 if TYPE_CHECKING:
+    from .bioes import repair_stray_bioes
     from .ner_classes import NERTagger, ascii_lower
     from .torch_device import select_torch_device
 else:
     try:
+        from .bioes import repair_stray_bioes
         from .ner_classes import NERTagger, ascii_lower
         from .torch_device import select_torch_device
     except ImportError:  # pragma: no cover - supports running as a script
+        from bioes import repair_stray_bioes
         from ner_classes import NERTagger, ascii_lower
         from torch_device import select_torch_device
 
@@ -99,25 +102,8 @@ class NERInference:
 
     # ---------------- Token aggregation over sliding windows (logit stitching) ----------------
     def _repair_bioes_ids(self, seq: list[int]) -> list[int]:
-        out = seq[:]
-        for t in range(len(out)):
-            lab = self.id2label[out[t]]
-            if lab == "O" or lab.startswith(("B-", "S-")):
-                continue
-            if t == 0:
-                ent = lab.split("-", 1)[1]
-                out[t] = self.label2id.get(f"B-{ent}", out[t])
-                continue
-            prev = self.id2label[out[t - 1]]
-            if prev == "O" or prev.startswith(("E-", "S-")):
-                ent = lab.split("-", 1)[1]
-                out[t] = self.label2id.get(f"B-{ent}", out[t])
-            elif prev.startswith(("B-", "I-")):
-                prev_ent = prev.split("-", 1)[1]
-                cur_ent = lab.split("-", 1)[1]
-                if prev_ent != cur_ent:
-                    out[t] = self.label2id.get(f"B-{cur_ent}", out[t])
-        return out
+        tags = repair_stray_bioes([self.id2label[i] for i in seq], self.label2id)
+        return [self.label2id[tag] for tag in tags]
 
     def _collapse_to_word_level(
         self,

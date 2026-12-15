@@ -26,7 +26,7 @@ from etl.models.ner.bioes import (
     build_bioes_constraints,
     prf1_from_spans,
     prf1_from_spans_lenient,
-    repair_bioes,
+    repair_stray_bioes,
     spans_to_tags,
     tags_to_spans,
 )
@@ -199,7 +199,7 @@ EXPECTED_BATCH_SHAPES = [(13, 10)]
 EXPECTED_SMALL_BATCH_SHAPES = [(2, 10), (2, 10), (2, 10), (2, 10), (2, 10), (2, 10), (1, 7)]
 EXPECTED_REPAIR_IDS = [[1, 3, 0, 1], [0, 4, 6, 1, 3], [1, 4, 6, 0], [7, 9, 10, 0, 7], [1, 2, 3, 1, 3]]
 EXPECTED_TOKEN_SPANS = (7, [{'entity': 'section', 'avg_confidence': 0.4, 'start_char': 0, 'end_char': 3}, {'entity': 'section', 'avg_confidence': 0.3, 'start_char': 4, 'end_char': 7}, {'entity': 'o', 'avg_confidence': 0.15, 'start_char': 10, 'end_char': 15}, {'entity': 'article', 'avg_confidence': 0.45, 'start_char': 16, 'end_char': 20}, {'entity': 'article', 'avg_confidence': 0.49, 'start_char': 21, 'end_char': 25}, {'entity': 'page', 'avg_confidence': 0.2, 'start_char': 0, 'end_char': 0}])
-EXPECTED_REPAIR_BIOES = [['B-SECTION', 'E-SECTION', 'O'], ['E-ARTICLE', 'O', 'S-PAGE'], ['B-SECTION', 'E-SECTION', 'B-ARTICLE', 'E-ARTICLE'], ['E-SECTION', 'S-PAGE', 'S-PAGE', 'O', 'S-PAGE'], ['B-SECTION', 'B-ARTICLE', 'E-ARTICLE', 'O']]
+EXPECTED_REPAIR_BIOES = [['B-SECTION', 'E-SECTION', 'O'], ['B-ARTICLE', 'O', 'B-PAGE'], ['B-SECTION', 'I-SECTION', 'B-ARTICLE', 'I-ARTICLE'], ['B-SECTION', 'S-PAGE', 'B-PAGE', 'O', 'B-PAGE'], ['B-SECTION', 'B-ARTICLE', 'E-ARTICLE', 'X-FOO']]
 EXPECTED_BOOTSTRAP = {'n_docs': 3, 'n_bootstrap': 50, 'ci_level': 0.95, 'micro': {'f1_lo': 0.28571, 'f1_hi': 0.85714}, 'per_type': {'ARTICLE': {'f1_lo': 0.0, 'f1_hi': 0.0}, 'PAGE': {'f1_lo': 0.0, 'f1_hi': 1.0}, 'SECTION': {'f1_lo': 0.0, 'f1_hi': 1.0}}}
 EXPECTED_CONSTRAINT_SUMS = (37, 5, 5)
 EXPECTED_PROCESS_DOCUMENT = ('ARTICLE I DEFINITIONS\nSection 1.1 Defined Terms. The following terms apply.\nARTICLE II\nSection 1.2 Interpretation. Words importing the singular.\n12', [4, -100, -100, 5, 6, -100, -100, -100, 1, -100, -100, 2, 2, -100, -100, 3, -100, 0, 0, -100, -100, 0, -100, 0, -100, 0, -100, -100, 0, 1, -100, -100, 2, 3, -100, -100, -100, -100, 0, -100, 0, -100, -100, 0, 0, -100, -100, 10], [0, 3, 4, 8, 11, 12, 15, 17, 18, 21, 23, 25, 28, 29, 32, 33, 38, 40, 43, 44, 47])
@@ -442,7 +442,7 @@ class NerTrainerDeviceTests(unittest.TestCase):
 
 
 class BioesHelperTests(unittest.TestCase):
-    def test_repair_bioes_is_pinned(self) -> None:
+    def test_repair_stray_bioes_is_pinned(self) -> None:
         cases = [
             ["I-SECTION", "E-SECTION", "O"],
             ["B-ARTICLE", "O", "E-PAGE"],
@@ -451,7 +451,35 @@ class BioesHelperTests(unittest.TestCase):
             ["B-SECTION", "I-ARTICLE", "E-ARTICLE", "X-FOO"],
         ]
 
-        self.assertEqual([repair_bioes(c) for c in cases], EXPECTED_REPAIR_BIOES)
+        self.assertEqual([repair_stray_bioes(c, LABELS) for c in cases], EXPECTED_REPAIR_BIOES)
+
+    def test_inference_and_evaluation_repair_tags_the_same_way(self) -> None:
+        inference, _, _ = _make_inference()
+        for seq in ([2, 3, 0, 3], [0, 5, 6, 2, 3], [1, 5, 6, 0], [8, 9, 10, 0, 9], [3, 2, 8, 9, 6]):
+            with self.subTest(seq=seq):
+                tags = [ID2LABEL[i] for i in seq]
+                self.assertEqual(
+                    [ID2LABEL[i] for i in inference._repair_bioes_ids(seq)],
+                    repair_stray_bioes(tags, LABELS),
+                )
+
+    def test_evaluation_applies_the_pipeline_repair(self) -> None:
+        # The decoder returns an illegal path: the pipeline rule leaves B-SECTION open.
+        path = [LABEL2ID["B-SECTION"], LABEL2ID["O"], LABEL2ID["I-PAGE"]]
+        ns = SimpleNamespace(
+            _tok_sum={0: torch.zeros(3, len(LABELS))},
+            _tok_cnt={0: torch.ones(3)},
+            _tok_gold={0: torch.tensor([LABEL2ID["S-PAGE"]] * 3)},
+            _tok_offsets={0: [(0, 1), (2, 3), (4, 5)]},
+            _doc_raw={0: "a b c"},
+            ignore_index=-100,
+            id2label=dict(ID2LABEL),
+            _viterbi_constrained_doc=lambda _emissions: torch.tensor(path),
+        )
+
+        records = NERTagger.collect_eval_docs(ns)  # pyright: ignore[reportArgumentType]
+
+        self.assertEqual(records[0]["pred_tags_raw"], ["B-SECTION", "O", "B-PAGE"])
 
     def test_span_round_trip(self) -> None:
         tags = ["B-SECTION", "I-SECTION", "E-SECTION", "O", "S-PAGE", "E-ARTICLE", "B-ARTICLE", "E-ARTICLE"]

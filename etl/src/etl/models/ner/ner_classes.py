@@ -38,7 +38,7 @@ if TYPE_CHECKING:
         build_bioes_constraints,
         prf1_from_spans,
         prf1_from_spans_lenient,
-        repair_bioes,
+        repair_stray_bioes,
         tags_to_spans,
     )
 else:
@@ -48,7 +48,7 @@ else:
             build_bioes_constraints,
             prf1_from_spans,
             prf1_from_spans_lenient,
-            repair_bioes,
+            repair_stray_bioes,
             tags_to_spans,
         )
     except ImportError:  # pragma: no cover - supports running as a script
@@ -57,7 +57,7 @@ else:
             build_bioes_constraints,
             prf1_from_spans,
             prf1_from_spans_lenient,
-            repair_bioes,
+            repair_stray_bioes,
             tags_to_spans,
         )
 
@@ -1316,7 +1316,8 @@ class NERTagger(pl.LightningModule):
 
             pred_tags = [self.id2label[i] for i in pred_ids]
             gold_tags = [self.id2label[i] for i in gold_ids]
-            pred_tags = repair_bioes(pred_tags)
+            # The same repair as NERInference, so the metrics score the rule the pipeline uses.
+            pred_tags = repair_stray_bioes(pred_tags, set(self.id2label.values()))
 
             offsets_full = self._tok_offsets.get(doc_id)
             if offsets_full is None:
