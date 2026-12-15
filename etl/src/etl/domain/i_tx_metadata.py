@@ -1,11 +1,11 @@
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
+# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportExplicitAny=false
 from __future__ import annotations
 
 import copy
 import json
 from decimal import Decimal
 from datetime import date, datetime
-from typing import Any, Dict, Optional
+from typing import Any
 
 from etl.domain.i_tx_metadata_schema import (
     NON_POSITIVE_MEANS_NO_ANSWER_FIELDS,
@@ -27,7 +27,7 @@ def _filing_date_to_str(filing_date: Any) -> str:
     raise TypeError(f"Unexpected filing_date type: {type(filing_date).__name__}")
 
 
-def _db_consideration_to_prompt(value: object | None) -> Optional[str]:
+def _db_consideration_to_prompt(value: object | None) -> str | None:
     if value is None:
         return None
     if value == "cash":
@@ -39,7 +39,7 @@ def _db_consideration_to_prompt(value: object | None) -> Optional[str]:
     raise TypeError(f"Unexpected stored consideration value: {value!r}")
 
 
-def _db_type_to_public_flag(value: object | None) -> Optional[bool]:
+def _db_type_to_public_flag(value: object | None) -> bool | None:
     if value is None:
         return None
     if value == "public":
@@ -49,7 +49,7 @@ def _db_type_to_public_flag(value: object | None) -> Optional[bool]:
     raise TypeError(f"Unexpected stored entity type: {value!r}")
 
 
-def _string_or_none(value: object | None) -> Optional[str]:
+def _string_or_none(value: object | None) -> str | None:
     if value is None:
         return None
     if isinstance(value, datetime):
@@ -62,7 +62,7 @@ def _string_or_none(value: object | None) -> Optional[str]:
     return stripped or None
 
 
-def _boolish_or_none(value: object | None) -> Optional[bool]:
+def _boolish_or_none(value: object | None) -> bool | None:
     if value is None:
         return None
     if isinstance(value, bool):
@@ -73,7 +73,7 @@ def _boolish_or_none(value: object | None) -> Optional[bool]:
     raise TypeError(f"Expected boolean-like value or null, got {type(value).__name__}.")
 
 
-def _numeric_or_none(value: object | None) -> Optional[float]:
+def _numeric_or_none(value: object | None) -> float | None:
     if value is None:
         return None
     if isinstance(value, bool):
@@ -83,7 +83,7 @@ def _numeric_or_none(value: object | None) -> Optional[float]:
     raise TypeError(f"Expected numeric value or null, got {type(value).__name__}.")
 
 
-def _parse_metadata_sources_blob(raw_value: object | None) -> Dict[str, Any]:
+def _parse_metadata_sources_blob(raw_value: object | None) -> dict[str, Any]:
     empty_payload = {"metadata_sources": {"citations": [], "notes": None}}
     if raw_value is None:
         return empty_payload
@@ -136,7 +136,7 @@ def _parse_metadata_uncited_fields(raw_value: object | None) -> set[str]:
     return {str(value) for value in parsed if isinstance(value, str)}
 
 
-def _existing_web_search_metadata_obj(agreement: Dict[str, Any]) -> Dict[str, Any]:
+def _existing_web_search_metadata_obj(agreement: dict[str, Any]) -> dict[str, Any]:
     metadata_payload = _parse_metadata_sources_blob(agreement.get("metadata_sources"))
     return {
         "consideration_type": _db_consideration_to_prompt(agreement.get("transaction_consideration")),
@@ -163,7 +163,7 @@ def _existing_web_search_metadata_obj(agreement: Dict[str, Any]) -> Dict[str, An
     }
 
 
-def _get_output_field_value(tx_metadata_obj: Dict[str, Any], field_name: str) -> Any:
+def _get_output_field_value(tx_metadata_obj: dict[str, Any], field_name: str) -> Any:
     if field_name.startswith("purchase_price."):
         price = tx_metadata_obj.get("purchase_price")
         if not isinstance(price, dict):
@@ -172,7 +172,7 @@ def _get_output_field_value(tx_metadata_obj: Dict[str, Any], field_name: str) ->
     return tx_metadata_obj.get(field_name)
 
 
-def _set_output_field_value(tx_metadata_obj: Dict[str, Any], field_name: str, value: Any) -> None:
+def _set_output_field_value(tx_metadata_obj: dict[str, Any], field_name: str, value: Any) -> None:
     if field_name.startswith("purchase_price."):
         price = tx_metadata_obj.setdefault("purchase_price", {})
         if not isinstance(price, dict):
@@ -182,7 +182,7 @@ def _set_output_field_value(tx_metadata_obj: Dict[str, Any], field_name: str, va
     tx_metadata_obj[field_name] = value
 
 
-def _supported_retry_focus_fields(agreement: Dict[str, Any]) -> list[str]:
+def _supported_retry_focus_fields(agreement: dict[str, Any]) -> list[str]:
     focus_fields: set[str] = set()
     uncited_fields = _parse_metadata_uncited_fields(agreement.get("metadata_uncited_fields"))
 
@@ -227,7 +227,7 @@ def _supported_retry_focus_fields(agreement: Dict[str, Any]) -> list[str]:
     return [field for field in RETRY_FOCUS_FIELD_ORDER if field in focus_fields]
 
 
-def build_web_search_retry_context(agreement: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def build_web_search_retry_context(agreement: dict[str, Any]) -> dict[str, Any] | None:
     if int(agreement.get("initial_metadata_pass", 1) or 0) == 1:
         return None
     existing_obj = _existing_web_search_metadata_obj(agreement)
@@ -277,8 +277,8 @@ def _dedupe_citations(citations: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def build_tx_metadata_request_body_web_search_only(
-    agreement: Dict[str, Any], *, model: str, retry_context: Optional[Dict[str, Any]] = None
-) -> Dict[str, Any]:
+    agreement: dict[str, Any], *, model: str, retry_context: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """Build web-search request body for fields sourced online (deal_type handled offline)."""
     schema = json_schema_transaction_metadata_web_search_only()
     target_raw = agreement.get("target")
@@ -360,7 +360,7 @@ REQUIRED_KEYS_WEB_SEARCH = {
 }
 
 
-def parse_tx_metadata_response_text_web_search(raw_text: str) -> Dict[str, Any]:
+def parse_tx_metadata_response_text_web_search(raw_text: str) -> dict[str, Any]:
     """Parse web-search response (schema omits deal_type)."""
     obj = json.loads(raw_text)
     if not isinstance(obj, dict):
@@ -372,9 +372,9 @@ def parse_tx_metadata_response_text_web_search(raw_text: str) -> Dict[str, Any]:
 
 def merge_retry_web_search_response(
     *,
-    agreement: Dict[str, Any],
-    tx_metadata_obj: Dict[str, Any],
-) -> Dict[str, Any]:
+    agreement: dict[str, Any],
+    tx_metadata_obj: dict[str, Any],
+) -> dict[str, Any]:
     retry_context = build_web_search_retry_context(agreement)
     if retry_context is None:
         return tx_metadata_obj

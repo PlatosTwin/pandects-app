@@ -1,8 +1,8 @@
 """Build XML verify requests and sort latest XML rows into the verify routes."""
-# pyright: reportAny=false, reportExplicitAny=false
 
 import xml.etree.ElementTree as ET
-from typing import Any, Dict, Iterable, List, Mapping, NamedTuple, Sequence, Tuple
+from typing import Any, NamedTuple
+from collections.abc import Iterable, Mapping, Sequence
 
 from etl.domain.xml_hard_rules import (
     TAG_TREE_SKIP_TAGS,
@@ -13,6 +13,10 @@ from etl.domain.xml_hard_rules import (
     find_hard_rule_violations,
 )
 from etl.utils.llm_models import XML_VERIFY_MODEL
+
+# A JSON-shaped dict (request lines, reason rows) and a database row mapping.
+_JsonDict = dict[str, Any]  # pyright: ignore[reportExplicitAny]
+_DbRow = Mapping[str, Any]  # pyright: ignore[reportExplicitAny]
 
 XML_VERIFY_INSTRUCTIONS = (
     "Validate an agreement XML tag tree and return JSON with key `status` only. "
@@ -33,10 +37,10 @@ XML_VERIFY_INSTRUCTIONS = (
 
 
 def _render_tag_tree_from_root(root: ET.Element) -> str:
-    lines: List[str] = []
+    lines: list[str] = []
 
     def _walk(elem: ET.Element, indent: int) -> None:
-        attrs = []
+        attrs: list[str] = []
         for key in ("title", "order", "standardId"):
             if key in elem.attrib:
                 attrs.append(f'{key}="{elem.attrib[key]}"')
@@ -54,7 +58,7 @@ def _build_xml_verify_toc_context(root: ET.Element) -> str | None:
     toc_sequences = extract_toc_section_sequences(root)
     if not toc_sequences:
         return None
-    lines: List[str] = []
+    lines: list[str] = []
     for article_num in sorted(toc_sequences):
         sequence = toc_sequences[article_num]
         if not sequence:
@@ -72,8 +76,8 @@ def _build_xml_verify_batch_request_body(
     tag_tree: str,
     model: str,
     toc_context: str | None = None,
-) -> Dict[str, Any]:
-    schema: Dict[str, Any] = {
+) -> _JsonDict:
+    schema: _JsonDict = {
         "type": "object",
         "additionalProperties": False,
         "properties": {
@@ -89,7 +93,7 @@ def _build_xml_verify_batch_request_body(
     input_text = f"XML tag tree:\n{tag_tree}"
     if toc_context is not None and toc_context.strip():
         input_text += f"\n\n{toc_context.strip()}"
-    body: Dict[str, Any] = {
+    body: _JsonDict = {
         "model": model,
         "instructions": XML_VERIFY_INSTRUCTIONS,
         "input": input_text,
@@ -110,9 +114,9 @@ def _build_xml_verify_batch_request_body(
     }
 
 
-def _violations_to_reason_rows(violations: Sequence[XMLHardRuleViolation]) -> List[Dict[str, Any]]:
+def _violations_to_reason_rows(violations: Sequence[XMLHardRuleViolation]) -> list[_JsonDict]:
     """One reason row per violation and page, or one row with no page."""
-    reason_rows: List[Dict[str, Any]] = []
+    reason_rows: list[_JsonDict] = []
     for violation in violations:
         if violation.page_uuids:
             for page_uuid in violation.page_uuids:
@@ -135,17 +139,17 @@ def _violations_to_reason_rows(violations: Sequence[XMLHardRuleViolation]) -> Li
 
 
 class _VerifyRoutes(NamedTuple):
-    lines: List[Dict[str, Any]]
-    direct_verify_rows: List[Tuple[str, int]]
-    hard_invalid_rows: List[Dict[str, Any]]
+    lines: list[_JsonDict]
+    direct_verify_rows: list[tuple[str, int]]
+    hard_invalid_rows: list[_JsonDict]
 
 
-def _hard_invalid_row(agreement_uuid: str, version: int, reason_rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+def _hard_invalid_row(agreement_uuid: str, version: int, reason_rows: list[_JsonDict]) -> _JsonDict:
     return {"agreement_uuid": agreement_uuid, "version": version, "reason_rows": reason_rows}
 
 
 def _classify_rows_for_verify(
-    rows: Iterable[Mapping[str, Any]],
+    rows: Iterable[_DbRow],
     *,
     llm_verification_enabled: bool,
     include_toc_context: bool,
@@ -156,15 +160,15 @@ def _classify_rows_for_verify(
     hard-rule invalid. With LLM verification off, every other row is verified
     directly. With it on, every other row becomes one batch request line.
     """
-    lines: List[Dict[str, Any]] = []
-    direct_verify_rows: List[Tuple[str, int]] = []
-    hard_invalid_rows: List[Dict[str, Any]] = []
+    lines: list[_JsonDict] = []
+    direct_verify_rows: list[tuple[str, int]] = []
+    hard_invalid_rows: list[_JsonDict] = []
     for row in rows:
-        agreement_uuid = str(row["agreement_uuid"])
-        version = int(row["version"])
-        xml_text = row["xml"]
+        agreement_uuid = str(row["agreement_uuid"])  # pyright: ignore[reportAny]
+        version = int(row["version"])  # pyright: ignore[reportAny]
+        xml_text = row["xml"]  # pyright: ignore[reportAny]
         try:
-            root = ET.fromstring(str(xml_text))
+            root = ET.fromstring(str(xml_text))  # pyright: ignore[reportAny]
         except Exception as e:
             hard_invalid_rows.append(
                 _hard_invalid_row(

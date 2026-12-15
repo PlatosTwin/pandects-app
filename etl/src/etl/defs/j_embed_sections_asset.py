@@ -1,6 +1,6 @@
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
 import json
-from typing import Any, List
+from collections.abc import Sequence
+from typing import Any, Protocol, cast
 
 import dagster as dg
 from dagster import AssetExecutionContext
@@ -16,8 +16,18 @@ from etl.utils.post_asset_refresh import run_post_asset_refresh
 _VOYAGE_EMBED_BATCH_SIZE = 128
 
 
-def _voyage_client() -> Any:
-    return billed.voyage_client("11_embed_sections")
+class _EmbedResult(Protocol):
+    embeddings: list[list[float]]
+
+
+class _EmbedClient(Protocol):
+    """The part of voyageai.Client this asset calls."""
+
+    def embed(self, texts: list[str], *, model: str, input_type: str) -> _EmbedResult: ...
+
+
+def _voyage_client() -> _EmbedClient:
+    return cast(_EmbedClient, billed.voyage_client("11_embed_sections"))
 
 
 def _assert_sections_embedding_columns(conn: Connection, schema: str) -> None:
@@ -57,29 +67,32 @@ def _select_agreement_pool(
     conn: Connection,
     sections_table: str,
     agreement_batch_size: int,
-) -> List[str]:
+) -> list[str]:
     return [
         str(v)
-        for v in conn.execute(
-            text(
-                f"""
+        for v in cast(
+            "Sequence[object]",
+            conn.execute(
+                text(
+                    f"""
                 SELECT DISTINCT agreement_uuid
                 FROM {sections_table}
                 WHERE embedding IS NULL
                 ORDER BY agreement_uuid
                 LIMIT :lim
                 """
-            ),
-            {"lim": agreement_batch_size},
-        ).scalars().all()
+                ),
+                {"lim": agreement_batch_size},
+            ).scalars().all(),
+        )
     ]
 
 
 def _select_sections_for_agreements(
     conn: Connection,
     sections_table: str,
-    agreement_uuids: List[str],
-) -> List[dict[str, Any]]:
+    agreement_uuids: list[str],
+) -> list[dict[str, Any]]:  # pyright: ignore[reportExplicitAny]
     if not agreement_uuids:
         return []
     return [
@@ -103,7 +116,7 @@ def _select_focus_sections(
     sections_table: str,
     focus_section: str,
     focus_batch_size: int,
-) -> List[dict[str, Any]]:
+) -> list[dict[str, Any]]:  # pyright: ignore[reportExplicitAny]
     return [
         dict(r)
         for r in conn.execute(
@@ -131,11 +144,12 @@ def _select_focus_sections(
     ]
 
 
-def _embed_documents(client: Any, documents: List[str]) -> List[List[float]]:
-    embeddings: List[List[float]] = []
+def _embed_documents(client: object, documents: list[str]) -> list[list[float]]:
+    embed_client = cast(_EmbedClient, client)
+    embeddings: list[list[float]] = []
     for i in range(0, len(documents), _VOYAGE_EMBED_BATCH_SIZE):
         batch = documents[i : i + _VOYAGE_EMBED_BATCH_SIZE]
-        response = client.embed(
+        response = embed_client.embed(
             batch,
             model=VOYAGE_EMBED_MODEL,
             input_type="document",
@@ -190,7 +204,7 @@ def embed_sections_asset(
         run_post_asset_refresh(context, db, pipeline_config)
         return 0
 
-    documents = [str(r["xml_content"]) for r in section_rows]
+    documents = [str(r["xml_content"]) for r in section_rows]  # pyright: ignore[reportAny]
     client = _voyage_client()
     embeddings = _embed_documents(client, documents)
     if len(embeddings) != len(section_rows):
@@ -198,7 +212,7 @@ def embed_sections_asset(
 
     update_payload = [
         {
-            "section_uuid": str(row["section_uuid"]),
+            "section_uuid": str(row["section_uuid"]),  # pyright: ignore[reportAny]
             "embedding": json.dumps(embedding, separators=(",", ":")),
         }
         for row, embedding in zip(section_rows, embeddings)

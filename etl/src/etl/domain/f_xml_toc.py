@@ -1,4 +1,3 @@
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
 """Format a printed table of contents the way a browser shows it, and find its running lines."""
 
 import copy
@@ -943,7 +942,7 @@ def _select_toc_extras(
         if stop:
             break
     # One bare title at either end of the page's extras is a running header or footer.
-    flat = [line for _, block in extras for line in block]
+    flat: list[str] = [line for _, block in extras for line in block]
     for end, neighbor in ((0, 1), (-1, -2)):
         if not extras:
             break
@@ -1142,7 +1141,7 @@ def edge_footer_toc_keys(toc_raw_pages: list[str], other_raw_pages: list[str]) -
         return frozenset()
     edges = [_raw_edge_lines(raw_html) for raw_html in [*toc_raw_pages, *other_raw_pages]]
     needed = max(3, (len(edges) + 1) // 2)
-    keys = set()
+    keys: set[str] = set()
     for folded, key in candidates.items():
         squashed = _squash_edge_line(folded)
         if squashed and sum(1 for lines in edges if squashed in lines) >= needed:

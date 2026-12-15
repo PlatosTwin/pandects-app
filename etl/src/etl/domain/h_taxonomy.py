@@ -1,21 +1,21 @@
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
 from __future__ import annotations
 
 import json
 import re
 import xml.etree.ElementTree as ET
-from typing import Any, Dict, Protocol, TypedDict
-from typing_extensions import NotRequired
+from typing import Any, NotRequired, Protocol, TypedDict, cast
 
 from etl.domain.protocols import ContextProtocol
 
+# A JSON-shaped dict: a JSON schema, a request body, or a taxonomy node.
+_JsonDict = dict[str, Any]  # pyright: ignore[reportExplicitAny]
 
 _TAG_RE = re.compile(r"<[^>]+>")
 _SPACE_RE = re.compile(r"\s+")
 _ARTICLE_TITLE_PREFIX_RE = re.compile(r"^\s*article\b\s*", re.IGNORECASE)
 _SECTION_TITLE_PREFIX_RE = re.compile(r"^\s*section\b\s*", re.IGNORECASE)
 
-_TAXONOMY_LLM_RESPONSE_SCHEMA: dict[str, Any] = {
+_TAXONOMY_LLM_RESPONSE_SCHEMA: _JsonDict = {
     "type": "object",
     "properties": {
         "assignments": {
@@ -116,7 +116,7 @@ def serialize_taxonomy_labels(labels: list[str]) -> str:
     return json.dumps(deduped_labels, ensure_ascii=False)
 
 
-def taxonomy_llm_response_schema() -> dict[str, Any]:
+def taxonomy_llm_response_schema() -> _JsonDict:
     return _TAXONOMY_LLM_RESPONSE_SCHEMA
 
 
@@ -132,7 +132,7 @@ def _taxonomy_prompt_section_title(raw_title: str | None) -> str:
     return transformed or "N/A"
 
 
-def build_taxonomy_llm_instructions(taxonomy_json: list[dict[str, Any]]) -> str:
+def build_taxonomy_llm_instructions(taxonomy_json: list[_JsonDict]) -> str:
     taxonomy_json_text = json.dumps(taxonomy_json, ensure_ascii=False)
     return f"""
 # Identity
@@ -251,9 +251,9 @@ def build_taxonomy_llm_request_body(
     *,
     custom_id: str,
     section_payloads: list[str],
-    taxonomy_json: list[dict[str, Any]],
+    taxonomy_json: list[_JsonDict],
     model: str,
-) -> dict[str, Any]:
+) -> _JsonDict:
     return {
         "custom_id": custom_id,
         "method": "POST",
@@ -276,28 +276,30 @@ def build_taxonomy_llm_request_body(
 
 
 def parse_taxonomy_llm_response_text(raw_text: str) -> dict[str, list[str]]:
-    obj = json.loads(raw_text)
+    obj = cast(object, json.loads(raw_text))
     if not isinstance(obj, dict):
         raise ValueError("Response JSON is not an object.")
+    obj = cast("dict[object, object]", obj)
 
     if "assignments" in obj:
         assignments = obj.get("assignments")
         if not isinstance(assignments, list):
             raise TypeError("assignments must be a list.")
         assignments_out: dict[str, list[str]] = {}
-        for item in assignments:
+        for item in cast("list[object]", assignments):
             if not isinstance(item, dict):
                 raise TypeError("assignment items must be objects.")
+            item = cast("dict[str, object]", item)
             section_uuid = item.get("section_uuid")
             categories = item.get("categories")
             if not isinstance(section_uuid, str):
                 raise TypeError("assignment.section_uuid must be a string.")
             if not isinstance(categories, list) or not all(
-                isinstance(category, str) for category in categories
+                isinstance(category, str) for category in cast("list[object]", categories)
             ):
                 raise TypeError("assignment.categories must be an array of strings.")
             assignments_out[section_uuid] = [
-                category.strip() for category in categories if category.strip()
+                category.strip() for category in cast("list[str]", categories) if category.strip()
             ]
         return assignments_out
 
@@ -306,10 +308,10 @@ def parse_taxonomy_llm_response_text(raw_text: str) -> dict[str, list[str]]:
         if not isinstance(section_uuid, str):
             raise TypeError("section_uuid keys must be strings.")
         if not isinstance(categories, list) or not all(
-            isinstance(category, str) for category in categories
+            isinstance(category, str) for category in cast("list[object]", categories)
         ):
             raise TypeError("section category values must be arrays of strings.")
-        out[section_uuid] = [category.strip() for category in categories if category.strip()]
+        out[section_uuid] = [category.strip() for category in cast("list[str]", categories) if category.strip()]
     return out
 
 
@@ -342,7 +344,7 @@ def predict_taxonomy(
     return sec_idx, preds
 
 
-def apply_standard_ids_to_xml(xml_str: str, section_uuid_to_label: Dict[str, str]) -> str:
+def apply_standard_ids_to_xml(xml_str: str, section_uuid_to_label: dict[str, str]) -> str:
     """Set standardId on <section> elements matching provided UUIDs."""
     if not section_uuid_to_label:
         return xml_str

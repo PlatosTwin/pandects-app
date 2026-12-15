@@ -31,5 +31,4 @@ Two assets share the prefix 05-10:
 `05-10_ingestion_cleanup_b_ai_repair_enqueue_asset`. Asset keys are not
 renamed, because they hold Dagster history and tests pin them.
 """
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
 

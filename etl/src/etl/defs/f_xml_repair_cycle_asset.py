@@ -1,7 +1,5 @@
 """Post-repair XML rebuild and verification assets for the repair cycle job."""
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportPrivateUsage=false, reportExplicitAny=false
 
-from typing import List, Tuple
 
 import dagster as dg
 import pandas as pd
@@ -17,13 +15,13 @@ from etl.defs.e_reconcile_tags import (
 )
 from etl.defs.f_xml_asset import (
     XML_VERIFY_BATCH_SCOPE_REPAIR,
-    _fetch_latest_verified_agreement_uuids,
-    _fetch_unpulled_xml_verify_batch,
-    _fetch_xml_verify_queue,
-    _mark_xml_verify_batch_pulled,
-    _oai_client,
-    _run_xml_verify,
-    _verify_xml_rows,
+    _fetch_latest_verified_agreement_uuids,  # pyright: ignore[reportPrivateUsage]
+    _fetch_unpulled_xml_verify_batch,  # pyright: ignore[reportPrivateUsage]
+    _fetch_xml_verify_queue,  # pyright: ignore[reportPrivateUsage]
+    _mark_xml_verify_batch_pulled,  # pyright: ignore[reportPrivateUsage]
+    _oai_client,  # pyright: ignore[reportPrivateUsage]
+    _run_xml_verify,  # pyright: ignore[reportPrivateUsage]
+    _verify_xml_rows,  # pyright: ignore[reportPrivateUsage]
 )
 from etl.defs.resources import DBResource, PipelineConfig
 from etl.domain.f_xml import generate_xml
@@ -62,7 +60,7 @@ def _close_unpulled_verify_batches_of_stage(
     if active_run is None:
         return []
     key_prefix = build_logical_batch_key(
-        logical_run_id=str(active_run["logical_run_id"]),
+        logical_run_id=str(active_run["logical_run_id"]),  # pyright: ignore[reportAny]
         stage_name=stage_name,
         default_key=None,
     )
@@ -71,8 +69,8 @@ def _close_unpulled_verify_batches_of_stage(
     schema = db.database
     with engine.begin() as conn:
         batch_ids = [
-            str(batch_id)
-            for batch_id in conn.execute(
+            str(batch_id)  # pyright: ignore[reportAny]
+            for batch_id in conn.execute(  # pyright: ignore[reportAny]
                 text(
                     f"""
                     SELECT batch_id
@@ -107,11 +105,11 @@ def _run_managed_post_repair_verify(
     db: DBResource,
     pipeline_config: PipelineConfig,
     *,
-    upstream_agreement_uuids: List[str],
+    upstream_agreement_uuids: list[str],
     job_name: str,
     stage_name: str,
     request_filename: str,
-) -> List[str]:
+) -> list[str]:
     """Verify a logical run's rebuilt XML in one batch.
 
     The stage is marked completed only when this run decided its rows: with LLM
@@ -167,10 +165,10 @@ def _run_managed_post_repair_verify(
     # run with xml_enable_llm_verification off, must pass with billed providers off.
     client = _oai_client() if llm_verification_enabled else None
 
-    def _batch_key(llm_targets: List[Tuple[str, int]]) -> str | None:
+    def _batch_key(llm_targets: list[tuple[str, int]]) -> str | None:
         active_run = load_active_logical_run(context=context, db=db, job_name=job_name)
         return build_logical_batch_key(
-            logical_run_id=None if active_run is None else str(active_run["logical_run_id"]),
+            logical_run_id=None if active_run is None else str(active_run["logical_run_id"]),  # pyright: ignore[reportAny]
             stage_name=stage_name,
             default_key=agreement_version_batch_key(llm_targets),
         )
@@ -212,11 +210,11 @@ def _run_post_repair_build(
     db: DBResource,
     pipeline_config: PipelineConfig,
     *,
-    upstream_agreement_uuids: List[str],
+    upstream_agreement_uuids: list[str],
     job_name: str | None,
     stage_name: str | None,
     empty_scope_message: str,
-) -> List[str]:
+) -> list[str]:
     """
     Rebuild XML only for agreements that:
       - currently have latest XML marked invalid,
@@ -281,7 +279,7 @@ def _run_post_repair_build(
             context.log.info(
                 "%s: deferring new rebuilds because unpulled verify batch %s is waiting to resume.",
                 log_prefix,
-                stranded_verify_batch["batch_id"],
+                stranded_verify_batch["batch_id"],  # pyright: ignore[reportAny]
             )
             return []
 
@@ -354,7 +352,7 @@ def _run_post_repair_build(
             {"uuids": tuple(agreement_uuids)},
         ).mappings().fetchall()
         version_map = {
-            str(row["agreement_uuid"]): int(row["max_version"]) + 1
+            str(row["agreement_uuid"]): int(row["max_version"]) + 1  # pyright: ignore[reportAny]
             for row in existing_versions
         }
 
@@ -445,8 +443,8 @@ def post_repair_build_xml_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    reconciled_agreement_uuids: List[str],
-) -> List[str]:
+    reconciled_agreement_uuids: list[str],
+) -> list[str]:
     return _run_post_repair_build(
         context,
         db,
@@ -466,8 +464,8 @@ def post_repair_verify_xml_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    rebuilt_agreement_uuids: List[str],
-) -> List[str]:
+    rebuilt_agreement_uuids: list[str],
+) -> list[str]:
     """
     Verify only latest XML rows that came through the AI-repair cycle.
     """
@@ -496,8 +494,8 @@ def regular_ingest_post_repair_build_xml_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    reconciled_agreement_uuids: List[str],
-) -> List[str]:
+    reconciled_agreement_uuids: list[str],
+) -> list[str]:
     return _run_post_repair_build(
         context,
         db,
@@ -517,8 +515,8 @@ def regular_ingest_post_repair_verify_xml_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    rebuilt_agreement_uuids: List[str],
-) -> List[str]:
+    rebuilt_agreement_uuids: list[str],
+) -> list[str]:
     return _run_managed_post_repair_verify(
         context,
         db,
@@ -538,8 +536,8 @@ def ingestion_cleanup_a_post_repair_build_xml_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    reconciled_agreement_uuids: List[str],
-) -> List[str]:
+    reconciled_agreement_uuids: list[str],
+) -> list[str]:
     return _run_post_repair_build(
         context,
         db,
@@ -559,8 +557,8 @@ def ingestion_cleanup_a_post_repair_verify_xml_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    rebuilt_agreement_uuids: List[str],
-) -> List[str]:
+    rebuilt_agreement_uuids: list[str],
+) -> list[str]:
     return _run_managed_post_repair_verify(
         context,
         db,
@@ -580,8 +578,8 @@ def ingestion_cleanup_b_post_repair_build_xml_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    reconciled_agreement_uuids: List[str],
-) -> List[str]:
+    reconciled_agreement_uuids: list[str],
+) -> list[str]:
     return _run_post_repair_build(
         context,
         db,
@@ -601,8 +599,8 @@ def ingestion_cleanup_b_post_repair_verify_xml_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    rebuilt_agreement_uuids: List[str],
-) -> List[str]:
+    rebuilt_agreement_uuids: list[str],
+) -> list[str]:
     return _run_managed_post_repair_verify(
         context,
         db,

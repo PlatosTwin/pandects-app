@@ -531,7 +531,7 @@ class ApplyTests(unittest.TestCase):
                 ),
                 "SELECT counsel_id, canonical_name, canonical_name_normalized": FakeResult([]),
                 "DELETE FROM pdx.agreement_counsel": FakeResult(),
-                "INSERT INTO pdx.counsel": _InsertResult(),
+                "INSERT INTO pdx.counsel": FakeResult(lastrowid=7),
                 "INSERT INTO pdx.agreement_counsel": FakeResult(),
             }
         )
@@ -588,10 +588,6 @@ class ApplyRecheckTests(ApplyTests):
         with self.assertRaisesRegex(SkipApply, "no longer qualifies"):
             _ = self._run(conn, _judgment())
         self.assertFalse(any("agent_review_log" in s or "UPDATE pdx" in s for s in conn.executed_sql))
-
-
-class _InsertResult(FakeResult):
-    lastrowid: int = 7
 
 
 class _FakeResponses:

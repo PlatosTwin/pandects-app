@@ -3,13 +3,13 @@
 Respects pre_processing_mode via `PipelineConfig`.
 Writes pages to `pdx.pages`; FROM_SCRATCH inserts, CLEANUP updates.
 """
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
 
+from collections.abc import Sequence
 from typing import cast
 
 import dagster as dg
 from dagster import AssetExecutionContext
-from sqlalchemy import bindparam, text
+from sqlalchemy import Row, bindparam, text
 
 from etl.defs.a_staging_asset import regular_ingest_staging_asset, staging_asset
 from etl.defs.resources import (
@@ -95,7 +95,7 @@ def _run_pre_processing_from_scratch(
                     .scalars()
                     .all()
                 )
-            rows = (
+            rows: Sequence[Row[tuple[str, str]]] = (
                 conn.execute(
                     text(
                         f"""
@@ -170,7 +170,7 @@ def _run_pre_processing_from_scratch(
         if scoped_uuids or single_batch_run:
             break
 
-        last_uuid = rows[-1][0]
+        last_uuid = cast(str, rows[-1][0])
 
     return sorted(processed_agreement_uuids)
 

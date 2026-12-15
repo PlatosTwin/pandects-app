@@ -20,44 +20,20 @@ from etl.defs.resources import (
     DBResource,
     PipelineConfig,
 )
-from fakes import FakeOpenAIShell
+from fakes import FakeDB, FakeLog, FakeOpenAIShell, LogLevel, RecordingConnection
 
 
-class _FakeBeginContext:
-    def __enter__(self) -> "_FakeConn":
-        return _FakeConn()
-
-    def __exit__(self, *_exc: object) -> None:
-        return None
+# The old hand-written log accepted these levels and ignored the messages.
+_LOG_LEVELS: tuple[LogLevel, ...] = ("info", "warning", "error")
 
 
-class _FakeEngine:
-    def begin(self) -> _FakeBeginContext:
-        return _FakeBeginContext()
+def _fake_log() -> FakeLog:
+    return FakeLog(allow=_LOG_LEVELS)
 
 
-class _FakeConn:
-    pass
-
-
-class _FakeLog:
-    def info(self, *_args: object, **_kwargs: object) -> None:
-        return None
-
-    def warning(self, *_args: object, **_kwargs: object) -> None:
-        return None
-
-    def error(self, *_args: object, **_kwargs: object) -> None:
-        return None
-
-
-class _FakeDB:
-    def __init__(self) -> None:
-        self.database = "pdx"
-        self._engine = _FakeEngine()
-
-    def get_engine(self) -> _FakeEngine:
-        return self._engine
+def _fake_db() -> FakeDB[RecordingConnection]:
+    """A database on which any statement fails the test."""
+    return FakeDB(RecordingConnection())
 
 
 def _fallback_scope(
@@ -74,8 +50,8 @@ def _fallback_scope(
 
 class AIRepairEnqueueAssetTests(unittest.TestCase):
     def test_enqueue_attaches_toc_only_for_pure_section_non_sequential_candidates(self) -> None:
-        context = SimpleNamespace(log=_FakeLog())
-        db = _FakeDB()
+        context = SimpleNamespace(log=_fake_log())
+        db = _fake_db()
         pipeline_config = cast(
             PipelineConfig,
             cast(
@@ -176,8 +152,8 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
         self.assertEqual(build_toc_context.call_count, 1)
 
     def test_enqueue_omits_toc_when_numbering_candidate_has_no_parseable_toc(self) -> None:
-        context = SimpleNamespace(log=_FakeLog())
-        db = _FakeDB()
+        context = SimpleNamespace(log=_fake_log())
+        db = _fake_db()
         pipeline_config = cast(
             PipelineConfig,
             cast(
@@ -260,8 +236,8 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
         self.assertIsNone(build_calls[0]["toc_context"])
 
     def test_resume_prefers_oldest_stranded_batch_before_new_candidates(self) -> None:
-        context = SimpleNamespace(log=_FakeLog())
-        db = _FakeDB()
+        context = SimpleNamespace(log=_fake_log())
+        db = _fake_db()
         pipeline_config = cast(
             PipelineConfig,
             cast(
@@ -305,8 +281,8 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
         fetch_candidates.assert_not_called()
 
     def test_regular_ingest_resume_only_checks_scope_specific_batch_keys(self) -> None:
-        context = SimpleNamespace(log=_FakeLog())
-        db = _FakeDB()
+        context = SimpleNamespace(log=_fake_log())
+        db = _fake_db()
         pipeline_config = cast(
             PipelineConfig,
             cast(
@@ -365,8 +341,8 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
         fetch_candidates.assert_not_called()
 
     def test_regular_ingest_enqueue_noops_for_explicit_empty_scope(self) -> None:
-        context = SimpleNamespace(log=_FakeLog())
-        db = _FakeDB()
+        context = SimpleNamespace(log=_fake_log())
+        db = _fake_db()
         pipeline_config = cast(
             PipelineConfig,
             cast(
@@ -405,8 +381,8 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
         self.assertEqual(result, [])
 
     def test_regular_ingest_enqueue_uses_full_explicit_scope_limit(self) -> None:
-        context = SimpleNamespace(log=_FakeLog())
-        db = _FakeDB()
+        context = SimpleNamespace(log=_fake_log())
+        db = _fake_db()
         pipeline_config = cast(
             PipelineConfig,
             cast(
@@ -448,8 +424,8 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
         )
 
     def test_regular_ingest_enqueue_skips_when_stage_already_completed(self) -> None:
-        context = SimpleNamespace(log=_FakeLog())
-        db = _FakeDB()
+        context = SimpleNamespace(log=_fake_log())
+        db = _fake_db()
         pipeline_config = cast(
             PipelineConfig,
             cast(
@@ -484,8 +460,8 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
         self.assertEqual(result, [])
 
     def test_regular_ingest_poll_skips_when_stage_already_completed(self) -> None:
-        context = SimpleNamespace(log=_FakeLog())
-        db = _FakeDB()
+        context = SimpleNamespace(log=_fake_log())
+        db = _fake_db()
         pipeline_config = cast(PipelineConfig, cast(object, SimpleNamespace()))
 
         with (
@@ -679,7 +655,7 @@ def _run_scoped_enqueue(db: _TransactionalDB, client: _FakeOpenAI) -> list[str]:
         patch("etl.defs.d_ai_repair_asset._mark_xml_ai_repair_attempted", side_effect=_fake_mark_attempted),
     ):
         return _enqueue_ai_repair_for_agreements(
-            cast(AssetExecutionContext, cast(object, SimpleNamespace(log=_FakeLog()))),
+            cast(AssetExecutionContext, cast(object, SimpleNamespace(log=_fake_log()))),
             cast(DBResource, cast(object, db)),
             pipeline_config,
             target_agreement_uuids=_SCOPE,
@@ -824,7 +800,7 @@ class AIRepairEnqueueCommitTests(unittest.TestCase):
             self.assertRaisesRegex(ValueError, "Missing agreement mapping"),
         ):
             _ = _enqueue_ai_repair_for_agreements(
-                cast(AssetExecutionContext, cast(object, SimpleNamespace(log=_FakeLog()))),
+                cast(AssetExecutionContext, cast(object, SimpleNamespace(log=_fake_log()))),
                 cast(DBResource, cast(object, db)),
                 pipeline_config,
                 target_agreement_uuids=_SCOPE,

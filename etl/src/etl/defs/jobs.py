@@ -1,4 +1,4 @@
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
+# pyright: reportUnknownMemberType=false, reportAny=false
 import dagster as dg
 from etl.defs.a_staging_asset import regular_ingest_staging_asset, staging_asset
 from etl.defs.b_pre_processing_asset import pre_processing_asset, regular_ingest_pre_processing_asset

@@ -1,4 +1,4 @@
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
+# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportExplicitAny=false
 from __future__ import annotations
 
 import io
@@ -19,6 +19,7 @@ from openai import (
 
 if TYPE_CHECKING:
     from openai import OpenAI
+    from openai.types import Batch, FileObject
 
 TERMINAL_BATCH_STATUSES = ("completed", "failed", "cancelled", "expired")
 
@@ -55,7 +56,7 @@ def create_responses_batch_once(
     input_file_id: str,
     completion_window: Literal["24h"],
     sleep: Callable[[float], None] = time.sleep,
-) -> Any:
+) -> Batch:
     """Create a /v1/responses batch so that OpenAI makes at most one batch.
 
     The SDK retries a failed request twice by default, and the OpenAI client
@@ -93,7 +94,7 @@ def submit_jsonl_batch(
     *,
     filename: str,
     sleep: Callable[[float], None] = time.sleep,
-) -> tuple[Any, Any]:
+) -> tuple[FileObject, Batch]:
     """Upload request lines as one JSONL file and create a /v1/responses batch on it.
 
     Returns `(input_file, batch)`. The batch uses `COMPLETION_WINDOW`.
@@ -170,7 +171,7 @@ def poll_batch_until_terminal(
     batch_id: str,
     *,
     log_prefix: str,
-) -> Any:
+) -> Batch:
     """Poll a batch with exponential backoff until a terminal status."""
     base_sleep_seconds = 5
     backoff_level = 0

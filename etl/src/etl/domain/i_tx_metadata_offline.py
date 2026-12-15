@@ -1,10 +1,9 @@
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
 """Offline transaction metadata and counsel: request bodies, response parsing and update params."""
 
 from __future__ import annotations
 
 import json
-from typing import Any, Dict
+from typing import Any, TypedDict, cast
 
 from etl.domain.i_tx_metadata_schema import (
     DEAL_TYPE_ALLOWED,
@@ -15,13 +14,24 @@ from etl.domain.i_tx_metadata_schema import (
     json_schema_offline_metadata,
 )
 
+# A JSON-shaped dict: a batch request line or a parsed model response.
+_JsonDict = dict[str, Any]  # pyright: ignore[reportExplicitAny]
+
+
+class CounselUpdateParams(TypedDict):
+    """Bind params for the offline counsel UPDATE; keys match its SQL bind names."""
+
+    uuid: str
+    target_counsel: str | None
+    acquirer_counsel: str | None
+
 
 def build_offline_tx_metadata_request_body(
     agreement_uuid: str,
     concatenated_page_text: str,
     *,
     model: str,
-) -> Dict[str, Any]:
+) -> _JsonDict:
     """Build request body for offline extraction (one agreement). No tools; JSON output."""
     schema = json_schema_offline_metadata()
     return {
@@ -44,10 +54,11 @@ def build_offline_tx_metadata_request_body(
     }
 
 
-def parse_offline_tx_metadata_response_text(raw_text: str) -> Dict[str, Any]:
-    obj = json.loads(raw_text)
+def parse_offline_tx_metadata_response_text(raw_text: str) -> _JsonDict:
+    obj = cast(object, json.loads(raw_text))
     if not isinstance(obj, dict):
         raise ValueError("Response JSON is not an object.")
+    obj = cast("dict[str, object]", obj)
     for key in ("target", "acquirer", "deal_type"):
         if key not in obj:
             raise ValueError(f"Missing required key in response JSON: {key!r}.")
@@ -68,8 +79,8 @@ def parse_offline_tx_metadata_response_text(raw_text: str) -> Dict[str, Any]:
 
 
 def build_offline_update_params(
-    *, agreement_uuid: str, parsed: Dict[str, Any]
-) -> Dict[str, Any]:
+    *, agreement_uuid: str, parsed: _JsonDict
+) -> _JsonDict:
     """Params for UPDATE agreements SET target, acquirer, deal_type only."""
     target = parsed.get("target")
     acquirer = parsed.get("acquirer")
@@ -96,7 +107,7 @@ def build_offline_counsel_request_body(
     target_name: str,
     acquirer_name: str,
     model: str,
-) -> Dict[str, Any]:
+) -> _JsonDict:
     """Build request body for counsel extraction from the counsel section."""
     schema = json_schema_offline_counsel()
     prompt = (
@@ -125,10 +136,11 @@ def build_offline_counsel_request_body(
     }
 
 
-def parse_offline_counsel_response_text(raw_text: str) -> Dict[str, Any]:
-    obj = json.loads(raw_text)
+def parse_offline_counsel_response_text(raw_text: str) -> _JsonDict:
+    obj = cast(object, json.loads(raw_text))
     if not isinstance(obj, dict):
         raise ValueError("Response JSON is not an object.")
+    obj = cast("dict[str, object]", obj)
     for key in ("target_counsel", "acquirer_counsel"):
         if key not in obj:
             raise ValueError(f"Missing required key in response JSON: {key!r}.")
@@ -153,8 +165,8 @@ def parse_offline_counsel_response_text(raw_text: str) -> Dict[str, Any]:
 def build_offline_counsel_update_params(
     *,
     agreement_uuid: str,
-    parsed: Dict[str, Any],
-) -> Dict[str, Any]:
+    parsed: _JsonDict,
+) -> CounselUpdateParams:
     target_counsel = parsed.get("target_counsel")
     acquirer_counsel = parsed.get("acquirer_counsel")
     if target_counsel is not None and not isinstance(target_counsel, str):

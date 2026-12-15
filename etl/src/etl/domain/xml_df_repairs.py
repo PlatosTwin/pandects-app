@@ -1,10 +1,10 @@
 """Safe tag repairs on XML build DataFrames, kept only when they improve the hard-rule result."""
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
+# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false
 
 import xml.etree.ElementTree as ET
 from collections import Counter
 from dataclasses import replace
-from typing import List, Protocol, Tuple, cast
+from typing import Protocol, cast
 
 import pandas as pd
 
@@ -59,9 +59,9 @@ class ContextProtocol(Protocol):
 
 
 def _section_gaps_from_violations(
-    violations: List[XMLHardRuleViolation],
-) -> List[SectionGap]:
-    gaps: List[SectionGap] = []
+    violations: list[XMLHardRuleViolation],
+) -> list[SectionGap]:
+    gaps: list[SectionGap] = []
     for violation in violations:
         if violation.reason_code != XML_REASON_SECTION_NON_SEQUENTIAL:
             continue
@@ -81,7 +81,7 @@ def _section_gaps_from_violations(
     return gaps
 
 
-def _with_toc_titles(gaps: List[SectionGap], df: pd.DataFrame) -> List[SectionGap]:
+def _with_toc_titles(gaps: list[SectionGap], df: pd.DataFrame) -> list[SectionGap]:
     """The gaps, each with the TOC text that gives the title printed for a section number."""
     xml_rows, _ = generate_xml(df)
     if not xml_rows:
@@ -95,10 +95,10 @@ def _with_toc_titles(gaps: List[SectionGap], df: pd.DataFrame) -> List[SectionGa
 
 def _hard_rule_result_for_df(
     df: pd.DataFrame,
-) -> Tuple[Counter[str], List[XMLHardRuleViolation]]:
+) -> tuple[Counter[str], list[XMLHardRuleViolation]]:
     xml_rows, generation_failures = generate_xml(df)
     counts: Counter[str] = Counter()
-    violations: List[XMLHardRuleViolation] = []
+    violations: list[XMLHardRuleViolation] = []
     if generation_failures:
         counts["xml_generation_failure"] += len(generation_failures)
     for xml_row in xml_rows:
@@ -136,8 +136,8 @@ def _source_page_type(row: pd.Series) -> object:
 def _apply_tag_repair_to_body_rows(
     df: pd.DataFrame,
     repair_name: str,
-    gaps: List[SectionGap],
-) -> Tuple[pd.DataFrame, XMLTagRepairStats]:
+    gaps: list[SectionGap],
+) -> tuple[pd.DataFrame, XMLTagRepairStats]:
     out = df.copy()
     total_stats = XMLTagRepairStats()
     for idx, row in out.iterrows():
@@ -196,7 +196,7 @@ def _apply_tag_repair_to_body_rows(
 
 def _apply_cross_row_article_heading_repairs(
     df: pd.DataFrame,
-) -> Tuple[pd.DataFrame, XMLTagRepairStats]:
+) -> tuple[pd.DataFrame, XMLTagRepairStats]:
     out = df.copy()
     stats = XMLTagRepairStats()
     body_rows = cast(pd.DataFrame, out[out.apply(_source_page_type, axis=1) == "body"])
@@ -256,7 +256,7 @@ def _heading_article_context_number(tag_name: str, title: str) -> int | None:
 
 def _apply_article_sequence_heading_repairs(
     df: pd.DataFrame,
-) -> Tuple[pd.DataFrame, XMLTagRepairStats]:
+) -> tuple[pd.DataFrame, XMLTagRepairStats]:
     out = df.copy()
     stats = XMLTagRepairStats()
     body_rows = cast(pd.DataFrame, out[out.apply(_source_page_type, axis=1) == "body"])
@@ -361,7 +361,7 @@ def _split_section_digit_title_candidates(
 
 def _apply_split_section_number_digit_repairs(
     df: pd.DataFrame,
-) -> Tuple[pd.DataFrame, XMLTagRepairStats]:
+) -> tuple[pd.DataFrame, XMLTagRepairStats]:
     out = df.copy()
     stats = XMLTagRepairStats()
     body_rows = cast(pd.DataFrame, out[out.apply(_source_page_type, axis=1) == "body"])
@@ -469,7 +469,7 @@ def _merge_article_title_parts(left_title: str, right_title: str) -> str:
 
 def _apply_split_article_title_repairs(
     df: pd.DataFrame,
-) -> Tuple[pd.DataFrame, XMLTagRepairStats]:
+) -> tuple[pd.DataFrame, XMLTagRepairStats]:
     out = df.copy()
     stats = XMLTagRepairStats()
     body_rows = cast(pd.DataFrame, out[out.apply(_source_page_type, axis=1) == "body"])

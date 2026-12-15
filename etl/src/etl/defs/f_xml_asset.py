@@ -1,8 +1,9 @@
 """Assemble tagged sections into XML documents and verify XML tree structure."""
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false, reportPrivateUsage=false
+# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportExplicitAny=false, reportPrivateUsage=false
 
 import json
-from typing import TYPE_CHECKING, Any, Callable, Dict, List, Tuple
+from typing import TYPE_CHECKING, Any
+from collections.abc import Callable
 
 import pandas as pd
 
@@ -70,7 +71,7 @@ def _fetch_unpulled_xml_verify_batch(
     schema: str,
     batch_scope: str,
     batch_key: str | None = None,
-) -> Dict[str, Any] | None:
+) -> dict[str, Any] | None:
     if batch_key is None:
         row = conn.execute(
             text(
@@ -202,8 +203,8 @@ def _mark_xml_verify_batch_pulled(conn: Connection, schema: str, batch_id: str) 
 
 def _load_xml_verify_batch_agreement_uuids(
     client: "OpenAI",
-    batch_row: Dict[str, Any],
-) -> List[str]:
+    batch_row: dict[str, Any],
+) -> list[str]:
     input_file_id = batch_row.get("input_file_id")
     if not input_file_id:
         raise ValueError("xml verify batch row has no input_file_id")
@@ -234,11 +235,11 @@ def _resume_xml_verify_batch(
     schema: str,
     xml_table: str,
     batch_scope: str,
-    batch_row: Dict[str, Any],
-    agreement_uuids: List[str],
+    batch_row: dict[str, Any],
+    agreement_uuids: list[str],
     log_prefix: str,
     hard_invalid_updated: int,
-) -> List[str]:
+) -> list[str]:
     batch_id = str(batch_row["batch_id"])
     batch_key = batch_row.get("batch_key")
     context.log.info(
@@ -303,8 +304,8 @@ def _fetch_latest_verified_agreement_uuids(
     conn: Connection,
     *,
     xml_table: str,
-    agreement_uuids: List[str],
-) -> List[str]:
+    agreement_uuids: list[str],
+) -> list[str]:
     if not agreement_uuids:
         return []
     rows = conn.execute(
@@ -340,7 +341,7 @@ def _parse_xml_verify_response_text(raw_text: str) -> str | None:
     return str(status)
 
 
-def _parse_custom_id(custom_id: str) -> Tuple[str, int]:
+def _parse_custom_id(custom_id: str) -> tuple[str, int]:
     parts = custom_id.split("|")
     if len(parts) != 2:
         raise ValueError(f"Unexpected custom_id format: {custom_id}")
@@ -349,9 +350,9 @@ def _parse_custom_id(custom_id: str) -> Tuple[str, int]:
     return agreement_uuid, version
 
 
-def _dedupe_reason_rows(reason_rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    deduped: List[Dict[str, Any]] = []
-    seen: set[Tuple[str, str, str]] = set()
+def _dedupe_reason_rows(reason_rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    deduped: list[dict[str, Any]] = []
+    seen: set[tuple[str, str, str]] = set()
     for row in reason_rows:
         reason_code = str(row["reason_code"])
         reason_detail = None if row.get("reason_detail") is None else str(row["reason_detail"])
@@ -370,14 +371,14 @@ def _dedupe_reason_rows(reason_rows: List[Dict[str, Any]]) -> List[Dict[str, Any
     return deduped
 
 
-def _normalized_reason_row_key(row: Dict[str, Any]) -> Tuple[str, str, str]:
+def _normalized_reason_row_key(row: dict[str, Any]) -> tuple[str, str, str]:
     reason_code = str(row["reason_code"])
     reason_detail = None if row.get("reason_detail") is None else str(row["reason_detail"])
     page_uuid = None if row.get("page_uuid") is None else str(row["page_uuid"])
     return (reason_code, reason_detail or "", page_uuid or "")
 
 
-def _normalized_reason_row_keys(reason_rows: List[Dict[str, Any]]) -> Tuple[Tuple[str, str, str], ...]:
+def _normalized_reason_row_keys(reason_rows: list[dict[str, Any]]) -> tuple[tuple[str, str, str], ...]:
     deduped_rows = _dedupe_reason_rows(reason_rows)
     return tuple(sorted(_normalized_reason_row_key(row) for row in deduped_rows))
 
@@ -388,7 +389,7 @@ def _fetch_existing_reason_rows(
     *,
     agreement_uuid: str,
     version: int,
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     rows = conn.execute(
         text(
             f"""
@@ -411,8 +412,8 @@ def _fetch_existing_reason_rows(
 
 
 def _reason_rows_changed(
-    existing_reason_rows: List[Dict[str, Any]],
-    new_reason_rows: List[Dict[str, Any]],
+    existing_reason_rows: list[dict[str, Any]],
+    new_reason_rows: list[dict[str, Any]],
 ) -> bool:
     return _normalized_reason_row_keys(existing_reason_rows) != _normalized_reason_row_keys(new_reason_rows)
 
@@ -423,7 +424,7 @@ def _replace_xml_status_reasons(
     *,
     agreement_uuid: str,
     version: int,
-    reason_rows: List[Dict[str, Any]],
+    reason_rows: list[dict[str, Any]],
 ) -> None:
     _ = conn.execute(
         text(
@@ -481,7 +482,7 @@ def _set_xml_status_with_reasons(
     agreement_uuid: str,
     version: int,
     status: str | None,
-    reason_rows: List[Dict[str, Any]],
+    reason_rows: list[dict[str, Any]],
 ) -> int:
     deduped_rows = _dedupe_reason_rows(reason_rows)
     existing_reason_rows = _fetch_existing_reason_rows(
@@ -547,7 +548,7 @@ def _mark_xml_rows_verified(
     xml_table: str,
     xml_status_reasons_table: str,
     *,
-    rows: List[Tuple[str, int]],
+    rows: list[tuple[str, int]],
 ) -> int:
     updated = 0
     for agreement_uuid, version in rows:
@@ -572,7 +573,7 @@ def _apply_xml_verify_batch_output(
     batch: Any,
     *,
     log_prefix: str = "xml_verify_asset",
-) -> Tuple[int, int]:
+) -> tuple[int, int]:
     output_file_id = getattr(batch, "output_file_id", None)
     if not output_file_id:
         context.log.warning("%s: batch has no output_file_id.", log_prefix)
@@ -608,7 +609,7 @@ def _apply_xml_verify_batch_output(
 
                 raw_text = extract_output_text_from_batch_body(body)
                 parsed_status = _parse_xml_verify_response_text(raw_text)
-                reason_rows: List[Dict[str, Any]] = []
+                reason_rows: list[dict[str, Any]] = []
                 if parsed_status == "invalid":
                     reason_rows.append(
                         {
@@ -648,7 +649,7 @@ def _run_xml_build_for_agreements(
     pipeline_config: PipelineConfig,
     target_agreement_uuids: list[str] | None,
     log_prefix: str,
-) -> List[str]:
+) -> list[str]:
     agreement_batch_size = pipeline_config.xml_agreement_batch_size
     single_batch_run = pipeline_config.runs_single_batch()
 
@@ -680,7 +681,7 @@ def _run_xml_build_for_agreements(
             return []
 
     last_uuid = ""
-    built_agreement_uuids: List[str] = []
+    built_agreement_uuids: list[str] = []
     while True:
         with engine.begin() as conn:
             if scoped_uuids:
@@ -830,7 +831,7 @@ def xml_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-) -> List[str]:
+) -> list[str]:
     """
     Assemble tagged sections into XML documents.
 
@@ -857,13 +858,13 @@ def _select_cleanup_c_scope(
     *,
     db: DBResource,
     pipeline_config: PipelineConfig,
-) -> List[str]:
+) -> list[str]:
     agreement_batch_size = pipeline_config.xml_agreement_batch_size
     single_batch_run = pipeline_config.runs_single_batch()
     engine = db.get_engine()
     schema = db.database
     last_uuid = ""
-    selected_agreement_uuids: List[str] = []
+    selected_agreement_uuids: list[str] = []
 
     while True:
         with engine.begin() as conn:
@@ -895,8 +896,8 @@ def regular_ingest_xml_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    tagged_agreement_uuids: List[str],
-) -> List[str]:
+    tagged_agreement_uuids: list[str],
+) -> list[str]:
     scope_uuids = load_active_scope_for_job(
         context,
         db=db,
@@ -904,7 +905,7 @@ def regular_ingest_xml_asset(
         fallback_agreement_uuids=tagged_agreement_uuids,
     )
 
-    def _build_xml() -> List[str]:
+    def _build_xml() -> list[str]:
         built_agreement_uuids = _run_xml_build_for_agreements(
             context,
             db=db,
@@ -934,8 +935,8 @@ def ingestion_cleanup_a_xml_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    tagged_agreement_uuids: List[str],
-) -> List[str]:
+    tagged_agreement_uuids: list[str],
+) -> list[str]:
     scope_uuids = load_active_scope_for_job(
         context,
         db=db,
@@ -943,7 +944,7 @@ def ingestion_cleanup_a_xml_asset(
         fallback_agreement_uuids=tagged_agreement_uuids,
     )
 
-    def _build_xml() -> List[str]:
+    def _build_xml() -> list[str]:
         built_agreement_uuids = _run_xml_build_for_agreements(
             context,
             db=db,
@@ -970,7 +971,7 @@ def ingestion_cleanup_c_xml_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-) -> List[str]:
+) -> list[str]:
     selected_scope = _select_cleanup_c_scope(
         db=db,
         pipeline_config=pipeline_config,
@@ -985,7 +986,7 @@ def ingestion_cleanup_c_xml_asset(
     )
     scope_uuids = logical_run.agreement_uuids if logical_run is not None else []
 
-    def _build_xml() -> List[str]:
+    def _build_xml() -> list[str]:
         built_agreement_uuids = _run_xml_build_for_agreements(
             context,
             db=db,
@@ -1012,9 +1013,9 @@ def _fetch_xml_verify_queue(
     schema: str,
     *,
     batch_scope: str,
-    target_agreement_uuids: List[str],
+    target_agreement_uuids: list[str],
     limit: int,
-) -> List[str]:
+) -> list[str]:
     """Agreements in the target set whose latest XML waits for this scope's verification."""
     queue_sql = (
         canonical_post_repair_verify_queue_sql(schema, scoped=True)
@@ -1038,15 +1039,15 @@ def _verify_xml_rows(
     client: "OpenAI | None",
     *,
     schema: str,
-    agreement_uuids: List[str],
+    agreement_uuids: list[str],
     llm_verification_enabled: bool,
     resume_openai_batches: bool,
     batch_scope: str,
-    batch_key_for: Callable[[List[Tuple[str, int]]], str | None],
+    batch_key_for: Callable[[list[tuple[str, int]]], str | None],
     request_filename: str,
     log_prefix: str,
-    source_text_bypass: Callable[[Connection, List[str]], int] | None = None,
-) -> Tuple[List[str], bool]:
+    source_text_bypass: Callable[[Connection, list[str]], int] | None = None,
+) -> tuple[list[str], bool]:
     """Verify the latest XML of these agreements: hard rules first, then one model batch.
 
     Rows that fail the hard rules are marked invalid. With LLM verification off, the
@@ -1111,7 +1112,7 @@ def _verify_xml_rows(
                 len(hard_invalid_rows),
                 sample_reasons,
             )
-            reason_counts: Dict[str, int] = {}
+            reason_counts: dict[str, int] = {}
             for row in hard_invalid_rows:
                 reason_codes = {str(reason_row["reason_code"]) for reason_row in list(row["reason_rows"])}
                 for reason_code in reason_codes:
@@ -1252,14 +1253,14 @@ def _run_xml_verify(
     db: DBResource,
     pipeline_config: PipelineConfig,
     *,
-    upstream_agreement_uuids: List[str],
+    upstream_agreement_uuids: list[str],
     batch_scope: str,
     log_prefix: str,
     request_filename: str,
     empty_scope_message: str,
     no_eligible_message: str,
-    source_text_bypass: Callable[[Connection, List[str]], int] | None = None,
-) -> List[str]:
+    source_text_bypass: Callable[[Connection, list[str]], int] | None = None,
+) -> list[str]:
     """Verify one upstream XML batch outside a logical run.
 
     An unpulled batch of the same scope for other agreements is resumed first, and
@@ -1368,8 +1369,8 @@ def xml_verify_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    built_xml_agreement_uuids: List[str],
-) -> List[str]:
+    built_xml_agreement_uuids: list[str],
+) -> list[str]:
     return _run_xml_verify(
         context,
         db,
@@ -1390,7 +1391,7 @@ def _run_scoped_fresh_xml_verify(
     db: DBResource,
     pipeline_config: PipelineConfig,
     *,
-    target_scope: List[str],
+    target_scope: list[str],
     job_name: str,
     stage_name: str,
     log_prefix: str,
@@ -1399,7 +1400,7 @@ def _run_scoped_fresh_xml_verify(
     request_filename_prefix: str,
     mark_stage_on_empty_scope: bool = False,
     mark_stage_on_no_eligible: bool = False,
-) -> List[str]:
+) -> list[str]:
     """Verify a logical run's fresh XML in chunks of xml_agreement_batch_size.
 
     Returns the agreements whose latest XML is verified afterwards.
@@ -1446,7 +1447,7 @@ def _run_scoped_fresh_xml_verify(
             mark_logical_run_stage_completed(context=context, db=db, job_name=job_name, stage_name=stage_name)
         return []
 
-    def _batch_key(llm_targets: List[Tuple[str, int]]) -> str | None:
+    def _batch_key(llm_targets: list[tuple[str, int]]) -> str | None:
         active_run = load_active_logical_run(context=context, db=db, job_name=job_name)
         return build_logical_batch_key(
             logical_run_id=None if active_run is None else str(active_run["logical_run_id"]),
@@ -1490,8 +1491,8 @@ def regular_ingest_xml_verify_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    built_xml_agreement_uuids: List[str],
-) -> List[str]:
+    built_xml_agreement_uuids: list[str],
+) -> list[str]:
     return _run_scoped_fresh_xml_verify(
         context,
         db,
@@ -1522,8 +1523,8 @@ def ingestion_cleanup_a_xml_verify_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    built_xml_agreement_uuids: List[str],
-) -> List[str]:
+    built_xml_agreement_uuids: list[str],
+) -> list[str]:
     return _run_scoped_fresh_xml_verify(
         context,
         db,
@@ -1554,8 +1555,8 @@ def ingestion_cleanup_c_xml_verify_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    built_xml_agreement_uuids: List[str],
-) -> List[str]:
+    built_xml_agreement_uuids: list[str],
+) -> list[str]:
     return _run_scoped_fresh_xml_verify(
         context,
         db,

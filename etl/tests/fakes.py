@@ -35,7 +35,7 @@ class ResultSpec:
     say both. The old ai_repair_targeting `scalars()` likewise offered only `all`.
 
     `methods` names the result methods the code under test may call, and
-    "rowcount" if it may read the row count. Any other access raises
+    "rowcount" or "lastrowid" if it may read those attributes. Any other access raises
     AssertionError, as the attribute would have been missing on a hand-written
     fake. `mappings` and `scalars` give the spec of the result those methods
     return; None means the same spec (the method returns an equivalent result).
@@ -61,10 +61,16 @@ class FakeResult:
     """
 
     def __init__(
-        self, rows: Sequence[object] = (), *, rowcount: int = 0, spec: ResultSpec | None = None
+        self,
+        rows: Sequence[object] = (),
+        *,
+        rowcount: int = 0,
+        lastrowid: int | None = None,
+        spec: ResultSpec | None = None,
     ) -> None:
         self.rows: list[object] = list(rows)
         self._rowcount: int = rowcount
+        self._lastrowid: int | None = lastrowid
         self.spec: ResultSpec | None = spec
 
     def _check(self, name: str) -> None:
@@ -74,7 +80,7 @@ class FakeResult:
             )
 
     def with_spec(self, spec: ResultSpec) -> "FakeResult":
-        return FakeResult(self.rows, rowcount=self._rowcount, spec=spec)
+        return FakeResult(self.rows, rowcount=self._rowcount, lastrowid=self._lastrowid, spec=spec)
 
     def _child_spec(self, child: ResultSpec | None) -> ResultSpec | None:
         return child if child is not None else self.spec
@@ -84,10 +90,15 @@ class FakeResult:
         self._check("rowcount")
         return self._rowcount
 
+    @property
+    def lastrowid(self) -> int | None:
+        self._check("lastrowid")
+        return self._lastrowid
+
     def mappings(self) -> "FakeResult":
         self._check("mappings")
         spec = self._child_spec(self.spec.mappings if self.spec else None)
-        return FakeResult(self.rows, rowcount=self._rowcount, spec=spec)
+        return FakeResult(self.rows, rowcount=self._rowcount, lastrowid=self._lastrowid, spec=spec)
 
     def fetchall(self) -> list[object]:
         self._check("fetchall")
@@ -108,6 +119,12 @@ class FakeResult:
 
     def scalar(self) -> object | None:
         self._check("scalar")
+        return _first_column(self.rows[0]) if self.rows else None
+
+    def scalar_one_or_none(self) -> object | None:
+        self._check("scalar_one_or_none")
+        if len(self.rows) > 1:
+            raise AssertionError(f"scalar_one_or_none() needs at most one row, got {len(self.rows)}")
         return _first_column(self.rows[0]) if self.rows else None
 
     def scalar_one(self) -> object:
@@ -198,7 +215,8 @@ LogLevel = Literal["debug", "info", "warning", "error", "exception"]
 
 
 class FakeLog:
-    """Stands in for a Dagster log. It records messages after %-formatting.
+    """Stands in for a Dagster log. It records messages after %-formatting,
+    by level and, in `messages`, all levels in call order.
 
     Only the levels in `allow` work; a call at any other level raises
     AssertionError, so an unexpected warning or error fails the test.
@@ -206,6 +224,7 @@ class FakeLog:
 
     def __init__(self, *, allow: Collection[LogLevel] = ("info",)) -> None:
         self.allow: frozenset[str] = frozenset(allow)
+        self.messages: list[str] = []
         self.debugs: list[str] = []
         self.infos: list[str] = []
         self.warnings: list[str] = []
@@ -216,6 +235,7 @@ class FakeLog:
         if level not in self.allow:
             raise AssertionError(f"Unexpected log.{level} in test: {text}")
         into.append(text)
+        self.messages.append(text)
 
     def debug(self, msg: str, *args: object) -> None:
         self._record("debug", self.debugs, msg, args)

@@ -25,6 +25,7 @@ from etl.defs.f_xml_repair_cycle_asset import (
     regular_ingest_post_repair_verify_xml_asset,
 )
 from etl.defs.resources import DBResource, PipelineConfig
+from fakes import FakeLog
 
 PASSES = "agr-passes"  # rebuilt XML that passes the hard rules
 FAILS = "agr-fails"  # rebuilt XML that fails one hard rule
@@ -42,15 +43,9 @@ _ASSETS: tuple[tuple[object, str | None], ...] = (
 )
 
 
-class _FakeLog:
-    def __init__(self) -> None:
-        self.messages: list[str] = []
-
-    def info(self, msg: str, *args: object) -> None:
-        self.messages.append(msg % args if args else msg)
-
-    def warning(self, msg: str, *args: object) -> None:
-        self.messages.append(msg % args if args else msg)
+def _fake_log() -> FakeLog:
+    """A log that records info and warning messages; other levels fail the test."""
+    return FakeLog(allow=("info", "warning"))
 
 
 class _BatchSent(Exception):
@@ -146,7 +141,7 @@ def _reason_codes(engine: Engine, uuid: str) -> list[str]:
 def _run(asset: object, *, llm_on: bool, client: object) -> dict[str, object]:
     engine = _engine()
     db = SimpleNamespace(database="pdx", get_engine=lambda: engine)
-    log = _FakeLog()
+    log = _fake_log()
     config = PipelineConfig(xml_enable_llm_verification=llm_on, resume_openai_batches=True)
     module = "etl.defs.f_xml_repair_cycle_asset"
     # The unmanaged asset and the shared verify steps live in f_xml_asset.
@@ -293,7 +288,7 @@ class LeftoverVerifyBatchTests(unittest.TestCase):
         _add_batch(engine, "batch-other-stage", scope="repair", key=f"{_RUN_ID}:ingestion_cleanup_b_verify_xml:abc")
         _add_batch(engine, "batch-default", scope="default", key=f"{_RUN_ID}:{_STAGE}:abc123")
         db = SimpleNamespace(database="pdx", get_engine=lambda: engine)
-        log = _FakeLog()
+        log = _fake_log()
         module = "etl.defs.f_xml_repair_cycle_asset"
         with ExitStack() as stack:
             oai_client = stack.enter_context(
@@ -343,7 +338,7 @@ class LeftoverVerifyBatchTests(unittest.TestCase):
             decorated_fn = getattr(post_repair_build_xml_asset.op.compute_fn, "decorated_fn")
             try:
                 result = decorated_fn(
-                    cast(AssetExecutionContext, cast(object, SimpleNamespace(log=_FakeLog()))),
+                    cast(AssetExecutionContext, cast(object, SimpleNamespace(log=_fake_log()))),
                     cast(DBResource, cast(object, db)),
                     PipelineConfig(xml_enable_llm_verification=llm_on, resume_openai_batches=True),
                     [PASSES],
@@ -459,7 +454,7 @@ class ManagedRepairVerifyStageMarkTests(unittest.TestCase):
             mark = stack.enter_context(patch(f"{module}.mark_logical_run_stage_completed"))
             decorated_fn = getattr(regular_ingest_post_repair_verify_xml_asset.op.compute_fn, "decorated_fn")
             _ = decorated_fn(
-                cast(AssetExecutionContext, cast(object, SimpleNamespace(log=_FakeLog()))),
+                cast(AssetExecutionContext, cast(object, SimpleNamespace(log=_fake_log()))),
                 cast(DBResource, cast(object, db)),
                 PipelineConfig(xml_enable_llm_verification=llm_on, resume_openai_batches=True),
                 SCOPE,

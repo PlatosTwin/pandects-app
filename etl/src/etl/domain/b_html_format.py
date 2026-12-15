@@ -1,4 +1,3 @@
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
 """Turn agreement HTML and text into clean page text, and split it into pages."""
 
 import copy
@@ -8,11 +7,10 @@ import re
 import subprocess
 import tempfile
 from collections.abc import Iterable
-from typing import TypedDict
+from typing import NotRequired, TypedDict, cast
 
 from bs4 import BeautifulSoup
 from bs4.element import Comment, NavigableString, PageElement, Tag
-from typing_extensions import NotRequired
 
 from etl.domain.raw_block_joins import INLINE_TAG_NAMES, PRE_STYLE_RE, PRE_TAG_NAMES
 
@@ -409,13 +407,13 @@ def _next_nonempty_sibling(node: Tag) -> object | None:
     return sibling
 
 def _previous_substantive_sibling(node: object) -> object | None:
-    sibling = getattr(node, "previous_sibling", None)
+    sibling = cast(PageElement | None, getattr(node, "previous_sibling", None))
     while sibling is not None and not _node_text(sibling).strip():
         sibling = sibling.previous_sibling
     return sibling
 
 def _next_substantive_sibling(node: object) -> object | None:
-    sibling = getattr(node, "next_sibling", None)
+    sibling = cast(PageElement | None, getattr(node, "next_sibling", None))
     while sibling is not None and not _node_text(sibling).strip():
         sibling = sibling.next_sibling
     return sibling

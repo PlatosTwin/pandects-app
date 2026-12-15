@@ -1,10 +1,13 @@
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
 """Field lists, JSON response schemas, prompt text and the shared enum validator for transaction metadata."""
 
 from __future__ import annotations
 
 import copy
-from typing import Any, Dict, Optional
+from typing import Any, TypeVar
+
+# A JSON-shaped dict: a JSON schema for a model response.
+_JsonDict = dict[str, Any]  # pyright: ignore[reportExplicitAny]
+_T = TypeVar("_T")
 
 
 DEAL_TYPE_ALLOWED = (
@@ -62,7 +65,7 @@ NON_POSITIVE_MEANS_NO_ANSWER_FIELDS = (
 )
 
 
-def _no_answer_if_non_positive(value: Any) -> Any:  # pyright: ignore[reportUnusedFunction]
+def _no_answer_if_non_positive(value: _T) -> _T | None:  # pyright: ignore[reportUnusedFunction]
     if isinstance(value, (int, float)) and not isinstance(value, bool) and value <= 0:
         return None
     return value
@@ -90,7 +93,7 @@ RETRY_FOCUS_FIELD_ORDER = (
 )
 
 
-def json_schema_transaction_metadata() -> Dict[str, Any]:
+def json_schema_transaction_metadata() -> _JsonDict:
     return {
         "type": "object",
         "additionalProperties": False,
@@ -226,18 +229,18 @@ def json_schema_transaction_metadata() -> Dict[str, Any]:
     }
 
 
-def json_schema_transaction_metadata_web_search_only() -> Dict[str, Any]:
+def json_schema_transaction_metadata_web_search_only() -> _JsonDict:
     """Schema for web-search mode: same as full but omit deal_type (collected offline)."""
     full = copy.deepcopy(json_schema_transaction_metadata())
-    props = {k: v for k, v in full["properties"].items() if k not in ("deal_type",)}
-    required = [k for k in full["required"] if k != "deal_type"]
+    props = {k: v for k, v in full["properties"].items() if k not in ("deal_type",)}  # pyright: ignore[reportAny]
+    required = [k for k in full["required"] if k != "deal_type"]  # pyright: ignore[reportAny]
     # Remove deal_type from metadata_sources.citations.field enum if present
     if "metadata_sources" in props and "properties" in props["metadata_sources"]:
-        cites = props["metadata_sources"]["properties"].get("citations", {})
+        cites = props["metadata_sources"]["properties"].get("citations", {})  # pyright: ignore[reportAny]
         if "items" in cites and "properties" in cites["items"]:
-            field_prop = cites["items"]["properties"].get("field", {})
+            field_prop = cites["items"]["properties"].get("field", {})  # pyright: ignore[reportAny]
             if "enum" in field_prop:
-                field_prop["enum"] = [x for x in field_prop["enum"] if x != "deal_type"]
+                field_prop["enum"] = [x for x in field_prop["enum"] if x != "deal_type"]  # pyright: ignore[reportAny]
     return {
         "type": "object",
         "additionalProperties": False,
@@ -323,7 +326,7 @@ TX_METADATA_RETRY_INSTRUCTIONS_WEB_SEARCH = (
 
 # --- Offline mode: target, acquirer, deal_type from document only ---
 
-def json_schema_offline_metadata() -> Dict[str, Any]:
+def json_schema_offline_metadata() -> _JsonDict:
     """JSON schema for offline extraction: target, acquirer, deal_type only."""
     return {
         "type": "object",
@@ -359,7 +362,7 @@ TX_METADATA_OFFLINE_INSTRUCTIONS = (
 
 def _validate_nullable_enum_standalone(  # pyright: ignore[reportUnusedFunction]
     v: object | None, *, field_name: str, allowed: tuple[str, ...]
-) -> Optional[str]:
+) -> str | None:
     if v is None:
         return None
     if not isinstance(v, str):
@@ -369,7 +372,7 @@ def _validate_nullable_enum_standalone(  # pyright: ignore[reportUnusedFunction]
     return v
 
 
-def json_schema_offline_counsel() -> Dict[str, Any]:
+def json_schema_offline_counsel() -> _JsonDict:
     """JSON schema for offline counsel extraction."""
     return {
         "type": "object",
