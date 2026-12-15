@@ -25,6 +25,7 @@ from etl.domain.reader_index.definitions import (
     GLOSSARY_ENTRY,
     _Q_CLOSE,
     _Q_OPEN,
+    _Decl,
     _collect_declarations,
     _in_proper_name,
     _sentence_initial,
@@ -212,16 +213,8 @@ def _glossary_exhibit_texts(texts: list[_Text]) -> set[int]:
     return {k for k, seg in _back_segments(texts).items() if seg.glossary}
 
 
-def build_reader_index(xml: str, *, agreement_uuid: str | None = None, xml_version: int | None = None) -> dict[str, Any]:
-    root = ET.fromstring(xml)
-    texts, by_el = _collect_texts(root)
-    ol = _build_outline(root, by_el)
-    ol.self_cited_articles = _self_cites_article(texts, ol)
-
-    # terms
-    decls = _collect_declarations(root, texts, by_el)
-    order = {id(tn): i for i, tn in enumerate(texts)}
-    decls.sort(key=lambda d: (order[id(d.tn)], d.start))
+def _terms_json(decls: list[_Decl]) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """The payload's terms with their declarations, and the term id of each printed spelling."""
     term_ids: dict[str, int] = {}
     terms_json: list[dict[str, Any]] = []
     folded: dict[str, int] = {}
@@ -243,6 +236,69 @@ def build_reader_index(xml: str, *, agreement_uuid: str | None = None, xml_versi
         if d.pointer:
             entry["pointer"] = d.pointer
         terms_json[term_ids[d.term]]["decls"].append(entry)
+    return terms_json, term_ids
+
+
+def _term_uses_row(tn: _Text, rx: re.Pattern[str], forms: dict[str, int], low_ids: set[int]) -> list[list[int]]:
+    """`[start, end, term id]` of every term use in one text node."""
+    skip_to = 0
+    gm = GLOSSARY_ENTRY.match(tn.text)
+    if gm and gm.group(1).strip() == gm.group(2).strip():
+        skip_to = gm.end(1) + 1
+    row: list[list[int]] = []
+    for m in rx.finditer(tn.text):
+        if m.start() < skip_to:
+            continue
+        tid = forms[m.group(1)]
+        if tid in low_ids and _sentence_initial(tn.text, m.start()):
+            continue
+        # "Investment Company Act", "General Corporation Law", "Deutsche Bank Trust Company": part of a
+        # proper name ("state or local Income Tax Law" still uses "Income Tax")
+        if _in_proper_name(tn.text, m.start(), m.end()):
+            continue
+        row.append([*tn.span(m.start(), m.end()), tid])
+    return row
+
+
+def _payload_stats(
+    ol: _Outline, terms_json: list[dict[str, Any]], n_uses: int, status_counts: Counter[str], detail_counts: Counter[str], body_counts: Counter[str]
+) -> dict[str, Any]:
+    """The payload's counts and rates: terms, term uses, cross-references by status, and the outline's sections."""
+    internal = sum(status_counts.values()) - status_counts["external"] - status_counts["disclosure_schedule"]
+    linked = status_counts["resolved"] + status_counts["section_fallback"]
+    body_internal = sum(body_counts.values()) - body_counts["external"] - body_counts["disclosure_schedule"]
+    return {
+        "n_terms": len(terms_json),
+        "n_term_uses": n_uses,
+        "n_xrefs": sum(status_counts.values()),
+        "n_xrefs_resolved": linked,
+        "n_xrefs_unresolved": status_counts["unresolved"] + status_counts["ambiguous"] + status_counts["unlocated_attachment"],
+        "xrefs_by_status": dict(sorted(status_counts.items())),
+        "xrefs_by_detail": dict(sorted(detail_counts.items())),
+        "exact_rate": round(status_counts["resolved"] / internal, 4) if internal else None,
+        "section_level_rate": round(linked / internal, 4) if internal else None,
+        "body_exact_rate": round(body_counts["resolved"] / body_internal, 4) if body_internal else None,
+        "body_section_level_rate": round((body_counts["resolved"] + body_counts["section_fallback"]) / body_internal, 4) if body_internal else None,
+        "sections_numbered": sum(len(v) for v in ol.sections.values()),
+        "sections_unnumbered": ol.unnumbered_sections,
+        "sections_positional": ol.positional_sections,
+        "duplicate_section_numbers": sorted(k for k, v in ol.sections.items() if len(v) > 1),
+        "subsections": len(ol.subs),
+        "attachments_located": len({n.id for n in ol.attachments.values()}),  # aliases ("annex 2.02") are not nodes
+    }
+
+
+def build_reader_index(xml: str, *, agreement_uuid: str | None = None, xml_version: int | None = None) -> dict[str, Any]:
+    root = ET.fromstring(xml)
+    texts, by_el = _collect_texts(root)
+    ol = _build_outline(root, by_el)
+    ol.self_cited_articles = _self_cites_article(texts, ol)
+
+    # terms
+    decls = _collect_declarations(root, texts, by_el)
+    order = {id(tn): i for i, tn in enumerate(texts)}
+    decls.sort(key=lambda d: (order[id(d.tn)], d.start))
+    terms_json, term_ids = _terms_json(decls)
     # a declared term keeps its own spelling: "Amtrol Companies" is not a form of "Amtrol Company"
     forms: dict[str, int] = dict(term_ids)
     for term, tid in term_ids.items():
@@ -284,22 +340,7 @@ def build_reader_index(xml: str, *, agreement_uuid: str | None = None, xml_versi
             continue
         key = f"{tn.s}/{tn.t}"
         if rx is not None:
-            skip_to = 0
-            gm = GLOSSARY_ENTRY.match(tn.text)
-            if gm and gm.group(1).strip() == gm.group(2).strip():
-                skip_to = gm.end(1) + 1
-            row: list[list[int]] = []
-            for m in rx.finditer(tn.text):
-                if m.start() < skip_to:
-                    continue
-                tid = forms[m.group(1)]
-                if tid in low_ids and _sentence_initial(tn.text, m.start()):
-                    continue
-                # "Investment Company Act", "General Corporation Law", "Deutsche Bank Trust Company": part of a
-                # proper name ("state or local Income Tax Law" still uses "Income Tax")
-                if _in_proper_name(tn.text, m.start(), m.end()):
-                    continue
-                row.append([*tn.span(m.start(), m.end()), tid])
+            row = _term_uses_row(tn, rx, forms, low_ids)
             if row:
                 uses[key] = row
                 n_uses += len(row)
@@ -376,28 +417,7 @@ def build_reader_index(xml: str, *, agreement_uuid: str | None = None, xml_versi
             if r.detail:
                 detail_counts[r.detail] += 1
 
-    internal = sum(status_counts.values()) - status_counts["external"] - status_counts["disclosure_schedule"]
-    linked = status_counts["resolved"] + status_counts["section_fallback"]
-    body_internal = sum(body_counts.values()) - body_counts["external"] - body_counts["disclosure_schedule"]
-    stats: dict[str, Any] = {
-        "n_terms": len(terms_json),
-        "n_term_uses": n_uses,
-        "n_xrefs": sum(status_counts.values()),
-        "n_xrefs_resolved": linked,
-        "n_xrefs_unresolved": status_counts["unresolved"] + status_counts["ambiguous"] + status_counts["unlocated_attachment"],
-        "xrefs_by_status": dict(sorted(status_counts.items())),
-        "xrefs_by_detail": dict(sorted(detail_counts.items())),
-        "exact_rate": round(status_counts["resolved"] / internal, 4) if internal else None,
-        "section_level_rate": round(linked / internal, 4) if internal else None,
-        "body_exact_rate": round(body_counts["resolved"] / body_internal, 4) if body_internal else None,
-        "body_section_level_rate": round((body_counts["resolved"] + body_counts["section_fallback"]) / body_internal, 4) if body_internal else None,
-        "sections_numbered": sum(len(v) for v in ol.sections.values()),
-        "sections_unnumbered": ol.unnumbered_sections,
-        "sections_positional": ol.positional_sections,
-        "duplicate_section_numbers": sorted(k for k, v in ol.sections.items() if len(v) > 1),
-        "subsections": len(ol.subs),
-        "attachments_located": len({n.id for n in ol.attachments.values()}),  # aliases ("annex 2.02") are not nodes
-    }
+    stats = _payload_stats(ol, terms_json, n_uses, status_counts, detail_counts, body_counts)
     return {
         "schema": PAYLOAD_SCHEMA,
         "enricher": ENRICHER_VERSION,
