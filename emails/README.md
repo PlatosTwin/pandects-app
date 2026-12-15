@@ -45,7 +45,7 @@ cd emails
 npm ci
 ```
 
-Run the checks that CI runs (the `emails` job in `.github/workflows/oss-quality.yml`):
+Run the checks that CI runs (the `emails` job in `.github/workflows/emails-quality.yml`):
 
 ```bash
 npm run typecheck
