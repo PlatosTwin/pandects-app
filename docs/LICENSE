@@ -1,13 +1,3 @@
-This notice covers the files in this folder that are copied from
-docusaurus-theme-openapi-docs 4.7.1, most of them with local changes: ApiItem, ApiExplorer,
-ApiTabs, DiscriminatorTabs, MimeTabs, OperationTabs, SchemaTabs, ParamsItem
-and SchemaItem. README.md in this folder lists each file and its local change.
-The rest of this repository is under LICENSE.md in the repository root.
-
-The upstream license follows, unchanged.
-
-----------------------------------------------------------------------------
-
 MIT License
 
 Copyright (c) 2022 Palo Alto Networks

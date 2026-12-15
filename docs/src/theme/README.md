@@ -7,8 +7,6 @@ These files override components from two packages. Docusaurus picks the file her
 
 When you upgrade either package, diff each file against its new upstream version and port the local change.
 
-The files copied from `docusaurus-theme-openapi-docs` keep its MIT license. Its notice is in [`LICENSE-docusaurus-openapi-docs`](LICENSE-docusaurus-openapi-docs).
-
 | File | Source | Local change |
 | --- | --- | --- |
 | `ApiItem/index.tsx` | openapi theme 4.7.1 | Loads the API explorer lazily. Adds default servers (production and local) when the spec lists none. |
