@@ -4,6 +4,10 @@ from typing import Protocol, TypedDict
 
 from etl.domain.protocols import ContextProtocol
 
+# Owner ruling; do not change without the owner. Pages longer than this many words
+# are not tagged.
+_TAGGING_MAX_PAGE_WORDS = 4096
+
 
 @dataclass
 class TagData:
@@ -49,7 +53,7 @@ def tag(
     texts: list[str] = []
     page_uuids: list[str] = []
     for r in rows:
-        if len(r["processed_page_content"].split()) > 4096:
+        if len(r["processed_page_content"].split()) > _TAGGING_MAX_PAGE_WORDS:
             context.log.info(f"Skipping page {r['page_uuid']} because it is too long")
             continue
 

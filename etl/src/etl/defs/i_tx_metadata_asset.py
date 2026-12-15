@@ -54,7 +54,10 @@ from etl.domain.i_tx_metadata_offline import (
     parse_offline_counsel_response_text,
     parse_offline_tx_metadata_response_text,
 )
-from etl.domain.i_tx_metadata_update_params import build_tx_metadata_update_params_web_search_only
+from etl.domain.i_tx_metadata_update_params import (
+    PENDING_MAX_AGE_YEARS,
+    build_tx_metadata_update_params_web_search_only,
+)
 from etl.utils.llm_models import (
     TX_METADATA_OFFLINE_MODEL,
     TX_METADATA_WEB_SEARCH_FIRST_MODEL,
@@ -420,7 +423,7 @@ def _persist_web_search_successes(
                 response_usage=response_usage,
                 search_count=search_count,
                 filing_date=filing_date,
-                pending_max_age_years=3,
+                pending_max_age_years=PENDING_MAX_AGE_YEARS,
             )
         except (TypeError, ValueError, KeyError) as e:
             validation_failures += 1
