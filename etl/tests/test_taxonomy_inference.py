@@ -1,4 +1,5 @@
 # pyright: reportPrivateUsage=false, reportAny=false
+import io
 import json
 import os
 import pickle
@@ -15,16 +16,20 @@ from unittest.mock import MagicMock, patch
 import torch
 
 from etl.models.taxonomy.ml.inference import TaxonomyInference
+from etl.models.taxonomy.ml import taxonomy as trainer_module
 from etl.models.taxonomy.ml.taxonomy import (
     TaxonomyConfig,
     TaxonomyTrainer,
     _artifact_path,
     _parse_cli_args,
+    promote_candidate,
 )
 from etl.models.taxonomy.ml.taxonomy_constants import (
+    MODEL_FILES_DIR,
     TAXONOMY_CKPT_PATH,
     TAXONOMY_EVAL_METRICS_PATH,
     TAXONOMY_TITLE_RULES_PATH,
+    TAXONOMY_VECTORIZER_PATH,
 )
 from etl.models.taxonomy.ml.taxonomy_classes import TaxonomyClassifier
 from etl.models.taxonomy.ml.title_rules import resolve_title_rule_label, sort_prefix_rules
@@ -385,15 +390,24 @@ class TrainerOutputDirTests(unittest.TestCase):
         )
         return copy_checkpoint
 
-    def test_default_output_is_the_served_model_path(self) -> None:
-        trainer = self._trainer(None)
-        self.assertEqual(trainer._resolve_title_rules_path(), Path(TAXONOMY_TITLE_RULES_PATH))
-        self.assertEqual(trainer._resolve_eval_metrics_path(), Path(TAXONOMY_EVAL_METRICS_PATH))
+    def test_default_output_is_a_new_candidate_folder_not_the_served_files(self) -> None:
+        with patch(
+            "etl.models.taxonomy.ml.taxonomy._utc_stamp", return_value="20261214T000000Z"
+        ):
+            trainer = self._trainer(None)
+        candidate = MODEL_FILES_DIR / "candidates" / "20261214T000000Z"
+        self.assertEqual(trainer.cfg.output_dir, str(candidate))
+        self.assertEqual(
+            trainer._resolve_title_rules_path(), candidate / "taxonomy-title-rules.json"
+        )
+        self.assertEqual(
+            trainer._resolve_eval_metrics_path(), candidate / "taxonomy-eval-metrics.json"
+        )
         with patch.object(Path, "mkdir"):
             copy_checkpoint = self._run(trainer)
-        self.assertEqual(
-            copy_checkpoint.call_args.kwargs["destination_checkpoint"], TAXONOMY_CKPT_PATH
-        )
+        destination = copy_checkpoint.call_args.kwargs["destination_checkpoint"]
+        self.assertEqual(destination, str(candidate / "dev-taxonomy-model.ckpt"))
+        self.assertNotEqual(destination, TAXONOMY_CKPT_PATH)
 
     def test_output_dir_keeps_every_artifact_out_of_model_files(self) -> None:
         with TemporaryDirectory() as tmp:
@@ -430,6 +444,125 @@ class TrainerOutputDirTests(unittest.TestCase):
             self.assertIsNone(_parse_cli_args().output_dir)
         with patch.object(sys, "argv", ["taxonomy", "--output-dir", "/out"]):
             self.assertEqual(_parse_cli_args().output_dir, "/out")
+        with patch.object(sys, "argv", ["taxonomy"]):
+            self.assertFalse(_parse_cli_args().promote)
+
+
+class PromoteCandidateTests(unittest.TestCase):
+    NAMES = (
+        "dev-taxonomy-model.ckpt",
+        "taxonomy-title-rules.json",
+        "taxonomy-eval-metrics.json",
+        "taxonomy-tfidf.pkl",
+    )
+
+    def _layout(self, tmp: str) -> tuple[Path, Path, list[str], Path]:
+        root = Path(tmp)
+        served_dir = root / "served"
+        candidate = root / "candidate"
+        served_dir.mkdir()
+        candidate.mkdir()
+        served_paths = [str(served_dir / name) for name in self.NAMES]
+        return served_dir, candidate, served_paths, root / "backup"
+
+    def test_served_paths_default_to_the_files_production_loads(self) -> None:
+        self.assertEqual(
+            set(trainer_module._SERVED_PATHS),
+            {
+                TAXONOMY_CKPT_PATH,
+                TAXONOMY_TITLE_RULES_PATH,
+                TAXONOMY_EVAL_METRICS_PATH,
+                TAXONOMY_VECTORIZER_PATH,
+            },
+        )
+        self.assertEqual(
+            {Path(path).name for path in trainer_module._SERVED_PATHS}, set(self.NAMES)
+        )
+
+    def test_promote_backs_up_then_copies_the_candidate(self) -> None:
+        with TemporaryDirectory() as tmp:
+            served_dir, candidate, served_paths, backup = self._layout(tmp)
+            for name in self.NAMES:
+                _ = (served_dir / name).write_text(f"old {name}")
+                _ = (candidate / name).write_text(f"new {name}")
+
+            result = promote_candidate(str(candidate), served_paths=served_paths, backup_dir=str(backup))
+
+            self.assertEqual(result, backup)
+            for name in self.NAMES:
+                self.assertEqual((served_dir / name).read_text(), f"new {name}")
+                self.assertEqual((backup / name).read_text(), f"old {name}")
+
+    def test_transformer_candidate_moves_the_old_vectorizer_to_the_backup(self) -> None:
+        with TemporaryDirectory() as tmp:
+            served_dir, candidate, served_paths, backup = self._layout(tmp)
+            for name in self.NAMES:
+                _ = (served_dir / name).write_text(f"old {name}")
+                if name != "taxonomy-tfidf.pkl":
+                    _ = (candidate / name).write_text(f"new {name}")
+
+            _ = promote_candidate(str(candidate), served_paths=served_paths, backup_dir=str(backup))
+
+            self.assertFalse((served_dir / "taxonomy-tfidf.pkl").exists())
+            self.assertEqual((backup / "taxonomy-tfidf.pkl").read_text(), "old taxonomy-tfidf.pkl")
+            self.assertEqual(
+                (served_dir / "dev-taxonomy-model.ckpt").read_text(), "new dev-taxonomy-model.ckpt"
+            )
+
+    def test_incomplete_candidate_changes_nothing(self) -> None:
+        with TemporaryDirectory() as tmp:
+            served_dir, candidate, served_paths, backup = self._layout(tmp)
+            for name in self.NAMES:
+                _ = (served_dir / name).write_text(f"old {name}")
+            _ = (candidate / "dev-taxonomy-model.ckpt").write_text("new")
+
+            with self.assertRaisesRegex(FileNotFoundError, "taxonomy-title-rules.json"):
+                _ = promote_candidate(str(candidate), served_paths=served_paths, backup_dir=str(backup))
+
+            self.assertFalse(backup.exists())
+            for name in self.NAMES:
+                self.assertEqual((served_dir / name).read_text(), f"old {name}")
+
+
+class TrainerCliPromoteTests(unittest.TestCase):
+    def _main(self, argv: list[str]) -> tuple[MagicMock, MagicMock]:
+        trainer = MagicMock()
+        trainer.cfg.output_dir = "/candidates/x"
+        with (
+            patch.object(sys, "argv", ["taxonomy", *argv]),
+            patch("etl.models.taxonomy.ml.taxonomy.logging.basicConfig"),
+            patch("etl.models.taxonomy.ml.taxonomy._seed_and_set_matmul_precision"),
+            patch("etl.models.taxonomy.ml.taxonomy.TaxonomyTrainer", return_value=trainer),
+            patch(
+                "etl.models.taxonomy.ml.taxonomy.promote_candidate", return_value=Path("/backup/x")
+            ) as promote,
+        ):
+            trainer_module.main()
+        return trainer, promote
+
+    def test_train_without_promote_leaves_the_served_files(self) -> None:
+        trainer, promote = self._main(["--mode", "train"])
+        trainer.run.assert_called_once_with()
+        promote.assert_not_called()
+
+    def test_train_with_promote_promotes_the_new_candidate(self) -> None:
+        trainer, promote = self._main(["--mode", "train", "--promote"])
+        trainer.run.assert_called_once_with()
+        promote.assert_called_once_with("/candidates/x")
+
+    def test_promote_rejects_test_mode_and_split_output_paths(self) -> None:
+        for argv in (
+            ["--mode", "test", "--promote"],
+            ["--promote", "--title-rules-path", "/rules.json"],
+            ["--promote", "--eval-metrics-path", "/metrics.json"],
+        ):
+            with self.subTest(argv=argv):
+                with (
+                    patch.object(sys, "argv", ["taxonomy", *argv]),
+                    patch("sys.stderr", new_callable=io.StringIO),
+                    self.assertRaises(SystemExit),
+                ):
+                    _ = _parse_cli_args()
 
 
 def _run_python(code: str) -> subprocess.CompletedProcess[str]:

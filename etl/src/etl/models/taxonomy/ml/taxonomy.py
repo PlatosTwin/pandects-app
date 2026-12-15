@@ -19,10 +19,12 @@ import time
 import json
 import logging
 import pickle
+import shutil
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from collections.abc import Sequence
 from typing import cast, Literal
 
 # Environment config
@@ -54,6 +56,7 @@ from optuna_integration import PyTorchLightningPruningCallback
 from etl.domain.h_taxonomy import TaxonomyInput
 
 from .taxonomy_constants import (
+    MODEL_FILES_DIR,
     TAXONOMY_CKPT_PATH,
     TAXONOMY_VECTORIZER_PATH,
     TAXONOMY_TITLE_RULES_PATH,
@@ -114,7 +117,8 @@ class TaxonomyConfig:
     title_rules_path: str | None = None
     dataloader_num_workers: int = 0
     gradient_clip_val: float = 1.0
-    # None writes over the served files in model_files/ and eval_metrics/.
+    # None: a new folder, model_files/candidates/<UTC timestamp>/. The trainer
+    # never writes the served files; promote_candidate copies a candidate over them.
     output_dir: str | None = None
 
 
@@ -126,6 +130,66 @@ def _seed_and_set_matmul_precision() -> None:
     """
     _ = seed_everything(42, workers=True, verbose=False)
     torch.set_float32_matmul_precision("high")
+
+
+def _utc_stamp() -> str:
+    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+
+
+def _new_candidate_dir() -> str:
+    return str(MODEL_FILES_DIR / "candidates" / _utc_stamp())
+
+
+# The files production loads. The vectorizer exists only for a TF-IDF model.
+_SERVED_PATHS: tuple[str, ...] = (
+    TAXONOMY_CKPT_PATH,
+    TAXONOMY_TITLE_RULES_PATH,
+    TAXONOMY_EVAL_METRICS_PATH,
+    TAXONOMY_VECTORIZER_PATH,
+)
+_OPTIONAL_SERVED_NAMES: frozenset[str] = frozenset({Path(TAXONOMY_VECTORIZER_PATH).name})
+
+
+def promote_candidate(
+    candidate_dir: str,
+    *,
+    served_paths: Sequence[str] = _SERVED_PATHS,
+    backup_dir: str | None = None,
+) -> Path:
+    """Copy a trained candidate over the served model files and return the backup folder.
+
+    First copies every served file that exists into `backup_dir` (default
+    model_files/backup/<UTC timestamp>/). Then copies each candidate file over
+    the served file of the same name. A served vectorizer with no candidate
+    vectorizer (a transformer candidate) is left in the backup only, so the
+    served files match the candidate.
+    """
+    candidate = Path(candidate_dir)
+    missing = [
+        Path(path).name
+        for path in served_paths
+        if Path(path).name not in _OPTIONAL_SERVED_NAMES
+        and not (candidate / Path(path).name).is_file()
+    ]
+    if missing:
+        raise FileNotFoundError(
+            f"Candidate folder {candidate} is missing {', '.join(missing)}; nothing was promoted."
+        )
+    backup = Path(backup_dir) if backup_dir is not None else MODEL_FILES_DIR / "backup" / _utc_stamp()
+    backup.mkdir(parents=True, exist_ok=False)
+    for path in served_paths:
+        served = Path(path)
+        if served.is_file():
+            _ = shutil.copy2(served, backup / served.name)
+    for path in served_paths:
+        served = Path(path)
+        source = candidate / served.name
+        if source.is_file():
+            served.parent.mkdir(parents=True, exist_ok=True)
+            _ = shutil.copy2(source, served)
+        elif served.is_file():
+            served.unlink()
+    return backup
 
 
 def _artifact_path(output_dir: str | None, default_path: str) -> str:
@@ -146,6 +210,8 @@ class TaxonomyTrainer:
 
     def __init__(self, cfg: TaxonomyConfig) -> None:
         _seed_and_set_matmul_precision()
+        if cfg.output_dir is None:
+            cfg.output_dir = _new_candidate_dir()
         self.cfg: TaxonomyConfig = cfg
         self._validate_model_score_config()
         if float(self.cfg.gradient_clip_val) < 0.0:
@@ -1920,6 +1986,7 @@ class TaxonomyTrainer:
             threshold_sweep=threshold_sweep,
         )
         logger.info("Saved test evaluation metrics to %s", eval_metrics_path)
+        logger.info("Wrote the candidate model to %s", self.cfg.output_dir)
 
     def _trainer_precision(self) -> PrecisionInput:
         if self.device in ("mps", "cuda"):
@@ -1983,12 +2050,28 @@ def _parse_cli_args() -> argparse.Namespace:
         default=None,
         help=(
             "Folder for the checkpoint, TF-IDF vectorizer, title rules and eval metrics. "
-            "Default: write over the files that production loads, in model_files/ and "
-            "eval_metrics/. In test mode, read the model from this folder."
+            "Default in train mode: a new folder, model_files/candidates/<UTC timestamp>/. "
+            "In test mode, read the model from this folder; default: the served model."
+        ),
+    )
+    _ = parser.add_argument(
+        "--promote",
+        action="store_true",
+        help=(
+            "Train mode only. After training, back up the served model files to "
+            "model_files/backup/<UTC timestamp>/ and copy the candidate over them."
         ),
     )
 
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.promote and args.mode != "train":
+        parser.error("--promote works only with --mode train.")
+    if args.promote and (args.title_rules_path or args.eval_metrics_path):
+        parser.error(
+            "--promote needs every file in the candidate folder; "
+            "do not pass --title-rules-path or --eval-metrics-path."
+        )
+    return args
 
 
 def _load_test_samples() -> list[TaxonomyInput]:
@@ -2051,6 +2134,10 @@ def main() -> None:
         )
         trainer = TaxonomyTrainer(cfg)
         trainer.run()
+        if args.promote:
+            candidate_dir = cast(str, trainer.cfg.output_dir)
+            backup = promote_candidate(candidate_dir)
+            logger.info("Promoted %s to the served model; the old files are in %s", candidate_dir, backup)
         return
 
     output_dir = cast(str | None, args.output_dir)
