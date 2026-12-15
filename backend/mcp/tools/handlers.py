@@ -3,12 +3,11 @@ from __future__ import annotations
 import json
 import re
 import time
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from threading import Lock
 from typing import Any, cast
 
 from flask import abort
-from marshmallow import Schema, fields as ma_fields, validate
 from sqlalchemy import asc, desc, func, or_
 
 from backend.auth.mcp_runtime import McpPrincipal
@@ -20,15 +19,19 @@ from backend.mcp.tools.args_schemas import (
     McpAgreementTrendsArgsSchema,
     McpBatchAgreementSectionsArgsSchema,
     McpBatchAgreementsArgsSchema,
+    McpBatchSectionSnippetsArgsSchema,
+    McpBatchSectionsArgsSchema,
+    McpCounselCatalogArgsSchema,
     McpFilterOptionsArgsSchema,
     McpListAgreementSectionsArgsSchema,
-    McpListAgreementsExtraArgsSchema,
-    McpSearchAgreementsExtraArgsSchema,
-    McpSearchAgreementsFieldsArgsSchema,
     McpSectionArgsSchema,
+    McpSectionSnippetArgsSchema,
     McpSectionsArgsSchema,
     McpSectionTaxClausesArgsSchema,
     McpSubmitFeedbackArgsSchema,
+    McpSuggestClauseFamiliesArgsSchema,
+    list_agreements_args_schema,
+    search_agreements_args_schema,
 )
 from backend.mcp.tools.constants import (
     _FILTER_OPTIONS_FIELDS,
@@ -38,8 +41,6 @@ from backend.mcp.tools.constants import (
 from backend.mcp.tools.dispatch import McpToolResult, _require_scope, _validate_payload
 from backend.mcp.tools.schema_utils import (
     _filter_option_metadata,
-    _merge_schema_instances,
-    _schema_from_fields,
 )
 from backend.mcp.tools.shared import (
     _abort_invalid_argument,
@@ -70,10 +71,7 @@ from backend.models import McpFeedback
 from backend.routes.deps import AgreementsDeps, ReferenceDataDeps, SectionsServiceDeps
 from backend.schemas.public_api import (
     AgreementArgsPayload,
-    AgreementArgsSchema,
     AgreementsBulkArgsPayload,
-    AgreementsBulkArgsSchema,
-    AgreementsIndexArgsSchema,
 )
 from backend.schemas.sections import SectionsArgsPayload
 from backend.schemas.tax_clauses import TaxClausesArgsPayload, TaxClausesArgsSchema
@@ -199,14 +197,7 @@ def _list_agreements(
     _require_scope(principal, "agreements:search")
     parsed_args = cast(
         AgreementsBulkArgsPayload,
-        cast(object, _validate_payload(
-            _merge_schema_instances(
-                AgreementsBulkArgsSchema(),
-                McpSearchAgreementsExtraArgsSchema(),
-                McpListAgreementsExtraArgsSchema(),
-            ),
-            payload,
-        )),
+        cast(object, _validate_payload(list_agreements_args_schema(), payload)),
     )
     parsed_args_raw = cast(dict[str, object], cast(object, parsed_args))
     include_xml = parsed_args["include_xml"]
@@ -309,8 +300,8 @@ def _list_agreements(
         "has_next": has_next,
         "next_cursor": next_cursor,
     }
-    # standard_id documents that unrecognized ids are surfaced here. Without this the
-    # filter is silently dropped and an empty page reads as a real corpus absence.
+    # Unrecognized standard_ids are named here, so an empty page is not read as a
+    # real absence in the corpus.
     if unrecognized_standard_ids:
         response["interpretation"] = {
             "unrecognized_standard_ids": unrecognized_standard_ids,
@@ -380,15 +371,7 @@ def _search_agreements(
     payload: dict[str, object],
 ) -> McpToolResult:
     _require_scope(principal, "agreements:search")
-    parsed_args = _validate_payload(
-        _merge_schema_instances(
-            AgreementsIndexArgsSchema(),
-            AgreementsBulkArgsSchema(),
-            McpSearchAgreementsExtraArgsSchema(),
-            McpSearchAgreementsFieldsArgsSchema(),
-        ),
-        payload,
-    )
+    parsed_args = _validate_payload(search_agreements_args_schema(), payload)
     _check_search_rate_limit(principal)
     page = _normalized_page(cast(int, parsed_args["page"]))
     page_size = _normalized_page_size(cast(int, parsed_args["page_size"]))
@@ -525,7 +508,7 @@ def _get_agreement(
     validated_args = _validate_payload(McpAgreementArgsSchema(), payload)
     parsed_args = cast(AgreementArgsPayload, cast(object, validated_args))
     include_xml = bool(validated_args.get("include_xml", False))
-    agreement_uuid = cast(str, payload["agreement_uuid"]).strip()
+    agreement_uuid = cast(str, validated_args["agreement_uuid"]).strip()
     focus_section_uuid = parsed_args.get("focus_section_uuid")
     if focus_section_uuid is not None:
         focus_section_uuid = focus_section_uuid.strip()
@@ -534,7 +517,6 @@ def _get_agreement(
     neighbor_sections_int = parsed_args["neighbor_sections"]
     allow_fulltext = "agreements:read_fulltext" in principal.scopes
 
-    db = deps.db
     # Same eligibility gate as the REST getAgreement: a gated, unverified agreement 404s.
     row_map = get_agreement_row(deps, agreement_uuid, include_xml=include_xml)
     if row_map is None:
@@ -542,9 +524,7 @@ def _get_agreement(
 
     response = row_to_agreement_metadata(row_map, convert=_json_compatible_value)
     response["xml_included"] = include_xml
-    _decorate_industry_labels(
-        response, label_by_code=naics_label_by_code()
-    )
+    _decorate_industry_labels(response, label_by_code=naics_label_by_code())
     if include_xml:
         xml_content_obj = row_map.get("xml")
         xml_content = xml_content_obj if isinstance(xml_content_obj, str) else ""
@@ -572,8 +552,8 @@ def _get_agreements_batch(
 ) -> McpToolResult:
     _require_scope(principal, "agreements:read")
     parsed_args = _validate_payload(McpBatchAgreementsArgsSchema(), payload)
-    # Deduped for the same reason as the other batch tools: a repeated uuid would
-    # otherwise produce two identical result entries and double-count returned_count.
+    # Deduplicated in request order, as in the other batch tools: each uuid gives one
+    # result entry and counts once in returned_count.
     agreement_uuids = list(
         dict.fromkeys(u.strip() for u in cast(list[str], parsed_args["agreement_uuids"]) if u.strip())
     )
@@ -659,17 +639,7 @@ def _suggest_clause_families(
     payload: dict[str, object],
 ) -> McpToolResult:
     _require_scope(principal, "sections:search")
-    parsed_args = _validate_payload(
-        _schema_from_fields(
-            "McpSuggestClauseFamiliesArgs",
-            {
-                "concept": ma_fields.Str(required=True, validate=validate.Length(min=1)),
-                "taxonomy": ma_fields.Str(load_default="clauses", validate=validate.OneOf(["clauses", "tax_clauses"])),
-                "top_k": ma_fields.Int(load_default=5, validate=validate.Range(min=1, max=10)),
-            },
-        ),
-        payload,
-    )
+    parsed_args = _validate_payload(McpSuggestClauseFamiliesArgsSchema(), payload)
     concept = cast(str, parsed_args["concept"]).strip()
     taxonomy = cast(str, parsed_args["taxonomy"])
     top_k = cast(int, parsed_args["top_k"])
@@ -696,17 +666,7 @@ def _get_section_snippet(
     payload: dict[str, object],
 ) -> McpToolResult:
     _require_scope(principal, "sections:search")
-    parsed_args = _validate_payload(
-        _schema_from_fields(
-            "McpSectionSnippetArgs",
-            {
-                "section_uuid": ma_fields.Str(required=True, validate=validate.Length(min=1)),
-                "focus_terms": ma_fields.List(ma_fields.Str(), load_default=[]),
-                "max_chars": ma_fields.Int(load_default=400, validate=validate.Range(min=120, max=1200)),
-            },
-        ),
-        payload,
-    )
+    parsed_args = _validate_payload(McpSectionSnippetArgsSchema(), payload)
     section_uuid = cast(str, parsed_args["section_uuid"]).strip()
     if not deps._SECTION_ID_RE.match(section_uuid):
         _abort_invalid_argument("Invalid section_uuid.")
@@ -764,23 +724,9 @@ def _get_section_snippets_batch(
     payload: dict[str, object],
 ) -> McpToolResult:
     _require_scope(principal, "sections:search")
-    parsed_args = _validate_payload(
-        _schema_from_fields(
-            "McpBatchSectionSnippetsArgs",
-            {
-                "section_uuids": ma_fields.List(
-                    ma_fields.Str(),
-                    required=True,
-                    validate=validate.Length(min=1, max=20),
-                ),
-                "focus_terms": ma_fields.List(ma_fields.Str(), load_default=[]),
-                "max_chars": ma_fields.Int(load_default=400, validate=validate.Range(min=120, max=1200)),
-            },
-        ),
-        payload,
-    )
-    # dict.fromkeys dedupes while preserving request order: a repeated uuid otherwise
-    # emitted the same section twice and double-counted returned_count.
+    parsed_args = _validate_payload(McpBatchSectionSnippetsArgsSchema(), payload)
+    # Deduplicated in request order: each uuid gives one result entry and counts once
+    # in returned_count.
     section_uuids = list(dict.fromkeys(s.strip() for s in cast(list[str], parsed_args["section_uuids"]) if s.strip()))
     if not section_uuids:
         _abort_invalid_argument("No valid section_uuids provided.")
@@ -868,22 +814,9 @@ def _get_sections_batch(
     payload: dict[str, object],
 ) -> McpToolResult:
     _require_scope(principal, "sections:search")
-    parsed_args = _validate_payload(
-        _schema_from_fields(
-            "McpBatchSectionsArgs",
-            {
-                "section_uuids": ma_fields.List(
-                    ma_fields.Str(),
-                    required=True,
-                    validate=validate.Length(min=1, max=10),
-                ),
-                "max_xml_chars": ma_fields.Int(load_default=10000, allow_none=True, validate=validate.Range(min=500, max=20000)),
-            },
-        ),
-        payload,
-    )
-    # dict.fromkeys dedupes while preserving request order: a repeated uuid otherwise
-    # emitted the same section twice and double-counted returned_count.
+    parsed_args = _validate_payload(McpBatchSectionsArgsSchema(), payload)
+    # Deduplicated in request order: each uuid gives one result entry and counts once
+    # in returned_count.
     section_uuids = list(dict.fromkeys(s.strip() for s in cast(list[str], parsed_args["section_uuids"]) if s.strip()))
     if not section_uuids:
         _abort_invalid_argument("No valid section_uuids provided.")
@@ -967,9 +900,8 @@ def _get_sections_batch(
         "results": results,
         "returned_count": len(results),
     }
-    # A uuid that resolves to no row was silently omitted, so a caller that batched 10 and
-    # got 7 back had to diff the two lists to notice -- and reading the short list as the
-    # answer turns missing data into a real absence. Name the ones that dropped out.
+    # Name each uuid that resolves to no row, so a shorter result list is not read as
+    # a real absence.
     if unresolved_section_uuids:
         response["unresolved_section_uuids"] = unresolved_section_uuids
         response["interpretation"] = {
@@ -1103,8 +1035,8 @@ def _list_agreement_sections_batch(
 ) -> McpToolResult:
     _require_scope(principal, "sections:search")
     parsed_args = _validate_payload(McpBatchAgreementSectionsArgsSchema(), payload)
-    # Deduped for the same reason: a repeated uuid produced two identical result
-    # entries and doubled total_section_count.
+    # Deduplicated in request order: each uuid gives one result entry and counts once
+    # in total_section_count.
     agreement_uuids = list(dict.fromkeys(u.strip() for u in cast(list[str], parsed_args["agreement_uuids"]) if u.strip()))
     if not agreement_uuids:
         _abort_invalid_argument("No valid agreement_uuids provided.")
@@ -1174,12 +1106,10 @@ def _list_agreement_sections_batch(
         for r in unfiltered_rows
     }
 
-    # latest_sections_search holds exactly the agreements the retrieval tools can serve,
-    # and every one of them has at least one section, so absence from the unfiltered count
-    # means the uuid is unknown or not retrievable -- never "a real agreement with zero
-    # sections". Separating the two is the whole point: the old code seeded an empty list
-    # for every requested uuid and defaulted the count to 0, so an unknown uuid came back
-    # as `section_count: 0`, which reads as a verified absence rather than a bad lookup.
+    # latest_sections_search holds exactly the agreements the retrieval tools serve, and
+    # each has at least one section. Absence from the unfiltered count therefore means the
+    # uuid is unknown or not retrievable, and such a uuid is reported as unresolved, never
+    # as an agreement with zero sections.
     resolved_uuids = [uuid for uuid in agreement_uuids if uuid in unfiltered_counts]
     unresolved_uuids = [uuid for uuid in agreement_uuids if uuid not in unfiltered_counts]
 
@@ -1202,10 +1132,9 @@ def _list_agreement_sections_batch(
                 entry["standard_id"] = deps._parse_section_standard_ids(row_map.get("section_standard_ids"))
             grouped[uuid].append(entry)
 
-    # 20 agreements x up to 530 sections each is ~6 400 rows in one uncapped response.
-    # Every sibling batch tool bounds its payload (get_sections_batch caps max_xml_chars);
-    # this one bounded only the agreement count, so the per-agreement cap closes the gap
-    # and sections_truncated says when it bit.
+    # 20 agreements x up to 530 sections each is about 6,400 rows uncapped, so sections
+    # are capped per agreement, as every batch tool bounds its payload.
+    # sections_truncated says when the cap applied.
     per_agreement: list[dict[str, object]] = []
     for uuid in resolved_uuids:
         entries = grouped[uuid]
@@ -1295,8 +1224,7 @@ def _search_sections(
         for item in results:
             item.pop("xml", None)
 
-    # `id` is a verbatim copy of `section_uuid` kept for the web client's list keys; it is
-    # pure duplication for a model reading the payload.
+    # `id` copies `section_uuid` for the web client's list keys; MCP results omit it.
     for item in results:
         item.pop("id", None)
         # transaction_price_total is always emitted top-level, so echoing it inside the
@@ -1391,8 +1319,8 @@ def _search_tax_clauses(
     interpretation = _tax_interpretation(unrecognized_tax_standard_ids)
     if interpretation is not None:
         response["interpretation"] = interpretation
-    # clause_uuid already identifies the row; `id` duplicated it verbatim, as
-    # search_sections' `id` duplicated section_uuid before it was dropped.
+    # clause_uuid identifies the row; `id` is a verbatim copy of it, so MCP results
+    # omit it, as search_sections omits its copy of section_uuid.
     for result in results:
         _ = result.pop("id", None)
     return McpToolResult(
@@ -1663,12 +1591,11 @@ def _get_counsel_catalog(
     payload: dict[str, object],
 ) -> McpToolResult:
     _require_scope(principal, "sections:search")
-    query = payload.get("query")
-    limit = payload.get("limit")
+    parsed_args = _validate_payload(McpCounselCatalogArgsSchema(), payload)
     response = _counsel_payload(
         deps,
-        query=query if isinstance(query, str) else None,
-        limit=limit if isinstance(limit, int) else None,
+        query=cast("str | None", parsed_args["query"]),
+        limit=cast("int | None", parsed_args["limit"]),
     )
     counsel_rows = cast(list[object], response.get("counsel", []))
     return McpToolResult(

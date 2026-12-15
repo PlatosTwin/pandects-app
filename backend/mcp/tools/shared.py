@@ -10,7 +10,7 @@ from difflib import SequenceMatcher
 from decimal import Decimal
 from typing import Any, NoReturn, cast
 
-from sqlalchemy import and_, asc, desc, func, or_, text
+from sqlalchemy import and_, func, or_, text
 from werkzeug.exceptions import BadRequest
 
 from backend.core.pagination import AUTHENTICATED_MAX_PAGE_SIZE, clamp_page_size

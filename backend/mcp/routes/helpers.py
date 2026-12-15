@@ -80,10 +80,9 @@ def _bad_request_message(exc: HTTPException, *, max_len: int = 320) -> str:
     """Surface a handler's own 400 reason instead of the bare generic message.
 
     Tool handlers reject bad arguments with specific descriptions ("Invalid
-    section_uuid: <x>"), which previously got dropped in favour of a fixed string,
-    leaving an agent no way to tell which argument was wrong. Only descriptions
-    explicitly marked agent-visible are echoed: a plain BadRequest raised anywhere else
-    in the stack may carry internal detail and must stay opaque.
+    section_uuid: <x>"), so an agent can tell which argument was wrong. Only
+    descriptions explicitly marked agent-visible are echoed: a plain BadRequest raised
+    anywhere else in the stack may carry internal detail and must stay opaque.
     """
     if not isinstance(exc, AgentVisibleBadRequest):
         return BAD_TOOL_REQUEST_MESSAGE

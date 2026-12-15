@@ -77,9 +77,13 @@ the MCP surface. Machine-readable version:
 
   The serving rule used to accept a latest XML with an empty validation status, which means the XML has not been checked yet. It now requires the status "verified". The search tables behind /v1/sections follow the same rule from their next build, and the MCP list_filter_options tool now uses the shared rule, which also limits it to the latest XML version. In the 2026-11-18 release no latest XML has an empty status and only latest versions are published, so results do not change.
 
-- **MCP:** MCP tools/call answers the same over JSON and over a streamed (SSE) response, and get_server_metrics now counts its own call on both.
+- **MCP:** MCP get_counsel_catalog rejects an invalid limit or query, tools/call answers the same over JSON and SSE, and get_server_metrics counts its own call.
 
-  The JSON and streamed tools/call paths now share one error mapping, so an error has the same JSON-RPC code, message and data on both. A streamed get_server_metrics call used to report the metrics as they were just before the call; it now includes the call itself, as the JSON path always did. Tool names, arguments and result shapes do not change.
+  get_counsel_catalog now validates its arguments. A limit that is not a positive integer (for example -1, 0, true or "5") or a query that is not a string returns a JSON-RPC -32602 error. Before, a negative or zero limit reached the SQL LIMIT, and a value of the wrong type was ignored. Null values and unknown keys are still accepted and ignored.
+
+  The JSON and streamed (SSE) tools/call paths now share one error mapping, so an error has the same JSON-RPC code, message and data on both. A streamed get_server_metrics call used to report the metrics as they were just before the call; it now includes the call itself, as the JSON path always did.
+
+  NAICS industry labels in MCP results and in get_agreement_trends now come from the same cached map the REST API uses; the labels do not change. Tool names, arguments, input schemas and result shapes do not change.
 
 ## 2026-11-18 — released 2026-11-18
 
