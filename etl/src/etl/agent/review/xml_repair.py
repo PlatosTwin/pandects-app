@@ -236,13 +236,22 @@ def _invisible_in_place(value: str) -> Counter[tuple[str, str, str]]:
 
 
 def _format_chars(value: str) -> int:
-    """Unicode format characters (category Cf), such as zero-width spaces."""
+    """Invisible characters (`_invisible`), such as zero-width spaces."""
     return sum(1 for ch in value if _invisible(ch))
+
+
+# A heading tag the builder does not read: upper case, or with attributes.
+_LOOSE_HEADING_TAG_RE = re.compile(r"</?(?:section|article)\b[^<>]*>", re.IGNORECASE)
 
 
 def _other_tags(value: str) -> list[str]:
     """Tag-like text that is not a heading tag the builder reads, in order."""
     return [tag for tag in re.findall(r"<[^<>]*>?", strip_heading_tags(value))]
+
+
+def _without_loose_heading_tags(value: str) -> str:
+    """The text without heading tags of any spelling (`<SECTION>`, `<section id=1>`)."""
+    return _LOOSE_HEADING_TAG_RE.sub("", value)
 
 
 def untagged_change(old: str, new: str) -> int:
@@ -280,11 +289,18 @@ def text_fix_review_reason(old: str, new: str) -> str | None:
     Without one, a fix may add, remove or move only the heading tags the
     builder reads. Any other tag-like text (`<page>`, stray HTML such as `<u>`,
     an invented tag, a stray `<` or `>`) is served as text or hides text, so a
-    change to it needs a second reviewer.
+    change to it needs a second reviewer. One exception: a heading tag in a
+    spelling the builder does not read (`<SECTION>`, `<section id=1>`) may be
+    removed or rewritten as the exact tag.
     """
-    if _other_tags(old) != _other_tags(new) or (
-        strip_heading_tags(old).count("<"), strip_heading_tags(old).count(">")
-    ) != (strip_heading_tags(new).count("<"), strip_heading_tags(new).count(">")):
+    # A heading tag in a spelling the builder does not read may be removed or rewritten
+    # as the exact tag: that takes only tag text out. It may not be added.
+    if _other_tags(strip_heading_tags(new)) != _other_tags(_without_loose_heading_tags(new)):
+        return "adds a heading tag in a spelling the builder does not read (upper case or with attributes)"
+    a, b = _without_loose_heading_tags(old), new
+    if _other_tags(a) != _other_tags(b) or (
+        strip_heading_tags(a).count("<"), strip_heading_tags(a).count(">")
+    ) != (strip_heading_tags(b).count("<"), strip_heading_tags(b).count(">")):
         return "adds, removes or changes tag-like text other than <section>, </section>, <article> and </article>"
     return None
 
@@ -348,6 +364,8 @@ class BodyText:
     long_titles: list[str]
     # `<page>` marker texts longer than MAX_PAGE_MARKER_TEXT_CHARS
     long_markers: list[str]
+    # article and section titles that hold page marker text (a heading tagged across a page break)
+    marker_titles: list[str]
 
 
 def body_text(xml_text: str) -> BodyText | None:
@@ -366,6 +384,7 @@ def body_text(xml_text: str) -> BodyText | None:
     by_page: dict[str, list[str]] = {}
     long_titles: list[str] = []
     long_markers: list[str] = []
+    marker_titles: list[str] = []
     pending: list[str] = []
 
     def visit(element: ET.Element) -> None:
@@ -373,6 +392,8 @@ def body_text(xml_text: str) -> BodyText | None:
         title = element.get("title") or ""
         if element.tag in ("article", "section") and len(title) > MAX_HEADING_TITLE_CHARS:
             long_titles.append(title)
+        if element.tag in ("article", "section") and _PAGE_TOKEN_RE.search(title):
+            marker_titles.append(title)
         if element.tag == "pageUUID":
             key = (element.text or "").strip()
             by_page[key] = by_page.get(key, []) + pending
@@ -390,13 +411,20 @@ def body_text(xml_text: str) -> BodyText | None:
     visit(root)
     if pending:
         by_page[""] = by_page.get("", []) + pending
-    return BodyText(by_page=by_page, long_titles=long_titles, long_markers=long_markers)
+    return BodyText(by_page=by_page, long_titles=long_titles, long_markers=long_markers, marker_titles=marker_titles)
 
 
 def long_title_problem(titles: Sequence[str]) -> str:
     return (
         f"{len(titles)} heading title(s) longer than {MAX_HEADING_TITLE_CHARS} characters, so they hold body text, "
         + f"for example {titles[0][:80]!r}: fix the tags first"
+    )
+
+
+def marker_title_problem(titles: Sequence[str]) -> str:
+    return (
+        f"{len(titles)} heading title(s) hold a page marker, for example {titles[0][:80]!r}: a heading that a page "
+        + "break splits is tagged on its first page only"
     )
 
 
@@ -520,6 +548,8 @@ def measure_body_text_change(
     if built_after is None:
         return BodyTextChange(window=0, window_page=None, total=0, problems=[], review_reasons=[])
     hard = [long_title_problem(built_after.long_titles)] if built_after.long_titles else []
+    if built_after.marker_titles:
+        hard.append(marker_title_problem(built_after.marker_titles))
     found: list[str] = []
     built_before = None if before_xml is None else body_text(before_xml)
     if built_before is None:
@@ -565,10 +595,13 @@ def measure_body_text_change(
         while end < len(keys) and differs[end]:
             end += 1
         run_before, run_after = _trim(words(before, keys[index:end]), words(after, keys[index:end]))
+        # Both counts are at least the true change (the diff is not always the smallest one, and
+        # text that moves across a page break counts on both pages), so the smaller one is safe.
+        per_page = sum(changed_chars(words(before, [key]), words(after, [key])) for key in keys[index:end])
         if max(len(run_before), len(run_after)) <= MAX_DIFF_WORDS:
-            total += changed_chars(run_before, run_after)
+            total += min(changed_chars(run_before, run_after), per_page)
         else:
-            total += sum(changed_chars(words(before, [key]), words(after, [key])) for key in keys[index:end])
+            total += per_page
         index = end
     window_page = None
     if worst[1] >= 0:
@@ -582,7 +615,8 @@ def measure_body_text_change(
             + f"{window_page[0]} ({window_page[1]}); the limit for a page and its two neighbors is "
             + f"{MAX_PAGE_BODY_TEXT_CHANGE}. A tag moved past body text puts that text in a title"
         )
-    if total + earlier_total > MAX_AGREEMENT_BODY_TEXT_CHANGE:
+    # A round that changes no body text is never held back by what earlier rounds changed.
+    if total and total + earlier_total > MAX_AGREEMENT_BODY_TEXT_CHANGE:
         earlier = f" plus {earlier_total} in earlier xml-repair applies" if earlier_total else ""
         found.append(
             f"the fixes change {total} characters of body text (text outside heading titles and page markers, "
@@ -848,6 +882,8 @@ class _Trial:
     review_reasons: list[str]
     # characters of body text the fixes change in the agreement
     body_text_change: int
+    # the build of the pages before the fixes (None when nothing was built)
+    before_xml: str | None
     # True when the build before the fixes did not parse, so `body_text_change` measures nothing
     unmeasured: bool
     # the reasons of this round alone, as `validate` finds them without the earlier applies
@@ -875,6 +911,7 @@ def try_fixes(pages: Sequence[dict[str, Any]], fixes: dict[str, Any], *, earlier
         body_text_problems=marker_hard + change.problems,
         review_reasons=marker_reasons + change.review_reasons,
         body_text_change=change.total,
+        before_xml=before_xml,
         unmeasured=UNMEASURABLE_REASON in change.review_reasons,
         round_reasons=marker_reasons + alone.review_reasons,
     )
@@ -902,8 +939,16 @@ def relabel_reasons(pages: Sequence[dict[str, Any]], fixes: dict[str, Any]) -> l
     return found
 
 
+DIFF_CONTEXT_WORDS = 12
+
+
 def fix_diff(pages: Sequence[dict[str, Any]], fixed: Sequence[dict[str, Any]]) -> list[str]:
-    """The text the builder reads before and after the fixes, as a diff per changed page."""
+    """The text the builder reads before and after the fixes: each change with a few words around it.
+
+    Per changed page, each changed run of words is shown as a `-` line (before)
+    and a `+` line (after) between two lines of unchanged words. A page is
+    often one long line, so a line diff would show the whole page twice.
+    """
     after = {str(page["page_uuid"]): page for page in fixed}
     lines: list[str] = []
     for page in sorted(pages, key=lambda p: (int(p["page_order"]), str(p["page_uuid"]))):
@@ -916,9 +961,47 @@ def fix_diff(pages: Sequence[dict[str, Any]], fixed: Sequence[dict[str, Any]]) -
             f"## page {page['page_order']} | {page['page_uuid']} | label {page['source_page_type']} -> "
             + str(new["source_page_type"])
         )
-        lines += difflib.unified_diff(
-            old_text.splitlines(), new_text.splitlines(), "before", "after", lineterm="", n=2
-        )
+        old_words, new_words = old_text.split(), new_text.split()
+        if old_words == new_words:
+            lines.append(
+                f"(the text does not change: {len(old_words)} words)"
+                if old_text == new_text
+                else f"(only spaces or line breaks change: {len(old_words)} words)"
+            )
+            continue
+        matcher = difflib.SequenceMatcher(None, old_words, new_words, autojunk=False)
+        for op, i1, i2, j1, j2 in matcher.get_opcodes():
+            if op == "equal":
+                continue
+            lines.append("  ... " + " ".join(old_words[max(0, i1 - DIFF_CONTEXT_WORDS) : i1]))
+            if i2 > i1:
+                lines.append("- " + " ".join(old_words[i1:i2]))
+            if j2 > j1:
+                lines.append("+ " + " ".join(new_words[j1:j2]))
+            lines.append("  " + " ".join(old_words[i2 : i2 + DIFF_CONTEXT_WORDS]) + " ...")
+    return lines
+
+
+def _titles(xml_text: str | None) -> list[str]:
+    """The article and section titles of a built XML, in order (empty when it does not parse)."""
+    if not xml_text:
+        return []
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError:
+        return []
+    return [f"{element.tag}: {element.get('title') or ''}" for element in root.iter() if element.tag in ("article", "section")]
+
+
+def heading_diff(before_xml: str | None, after_xml: str | None) -> list[str]:
+    """The headings the built XML loses (`-`) and gains (`+`) through the fixes."""
+    before, after = _titles(before_xml), _titles(after_xml)
+    lines = [f"{len(before)} headings before the fixes, {len(after)} after."]
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, before, after, autojunk=False).get_opcodes():
+        if op == "equal":
+            continue
+        lines += [f"- {title}" for title in before[i1:i2]]
+        lines += [f"+ {title}" for title in after[j1:j2]]
     return lines
 
 
@@ -979,7 +1062,14 @@ def read_second_review(
     )
 
 
-def second_request_text(agreement_uuid: str, digest: str, judgment: dict[str, Any], reasons: Sequence[str], diff: Sequence[str]) -> str:
+def second_request_text(
+    agreement_uuid: str,
+    digest: str,
+    judgment: dict[str, Any],
+    reasons: Sequence[str],
+    diff: Sequence[str],
+    headings: Sequence[str] = (),
+) -> str:
     """The request a second reviewer reads: why the repair needs them and what it changes."""
     lines = [
         f"# Second review: {agreement_uuid}",
@@ -1007,7 +1097,11 @@ def second_request_text(agreement_uuid: str, digest: str, judgment: dict[str, An
         "## Why a second review",
         *[f"- {reason}" for reason in reasons],
         "",
+        "# The headings of the built XML",
+        *(headings or ["(not built in this folder)"]),
+        "",
         "# The text the builder reads, before and after the fixes",
+        "Each change: the words before it, the removed words (-), the added words (+), the words after it.",
         *(diff or ["", "(no page text to compare in this folder: read the fixes in the output file)"]),
     ]
     return "\n".join(lines) + "\n"
@@ -1060,7 +1154,9 @@ For each agreement, write `out/<uuid>.json`:
     numbers and a few words), all fixes on one page by at most {{MAX_PAGE}}, and all fixes of
     the agreement by at most {{MAX_AGREEMENT_TEXT}}.
   - Every heading tag you add or move has its partner on the same page: the builder pairs a tag
-    left open on one page with a tag on a later page.
+    left open on one page with a tag on a later page. A heading that a page break splits is
+    tagged on its first page only (`<section>Section 1.13</section>`): a title that holds a page
+    marker is never allowed.
   - The body text stays. Validate and apply build the XML before and after your fixes and compare,
     word by word, the text outside article and section titles and outside page markers, without
     spaces. Every deleted, replaced or inserted character counts, and a gain never makes up for a
@@ -1510,6 +1606,7 @@ class XmlRepairContract(Contract):
         digest = hashlib.sha256(rdir.output_path(agreement_uuid).read_bytes()).hexdigest()
         reasons = text_fix_review_reasons(judgment["text_fixes"])
         diff: list[str] = []
+        headings: list[str] = []
         path = rdir.input_path(agreement_uuid, BUILD_INPUT_SUFFIX)
         if _has_fixes(judgment) and path.is_file():
             pages = read_build_input(path)
@@ -1523,10 +1620,11 @@ class XmlRepairContract(Contract):
                 return trial.body_text_problems
             reasons += relabel_reasons(pages, judgment) + trial.review_reasons
             diff = fix_diff(pages, trial.fixed)
+            headings = heading_diff(trial.before_xml, trial.xml_text)
         request = second_request_path(rdir, agreement_uuid)
         request_digest = NO_REQUEST
         if reasons:
-            request_text = second_request_text(agreement_uuid, digest, judgment, reasons, diff)
+            request_text = second_request_text(agreement_uuid, digest, judgment, reasons, diff, headings)
             request.parent.mkdir(parents=True, exist_ok=True)
             _ = request.write_text(request_text)
             request_digest = hashlib.sha256(request_text.encode()).hexdigest()
@@ -1542,6 +1640,13 @@ class XmlRepairContract(Contract):
         # What the request showed the reviewer, for apply to compare with the database.
         judgment["second_request_reasons"] = reasons
         return []
+
+    def input_notes(self, agreement_uuid: str, judgment: Any) -> list[str]:
+        """Say in the validate result that a repair waits for its second review."""
+        if not judgment.get("second_request_reasons") or judgment.get("second_review") is not None:
+            return []
+        state = judgment.get("second_review_state") or ""
+        return [f"needs a second review: read {SECOND_DIR}/{agreement_uuid}.md ({state})"]
 
     @staticmethod
     def _second_review(
@@ -1616,6 +1721,8 @@ class XmlRepairContract(Contract):
             measured = body_text(str(stored))
             if measured is not None and measured.long_titles:
                 raise SkipApply("the XML to accept has body text in its titles: " + long_title_problem(measured.long_titles))
+            if measured is not None and measured.marker_titles:
+                raise SkipApply("the XML to accept has a page marker in a title: " + marker_title_problem(measured.marker_titles))
             reasons = (
                 ["the XML to accept hides text: " + long_marker_problem(measured.long_markers)]
                 if measured is not None and measured.long_markers

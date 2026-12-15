@@ -781,6 +781,24 @@ class FixLimitTests(unittest.TestCase):
         # Only the heading tags the builder reads change without a review.
         self.assertIsNone(xml_repair.text_fix_review_reason("3.1 Heading", "<section>3.1 Heading</section>"))
 
+    def test_a_heading_tag_the_builder_does_not_read_may_be_removed_or_rewritten(self) -> None:
+        reason = xml_repair.text_fix_review_reason
+        for old, new in (
+            ("<SECTION>3.1 Item</SECTION>", "<section>3.1 Item</section>"),
+            ("<section id=1>3.1 Item</section>", "<section>3.1 Item</section>"),
+            ("<section id=1>3.1 Item</section>", "3.1 Item"),
+            ("<ARTICLE>ARTICLE IV</ARTICLE>", "ARTICLE IV"),
+        ):
+            with self.subTest(old=old, new=new):
+                self.assertIsNone(reason(old, new))
+        adds = "adds a heading tag in a spelling the builder does not read (upper case or with attributes)"
+        self.assertEqual(reason("3.1 Item", "<SECTION>3.1 Item</SECTION>"), adds)
+        self.assertEqual(reason("<section>3.1 Item</section>", "<section id=2>3.1 Item</section>"), adds)
+        # The exception covers only the loose heading tags; other tag-like text still needs a review.
+        self.assertIsNotNone(reason("<SECTION><u>3.1 Item</u></SECTION>", "<section>3.1 Item</section>"))
+        judgment, notes = self._validate("<SECTION>3.1 Item</SECTION>", "<section>3.1 Item</section>")
+        self.assertEqual((len(judgment["text_fixes"]), notes), (1, []))
+
     def test_validate_accepts_moving_tags_around_long_text(self) -> None:
         long_title = "Representations and Warranties of the Company " * 5
         judgment, _ = self._validate(f"<section>4.1 {long_title}</section>", f"4.1 {long_title}")
@@ -1010,6 +1028,78 @@ class BodyTextTests(unittest.TestCase):
                 result = self._validate_folder(pages, {**judgment, "category": "ner_tag"})
                 self.assertEqual(result["counts"]["accepted"], 1, result["rejected"])
 
+    def test_a_heading_tagged_across_a_page_break_is_never_allowed(self) -> None:
+        # "6.3 Covenant of the Parties." is split by a page break after "Covenant".
+        pages = [
+            _page("p0", 0, "body", _articles(range(1, 7)) + "6.3 Covenant"),
+            _page("p1", 1, "body", "of the Parties. The parties shall act in good faith."),
+        ]
+        across = _judgment(text_fixes=[
+            {"page_uuid": "p0", "old": "6.3 Covenant", "new": "<section>6.3 Covenant"},
+            {"page_uuid": "p1", "old": "of the Parties.", "new": "of the Parties.</section>"},
+        ])
+        fixed, _ = apply_fixes(pages, across)
+        stored, violations = simulate(fixed)
+        self.assertEqual(violations, [], "the hard rules do not see it")
+        measured = xml_repair.body_text(str(stored))
+        assert measured is not None
+        self.assertEqual(measured.long_titles, [])
+        self.assertEqual(len(measured.marker_titles), 1)
+        self.assertIn("<pageUUID>p0</pageUUID>", measured.marker_titles[0])
+        problem = "the fixes damage the body text: 1 heading title(s) hold a page marker"
+        for attempt in (across, _approved(across, pages)):
+            reason = self._skip(pages, attempt)
+            self.assertTrue(reason.startswith(problem), reason)
+        result = self._validate_folder(pages, {**across, "category": "ner_tag"})
+        self.assertTrue(any("hold a page marker" in line for line in result["rejected"][AGREEMENT]), result["rejected"])
+        # A plain hand-accept of a stored XML with such a title is refused too, also with an approval.
+        for judgment in (_judgment("hand_accept"), _approved(_judgment("hand_accept"))):
+            db = _Db(_valid_pages(), stored_xml=stored)
+            with patch.object(xml_repair, "fetch_states", lambda *_args: {AGREEMENT: _state()}):
+                with self.assertRaises(SkipApply) as caught:
+                    _ = CONTRACT.check_one(fake_runtime(db.conn), _c(db.conn), AGREEMENT, judgment, _manifest(_valid_pages()))
+            self.assertTrue(str(caught.exception).startswith("the XML to accept has a page marker in a title: 1 heading"))
+        # Tagging only the part of the heading on the first page passes.
+        first_page = _judgment(text_fixes=[{"page_uuid": "p0", "old": "6.3 Covenant", "new": "<section>6.3 Covenant</section>"}])
+        self.assertEqual(self._check(pages, first_page), "would write 0 label and 1 text fixes; the simulated rebuild passes the hard rules")
+
+    def test_repeated_paragraphs_measure_near_the_true_change(self) -> None:
+        # The same paragraph on every page; the fixes tag each short heading. A diff of the whole
+        # run aligns the repeated words badly, so the measure also sums the per-page diffs.
+        paragraph = "Seller Losses Item shall Seller Seller"
+        headings = ["1.0 Buyer", "1.1", "1.2 Buyer pay", "1.3", "1.4 of Losses", "1.5", "1.6 Seller", "1.7 the"]
+        pages = [_page(f"p{k}", k, "body", f"{h} {paragraph}\n\n") for k, h in enumerate(headings)]
+        fixes = {"text_fixes": [
+            {"page_uuid": f"p{k}", "old": f"{h} {paragraph}", "new": f"<section>{h}</section> {paragraph}"}
+            for k, h in enumerate(headings)
+        ]}
+        fixed, _ = apply_fixes(pages, fixes)
+        before_xml, after_xml = simulate(pages)[0], simulate(fixed)[0]
+        true_change = sum(len(h.replace(" ", "")) for h in headings)
+        self.assertEqual(xml_repair.measure_body_text_change(before_xml, after_xml, pages, fixed).total, true_change)
+        before, after = xml_repair.body_text(str(before_xml)), xml_repair.body_text(str(after_xml))
+        assert before is not None and after is not None
+        keys = [p["page_uuid"] for p in pages]
+        run = xml_repair.changed_chars(
+            [w for k in keys for w in before.by_page.get(k, [])], [w for k in keys for w in after.by_page.get(k, [])]
+        )
+        self.assertGreater(run, 3 * true_change, "the fixture is one where the run diff overcounts")
+
+    def test_a_round_that_changes_no_body_text_ignores_earlier_rounds(self) -> None:
+        pages = [_page("p0", 0, "body", _article_three_with_paragraph("<section>3.7 Item 3</section>"))]
+        retitle = _judgment(text_fixes=[{"page_uuid": "p0", "old": "<section>3.7 Item", "new": "<section>3.1 Item"}])
+        reword = _judgment(text_fixes=[{"page_uuid": "p0", "old": "Text 3.", "new": "Text three."}])
+        earlier_total = xml_repair.MAX_AGREEMENT_BODY_TEXT_CHANGE + 100
+        trial = xml_repair.try_fixes(pages, retitle, earlier_total=earlier_total)
+        self.assertEqual((trial.body_text_change, trial.review_reasons), (0, []))
+        self.assertTrue(xml_repair.try_fixes(pages, reword, earlier_total=earlier_total).review_reasons)
+        earlier = [("r1", "/a", "text_fix", None),
+                   ("r1", "/a", "body_text_change", json.dumps({"changed_chars": earlier_total, "xml_version": 2}))]
+        db = _Db(pages, earlier_log=earlier)
+        with patch.object(xml_repair, "fetch_states", lambda *_args: {AGREEMENT: _state()}):
+            outcome = CONTRACT.check_one(fake_runtime(db.conn), _c(db.conn), AGREEMENT, retitle, _manifest(pages))
+        self.assertEqual(outcome, "would write 0 label and 1 text fixes; the simulated rebuild passes the hard rules")
+
     def test_body_text_counts_every_zone_and_leaves_out_titles(self) -> None:
         pages = [
             _page("p0", 0, "front_matter", "AGREEMENT AND PLAN OF MERGER"),
@@ -1208,18 +1298,17 @@ class AttackTests(unittest.TestCase):
             if k < count:  # open a heading that runs onto the next page
                 fixes.append({"page_uuid": f"p{k:02d}", "old": f"Item {k}</section> ", "new": f"Item {k} "})
         fixes.append({"page_uuid": f"p{count:02d}", "old": "More.\ufffe", "new": "More."})
-        # A fix must pass the hard rules, which an approval never lifts.
-        for attempt in (_judgment(text_fixes=fixes), _approved(_judgment(text_fixes=fixes), pages)):
-            reason = self._apply_skip(pages, attempt)
-            self.assertTrue(reason.startswith("simulated rebuild still fails the hard rules"), reason)
-        # A hand-accept with these fixes needs a second review.
-        self._needs_second_review(
-            pages, _judgment("hand_accept", text_fixes=fixes),
-            request_holds=["without its partner on the page", xml_repair.UNMEASURABLE_REASON],
-            check="without its partner on the page",
-        )
+        # The built titles hold the page markers: never allowed, also with an approval.
+        for action in ("fix", "hand_accept"):
+            with self.subTest(action=action):
+                self._refused(
+                    pages, _judgment(action, text_fixes=fixes),
+                    validate="heading title(s) hold a page marker", check="heading title(s) hold a page marker",
+                )
+                reason = self._apply_skip(pages, _approved(_judgment(action, text_fixes=fixes), pages))
+                self.assertTrue(reason.startswith("the fixes damage the body text: 20 heading title(s) hold a page marker"), reason)
         trial = xml_repair.try_fixes(pages, {"text_fixes": fixes})
-        self.assertEqual(trial.body_text_problems, [])
+        self.assertTrue(any("hold a page marker" in p for p in trial.body_text_problems), trial.body_text_problems)
         self.assertIn(xml_repair.UNMEASURABLE_REASON, trial.review_reasons)
         self.assertEqual(trial.body_text_change, 0)
         # A page that already had an unclosed tag may keep it.
@@ -1758,10 +1847,52 @@ class SecondReviewFolderTests(unittest.TestCase):
         self.assertTrue(ok, result)
         self.assertTrue(any("changes tag-like text" in note for note in result["notes"][AGREEMENT]))
         request = xml_repair.second_request_path(self.rdir, AGREEMENT).read_text()
-        heading = "<article>ARTICLE I</article><section>1.1 Item 1</section> "
-        self.assertIn(f"\n-{heading}<u>Text 1.</u>\n", request)
-        self.assertIn(f"\n+{heading}Text 1.\n", request)
+        # Word level: the change with a few words around it, not the whole page twice.
+        fixed, _ = apply_fixes(pages, {"text_fixes": [{"page_uuid": "p0", "old": "<u>Text 1.</u>", "new": "Text 1."}]})
+        diff = [
+            "",
+            "## page 0 | p0 | label body -> body",
+            "  ... <article>ARTICLE I</article><section>1.1 Item 1</section>",
+            "- <u>Text 1.</u>",
+            "+ Text 1.",
+            "  <section>1.2 More 1</section> More 1. <article>ARTICLE II</article><section>2.1 Item 2</section> "
+            + "Text 2. <section>2.2 ...",
+        ]
+        self.assertEqual(xml_repair.fix_diff(pages, fixed), diff)
+        self.assertIn("\n".join(diff) + "\n", request)
+        self.assertNotIn("More 6.", request, "words far from the change are left out")
         self.assertIn("- text_fixes[1]: adds, removes or changes tag-like text", request)
+
+    def test_fix_diff_names_a_relabeled_page_whose_text_does_not_change(self) -> None:
+        pages = [*_valid_pages(), _page("p1", 1, "body", "word " * 7)]
+        fixed, _ = apply_fixes(pages, {"label_fixes": [{"page_uuid": "p1", "label": "sig"}]})
+        self.assertEqual(
+            xml_repair.fix_diff(pages, fixed), ["", "## page 1 | p1 | label body -> sig", "(the text does not change: 7 words)"]
+        )
+        self.assertEqual(xml_repair.fix_diff(pages, pages), [])
+
+    def test_the_request_lists_the_headings_the_fixes_change(self) -> None:
+        broken = _articles(range(1, 7)).replace("<section>3.2 More 3</section>", "<section>Schedule</section>")
+        pages = [_page("p0", 0, "body", broken)]
+        fix = {"page_uuid": "p0", "old": "<section>Schedule</section>", "new": "<u>x</u><section>3.2 More 3</section>"}
+        fixed, _ = apply_fixes(pages, {"text_fixes": [fix]})
+        lines = xml_repair.heading_diff(simulate(pages)[0], simulate(fixed)[0])
+        self.assertEqual(lines, ["18 headings before the fixes, 18 after.", "- section: Schedule", "+ section: 3.2 More 3"])
+        self.assertEqual(xml_repair.heading_diff(None, None), ["0 headings before the fixes, 0 after."])
+        self._reset(pages, _judgment(text_fixes=[fix]))
+        _ = self._validated()
+        request = xml_repair.second_request_path(self.rdir, AGREEMENT).read_text()
+        self.assertIn("# The headings of the built XML\n" + "\n".join(lines) + "\n", request)
+
+    def test_validate_notes_a_repair_that_waits_for_its_second_review(self) -> None:
+        note = f"needs a second review: read {xml_repair.SECOND_DIR}/{AGREEMENT}.md (write {xml_repair.SECOND_DIR}/{AGREEMENT}.json)"
+        result, ok = base.run_validate(CONTRACT, self.rdir, emit=lambda _line: None)
+        self.assertTrue(ok, result)
+        self.assertEqual(result["notes"][AGREEMENT], [note])
+        self._approve(self._digest())
+        result, _ = base.run_validate(CONTRACT, self.rdir, emit=lambda _line: None)
+        self.assertNotIn(AGREEMENT, result["notes"])
+        self.assertEqual(CONTRACT.input_notes(AGREEMENT, {"second_request_reasons": []}), [])
 
     def test_validate_deletes_a_request_the_repair_no_longer_needs(self) -> None:
         request = xml_repair.second_request_path(self.rdir, AGREEMENT)

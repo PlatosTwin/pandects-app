@@ -280,6 +280,11 @@ class Contract(ABC):
         _ = (agreement_uuid, judgment, rdir, manifest)
         return []
 
+    def input_notes(self, agreement_uuid: str, judgment: Any) -> list[str]:
+        """Notes for the validate result that `validate_inputs` found. Most contracts have none."""
+        _ = (agreement_uuid, judgment)
+        return []
+
     def check_one(
         self, runtime: Runtime, conn: Connection, agreement_uuid: str, judgment: Any, manifest: dict[str, Any]
     ) -> str:
@@ -336,6 +341,7 @@ def validate(contract: Contract, rdir: ReviewDir, manifest: dict[str, Any]) -> V
             judgment, notes = contract.validate_one(agreement_uuid, output, manifest)
             if found := contract.validate_inputs(agreement_uuid, judgment, rdir, manifest):
                 raise problems(found)
+            notes = [*notes, *contract.input_notes(agreement_uuid, judgment)]
         except OutputMissing:
             result.missing.append(agreement_uuid)
         except (ValueError, TypeError, KeyError) as exc:
