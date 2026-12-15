@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import Any, cast
+from collections.abc import Callable
+from typing import Any, NamedTuple, cast
 
 from marshmallow import ValidationError
 from sqlalchemy import asc, desc
@@ -276,48 +277,51 @@ def run_sections(
         raise ValidationError({"text_query": [TEXT_QUERY_TOO_EXPENSIVE_MESSAGE]}) from exc
 
 
-def _run_sections(
-    deps: SectionsServiceDeps,
-    *,
-    ctx: AccessContextProtocol,
-    parsed_args: SectionsArgsPayload,
-    hydrate_xml: bool,
-) -> dict[str, object]:
+class _SectionQueries(NamedTuple):
+    """The ID-only queries of one /v1/sections request, sharing one filter set."""
+
+    page_query: Any
+    date_scan_query: Any
+    text_count_query: Any
+    count_query: Any
+    agreement_count_query: Any
+    standard_ids_expanded: bool
+    text_active: bool
+    phrase_mode: bool
+
+
+def _section_sort(latest: Any, sort_by: str, *, descending: bool) -> Callable[[Any], Any]:
+    if sort_by == "year":
+        primary_sort = latest.filing_date
+    elif sort_by == "target":
+        primary_sort = latest.target
+    else:
+        primary_sort = latest.acquirer
+
+    def apply_sort(query: Any) -> Any:
+        if descending:
+            return query.order_by(desc(primary_sort), desc(latest.section_uuid))
+        return query.order_by(asc(primary_sort), asc(latest.section_uuid))
+
+    return apply_sort
+
+
+def _section_id_query(
+    deps: SectionsServiceDeps, *, parsed_args: SectionsArgsPayload
+) -> _SectionQueries:
+    """The filtered, sorted ID-only page query and the queries that count it.
+
+    Filters, sort order and count estimation all share this search surface
+    before the selected rows are hydrated.
+    """
     db = deps.db
-    agreement_counsel = deps.AgreementCounsel
-    counsel = deps.Counsel
     latest = deps.LatestSectionsSearch
     section_text_search = deps.SectionTextSearch
-    sections = deps.Sections
-    row_mapping_as_dict = deps._row_mapping_as_dict
-    pagination_metadata = deps._pagination_metadata
-    dedupe_preserve_order = deps._dedupe_preserve_order
-    expand_taxonomy_cached = deps._expand_taxonomy_standard_ids_cached
-    standard_id_filter_expr = deps._standard_id_filter_expr
-    parse_standard_ids = deps._parse_section_standard_ids
-    year_from_filing_date = deps._year_from_filing_date_value
-
     standard_ids = parsed_args["standard_id"]
-    requested_metadata_fields = dedupe_preserve_order(parsed_args["metadata"])
     section_uuid = parsed_args["section_uuid"]
     text_query = parsed_args["text_query"]
     text_match_mode = parsed_args["text_match_mode"]
-    count_mode = parsed_args["count_mode"]
-    sort_by = parsed_args["sort_by"]
-    sort_direction = parsed_args["sort_direction"]
-    page = parsed_args["page"]
-    page_size = parsed_args["page_size"]
-    include_xml = hydrate_xml
 
-    if page < 1:
-        page = 1
-    page_size = clamp_page_size(
-        page_size,
-        max_page_size=search_max_page_size(is_authenticated=ctx.is_authenticated),
-    )
-
-    # Build the ID-only query first so filters, sort order, and count estimation all share
-    # the same search surface before we hydrate the selected rows.
     q = db.session.query(latest.section_uuid.label("section_uuid"))
     q = apply_section_text_join(
         q,
@@ -338,18 +342,18 @@ def _run_sections(
         q,
         latest,
         cast(dict[str, object], cast(object, parsed_args)),
-        agreement_counsel=agreement_counsel,
-        counsel=counsel,
+        agreement_counsel=deps.AgreementCounsel,
+        counsel=deps.Counsel,
     )
 
     standard_ids_expanded = False
     expanded_standard_ids: list[str] = []
     if standard_ids:
         standard_ids_key = tuple(sorted({value for value in standard_ids if value}))
-        expanded_standard_ids = list(expand_taxonomy_cached(standard_ids_key))
+        expanded_standard_ids = list(deps._expand_taxonomy_standard_ids_cached(standard_ids_key))
         if expanded_standard_ids:
             standard_ids_expanded = set(expanded_standard_ids) != set(standard_ids_key)
-            q = q.filter(standard_id_filter_expr(expanded_standard_ids))
+            q = q.filter(deps._standard_id_filter_expr(expanded_standard_ids))
 
     if section_uuid and section_uuid.strip():
         q = q.filter(latest.section_uuid == section_uuid.strip())
@@ -371,6 +375,9 @@ def _run_sections(
         candidate_query = base_query
     text_count_query = candidate_query
 
+    apply_sort = _section_sort(
+        latest, parsed_args["sort_by"], descending=parsed_args["sort_direction"] == "desc"
+    )
     date_scan_query: Any = None
     if phrase_mode:
         phrase_expression = cast(Any, section_text_search.normalized_text).op("REGEXP")(
@@ -380,27 +387,12 @@ def _run_sections(
         # filter, and the FULLTEXT predicate only narrows candidates ahead of it.
         # Dropping it lets the optimizer drive from the sort index instead.
         q = candidate_query.filter(phrase_expression)
-        date_scan_query = base_query.filter(phrase_expression)
+        date_scan_query = apply_sort(base_query.filter(phrase_expression))
     else:
         q = candidate_query
 
-    descending = sort_direction == "desc"
-    if sort_by == "year":
-        primary_sort = latest.filing_date
-    elif sort_by == "target":
-        primary_sort = latest.target
-    else:
-        primary_sort = latest.acquirer
-
-    def apply_sort(query: Any) -> Any:
-        if descending:
-            return query.order_by(desc(primary_sort), desc(latest.section_uuid))
-        return query.order_by(asc(primary_sort), asc(latest.section_uuid))
-
     q = apply_sort(q)
 
-    count_cache_key = build_search_count_cache_key("sections", parsed_args)
-    offset = (page - 1) * page_size
     # Counting always uses the FULLTEXT-narrowed shape, whichever plan served the
     # page. The two select the same rows, but the date-ordered one carries no
     # candidate predicate: counting it means running the phrase REGEXP across the
@@ -422,20 +414,41 @@ def _run_sections(
             ineligible_uuids=ineligible_uuids,
             column="agreement_uuid",
         )
-    if phrase_mode and date_scan_query is not None:
-        page_rows, _page_query = _fetch_phrase_page(
-            deps,
-            fulltext_query=q,
-            date_scan_query=apply_sort(date_scan_query),
-            cache_key=count_cache_key,
-            offset=offset,
-            limit=page_size + 1,
-        )
-    else:
-        page_rows = cast(list[object], q.offset(offset).limit(page_size + 1).all())
-    has_next = len(page_rows) > page_size
-    item_rows = page_rows[:page_size]
-    item_count = len(item_rows)
+    return _SectionQueries(
+        page_query=q,
+        date_scan_query=date_scan_query,
+        text_count_query=text_count_query,
+        count_query=count_query,
+        agreement_count_query=agreement_count_query,
+        standard_ids_expanded=standard_ids_expanded,
+        text_active=text_active,
+        phrase_mode=phrase_mode,
+    )
+
+
+def _section_total_count(
+    deps: SectionsServiceDeps,
+    *,
+    queries: _SectionQueries,
+    parsed_args: SectionsArgsPayload,
+    page: int,
+    page_size: int,
+    item_count: int,
+    has_next: bool,
+    count_cache_key: str,
+) -> tuple[int, bool, str, int | None]:
+    """(total_count, is_approximate, count_method, total_agreement_count).
+
+    The total is exact or an honest estimate (see the "Search counts" rule in
+    backend/ARCHITECTURE.md); total_agreement_count is set only for an exact
+    count_mode=exact total.
+    """
+    standard_ids = parsed_args["standard_id"]
+    section_uuid = parsed_args["section_uuid"]
+    text_query = parsed_args["text_query"]
+    text_match_mode = parsed_args["text_match_mode"]
+    count_mode = parsed_args["count_mode"]
+
     has_filters = bool(
         has_agreement_filters(cast(dict[str, object], cast(object, parsed_args)))
         or standard_ids
@@ -449,12 +462,12 @@ def _run_sections(
     unknown_total_floor = page_lower_bound + 1 if has_next else page_lower_bound
     if count_mode == "exact":
         counted, counted_exactly = _count_with_timeout_fallback(
-            deps, query=count_query, cache_key=count_cache_key
+            deps, query=queries.count_query, cache_key=count_cache_key
         )
         if counted_exactly:
             total_count = cast(int, counted)
             total_agreement_count = deps._cached_exact_query_count(
-                agreement_count_query,
+                queries.agreement_count_query,
                 cache_key=f"{count_cache_key}:agreements",
             )
             total_count_is_approximate = False
@@ -473,7 +486,7 @@ def _run_sections(
         else:
             counted, counted_exactly = _count_with_timeout_fallback(
                 deps,
-                query=text_count_query,
+                query=queries.text_count_query,
                 cache_key=f"{count_cache_key}:fulltext-candidates",
             )
             if counted is None:
@@ -494,7 +507,7 @@ def _run_sections(
     else:
         total_count, total_count_is_approximate, count_method = sections_total_count_metadata(
             deps,
-            query=count_query,
+            query=queries.count_query,
             page=page,
             page_size=page_size,
             item_count=item_count,
@@ -503,42 +516,21 @@ def _run_sections(
             count_mode=count_mode,
             count_cache_key=count_cache_key,
         )
+    return total_count, total_count_is_approximate, count_method, total_agreement_count
 
-    section_uuids = [
-        section_id
-        for item_row in item_rows
-        for section_id in [row_mapping_as_dict(item_row).get("section_uuid")]
-        if isinstance(section_id, str)
-    ]
 
-    metadata_column_by_field = {
-        "filing_date": latest.filing_date,
-        "prob_filing": latest.prob_filing,
-        "filing_company_name": latest.filing_company_name,
-        "filing_company_cik": latest.filing_company_cik,
-        "form_type": latest.form_type,
-        "exhibit_type": latest.exhibit_type,
-        "transaction_price_total": latest.transaction_price_total,
-        "transaction_price_stock": latest.transaction_price_stock,
-        "transaction_price_cash": latest.transaction_price_cash,
-        "transaction_price_assets": latest.transaction_price_assets,
-        "transaction_price_rollover": latest.transaction_price_rollover,
-        "transaction_price_buyer_owned": latest.transaction_price_buyer_owned,
-        "transaction_consideration": latest.transaction_consideration,
-        "target_type": latest.target_type,
-        "acquirer_type": latest.acquirer_type,
-        "target_industry": latest.target_industry,
-        "acquirer_industry": latest.acquirer_industry,
-        "announce_date": latest.announce_date,
-        "close_date": latest.close_date,
-        "deal_status": latest.deal_status,
-        "attitude": latest.attitude,
-        "deal_type": latest.deal_type,
-        "purpose": latest.purpose,
-        "target_pe": latest.target_pe,
-        "acquirer_pe": latest.acquirer_pe,
-        "url": latest.url,
-    }
+def _hydrate_section_rows(
+    deps: SectionsServiceDeps,
+    *,
+    section_uuids: list[str],
+    requested_metadata_fields: list[str],
+    include_xml: bool,
+) -> list[dict[str, object]]:
+    """The result payloads for the page's section ids, in page order."""
+    db = deps.db
+    latest = deps.LatestSectionsSearch
+    sections = deps.Sections
+    row_mapping_as_dict = deps._row_mapping_as_dict
 
     details_by_uuid: dict[str, dict[str, object]] = {}
     if section_uuids:
@@ -556,10 +548,10 @@ def _run_sections(
         ]
         if include_xml:
             detail_columns.append(sections.xml_content.label("xml_content"))
+        # The schema accepts only SECTIONS_RESULT_METADATA_FIELDS, each a
+        # latest_sections_search column of the same name.
         for field_name in requested_metadata_fields:
-            detail_columns.append(
-                metadata_column_by_field[field_name].label(field_name)
-            )
+            detail_columns.append(getattr(latest, field_name).label(field_name))
         section_rows = cast(
             list[object],
             db.session.query(*detail_columns)
@@ -577,14 +569,6 @@ def _run_sections(
             if isinstance(row_section_uuid, str):
                 details_by_uuid[row_section_uuid] = row_map
 
-    meta = pagination_metadata(
-        total_count=total_count,
-        page=page,
-        page_size=page_size,
-        has_next_override=has_next,
-        total_count_is_approximate=total_count_is_approximate,
-    )
-
     results: list[dict[str, object]] = []
     for section_uuid_value in section_uuids:
         detail_row = details_by_uuid.get(section_uuid_value)
@@ -596,7 +580,7 @@ def _run_sections(
             "id": section_uuid_value,
             "agreement_uuid": detail_row.get("agreement_uuid"),
             "section_uuid": section_uuid_value,
-            "standard_id": parse_standard_ids(
+            "standard_id": deps._parse_section_standard_ids(
                 detail_row.get("section_standard_ids")
             ),
             "article_title": detail_row.get("article_title"),
@@ -605,7 +589,7 @@ def _run_sections(
             "target": detail_row.get("target"),
             "filing_date": detail_row.get("filing_date"),
             "transaction_price_total": detail_row.get("transaction_price_total"),
-            "year": year_from_filing_date(detail_row.get("filing_date")),
+            "year": deps._year_from_filing_date_value(detail_row.get("filing_date")),
             "verified": (
                 bool(detail_row.get("verified"))
                 if detail_row.get("verified") is not None
@@ -620,6 +604,79 @@ def _run_sections(
                 for field_name in requested_metadata_fields
             }
         results.append(result_payload)
+    return results
+
+
+def _run_sections(
+    deps: SectionsServiceDeps,
+    *,
+    ctx: AccessContextProtocol,
+    parsed_args: SectionsArgsPayload,
+    hydrate_xml: bool,
+) -> dict[str, object]:
+    count_mode = parsed_args["count_mode"]
+    page = parsed_args["page"]
+    page_size = parsed_args["page_size"]
+
+    if page < 1:
+        page = 1
+    page_size = clamp_page_size(
+        page_size,
+        max_page_size=search_max_page_size(is_authenticated=ctx.is_authenticated),
+    )
+
+    queries = _section_id_query(deps, parsed_args=parsed_args)
+    count_cache_key = build_search_count_cache_key("sections", parsed_args)
+    offset = (page - 1) * page_size
+    if queries.phrase_mode and queries.date_scan_query is not None:
+        page_rows, _page_query = _fetch_phrase_page(
+            deps,
+            fulltext_query=queries.page_query,
+            date_scan_query=queries.date_scan_query,
+            cache_key=count_cache_key,
+            offset=offset,
+            limit=page_size + 1,
+        )
+    else:
+        page_rows = cast(
+            list[object], queries.page_query.offset(offset).limit(page_size + 1).all()
+        )
+    has_next = len(page_rows) > page_size
+    item_rows = page_rows[:page_size]
+    item_count = len(item_rows)
+    total_count, total_count_is_approximate, count_method, total_agreement_count = (
+        _section_total_count(
+            deps,
+            queries=queries,
+            parsed_args=parsed_args,
+            page=page,
+            page_size=page_size,
+            item_count=item_count,
+            has_next=has_next,
+            count_cache_key=count_cache_key,
+        )
+    )
+
+    section_uuids = [
+        section_id
+        for item_row in item_rows
+        for section_id in [deps._row_mapping_as_dict(item_row).get("section_uuid")]
+        if isinstance(section_id, str)
+    ]
+    results = _hydrate_section_rows(
+        deps,
+        section_uuids=section_uuids,
+        requested_metadata_fields=deps._dedupe_preserve_order(parsed_args["metadata"]),
+        include_xml=hydrate_xml,
+    )
+
+    meta = deps._pagination_metadata(
+        total_count=total_count,
+        page=page,
+        page_size=page_size,
+        has_next_override=has_next,
+        total_count_is_approximate=total_count_is_approximate,
+    )
 
     unique_agreement_count = len({
         str(r["agreement_uuid"])
@@ -642,7 +699,7 @@ def _run_sections(
         ),
         "interpretation": _sections_interpretation_payload(
             parsed_args=parsed_args,
-            standard_ids_expanded=standard_ids_expanded,
+            standard_ids_expanded=queries.standard_ids_expanded,
             total_count_is_approximate=total_count_is_approximate,
             count_method=count_method,
         ),

@@ -428,6 +428,39 @@ class SectionRoutesTests(MainRoutesTestCase):
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0].get("metadata"), {"deal_type": "merger"})
 
+    def test_search_with_every_metadata_field(self):
+        from backend.schemas.sections import SECTIONS_RESULT_METADATA_FIELDS
+
+        query = "&".join(f"metadata={field}" for field in SECTIONS_RESULT_METADATA_FIELDS)
+        res = self.app.test_client().get(f"/v1/sections?year=2020&{query}")
+        self.assertEqual(res.status_code, 200)
+        metadata = res.get_json()["results"][0]["metadata"]
+        for field in SECTIONS_RESULT_METADATA_FIELDS:
+            self.assertIn(field, metadata)
+        self.assertEqual(
+            {field: metadata[field] for field in ("filing_date", "deal_type", "url", "transaction_price_cash", "target_pe")},
+            {
+                "filing_date": "2020-01-01",
+                "deal_type": "merger",
+                "url": "http://example.com/a1",
+                "transaction_price_cash": 50000000.0,
+                "target_pe": 0,
+            },
+        )
+
+    def test_section_metadata_fields_are_the_agreement_metadata_columns(self):
+        from backend.schemas.sections import SECTIONS_RESULT_METADATA_FIELDS
+        from backend.services.agreements.metadata import AGREEMENT_METADATA_COLUMNS
+
+        self.assertEqual(
+            SECTIONS_RESULT_METADATA_FIELDS,
+            tuple(
+                name
+                for name in AGREEMENT_METADATA_COLUMNS
+                if name not in {"agreement_uuid", "year", "target", "acquirer"}
+            ),
+        )
+
     def test_search_with_invalid_metadata_field(self):
         client = self.app.test_client()
         res = client.get("/v1/sections?metadata=not_a_field&page=1&page_size=10")
