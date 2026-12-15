@@ -6,17 +6,29 @@ Domain logic for AI repair of NER tags:
 Every repair request sends the full page. The older excerpt mode is gone;
 defs/d_ai_repair_asset.py still parses excerpt results that old batches hold.
 """
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
 
 from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import Any, Dict, List, Tuple
+from typing import Any, Literal, TypedDict
 
 # ------------------------------
 # Data models
 # ------------------------------
+
+# A JSON-shaped dict: a JSON schema, a batch request line, or a prompt record.
+_JsonDict = dict[str, Any]  # pyright: ignore[reportExplicitAny]
+
+
+class RepairRequestMeta(TypedDict):
+    """One repair request's row for ai_repair_requests, keyed by its batch custom_id."""
+
+    request_id: str
+    page_uuid: str
+    mode: Literal["full", "source"]
+    excerpt_start: int
+    excerpt_end: int
 
 
 @dataclass
@@ -24,8 +36,8 @@ class RepairDecision:
     """mode: only 'full' is supported; windows in PAGE char coords; token_map for reference."""
 
     mode: str
-    windows: List[Tuple[int, int]]
-    token_map: List[Tuple[int, int]]
+    windows: list[tuple[int, int]]
+    token_map: list[tuple[int, int]]
 
 
 # ------------------------------
@@ -33,7 +45,7 @@ class RepairDecision:
 # ------------------------------
 
 
-def _json_schema_full_tagged_text() -> Dict[str, Any]:
+def _json_schema_full_tagged_text() -> _JsonDict:
     """
     Full-page mode: return exact source spans to tag and optional warnings.
     """
@@ -64,7 +76,7 @@ def _json_schema_full_tagged_text() -> Dict[str, Any]:
     }
 
 
-def _json_schema_source_text_verdict() -> Dict[str, Any]:
+def _json_schema_source_text_verdict() -> _JsonDict:
     """
     Agreement-level source-text verdict for hard XML failures.
 
@@ -278,8 +290,8 @@ def _user_prompt_source_text_verdict(
     *,
     agreement_uuid: str,
     xml_version: int,
-    reason_rows: List[Dict[str, Any]],
-    page_contexts: List[Dict[str, Any]],
+    reason_rows: list[_JsonDict],
+    page_contexts: list[_JsonDict],
 ) -> str:
     payload = {
         "agreement_uuid": agreement_uuid,
@@ -303,7 +315,7 @@ def build_jsonl_lines_for_page(
     model: str,
     xml_version: int | None = None,
     toc_context: str | None = None,
-) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+) -> tuple[list[_JsonDict], list[RepairRequestMeta]]:
     """
     Returns:
       - lines: list of JSONL request objects
@@ -312,8 +324,8 @@ def build_jsonl_lines_for_page(
     if decision.mode != "full":
         raise ValueError(f"Unsupported repair mode: {decision.mode!r}")
     schema_full = _json_schema_full_tagged_text()
-    lines: List[Dict[str, Any]] = []
-    metas: List[Dict[str, Any]] = []
+    lines: list[_JsonDict] = []
+    metas: list[RepairRequestMeta] = []
 
     version_token = int(xml_version) if xml_version is not None else 0
     custom_id = f"{page_uuid}::full::{version_token}"
@@ -362,9 +374,9 @@ def build_jsonl_line_for_source_text_verdict(
     xml_version: int,
     anchor_page_uuid: str,
     model: str,
-    reason_rows: List[Dict[str, Any]],
-    page_contexts: List[Dict[str, Any]],
-) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    reason_rows: list[_JsonDict],
+    page_contexts: list[_JsonDict],
+) -> tuple[_JsonDict, RepairRequestMeta]:
     custom_id = f"{agreement_uuid}::source::{int(xml_version)}"
     body = {
         "model": model,

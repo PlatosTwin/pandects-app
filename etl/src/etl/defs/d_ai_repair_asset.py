@@ -75,6 +75,7 @@ from etl.utils.logical_job_runs import (
 from etl.utils.schema_guards import assert_tables_exist
 from etl.domain.d_ai_repair import (
     RepairDecision,
+    RepairRequestMeta,
     build_jsonl_lines_for_page,
     build_jsonl_line_for_source_text_verdict,
 )
@@ -1058,7 +1059,7 @@ def _insert_requests(
     conn: Connection,
     schema: str,
     batch_id: str,
-    lines_meta: list[dict[str, Any]],
+    lines_meta: list[RepairRequestMeta],
 ) -> None:
     """
     lines_meta: emitted by build_jsonl_lines_for_page(), one dict per custom_id:
@@ -1323,7 +1324,7 @@ def _enqueue_ai_repair_for_agreements(
 
     # 2) build full-page JSONL for targeted pages
     request_lines_by_model: dict[str, list[dict[str, Any]]] = {}
-    lines_meta_by_model: dict[str, list[dict[str, Any]]] = {}
+    lines_meta_by_model: dict[str, list[RepairRequestMeta]] = {}
     request_count_by_model: dict[str, int] = {}
     candidate_agreement_by_request_id: dict[str, str] = {}
 

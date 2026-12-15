@@ -48,7 +48,7 @@ from __future__ import annotations
 import html
 import json
 import re
-from collections.abc import Generator, Sequence
+from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import date, datetime
 from typing import Any, cast
@@ -549,6 +549,7 @@ class MetadataContract(Contract):
         except (TypeError, ValueError) as exc:
             errors.append(f"metadata: {exc}")
             meta_params = {}
+        counsel_params: Mapping[str, object]
         try:
             parsed_counsel = parse_offline_counsel_response_text(json.dumps({k: values[k] for k in COUNSEL_FIELDS}))
             counsel_params = build_offline_counsel_update_params(agreement_uuid=agreement_uuid, parsed=parsed_counsel)
