@@ -27,7 +27,7 @@ This folder holds the logic of each pipeline stage, apart from Dagster. The asse
 | `gating.py` | agent: `cli` | yes | Old import path of `apply_gating`, which now lives in `etl/utils/gating_sql.py` |
 | `dedupe_signatures.py` | domain: `a_staging`, `staging_dedupe`; defs: `a_staging_asset`; utils: `agreement_signature_store`; tools: `backfill_agreement_signatures`, `eval_dedupe_similarity` | yes | Content signatures and duplicate detection |
 | `staging_dedupe.py` | domain: `a_staging` | yes | Merge same-batch copies of one agreement and pick the copy to keep |
-| `taxonomy_pack.py` | no pipeline code (tests and `docs/plans/` scripts) | no: reads YAML files | Load and validate the taxonomy packs in `etl/taxonomy/` |
+| `taxonomy_pack.py` | no pipeline code (tests and `design/full-taxonomy/` scripts) | no: reads YAML files | Load and validate the taxonomy packs in `etl/taxonomy/` |
 | `xml_hard_rules.py` | domain: `xml_df_repairs`; defs: `d_ai_repair_asset`, `f_xml_asset`, `f_xml_repair_cycle_asset`; tools: `toc_validation_audit`, `xml_builder_change_report` | yes | Hard rules that decide whether an agreement XML tree is valid, and the reason codes for a failure |
 | `xml_df_repairs.py` | defs: `f_xml_asset`, `f_xml_repair_cycle_asset`; tools: `xml_builder_change_report` | yes | Safe tag repairs on the XML build DataFrames, kept only when they improve the hard-rule result |
 | `protocols.py` | domain: `b_pre_processing`, `c_tagging`, `h_taxonomy`; defs: `c_tagging_asset`, `h_taxonomy_asset`; utils: `staging_cli` | yes | Shared structural types (`ContextProtocol`, `LoggerProtocol`) for domain functions that log through a Dagster context, and `PrintLogger` for calls without one |

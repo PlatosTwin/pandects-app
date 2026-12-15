@@ -1,6 +1,6 @@
 # Smart reader: live TOC, defined terms and cross-references
 
-Status: design approved 2026-10-22 (Section 11); Phase 1 next. Owner: maintainer. Last updated 2026-10-22.
+Status: shipped. The reader uses the index for every visitor since 2026-11-18 (Section 10.9). Design approved 2026-10-22 (Section 11). Owner: maintainer.
 
 Prototype: [`smart-reader/prototype_enrich.py`](smart-reader/prototype_enrich.py) (read-only, local XML files).
 
@@ -398,7 +398,7 @@ Phases 1 and 2 are mostly independent of the UI work in flight. Phase 3 should s
 
 ### 10.1 Phase 1 progress (2026-10-22)
 
-Landed on this branch: [`etl/src/etl/domain/reader_index.py`](../../etl/src/etl/domain/reader_index.py), the pure enricher (XML string in, Section 6.3 payload out, `ENRICHER_VERSION = "0.1.0"`), and `etl/tests/test_reader_index.py` (15 unit tests: outline, declarations, uses, xref statuses, anchors, UTF-16 offsets, text hash). Not wired into Dagster and writes nothing to any database.
+Landed on this branch: [`etl/src/etl/domain/reader_index.py`](../etl/src/etl/domain/reader_index/__init__.py), the pure enricher (XML string in, Section 6.3 payload out, `ENRICHER_VERSION = "0.1.0"`), and `etl/tests/test_reader_index.py` (15 unit tests: outline, declarations, uses, xref statuses, anchors, UTF-16 offsets, text hash). Not wired into Dagster and writes nothing to any database.
 
 Changes from the prototype:
 
@@ -916,7 +916,9 @@ Rulings 1, 2, 3, 6 and 7 apply rules already in rubric v1.5. Ruling 4 is new, an
 
 ### 10.9 Phase 3: the reader (2026-10-30)
 
-The reader uses the index behind a flag. The flag is on in development and on a build with `VITE_SMART_READER=1`. The production build sets it since 2026-11-18 (`frontend/fly.toml`). Any one production browser can opt in with `localStorage.setItem("pandects.reader.smart", "1")`. With the flag off, or with no index for the agreement (404), the reader works exactly as before. The flag was removed on 2026-12-14: the reader always uses the index, and the build argument and the `localStorage` key no longer exist.
+The reader always uses the index. With no index for the agreement (404), the reader works exactly as it did before the index existed.
+
+History: the reader first used the index behind a flag. The flag was on in development, on a build with `VITE_SMART_READER=1`, and in any browser that set the `localStorage` key `pandects.reader.smart`. The production build set it from 2026-11-18 (`frontend/fly.toml`). The flag was removed on 2026-12-14 (PR 435). The build argument and the `localStorage` key no longer exist.
 
 **What it does:**
 
@@ -953,7 +955,7 @@ The reader uses the index behind a flag. The flag is on in development and on a 
 
 1. **Prod data.** Done with the 2026-11-18 release: `reader_index` is in the serving schema (34,658 rows, one current row at enricher 0.7.0 for each of the 12,198 served agreements), and the API reflects it.
 2. **Manual pass.** Not done in production. The maintainer chose on 2026-11-18 to turn the flag on first; a production build with the flag was checked locally before the change.
-3. **Then the flag.** Done 2026-11-18: `frontend/fly.toml` sets the build argument `VITE_SMART_READER=1`. Remove that line to put the reader back behind the per-browser flag. Since 2026-12-14 there is no flag (see 10.9).
+3. **Then the flag.** Done 2026-11-18: the production build turned the flag on. The flag itself was removed on 2026-12-14, so the reader can no longer be switched off (see the start of 10.9).
 
 ### 10.9.1 After the flag went on (2026-11-18)
 

@@ -1,5 +1,5 @@
 """
-Measure how common each M&A concept is in the corpus, for docs/plans/full-taxonomy.md (section 4.4).
+Measure how common each M&A concept is in the corpus, for design/full-taxonomy.md (section 4.4).
 
 It gives two counts of agreements per concept:
   title  the concept is the heading of a section of its own (the rules in title_coverage.py).
@@ -17,7 +17,7 @@ Export the two inputs from the repo root (read-only):
       ON l.section_uuid = t.section_uuid" > text.tsv        # about 3 GB
 
 Run (needs ripgrep, `rg`, on the PATH; about 10 minutes):
-  etl/.venv/bin/python docs/plans/full-taxonomy/prevalence.py sections.tsv text.tsv [--per-concept]
+  etl/.venv/bin/python design/full-taxonomy/prevalence.py sections.tsv text.tsv [--per-concept]
 
 Each long step prints PROGRESS n/total.
 """

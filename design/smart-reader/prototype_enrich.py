@@ -1,7 +1,7 @@
 """Smart-reader prototype: index sections and subsections, defined terms and
 cross-references in Pandects agreement XML, and report how many resolve.
 
-Throwaway research code for docs/plans/smart-reader.md. It reads XML files
+Throwaway research code for design/smart-reader.md. It reads XML files
 only; it writes nothing to any database and is not wired into the ETL.
 
 Dump a latest XML locally (HEX avoids the CLI's curly-quote mangling):
