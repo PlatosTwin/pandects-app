@@ -9,7 +9,7 @@ This folder holds the logic of each pipeline stage, apart from Dagster. The asse
 | Module | Used by | Pure | What it does |
 |---|---|---|---|
 | `a_staging.py` | defs: `a_staging_asset`; utils: `staging_cli`; tools: `backfill_auto_verify_edgar`, `eval_dedupe_similarity` | no: SEC requests through `etl.utils.sec_fetch`, exhibit classifier | Stage new filings: classify exhibit candidates, compute document signatures, keep one copy of each agreement in a batch |
-| `a_staging_sec_fetch.py` | tools: `backfill_auto_verify_edgar` | yes | Old import path of `etl/utils/sec_fetch.py`, which reads the SEC daily index, finds exhibit links and fetches exhibits and agreements with one retry policy. Kept only for scripts that still import it |
+| `a_staging_sec_fetch.py` | none | yes | Old import path of `etl/utils/sec_fetch.py`, which reads the SEC daily index, finds exhibit links and fetches exhibits and agreements with one retry policy. Kept only for scripts that still import it |
 | `b_pre_processing.py` | domain: `a_staging`; defs: `b_pre_processing_asset`; models: `exhibit_classifier/create_agreement_data` | no: SEC requests through `etl.utils.sec_fetch`, page classifier (TypeSafe) | Pull agreement content, classify page types, build page rows |
 | `b_html_format.py` | domain: `b_pre_processing` | no: Chrome subprocess (rendered mode only) | Turn HTML and text into clean page text, collapse tables, split pages |
 | `c_tagging.py` | defs: `c_tagging_asset` | yes | NER tagging over pages through a model protocol |

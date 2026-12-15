@@ -86,7 +86,7 @@ def load_agreement_text_from_pages(
 ) -> tuple[str, int]:
     """Rebuild the rendered agreement text from stored page content.
 
-    Mirrors _render_agreement_text_and_page_count in etl.domain.a_staging:
+    Mirrors render_agreement_text_and_page_count in etl.domain.a_staging:
     text is non-empty stripped pages joined with blank lines, and page_count is
     the number of page rows — which equals the staging-side split count because
     split_to_pages drops empty fragments before pages are persisted, so the

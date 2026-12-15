@@ -46,7 +46,7 @@ if __package__ in {None, ""}:
     if str(src_root) not in sys.path:
         sys.path.insert(0, str(src_root))
 
-from etl.domain.a_staging import _compute_minhash
+from etl.domain.a_staging import compute_minhash
 from etl.domain.dedupe_signatures import (
     CONTAINMENT_DUPLICATE_THRESHOLD,
     JACCARD_DUPLICATE_THRESHOLD,
@@ -100,7 +100,7 @@ def _score_pairs(
         )
 
         old_jaccard = float(
-            _compute_minhash(loser_text).jaccard(_compute_minhash(survivor_text))
+            compute_minhash(loser_text).jaccard(compute_minhash(survivor_text))
         )
         loser_sig = compute_document_signature(loser_text, page_count=loser_pages)
         survivor_sig = compute_document_signature(survivor_text, page_count=survivor_pages)
