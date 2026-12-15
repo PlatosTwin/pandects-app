@@ -1,3 +1,4 @@
+import dataclasses
 import unittest
 from typing import cast
 from unittest.mock import patch
@@ -8,9 +9,8 @@ from sqlalchemy import text
 from backend.tests.support.app_case import AuthDbTestCase, MainDbTestCase
 from backend.auth.session_runtime import AccessContext
 from backend.extensions import db
-from backend.models import Agreements, Clauses, Favorite, FavoriteProject, FavoriteProjectAssignment, FavoriteTag, FavoriteTagAssignment, Sections, XML
 from backend.models.auth import AuthUser
-from backend.routes.favorites import FavoritesDeps, register_favorites_routes
+from backend.routes.favorites import register_favorites_routes
 import backend.app as backend_app
 
 
@@ -52,29 +52,14 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
         db.init_app(test_app)
         register_favorites_routes(
             test_app,
-            deps=FavoritesDeps(
-                Favorite=Favorite,
-                FavoriteProject=FavoriteProject,
-                FavoriteProjectAssignment=FavoriteProjectAssignment,
-                FavoriteTag=FavoriteTag,
-                FavoriteTagAssignment=FavoriteTagAssignment,
-                Sections=Sections,
-                Clauses=Clauses,
-                Agreements=Agreements,
-                XML=XML,
-                db=db,
-                _section_latest_xml_join_condition=backend_app._section_latest_xml_join_condition,
-                _agreement_latest_xml_join_condition=backend_app._agreement_latest_xml_join_condition,
-                _coalesced_section_standard_ids=backend_app._coalesced_section_standard_ids,
-                _parse_section_standard_ids=backend_app._parse_section_standard_ids,
+            deps=dataclasses.replace(
+                backend_app._build_favorites_deps(),
                 _require_auth_db=lambda: None,
                 _require_verified_user=lambda: (
                     user,
                     AccessContext(tier=tier, user_id=user.id),
                 ),
                 _auth_is_mocked=lambda: False,
-                _load_json=backend_app._load_json,
-                _utc_now=backend_app._utc_now,
             ),
         )
         return test_app.test_client()
