@@ -119,16 +119,32 @@ because the image's mydumper 0.10.0 cannot defer key creation.
   reads the password from it, so the password is never in the machine config
   or on a command line. The script does not read a password from your shell.
 
+### Production restore setup
+
+Set the secret once, and again whenever the `panda` password changes. The
+password is read without echo and piped to `fly`, so it is not on a command
+line. The import is not staged, so Fly applies the new secret right away;
+then the image deploy below makes a new release with it.
+
 ```bash
-# Whenever an image file changed (the script tells you):
+read -r -s -p 'panda password: ' PW; echo
+printf 'MARIADB_PASSWORD=%s\n' "$PW" | fly secrets import --app pandects-bulk; unset PW
+fly secrets list --app pandects-bulk   # MARIADB_PASSWORD is listed
+```
+
+Deploy the image whenever an image file changed (the script tells you), and
+after you set or change the secret:
+
+```bash
 git switch main && git pull --ff-only
 cd bulk && fly deploy --app pandects-bulk --image-label "bulk-$(git rev-parse HEAD)" && cd ..
-# Once, and again when the panda password changes:
-read -r -s -p 'panda password: ' PW; echo
-printf 'MARIADB_PASSWORD=%s\n' "$PW" | fly secrets import --stage --app pandects-bulk; unset PW
-# Then:
 bash bulk/restore_prod.sh
 ```
+
+Not yet confirmed on a real restore: that a machine made by
+`fly machine run` gets the app's `MARIADB_PASSWORD` secret. The R2 keys
+already reach it the same way. If it does not, `restore_from_r2.py` stops
+with "Missing MARIADB_PASSWORD" before it touches the database.
 
 Before resetting production, `restore_from_r2.py` probes `myloader --help` and passes `--optimize-keys AFTER_IMPORT_PER_TABLE`, `--innodb-optimize-keys`, or no key-optimization flag depending on what the installed build advertises; it aborts before the drop if myloader cannot run.
 

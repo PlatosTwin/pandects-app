@@ -194,9 +194,16 @@ class PushPublishGuardTests(unittest.TestCase):
         self.assertIn("bulk/scratch.txt", result.stdout)
 
     def test_wrong_typed_word_refuses(self) -> None:
-        s = self._scratch()
-        for typed in ("yes\n", "Publish\n", "publish now\n", ""):
+        for typed in (
+            "yes\n",
+            "Publish\n",
+            "publish now\n",
+            " publish\n",
+            "publish",
+            "",
+        ):
             with self.subTest(typed=typed):
+                s = self._scratch()
                 result = self._push(s, typed)
                 self._assert_stopped_before_any_work(s, result)
                 self.assertIn("Type publish to continue", result.stdout)
@@ -246,7 +253,7 @@ class RestoreProdGuardTests(unittest.TestCase):
     ) -> subprocess.CompletedProcess[str]:
         env = dict(s.env, FAKE_IMAGE_REF=image_ref)
         return subprocess.run(
-            ["bash", str(s.repo / "bulk" / "restore_prod.sh")],
+            ["bash", "-x", str(s.repo / "bulk" / "restore_prod.sh")],
             env=env,
             stdin=subprocess.DEVNULL,
             capture_output=True,
@@ -297,7 +304,8 @@ class RestoreProdGuardTests(unittest.TestCase):
             s, f"registry.fly.io/pandects-bulk:bulk-{s.commits['main']}"
         )
         self._assert_refused_before_scaling(s, result)
-        self.assertIn("fly secrets import --stage --app pandects-bulk", result.stderr)
+        self.assertIn("no MARIADB_PASSWORD secret", result.stderr)
+        self.assertIn("bulk/README.md", result.stderr)
 
     def test_current_image_proceeds_without_the_password_in_the_machine_config(
         self,
@@ -315,6 +323,9 @@ class RestoreProdGuardTests(unittest.TestCase):
         self.assertIn(image, runs[0])
         self.assertNotIn("MARIADB_PASSWORD", runs[0])
         self.assertNotIn("local-shell-password", s.stub_log())
+        # The script runs under bash -x: the trace must not show the password.
+        self.assertNotIn("local-shell-password", result.stdout + result.stderr)
+        self.assertIn("is not used", result.stdout)
         self.assertIn("fly scale vm performance-2x", s.stub_log())
 
     def test_db_sql_keeps_the_password_off_the_mariadb_command_line(self) -> None:

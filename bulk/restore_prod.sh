@@ -125,11 +125,9 @@ for secret in json.load(sys.stdin):
     print(secret.get("Name") or secret.get("name") or "")
 ') || die "could not list the $BULK_APP secrets"
 if ! grep -qxF MARIADB_PASSWORD <<< "$BULK_SECRETS"; then
-  echo "The $BULK_APP app has no MARIADB_PASSWORD secret. Set it once (the password is read without echo):" >&2
-  printf '%s\n' "  read -r -s -p 'panda password: ' PW; echo; printf 'MARIADB_PASSWORD=%s\n' \"\$PW\" | fly secrets import --stage --app $BULK_APP; unset PW" >&2
-  die "missing secret MARIADB_PASSWORD on $BULK_APP"
+  die "the $BULK_APP app has no MARIADB_PASSWORD secret; set it as bulk/README.md describes (Production restore setup)"
 fi
-if [[ -n "${MARIADB_PASSWORD:-}" ]]; then
+if [[ -n "${MARIADB_PASSWORD:+x}" ]]; then
   echo "Note: MARIADB_PASSWORD in this shell is not used; the restore uses the $BULK_APP secret."
 fi
 

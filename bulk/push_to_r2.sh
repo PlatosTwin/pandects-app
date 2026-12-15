@@ -534,8 +534,8 @@ confirm_publish() {
   echo "moves the latest pointers to it, and stamps a changelog release from"
   echo "commit ${PUBLISH_COMMIT}."
   printf 'Type publish to continue: '
-  read -r answer || true
-  if [ "$answer" != "publish" ]; then
+  # Exact match, no trimming. A last line without a newline does not count.
+  if ! IFS= read -r answer || [ "$answer" != "publish" ]; then
     echo ""
     echo "❌ Not confirmed. Nothing was published."
     exit 1
