@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { PageShell } from "@/components/PageShell";
 import { LegalAcceptancePrompt } from "@/components/auth/LegalAcceptancePrompt";
@@ -12,6 +12,7 @@ import {
 import { navigateToNextPath, nextPathRequiresDocumentNavigation, safeNextPath } from "@/lib/auth-next";
 import { setSessionToken } from "@/lib/auth-session";
 import { authSessionTransport } from "@/lib/auth-transport";
+import { errorMessage } from "@/lib/api/client";
 
 type VerifyState =
   | { kind: "loading" }
@@ -50,6 +51,7 @@ export default function VerifyEmail() {
     await refresh();
     navigateToNextPath(navigate, payload.next_path, { replace: true });
   };
+  const finishSessionAfterExchange = useEffectEvent(finishSession);
 
   useEffect(() => {
     if (status !== "authenticated" || !nextPathRequiresDocumentNavigation(nextPath)) {
@@ -83,9 +85,9 @@ export default function VerifyEmail() {
           });
           return;
         }
-        await finishSession(result);
+        await finishSessionAfterExchange(result);
       } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
+        setError(errorMessage(err, String(err)));
         setState({ kind: "done" });
       }
     };
@@ -103,7 +105,7 @@ export default function VerifyEmail() {
       });
       await finishSession(result);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err, String(err)));
     } finally {
       setSubmitting(false);
     }
