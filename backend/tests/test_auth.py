@@ -16,6 +16,7 @@ from typing import cast
 from sqlalchemy import text
 
 from backend.tests.support.app_case import AuthDbTestCase
+from backend.tests.support.assertions import assert_error
 from backend.app import create_test_app
 from backend.extensions import db
 from backend.models.auth import ApiKey, ApiUsageDaily, AuthExternalSubject, AuthOAuthAuthorizationCode, AuthOAuthClient, AuthOAuthRefreshToken, AuthOAuthUserGrant, AuthUser, LegalAcceptance
@@ -235,7 +236,7 @@ class AuthFlowTests(AuthDbTestCase):
         self.assertIn("pdcts_session=;", set_cookie)
 
         res = client.get("/v1/auth/me")
-        self.assertEqual(res.status_code, 401)
+        assert_error(self, res, 401, "unauthorized")
 
     def test_logout_revokes_bearer_session(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
@@ -256,7 +257,7 @@ class AuthFlowTests(AuthDbTestCase):
         res = client.get(
             "/v1/auth/me", headers={"Authorization": f"Bearer {session_token}"}
         )
-        self.assertEqual(res.status_code, 401)
+        assert_error(self, res, 401, "unauthorized")
 
     def test_flag_inaccurate_requires_auth_and_validates(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
@@ -324,7 +325,7 @@ class AuthFlowTests(AuthDbTestCase):
                 "issue_types": ["Something else"],
             },
         )
-        self.assertEqual(res.status_code, 400)
+        assert_error(self, res, 400, "bad_request")
 
     def test_flag_inaccurate_rejects_ineligible_agreement(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
@@ -473,7 +474,7 @@ class AuthFlowTests(AuthDbTestCase):
             },
         )
 
-        self.assertEqual(res.status_code, 409)
+        assert_error(self, res, 409, "conflict")
 
         res = client.post(
             "/v1/auth/flag-inaccurate",
@@ -484,7 +485,7 @@ class AuthFlowTests(AuthDbTestCase):
                 "issue_types": ["Corrupted formatting"],
             },
         )
-        self.assertEqual(res.status_code, 400)
+        assert_error(self, res, 400, "bad_request")
 
         with patch.object(backend_app, "_is_agreement_section_eligible", return_value=True):
             res = client.post(
@@ -508,7 +509,7 @@ class AuthFlowTests(AuthDbTestCase):
                 "issue_types": ["Not a real option"],
             },
         )
-        self.assertEqual(res.status_code, 400)
+        assert_error(self, res, 400, "bad_request")
 
     def test_zitadel_oauth_start_and_complete_links_identity(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
@@ -615,7 +616,7 @@ class AuthFlowTests(AuthDbTestCase):
                 "message": "Missing issue types.",
             },
         )
-        self.assertEqual(res.status_code, 400)
+        assert_error(self, res, 400, "validation_error")
 
         res = client.post(
             "/v1/auth/flag-inaccurate",
@@ -626,7 +627,7 @@ class AuthFlowTests(AuthDbTestCase):
                 "issue_types": [],
             },
         )
-        self.assertEqual(res.status_code, 400)
+        assert_error(self, res, 400, "bad_request")
 
     def test_zitadel_website_auth_auto_links_existing_verified_user(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
@@ -2693,7 +2694,7 @@ class AuthFlowTests(AuthDbTestCase):
             headers={"Content-Type": "application/json", "Zitadel-Signature": "t=1,v1=bad"},
         )
 
-        self.assertEqual(res.status_code, 401)
+        assert_error(self, res, 401, "unauthorized")
 
     def test_password_login_requires_terms_and_email_verification_for_pending_signup(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
@@ -3193,7 +3194,7 @@ class AuthFlowTests(AuthDbTestCase):
                 "refresh_token": refresh_token_v2,
             },
         )
-        self.assertEqual(second_refresh.status_code, 400)
+        assert_error(self, second_refresh, 400, "invalid_grant")
 
     def test_refresh_token_grant_rejects_client_without_refresh_token_registration(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "cookie"
@@ -3243,7 +3244,7 @@ class AuthFlowTests(AuthDbTestCase):
                 "refresh_token": raw_refresh,
             },
         )
-        self.assertEqual(refreshed.status_code, 400)
+        assert_error(self, refreshed, 400, "unauthorized_client")
 
     def test_authorization_code_grant_rejects_client_without_authorization_code_registration(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "cookie"
@@ -3299,7 +3300,7 @@ class AuthFlowTests(AuthDbTestCase):
                 "code_verifier": "good-verifier",
             },
         )
-        self.assertEqual(token.status_code, 400)
+        assert_error(self, token, 400, "unauthorized_client")
 
     def test_oauth_authorize_returns_login_bridge_when_session_transport_is_bearer(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
@@ -4010,14 +4011,14 @@ class AuthFlowTests(AuthDbTestCase):
             json={"client_id": client_id, "redirect_uri": "https://codex.example.com/callback", "scope": "totally:made-up"},
             headers={"X-CSRF-Token": csrf, "Content-Type": "application/json"},
         )
-        self.assertEqual(bad_scope.status_code, 400)
+        assert_error(self, bad_scope, 400, "bad_request")
 
         unknown_client = client.post(
             "/v1/auth/oauth/consent",
             json={"client_id": "does-not-exist", "redirect_uri": "https://codex.example.com/callback", "scope": "agreements:read"},
             headers={"X-CSRF-Token": csrf, "Content-Type": "application/json"},
         )
-        self.assertEqual(unknown_client.status_code, 400)
+        assert_error(self, unknown_client, 400, "bad_request")
 
     def test_oauth_consent_endpoint_widens_existing_grant(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "cookie"
@@ -4082,7 +4083,7 @@ class AuthFlowTests(AuthDbTestCase):
             {"client_id": client_id, "redirect_uri": "https://claude.ai/api/mcp/auth_callback", "scope": "agreements:read"},
         ):
             res = client.post("/v1/auth/oauth/consent", json=payload, headers=headers)
-            self.assertEqual(res.status_code, 400, payload)
+            assert_error(self, res, 400, "bad_request")
         ok = client.post(
             "/v1/auth/oauth/consent",
             json={"client_id": client_id, "redirect_uri": "https://evil.example/cb", "scope": "agreements:read"},
@@ -4183,7 +4184,7 @@ class AuthFlowTests(AuthDbTestCase):
                 "/v1/auth/login/password",
                 json={"email": "brute@example.com", "password": "wrong"},
             )
-            self.assertEqual(res.status_code, 401)
+            assert_error(self, res, 401, "unauthorized")
 
         # Account is now locked. The next attempt — even with the CORRECT
         # password — must 429, proving the throttle is account-scoped and
@@ -4205,7 +4206,7 @@ class AuthFlowTests(AuthDbTestCase):
             "/v1/auth/login/password",
             json={"email": "bystander@example.com", "password": "wrong"},
         )
-        self.assertEqual(other.status_code, 401)
+        assert_error(self, other, 401, "unauthorized")
 
     def test_login_success_clears_per_account_failure_counter(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
@@ -4556,7 +4557,7 @@ class AuthFlowTests(AuthDbTestCase):
             json={"confirm": "nope"},
             headers={"X-CSRF-Token": csrf},
         )
-        self.assertEqual(res.status_code, 400)
+        assert_error(self, res, 400, "bad_request")
         with self.app.app_context():
             self.assertIsNotNone(api_keys_module.lookup_api_key(api_key))
 
@@ -4568,7 +4569,7 @@ class AuthFlowTests(AuthDbTestCase):
         self.assertEqual(res.status_code, 200)
 
         res = client.get("/v1/auth/me")
-        self.assertEqual(res.status_code, 401)
+        assert_error(self, res, 401, "unauthorized")
 
         with self.app.app_context():
             self.assertIsNone(api_keys_module.lookup_api_key(api_key))
@@ -4763,7 +4764,7 @@ class AuthFlowTests(AuthDbTestCase):
             self.assertIsNone(key_row.last_used_at)
 
         res = client.get("/v1/auth/me", headers={"X-API-Key": f"  {api_key}  "})
-        self.assertEqual(res.status_code, 401)
+        assert_error(self, res, 401, "unauthorized")
 
         with self.app.app_context():
             key_row = ApiKey.query.filter_by(prefix=api_key[:18]).first()
@@ -4827,7 +4828,7 @@ class AuthFlowTests(AuthDbTestCase):
             f"/v1/auth/usage?period=1w&api_key_id={key_id}",
             headers={"Authorization": f"Bearer {token}"},
         )
-        self.assertEqual(res.status_code, 404)
+        assert_error(self, res, 404, "not_found")
 
     def test_api_key_last_used_updates_are_throttled(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
@@ -4853,7 +4854,7 @@ class AuthFlowTests(AuthDbTestCase):
 
             with patch("backend.app.time.time", return_value=1000.0):
                 res = client.get("/v1/auth/me", headers={"X-API-Key": api_key})
-                self.assertEqual(res.status_code, 401)
+                assert_error(self, res, 401, "unauthorized")
             with self.app.app_context():
                 key_row = ApiKey.query.filter_by(prefix=api_key[:18]).first()
                 if key_row is None:
@@ -4863,7 +4864,7 @@ class AuthFlowTests(AuthDbTestCase):
 
             with patch("backend.app.time.time", return_value=1001.0):
                 res = client.get("/v1/auth/me", headers={"X-API-Key": api_key})
-                self.assertEqual(res.status_code, 401)
+                assert_error(self, res, 401, "unauthorized")
             with self.app.app_context():
                 key_row = ApiKey.query.filter_by(prefix=api_key[:18]).first()
                 if key_row is None:
@@ -4872,7 +4873,7 @@ class AuthFlowTests(AuthDbTestCase):
 
             with patch("backend.app.time.time", return_value=1401.0):
                 res = client.get("/v1/auth/me", headers={"X-API-Key": api_key})
-                self.assertEqual(res.status_code, 401)
+                assert_error(self, res, 401, "unauthorized")
             with self.app.app_context():
                 key_row = ApiKey.query.filter_by(prefix=api_key[:18]).first()
                 if key_row is None:
@@ -4989,13 +4990,13 @@ class AuthFlowTests(AuthDbTestCase):
         self.assertEqual(all_by_day[1].get("count"), 4)
 
         res = client.get("/v1/auth/usage?period=90d", headers={"Authorization": f"Bearer {token}"})
-        self.assertEqual(res.status_code, 400)
+        assert_error(self, res, 400, "bad_request")
 
         res = client.get(
             "/v1/auth/usage?api_key_id=00000000-0000-0000-0000-000000000000",
             headers={"Authorization": f"Bearer {token}"},
         )
-        self.assertEqual(res.status_code, 404)
+        assert_error(self, res, 404, "not_found")
 
     def test_password_login_pending_block_path_invokes_enumeration_delay(self):
         # Unverified user with a Zitadel link triggers the local fast-path
@@ -5047,7 +5048,7 @@ class AuthFlowTests(AuthDbTestCase):
         finally:
             os.environ.pop("FLY_APP_NAME", None)
 
-        self.assertEqual(res.status_code, 503)
+        assert_error(self, res, 503, "service_unavailable")
 
     def test_password_signup_fails_closed_when_turnstile_unconfigured_on_fly(self):
         os.environ["FLY_APP_NAME"] = "pandects-test"
@@ -5067,7 +5068,7 @@ class AuthFlowTests(AuthDbTestCase):
         finally:
             os.environ.pop("FLY_APP_NAME", None)
 
-        self.assertEqual(res.status_code, 503)
+        assert_error(self, res, 503, "service_unavailable")
 
     def test_signup_existing_account_log_does_not_leak_raw_email(self):
         # The endpoint masks existing-vs-new in its response shape; the log

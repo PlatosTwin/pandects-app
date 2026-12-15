@@ -19,6 +19,7 @@ from werkzeug.exceptions import BadRequest
 from werkzeug.serving import BaseWSGIServer, make_server
 
 from backend.tests.support.app_case import MainDbTestCase
+from backend.tests.support.assertions import assert_error
 
 if TYPE_CHECKING:
     from backend.auth.mcp_runtime import ExternalIdentity
@@ -1093,7 +1094,7 @@ class McpTests(McpFixtureCase):
     def test_authorization_server_metadata_rejects_unknown_issuer_path(self):
         client = self.app.test_client()
         res = client.get("/.well-known/oauth-authorization-server/bogus/path")
-        self.assertEqual(res.status_code, 404)
+        assert_error(self, res, 404, "not_found")
 
     def test_openid_configuration_served_at_host_root(self):
         client = self.app.test_client()

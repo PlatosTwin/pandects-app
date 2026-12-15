@@ -12,6 +12,7 @@ from sqlalchemy import text
 from backend.core.caching import clear_all_ttl_caches
 
 from backend.tests.support.main_dataset import MainRoutesTestCase
+from backend.tests.support.assertions import assert_error
 
 
 class AgreementRoutesTests(MainRoutesTestCase):
@@ -122,7 +123,7 @@ class AgreementRoutesTests(MainRoutesTestCase):
     def test_agreements_bulk_include_xml_forbidden_for_anonymous(self):
         client = self.app.test_client()
         res = client.get("/v1/agreements?include_xml=true")
-        self.assertEqual(res.status_code, 403)
+        assert_error(self, res, 403, "forbidden")
 
     def test_agreements_bulk_include_xml_with_api_key(self):
         client = self.app.test_client()
@@ -266,7 +267,7 @@ class AgreementRoutesTests(MainRoutesTestCase):
     def test_agreements_bulk_rejects_standard_id_filter(self):
         client = self.app.test_client()
         res = client.get("/v1/agreements?standard_id=s1")
-        self.assertEqual(res.status_code, 400)
+        assert_error(self, res, 400, "bad_request")
 
     def test_search_agreements_returns_aggregated_matches(self):
         client = self.app.test_client()
@@ -484,7 +485,7 @@ class AgreementRoutesTests(MainRoutesTestCase):
     def test_get_agreement_rejects_old_verified_when_latest_xml_is_invalid(self):
         client = self.app.test_client()
         res = client.get("/v1/agreements/a4")
-        self.assertEqual(res.status_code, 404)
+        assert_error(self, res, 404, "not_found")
 
     def test_agreement_redaction_for_anonymous(self):
         client = self.app.test_client()
@@ -768,7 +769,7 @@ class AgreementRoutesTests(MainRoutesTestCase):
             ["a2"],
         )
         res = self.app.test_client().get("/v1/agreements?filed_after=2021/02/01")
-        self.assertEqual(res.status_code, 422)
+        assert_error(self, res, 422, "validation_error")
 
     def test_agreement_filters_agree_across_list_and_search_routes(self):
         cases = [

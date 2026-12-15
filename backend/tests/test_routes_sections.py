@@ -11,6 +11,7 @@ from backend.services.search_counts import search_count_store
 from backend.services.taxonomy_service import clear_reference_caches
 
 from backend.tests.support.main_dataset import MainRoutesTestCase
+from backend.tests.support.assertions import assert_error
 
 _COUNT_POLICY = "backend.services.search_count_policy"
 
@@ -465,7 +466,7 @@ class SectionRoutesTests(MainRoutesTestCase):
     def test_search_with_invalid_metadata_field(self):
         client = self.app.test_client()
         res = client.get("/v1/sections?metadata=not_a_field&page=1&page_size=10")
-        self.assertEqual(res.status_code, 422)
+        assert_error(self, res, 422, "validation_error")
 
     def test_sections_search_boots_and_serves_non_text_queries_without_text_index_table(self):
         with patch.object(self.app_module, "SectionTextSearch", None):
@@ -508,12 +509,12 @@ class SectionRoutesTests(MainRoutesTestCase):
     def test_get_section_by_uuid_rejects_stale_version(self):
         client = self.app.test_client()
         res = client.get("/v1/sections/00000000-0000-0000-0000-000000000002")
-        self.assertEqual(res.status_code, 404)
+        assert_error(self, res, 404, "not_found")
 
     def test_get_section_by_uuid_rejects_old_verified_when_latest_xml_is_invalid(self):
         client = self.app.test_client()
         res = client.get("/v1/sections/00000000-0000-0000-0000-000000000041")
-        self.assertEqual(res.status_code, 404)
+        assert_error(self, res, 404, "not_found")
 
     def test_get_agreement_and_get_section_carry_canonical_ids(self):
         client = self.app.test_client()
