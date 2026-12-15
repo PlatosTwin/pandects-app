@@ -470,11 +470,46 @@ class ModuleImportSideEffectTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr[-2000:])
 
-    def test_importing_the_trainer_still_seeds_at_import(self) -> None:
+    def test_importing_the_trainer_skips_rng_seeding(self) -> None:
+        result = _run_python(
+            """
+            import random
+            import numpy as np
+            import torch
+
+            def rng_state():
+                return (
+                    random.getstate(),
+                    np.random.get_state()[1].tobytes(),
+                    torch.random.get_rng_state().numpy().tobytes(),
+                    torch.get_float32_matmul_precision(),
+                )
+
+            before = rng_state()
+            import etl.models.taxonomy.ml.taxonomy
+            assert rng_state() == before, "importing the trainer changed RNG or matmul state"
+            """
+        )
+        self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+
+    def test_creating_a_trainer_seeds_and_sets_matmul_precision(self) -> None:
         result = _run_python(
             """
             import torch
-            import etl.models.taxonomy.ml.taxonomy
+            from etl.models.taxonomy.ml.taxonomy import TaxonomyConfig, TaxonomyTrainer
+
+            torch.manual_seed(7)
+            torch.set_float32_matmul_precision("highest")
+            _ = TaxonomyTrainer(
+                TaxonomyConfig(
+                    data_parquet="unused.parquet",
+                    model_name="unused",
+                    label_list=["a"],
+                    mode="tfidf",
+                    num_trials=1,
+                    max_epochs=1,
+                )
+            )
             assert torch.initial_seed() == 42, torch.initial_seed()
             assert torch.get_float32_matmul_precision() == "high"
             """

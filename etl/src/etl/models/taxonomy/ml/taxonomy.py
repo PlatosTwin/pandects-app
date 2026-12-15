@@ -71,9 +71,6 @@ from .inference import LogitsOutput, TaxonomyInference
 from .model_score import normalized_weights, validate_model_score_weights
 from .title_rules import resolve_title_rule_label, sort_prefix_rules
 
-_ = seed_everything(42, workers=True, verbose=False)
-torch.set_float32_matmul_precision("high")
-
 logger = logging.getLogger(__name__)
 
 PrecisionInput = Literal["bf16-mixed", "32-true"]
@@ -119,6 +116,16 @@ class TaxonomyConfig:
     output_dir: str | None = None
 
 
+def _seed_and_set_matmul_precision() -> None:
+    """Seed every random generator and set the float32 matmul precision for a run.
+
+    Called by the trainer and the CLI, never at import: importing this module
+    must not change global random or torch state.
+    """
+    _ = seed_everything(42, workers=True, verbose=False)
+    torch.set_float32_matmul_precision("high")
+
+
 def _artifact_path(output_dir: str | None, default_path: str) -> str:
     """The artifact's default path, or the same file name inside `output_dir`."""
     if output_dir is None:
@@ -136,6 +143,7 @@ class TaxonomyTrainer:
     """
 
     def __init__(self, cfg: TaxonomyConfig) -> None:
+        _seed_and_set_matmul_precision()
         self.cfg: TaxonomyConfig = cfg
         self._validate_model_score_config()
         if float(self.cfg.gradient_clip_val) < 0.0:
@@ -2002,6 +2010,7 @@ def main() -> None:
     """
     args = _parse_cli_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
+    _seed_and_set_matmul_precision()
     if args.mode == "train":
         cfg = TaxonomyConfig(
             data_parquet=str(args.data_parquet),

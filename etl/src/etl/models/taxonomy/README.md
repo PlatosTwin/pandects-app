@@ -14,7 +14,7 @@ The default `taxonomy_mode` in `etl/configs/pipeline_config.yaml` is `llm`. In t
 | File | Contents |
 |---|---|
 | `inference.py` | `TaxonomyInference`. `defs/resources.py` loads it as the `TaxonomyModel` resource. Importing it does not import Optuna or seed the random generators. |
-| `taxonomy.py` | `TaxonomyTrainer` (Optuna search, then a final fit and per-class threshold tuning) and the CLI. Importing it calls `seed_everything(42)` and sets the float32 matmul precision to `high`. |
+| `taxonomy.py` | `TaxonomyTrainer` (Optuna search, then a final fit and per-class threshold tuning) and the CLI. Creating a `TaxonomyTrainer` or running the CLI calls `seed_everything(42)` and sets the float32 matmul precision to `high`. Importing the module does neither. |
 | `taxonomy_classes.py` | `TaxonomyClassifier` (the Lightning module) and the data modules. |
 | `title_rules.py` | The title-rule lookup that the trainer and inference share. |
 | `model_score.py` | The model-score weights and their checks, shared by the trainer and `TaxonomyClassifier`. |
