@@ -49,6 +49,7 @@ from backend.routes.auth.zitadel_config import (
     _zitadel_scopes,
     _zitadel_token_endpoint,
 )
+from backend.core.config import SUPPORT_CONTACT_EMAIL
 from backend.core.deps import AuthDeps
 
 
@@ -65,6 +66,11 @@ _PASSWORD_MAX_LENGTH_MESSAGE = account.PASSWORD_MAX_LENGTH_MESSAGE
 # calls with its own service token, so they must stay one plain path segment.
 # Zitadel's own ids are numeric; ids this app creates are UUIDs.
 _ZITADEL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.@-]{0,199}$")
+
+# Spelled out so the address in an error message is not read as a mail link.
+_SUPPORT_CONTACT_EMAIL_SPELLED_OUT = (
+    SUPPORT_CONTACT_EMAIL.replace("@", " [at] ").replace(".", " [dot] ")
+)
 
 
 def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
@@ -656,7 +662,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
                         description=(
                             "We could not send a verification email for this account. "
                             "To finish setting it up, please contact Nikita Bogdanov at "
-                            "nmbogdan [at] alumni [dot] stanford [dot] edu."
+                            f"{_SUPPORT_CONTACT_EMAIL_SPELLED_OUT}."
                         ),
                     )
                 deps.db.session.commit()
