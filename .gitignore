@@ -69,6 +69,7 @@ etl/sql/migrations/*
 !etl/sql/migrations/20261022_reader_index.sql
 !etl/sql/migrations/20261214_agent_review.sql
 !etl/sql/migrations/20261215_summary_tables.sql
+!etl/sql/migrations/20261215_tax_module_llm_requests.sql
 *.csv
 !etl/src/etl/models/ner/configs/grid.csv
 *.parquet

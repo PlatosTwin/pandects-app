@@ -25,6 +25,7 @@ AGREEMENT_KEYED_DELETE_TABLES = (
     "ai_repair_source_verdicts",
     "transaction_charts",
     "tx_metadata_web_failures",
+    "tax_module_llm_requests",
     "pipeline_job_run_agreements",
 )
 PAGE_KEYED_DELETE_TABLES = (
