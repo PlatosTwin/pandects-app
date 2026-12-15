@@ -45,7 +45,10 @@ XML text-repair helpers, all pure:
 | `raw_block_joins.py` | domain: `b_html_format`, `f_xml`, `raw_spaces` | Join paragraphs that the raw HTML prints as one block; parses HTML strings |
 | `raw_spaces.py` | domain: `f_xml` | Restore lost word spaces and drop added ones, using the filed page |
 | `txt_underlines.py` | domain: `f_xml` | Remove underline dash runs fused into `.txt` page text |
-| `xml_tag_repairs.py` | domain: `sentence_split_titles`, `xml_df_repairs` | Tag-boundary repairs for XML generation |
+| `xml_tag_repairs.py` | domain: `missing_heading_tags`, `sentence_split_titles`, `xml_df_repairs` | Tag-boundary repairs for XML generation |
+| `missing_heading_tags.py` | domain: `xml_df_repairs` | Tag an untagged section heading whose number fills a numbering gap |
+| `heading_text.py` | domain: `missing_heading_tags`, `sentence_split_titles` | Word helpers for heading titles (title case, sentence openers) |
+| `roman.py` | domain: `heading_titles`, `page_furniture`, `xml_hard_rules`, `xml_tag_repairs` | Roman numeral conversion |
 | `sentence_split_titles.py` | domain: `xml_df_repairs` | Move a section's closing tag out of the clause's first sentence |
 
 The `page_furniture/` package, one module per rule set. Importers use `etl.domain.page_furniture`:
