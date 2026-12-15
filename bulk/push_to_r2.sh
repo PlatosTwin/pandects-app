@@ -255,7 +255,8 @@ write_db_option_files() {
   escaped="$(printf '%s' "$MARIADB_PASSWORD" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')"
   (umask 077 && printf '[client]\npassword="%s"\n' "$escaped" > "${DB_OPTION_DIR}/client.cnf")
   escaped="$(printf '%s' "$MARIADB_PASSWORD" | sed -e 's/\\/\\\\/g' -e 's/ /\\s/g' -e $'s/\t/\\\\t/g')"
-  (umask 077 && printf '[mydumper]\npassword=%s\n' "$escaped" > "${DB_OPTION_DIR}/mydumper.cnf")
+  # Always quoted: mydumper removes one pair of quotes around a value.
+  (umask 077 && printf '[mydumper]\npassword="%s"\n' "$escaped" > "${DB_OPTION_DIR}/mydumper.cnf")
 }
 
 REPORT_KEPT_ARTIFACTS=0

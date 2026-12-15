@@ -187,10 +187,16 @@ def mariadb_client_option_text(password: str) -> str:
 
 
 def mydumper_option_text(group: str, password: str) -> str:
-    """A GLib key file group for --defaults-file of mydumper or myloader."""
+    """A GLib key file group for --defaults-file of mydumper or myloader.
+
+    The value is always in double quotes. mydumper 0.21.1 and myloader 0.10.0
+    remove one pair of quotes around a value, so an unquoted password that
+    starts and ends with a quote would lose them. A quote inside the value
+    is kept as it is.
+    """
     _check_password(password)
     escaped = password.replace("\\", "\\\\").replace(" ", "\\s").replace("\t", "\\t")
-    return f"[{group}]\npassword={escaped}\n"
+    return f'[{group}]\npassword="{escaped}"\n'
 
 
 def write_private_file(path: Path, text: str) -> None:

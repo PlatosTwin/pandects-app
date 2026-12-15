@@ -144,7 +144,13 @@ class PushScriptFunctionTests(unittest.TestCase):
             )
 
     def test_db_option_files_match_the_python_writers(self) -> None:
-        password = ' p w#"q\\z;$x`\t'
+        for password in (
+            ' p w#"q\\z;$x`\t', '"', "'", '"quoted"', "'single'", '"#', "'\"'",
+        ):
+            with self.subTest(password=password):
+                self._check_db_option_files_match(password)
+
+    def _check_db_option_files_match(self, password: str) -> None:
         with TemporaryDirectory() as tmpdir:
             result = subprocess.run(
                 [
@@ -434,32 +440,49 @@ class BulkSyncMetadataTests(unittest.TestCase):
         )
         self.assertEqual(fake_client.calls[2][0], "download_file")
         self.assertEqual(fake_client.calls[2][2], manifest["logical_key"])
-        self.assertEqual(len(subprocess_calls), 6)
+        self.assertEqual(len(subprocess_calls), 8)
         self.assertEqual(subprocess_calls[0], ["myloader", "--help"])
+        # Both logins are checked before the DROP.
         self.assertEqual(subprocess_calls[1][0], "mariadb")
-        self.assertIn("DROP DATABASE IF EXISTS `pdx`", subprocess_calls[1][-1])
-        self.assertEqual(subprocess_calls[2][0], "myloader")
-        self.assertIn("--optimize-keys", subprocess_calls[2])
-        optimize_index = subprocess_calls[2].index("--optimize-keys")
-        self.assertEqual(subprocess_calls[2][optimize_index + 1], "AFTER_IMPORT_PER_TABLE")
-        self.assertNotIn("--innodb-optimize-keys", subprocess_calls[2])
+        self.assertEqual(subprocess_calls[1][-2:], ["-e", "SELECT 1"])
+        probe = subprocess_calls[2]
+        self.assertEqual(probe[0], "myloader")
+        probe_dir = probe[probe.index("--directory") + 1]
+        self.assertEqual(Path(probe_dir).name, "myloader_probe")
+        self.assertEqual(self._probe_dir_files[probe_dir], ["metadata"])
+        self.assertEqual(probe[probe.index("--threads") + 1], "1")
         self.assertEqual(subprocess_calls[3][0], "mariadb")
-        self.assertIn("information_schema.STATISTICS", subprocess_calls[3][-1])
-        self.assertEqual(subprocess_calls[4][0], "mariadb")
-        self.assertIn("SELECT 'section_text_search', COUNT(*)", subprocess_calls[4][-1])
+        self.assertIn("DROP DATABASE IF EXISTS `pdx`", subprocess_calls[3][-1])
+        self.assertEqual(subprocess_calls[4][0], "myloader")
+        self.assertEqual(
+            subprocess_calls[4][subprocess_calls[4].index("--directory") + 1],
+            str(extract_root),
+        )
+        self.assertIn("--optimize-keys", subprocess_calls[4])
+        optimize_index = subprocess_calls[4].index("--optimize-keys")
+        self.assertEqual(subprocess_calls[4][optimize_index + 1], "AFTER_IMPORT_PER_TABLE")
+        self.assertNotIn("--innodb-optimize-keys", subprocess_calls[4])
         self.assertEqual(subprocess_calls[5][0], "mariadb")
-        self.assertIn("source_xml_sha256", subprocess_calls[5][-1])
+        self.assertIn("information_schema.STATISTICS", subprocess_calls[5][-1])
+        self.assertEqual(subprocess_calls[6][0], "mariadb")
+        self.assertIn("SELECT 'section_text_search', COUNT(*)", subprocess_calls[6][-1])
+        self.assertEqual(subprocess_calls[7][0], "mariadb")
+        self.assertIn("source_xml_sha256", subprocess_calls[7][-1])
         # The password reaches mariadb and myloader only through 0600 option
         # files, which are gone once the restore returns.
         for call in subprocess_calls:
             self.assertFalse(any(_DB_PASSWORD in arg or "--password" in arg for arg in call))
-        for call in (subprocess_calls[1], *subprocess_calls[3:]):
+        for call in (subprocess_calls[1], subprocess_calls[3], *subprocess_calls[5:]):
             self.assertTrue(call[1].startswith("--defaults-extra-file="), call)
             self.assertEqual(
                 self._option_files[call[1].split("=", 1)[1]],
                 (bulk_common.mariadb_client_option_text(_DB_PASSWORD), 0o600),
             )
-        myloader_file = subprocess_calls[2][subprocess_calls[2].index("--defaults-file") + 1]
+        self.assertEqual(
+            probe[probe.index("--defaults-file") + 1],
+            subprocess_calls[4][subprocess_calls[4].index("--defaults-file") + 1],
+        )
+        myloader_file = subprocess_calls[4][subprocess_calls[4].index("--defaults-file") + 1]
         self.assertEqual(
             self._option_files[myloader_file],
             (bulk_common.mydumper_option_text("myloader", _DB_PASSWORD), 0o600),
@@ -478,7 +501,7 @@ class BulkSyncMetadataTests(unittest.TestCase):
         )
         _, subprocess_calls, _, _ = self._run_restore_backup(myloader_help=help_text)
 
-        myloader_call = subprocess_calls[2]
+        myloader_call = subprocess_calls[4]
         self.assertEqual(myloader_call[0], "myloader")
         self.assertIn("--innodb-optimize-keys", myloader_call)
         self.assertNotIn("--optimize-keys", myloader_call)
@@ -492,7 +515,7 @@ class BulkSyncMetadataTests(unittest.TestCase):
         )
         _, subprocess_calls, _, _ = self._run_restore_backup(myloader_help=help_text)
 
-        myloader_call = subprocess_calls[2]
+        myloader_call = subprocess_calls[4]
         self.assertEqual(myloader_call[0], "myloader")
         self.assertNotIn("--optimize-keys", myloader_call)
         self.assertNotIn("--innodb-optimize-keys", myloader_call)
@@ -516,14 +539,40 @@ class BulkSyncMetadataTests(unittest.TestCase):
 
         self.assertEqual(self._last_subprocess_calls, [["myloader", "--help"]])
 
+    def test_restore_backup_aborts_before_drop_when_a_login_check_fails(self) -> None:
+        help_text = "  --directory  Directory of the dump to import\n  --defaults-file  x\n"
+        # Call 1 is the mariadb login check; call 2 is the myloader probe.
+        for fail_call in (1, 2):
+            with self.subTest(fail_call=fail_call):
+                with self.assertRaises(subprocess.CalledProcessError):
+                    self._run_restore_backup(myloader_help=help_text, fail_call=fail_call)
+                calls = self._last_subprocess_calls
+                self.assertEqual(len(calls), fail_call + 1)
+                self.assertFalse(any("DROP DATABASE" in " ".join(call) for call in calls))
+
+    def test_restore_backup_aborts_before_drop_on_unexpected_login_output(self) -> None:
+        help_text = "  --directory  Directory of the dump to import\n  --defaults-file  x\n"
+        with self.assertRaisesRegex(Exception, "login check returned"):
+            self._run_restore_backup(myloader_help=help_text, login_output="")
+        calls = self._last_subprocess_calls
+        self.assertEqual(len(calls), 2)
+        self.assertFalse(any("DROP DATABASE" in " ".join(call) for call in calls))
+
     def _run_restore_backup(  # type: ignore[no-untyped-def]
-        self, *, myloader_help: str | None, logical_sha256: str | None = None
+        self,
+        *,
+        myloader_help: str | None,
+        logical_sha256: str | None = None,
+        fail_call: int | None = None,
+        login_output: str = "1\n",
     ):
         """Drive restore_backup() against fakes.
 
         ``myloader_help`` is what ``myloader --help`` prints; ``None`` makes the
         probe raise FileNotFoundError as if the binary were absent.
-        ``logical_sha256`` overrides the manifest checksum of the archive. The
+        ``logical_sha256`` overrides the manifest checksum of the archive.
+        ``fail_call`` makes the subprocess call with that index fail as
+        ``check=True`` would. ``login_output`` is what the login check prints. The
         fake client has only the calls the restore may make, so any other call
         (for example ``list_objects_v2``) fails the test. Returns
         (fake_client, subprocess_calls, extract_root, manifest). The extract
@@ -614,6 +663,8 @@ class BulkSyncMetadataTests(unittest.TestCase):
 
             option_files: dict[str, tuple[str, int]] = {}
             self._option_files = option_files
+            probe_dir_files: dict[str, list[str]] = {}
+            self._probe_dir_files = probe_dir_files
 
             def _fake_subprocess_run(args: list[str], check: bool, **kwargs):  # type: ignore[no-untyped-def]
                 subprocess_calls.append(args)
@@ -629,6 +680,14 @@ class BulkSyncMetadataTests(unittest.TestCase):
                             option_path.read_text(),
                             option_path.stat().st_mode & 0o777,
                         )
+                if args and args[0] == "myloader" and "--directory" in args:
+                    directory = Path(args[args.index("--directory") + 1])
+                    if directory != extract_root:
+                        probe_dir_files[str(directory)] = sorted(
+                            path.name for path in directory.iterdir()
+                        )
+                if len(subprocess_calls) - 1 == fail_call:
+                    raise subprocess.CalledProcessError(1, args)
                 if args == ["myloader", "--help"]:
                     self.assertFalse(check)
                     if myloader_help is None:
@@ -636,6 +695,8 @@ class BulkSyncMetadataTests(unittest.TestCase):
                     return _FakeCompletedProcess(myloader_help)
                 self.assertTrue(check)
                 command = args[-1] if args and args[0] == "mariadb" else ""
+                if command == "SELECT 1":
+                    return _FakeCompletedProcess(login_output)
                 if " UNION ALL " in command:
                     return _FakeCompletedProcess(
                         "".join(f"{table}\t1\n" for table in restore_tables)

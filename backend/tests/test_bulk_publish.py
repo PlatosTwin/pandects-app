@@ -592,8 +592,35 @@ class OptionFileTests(unittest.TestCase):
     def test_mydumper_option_text_escapes_for_glib(self) -> None:
         self.assertEqual(
             bulk_common.mydumper_option_text("myloader", " a\\b\tc"),
-            "[myloader]\npassword=\\sa\\\\b\\tc\n",
+            '[myloader]\npassword="\\sa\\\\b\\tc"\n',
         )
+
+    def test_mydumper_option_text_survives_quote_stripping(self) -> None:
+        # mydumper 0.21.1 and myloader 0.10.0 remove one pair of quotes around
+        # a value before GLib unescapes it. A real-binary check against a fake
+        # server showed that an unquoted value loses a leading quote pair.
+        def read_back(text: str) -> str:
+            value = text.split("password=", 1)[1].rstrip("\n")
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+                value = value[1:-1]
+            out, index = [], 0
+            while index < len(value):
+                if value[index] == "\\":
+                    out.append({"\\": "\\", "s": " ", "t": "\t"}[value[index + 1]])
+                    index += 2
+                else:
+                    out.append(value[index])
+                    index += 1
+            return "".join(out)
+
+        for password in (
+            '"', "'", '"quoted"', "'single'", '"#', "'\"'", '" spaced "',
+            '"\\"', "plain", " lead", "tab\there", "back\\slash",
+        ):
+            with self.subTest(password=password):
+                text = bulk_common.mydumper_option_text("myloader", password)
+                self.assertTrue(text.startswith('[myloader]\npassword="'))
+                self.assertEqual(read_back(text), password)
 
     def test_line_breaks_are_refused(self) -> None:
         for writer in (

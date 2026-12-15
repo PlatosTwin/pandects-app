@@ -53,6 +53,11 @@ writes it to two option files (mode 0600, in a private temporary folder that
 the script removes on exit) and passes `--defaults-extra-file` to `mydumper` and
 `mysqldump`. `restore_from_r2.py` does the same for `mariadb` and passes
 `--defaults-file` to `myloader`. The password must not contain a line break.
+The `mydumper` and `myloader` files always put the password in double quotes,
+because both programs remove one pair of quotes around a value. Before the
+drop, `restore_from_r2.py` checks both files: it runs `SELECT 1` through
+`mariadb`, and runs `myloader` on a folder that holds only an empty `metadata`
+file. That `myloader` run connects and sets session options, but loads nothing.
 
 Release order matters: build, converge, validate, and swap the local serving table;
 publish and verify a manifest-v2 snapshot; deploy the matching restore image; restore
@@ -161,7 +166,9 @@ Failure recovery:
   whole script, which publishes a new timestamp.
 - Push fails **at step 3c** (roll-up done, changelog upload failed): do not
   revert the repo — the release is already stamped for a published dump.
-  Re-render and upload by hand:
+  Re-render and upload by hand. `r2_publish.py upload-changelog` does not
+  read `bulk/.env`, so export `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`
+  in the shell first:
 
   ```bash
   bulk/.venv/bin/python3 bulk/changelog/render_changelog.py render --json-out /tmp/changelog.json

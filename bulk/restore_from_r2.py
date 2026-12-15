@@ -442,21 +442,14 @@ def load_and_verify(
     restore_table_row_counts: dict[str, int],
 ) -> None:
     """Reset the database, load the dump with myloader, and verify it."""
-    print("🧽 Resetting target database...")
-    reset_sql = f"DROP DATABASE IF EXISTS `{db_name}`; CREATE DATABASE `{db_name}`;"
-    subprocess.run(
-        mariadb_command(client_option_file, db_host, db_port, db_user, "-e", reset_sql),
-        check=True,
-    )
 
-    print(f"📥 Loading logical dump into remote DB (myloader, threads={myloader_threads})...")
-    subprocess.run(
-        [
+    def myloader_command(directory: Path, threads: str) -> list[str]:
+        return [
             "myloader",
             "--defaults-file",
             str(myloader_option_file),
             "--directory",
-            str(BACKUP_DIR),
+            str(directory),
             "--host",
             db_host,
             "--port",
@@ -466,13 +459,42 @@ def load_and_verify(
             "--database",
             db_name,
             "--threads",
-            str(myloader_threads),
+            threads,
             *key_optimization_args,
             "--verbose",
             "3",
-        ],
+        ]
+
+    # Check that both option files log in before the DROP: a bad password
+    # would otherwise surface only after the database is gone.
+    print("🔐 Checking database logins before the reset...")
+    login = subprocess.run(
+        mariadb_command(
+            client_option_file, db_host, db_port, db_user,
+            "--batch", "--skip-column-names", "-e", "SELECT 1",
+        ),
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    if login.stdout.strip() != "1":
+        raise Exception(f"mariadb login check returned {login.stdout.strip()!r}, not 1.")
+    # A dump folder that holds only an empty metadata file makes myloader
+    # connect, set its session options and stop, without loading anything.
+    probe_dir = myloader_option_file.parent / "myloader_probe"
+    probe_dir.mkdir()
+    (probe_dir / "metadata").touch()
+    subprocess.run(myloader_command(probe_dir, "1"), check=True)
+
+    print("🧽 Resetting target database...")
+    reset_sql = f"DROP DATABASE IF EXISTS `{db_name}`; CREATE DATABASE `{db_name}`;"
+    subprocess.run(
+        mariadb_command(client_option_file, db_host, db_port, db_user, "-e", reset_sql),
         check=True,
     )
+
+    print(f"📥 Loading logical dump into remote DB (myloader, threads={myloader_threads})...")
+    subprocess.run(myloader_command(BACKUP_DIR, str(myloader_threads)), check=True)
 
     readiness_sql = f"""
         SELECT CASE WHEN
