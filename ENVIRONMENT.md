@@ -196,6 +196,7 @@ ETL work needs private data. Most variables are `maintainer`.
 | `PANDECTS_NER_ROOT`, `PANDECTS_REPO_ROOT` | Root of the NER folder (configs, data, eval metrics, logs, model files) in `etl/src/etl/models/ner/paths.py`. `PANDECTS_REPO_ROOT` is the older name; `PANDECTS_NER_ROOT` wins when both are set. | found from the file location | no |
 | `PANDECTS_ETL_ENV_FILE` | Path of the `etl/.env` that the `python -m etl.agent` commands read when `--env-file` is not given. A git worktree has no `etl/.env`, so a command run from one names the main checkout's file. | `etl/.env` beside the code | no |
 | `SKIP_MAIN_DB_REFLECTION` | Set to `1` when ETL tools import backend modules. | unset | no |
+| `MNA_SCRATCH_ROOT` | Cluster scratch folder that holds `mna/ner/` and `overlays/mna.ext3`, for the NER training jobs (`etl/src/etl/models/ner/run-ner*.sbatch`). Pass it on the `sbatch` command line together with `--account`; see "HPC" in `etl/src/etl/models/ner/README.md`. A job without it stops at once with an error. | none | no |
 | `DATA_PATH`, `SPLIT_VERSION`, `GIT_COMMIT`, `FINAL_FLAGS`, `FROZEN_CONFIG_PATH`, `SEED`, `NUM_WORKERS` | Overrides for the NER training jobs (`etl/src/etl/models/ner/run-ner*.sbatch`). | set at the top of the script | no |
 | `INPUT`, `OUTPUT`, `MODEL`, `TP_SIZE`, `MEM_FRACTION`, `MAX_RUNNING_REQUESTS`, `TRUST_REMOTE_CODE`, `MOE_RUNNER_BACKEND`, `MAX_NEW_TOKENS`, `LOG_LEVEL` | Overrides for the DeepSeek batch job, `etl/src/etl/models/taxonomy/deepseek/run_inference.sbatch`. | set at the top of the script | no |
 
