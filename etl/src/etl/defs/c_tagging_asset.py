@@ -1,6 +1,6 @@
 """Apply NER tagging to processed pages and persist outputs."""
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
 
+from collections.abc import Sequence
 from typing import cast
 
 import dagster as dg
@@ -60,6 +60,7 @@ def _run_tagging_for_agreements(
     # holds a connection or an InnoDB snapshot.
     while True:
         with engine.begin() as conn:
+            agreement_uuids: Sequence[str]
             if scoped_uuids:
                 agreement_uuids = (
                     conn.execute(
@@ -130,7 +131,7 @@ def _run_tagging_for_agreements(
             context.log.exception("%s: error upserting tags", log_prefix)
             raise
         processed_agreement_uuids.update(
-            str(row["agreement_uuid"])
+            str(row["agreement_uuid"])  # pyright: ignore[reportAny]
             for row in rows_mapping
             if row.get("agreement_uuid") is not None
         )
@@ -163,10 +164,13 @@ def _select_tagging_scope(
         with engine.begin() as conn:
             agreement_uuids = [
                 str(row)
-                for row in conn.execute(
-                    text(canonical_tagging_queue_sql(schema)),
-                    {"last_uuid": last_uuid, "batch_size": agreement_batch_size},
-                ).scalars().all()
+                for row in cast(
+                    "Sequence[object]",
+                    conn.execute(
+                        text(canonical_tagging_queue_sql(schema)),
+                        {"last_uuid": last_uuid, "batch_size": agreement_batch_size},
+                    ).scalars().all(),
+                )
             ]
             if not agreement_uuids:
                 break

@@ -1,5 +1,5 @@
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
-from typing import List
+from collections.abc import Sequence
+
 
 import dagster as dg
 from dagster import AssetExecutionContext
@@ -20,7 +20,7 @@ from etl.utils.logical_job_runs import load_active_scope_for_job, run_managed_st
 def _stored_repair_request_ids_for_scope(
     conn: Connection,
     schema: str,
-    agreement_uuids: List[str],
+    agreement_uuids: list[str],
 ) -> set[str]:
     """Completed full-page and source-text requests for the scope's current invalid XML.
 
@@ -38,7 +38,7 @@ def _stored_repair_request_ids_for_scope(
     pages_table = f"{schema}.pages"
     tagged_outputs_table = f"{schema}.tagged_outputs"
     xml_table = f"{schema}.xml"
-    full_request_ids = (
+    full_request_ids: Sequence[object] = (
         conn.execute(
             text(
                 f"""
@@ -64,7 +64,7 @@ def _stored_repair_request_ids_for_scope(
         .scalars()
         .all()
     )
-    source_request_ids = (
+    source_request_ids: Sequence[object] = (
         conn.execute(
             text(
                 f"""
@@ -94,7 +94,7 @@ def _stored_repair_request_ids_for_scope(
 def _agreements_with_tags_newer_than_latest_xml(
     conn: Connection,
     schema: str,
-    agreement_uuids: List[str],
+    agreement_uuids: list[str],
 ) -> set[str]:
     """Agreements whose body tags changed after their latest XML was built.
 
@@ -103,7 +103,7 @@ def _agreements_with_tags_newer_than_latest_xml(
     """
     if not agreement_uuids:
         return set()
-    rows = (
+    rows: Sequence[object] = (
         conn.execute(
             text(
                 f"""
@@ -131,11 +131,11 @@ def _reconcile_tags_for_requests(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    polled_request_ids: List[str],
+    polled_request_ids: list[str],
     *,
     log_prefix: str,
     managed_job_name: str | None = None,
-) -> List[str]:
+) -> list[str]:
     """
     Merge full-page AI outputs into corrected tagged text and update
     pdx.tagged_outputs.tagged_text_corrected.
@@ -155,7 +155,7 @@ def _reconcile_tags_for_requests(
     ai_repair_full_pages_table = f"{schema}.ai_repair_full_pages"
     ai_repair_source_verdicts_table = f"{schema}.ai_repair_source_verdicts"
 
-    scope_agreement_uuids: List[str] = []
+    scope_agreement_uuids: list[str] = []
     if managed_job_name is not None:
         scope_agreement_uuids = load_active_scope_for_job(
             context,
@@ -234,7 +234,7 @@ def _reconcile_tags_for_requests(
             .fetchall()
         )
         source_verdict_agreement_uuids = {
-            str(row["agreement_uuid"]) for row in source_verdict_rows
+            str(row["agreement_uuid"]) for row in source_verdict_rows  # pyright: ignore[reportAny]
         }
 
         if not full_rows and not source_verdict_agreement_uuids:
@@ -265,8 +265,8 @@ def _reconcile_tags_for_requests(
         updated_agreements: set[str] = set()
         for row in full_rows:
             pages_considered += 1
-            agreement_uuid = str(row["agreement_uuid"])
-            page_uuid = str(row["page_uuid"])
+            agreement_uuid = str(row["agreement_uuid"])  # pyright: ignore[reportAny]
+            page_uuid = str(row["page_uuid"])  # pyright: ignore[reportAny]
             tagged_text = str(row["tagged_text"] or "")
             result = conn.execute(update_corrected, {"pid": page_uuid, "txt": tagged_text})
             if int(result.rowcount or 0) > 0:
@@ -306,8 +306,8 @@ def reconcile_tags(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    polled_request_ids: List[str],
-) -> List[str]:
+    polled_request_ids: list[str],
+) -> list[str]:
     return _reconcile_tags_for_requests(
         context,
         db,
@@ -325,8 +325,8 @@ def regular_ingest_reconcile_tags(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    polled_request_ids: List[str],
-) -> List[str]:
+    polled_request_ids: list[str],
+) -> list[str]:
     return run_managed_stage(
         context=context,
         db=db,
@@ -354,8 +354,8 @@ def ingestion_cleanup_a_reconcile_tags(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    polled_request_ids: List[str],
-) -> List[str]:
+    polled_request_ids: list[str],
+) -> list[str]:
     return run_managed_stage(
         context=context,
         db=db,
@@ -383,8 +383,8 @@ def ingestion_cleanup_b_reconcile_tags(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    polled_request_ids: List[str],
-) -> List[str]:
+    polled_request_ids: list[str],
+) -> list[str]:
     return run_managed_stage(
         context=context,
         db=db,

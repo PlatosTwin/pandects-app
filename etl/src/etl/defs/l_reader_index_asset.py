@@ -1,4 +1,3 @@
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
 """Smart reader index (docs/plans/smart-reader.md): outline, defined terms and
 cross-references for each latest verified XML, stored in `reader_index`.
 
@@ -7,7 +6,8 @@ latest verified XML version or ENRICHER_VERSION changes. No LLM calls.
 """
 
 import xml.etree.ElementTree as ET
-from typing import Any, List, Mapping, Sequence
+from typing import Any, cast
+from collections.abc import Mapping, Sequence
 
 import dagster as dg
 from dagster import AssetExecutionContext
@@ -56,7 +56,7 @@ def reader_index_queue_sql(schema: str, *, scoped: bool = False) -> str:
     """
 
 
-def upsert_reader_index(conn: Connection, schema: str, rows: Sequence[Mapping[str, Any]]) -> None:
+def upsert_reader_index(conn: Connection, schema: str, rows: Sequence[Mapping[str, object]]) -> None:
     cols = ", ".join(_ROW_COLUMNS)
     params = ", ".join(f":{c}" for c in _ROW_COLUMNS)
     updates = ", ".join(f"{c} = VALUES({c})" for c in _ROW_COLUMNS if c not in ("agreement_uuid", "xml_version"))
@@ -77,8 +77,8 @@ def _run_reader_index(
     pipeline_config: PipelineConfig,
     *,
     log_prefix: str,
-    target_agreement_uuids: List[str] | None = None,
-) -> List[str]:
+    target_agreement_uuids: list[str] | None = None,
+) -> list[str]:
     """Index the queue, or only `target_agreement_uuids` when a list is given."""
     batch_size = pipeline_config.xml_agreement_batch_size
     single_batch_run = pipeline_config.runs_single_batch()
@@ -93,8 +93,8 @@ def _run_reader_index(
         assert_tables_exist(conn, schema=schema, table_names=["xml", READER_INDEX_TABLE])
 
     last_uuid = ""
-    processed: List[str] = []
-    failed: List[str] = []
+    processed: list[str] = []
+    failed: list[str] = []
     while True:
         with engine.begin() as conn:
             if scoped_uuids:
@@ -113,7 +113,7 @@ def _run_reader_index(
                     text(reader_index_queue_sql(schema)),
                     {"enricher_version": ENRICHER_VERSION, "last_uuid": last_uuid, "lim": batch_size},
                 )
-            agreement_uuids = [str(u) for u in queue_rows.scalars().all()]
+            agreement_uuids = [str(u) for u in cast("Sequence[object]", queue_rows.scalars().all())]
             if not agreement_uuids:
                 break
             rows = (
@@ -133,12 +133,12 @@ def _run_reader_index(
                 .mappings()
                 .fetchall()
             )
-            staged: List[dict[str, Any]] = []
+            staged: list[dict[str, Any]] = []  # pyright: ignore[reportExplicitAny]
             for r in rows:
-                agreement_uuid = str(r["agreement_uuid"])
+                agreement_uuid = str(r["agreement_uuid"])  # pyright: ignore[reportAny]
                 try:
                     staged.append(
-                        reader_index_row(str(r["xml"]), agreement_uuid=agreement_uuid, xml_version=int(r["xml_version"]))
+                        reader_index_row(str(r["xml"]), agreement_uuid=agreement_uuid, xml_version=int(r["xml_version"]))  # pyright: ignore[reportAny]
                     )
                 except ET.ParseError as exc:
                     # verified XML should always parse; leave the row missing and keep going
@@ -166,6 +166,6 @@ def reader_index_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-) -> List[str]:
+) -> list[str]:
     """Manual run over every latest verified XML whose reader index is missing or stale."""
     return _run_reader_index(context, db, pipeline_config, log_prefix="reader_index_asset")

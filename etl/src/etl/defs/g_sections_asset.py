@@ -1,5 +1,5 @@
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
-from typing import List, Optional, cast
+from collections.abc import Sequence
+from typing import cast
 
 import dagster as dg
 from dagster import AssetExecutionContext
@@ -35,22 +35,25 @@ def _select_sections_cleanup_scope(
     *,
     db: DBResource,
     pipeline_config: PipelineConfig,
-) -> List[str]:
+) -> list[str]:
     agreement_batch_size = pipeline_config.xml_agreement_batch_size
     single_batch_run = pipeline_config.runs_single_batch()
     engine = db.get_engine()
     schema = db.database
     last_uuid = ""
-    selected_agreement_uuids: List[str] = []
+    selected_agreement_uuids: list[str] = []
 
     while True:
         with engine.begin() as conn:
             agreement_uuids = [
                 str(row)
-                for row in conn.execute(
-                    text(canonical_fresh_sections_queue_sql(schema)),
-                    {"last_uuid": last_uuid, "lim": agreement_batch_size},
-                ).scalars().all()
+                for row in cast(
+                    "Sequence[object]",
+                    conn.execute(
+                        text(canonical_fresh_sections_queue_sql(schema)),
+                        {"last_uuid": last_uuid, "lim": agreement_batch_size},
+                    ).scalars().all(),
+                )
             ]
 
         if not agreement_uuids:
@@ -70,9 +73,9 @@ def _run_sections_for_agreements(
     db: DBResource,
     pipeline_config: PipelineConfig,
     *,
-    target_agreement_uuids: Optional[List[str]],
+    target_agreement_uuids: list[str] | None,
     log_prefix: str,
-) -> List[str]:
+) -> list[str]:
     agreement_batch_size = pipeline_config.xml_agreement_batch_size
     single_batch_run = pipeline_config.runs_single_batch()
 
@@ -80,7 +83,7 @@ def _run_sections_for_agreements(
     schema = db.database
     xml_table = f"{schema}.xml"
     last_uuid = ""
-    processed_agreement_uuids: List[str] = []
+    processed_agreement_uuids: list[str] = []
 
     explicit_scope = target_agreement_uuids is not None
     scoped_uuids = sorted(set(target_agreement_uuids or []))
@@ -100,6 +103,7 @@ def _run_sections_for_agreements(
 
     while True:
         with engine.begin() as conn:
+            agreement_uuids: Sequence[str]
             if use_scope:
                 agreement_uuids = (
                     conn.execute(
@@ -141,11 +145,11 @@ def _run_sections_for_agreements(
                 .fetchall()
             )
 
-            staged = []
+            staged: list[dict[str, object]] = []
             for r in rows:
-                xml_str = r["xml"]
-                agr_uuid = str(r["agreement_uuid"])
-                xml_version = r["xml_version"]
+                xml_str = cast(str, r["xml"])
+                agr_uuid = str(r["agreement_uuid"])  # pyright: ignore[reportAny]
+                xml_version = cast(int, r["xml_version"])
                 secs = extract_sections_from_xml(xml_str)
                 for s in secs:
                     staged.append(
@@ -210,7 +214,7 @@ def sections_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-) -> List[str]:
+) -> list[str]:
     # Backward-compatible manual sections run (not run-scoped).
     return _run_sections_for_agreements(
         context,
@@ -229,8 +233,8 @@ def sections_from_fresh_xml_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    verified_fresh_agreement_uuids: List[str],
-) -> List[str]:
+    verified_fresh_agreement_uuids: list[str],
+) -> list[str]:
     scoped_uuids = sorted(set(verified_fresh_agreement_uuids))
     if len(scoped_uuids) > pipeline_config.xml_agreement_batch_size:
         context.log.warning(
@@ -259,8 +263,8 @@ def regular_ingest_sections_from_fresh_xml_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    verified_fresh_agreement_uuids: List[str],
-) -> List[str]:
+    verified_fresh_agreement_uuids: list[str],
+) -> list[str]:
     return run_managed_stage(
         context=context,
         db=db,
@@ -292,8 +296,8 @@ def sections_from_repair_xml_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    verified_repair_agreement_uuids: List[str],
-) -> List[str]:
+    verified_repair_agreement_uuids: list[str],
+) -> list[str]:
     return _run_sections_for_agreements(
         context,
         db,
@@ -311,8 +315,8 @@ def regular_ingest_sections_from_repair_xml_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    verified_repair_agreement_uuids: List[str],
-) -> List[str]:
+    verified_repair_agreement_uuids: list[str],
+) -> list[str]:
     return run_managed_stage(
         context=context,
         db=db,
@@ -344,8 +348,8 @@ def ingestion_cleanup_a_sections_from_fresh_xml_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    verified_fresh_agreement_uuids: List[str],
-) -> List[str]:
+    verified_fresh_agreement_uuids: list[str],
+) -> list[str]:
     return run_managed_stage(
         context=context,
         db=db,
@@ -377,8 +381,8 @@ def ingestion_cleanup_a_sections_from_repair_xml_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    verified_repair_agreement_uuids: List[str],
-) -> List[str]:
+    verified_repair_agreement_uuids: list[str],
+) -> list[str]:
     return run_managed_stage(
         context=context,
         db=db,
@@ -410,8 +414,8 @@ def ingestion_cleanup_b_sections_from_repair_xml_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    verified_repair_agreement_uuids: List[str],
-) -> List[str]:
+    verified_repair_agreement_uuids: list[str],
+) -> list[str]:
     return run_managed_stage(
         context=context,
         db=db,
