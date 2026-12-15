@@ -50,7 +50,17 @@ from etl.domain.heading_titles import (
     normalize_glued_article_title,
     normalize_glued_section_title,
 )
-from etl.domain.raw_block_joins import INLINE_TAG_NAMES, PRE_TAG_NAMES
+from etl.domain.raw_block_joins import (
+    DROPPED_CHARS_RE,
+    INLINE_TAG_NAMES,
+    NON_INLINE_END_TAG_RE,
+    PRE_TAG_NAMES,
+    PREFILTER_SKIP_RE,
+    PREFILTER_TAG_RE,
+    is_hidden_tag,
+    nonspace,
+    tag_style,
+)
 
 # --- private-use glyphs ---------------------------------------------------------------------------------
 
@@ -108,17 +118,7 @@ _SOFT_STYLE_RE = re.compile(
     re.IGNORECASE,
 )
 _BLOCK_STYLE_RE = re.compile(r"(?:^|;)\s*display\s*:\s*(?:block|flex|grid|table|list-item)", re.IGNORECASE)
-_HIDDEN_STYLE_RE = re.compile(
-    r"(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse))", re.IGNORECASE
-)
-_DROPPED_CHARS_RE = re.compile(r"[\x00-\x08\x0B\x0C\x0E-\x1F​‌‍‎‏‪-‮⁠﻿]")
 _WS_RE = re.compile(r"\s+")
-# An end tag of a non-inline element: html.parser drops one that has no open
-# element, so a marker keeps the place (as an unsure boundary).
-_NON_INLINE_END_TAG_RE = re.compile(
-    r"</(?!(?:" + "|".join(sorted(INLINE_TAG_NAMES, key=len, reverse=True)) + r")\s*>)[A-Za-z][A-Za-z0-9:-]*\s*>",
-    re.IGNORECASE,
-)
 
 
 @dataclass
@@ -137,22 +137,6 @@ class RawSpaceStream:
     cells: tuple[int, ...] = ()
     # positions with an unsure (SOFT) boundary, even where a hard boundary at the same place outranks it in bounds
     softs: frozenset[int] = frozenset()
-
-
-def _style(tag: Tag) -> str:
-    value = tag.get("style")
-    if isinstance(value, list):
-        return " ".join(value)
-    return str(value or "")
-
-
-def _is_hidden(tag: Tag) -> bool:
-    if tag.has_attr("hidden"):
-        return True
-    aria = tag.get("aria-hidden")
-    if str(" ".join(aria) if isinstance(aria, list) else aria or "").strip().lower() == "true":
-        return True
-    return bool(_HIDDEN_STYLE_RE.search(_style(tag)))
 
 
 class _Builder:
@@ -176,7 +160,7 @@ class _Builder:
 
     def text(self, value: str) -> None:
         value = value.replace(" ", " ")
-        value = _WS_RE.sub(" ", _DROPPED_CHARS_RE.sub("", value))
+        value = _WS_RE.sub(" ", DROPPED_CHARS_RE.sub("", value))
         self.chars.extend(value)
         self.cells.extend([self.cell] * len(value))
 
@@ -192,7 +176,7 @@ class _Builder:
             name = (child.name or "").lower()
             if name in _SKIP_TAGS:
                 continue
-            if _is_hidden(child):
+            if is_hidden_tag(child):
                 self.boundary(SOFT)
                 continue
             if name == "br":
@@ -201,7 +185,7 @@ class _Builder:
             if name in _ROOT_TAGS:
                 self.walk(child)
                 continue
-            style = _style(child)
+            style = tag_style(child)
             if _SOFT_STYLE_RE.search(style):
                 kind = SOFT
             elif name in INLINE_TAG_NAMES and not _BLOCK_STYLE_RE.search(style):
@@ -224,7 +208,7 @@ class _Builder:
 
 
 def raw_space_stream(raw_html: str) -> RawSpaceStream:
-    soup = BeautifulSoup(_NON_INLINE_END_TAG_RE.sub(r"\g<0><rsp-break></rsp-break>", raw_html), "html.parser")
+    soup = BeautifulSoup(NON_INLINE_END_TAG_RE.sub(r"\g<0><rsp-break></rsp-break>", raw_html), "html.parser")
     builder = _Builder()
     builder.walk(soup)
     text = "".join(builder.chars)
@@ -243,10 +227,6 @@ def raw_space_stream(raw_html: str) -> RawSpaceStream:
 
 # --- cheap screen ----------------------------------------------------------------------------------------
 
-_CHEAP_SKIP_RE = re.compile(r"<!--.*?-->|<(script|style|noscript|template|head|title)\b.*?</\1\s*>", re.DOTALL | re.IGNORECASE)
-_CHEAP_TAG_RE = re.compile(r"<(/?)([A-Za-z][A-Za-z0-9:-]*)[^>]*>|<[^>]*>")
-
-
 def _cheap_raw_tokens(raw_html: str) -> set[str]:
     """Words of the filed page, inline tags removed without a separator and every
     other tag read as a space: a stand-in for the parsed stream."""
@@ -255,8 +235,8 @@ def _cheap_raw_tokens(raw_html: str) -> set[str]:
         name = m.group(2)
         return "" if name is not None and name.lower() in INLINE_TAG_NAMES else " "
 
-    text = _CHEAP_TAG_RE.sub(tag, _CHEAP_SKIP_RE.sub("", raw_html))
-    text = _DROPPED_CHARS_RE.sub("", html.unescape(text).replace(" ", " "))
+    text = PREFILTER_TAG_RE.sub(tag, PREFILTER_SKIP_RE.sub("", raw_html))
+    text = DROPPED_CHARS_RE.sub("", html.unescape(text).replace(" ", " "))
     return set(text.split())
 
 
@@ -429,10 +409,6 @@ def _locate(view: _PageView, raw: RawSpaceStream, j: int) -> tuple[int, int, int
     return view.alnum_idx[a - 1], view.alnum_idx[a], raw.alnum_pos[r - 1], raw.alnum_pos[r]
 
 
-def _nonspace(text: str) -> str:
-    return "".join(text.split())
-
-
 def _check_junction(view: _PageView, raw: RawSpaceStream, j: int) -> tuple[bool, int, int, int] | None:
     """The raw separator at the visible junction before view.vis[j] (j is the
     first character after the junction, or the space at it)."""
@@ -441,9 +417,9 @@ def _check_junction(view: _PageView, raw: RawSpaceStream, j: int) -> tuple[bool,
         return None
     pp1, pp2, rp1, rp2 = located
     page_between = view.vis[pp1 + 1:pp2]
-    if _nonspace(page_between) != _nonspace(raw.text[rp1 + 1:rp2]):
+    if nonspace(page_between) != nonspace(raw.text[rp1 + 1:rp2]):
         return None
-    k = len(_nonspace(view.vis[pp1 + 1:j]))
+    k = len(nonspace(view.vis[pp1 + 1:j]))
     return _raw_gap(raw, rp1, rp2, k)
 
 

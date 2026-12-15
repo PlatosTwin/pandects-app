@@ -318,6 +318,419 @@ def _get_html_formatter_mode() -> str:
     )
 
 
+_DEFAULT_FORMATTING_TAGS = (
+    "font",
+    "span",
+    "b",
+    "strong",
+    "i",
+    "em",
+    "u",
+    "small",
+    "big",
+    "sup",
+    "sub",
+    "tt",
+    "s",
+    "strike",
+    "ins",
+    "del",
+    "a",
+)
+_NO_SPACE_BEFORE_CHARS = frozenset(".,;:!?)]}%")
+_NO_SPACE_AFTER_CHARS = frozenset("([{")
+_OPENING_QUOTE_CHARS = frozenset({"“", "‘", "«", "‹", '"', "'"})
+_CLOSING_QUOTE_CHARS = frozenset({"”", "’", "»", "›", '"', "'"})
+
+
+def _has_hidden_ancestor(tag: Tag) -> bool:
+    if _is_semantically_hidden_tag(tag):
+        return True
+    for parent in tag.parents:
+        if _is_semantically_hidden_tag(parent):
+            return True
+    return False
+
+
+def _looks_like_heading_boundary(
+    left_text: str,
+    right_text: str,
+    *,
+    left_outer_text: str = "",
+) -> bool:
+    left = re.sub(r"\s+", " ", left_text).strip()
+    right = re.sub(r"\s+", " ", right_text).strip()
+    if not left or not right:
+        return False
+
+    left_outer = re.sub(r"\s+", " ", left_outer_text).strip()
+    article_left = left
+    exhibit_left = left
+    if left_outer:
+        article_left = f"{left_outer} {left}".strip()
+        exhibit_left = article_left
+
+    right_first_word = right.split(" ", 1)[0]
+    right_token = re.sub(r"^[^A-Za-z0-9]+|[^A-Za-z0-9]+$", "", right_first_word)
+    if (
+        _ARTICLE_HEADING_PREFIX_RE.fullmatch(article_left)
+        and bool(re.search(r"[A-Za-z]", right_first_word))
+        and not _ROMAN_NUMERAL_RE.fullmatch(right_token)
+    ):
+        return True
+
+    if (
+        _EXHIBIT_HEADING_PREFIX_RE.fullmatch(exhibit_left)
+        and bool(re.search(r"[A-Za-z]", right_first_word))
+        and not _ROMAN_NUMERAL_RE.fullmatch(right_token)
+    ):
+        return True
+
+    return False
+
+
+def _node_text(node: object) -> str:
+    if isinstance(node, NavigableString):
+        return str(node)
+    if isinstance(node, Tag):
+        return node.get_text()
+    return ""
+
+def _previous_nonempty_sibling(node: Tag) -> object | None:
+    sibling = node.previous_sibling
+    while sibling is not None and _node_text(sibling) == "":
+        sibling = sibling.previous_sibling
+    return sibling
+
+def _next_nonempty_sibling(node: Tag) -> object | None:
+    sibling = node.next_sibling
+    while sibling is not None and _node_text(sibling) == "":
+        sibling = sibling.next_sibling
+    return sibling
+
+def _previous_substantive_sibling(node: object) -> object | None:
+    sibling = getattr(node, "previous_sibling", None)
+    while sibling is not None and not _node_text(sibling).strip():
+        sibling = sibling.previous_sibling
+    return sibling
+
+def _next_substantive_sibling(node: object) -> object | None:
+    sibling = getattr(node, "next_sibling", None)
+    while sibling is not None and not _node_text(sibling).strip():
+        sibling = sibling.next_sibling
+    return sibling
+
+def _sibling_has_content(sib: object | None) -> bool:
+    return bool(_node_text(sib).strip())
+
+def _sibling_ends_space(sib: object | None) -> bool:
+    text = _node_text(sib)
+    return bool(text) and text.rstrip() != text
+
+def _sibling_starts_space(sib: object | None) -> bool:
+    text = _node_text(sib)
+    return bool(text) and text.lstrip() != text
+
+def _is_formatting_or_whitespace_node(node: object | None, formatting_tag_names: set[str]) -> bool:
+    if node is None:
+        return False
+    if isinstance(node, NavigableString):
+        return not str(node).strip()
+    return isinstance(node, Tag) and node.name in formatting_tag_names
+
+def _first_nonspace_char(text: str) -> str:
+    stripped = text.lstrip()
+    return stripped[0] if stripped else ""
+
+def _last_nonspace_char(text: str) -> str:
+    stripped = text.rstrip()
+    return stripped[-1] if stripped else ""
+
+def _quote_only_tag_text(text: str) -> str:
+    stripped = text.strip()
+    if len(stripped) == 1 and (
+        stripped in _OPENING_QUOTE_CHARS or stripped in _CLOSING_QUOTE_CHARS
+    ):
+        return stripped
+    return text
+
+def _line_break_text_from_tag(tag: Tag) -> str:
+    br_count = len(tag.find_all("br"))
+    if br_count == 0:
+        return ""
+    return "\n\n" * br_count
+
+def _collapse_internal_br_to_spaces(tag: Tag) -> str:
+    raw = tag.get_text(separator=" ", strip=False)
+    raw = raw.replace("\u00a0", " ").replace("\xa0", " ")
+    return re.sub(r"\s+", " ", raw).strip()
+
+def _collapse_inline_formatting_whitespace(text: str) -> str:
+    text = text.replace("\u00a0", " ").replace("\xa0", " ")
+    return re.sub(r"\s+", " ", text)
+
+def _is_whitespace_insertion_only(source_text: str, target_text: str) -> bool:
+    source_text = source_text.replace("\u00a0", " ").replace("\xa0", " ")
+    target_text = target_text.replace("\u00a0", " ").replace("\xa0", " ")
+    if source_text == target_text:
+        return False
+    matcher = difflib.SequenceMatcher(a=source_text, b=target_text, autojunk=False)
+    for opcode, a0, a1, b0, b1 in matcher.get_opcodes():
+        if opcode == "equal":
+            continue
+        if opcode != "insert":
+            return False
+        inserted = target_text[b0:b1]
+        if inserted == "" or inserted.strip() != "":
+            return False
+        if a0 != a1:
+            return False
+    return True
+
+def _is_heading_like_inline_br_text(text: str) -> bool:
+    compact = re.sub(r"\s+", " ", text).strip()
+    if len(compact) < 6 or len(compact) > 160:
+        return False
+    if (
+        "," in compact
+        or ";" in compact
+        or ":" in compact
+        or "?" in compact
+        or "!" in compact
+    ):
+        return False
+
+    words = [w for w in re.split(r"\s+", compact) if re.search(r"[A-Za-z]", w)]
+    if len(words) < 2:
+        return False
+
+    if (
+        _SECTION_TOKEN_RE.search(compact)
+        or _ARTICLE_TOKEN_RE.search(compact)
+        or _EXHIBIT_TOKEN_RE.search(compact)
+    ):
+        return True
+
+    letters = [ch for ch in compact if ch.isalpha()]
+    if not letters:
+        return False
+    upper_ratio = sum(1 for ch in letters if ch.isupper()) / len(letters)
+    if upper_ratio >= 0.72:
+        return True
+
+    return _HEADING_PREFIX_RE.match(compact) is not None
+
+def _trim_text_node_after_opening_quote(text: str) -> str:
+    return re.sub(r'([“"‘«‹])\s+$', r"\1", text)
+
+def _trim_text_node_before_closing_quote(text: str) -> str:
+    return re.sub(r'^\s+([”"’»›])', r"\1", text)
+
+def _trim_tag_text_at_quote_edges(
+    text: str,
+    prev_text: str,
+    next_text: str,
+    within_quote_run: bool,
+) -> str:
+    if not within_quote_run or not text.strip():
+        return text
+    trimmed = text
+    prev_last_char = _last_nonspace_char(prev_text)
+    next_first_char = _first_nonspace_char(next_text)
+    first_char = _first_nonspace_char(trimmed)
+    last_char = _last_nonspace_char(trimmed)
+    if prev_last_char in _OPENING_QUOTE_CHARS or first_char in _OPENING_QUOTE_CHARS:
+        trimmed = trimmed.lstrip()
+    if next_first_char in _CLOSING_QUOTE_CHARS or last_char in _CLOSING_QUOTE_CHARS:
+        trimmed = trimmed.rstrip()
+    return trimmed
+
+def _tag_is_within_quoted_format_run(tag: Tag, formatting_tag_names: set[str]) -> bool:
+    left_edge: object = tag
+    while _is_formatting_or_whitespace_node(left_edge.previous_sibling, formatting_tag_names):
+        sibling = left_edge.previous_sibling
+        if sibling is None:
+            break
+        left_edge = sibling
+
+    right_edge: object = tag
+    while _is_formatting_or_whitespace_node(right_edge.next_sibling, formatting_tag_names):
+        sibling = right_edge.next_sibling
+        if sibling is None:
+            break
+        right_edge = sibling
+
+    run_parts: list[str] = []
+    current: object | None = left_edge
+    while current is not None:
+        run_parts.append(_node_text(current))
+        if current is right_edge:
+            break
+        current = current.next_sibling
+    run_text = "".join(run_parts)
+    run_first_char = _first_nonspace_char(run_text)
+    run_last_char = _last_nonspace_char(run_text)
+
+    prev_outer = _previous_substantive_sibling(left_edge)
+    next_outer = _next_substantive_sibling(right_edge)
+    prev_outer_char = _last_nonspace_char(_node_text(prev_outer))
+    next_outer_char = _first_nonspace_char(_node_text(next_outer))
+
+    opening_char = (
+        run_first_char if run_first_char in _OPENING_QUOTE_CHARS else prev_outer_char
+    )
+    closing_char = (
+        run_last_char if run_last_char in _CLOSING_QUOTE_CHARS else next_outer_char
+    )
+    return opening_char in _OPENING_QUOTE_CHARS and closing_char in _CLOSING_QUOTE_CHARS
+
+
+def _formatting_tag_text(tag: Tag) -> str:
+    """The text that replaces a formatting tag, before quote and space handling."""
+    tag_text = tag.get_text()
+    if tag.find("br") is not None:
+        collapsed_br_text = _collapse_internal_br_to_spaces(tag)
+        if (
+            collapsed_br_text
+            and _is_heading_like_inline_br_text(collapsed_br_text)
+            and _is_whitespace_insertion_only(tag_text, collapsed_br_text)
+        ):
+            return collapsed_br_text
+        if not tag_text.strip():
+            return _line_break_text_from_tag(tag)
+        return tag_text
+    if "\n" in tag_text or "\r" in tag_text:
+        # Inline formatting tags often carry source indentation/newlines that
+        # are not visible in the rendered document. Collapse them here so
+        # display-single-line phrases like "The Merger" do not become
+        # paragraph breaks downstream.
+        return _collapse_inline_formatting_whitespace(tag_text)
+    return tag_text
+
+
+def _blank_tag_replacement(
+    tag_text: str,
+    prev_sibling: object | None,
+    next_sibling: object | None,
+    prev_text: str,
+    next_text: str,
+    within_quote_run: bool,
+) -> str:
+    """The text for an empty or whitespace-only formatting tag.
+
+    A tag that sits between two content nodes keeps a single space to avoid
+    concatenation (e.g. "Section 1.1" + NBSP font + "Defined Terms" ->
+    "Section 1.1 Defined Terms").
+    """
+    tag_has_explicit_whitespace = bool(tag_text) and any(
+        char.isspace() for char in tag_text
+    )
+    prev_last_char = _last_nonspace_char(prev_text)
+    next_first_char = _first_nonspace_char(next_text)
+    split_word_boundary = bool(
+        prev_last_char.isalpha() and next_first_char.isalpha()
+    )
+    if (
+        not within_quote_run
+        and
+        _sibling_has_content(prev_sibling)
+        and _sibling_has_content(next_sibling)
+        and not _sibling_ends_space(prev_sibling)
+        and not _sibling_starts_space(next_sibling)
+        and prev_last_char not in _OPENING_QUOTE_CHARS
+        and next_first_char not in _CLOSING_QUOTE_CHARS
+        and (tag_has_explicit_whitespace or not split_word_boundary)
+    ):
+        return " "
+    return ""
+
+
+def _needs_space_before(
+    prev_sibling: object | None, prev_text: str, tag_text: str, within_quote_run: bool
+) -> bool:
+    """Whether the tag text needs a space before it.
+
+    Only when the previous sibling is text that does not end with whitespace
+    and the tag text does not start with whitespace.
+    """
+    if not prev_text.strip():  # Previous sibling has no non-whitespace content
+        return False
+    prev_ends_space = prev_text.rstrip() != prev_text  # Ends with whitespace
+    tag_starts_space = tag_text and tag_text.lstrip() != tag_text  # Starts with whitespace
+    prev_last_char = prev_text.rstrip()[-1] if prev_text.rstrip() else ""
+    tag_first_char = tag_text.lstrip()[0] if tag_text.lstrip() else ""
+    wrapped_by_quotes = within_quote_run
+    # Avoid splitting a single word that is visually styled across tags,
+    # e.g. "D<small>EFINITIONS</small>" -> "DEFINITIONS".
+    split_word_boundary = bool(prev_last_char.isalpha() and tag_first_char.isalpha())
+    prev_outer_text = ""
+    if isinstance(prev_sibling, Tag):
+        prev_outer_text = _node_text(_previous_substantive_sibling(prev_sibling))
+    heading_boundary = _looks_like_heading_boundary(
+        prev_text,
+        tag_text,
+        left_outer_text=prev_outer_text,
+    )
+    starts_with_closing_punct = bool(tag_first_char in _NO_SPACE_BEFORE_CHARS)
+    is_closing_quote_tag = bool(tag_text.strip() in _CLOSING_QUOTE_CHARS)
+    starts_with_closing_quote = bool(tag_first_char in _CLOSING_QUOTE_CHARS)
+    wrapped_by_quotes_before = wrapped_by_quotes and not bool(
+        tag_text.strip() in _OPENING_QUOTE_CHARS
+    )
+    return bool(
+        not prev_ends_space
+        and not tag_starts_space
+        and (not split_word_boundary or heading_boundary)
+        and prev_last_char not in _OPENING_QUOTE_CHARS
+        and prev_last_char not in _NO_SPACE_AFTER_CHARS
+        and not starts_with_closing_punct
+        and not starts_with_closing_quote
+        and not is_closing_quote_tag
+        and not wrapped_by_quotes_before
+        and not _inline_boundary_inside_word(prev_text, tag_text)
+    )
+
+
+def _needs_space_after(prev_text: str, tag_text: str, next_text: str, within_quote_run: bool) -> bool:
+    """Whether the tag text needs a space after it.
+
+    Only when the next sibling is text that does not start with whitespace
+    and the tag text does not end with whitespace.
+    """
+    if not next_text.strip():  # Next sibling has no non-whitespace content
+        return False
+    next_starts_space = next_text.lstrip() != next_text  # Starts with whitespace
+    tag_ends_space = tag_text and tag_text.rstrip() != tag_text  # Ends with whitespace
+    tag_last_char = tag_text.rstrip()[-1] if tag_text.rstrip() else ""
+    next_first_char = next_text.lstrip()[0] if next_text.lstrip() else ""
+    wrapped_by_quotes = within_quote_run
+    split_word_boundary = bool(tag_last_char.isalpha() and next_first_char.isalpha())
+    heading_boundary = _looks_like_heading_boundary(
+        tag_text,
+        next_text,
+        left_outer_text=prev_text,
+    )
+    starts_with_closing_punct = bool(next_first_char in _NO_SPACE_BEFORE_CHARS)
+    ends_with_opening_punct = bool(tag_last_char in _NO_SPACE_AFTER_CHARS)
+    is_opening_quote_tag = bool(tag_text.strip() in _OPENING_QUOTE_CHARS)
+    ends_with_opening_quote = bool(tag_last_char in _OPENING_QUOTE_CHARS)
+    wrapped_by_quotes_after = wrapped_by_quotes and not bool(
+        tag_text.strip() in _CLOSING_QUOTE_CHARS
+    )
+    return bool(
+        not next_starts_space
+        and not tag_ends_space
+        and (not split_word_boundary or heading_boundary)
+        and next_first_char not in _CLOSING_QUOTE_CHARS
+        and not starts_with_closing_punct
+        and not ends_with_opening_punct
+        and not ends_with_opening_quote
+        and not is_opening_quote_tag
+        and not wrapped_by_quotes_after
+        and not _inline_boundary_inside_word(prev_text + tag_text, next_text)
+    )
+
+
 def strip_formatting_tags(
     soup: BeautifulSoup, remove_tags: list[str] | None = None
 ) -> BeautifulSoup:
@@ -341,282 +754,18 @@ def strip_formatting_tags(
     for c in soup.find_all(string=lambda text: isinstance(text, Comment)):
         _ = c.extract()
 
-    def _is_hidden_self(tag: Tag) -> bool:
-        return _is_semantically_hidden_tag(tag)
-
-    def _has_hidden_ancestor(tag: Tag) -> bool:
-        if _is_hidden_self(tag):
-            return True
-        for parent in tag.parents:
-            if _is_hidden_self(parent):
-                return True
-        return False
-
     for tag in list(soup.find_all(True)):
         if _has_hidden_ancestor(tag):
             tag.decompose()
 
-    def _looks_like_heading_boundary(
-        left_text: str,
-        right_text: str,
-        *,
-        left_outer_text: str = "",
-    ) -> bool:
-        left = re.sub(r"\s+", " ", left_text).strip()
-        right = re.sub(r"\s+", " ", right_text).strip()
-        if not left or not right:
-            return False
-
-        left_outer = re.sub(r"\s+", " ", left_outer_text).strip()
-        article_left = left
-        exhibit_left = left
-        if left_outer:
-            article_left = f"{left_outer} {left}".strip()
-            exhibit_left = article_left
-
-        right_first_word = right.split(" ", 1)[0]
-        right_token = re.sub(r"^[^A-Za-z0-9]+|[^A-Za-z0-9]+$", "", right_first_word)
-        if (
-            _ARTICLE_HEADING_PREFIX_RE.fullmatch(article_left)
-            and bool(re.search(r"[A-Za-z]", right_first_word))
-            and not _ROMAN_NUMERAL_RE.fullmatch(right_token)
-        ):
-            return True
-
-        if (
-            _EXHIBIT_HEADING_PREFIX_RE.fullmatch(exhibit_left)
-            and bool(re.search(r"[A-Za-z]", right_first_word))
-            and not _ROMAN_NUMERAL_RE.fullmatch(right_token)
-        ):
-            return True
-
-        return False
-
     if remove_tags is None:
-        remove_tags = [
-            "font",
-            "span",
-            "b",
-            "strong",
-            "i",
-            "em",
-            "u",
-            "small",
-            "big",
-            "sup",
-            "sub",
-            "tt",
-            "s",
-            "strike",
-            "ins",
-            "del",
-            "a",
-        ]
+        remove_tags = list(_DEFAULT_FORMATTING_TAGS)
 
     # Remove all style attributes
     for tag in soup.find_all(True):
         _ = tag.attrs.pop("style", None)
 
-    no_space_before_chars = set(".,;:!?)]}%")
-    no_space_after_chars = set("([{")
-    opening_quote_chars = {"“", "‘", "«", "‹", '"', "'"}
-    closing_quote_chars = {"”", "’", "»", "›", '"', "'"}
     formatting_tag_names = set(remove_tags)
-
-    def _node_text(node: object) -> str:
-        if isinstance(node, NavigableString):
-            return str(node)
-        if isinstance(node, Tag):
-            return node.get_text()
-        return ""
-
-    def _previous_nonempty_sibling(node: Tag) -> object | None:
-        sibling = node.previous_sibling
-        while sibling is not None and _node_text(sibling) == "":
-            sibling = sibling.previous_sibling
-        return sibling
-
-    def _next_nonempty_sibling(node: Tag) -> object | None:
-        sibling = node.next_sibling
-        while sibling is not None and _node_text(sibling) == "":
-            sibling = sibling.next_sibling
-        return sibling
-
-    def _previous_substantive_sibling(node: object) -> object | None:
-        sibling = getattr(node, "previous_sibling", None)
-        while sibling is not None and not _node_text(sibling).strip():
-            sibling = sibling.previous_sibling
-        return sibling
-
-    def _next_substantive_sibling(node: object) -> object | None:
-        sibling = getattr(node, "next_sibling", None)
-        while sibling is not None and not _node_text(sibling).strip():
-            sibling = sibling.next_sibling
-        return sibling
-
-    def _sibling_has_content(sib: object | None) -> bool:
-        return bool(_node_text(sib).strip())
-
-    def _sibling_ends_space(sib: object | None) -> bool:
-        text = _node_text(sib)
-        return bool(text) and text.rstrip() != text
-
-    def _sibling_starts_space(sib: object | None) -> bool:
-        text = _node_text(sib)
-        return bool(text) and text.lstrip() != text
-
-    def _is_formatting_or_whitespace_node(node: object | None) -> bool:
-        if node is None:
-            return False
-        if isinstance(node, NavigableString):
-            return not str(node).strip()
-        return isinstance(node, Tag) and node.name in formatting_tag_names
-
-    def _first_nonspace_char(text: str) -> str:
-        stripped = text.lstrip()
-        return stripped[0] if stripped else ""
-
-    def _last_nonspace_char(text: str) -> str:
-        stripped = text.rstrip()
-        return stripped[-1] if stripped else ""
-
-    def _quote_only_tag_text(text: str) -> str:
-        stripped = text.strip()
-        if len(stripped) == 1 and (
-            stripped in opening_quote_chars or stripped in closing_quote_chars
-        ):
-            return stripped
-        return text
-
-    def _line_break_text_from_tag(tag: Tag) -> str:
-        br_count = len(tag.find_all("br"))
-        if br_count == 0:
-            return ""
-        return "\n\n" * br_count
-
-    def _collapse_internal_br_to_spaces(tag: Tag) -> str:
-        raw = tag.get_text(separator=" ", strip=False)
-        raw = raw.replace("\u00a0", " ").replace("\xa0", " ")
-        return re.sub(r"\s+", " ", raw).strip()
-
-    def _collapse_inline_formatting_whitespace(text: str) -> str:
-        text = text.replace("\u00a0", " ").replace("\xa0", " ")
-        return re.sub(r"\s+", " ", text)
-
-    def _is_whitespace_insertion_only(source_text: str, target_text: str) -> bool:
-        source_text = source_text.replace("\u00a0", " ").replace("\xa0", " ")
-        target_text = target_text.replace("\u00a0", " ").replace("\xa0", " ")
-        if source_text == target_text:
-            return False
-        matcher = difflib.SequenceMatcher(a=source_text, b=target_text, autojunk=False)
-        for opcode, a0, a1, b0, b1 in matcher.get_opcodes():
-            if opcode == "equal":
-                continue
-            if opcode != "insert":
-                return False
-            inserted = target_text[b0:b1]
-            if inserted == "" or inserted.strip() != "":
-                return False
-            if a0 != a1:
-                return False
-        return True
-
-    def _is_heading_like_inline_br_text(text: str) -> bool:
-        compact = re.sub(r"\s+", " ", text).strip()
-        if len(compact) < 6 or len(compact) > 160:
-            return False
-        if (
-            "," in compact
-            or ";" in compact
-            or ":" in compact
-            or "?" in compact
-            or "!" in compact
-        ):
-            return False
-
-        words = [w for w in re.split(r"\s+", compact) if re.search(r"[A-Za-z]", w)]
-        if len(words) < 2:
-            return False
-
-        if (
-            _SECTION_TOKEN_RE.search(compact)
-            or _ARTICLE_TOKEN_RE.search(compact)
-            or _EXHIBIT_TOKEN_RE.search(compact)
-        ):
-            return True
-
-        letters = [ch for ch in compact if ch.isalpha()]
-        if not letters:
-            return False
-        upper_ratio = sum(1 for ch in letters if ch.isupper()) / len(letters)
-        if upper_ratio >= 0.72:
-            return True
-
-        return _HEADING_PREFIX_RE.match(compact) is not None
-
-    def _trim_text_node_after_opening_quote(text: str) -> str:
-        return re.sub(r'([“"‘«‹])\s+$', r"\1", text)
-
-    def _trim_text_node_before_closing_quote(text: str) -> str:
-        return re.sub(r'^\s+([”"’»›])', r"\1", text)
-
-    def _trim_tag_text_at_quote_edges(
-        text: str,
-        prev_text: str,
-        next_text: str,
-        within_quote_run: bool,
-    ) -> str:
-        if not within_quote_run or not text.strip():
-            return text
-        trimmed = text
-        prev_last_char = _last_nonspace_char(prev_text)
-        next_first_char = _first_nonspace_char(next_text)
-        first_char = _first_nonspace_char(trimmed)
-        last_char = _last_nonspace_char(trimmed)
-        if prev_last_char in opening_quote_chars or first_char in opening_quote_chars:
-            trimmed = trimmed.lstrip()
-        if next_first_char in closing_quote_chars or last_char in closing_quote_chars:
-            trimmed = trimmed.rstrip()
-        return trimmed
-
-    def _tag_is_within_quoted_format_run(tag: Tag) -> bool:
-        left_edge: object = tag
-        while _is_formatting_or_whitespace_node(left_edge.previous_sibling):
-            sibling = left_edge.previous_sibling
-            if sibling is None:
-                break
-            left_edge = sibling
-
-        right_edge: object = tag
-        while _is_formatting_or_whitespace_node(right_edge.next_sibling):
-            sibling = right_edge.next_sibling
-            if sibling is None:
-                break
-            right_edge = sibling
-
-        run_parts: list[str] = []
-        current: object | None = left_edge
-        while current is not None:
-            run_parts.append(_node_text(current))
-            if current is right_edge:
-                break
-            current = current.next_sibling
-        run_text = "".join(run_parts)
-        run_first_char = _first_nonspace_char(run_text)
-        run_last_char = _last_nonspace_char(run_text)
-
-        prev_outer = _previous_substantive_sibling(left_edge)
-        next_outer = _next_substantive_sibling(right_edge)
-        prev_outer_char = _last_nonspace_char(_node_text(prev_outer))
-        next_outer_char = _first_nonspace_char(_node_text(next_outer))
-
-        opening_char = (
-            run_first_char if run_first_char in opening_quote_chars else prev_outer_char
-        )
-        closing_char = (
-            run_last_char if run_last_char in closing_quote_chars else next_outer_char
-        )
-        return opening_char in opening_quote_chars and closing_char in closing_quote_chars
 
     # Unwrap every formatting tag (preserve whitespace around tags)
     for tag_name in remove_tags:
@@ -627,7 +776,7 @@ def strip_formatting_tags(
             next_sibling = _next_nonempty_sibling(tag)
             prev_text = _node_text(prev_sibling)
             next_text = _node_text(next_sibling)
-            within_quote_run = _tag_is_within_quoted_format_run(tag)
+            within_quote_run = _tag_is_within_quoted_format_run(tag, formatting_tag_names)
 
             if within_quote_run and isinstance(prev_sibling, NavigableString):
                 prev_replacement = _trim_text_node_after_opening_quote(str(prev_sibling))
@@ -640,25 +789,7 @@ def strip_formatting_tags(
                     replacements[id(next_sibling)] = (next_sibling, next_replacement)
                     next_text = next_replacement
 
-            # Get the text content of the tag
-            tag_text = tag.get_text()
-            if tag.find("br") is not None:
-                collapsed_br_text = _collapse_internal_br_to_spaces(tag)
-                if (
-                    collapsed_br_text
-                    and _is_heading_like_inline_br_text(collapsed_br_text)
-                    and _is_whitespace_insertion_only(tag_text, collapsed_br_text)
-                ):
-                    tag_text = collapsed_br_text
-                elif not tag_text.strip():
-                    tag_text = _line_break_text_from_tag(tag)
-            elif "\n" in tag_text or "\r" in tag_text:
-                # Inline formatting tags often carry source indentation/newlines that
-                # are not visible in the rendered document. Collapse them here so
-                # display-single-line phrases like "The Merger" do not become
-                # paragraph breaks downstream.
-                tag_text = _collapse_inline_formatting_whitespace(tag_text)
-            tag_text = _quote_only_tag_text(tag_text)
+            tag_text = _quote_only_tag_text(_formatting_tag_text(tag))
             tag_text = _trim_tag_text_at_quote_edges(
                 tag_text,
                 prev_text,
@@ -666,113 +797,17 @@ def strip_formatting_tags(
                 within_quote_run,
             )
 
-            # If the tag is empty/whitespace-only but sits between two content nodes,
-            # preserve a single space to avoid concatenation (e.g. "Section 1.1" + NBSP font
-            # + "Defined Terms" -> "Section 1.1 Defined Terms").
             if not tag_text.strip():
-                tag_has_explicit_whitespace = bool(tag_text) and any(
-                    char.isspace() for char in tag_text
+                replacements[id(tag)] = (
+                    tag,
+                    _blank_tag_replacement(
+                        tag_text, prev_sibling, next_sibling, prev_text, next_text, within_quote_run
+                    ),
                 )
-                prev_last_char = _last_nonspace_char(prev_text)
-                next_first_char = _first_nonspace_char(next_text)
-                split_word_boundary = bool(
-                    prev_last_char.isalpha() and next_first_char.isalpha()
-                )
-                if (
-                    not within_quote_run
-                    and
-                    _sibling_has_content(prev_sibling)
-                    and _sibling_has_content(next_sibling)
-                    and not _sibling_ends_space(prev_sibling)
-                    and not _sibling_starts_space(next_sibling)
-                    and prev_last_char not in opening_quote_chars
-                    and next_first_char not in closing_quote_chars
-                    and (tag_has_explicit_whitespace or not split_word_boundary)
-                ):
-                    replacements[id(tag)] = (tag, " ")
-                    continue
-                replacements[id(tag)] = (tag, "")
                 continue
-            
-            # Check if we need a space before the tag content
-            # Only add space if previous sibling is text that doesn't end with whitespace
-            # and tag text doesn't start with whitespace
-            needs_space_before = False
-            if prev_text.strip():  # Previous sibling has non-whitespace content
-                prev_ends_space = prev_text.rstrip() != prev_text  # Ends with whitespace
-                tag_starts_space = tag_text and tag_text.lstrip() != tag_text  # Starts with whitespace
-                prev_last_char = prev_text.rstrip()[-1] if prev_text.rstrip() else ""
-                tag_first_char = tag_text.lstrip()[0] if tag_text.lstrip() else ""
-                wrapped_by_quotes = within_quote_run
-                # Avoid splitting a single word that is visually styled across tags,
-                # e.g. "D<small>EFINITIONS</small>" -> "DEFINITIONS".
-                split_word_boundary = bool(prev_last_char.isalpha() and tag_first_char.isalpha())
-                prev_outer_text = ""
-                if isinstance(prev_sibling, Tag):
-                    prev_outer_text = _node_text(_previous_substantive_sibling(prev_sibling))
-                heading_boundary = _looks_like_heading_boundary(
-                    prev_text,
-                    tag_text,
-                    left_outer_text=prev_outer_text,
-                )
-                starts_with_closing_punct = bool(tag_first_char in no_space_before_chars)
-                is_closing_quote_tag = bool(tag_text.strip() in closing_quote_chars)
-                starts_with_closing_quote = bool(tag_first_char in closing_quote_chars)
-                wrapped_by_quotes_before = wrapped_by_quotes and not bool(
-                    tag_text.strip() in opening_quote_chars
-                )
-                if (
-                    not prev_ends_space
-                    and not tag_starts_space
-                    and (not split_word_boundary or heading_boundary)
-                    and prev_last_char not in opening_quote_chars
-                    and prev_last_char not in no_space_after_chars
-                    and not starts_with_closing_punct
-                    and not starts_with_closing_quote
-                    and not is_closing_quote_tag
-                    and not wrapped_by_quotes_before
-                    and not _inline_boundary_inside_word(prev_text, tag_text)
-                ):
-                    needs_space_before = True
-            
-            # Check if we need a space after the tag content
-            # Only add space if next sibling is text that doesn't start with whitespace
-            # and tag text doesn't end with whitespace
-            needs_space_after = False
-            if next_text.strip():  # Next sibling has non-whitespace content
-                next_starts_space = next_text.lstrip() != next_text  # Starts with whitespace
-                tag_ends_space = tag_text and tag_text.rstrip() != tag_text  # Ends with whitespace
-                tag_last_char = tag_text.rstrip()[-1] if tag_text.rstrip() else ""
-                next_first_char = next_text.lstrip()[0] if next_text.lstrip() else ""
-                wrapped_by_quotes = within_quote_run
-                split_word_boundary = bool(tag_last_char.isalpha() and next_first_char.isalpha())
-                heading_boundary = _looks_like_heading_boundary(
-                    tag_text,
-                    next_text,
-                    left_outer_text=prev_text,
-                )
-                starts_with_closing_punct = bool(next_first_char in no_space_before_chars)
-                ends_with_opening_punct = bool(tag_last_char in no_space_after_chars)
-                is_opening_quote_tag = bool(tag_text.strip() in opening_quote_chars)
-                ends_with_opening_quote = bool(tag_last_char in opening_quote_chars)
-                wrapped_by_quotes_after = wrapped_by_quotes and not bool(
-                    tag_text.strip() in closing_quote_chars
-                )
-                if (
-                    not next_starts_space
-                    and not tag_ends_space
-                    and (not split_word_boundary or heading_boundary)
-                    and next_first_char not in closing_quote_chars
-                    and not starts_with_closing_punct
-                    and not ends_with_opening_punct
-                    and not ends_with_opening_quote
-                    and not is_opening_quote_tag
-                    and not wrapped_by_quotes_after
-                    and not _inline_boundary_inside_word(prev_text + tag_text, next_text)
-                ):
-                    needs_space_after = True
-            
-            # Add spaces if needed
+
+            needs_space_before = _needs_space_before(prev_sibling, prev_text, tag_text, within_quote_run)
+            needs_space_after = _needs_space_after(prev_text, tag_text, next_text, within_quote_run)
             if needs_space_before:
                 tag_text = ' ' + tag_text
             if needs_space_after:

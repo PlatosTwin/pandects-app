@@ -22,16 +22,9 @@ from etl.defs.resources import DBResource, PipelineConfig
 from etl.domain.a_staging import (
     FilingMetadata,
     StagedFiling,
+    StagingFetchSettings,
     fetch_document_signature,
     fetch_new_filings_sec_index,
-)
-from etl.domain.a_staging_sec_fetch import (
-    DailyIndexListing,
-    SecDailyIndexUnavailable,
-    SecFetchError,
-    SecIndexListingUnavailable,
-    daily_index_listing_url,
-    next_quarter_start,
 )
 from etl.domain.dedupe_signatures import (
     LSH_INDEX_THRESHOLD,
@@ -64,8 +57,17 @@ from etl.utils.logical_job_runs import (
     should_skip_managed_stage,
     start_or_resume_logical_run,
 )
+from etl.utils.agreement_delete import delete_duplicate_agreements
 from etl.utils.db_utils import upsert_agreements as _upsert_agreements
 from etl.utils.schema_guards import assert_tables_exist
+from etl.utils.sec_fetch import (
+    DailyIndexListing,
+    SecDailyIndexUnavailable,
+    SecFetchError,
+    SecIndexListingUnavailable,
+    daily_index_listing_url,
+    next_quarter_start,
+)
 from etl.utils.sec_utils import SEC_USER_AGENT
 
 UpsertAgreements = Callable[[Sequence[FilingMetadata], str, Connection], None]
@@ -381,34 +383,6 @@ def _merge_secondary_filing_urls(
     )
 
 
-# Aligned with the manual-dedupe table set (dedupe_bak_20260805_* backups):
-# every live table keyed on agreement_uuid or (via pages) page_uuid.
-_AGREEMENT_KEYED_DELETE_TABLES = (
-    "xml_status_reasons",
-    "latest_sections_search_standard_ids",
-    "latest_sections_search",
-    "section_text_search",
-    "clauses",
-    "sections",
-    "xml",
-    "agreement_counsel",
-    "agreement_index_summary",
-    "ai_repair_source_verdicts",
-    "transaction_charts",
-    "tx_metadata_web_failures",
-    "pipeline_job_run_agreements",
-)
-_PAGE_KEYED_DELETE_TABLES = (
-    "ai_repair_processed_spans",
-    "ai_repair_rulings",
-    "ai_repair_requests",
-    "ai_repair_full_pages",
-    "tagged_outputs",
-    "ner_training_data",
-    "ner_training_realign_tracking",
-    "preprocess_backfill_tracking",
-)
-
 # Curated deal metadata carried from a deleted loser into survivor NULLs.
 # Pipeline-state flags (status, verified, gated, ...) are deliberately absent.
 _CARRY_OVER_METADATA_COLUMNS = (
@@ -468,46 +442,6 @@ def _carry_over_loser_metadata(
                 "loser_uuid": resolution.loser_uuid,
             },
         )
-
-
-def _delete_duplicate_agreements(
-    conn: Connection,
-    schema: str,
-    loser_uuids: Sequence[str],
-) -> None:
-    target_uuids = tuple(sorted({agreement_uuid for agreement_uuid in loser_uuids if agreement_uuid}))
-    if not target_uuids:
-        return
-
-    # Page-keyed tables first (they join through pages), then agreement-keyed
-    # tables, then pages, then the agreements row last.
-    for table_name in _PAGE_KEYED_DELETE_TABLES:
-        delete_sql = text(
-            f"""
-            DELETE d
-            FROM {schema}.{table_name} d
-            JOIN {schema}.pages p
-                ON p.page_uuid = d.page_uuid
-            WHERE p.agreement_uuid IN :agreement_uuids
-            """
-        ).bindparams(bindparam("agreement_uuids", expanding=True))
-        _ = conn.execute(delete_sql, {"agreement_uuids": target_uuids})
-
-    for table_name in _AGREEMENT_KEYED_DELETE_TABLES:
-        delete_sql = text(
-            f"DELETE FROM {schema}.{table_name} WHERE agreement_uuid IN :agreement_uuids"
-        ).bindparams(bindparam("agreement_uuids", expanding=True))
-        _ = conn.execute(delete_sql, {"agreement_uuids": target_uuids})
-
-    delete_pages_sql = text(
-        f"DELETE FROM {schema}.pages WHERE agreement_uuid IN :agreement_uuids"
-    ).bindparams(bindparam("agreement_uuids", expanding=True))
-    _ = conn.execute(delete_pages_sql, {"agreement_uuids": target_uuids})
-
-    delete_agreements_sql = text(
-        f"DELETE FROM {schema}.agreements WHERE agreement_uuid IN :agreement_uuids"
-    ).bindparams(bindparam("agreement_uuids", expanding=True))
-    _ = conn.execute(delete_agreements_sql, {"agreement_uuids": target_uuids})
 
 
 def _retry_pending_signatures(
@@ -660,7 +594,7 @@ def _reconcile_corpus_duplicates(
         _carry_over_loser_metadata(conn, schema, resolutions)
         _merge_secondary_filing_urls(conn, agreements_table, resolutions)
         deleted_uuids = {resolution.loser_uuid for resolution in resolutions}
-        _delete_duplicate_agreements(conn, schema, sorted(deleted_uuids))
+        delete_duplicate_agreements(conn, schema, sorted(deleted_uuids))
         delete_signatures(conn, schema, deleted_uuids)
         clear_pending(conn, schema, deleted_uuids)
         context.log.info(
@@ -846,6 +780,12 @@ def _run_staging(
 
     classifier = ExhibitClassifier.load(_get_exhibit_classifier_path())
     staging_context = _DagsterContextAdapter(context)
+    fetch_settings = StagingFetchSettings(
+        rate_limit_max_requests=pipeline_config.staging_rate_limit_max_requests,
+        rate_limit_window_seconds=pipeline_config.staging_rate_limit_window_seconds,
+        max_workers=pipeline_config.staging_max_workers,
+        use_keyword_filter=pipeline_config.staging_use_keyword_filter,
+    )
 
     days_to_fetch = max(0, (target_date - last_run.date()).days)
     if days_to_fetch == 0:
@@ -902,7 +842,7 @@ def _run_staging(
                         exhibit_classifier=classifier,
                         context=staging_context,
                         start_date=start_date_for_fetch,
-                        pipeline_config=pipeline_config,
+                        fetch_settings=fetch_settings,
                         days_override=1,
                     )
                 except SecFetchError as exc:
@@ -988,9 +928,9 @@ def _run_staging(
                         upsert_agreements(filings, db.database, conn)
                         _persist_staged_signatures(context, conn, schema, staged_filings)
                         context.log.info(f"  Upserted {day_count} agreements for {index_date}")
-                    except Exception as e:
-                        context.log.error(f"Error upserting agreements for {index_date}: {e}")
-                        raise RuntimeError(e)
+                    except Exception:
+                        context.log.exception("Error upserting agreements for %s", index_date)
+                        raise
                 else:
                     context.log.info(f"  No M&A filings found for {index_date}")
 

@@ -5,7 +5,6 @@ import gzip
 import json
 import unittest
 from datetime import datetime, timezone
-from types import SimpleNamespace
 from unittest.mock import patch
 
 from sqlalchemy import text
@@ -628,8 +627,11 @@ class AgreementRoutesTests(MainRoutesTestCase):
         self.assertTrue(body["outline"][0]["inferred"])
         self.assertTrue(body["outline"][0]["children"][0]["inferred"])
         self.assertNotIn("HIDE", res.get_data(as_text=True))
-        # the redacted variant has its own validator
-        self.assertNotEqual(res.headers["ETag"], 'W/"2-0.4.0"')
+        # the redacted variant has its own validator: redaction rules version and window
+        self.assertEqual(res.headers["ETag"], f'W/"2-0.4.0-r2-{self._KEEP}-0"')
+        self.assertEqual(
+            client.get("/v1/agreements/a1/reader-index").headers["ETag"], 'W/"2-0.4.0-r2--1"'
+        )
 
         wide = client.get(f"/v1/agreements/a1/reader-index?focus_section_uuid={self._KEEP}&neighbor_sections=1")
         self.assertEqual(len(wide.get_json()["xrefs"]), 2)
@@ -858,7 +860,7 @@ class AgreementRoutesTests(MainRoutesTestCase):
 
     def test_search_agreements_direct_path_reports_dump_version(self):
         dump = {"hash": "abc123", "dump_ts": "2026-10-01T00:00:00Z"}
-        with patch("backend.routes.agreements.g", SimpleNamespace(dump_version=dump)):
+        with patch("backend.services.dumps.fetch_latest_dump_version", return_value=dump):
             client = self.app.test_client()
             with_dump = client.get("/v1/search/agreements?year=2020").get_json()
             without_dump = client.get("/v1/search/agreements?year=2020&include_dump=false").get_json()

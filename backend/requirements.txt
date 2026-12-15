@@ -20,7 +20,6 @@ jmespath==1.1.0
 Mako==1.4.3
 MarkupSafe==3.0.4
 marshmallow==4.4.0
-mysqlclient==2.3.2
 packaging==26.4
 psycopg2-binary==2.9.13
 pycparser==3.12

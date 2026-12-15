@@ -7,6 +7,7 @@ from sqlalchemy import bindparam, inspect, text
 from sqlalchemy.engine import Connection
 
 from etl.domain.g_sections import build_section_search_text
+from etl.utils.sql_dialect import is_sqlite, qualified_table
 
 
 _REQUIRED_COLUMNS = frozenset(
@@ -22,12 +23,6 @@ _DEFAULT_WRITE_BATCH_SIZE = 1000
 _DEFAULT_AGREEMENT_QUERY_BATCH_SIZE = 100
 
 
-def _qualified_table(schema: str, table_name: str) -> str:
-    if not schema:
-        return table_name
-    return f"{schema}.{table_name}"
-
-
 def _assert_section_text_search_schema(
     conn: Connection,
     schema: str,
@@ -40,16 +35,16 @@ def _assert_section_text_search_schema(
     }
     missing = sorted(_REQUIRED_COLUMNS - columns)
     if missing:
-        qualified_table = _qualified_table(schema, table_name)
+        table = qualified_table(schema, table_name)
         raise RuntimeError(
-            f"{qualified_table} is missing required columns: {', '.join(missing)}. "
+            f"{table} is missing required columns: {', '.join(missing)}. "
             + "Apply the section text search schema before refreshing it."
         )
 
 
-def _upsert_sql(conn: Connection, qualified_table: str):
+def _upsert_sql(conn: Connection, table: str):
     columns_and_values = f"""
-        {qualified_table} (
+        {table} (
             section_uuid,
             agreement_uuid,
             xml_version,
@@ -63,7 +58,7 @@ def _upsert_sql(conn: Connection, qualified_table: str):
             :normalized_text
         )
     """
-    if conn.dialect.name == "sqlite":
+    if is_sqlite(conn):
         return text(
             f"""
             INSERT INTO {columns_and_values}
@@ -159,9 +154,9 @@ def refresh_section_text_search(
 
     _assert_section_text_search_schema(conn, schema, table_name)
 
-    section_text_table = _qualified_table(schema, table_name)
-    sections_table = _qualified_table(schema, "sections")
-    xml_table = _qualified_table(schema, "xml")
+    section_text_table = qualified_table(schema, table_name)
+    sections_table = qualified_table(schema, "sections")
+    xml_table = qualified_table(schema, "xml")
     source_sql = text(
         f"""
         SELECT
@@ -237,7 +232,7 @@ def select_section_text_backfill_agreements(
     """Return a deterministic keyset page of current searchable agreements."""
     if limit <= 0:
         raise ValueError("limit must be positive.")
-    latest_sections_table = _qualified_table(schema, "latest_sections_search")
+    latest_sections_table = qualified_table(schema, "latest_sections_search")
     return [
         str(agreement_uuid)
         for agreement_uuid in conn.execute(
@@ -321,9 +316,9 @@ def select_section_text_drifted_agreements(
 
     sql = _drifted_agreements_sql(
         conn.dialect.name,
-        latest_table=_qualified_table(schema, "latest_sections_search"),
-        sections_table=_qualified_table(schema, "sections"),
-        target_table=_qualified_table(schema, table_name),
+        latest_table=qualified_table(schema, "latest_sections_search"),
+        sections_table=qualified_table(schema, "sections"),
+        target_table=qualified_table(schema, table_name),
     )
     return [
         str(agreement_uuid)
@@ -346,9 +341,9 @@ def select_section_text_drift_details(
     if not target_uuids:
         return []
 
-    latest_table = _qualified_table(schema, "latest_sections_search")
-    sections_table = _qualified_table(schema, "sections")
-    target_table = _qualified_table(schema, table_name)
+    latest_table = qualified_table(schema, "latest_sections_search")
+    sections_table = qualified_table(schema, "sections")
+    target_table = qualified_table(schema, table_name)
     version_diff = _version_diff_expression(conn.dialect.name)
     source_hash_diff = _source_hash_diff_expression(conn.dialect.name)
     rows = conn.execute(
@@ -416,8 +411,8 @@ def prune_section_text_search(
     if not inspect(conn).has_table(table_name, schema=schema or None):
         return 0
 
-    section_text_table = _qualified_table(schema, table_name)
-    latest_table = _qualified_table(schema, "latest_sections_search")
+    section_text_table = qualified_table(schema, table_name)
+    latest_table = qualified_table(schema, "latest_sections_search")
     result = conn.execute(
         text(
             f"""

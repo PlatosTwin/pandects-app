@@ -66,6 +66,10 @@ def _pkce_challenge(verifier: str) -> str:
     return urlsafe_b64encode(hashlib.sha256(verifier.encode("utf-8")).digest()).rstrip(b"=").decode("ascii")
 
 
+_FLAG_AGREEMENT_UUID = "11111111-1111-4111-8111-111111111111"
+_FLAG_OTHER_AGREEMENT_UUID = "22222222-2222-4222-8222-222222222222"
+_FLAG_SECTION_UUID = "33333333-3333-4333-8333-333333333333"
+
 class AuthFlowTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -307,8 +311,8 @@ class AuthFlowTests(unittest.TestCase):
             "/v1/auth/flag-inaccurate",
             json={
                 "source": "search_result",
-                "agreement_uuid": "a1",
-                "section_uuid": "s1",
+                "agreement_uuid": _FLAG_AGREEMENT_UUID,
+                "section_uuid": _FLAG_SECTION_UUID,
                 "message": "Typo in summary.",
                 "request_follow_up": True,
                 "issue_types": ["Incorrect metadata"],
@@ -318,14 +322,17 @@ class AuthFlowTests(unittest.TestCase):
 
         self._create_local_user(email="flag@example.com")
         headers = {"Authorization": f"Bearer {self._issue_bearer_session(email='flag@example.com')}"}
+        eligible = self.enterContext(
+            patch.object(backend_app, "_is_agreement_section_eligible", return_value=True)
+        )
 
         res = client.post(
             "/v1/auth/flag-inaccurate",
             headers=headers,
             json={
                 "source": "search_result",
-                "agreement_uuid": "a1",
-                "section_uuid": "s1",
+                "agreement_uuid": _FLAG_AGREEMENT_UUID,
+                "section_uuid": _FLAG_SECTION_UUID,
                 "message": "Metadata mismatch in clause excerpt.",
                 "request_follow_up": False,
                 "issue_types": ["Incorrect metadata", "Incorrect tagging (Article/Section)"],
@@ -339,26 +346,53 @@ class AuthFlowTests(unittest.TestCase):
             headers=headers,
             json={
                 "source": "agreement_view",
-                "agreement_uuid": "a2",
+                "agreement_uuid": _FLAG_OTHER_AGREEMENT_UUID,
                 "request_follow_up": True,
                 "issue_types": ["Incorrect taxonomy class"],
             },
         )
         self.assertEqual(res.status_code, 200)
+        self.assertEqual(
+            [c.args for c in eligible.call_args_list],
+            [(_FLAG_AGREEMENT_UUID, _FLAG_SECTION_UUID), (_FLAG_OTHER_AGREEMENT_UUID, None)],
+        )
 
         res = client.post(
             "/v1/auth/flag-inaccurate",
             headers=headers,
             json={
                 "source": "bad",
-                "agreement_uuid": "a1",
-                "section_uuid": "s1",
+                "agreement_uuid": _FLAG_AGREEMENT_UUID,
+                "section_uuid": _FLAG_SECTION_UUID,
                 "message": "Bad source",
                 "request_follow_up": False,
                 "issue_types": ["Something else"],
             },
         )
         self.assertEqual(res.status_code, 400)
+
+    def test_flag_inaccurate_rejects_ineligible_agreement(self):
+        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
+        self._create_local_user(email="flag-ineligible@example.com")
+        headers = {
+            "Authorization": f"Bearer {self._issue_bearer_session(email='flag-ineligible@example.com')}"
+        }
+        with patch.object(backend_app, "_is_agreement_section_eligible", return_value=False) as eligible:
+            res = self.app.test_client().post(
+                "/v1/auth/flag-inaccurate",
+                headers=headers,
+                json={
+                    "source": "agreement_view",
+                    "agreement_uuid": _FLAG_AGREEMENT_UUID,
+                    "issue_types": ["Incorrect metadata"],
+                },
+            )
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(
+            res.get_json()["message"],
+            "Agreement or section not found or not eligible for flagging.",
+        )
+        eligible.assert_called_once_with(_FLAG_AGREEMENT_UUID, None)
 
     def test_external_subject_link_and_list(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
@@ -499,21 +533,22 @@ class AuthFlowTests(unittest.TestCase):
             headers=headers,
             json={
                 "source": "search_result",
-                "agreement_uuid": "a1",
+                "agreement_uuid": _FLAG_AGREEMENT_UUID,
                 "issue_types": ["Corrupted formatting"],
             },
         )
         self.assertEqual(res.status_code, 400)
 
-        res = client.post(
-            "/v1/auth/flag-inaccurate",
-            headers=headers,
-            json={
-                "source": "agreement_view",
-                "agreement_uuid": "a1",
-                "issue_types": ["Incorrect tagging (Article/Section)"],
-            },
-        )
+        with patch.object(backend_app, "_is_agreement_section_eligible", return_value=True):
+            res = client.post(
+                "/v1/auth/flag-inaccurate",
+                headers=headers,
+                json={
+                    "source": "agreement_view",
+                    "agreement_uuid": _FLAG_AGREEMENT_UUID,
+                    "issue_types": ["Incorrect tagging (Article/Section)"],
+                },
+            )
         self.assertEqual(res.status_code, 200)
 
         res = client.post(
@@ -521,7 +556,7 @@ class AuthFlowTests(unittest.TestCase):
             headers=headers,
             json={
                 "source": "agreement_view",
-                "agreement_uuid": "a1",
+                "agreement_uuid": _FLAG_AGREEMENT_UUID,
                 "message": "Invalid issue type.",
                 "issue_types": ["Not a real option"],
             },
@@ -635,7 +670,7 @@ class AuthFlowTests(unittest.TestCase):
             headers=headers,
             json={
                 "source": "agreement_view",
-                "agreement_uuid": "a1",
+                "agreement_uuid": _FLAG_AGREEMENT_UUID,
                 "message": "Missing issue types.",
             },
         )
@@ -646,7 +681,7 @@ class AuthFlowTests(unittest.TestCase):
             headers=headers,
             json={
                 "source": "agreement_view",
-                "agreement_uuid": "a1",
+                "agreement_uuid": _FLAG_AGREEMENT_UUID,
                 "issue_types": [],
             },
         )
@@ -5290,8 +5325,8 @@ class AuthFlowTests(unittest.TestCase):
             headers=headers,
             json={
                 "source": "search_result",
-                "agreement_uuid": "a1",
-                "section_uuid": "s1",
+                "agreement_uuid": _FLAG_AGREEMENT_UUID,
+                "section_uuid": _FLAG_SECTION_UUID,
                 "message": "x" * 2001,
                 "request_follow_up": False,
                 "issue_types": ["Incorrect metadata"],

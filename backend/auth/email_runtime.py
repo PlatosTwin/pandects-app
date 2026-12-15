@@ -15,6 +15,7 @@ from urllib.request import Request
 
 from flask import abort, current_app
 
+from backend.core.config import SUPPORT_CONTACT_EMAIL
 from backend.core.runtime_utils import urlopen_read_bytes as _urlopen_read_bytes
 
 
@@ -230,14 +231,9 @@ def _send_resend_email(
     api_key = resend_api_key()
     sender = resend_sender()
     if api_key is None or sender is None:
-        if current_app.testing:
-            return
         current_app.logger.warning(
             "Email send skipped (missing RESEND_API_KEY/RESEND_FROM_EMAIL)."
         )
-        return
-
-    if current_app.testing:
         return
 
     payload: dict[str, object] = {
@@ -329,7 +325,7 @@ def send_pandects_auth_email(
             "and unlock full search results.\n\n"
             f"Verify email: {action_url}\n\n"
             "If you didn't request this email, you can safely ignore it.\n"
-            "Questions? Email nmbogdan@alumni.stanford.edu."
+            f"Questions? Email {SUPPORT_CONTACT_EMAIL}."
         )
     elif notification_type == "reset-password":
         subject = "Reset your password"
@@ -342,7 +338,7 @@ def send_pandects_auth_email(
             "We received a request to reset your password. Use the link below to choose a new one.\n\n"
             f"Reset password: {action_url}\n\n"
             "If you didn't request this email, you can safely ignore it.\n"
-            "Questions? Email nmbogdan@alumni.stanford.edu."
+            f"Questions? Email {SUPPORT_CONTACT_EMAIL}."
         )
     else:
         abort(400, description="Unsupported auth email notification.")
@@ -352,7 +348,6 @@ def send_pandects_auth_email(
     send_resend_html_email(to_email=to_email, subject=subject, html=html, text=text)
 
 
-_WELCOME_REPLY_TO = "nmbogdan@alumni.stanford.edu"
 _WELCOME_DELAY_MINUTES = 7
 
 
@@ -381,6 +376,6 @@ def send_welcome_email(*, to_email: str, name: str | None) -> None:
         subject="Thanks for trying Pandects",
         html=html,
         text=text,
-        reply_to=_WELCOME_REPLY_TO,
+        reply_to=SUPPORT_CONTACT_EMAIL,
         scheduled_at=scheduled_at,
     )

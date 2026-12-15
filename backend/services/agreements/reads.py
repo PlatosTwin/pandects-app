@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import gzip
+import json
+from collections.abc import Mapping
 from typing import cast
 
 from sqlalchemy import and_, asc
 
 from backend.core.deps import AccessContextProtocol, AgreementsDeps
 from backend.filtering import agreement_is_public_eligible_expr
+from backend.redaction import READER_INDEX_REDACTION_VERSION, redact_reader_index
 from backend.services.agreements.metadata import (
     agreement_metadata_columns,
     row_to_agreement_metadata,
@@ -112,6 +116,48 @@ def get_reader_index_row(
     if row is None:
         return None
     return deps._row_mapping_as_dict(cast(object, row))
+
+
+def reader_index_etag(
+    row: Mapping[str, object],
+    *,
+    redact: bool,
+    focus_section_uuid: str | None,
+    neighbor_sections: int,
+) -> str:
+    """The validator of a reader-index row as one caller sees it.
+
+    A redacted payload depends on the redaction rules and the caller's window, so
+    those are part of its validator."""
+    etag = f"{row['xml_version']}-{row['enricher_version']}"
+    if redact:
+        etag += f"-r{READER_INDEX_REDACTION_VERSION}-{focus_section_uuid or ''}-{neighbor_sections}"
+    return etag
+
+
+def reader_index_body(
+    row: Mapping[str, object],
+    *,
+    redact: bool,
+    focus_section_uuid: str | None,
+    neighbor_sections: int,
+) -> bytes:
+    """The gzip-compressed reader-index JSON for one caller.
+
+    ``row`` comes from ``get_reader_index_row`` with ``include_payload`` (and, to
+    redact, ``include_xml``). Unredacted, the stored bytes are served as they are."""
+    body = cast(bytes, row["payload_gz"])
+    if not redact:
+        return body
+    payload = json.loads(gzip.decompress(body))
+    payload = redact_reader_index(
+        payload,
+        cast(str, row.get("xml") or ""),
+        focus_section_uuid=focus_section_uuid,
+        neighbor_sections=neighbor_sections,
+    )
+    raw = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    return gzip.compress(raw, compresslevel=6)
 
 
 def list_agreement_sections(deps: AgreementsDeps, agreement_uuid: str) -> dict[str, object] | None:

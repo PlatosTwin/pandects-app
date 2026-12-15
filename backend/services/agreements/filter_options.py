@@ -7,6 +7,8 @@ from typing import cast
 from sqlalchemy import bindparam, text
 
 from backend.core.deps import AgreementsDeps
+from backend.filtering import agreement_is_public_eligible_expr
+from backend.models.main_db import xml_latest_ok_filter
 from backend.services import taxonomy_service
 from backend.services.reference_labels import industry_labels_for
 
@@ -103,3 +105,78 @@ def filter_option_values(
         params,
     ).all()
     return [cast(str, row[0]) for row in rows if isinstance(row[0], str) and row[0].strip()]
+
+
+# ---------------------------------------------------------------------------
+# Live option values (MCP list_filter_options)
+# ---------------------------------------------------------------------------
+
+# Option fields read from an agreements column, keyed by option field name.
+LIVE_AGREEMENT_OPTION_COLUMNS: dict[str, str] = {
+    "targets": "target",
+    "acquirers": "acquirer",
+    "transaction_considerations": "transaction_consideration",
+    "target_types": "target_type",
+    "acquirer_types": "acquirer_type",
+    "target_industries": "target_industry",
+    "acquirer_industries": "acquirer_industry",
+    "deal_statuses": "deal_status",
+    "attitudes": "attitude",
+    "deal_types": "deal_type",
+    "purposes": "purpose",
+}
+# Option fields read from canonical counsel names, keyed by option field name.
+LIVE_COUNSEL_OPTION_SIDES: dict[str, str] = {
+    "target_counsels": "target",
+    "acquirer_counsels": "acquirer",
+}
+
+
+def live_filter_option_values(deps: AgreementsDeps, field_name: str) -> list[str]:
+    """Distinct non-empty values of one option field over the served agreements.
+
+    An agreement counts when it is public-eligible, has at least one section and
+    has a latest verified XML. Values are sorted ascending.
+    """
+    db = deps.db
+    agreements = deps.Agreements
+    side = LIVE_COUNSEL_OPTION_SIDES.get(field_name)
+    if side is not None:
+        agreement_counsel = deps.AgreementCounsel
+        counsel = deps.Counsel
+        value_column = counsel.canonical_name
+        query = (
+            db.session.query(value_column)
+            .select_from(agreement_counsel)
+            .join(counsel, counsel.counsel_id == agreement_counsel.counsel_id)
+            .join(agreements, agreements.agreement_uuid == agreement_counsel.agreement_uuid)
+            .filter(agreement_counsel.side == side)
+        )
+    else:
+        value_column = getattr(agreements, LIVE_AGREEMENT_OPTION_COLUMNS[field_name])
+        query = db.session.query(value_column)
+    sections = deps.Sections
+    xml = deps.XML
+    has_sections = (
+        db.session.query(sections.section_uuid)
+        .filter(sections.agreement_uuid == agreements.agreement_uuid)
+        .exists()
+    )
+    has_served_xml = (
+        db.session.query(xml.agreement_uuid)
+        .filter(xml.agreement_uuid == agreements.agreement_uuid, xml_latest_ok_filter())
+        .exists()
+    )
+    rows = (
+        query.filter(
+            value_column.isnot(None),
+            value_column != "",
+            agreement_is_public_eligible_expr(agreements),
+            has_sections,
+            has_served_xml,
+        )
+        .distinct()
+        .order_by(value_column)
+        .all()
+    )
+    return [cast(str, row[0]) for row in rows]

@@ -13,6 +13,8 @@
 #SBATCH --account=torch_pr_744_general
 
 export PYTHONUNBUFFERED=1
+# Load the base model from the local Hugging Face cache only.
+export HF_HUB_OFFLINE=1
 export DATA_PATH="${DATA_PATH:-/scratch/nmb9729/mna/ner/data/ner-data-revamp.parquet}"
 export SPLIT_VERSION="${SPLIT_VERSION:-ner_data_revamp_v1}"
 export GIT_COMMIT="${GIT_COMMIT:-unknown}"

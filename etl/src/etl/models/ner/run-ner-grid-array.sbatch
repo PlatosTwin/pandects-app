@@ -14,6 +14,8 @@
 #SBATCH --account=torch_pr_744_general
 
 export PYTHONUNBUFFERED=1
+# Load the base model from the local Hugging Face cache only.
+export HF_HUB_OFFLINE=1
 export GRID_PATH=/scratch/nmb9729/mna/ner/configs/grid.csv
 export FROZEN_CONFIG_PATH=/scratch/nmb9729/mna/ner/configs/frozen_experiment_config.yaml
 export DATA_PATH="${DATA_PATH:-/scratch/nmb9729/mna/ner/data/ner-data-revamp.parquet}"

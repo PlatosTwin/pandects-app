@@ -5,9 +5,9 @@ import unittest
 from datetime import date
 from unittest.mock import Mock, patch
 
-from etl.defs.resources import PipelineConfig
 from etl.domain.a_staging import (
     AgreementCandidateResult,
+    StagingFetchSettings,
     _compute_content_fingerprint,
     fetch_new_filings_sec_index,
     should_auto_verify_agreement,
@@ -16,6 +16,10 @@ from etl.domain.dedupe_signatures import (
     CoverIdentity,
     compute_document_signature,
     extract_cover_identity,
+)
+
+_FETCH_SETTINGS = StagingFetchSettings(
+    rate_limit_max_requests=10, rate_limit_window_seconds=1.025, max_workers=1, use_keyword_filter=True
 )
 
 _WORDS = ["".join(letters) for letters in itertools.product(string.ascii_lowercase, repeat=3)]
@@ -115,7 +119,6 @@ class StagingDedupTests(unittest.TestCase):
         )
 
     def test_fetch_new_filings_sec_index_dedupes_exact_matches_keeping_most_recent(self) -> None:
-        pipeline_config = PipelineConfig()
         context = _Context()
         classifier = Mock()
         shared_text = _text(0, 2000)
@@ -144,7 +147,7 @@ class StagingDedupTests(unittest.TestCase):
                 exhibit_classifier=classifier,
                 context=context,
                 start_date="2021-01-01",
-                pipeline_config=pipeline_config,
+                fetch_settings=_FETCH_SETTINGS,
             )
 
         self.assertEqual(len(staged), 1)
@@ -160,7 +163,6 @@ class StagingDedupTests(unittest.TestCase):
     def test_fetch_new_filings_sec_index_merges_wrapper_asymmetric_copy_with_matching_date(self) -> None:
         # One filer's copy embedded in a much larger wrapper (low Jaccard,
         # high containment) with the same cover date must still merge.
-        pipeline_config = PipelineConfig()
         context = _Context()
         classifier = Mock()
         inner = _text(0, 2000)
@@ -189,7 +191,7 @@ class StagingDedupTests(unittest.TestCase):
                 exhibit_classifier=classifier,
                 context=context,
                 start_date="2021-01-01",
-                pipeline_config=pipeline_config,
+                fetch_settings=_FETCH_SETTINGS,
             )
 
         self.assertEqual(len(staged), 1)
@@ -203,7 +205,6 @@ class StagingDedupTests(unittest.TestCase):
         # Near-identical content but different cover dates (e.g. original vs
         # re-signed deal) must NOT silently merge in the batch; both are staged
         # and the corpus reconciliation flags the pair for review.
-        pipeline_config = PipelineConfig()
         context = _Context()
         classifier = Mock()
         base = _text(0, 2000)
@@ -230,13 +231,12 @@ class StagingDedupTests(unittest.TestCase):
                 exhibit_classifier=classifier,
                 context=context,
                 start_date="2021-01-01",
-                pipeline_config=pipeline_config,
+                fetch_settings=_FETCH_SETTINGS,
             )
 
         self.assertEqual(len(staged), 2)
 
     def test_fetch_new_filings_sec_index_drastic_content_deficit_does_not_survive(self) -> None:
-        pipeline_config = PipelineConfig()
         context = _Context()
         classifier = Mock()
         shared_text = _text(0, 2000)
@@ -261,7 +261,7 @@ class StagingDedupTests(unittest.TestCase):
                 exhibit_classifier=classifier,
                 context=context,
                 start_date="2021-01-01",
-                pipeline_config=pipeline_config,
+                fetch_settings=_FETCH_SETTINGS,
             )
 
         self.assertEqual(len(staged), 1)
@@ -270,7 +270,6 @@ class StagingDedupTests(unittest.TestCase):
     def test_fetch_new_filings_sec_index_never_merges_same_accession_siblings(self) -> None:
         # Sibling exhibits of one filing (ex2-1 vs ex2-2) are different
         # agreements even with near-identical boilerplate and matching dates.
-        pipeline_config = PipelineConfig()
         context = _Context()
         classifier = Mock()
         shared_text = _text(0, 2000)
@@ -298,7 +297,7 @@ class StagingDedupTests(unittest.TestCase):
                 exhibit_classifier=classifier,
                 context=context,
                 start_date="2021-04-06",
-                pipeline_config=pipeline_config,
+                fetch_settings=_FETCH_SETTINGS,
             )
 
         self.assertEqual(len(staged), 2)
