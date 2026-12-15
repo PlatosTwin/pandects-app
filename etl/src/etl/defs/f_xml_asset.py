@@ -1,9 +1,8 @@
 """Assemble tagged sections into XML documents and verify XML tree structure."""
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
+# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false, reportPrivateUsage=false
 
 import io
 import json
-import xml.etree.ElementTree as ET
 from typing import TYPE_CHECKING, Any, Dict, List, Tuple
 
 import pandas as pd
@@ -22,13 +21,12 @@ from etl.defs.c_tagging_asset import (
 from etl.defs.resources import DBResource, PipelineConfig
 from etl.domain.f_xml import generate_xml
 from etl.domain.xml_df_repairs import apply_safe_xml_tag_repairs_to_df
+from etl.defs.xml_verify_flow import _classify_rows_for_verify
 from etl.domain.xml_hard_rules import (
-    TAG_TREE_SKIP_TAGS,
     XML_REASON_LLM_INVALID,
-    XML_REASON_TAG_TREE_RENDER_FAILURE,
-    XML_REASON_XML_PARSE_FAILURE,
-    extract_toc_section_sequences,
-    find_hard_rule_violations,
+    XML_REASON_XML_PARSE_FAILURE as XML_REASON_XML_PARSE_FAILURE,
+    extract_toc_section_sequences as extract_toc_section_sequences,
+    find_hard_rule_violations as find_hard_rule_violations,
 )
 from etl.utils.db_utils import upsert_xml
 from etl.utils.batch_keys import agreement_version_batch_key
@@ -60,22 +58,6 @@ if TYPE_CHECKING:
 
 XML_VERIFY_BATCH_SCOPE_DEFAULT = "default"
 XML_VERIFY_BATCH_SCOPE_REPAIR = "repair"
-XML_VERIFY_INSTRUCTIONS = (
-    "Validate an agreement XML tag tree and return JSON with key `status` only. "
-    "Apply these hard rules exactly: "
-    "1) Empty articles are allowed, but at most one article may have zero sections, "
-    "excluding articles whose titles mark them as omitted, deleted, reserved, or ***. "
-    "2) Within each article, sections must start at 1 and be strictly sequential with no gaps, "
-    "unless the XML's own tableOfContents shows the same local section-number jump or the "
-    "expected/skipped section number is absent from the body text and titles. "
-    "3) Every section title must begin with a valid section number prefix in one of these forms: "
-    "`Section A.B ...`, `Sections A.B ...`, `SECTION A.B ...`, `A.B ...`, or `3A.B ...`; "
-    "titles that do not match this are invalid. "
-    "4) In `<body>`, the first structural child must be an `<article>`, and the first article must be Article I/1. "
-    "If any hard rule fails, return status='invalid'. "
-    "If all hard rules pass and structure is coherent, return status='verified'. "
-    "If still unclear, return status=null."
-)
 
 
 def _oai_client() -> "OpenAI":
@@ -338,86 +320,6 @@ def _fetch_latest_verified_agreement_uuids(
         {"auuids": tuple(sorted(set(agreement_uuids)))},
     ).scalars().all()
     return [str(row) for row in rows]
-
-
-
-
-def _render_tag_tree_from_root(root: ET.Element) -> str:
-    lines: List[str] = []
-
-    def _walk(elem: ET.Element, indent: int) -> None:
-        attrs = []
-        for key in ("title", "order", "standardId"):
-            if key in elem.attrib:
-                attrs.append(f'{key}="{elem.attrib[key]}"')
-        attr_str = " " + " ".join(attrs) if attrs else ""
-        lines.append("    " * indent + f"{elem.tag}{attr_str}")
-        for child in elem:
-            if child.tag not in TAG_TREE_SKIP_TAGS:
-                _walk(child, indent + 1)
-
-    _walk(root, indent=0)
-    return "\n".join(lines)
-
-
-def _build_xml_verify_toc_context(root: ET.Element) -> str | None:
-    toc_sequences = extract_toc_section_sequences(root)
-    if not toc_sequences:
-        return None
-    lines: List[str] = []
-    for article_num in sorted(toc_sequences):
-        sequence = toc_sequences[article_num]
-        if not sequence:
-            continue
-        numbering = ", ".join(f"{article_num}.{section_num}" for section_num in sequence)
-        lines.append(f"Article {article_num}: {numbering}")
-    if not lines:
-        return None
-    return "XML tableOfContents numbering:\n" + "\n".join(lines)
-
-
-def _build_xml_verify_batch_request_body(
-    *,
-    custom_id: str,
-    tag_tree: str,
-    model: str,
-    toc_context: str | None = None,
-) -> Dict[str, Any]:
-    schema: Dict[str, Any] = {
-        "type": "object",
-        "additionalProperties": False,
-        "properties": {
-            "status": {
-                "anyOf": [
-                    {"type": "string", "enum": ["verified", "invalid"]},
-                    {"type": "null"},
-                ]
-            }
-        },
-        "required": ["status"],
-    }
-    input_text = f"XML tag tree:\n{tag_tree}"
-    if toc_context is not None and toc_context.strip():
-        input_text += f"\n\n{toc_context.strip()}"
-    body: Dict[str, Any] = {
-        "model": model,
-        "instructions": XML_VERIFY_INSTRUCTIONS,
-        "input": input_text,
-        "text": {
-            "format": {
-                "type": "json_schema",
-                "name": "xml_tree_validation",
-                "strict": True,
-                "schema": schema,
-            }
-        },
-    }
-    return {
-        "custom_id": custom_id,
-        "method": "POST",
-        "url": "/v1/responses",
-        "body": body,
-    }
 
 
 def _parse_xml_verify_response_text(raw_text: str) -> str | None:
@@ -1213,92 +1115,11 @@ def xml_verify_asset(
 
     selected_for_verify = [str(row["agreement_uuid"]) for row in rows]
 
-    lines: List[Dict[str, Any]] = []
-    direct_verify_rows: List[Tuple[str, int]] = []
-    hard_invalid_rows: List[Dict[str, Any]] = []
-    for row in rows:
-        agreement_uuid = str(row["agreement_uuid"])
-        version = int(row["version"])
-        xml_text = row["xml"]
-        try:
-            root = ET.fromstring(str(xml_text))
-        except Exception as e:
-            hard_invalid_rows.append(
-                {
-                    "agreement_uuid": agreement_uuid,
-                    "version": version,
-                    "reason_rows": [
-                        {
-                            "reason_code": XML_REASON_XML_PARSE_FAILURE,
-                            "reason_detail": f"XML parse failure: {e}",
-                            "page_uuid": None,
-                        }
-                    ],
-                }
-            )
-            continue
-
-        hard_rule_violations = find_hard_rule_violations(root)
-        if hard_rule_violations:
-            reason_rows: List[Dict[str, Any]] = []
-            for violation in hard_rule_violations:
-                if violation.page_uuids:
-                    for page_uuid in violation.page_uuids:
-                        reason_rows.append(
-                            {
-                                "reason_code": violation.reason_code,
-                                "reason_detail": violation.reason_detail,
-                                "page_uuid": page_uuid,
-                            }
-                        )
-                else:
-                    reason_rows.append(
-                        {
-                            "reason_code": violation.reason_code,
-                            "reason_detail": violation.reason_detail,
-                            "page_uuid": None,
-                        }
-                    )
-            hard_invalid_rows.append(
-                {
-                    "agreement_uuid": agreement_uuid,
-                    "version": version,
-                    "reason_rows": reason_rows,
-                }
-            )
-            continue
-
-        if not llm_verification_enabled:
-            direct_verify_rows.append((agreement_uuid, version))
-            continue
-
-        try:
-            tag_tree = _render_tag_tree_from_root(root)
-        except Exception as e:
-            hard_invalid_rows.append(
-                {
-                    "agreement_uuid": agreement_uuid,
-                    "version": version,
-                    "reason_rows": [
-                        {
-                            "reason_code": XML_REASON_TAG_TREE_RENDER_FAILURE,
-                            "reason_detail": f"Tag tree render failure: {e}",
-                            "page_uuid": None,
-                        }
-                    ],
-                }
-            )
-            continue
-
-        custom_id = f"{agreement_uuid}|{version}"
-        lines.append(
-            _build_xml_verify_batch_request_body(
-                custom_id=custom_id,
-                tag_tree=tag_tree,
-                model="gpt-5.4-mini",
-                toc_context=_build_xml_verify_toc_context(root),
-            )
-        )
+    lines, direct_verify_rows, hard_invalid_rows = _classify_rows_for_verify(
+        rows,
+        llm_verification_enabled=llm_verification_enabled,
+        include_toc_context=True,
+    )
 
     hard_invalid_updated = 0
     if hard_invalid_rows:
@@ -1550,92 +1371,11 @@ def _run_scoped_fresh_xml_verify(
             rows = conn.execute(select_q, {"auuids": tuple(chunk_uuids)}).mappings().fetchall()
 
         selected_for_verify = [str(row["agreement_uuid"]) for row in rows]
-        lines: List[Dict[str, Any]] = []
-        direct_verify_rows: List[Tuple[str, int]] = []
-        hard_invalid_rows: List[Dict[str, Any]] = []
-        for row in rows:
-            agreement_uuid = str(row["agreement_uuid"])
-            version = int(row["version"])
-            xml_text = row["xml"]
-            try:
-                root = ET.fromstring(str(xml_text))
-            except Exception as e:
-                hard_invalid_rows.append(
-                    {
-                        "agreement_uuid": agreement_uuid,
-                        "version": version,
-                        "reason_rows": [
-                            {
-                                "reason_code": XML_REASON_XML_PARSE_FAILURE,
-                                "reason_detail": f"XML parse failure: {e}",
-                                "page_uuid": None,
-                            }
-                        ],
-                    }
-                )
-                continue
-
-            hard_rule_violations = find_hard_rule_violations(root)
-            if hard_rule_violations:
-                reason_rows: List[Dict[str, Any]] = []
-                for violation in hard_rule_violations:
-                    if violation.page_uuids:
-                        for page_uuid in violation.page_uuids:
-                            reason_rows.append(
-                                {
-                                    "reason_code": violation.reason_code,
-                                    "reason_detail": violation.reason_detail,
-                                    "page_uuid": page_uuid,
-                                }
-                            )
-                    else:
-                        reason_rows.append(
-                            {
-                                "reason_code": violation.reason_code,
-                                "reason_detail": violation.reason_detail,
-                                "page_uuid": None,
-                            }
-                        )
-                hard_invalid_rows.append(
-                    {
-                        "agreement_uuid": agreement_uuid,
-                        "version": version,
-                        "reason_rows": reason_rows,
-                    }
-                )
-                continue
-
-            if not llm_verification_enabled:
-                direct_verify_rows.append((agreement_uuid, version))
-                continue
-
-            try:
-                tag_tree = _render_tag_tree_from_root(root)
-            except Exception as e:
-                hard_invalid_rows.append(
-                    {
-                        "agreement_uuid": agreement_uuid,
-                        "version": version,
-                        "reason_rows": [
-                            {
-                                "reason_code": XML_REASON_TAG_TREE_RENDER_FAILURE,
-                                "reason_detail": f"Tag tree render failure: {e}",
-                                "page_uuid": None,
-                            }
-                        ],
-                    }
-                )
-                continue
-
-            custom_id = f"{agreement_uuid}|{version}"
-            lines.append(
-                _build_xml_verify_batch_request_body(
-                    custom_id=custom_id,
-                    tag_tree=tag_tree,
-                    model="gpt-5.4-mini",
-                    toc_context=_build_xml_verify_toc_context(root),
-                )
-            )
+        lines, direct_verify_rows, hard_invalid_rows = _classify_rows_for_verify(
+            rows,
+            llm_verification_enabled=llm_verification_enabled,
+            include_toc_context=True,
+        )
 
         hard_invalid_updated = 0
         if hard_invalid_rows:

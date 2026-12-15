@@ -151,7 +151,7 @@ def _run(asset: object, *, llm_on: bool, client: object) -> dict[str, object]:
     with ExitStack() as stack:
         oai_client = stack.enter_context(patch(f"{module}._oai_client", return_value=client))
         _ = stack.enter_context(patch(f"{module}.assert_tables_exist", return_value=None))
-        _ = stack.enter_context(patch(f"{module}.find_hard_rule_violations", side_effect=_hard_rule_violations))
+        _ = stack.enter_context(patch("etl.defs.xml_verify_flow.find_hard_rule_violations", side_effect=_hard_rule_violations))
         bypasses = stack.enter_context(
             patch(f"{module}.apply_source_text_bypasses_for_agreements", return_value=0)
         )
@@ -295,7 +295,7 @@ class LeftoverVerifyBatchTests(unittest.TestCase):
                 patch(f"{module}._oai_client", side_effect=AssertionError("setting off must not make a client"))
             )
             _ = stack.enter_context(patch(f"{module}.assert_tables_exist", return_value=None))
-            _ = stack.enter_context(patch(f"{module}.find_hard_rule_violations", side_effect=_hard_rule_violations))
+            _ = stack.enter_context(patch("etl.defs.xml_verify_flow.find_hard_rule_violations", side_effect=_hard_rule_violations))
             _ = stack.enter_context(patch(f"{module}.apply_source_text_bypasses_for_agreements", return_value=0))
             _ = stack.enter_context(patch(f"{module}.should_skip_managed_stage", return_value=(False, None)))
             _ = stack.enter_context(patch(f"{module}.load_active_scope_for_job", return_value=SCOPE))
