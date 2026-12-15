@@ -20,14 +20,6 @@ from typing import Any, Dict, List, Tuple
 
 
 @dataclass
-class UncertainSpan:
-    entity: str
-    start_char: int  # inclusive, in ORIGINAL page text
-    end_char: int    # exclusive, in ORIGINAL page text
-    avg_confidence: float
-
-
-@dataclass
 class RepairDecision:
     """mode: only 'full' is supported; windows in PAGE char coords; token_map for reference."""
 
@@ -309,7 +301,6 @@ def build_jsonl_lines_for_page(
     decision: RepairDecision,
     *,
     model: str,
-    uncertain_spans: List[UncertainSpan],
     xml_version: int | None = None,
     toc_context: str | None = None,
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
@@ -317,10 +308,7 @@ def build_jsonl_lines_for_page(
     Returns:
       - lines: list of JSONL request objects
       - meta:  list of {request_id, page_uuid, mode, excerpt_start, excerpt_end}
-
-    `uncertain_spans` only fed the removed excerpt mode and is ignored.
     """
-    _ = uncertain_spans
     if decision.mode != "full":
         raise ValueError(f"Unsupported repair mode: {decision.mode!r}")
     schema_full = _json_schema_full_tagged_text()

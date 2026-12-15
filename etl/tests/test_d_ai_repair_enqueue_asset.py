@@ -84,6 +84,7 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
                     xml_agreement_batch_size=25,
                     resume_openai_batches=False,
                     ai_repair_attempt_priority=AIRepairAttemptPriority.NOT_ATTEMPTED_FIRST,
+                    ai_repair_page_budget=0,
                 ),
             ),
         )
@@ -185,6 +186,7 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
                     xml_agreement_batch_size=25,
                     resume_openai_batches=False,
                     ai_repair_attempt_priority=AIRepairAttemptPriority.NOT_ATTEMPTED_FIRST,
+                    ai_repair_page_budget=0,
                 ),
             ),
         )
@@ -268,6 +270,7 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
                     xml_agreement_batch_size=25,
                     resume_openai_batches=True,
                     ai_repair_attempt_priority=AIRepairAttemptPriority.NOT_ATTEMPTED_FIRST,
+                    ai_repair_page_budget=0,
                 ),
             ),
         )
@@ -312,6 +315,7 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
                     xml_agreement_batch_size=25,
                     resume_openai_batches=True,
                     ai_repair_attempt_priority=AIRepairAttemptPriority.NOT_ATTEMPTED_FIRST,
+                    ai_repair_page_budget=0,
                 ),
             ),
         )
@@ -371,6 +375,7 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
                     xml_agreement_batch_size=25,
                     resume_openai_batches=True,
                     ai_repair_attempt_priority=AIRepairAttemptPriority.NOT_ATTEMPTED_FIRST,
+                    ai_repair_page_budget=0,
                 ),
             ),
         )
@@ -410,6 +415,7 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
                     xml_agreement_batch_size=10,
                     resume_openai_batches=False,
                     ai_repair_attempt_priority=AIRepairAttemptPriority.NOT_ATTEMPTED_FIRST,
+                    ai_repair_page_budget=0,
                 ),
             ),
         )
@@ -452,6 +458,7 @@ class AIRepairEnqueueAssetTests(unittest.TestCase):
                     xml_agreement_batch_size=25,
                     resume_openai_batches=True,
                     ai_repair_attempt_priority=AIRepairAttemptPriority.NOT_ATTEMPTED_FIRST,
+                    ai_repair_page_budget=0,
                 ),
             ),
         )
@@ -508,16 +515,18 @@ class _TransactionalConn:
 
 
 class _TransactionalBegin:
-    def __init__(self, committed: list[tuple[str, ...]]) -> None:
-        self._committed = committed
+    def __init__(self, engine: "_TransactionalEngine") -> None:
+        self._engine = engine
         self._conn = _TransactionalConn()
 
     def __enter__(self) -> _TransactionalConn:
+        self._engine.open_transactions += 1
         return self._conn
 
     def __exit__(self, exc_type: object, *_exc: object) -> None:
+        self._engine.open_transactions -= 1
         if exc_type is None:
-            self._committed.extend(self._conn.pending)
+            self._engine.committed.extend(self._conn.pending)
 
 
 class _TransactionalEngine:
@@ -525,9 +534,10 @@ class _TransactionalEngine:
 
     def __init__(self) -> None:
         self.committed: list[tuple[str, ...]] = []
+        self.open_transactions = 0
 
     def begin(self) -> _TransactionalBegin:
-        return _TransactionalBegin(self.committed)
+        return _TransactionalBegin(self)
 
 
 class _TransactionalDB:
@@ -651,6 +661,7 @@ def _run_scoped_enqueue(db: _TransactionalDB, client: _FakeOpenAI) -> list[str]:
                 xml_agreement_batch_size=25,
                 resume_openai_batches=True,
                 ai_repair_attempt_priority=AIRepairAttemptPriority.NOT_ATTEMPTED_FIRST,
+                ai_repair_page_budget=0,
             ),
         ),
     )
@@ -705,6 +716,22 @@ class AIRepairEnqueueCommitTests(unittest.TestCase):
                 ]
             ),
         )
+
+    def test_uploads_run_with_no_open_transaction(self) -> None:
+        db = _TransactionalDB()
+        client = _FakeOpenAI()
+        open_at_upload: list[int] = []
+        create_file = client.files.create
+
+        def _record_open_transactions(*, purpose: str, file: object) -> object:
+            open_at_upload.append(db.engine.open_transactions)
+            return create_file(purpose=purpose, file=file)
+
+        client.files = SimpleNamespace(create=_record_open_transactions)
+
+        _ = _run_scoped_enqueue(db, client)
+
+        self.assertEqual(open_at_upload, [0, 0])
 
     def test_failed_second_batch_create_keeps_the_first_batch_and_its_requests(self) -> None:
         db = _TransactionalDB()
@@ -778,6 +805,7 @@ class AIRepairEnqueueCommitTests(unittest.TestCase):
                     xml_agreement_batch_size=25,
                     resume_openai_batches=False,
                     ai_repair_attempt_priority=AIRepairAttemptPriority.NOT_ATTEMPTED_FIRST,
+                    ai_repair_page_budget=0,
                 ),
             ),
         )
