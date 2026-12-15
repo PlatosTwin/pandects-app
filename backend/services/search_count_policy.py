@@ -117,8 +117,6 @@ def sections_total_count_metadata(
     `prefer_estimate` to avoid a first-page count scan. `count_cache_key=None`
     always counts fresh.
     """
-    estimated_query_row_count_fn = deps._estimated_query_row_count
-    estimated_table_rows_fn = deps._estimated_latest_sections_search_table_rows
     if count_mode == "exact":
         exact_total = deps._cached_exact_query_count(query, cache_key=count_cache_key)
         return exact_total, False, "query_count"
@@ -130,7 +128,7 @@ def sections_total_count_metadata(
 
         observed_total = ((page - 1) * page_size) + item_count
         minimum_total = observed_total + (1 if has_next else 0)
-        estimate = estimated_query_row_count_fn(query)
+        estimate = estimated_query_row_count(deps, query)
         if estimate is not None and estimate >= minimum_total:
             return estimate, True, "table_estimate"
 
@@ -140,7 +138,7 @@ def sections_total_count_metadata(
         exact_total = deps._cached_exact_query_count(query, cache_key=count_cache_key)
         return exact_total, False, "query_count"
 
-    table_rows = estimated_table_rows_fn()
+    table_rows = estimated_latest_sections_search_table_rows(deps)
     if table_rows is None:
         table_rows = deps._cached_exact_query_count(query, cache_key=count_cache_key)
         total_count = max(item_count, table_rows)

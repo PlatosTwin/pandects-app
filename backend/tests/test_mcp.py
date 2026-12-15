@@ -3255,6 +3255,17 @@ class McpTests(unittest.TestCase):
         self.assertTrue(payload["is_redacted"])
         self.assertIn("[REDACTED]", payload["xml"])
 
+    def test_get_agreement_redaction_window_out_of_range_is_invalid_params(self):
+        res = self._call_tool(
+            "get_agreement",
+            {"agreement_uuid": "a1", "include_xml": True, "neighbor_sections": 9},
+            scope="agreements:read",
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(
+            res.get_json()["error"], {"code": -32602, "message": "Tool request was invalid."}
+        )
+
     def test_get_agreement_fulltext_requires_scope(self):
         client = self.app.test_client()
         res = client.post(

@@ -4,7 +4,7 @@ import os
 import unittest
 from types import SimpleNamespace
 from typing import Any, cast
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 os.environ.setdefault("SKIP_MAIN_DB_REFLECTION", "1")
 
@@ -48,6 +48,9 @@ from backend.core.text_search import (
 )
 
 
+_COUNT_POLICY = "backend.services.search_count_policy"
+
+
 def _chained_query() -> MagicMock:
     query = MagicMock(name="query")
     for method in ("execution_options", "join", "filter", "order_by", "offset", "limit", "with_entities"):
@@ -63,7 +66,10 @@ def _service_deps(query: MagicMock, *, text_search_available: bool = True) -> Ma
     deps.LatestSectionsSearch = LatestSectionsSearch
     deps.SectionTextSearch = SectionTextSearch if text_search_available else None
     deps._cached_exact_query_count.return_value = 0
-    deps._estimated_latest_sections_search_table_rows.return_value = 0
+    # The unfiltered count reads TABLE_ROWS from information_schema.
+    deps.db.session.execute.return_value.mappings.return_value.first.return_value = {
+        "TABLE_ROWS": 0
+    }
     return deps
 
 
@@ -404,7 +410,7 @@ class SectionTextMatchExpressionTests(unittest.TestCase):
 class SectionTextCountTests(unittest.TestCase):
     def test_text_auto_count_prefers_a_credible_planner_estimate(self) -> None:
         deps = MagicMock()
-        deps._estimated_query_row_count.return_value = 125
+        self.enterContext(patch(f"{_COUNT_POLICY}.estimated_query_row_count", return_value=125))
 
         result = sections_total_count_metadata(
             deps,
@@ -424,7 +430,7 @@ class SectionTextCountTests(unittest.TestCase):
 
     def test_auto_count_uses_exact_count_instead_of_a_page_lower_bound(self) -> None:
         deps = MagicMock()
-        deps._estimated_query_row_count.return_value = 10
+        self.enterContext(patch(f"{_COUNT_POLICY}.estimated_query_row_count", return_value=10))
         deps._cached_exact_query_count.return_value = 37
 
         result = sections_total_count_metadata(

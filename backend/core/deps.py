@@ -56,16 +56,6 @@ class CachedExactQueryCountProtocol(Protocol):
     def __call__(self, query: object, *, cache_key: str | None) -> int: ...
 
 
-class RedactAgreementXmlProtocol(Protocol):
-    def __call__(
-        self,
-        xml_content: str,
-        *,
-        focus_section_uuid: str | None,
-        neighbor_sections: int,
-    ) -> str: ...
-
-
 class CreateApiKeyProtocol(Protocol):
     def __call__(self, *, user_id: str, name: str | None) -> tuple[ApiKeyLikeProtocol, str]: ...
 
@@ -169,8 +159,6 @@ class SectionsServiceDeps:
     Sections: Any
     _SEARCH_EXPLAIN_ESTIMATE_ENABLED: bool
     _cached_exact_query_count: CachedExactQueryCountProtocol
-    _estimated_query_row_count: Callable[[object], int | None]
-    _estimated_latest_sections_search_table_rows: Callable[[], int | None]
 
 
 @dataclass(frozen=True)
@@ -193,10 +181,8 @@ class AgreementsDeps:
     XML: Any
     _current_access_context: Callable[[], AccessContextProtocol]
     _load_query: Callable[[Schema], dict[str, object]]
-    _redact_agreement_xml: RedactAgreementXmlProtocol
     _schema_prefix: Callable[[], str]
     _cached_exact_query_count: CachedExactQueryCountProtocol
-    _estimated_query_row_count: Callable[[object], int | None]
     db: Any
     # None until the reader_index table exists in the serving schema.
     ReaderIndex: Any = None

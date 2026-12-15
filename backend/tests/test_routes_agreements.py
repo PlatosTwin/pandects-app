@@ -497,6 +497,14 @@ class AgreementRoutesTests(MainRoutesTestCase):
         xml = body.get("xml", "")
         self.assertIn("[REDACTED]", xml)
 
+    def test_agreement_redaction_window_out_of_range_is_400_for_anonymous(self):
+        res = self.app.test_client().get("/v1/agreements/a1?neighbor_sections=9")
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(
+            res.get_json(),
+            {"error": "bad_request", "message": "neighborSections must be between 0 and 5."},
+        )
+
     _KEEP = "00000000-0000-0000-0000-000000000001"
     _HIDE = "00000000-0000-0000-0000-000000000003"
 

@@ -22,7 +22,7 @@ from urllib.parse import urlencode
 
 import click
 from dotenv import load_dotenv
-from flask import Flask, Response, abort
+from flask import Flask, Response
 from flask_smorest import Blueprint
 from marshmallow import Schema
 from sqlalchemy import text
@@ -191,10 +191,6 @@ from backend.services.search_counts import cached_exact_query_count as _cached_e
 from backend.services import agreements_service
 from backend.services import dumps as _dumps
 from backend.services import notifications as _notifications
-from backend.services.search_count_policy import (
-    estimated_latest_sections_search_table_rows as _svc_estimated_latest_sections_search_table_rows,
-    estimated_query_row_count as _svc_estimated_query_row_count,
-)
 from backend.services.side_effects import record_request_usage as _record_request_usage
 
 # Retained for tests and modules that still import `metadata` from `backend.app`.
@@ -258,21 +254,6 @@ _SEARCH_EXPLAIN_ESTIMATE_ENABLED = (
 
 
 # ── Small adapters handed to route deps ───────────────────────────────────
-def _redact_agreement_xml(
-    xml_content: str, *, focus_section_uuid: str | None, neighbor_sections: int
-) -> str:
-    from backend.services.redaction import redact_agreement_xml
-
-    try:
-        return redact_agreement_xml(
-            xml_content,
-            focus_section_uuid=focus_section_uuid,
-            neighbor_sections=neighbor_sections,
-        )
-    except ValueError as exc:
-        abort(400, description=str(exc))
-
-
 def _load_json(schema: Schema) -> dict[str, object]:
     return _core_load_json(schema, json_error=_json_error)
 
@@ -298,29 +279,6 @@ def _build_sections_service_deps() -> SectionsServiceDeps:
         Sections=Sections,
         _SEARCH_EXPLAIN_ESTIMATE_ENABLED=_SEARCH_EXPLAIN_ESTIMATE_ENABLED,
         _cached_exact_query_count=_cached_exact_query_count,
-        _estimated_query_row_count=_estimated_query_row_count,
-        _estimated_latest_sections_search_table_rows=_estimated_latest_sections_search_table_rows,
-    )
-
-
-_shared_sections_service_deps: SectionsServiceDeps | None = None
-
-
-def _sections_service_deps_for_estimates() -> SectionsServiceDeps:
-    """One deps instance for the row-estimate adapters, built on first use."""
-    global _shared_sections_service_deps
-    if _shared_sections_service_deps is None:
-        _shared_sections_service_deps = _build_sections_service_deps()
-    return _shared_sections_service_deps
-
-
-def _estimated_query_row_count(query: object) -> int | None:
-    return _svc_estimated_query_row_count(_sections_service_deps_for_estimates(), query)
-
-
-def _estimated_latest_sections_search_table_rows() -> int | None:
-    return _svc_estimated_latest_sections_search_table_rows(
-        _sections_service_deps_for_estimates()
     )
 
 
@@ -370,10 +328,8 @@ def _build_route_deps() -> tuple[SectionsDeps, AgreementsDeps, ReferenceDataDeps
         XML=XML,
         _current_access_context=_current_access_context,
         _load_query=_load_query,
-        _redact_agreement_xml=_redact_agreement_xml,
         _schema_prefix=_schema_prefix,
         _cached_exact_query_count=_cached_exact_query_count,
-        _estimated_query_row_count=_estimated_query_row_count,
         db=db,
     )
     reference_data_deps = ReferenceDataDeps(

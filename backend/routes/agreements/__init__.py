@@ -182,13 +182,16 @@ def register_agreements_routes(
                 focus_section_uuid = focus_section_uuid.strip()
                 if not SECTION_ID_RE.match(focus_section_uuid):
                     abort(400, description="Invalid focus_section_uuid.")
-            payload = reads.get_agreement(
-                deps,
-                ctx=ctx,
-                agreement_uuid=agreement_uuid,
-                focus_section_uuid=focus_section_uuid,
-                neighbor_sections=parsed_args["neighbor_sections"],
-            )
+            try:
+                payload = reads.get_agreement(
+                    deps,
+                    ctx=ctx,
+                    agreement_uuid=agreement_uuid,
+                    focus_section_uuid=focus_section_uuid,
+                    neighbor_sections=parsed_args["neighbor_sections"],
+                )
+            except ValueError as exc:
+                abort(400, description=str(exc))
             if payload is None:
                 abort(404)
             return payload

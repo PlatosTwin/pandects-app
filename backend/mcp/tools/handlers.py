@@ -89,6 +89,7 @@ from backend.services.agreements_service import (
 )
 from backend.services.agreements.filter_options import live_filter_option_values
 from backend.services.reference_labels import industry_labels_from, naics_label_by_code
+from backend.services.redaction import redact_agreement_xml
 from backend.services.sections_service import run_sections
 from backend.core.text_search import text_query_focus_terms
 from backend.services.tax_clauses_service import TaxClausesServiceDeps, run_tax_clauses
@@ -547,11 +548,15 @@ def _get_agreement(
             response["xml"] = xml_content
             response["is_redacted"] = False
         else:
-            response["xml"] = deps._redact_agreement_xml(
-                xml_content,
-                focus_section_uuid=focus_section_uuid,
-                neighbor_sections=neighbor_sections_int,
-            )
+            try:
+                response["xml"] = redact_agreement_xml(
+                    xml_content,
+                    focus_section_uuid=focus_section_uuid,
+                    neighbor_sections=neighbor_sections_int,
+                )
+            except ValueError as exc:
+                # A plain BadRequest keeps the generic invalid-params message.
+                abort(400, description=str(exc))
             response["is_redacted"] = True
     return McpToolResult(
         text=f"Fetched agreement {agreement_uuid}.",
