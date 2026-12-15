@@ -50,7 +50,7 @@ _REFUSED_DB_HOST_SUFFIXES = (".flycast", ".internal")
 
 
 def _host_key(host: str) -> str:
-    return host.strip().strip("[]").rstrip(".").lower()
+    return host.strip().strip("[]").rstrip(".").strip().lower()
 
 
 def check_db_host(host: str) -> None:
@@ -208,7 +208,8 @@ class DBResource(dg.ConfigurableResource[object]):
         if self._engine is None:
             _ = validate_schema_name(self.database)
             check_db_host(self.host)
-            logger.info("ETL database: %s:%s/%s", self.host, self.port, self.database)
+            # WARNING so that the target shows with default logging settings.
+            logger.warning("ETL database: %s:%s/%s", self.host, self.port, self.database)
             url = URL.create(
                 "mariadb+mysqldb",
                 username=self.user,

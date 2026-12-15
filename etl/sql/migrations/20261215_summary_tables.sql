@@ -3,9 +3,10 @@
 --
 -- refresh_summary_data used to run these statements on every refresh. It now
 -- runs no DDL: it checks that all thirteen summary tables exist and that
--- agreement_overview_summary has the two columns added below, and stops with
--- an error that names this file when one is missing. The other six summary
--- tables (summary_data, agreement_status_summary,
+-- agreement_overview_summary has the two columns added below. When one is
+-- missing it stops with an error before it changes any row; the error names
+-- the missing table or column, and for a missing column also this file.
+-- The other six summary tables (summary_data, agreement_status_summary,
 -- agreement_filter_option_summary, agreement_metadata_field_coverage_summary,
 -- agreement_counsel_leaderboard_summary, agreement_index_summary) were never
 -- created by the ETL and are not created here.

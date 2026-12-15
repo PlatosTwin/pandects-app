@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any, Dict, List, Sequence, Tuple
 
 import dagster as dg
 from dagster import AssetExecutionContext
-from openai import APIConnectionError, InternalServerError, RateLimitError
+from openai import APIConnectionError, APITimeoutError, InternalServerError, RateLimitError
 from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Connection
 
@@ -94,12 +94,21 @@ OFFLINE_COUNSEL_BATCH_KIND = "counsel"
 # names appear in the notice addresses ("with a copy to").
 COUNSEL_SECTION_STANDARD_ID = "d75eeddb4839a607"
 # A web-search call is billed, so only these errors (which return no answer) are retried.
-# APITimeoutError is a subclass of APIConnectionError.
+# APITimeoutError is a subclass of APIConnectionError but is never retried: the server
+# can still finish, and bill, a call that timed out on the client.
 _WEB_SEARCH_TRANSIENT_ERRORS = (APIConnectionError, RateLimitError, InternalServerError)
 
 
 def _oai_client() -> "OpenAI":
     return billed.openai_client("tx_metadata_asset")
+
+
+def _web_search_client() -> "OpenAI":
+    """The OpenAI client for web search, with the SDK's own retries off.
+
+    The web-search loop does its own retries; SDK retries on top would multiply them.
+    """
+    return _oai_client().with_options(max_retries=0)
 
 
 def _has_text_sql(column_sql: str) -> str:
@@ -2081,7 +2090,7 @@ def _run_web_search_mode(
         WEB_SEARCH_MAX_WORKERS,
         WEB_SEARCH_COMMIT_BATCH_SIZE,
     )
-    client = _oai_client()
+    client = _web_search_client()
 
     class _WebSearchRequestError(RuntimeError):
         def __init__(self, message: str, *, raw_payload: str | None = None) -> None:
@@ -2111,6 +2120,11 @@ def _run_web_search_mode(
             try:
                 resp = client.responses.create(**body)  # type: ignore[arg-type]
                 break
+            except APITimeoutError as exc:
+                raise _WebSearchRequestError(
+                    f"web-search request timed out (not retried; the call may still be billed): {exc}",
+                    raw_payload=None,
+                ) from exc
             except _WEB_SEARCH_TRANSIENT_ERRORS as exc:
                 if attempt == max_attempts:
                     raise _WebSearchRequestError(

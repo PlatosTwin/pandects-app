@@ -109,7 +109,7 @@ class DBResourceTests(unittest.TestCase):
         return DBResource(host=host, port="3306", user="u", password="p", database="pdx")
 
     def test_get_engine_accepts_local_hosts_without_any_setting(self) -> None:
-        for host in ("127.0.0.1", "localhost", "LOCALHOST", "::1", "[::1]"):
+        for host in ("127.0.0.1", "localhost", "LOCALHOST", "::1", "[::1]", "localhost ."):
             with self.subTest(host=host):
                 with (
                     patch.dict(os.environ, {}, clear=True),
@@ -155,11 +155,11 @@ class DBResourceTests(unittest.TestCase):
         with (
             patch("etl.defs.resources.create_engine"),
             _no_listeners(),
-            self.assertLogs("etl.defs.resources", level="INFO") as logs,
+            self.assertLogs("etl.defs.resources", level="WARNING") as logs,
         ):
             _ = db.get_engine()
             _ = db.get_engine()
-        self.assertEqual(logs.output, ["INFO:etl.defs.resources:ETL database: 127.0.0.1:3306/pdx"])
+        self.assertEqual(logs.output, ["WARNING:etl.defs.resources:ETL database: 127.0.0.1:3306/pdx"])
 
     def test_teardown_disposes_the_engine(self) -> None:
         db = self._db()
