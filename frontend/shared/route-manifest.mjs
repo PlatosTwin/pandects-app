@@ -354,6 +354,37 @@ const ROUTE_MANIFEST = [
   }),
 ];
 
+// Routes with a path parameter. `getRouteDefinition` tries the exact paths in
+// ROUTE_MANIFEST first, then these patterns in order.
+const DYNAMIC_ROUTES = [
+  defineRoute({
+    pathname: "/agreements/:agreementUuid",
+    pattern: /^\/agreements\/[^/]+$/,
+    title: "Agreement Viewer | Pandects",
+    description:
+      "Read a merger agreement with section navigation, metadata, and in-document search in Pandects.",
+    pageType: "WebPage",
+    pageName: "Agreement Viewer",
+    pageDescription:
+      "Read a merger agreement with section navigation, metadata, and in-document search in Pandects.",
+    robots: NOINDEX_FOLLOW,
+  }),
+  defineRoute({
+    pathname: "/agreements/:agreementUuid/transaction-structure",
+    // Only a UUID-shaped segment matches; any other path stays a 404.
+    pattern:
+      /^\/agreements\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/transaction-structure$/i,
+    title: "Transaction Structure | Pandects",
+    description:
+      "The structure chart of a merger agreement: entities, ownership, steps and consideration.",
+    pageType: "WebPage",
+    pageName: "Transaction Structure",
+    pageDescription:
+      "The structure chart of a merger agreement: entities, ownership, steps and consideration.",
+    robots: NOINDEX_FOLLOW,
+  }),
+];
+
 const ROUTE_DEFINITION_BY_PATH = new Map(
   ROUTE_MANIFEST.map((route) => [route.pathname, route]),
 );
@@ -362,6 +393,7 @@ const SITEMAP_ROUTES = ROUTE_MANIFEST.filter((route) => route.sitemap && route.i
 const PRERENDER_ROUTES = ROUTE_MANIFEST.filter((route) => route.renderStrategy === "prerender");
 
 export {
+  DYNAMIC_ROUTES,
   INDEX_FOLLOW,
   NOINDEX,
   NOINDEX_FOLLOW,

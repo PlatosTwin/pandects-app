@@ -23,7 +23,7 @@ This folder holds the logic of each pipeline stage, apart from Dagster. The asse
 | `i_tx_metadata_update_params.py` | defs: `i_tx_metadata_asset` | yes | Sanitize a web-search metadata response and build its database update params |
 | `counsel.py` | defs: `i_tx_metadata_asset` | yes | Split, clean and name law-firm counsel |
 | `tax_module.py` | defs: `k_tax_module_asset` | yes | Find tax sections, extract tax clauses, build tax prompts |
-| `reader_index.py` | defs: `l_reader_index_asset`; utils: `reader_gold` | yes | Reader index: outline, defined terms and cross-references for one agreement XML |
+| `reader_index/` | defs: `l_reader_index_asset`; utils: `reader_gold` | yes | Reader index: outline, defined terms and cross-references for one agreement XML (a package; modules below) |
 | `gating.py` | agent: `cli` | yes | Old import path of `apply_gating`, which now lives in `etl/utils/gating_sql.py` |
 | `dedupe_signatures.py` | domain: `a_staging`, `staging_dedupe`; defs: `a_staging_asset`; utils: `agreement_signature_store`, `backfill_agreement_signatures`, `eval_dedupe_similarity` | yes | Content signatures and duplicate detection |
 | `staging_dedupe.py` | domain: `a_staging` | yes | Merge same-batch copies of one agreement and pick the copy to keep |
@@ -46,7 +46,10 @@ XML text-repair helpers, all pure:
 | `raw_block_joins.py` | domain: `b_html_format`, `f_xml`, `raw_spaces` | Join paragraphs that the raw HTML prints as one block; parses HTML strings |
 | `raw_spaces.py` | domain: `f_xml` | Restore lost word spaces and drop added ones, using the filed page |
 | `txt_underlines.py` | domain: `f_xml` | Remove underline dash runs fused into `.txt` page text |
-| `xml_tag_repairs.py` | domain: `sentence_split_titles`, `xml_df_repairs` | Tag-boundary repairs for XML generation |
+| `xml_tag_repairs.py` | domain: `missing_heading_tags`, `sentence_split_titles`, `xml_df_repairs` | Tag-boundary repairs for XML generation |
+| `missing_heading_tags.py` | domain: `xml_df_repairs` | Tag an untagged section heading whose number fills a numbering gap |
+| `heading_text.py` | domain: `missing_heading_tags`, `sentence_split_titles` | Word helpers for heading titles (title case, sentence openers) |
+| `roman.py` | domain: `heading_titles`, `page_furniture`, `xml_hard_rules`, `xml_tag_repairs` | Roman numeral conversion |
 | `sentence_split_titles.py` | domain: `xml_df_repairs` | Move a section's closing tag out of the clause's first sentence |
 
 The `page_furniture/` package, one module per rule set. Importers use `etl.domain.page_furniture`:
@@ -57,6 +60,15 @@ The `page_furniture/` package, one module per rule set. Importers use `etl.domai
 - `raw_edge.py`: furniture that the page as filed confirms, on all pages.
 - `_common.py`: tuning constants, result types and the helpers the other modules share.
 
-Names: the letter prefix matches the asset module in `defs/`. Two modules have no prefix: `tax_module.py` serves `k_tax_module_asset.py`, and `reader_index.py` serves `l_reader_index_asset.py`. `h_taxonomy.py` (LLM taxonomy prompts), `tax_module.py` (tax clauses) and `taxonomy_pack.py` (taxonomy pack files) are three different things.
+The `reader_index/` package. Each module imports only the ones above it, and importers use `etl.domain.reader_index`:
+
+- `numbering.py`: Roman numerals and printed section numbers.
+- `texts.py`: the anchor walk over `<text>` elements, UTF-16 offsets and the text hash.
+- `outline.py`: articles, sections, paragraphs and attachments, with their printed numbers.
+- `definitions.py`: defined-term declarations and the forms their uses take.
+- `xrefs.py`: finding cross-references in text and resolving them against the outline.
+- `payload.py`: `build_reader_index`, `reader_index_row` and `ENRICHER_VERSION`.
+
+Names: the letter prefix matches the asset module in `defs/`. Two modules have no prefix: `tax_module.py` serves `k_tax_module_asset.py`, and `reader_index/` serves `l_reader_index_asset.py`. `h_taxonomy.py` (LLM taxonomy prompts), `tax_module.py` (tax clauses) and `taxonomy_pack.py` (taxonomy pack files) are three different things.
 
 A new module goes here when it holds stage logic that a test can call without Dagster. Keep it pure when you can, and add its row to this file.

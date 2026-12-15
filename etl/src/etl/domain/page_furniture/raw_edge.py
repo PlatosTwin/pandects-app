@@ -437,152 +437,156 @@ def _raw_page_reading(
     return tuple(lines), keys, bounds
 
 
-def strip_raw_edge_furniture(pages: list[RawEdgePage]) -> FurnitureStripResult:
-    """Remove page numbers, stray page-number punctuation and repeated header and
-    footer lines that the filed page prints at its edges (see the notes above).
+class _RawEdgePass:
+    """One ``strip_raw_edge_furniture`` run: the agreement's pages as filed and as tagged,
+    what the filing prints at their edges, and the tests that read them."""
 
-    ``pages`` are all of the agreement's pages (front matter, contents, body, sig
-    and back matter) in page order, each with its text after the other rules.
-    Returns their texts plus a record of each removed line (``page_index`` is the
-    position in ``pages``).
-    """
-    result = FurnitureStripResult(page_texts=[page.text for page in pages])
-    if not pages:
-        return result
-    readings = [_raw_page_reading(page.raw, page.is_html) for page in pages]
-    raw_lines = [list(reading[0]) for reading in readings]
-    raw_edges = [reading[1] for reading in readings]
-    raw_bounds = [reading[2] for reading in readings]
-    orders = [page.page_order for page in pages]
-    page_lines = [page.text.split("\n") for page in pages]
-    headings = _heading_texts([page.text for page in pages if page.zone == "body"])
-    zone_sizes = {"body": sum(1 for page in pages if page.zone == "body")}
+    def __init__(self, pages: list[RawEdgePage], result: FurnitureStripResult) -> None:
+        self.pages = pages
+        self.result = result
+        readings = [_raw_page_reading(page.raw, page.is_html) for page in self.pages]
+        self.raw_lines = [list(reading[0]) for reading in readings]
+        self.raw_edges = [reading[1] for reading in readings]
+        self.raw_bounds = [reading[2] for reading in readings]
+        self.orders = [page.page_order for page in self.pages]
+        self.page_lines = [page.text.split("\n") for page in self.pages]
+        self.headings = _heading_texts([page.text for page in self.pages if page.zone == "body"])
+        self.zone_sizes = {"body": sum(1 for page in self.pages if page.zone == "body")}
 
-    def group(k: int) -> str:
-        return "body" if pages[k].zone == "body" else "other"
+        self.other_positions = {k: n for n, k in enumerate(k for k in range(len(self.pages)) if self.group(k) == "other")}
 
-    other_positions = {k: n for n, k in enumerate(k for k in range(len(pages)) if group(k) == "other")}
+        # Page-number tokens the filing prints at each page edge: (shape, value, edge) -> pages.
+        self.raw_tokens: dict[tuple[str, int, str], set[int]] = {}
+        for k, lines in enumerate(self.raw_lines):
+            for side, window in (("top", lines[:RAW_EDGE_WINDOW]), ("bottom", lines[-RAW_EDGE_WINDOW:])):
+                # A line alone, or a few run together ("Confidential" / "Page 3").
+                for start in range(len(window)):
+                    for end in range(start + 1, min(len(window), start + MAX_RAW_JOINED_LINES) + 1):
+                        token = _page_token(" ".join(raw_line.text for raw_line in window[start:end]))
+                        if token is not None:
+                            self.raw_tokens.setdefault((token.shape, token.value, side), set()).add(k)
+        self.tagged = {k: _clean_tag_values(text) for k, text in enumerate(self.result.page_texts)}
+        self.tagged_orders = sorted((self.orders[k], values[-1]) for k, values in self.tagged.items() if values)
 
-    def repeated_enough(found: Collection[int]) -> tuple[bool, bool]:
+        # Repeated lines the filing prints at page edges: shape -> {page: edges}, and the copies' tokens.
+        self.edge_shapes: dict[str, dict[int, frozenset[str]]] = {}
+        self.edge_copies: dict[str, dict[int, list[str]]] = {}
+        for k, edges in enumerate(self.raw_edges):
+            for key, (sides, whole) in edges.items():
+                # Longer runs are never furniture text (``_raw_line_is_eligible``).
+                if whole and len(key) <= MAX_RAW_LEGEND_CHARS and _page_token(key) is None:
+                    found = self.edge_shapes.setdefault(_line_shape(key), {})
+                    found[k] = found.get(k, frozenset()) | sides
+                    self.edge_copies.setdefault(_line_shape(key), {}).setdefault(k, key.split())
+        self.digit_fits: dict[str, tuple[dict[int, bool], bool] | None] = {}
+
+        # A law-firm document ID ("|US-DOCS\\140904150.6||") printed as its own edge line on two or more pages.
+        self.doc_id_pages: dict[str, set[int]] = {}
+        for k, edges in enumerate(self.raw_edges):
+            for key, (_, whole) in edges.items():
+                if whole and len(key) <= MAX_FOOTER_ID_CHARS and _DOC_ID_TOKEN_RE.search(key):
+                    self.doc_id_pages.setdefault(key, set()).add(k)
+        self.edge_key_pages: dict[str, int] = {}  # filled on first use
+        self.joined_text: list[str] = []
+
+    def group(self, k: int) -> str:
+        return "body" if self.pages[k].zone == "body" else "other"
+
+    def repeated_enough(self, found: Collection[int]) -> tuple[bool, bool]:
         """(repeated on the body pages, repeated on the sig/back pages).
 
         On the body pages the share is of all body pages. On the sig/back pages it
         is of the pages from its first copy to its last: an exhibit has its own
         footer."""
-        in_body = sum(1 for k in found if group(k) == "body")
-        others = sorted(other_positions[k] for k in found if group(k) == "other")
-        body = in_body >= MIN_RAW_REPEAT_PAGES and in_body >= MIN_RAW_REPEAT_SHARE * zone_sizes["body"]
+        in_body = sum(1 for k in found if self.group(k) == "body")
+        others = sorted(self.other_positions[k] for k in found if self.group(k) == "other")
+        body = in_body >= MIN_RAW_REPEAT_PAGES and in_body >= MIN_RAW_REPEAT_SHARE * self.zone_sizes["body"]
         other = len(others) >= MIN_RAW_REPEAT_PAGES and len(others) >= MIN_RAW_REPEAT_SHARE * (others[-1] - others[0] + 1)
         return body, other
 
-    # Page-number tokens the filing prints at each page edge: (shape, value, edge) -> pages.
-    raw_tokens: dict[tuple[str, int, str], set[int]] = {}
-    for k, lines in enumerate(raw_lines):
-        for side, window in (("top", lines[:RAW_EDGE_WINDOW]), ("bottom", lines[-RAW_EDGE_WINDOW:])):
-            # A line alone, or a few run together ("Confidential" / "Page 3").
-            for start in range(len(window)):
-                for end in range(start + 1, min(len(window), start + MAX_RAW_JOINED_LINES) + 1):
-                    token = _page_token(" ".join(raw_line.text for raw_line in window[start:end]))
-                    if token is not None:
-                        raw_tokens.setdefault((token.shape, token.value, side), set()).add(k)
-    tagged = {k: _clean_tag_values(text) for k, text in enumerate(result.page_texts)}
-    tagged_orders = sorted((orders[k], values[-1]) for k, values in tagged.items() if values)
-
-    def chained(k: int, token: _PageToken, side: str) -> bool:
+    def chained(self, k: int, token: _PageToken, side: str) -> bool:
         """A page one or two places away prints the same shape on the same edge, rising by the page distance."""
-        for j in range(max(0, k - RAW_CHAIN_DISTANCE), min(len(pages), k + RAW_CHAIN_DISTANCE + 1)):
-            distance = orders[j] - orders[k]
+        for j in range(max(0, k - RAW_CHAIN_DISTANCE), min(len(self.pages), k + RAW_CHAIN_DISTANCE + 1)):
+            distance = self.orders[j] - self.orders[k]
             key = (token.shape, token.value + distance, side)
-            if j != k and 0 < abs(distance) <= RAW_CHAIN_DISTANCE and j in raw_tokens.get(key, set()):
+            if j != k and 0 < abs(distance) <= RAW_CHAIN_DISTANCE and j in self.raw_tokens.get(key, set()):
                 return True
         return False
 
-    def continues_tagged(k: int, value: int) -> bool:
-        before = [a for a in tagged_orders if a[0] < orders[k]]
-        after = [a for a in tagged_orders if a[0] > orders[k]]
+    def continues_tagged(self, k: int, value: int) -> bool:
+        before = [a for a in self.tagged_orders if a[0] < self.orders[k]]
+        after = [a for a in self.tagged_orders if a[0] > self.orders[k]]
         nearest = ([before[-1]] if before else []) + ([after[0]] if after else [])
-        return any(value == anchor_value + orders[k] - anchor_order for anchor_order, anchor_value in nearest)
+        return any(value == anchor_value + self.orders[k] - anchor_order for anchor_order, anchor_value in nearest)
 
-    def is_page_number(k: int, index: int, side: str, text: str | None = None) -> bool:
-        line = (page_lines[k][index] if text is None else text).strip()
+    def is_page_number(self, k: int, index: int, side: str, text: str | None = None) -> bool:
+        line = (self.page_lines[k][index] if text is None else text).strip()
         if "<" in line or ">" in line:
             return False
         token = _page_token(line)
-        if token is None or _normalized(line).casefold() not in raw_edges[k]:
+        if token is None or _normalized(line).casefold() not in self.raw_edges[k]:
             return False
-        if token.bare and side == "top" and _next_line_opens_unnumbered_heading(page_lines[k], index):
+        if token.bare and side == "top" and _next_line_opens_unnumbered_heading(self.page_lines[k], index):
             return False
         if token.bottom_only or (token.label and side == "bottom"):
             # A caption opens its page: a label counts at the bottom only when the
             # filing prints it at the bottom alone and it is not the page's first line.
-            first = _countable_indexes(page_lines[k])[:1]
-            if side != "bottom" or first == [index] or raw_lines[k][0].text.casefold() == _normalized(line).casefold():
+            first = _countable_indexes(self.page_lines[k])[:1]
+            if side != "bottom" or first == [index] or self.raw_lines[k][0].text.casefold() == _normalized(line).casefold():
                 return False
-        if pages[k].zone in ("toc", "front_matter"):
-            return chained(k, token, side)  # a lone number on a contents page can be an entry's page
-        own = tagged[k]
+        if self.pages[k].zone in ("toc", "front_matter"):
+            return self.chained(k, token, side)  # a lone number on a contents page can be an entry's page
+        own = self.tagged[k]
         if token.value in own and not (token.label or token.roman):
             return True
-        if chained(k, token, side):
+        if self.chained(k, token, side):
             return True
         if side != "bottom" or token.roman:
             return False
         if token.label:
             return token.value == 1
-        return not own and continues_tagged(k, token.value)
+        return not own and self.continues_tagged(k, token.value)
 
-    def page_tag_cleanup(k: int, index: int) -> str | None:
+    def page_tag_cleanup(self, k: int, index: int) -> str | None:
         """The tag alone, for a page tag glued to a stray "." / "|", a total, or its own number again."""
-        line = page_lines[k][index]
+        line = self.page_lines[k][index]
         found = _tag_companion(line)
         if found is None:
             return None
         tag, companion = found
         printed = (_glued_unwrapped(line).casefold(), _unwrapped(line).casefold(), companion.casefold())
-        return tag if any(text in raw_edges[k] for text in printed) else None
+        return tag if any(text in self.raw_edges[k] for text in printed) else None
 
-    def page_label_cleanup(k: int, index: int) -> str | None:
+    def page_label_cleanup(self, k: int, index: int) -> str | None:
         """The tag alone, for a tagged page number printed with its label ("Page <page>2</page> of 92")."""
-        line = page_lines[k][index].strip()
+        line = self.page_lines[k][index].strip()
         tags = _CLEAN_PAGE_TAG_RE.findall(line)
         if len(tags) != 1 or _OTHER_TAG_RE.search(line):
             return None
         printed = _unwrapped(line)
         token = _page_token(printed)
-        if token is None or token.value not in tagged[k] or printed.casefold() not in raw_edges[k]:
+        if token is None or token.value not in self.tagged[k] or printed.casefold() not in self.raw_edges[k]:
             return None
         match = _CLEAN_PAGE_TAG_RE.search(line)
         return match.group(0) if match is not None else None
 
-    def is_residue_line(k: int, index: int, dropped: set[int]) -> bool:
-        line = page_lines[k][index].strip()
+    def is_residue_line(self, k: int, index: int, dropped: set[int]) -> bool:
+        line = self.page_lines[k][index].strip()
         if _RESIDUE_LINE_RE.fullmatch(line) is None:
             return False
-        if not any(key == line or (key.startswith(line) or key.endswith(line)) and _page_token(key) is not None for key in raw_edges[k]):
+        if not any(key == line or (key.startswith(line) or key.endswith(line)) and _page_token(key) is not None for key in self.raw_edges[k]):
             return False
-        lines = page_lines[k]
+        lines = self.page_lines[k]
         return any(
             i in dropped or _CLEAN_PAGE_TAG_RE.fullmatch(lines[i].strip()) is not None
             for i in (index - 1, index + 1, index - 2, index + 2)
             if 0 <= i < len(lines) and lines[i].strip()
         )
 
-    # Repeated lines the filing prints at page edges: shape -> {page: edges}, and the copies' tokens.
-    edge_shapes: dict[str, dict[int, frozenset[str]]] = {}
-    edge_copies: dict[str, dict[int, list[str]]] = {}
-    for k, edges in enumerate(raw_edges):
-        for key, (sides, whole) in edges.items():
-            # Longer runs are never furniture text (``_raw_line_is_eligible``).
-            if whole and len(key) <= MAX_RAW_LEGEND_CHARS and _page_token(key) is None:
-                found = edge_shapes.setdefault(_line_shape(key), {})
-                found[k] = found.get(k, frozenset()) | sides
-                edge_copies.setdefault(_line_shape(key), {}).setdefault(k, key.split())
-    digit_fits: dict[str, tuple[dict[int, bool], bool] | None] = {}
-
-    def running(shape: str) -> tuple[str, bool] | None:
+    def running(self, shape: str) -> tuple[str, bool] | None:
         """(dominant edge, repeated on the body pages) for a repeated edge-line shape."""
-        found = edge_shapes.get(shape, {})
-        in_body, in_other = repeated_enough(found)
+        found = self.edge_shapes.get(shape, {})
+        in_body, in_other = self.repeated_enough(found)
         if len(found) < MIN_RAW_REPEAT_PAGES or not (in_body or in_other):
             return None
         top = sum(1 for sides in found.values() if "top" in sides)
@@ -591,28 +595,28 @@ def strip_raw_edge_furniture(pages: list[RawEdgePage]) -> FurnitureStripResult:
             return None
         return ("top" if top > bottom else "bottom"), in_body
 
-    def outermost(k: int, key: str, side: str) -> bool:
+    def outermost(self, k: int, key: str, side: str) -> bool:
         """The filing prints ``key`` as the page's last (bottom) or first (top) lines."""
-        lines = raw_lines[k]
+        lines = self.raw_lines[k]
         for length in range(1, min(len(lines), MAX_RAW_JOINED_LINES) + 1):
             run = lines[-length:] if side == "bottom" else lines[:length]
             if " ".join(raw_line.text for raw_line in run).casefold() == key:
                 return True
         return False
 
-    def exhibit_footer(k: int, key: str, shape: str, side: str) -> bool:
+    def exhibit_footer(self, k: int, key: str, shape: str, side: str) -> bool:
         """A back-matter footer with no page number ("Schedule 1 Definitions"): the
         filing prints it as the last line of at least ``MIN_EXHIBIT_FOOTER_PAGES``
         pages, on ``MIN_EXHIBIT_FOOTER_SHARE`` of the pages from its first copy to
         its last, in a few words that do not end a sentence."""
-        if pages[k].zone != "back_matter" or side != "bottom" or not outermost(k, key, side):
+        if self.pages[k].zone != "back_matter" or side != "bottom" or not self.outermost(k, key, side):
             return False
         if len(key.split()) > MAX_EXHIBIT_FOOTER_WORDS or _SENTENCE_END_RE.search(key):
             return False
-        copies = [j for j in edge_shapes.get(shape, {}) if pages[j].zone == "back_matter" and outermost(j, key, side)]
+        copies = [j for j in self.edge_shapes.get(shape, {}) if self.pages[j].zone == "back_matter" and self.outermost(j, key, side)]
         if len(copies) < MIN_EXHIBIT_FOOTER_PAGES:
             return False
-        span = other_positions[max(copies)] - other_positions[min(copies)] + 1
+        span = self.other_positions[max(copies)] - self.other_positions[min(copies)] + 1
         if len(copies) < MIN_EXHIBIT_FOOTER_SHARE * span:
             return False
         # The filed line just above it must change from page to page: when it repeats
@@ -621,46 +625,46 @@ def strip_raw_edge_furniture(pages: list[RawEdgePage]) -> FurnitureStripResult:
         # alone would split it.
         above: dict[str, int] = {}
         for j in copies:
-            end = _raw_run_end(raw_lines[j], key, "bottom", MAX_RAW_JOINED_LINES)
+            end = _raw_run_end(self.raw_lines[j], key, "bottom", MAX_RAW_JOINED_LINES)
             if end is not None and end > 0:
-                text = raw_lines[j][end - 1].text.casefold()
+                text = self.raw_lines[j][end - 1].text.casefold()
                 above[text] = above.get(text, 0) + 1
         return not above or max(above.values()) * 2 < len(copies)
 
-    def is_furniture_text(k: int, printed: str, side: str) -> bool:
+    def is_furniture_text(self, k: int, printed: str, side: str) -> bool:
         """A repeated edge line (or run of lines) the filing prints on this page's edge."""
         key = printed.casefold()
-        if key not in raw_edges[k] or not raw_edges[k][key][1] or side not in raw_edges[k][key][0]:
+        if key not in self.raw_edges[k] or not self.raw_edges[k][key][1] or side not in self.raw_edges[k][key][0]:
             return False
-        if _page_token(printed) is not None or key in headings:
+        if _page_token(printed) is not None or key in self.headings:
             return False
         has_digit = _DIGITS_RE.search(printed) is not None
         legend = _RAW_LEGEND_WORD_RE.search(printed) is not None
-        if not _raw_line_is_eligible(printed, legend, footer=side == "bottom" and outermost(k, key, side)):
+        if not _raw_line_is_eligible(printed, legend, footer=side == "bottom" and self.outermost(k, key, side)):
             return False
         shape = _line_shape(key)
-        found = running(shape)
+        found = self.running(shape)
         if found is None and legend and len(printed) >= MIN_RAW_LEGEND_CHARS and _MARKER_LEGEND_RE.match(printed):
             # A legend printed only on the pages it concerns ("** The appearance of a
             # double asterisk denotes confidential information ..."): the same words
             # as their own lines at this edge of enough pages, at any share. It must
             # explain a marker: "[Omitted pursuant to Item 601(a)(5) ...]" or "*Omitted
             # pursuant to Item 601(b)(2) ..." is what an omitted exhibit's page holds.
-            copies = sum(1 for edges in raw_edges if key in edges and edges[key][1] and side in edges[key][0])
+            copies = sum(1 for edges in self.raw_edges if key in edges and edges[key][1] and side in edges[key][0])
             found = (side, True) if copies >= MIN_RAW_REPEAT_PAGES else None
         if found is None or found[0] != side:
             return False
-        if not has_digit and min(edge_shapes[shape]) == k:
+        if not has_digit and min(self.edge_shapes[shape]) == k:
             return False  # the first copy: a cover title, or a table's first header
         marked = False
         if has_digit:
-            if shape not in digit_fits:
-                digit_fits[shape] = _digit_fit(edge_copies[shape], orders)
-            fit = digit_fits[shape]
+            if shape not in self.digit_fits:
+                self.digit_fits[shape] = _digit_fit(self.edge_copies[shape], self.orders)
+            fit = self.digit_fits[shape]
             if fit is None or not fit[0].get(k, False):
                 return False
             marked = fit[1]
-        if (pages[k].zone not in ("body", "back_matter") or not found[1]) and not (marked or legend or exhibit_footer(k, key, shape, side)):
+        if (self.pages[k].zone not in ("body", "back_matter") or not found[1]) and not (marked or legend or self.exhibit_footer(k, key, shape, side)):
             return False
         placeholder = printed.startswith("[") or (legend and len(printed) < MIN_RAW_LEGEND_CHARS)
         if placeholder and not marked and not (found[1] and (len(printed) >= MIN_RAW_LEGEND_CHARS or not printed.startswith("["))):
@@ -670,41 +674,34 @@ def strip_raw_edge_furniture(pages: list[RawEdgePage]) -> FurnitureStripResult:
             return False
         return True
 
-    # A law-firm document ID ("|US-DOCS\\140904150.6||") printed as its own edge line on two or more pages.
-    doc_id_pages: dict[str, set[int]] = {}
-    for k, edges in enumerate(raw_edges):
-        for key, (_, whole) in edges.items():
-            if whole and len(key) <= MAX_FOOTER_ID_CHARS and _DOC_ID_TOKEN_RE.search(key):
-                doc_id_pages.setdefault(key, set()).add(k)
-
-    def is_doc_id(k: int, index: int, side: str) -> bool:
-        line = page_lines[k][index].strip()
+    def is_doc_id(self, k: int, index: int, side: str) -> bool:
+        line = self.page_lines[k][index].strip()
         if "<" in line or ">" in line:
             return False
         key = _normalized(line).casefold()
         if not _is_doc_id_line(_normalized(line)):
             return False
-        return len(doc_id_pages.get(key, ())) >= 2 and k in doc_id_pages[key] and side in raw_edges[k][key][0]
+        return len(self.doc_id_pages.get(key, ())) >= 2 and k in self.doc_id_pages[key] and side in self.raw_edges[k][key][0]
 
-    def is_toc_header(k: int, index: int, side: str, dropped: dict[int, tuple[str, str | None]]) -> bool:
+    def is_toc_header(self, k: int, index: int, side: str, dropped: dict[int, tuple[str, str | None]]) -> bool:
         """A "Page" column header ("Page" / "No." on two lines), or the contents
         title repeated on a later contents page."""
-        if pages[k].zone != "toc" or side != "top":
+        if self.pages[k].zone != "toc" or side != "top":
             return False
-        line = page_lines[k][index].strip()
+        line = self.page_lines[k][index].strip()
         key = _normalized(line).casefold()
-        if key not in raw_edges[k] or "top" not in raw_edges[k][key][0]:
+        if key not in self.raw_edges[k] or "top" not in self.raw_edges[k][key][0]:
             return False
         if _TOC_COLUMN_HEADER_RE.fullmatch(key):
             return True
         if key in ("no.", "no") and any(kind == "raw_toc_header" for kind, _ in dropped.values()):
             return True
-        first_toc = min(j for j, page in enumerate(pages) if page.zone == "toc")
+        first_toc = min(j for j, page in enumerate(self.pages) if page.zone == "toc")
         return k != first_toc and _CONTENTS_HEADING_RE.fullmatch(key) is not None
 
-    def repeated_line_keep(k: int, index: int, side: str) -> tuple[bool, str | None]:
-        line = page_lines[k][index].strip()
-        if _OTHER_TAG_RE.search(line) or not is_furniture_text(k, _unwrapped(line), side):
+    def repeated_line_keep(self, k: int, index: int, side: str) -> tuple[bool, str | None]:
+        line = self.page_lines[k][index].strip()
+        if _OTHER_TAG_RE.search(line) or not self.is_furniture_text(k, _unwrapped(line), side):
             return False, None
         # Page tags on the line stay, a clean one or one that holds a page number
         # with a stray mark ("<page>19 |</page>"); a document ID the tagger wrapped goes.
@@ -719,67 +716,23 @@ def strip_raw_edge_furniture(pages: list[RawEdgePage]) -> FurnitureStripResult:
                 return False, None
         return True, " ".join(kept) or None
 
-    # Whole lines, walked in from each edge.
-    drops: list[dict[int, tuple[str, str | None]]] = []
-    walked: list[dict[str, list[int]]] = []  # per page and edge, the lines dropped in walk order
-    for k, lines in enumerate(page_lines):
-        drop: dict[int, tuple[str, str | None]] = {}
-        walked.append({"top": [], "bottom": []})
-        countable = _countable_indexes(lines)
-        inside = _lines_inside_headings(lines)
-        for side in ("top", "bottom"):
-            ordered = countable if side == "top" else countable[::-1]
-            for index in ordered[:EDGE_LINE_WINDOW]:
-                if index in inside:
-                    break
-                if index in drop:
-                    continue
-                walked[k][side].append(index)
-                if is_page_number(k, index, side):
-                    drop[index] = ("raw_page_number", None)
-                elif is_residue_line(k, index, set(drop)):
-                    drop[index] = ("raw_page_residue", None)
-                elif (tag := page_tag_cleanup(k, index) or page_label_cleanup(k, index)) is not None:
-                    drop[index] = ("raw_page_residue", tag)
-                elif is_doc_id(k, index, side):
-                    drop[index] = ("raw_doc_id", None)
-                elif is_toc_header(k, index, side, drop):
-                    drop[index] = ("raw_toc_header", None)
-                else:
-                    repeated, keep = repeated_line_keep(k, index, side)
-                    if not repeated:
-                        walked[k][side].pop()
-                        break
-                    drop[index] = ("raw_repeated_line", keep)
-        drops.append(drop)
-
-    _drop_legend_continuations(pages, raw_lines, page_lines, drops, walked, headings, repeated_enough)
-    for k, lines in enumerate(page_lines):
-        countable = _countable_indexes(lines)
-        if drops[k] and all(index in drops[k] and drops[k][index][1] is None for index in countable):
-            drops[k] = {}  # never empty a page
-
-    cuts, capped = _raw_affix_cuts(pages, raw_lines, page_lines, drops, repeated_enough)
-
-    edge_key_pages: dict[str, int] = {}  # filled on first use
-
-    def count_edge_keys() -> dict[str, int]:
-        if not edge_key_pages:
-            for edges in raw_edges:
+    def count_edge_keys(self) -> dict[str, int]:
+        if not self.edge_key_pages:
+            for edges in self.raw_edges:
                 for edge_key in edges:
-                    edge_key_pages[edge_key] = edge_key_pages.get(edge_key, 0) + 1
-        return edge_key_pages
+                    self.edge_key_pages[edge_key] = self.edge_key_pages.get(edge_key, 0) + 1
+        return self.edge_key_pages
 
-    def near_running_line(k: int, text: str) -> bool:
+    def near_running_line(self, k: int, text: str) -> bool:
         """What a cut leaves is a whole filed edge line of this page that differs by a
         letter or two from a line the filing prints at the edge of
         ``MIN_RAW_REPEAT_PAGES`` or more pages: its running title, misprinted."""
         key = _clean_raw_line(text).casefold()
         words = key.split()
-        if not 2 <= len(words) <= MAX_EXHIBIT_FOOTER_WORDS or key not in raw_edges[k] or _SENTENCE_END_RE.search(key):
+        if not 2 <= len(words) <= MAX_EXHIBIT_FOOTER_WORDS or key not in self.raw_edges[k] or _SENTENCE_END_RE.search(key):
             return False
         compact = key.replace(" ", "")
-        for other, count in count_edge_keys().items():
+        for other, count in self.count_edge_keys().items():
             if count < MIN_RAW_REPEAT_PAGES or other == key:
                 continue
             other_compact = other.replace(" ", "")
@@ -789,12 +742,12 @@ def strip_raw_edge_furniture(pages: list[RawEdgePage]) -> FurnitureStripResult:
                 return True
         return False
 
-    def continues_into_furniture(k: int, key: str, rest: str, side: str) -> bool:
+    def continues_into_furniture(self, k: int, key: str, rest: str, side: str) -> bool:
         """The text left after a glued cut starts (top) or ends (bottom) with the
         next filed line inward, that line holds a legend word, and the filing prints
         that very line at the edge of ``MIN_RAW_REPEAT_PAGES`` or more pages: a
         legend the page's text runs together, which a cut would split."""
-        raw = raw_lines[k]
+        raw = self.raw_lines[k]
         end = _raw_run_end(raw, key, side, RAW_EDGE_WINDOW)
         if end is None or not 0 <= (end if side == "top" else end - 1) < len(raw):
             return False
@@ -806,95 +759,169 @@ def strip_raw_edge_furniture(pages: list[RawEdgePage]) -> FurnitureStripResult:
             return False
         if not _RAW_LEGEND_WORD_RE.search(neighbor.text):
             return False  # a running header's next line ("Page: 10" / "Debtors: ..."): the cut leaves it as main does
-        return count_edge_keys().get(neighbor.text.casefold(), 0) >= MIN_RAW_REPEAT_PAGES
-    joined_text: list[str] = []
+        return self.count_edge_keys().get(neighbor.text.casefold(), 0) >= MIN_RAW_REPEAT_PAGES
 
-    def joined() -> str:
+    def joined(self) -> str:
         """The agreement's printed text, casefolded (built on first use)."""
-        if not joined_text:
-            joined_text.append("\n".join(_unwrapped(line) for lines in page_lines for line in lines).casefold())
-        return joined_text[0]
+        if not self.joined_text:
+            self.joined_text.append("\n".join(_unwrapped(line) for lines in self.page_lines for line in lines).casefold())
+        return self.joined_text[0]
 
-    for k, lines in enumerate(page_lines):
-        remaining = [i for i in _countable_indexes(lines) if i not in drops[k]]
-        if not remaining:
-            continue
-        inside = _lines_inside_headings(lines)
-        for side, index in (("top", remaining[0]), ("bottom", remaining[-1])):
-            if index in inside or (k, index, side) in cuts:
-                continue
-            line = cuts.get((k, index, "top" if side == "bottom" else "bottom"), (lines[index], ""))[0]
-            if "<" in line or ">" in line:
-                continue
-            printed = _clean_raw_line(line)
-            folded = printed.casefold()
-            if len(folded) != len(printed):
-                continue
-            # Repeated lines glued to the outermost remaining line, longest first.
-            for key in sorted(raw_edges[k], key=len, reverse=True):
-                if len(key) < MIN_FUSED_CHARS or len(key) >= len(folded):
-                    continue
-                if not (folded.startswith(key) if side == "top" else folded.endswith(key)):
-                    continue
-                if not (any(ch.isdigit() for ch in key) or len(key.split()) >= 2):
-                    continue
-                if side == "top" and folded.startswith(key + " "):
-                    cut, rest = printed[: len(key)], printed[len(key):].strip()
-                elif side == "bottom" and folded.endswith(" " + key):
-                    cut, rest = printed[len(printed) - len(key):], printed[: len(printed) - len(key)].strip()
-                else:
-                    continue
-                if not raw_bounds[k][key][0 if side == "bottom" else 1]:
-                    continue  # the filing runs it on from (or into) the text: a wrapped sentence, not glued
-                if continues_into_furniture(k, key, rest, side):
-                    continue  # the rest of the line is more of the same legend: leave it whole
-                if not (_keeps_text(rest, pages[k].zone) or _page_token(rest) is not None) or not is_furniture_text(k, cut, side):
-                    continue
-                if joined().count(key) > len(edge_shapes.get(_line_shape(key), {})):
-                    continue  # the agreement prints it elsewhere: it can end a clause
-                cuts[(k, index, side)] = (rest, cut)
-                if raw_bounds[k][key][2] >= MAX_RAW_JOINED_LINES:
-                    capped.add((k, index, side))
-                break
-
-    cuts = _drop_continued_cuts(cuts, capped)
-    for k, lines in enumerate(page_lines):
-        drop = drops[k]
-        page_cuts = {key: value for key, value in cuts.items() if key[0] == k}
-        if not drop and not page_cuts:
-            continue
-        kept: list[str] = []
-        left = sum(1 for i in _countable_indexes(lines) if i not in drop)  # never empty the page
-        for index, line in enumerate(lines):
-            if index in drop:
-                kind, keep = drop[index]
-                result.removed.append(RemovedFurnitureLine(page_index=k, line=line.strip(), kind=kind))
-                if keep is not None:
-                    kept.append(keep)
-                continue
+    def edge_line_drops(self) -> tuple[list[dict[int, tuple[str, str | None]]], list[dict[str, list[int]]]]:
+        """Whole lines to drop per page, walked in from each edge, and the walk order per edge."""
+        # Whole lines, walked in from each edge.
+        drops: list[dict[int, tuple[str, str | None]]] = []
+        walked: list[dict[str, list[int]]] = []  # per page and edge, the lines dropped in walk order
+        for k, lines in enumerate(self.page_lines):
+            drop: dict[int, tuple[str, str | None]] = {}
+            walked.append({"top": [], "bottom": []})
+            countable = _countable_indexes(lines)
+            inside = _lines_inside_headings(lines)
             for side in ("top", "bottom"):
-                if (k, index, side) in page_cuts:
-                    cut = page_cuts[(k, index, side)][1]
-                    shorter = _cut_affix(line, cut, side)
-                    if shorter != line:
-                        result.removed.append(RemovedFurnitureLine(page_index=k, line=cut, kind="raw_fused_line"))
-                        # What a cut leaves can be the page number alone ("iv" after its document ID).
-                        # Each one empties its line, so count down the lines the page keeps.
-                        if left > 1 and is_page_number(k, index, side, shorter):
-                            result.removed.append(RemovedFurnitureLine(page_index=k, line=shorter.strip(), kind="raw_page_number"))
-                            shorter = ""
-                            left -= 1
-                        elif left > 1 and near_running_line(k, _ANY_PAGE_TAG_RE.sub(" ", shorter)):
-                            # Or a running title the filing misprints on this page ("Refinery Assel ...").
-                            title = _clean_raw_line(_ANY_PAGE_TAG_RE.sub(" ", shorter))
-                            result.removed.append(RemovedFurnitureLine(page_index=k, line=title, kind="raw_repeated_line"))
-                            shorter = " ".join(m.group(0) for m in _ANY_PAGE_TAG_RE.finditer(shorter))
-                            left -= 1
-                    line = shorter
-            if line.strip():
-                kept.append(line)
-        result.page_texts[k] = "\n".join(kept)
-    return result
+                ordered = countable if side == "top" else countable[::-1]
+                for index in ordered[:EDGE_LINE_WINDOW]:
+                    if index in inside:
+                        break
+                    if index in drop:
+                        continue
+                    walked[k][side].append(index)
+                    if self.is_page_number(k, index, side):
+                        drop[index] = ("raw_page_number", None)
+                    elif self.is_residue_line(k, index, set(drop)):
+                        drop[index] = ("raw_page_residue", None)
+                    elif (tag := self.page_tag_cleanup(k, index) or self.page_label_cleanup(k, index)) is not None:
+                        drop[index] = ("raw_page_residue", tag)
+                    elif self.is_doc_id(k, index, side):
+                        drop[index] = ("raw_doc_id", None)
+                    elif self.is_toc_header(k, index, side, drop):
+                        drop[index] = ("raw_toc_header", None)
+                    else:
+                        repeated, keep = self.repeated_line_keep(k, index, side)
+                        if not repeated:
+                            walked[k][side].pop()
+                            break
+                        drop[index] = ("raw_repeated_line", keep)
+            drops.append(drop)
+        return drops, walked
+
+    def add_glued_cuts(
+        self,
+        drops: list[dict[int, tuple[str, str | None]]],
+        cuts: dict[tuple[int, int, str], tuple[str, str]],
+        capped: set[tuple[int, int, str]],
+    ) -> None:
+        """Add the repeated lines glued to the outermost remaining line of each page to ``cuts``."""
+        for k, lines in enumerate(self.page_lines):
+            remaining = [i for i in _countable_indexes(lines) if i not in drops[k]]
+            if not remaining:
+                continue
+            inside = _lines_inside_headings(lines)
+            for side, index in (("top", remaining[0]), ("bottom", remaining[-1])):
+                if index in inside or (k, index, side) in cuts:
+                    continue
+                line = cuts.get((k, index, "top" if side == "bottom" else "bottom"), (lines[index], ""))[0]
+                if "<" in line or ">" in line:
+                    continue
+                printed = _clean_raw_line(line)
+                folded = printed.casefold()
+                if len(folded) != len(printed):
+                    continue
+                # Repeated lines glued to the outermost remaining line, longest first.
+                for key in sorted(self.raw_edges[k], key=len, reverse=True):
+                    if len(key) < MIN_FUSED_CHARS or len(key) >= len(folded):
+                        continue
+                    if not (folded.startswith(key) if side == "top" else folded.endswith(key)):
+                        continue
+                    if not (any(ch.isdigit() for ch in key) or len(key.split()) >= 2):
+                        continue
+                    if side == "top" and folded.startswith(key + " "):
+                        cut, rest = printed[: len(key)], printed[len(key):].strip()
+                    elif side == "bottom" and folded.endswith(" " + key):
+                        cut, rest = printed[len(printed) - len(key):], printed[: len(printed) - len(key)].strip()
+                    else:
+                        continue
+                    if not self.raw_bounds[k][key][0 if side == "bottom" else 1]:
+                        continue  # the filing runs it on from (or into) the text: a wrapped sentence, not glued
+                    if self.continues_into_furniture(k, key, rest, side):
+                        continue  # the rest of the line is more of the same legend: leave it whole
+                    if not (_keeps_text(rest, self.pages[k].zone) or _page_token(rest) is not None) or not self.is_furniture_text(k, cut, side):
+                        continue
+                    if self.joined().count(key) > len(self.edge_shapes.get(_line_shape(key), {})):
+                        continue  # the agreement prints it elsewhere: it can end a clause
+                    cuts[(k, index, side)] = (rest, cut)
+                    if self.raw_bounds[k][key][2] >= MAX_RAW_JOINED_LINES:
+                        capped.add((k, index, side))
+                    break
+
+    def apply(
+        self,
+        drops: list[dict[int, tuple[str, str | None]]],
+        cuts: dict[tuple[int, int, str], tuple[str, str]],
+    ) -> FurnitureStripResult:
+        """Remove the dropped lines and the cuts from the page texts, recording each removal."""
+        for k, lines in enumerate(self.page_lines):
+            drop = drops[k]
+            page_cuts = {key: value for key, value in cuts.items() if key[0] == k}
+            if not drop and not page_cuts:
+                continue
+            kept: list[str] = []
+            left = sum(1 for i in _countable_indexes(lines) if i not in drop)  # never empty the page
+            for index, line in enumerate(lines):
+                if index in drop:
+                    kind, keep = drop[index]
+                    self.result.removed.append(RemovedFurnitureLine(page_index=k, line=line.strip(), kind=kind))
+                    if keep is not None:
+                        kept.append(keep)
+                    continue
+                for side in ("top", "bottom"):
+                    if (k, index, side) in page_cuts:
+                        cut = page_cuts[(k, index, side)][1]
+                        shorter = _cut_affix(line, cut, side)
+                        if shorter != line:
+                            self.result.removed.append(RemovedFurnitureLine(page_index=k, line=cut, kind="raw_fused_line"))
+                            # What a cut leaves can be the page number alone ("iv" after its document ID).
+                            # Each one empties its line, so count down the lines the page keeps.
+                            if left > 1 and self.is_page_number(k, index, side, shorter):
+                                self.result.removed.append(RemovedFurnitureLine(page_index=k, line=shorter.strip(), kind="raw_page_number"))
+                                shorter = ""
+                                left -= 1
+                            elif left > 1 and self.near_running_line(k, _ANY_PAGE_TAG_RE.sub(" ", shorter)):
+                                # Or a running title the filing misprints on this page ("Refinery Assel ...").
+                                title = _clean_raw_line(_ANY_PAGE_TAG_RE.sub(" ", shorter))
+                                self.result.removed.append(RemovedFurnitureLine(page_index=k, line=title, kind="raw_repeated_line"))
+                                shorter = " ".join(m.group(0) for m in _ANY_PAGE_TAG_RE.finditer(shorter))
+                                left -= 1
+                        line = shorter
+                if line.strip():
+                    kept.append(line)
+            self.result.page_texts[k] = "\n".join(kept)
+        return self.result
+
+
+def strip_raw_edge_furniture(pages: list[RawEdgePage]) -> FurnitureStripResult:
+    """Remove page numbers, stray page-number punctuation and repeated header and
+    footer lines that the filed page prints at its edges (see the notes above).
+
+    ``pages`` are all of the agreement's pages (front matter, contents, body, sig
+    and back matter) in page order, each with its text after the other rules.
+    Returns their texts plus a record of each removed line (``page_index`` is the
+    position in ``pages``).
+    """
+    result = FurnitureStripResult(page_texts=[page.text for page in pages])
+    if not pages:
+        return result
+    run = _RawEdgePass(pages, result)
+    drops, walked = run.edge_line_drops()
+    _drop_legend_continuations(pages, run.raw_lines, run.page_lines, drops, walked, run.headings, run.repeated_enough)
+    for k, lines in enumerate(run.page_lines):
+        countable = _countable_indexes(lines)
+        if drops[k] and all(index in drops[k] and drops[k][index][1] is None for index in countable):
+            drops[k] = {}  # never empty a page
+
+    cuts, capped = _raw_affix_cuts(pages, run.raw_lines, run.page_lines, drops, run.repeated_enough)
+    run.add_glued_cuts(drops, cuts, capped)
+    cuts = _drop_continued_cuts(cuts, capped)
+    return run.apply(drops, cuts)
 
 
 MAX_LEGEND_CONTINUATION_LINES = 4

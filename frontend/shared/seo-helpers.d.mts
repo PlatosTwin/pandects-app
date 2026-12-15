@@ -36,6 +36,15 @@ export type SeoHtmlFields = Pick<
   "title" | "description" | "canonical" | "robots" | "ogImage" | "jsonLd"
 >;
 
+/** One head tag: `<tag keyAttribute="key" valueAttribute="value" />`. */
+export interface SeoHeadTag {
+  tag: "meta" | "link";
+  keyAttribute: "name" | "property" | "rel";
+  key: string;
+  valueAttribute: "content" | "href";
+  value: string;
+}
+
 export declare function normalizePathname(pathname: string): string;
 export declare function getRouteDefinition(pathname: string): RouteDefinition | null;
 export declare function getSeoConfigForLocation(
@@ -52,5 +61,8 @@ export declare function buildSeoPage(
   search: string | undefined,
   origin: string,
 ): SeoPageWithJsonLd;
+export declare function buildSeoHeadTags(
+  seo: Pick<SeoConfig, "title" | "description" | "canonical" | "robots" | "ogImage">,
+): SeoHeadTag[];
 export declare function buildSeoHtmlBlock(seo: SeoHtmlFields): string;
 export declare function injectSeoDocument(indexHtml: string, seo: SeoHtmlFields): string;

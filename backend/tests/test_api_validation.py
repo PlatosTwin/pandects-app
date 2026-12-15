@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from backend.tests.support.app_case import AuthDbTestCase
 from backend.core.caching import TESTING_OPT_IN_CONFIG_KEY, clear_all_ttl_caches
-from backend.routes import reference_data
+from backend.services import dumps, reference_data_service
 
 # The cached payload builders ignore their deps argument for keying.
 _ANY_DEPS = cast(Any, None)
@@ -84,12 +84,22 @@ class ApiValidationTests(AuthDbTestCase):
     def test_dumps_cache_returns_cached_payload(self):
         payload: list[dict[str, object]] = [{"timestamp": "2025-01-01"}]
         with self._ttl_caching():
-            reference_data.dump_list_cached.cache_set(payload, _ANY_DEPS)
+            dumps.dump_list_cached.cache_set(payload, _ANY_DEPS)
             client = self.app.test_client()
             res = client.get("/v1/dumps")
             self.assertEqual(res.status_code, 200)
             self.assertEqual(res.get_json(), payload)
             self.assertEqual(res.headers.get("Cache-Control"), None)
+
+    def test_requests_carry_the_dump_hash_from_the_bulk_host(self):
+        client = self.app.test_client()
+        manifest = b'{"sha256": "abc123", "timestamp": "2026-12-01T00:00:00Z"}'
+        with patch.object(dumps, "_read_latest_dump_manifest", return_value=manifest):
+            res = client.get("/v1/changelog")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.headers.get("X-Pandects-Dump-Hash"), "abc123")
+        # The test env never reaches the bulk host, so the version is unknown.
+        self.assertNotIn("X-Pandects-Dump-Hash", client.get("/v1/changelog").headers)
 
     def test_changelog_returns_empty_when_unavailable(self):
         # No R2 client and no cache in the test app => graceful empty payload.
@@ -119,7 +129,7 @@ class ApiValidationTests(AuthDbTestCase):
             },
         ]
         with self._ttl_caching():
-            reference_data.changelog_payload_cached.cache_set(
+            reference_data_service.changelog_payload_cached.cache_set(
                 {
                     "latest_version": "2026-08-01",
                     "latest_released": "2026-08-01T00:00:00Z",
@@ -189,7 +199,7 @@ class ApiValidationTests(AuthDbTestCase):
             ],
         }
         with self._ttl_caching():
-            reference_data.changelog_payload_cached.cache_set(malformed, _ANY_DEPS)
+            reference_data_service.changelog_payload_cached.cache_set(malformed, _ANY_DEPS)
             res = self.app.test_client().get("/v1/changelog")
             self.assertEqual(res.status_code, 200)
             releases = res.get_json()["releases"]
@@ -218,11 +228,11 @@ class ApiValidationTests(AuthDbTestCase):
                 }
             ],
         }
-        ttl = reference_data.CHANGELOG_CACHE_TTL_SECONDS
-        fail_ttl = reference_data.CHANGELOG_FAIL_TTL_SECONDS
+        ttl = reference_data_service.CHANGELOG_CACHE_TTL_SECONDS
+        fail_ttl = reference_data_service.CHANGELOG_FAIL_TTL_SECONDS
         with self._ttl_caching():
             with patch("backend.core.caching.time.time", return_value=1000.0):
-                reference_data.changelog_payload_cached.cache_set(payload, _ANY_DEPS)
+                reference_data_service.changelog_payload_cached.cache_set(payload, _ANY_DEPS)
             client = self.app.test_client()
             expired_at = 1000.0 + ttl + 1
             with patch("backend.core.caching.time.time", return_value=expired_at):
@@ -234,7 +244,7 @@ class ApiValidationTests(AuthDbTestCase):
             with (
                 patch("backend.core.caching.time.time", return_value=expired_at + fail_ttl - 1),
                 patch.object(
-                    reference_data.changelog_payload_cached,
+                    reference_data_service.changelog_payload_cached,
                     "__wrapped__",
                     side_effect=AssertionError("refetched inside the negative-cache window"),
                 ),

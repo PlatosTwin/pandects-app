@@ -13,11 +13,14 @@ production services:
   The refusal raises the driver's ``OperationalError``, the same error an
   unreachable server gives, so code that tolerates a missing database behaves
   as it does in CI.
+- The public bulk host is never fetched: its ``latest.json`` reads as ``null``,
+  so the dump version is unknown unless a test supplies one. The real reader
+  stays in ``real_read_latest_dump_manifest`` for the tests of the fetch itself.
 """
 
 import os
 import sys
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from unittest.mock import patch
 
@@ -101,6 +104,21 @@ def _refuse_non_sqlite(dialect, _connection_record, _cargs, cparams):
     )
 
 
+real_read_latest_dump_manifest: Callable[[], bytes] | None = None
+
+
+def _no_bulk_host_manifest() -> bytes:
+    return b"null"
+
+
+def _stub_bulk_host() -> None:
+    global real_read_latest_dump_manifest
+    from backend.services import dumps
+
+    real_read_latest_dump_manifest = dumps._read_latest_dump_manifest
+    dumps._read_latest_dump_manifest = _no_bulk_host_manifest
+
+
 def _install() -> None:
     loaded = [name for name in _DOTENV_LOADERS if name in sys.modules]
     if loaded:
@@ -114,6 +132,7 @@ def _install() -> None:
         _ = os.environ.pop(key, None)
     _apply_test_env()
     event.listen(Engine, "do_connect", _refuse_non_sqlite)
+    _stub_bulk_host()
 
 
 _install()

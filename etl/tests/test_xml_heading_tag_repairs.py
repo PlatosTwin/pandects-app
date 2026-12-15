@@ -6,12 +6,11 @@ from etl.domain.heading_titles import (
     normalize_glued_section_title,
 )
 from etl.domain.sentence_split_titles import repair_sentence_split_section_titles
+from etl.domain.missing_heading_tags import insert_missing_section_heading_tags, toc_section_title
 from etl.domain.xml_tag_repairs import (
     SectionGap,
     dedupe_adjacent_same_number_headings,
-    insert_missing_section_heading_tags,
     split_combined_missing_section_tags,
-    toc_section_title,
     merge_number_only_section_titles,
     unwrap_bare_article_tags_before_other_article_sections,
     unwrap_same_line_cross_article_section_tags,

@@ -1,4 +1,5 @@
 /** Geometry checks for the transaction structure chart layout, on every example chart. */
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -71,6 +72,19 @@ function flowSamples(flow: LayoutPanel["flows"][number]): Point[] {
 }
 
 describe("transaction chart layout", () => {
+  // Pins the whole layout of every example chart, so a refactor that should
+  // not move anything is proved to move nothing. A deliberate layout change
+  // updates these digests with `vitest -u`.
+  it("lays out every example chart exactly as before", () => {
+    const digests = Object.fromEntries(
+      charts.map(([name, chart]) => [
+        name,
+        createHash("sha256").update(JSON.stringify(buildChartPanels(chart))).digest("hex"),
+      ]),
+    );
+    expect(digests).toMatchSnapshot();
+  });
+
   it("has example charts to check", () => {
     expect(charts.length).toBeGreaterThanOrEqual(8);
   });
