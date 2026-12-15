@@ -28,18 +28,22 @@ class StageQueueAlignmentTests(unittest.TestCase):
     def test_verify_assets_select_latest_xml_only(self) -> None:
         fresh_src = self._read("src/etl/defs/f_xml_asset.py")
         repair_src = self._read("src/etl/defs/f_xml_repair_cycle_asset.py")
-        fresh_pattern = re.compile(
+        latest_pattern = re.compile(
             r"SELECT agreement_uuid, version, xml\s+FROM \{xml_table\}\s+WHERE agreement_uuid IN :auuids\s+AND latest = 1",
             re.MULTILINE,
         )
-        repair_pattern = re.compile(
-            r"SELECT agreement_uuid, version, xml\s+FROM \{xml_table\}\s+WHERE agreement_uuid IN :auuids\s+AND latest = 1",
-            re.MULTILINE,
+        # Every verify path, fresh and repair, reads rows through f_xml_asset._verify_xml_rows.
+        self.assertRegex(fresh_src, latest_pattern)
+        self.assertEqual(len(latest_pattern.findall(fresh_src)), 1)
+        self.assertNotRegex(repair_src, latest_pattern)
+        self.assertRegex(
+            repair_src,
+            re.compile(r"_verify_xml_rows\((?:(?!\n\s*\)\n).)*batch_scope=XML_VERIFY_BATCH_SCOPE_REPAIR", re.DOTALL),
         )
-        self.assertRegex(fresh_src, fresh_pattern)
-        # The repair cycle's verify assets share f_xml_asset._verify_xml_rows.
-        self.assertRegex(fresh_src, repair_pattern)
-        self.assertIn("_verify_xml_rows", repair_src)
+        self.assertRegex(
+            repair_src,
+            re.compile(r"_run_xml_verify\((?:(?!\n\s*\)\n).)*batch_scope=XML_VERIFY_BATCH_SCOPE_REPAIR", re.DOTALL),
+        )
 
     def test_sections_use_canonical_queue(self) -> None:
         src = self._read("src/etl/defs/g_sections_asset.py")

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import unittest
 import xml.etree.ElementTree as ET
@@ -356,6 +357,139 @@ class LeftoverVerifyBatchTests(unittest.TestCase):
 
     def test_unmanaged_build_still_defers_on_a_leftover_repair_batch_with_the_setting_on(self) -> None:
         self.assertEqual(self._build(llm_on=True), ([], 0))
+
+
+class _ScriptedClient:
+    """Fake OpenAI client: one batch that ends with a chosen status."""
+
+    def __init__(self, final_status: str) -> None:
+        self.final_status = final_status
+        self.files = SimpleNamespace(create=self._create_file, content=self._content)
+        self.batches = SimpleNamespace(create=self._create_batch, retrieve=self._retrieve)
+        self.uploads = 0
+
+    def with_options(self, **_kwargs: object) -> "_ScriptedClient":
+        return self
+
+    def _create_file(self, *, purpose: str, file: object) -> SimpleNamespace:
+        del purpose, file
+        self.uploads += 1
+        return SimpleNamespace(id="file-in")
+
+    def _create_batch(self, **_kwargs: object) -> SimpleNamespace:
+        return SimpleNamespace(id="batch-new", status="validating")
+
+    def _retrieve(self, batch_id: str) -> SimpleNamespace:
+        completed = self.final_status == "completed"
+        return SimpleNamespace(
+            id=batch_id,
+            status=self.final_status,
+            input_file_id="file-in",
+            output_file_id="file-out" if completed else None,
+            error_file_id=None,
+            request_counts=None,
+        )
+
+    def _content(self, file_id: str) -> SimpleNamespace:
+        del file_id
+        line = {
+            "custom_id": f"{PASSES}|2",
+            "response": {
+                "status_code": 200,
+                "body": {"output": [{"type": "message", "content": [{"text": '{"status": "verified"}'}]}]},
+            },
+        }
+        return SimpleNamespace(text=json.dumps(line) + "\n")
+
+
+def _matching_batch(*_args: object, batch_key: str | None = None, **_kwargs: object) -> dict[str, object] | None:
+    if batch_key is None:
+        return None
+    return {
+        "batch_id": "batch-old",
+        "status": "in_progress",
+        "input_file_id": "file-in",
+        "completion_window": "24h",
+        "request_total": 1,
+        "batch_key": batch_key,
+    }
+
+
+def _everything_fails(_root: ET.Element) -> list[SimpleNamespace]:
+    return [SimpleNamespace(reason_code=_HARD_RULE, reason_detail="test rule", page_uuids=[])]
+
+
+class ManagedRepairVerifyStageMarkTests(unittest.TestCase):
+    """The managed repair verify stage is marked only when this run decided its rows."""
+
+    def _run(
+        self,
+        *,
+        llm_on: bool,
+        final_status: str = "completed",
+        resume_matching: bool = False,
+        all_rows_fail: bool = False,
+    ) -> tuple[list[dict[str, object]], _ScriptedClient]:
+        engine = _engine()
+        db = SimpleNamespace(database="pdx", get_engine=lambda: engine)
+        client = _ScriptedClient(final_status)
+        module = "etl.defs.f_xml_repair_cycle_asset"
+        with ExitStack() as stack:
+            _ = stack.enter_context(patch(f"{module}._oai_client", return_value=client))
+            _ = stack.enter_context(patch(f"{module}.assert_tables_exist", return_value=None))
+            _ = stack.enter_context(
+                patch(
+                    "etl.defs.xml_verify_flow.find_hard_rule_violations",
+                    side_effect=_everything_fails if all_rows_fail else _hard_rule_violations,
+                )
+            )
+            _ = stack.enter_context(patch(f"{module}.apply_source_text_bypasses_for_agreements", return_value=0))
+            _ = stack.enter_context(
+                patch(
+                    "etl.defs.f_xml_asset._fetch_unpulled_xml_verify_batch",
+                    side_effect=_matching_batch if resume_matching else (lambda *_a, **_k: None),
+                )
+            )
+            # sqlite has no ON DUPLICATE KEY; the batch table rows are not under test here.
+            _ = stack.enter_context(patch("etl.defs.f_xml_asset._upsert_xml_verify_batch_row"))
+            _ = stack.enter_context(patch("etl.defs.f_xml_asset._mark_xml_verify_batch_pulled"))
+            _ = stack.enter_context(patch(f"{module}.should_skip_managed_stage", return_value=(False, None)))
+            _ = stack.enter_context(patch(f"{module}.load_active_scope_for_job", return_value=SCOPE))
+            _ = stack.enter_context(patch(f"{module}.load_active_logical_run", return_value=None))
+            mark = stack.enter_context(patch(f"{module}.mark_logical_run_stage_completed"))
+            decorated_fn = getattr(regular_ingest_post_repair_verify_xml_asset.op.compute_fn, "decorated_fn")
+            _ = decorated_fn(
+                cast(AssetExecutionContext, cast(object, SimpleNamespace(log=_FakeLog()))),
+                cast(DBResource, cast(object, db)),
+                PipelineConfig(xml_enable_llm_verification=llm_on, resume_openai_batches=True),
+                SCOPE,
+            )
+        return [call.kwargs for call in mark.call_args_list], client
+
+    def test_a_failed_batch_leaves_the_stage_open(self) -> None:
+        marks, client = self._run(llm_on=True, final_status="failed")
+        self.assertEqual(client.uploads, 1)
+        self.assertEqual(marks, [])
+
+    def test_a_resumed_matching_batch_leaves_the_stage_open(self) -> None:
+        marks, client = self._run(llm_on=True, resume_matching=True)
+        self.assertEqual(client.uploads, 0)
+        self.assertEqual(marks, [])
+
+    def test_no_request_lines_leaves_the_stage_open(self) -> None:
+        marks, client = self._run(llm_on=True, all_rows_fail=True)
+        self.assertEqual(client.uploads, 0)
+        self.assertEqual(marks, [])
+
+    def test_an_applied_batch_marks_the_stage(self) -> None:
+        marks, client = self._run(llm_on=True, final_status="completed")
+        self.assertEqual(client.uploads, 1)
+        self.assertEqual([m["stage_name"] for m in marks], ["regular_ingest_post_repair_verify_xml"])
+
+    def test_llm_off_marks_the_stage(self) -> None:
+        marks, client = self._run(llm_on=False)
+        self.assertEqual(client.uploads, 0)
+        self.assertEqual([m["stage_name"] for m in marks], ["regular_ingest_post_repair_verify_xml"])
 
 
 if __name__ == "__main__":
