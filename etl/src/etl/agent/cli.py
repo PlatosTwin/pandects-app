@@ -304,7 +304,7 @@ def build_parser() -> argparse.ArgumentParser:
         "status",
         help="read-only: what waits at each gate, and why",
         description="Read-only report of where each agreement stands: one position per agreement, "
-        + "and for each gate (validity, pagination, page review, invalid XML, duplicates) the "
+        + "and for each gate (validity, pagination, page review, invalid XML, deal details, duplicates) the "
         + "agreements it holds and the reason.",
     )
     add_scope_arguments(status, allow_all=True)

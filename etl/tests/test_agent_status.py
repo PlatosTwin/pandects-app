@@ -82,6 +82,13 @@ def _conn() -> RecordingConnection:
                     {"review_id": 4, "new_agreement_uuid": "processed", "existing_agreement_uuid": "bad", "reason": "other", "new_exists": 1, "existing_exists": 1, "new_status": "invalid", "existing_status": "invalid"},
                 ]
             )
+        if "AS details_open" in sql:
+            return FakeResult(
+                [
+                    {"agreement_uuid": "processed", "metadata": 0, "has_verified_xml": 1, "details_open": 1, "has_context": 1},
+                    {"agreement_uuid": "elsewhere", "metadata": 0, "has_verified_xml": 1, "details_open": 1, "has_context": 1},
+                ]
+            )
         if "pipeline_runs" in sql:
             return FakeResult([{"run_id": 9, "status": "SUCCEEDED", "last_pulled_to": "2026-12-11"}])
         raise AssertionError(f"unexpected SQL: {sql}")
@@ -102,7 +109,7 @@ class BuildStatusTests(unittest.TestCase):
         status, _ = _build(sorted(_CASES))
         counts = status["counts"]
         self.assertEqual(sum(counts["positions"].values()), counts["agreements"])
-        self.assertEqual(counts["gates"], {"validity": 1, "pagination": 1, "page_review": 1, "few_body_pages": 0, "invalid_xml": 1, "duplicates": 1})
+        self.assertEqual(counts["gates"], {"validity": 1, "pagination": 1, "page_review": 1, "few_body_pages": 0, "invalid_xml": 1, "deal_details": 1, "duplicates": 1})
         gates = status["gates"]
         self.assertEqual(set(gates), set(GATES))
         self.assertIn("status is NULL", gates["validity"]["items"]["gate:validity"])
@@ -113,8 +120,20 @@ class BuildStatusTests(unittest.TestCase):
             gates["invalid_xml"]["items"]["gate:invalid_xml"],
             "section_title_invalid_numbering x3, section_non_sequential x1",
         )
+        self.assertIn("never researched", gates["deal_details"]["items"]["processed"])
         for gate in gates.values():
             self.assertTrue(gate["what"] and gate["next"])
+
+    def test_deal_details_reads_the_scope_or_the_whole_backlog(self) -> None:
+        _, scoped = _build(sorted(_CASES))
+        sql = next(s for s in scoped.executed_sql if "AS details_open" in s)
+        self.assertIn("a.agreement_uuid IN", sql)
+        everything, conn = _build(None)
+        sql = next(s for s in conn.executed_sql if "AS details_open" in s)
+        self.assertNotIn("a.agreement_uuid IN", sql)
+        self.assertIn("x.agreement_uuid IS NOT NULL", sql)
+        # Only processed agreements of the scope are listed, never one outside it.
+        self.assertEqual(list(everything["gates"]["deal_details"]["items"]), ["processed"])
 
     def test_duplicate_pairs_are_limited_to_the_scope(self) -> None:
         scoped, _ = _build(sorted(_CASES))
