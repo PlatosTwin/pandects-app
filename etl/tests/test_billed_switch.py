@@ -24,9 +24,7 @@ ALL_KEYS = {"OPENAI_API_KEY": "k", "VOYAGE_API_KEY": "k", "ANTHROPIC_API_KEY": "
 ASSET_CLIENT_FACTORIES = (
     ("etl.defs.f_xml_asset", "_oai_client"),
     ("etl.defs.d_ai_repair_asset", "_oai_client"),
-    ("etl.defs.h_taxonomy_asset", "_oai_client"),
     ("etl.defs.i_tx_metadata_asset", "_oai_client"),
-    ("etl.defs.k_tax_module_asset", "_oai_client"),
     ("etl.defs.f_xml_repair_cycle_asset", "_oai_client"),
     ("etl.defs.j_embed_sections_asset", "_voyage_client"),
 )

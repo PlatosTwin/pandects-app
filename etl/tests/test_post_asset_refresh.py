@@ -170,7 +170,6 @@ class PostAssetRefreshTests(unittest.TestCase):
         db = SimpleNamespace(database="pdx", get_engine=lambda: SimpleNamespace(begin=lambda: _FakeBegin()))
 
         for asset_name in (
-            "07_taxonomy_asset",
             "10_tx_metadata_asset",
             "10-02_regular_ingest_tx_metadata_web_search_asset",
             "10-04_ingestion_cleanup_a_tx_metadata_web_search_asset",

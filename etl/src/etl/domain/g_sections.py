@@ -62,10 +62,10 @@ _PRE_ARTICLE_AGREEMENT_OPENING_RE = re.compile(
 
 
 def parse_section_standard_ids(raw: object) -> list[str]:
-    """Parse a stored `section_standard_id` value into a list of taxonomy ids.
+    """Parse a stored `section_standard_id` value into a list of legacy taxonomy ids.
 
-    The sections columns hold a JSON list of ids (as
-    h_taxonomy.serialize_taxonomy_labels writes it), a JSON string, or a bare
+    The frozen legacy columns hold a JSON list of ids (as the retired legacy
+    labeling step wrote it), a JSON string, or a bare
     scalar id; a Python list is also accepted. List items must be strings or
     numbers; null, bool, list and dict items raise. Each id is stripped, and empty
     ids and repeats are dropped, keeping the first occurrence: the same

@@ -9,6 +9,7 @@ it writes. No Dagster, no database.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 from collections.abc import Iterable
@@ -59,6 +60,7 @@ class LabelFile:
     file_sha256: str
 
 
+@functools.cache
 def pack_release(root: Path = taxonomy_pack.DEFAULT_ROOT) -> str:
     """The one release that every pack file states."""
     releases: set[str] = set()

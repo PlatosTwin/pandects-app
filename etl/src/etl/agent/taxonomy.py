@@ -25,6 +25,7 @@ etl/sql/migrations/20261216_taxonomy_labels.sql; the command never creates them.
 
 from __future__ import annotations
 
+import functools
 from collections import Counter, defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -274,6 +275,12 @@ def _parse_built_at(value: str | None) -> datetime | None:
         return None
 
 
+@functools.cache
+def _packs() -> taxonomy_pack.Taxonomy:
+    """The packs, read once per process. The YAML files do not change while a command runs."""
+    return taxonomy_pack.load()
+
+
 def read_label_files(
     directory: Path, taxonomy: taxonomy_pack.Taxonomy
 ) -> tuple[dict[str, LabelFile], dict[str, list[str]], int, str]:
@@ -315,7 +322,7 @@ def run_load(
 ) -> tuple[dict[str, Any], bool, bool]:
     """Returns (result, ok, aborted)."""
     schema = runtime.db.database
-    taxonomy = taxonomy_pack.load()
+    taxonomy = _packs()
     files, rejected, file_count, release = read_label_files(directory, taxonomy)
     nodes = node_rows(taxonomy, release)
     uuids = sorted(files)
