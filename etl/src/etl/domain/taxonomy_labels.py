@@ -88,7 +88,7 @@ def node_rows(taxonomy: taxonomy_pack.Taxonomy, release: str) -> list[dict[str, 
         else:
             sort_order = position.get(node.nav_parent, 0)
             position[node.nav_parent] = sort_order + 1
-        attributes = data.get("attributes") if isinstance(data.get("attributes"), dict) else {}
+        attributes = _as_dict(data.get("attributes"))
         also = data.get("also_listed_under")
         replaced = data.get("replaced_by")
         rows.append(
@@ -114,6 +114,10 @@ def node_rows(taxonomy: taxonomy_pack.Taxonomy, release: str) -> list[dict[str, 
             }
         )
     return rows
+
+
+def _as_dict(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
 
 
 def _opt_str(value: Any) -> str | None:
@@ -143,13 +147,13 @@ def parse_label_file(
         errors.append("agreement_uuid is missing")
     elif agreement_uuid != path.stem.lower():
         errors.append(f"agreement_uuid {agreement_uuid} does not match the file name")
-    tax = doc.get("taxonomy") if isinstance(doc.get("taxonomy"), dict) else {}
+    tax = _as_dict(doc.get("taxonomy"))
     if tax.get("release") != release:
         errors.append(f"taxonomy.release is {tax.get('release')!r}, the packs are {release!r}")
     sha = str(tax.get("sha") or "")
     if len(sha) != 40:
         errors.append("taxonomy.sha is not a 40-character commit sha")
-    run = doc.get("run") if isinstance(doc.get("run"), dict) else {}
+    run = _as_dict(doc.get("run"))
     run_set = str(run.get("set") or "")
     if not run_set:
         errors.append("run.set is missing")

@@ -24,15 +24,12 @@ from etl.defs.resources import (
     AIRepairAttemptPriority,
     DBResource,
     PipelineConfig,
-    QueueRunMode,
 )
-from etl.utils.batch_keys import agreement_batch_key
 from etl.utils.logical_job_runs import MANAGED_JOB_STAGE_SEQUENCE
 from fakes import (
     FakeDB,
     FakeEngine,
     FakeLog,
-    FakeOpenAIClient,
     FakeResult,
     LogLevel,
     RecordingConnection,
