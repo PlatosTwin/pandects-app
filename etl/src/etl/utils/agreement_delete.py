@@ -29,6 +29,12 @@ AGREEMENT_KEYED_DELETE_TABLES = (
     "tax_module_llm_requests",
     "pipeline_job_run_agreements",
 )
+# Keyed on agreement_uuid and deleted like the tables above, but only where they
+# exist: etl/sql/migrations/20261216_taxonomy_labels.sql may not have run yet.
+OPTIONAL_AGREEMENT_KEYED_DELETE_TABLES = (
+    "section_taxonomy_labels",
+    "taxonomy_labeled_agreements",
+)
 PAGE_KEYED_DELETE_TABLES = (
     "ai_repair_processed_spans",
     "ai_repair_rulings",
@@ -74,6 +80,26 @@ def delete_duplicate_agreements(
         _ = conn.execute(delete_sql, {"agreement_uuids": target_uuids})
 
     for table_name in AGREEMENT_KEYED_DELETE_TABLES:
+        delete_sql = text(
+            f"DELETE FROM {schema}.{table_name} WHERE agreement_uuid IN :agreement_uuids"
+        ).bindparams(bindparam("agreement_uuids", expanding=True))
+        _ = conn.execute(delete_sql, {"agreement_uuids": target_uuids})
+
+    present = set(
+        conn.execute(
+            text(
+                """
+                SELECT TABLE_NAME
+                FROM information_schema.TABLES
+                WHERE TABLE_SCHEMA = :schema AND TABLE_NAME IN :names
+                """
+            ).bindparams(bindparam("names", expanding=True)),
+            {"schema": schema, "names": OPTIONAL_AGREEMENT_KEYED_DELETE_TABLES},
+        ).scalars().all()
+    )
+    for table_name in OPTIONAL_AGREEMENT_KEYED_DELETE_TABLES:
+        if table_name not in present:
+            continue
         delete_sql = text(
             f"DELETE FROM {schema}.{table_name} WHERE agreement_uuid IN :agreement_uuids"
         ).bindparams(bindparam("agreement_uuids", expanding=True))

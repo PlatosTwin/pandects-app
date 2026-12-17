@@ -1,0 +1,232 @@
+"""Taxonomy label files (`pandects.taxonomy_labels/1`): parse, check and turn into rows.
+
+The corpus labeling run writes one file per agreement (its OUTPUT_SCHEMA.md in
+ma_validation_review/taxonomy_corpus_run). `python -m etl.agent taxonomy load`
+reads them; this module holds the checks that need no database and the rows
+it writes. No Dagster, no database.
+"""
+# pyright: reportAny=false, reportExplicitAny=false
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Iterable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from etl.domain import taxonomy_pack
+
+LABEL_FILE_SCHEMA = "pandects.taxonomy_labels/1"
+# The six party values of the maintainer's ruling (R11, 2026-11-25).
+PARTIES = frozenset({"target", "buyer", "merger_sub", "seller", "sponsor", "mutual"})
+CONFIDENCES = frozenset({"high", "medium", "low"})
+MAX_QUOTE_CHARS = 4000
+
+
+def sections_sha256(section_uuids: Iterable[str]) -> str:
+    """Hash of a section set: sorted lowercase uuids joined by commas."""
+    joined = ",".join(sorted({u.strip().lower() for u in section_uuids}))
+    return hashlib.sha256(joined.encode("utf-8")).hexdigest()
+
+
+@dataclass(frozen=True)
+class LabelRow:
+    section_uuid: str
+    label_seq: int
+    concept_id: str
+    party: str | None
+    quote: str | None
+    quote_ok: bool | None
+    confidence: str | None
+    source: str
+    superseded_by: str | None
+
+
+@dataclass(frozen=True)
+class LabelFile:
+    path: Path
+    agreement_uuid: str
+    release: str
+    sha: str
+    run_set: str
+    built_at: str | None
+    section_uuids: tuple[str, ...]
+    labels: tuple[LabelRow, ...]
+    file_sha256: str
+
+
+def pack_release(root: Path = taxonomy_pack.DEFAULT_ROOT) -> str:
+    """The one release that every pack file states."""
+    releases: set[str] = set()
+    for pack in taxonomy_pack.PACKS:
+        for path in sorted((root / pack).glob("*.yaml")):
+            doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+            releases.add(str(doc.get("release")))
+    if len(releases) != 1:
+        raise ValueError(f"the taxonomy packs state more than one release: {sorted(releases)}")
+    return releases.pop()
+
+
+def node_rows(taxonomy: taxonomy_pack.Taxonomy, release: str) -> list[dict[str, Any]]:
+    """One `taxonomy_nodes` row per pack node.
+
+    `sort_order` is the branch's `order` for a branch, else the node's position
+    among the nodes with the same navigation parent, in file order.
+    """
+    rows: list[dict[str, Any]] = []
+    position: dict[str | None, int] = {}
+    for node in taxonomy.nodes.values():
+        data = node.data
+        if node.kind == "branch":
+            sort_order = int(data.get("order") or 0)
+        else:
+            sort_order = position.get(node.nav_parent, 0)
+            position[node.nav_parent] = sort_order + 1
+        attributes = data.get("attributes") if isinstance(data.get("attributes"), dict) else {}
+        also = data.get("also_listed_under")
+        replaced = data.get("replaced_by")
+        rows.append(
+            {
+                "node_id": node.id,
+                "pack": node.pack,
+                "label": node.label,
+                "kind": node.kind,
+                "description": data.get("description"),
+                "nav_parent": node.nav_parent,
+                "concept_parent": data.get("parent") if isinstance(data.get("parent"), str) else None,
+                "wave": data.get("wave") if isinstance(data.get("wave"), int) else None,
+                "assignable": int(node.is_concept or bool(data.get("assignable"))),
+                "party_role": attributes.get("party"),
+                "tier": data.get("tier"),
+                "derived": int(bool(data.get("derived"))),
+                "sort_order": sort_order,
+                "also_listed_under": json.dumps(also) if also else None,
+                "introduced_in": _opt_str(data.get("introduced_in")),
+                "deprecated_in": _opt_str(data.get("deprecated_in")),
+                "replaced_by": json.dumps(replaced) if replaced else None,
+                "release": release,
+            }
+        )
+    return rows
+
+
+def _opt_str(value: Any) -> str | None:
+    return None if value is None else str(value)
+
+
+def _str_or_none(value: Any) -> str | None:
+    return value if isinstance(value, str) else None
+
+
+def parse_label_file(
+    path: Path, taxonomy: taxonomy_pack.Taxonomy, release: str
+) -> tuple[LabelFile | None, list[str]]:
+    """Read and check one file. Returns (file, []) or (None, the problems)."""
+    raw = path.read_bytes()
+    try:
+        doc = json.loads(raw)
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        return None, [f"not JSON: {exc}"]
+    if not isinstance(doc, dict):
+        return None, ["the file is not a JSON object"]
+    errors: list[str] = []
+    if doc.get("schema") != LABEL_FILE_SCHEMA:
+        errors.append(f"schema is {doc.get('schema')!r}, expected {LABEL_FILE_SCHEMA!r}")
+    agreement_uuid = str(doc.get("agreement_uuid") or "").strip().lower()
+    if not agreement_uuid:
+        errors.append("agreement_uuid is missing")
+    elif agreement_uuid != path.stem.lower():
+        errors.append(f"agreement_uuid {agreement_uuid} does not match the file name")
+    tax = doc.get("taxonomy") if isinstance(doc.get("taxonomy"), dict) else {}
+    if tax.get("release") != release:
+        errors.append(f"taxonomy.release is {tax.get('release')!r}, the packs are {release!r}")
+    sha = str(tax.get("sha") or "")
+    if len(sha) != 40:
+        errors.append("taxonomy.sha is not a 40-character commit sha")
+    run = doc.get("run") if isinstance(doc.get("run"), dict) else {}
+    run_set = str(run.get("set") or "")
+    if not run_set:
+        errors.append("run.set is missing")
+
+    sections = doc.get("sections")
+    section_uuids: list[str] = []
+    if not isinstance(sections, list) or not sections:
+        errors.append("sections is missing or empty")
+    else:
+        for entry in sections:
+            su = str((entry or {}).get("section_uuid") or "").strip().lower() if isinstance(entry, dict) else ""
+            if not su:
+                errors.append("a section entry has no section_uuid")
+            elif su in section_uuids:
+                errors.append(f"section {su} is listed twice")
+            else:
+                section_uuids.append(su)
+    known_sections = set(section_uuids)
+
+    labels = doc.get("labels")
+    rows: list[LabelRow] = []
+    if not isinstance(labels, list):
+        errors.append("labels is not a list")
+        labels = []
+    for seq, label in enumerate(labels):
+        where = f"labels[{seq}]"
+        if not isinstance(label, dict):
+            errors.append(f"{where}: not an object")
+            continue
+        su = str(label.get("section_uuid") or "").strip().lower()
+        if su not in known_sections:
+            errors.append(f"{where}: section_uuid {su or '(none)'} is not in sections")
+        concept_id = label.get("concept_id")
+        if not isinstance(concept_id, str) or concept_id not in taxonomy.nodes:
+            errors.append(f"{where}: concept_id {concept_id!r} is not in the taxonomy packs")
+        elif taxonomy.nodes[concept_id].is_nav and not taxonomy.nodes[concept_id].data.get("assignable"):
+            errors.append(f"{where}: concept_id {concept_id} is a navigation node that is not assignable")
+        party = label.get("party")
+        if party is not None and party not in PARTIES:
+            errors.append(f"{where}: party {party!r} is not one of {sorted(PARTIES)} or null")
+        confidence = label.get("confidence")
+        if confidence is not None and confidence not in CONFIDENCES:
+            errors.append(f"{where}: confidence {confidence!r} is not high, medium, low or null")
+        source = label.get("source")
+        if not isinstance(source, str) or not source:
+            errors.append(f"{where}: source is missing")
+        quote = _str_or_none(label.get("quote"))
+        if quote is not None and len(quote) > MAX_QUOTE_CHARS:
+            errors.append(f"{where}: quote is longer than {MAX_QUOTE_CHARS} characters")
+        superseded = label.get("superseded")
+        if superseded is not None and not isinstance(superseded, str):
+            errors.append(f"{where}: superseded is not a string")
+        quote_ok = label.get("quote_ok")
+        rows.append(
+            LabelRow(
+                section_uuid=su,
+                label_seq=seq,
+                concept_id=str(concept_id),
+                party=_str_or_none(party),
+                quote=quote,
+                quote_ok=quote_ok if isinstance(quote_ok, bool) else None,
+                confidence=_str_or_none(confidence),
+                source=str(source),
+                superseded_by=_str_or_none(superseded),
+            )
+        )
+    if errors:
+        return None, errors
+    return (
+        LabelFile(
+            path=path,
+            agreement_uuid=agreement_uuid,
+            release=release,
+            sha=sha,
+            run_set=run_set,
+            built_at=_str_or_none(run.get("built_at")),
+            section_uuids=tuple(section_uuids),
+            labels=tuple(rows),
+            file_sha256=hashlib.sha256(raw).hexdigest(),
+        ),
+        [],
+    )

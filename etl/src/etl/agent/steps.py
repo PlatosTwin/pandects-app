@@ -39,7 +39,7 @@ from etl.agent.state import (
     xml_build_reason,
     xml_verify_reason,
 )
-from etl.defs.resources import PipelineConfig, TaxonomyMode
+from etl.defs.resources import PipelineConfig
 from etl.utils.pipeline_state_sql import (
     canonical_fresh_sections_queue_sql,
     canonical_fresh_xml_build_queue_sql,
@@ -127,29 +127,6 @@ def _reader_index_eligible(conn: Connection, schema: str, uuids: Sequence[str] |
     return found
 
 
-def _gold_backfill_eligible(conn: Connection, schema: str, uuids: Sequence[str] | None) -> list[str]:
-    from etl.defs.h_taxonomy_asset import _select_agreement_batch
-
-    def select(scoped: list[str] | None) -> list[str]:
-        return _select_agreement_batch(
-            conn,
-            sections_table=f"{schema}.sections",
-            xml_table=f"{schema}.xml",
-            mode=TaxonomyMode.GOLD_BACKFILL,
-            last_uuid="",
-            agreement_batch_size=ALL_ROWS,
-            section_title_regex=None,
-            scoped_uuids=scoped,
-        )
-
-    if uuids is None:
-        return select(None)
-    found: list[str] = []
-    for chunk in chunked(sorted(set(uuids))):
-        found.extend(select(chunk))
-    return found
-
-
 def _run_pre_processing(runtime: Runtime, uuids: list[str]) -> list[str]:
     from etl.defs.b_pre_processing_asset import _run_pre_processing_from_scratch
 
@@ -222,21 +199,6 @@ def _run_sections(runtime: Runtime, uuids: list[str]) -> list[str]:
             log_prefix="agent sections",
         )
     )
-
-
-def _run_gold_backfill(runtime: Runtime, uuids: list[str]) -> list[str]:
-    from etl.defs.h_taxonomy_asset import _apply_gold_backfill, _fetch_gold_rows
-
-    schema = runtime.db.database
-    with runtime.db.get_engine().begin() as conn:
-        rows = _fetch_gold_rows(
-            conn,
-            sections_table=f"{schema}.sections",
-            xml_table=f"{schema}.xml",
-            agreement_uuids=uuids,
-        )
-        _, done = _apply_gold_backfill(_ctx(runtime), conn, db=runtime.db, gold_rows=rows)
-    return list(done)
 
 
 def _run_reader_index_step(runtime: Runtime, uuids: list[str]) -> list[str]:
@@ -327,7 +289,7 @@ STEPS: dict[str, StepSpec] = {
         ),
         StepSpec(
             name="sections",
-            summary="Cut verified XML into sections and refresh the section search rows.",
+            summary="Cut verified XML into sections, refresh the section search rows and carry frozen legacy taxonomy labels into the XML.",
             eligible=_canonical_queue(canonical_fresh_sections_queue_sql, "lim"),
             run=_run_sections,
             reason=sections_reason,
@@ -338,19 +300,6 @@ STEPS: dict[str, StepSpec] = {
                 if s.latest_xml_status == "verified" and s.latest_section_count == 0
                 else STILL_QUEUED
             ),
-        ),
-        StepSpec(
-            name="taxonomy_gold_backfill",
-            summary="Copy section gold labels into the XML (standardId) and the section search rows.",
-            eligible=_gold_backfill_eligible,
-            run=_run_gold_backfill,
-            reason=lambda s: (
-                "no section of the latest verified XML has a gold taxonomy label"
-                if s.latest_xml_status == "verified"
-                else verified_xml_reason(s)
-            ),
-            chunk_size=lambda _c: 20,
-            queue_drains=False,
         ),
         StepSpec(
             name="reader_index",

@@ -152,9 +152,10 @@ def _cmd_status(args: argparse.Namespace) -> int:
 
     runtime = build_runtime("status", env_file=args.env_file, quiet=args.quiet)
     scope = resolve_scope(args, runtime)
+    out_of_scope = set(read_uuid_file(args.out_of_scope_file)) if args.out_of_scope_file else set()
     with runtime.db.get_engine().connect() as conn:
         _ = conn.execute(text("SET SESSION TRANSACTION READ ONLY"))
-        status = build_status(conn, runtime.db.database, scope, _emit)
+        status = build_status(conn, runtime.db.database, scope, _emit, out_of_scope=out_of_scope)
     for line in status_lines(status):
         _emit(line)
     return finish(status, result_path=args.result, ok=True)
@@ -274,6 +275,23 @@ def _cmd_scan(args: argparse.Namespace) -> int:
     return finish(result, result_path=args.result, ok=True)
 
 
+def _cmd_taxonomy(args: argparse.Namespace) -> int:
+    """Load taxonomy label files: sync taxonomy_nodes, then replace each agreement's labels."""
+    from etl.agent.taxonomy import run_load
+
+    if args.dir is None:
+        raise ValueError("taxonomy load needs --dir DIR (a folder of <uuid>.json label files)")
+    directory = args.dir.expanduser().resolve()
+    if not directory.is_dir():
+        raise ValueError(f"{directory} is not a folder")
+    runtime = build_runtime("taxonomy_load", env_file=args.env_file, quiet=args.quiet)
+    result, ok, aborted = run_load(
+        runtime, directory, dry_run=not args.apply, wait_lock_seconds=args.wait_lock, emit=_emit
+    )
+    code = finish(result, result_path=args.result, ok=ok)
+    return EXIT_ABORTED if aborted else code
+
+
 def build_parser() -> argparse.ArgumentParser:
     from etl.agent.steps import STEPS
 
@@ -305,9 +323,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="read-only: what waits at each gate, and why",
         description="Read-only report of where each agreement stands: one position per agreement, "
         + "and for each gate (validity, pagination, page review, invalid XML, duplicates) the "
-        + "agreements it holds and the reason.",
+        + "agreements it holds and the reason, and the processed agreements still owed taxonomy labels.",
     )
     add_scope_arguments(status, allow_all=True)
+    _ = status.add_argument(
+        "--out-of-scope-file",
+        type=Path,
+        help="uuids the taxonomy does not cover (non-US agreements), one per line: reported as "
+        + "out of scope instead of owed taxonomy labels",
+    )
     add_common_arguments(status)
     status.set_defaults(handler=_cmd_status)
 
@@ -354,6 +378,21 @@ def build_parser() -> argparse.ArgumentParser:
     _ = review.add_argument("--wait-lock", type=int, default=0, help="seconds to wait for the writer lock")
     add_common_arguments(review)
     review.set_defaults(handler=_cmd_review, all_queued=False)
+
+    taxonomy = commands.add_parser(
+        "taxonomy",
+        help="load taxonomy label files into the database",
+        description="`taxonomy load --dir DIR` syncs taxonomy_nodes from the packs in etl/taxonomy, "
+        + "checks each <uuid>.json label file (pandects.taxonomy_labels/1) against the packs and the "
+        + "agreement's served sections, and replaces the agreement's labels in one transaction. "
+        + "An agreement whose sections changed is skipped with the reason. A dry run without --apply.",
+    )
+    _ = taxonomy.add_argument("action", choices=["load"])
+    _ = taxonomy.add_argument("--dir", type=Path, help="folder of label files; read recursively")
+    _ = taxonomy.add_argument("--apply", action="store_true", help="write; the default is a dry run")
+    _ = taxonomy.add_argument("--wait-lock", type=int, default=0, help="seconds to wait for the writer lock")
+    add_common_arguments(taxonomy)
+    taxonomy.set_defaults(handler=_cmd_taxonomy)
 
     refresh = commands.add_parser(
         "refresh", help="recompute the gating flags and summary data (table-wide)"

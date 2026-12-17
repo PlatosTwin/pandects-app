@@ -1,8 +1,4 @@
-"""Model names that ETL assets send to billed APIs.
-
-The section taxonomy and tax module models are `PipelineConfig` fields
-(`taxonomy_llm_model`, `tax_module_llm_model`); every other model is fixed here.
-"""
+"""Model names that ETL assets send to billed APIs."""
 
 XML_VERIFY_MODEL = "gpt-5.4-mini"
 

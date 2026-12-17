@@ -27,6 +27,7 @@ from etl.utils.logical_job_runs import (
     start_or_resume_logical_run,
 )
 from etl.utils.latest_sections_search import refresh_latest_sections_search
+from etl.utils.legacy_taxonomy_carryover import carry_legacy_gold_labels_into_xml
 from etl.utils.pipeline_state_sql import canonical_fresh_sections_queue_sql
 from etl.utils.section_text_search import refresh_section_text_search
 
@@ -175,12 +176,17 @@ def _run_sections_for_agreements(
                     db.database,
                     conn,
                 )
+                carried = carry_legacy_gold_labels_into_xml(
+                    conn, db.database, sorted({str(s["agreement_uuid"]) for s in staged})
+                )
                 context.log.info(
-                    "%s: upserted %s sections from %s agreements (deleted %s stale sections)",
+                    "%s: upserted %s sections from %s agreements (deleted %s stale sections; "
+                    + "carried frozen legacy taxonomy labels into %s XMLs)",
                     log_prefix,
                     len(staged),
                     len(rows),
                     stale_deleted,
+                    carried,
                 )
             if rows:
                 refreshed = refresh_latest_sections_search(conn, db.database, agreement_uuids)

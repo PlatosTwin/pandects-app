@@ -30,12 +30,6 @@ from etl.models.page_classifier_revamp.page_classifier_constants import (
     CLASSIFIER_CRF_PATH,
     CLASSIFIER_REVIEW_MODEL_PATH,
 )
-from etl.models.taxonomy.ml.inference import TaxonomyInference
-from etl.models.taxonomy.ml.taxonomy_constants import (
-    TAXONOMY_CKPT_PATH,
-    TAXONOMY_TITLE_RULES_PATH,
-    TAXONOMY_VECTORIZER_PATH,
-)
 
 PIPELINE_CONFIG_FILENAME = "pipeline_config.yaml"
 
@@ -98,14 +92,6 @@ class TxMetadataMode(Enum):
     WEB_SEARCH = "web_search"
 
 
-class TaxonomyMode(Enum):
-    """Taxonomy asset execution mode."""
-
-    LLM = "llm"
-    ML = "ml"
-    GOLD_BACKFILL = "gold_backfill"
-
-
 class EmbedTarget(Enum):
     """Section embedding target: agreement batch or specific section-standard-id batch."""
 
@@ -136,17 +122,6 @@ class PipelineConfig(dg.ConfigurableResource[object]):
     xml_agreement_batch_size: int = 10  # used across XML + AI-repair cycle assets
     ai_repair_page_budget: int = 0  # when > 0, ai_repair_enqueue selects by page budget instead of agreement count
     ai_repair_attempt_priority: AIRepairAttemptPriority = AIRepairAttemptPriority.NOT_ATTEMPTED_FIRST
-    taxonomy_agreement_batch_size: int = 50  # used in taxonomy_asset
-    enable_section_taxonomy: bool = True  # managed ingest: run section taxonomy LLM stage when true
-    taxonomy_mode: TaxonomyMode = TaxonomyMode.LLM  # llm | ml | gold_backfill
-    taxonomy_section_title_regex: str | None = None  # optional REGEXP filter for taxonomy prediction modes
-    taxonomy_llm_model: str = "gpt-5.4-mini"  # used in taxonomy_asset llm mode
-    taxonomy_llm_sections_per_request: int = 5  # sections bundled into each LLM request within a batch
-    tax_module_agreement_batch_size: int = 25  # used in tax_module assets
-    enable_tax_taxonomy: bool = False  # every job's tax module stage runs only when true
-    tax_module_llm_model: str = "gpt-5.4-mini"  # used in tax_module_asset
-    tax_module_llm_clauses_per_request: int = 5  # clauses bundled into each LLM request within a batch
-    tax_module_relabel_on_model_change: bool = False  # send again (billed) agreements labeled by another tax_module_llm_model
     tx_metadata_agreement_batch_size: int = 10  # used in tx_metadata_asset
     tx_metadata_mode: TxMetadataMode = TxMetadataMode.OFFLINE  # offline | web_search
     tx_metadata_web_search_verify_recent_pending: bool = False  # regular_ingest: end-of-job web-search sweep over recent pending deals (expensive)
@@ -319,28 +294,6 @@ class TaggingModel(dg.ConfigurableResource[object]):
         return self._inf
 
 
-class TaxonomyModel(dg.ConfigurableResource[object]):
-    """Resource for section taxonomy classification."""
-
-    _inf: TaxonomyInference | None = PrivateAttr(default=None)
-
-    def model(self) -> TaxonomyInference:
-        if self._inf is None:
-            ckpt_path = Path(TAXONOMY_CKPT_PATH)
-            if not ckpt_path.exists():
-                raise RuntimeError(
-                    f"Taxonomy checkpoint not found at {ckpt_path}."
-                )
-            self._inf = TaxonomyInference(
-                ckpt_path=TAXONOMY_CKPT_PATH,
-                label_list=None,
-                mode=None,
-                vectorizer_path=TAXONOMY_VECTORIZER_PATH,
-                title_rules_path=TAXONOMY_TITLE_RULES_PATH,
-            )
-        return self._inf
-
-
 def _parse_bool(value: Any, *, field_name: str) -> bool:
     if isinstance(value, bool):
         return value
@@ -490,6 +443,5 @@ def get_resources() -> dict[str, object]:
         "classifier_model": ClassifierModel(),
         "review_model": ReviewModel(),
         "tagging_model": TaggingModel(),
-        "taxonomy_model": TaxonomyModel(),
         "pipeline_config": load_pipeline_config(),
     }

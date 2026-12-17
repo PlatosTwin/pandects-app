@@ -15,8 +15,6 @@ copy often share a number (`04-01_build_xml`,
     e_reconcile_tags.py           05        regular_ingest, cleanup_a, cleanup_b
     f_xml_repair_cycle_asset.py   05        regular_ingest, cleanup_a, cleanup_b
     g_sections_asset.py           06        all five
-    h_taxonomy_asset.py           07, 09    all five
-    k_tax_module_asset.py         08        all five
     i_tx_metadata_asset.py        10        all five
     j_embed_sections_asset.py     11        none (one asset: 11_embed_sections)
     l_reader_index_asset.py       12        none (one asset: 12_reader_index)
@@ -24,7 +22,9 @@ copy often share a number (`04-01_build_xml`,
 
 "All five" means regular_ingest and ingestion_cleanup_a to _d. The
 xml_fresh_pipeline and xml_repair_cycle_pipeline jobs run standalone
-04, 05, 06 and 08 assets. `jobs.py` defines every job.
+04, 05 and 06 assets. `jobs.py` defines every job. Stages 07 to 09 (the
+legacy section taxonomy and the legacy tax clause taxonomy) were retired
+on 2026-12-16; their numbers are not reused.
 
 Two assets share the prefix 05-10:
 `05-10_ingestion_cleanup_a_post_repair_verify_xml` and

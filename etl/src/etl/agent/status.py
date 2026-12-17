@@ -176,8 +176,14 @@ def build_status(
     schema: str,
     agreement_uuids: Sequence[str] | None,
     emit: Callable[[str], None] | None = None,
+    out_of_scope: set[str] | None = None,
 ) -> dict[str, Any]:
-    """The status report for the given uuids, or for every agreement when None."""
+    """The status report for the given uuids, or for every agreement when None.
+
+    `out_of_scope` names agreements the taxonomy does not cover (non-US); they
+    are listed apart instead of as owed taxonomy labels.
+    """
+    from etl.agent.taxonomy import taxonomy_coverage
 
     def progress(done: int) -> None:
         if emit is not None:
@@ -227,6 +233,9 @@ def build_status(
         "moot": len(pairs) - len(open_pairs),
         "pairs": pairs,
     }
+    taxonomy = taxonomy_coverage(
+        conn, schema, positions["processed"], {u.lower() for u in (out_of_scope or set())}
+    )
     progress(3)
     unknown = sorted(u for u, state in states.items() if not state.exists)
     return {
@@ -235,8 +244,11 @@ def build_status(
             "agreements": len(states),
             "positions": {name: len(uuids) for name, uuids in positions.items()},
             "gates": {name: gate["count"] for name, gate in gates.items()},
+            "taxonomy_owed": taxonomy["count"],
+            "taxonomy_out_of_scope": len(taxonomy["out_of_scope"]),
         },
         "gates": gates,
+        "taxonomy": taxonomy,
         "positions": positions,
         "retired_xml": retired,
         "unknown_uuids": unknown,
@@ -251,6 +263,12 @@ def status_lines(status: dict[str, Any]) -> list[str]:
     lines += [f"STATUS position {name} {n}" for name, n in counts["positions"].items() if n]
     for name, n in counts["gates"].items():
         lines.append(f"STATUS gate {name} {n}" + (f" | next: {GATES[name]['next']}" if n else ""))
+    if "taxonomy_owed" in counts:
+        owed = counts["taxonomy_owed"]
+        lines.append(
+            f"STATUS taxonomy owed {owed} (out of scope {counts.get('taxonomy_out_of_scope', 0)})"
+            + (f" | next: {status['taxonomy']['next']}" if owed else "")
+        )
     cursor = status.get("staging_cursor") or {}
     if cursor:
         lines.append(f"STATUS staging last_pulled_to {cursor.get('last_pulled_to')} ({cursor.get('status')})")
