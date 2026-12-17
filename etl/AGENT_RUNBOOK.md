@@ -6,9 +6,9 @@ How an agent takes new filings from SEC to served agreements, one step at a time
 
 | Rule | Detail |
 |---|---|
-| Ask first | An ingest writes to the database, calls SEC and pays for TypeSafe page judgments. Get the owner's go-ahead before the first `--apply`, and state the scope. |
+| Ask first | An ingest writes to the database and calls SEC. Get the owner's go-ahead for the ingest before the first `--apply`, and state the scope. TypeSafe page judgments in step 5 are part of the ingest and need no separate ask (owner, 2026-12-16); keep the judgment cache on. Any other billed spend needs the owner's approval of an amount first. |
 | Local only | Every command here writes to the local database. Production is refreshed from local by the owner. |
-| Billed providers stay off | Do not set `allow_billed_providers` or `PANDECTS_ALLOW_BILLED_PROVIDERS`. Every judgment below has an agent route. Ask the owner before any billed spend. |
+| Billed providers stay off | TypeSafe is the only billed provider an ingest uses. OpenAI, Anthropic, Voyage and DeepSeek stay off: do not set `allow_billed_providers` or `PANDECTS_ALLOW_BILLED_PROVIDERS` unless the owner approved an amount. Claude agents on the plan do that work instead. Never skip a step because it would bill: an ingest is not finished while such a step is still open. |
 | One writer | Run one `--apply` command at a time. Exit code 3 means another one is writing: wait, do not retry in a loop. |
 | One SEC job | Run one command that fetches from SEC at a time (staging, `pre_processing`, `review validity prepare`). When SEC refuses a request (HTTP 403), stop and wait; never loop on a refusal. |
 | Gates stay | Never change the pagination gate, and never write a page label that did not come from a review. Agreements held by the pagination gate stay there. |
@@ -101,7 +101,7 @@ Judge, validate and apply as above. The apply step resolves the pairs. It sets a
 
 ### 5. Pages
 
-This step fetches each filing, splits it into pages and classifies the pages (CRF and TypeSafe). Every page gets one paid TypeSafe judgment, unless the judgment cache already has it. The dry run does not report the page count or the cost, and the pages do not exist until this step makes them, so estimate both first.
+This step fetches each filing, splits it into pages and classifies the pages (CRF and TypeSafe). Every page gets one paid TypeSafe judgment, unless the judgment cache already has it. The owner's go-ahead for the ingest covers this spend (2026-12-16), but report it. The dry run does not report the page count or the cost, and the pages do not exist until this step makes them, so estimate both first.
 
 1. Run the dry run. `counts.would_run` in the result is the number of agreements.
 
@@ -117,7 +117,7 @@ This step fetches each filing, splits it into pages and classifies the pages (CR
 
 3. Estimated pages = agreements x pages per agreement. Estimated cost = pages x $0.00008: the last ingest classified about 14,300 pages for about $1.15. Pages already in the judgment cache cost nothing, so this is an upper bound.
 
-Tell the owner the estimated page count and the estimated cost, say that both are estimates, and get the owner's go-ahead for that spend. Then run:
+Write the estimated page count and the estimated cost in the run notes, and say that both are estimates. Then run:
 
 ```bash
 .venv/bin/python -m etl.agent step pre_processing --since SINCE --apply --result W/pre.json
@@ -192,21 +192,28 @@ The hard rules miss some defects. Run the scans on every agreement that now has 
 
 A finding names the agreement, the place and the page. Review each one; a real defect goes through `xml-repair` (fix the source, then rebuild).
 
-### 10. Section taxonomy
+### 10. Taxonomy
+
+REQUIRED for every US agreement that reaches `processed`. Non-US agreements (UK, Australia and others) are out of scope: list their uuids in a file and pass it to `status --out-of-scope-file`.
+
+Claude agents on the plan label the sections. Never use a billed API for this unless the owner approved an amount. Use the harness in `~/PycharmProjects/merger_agreements/ma_validation_review/taxonomy_corpus_run`: follow its `RUNBOOK.md`, and start the agreements of this run with `scripts/new_agreements.py`. Plan about 550,000 agent tokens per agreement. If the plan limit stops the work, report the agreements whose labels are still owed; the ingest is not finished until they are labeled.
+
+The harness writes one label file per agreement (`pandects.taxonomy_labels/1`). Load the files:
 
 ```bash
-.venv/bin/python -m etl.agent review taxonomy prepare --dir W/taxonomy --since SINCE --apply
+.venv/bin/python -m etl.agent taxonomy load --dir RUN_FOLDER --result W/taxonomy_dry.json
+.venv/bin/python -m etl.agent taxonomy load --dir RUN_FOLDER --apply --result W/taxonomy_load.json
 ```
 
-Judge, validate and apply as above; labels are stored with `gold_label_model = agent`. Then, if `W/taxonomy/applied_uuids.txt` exists (if it does not, nothing was applied: skip this):
+The load checks each file against the packs in `etl/taxonomy` and against the served sections. It skips an agreement whose sections changed since the labels were made, with the reason: label that agreement again. A rerun of the same files changes nothing. The tables come from `etl/sql/migrations/20261216_taxonomy_labels.sql`; when they are missing, the command names the migration and the owner applies it.
 
-```bash
-.venv/bin/python -m etl.agent step taxonomy_gold_backfill --uuids-file W/taxonomy/applied_uuids.txt --apply
-```
+`status` reports `taxonomy owed`: in-scope processed agreements with no current labels, or whose sections changed after the load.
+
+The legacy section taxonomy and the legacy tax clause taxonomy are retired. Their stored labels stay as they are (the site still reads them), and no step writes new ones.
 
 ### 11. Deal metadata and counsel
 
-Run this after the taxonomy step: counsel is read from the notices section, which the taxonomy labels find.
+This step does not wait for the taxonomy step. Counsel is read from the notices section: the `ma.notices` taxonomy label finds it when the agreement has labels, else the legacy taxonomy label, else a section titled as notices.
 
 ```bash
 .venv/bin/python -m etl.agent review metadata prepare --dir W/metadata --since SINCE --apply
@@ -227,7 +234,7 @@ Judge, validate and apply as above. Only empty fields are filled. The paid web-s
 .venv/bin/python -m etl.agent status --since SINCE --result W/status_final.json
 ```
 
-Done means every agreement in scope is `processed`, `invalid_agreement`, `retired_xml` or held by the pagination gate, and each remaining gate count is 0 or explained in the report. Report: the counts by position, every agreement named "for the owner", every scan finding and what was done with it, the TypeSafe cost if known, and anything left. Commit the working folder.
+Done means every agreement in scope is `processed`, `invalid_agreement`, `retired_xml` or held by the pagination gate, and each remaining gate count is 0 or explained in the report. Every in-scope agreement must also have taxonomy labels (`taxonomy owed` is 0), or the report names the agreements still owed. Report: the counts by position, every agreement named "for the owner", every scan finding and what was done with it, the TypeSafe cost if known, and anything left. Commit the working folder.
 
 ## What each review folder holds
 
