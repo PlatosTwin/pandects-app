@@ -9,7 +9,9 @@ and applying without blocking the other.
 
 Web-search mode: selects agreements with metadata=0 and target/acquirer set;
 uses Responses API with web_search; updates web-sourced fields only (not target,
-acquirer, deal_type) and sets metadata=1.
+acquirer, deal_type) and sets metadata=1. An agreement searched before is selected
+again while consideration, public status or price is still empty, unless an agent's
+deal-details review recorded why those fields stay empty (`NULL_REASONS_KEY`).
 
 Runs in batched mode only. Mode and batch size via PipelineConfig.
 """
@@ -168,6 +170,103 @@ def _web_search_missing_core_metadata_sql(*, alias: str = "a") -> str:
         f"                    OR NOT ({has_total})\n"
         f"                )\n"
         f"            )"
+    )
+
+
+# The key an agent's deal-details review (`python -m etl.agent review deal-details`) writes
+# into the stored `metadata_sources` JSON: field -> why it stays empty. Its presence means
+# the remaining empty fields were researched and have no public answer, so the web-search
+# step does not select the agreement again. It needs no column of its own.
+NULL_REASONS_KEY = "null_reasons"
+
+
+def _null_reasons_recorded_sql(*, alias: str = "a") -> str:
+    """True when an agent recorded why the agreement's remaining web-search fields are empty."""
+    return (
+        f"COALESCE(JSON_EXISTS({alias}.metadata_sources, '$.metadata_sources.{NULL_REASONS_KEY}'), 0) = 1"
+    )
+
+
+def _web_search_candidate_sql(*, alias: str = "a") -> str:
+    """The web-search step's default selection: never searched, or searched with core fields still open."""
+    return (
+        f"COALESCE({alias}.metadata, 0) = 0\n"
+        f"            OR (\n"
+        f"                COALESCE({alias}.metadata, 0) = 1\n"
+        f"                AND (\n"
+        f"                    {_web_search_missing_core_metadata_sql(alias=alias)}\n"
+        f"                )\n"
+        f"                AND NOT ({_null_reasons_recorded_sql(alias=alias)})\n"
+        f"            )"
+    )
+
+
+def _web_search_has_context_sql(*, alias: str = "a") -> str:
+    """The web-search step needs both party names, or the filing URL."""
+    return (
+        f"(\n"
+        f"              {alias}.target IS NOT NULL AND TRIM({alias}.target) <> ''\n"
+        f"              AND {alias}.acquirer IS NOT NULL AND TRIM({alias}.acquirer) <> ''\n"
+        f"            )\n"
+        f"            OR ({alias}.url IS NOT NULL AND TRIM({alias}.url) <> '')"
+    )
+
+
+def _web_search_update_sql(agreements_table: str) -> Any:
+    """The web-search write: every web-sourced column, the sources, and `metadata = 1`.
+
+    Writes only when a value differs, so a rerun with the same params changes no row.
+    """
+    return text(
+        f"""
+        UPDATE {agreements_table}
+        SET
+            transaction_consideration = :consideration,
+            transaction_price_cash = :price_cash,
+            transaction_price_stock = :price_stock,
+            transaction_price_assets = :price_assets,
+            transaction_price_rollover = :price_rollover,
+            transaction_price_buyer_owned = :price_buyer_owned,
+            transaction_price_total = :price_total,
+            target_type = :target_type,
+            acquirer_type = :acquirer_type,
+            target_pe = :target_pe,
+            acquirer_pe = :acquirer_pe,
+            target_industry = :target_industry,
+            acquirer_industry = :acquirer_industry,
+            announce_date = :announce_date,
+            close_date = :close_date,
+            deal_status = :deal_status,
+            attitude = :attitude,
+            purpose = :purpose,
+            metadata_sources = :metadata_sources,
+            metadata_uncited_fields = :metadata_uncited_fields,
+            metadata = 1
+        WHERE agreement_uuid = :uuid
+          AND (
+            NOT (transaction_consideration <=> :consideration)
+            OR NOT (transaction_price_cash <=> :price_cash)
+            OR NOT (transaction_price_stock <=> :price_stock)
+            OR NOT (transaction_price_assets <=> :price_assets)
+            OR NOT (transaction_price_rollover <=> :price_rollover)
+            OR NOT (transaction_price_buyer_owned <=> :price_buyer_owned)
+            OR NOT (transaction_price_total <=> :price_total)
+            OR NOT (target_type <=> :target_type)
+            OR NOT (acquirer_type <=> :acquirer_type)
+            OR NOT (target_pe <=> :target_pe)
+            OR NOT (acquirer_pe <=> :acquirer_pe)
+            OR NOT (target_industry <=> :target_industry)
+            OR NOT (acquirer_industry <=> :acquirer_industry)
+            OR NOT (announce_date <=> :announce_date)
+            OR NOT (close_date <=> :close_date)
+            OR NOT (deal_status <=> :deal_status)
+            OR NOT (attitude <=> :attitude)
+            OR NOT (purpose <=> :purpose)
+            OR NOT (metadata_sources <=> :metadata_sources)
+            OR NOT (metadata_uncited_fields <=> :metadata_uncited_fields)
+            OR NOT (metadata <=> 1)
+          )
+        """
     )
 
 
@@ -1966,13 +2065,7 @@ def _run_web_search_mode(
     candidate_filter_clause = (
         f"""
         (
-            COALESCE(a.metadata, 0) = 0
-            OR (
-                COALESCE(a.metadata, 0) = 1
-                AND (
-                    {_web_search_missing_core_metadata_sql(alias='a')}
-                )
-            )
+            {_web_search_candidate_sql(alias='a')}
             {forced_candidate_clause}
         )
         """
@@ -2014,11 +2107,7 @@ def _run_web_search_mode(
           ON wf.agreement_uuid = a.agreement_uuid
         WHERE {candidate_filter_clause}
           AND (
-            (
-              a.target IS NOT NULL AND TRIM(a.target) <> ''
-              AND a.acquirer IS NOT NULL AND TRIM(a.acquirer) <> ''
-            )
-            OR (a.url IS NOT NULL AND TRIM(a.url) <> '')
+            {_web_search_has_context_sql(alias='a')}
           )
           {scope_clause}
         ORDER BY
@@ -2131,57 +2220,7 @@ def _run_web_search_mode(
     token_totals = {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0}
     total_searches = 0
     searches_by_agreement: Dict[str, int] = {}
-    update_web_q = text(
-        f"""
-        UPDATE {agreements_table}
-        SET
-            transaction_consideration = :consideration,
-            transaction_price_cash = :price_cash,
-            transaction_price_stock = :price_stock,
-            transaction_price_assets = :price_assets,
-            transaction_price_rollover = :price_rollover,
-            transaction_price_buyer_owned = :price_buyer_owned,
-            transaction_price_total = :price_total,
-            target_type = :target_type,
-            acquirer_type = :acquirer_type,
-            target_pe = :target_pe,
-            acquirer_pe = :acquirer_pe,
-            target_industry = :target_industry,
-            acquirer_industry = :acquirer_industry,
-            announce_date = :announce_date,
-            close_date = :close_date,
-            deal_status = :deal_status,
-            attitude = :attitude,
-            purpose = :purpose,
-            metadata_sources = :metadata_sources,
-            metadata_uncited_fields = :metadata_uncited_fields,
-            metadata = 1
-        WHERE agreement_uuid = :uuid
-          AND (
-            NOT (transaction_consideration <=> :consideration)
-            OR NOT (transaction_price_cash <=> :price_cash)
-            OR NOT (transaction_price_stock <=> :price_stock)
-            OR NOT (transaction_price_assets <=> :price_assets)
-            OR NOT (transaction_price_rollover <=> :price_rollover)
-            OR NOT (transaction_price_buyer_owned <=> :price_buyer_owned)
-            OR NOT (transaction_price_total <=> :price_total)
-            OR NOT (target_type <=> :target_type)
-            OR NOT (acquirer_type <=> :acquirer_type)
-            OR NOT (target_pe <=> :target_pe)
-            OR NOT (acquirer_pe <=> :acquirer_pe)
-            OR NOT (target_industry <=> :target_industry)
-            OR NOT (acquirer_industry <=> :acquirer_industry)
-            OR NOT (announce_date <=> :announce_date)
-            OR NOT (close_date <=> :close_date)
-            OR NOT (deal_status <=> :deal_status)
-            OR NOT (attitude <=> :attitude)
-            OR NOT (purpose <=> :purpose)
-            OR NOT (metadata_sources <=> :metadata_sources)
-            OR NOT (metadata_uncited_fields <=> :metadata_uncited_fields)
-            OR NOT (metadata <=> 1)
-          )
-        """
-    )
+    update_web_q = _web_search_update_sql(agreements_table)
     updated = 0
     skipped_due_to_error = 0
     refreshed_uuids: list[str] = []

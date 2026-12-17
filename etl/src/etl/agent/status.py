@@ -66,6 +66,12 @@ GATES: dict[str, dict[str, str]] = {
         + "person set invalid (status_source = manual) is not here: see the position retired_xml.",
         "next": "review contract `xml-repair`: a tag or label fix that passes the rules, or a hand-accept",
     },
+    "deal_details": {
+        "what": "processed agreements whose deal details (price, consideration, public status, private "
+        + "equity, industries, dates, status, attitude, purpose) are still open: the web-search step "
+        + "would select them. They are served, but an ingest is not finished while this holds any.",
+        "next": "review contract `deal-details`: Claude agents research each agreement with web search",
+    },
     "duplicates": {
         "what": "pairs the dedupe guard could not decide (agreement_dedupe_review.resolved = 0). "
         + "This list holds nothing back: both agreements keep moving through the pipeline. A pair is "
@@ -156,6 +162,17 @@ def _open_duplicate_pairs(conn: Connection, schema: str, scope: set[str] | None)
     ]
 
 
+def _open_deal_details(conn: Connection, schema: str, processed: Sequence[str], *, scoped: bool) -> dict[str, str]:
+    """Processed agreements that the deal-details review (the web-search step) would still take."""
+    from etl.agent.review.deal_details import flag_rows, needs_details, open_reason
+
+    if not processed:
+        return {}
+    rows = flag_rows(conn, schema, processed if scoped else None)
+    wanted = set(processed)
+    return {u: open_reason(row) for u, row in sorted(rows.items()) if u in wanted and needs_details(row)}
+
+
 def _staging_cursor(conn: Connection, schema: str) -> dict[str, Any]:
     row = conn.execute(
         text(
@@ -217,6 +234,9 @@ def build_status(
             for u in invalid_xml
         },
     }
+    gate_items["deal_details"] = _open_deal_details(
+        conn, schema, positions["processed"], scoped=agreement_uuids is not None
+    )
     progress(2)
     pairs = _open_duplicate_pairs(conn, schema, None if agreement_uuids is None else set(states))
     open_pairs = [pair for pair in pairs if pair["moot"] is None]
