@@ -125,7 +125,7 @@ Never run without the maintainer:
 - `flyctl` or `fly` commands, and manual runs (`workflow_dispatch`) of deploy workflows;
 - `backend/nuke_auth_postgres.py`: deletes every row in the auth database;
 - `bulk/schema_docs/generate_schema_docs.py` and any command that writes to a database;
-- materializing an ETL asset or job that calls a paid API: pre-processing (TypeSafe), AI repair, XML verify and the repair cycle, taxonomy, transaction metadata, embeddings, tax module (see `etl/ARCHITECTURE.md`);
+- materializing an ETL asset or job that calls a paid API: pre-processing (TypeSafe), AI repair, XML verify and the repair cycle, transaction metadata, embeddings (see `etl/ARCHITECTURE.md`);
 - any script that calls OpenAI, Voyage, TypeSafe or DeepSeek.
 
 ## What a merge to `main` deploys

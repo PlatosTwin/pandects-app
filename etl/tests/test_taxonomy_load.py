@@ -164,6 +164,25 @@ class ParseLabelFileTests(_Folder):
         self.assertIn(f"section_uuid {S2} is not in sections", joined)
         self.assertIn("ma.nav.general is a navigation node that is not assignable", joined)
 
+    def test_values_wider_than_their_columns_reject_the_file(self) -> None:
+        doc = _file(A1, [S1], [_label(S1, source="s" * 33), _label(S1, superseded="w" * 33)])
+        doc["run"]["set"] = "R" * 33
+        doc["run"]["built_at"] = "yesterday"
+        file, errors = parse_label_file(self.write(A1, doc), _PACKS, pack_release())
+        joined = "\n".join(errors)
+        self.assertIsNone(file)
+        self.assertIn("labels[0]: source is longer than 32 characters", joined)
+        self.assertIn("labels[1]: superseded is longer than 32 characters", joined)
+        self.assertIn("run.set is longer than 32 characters", joined)
+        self.assertIn("run.built_at 'yesterday' is not an ISO date and time", joined)
+
+    def test_built_at_is_stored_as_a_plain_datetime(self) -> None:
+        doc = _file(A1, [S1], [_label(S1)])
+        doc["run"]["built_at"] = "2026-12-16T15:20:08+00:00"
+        file, _ = parse_label_file(self.write(A1, doc), _PACKS, pack_release())
+        assert file is not None
+        self.assertEqual(file.built_at, "2026-12-16 15:20:08")
+
     def test_the_file_name_must_be_the_agreement(self) -> None:
         _, errors = parse_label_file(self.write(A2, _file(A1, [S1], [_label(S1)])), _PACKS, pack_release())
         self.assertIn(f"agreement_uuid {A1} does not match the file name", errors)

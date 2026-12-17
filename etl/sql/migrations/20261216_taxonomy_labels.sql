@@ -8,8 +8,9 @@
 --    taxonomy load --apply` syncs it from the YAML files. A node id never
 --    changes after release, so the loader never deletes a row.
 -- 2. section_taxonomy_labels: one row per label instance of a section. A
---    section can carry the same concept twice (two parties, or two quotes), so
---    the key is a surrogate id; (agreement_uuid, label_seq) is the label's
+--    section can hold several rows for the same (section, concept, party),
+--    one per quote, so count sections, agreements or concepts with
+--    COUNT(DISTINCT ...), never COUNT(*). The key is a surrogate id; (agreement_uuid, label_seq) is the label's
 --    position in its file. A superseded label (a group label replaced by its
 --    wave 2 concept, or a tax branch replaced by a tax node) is kept, with
 --    `superseded_by` set; a current label has `superseded_by` NULL.

@@ -14,6 +14,7 @@ import hashlib
 import json
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +27,12 @@ LABEL_FILE_SCHEMA = "pandects.taxonomy_labels/1"
 PARTIES = frozenset({"target", "buyer", "merger_sub", "seller", "sponsor", "mutual"})
 CONFIDENCES = frozenset({"high", "medium", "low"})
 MAX_QUOTE_CHARS = 4000
+# Column widths in etl/sql/migrations/20261216_taxonomy_labels.sql. A value that does
+# not fit rejects the file in validation, before any write.
+MAX_SOURCE_CHARS = 32  # section_taxonomy_labels.source
+MAX_SUPERSEDED_CHARS = 32  # section_taxonomy_labels.superseded_by
+MAX_RUN_SET_CHARS = 32  # taxonomy_labeled_agreements.run_set
+MAX_CONCEPT_ID_CHARS = 128  # section_taxonomy_labels.concept_id
 
 
 def sections_sha256(section_uuids: Iterable[str]) -> str:
@@ -157,6 +164,15 @@ def parse_label_file(
     run_set = str(run.get("set") or "")
     if not run_set:
         errors.append("run.set is missing")
+    elif len(run_set) > MAX_RUN_SET_CHARS:
+        errors.append(f"run.set is longer than {MAX_RUN_SET_CHARS} characters")
+    built_at = _str_or_none(run.get("built_at"))
+    if built_at is not None:
+        try:
+            # Stored as a DATETIME column: plain "YYYY-MM-DD HH:MM:SS", any offset dropped.
+            built_at = datetime.fromisoformat(built_at).strftime("%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            errors.append(f"run.built_at {built_at!r} is not an ISO date and time")
 
     sections = doc.get("sections")
     section_uuids: list[str] = []
@@ -189,6 +205,8 @@ def parse_label_file(
         concept_id = label.get("concept_id")
         if not isinstance(concept_id, str) or concept_id not in taxonomy.nodes:
             errors.append(f"{where}: concept_id {concept_id!r} is not in the taxonomy packs")
+        elif len(concept_id) > MAX_CONCEPT_ID_CHARS:
+            errors.append(f"{where}: concept_id is longer than {MAX_CONCEPT_ID_CHARS} characters")
         elif taxonomy.nodes[concept_id].is_nav and not taxonomy.nodes[concept_id].data.get("assignable"):
             errors.append(f"{where}: concept_id {concept_id} is a navigation node that is not assignable")
         party = label.get("party")
@@ -200,12 +218,16 @@ def parse_label_file(
         source = label.get("source")
         if not isinstance(source, str) or not source:
             errors.append(f"{where}: source is missing")
+        elif len(source) > MAX_SOURCE_CHARS:
+            errors.append(f"{where}: source is longer than {MAX_SOURCE_CHARS} characters")
         quote = _str_or_none(label.get("quote"))
         if quote is not None and len(quote) > MAX_QUOTE_CHARS:
             errors.append(f"{where}: quote is longer than {MAX_QUOTE_CHARS} characters")
         superseded = label.get("superseded")
         if superseded is not None and not isinstance(superseded, str):
             errors.append(f"{where}: superseded is not a string")
+        elif superseded is not None and len(superseded) > MAX_SUPERSEDED_CHARS:
+            errors.append(f"{where}: superseded is longer than {MAX_SUPERSEDED_CHARS} characters")
         quote_ok = label.get("quote_ok")
         rows.append(
             LabelRow(
@@ -229,7 +251,7 @@ def parse_label_file(
             release=release,
             sha=sha,
             run_set=run_set,
-            built_at=_str_or_none(run.get("built_at")),
+            built_at=built_at,
             section_uuids=tuple(section_uuids),
             labels=tuple(rows),
             file_sha256=hashlib.sha256(raw).hexdigest(),
