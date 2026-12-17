@@ -527,7 +527,7 @@ class DealDetailsContract(Contract):
         _ = rdir.brief_path.write_text(_brief())
         items: dict[str, Any] = {}
         total = len(agreement_uuids)
-        emit(f"PROGRESS review_deal_details_prepare 0/{total}")
+        emit(f"PROGRESS review_deal-details_prepare 0/{total}")
         done = 0
         for chunk in chunked(agreement_uuids, PREPARE_CHUNK):
             agreements = self._fetch_agreements(conn, schema, chunk)
@@ -569,7 +569,7 @@ class DealDetailsContract(Contract):
                     "price_sections": len(found),
                 }
             done += len(chunk)
-            emit(f"PROGRESS review_deal_details_prepare {done}/{total}")
+            emit(f"PROGRESS review_deal-details_prepare {done}/{total}")
         return {"items": items}
 
     # ---- validate ------------------------------------------------------------
