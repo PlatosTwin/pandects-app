@@ -6,8 +6,10 @@ legacy tax clause taxonomy (`tax_clause_assignments`, `tax_clause_taxonomy_*`).
 The frozen labels stay readable. Deleting them together with their section or
 agreement is not a new label, so DELETE statements are allowed.
 
-Kept carry-over path: `etl.utils.legacy_taxonomy_carryover` copies existing gold
-labels into a rebuilt XML (`standardId` attributes). It writes the `xml` table only.
+Kept carry-over path, the one exception: `etl.utils.legacy_taxonomy_carryover`.
+It copies an existing label from a stale section row to its safe match among the
+rebuilt rows (one UPDATE of `sections`), and copies gold labels into the rebuilt
+XML (`standardId` attributes, a write of `xml` only). It never makes a new label.
 """
 
 import ast
@@ -17,9 +19,17 @@ from pathlib import Path
 
 from fakes import FakeResult, RecordingConnection
 
-from etl.utils.legacy_taxonomy_carryover import apply_standard_ids_to_xml, carry_legacy_gold_labels_into_xml
+from etl.utils.legacy_taxonomy_carryover import (
+    BODY_MATCH_MIN_RATIO,
+    SectionLabelRow,
+    apply_standard_ids_to_xml,
+    carry_legacy_gold_labels_into_xml,
+    carry_legacy_labels_to_rebuilt_sections,
+    plan_label_carry_over,
+)
 
 _SRC = Path(__file__).resolve().parents[1] / "src" / "etl"
+_CARRY_OVER = Path("utils/legacy_taxonomy_carryover.py")
 _LEGACY_TABLE = re.compile(r"tax_clause_assignments|tax_clause_taxonomy_|\btaxonomy_l[123]\b")
 # `is_gold_label` is a column of tax_clause_assignments only.
 _LEGACY_COLUMN = r"\b(?:section_standard_id(?:_gold_label)?|gold_label_model|alt_label_[abc]_prob|is_gold_label)\b"
@@ -65,13 +75,18 @@ def _string_constants(path: Path) -> list[str]:
 
 
 class NoLegacyLabelWritesTests(unittest.TestCase):
-    def test_no_sql_in_the_etl_writes_a_legacy_label(self) -> None:
-        offenders: list[str] = []
+    def test_only_the_carry_over_writes_a_legacy_label_column(self) -> None:
+        writes: dict[Path, list[str]] = {}
         for path in sorted(_SRC.rglob("*.py")):
             for literal in _string_constants(path):
                 if legacy_label_writes(literal):
-                    offenders.append(f"{path.relative_to(_SRC)}: {' '.join(literal.split())[:120]}")
-        self.assertEqual(offenders, [])
+                    writes.setdefault(path.relative_to(_SRC), []).append(" ".join(literal.split()))
+        self.assertEqual(sorted(writes), [_CARRY_OVER])
+        (update,) = writes[_CARRY_OVER]
+        # It copies onto a row that has no label yet; it never overwrites one.
+        self.assertTrue(update.startswith("UPDATE .sections SET section_standard_id = :section_standard_id"))
+        self.assertIn("AND (section_standard_id IS NULL OR", update)
+        self.assertIn("AND (section_standard_id_gold_label IS NULL OR", update)
 
     def test_the_check_catches_the_writes_the_retired_code_made(self) -> None:
         for sql in (
@@ -161,9 +176,101 @@ class CarryOverTests(unittest.TestCase):
         self.assertEqual(carry_legacy_gold_labels_into_xml(conn, "pdx", ["a"]), 0)  # pyright: ignore[reportArgumentType]
         self.assertEqual(len(conn.executed), 1)
 
-    def test_the_sections_step_runs_the_carry_over(self) -> None:
+    def test_the_sections_step_moves_labels_before_the_stale_delete_and_the_xml_after(self) -> None:
         source = (_SRC / "defs" / "g_sections_asset.py").read_text(encoding="utf-8")
-        self.assertIn("carry_legacy_gold_labels_into_xml(", source)
+        order = [
+            source.index("upsert_sections(staged"),
+            source.index("carry_legacy_labels_to_rebuilt_sections(conn"),
+            source.index("delete_stale_sections(agreement_versions"),
+            source.index("carry_legacy_gold_labels_into_xml("),
+        ]
+        self.assertEqual(order, sorted(order))
+
+
+_BODY = "<text>The Company shall deliver the certificate to Parent at the Closing, duly executed by an officer.</text>"
+_OTHER = "<text>Each party shall bear its own costs and expenses in connection with this Agreement.</text>"
+_GOLD = '["abc"]'
+
+
+def _sec(
+    uuid: str, title: str, article: int, section: int, body: str = _BODY, gold: str | None = None
+) -> SectionLabelRow:
+    return SectionLabelRow(
+        section_uuid=uuid,
+        section_title_normed=title,
+        article_order=article,
+        section_order=section,
+        xml_content=body,
+        section_standard_id=None,
+        section_standard_id_gold_label=gold,
+        gold_label_model="agent" if gold else None,
+    )
+
+
+class LabelMoveTests(unittest.TestCase):
+    def _moves(self, stale: list[SectionLabelRow], new: list[SectionLabelRow]) -> list[tuple[str, str, str]]:
+        return [(c.stale.section_uuid, c.new.section_uuid, c.rule) for c in plan_label_carry_over(stale, new)]
+
+    def test_a_heading_fix_keeps_the_label_by_order_and_body(self) -> None:
+        stale = [_sec("old", "conditons to closing", 7, 2, gold=_GOLD)]
+        new = [_sec("new", "conditions to closing", 7, 2)]
+        self.assertEqual(self._moves(stale, new), [("old", "new", "order_and_body")])
+
+    def test_a_number_fix_keeps_the_label_by_title(self) -> None:
+        stale = [_sec("old", "closing deliveries", 2, 4, gold=_GOLD), _sec("o2", "closing", 2, 3)]
+        new = [_sec("new", "closing deliveries", 2, 3), _sec("n2", "closing", 2, 2)]
+        self.assertEqual(self._moves(stale, new), [("old", "new", "title")])
+
+    def test_an_inserted_section_moves_no_label_onto_it(self) -> None:
+        stale = [_sec("s1", "", 3, 1, body=_BODY, gold=_GOLD), _sec("s2", "", 3, 2, body=_OTHER, gold='["x"]')]
+        new = [
+            _sec("n1", "", 3, 1, body="<text>Reserved for an inserted covenant with new words only.</text>"),
+            _sec("n2", "", 3, 2, body=_BODY),
+            _sec("n3", "", 3, 3, body=_OTHER),
+        ]
+        self.assertEqual(self._moves(stale, new), [])
+
+    def test_two_candidates_with_the_same_title_match_nothing(self) -> None:
+        stale = [_sec("old", "reserved", 5, 1, gold=_GOLD)]
+        new = [_sec("n1", "reserved", 5, 2, body=_OTHER), _sec("n2", "reserved", 5, 3, body=_OTHER)]
+        self.assertEqual(self._moves(stale, new), [])
+        stale = [_sec("o1", "reserved", 5, 1, body=_OTHER, gold=_GOLD), _sec("o2", "reserved", 5, 2, body=_OTHER)]
+        self.assertEqual(self._moves(stale, [_sec("new", "reserved", 6, 1, body=_OTHER)]), [])
+
+    def test_a_new_row_that_has_a_label_keeps_it(self) -> None:
+        stale = [_sec("old", "notices", 9, 1, gold=_GOLD)]
+        new = [_sec("new", "notices", 9, 2, gold='["kept"]')]
+        self.assertEqual(self._moves(stale, new), [])
+
+    def test_the_body_threshold_is_strict(self) -> None:
+        self.assertGreaterEqual(BODY_MATCH_MIN_RATIO, 0.95)
+        changed = _BODY.replace("certificate", "notice").replace("officer", "director")
+        stale = [_sec("old", "a", 1, 1, gold=_GOLD)]
+        self.assertEqual(self._moves(stale, [_sec("new", "b", 1, 1, body=changed)]), [])
+
+    def test_the_database_path_copies_only_planned_labels(self) -> None:
+        def row(uuid: str, title: str, order: int, gold: str | None, is_new: int) -> dict[str, object]:
+            return {
+                "section_uuid": uuid, "section_title_normed": title, "article_order": 1, "section_order": order,
+                "xml_content": _BODY, "section_standard_id": None, "section_standard_id_gold_label": gold,
+                "gold_label_model": "gpt-5.4-mini" if gold else None, "is_new": is_new,
+            }
+
+        def respond(sql: str, _params: object) -> FakeResult | None:
+            sql = sql.lstrip()
+            if sql.startswith("SELECT section_uuid"):
+                return FakeResult([row("old", "notices", 1, _GOLD, 0), row("new", "notices", 2, None, 1)])
+            if sql.startswith("UPDATE pdx.sections"):
+                return FakeResult(rowcount=1)
+            return None
+
+        conn = RecordingConnection(respond)
+        self.assertEqual(carry_legacy_labels_to_rebuilt_sections(conn, "pdx", {"a": 7}), 1)  # pyright: ignore[reportArgumentType]
+        (update,) = [p for sql, p in conn.executed if sql.lstrip().startswith("UPDATE")]
+        self.assertEqual(
+            (update["section_uuid"], update["section_standard_id_gold_label"], update["gold_label_model"], update["xml_version"]),
+            ("new", _GOLD, "gpt-5.4-mini", 7),
+        )
 
 
 if __name__ == "__main__":

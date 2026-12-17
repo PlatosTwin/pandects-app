@@ -13,11 +13,14 @@ in this order, for each agreement:
 The first source that finds a section for the agreement wins. A new agreement
 with no labels at all still gets its notices section from the title.
 
-Measured on the local database on 2026-12-16 against the legacy label: the
-title rule finds a notices section in 9,368 of the 9,394 agreements that have
-a legacy Notices label (99.7%). By section it matches 93.8% of the legacy
-Notices sections; 73.1% of its matches carry the legacy label, and 3,004 of the
-other 3,494 are sections with no legacy label at all.
+Measured read-only on the local database on 2026-12-17 against the legacy
+label, over the served sections: the title rule finds a notices section in
+9,361 of the 9,394 agreements that have a legacy Notices label (99.6%). By
+section it matches 92.9% of the legacy Notices sections (9,415 of 10,129), and
+78.2% of its matches carry the legacy label. Of the other 2,622 matches, 2,551
+have no legacy label at all and 2,462 hold a notice address ("attention",
+"copy to", "facsimile" or "e-mail"), so most are real notices sections that
+the legacy model missed.
 """
 # pyright: reportAny=false, reportExplicitAny=false
 
@@ -35,12 +38,27 @@ NOTICES_CONCEPT_ID = "ma.notices"
 # The "Notices" node (level 3) of the legacy section taxonomy (section_v1).
 LEGACY_NOTICES_STANDARD_ID = "d75eeddb4839a607"
 
-# "Notices", "Section 8.7 Notices.", "(d) Notice", "Communications". Not "Notice of
-# Certain Events" or "... Third-Party Communications", which are covenants. The same
-# pattern runs in Python and in MariaDB (PCRE) REGEXP.
+# The title of a notice-address section: "Notices", "Section 8.7 Notices.", "(d) Notice",
+# "Notices; Consents, Etc.", "Notices and Addresses", "Notices and Other Communications",
+# "Notices to Sellers". The word must end the title or be followed by one of a short
+# list of tails that address sections use. Covenant titles that start with the same
+# word do not match: "Notice of Certain Events", "Notices and Consents", "Notice and
+# Cure Provisions", "Notice and Opportunity to Defend", "Notice to Stockholders",
+# "Communications with Employees", "Communications Regulatory Matters". A bare
+# "Communications" title does not match either: on 2026-12-17 only 7 of its 52 served
+# sections held an address. The same pattern runs in Python and in MariaDB (PCRE) REGEXP.
+_NOTICES_TAILS = (
+    r"(?:[\s;,]+(?:and\s+)?(?:other\s+)?(?:etc|addresses|communications|demands|waivers)"
+    + r"|[\s;,]+consents,?\s+etc"
+    + r"|\s+(?:to|between)\s+the\s+parties"
+    + r"|\s+deemed\s+given"
+    + r"|\s+to\s+(?:the\s+)?(?:sellers?|purchasers?|buyers?|guarantors?))?"
+)
 NOTICES_TITLE_PATTERN = (
     r"^\W*(?:(?:section|article)\s+)?(?:\d+(?:\.\d+)*\.?|\(?[a-z]\)|[ivx]+\.)?\s*"
-    + r"(?:notices?\b(?!\s+of\b)|communications\b)"
+    + r"(?:notices?"
+    + _NOTICES_TAILS
+    + r"|communications\s+and\s+notices)\W*$"
 )
 NOTICES_TITLE_RE = re.compile(NOTICES_TITLE_PATTERN, re.IGNORECASE)
 # Bind this as `:notices_title_re` in every query that uses `has_notices_section_sql`.
