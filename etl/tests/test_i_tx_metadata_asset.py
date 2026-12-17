@@ -1073,6 +1073,8 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
         select_sql = next(sql for sql in conn.executed_sql if "FROM pdx.agreements a" in sql)
         self.assertIn("COALESCE(a.metadata, 0) = 0", select_sql)
         self.assertIn("COALESCE(a.metadata, 0) = 1", select_sql)
+        # An agent's recorded null reasons end the retries of a searched agreement.
+        self.assertIn("JSON_EXISTS(a.metadata_sources, '$.metadata_sources.null_reasons')", select_sql)
         self.assertIn("initial_metadata_pass DESC", select_sql)
 
     def test_run_web_search_mode_can_include_all_explicit_scope_agreements(self) -> None:

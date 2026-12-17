@@ -2,8 +2,8 @@
 
 Stands in for the billed offline step of `tx_metadata_asset` (offline mode):
 the metadata request (target, acquirer, deal_type) and the counsel request
-(target_counsel, acquirer_counsel). It never covers the paid web-search mode,
-which is never part of an ingest.
+(target_counsel, acquirer_counsel). The paid web-search mode is the
+`deal-details` contract, which Claude agents run in every ingest.
 
 Takes    an agreement whose latest XML is verified and that the offline asset
          would select for at least one of its two requests:

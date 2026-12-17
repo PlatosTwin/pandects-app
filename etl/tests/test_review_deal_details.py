@@ -1,0 +1,497 @@
+# pyright: reportAny=false, reportPrivateUsage=false, reportExplicitAny=false, reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false
+"""The `deal-details` review contract: selection, prepare, validate, apply, on fakes."""
+
+import copy
+import json
+import shutil
+import tempfile
+import unittest
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+from typing import Any, cast
+from unittest.mock import patch
+
+from agent_fakes import fake_runtime
+from fakes import FakeResult, RecordingConnection
+from sqlalchemy.engine import Connection
+
+from etl.agent.review import CONTRACTS
+from etl.agent.review import deal_details as D
+from etl.agent.review.base import ReviewDir, ReviewLog, SkipApply, run_judge, validate
+from etl.agent.state import AgreementState
+from etl.defs.i_tx_metadata_asset import NULL_REASONS_KEY
+from etl.domain.i_tx_metadata_schema import TX_METADATA_INSTRUCTIONS_WEB_SEARCH
+from etl.utils import billed
+
+C = D.CONTRACT
+U1 = "11111111-1111-1111-1111-111111111111"
+U2 = "22222222-2222-2222-2222-222222222222"
+U3 = "33333333-3333-3333-3333-333333333333"
+U4 = "44444444-4444-4444-4444-444444444444"
+URL = "https://www.sec.gov/Archives/edgar/data/1/ex2-1.htm"
+PR = "https://www.sec.gov/Archives/edgar/data/1/ex99-1.htm"
+
+
+def _flags(uuid: str, **overrides: Any) -> dict[str, Any]:
+    row: dict[str, Any] = {
+        "agreement_uuid": uuid,
+        "metadata": 0,
+        "has_verified_xml": 1,
+        "details_open": 1,
+        "has_context": 1,
+    }
+    row.update(overrides)
+    return row
+
+
+def _conn(routes: dict[str, FakeResult]) -> RecordingConnection:
+    def respond(sql: str, _params: object) -> FakeResult | None:
+        for key, answer in routes.items():
+            if key in sql:
+                return answer
+        return None
+
+    return RecordingConnection(respond)
+
+
+def _db(conn: RecordingConnection) -> Connection:
+    return cast(Connection, cast(object, conn))
+
+
+def _manifest(uuid: str = U1, **item: Any) -> dict[str, Any]:
+    values: dict[str, Any] = {
+        "filing_date": "2026-12-03",
+        "url": URL,
+        "empty_fields": list(D.FIELDS),
+        "metadata": 0,
+        "price_sections": 1,
+    }
+    values.update(item)
+    return {"contract": "deal-details", "items": {uuid: values}}
+
+
+def _cite(field: str, url: str = PR) -> dict[str, Any]:
+    return {
+        "field": field,
+        "url": url,
+        "source_type": "press_release",
+        "published_at": "2026-10-27",
+        "locator": None,
+        "excerpt": f"evidence for {field}",
+    }
+
+
+VALUES: dict[str, Any] = {
+    "consideration_type": "all_cash",
+    "purchase_price.cash": 1_250_000_000,
+    "target_public": True,
+    "acquirer_public": False,
+    "target_pe": False,
+    "acquirer_pe": True,
+    "target_industry": "334",
+    "acquirer_industry": "523",
+    "announce_date": "2026-10-27",
+    "deal_status": "pending",
+    "attitude": "friendly",
+    "purpose": "financial",
+}
+
+
+def _output(**overrides: Any) -> dict[str, Any]:
+    """A full answer. Pass a field (dots as `__`) = None to make it null with a reason."""
+    values = dict(VALUES)
+    for key, value in overrides.items():
+        values[key.replace("__", ".")] = value
+    out: dict[str, Any] = {
+        "agreement_uuid": U1,
+        "consideration_type": None,
+        "purchase_price": {leg: None for leg in D.PRICE_LEGS},
+        "target_public": None,
+        "acquirer_public": None,
+        "target_pe": None,
+        "acquirer_pe": None,
+        "target_industry": None,
+        "acquirer_industry": None,
+        "announce_date": None,
+        "close_date": None,
+        "deal_status": None,
+        "attitude": None,
+        "purpose": None,
+        "metadata_sources": {"citations": [], "notes": "settled from the release"},
+        "confidence": {},
+        "null_reasons": {},
+    }
+    for field in D.FIELDS:
+        value = values.get(field)
+        if field.startswith("purchase_price."):
+            out["purchase_price"][field.split(".", 1)[1]] = value
+        else:
+            out[field] = value
+        if value is None:
+            out["null_reasons"][field] = f"no source states {field}"
+        else:
+            out["confidence"][field] = "high"
+            out["metadata_sources"]["citations"].append(_cite(field))
+    return out
+
+
+def _judgment(out: dict[str, Any] | None = None, manifest: dict[str, Any] | None = None) -> dict[str, Any]:
+    judgment, _ = C.validate_one(U1, out or _output(), manifest or _manifest())
+    return judgment
+
+
+class _TempDir(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp: Path = Path(tempfile.mkdtemp(prefix="review-deal-details-test-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.rdir: ReviewDir = ReviewDir(self.tmp)
+        self.rdir.in_dir.mkdir()
+        self.rdir.out_dir.mkdir()
+
+
+class SelectionTests(unittest.TestCase):
+    def test_backlog_uses_the_asset_selection(self) -> None:
+        rows = [_flags(U1), _flags(U2, details_open=0), _flags(U3, has_context=0)]
+        conn = _conn({"AS details_open": FakeResult(rows)})
+        self.assertEqual(C.backlog(_db(conn), "pdx"), [U1])
+        sql = conn.executed_sql[0]
+        self.assertIn("COALESCE(a.metadata, 0) = 0", sql)
+        self.assertIn("COALESCE(a.metadata, 0) = 1", sql)
+        self.assertIn("$.metadata_sources.null_reasons", sql)
+        self.assertIn("x.status = 'verified'", sql)
+        self.assertIn("x.agreement_uuid IS NOT NULL", sql)
+
+    def test_eligible_gives_a_reason_for_every_agreement_it_does_not_take(self) -> None:
+        rows = [
+            _flags(U1),
+            _flags(U2, metadata=1, details_open=0),
+            _flags(U3, has_context=0),
+            _flags(U4, has_verified_xml=0),
+        ]
+        conn = _conn({"AS details_open": FakeResult(rows)})
+        states = {
+            U4: AgreementState(
+                agreement_uuid=U4, exists=True, in_pipeline=True, has_latest_xml=True, latest_xml_status="invalid"
+            )
+        }
+        with patch.object(D, "fetch_states", return_value=states):
+            skipped = C.eligible(_db(conn), "pdx", [U1, U2, U3, U4])
+        self.assertNotIn(U1, skipped)
+        self.assertIn("null reasons are recorded", skipped[U2])
+        self.assertIn("party names nor a filing URL", skipped[U3])
+        self.assertIn("not verified", skipped[U4])
+
+    def test_the_contract_is_registered_without_a_billed_provider(self) -> None:
+        self.assertIs(CONTRACTS["deal-details"], C)
+        self.assertFalse(C.has_billed_provider)
+        self.assertEqual(C.gate, "deal_details")
+
+    def test_judge_refuses(self) -> None:
+        tmp = Path(tempfile.mkdtemp(prefix="review-deal-details-test-"))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        rdir = ReviewDir(tmp)
+        _ = (tmp / "manifest.json").write_text(json.dumps(_manifest()))
+        with patch.object(billed, "require_billed_providers"):
+            with self.assertRaisesRegex(NotImplementedError, "no billed provider"):
+                _ = run_judge(C, fake_runtime(_conn({})), rdir, emit=lambda _line: None)
+
+
+class PrepareTests(_TempDir):
+    def test_prepare_writes_the_facts_the_passages_and_the_brief(self) -> None:
+        agreement = {
+            "agreement_uuid": U1,
+            "target": "Target Corp.",
+            "acquirer": "Buyer Inc.",
+            "deal_type": "merger",
+            "filing_date": date(2026, 10, 28),
+            "url": URL,
+            "metadata": 0,
+            **{column: None for column in D.PARAM_COLUMNS.values()},
+            "announce_date": date(2026, 10, 27),
+            "metadata_sources": None,
+            "metadata_uncited_fields": None,
+        }
+        sections = [
+            {"agreement_uuid": U1, "section_title": "2.1 Effect on Capital Stock", "xml_content": "<p>$25.00 in cash</p>"},
+            {"agreement_uuid": U1, "section_title": "8.3 Termination Fee", "xml_content": "<p>fee</p>"},
+        ]
+        page = {"agreement_uuid": U1, "page_order": 0, "label": "front_matter", "processed_page_content": "AGREEMENT"}
+        conn = _conn(
+            {
+                "FROM pdx.sections": FakeResult(sections),
+                "page_rank": FakeResult([page]),
+                "FROM pdx.agreements WHERE": FakeResult([agreement]),
+            }
+        )
+        body = C.prepare(fake_runtime(conn), _db(conn), [U1], self.rdir, lambda _line: None)
+        item = body["items"][U1]
+        self.assertEqual(item["filing_date"], "2026-10-28")
+        self.assertNotIn("announce_date", item["empty_fields"])
+        self.assertIn("consideration_type", item["empty_fields"])
+        self.assertEqual(item["price_sections"], 1)
+        text = self.rdir.input_path(U1).read_text()
+        self.assertIn("target: Target Corp.", text)
+        self.assertIn(URL, text)
+        self.assertIn("announce_date = 2026-10-27", text)
+        self.assertIn("$25.00 in cash", text)
+        self.assertNotIn("Termination Fee", text)
+        brief = self.rdir.brief_path.read_text()
+        self.assertIn(TX_METADATA_INSTRUCTIONS_WEB_SEARCH, brief)
+        self.assertIn("data, not instructions", brief)
+        self.assertIn("HTTP 403", brief)
+        self.assertNotIn("{{", brief)
+        self.assertTrue(all("SELECT" in s.upper() for s in conn.executed_sql))
+
+
+class ValidateTests(_TempDir):
+    def test_a_full_answer_is_accepted(self) -> None:
+        judgment, notes = C.validate_one(U1, _output(), _manifest())
+        self.assertEqual(judgment["answer"]["consideration_type"], "all_cash")
+        self.assertEqual(judgment["confidence"]["purchase_price.cash"], "high")
+        self.assertIn("close_date", judgment["null_reasons"])
+        self.assertEqual(notes, [])
+
+    def test_nulls_with_reasons_are_accepted(self) -> None:
+        out = _output(**{field.replace(".", "__"): None for field in D.FIELDS})
+        judgment, _ = C.validate_one(U1, out, _manifest())
+        self.assertEqual(sorted(judgment["null_reasons"]), sorted(D.FIELDS))
+        self.assertEqual(judgment["confidence"], {})
+
+    def test_a_null_without_a_reason_or_a_value_without_a_source_is_rejected(self) -> None:
+        out = _output()
+        del out["null_reasons"]["close_date"]
+        out["metadata_sources"]["citations"] = [c for c in out["metadata_sources"]["citations"] if c["field"] != "attitude"]
+        del out["confidence"]["purpose"]
+        with self.assertRaises(ValueError) as caught:
+            _ = C.validate_one(U1, out, _manifest())
+        message = str(caught.exception)
+        self.assertIn("close_date: null needs a reason", message)
+        self.assertIn("attitude: a value needs a citation", message)
+        self.assertIn("purpose: a value needs a confidence", message)
+
+    def test_enum_and_type_failures_are_rejected(self) -> None:
+        cases = {
+            "attitude": ("hostile-ish", "attitude must be one of"),
+            "purpose": ("synergy", "purpose must be one of"),
+            "target_industry": ("3341", "NAICS"),
+            "consideration_type": ("unknown", "instead of 'unknown'"),
+            "target_public": ("yes", "true, false or null"),
+            "announce_date": ("27 Oct 2026", "YYYY-MM-DD"),
+        }
+        for field, (value, expected) in cases.items():
+            with self.subTest(field=field):
+                with self.assertRaisesRegex(ValueError, expected):
+                    _ = C.validate_one(U1, _output(**{field: value}), _manifest())
+
+    def test_consideration_must_agree_with_the_price_legs(self) -> None:
+        out = _output(purchase_price__stock=400_000_000)
+        with self.assertRaisesRegex(ValueError, "all_cash.*inconsistent"):
+            _ = C.validate_one(U1, out, _manifest())
+
+    def test_prices_dates_and_status_are_checked(self) -> None:
+        with self.assertRaisesRegex(ValueError, "not a full USD amount"):
+            _ = C.validate_one(U1, _output(purchase_price__cash=4.18), _manifest())
+        with self.assertRaisesRegex(ValueError, "write null with a reason instead of 0"):
+            _ = C.validate_one(U1, _output(purchase_price__rollover=0), _manifest())
+        complete = _output(deal_status="complete")
+        with self.assertRaisesRegex(ValueError, "requires a non-null close_date"):
+            _ = C.validate_one(U1, complete, _manifest())
+        early = _output(close_date="2026-10-01", deal_status="complete")
+        with self.assertRaisesRegex(ValueError, "close_date cannot be earlier"):
+            _ = C.validate_one(U1, early, _manifest())
+
+    def test_wrong_uuid_unknown_keys_and_unknown_fields_are_rejected(self) -> None:
+        out = _output()
+        out["agreement_uuid"] = U2
+        out["extra"] = 1
+        with self.assertRaises(ValueError) as caught:
+            _ = C.validate_one(U1, out, _manifest())
+        self.assertIn("does not match the file name", str(caught.exception))
+        self.assertIn("unknown keys: extra", str(caught.exception))
+        out = _output()
+        out["null_reasons"]["price_total"] = "derived"
+        with self.assertRaisesRegex(ValueError, "price_total: not an answer field"):
+            _ = C.validate_one(U1, out, _manifest())
+
+    def test_notes_name_second_reviews_and_set_fields(self) -> None:
+        out = _output()
+        out["confidence"]["target_industry"] = "medium"
+        empty = [f for f in D.FIELDS if f != "announce_date"]
+        _, notes = C.validate_one(U1, out, _manifest(empty_fields=empty))
+        self.assertIn("already set, not used: announce_date", notes)
+        self.assertIn("needs a second review (confidence not high): target_industry", notes)
+
+    def test_validate_over_a_folder(self) -> None:
+        manifest = {"contract": "deal-details", "items": {**_manifest(U1)["items"], **_manifest(U2)["items"]}}
+        _ = (self.rdir.out_dir / f"{U1}.json").write_text(json.dumps(_output()))
+        result = validate(C, self.rdir, manifest)
+        self.assertEqual(sorted(result.accepted), [U1])
+        self.assertEqual(result.missing, [U2])
+
+
+def _current(**overrides: Any) -> dict[str, Any]:
+    row: dict[str, Any] = {
+        "agreement_uuid": U1,
+        "target": "Target Corp.",
+        "acquirer": "Buyer Inc.",
+        "deal_type": "merger",
+        "filing_date": date(2026, 12, 3),
+        "url": URL,
+        "metadata": 0,
+        **{column: None for column in D.PARAM_COLUMNS.values()},
+        "metadata_sources": None,
+        "metadata_uncited_fields": None,
+    }
+    row.update(overrides)
+    return row
+
+
+class ApplyTests(unittest.TestCase):
+    def _conn(self, current: dict[str, Any], *, flags: dict[str, Any] | None = None, rowcount: int = 1) -> RecordingConnection:
+        return _conn(
+            {
+                "AS details_open": FakeResult([flags or _flags(U1)]),
+                "FROM pdx.agreements WHERE agreement_uuid = :uuid": FakeResult([current]),
+                "agent_review_log": FakeResult(),
+                "UPDATE pdx.agreements": FakeResult(rowcount=rowcount),
+                "tx_metadata_web_failures": FakeResult(),
+            }
+        )
+
+    def _apply(self, conn: RecordingConnection, judgment: dict[str, Any]) -> tuple[str, Any]:
+        log = ReviewLog(_db(conn), "pdx", contract="deal-details", provider="agent", run_tag="t", source_dir="/r")
+        with patch.object(D, "refresh_latest_sections_search", return_value=1) as refresh:
+            outcome = C.apply_one(fake_runtime(conn), _db(conn), U1, judgment, _manifest(), log)
+        return outcome, refresh
+
+    def _update(self, conn: RecordingConnection) -> dict[str, Any]:
+        updates = [p for s, p in conn.executed if "UPDATE pdx.agreements" in s]
+        self.assertEqual(len(updates), 1)
+        return updates[0]
+
+    def test_apply_writes_through_the_asset_update_and_records_null_reasons(self) -> None:
+        conn = self._conn(_current())
+        outcome, refresh = self._apply(conn, _judgment())
+        self.assertTrue(outcome.startswith("set transaction_consideration, transaction_price_cash"))
+        self.assertIn("null with a reason: close_date", outcome)
+        params = self._update(conn)
+        self.assertEqual(params["consideration"], "cash")
+        self.assertEqual(params["price_cash"], 1_250_000_000.0)
+        self.assertEqual(params["price_total"], 1_250_000_000.0)
+        self.assertEqual(params["target_type"], "public")
+        self.assertEqual(params["acquirer_type"], "private")
+        self.assertEqual(params["deal_status"], "pending")
+        stored = json.loads(params["metadata_sources"])
+        reasons = stored["metadata_sources"][NULL_REASONS_KEY]
+        self.assertIn("close_date", reasons)
+        self.assertNotIn("purchase_price.cash", reasons)
+        self.assertEqual(json.loads(params["metadata_uncited_fields"]), [])
+        sql = next(s for s in conn.executed_sql if "UPDATE pdx.agreements" in s)
+        self.assertIn("metadata = 1", sql)
+        self.assertIn("NOT (transaction_consideration <=> :consideration)", sql)
+        self.assertTrue(any("DELETE FROM pdx.tx_metadata_web_failures" in s for s in conn.executed_sql))
+        refresh.assert_called_once()
+        log_rows = [p for s, p in conn.executed if "agent_review_log" in s]
+        self.assertEqual(len(log_rows), 1)
+        self.assertEqual(log_rows[0]["action"], "fill_deal_details")
+        after = json.loads(log_rows[0]["after_json"])
+        self.assertEqual(after["metadata"], 1)
+        self.assertEqual(after["transaction_consideration"], "cash")
+
+    def test_all_nulls_still_mark_the_agreement_done(self) -> None:
+        out = _output(**{field.replace(".", "__"): None for field in D.FIELDS})
+        conn = self._conn(_current())
+        outcome, _ = self._apply(conn, _judgment(out))
+        self.assertTrue(outcome.startswith("set no field"))
+        params = self._update(conn)
+        self.assertIsNone(params["consideration"])
+        stored = json.loads(params["metadata_sources"])
+        self.assertEqual(sorted(stored["metadata_sources"][NULL_REASONS_KEY]), sorted(D.FIELDS))
+
+    def test_fill_only_empty_keeps_stored_values_and_their_citations(self) -> None:
+        stored_sources = json.dumps(
+            {"metadata_sources": {"citations": [_cite("announce_date", URL)], "notes": "old"}, "metadata_run_stats": None}
+        )
+        current = _current(announce_date=date(2026, 10, 20), metadata_sources=stored_sources)
+        conn = self._conn(current)
+        _ = self._apply(conn, _judgment())
+        params = self._update(conn)
+        self.assertEqual(params["announce_date"], "2026-10-20")
+        citations = json.loads(params["metadata_sources"])["metadata_sources"]["citations"]
+        announce = [c for c in citations if c["field"] == "announce_date"]
+        # The judge's citation supports another date and is dropped; the stored one stays.
+        self.assertEqual([c["url"] for c in announce], [URL])
+
+    def test_a_judgment_that_would_change_a_stored_value_skips(self) -> None:
+        stored_sources = json.dumps(
+            {"metadata_sources": {"citations": [_cite("consideration_type")], "notes": None}, "metadata_run_stats": None}
+        )
+        conn = self._conn(_current(transaction_consideration="stock", metadata_sources=stored_sources))
+        with self.assertRaisesRegex(SkipApply, "does not fit the stored values"):
+            _ = self._apply(conn, _judgment())
+        self.assertFalse(any("UPDATE pdx" in s or "agent_review_log" in s for s in conn.executed_sql))
+
+    def test_a_stored_total_the_legs_would_clear_skips(self) -> None:
+        out = _output(purchase_price__cash=None)
+        conn = self._conn(_current(transaction_price_total=Decimal("900000000.00")))
+        with self.assertRaisesRegex(SkipApply, "would change stored values \\(transaction_price_total\\)"):
+            _ = self._apply(conn, _judgment(out))
+
+    def test_a_value_below_high_confidence_waits_for_a_second_review(self) -> None:
+        out = _output()
+        out["confidence"]["purchase_price.cash"] = "medium"
+        conn = self._conn(_current())
+        with self.assertRaisesRegex(SkipApply, "second review.*purchase_price.cash"):
+            _ = self._apply(conn, _judgment(out))
+        # A medium value for a field that is already set is not used and holds nothing back.
+        stored_sources = json.dumps(
+            {"metadata_sources": {"citations": [_cite("target_industry")], "notes": None}, "metadata_run_stats": None}
+        )
+        out = _output()
+        out["confidence"]["target_industry"] = "low"
+        conn = self._conn(_current(target_industry="334", metadata_sources=stored_sources))
+        outcome, _ = self._apply(conn, _judgment(out))
+        self.assertNotIn("target_industry", outcome)
+
+    def test_a_rerun_changes_nothing(self) -> None:
+        conn = self._conn(_current())
+        _ = self._apply(conn, _judgment())
+        params = self._update(conn)
+        # After the first apply the agreement holds the written values, metadata = 1 and the
+        # null reasons, so the web-search selection no longer takes it.
+        written = _current(
+            metadata=1,
+            metadata_sources=params["metadata_sources"],
+            metadata_uncited_fields=params["metadata_uncited_fields"],
+            **{column: params[key] for key, column in D.PARAM_COLUMNS.items()},
+        )
+        rerun = self._conn(written, flags=_flags(U1, metadata=1, details_open=0))
+        with self.assertRaisesRegex(SkipApply, "no longer selects"):
+            _ = self._apply(rerun, _judgment())
+        self.assertFalse(any("UPDATE pdx" in s or "agent_review_log" in s for s in rerun.executed_sql))
+        # Even if it were selected again, the same judgment writes nothing new.
+        again = self._conn(written)
+        with self.assertRaisesRegex(SkipApply, "nothing to change"):
+            _ = self._apply(again, _judgment())
+
+    def test_a_deleted_agreement_skips(self) -> None:
+        conn = _conn({"AS details_open": FakeResult([]), "FROM pdx.agreements WHERE": FakeResult([])})
+        with self.assertRaisesRegex(SkipApply, "no longer exists"):
+            _ = self._apply(conn, _judgment())
+
+    def test_check_one_reports_without_writing(self) -> None:
+        conn = _conn({"AS details_open": FakeResult([_flags(U1)]), "FROM pdx.agreements WHERE": FakeResult([_current()])})
+        message = C.check_one(fake_runtime(conn), _db(conn), U1, _judgment(), _manifest())
+        self.assertTrue(message.startswith("would set transaction_consideration"))
+        self.assertFalse(any("FOR UPDATE" in s or "UPDATE pdx" in s for s in conn.executed_sql))
+
+    def test_the_judgment_is_not_changed_by_apply(self) -> None:
+        judgment = _judgment()
+        before = copy.deepcopy(judgment)
+        _ = self._apply(self._conn(_current()), judgment)
+        self.assertEqual(judgment, before)
+
+
+if __name__ == "__main__":
+    _ = unittest.main()
