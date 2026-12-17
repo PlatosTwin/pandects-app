@@ -18,7 +18,7 @@ from sqlalchemy.engine import Connection
 
 from etl.agent.review import CONTRACTS
 from etl.agent.review import deal_details as D
-from etl.agent.review.base import ReviewDir, ReviewLog, SkipApply, run_judge, validate
+from etl.agent.review.base import ReviewDir, ReviewLog, SkipApply, run_judge, run_prepare, validate
 from etl.agent.state import AgreementState
 from etl.defs.i_tx_metadata_asset import NULL_REASONS_KEY
 from etl.domain.i_tx_metadata_schema import TX_METADATA_INSTRUCTIONS_WEB_SEARCH
@@ -182,6 +182,28 @@ class SelectionTests(unittest.TestCase):
         self.assertIn("party names nor a filing URL", skipped[U3])
         self.assertIn("not verified", skipped[U4])
 
+    def test_reopen_takes_closed_agreements_with_null_reasons(self) -> None:
+        rows = [
+            _flags(U1),
+            _flags(U2, metadata=1, details_open=0, null_reasons_recorded=1),
+            _flags(U3, metadata=1, details_open=0, null_reasons_recorded=0),
+        ]
+        conn = _conn({"AS details_open": FakeResult(rows)})
+        skipped = C.eligible_reopen(_db(conn), "pdx", [U1, U2, U3])
+        self.assertEqual(list(skipped), [U3])
+        self.assertIn("$.metadata_sources.null_reasons", conn.executed_sql[0])
+        plain = C.eligible(_db(_conn({"AS details_open": FakeResult(rows)})), "pdx", [U1, U2, U3])
+        self.assertEqual(sorted(plain), [U2, U3])
+
+    def test_reopen_needs_a_uuid_list_and_a_contract_that_supports_it(self) -> None:
+        rdir = ReviewDir(Path(tempfile.mkdtemp(prefix="review-deal-details-test-")))
+        self.addCleanup(shutil.rmtree, rdir.root, True)
+        runtime = fake_runtime(_conn({}))
+        with self.assertRaisesRegex(ValueError, "--reopen needs a uuid list"):
+            _ = run_prepare(C, runtime, None, rdir, dry_run=True, reopen=True, emit=lambda _l: None)
+        with self.assertRaisesRegex(ValueError, "--reopen needs a uuid list"):
+            _ = run_prepare(CONTRACTS["metadata"], runtime, [U1], rdir, dry_run=True, reopen=True, emit=lambda _l: None)
+
     def test_the_contract_is_registered_without_a_billed_provider(self) -> None:
         self.assertIs(CONTRACTS["deal-details"], C)
         self.assertFalse(C.has_billed_provider)
@@ -240,6 +262,9 @@ class PrepareTests(_TempDir):
         self.assertIn(TX_METADATA_INSTRUCTIONS_WEB_SEARCH, brief)
         self.assertIn("data, not instructions", brief)
         self.assertIn("HTTP 403", brief)
+        self.assertIn("sec_user_agent()", brief)
+        self.assertNotIn("@", brief.split("## Safety rules")[1].split("## Files")[0].replace("`", ""))
+        self.assertIn("public data dump", brief)
         self.assertNotIn("{{", brief)
         self.assertTrue(all("SELECT" in s.upper() for s in conn.executed_sql))
 
@@ -288,6 +313,12 @@ class ValidateTests(_TempDir):
         out = _output(purchase_price__stock=400_000_000)
         with self.assertRaisesRegex(ValueError, "all_cash.*inconsistent"):
             _ = C.validate_one(U1, out, _manifest())
+
+    def test_nan_and_infinity_are_refused(self) -> None:
+        for bad in (float("nan"), float("inf")):
+            with self.subTest(value=bad):
+                with self.assertRaisesRegex(ValueError, "not a finite number"):
+                    _ = C.validate_one(U1, _output(purchase_price__cash=bad), _manifest())
 
     def test_prices_dates_and_status_are_checked(self) -> None:
         with self.assertRaisesRegex(ValueError, "not a full USD amount"):
@@ -359,11 +390,19 @@ class ApplyTests(unittest.TestCase):
             }
         )
 
-    def _apply(self, conn: RecordingConnection, judgment: dict[str, Any]) -> tuple[str, Any]:
-        log = ReviewLog(_db(conn), "pdx", contract="deal-details", provider="agent", run_tag="t", source_dir="/r")
+    def _apply(
+        self, conn: RecordingConnection, judgment: dict[str, Any], manifest: dict[str, Any] | None = None
+    ) -> tuple[str, Any]:
+        folder = tempfile.mkdtemp(prefix="review-deal-details-test-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        self.folder: Path = Path(folder)
+        log = ReviewLog(_db(conn), "pdx", contract="deal-details", provider="agent", run_tag="t", source_dir=folder)
         with patch.object(D, "refresh_latest_sections_search", return_value=1) as refresh:
-            outcome = C.apply_one(fake_runtime(conn), _db(conn), U1, judgment, _manifest(), log)
+            outcome = C.apply_one(fake_runtime(conn), _db(conn), U1, judgment, manifest or _manifest(), log)
         return outcome, refresh
+
+    def _stored(self, params: dict[str, Any]) -> dict[str, Any]:
+        return json.loads(params["metadata_sources"])
 
     def _update(self, conn: RecordingConnection) -> dict[str, Any]:
         updates = [p for s, p in conn.executed if "UPDATE pdx.agreements" in s]
@@ -432,11 +471,67 @@ class ApplyTests(unittest.TestCase):
             _ = self._apply(conn, _judgment())
         self.assertFalse(any("UPDATE pdx" in s or "agent_review_log" in s for s in conn.executed_sql))
 
-    def test_a_stored_total_the_legs_would_clear_skips(self) -> None:
+    def test_a_stored_total_stays_when_the_legs_are_null_with_reasons(self) -> None:
         out = _output(purchase_price__cash=None)
         conn = self._conn(_current(transaction_price_total=Decimal("900000000.00")))
-        with self.assertRaisesRegex(SkipApply, "would change stored values \\(transaction_price_total\\)"):
-            _ = self._apply(conn, _judgment(out))
+        outcome, _ = self._apply(conn, _judgment(out))
+        params = self._update(conn)
+        self.assertEqual(params["price_total"], 900_000_000.0)
+        self.assertIsNone(params["price_cash"])
+        self.assertIn("purchase_price.cash", self._stored(params)["metadata_sources"][NULL_REASONS_KEY])
+        self.assertNotIn("transaction_price_total", outcome)
+        self.assertNotIn("for the owner", outcome)
+
+    def test_legs_that_agree_with_a_stored_total_are_written(self) -> None:
+        # 1,250,000,000 is within 1% of 1,260,000,000.
+        conn = self._conn(_current(transaction_price_total=Decimal("1260000000.00")))
+        outcome, _ = self._apply(conn, _judgment())
+        params = self._update(conn)
+        self.assertEqual(params["price_cash"], 1_250_000_000.0)
+        self.assertEqual(params["price_total"], 1_260_000_000.0)
+        self.assertNotIn("for the owner", outcome)
+
+    def test_legs_that_disagree_with_a_stored_total_are_left_for_the_owner(self) -> None:
+        conn = self._conn(_current(transaction_price_total=Decimal("2000000000.00")))
+        outcome, _ = self._apply(conn, _judgment())
+        params = self._update(conn)
+        self.assertIsNone(params["price_cash"])
+        self.assertEqual(params["price_total"], 2_000_000_000.0)
+        # The other fields are still filled.
+        self.assertEqual(params["consideration"], "cash")
+        self.assertEqual(params["target_type"], "public")
+        reason = self._stored(params)["metadata_sources"][NULL_REASONS_KEY]["purchase_price.cash"]["reason"]
+        self.assertIn("cash $1,250,000,000", reason)
+        self.assertIn("$2,000,000,000", reason)
+        self.assertIn(PR, reason)
+        self.assertIn("for the owner: price legs disagree", outcome)
+        owner = json.loads((self.folder / "owner_actions.json").read_text())
+        self.assertEqual([entry["agreement_uuid"] for entry in owner], [U1])
+        citations = self._stored(params)["metadata_sources"]["citations"]
+        self.assertFalse(any(c["field"] == "purchase_price.cash" for c in citations))
+
+    def test_partial_stored_legs_and_total_take_an_agreeing_new_leg(self) -> None:
+        out = _output(consideration_type="mixed", purchase_price__stock=500_000_000)
+        stored_sources = json.dumps(
+            {
+                "metadata_sources": {
+                    "citations": [_cite("purchase_price.cash"), _cite("consideration_type")],
+                    "notes": None,
+                },
+                "metadata_run_stats": None,
+            }
+        )
+        current = _current(
+            transaction_consideration="mixed",
+            transaction_price_cash=Decimal("1250000000.00"),
+            transaction_price_total=Decimal("1750000000.00"),
+            metadata_sources=stored_sources,
+        )
+        conn = self._conn(current)
+        _ = self._apply(conn, _judgment(out))
+        params = self._update(conn)
+        self.assertEqual(params["price_stock"], 500_000_000.0)
+        self.assertEqual(params["price_total"], 1_750_000_000.0)
 
     def test_a_value_below_high_confidence_waits_for_a_second_review(self) -> None:
         out = _output()
@@ -453,6 +548,85 @@ class ApplyTests(unittest.TestCase):
         conn = self._conn(_current(target_industry="334", metadata_sources=stored_sources))
         outcome, _ = self._apply(conn, _judgment(out))
         self.assertNotIn("target_industry", outcome)
+
+    def test_stored_sources_notes_and_run_stats_are_kept(self) -> None:
+        stats = {"token_usage": {"input_tokens": 900, "output_tokens": 80, "total_tokens": 980}, "search_count": 4}
+        # The older mixed shape: outer citations and notes beside an inner object.
+        stored_sources = json.dumps(
+            {
+                "citations": [_cite("target_pe", "https://example.test/outer")],
+                "notes": "outer note",
+                "metadata_sources": {"citations": [_cite("attitude", "https://example.test/inner")], "notes": "inner note"},
+                "metadata_run_stats": stats,
+            }
+        )
+        conn = self._conn(_current(metadata=1, metadata_sources=stored_sources))
+        _ = self._apply(conn, _judgment())
+        stored = self._stored(self._update(conn))
+        self.assertEqual(stored["metadata_run_stats"], stats)
+        urls = {c["url"] for c in stored["metadata_sources"]["citations"]}
+        self.assertTrue({"https://example.test/outer", "https://example.test/inner", PR} <= urls)
+        notes = stored["metadata_sources"]["notes"]
+        for note in ("outer note", "inner note", "settled from the release"):
+            self.assertIn(note, notes)
+        self.assertNotIn("citations", {k for k in stored if k != "metadata_sources"})
+
+    def test_values_the_builder_drops_get_a_reason(self) -> None:
+        stored_sources = json.dumps(
+            {"metadata_sources": {"citations": [_cite("announce_date")], "notes": None}, "metadata_run_stats": None}
+        )
+        current = _current(announce_date=date(2026, 11, 20), metadata_sources=stored_sources)
+        out = _output(close_date="2026-11-01", deal_status="complete", target_public=None)
+        out["null_reasons"].pop("close_date", None)
+        conn = self._conn(current)
+        _ = self._apply(conn, _judgment(out))
+        params = self._update(conn)
+        self.assertIsNone(params["close_date"])
+        self.assertIsNone(params["deal_status"])
+        reasons = self._stored(params)["metadata_sources"][NULL_REASONS_KEY]
+        self.assertIn("before the announce date 2026-11-20", reasons["close_date"]["reason"])
+        self.assertIn("only with a close date", reasons["deal_status"]["reason"])
+        old = self._conn(_current(filing_date=date(2020, 1, 2)))
+        _ = self._apply(old, _judgment(manifest=_manifest(filing_date="2020-01-02")))
+        reasons = self._stored(self._update(old))["metadata_sources"][NULL_REASONS_KEY]
+        self.assertIn("3 or more years old", reasons["deal_status"]["reason"])
+
+    def test_reasons_carry_a_date_and_reopen_removes_the_reason_of_a_filled_field(self) -> None:
+        out = _output(purchase_price__cash=None)
+        conn = self._conn(_current())
+        _ = self._apply(conn, _judgment(out))
+        params = self._update(conn)
+        reasons = self._stored(params)["metadata_sources"][NULL_REASONS_KEY]
+        self.assertEqual(reasons["purchase_price.cash"]["recorded_on"], date.today().isoformat())
+        written = _current(
+            metadata=1,
+            metadata_sources=params["metadata_sources"],
+            metadata_uncited_fields=params["metadata_uncited_fields"],
+            **{column: params[key] for key, column in D.PARAM_COLUMNS.items()},
+        )
+        closed = _flags(U1, metadata=1, details_open=0, null_reasons_recorded=1)
+        # Not reopened: the agreement is closed.
+        with self.assertRaisesRegex(SkipApply, "no longer selects"):
+            _ = self._apply(self._conn(written, flags=closed), _judgment())
+        # Reopened: the price became public later; the cash leg is filled and loses its reason.
+        reopened = _manifest(reopen=True, empty_fields=["purchase_price.cash", "close_date"])
+        reopened["reopen"] = True
+        conn = self._conn(written, flags=closed)
+        outcome, _ = self._apply(conn, _judgment(manifest=reopened), reopened)
+        params = self._update(conn)
+        self.assertEqual(params["price_cash"], 1_250_000_000.0)
+        self.assertIn("transaction_price_cash", outcome)
+        reasons = self._stored(params)["metadata_sources"][NULL_REASONS_KEY]
+        self.assertNotIn("purchase_price.cash", reasons)
+        self.assertIn("close_date", reasons)
+
+    def test_the_selection_is_checked_after_the_lock(self) -> None:
+        conn = self._conn(_current())
+        _ = self._apply(conn, _judgment())
+        sql = conn.executed_sql
+        lock = next(i for i, s in enumerate(sql) if "FOR UPDATE" in s)
+        check = next(i for i, s in enumerate(sql) if "AS details_open" in s)
+        self.assertLess(lock, check)
 
     def test_a_rerun_changes_nothing(self) -> None:
         conn = self._conn(_current())

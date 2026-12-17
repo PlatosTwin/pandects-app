@@ -234,6 +234,8 @@ class Contract(ABC):
     next_steps: tuple[str, ...] = ()
     # True when a billed provider can write `out/` for this contract.
     has_billed_provider: bool = False
+    # True when `prepare --reopen` can take agreements an earlier review of this contract closed.
+    supports_reopen: bool = False
 
     @abstractmethod
     def eligible(self, conn: Connection, schema: str, agreement_uuids: Sequence[str] | None) -> dict[str, str]:
@@ -271,6 +273,11 @@ class Contract(ABC):
 
         Raise `SkipApply` when the database no longer matches what was reviewed.
         """
+
+    def eligible_reopen(self, conn: Connection, schema: str, agreement_uuids: Sequence[str]) -> dict[str, str]:
+        """`eligible` for `prepare --reopen`: also take agreements an earlier review closed."""
+        _ = (conn, schema, agreement_uuids)
+        raise ValueError(f"the {self.name} contract has no --reopen")
 
     def validate_inputs(self, agreement_uuid: str, judgment: Any, rdir: ReviewDir, manifest: dict[str, Any]) -> list[str]:
         """Check one judgment that `validate_one` accepted against the folder's `in/` files. Reads no database.
@@ -365,9 +372,18 @@ def run_prepare(
     rdir: ReviewDir,
     *,
     dry_run: bool,
+    reopen: bool = False,
     emit: Printer = print,
 ) -> dict[str, Any]:
-    """Select the agreements and, unless it is a dry run, write the review folder."""
+    """Select the agreements and, unless it is a dry run, write the review folder.
+
+    `reopen` (only with an explicit uuid list) also takes agreements that an earlier
+    review of the contract closed; the manifest records it, so validate and apply accept them.
+    """
+    if reopen and (agreement_uuids is None or not contract.supports_reopen):
+        raise ValueError(
+            f"review {contract.name} prepare --reopen needs a uuid list and a contract that supports it"
+        )
     schema = runtime.db.database
     with runtime.db.get_engine().connect() as conn:
         _ = conn.execute(text("SET SESSION TRANSACTION READ ONLY"))
@@ -376,12 +392,18 @@ def run_prepare(
             if agreement_uuids is None
             else sorted({u.lower() for u in agreement_uuids})
         )
-        skipped = contract.eligible(conn, schema, scope) if scope else {}
+        if not scope:
+            skipped: dict[str, str] = {}
+        elif reopen:
+            skipped = contract.eligible_reopen(conn, schema, scope)
+        else:
+            skipped = contract.eligible(conn, schema, scope)
         taken = [u for u in scope if u not in skipped]
         result: dict[str, Any] = {
             "contract": contract.name,
             "command": "prepare",
             "dry_run": dry_run,
+            "reopen": reopen,
             "dir": str(rdir.root),
             "counts": {"requested": len(scope), "prepared": 0 if dry_run else len(taken), "skipped": len(skipped)},
             "would_prepare": taken if dry_run else [],
@@ -404,6 +426,7 @@ def run_prepare(
         "manifest_version": MANIFEST_VERSION,
         "schema": schema,
         "created_at": now_utc(),
+        **({"reopen": True} if reopen else {}),
         **body,
     }
     write_json(rdir.manifest_path, manifest)
