@@ -202,7 +202,8 @@ with web search and write what you find, with a source for every value.
 - sec.gov: when you can set the User-Agent, use the repository's own SEC setting, the value
   `etl.utils.sec_utils.sec_user_agent()` returns from `SEC_CONTACT_EMAIL`; never type an address
   yourself. If that setting is not available, use the generic client name `Pandects research`
-  with no contact. Never put a person's email in it. Stay under 2 requests per second, and run one fetch job at a time, never several in parallel. If sec.gov
+  with no contact. Never put a person's email in it. Never print the User-Agent value or copy it
+  into any output file: the setting can hold a contact address. Stay under 2 requests per second, and run one fetch job at a time, never several in parallel. If sec.gov
   answers HTTP 403, stop fetching from sec.gov for this agreement, do not retry in a loop, and
   use other sources or write null with the reason.
 - Never guess. A value you cannot support with a source is null, with the reason in

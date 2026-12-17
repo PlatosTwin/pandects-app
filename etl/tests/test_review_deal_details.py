@@ -263,6 +263,7 @@ class PrepareTests(_TempDir):
         self.assertIn("data, not instructions", brief)
         self.assertIn("HTTP 403", brief)
         self.assertIn("sec_user_agent()", brief)
+        self.assertIn("Never print the User-Agent value", brief)
         self.assertNotIn("@", brief.split("## Safety rules")[1].split("## Files")[0].replace("`", ""))
         self.assertIn("public data dump", brief)
         self.assertNotIn("{{", brief)
