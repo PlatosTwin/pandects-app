@@ -220,6 +220,8 @@ def _cmd_review(args: argparse.Namespace) -> int:
     contract = CONTRACTS[args.contract]
     rdir = review.ReviewDir(args.dir.expanduser().resolve())
 
+    if args.reopen and args.action != "prepare":
+        raise ValueError("--reopen is a prepare option")
     if args.action == "validate":
         result, ok = review.run_validate(contract, rdir, emit=_emit)
         return finish(result, result_path=args.result, ok=ok)
@@ -228,8 +230,12 @@ def _cmd_review(args: argparse.Namespace) -> int:
     if args.action == "prepare":
         if not (args.uuids or args.uuids_file or args.since or args.all_waiting):
             raise ValueError("review prepare needs a scope: --uuids, --uuids-file, --since or --all-waiting")
+        if args.reopen and not (args.uuids or args.uuids_file):
+            raise ValueError("review prepare --reopen needs --uuids or --uuids-file")
         scope = None if args.all_waiting else resolve_scope(args, runtime)
-        result = review.run_prepare(contract, runtime, scope, rdir, dry_run=not args.apply, emit=_emit)
+        result = review.run_prepare(
+            contract, runtime, scope, rdir, dry_run=not args.apply, reopen=args.reopen, emit=_emit
+        )
         return finish(result, result_path=args.result, ok=True)
     if args.action == "judge":
         result = review.run_judge(contract, runtime, rdir, emit=_emit)
@@ -304,7 +310,7 @@ def build_parser() -> argparse.ArgumentParser:
         "status",
         help="read-only: what waits at each gate, and why",
         description="Read-only report of where each agreement stands: one position per agreement, "
-        + "and for each gate (validity, pagination, page review, invalid XML, duplicates) the "
+        + "and for each gate (validity, pagination, page review, invalid XML, deal details, duplicates) the "
         + "agreements it holds and the reason.",
     )
     add_scope_arguments(status, allow_all=True)
@@ -350,6 +356,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--all-waiting", action="store_true", help="prepare: every agreement that waits for this judgment"
     )
     _ = review.add_argument("--apply", action="store_true", help="write; the default is a dry run")
+    _ = review.add_argument(
+        "--reopen",
+        action="store_true",
+        help="prepare: also take the listed agreements that an earlier review closed (deal-details: "
+        + "fields with a recorded null reason), so a new judgment can fill them",
+    )
     _ = review.add_argument("--run-tag", help="label for the log rows of this apply; default is today's date")
     _ = review.add_argument("--wait-lock", type=int, default=0, help="seconds to wait for the writer lock")
     add_common_arguments(review)
