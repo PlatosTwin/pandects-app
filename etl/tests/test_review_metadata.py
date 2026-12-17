@@ -56,6 +56,8 @@ def _conn(routes: dict[str, FakeResult]) -> RecordingConnection:
         for key, answer in routes.items():
             if key in sql:
                 return answer
+        if "information_schema.TABLES" in sql:
+            return FakeResult([(0,)])  # the taxonomy label tables do not exist yet
         return None
 
     return RecordingConnection(respond)
@@ -107,7 +109,7 @@ class SelectionTests(unittest.TestCase):
         ]
         conn = _conn({"AS has_stale_tags": FakeResult(rows)})
         self.assertEqual(C.backlog(cast(Connection, cast(object, conn)), "pdx"), [U1, U2])
-        sql = conn.executed_sql[0]
+        sql = conn.executed_sql[1]  # [0] is the taxonomy table check
         self.assertIn("x.agreement_uuid IS NOT NULL", sql)
         self.assertIn("a.target_counsel IS NULL", sql)
         self.assertIn("d75eeddb4839a607", sql)
@@ -145,7 +147,7 @@ class SelectionTests(unittest.TestCase):
         self.assertIn("not verified", skipped[U7])
         self.assertEqual(skipped[unknown.upper()], "unknown agreement uuid")
         self.assertNotIn(unknown, skipped)
-        self.assertIn("a.agreement_uuid IN", conn.executed_sql[0])
+        self.assertIn("a.agreement_uuid IN", conn.executed_sql[1])
 
     def test_eligible_keys_reasons_by_the_uuid_as_given(self) -> None:
         lower = "abcdef11-1111-1111-1111-11111111111a"
@@ -175,19 +177,22 @@ class PrepareTests(_TempDir):
             {"agreement_uuid": U1, "page_order": 3, "label": "body", "processed_page_content": "x" * (M.PAGE_CHARS + 50)},
             {"agreement_uuid": U1, "page_order": 4, "label": "body", "processed_page_content": "page four"},
         ]
+        # The query returns candidates with their source flags; the first source that
+        # found a section wins (etl.utils.notices_sections). No legacy label here, so
+        # the two sections with a notices title are used.
         notices = [
-            {"agreement_uuid": U1, "section_uuid": "s1", "section_title": "6.4 Notice of Certain Events",
-             "xml_content": "<p>covenant text</p>", "is_counsel_section": 0},
             {"agreement_uuid": U1, "section_uuid": "s2", "section_title": "<b>8.7 Notices.</b>",
-             "xml_content": "<p>with a copy to:</p> <p>Dinsmore &amp; Shohl LLP</p>", "is_counsel_section": 0},
-            {"agreement_uuid": U1, "section_uuid": "s3", "section_title": "Miscellaneous",
-             "xml_content": "<p>Bowles Rice LLP</p>", "is_counsel_section": 1},
+             "xml_content": "<p>with a copy to:</p> <p>Dinsmore &amp; Shohl LLP</p>",
+             "article_order": 8, "section_order": 7, "is_taxonomy": 0, "is_legacy": 0, "is_title": 1},
+            {"agreement_uuid": U1, "section_uuid": "s3", "section_title": "Communications",
+             "xml_content": "<p>Bowles Rice LLP</p>",
+             "article_order": 8, "section_order": 8, "is_taxonomy": 0, "is_legacy": 0, "is_title": 1},
         ]
         conn = _conn(
             {
                 "AS has_stale_tags": FakeResult([_flags(U1, metadata_missing=1, counsel_missing=1)]),
                 "first_order": FakeResult(pages),
-                "is_counsel_section": FakeResult(notices),
+                "AS is_title": FakeResult(notices),
                 "SELECT agreement_uuid, url": FakeResult(agreements),
             }
         )
@@ -213,8 +218,7 @@ class PrepareTests(_TempDir):
         self.assertNotIn("x" * (M.PAGE_CHARS + 1), text)
         self.assertIn("## section: 8.7 Notices.", text)
         self.assertIn("Dinsmore & Shohl LLP", text)
-        self.assertIn("## section: Miscellaneous", text)
-        self.assertNotIn("Notice of Certain Events", text)
+        self.assertIn("## section: Communications", text)
 
         brief = self.rdir.brief_path.read_text()
         for deal_type in DEAL_TYPE_ALLOWED:
@@ -233,7 +237,7 @@ class PrepareTests(_TempDir):
             {
                 "AS has_stale_tags": FakeResult([_flags(U1, metadata_missing=1)]),
                 "first_order": FakeResult([]),
-                "is_counsel_section": FakeResult([]),
+                "AS is_title": FakeResult([]),
                 "SELECT agreement_uuid, url": FakeResult([agreement]),
             }
         )
@@ -550,7 +554,7 @@ class ApplyTests(unittest.TestCase):
         conn = _conn({"AS has_stale_tags": flags, "FROM pdx.agreements": FakeResult([_current()])})
         message = C.check_one(fake_runtime(conn), cast(Connection, cast(object, conn)), U1, _judgment(), _manifest())
         self.assertEqual(message, "would set target, deal_type, target_counsel, announce_date")
-        self.assertEqual(len(conn.executed_sql), 2)
+        self.assertEqual(len(conn.executed_sql), 3)  # table check, flags, current row
         self.assertFalse(any("FOR UPDATE" in s or "UPDATE pdx" in s for s in conn.executed_sql))
         full = _current(target="T", deal_type="merger", target_counsel="A", announce_date=date(2026, 1, 1))
         conn = _conn({"AS has_stale_tags": flags, "FROM pdx.agreements": FakeResult([full])})
@@ -617,10 +621,14 @@ class JudgeBilledTests(_TempDir):
                         {"agreement_uuid": U2, "target": "T Corp.", "acquirer": "A Corp."},
                     ]
                 ),
-                "lssi.section_uuid, s.xml_content": FakeResult(
+                "AS is_title": FakeResult(
                     [
-                        {"agreement_uuid": U1, "section_uuid": "s1", "xml_content": "<p>with a copy to Firm A LLP</p>"},
-                        {"agreement_uuid": U2, "section_uuid": "s2", "xml_content": "<p>Firm C LLP</p>"},
+                        {"agreement_uuid": U1, "section_uuid": "s1", "xml_content": "<p>with a copy to Firm A LLP</p>",
+                         "section_title": "Notices", "article_order": 9, "section_order": 1,
+                         "is_taxonomy": 0, "is_legacy": 1, "is_title": 1},
+                        {"agreement_uuid": U2, "section_uuid": "s2", "xml_content": "<p>Firm C LLP</p>",
+                         "section_title": "Notices", "article_order": 9, "section_order": 1,
+                         "is_taxonomy": 0, "is_legacy": 1, "is_title": 1},
                     ]
                 ),
             }

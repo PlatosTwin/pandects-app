@@ -161,42 +161,44 @@ class ReviewCommandTests(unittest.TestCase):
     def test_list_names_the_contracts(self) -> None:
         code, out, _, _ = self._run(["review", "list"])
         self.assertEqual(code, cli.EXIT_OK)
-        self.assertIn("taxonomy", json.loads(out.split("RESULT ", 1)[1])["contracts"])
+        contracts = json.loads(out.split("RESULT ", 1)[1])["contracts"]
+        self.assertIn("metadata", contracts)
+        self.assertNotIn("taxonomy", contracts)
 
     def test_prepare_needs_a_scope_and_is_a_dry_run_by_default(self) -> None:
-        code, _, err, _ = self._run(["review", "taxonomy", "prepare", "--dir", "/x"])
+        code, _, err, _ = self._run(["review", "metadata", "prepare", "--dir", "/x"])
         self.assertEqual(code, cli.EXIT_USAGE)
         self.assertIn("needs a scope", err)
 
-        code, _, _, seen = self._run(["review", "taxonomy", "prepare", "--dir", "/x", "--uuids", "b,a"])
+        code, _, _, seen = self._run(["review", "metadata", "prepare", "--dir", "/x", "--uuids", "b,a"])
         self.assertEqual(code, cli.EXIT_OK)
         self.assertTrue(seen["prepare"]["dry_run"])
         self.assertEqual(seen["prepare"]["args"][1], ["a", "b"])
 
-        _, _, _, seen = self._run(["review", "taxonomy", "prepare", "--dir", "/x", "--all-waiting", "--apply"])
+        _, _, _, seen = self._run(["review", "metadata", "prepare", "--dir", "/x", "--all-waiting", "--apply"])
         self.assertIsNone(seen["prepare"]["args"][1])
         self.assertFalse(seen["prepare"]["dry_run"])
 
     def test_validate_fails_the_command_when_outputs_are_rejected(self) -> None:
-        code, _, _, seen = self._run(["review", "taxonomy", "validate", "--dir", "/x"])
+        code, _, _, seen = self._run(["review", "metadata", "validate", "--dir", "/x"])
         self.assertEqual(code, cli.EXIT_FAILED)
         self.assertIn("validate", seen)
 
     def test_apply_is_a_dry_run_without_the_flag(self) -> None:
-        code, _, _, seen = self._run(["review", "taxonomy", "apply", "--dir", "/x", "--run-tag", "r7"])
+        code, _, _, seen = self._run(["review", "metadata", "apply", "--dir", "/x", "--run-tag", "r7"])
         self.assertEqual(code, cli.EXIT_OK)
         self.assertTrue(seen["apply"]["dry_run"])
         self.assertEqual((seen["apply"]["run_tag"], seen["apply"]["only"]), ("r7", None))
 
-        _, _, _, seen = self._run(["review", "taxonomy", "apply", "--dir", "/x", "--apply", "--uuids", "a"])
+        _, _, _, seen = self._run(["review", "metadata", "apply", "--dir", "/x", "--apply", "--uuids", "a"])
         self.assertFalse(seen["apply"]["dry_run"])
         self.assertEqual(seen["apply"]["only"], ["a"])
 
     def test_usage_errors(self) -> None:
         for argv, message in (
             (["review", "nope", "validate", "--dir", "/x"], "unknown review contract"),
-            (["review", "taxonomy"], "needs an action"),
-            (["review", "taxonomy", "apply"], "needs an action"),
+            (["review", "metadata"], "needs an action"),
+            (["review", "metadata", "apply"], "needs an action"),
         ):
             code, _, err, _ = self._run(argv)
             self.assertEqual(code, cli.EXIT_USAGE)

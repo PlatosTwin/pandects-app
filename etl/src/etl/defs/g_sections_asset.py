@@ -27,6 +27,10 @@ from etl.utils.logical_job_runs import (
     start_or_resume_logical_run,
 )
 from etl.utils.latest_sections_search import refresh_latest_sections_search
+from etl.utils.legacy_taxonomy_carryover import (
+    carry_legacy_gold_labels_into_xml,
+    carry_legacy_labels_to_rebuilt_sections,
+)
 from etl.utils.pipeline_state_sql import canonical_fresh_sections_queue_sql
 from etl.utils.section_text_search import refresh_section_text_search
 
@@ -170,17 +174,22 @@ def _run_sections_for_agreements(
 
             if staged:
                 upsert_sections(staged, db.database, conn)
-                stale_deleted = delete_stale_sections(
-                    {str(s["agreement_uuid"]): cast(int, s["xml_version"]) for s in staged},
-                    db.database,
-                    conn,
+                agreement_versions = {str(s["agreement_uuid"]): cast(int, s["xml_version"]) for s in staged}
+                # Before the stale delete: a section whose uuid changed keeps its frozen legacy label.
+                labels_moved = carry_legacy_labels_to_rebuilt_sections(conn, db.database, agreement_versions)
+                stale_deleted = delete_stale_sections(agreement_versions, db.database, conn)
+                carried = carry_legacy_gold_labels_into_xml(
+                    conn, db.database, sorted({str(s["agreement_uuid"]) for s in staged})
                 )
                 context.log.info(
-                    "%s: upserted %s sections from %s agreements (deleted %s stale sections)",
+                    "%s: upserted %s sections from %s agreements (deleted %s stale sections; "
+                    + "moved frozen legacy taxonomy labels to %s renamed sections; carried them into %s XMLs)",
                     log_prefix,
                     len(staged),
                     len(rows),
                     stale_deleted,
+                    labels_moved,
+                    carried,
                 )
             if rows:
                 refreshed = refresh_latest_sections_search(conn, db.database, agreement_uuids)

@@ -126,34 +126,51 @@ class _FakeWebConn(RecordingConnection):
 
 
 class _FakeCounselSelectionConn(RecordingConnection):
-    """`selection_sql` and `params_history` leave out the taxonomy node check."""
+    """`selection_sql` and `params_history` leave out the taxonomy table check.
+
+    Section rows come back as notices sections found by the frozen legacy label,
+    unless a row sets its own source flags.
+    """
 
     def __init__(
         self,
         *,
         candidate_rows: list[dict[str, object]],
         section_rows: list[dict[str, object]],
-        counsel_node_exists: bool = True,
+        taxonomy_tables: bool = False,
     ) -> None:
         super().__init__(require_params=True)
         self.candidate_rows = candidate_rows
         self.section_rows = section_rows
-        self.counsel_node_exists = counsel_node_exists
-        self.taxonomy_checks: list[dict[str, object]] = []
+        self.taxonomy_tables = taxonomy_tables
+        self.table_checks = 0
         self.selection_sql: list[str] = []
         self.last_params: dict[str, object] | None = None
         self.params_history: list[dict[str, object]] = []
 
     def respond(self, sql: str, params: object) -> FakeResult | None:
         values = cast(dict[str, object], params)
-        if "FROM pdx.taxonomy_l3" in sql:
-            self.taxonomy_checks.append(dict(values))
-            return _result(scalar_rows=[1] if self.counsel_node_exists else [])
+        if "information_schema.TABLES" in sql:
+            self.table_checks += 1
+            return FakeResult([(2 if self.taxonomy_tables else 0,)], spec=result_spec("scalar"))
         self.selection_sql.append(sql)
         self.last_params = dict(values)
         self.params_history.append(dict(values))
-        if "FROM pdx.latest_sections_search_standard_ids lssi" in sql and "s.xml_content" in sql:
-            return _result(rows=self.section_rows)
+        if "AS is_title" in sql:
+            return _result(
+                rows=[
+                    {
+                        "section_title": "Notices",
+                        "article_order": 1,
+                        "section_order": index,
+                        "is_taxonomy": 0,
+                        "is_legacy": 1,
+                        "is_title": 0,
+                        **row,
+                    }
+                    for index, row in enumerate(self.section_rows)
+                ]
+            )
         return _result(rows=self.candidate_rows)
 
 
@@ -771,7 +788,7 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
                 {
                     "agreement_uuid": "agreement-1",
                     "section_uuid": "section-2",
-                    "xml_content": "<section>Acquirer counsel is Kirkland &amp; Ellis LLP.</section>",
+                    "xml_content": "<section>Acquirer counsel is Example Buyer Counsel LLP.</section>",
                 },
             ],
         )
@@ -790,30 +807,37 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
         self.assertEqual(lines[0]["custom_id"], "agreement-1")
         self.assertEqual(lines[0]["body"]["model"], "gpt-5.4-mini")
         self.assertIn("Target name: Target A", str(lines[0]["body"]["input"][0]["content"]))
-        self.assertEqual(conn.taxonomy_checks, [{"counsel_standard_id": "d75eeddb4839a607"}])
-        self.assertTrue(
-            any(
-                "FROM pdx.latest_sections_search_standard_ids lssi" in sql
-                and "lssi.standard_id = :counsel_standard_id" in sql
-                for sql in conn.selection_sql
-            )
-        )
+        self.assertIn("Wachtell", str(lines[0]["body"]["input"]))
+        self.assertIn("Example Buyer Counsel", str(lines[0]["body"]["input"]))
+        candidate_sql = conn.selection_sql[0]
+        # The notices section by legacy label or by title; no taxonomy table yet.
+        self.assertIn("nlssi.standard_id = 'd75eeddb4839a607'", candidate_sql)
+        self.assertIn("REGEXP :notices_title_re", candidate_sql)
+        self.assertNotIn("section_taxonomy_labels", candidate_sql)
+        self.assertTrue(str(conn.params_history[0]["notices_title_re"]).startswith("(?i)"))
 
-    def test_build_offline_counsel_lines_raises_when_the_taxonomy_lacks_the_counsel_node(self) -> None:
+    def test_build_offline_counsel_lines_reads_the_taxonomy_label_when_its_table_exists(self) -> None:
         conn = _FakeCounselSelectionConn(
             candidate_rows=[{"agreement_uuid": "agreement-1", "target": "T", "acquirer": "A"}],
-            section_rows=[],
-            counsel_node_exists=False,
+            section_rows=[
+                {"agreement_uuid": "agreement-1", "section_uuid": "s-title", "xml_content": "<p>title match</p>",
+                 "is_legacy": 0, "is_title": 1},
+                {"agreement_uuid": "agreement-1", "section_uuid": "s-new", "xml_content": "<p>Labeled counsel</p>",
+                 "is_legacy": 0, "is_taxonomy": 1},
+            ],
+            taxonomy_tables=True,
         )
-        with self.assertRaisesRegex(RuntimeError, "d75eeddb4839a607 is not in pdx.taxonomy_l3"):
-            _ = _build_offline_counsel_lines(
-                context=cast(AssetExecutionContext, cast(object, SimpleNamespace(log=_fake_log()))),
-                engine=FakeEngine(conn),
-                schema="pdx",
-                agreements_table="pdx.agreements",
-                batch_size=10,
-            )
-        self.assertEqual(conn.selection_sql, [])
+        lines = _build_offline_counsel_lines(
+            context=cast(AssetExecutionContext, cast(object, SimpleNamespace(log=_fake_log()))),
+            engine=FakeEngine(conn),
+            schema="pdx",
+            agreements_table="pdx.agreements",
+            batch_size=10,
+        )
+        self.assertIn("ntl.concept_id = 'ma.notices'", conn.selection_sql[0])
+        # The taxonomy label wins over the title match.
+        self.assertIn("Labeled counsel", str(lines[0]["body"]["input"]))
+        self.assertNotIn("title match", str(lines[0]["body"]["input"]))
 
     def test_create_offline_batch_uploads_jsonl_and_records_a_24h_batch(self) -> None:
         client = FakeOpenAIClient(offer=("files.create", "batches.create"))
@@ -1801,7 +1825,8 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
                 context=cast(AssetExecutionContext, cast(object, context)),
                 db=cast(object, _noop_db()),
                 pipeline_config=pipeline_config,
-                agreement_uuids=[],
+                fresh_section_agreement_uuids=[],
+                repair_section_agreement_uuids=[],
             )
 
         self.assertEqual(result, [])

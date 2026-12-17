@@ -269,17 +269,7 @@ class RegistryTests(unittest.TestCase):
             with self.subTest(step=name), patch(target, return_value=["a"]) as helper:
                 self.assertEqual(STEPS[name].run(runtime, ["a", "b"]), ["a"])
                 self.assertEqual(helper.call_args.kwargs[keyword], ["a", "b"])
-        self.assertEqual(set(STEPS) - set(targets), {"taxonomy_gold_backfill"})
-
-    def test_gold_backfill_reads_and_writes_only_the_listed_agreements(self) -> None:
-        runtime = fake_runtime(RecordingConnection(lambda _sql, _params: FakeResult()))
-        with (
-            patch("etl.defs.h_taxonomy_asset._fetch_gold_rows", return_value=[{"row": 1}]) as fetch,
-            patch("etl.defs.h_taxonomy_asset._apply_gold_backfill", return_value=(1, ["a"])) as apply,
-        ):
-            self.assertEqual(STEPS["taxonomy_gold_backfill"].run(runtime, ["a", "b"]), ["a"])
-        self.assertEqual(fetch.call_args.kwargs["agreement_uuids"], ["a", "b"])
-        self.assertEqual(apply.call_args.kwargs["gold_rows"], [{"row": 1}])
+        self.assertEqual(set(STEPS), set(targets))
 
     def test_agent_job_name_is_not_a_managed_job(self) -> None:
         # The verify helper skips its logical-run bookkeeping for an unmanaged job name.

@@ -5,6 +5,7 @@ from pathlib import Path
 from etl.utils.agreement_delete import (
     AGREEMENT_KEYED_DELETE_TABLES,
     KEPT_TABLES,
+    OPTIONAL_AGREEMENT_KEYED_DELETE_TABLES,
     PAGE_KEYED_DELETE_TABLES,
     SIGNATURE_STORE_TABLES,
     delete_duplicate_agreements,
@@ -60,6 +61,7 @@ class AgreementDeleteSchemaTests(unittest.TestCase):
     def test_every_keyed_table_is_deleted_or_listed(self) -> None:
         accounted = (
             set(AGREEMENT_KEYED_DELETE_TABLES)
+            | set(OPTIONAL_AGREEMENT_KEYED_DELETE_TABLES)
             | set(PAGE_KEYED_DELETE_TABLES)
             | set(SIGNATURE_STORE_TABLES)
             | _DELETED_LAST
@@ -96,12 +98,28 @@ class DeleteDuplicateAgreementsTests(unittest.TestCase):
 
         delete_duplicate_agreements(conn, "pdx", ["b", "a", "b", ""])  # pyright: ignore[reportArgumentType]
 
-        tables = [re.search(r"FROM pdx\.(\w+)", sql).group(1) for sql in conn.executed_sql]  # pyright: ignore[reportOptionalMemberAccess]
+        deletes = [(sql, params) for sql, params in conn.executed if "information_schema" not in sql]
+        tables = [re.search(r"FROM pdx\.(\w+)", sql).group(1) for sql, _ in deletes]  # pyright: ignore[reportOptionalMemberAccess]
         self.assertEqual(
             tables,
             [*PAGE_KEYED_DELETE_TABLES, *AGREEMENT_KEYED_DELETE_TABLES, "pages", "agreements"],
         )
-        self.assertTrue(all(params == {"agreement_uuids": ("a", "b")} for _, params in conn.executed))
+        self.assertTrue(all(params == {"agreement_uuids": ("a", "b")} for _, params in deletes))
+
+    def test_deletes_the_taxonomy_label_tables_where_they_exist(self) -> None:
+        def respond(sql: str, _params: object) -> FakeResult:
+            if "information_schema" in sql:
+                return FakeResult([("section_taxonomy_labels",)])
+            return FakeResult()
+
+        conn = RecordingConnection(respond)
+
+        delete_duplicate_agreements(conn, "pdx", ["a"])  # pyright: ignore[reportArgumentType]
+
+        joined = "\n".join(conn.executed_sql)
+        self.assertIn("DELETE FROM pdx.section_taxonomy_labels", joined)
+        self.assertNotIn("pdx.taxonomy_labeled_agreements", joined)
+        self.assertLess(joined.index("section_taxonomy_labels WHERE"), joined.index("DELETE FROM pdx.pages"))
 
     def test_no_uuids_runs_no_statement(self) -> None:
         conn = RecordingConnection()

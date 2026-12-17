@@ -55,19 +55,6 @@ from etl.defs.g_sections_asset import (
     sections_from_fresh_xml_asset,
     sections_from_repair_xml_asset,
 )
-from etl.defs.h_taxonomy_asset import (
-    ingestion_cleanup_a_taxonomy_gold_backfill_asset,
-    ingestion_cleanup_a_taxonomy_llm_asset,
-    ingestion_cleanup_b_taxonomy_gold_backfill_asset,
-    ingestion_cleanup_b_taxonomy_llm_asset,
-    ingestion_cleanup_c_taxonomy_gold_backfill_asset,
-    ingestion_cleanup_c_taxonomy_llm_asset,
-    ingestion_cleanup_d_taxonomy_gold_backfill_asset,
-    ingestion_cleanup_d_taxonomy_llm_asset,
-    regular_ingest_taxonomy_gold_backfill_asset,
-    regular_ingest_taxonomy_llm_asset,
-    taxonomy_asset,
-)
 from etl.defs.i_tx_metadata_asset import (
     ingestion_cleanup_a_tx_metadata_offline_asset,
     ingestion_cleanup_a_tx_metadata_web_search_asset,
@@ -83,16 +70,6 @@ from etl.defs.i_tx_metadata_asset import (
 )
 from etl.defs.j_embed_sections_asset import embed_sections_asset
 from etl.defs.l_reader_index_asset import reader_index_asset
-from etl.defs.k_tax_module_asset import (
-    ingestion_cleanup_a_tax_module_asset,
-    ingestion_cleanup_b_tax_module_asset,
-    ingestion_cleanup_c_tax_module_asset,
-    ingestion_cleanup_d_tax_module_asset,
-    regular_ingest_tax_module_asset,
-    tax_module_asset,
-    tax_module_from_fresh_xml_asset,
-    tax_module_from_repair_xml_asset,
-)
 from etl.defs.gating_asset import gating_asset
 from etl.defs.resources import get_resources
 from etl.utils.logical_job_runs import MANAGED_LOGICAL_JOB_NAMES, mark_logical_run_failed
@@ -121,7 +98,6 @@ xml_fresh_pipeline = dg.define_asset_job(
         xml_asset,
         xml_verify_asset,
         sections_from_fresh_xml_asset,
-        tax_module_from_fresh_xml_asset,
     ),
 )
 
@@ -135,7 +111,6 @@ xml_repair_cycle_pipeline = dg.define_asset_job(
         post_repair_build_xml_asset,
         post_repair_verify_xml_asset,
         sections_from_repair_xml_asset,
-        tax_module_from_repair_xml_asset,
     ),
 )
 
@@ -156,9 +131,6 @@ regular_ingest = dg.define_asset_job(
         regular_ingest_post_repair_build_xml_asset,
         regular_ingest_post_repair_verify_xml_asset,
         regular_ingest_sections_from_repair_xml_asset,
-        regular_ingest_taxonomy_llm_asset,
-        regular_ingest_tax_module_asset,
-        regular_ingest_taxonomy_gold_backfill_asset,
         regular_ingest_tx_metadata_offline_asset,
         regular_ingest_tx_metadata_web_search_asset,
     ),
@@ -180,9 +152,6 @@ ingestion_cleanup_a = dg.define_asset_job(
         ingestion_cleanup_a_post_repair_build_xml_asset,
         ingestion_cleanup_a_post_repair_verify_xml_asset,
         ingestion_cleanup_a_sections_from_repair_xml_asset,
-        ingestion_cleanup_a_taxonomy_llm_asset,
-        ingestion_cleanup_a_tax_module_asset,
-        ingestion_cleanup_a_taxonomy_gold_backfill_asset,
         ingestion_cleanup_a_tx_metadata_offline_asset,
         ingestion_cleanup_a_tx_metadata_web_search_asset,
     ),
@@ -200,9 +169,6 @@ ingestion_cleanup_b = dg.define_asset_job(
         ingestion_cleanup_b_post_repair_build_xml_asset,
         ingestion_cleanup_b_post_repair_verify_xml_asset,
         ingestion_cleanup_b_sections_from_repair_xml_asset,
-        ingestion_cleanup_b_taxonomy_llm_asset,
-        ingestion_cleanup_b_tax_module_asset,
-        ingestion_cleanup_b_taxonomy_gold_backfill_asset,
         ingestion_cleanup_b_tx_metadata_offline_asset,
         ingestion_cleanup_b_tx_metadata_web_search_asset,
     ),
@@ -217,9 +183,6 @@ ingestion_cleanup_c = dg.define_asset_job(
         ingestion_cleanup_c_xml_asset,
         ingestion_cleanup_c_xml_verify_asset,
         ingestion_cleanup_c_sections_asset,
-        ingestion_cleanup_c_taxonomy_llm_asset,
-        ingestion_cleanup_c_tax_module_asset,
-        ingestion_cleanup_c_taxonomy_gold_backfill_asset,
         ingestion_cleanup_c_tx_metadata_offline_asset,
         ingestion_cleanup_c_tx_metadata_web_search_asset,
     ),
@@ -232,9 +195,6 @@ ingestion_cleanup_d = dg.define_asset_job(
     hooks={_managed_logical_run_failure_hook},
     selection=dg.AssetSelection.assets(
         ingestion_cleanup_d_sections_asset,
-        ingestion_cleanup_d_taxonomy_llm_asset,
-        ingestion_cleanup_d_tax_module_asset,
-        ingestion_cleanup_d_taxonomy_gold_backfill_asset,
         ingestion_cleanup_d_tx_metadata_offline_asset,
         ingestion_cleanup_d_tx_metadata_web_search_asset,
     ),
@@ -287,25 +247,6 @@ defs = dg.Definitions(
         ingestion_cleanup_b_sections_from_repair_xml_asset,
         ingestion_cleanup_c_sections_asset,
         ingestion_cleanup_d_sections_asset,
-        taxonomy_asset,
-        regular_ingest_taxonomy_llm_asset,
-        ingestion_cleanup_a_taxonomy_llm_asset,
-        ingestion_cleanup_b_taxonomy_llm_asset,
-        ingestion_cleanup_c_taxonomy_llm_asset,
-        ingestion_cleanup_d_taxonomy_llm_asset,
-        tax_module_asset,
-        tax_module_from_fresh_xml_asset,
-        tax_module_from_repair_xml_asset,
-        regular_ingest_tax_module_asset,
-        ingestion_cleanup_a_tax_module_asset,
-        ingestion_cleanup_b_tax_module_asset,
-        ingestion_cleanup_c_tax_module_asset,
-        ingestion_cleanup_d_tax_module_asset,
-        regular_ingest_taxonomy_gold_backfill_asset,
-        ingestion_cleanup_a_taxonomy_gold_backfill_asset,
-        ingestion_cleanup_b_taxonomy_gold_backfill_asset,
-        ingestion_cleanup_c_taxonomy_gold_backfill_asset,
-        ingestion_cleanup_d_taxonomy_gold_backfill_asset,
         tx_metadata_asset,
         regular_ingest_tx_metadata_offline_asset,
         regular_ingest_tx_metadata_web_search_asset,

@@ -11,9 +11,10 @@ Takes    an agreement whose latest XML is verified and that the offline asset
            `paginated` is 1 or NULL, and a front_matter or body page has text
            (`_build_offline_metadata_lines`);
          - counsel: `target_counsel` or `acquirer_counsel` IS NULL, the
-           taxonomy index (`latest_sections_search_standard_ids`) holds a
-           counsel (notices) section, and no body page was re-tagged after the
-           latest XML was built (`_build_offline_counsel_lines`). The asset
+           agreement has a notices section (`etl.utils.notices_sections`: the
+           taxonomy label `ma.notices`, else the frozen legacy label, else a
+           notices title), and no body page was re-tagged after the latest XML
+           was built (`_build_offline_counsel_lines`). The asset
            also needs `target` and `acquirer` set before it asks for counsel;
            here the judge reads both at once, so that condition is dropped.
          "Empty" means NULL, as in the asset: its COALESCE writers never fill
@@ -76,6 +77,12 @@ from etl.domain.i_tx_metadata_offline import (
 )
 from etl.domain.i_tx_metadata_schema import DEAL_TYPE_ALLOWED
 from etl.utils.latest_sections_search import refresh_latest_sections_search
+from etl.utils.notices_sections import (
+    fetch_notices_sections,
+    has_notices_section_sql,
+    notices_query_params,
+    taxonomy_label_tables_present,
+)
 
 METADATA_FIELDS = ("target", "acquirer", "deal_type")
 COUNSEL_FIELDS = ("target_counsel", "acquirer_counsel")
@@ -99,13 +106,6 @@ PREPARE_CHUNK = 50
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _TAG_RE = re.compile(r"<[^>]+>")
 _WS_RE = re.compile(r"\s+")
-# A notices section by its title: "Notices", "Section 8.7 Notices.", "(d) Notice", "Communications".
-# Not "Notice of Certain Events" or "... Third-Party Communications", which are covenants.
-_NOTICE_TITLE_RE = re.compile(
-    r"^\W*(?:(?:section|article)\s+)?(?:\d+(?:\.\d+)*\.?|\(?[a-z]\)|[ivx]+\.)?\s*"
-    + r"(?:notices?\b(?!\s+of\b)|communications\b)",
-    re.IGNORECASE,
-)
 
 
 BRIEF = """# Brief: extract deal parties, deal type, counsel and signing date from M&A agreement text
@@ -202,10 +202,11 @@ def _as_date(value: Any) -> date | None:
     return date.fromisoformat(str(value)[:10])
 
 
-def _flags_sql(schema: str, *, scoped: bool, backlog: bool) -> str:
-    """One row per agreement with the conditions of the asset's two offline selections."""
-    from etl.defs.i_tx_metadata_asset import COUNSEL_SECTION_STANDARD_ID
+def _flags_sql(schema: str, *, scoped: bool, backlog: bool, taxonomy_tables: bool) -> str:
+    """One row per agreement with the conditions of the asset's two offline selections.
 
+    Bind `notices_title_re` (`notices_query_params`).
+    """
     where: list[str] = []
     if scoped:
         where.append("a.agreement_uuid IN :auuids")
@@ -233,12 +234,8 @@ def _flags_sql(schema: str, *, scoped: bool, backlog: bool) -> str:
                                     p.processed_page_content, '')) <> ''
             ) AS has_page_text,
             (a.target_counsel IS NULL OR a.acquirer_counsel IS NULL) AS counsel_missing,
-            EXISTS (
-                SELECT 1
-                FROM {schema}.latest_sections_search_standard_ids lssi
-                WHERE lssi.agreement_uuid = a.agreement_uuid
-                  AND lssi.standard_id = '{COUNSEL_SECTION_STANDARD_ID}'
-            ) AS has_counsel_section,
+            {has_notices_section_sql(schema, "a.agreement_uuid", taxonomy_tables=taxonomy_tables)}
+                AS has_counsel_section,
             EXISTS (
                 SELECT 1
                 FROM {schema}.pages p
@@ -267,13 +264,16 @@ def _needs(row: dict[str, Any]) -> tuple[bool, bool]:
 
 
 def _flag_rows(conn: Connection, schema: str, agreement_uuids: Sequence[str] | None) -> dict[str, dict[str, Any]]:
+    taxonomy_tables = taxonomy_label_tables_present(conn, schema)
     if agreement_uuids is None:
-        rows = conn.execute(text(_flags_sql(schema, scoped=False, backlog=True))).mappings().fetchall()
+        sql = _flags_sql(schema, scoped=False, backlog=True, taxonomy_tables=taxonomy_tables)
+        rows = conn.execute(text(sql), notices_query_params()).mappings().fetchall()
         return {str(r["agreement_uuid"]).lower(): dict(r) for r in rows}
-    query = text(_flags_sql(schema, scoped=True, backlog=False)).bindparams(bindparam("auuids", expanding=True))
+    sql = _flags_sql(schema, scoped=True, backlog=False, taxonomy_tables=taxonomy_tables)
+    query = text(sql).bindparams(bindparam("auuids", expanding=True))
     found: dict[str, dict[str, Any]] = {}
     for chunk in chunked(sorted({u.lower() for u in agreement_uuids})):
-        for r in conn.execute(query, {"auuids": tuple(chunk)}).mappings().fetchall():
+        for r in conn.execute(query, {"auuids": tuple(chunk), **notices_query_params()}).mappings().fetchall():
             found[str(r["agreement_uuid"]).lower()] = dict(r)
     return found
 
@@ -289,8 +289,8 @@ def _skip_reason(row: dict[str, Any]) -> str:
     if row["counsel_missing"]:
         if not row["has_counsel_section"]:
             parts.append(
-                "a counsel field is empty, but the taxonomy index has no notices (counsel) section: "
-                + "run the taxonomy step first"
+                "a counsel field is empty, but no notices (counsel) section was found: no taxonomy "
+                + "or legacy taxonomy label and no section titled as notices"
             )
         elif row["has_stale_tags"]:
             parts.append("a counsel field is empty, but body pages were re-tagged after the latest XML: rebuild it first")
@@ -393,56 +393,16 @@ class MetadataContract(Contract):
         return pages
 
     def _fetch_notices(self, conn: Connection, schema: str, uuids: list[str]) -> dict[str, list[dict[str, Any]]]:
-        """Notices sections of the latest verified XML: the asset's counsel section, or a notices title."""
-        from etl.defs.i_tx_metadata_asset import COUNSEL_SECTION_STANDARD_ID
-
-        query = text(
-            f"""
-            SELECT
-                s.agreement_uuid,
-                s.section_uuid,
-                s.section_title,
-                s.xml_content,
-                EXISTS (
-                    SELECT 1
-                    FROM {schema}.latest_sections_search_standard_ids lssi
-                    WHERE lssi.section_uuid = s.section_uuid
-                      AND lssi.agreement_uuid = s.agreement_uuid
-                      AND lssi.standard_id = :counsel_standard_id
-                ) AS is_counsel_section
-            FROM {schema}.sections s
-            JOIN {schema}.xml x
-              ON x.agreement_uuid = s.agreement_uuid
-             AND x.version = s.xml_version
-             AND x.latest = 1
-             AND x.status = 'verified'
-            WHERE s.agreement_uuid IN :auuids
-              AND (
-                    EXISTS (
-                        SELECT 1
-                        FROM {schema}.latest_sections_search_standard_ids lssi
-                        WHERE lssi.section_uuid = s.section_uuid
-                          AND lssi.agreement_uuid = s.agreement_uuid
-                          AND lssi.standard_id = :counsel_standard_id
-                    )
-                    OR LOWER(s.section_title) LIKE '%notice%'
-                    OR LOWER(s.section_title) LIKE '%communications%'
-              )
-            ORDER BY s.agreement_uuid, s.article_order, s.section_order
-            """
-        ).bindparams(bindparam("auuids", expanding=True))
+        """Notices sections of the latest verified XML, as `etl.utils.notices_sections` finds them."""
         notices: dict[str, list[dict[str, Any]]] = {}
-        params = {"auuids": tuple(uuids), "counsel_standard_id": COUNSEL_SECTION_STANDARD_ID}
-        for r in conn.execute(query, params).mappings().fetchall():
-            title = _clean_text(cast("str | None", r["section_title"]))
-            if not r["is_counsel_section"] and not _NOTICE_TITLE_RE.match(title):
-                continue
-            body = _clean_text(cast("str | None", r["xml_content"]))
-            if not body:
-                continue
-            found = notices.setdefault(str(r["agreement_uuid"]).lower(), [])
-            if len(found) < MAX_NOTICE_SECTIONS:
-                found.append({"title": title, "text": body})
+        for agreement_uuid, sections in fetch_notices_sections(conn, schema, uuids).items():
+            for section in sections:
+                body = _clean_text(section.xml_content)
+                if not body:
+                    continue
+                found = notices.setdefault(agreement_uuid.lower(), [])
+                if len(found) < MAX_NOTICE_SECTIONS:
+                    found.append({"title": _clean_text(section.section_title), "text": body})
         return notices
 
     def prepare(
@@ -749,7 +709,6 @@ class MetadataContract(Contract):
         `agreement_date` is always null here.
         """
         from etl.defs.i_tx_metadata_asset import (
-            COUNSEL_SECTION_STANDARD_ID,
             _build_offline_metadata_lines,
             _oai_client,
         )
@@ -781,33 +740,15 @@ class MetadataContract(Contract):
         names_q = text(
             f"SELECT agreement_uuid, target, acquirer FROM {schema}.agreements WHERE agreement_uuid IN :auuids"
         ).bindparams(bindparam("auuids", expanding=True))
-        # The asset's counsel section query (`_build_offline_counsel_lines`).
-        section_q = text(
-            f"""
-            SELECT lssi.agreement_uuid, lssi.section_uuid, s.xml_content
-            FROM {schema}.latest_sections_search_standard_ids lssi
-            JOIN {schema}.sections s
-              ON s.section_uuid = lssi.section_uuid
-             AND s.agreement_uuid = lssi.agreement_uuid
-            JOIN {schema}.xml x
-              ON x.agreement_uuid = s.agreement_uuid
-             AND x.version = s.xml_version
-             AND x.latest = 1
-             AND x.status = 'verified'
-            WHERE lssi.standard_id = :counsel_standard_id
-              AND lssi.agreement_uuid IN :auuids
-            ORDER BY lssi.agreement_uuid ASC, lssi.section_uuid ASC
-            """
-        ).bindparams(bindparam("auuids", expanding=True))
         names: dict[str, dict[str, Any]] = {}
         section_texts: dict[str, list[str]] = {}
         with engine.connect() as conn:
             for chunk in chunked(pending):
                 for r in conn.execute(names_q, {"auuids": tuple(chunk)}).mappings().fetchall():
                     names[str(r["agreement_uuid"]).lower()] = dict(r)
-                params = {"auuids": tuple(chunk), "counsel_standard_id": COUNSEL_SECTION_STANDARD_ID}
-                for r in conn.execute(section_q, params).mappings().fetchall():
-                    section_texts.setdefault(str(r["agreement_uuid"]).lower(), []).append(str(r["xml_content"] or ""))
+                # The asset's counsel sections (`_build_offline_counsel_lines`).
+                for agreement_uuid, sections in fetch_notices_sections(conn, schema, chunk).items():
+                    section_texts[agreement_uuid.lower()] = [section.xml_content for section in sections]
 
         def ask(body: dict[str, Any]) -> str:
             response = client.responses.create(**body)

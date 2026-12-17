@@ -19,8 +19,10 @@ _UTILS_MODULES = (
     "dedupe_eval_dataset",
     "gating_sql",
     "latest_sections_search",
+    "legacy_taxonomy_carryover",
     "llm_models",
     "logical_job_runs",
+    "notices_sections",
     "openai_batch",
     "pipeline_state_sql",
     "post_asset_refresh",
@@ -31,7 +33,6 @@ _UTILS_MODULES = (
     "section_text_search",
     "sql_dialect",
     "summary_data",
-    "taxonomy_tree_sql",
 )
 
 _TOOLS_MODULES = (

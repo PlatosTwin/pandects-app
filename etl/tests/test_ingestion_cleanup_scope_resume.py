@@ -20,22 +20,16 @@ from etl.defs.f_xml_repair_cycle_asset import (
     ingestion_cleanup_b_post_repair_build_xml_asset,
     ingestion_cleanup_b_post_repair_verify_xml_asset,
 )
-from etl.defs.h_taxonomy_asset import ingestion_cleanup_a_taxonomy_llm_asset
-from etl.defs.k_tax_module_asset import ingestion_cleanup_a_tax_module_asset
 from etl.defs.resources import (
     AIRepairAttemptPriority,
     DBResource,
     PipelineConfig,
-    QueueRunMode,
-    TaxonomyMode,
 )
-from etl.utils.batch_keys import agreement_batch_key
 from etl.utils.logical_job_runs import MANAGED_JOB_STAGE_SEQUENCE
 from fakes import (
     FakeDB,
     FakeEngine,
     FakeLog,
-    FakeOpenAIClient,
     FakeResult,
     LogLevel,
     RecordingConnection,
@@ -439,117 +433,6 @@ class IngestionCleanupScopeResumeTests(unittest.TestCase):
             )
 
         self.assertEqual(result, [])
-
-    def test_cleanup_a_taxonomy_uses_full_scope_batch_key_for_create_and_resume(self) -> None:
-        context = SimpleNamespace(log=_fake_log())
-        db = SimpleNamespace(database="pdx", get_engine=lambda: FakeEngine(_fake_conn()))
-        taxonomy_model = SimpleNamespace(model=lambda: object())
-        pipeline_config = SimpleNamespace(
-            taxonomy_agreement_batch_size=10,
-            taxonomy_mode=TaxonomyMode.LLM,
-            taxonomy_section_title_regex=None,
-            taxonomy_llm_model="gpt-5.4-mini",
-            taxonomy_llm_sections_per_request=1,
-            enable_section_taxonomy=True,
-            queue_run_mode=QueueRunMode.SINGLE_BATCH,
-            runs_single_batch=lambda: True,
-            resume_openai_batches=True,
-        )
-        expected_scope_key = agreement_batch_key(["agreement-1", "agreement-2"])
-
-        with (
-            patch("etl.defs.h_taxonomy_asset.assert_tables_exist", return_value=None),
-            patch("etl.defs.h_taxonomy_asset.should_skip_managed_stage", return_value=(False, None)),
-            patch(
-                "etl.defs.h_taxonomy_asset.load_active_scope_for_job",
-                side_effect=_fallback_scope,
-            ),
-            patch("etl.defs.h_taxonomy_asset.load_active_logical_run", return_value=None),
-            patch("etl.defs.h_taxonomy_asset.mark_logical_run_stage_completed", return_value=None),
-            patch("etl.defs.h_taxonomy_asset._fetch_unapplied_taxonomy_llm_batch", return_value=None) as fetch_batch,
-            patch("etl.defs.h_taxonomy_asset._create_and_apply_taxonomy_llm_batch", return_value=None) as create_batch,
-            patch("etl.defs.h_taxonomy_asset._oai_client", return_value=object()),
-            patch("etl.defs.h_taxonomy_asset.run_post_asset_refresh", return_value=None),
-        ):
-            decorated_fn = getattr(cast(object, ingestion_cleanup_a_taxonomy_llm_asset.op.compute_fn), "decorated_fn")
-            _ = decorated_fn(
-                cast(AssetExecutionContext, cast(object, context)),
-                db=cast(object, db),
-                taxonomy_model=cast(object, taxonomy_model),
-                pipeline_config=cast(object, pipeline_config),
-                fresh_section_agreement_uuids=["agreement-1"],
-                repair_section_agreement_uuids=["agreement-2"],
-            )
-
-        self.assertEqual(fetch_batch.call_args.kwargs["batch_key"], expected_scope_key)
-        self.assertEqual(create_batch.call_args.kwargs["batch_key_override"], expected_scope_key)
-
-    def test_cleanup_a_tax_module_uses_scope_batch_key_for_resume_and_create(self) -> None:
-        context = SimpleNamespace(log=_fake_log())
-        db = _fake_db()
-        pipeline_config = cast(
-            PipelineConfig,
-            cast(
-                object,
-                SimpleNamespace(
-                    tax_module_agreement_batch_size=10,
-                    tax_module_llm_clauses_per_request=1,
-                    tax_module_llm_model="gpt-5.4-mini",
-                    tax_module_relabel_on_model_change=False,
-                    enable_tax_taxonomy=True,
-                    resume_openai_batches=True,
-                    queue_run_mode="SINGLE_BATCH",
-                    runs_single_batch=lambda: True,
-                ),
-            ),
-        )
-        expected_batch_key = agreement_batch_key(["agreement-1", "agreement-2"])
-
-        with (
-            patch("etl.defs.k_tax_module_asset.assert_tables_exist", return_value=None),
-            patch("etl.defs.k_tax_module_asset.should_skip_managed_stage", return_value=(False, None)),
-            patch(
-                "etl.defs.k_tax_module_asset.load_active_scope_for_job",
-                side_effect=_fallback_scope,
-            ),
-            patch("etl.defs.k_tax_module_asset.load_active_logical_run", return_value=None),
-            patch("etl.defs.k_tax_module_asset.mark_logical_run_stage_completed", return_value=None),
-            patch("etl.defs.k_tax_module_asset._fetch_unapplied_tax_module_batch", return_value=None) as fetch_batch,
-            patch("etl.defs.k_tax_module_asset._fetch_tax_section_standard_ids", return_value={"tax"}),
-            patch(
-                "etl.defs.k_tax_module_asset.extract_tax_clauses",
-                return_value=[
-                    {
-                        "clause_uuid": "clause-1",
-                        "agreement_uuid": "agreement-1",
-                        "section_uuid": "section-1",
-                        "module": "tax",
-                        "clause_text": "Tax clause",
-                        "anchor_label": "tax",
-                        "context_type": "body",
-                        "xml_version": 2,
-                    }
-                ],
-            ),
-            patch("etl.defs.k_tax_module_asset.replace_module_clauses", return_value=None),
-            patch("etl.defs.k_tax_module_asset._fetch_taxonomy_json", return_value=[]),
-            patch("etl.defs.k_tax_module_asset._create_llm_lines", return_value=[{"custom_id": "line-1"}]) as create_lines,
-            patch(
-                "etl.defs.k_tax_module_asset._oai_client",
-                return_value=FakeOpenAIClient(offer=("files.create", "batches.create")),
-            ),
-            patch("etl.defs.k_tax_module_asset._resume_and_apply_tax_module_batch", return_value=None),
-        ):
-            decorated_fn = getattr(cast(object, ingestion_cleanup_a_tax_module_asset.op.compute_fn), "decorated_fn")
-            _ = decorated_fn(
-                cast(AssetExecutionContext, cast(object, context)),
-                cast(DBResource, cast(object, db)),
-                pipeline_config,
-                ["agreement-1", "agreement-2"],
-            )
-
-        self.assertEqual(fetch_batch.call_args.kwargs["batch_key"], expected_batch_key)
-        self.assertEqual(create_lines.call_args.kwargs["batch_key"], expected_batch_key)
 
     def test_ingestion_cleanup_a_repair_cycle_stages_skip_when_completed_on_resume(self) -> None:
         later_failure = _logical_run_with_completed("ingestion_cleanup_a", "ingestion_cleanup_a_sections_from_repair_xml")

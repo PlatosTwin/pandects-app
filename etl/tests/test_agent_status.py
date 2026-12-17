@@ -91,6 +91,8 @@ def _conn() -> RecordingConnection:
             )
         if "pipeline_runs" in sql:
             return FakeResult([{"run_id": 9, "status": "SUCCEEDED", "last_pulled_to": "2026-12-11"}])
+        if "information_schema.TABLES" in sql:
+            return FakeResult([])  # the taxonomy tables do not exist yet
         raise AssertionError(f"unexpected SQL: {sql}")
 
     return RecordingConnection(respond)
@@ -182,6 +184,53 @@ class BuildStatusTests(unittest.TestCase):
         self.assertIn("STATUS gate validity 0", lines)
         self.assertTrue(any(line.startswith("STATUS gate page_review 1 | next: review contract `page-labels`") for line in lines))
         self.assertIn("STATUS staging last_pulled_to 2026-12-11 (SUCCEEDED)", lines)
+
+
+class TaxonomyCoverageTests(unittest.TestCase):
+    def test_without_the_tables_every_processed_agreement_is_owed(self) -> None:
+        status, _ = _build(sorted(_CASES))
+        self.assertEqual(status["counts"]["taxonomy_owed"], 1)
+        self.assertIn("processed", status["taxonomy"]["owed"])
+        self.assertIn("20261216_taxonomy_labels.sql", status["taxonomy"]["message"])
+        self.assertTrue(any(line.startswith("STATUS taxonomy owed 1 (out of scope 0) | next:") for line in status_lines(status)))
+
+    def test_out_of_scope_agreements_are_listed_apart(self) -> None:
+        states = {name: dataclasses.replace(state, agreement_uuid=name) for name, state in _CASES.items()}
+        with patch("etl.agent.status.fetch_states", return_value=states):
+            status = build_status(_conn(), "pdx", sorted(_CASES), out_of_scope={"PROCESSED"})  # pyright: ignore[reportArgumentType]
+        self.assertEqual(status["counts"]["taxonomy_owed"], 0)
+        self.assertEqual(status["taxonomy"]["out_of_scope"], ["processed"])
+
+    def test_labels_count_only_while_the_served_sections_are_unchanged(self) -> None:
+        from etl.agent.taxonomy import taxonomy_coverage
+        from etl.domain.taxonomy_labels import sections_sha256
+
+        def respond(sql: str, _params: object) -> FakeResult:
+            if "information_schema.TABLES" in sql:
+                return FakeResult([(t,) for t in ("taxonomy_nodes", "section_taxonomy_labels", "taxonomy_labeled_agreements")])
+            if "taxonomy_labeled_agreements" in sql:
+                return FakeResult(
+                    [
+                        {"agreement_uuid": "same", "sections_sha256": sections_sha256(["s1", "s2"])},
+                        {"agreement_uuid": "moved", "sections_sha256": sections_sha256(["s1"])},
+                    ]
+                )
+            if "FROM pdx.sections" in sql:
+                return FakeResult(
+                    [
+                        {"agreement_uuid": "same", "section_uuid": "s1", "version": 2},
+                        {"agreement_uuid": "same", "section_uuid": "s2", "version": 2},
+                        {"agreement_uuid": "moved", "section_uuid": "s9", "version": 3},
+                    ]
+                )
+            raise AssertionError(sql)
+
+        coverage = taxonomy_coverage(RecordingConnection(respond), "pdx", ["same", "moved", "new"], set())  # pyright: ignore[reportArgumentType]
+        self.assertEqual(
+            coverage["owed"],
+            {"moved": "the served sections changed after the labels were loaded", "new": "no taxonomy labels"},
+        )
+        self.assertEqual(coverage["labeled"], 1)
 
 
 class StatusCommandTests(unittest.TestCase):

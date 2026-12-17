@@ -2,7 +2,7 @@
 
 ## Purpose
 
-`etl/` holds the Dagster pipelines that ingest M&A agreements from SEC EDGAR and turn them into the Pandects dataset: page classification, tagging, XML, sections, taxonomy, transaction metadata, embeddings and the reader index. `etl/ARCHITECTURE.md` describes the stages and the layers.
+`etl/` holds the Dagster pipelines that ingest M&A agreements from SEC EDGAR and turn them into the Pandects dataset: page classification, tagging, XML, sections, taxonomy labels, transaction metadata, embeddings and the reader index. `etl/ARCHITECTURE.md` describes the stages and the layers.
 
 ## What outside contributors can do here
 
@@ -26,7 +26,7 @@ The code is public, but running the pipeline needs the private MariaDB dataset a
 | `src/etl/defs/` | Dagster assets (one module per stage), `jobs.py` (jobs and `defs`), `resources.py` (DB, model and config resources) |
 | `src/etl/agent/` | `python -m etl.agent`: one command per step on a list of agreement uuids. See "Agent commands" in `ARCHITECTURE.md`. |
 | `src/etl/domain/` | Stage logic with no Dagster code. See `src/etl/domain/README.md`. |
-| `src/etl/models/` | Model code: NER tagger, page classifier, exhibit classifier, taxonomy models |
+| `src/etl/models/` | Model code: NER tagger, page classifier, exhibit classifier |
 | `src/etl/utils/` | Shared helpers (DB, SEC, batches, run state) and operator tools |
 | `configs/pipeline_config.yaml` | Default run config for `PipelineConfig` |
 | `sql/migrations/` | Hand-applied MariaDB migrations |
@@ -83,15 +83,14 @@ See `etl/.env.example` and the root `ENVIRONMENT.md` ("ETL"). Real ETL runs need
 
 ## Taxonomy
 
-Three taxonomy trees exist. Each has its own source and its own readers.
+The taxonomy is the provision taxonomy in `etl/taxonomy/` (release `2026.1`). `src/etl/domain/taxonomy_pack.py` loads and validates the packs. Claude agents label sections with it, and `python -m etl.agent taxonomy load` stores the labels in `section_taxonomy_labels` (see `etl/ARCHITECTURE.md`, "Taxonomy labels"). `etl/taxonomy/README.md` describes the packs.
 
-| Tree | Where it lives | Code that reads it |
-|---|---|---|
-| Section tree (`section_v1`, 12 / 61 / 99 nodes) | DB tables `taxonomy_l1`, `taxonomy_l2`, `taxonomy_l3` | `defs/h_taxonomy_asset.py` labels sections with it, through an LLM (`taxonomy_mode: llm`, the default) or the classifier in `src/etl/models/taxonomy/ml/` (`taxonomy_mode: ml`). The backend serves it to the site and the API. |
-| Tax clause tree (`tax_v1`, 9 / 45 / 96 nodes) | DB tables `tax_clause_taxonomy_l1`, `tax_clause_taxonomy_l2`, `tax_clause_taxonomy_l3` | `defs/k_tax_module_asset.py` and the backend. |
-| Provision taxonomy packs (release `2026.1`) | YAML in `etl/taxonomy/` | `src/etl/domain/taxonomy_pack.py` (loader and validator), its tests, and the scripts in `design/full-taxonomy/`. No Dagster asset reads the packs. |
+The legacy taxonomy is two older trees. The ETL no longer writes them. Their stored labels stay frozen, because the site and the API still read them.
 
-`src/etl/models/taxonomy/README.md` describes the classifier and how to train it. `etl/taxonomy/README.md` describes the packs.
+| Legacy tree | Where it lives |
+|---|---|
+| Section tree (`section_v1`, 12 / 61 / 99 nodes) | DB tables `taxonomy_l1`, `taxonomy_l2`, `taxonomy_l3`; labels in `sections.section_standard_id` and `section_standard_id_gold_label` |
+| Tax clause tree (`tax_v1`, 9 / 45 / 96 nodes) | DB tables `tax_clause_taxonomy_l1`, `tax_clause_taxonomy_l2`, `tax_clause_taxonomy_l3`; labels in `tax_clause_assignments` |
 
 ## Related docs
 

@@ -35,12 +35,14 @@ from etl.domain.counsel import (
     split_counsel_names,
 )
 from etl.defs.resources import DBResource, PipelineConfig, TxMetadataMode
-from etl.defs.h_taxonomy_asset import (
-    ingestion_cleanup_a_taxonomy_gold_backfill_asset,
-    ingestion_cleanup_b_taxonomy_gold_backfill_asset,
-    ingestion_cleanup_c_taxonomy_gold_backfill_asset,
-    ingestion_cleanup_d_taxonomy_gold_backfill_asset,
-    regular_ingest_taxonomy_gold_backfill_asset,
+from etl.defs.g_sections_asset import (
+    ingestion_cleanup_a_sections_from_fresh_xml_asset,
+    ingestion_cleanup_a_sections_from_repair_xml_asset,
+    ingestion_cleanup_b_sections_from_repair_xml_asset,
+    ingestion_cleanup_c_sections_asset,
+    ingestion_cleanup_d_sections_asset,
+    regular_ingest_sections_from_fresh_xml_asset,
+    regular_ingest_sections_from_repair_xml_asset,
 )
 from etl.domain.i_tx_metadata import (
     build_web_search_retry_context,
@@ -59,6 +61,12 @@ from etl.domain.i_tx_metadata_offline import (
 from etl.domain.i_tx_metadata_update_params import (
     PENDING_MAX_AGE_YEARS,
     build_tx_metadata_update_params_web_search_only,
+)
+from etl.utils.notices_sections import (
+    fetch_notices_sections,
+    has_notices_section_sql,
+    notices_query_params,
+    taxonomy_label_tables_present,
 )
 from etl.utils.llm_models import (
     TX_METADATA_OFFLINE_MODEL,
@@ -92,9 +100,6 @@ WEB_SEARCH_MAX_WORKERS = 30
 WEB_SEARCH_COMMIT_BATCH_SIZE = 10
 OFFLINE_METADATA_BATCH_KIND = "metadata"
 OFFLINE_COUNSEL_BATCH_KIND = "counsel"
-# The "Notices" node (level 3) of the live section taxonomy (section_v1). Counsel
-# names appear in the notice addresses ("with a copy to").
-COUNSEL_SECTION_STANDARD_ID = "d75eeddb4839a607"
 # A web-search call is billed, so only these errors (which return no answer) are retried.
 # APITimeoutError is a subclass of APIConnectionError but is never retried: the server
 # can still finish, and bill, a call that timed out on the client.
@@ -1117,19 +1122,23 @@ def _run_managed_tx_metadata_web_search_asset(
 
 @dg.asset(
     name="10-01_regular_ingest_tx_metadata_offline_asset",
-    ins={"agreement_uuids": dg.AssetIn(key=regular_ingest_taxonomy_gold_backfill_asset.key)},
+    ins={
+        "fresh_section_agreement_uuids": dg.AssetIn(key=regular_ingest_sections_from_fresh_xml_asset.key),
+        "repair_section_agreement_uuids": dg.AssetIn(key=regular_ingest_sections_from_repair_xml_asset.key),
+    },
 )
 def regular_ingest_tx_metadata_offline_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    agreement_uuids: list[str],
+    fresh_section_agreement_uuids: list[str],
+    repair_section_agreement_uuids: list[str],
 ) -> list[str]:
     return _run_managed_tx_metadata_offline_asset(
         context,
         db=db,
         pipeline_config=pipeline_config,
-        agreement_uuids=agreement_uuids,
+        agreement_uuids=sorted(set(fresh_section_agreement_uuids) | set(repair_section_agreement_uuids)),
         asset_name="regular_ingest_tx_metadata_offline_asset",
         job_name="regular_ingest",
         stage_name="regular_ingest_tx_metadata_offline",
@@ -1163,19 +1172,23 @@ def regular_ingest_tx_metadata_web_search_asset(
 
 @dg.asset(
     name="10-03_ingestion_cleanup_a_tx_metadata_offline_asset",
-    ins={"agreement_uuids": dg.AssetIn(key=ingestion_cleanup_a_taxonomy_gold_backfill_asset.key)},
+    ins={
+        "fresh_section_agreement_uuids": dg.AssetIn(key=ingestion_cleanup_a_sections_from_fresh_xml_asset.key),
+        "repair_section_agreement_uuids": dg.AssetIn(key=ingestion_cleanup_a_sections_from_repair_xml_asset.key),
+    },
 )
 def ingestion_cleanup_a_tx_metadata_offline_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    agreement_uuids: list[str],
+    fresh_section_agreement_uuids: list[str],
+    repair_section_agreement_uuids: list[str],
 ) -> list[str]:
     return _run_managed_tx_metadata_offline_asset(
         context,
         db=db,
         pipeline_config=pipeline_config,
-        agreement_uuids=agreement_uuids,
+        agreement_uuids=sorted(set(fresh_section_agreement_uuids) | set(repair_section_agreement_uuids)),
         asset_name="ingestion_cleanup_a_tx_metadata_offline_asset",
         job_name="ingestion_cleanup_a",
         stage_name="ingestion_cleanup_a_tx_metadata_offline",
@@ -1209,7 +1222,7 @@ def ingestion_cleanup_a_tx_metadata_web_search_asset(
 
 @dg.asset(
     name="10-05_ingestion_cleanup_b_tx_metadata_offline_asset",
-    ins={"agreement_uuids": dg.AssetIn(key=ingestion_cleanup_b_taxonomy_gold_backfill_asset.key)},
+    ins={"agreement_uuids": dg.AssetIn(key=ingestion_cleanup_b_sections_from_repair_xml_asset.key)},
 )
 def ingestion_cleanup_b_tx_metadata_offline_asset(
     context: AssetExecutionContext,
@@ -1255,7 +1268,7 @@ def ingestion_cleanup_b_tx_metadata_web_search_asset(
 
 @dg.asset(
     name="10-07_ingestion_cleanup_c_tx_metadata_offline_asset",
-    ins={"agreement_uuids": dg.AssetIn(key=ingestion_cleanup_c_taxonomy_gold_backfill_asset.key)},
+    ins={"agreement_uuids": dg.AssetIn(key=ingestion_cleanup_c_sections_asset.key)},
 )
 def ingestion_cleanup_c_tx_metadata_offline_asset(
     context: AssetExecutionContext,
@@ -1301,7 +1314,7 @@ def ingestion_cleanup_c_tx_metadata_web_search_asset(
 
 @dg.asset(
     name="10-09_ingestion_cleanup_d_tx_metadata_offline_asset",
-    ins={"agreement_uuids": dg.AssetIn(key=ingestion_cleanup_d_taxonomy_gold_backfill_asset.key)},
+    ins={"agreement_uuids": dg.AssetIn(key=ingestion_cleanup_d_sections_asset.key)},
 )
 def ingestion_cleanup_d_tx_metadata_offline_asset(
     context: AssetExecutionContext,
@@ -1908,19 +1921,6 @@ def _build_offline_metadata_lines(
     return lines
 
 
-def _assert_counsel_standard_id_exists(conn: Connection, schema: str) -> None:
-    """Raise when the taxonomy lacks the counsel node, which would select no sections."""
-    found = conn.execute(
-        text(f"SELECT 1 FROM {schema}.taxonomy_l3 WHERE standard_id = :counsel_standard_id"),
-        {"counsel_standard_id": COUNSEL_SECTION_STANDARD_ID},
-    ).scalars().all()
-    if not found:
-        raise RuntimeError(
-            f"COUNSEL_SECTION_STANDARD_ID {COUNSEL_SECTION_STANDARD_ID} is not in {schema}.taxonomy_l3; "
-            + "the counsel pass would select no sections. Update the id to the taxonomy's Notices node."
-        )
-
-
 def _build_offline_counsel_lines(
     *,
     context: AssetExecutionContext,
@@ -1936,12 +1936,10 @@ def _build_offline_counsel_lines(
     query_limit = max(batch_size, len(set(target_agreement_uuids))) if target_agreement_uuids else batch_size
     pages_table = f"{schema}.pages"
     tagged_outputs_table = f"{schema}.tagged_outputs"
-    standard_ids_table = f"{schema}.latest_sections_search_standard_ids"
-    sections_table = f"{schema}.sections"
     xml_table = f"{schema}.xml"
     scope_clause = "AND a.agreement_uuid IN :agreement_uuids" if target_agreement_uuids else ""
-    candidate_q = text(
-        f"""
+    def candidate_sql(has_notices_sql: str) -> str:
+        return f"""
         SELECT
             a.agreement_uuid,
             a.target,
@@ -1964,12 +1962,7 @@ def _build_offline_counsel_lines(
           AND TRIM(a.target) <> ''
           AND a.acquirer IS NOT NULL
           AND TRIM(a.acquirer) <> ''
-          AND EXISTS (
-                SELECT 1
-                FROM {standard_ids_table} lssi
-                WHERE lssi.agreement_uuid = a.agreement_uuid
-                  AND lssi.standard_id = :counsel_standard_id
-          )
+          AND {has_notices_sql}
           AND NOT EXISTS (
                 SELECT 1
                 FROM {pages_table} p
@@ -1987,39 +1980,17 @@ def _build_offline_counsel_lines(
             a.agreement_uuid ASC
         LIMIT :lim
         """
-    )
-    if target_agreement_uuids:
-        candidate_q = candidate_q.bindparams(bindparam("agreement_uuids", expanding=True))
-    section_q = (
-        text(
-            f"""
-            SELECT
-                lssi.agreement_uuid,
-                lssi.section_uuid,
-                s.xml_content
-            FROM {standard_ids_table} lssi
-            JOIN {sections_table} s
-              ON s.section_uuid = lssi.section_uuid
-             AND s.agreement_uuid = lssi.agreement_uuid
-            JOIN {xml_table} x
-              ON x.agreement_uuid = s.agreement_uuid
-             AND x.version = s.xml_version
-             AND x.latest = 1
-             AND x.status = 'verified'
-            WHERE lssi.standard_id = :counsel_standard_id
-              AND lssi.agreement_uuid IN :agreement_uuids
-            ORDER BY
-                lssi.agreement_uuid ASC,
-                lssi.section_uuid ASC
-            """
-        ).bindparams(bindparam("agreement_uuids", expanding=True))
-    )
+
     with engine.begin() as conn:
-        _assert_counsel_standard_id_exists(conn, schema)
+        taxonomy_tables = taxonomy_label_tables_present(conn, schema)
+        has_notices_sql = has_notices_section_sql(schema, "a.agreement_uuid", taxonomy_tables=taxonomy_tables)
+        candidate_q = text(candidate_sql(has_notices_sql))
+        if target_agreement_uuids:
+            candidate_q = candidate_q.bindparams(bindparam("agreement_uuids", expanding=True))
         candidate_rows = conn.execute(
             candidate_q,
             {
-                "counsel_standard_id": COUNSEL_SECTION_STANDARD_ID,
+                **notices_query_params(),
                 "lim": query_limit,
                 **(
                     {"agreement_uuids": tuple(sorted(set(target_agreement_uuids)))}
@@ -2031,13 +2002,7 @@ def _build_offline_counsel_lines(
         agreement_order = [str(row["agreement_uuid"]) for row in candidate_rows]
         if not agreement_order:
             return []
-        rows = conn.execute(
-            section_q,
-            {
-                "counsel_standard_id": COUNSEL_SECTION_STANDARD_ID,
-                "agreement_uuids": agreement_order,
-            },
-        ).mappings().fetchall()
+        notices = fetch_notices_sections(conn, schema, agreement_order)
     grouped_texts: Dict[str, List[str]] = {}
     target_by_agreement = {
         str(row["agreement_uuid"]): str(row["target"])
@@ -2047,9 +2012,8 @@ def _build_offline_counsel_lines(
         str(row["agreement_uuid"]): str(row["acquirer"])
         for row in candidate_rows
     }
-    for row in rows:
-        agreement_uuid = str(row["agreement_uuid"])
-        grouped_texts.setdefault(agreement_uuid, []).append(str(row["xml_content"] or ""))
+    for agreement_uuid, found in notices.items():
+        grouped_texts[agreement_uuid] = [section.xml_content for section in found]
     lines: List[Dict[str, Any]] = []
     for agreement_uuid in agreement_order:
         section_texts = grouped_texts.get(agreement_uuid, [])

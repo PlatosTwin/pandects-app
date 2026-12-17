@@ -27,7 +27,7 @@ Put logic that a test can call without Dagster in `domain/`. Keep `defs/` to dat
 
 ## Stages
 
-Asset modules carry a letter. The letter names the module; it is not the run order. The managed jobs run their stages in the order of `MANAGED_JOB_STAGE_SEQUENCE` in `utils/logical_job_runs/stages.py`, which is the source of truth. For example, `regular_ingest` builds and verifies XML (f) before AI repair (d) and reconcile (e), and runs the tax module (k) before transaction metadata (i). Embeddings (j) and the reader index (l) are in no managed job. Most assets also have numbered Dagster names (`01_staging_asset`, ...). Most stages have several assets: a main one plus `regular_ingest_*` and `ingestion_cleanup_*` copies for those jobs.
+Asset modules carry a letter. The letter names the module; it is not the run order. The managed jobs run their stages in the order of `MANAGED_JOB_STAGE_SEQUENCE` in `utils/logical_job_runs/stages.py`, which is the source of truth. For example, `regular_ingest` builds and verifies XML (f) before AI repair (d) and reconcile (e). Embeddings (j) and the reader index (l) are in no managed job. Most assets also have numbered Dagster names (`01_staging_asset`, ...). Most stages have several assets: a main one plus `regular_ingest_*` and `ingestion_cleanup_*` copies for those jobs.
 
 | Module in `defs/` | Stage | Paid API |
 |---|---|---|
@@ -39,12 +39,12 @@ Asset modules carry a letter. The letter names the module; it is not the run ord
 | `f_xml_asset.py` | Build agreement XML from tagged pages and verify it | OpenAI when LLM verification is on (`xml_enable_llm_verification`) |
 | `f_xml_repair_cycle_asset.py` | Rebuild and verify XML after repair | OpenAI when LLM verification is on (`xml_enable_llm_verification`) |
 | `g_sections_asset.py` | Split verified XML into sections | no |
-| `h_taxonomy_asset.py` | Assign taxonomy ids to sections | OpenAI in `llm` mode |
 | `i_tx_metadata_asset.py` | Transaction metadata (offline or web-search mode) | OpenAI |
 | `j_embed_sections_asset.py` | Section embeddings | Voyage |
-| `k_tax_module_asset.py` | Extract and classify tax clauses from sections | OpenAI when `enable_tax_taxonomy` is on (every job asset; the manual `08_tax_module_asset` ignores it) |
 | `l_reader_index_asset.py` | Reader index: outline, defined terms, cross-references | no |
 | `gating_asset.py` | Manual maintenance: gating rules and summary refresh (`99_gating`) | no |
+
+The letters h and k are free. The legacy section taxonomy stage (`h_taxonomy`, assets `07_*`) and the legacy tax clause stage (`k_tax_module`, assets `08_*`) were retired on 2026-12-16. Their stored labels (`sections.section_standard_id*`, `taxonomy_l1`..`l3`, `tax_clause_*`) stay frozen: the site and the API still read them, and no ETL code writes new ones. The sections stage keeps one carry-over path, `utils/legacy_taxonomy_carryover.py`, and it only copies labels that exist. A section uuid is a hash of the agreement, the titles and the order numbers, so it stays the same across a rebuild only when those do not change. A section that keeps its uuid keeps its label columns. When a rebuild fixes a heading or a number, the section gets a new uuid and the old row is deleted as stale. Before that delete, in the same transaction, the path copies the legacy label columns and `gold_label_model` from the old row to the new row, when the new row has no label and the match is safe and one to one: the same normalized section title, or else the same article and section order with nearly the same body text (at least 97% of the words, `BODY_MATCH_MIN_RATIO`). It never matches on order alone, because an inserted or removed section shifts the order. With no safe match, the new row stays without a label. After the stale delete, the path copies the gold labels into the `standardId` attributes of the rebuilt XML. Agents label sections with the new taxonomy, and `etl.agent taxonomy load` stores the labels (see "Taxonomy labels" below).
 
 XML verification runs the hard rules (`domain/xml_hard_rules.py`) on every new XML version, fresh or rebuilt after repair. A version that fails them is `invalid`. With `xml_enable_llm_verification` off (the committed config), a version that passes them is `verified` with no model call. With it on, each passing version goes to an OpenAI batch, and the model's answer sets the status. A version stays `status IS NULL` when its batch fails or its answer is missing or unparseable. With the setting off, a managed post-repair verify stage marks its own run's leftover verify batch pulled without applying it. Sections and the served dataset use only `latest = 1 AND status = 'verified'`.
 
@@ -75,16 +75,33 @@ cd etl
 | One writer | A step holds a MariaDB named lock while it writes. A second step is refused, because two writers at once end in lock wait timeouts. The step checks the lock before each chunk and stops if it is gone. The lock only keeps agent commands apart: a Dagster run never takes it, so do not run a Dagster job and an agent step at the same time. |
 | Settings | `--env-file`, else `PANDECTS_ETL_ENV_FILE`, else `etl/.env`. A git worktree has no `etl/.env` and no model files, so run from the main checkout. |
 
-`status` is read-only. It gives every agreement in scope one position (`gate:validity`, `gate:pagination`, `waiting:pre_processing`, `gate:page_review`, `waiting:tagging`, `waiting:xml_build`, `waiting:xml_verify`, `waiting:post_repair_verify`, `gate:invalid_xml`, `retired_xml`, `waiting:sections`, `processed` or `invalid_agreement`), so the counts add up to the scope. For each gate it lists the agreements held, the reason for each, and what clears the gate. It also lists the open duplicate-review pairs, the processed agreements whose deal details are still open (the `deal_details` gate: the web-search step of `i_tx_metadata` would still select them), and the staging cursor. Notes on the positions: `processed` means the agreement has sections, and the later stages (taxonomy labels, metadata, reader index) are not positions; only the open deal details are reported, as a gate that holds nothing back; `retired_xml` is an XML a person set invalid (`status_source = manual`, for example a duplicate or a superseded version), which no repair may bring back; `waiting:post_repair_verify` is an XML the model repair cycle rebuilt, which only the Dagster post-repair verify asset takes; the page gate is reported as two gates, `page_review` (labels to review) and `few_body_pages` (fewer than 5 body pages); a duplicate pair is marked `moot` when one side no longer exists or both sides are invalid. The command prints `PROGRESS status n/3`, then `STATUS` summary lines, then the `RESULT` line.
+`status` is read-only. It gives every agreement in scope one position (`gate:validity`, `gate:pagination`, `waiting:pre_processing`, `gate:page_review`, `waiting:tagging`, `waiting:xml_build`, `waiting:xml_verify`, `waiting:post_repair_verify`, `gate:invalid_xml`, `retired_xml`, `waiting:sections`, `processed` or `invalid_agreement`), so the counts add up to the scope. For each gate it lists the agreements held, the reason for each, and what clears the gate. It also lists the open duplicate-review pairs, the processed agreements whose deal details are still open (the `deal_details` gate: the web-search step of `i_tx_metadata` would still select them), and the staging cursor. Notes on the positions: `processed` means the agreement has sections, and the later stages (taxonomy labels, metadata, reader index) are not positions; only the open deal details are reported, as a gate that holds nothing back; `retired_xml` is an XML a person set invalid (`status_source = manual`, for example a duplicate or a superseded version), which no repair may bring back; `waiting:post_repair_verify` is an XML the model repair cycle rebuilt, which only the Dagster post-repair verify asset takes; the page gate is reported as two gates, `page_review` (labels to review) and `few_body_pages` (fewer than 5 body pages); a duplicate pair is marked `moot` when one side no longer exists or both sides are invalid. A `STATUS taxonomy owed N` line counts the `processed` agreements with no current taxonomy labels, or whose served sections changed after the load; `--out-of-scope-file FILE` names agreements (non-US) that owe none. The command prints `PROGRESS status n/3`, then `STATUS` summary lines, then the `RESULT` line.
 
 ```bash
 .venv/bin/python -m etl.agent status --since 2026-12-13
 .venv/bin/python -m etl.agent status --all --result status.json
 ```
 
-Steps: `pre_processing`, `tagging`, `xml_build`, `xml_verify` (hard rules only), `sections`, `taxonomy_gold_backfill`, `reader_index`. `refresh` recomputes the gating flags and summary data for the whole table. To add a step, add a `StepSpec` to `STEPS` in `agent/steps.py`: the queue SQL that says which uuids the stage takes, the helper call, and the reason function in `agent/state.py`.
+Steps: `pre_processing`, `tagging`, `xml_build`, `xml_verify` (hard rules only), `sections`, `reader_index`. `refresh` recomputes the gating flags and summary data for the whole table. To add a step, add a `StepSpec` to `STEPS` in `agent/steps.py`: the queue SQL that says which uuids the stage takes, the helper call, and the reason function in `agent/state.py`.
 
 `scan` is read-only. It looks in the latest XML and the page text for defects that pass the hard rules: a skipped article number (`article_gaps`), an untagged section heading after the last section of an article (`last_section`) and a section heading on a signature page (`sig_swallow`). Run it after `sections` on every new agreement; `scan --list` names the scans. `AGENT_RUNBOOK.md` gives the order of commands for a full ingest.
+
+### Taxonomy labels
+
+Claude agents label the sections of each agreement with the taxonomy packs in `etl/taxonomy/` (harness and rules: `ma_validation_review/taxonomy_corpus_run/RUNBOOK.md`). Each agreement gets one file in the format `pandects.taxonomy_labels/1`. `taxonomy load` stores them:
+
+```bash
+.venv/bin/python -m etl.agent taxonomy load --dir RUN_FOLDER
+.venv/bin/python -m etl.agent taxonomy load --dir RUN_FOLDER --apply
+```
+
+| Rule | Detail |
+|---|---|
+| Tables | `taxonomy_nodes` (the packs), `section_taxonomy_labels` (one row per label), `taxonomy_labeled_agreements` (one row per loaded agreement). They come from `etl/sql/migrations/20261216_taxonomy_labels.sql`. A dry run without them reports the migration; `--apply` stops with exit code 2. |
+| Checks | Each file: schema, release, sha, run set, the file name is the agreement, each concept is in the packs and assignable, party, confidence, and that each value fits its column (quote, source, superseded, run set, built_at). The agreement must exist, and its file `sections` must equal its served sections (`latest = 1 AND status = 'verified'`). A file that fails a check is `rejected`; an agreement that is missing or whose sections differ is `skipped` with the reason. |
+| Writes | Under the writer lock: the nodes first (insert or update, never delete), then one transaction per agreement that replaces its labels and records the file hash, the section hash and the XML version. An agreement whose file and sections did not change is `unchanged`. |
+| Kept as given | Superseded labels are stored with `superseded_by` set. `fixes.removed` in a file is ignored. A section can hold several rows for the same concept and party, one per quote. Count sections, agreements or concepts with `COUNT(DISTINCT ...)`, never with `COUNT(*)`. |
+| Reading | A current label has `superseded_by IS NULL`. Join to served sections to use it. |
 
 ### Review contracts
 
@@ -92,9 +109,9 @@ A judgment step is a review contract in `etl/src/etl/agent/review/`: one file fo
 
 ```bash
 .venv/bin/python -m etl.agent review list
-.venv/bin/python -m etl.agent review taxonomy prepare --dir RUN --since 2026-12-13 --apply
-.venv/bin/python -m etl.agent review taxonomy validate --dir RUN
-.venv/bin/python -m etl.agent review taxonomy apply --dir RUN --apply
+.venv/bin/python -m etl.agent review metadata prepare --dir RUN --since 2026-12-13 --apply
+.venv/bin/python -m etl.agent review metadata validate --dir RUN
+.venv/bin/python -m etl.agent review metadata apply --dir RUN --apply
 ```
 
 | Contract | Gate or step | What apply writes |
@@ -103,8 +120,7 @@ A judgment step is a review contract in `etl/src/etl/agent/review/`: one file fo
 | `duplicates` | open `agreement_dedupe_review` pairs | `resolved = 1`; a new copy with no pages is set invalid; anything else is named for the owner. It never deletes. |
 | `page-labels` | page review | `pages.gold_label` for every page |
 | `xml-repair` | invalid XML | label and tag-text fixes that pass a simulated rebuild and keep the body text, or a hand-accept (`status_source = manual`). It never takes an XML a person set invalid. A text fix may change only the heading tags `<section>`, `</section>`, `<article>`, `</article>`, never a page marker or other tag-like text, may add no Unicode format character, and may leave no heading tag without its partner on the page; all text fixes together change at most 400 characters. Body text a label fix moves in or out of the body counts in full. When the current pages build no XML that parses, fixes go to the owner. Validate and apply build the XML before and after the fixes and compare, word by word, the text outside heading titles and page markers: every deleted, replaced or inserted character counts, with no credit for gains. They refuse a change of more than 300 characters around one page (the page and its two neighbors), more than 1,000 in the agreement (earlier applies count, from the `body_text_change` log row each apply writes), any heading title over 300 characters and any new `<page>` marker over 20 characters; a hand-accept of an XML with such a title or marker is refused too. |
-| `taxonomy` | sections without a gold label | `sections.section_standard_id_gold_label`, with `gold_label_model = agent` or the billed model name |
-| `metadata` | empty deal fields or counsel | the pipeline's own offline metadata and counsel updates (fills empty fields only) |
+| `metadata` | empty deal fields or counsel | the pipeline's own offline metadata and counsel updates (fills empty fields only). Counsel is read from the notices section that `utils/notices_sections.py` finds: the `ma.notices` taxonomy label, else the legacy taxonomy label, else a section titled as notices. It does not wait for labels. |
 | `deal-details` | details the web-search step of `i_tx_metadata` would select (price, consideration, public status, private equity, industries, dates, status, attitude, purpose) | the web-search step's own update, fills empty fields only; a judge is a Claude agent with web search, and every value needs a source and every null a reason. The reasons go into `metadata_sources` under `null_reasons`, which ends the web-search step's retries for that agreement. Each reason carries the date it was recorded, and reasons are public (they ship in the dump), so they stay short and factual. A stored `transaction_price_total` always stays; legs are filled only when their total is within 1% of it, and a conflict is recorded as the reason of the open legs and listed in `owner_actions.json`. Stored citations, notes and run stats are kept. `prepare --reopen --uuids-file F` takes agreements closed by null reasons (for example a price made public later); apply then removes the reason of each field it fills. Values below high confidence wait for a second reader. No billed provider. |
 
 | Rule | Detail |
@@ -114,7 +130,7 @@ A judgment step is a review contract in `etl/src/etl/agent/review/`: one file fo
 | Validator | `validate` checks every output file against the contract (and, where a contract needs it, against its `in/` files through `Contract.validate_inputs`) and lists accepted, rejected and missing agreements. `apply` runs the same checks and applies only accepted files. |
 | Backup and log | `apply` writes each row a judgment changes to `agent_review_log` with the old and the new values (rows the pipeline derives from them, such as the counsel mapping and the search tables, are rebuilt and not logged), in the same transaction as the change, one transaction per agreement, under the writer lock. The table comes from `etl/sql/migrations/20261214_agent_review.sql`; `apply` never creates it. |
 | After apply | The result names the steps to run next (`next_steps`), and `applied_uuids.txt` in the folder is the uuid file for them. |
-| Billed provider | `judge` fills `out/` with the billed model where the pipeline has one (`taxonomy`, `metadata`). It is refused while billed providers are off. `PROVIDER.json` records, per output file, which ones the billed provider wrote; every other file counts as `agent`. |
+| Billed provider | `judge` fills `out/` with the billed model where the pipeline has one (`metadata`). It is refused while billed providers are off. `PROVIDER.json` records, per output file, which ones the billed provider wrote; every other file counts as `agent`. |
 
 To add a contract, subclass `Contract` in a new module and add it to `CONTRACTS` in `review/__init__.py`.
 
@@ -154,13 +170,6 @@ The tables below come from an import scan of `etl/src/etl` and `backend/`. **Pro
 | `page_classifier_revamp/splits.py` | Train, validation and test split manifests | Training only: imported by `page_classifier_revamp/crf_pipeline.py`, `page_classifier_revamp/review_model.py` |
 | `page_classifier_revamp/review_model.py` | Trains the agreement-level review model | Training only: script (`__main__`) |
 | `page_classifier_revamp/resave_review_model_sk19.py` | Writes a copy of the review model file that scikit-learn 1.9 can load | Script (`__main__`): `python -m etl.models.page_classifier_revamp.resave_review_model_sk19` |
-| `taxonomy/ml/inference.py` | `TaxonomyInference` | Production: `defs/resources.py` (`TaxonomyModel`) |
-| `taxonomy/ml/taxonomy_constants.py` | Paths of the taxonomy model files | Production: `defs/resources.py` |
-| `taxonomy/ml/taxonomy_classes.py` | Taxonomy models and datasets | Production, through `taxonomy/ml/inference.py` |
-| `taxonomy/ml/title_rules.py` | Title-rule lookup | Production, through `taxonomy/ml/inference.py` |
-| `taxonomy/ml/taxonomy_text.py` | Text helpers | Production, through `taxonomy/ml/inference.py`, `taxonomy/ml/taxonomy_classes.py`, `taxonomy/ml/title_rules.py` |
-| `taxonomy/ml/model_score.py` | Model-score weights | Production, through `taxonomy/ml/taxonomy_classes.py` |
-| `taxonomy/ml/taxonomy.py` | Taxonomy trainer and its CLI | Training only: script (`__main__`) |
 
 Files that production loads at run time. Every `model_files/` folder is git-ignored (`etl/**/model_files/` in `.gitignore`), so each machine that runs the pipeline needs its own copy.
 
@@ -169,26 +178,27 @@ Files that production loads at run time. Every `model_files/` folder is git-igno
 | `ClassifierModel` | `page_classifier_revamp/model_files/page-classifier-crf-typesafe_final_test.joblib` | `CLASSIFIER_CRF_PATH`, `page_classifier_revamp/page_classifier_constants.py` |
 | `ReviewModel` | `page_classifier_revamp/model_files/page-classifier-review-model_dev_val-typesafe-sk19.joblib` | `CLASSIFIER_REVIEW_MODEL_PATH`, same file |
 | `TaggingModel` | `ner/model_files/ner-model-latest-revamp.ckpt`, plus the tokenizer named by the checkpoint's `model_name` (`AutoTokenizer.from_pretrained`) | `NER_CKPT_PATH`, `ner/ner_constants.py`. The folder is `<NER root>/model_files`, where `ner/paths.py` takes the NER root from `PANDECTS_NER_ROOT` or `PANDECTS_REPO_ROOT`, else the folder that holds `ner.py`. |
-| `TaxonomyModel` | `taxonomy/ml/model_files/dev-taxonomy-model.ckpt`; `taxonomy-tfidf.pkl` for a TF-IDF checkpoint, or the tokenizer named by the checkpoint for a transformer checkpoint; `taxonomy-title-rules.json` if it exists | `TAXONOMY_CKPT_PATH`, `TAXONOMY_VECTORIZER_PATH`, `TAXONOMY_TITLE_RULES_PATH`, `taxonomy/ml/taxonomy_constants.py` |
 | `defs/a_staging_asset.py` (no resource) | `exhibit_classifier/model_files/exhibit-classifier.joblib` | `EXHIBIT_CLASSIFIER_PATH` in `models/exhibit_classifier/exhibit_classifier_constants.py` |
 
-Saved model files are loaded by path from the `*_constants.py` modules (`NER_CKPT_PATH`, `CLASSIFIER_CRF_PATH`, `TAXONOMY_CKPT_PATH`, and others). A pickle or checkpoint can name a class by its module path. Do not move or rename a class or function in `models/` before you check how each saved file is loaded.
+Saved model files are loaded by path from the `*_constants.py` modules (`NER_CKPT_PATH`, `CLASSIFIER_CRF_PATH`, and others). A pickle or checkpoint can name a class by its module path. Do not move or rename a class or function in `models/` before you check how each saved file is loaded.
 
 ## Billed providers
 
 OpenAI, Anthropic, Voyage and DeepSeek cost money per call. One switch controls all of them, and it is off by default.
 
 - `etl/src/etl/utils/billed.py` is the only module that imports a billed SDK or builds a client. Each asset's `_oai_client()` or `_voyage_client()` calls it.
+- Agents on the plan do the work of a billed step (the review contracts and the taxonomy labels). A step is never skipped because it would bill.
 - With the switch off, a billed step raises `BilledProvidersDisabled` before it sends a request, also when the API key is set.
 - To turn it on for one Dagster run, set `allow_billed_providers: true` in the `pipeline_config` resource config. Outside a Dagster run (a script, the agent commands), set `PANDECTS_ALLOW_BILLED_PROVIDERS=1` for that one command; never put it in a `.env` file. Inside a Dagster run only the run's config counts, and the variable is ignored. Do either only with the owner's go-ahead for the spend.
 - A step with no billed work to do passes with the switch off. With the switch off, a run also cannot poll or pull the results of a batch that an earlier run already submitted; turn the switch on for the run that collects them.
 - `etl/tests/test_billed_switch.py` fails if another module under `etl/src/etl` imports `openai`, `anthropic` or `voyageai` at run time, builds a client by its class name, or names a provider's API host. It is a scan of the source, so it does not catch a deliberately hidden import.
-- TypeSafe (page classification) is not behind the switch.
+- TypeSafe (page classification) is not behind the switch. Its judgments may run during an ingest with the owner's go-ahead for the ingest (2026-12-16); set `TYPESAFE_JUDGMENT_CACHE_PATH` so no page is paid for twice.
 
 ## Contracts
 
 - The tables and columns the backend reads, and the tables in `bulk/public_tables.txt`. A change to a public table needs a `bulk/changelog/changelog.yml` entry and updated `bulk/schema_docs/table_docs.yml`.
 - The data shape rules in `etl/README.md` (`section_standard_id` can hold a JSON list).
+- The frozen legacy taxonomy labels. No ETL code writes them; `etl/tests/test_legacy_taxonomy_retired.py` checks this.
 - Schema changes go through `etl/sql/migrations/`. Asset code runs no DDL for new tables.
 - The reader index output offsets, pinned by `etl/tests/test_reader_offset_contract.py`.
 

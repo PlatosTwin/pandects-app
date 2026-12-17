@@ -1,6 +1,6 @@
 # Taxonomy packs
 
-This folder is the source of truth for the Pandects provision taxonomy. The design and its reasons are in `design/full-taxonomy.md`. The packs are release `2026.1`, and their ids are frozen since PR 316. No Dagster asset reads them. `src/etl/domain/taxonomy_pack.py` (the loader and validator) and the scripts in `design/full-taxonomy/` read them.
+This folder is the source of truth for the Pandects provision taxonomy. The design and its reasons are in `design/full-taxonomy.md`. The packs are release `2026.1`, and their ids are frozen since PR 316. No Dagster asset reads them. `src/etl/domain/taxonomy_pack.py` (the loader and validator), the scripts in `design/full-taxonomy/` and the label loader `python -m etl.agent taxonomy load` read them. The label loader copies the nodes to the table `taxonomy_nodes` and stores section labels in `section_taxonomy_labels` (see `etl/ARCHITECTURE.md`, "Taxonomy labels").
 
 ## Layout
 
