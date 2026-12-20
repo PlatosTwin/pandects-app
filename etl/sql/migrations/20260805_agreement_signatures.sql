@@ -2,7 +2,7 @@
 -- and the review queue for content hits that lack cover-identity confirmation.
 -- Idempotent; apply to the pdx schema. The ETL asset asserts these tables exist
 -- (etl/src/etl/utils/schema_guards.py) and never issues DDL itself.
--- `etl/src/etl/utils/backfill_agreement_signatures.py --create-tables` applies
+-- `etl/src/etl/tools/backfill_agreement_signatures.py --create-tables` applies
 -- this same DDL programmatically; the CREATE statements below must stay
 -- byte-identical (modulo whitespace) to _CREATE_TABLE_DDL in
 -- etl/src/etl/utils/agreement_signature_store.py — enforced by

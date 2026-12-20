@@ -1,0 +1,136 @@
+{
+  "schema_version": 2,
+  "agreement_uuid": "d6c15dc7-cda7-5d37-8117-b09110544323",
+  "structure_type": "reverse_triangular_merger",
+  "features": [],
+  "summary": "Parent acquires the Company for cash through a reverse triangular merger. Acquisition Sub merges with and into the Company, and the Company survives as a wholly owned subsidiary of Parent.",
+  "entities": [
+    {
+      "id": "investor",
+      "name": "Elon R. Musk",
+      "term": "Equity Investor",
+      "role": "acquirer_parent",
+      "entity_type": "individual",
+      "jurisdiction": null,
+      "note": "Sole stockholder of Parent",
+      "formed_in": null,
+      "ceases_in": null
+    },
+    {
+      "id": "parent",
+      "name": "X Holdings I, Inc.",
+      "term": "Parent",
+      "role": "acquirer",
+      "entity_type": "corporation",
+      "jurisdiction": "Delaware",
+      "note": null,
+      "formed_in": null,
+      "ceases_in": null
+    },
+    {
+      "id": "sub",
+      "name": "X Holdings II, Inc.",
+      "term": "Acquisition Sub",
+      "role": "merger_sub",
+      "entity_type": "corporation",
+      "jurisdiction": "Delaware",
+      "note": null,
+      "formed_in": null,
+      "ceases_in": "merger"
+    },
+    {
+      "id": "holders",
+      "name": "Company stockholders",
+      "term": null,
+      "role": "target_holders",
+      "entity_type": "group",
+      "jurisdiction": null,
+      "note": null,
+      "formed_in": null,
+      "ceases_in": "merger"
+    },
+    {
+      "id": "company",
+      "name": "Twitter, Inc.",
+      "term": "Company",
+      "role": "target",
+      "entity_type": "corporation",
+      "jurisdiction": "Delaware",
+      "note": null,
+      "formed_in": null,
+      "ceases_in": null
+    }
+  ],
+  "steps": [
+    {
+      "id": "merger",
+      "order": 1,
+      "title": "The Merger",
+      "description": "Acquisition Sub merges with and into the Company under the DGCL. The Company continues as the Surviving Corporation. Each share of Company Common Stock, other than Canceled Shares and Dissenting Shares, converts into the right to receive $54.20 in cash. Each share of Acquisition Sub converts into one share of the Surviving Corporation.",
+      "timing": "Effective Time",
+      "sections": [
+        "6b2d5527-7fcc-5c1a-86ef-1e6ec59ae4c3",
+        "96876cae-648e-56d4-8fbf-5a327f910c99",
+        "f94f3820-b797-5870-b693-04efec5b4380"
+      ]
+    }
+  ],
+  "ownership": [
+    {
+      "parent": "investor",
+      "child": "parent",
+      "label": "100%",
+      "from_step": null,
+      "until_step": null
+    },
+    {
+      "parent": "parent",
+      "child": "sub",
+      "label": "100%",
+      "from_step": null,
+      "until_step": "merger"
+    },
+    {
+      "parent": "holders",
+      "child": "company",
+      "label": "100%",
+      "from_step": null,
+      "until_step": "merger"
+    },
+    {
+      "parent": "parent",
+      "child": "company",
+      "label": "100%",
+      "from_step": "merger",
+      "until_step": null
+    }
+  ],
+  "actions": [
+    {
+      "step": "merger",
+      "kind": "merger",
+      "from": "sub",
+      "to": "company",
+      "label": "Acquisition Sub merges with and into the Company",
+      "survivor_term": "Surviving Corporation"
+    }
+  ],
+  "consideration": [
+    {
+      "step": "merger",
+      "kind": "cash",
+      "from": "parent",
+      "to": "holders",
+      "label": "$54.20 per share in cash (Merger Consideration)"
+    }
+  ],
+  "notes": [
+    "Shares held by the Company, its Subsidiaries, the Equity Investor, Parent or Acquisition Sub are canceled for no consideration."
+  ],
+  "uncertainty": [],
+  "provenance": {
+    "generator": "hand-written",
+    "brief_version": "2026-12-12",
+    "generated_at": "2026-12-13"
+  }
+}

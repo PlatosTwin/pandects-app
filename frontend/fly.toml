@@ -1,7 +1,5 @@
-# fly.toml app configuration file generated for pandects-app on 2025-07-14T22:19:56-04:00
-#
-# See https://fly.io/docs/reference/configuration/ for information about how to use this file.
-#
+# Fly config for the frontend app (nginx serving the static build).
+# Reference: https://fly.io/docs/reference/configuration/
 
 app = 'pandects-app'
 primary_region = 'iad'
@@ -9,9 +7,6 @@ primary_region = 'iad'
 [build]
   [build.args]
     VITE_API_BASE_URL = "https://api.pandects.org"
-    # Smart reader on for everyone since 2026-11-18. Remove this line to put it
-    # back behind the per-browser flag.
-    VITE_SMART_READER = "1"
 
 [http_service]
   internal_port = 80

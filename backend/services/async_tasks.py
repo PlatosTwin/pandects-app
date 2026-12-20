@@ -37,8 +37,6 @@ class AsyncTaskRunner:
                 task = self._queue.get(timeout=0.5)
             except queue.Empty:
                 continue
-            if task is None:
-                continue
             with self._app.app_context():
                 try:
                     task()

@@ -1,11 +1,15 @@
+import hashlib
+import json
 import os
 import tempfile
 import time
 import unittest
 from pathlib import Path
+from typing import cast
 from unittest import mock
 
 import requests
+from requests.adapters import HTTPAdapter
 
 from etl.models.page_classifier_revamp import typesafe_judgments as tj
 from etl.models.page_classifier_revamp.page_types import AgreementDocument, FeatureDict
@@ -88,6 +92,12 @@ class FetchPageJudgmentsTests(unittest.TestCase):
 
         self.assertEqual([judgment["main_sig"] for judgment in judgments[0]], [0.3, 0.1])
 
+    def test_the_cache_path_comes_from_the_environment(self) -> None:
+        with mock.patch.dict(os.environ, {"TYPESAFE_JUDGMENT_CACHE_PATH": " ~/j.jsonl "}):
+            self.assertEqual(tj.judgment_cache_path_from_env(), Path("~/j.jsonl").expanduser())
+        with mock.patch.dict(os.environ, {"TYPESAFE_JUDGMENT_CACHE_PATH": " "}):
+            self.assertIsNone(tj.judgment_cache_path_from_env())
+
     def test_missing_api_key_raises(self) -> None:
         with mock.patch.dict(os.environ, {}, clear=True):
             with self.assertRaises(ValueError):
@@ -109,12 +119,124 @@ class FetchPageJudgmentsTests(unittest.TestCase):
         self.assertEqual(judgments[0][1]["main_sig"], 0.2)
         self.assertEqual(len(cached_lines), 2)
 
+    def test_a_failed_request_keeps_the_judgments_already_paid_for(self) -> None:
+        def post(*_args: object, **kwargs: object) -> mock.Mock:
+            state = cast(dict[str, dict[str, str]], kwargs["json"])["state"]
+            return _response(402) if state["page"] == "page two" else _response(200, _OK_PAYLOAD)
+
+        with tempfile.TemporaryDirectory() as directory:
+            cache_path = Path(directory) / "judgments.jsonl"
+            with mock.patch.object(requests.Session, "post", side_effect=post), mock.patch.object(time, "sleep"):
+                with self.assertRaises(tj.TypeSafeError):
+                    _ = tj.fetch_page_judgments([DOCUMENT], cache_path=cache_path, api_key="k")
+            first_key = tj._cache_key(tj.build_page_state(DOCUMENT.page_texts, 0))
+            cached = tj.JudgmentCache(cache_path)
+
+        self.assertEqual(cast(tj.PageJudgment, cached.get(first_key))["main_sig"], 0.2)
+
+    def test_a_failed_cache_write_still_collects_every_paid_judgment(self) -> None:
+        stored: list[str] = []
+
+        def append(_self: tj.JudgmentCache, data: bytes) -> None:
+            stored.append(data.decode("utf-8"))
+            raise OSError("read-only file")
+
+        with tempfile.TemporaryDirectory() as directory:
+            cache_path = Path(directory) / "judgments.jsonl"
+            with mock.patch.object(requests.Session, "post", return_value=_response(200, _OK_PAYLOAD)), mock.patch.object(
+                tj.JudgmentCache, "_append", append
+            ):
+                with self.assertRaises(OSError):
+                    _ = tj.fetch_page_judgments([DOCUMENT], cache_path=cache_path, api_key="k")
+
+        # The first failed write does not stop the loop: every page's judgment reaches the cache.
+        self.assertEqual(len(stored), len(DOCUMENT.page_texts))
+
+    def test_the_shared_session_pools_one_connection_per_worker(self) -> None:
+        sessions: list[requests.Session] = []
+
+        def request(session: requests.Session, _api_key: str, _state: dict[str, str]) -> tj.PageJudgment:
+            sessions.append(session)
+            return _judgment()
+
+        with mock.patch.object(tj, "_request_judgment", side_effect=request):
+            _ = tj.fetch_page_judgments([DOCUMENT], api_key="k")
+
+        adapter = sessions[0].get_adapter(tj.TYPESAFE_API_URL)
+        assert isinstance(adapter, HTTPAdapter)
+        self.assertEqual(adapter.poolmanager.connection_pool_kw["maxsize"], tj.TYPESAFE_CONCURRENCY)
+
     def test_non_retryable_status_raises(self) -> None:
         with mock.patch.object(requests.Session, "post", return_value=_response(402)), mock.patch.object(
             time, "sleep"
         ):
             with self.assertRaises(tj.TypeSafeError):
                 _ = tj.fetch_page_judgments([DOCUMENT], api_key="k")
+
+
+class JudgmentCacheFileTests(unittest.TestCase):
+    def test_an_unreadable_line_is_skipped_with_a_warning(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            cache_path = Path(directory) / "judgments.jsonl"
+            good = json.dumps({"key": "a", "judgment": _judgment(main_sig=0.4)})
+            _ = cache_path.write_text(f'{good}\n{{"key": "b", "judg\n{{"no_key": 1}}\n', encoding="utf-8")
+            with self.assertLogs(tj.logger, level="WARNING") as logs:
+                cache = tj.JudgmentCache(cache_path)
+
+        self.assertEqual(cast(tj.PageJudgment, cache.get("a"))["main_sig"], 0.4)
+        self.assertIsNone(cache.get("b"))
+        self.assertEqual(len(logs.output), 2)
+        self.assertIn(f"{cache_path}:2", logs.output[0])
+        self.assertIn(f"{cache_path}:3", logs.output[1])
+
+    def test_a_line_with_missing_judgment_fields_is_skipped(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            cache_path = Path(directory) / "judgments.jsonl"
+            lines = [
+                json.dumps({"key": "a", "judgment": {}}),
+                json.dumps({"key": "b", "judgment": {"part_probs": {}, "main_sig": 0.1}}),
+                json.dumps({"key": "c", "judgment": "text"}),
+                json.dumps({"key": "d", "judgment": _judgment(main_sig=0.4)}),
+            ]
+            _ = cache_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            with self.assertLogs(tj.logger, level="WARNING") as logs:
+                cache = tj.JudgmentCache(cache_path)
+
+        self.assertEqual(len(logs.output), 3)
+        for key in ("a", "b", "c"):
+            self.assertIsNone(cache.get(key))
+        self.assertEqual(cast(tj.PageJudgment, cache.get("d"))["main_sig"], 0.4)
+
+    def test_an_append_after_a_cut_off_line_starts_a_new_line(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            cache_path = Path(directory) / "judgments.jsonl"
+            _ = cache_path.write_text('{"key": "b", "judg', encoding="utf-8")
+            with self.assertLogs(tj.logger, level="WARNING"):
+                tj.JudgmentCache(cache_path).put_many([("a", _judgment(main_sig=0.4))])
+            with self.assertLogs(tj.logger, level="WARNING"):
+                cache = tj.JudgmentCache(cache_path)
+
+        self.assertEqual(cast(tj.PageJudgment, cache.get("a"))["main_sig"], 0.4)
+
+    def test_each_put_appends_complete_lines(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            cache_path = Path(directory) / "judgments.jsonl"
+            tj.JudgmentCache(cache_path).put_many([("a", _judgment()), ("b", _judgment())])
+            tj.JudgmentCache(cache_path).put_many([("c", _judgment())])
+            lines = cache_path.read_text(encoding="utf-8").splitlines()
+
+        self.assertEqual([json.loads(line)["key"] for line in lines], ["a", "b", "c"])
+
+
+class QuestionsVersionTests(unittest.TestCase):
+    def test_questions_match_the_prompt_version(self) -> None:
+        digest = hashlib.sha256(json.dumps(tj.QUESTIONS, sort_keys=True).encode("utf-8")).hexdigest()
+        self.assertEqual(
+            digest,
+            tj.TYPESAFE_QUESTIONS_SHA256,
+            "QUESTIONS changed. Cached judgments are keyed by TYPESAFE_PROMPT_VERSION, not the question "
+            + "text: set a new TYPESAFE_PROMPT_VERSION, then set TYPESAFE_QUESTIONS_SHA256 to the new hash.",
+        )
 
 
 class CoerceTypesafeFeaturesTests(unittest.TestCase):

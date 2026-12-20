@@ -8,7 +8,7 @@ The dataset is a clean, isolated artifact with two parts:
   adjudication time, the label, and adjudication provenance.
 - ``pdx.dedupe_eval_documents`` (local-only table): the full page text of every
   agreement referenced by labels.json, materialized once by
-  ``etl.utils.build_dedupe_eval_corpus``. The committed manifest
+  ``etl.tools.build_dedupe_eval_corpus``. The committed manifest
   ``etl/data/dedupe_eval/corpus_manifest.json`` (uuid -> sha256) lets consumers
   detect a missing or drifted corpus and fail loudly.
 """
@@ -37,7 +37,7 @@ LABEL_DUPLICATE: Final[str] = "duplicate"
 LABEL_NOT_DUPLICATE: Final[str] = "not_duplicate"
 
 _REBUILD_HINT: Final[str] = (
-    "run `etl/.venv/bin/python -m etl.utils.build_dedupe_eval_corpus` to "
+    "run `etl/.venv/bin/python -m etl.tools.build_dedupe_eval_corpus` to "
     "(re)materialize the corpus"
 )
 

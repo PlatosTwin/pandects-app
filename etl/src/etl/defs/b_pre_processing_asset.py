@@ -3,13 +3,13 @@
 Respects pre_processing_mode via `PipelineConfig`.
 Writes pages to `pdx.pages`; FROM_SCRATCH inserts, CLEANUP updates.
 """
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
 
+from collections.abc import Sequence
 from typing import cast
 
 import dagster as dg
 from dagster import AssetExecutionContext
-from sqlalchemy import bindparam, text
+from sqlalchemy import Row, bindparam, text
 
 from etl.defs.a_staging_asset import regular_ingest_staging_asset, staging_asset
 from etl.defs.resources import (
@@ -27,15 +27,13 @@ from etl.domain.b_pre_processing import (
     cleanup,
     pre_process,
 )
-from etl.utils.db_utils import upsert_pages
-from etl.utils.post_asset_refresh import run_post_asset_refresh, run_pre_asset_gating
+from etl.utils.db_utils import insert_or_update_pages_by_order, update_pages_by_uuid
+from etl.utils.post_asset_refresh import run_pre_asset_gating
 from etl.utils.pipeline_state_sql import canonical_pre_processing_queue_sql
 from etl.utils.logical_job_runs import (
-    mark_logical_run_stage_completed,
-    should_skip_managed_stage,
+    run_managed_stage,
     start_or_resume_logical_run,
 )
-from etl.utils.run_config import is_pre_processing_cleanup_mode, runs_single_batch
 
 
 def _run_pre_processing_from_scratch(
@@ -60,7 +58,7 @@ def _run_pre_processing_from_scratch(
         ReviewModelProtocol,
         cast(object, review_model.model(page_classifier=raw_inference_model)),
     )
-    single_batch_run = runs_single_batch(context, pipeline_config)
+    single_batch_run = pipeline_config.runs_single_batch()
     batch_size = pipeline_config.pre_processing_agreement_batch_size
     schema = db.database
     agreements_table = f"{schema}.agreements"
@@ -70,6 +68,8 @@ def _run_pre_processing_from_scratch(
         return []
     processed_agreement_uuids: set[str] = set()
 
+    # Each batch reads in one short transaction, fetches and classifies with
+    # no connection open, and writes in a second short transaction.
     while True:
         with engine.begin() as conn:
             if scoped_uuids:
@@ -95,10 +95,7 @@ def _run_pre_processing_from_scratch(
                     .scalars()
                     .all()
                 )
-            if not agreement_uuids:
-                break
-
-            rows = (
+            rows: Sequence[Row[tuple[str, str]]] = (
                 conn.execute(
                     text(
                         f"""
@@ -111,21 +108,24 @@ def _run_pre_processing_from_scratch(
                     {"uuids": agreement_uuids},
                 )
                 .fetchall()
+                if agreement_uuids
+                else []
             )
 
-            if not rows:
-                break
+        if not rows:
+            break
 
-            agreements: list[AgreementRow] = [
-                {"agreement_uuid": r[0], "url": r[1]} for r in rows
-            ]
-            staged_pages, pagination_statuses = pre_process(
-                cast(PreProcessContext, cast(object, context)),
-                agreements,
-                inference_model,
-                review_inference_model,
-            )
+        agreements: list[AgreementRow] = [
+            {"agreement_uuid": r[0], "url": r[1]} for r in rows
+        ]
+        staged_pages, pagination_statuses = pre_process(
+            cast(PreProcessContext, cast(object, context)),
+            agreements,
+            inference_model,
+            review_inference_model,
+        )
 
+        with engine.begin() as conn:
             if pagination_statuses:
                 _ = conn.execute(
                     text(
@@ -148,7 +148,7 @@ def _run_pre_processing_from_scratch(
 
             if staged_pages:
                 try:
-                    upsert_pages(staged_pages, "insert", db.database, conn)
+                    insert_or_update_pages_by_order(staged_pages, db.database, conn)
                     agreement_count = len(
                         {p.agreement_uuid for p in staged_pages if p.agreement_uuid}
                     )
@@ -163,17 +163,14 @@ def _run_pre_processing_from_scratch(
                         len(staged_pages),
                         agreement_count,
                     )
-                except Exception as e:
-                    context.log.error(f"{log_prefix}: error upserting pages: {e}")
-                    raise RuntimeError(e)
+                except Exception:
+                    context.log.exception("%s: error upserting pages", log_prefix)
+                    raise
 
-            if scoped_uuids:
-                break
-
-            last_uuid = rows[-1][0]
-
-        if single_batch_run:
+        if scoped_uuids or single_batch_run:
             break
+
+        last_uuid = cast(str, rows[-1][0])
 
     return sorted(processed_agreement_uuids)
 
@@ -209,8 +206,8 @@ def pre_processing_asset(
         cast(object, review_model.model(page_classifier=raw_inference_model)),
     )
 
-    is_cleanup = is_pre_processing_cleanup_mode(context, pipeline_config)
-    single_batch_run = runs_single_batch(context, pipeline_config)
+    is_cleanup = pipeline_config.is_pre_processing_cleanup_mode()
+    single_batch_run = pipeline_config.runs_single_batch()
 
     batch_size = pipeline_config.pre_processing_agreement_batch_size
     schema = db.database
@@ -314,47 +311,48 @@ def pre_processing_asset(
                     {"last_uuid": last_uuid, "batch_size": batch_size},
                 )
                 rows = result.fetchall()
-                if not rows:
-                    break
-                last_uuid = max(r[0] for r in rows)
+            if not rows:
+                break
+            last_uuid = max(r[0] for r in rows)
 
-                # Process existing pages
-                pages = [
+            # Process existing pages
+            pages = [
+                cast(
+                    CleanupRow,
                     cast(
-                        CleanupRow,
-                        cast(
-                            object,
-                            {
-                                "agreement_uuid": cast(str, r[0]),
-                                "page_uuid": cast(str | None, r[1]),
-                                "content": cast(str, r[2]),
-                                "page_order": cast(int, r[3]),
-                                "is_txt": cast(bool, r[4]),
-                                "is_html": cast(bool, r[5]),
-                                "gold_label": cast(str | None, r[6]),
-                                "processed_page_content": cast(str | None, r[7]),
-                                "source_page_type": cast(str | None, r[8]),
-                                "page_type_prob_front_matter": cast(float | None, r[9]),
-                                "page_type_prob_toc": cast(float | None, r[10]),
-                                "page_type_prob_body": cast(float | None, r[11]),
-                                "page_type_prob_sig": cast(float | None, r[12]),
-                                "page_type_prob_back_matter": cast(float | None, r[13]),
-                                "postprocess_modified": cast(bool | None, r[14]),
-                                "review_flag": cast(bool | None, r[15]),
-                                "validation_priority": cast(float | None, r[16]),
-                            },
-                        ),
-                    )
-                    for r in rows
-                ]
-                staged_pages = cleanup(pages, inference_model, review_inference_model)
+                        object,
+                        {
+                            "agreement_uuid": cast(str, r[0]),
+                            "page_uuid": cast(str | None, r[1]),
+                            "content": cast(str, r[2]),
+                            "page_order": cast(int, r[3]),
+                            "is_txt": cast(bool, r[4]),
+                            "is_html": cast(bool, r[5]),
+                            "gold_label": cast(str | None, r[6]),
+                            "processed_page_content": cast(str | None, r[7]),
+                            "source_page_type": cast(str | None, r[8]),
+                            "page_type_prob_front_matter": cast(float | None, r[9]),
+                            "page_type_prob_toc": cast(float | None, r[10]),
+                            "page_type_prob_body": cast(float | None, r[11]),
+                            "page_type_prob_sig": cast(float | None, r[12]),
+                            "page_type_prob_back_matter": cast(float | None, r[13]),
+                            "postprocess_modified": cast(bool | None, r[14]),
+                            "review_flag": cast(bool | None, r[15]),
+                            "validation_priority": cast(float | None, r[16]),
+                        },
+                    ),
+                )
+                for r in rows
+            ]
+            staged_pages = cleanup(pages, inference_model, review_inference_model)
 
-                if staged_pages:
+            if staged_pages:
+                with engine.begin() as conn:
                     try:
-                        upsert_pages(
-                            staged_pages, "update", db.database, conn
+                        update_pages_by_uuid(
+                            staged_pages, db.database, conn
                         )
-                        
+
                         num_agr = len(set(p["agreement_uuid"] for p in pages))
                         num_pages = len(staged_pages)
                         totals_dict["agreements"] += num_agr
@@ -363,15 +361,13 @@ def pre_processing_asset(
                         context.log.info(
                             f"Successfully updated {num_pages} pages from {num_agr} agreements. Total pages: {totals_dict['pages']}. Total agreements: {totals_dict['agreements']}"
                         )
-                        
-                    except Exception as e:
-                        context.log.error(f"Error upserting pages: {e}")
-                        raise RuntimeError(e)
+
+                    except Exception:
+                        context.log.exception("Error upserting pages")
+                        raise
 
             if single_batch_run:
                 break
-
-    run_post_asset_refresh(context, db, pipeline_config)
 
 
 @dg.asset(
@@ -386,7 +382,7 @@ def regular_ingest_pre_processing_asset(
     pipeline_config: PipelineConfig,
     staged_agreement_uuids: list[str],
 ) -> list[str]:
-    if is_pre_processing_cleanup_mode(context, pipeline_config):
+    if pipeline_config.is_pre_processing_cleanup_mode():
         raise ValueError("regular_ingest_pre_processing_asset requires FROM_SCRATCH pre_processing_mode.")
     logical_run = start_or_resume_logical_run(
         context,
@@ -401,41 +397,29 @@ def regular_ingest_pre_processing_asset(
         if logical_run is not None
         else sorted({str(agreement_uuid) for agreement_uuid in staged_agreement_uuids if agreement_uuid})
     )
-    should_skip, current_stage = should_skip_managed_stage(
-        context=context,
-        db=db,
-        job_name="regular_ingest",
-        stage_name="regular_ingest_pre_processing",
-    )
-    if should_skip:
-        context.log.info(
-            "regular_ingest_pre_processing_asset: skipping because logical run already reached %s.",
-            current_stage,
-        )
-        return scope_uuids
-    if not scope_uuids:
-        mark_logical_run_stage_completed(
-            context=context,
+
+    def _pre_process() -> list[str]:
+        if not scope_uuids:
+            return []
+        run_pre_asset_gating(context, db)
+        processed_agreement_uuids = _run_pre_processing_from_scratch(
+            context,
             db=db,
-            job_name="regular_ingest",
-            stage_name="regular_ingest_pre_processing",
+            pipeline_config=pipeline_config,
+            classifier_model=classifier_model,
+            review_model=review_model,
+            target_agreement_uuids=scope_uuids,
+            log_prefix="regular_ingest_pre_processing_asset",
         )
-        return []
-    run_pre_asset_gating(context, db)
-    processed_agreement_uuids = _run_pre_processing_from_scratch(
-        context,
-        db=db,
-        pipeline_config=pipeline_config,
-        classifier_model=classifier_model,
-        review_model=review_model,
-        target_agreement_uuids=scope_uuids,
-        log_prefix="regular_ingest_pre_processing_asset",
-    )
-    run_post_asset_refresh(context, db, pipeline_config)
-    mark_logical_run_stage_completed(
+        return processed_agreement_uuids
+
+    return run_managed_stage(
         context=context,
         db=db,
         job_name="regular_ingest",
         stage_name="regular_ingest_pre_processing",
+        log_prefix="regular_ingest_pre_processing_asset",
+        skip_if_completed=True,
+        skip_value=scope_uuids,
+        body=_pre_process,
     )
-    return processed_agreement_uuids

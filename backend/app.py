@@ -15,16 +15,14 @@ tests and tooling that still reach into this module.
 
 import os
 import random
-import re
 import time
 from pathlib import Path
-from threading import Lock
 from typing import Any, Protocol, cast
 from urllib.parse import urlencode
 
 import click
 from dotenv import load_dotenv
-from flask import Flask, Response, abort, has_app_context
+from flask import Flask, Response
 from flask_smorest import Blueprint
 from marshmallow import Schema
 from sqlalchemy import text
@@ -92,40 +90,39 @@ from backend.models.main_db import (
     TaxonomyL3,
     XML,
     agreement_latest_xml_join_condition as _agreement_latest_xml_join_condition,
-    agreement_year_expr as _agreement_year_expr,
     coalesced_section_standard_ids as _coalesced_section_standard_ids,
-    expand_tax_clause_taxonomy_standard_ids_cached as _expand_tax_clause_taxonomy_standard_ids_cached,
-    expand_taxonomy_standard_ids_cached as _expand_taxonomy_standard_ids_cached,
-    main_db_schema_from_env as _main_db_schema_from_env,
     metadata as _main_db_metadata,
     parse_section_standard_ids as _parse_section_standard_ids,
+    schema_prefix as _schema_prefix,
     section_latest_xml_join_condition as _section_latest_xml_join_condition,
-    standard_id_filter_expr as _standard_id_filter_expr,
-    standard_id_agreement_filter_expr as _standard_id_agreement_filter_expr,
-    tax_clause_standard_id_filter_expr as _tax_clause_standard_id_filter_expr,
-    year_from_filing_date_value as _year_from_filing_date_value,
 )
-from backend.routes.deps import (
+from backend.core.deps import (
     AgreementsDeps,
     AuthDeps,
     ReferenceDataDeps,
-    SectionsDeps,
     SectionsServiceDeps,
 )
+from backend.routes.deps import SectionsDeps
 from backend.routes.sections import register_sections_routes
 from backend.routes.agreements import register_agreements_routes
 from backend.routes.reference_data import register_reference_data_routes
 from backend.routes.tax_clauses import TaxClausesDeps, register_tax_clauses_routes
+from backend.routes.transaction_charts import (
+    TransactionChartsDeps,
+    register_transaction_charts_routes,
+)
+from backend.services.transaction_charts_service import (
+    chart_store_from_env,
+    transaction_charts_enabled,
+)
 from backend.routes.auth import register_auth_routes
 from backend.routes.favorites import FavoritesDeps, register_favorites_routes
 from backend.services.tax_clauses_service import TaxClausesServiceDeps
 from backend.mcp.routes import McpDeps, register_mcp_routes
 from backend.routes.telemetry import register_telemetry_routes
 from backend.core import rate_limit as _rate_limit
-from backend.core.config import (
-    app_config_map as _app_config_map,
-    configure_app as _configure_app_core,
-)
+from backend.core.config import configure_app as _configure_app_core
+from backend.core.ids import UUID_RE
 from backend.core.errors import (
     json_error as _json_error,
     register_error_handlers as _register_error_handlers,
@@ -138,15 +135,8 @@ from backend.core.hooks import (
     set_security_headers as _set_security_headers_core,
 )
 from backend.core.runtime_utils import (
-    current_app_object as _current_app_object,
-    decode_agreements_cursor as _decode_agreements_cursor,
-    dedupe_preserve_order as _dedupe_preserve_order,
-    encode_agreements_cursor as _encode_agreements_cursor,
     load_json as _core_load_json,
     load_query as _core_load_query,
-    pagination_metadata as _pagination_metadata,
-    row_mapping_as_dict as _row_mapping_as_dict,
-    to_int as _to_int,
     utc_now as _utc_now,
     utc_today as _utc_today,
 )
@@ -196,24 +186,15 @@ from backend.auth.session_runtime import (
     set_auth_cookies as _set_auth_cookies,
     set_csrf_cookie as _set_csrf_cookie,
 )
-from backend.search_counts import (
-    cached_exact_query_count as _search_counts_cached_exact_query_count,
-)
+from backend.services import search_counts as _search_counts
+from backend.services.search_counts import cached_exact_query_count as _cached_exact_query_count
+from backend.services import agreements_service
 from backend.services import dumps as _dumps
 from backend.services import notifications as _notifications
-from backend.services.sections_service import (
-    estimated_latest_sections_search_table_rows as _svc_estimated_latest_sections_search_table_rows,
-    estimated_query_row_count as _svc_estimated_query_row_count,
-)
 from backend.services.side_effects import record_request_usage as _record_request_usage
 
 # Retained for tests and modules that still import `metadata` from `backend.app`.
 metadata = _main_db_metadata
-
-_SKIP_MAIN_DB_REFLECTION = os.environ.get("SKIP_MAIN_DB_REFLECTION", "").strip() == "1"
-_ENABLE_MAIN_DB_REFLECTION = (
-    os.environ.get("ENABLE_MAIN_DB_REFLECTION", "1").strip() != "0"
-)
 
 # ── Re-exports (tests and app-module indirection) ─────────────────────────
 # Mutable state is the same object as in the owning module, so `.clear()` and
@@ -232,18 +213,16 @@ _check_account_login_rate_limit = _rate_limit.check_account_login_rate_limit
 _record_account_login_failure = _rate_limit.record_account_login_failure
 _record_account_login_success = _rate_limit.record_account_login_success
 _account_login_key = _rate_limit.account_login_key
+_account_code_attempt = _rate_limit.account_code_attempt
 
 _api_key_last_used_touch_state = _api_keys.api_key_last_used_touch_state
-_DUMMY_API_KEY_HASH = _api_keys.DUMMY_API_KEY_HASH
 _lookup_api_key = _api_keys.lookup_api_key
 _create_api_key = _api_keys.create_api_key
 _permanently_delete_api_key = _api_keys.permanently_delete_api_key
 _should_touch_api_key_last_used = _api_keys.should_touch_api_key_last_used
 
 _current_access_context = _access.current_access_context
-_require_user = _access.require_user
 _require_verified_user = _access.require_verified_user
-_user_id_is_verified = _access.user_id_is_verified
 _access_account_predates_today = _access.access_account_predates_today
 _temporary_access_gate = _access.temporary_access_gate
 
@@ -251,26 +230,12 @@ _send_signup_notification_email = _notifications.send_signup_notification_email
 _send_flag_notification_email = _notifications.send_flag_notification_email
 _is_agreement_section_eligible = _notifications.is_agreement_section_eligible
 
-R2_BUCKET_NAME = _dumps.R2_BUCKET_NAME
-R2_ENDPOINT = _dumps.R2_ENDPOINT
-PUBLIC_DEV_BASE = _dumps.PUBLIC_DEV_BASE
-_fetch_latest_dump_version = _dumps.fetch_latest_dump_version
-_r2_client: _dumps.S3Client | None = _dumps.build_r2_client()
-client = _r2_client
+# backend/tests/test_mcp.py clears this between tests.
+_search_count_cache = _search_counts.search_count_store
 
-# Contract surface consumed by `backend.routes.auth` via app_module indirection.
-_AUTH_SCHEMA_EXPORTS = (
-    AuthApiKeySchema,
-    AuthDeleteAccountSchema,
-    AuthExternalSubjectLinkSchema,
-    AuthFlagInaccurateSchema,
-)
-_SECTION_ID_RE = re.compile(
-    r"^(?:[0-9a-fA-F]{16}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
-)
-_UUID_RE = re.compile(
-    r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-)
+R2_BUCKET_NAME = _dumps.R2_BUCKET_NAME
+PUBLIC_BULK_BASE_URL = _dumps.PUBLIC_BULK_BASE_URL
+_r2_client: _dumps.S3Client | None = _dumps.build_r2_client()
 
 
 class _ApiExtension(Protocol):
@@ -283,66 +248,12 @@ class _ApiExtension(Protocol):
         ...
 
 
-# ── Cached exact result counts for paginated search ───────────────────────
-# A search's match count depends only on its filter signature, so it is the
-# same on every page. Memoizing it per signature turns one COUNT-per-page into
-# one COUNT-per-search; values stay exact, just reused while fresh.
-_SEARCH_COUNT_CACHE_TTL_SECONDS = float(os.environ.get("SEARCH_COUNT_CACHE_TTL_SECONDS", "120"))
-_SEARCH_COUNT_CACHE_MAX_KEYS = int(os.environ.get("SEARCH_COUNT_CACHE_MAX_KEYS", "10000"))
-_search_count_cache: dict[str, tuple[float, int]] = {}
-_search_count_cache_lock = Lock()
 _SEARCH_EXPLAIN_ESTIMATE_ENABLED = (
     os.environ.get("SEARCH_EXPLAIN_ESTIMATE_ENABLED", "1").strip() != "0"
 )
 
 
-def _cached_exact_query_count(query: object, *, cache_key: str | None) -> int:
-    """Exact COUNT(*) for a search query, memoized per filter signature + dump.
-
-    `cache_key=None` bypasses the cache for an authoritative fresh count.
-    """
-    namespaced_key = (
-        None if cache_key is None else f"{_dumps.current_dump_version_token()}|{cache_key}"
-    )
-    return _search_counts_cached_exact_query_count(
-        query=query,
-        cache_key=namespaced_key,
-        cache=_search_count_cache,
-        lock=_search_count_cache_lock,
-        ttl_seconds=_SEARCH_COUNT_CACHE_TTL_SECONDS,
-        max_keys=_SEARCH_COUNT_CACHE_MAX_KEYS,
-        to_int=_to_int,
-        now=time.time,
-    )
-
-
 # ── Small adapters handed to route deps ───────────────────────────────────
-def _schema_prefix() -> str:
-    """Return the configured schema prefix for raw SQL assembly."""
-    if has_app_context():
-        config = _app_config_map(_current_app_object())
-        raw = config.get("MAIN_DB_SCHEMA", "")
-        value = raw.strip() if isinstance(raw, str) else ""
-    else:
-        value = _main_db_schema_from_env()
-    return f"{value}." if value else ""
-
-
-def _redact_agreement_xml(
-    xml_content: str, *, focus_section_uuid: str | None, neighbor_sections: int
-) -> str:
-    from backend.redaction import redact_agreement_xml
-
-    try:
-        return redact_agreement_xml(
-            xml_content,
-            focus_section_uuid=focus_section_uuid,
-            neighbor_sections=neighbor_sections,
-        )
-    except ValueError as exc:
-        abort(400, description=str(exc))
-
-
 def _load_json(schema: Schema) -> dict[str, object]:
     return _core_load_json(schema, json_error=_json_error)
 
@@ -367,38 +278,7 @@ def _build_sections_service_deps() -> SectionsServiceDeps:
         SectionTextSearch=SectionTextSearch,
         Sections=Sections,
         _SEARCH_EXPLAIN_ESTIMATE_ENABLED=_SEARCH_EXPLAIN_ESTIMATE_ENABLED,
-        _to_int=_to_int,
         _cached_exact_query_count=_cached_exact_query_count,
-        _estimated_query_row_count=_estimated_query_row_count,
-        _estimated_latest_sections_search_table_rows=_estimated_latest_sections_search_table_rows,
-        _row_mapping_as_dict=_row_mapping_as_dict,
-        _pagination_metadata=_pagination_metadata,
-        _dedupe_preserve_order=_dedupe_preserve_order,
-        _expand_taxonomy_standard_ids_cached=_expand_taxonomy_standard_ids_cached,
-        _standard_id_filter_expr=_standard_id_filter_expr,
-        _parse_section_standard_ids=_parse_section_standard_ids,
-        _year_from_filing_date_value=_year_from_filing_date_value,
-    )
-
-
-_shared_sections_service_deps: SectionsServiceDeps | None = None
-
-
-def _sections_service_deps_for_estimates() -> SectionsServiceDeps:
-    """One deps instance for the row-estimate adapters, built on first use."""
-    global _shared_sections_service_deps
-    if _shared_sections_service_deps is None:
-        _shared_sections_service_deps = _build_sections_service_deps()
-    return _shared_sections_service_deps
-
-
-def _estimated_query_row_count(query: object) -> int | None:
-    return _svc_estimated_query_row_count(_sections_service_deps_for_estimates(), query)
-
-
-def _estimated_latest_sections_search_table_rows() -> int | None:
-    return _svc_estimated_latest_sections_search_table_rows(
-        _sections_service_deps_for_estimates()
     )
 
 
@@ -414,13 +294,7 @@ def _build_tax_clauses_service_deps() -> TaxClausesServiceDeps:
         TaxClauseTaxonomyL2=TaxClauseTaxonomyL2,
         TaxClauseTaxonomyL3=TaxClauseTaxonomyL3,
         XML=XML,
-        _to_int=_to_int,
         _cached_exact_query_count=_cached_exact_query_count,
-        _row_mapping_as_dict=_row_mapping_as_dict,
-        _pagination_metadata=_pagination_metadata,
-        _expand_tax_clause_taxonomy_standard_ids_cached=_expand_tax_clause_taxonomy_standard_ids_cached,
-        _tax_clause_standard_id_filter_expr=_tax_clause_standard_id_filter_expr,
-        _year_from_filing_date_value=_year_from_filing_date_value,
     )
 
 
@@ -452,36 +326,17 @@ def _build_route_deps() -> tuple[SectionsDeps, AgreementsDeps, ReferenceDataDeps
         TaxClauseTaxonomyL3=TaxClauseTaxonomyL3,
         ReaderIndex=ReaderIndex,
         XML=XML,
-        _SECTION_ID_RE=_SECTION_ID_RE,
-        _agreement_latest_xml_join_condition=_agreement_latest_xml_join_condition,
-        _agreement_year_expr=_agreement_year_expr,
-        _coalesced_section_standard_ids=_coalesced_section_standard_ids,
         _current_access_context=_current_access_context,
-        _decode_agreements_cursor=_decode_agreements_cursor,
-        _expand_taxonomy_standard_ids_cached=_expand_taxonomy_standard_ids_cached,
-        _expand_tax_clause_taxonomy_standard_ids_cached=_expand_tax_clause_taxonomy_standard_ids_cached,
-        _tax_clause_standard_id_filter_expr=_tax_clause_standard_id_filter_expr,
-        _encode_agreements_cursor=_encode_agreements_cursor,
         _load_query=_load_query,
-        _pagination_metadata=_pagination_metadata,
-        _parse_section_standard_ids=_parse_section_standard_ids,
-        _redact_agreement_xml=_redact_agreement_xml,
-        _row_mapping_as_dict=_row_mapping_as_dict,
         _schema_prefix=_schema_prefix,
-        _section_latest_xml_join_condition=_section_latest_xml_join_condition,
-        _standard_id_filter_expr=_standard_id_filter_expr,
-        _standard_id_agreement_filter_expr=_standard_id_agreement_filter_expr,
         _cached_exact_query_count=_cached_exact_query_count,
-        _estimated_query_row_count=_estimated_query_row_count,
-        _to_int=_to_int,
-        _year_from_filing_date_value=_year_from_filing_date_value,
         db=db,
     )
     reference_data_deps = ReferenceDataDeps(
         Counsel=Counsel,
         NaicsSector=NaicsSector,
         NaicsSubSector=NaicsSubSector,
-        PUBLIC_DEV_BASE=PUBLIC_DEV_BASE,
+        PUBLIC_BULK_BASE_URL=PUBLIC_BULK_BASE_URL,
         R2_BUCKET_NAME=R2_BUCKET_NAME,
         TaxClauseTaxonomyL1=TaxClauseTaxonomyL1,
         TaxClauseTaxonomyL2=TaxClauseTaxonomyL2,
@@ -493,8 +348,8 @@ def _build_route_deps() -> tuple[SectionsDeps, AgreementsDeps, ReferenceDataDeps
         db=db,
     )
 
-    # The three wrappers below resolve their target through this module at
-    # call time, so tests can swap `backend.app._oauth_fetch_json` and friends.
+    # The wrappers below resolve their target through this module at call
+    # time, so tests can swap `backend.app._oauth_fetch_json` and friends.
     def _oauth_fetch_json_for_routes(
         url: str,
         *,
@@ -516,6 +371,11 @@ def _build_route_deps() -> tuple[SectionsDeps, AgreementsDeps, ReferenceDataDeps
 
     def _verify_turnstile_token_for_routes(*, token: str) -> None:
         _verify_turnstile_token(token=token)
+
+    def _is_agreement_section_eligible_for_routes(
+        agreement_uuid: str, section_uuid: str | None
+    ) -> bool:
+        return _is_agreement_section_eligible(agreement_uuid, section_uuid)
 
     def _authenticate_external_identity_for_routes(
         *, access_token: str, provider_name: str | None = None
@@ -546,12 +406,13 @@ def _build_route_deps() -> tuple[SectionsDeps, AgreementsDeps, ReferenceDataDeps
         LegalAcceptance=LegalAcceptance,
         _LEGAL_DOCS=_LEGAL_DOCS,
         _SESSION_COOKIE_NAME=_SESSION_COOKIE_NAME,
-        _UUID_RE=_UUID_RE,
+        _UUID_RE=UUID_RE,
         _auth_db_is_configured=_auth_db_is_configured,
         _auth_enumeration_delay=_auth_enumeration_delay,
         _check_account_login_rate_limit=_check_account_login_rate_limit,
         _record_account_login_failure=_record_account_login_failure,
         _record_account_login_success=_record_account_login_success,
+        _account_code_attempt=_account_code_attempt,
         _auth_is_mocked=_auth_is_mocked,
         _auth_session_transport=_auth_session_transport,
         _authenticate_external_identity=_authenticate_external_identity_for_routes,
@@ -562,7 +423,7 @@ def _build_route_deps() -> tuple[SectionsDeps, AgreementsDeps, ReferenceDataDeps
         _ensure_current_legal_acceptances=_ensure_current_legal_acceptances,
         _frontend_base_url=_frontend_base_url,
         _oidc_fetch_json=_oauth_fetch_json_for_routes,
-        _is_agreement_section_eligible=_is_agreement_section_eligible,
+        _is_agreement_section_eligible=_is_agreement_section_eligible_for_routes,
         _is_email_like=_is_email_like,
         _issue_session_token=_issue_session_token,
         _load_json=_load_json,
@@ -681,6 +542,20 @@ def _register_blueprints(target_app: Flask) -> None:
     api_ext.register_blueprint(counsel_blp)
     api_ext.register_blueprint(dumps_blp)
     api_ext.register_blueprint(changelog_blp)
+    # Transaction structure charts are off unless TRANSACTION_CHARTS_ENABLED=1,
+    # so the public API and its OpenAPI spec do not change by default.
+    if transaction_charts_enabled():
+        api_ext.register_blueprint(
+            register_transaction_charts_routes(
+                deps=TransactionChartsDeps(
+                    chart_store=chart_store_from_env(db=db),
+                    agreement_metadata=lambda agreement_uuid: agreements_service.get_agreement_row(
+                        agreements_deps, agreement_uuid, include_xml=False
+                    ),
+                    is_authenticated=lambda: _current_access_context().is_authenticated,
+                )
+            )
+        )
     target_app.register_blueprint(register_telemetry_routes())
     target_app.register_blueprint(
         register_mcp_routes(

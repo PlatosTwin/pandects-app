@@ -24,18 +24,41 @@ The public download and private production restore use separate table sets:
 - `public_tables.txt` — public SQL dump tables, shared by `push_to_r2.sh` and the docs generator.
 - `private_restore_tables.txt` — internal serving tables added only to the private logical backup used for production restore.
 - `dump_row_filters.txt` — tables dumped with a `WHERE` condition, in both dumps. `xml` is dumped with `latest = 1`: the local table keeps every superseded version, but the dumps hold only each agreement's latest version (verified or not). Every recorded row count (restore manifest, changelog stats) counts only the dumped rows.
+- `table_lists.py` — the one Python reader of the three files above. Everything after `#` on a line is a comment. `push_to_r2.sh` has bash readers with the same comment and blank-line rules, and a test checks that its bash table reader gives the same result. The bash row filter loop stops the push when a line names a table but no condition, while the Python reader skips that line. The bash table reader deletes all whitespace in a line (`foo bar` becomes `foobar`), while the Python reader keeps it.
+- `r2_publish.py` — the Python steps of `push_to_r2.sh`: `validate-private` (the private table gate and the restore row counts), `upload` (artifacts, manifests and the `latest.*` pointers) and `upload-changelog`. Run `bulk/.venv/bin/python3 bulk/r2_publish.py --help` for the arguments.
+- `bulk_common.py` — code that the push and `restore_from_r2.py` share: the R2 constants, the FULLTEXT settings and integrity queries, the upload and download progress line, and the database option file writers. The bulk image copies it next to `restore_from_r2.py`.
 - `schema_docs/table_docs.yml` — hand-written table/column descriptions.
 - `schema_docs/generate_schema_docs.py` — introspects the live MariaDB schema, merges the descriptions, and regenerates two checked-in artifacts: `schema_docs/pandects.dbml` (published to [dbdocs.io](https://dbdocs.io/nmbogdan/Pandects) by `.github/workflows/publish-dbdocs.yml`) and `docs/docs/guides/bulk-data-schema.md` (deployed with the docs site).
 
 `push_to_r2.sh` runs the generator before every dump and aborts if a dumped table or column lacks a description — so a schema change cannot reach the public dump undocumented. If the generated files change, commit and push them; CI updates dbdocs.io and the docs site.
 
+To run the generator standalone:
+
+```bash
+bulk/.venv/bin/python3 bulk/schema_docs/generate_schema_docs.py
+```
+
 The promoted private manifest records both table sets and exact row counts for
-every restored table. Before upload, `push_to_r2.sh` requires the private search
+every restored table. The public table counts come from the changelog precheck,
+which counts the public tables once; the private table gate counts only the
+private tables. Before upload, `push_to_r2.sh` requires the private search
 table to match the current searchable section set (including source-content
 hashes), use the expected default InnoDB FULLTEXT settings, and have its required
 FULLTEXT index. `restore_from_r2.py` verifies that every non-empty table has schema
 and data artifacts before resetting production, then validates all row counts,
 FULLTEXT settings, and source/hash coverage after loading.
+
+Neither script puts the database password on a command line. `push_to_r2.sh`
+writes it to two option files (mode 0600, in a private temporary folder that
+the script removes on exit) and passes `--defaults-extra-file` to `mydumper` and
+`mysqldump`. `restore_from_r2.py` does the same for `mariadb` and passes
+`--defaults-file` to `myloader`. The password must not contain a line break.
+The `mydumper` and `myloader` files always put the password in double quotes,
+because both programs remove one pair of quotes around a value. Before the
+drop, `restore_from_r2.py` checks both files: it runs `SELECT 1` through
+`mariadb`, and runs `myloader` on a folder that holds only a `metadata` file
+with an empty `[config]` group. That `myloader` run connects and sets session
+options, but loads nothing. A failed `SELECT 1` shows the `mariadb` error text.
 
 Release order matters: build, converge, validate, and swap the local serving table;
 publish and verify a manifest-v2 snapshot; deploy the matching restore image; restore
@@ -54,6 +77,14 @@ SQL script with one `CREATE TABLE` per table. The logical backup runs a second
 data files into the main directory, and merges its table section into the main
 `metadata` file, so myloader restores one directory. The two passes are
 separate snapshots, which is one more reason to quiesce writes during the dump.
+
+A full push publishes to the public bucket, so it has two guards. First it
+fetches `origin/main` and stops unless `HEAD` is that commit and nothing under
+`bulk/`, `docs/docs/guides/bulk-data-schema.md` or
+`docs/docs/guides/changelog.md` has local changes (untracked files count;
+ignored files such as `bulk/.env` and `bulk/.venv` do not). Then it prints the
+commit and asks you to type `publish`; any other answer stops the push before
+any dump or upload. `--dump-only` skips both guards.
 
 To try the dumps without uploading anything, run only the dump step into an
 empty scratch directory (optionally limited to a few tables):
@@ -76,21 +107,46 @@ restore is still running when the script is interrupted or times out, it
 leaves the restore machine and the scaled-up DB alone and prints how to finish
 by hand. Expect it to run for hours: the 2026-09 restore took 4h13m, most
 of it building the `section_text_search` FULLTEXT index during load,
-because the image's mydumper 0.10.0 cannot defer key creation. Deploy the
-restore image first whenever the restore script changed:
+because the image's mydumper 0.10.0 cannot defer key creation.
+
+`restore_prod.sh` stops before it changes anything unless both of these hold:
+
+- The newest `pandects-bulk` release has an image labeled `bulk-<commit>`, and
+  every file the image is built from (`bulk/Dockerfile` and its `COPY`
+  sources) is the same at that commit as on `origin/main`. Deploy the image
+  from a clean checkout of `origin/main`, so the label names what was built.
+- The `pandects-bulk` app has a `MARIADB_PASSWORD` secret. The restore machine
+  reads the password from it, so the password is never in the machine config
+  or on a command line. The script does not read a password from your shell.
+
+### Production restore setup
+
+Set the secret once, and again whenever the `panda` password changes. The
+password is read without echo and piped to `fly`, so it is not on a command
+line. The import is not staged, so Fly applies the new secret right away;
+then the image deploy below makes a new release with it.
 
 ```bash
-cd bulk && fly deploy --app pandects-bulk
-MARIADB_PASSWORD=... bash bulk/restore_prod.sh
+read -r -s -p 'panda password: ' PW; echo
+printf 'MARIADB_PASSWORD=%s\n' "$PW" | fly secrets import --app pandects-bulk; unset PW
+fly secrets list --app pandects-bulk   # MARIADB_PASSWORD is listed
 ```
+
+Deploy the image whenever an image file changed (the script tells you), and
+after you set or change the secret:
+
+```bash
+git switch main && git pull --ff-only
+cd bulk && fly deploy --app pandects-bulk --image-label "bulk-$(git rev-parse HEAD)" && cd ..
+bash bulk/restore_prod.sh
+```
+
+Not yet confirmed on a real restore: that a machine made by
+`fly machine run` gets the app's `MARIADB_PASSWORD` secret. The R2 keys
+already reach it the same way. If it does not, `restore_from_r2.py` stops
+with "Missing MARIADB_PASSWORD" before it touches the database.
 
 Before resetting production, `restore_from_r2.py` probes `myloader --help` and passes `--optimize-keys AFTER_IMPORT_PER_TABLE`, `--innodb-optimize-keys`, or no key-optimization flag depending on what the installed build advertises; it aborts before the drop if myloader cannot run.
-
-To run it standalone:
-
-```bash
-bulk/.venv/bin/python3 bulk/schema_docs/generate_schema_docs.py
-```
 
 ## Changelog
 
@@ -119,28 +175,88 @@ Failure recovery:
 
 - Push fails **before** step 3b (dump or upload failed): the repo is
   untouched; fix the cause and re-run the whole script.
+- Push fails **while it updates the `latest.*` pointers** (end of step 3):
+  every artifact is already uploaded. The script copies the pointers in this
+  order and prints each copy (`↪ <pointer> <= <source key>`):
+  `logical_backups/latest.tar.gz`, `logical_backups/latest.tar.gz.sha256`,
+  `logical_backups/latest.json`, `dumps/latest.sql.gz`,
+  `dumps/latest.sql.gz.sha256`, then `dumps/latest.json`. The backend reads
+  `dumps/latest.json`, so the public dump version changes only at the last
+  copy. Copy the remaining pointers by hand from the keys in the log
+  (`logical_backups/` pointers private, `dumps/` pointers public-read). Then
+  roll the changelog release (step 3b) by hand. The failed push keeps its
+  session folder `<BACKUP_ROOT>/<ts>/` (`/tmp/db_sync_artifacts/<ts>/` unless
+  `BULK_ARTIFACT_ROOT` is set), which holds the precheck's `row_counts.json`
+  and the dump checksum file:
+
+  ```bash
+  TS=<ts>   # the push timestamp, YYYY-MM-DD_HH-MM-SS
+  SESSION=/tmp/db_sync_artifacts/$TS
+  bulk/.venv/bin/python3 bulk/changelog/render_changelog.py release \
+    --version "${TS%%_*}" \
+    --released "$(date -u +"%Y-%m-%dT%H:%M:%SZ")" \
+    --dump-sha256 "$(cut -d' ' -f1 "$SESSION/public_$TS.sql.gz.sha256")" \
+    --dump-key "dumps/public_$TS.sql.gz" \
+    --dbml bulk/schema_docs/pandects.dbml \
+    --counts-in "$SESSION/row_counts.json" \
+    --json-out "$SESSION/changelog.json"
+  ```
+
+  Then upload `$SESSION/changelog.json` as in the next item. Or re-run the
+  whole script, which publishes a new timestamp.
 - Push fails **at step 3c** (roll-up done, changelog upload failed): do not
   revert the repo — the release is already stamped for a published dump.
-  Re-render and upload by hand:
+  Re-render and upload by hand. `r2_publish.py upload-changelog` does not
+  read `bulk/.env`, so export `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`
+  in the shell first:
 
   ```bash
   bulk/.venv/bin/python3 bulk/changelog/render_changelog.py render --json-out /tmp/changelog.json
-  # then upload /tmp/changelog.json to dumps/changelog_<ts>.json and copy it
-  # over dumps/changelog.json (both public-read). <ts> is the dump timestamp —
-  # it's recorded as "changelog_key" in dumps/latest.json.
+  bulk/.venv/bin/python3 bulk/r2_publish.py upload-changelog \
+    --timestamp <ts> --changelog-json /tmp/changelog.json
+  # <ts> is the dump timestamp (YYYY-MM-DD_HH-MM-SS). It is in the
+  # "changelog_key" of dumps/latest.json.
   ```
+
+- A failed push keeps its local artifacts, often several GB, in
+  `/tmp/db_sync_artifacts/<timestamp>/` (or under `$BULK_ARTIFACT_ROOT` when
+  that is set). The script prints the path and size on failure. Delete the
+  folder when you no longer need it.
 
 ## Environment variables
 
-See:
-
-- `bulk/.env.example`
-- root `ENVIRONMENT.md`
-
 This directory expects private MariaDB and Cloudflare R2 credentials for real use.
+
+`push_to_r2.sh` and the two Python tools it runs:
+
+| Key | Source | Default |
+|---|---|---|
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | `bulk/.env` (see `bulk/.env.example`) or the shell | none; required for a full push |
+| `MARIADB_HOST`, `MARIADB_USER`, `MARIADB_PASSWORD`, `MARIADB_DATABASE` | `backend/.env` or the shell | none; required |
+| `MARIADB_PORT` | `backend/.env` or the shell | `3306` |
+| `MYDUMPER_THREADS` | `backend/.env` or the shell | `6` |
+| `MYDUMPER_ROWS` | `backend/.env` or the shell | `100000` |
+| `BULK_ARTIFACT_ROOT` | the shell | `/tmp/db_sync_artifacts` |
+
+`push_to_r2.sh` reads only the two R2 keys from `bulk/.env` and ignores every
+other line there. It sources `backend/.env` after start-up, so a value there
+wins over the same key in the shell.
+
+`restore_from_r2.py` reads its settings from the machine's environment.
+`restore_prod.sh` passes `MARIADB_HOST`, `MARIADB_PORT`, `MARIADB_USER`,
+`MARIADB_DATABASE` and `MYLOADER_THREADS` with `--env`. It does not pass
+`MARIADB_PASSWORD` or the R2 keys, so they must already be secrets on the
+`pandects-bulk` app. `MYLOADER_THREADS` defaults to `2` in
+`restore_from_r2.py` and to `4` in `restore_prod.sh`. The other
+`restore_prod.sh` overrides are listed in the comment at the top of that script.
+
+See also the root `ENVIRONMENT.md`.
 
 ## Maintainer-only dependencies and quirks
 
+- The bulk image (`bulk/Dockerfile`) uses Python 3.12, while the backend and
+  ETL use Python 3.11. The bulk scripts run only in that image and in
+  `bulk/.venv`, so the two versions do not need to match.
 - requires access to the source MariaDB data
 - requires R2 credentials for upload
 - publishes public artifacts and should be treated as an operational workflow, not a casual contributor entrypoint

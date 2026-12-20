@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
-import type { ResultsDensity } from "@/components/ResultsToolbar";
+import type { ResultsDensity } from "@/components/search/ResultsToolbar";
 
 export interface ResultRowProps {
   selected: boolean;

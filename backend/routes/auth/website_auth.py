@@ -29,14 +29,13 @@ from backend.routes.auth.zitadel_api import (
     ZitadelEmailVerificationRequiredError,
 )
 from backend.routes.auth.zitadel_config import (
+    _add_zitadel_resource_audience,
     _decode_zitadel_id_token,
     _website_zitadel_redirect_uri,
-    _zitadel_audience,
     _zitadel_client_id,
-    _zitadel_resource,
     _zitadel_token_endpoint,
 )
-from backend.routes.deps import AuthDeps
+from backend.core.deps import AuthDeps
 
 
 def no_store(resp: Response) -> Response:
@@ -46,6 +45,15 @@ def no_store(resp: Response) -> Response:
 
 def website_auth_error_response(message: str, *, code: int = 400) -> Response:
     return no_store(make_response(jsonify({"message": message, "error": "auth_failed"}), code))
+
+
+# Pending-cookie field, set only when the caller proved who they are before
+# the terms prompt.
+_PENDING_IDENTITY_PROVEN_FIELD = "identity_proven"
+
+
+def pending_identity_proven(pending: dict[str, str]) -> bool:
+    return pending.get(_PENDING_IDENTITY_PROVEN_FIELD) == "1"
 
 
 def _user_payload(user: Any) -> dict[str, object]:
@@ -210,8 +218,11 @@ class WebsiteAuthService:
         return resp
 
     def pending_website_auth_response(
-        self, *, user: Any, next_path: str, action: str, provider_name: str
+        self, *, user: Any, next_path: str, action: str, provider_name: str, identity_proven: bool
     ) -> Response:
+        """Ask for the terms. ``identity_proven`` says whether the caller proved who they
+        are (password, provider callback, emailed code); /zitadel/finalize gives a session
+        only then. The sign-up form proves nothing."""
         resp = no_store(
             make_response(
                 jsonify(
@@ -223,15 +234,15 @@ class WebsiteAuthService:
                 )
             )
         )
-        _set_zitadel_pending_cookie(
-            resp,
-            {
-                "user_id": user.id,
-                "next": next_path,
-                "action": action,
-                "provider": provider_name,
-            },
-        )
+        cookie_payload = {
+            "user_id": user.id,
+            "next": next_path,
+            "action": action,
+            "provider": provider_name,
+        }
+        if identity_proven:
+            cookie_payload[_PENDING_IDENTITY_PROVEN_FIELD] = "1"
+        _set_zitadel_pending_cookie(resp, cookie_payload)
         return resp
 
     def verification_required_response(self, *, user: Any, next_path: str) -> Response:
@@ -302,6 +313,7 @@ class WebsiteAuthService:
                 next_path=next_path,
                 action=action,
                 provider_name=provider_name,
+                identity_proven=True,
             )
 
         deps._record_signon_event(user_id=user.id, provider=provider_name, action=action)
@@ -352,10 +364,16 @@ class WebsiteAuthService:
     def confirm_email_verification(self, *, user_id: str, code: str, next_path: str) -> Response:
         deps = self.deps
         try:
-            _ = self.zitadel_api.json(
-                path=f"/v2/users/{user_id}/email/verify",
-                json_body={"verificationCode": code},
-            )
+            # The service token is fetched outside the limiter, so a failure of
+            # the backend's own credentials never counts against the user id.
+            token = self.zitadel_api.access_token()
+            with deps._account_code_attempt(user_id):
+                _ = self.zitadel_api.request_with_token(
+                    path=f"/v2/users/{user_id}/email/verify",
+                    method="POST",
+                    json_body={"verificationCode": code},
+                    token=token,
+                )
             external_identity = self.zitadel_api.user_identity(user_id=user_id)
             return self.complete_website_auth_for_identity(
                 external_identity=external_identity,
@@ -393,23 +411,24 @@ class WebsiteAuthService:
     # -- password login -------------------------------------------------------
 
     def _pending_login_block(self, *, user: Any) -> None:
-        has_legal = self.deps._user_has_current_legal_acceptances(user_id=user.id)
-        blocked_reason: str | None = None
-        if user.email_verified_at is None and not has_legal:
-            blocked_reason = "You need to accept the terms and verify your email before signing in."
-        elif user.email_verified_at is None:
-            blocked_reason = "Verify your email before signing in."
-        elif not has_legal:
-            blocked_reason = "You need to accept the terms before signing in."
-        if blocked_reason is not None:
-            # All three abort branches reveal "account exists with a Zitadel
-            # link" via a local fast-path. Delay so the timing matches a real
-            # Zitadel round-trip. Pay the delay only on the abort path —
-            # adding it to the pass-through (verified + legal user) would slow
-            # the legitimate login by ~250ms and create a new timing oracle
-            # vs. the no-link path.
-            self.deps._auth_enumeration_delay()
-            abort(400, description=blocked_reason)
+        # Only an unverified email blocks here, and the answer is always "verify
+        # your email": the sign-in page then offers to resend the email, and
+        # the verify link shows the inline terms prompt if terms are missing.
+        # A verified account that only lacks current legal acceptances (a
+        # pre-provisioned account, or one whose terms changed) continues to
+        # Zitadel: a correct password then gets the inline `legal_required`
+        # prompt from complete_website_auth_for_identity, and a wrong one gets
+        # the usual 401. Neither case may point the user at /signup, which
+        # the access lockdown disables.
+        if user.email_verified_at is not None:
+            return
+        # This abort reveals "account exists with a Zitadel link" via a local
+        # fast-path. Delay so the timing matches a real Zitadel round-trip.
+        # Pay the delay only on the abort path: adding it to the pass-through
+        # (verified user) would slow the legitimate login by ~250ms and create
+        # a new timing oracle vs. the no-link path.
+        self.deps._auth_enumeration_delay()
+        abort(400, description="Verify your email before signing in.")
 
     def _password_identity(self, *, email: str, password: str):
         deps = self.deps
@@ -443,9 +462,9 @@ class WebsiteAuthService:
 
         existing_user = self._local_user_by_email(email=email)
         if existing_user is not None and self._zitadel_link_for_user(user=existing_user) is not None:
-            # Aborts with 400 when this account is pending (unverified email /
-            # missing legal), after a delay so the abort-vs-Zitadel timing is
-            # indistinguishable. Otherwise continue to the real Zitadel call
+            # Aborts with 400 when this account's email is unverified, after a
+            # delay so the abort-vs-Zitadel timing is indistinguishable. Missing
+            # legal acceptances do not block here; they get the inline prompt. Otherwise continue to the real Zitadel call
             # without an artificial delay.
             self._pending_login_block(user=existing_user)
 
@@ -518,6 +537,11 @@ class WebsiteAuthService:
     def _resume_incomplete_signup_if_eligible(
         self, *, user: Any, next_path: str, provider_name: str
     ) -> Response | None:
+        if user.email_verified_at is not None:
+            # A verified account signs in through /login/password, which
+            # checks the password before it asks for the terms. The sign-up
+            # form never checks the submitted password against the account.
+            return None
         subject = self.ensure_linked_zitadel_subject_for_user(user=user)
         if subject is None:
             return None
@@ -528,16 +552,11 @@ class WebsiteAuthService:
                 next_path=next_path,
                 action="register",
                 provider_name=provider_name,
+                identity_proven=False,
             )
-        if user.email_verified_at is None:
-            _ = self.send_email_verification_for_user(user=user)
-            self.deps.db.session.commit()
-            return self.verification_required_response(user=user, next_path=next_path)
-        # Fully provisioned accounts must authenticate via /login/password.
-        # Returning a session here would let any caller take over an account
-        # by posting the signup endpoint with the victim's email — the
-        # submitted password is never verified on this path.
-        return None
+        _ = self.send_email_verification_for_user(user=user)
+        self.deps.db.session.commit()
+        return self.verification_required_response(user=user, next_path=next_path)
 
     def _signup_for_existing_user(
         self,
@@ -567,6 +586,7 @@ class WebsiteAuthService:
                         next_path=next_path,
                         action="register",
                         provider_name="zitadel",
+                        identity_proven=False,
                     )
                 if self.send_email_verification_for_user(user=user):
                     deps.db.session.commit()
@@ -661,6 +681,7 @@ class WebsiteAuthService:
                 next_path=next_path,
                 action="register",
                 provider_name="zitadel",
+                identity_proven=False,
             )
         except HTTPException:
             deps.db.session.rollback()
@@ -714,12 +735,7 @@ class WebsiteAuthService:
             "code_verifier": code_verifier,
             "redirect_uri": _website_zitadel_redirect_uri(deps),
         }
-        resource = _zitadel_resource()
-        audience = _zitadel_audience()
-        if resource:
-            token_data["resource"] = resource
-        if audience:
-            token_data["audience"] = audience
+        _add_zitadel_resource_audience(token_data)
 
         token_payload = deps._oidc_fetch_json(_zitadel_token_endpoint(), data=token_data)
         access_token = token_payload.get("access_token")
@@ -764,7 +780,18 @@ class WebsiteAuthService:
         if not isinstance(idp_id, str) or not idp_id.strip():
             abort(502, description="ZITADEL did not return the Google provider identifier.")
 
-        resolved_user_id = user_id.strip() if isinstance(user_id, str) and user_id.strip() else None
+        # The account comes from ZITADEL's answer for the intent: it carries
+        # ``userId`` only when ZITADEL already links this Google identity to
+        # one of its users. A ``user_id`` from the request must match it.
+        linked_user_id = payload.get("userId")
+        resolved_user_id = (
+            linked_user_id.strip()
+            if isinstance(linked_user_id, str) and linked_user_id.strip()
+            else None
+        )
+        requested_user_id = user_id.strip() if isinstance(user_id, str) and user_id.strip() else None
+        if requested_user_id is not None and requested_user_id != resolved_user_id:
+            abort(400, description="Invalid authorization state.")
         if resolved_user_id is None:
             email = raw_user.get("email")
             email_verified = raw_user.get("email_verified")

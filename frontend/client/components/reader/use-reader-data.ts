@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { apiUrl } from "@/lib/api-config";
-import { authFetch } from "@/lib/auth-fetch";
+import { apiGet } from "@/lib/api/client";
+import { keys } from "@/lib/query-keys";
 import { originSearchParams, type AgreementOrigin } from "@/lib/agreement-links";
 import { KEYWORD_SEARCH_SUPPORT } from "@/lib/search-configs";
 import { KEYWORD_MATCH_URL_PARAM, KEYWORD_URL_PARAM } from "@/lib/url-params";
@@ -84,15 +84,11 @@ export function useReaderMatches(origin: AgreementOrigin | null, agreementUuid: 
   const query = buildReaderMatchesQuery(origin, agreementUuid);
   const queryString = query ? `${query.endpoint}?${query.params.toString()}` : null;
   return useQuery<ReaderMatches>({
-    queryKey: ["reader-matches", queryString],
+    queryKey: keys.reader.matches(queryString),
     enabled: queryString !== null,
     staleTime: 5 * 60 * 1000,
     queryFn: async ({ signal }) => {
-      const response = await authFetch(apiUrl(`v1/${queryString}`), { signal });
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-      }
-      const payload = (await response.json()) as MatchesResponse;
+      const payload = await apiGet<MatchesResponse>(`v1/${queryString}`, undefined, { signal });
       const seen = new Set<string>();
       const sectionUuids: string[] = [];
       for (const result of payload.results ?? []) {

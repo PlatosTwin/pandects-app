@@ -1,5 +1,6 @@
 import { apiGet } from "@/lib/api/client";
 import { toast } from "@/hooks/use-toast";
+import { formatCount } from "@/lib/format-utils";
 
 /** Page size requested while exporting; the API clamps it to the caller's tier max. */
 export const CSV_EXPORT_PAGE_SIZE = 100;
@@ -88,7 +89,19 @@ export const csvEscape = (value: string | number | null | undefined): string => 
   return `"${String(value).replace(/"/g, '""')}"`;
 };
 
-/** Build the CSV text, trigger a browser download, and revoke the object URL. */
+/** Save a blob as a file through a temporary link, then revoke its object URL. */
+export function downloadBlob(blob: Blob, filename: string): void {
+  const link = document.createElement("a");
+  const objectUrl = URL.createObjectURL(blob);
+  link.href = objectUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
+}
+
+/** Build the CSV text and trigger a browser download. */
 export function downloadCsvFile(
   filenameStem: string,
   headers: string[],
@@ -96,14 +109,7 @@ export function downloadCsvFile(
 ): void {
   const csv = [headers.join(","), ...lines].join("\n");
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-  const link = document.createElement("a");
-  const objectUrl = URL.createObjectURL(blob);
-  link.href = objectUrl;
-  link.download = `${filenameStem}_${new Date().toISOString().split("T")[0]}.csv`;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
+  downloadBlob(blob, `${filenameStem}_${new Date().toISOString().split("T")[0]}.csv`);
 }
 
 /** Tell the user when an export holds fewer rows than the search matched. */
@@ -113,13 +119,13 @@ export function notifyCsvTruncated(
   approximate: boolean,
   isAnonymous: boolean,
 ): void {
-  const totalLabel = `${approximate ? "about " : ""}${total.toLocaleString()}`;
+  const totalLabel = `${approximate ? "about " : ""}${formatCount(total)}`;
   const nextStep = isAnonymous
-    ? `Sign in to export up to ${CSV_EXPORT_MAX_ROWS.toLocaleString()} rows.`
+    ? `Sign in to export up to ${formatCount(CSV_EXPORT_MAX_ROWS)} rows.`
     : "Narrow the filters to export the rest.";
   toast({
     title: "Partial CSV export",
-    description: `The file holds the first ${exported.toLocaleString()} of ${totalLabel} results. ${nextStep}`,
+    description: `The file holds the first ${formatCount(exported)} of ${totalLabel} results. ${nextStep}`,
   });
 }
 

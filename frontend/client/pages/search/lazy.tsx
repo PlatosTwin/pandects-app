@@ -7,19 +7,19 @@ import { Skeleton } from "@/components/ui/skeleton";
  */
 
 export const SearchPagination = lazy(() =>
-  import("@/components/SearchPagination").then((mod) => ({ default: mod.SearchPagination })),
+  import("@/components/search/SearchPagination").then((mod) => ({ default: mod.SearchPagination })),
 );
 export const SearchResultsTable = lazy(() =>
-  import("@/components/SearchResultsTable").then((mod) => ({ default: mod.SearchResultsTable })),
+  import("@/components/search/SearchResultsTable").then((mod) => ({ default: mod.SearchResultsTable })),
 );
 export const SearchSidebar = lazy(() =>
-  import("@/components/SearchSidebar").then((mod) => ({ default: mod.SearchSidebar })),
+  import("@/components/search/SearchSidebar").then((mod) => ({ default: mod.SearchSidebar })),
 );
 export const TransactionResultsList = lazy(() =>
-  import("@/components/TransactionResultsList").then((mod) => ({ default: mod.TransactionResultsList })),
+  import("@/components/search/TransactionResultsList").then((mod) => ({ default: mod.TransactionResultsList })),
 );
 export const TaxClauseResultsList = lazy(() =>
-  import("@/components/TaxClauseResultsList").then((mod) => ({ default: mod.TaxClauseResultsList })),
+  import("@/components/search/TaxClauseResultsList").then((mod) => ({ default: mod.TaxClauseResultsList })),
 );
 
 export function SearchSidebarFallback({ variant = "rail" }: { variant?: "rail" | "sheet" }) {

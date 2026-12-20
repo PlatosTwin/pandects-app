@@ -8,6 +8,7 @@ import unittest
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, cast
+from unittest.mock import patch
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _RENDERER_PATH = _REPO_ROOT / "bulk" / "changelog" / "render_changelog.py"
@@ -515,6 +516,9 @@ class ChangelogInfoFetchTests(unittest.TestCase):
 
     def setUp(self) -> None:
         self.module = _load_module("changelog_info", _CHANGELOG_INFO_PATH)
+        env_patch = patch.dict(os.environ)
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
         os.environ.pop("MCP_CHANGELOG_FETCH", None)
 
     def test_fetch_sends_explicit_user_agent(self) -> None:
@@ -540,8 +544,8 @@ class ChangelogInfoFetchTests(unittest.TestCase):
             seen["timeout"] = timeout
             return _FakeResponse()
 
-        self.module.urllib.request.urlopen = _fake_urlopen
-        section = self.module.changelog_capabilities_section()
+        with patch.object(self.module.urllib.request, "urlopen", _fake_urlopen):
+            section = self.module.changelog_capabilities_section()
 
         headers = cast(dict[str, str], seen["headers"])
         agent = next(v for k, v in headers.items() if k.lower() == "user-agent")
@@ -554,8 +558,8 @@ class ChangelogInfoFetchTests(unittest.TestCase):
         def _boom(request: Any, timeout: float | None = None) -> object:
             raise OSError("network down")
 
-        self.module.urllib.request.urlopen = _boom
-        section = self.module.changelog_capabilities_section()
+        with patch.object(self.module.urllib.request, "urlopen", _boom):
+            section = self.module.changelog_capabilities_section()
         self.assertIsNone(section["latest_version"])
         self.assertIsNone(section["breaking_changes_in_latest"])
         self.assertEqual(section["api_route"], "/v1/changelog")
@@ -567,12 +571,9 @@ class ChangelogInfoFetchTests(unittest.TestCase):
             called.append(request)
             raise AssertionError("should not fetch")
 
-        self.module.urllib.request.urlopen = _tracker
         os.environ["MCP_CHANGELOG_FETCH"] = "0"
-        try:
+        with patch.object(self.module.urllib.request, "urlopen", _tracker):
             section = self.module.changelog_capabilities_section()
-        finally:
-            os.environ.pop("MCP_CHANGELOG_FETCH", None)
         self.assertEqual(called, [])
         self.assertIsNone(section["latest_version"])
 

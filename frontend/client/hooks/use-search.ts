@@ -284,9 +284,15 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
         kind: failureKind(error),
       });
     }
-    setErrorMessage(describeSearchError(error));
-    setShowErrorModal(true);
   }, [error, config]);
+  const [shownError, setShownError] = useState<unknown>(null);
+  if (error !== shownError) {
+    setShownError(error);
+    if (error) {
+      setErrorMessage(describeSearchError(error));
+      setShowErrorModal(true);
+    }
+  }
 
   // Results-loaded telemetry, once per Search/Enter commit.
   useEffect(() => {
@@ -309,10 +315,11 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
   // API clamps it to the caller's tier, and writing that clamp into the draft
   // would put it in shareable URLs. The requested size stays in the draft
   // (and URL); `pageSize` below reports the size the API actually used.
-  useEffect(() => {
-    if (!response || query.isPlaceholderData) return;
+  const [mirroredResponse, setMirroredResponse] = useState<typeof response>(null);
+  if (response && !query.isPlaceholderData && response !== mirroredResponse) {
+    setMirroredResponse(response);
     setFilters((prev) => (prev.page === response.page ? prev : { ...prev, page: response.page }));
-  }, [response, query.isPlaceholderData]);
+  }
 
   // Every commit hides the error modal and clears the row selection.
   const commit = useCallback((next: SearchSnapshot) => {
@@ -571,5 +578,3 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
     },
   };
 }
-
-export type UseSearchResult<TResult> = ReturnType<typeof useSearch<TResult>>;

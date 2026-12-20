@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import os
+import re
 import secrets
 from datetime import timedelta
 from functools import partial
-from typing import cast
+from collections.abc import Callable
+from typing import NoReturn, cast
 from urllib.parse import urlencode
 
-from flask import Blueprint, Flask, abort, jsonify, make_response, request, current_app
+from flask import Blueprint, Flask, Response, abort, jsonify, make_response, request, current_app
 from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.exceptions import HTTPException
 
@@ -17,7 +19,7 @@ from backend.auth import account, identity_links
 from backend.auth.account import AccountInputError
 from backend.auth.email_runtime import send_pandects_auth_email, verify_zitadel_signature
 from backend.auth.session_runtime import load_session_token as _load_session_token
-from backend.auth.mcp_runtime import McpAuthError
+from backend.auth.mcp_runtime import McpAuthError, UnsupportedIdentityProviderError
 from backend.routes.auth.cookies import (
     _clear_zitadel_link_cookie,
     _clear_zitadel_pending_cookie,
@@ -29,22 +31,26 @@ from backend.routes.auth.cookies import (
     _set_zitadel_web_cookie,
 )
 from backend.routes.auth.mcp_oauth import register_mcp_oauth_routes
-from backend.routes.auth.website_auth import WebsiteAuthService, website_auth_error_response
+from backend.routes.auth.website_auth import (
+    WebsiteAuthService,
+    pending_identity_proven,
+    website_auth_error_response,
+)
 from backend.routes.auth.zitadel_api import ZitadelApiClient
 from backend.routes.auth.zitadel_api import _TOKEN_CACHE
 from backend.routes.auth.zitadel_config import (
+    _add_zitadel_resource_audience,
     _build_pkce_challenge,
     _website_zitadel_redirect_uri,
-    _zitadel_audience,
     _zitadel_authorization_endpoint,
     _zitadel_client_id,
     _zitadel_google_idp_id,
     _zitadel_redirect_uri,
-    _zitadel_resource,
     _zitadel_scopes,
     _zitadel_token_endpoint,
 )
-from backend.routes.deps import AuthDeps
+from backend.core.config import SUPPORT_CONTACT_EMAIL
+from backend.core.deps import AuthDeps
 
 
 # Re-export: tests clear the Zitadel API token cache through this module.
@@ -55,6 +61,66 @@ _PASSWORD_MIN_LENGTH = account.PASSWORD_MIN_LENGTH
 _PASSWORD_MAX_LENGTH = account.PASSWORD_MAX_LENGTH
 _PASSWORD_LENGTH_MESSAGE = account.PASSWORD_LENGTH_MESSAGE
 _PASSWORD_MAX_LENGTH_MESSAGE = account.PASSWORD_MAX_LENGTH_MESSAGE
+
+# Ids from anonymous request bodies go into Zitadel API paths that the server
+# calls with its own service token, so they must stay one plain path segment.
+# Zitadel's own ids are numeric; ids this app creates are UUIDs.
+_ZITADEL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.@-]{0,199}$")
+
+# Spelled out so the address in an error message is not read as a mail link.
+_SUPPORT_CONTACT_EMAIL_SPELLED_OUT = (
+    SUPPORT_CONTACT_EMAIL.replace("@", " [at] ").replace(".", " [dot] ")
+)
+
+
+def _abort_for_external_identity_error(exc: Exception) -> NoReturn:
+    """Map a failed external access-token check to the route's HTTP error."""
+    if isinstance(exc, UnsupportedIdentityProviderError):
+        abort(400, description="Unsupported external identity provider.")
+    if isinstance(exc, McpAuthError):
+        if exc.status_code >= 500:
+            abort(503, description="External identity provider is unavailable right now.")
+        abort(400, description="External access token is invalid or expired.")
+    abort(503, description="External identity provider is unavailable right now.")
+
+
+def _zitadel_authorize_start(
+    deps: AuthDeps,
+    *,
+    redirect_uri: Callable[[AuthDeps], str],
+    cookie_fields: dict[str, str],
+    set_cookie: Callable[[Response, dict[str, str]], None],
+    leading_params: dict[str, str] | None = None,
+    trailing_params: dict[str, str] | None = None,
+) -> Response:
+    """Start a ZITADEL PKCE sign-in: return the authorize URL and set the state cookie.
+
+    ``leading_params`` go before resource and audience, ``trailing_params``
+    after them, so each start route keeps its parameter order.
+    """
+    state = secrets.token_urlsafe(32)
+    code_verifier = secrets.token_urlsafe(64)
+    code_challenge = _build_pkce_challenge(code_verifier)
+    cookie_payload = {"state": state, "code_verifier": code_verifier, **cookie_fields}
+    params = {
+        "client_id": _zitadel_client_id(),
+        "redirect_uri": redirect_uri(deps),
+        "response_type": "code",
+        "scope": _zitadel_scopes(),
+        "state": state,
+        "code_challenge": code_challenge,
+        "code_challenge_method": "S256",
+        **(leading_params or {}),
+    }
+    _add_zitadel_resource_audience(params)
+    params.update(trailing_params or {})
+
+    resp = make_response(
+        jsonify({"authorize_url": f"{_zitadel_authorization_endpoint()}?{urlencode(params)}"})
+    )
+    resp.headers["Cache-Control"] = "no-store"
+    set_cookie(resp, cookie_payload)
+    return resp
 
 
 def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
@@ -136,14 +202,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
                 provider_name=provider_name,
             )
         except Exception as exc:
-            message = str(exc)
-            if "Unsupported MCP identity provider" in message:
-                abort(400, description="Unsupported external identity provider.")
-            if isinstance(exc, McpAuthError):
-                if exc.status_code >= 500:
-                    abort(503, description="External identity provider is unavailable right now.")
-                abort(400, description="External access token is invalid or expired.")
-            abort(503, description="External identity provider is unavailable right now.")
+            _abort_for_external_identity_error(exc)
 
         try:
             status, link, code = _link_external_identity_for_user(
@@ -202,41 +261,12 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         _ = user
 
         next_path = deps._safe_next_path(request.args.get("next")) or "/account"
-        state = secrets.token_urlsafe(32)
-        code_verifier = secrets.token_urlsafe(64)
-        code_challenge = _build_pkce_challenge(code_verifier)
-        cookie_payload = {
-            "state": state,
-            "code_verifier": code_verifier,
-            "next": next_path,
-            "provider": "zitadel",
-        }
-        params = {
-            "client_id": _zitadel_client_id(),
-            "redirect_uri": _zitadel_redirect_uri(deps),
-            "response_type": "code",
-            "scope": _zitadel_scopes(),
-            "state": state,
-            "code_challenge": code_challenge,
-            "code_challenge_method": "S256",
-        }
-        resource = _zitadel_resource()
-        audience = _zitadel_audience()
-        if resource:
-            params["resource"] = resource
-        if audience:
-            params["audience"] = audience
-
-        resp = make_response(
-            jsonify(
-                {
-                    "authorize_url": f"{_zitadel_authorization_endpoint()}?{urlencode(params)}",
-                }
-            )
+        return _zitadel_authorize_start(
+            deps,
+            redirect_uri=_zitadel_redirect_uri,
+            cookie_fields={"next": next_path, "provider": "zitadel"},
+            set_cookie=_set_zitadel_link_cookie,
         )
-        resp.headers["Cache-Control"] = "no-store"
-        _set_zitadel_link_cookie(resp, cookie_payload)
-        return resp
 
     @auth_blp.route("/external-subjects/zitadel/complete", methods=["POST"])
     def auth_zitadel_link_complete():
@@ -284,12 +314,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             "code_verifier": code_verifier,
             "redirect_uri": _zitadel_redirect_uri(deps),
         }
-        resource = _zitadel_resource()
-        audience = _zitadel_audience()
-        if resource:
-            token_data["resource"] = resource
-        if audience:
-            token_data["audience"] = audience
+        _add_zitadel_resource_audience(token_data)
 
         try:
             token_payload = deps._oidc_fetch_json(_zitadel_token_endpoint(), data=token_data)
@@ -315,14 +340,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         except Exception as exc:
             deps.db.session.rollback()
             current_app.logger.exception("ZITADEL link completion failed.")
-            message = str(exc)
-            if "Unsupported MCP identity provider" in message:
-                abort(400, description="Unsupported external identity provider.")
-            if isinstance(exc, McpAuthError):
-                if exc.status_code >= 500:
-                    abort(503, description="External identity provider is unavailable right now.")
-                abort(400, description="External access token is invalid or expired.")
-            abort(503, description="External identity provider is unavailable right now.")
+            _abort_for_external_identity_error(exc)
 
         resp = make_response(
             jsonify(
@@ -355,47 +373,20 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         if prompt is not None and prompt not in allowed_prompts:
             abort(400, description="Unsupported auth prompt.")
 
-        state = secrets.token_urlsafe(32)
-        code_verifier = secrets.token_urlsafe(64)
-        code_challenge = _build_pkce_challenge(code_verifier)
-        cookie_payload = {
-            "state": state,
-            "code_verifier": code_verifier,
-            "next": next_path,
-            "provider": provider_name,
-        }
-        params = {
-            "client_id": _zitadel_client_id(),
-            "redirect_uri": _website_zitadel_redirect_uri(deps),
-            "response_type": "code",
-            "scope": _zitadel_scopes(),
-            "state": state,
-            "code_challenge": code_challenge,
-            "code_challenge_method": "S256",
-        }
-        resource = _zitadel_resource()
-        audience = _zitadel_audience()
-        if resource:
-            params["resource"] = resource
-        if audience:
-            params["audience"] = audience
+        trailing_params: dict[str, str] = {}
         if prompt is not None:
-            params["prompt"] = prompt
+            trailing_params["prompt"] = prompt
         if provider_name == "google":
             idp_hint = os.environ.get("AUTH_ZITADEL_GOOGLE_IDP_HINT", "").strip()
             if idp_hint:
-                params["idp_hint"] = idp_hint
-
-        resp = make_response(
-            jsonify(
-                {
-                    "authorize_url": f"{_zitadel_authorization_endpoint()}?{urlencode(params)}",
-                }
-            )
+                trailing_params["idp_hint"] = idp_hint
+        return _zitadel_authorize_start(
+            deps,
+            redirect_uri=_website_zitadel_redirect_uri,
+            cookie_fields={"next": next_path, "provider": provider_name},
+            set_cookie=_set_zitadel_web_cookie,
+            trailing_params=trailing_params,
         )
-        resp.headers["Cache-Control"] = "no-store"
-        _set_zitadel_web_cookie(resp, cookie_payload)
-        return resp
 
     @auth_blp.route("/mcp-token/start", methods=["GET"])
     def auth_mcp_token_start():
@@ -406,43 +397,13 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         _ = user
 
         next_path = deps._safe_next_path(request.args.get("next")) or "/account"
-        state = secrets.token_urlsafe(32)
-        code_verifier = secrets.token_urlsafe(64)
-        code_challenge = _build_pkce_challenge(code_verifier)
-        cookie_payload = {
-            "state": state,
-            "code_verifier": code_verifier,
-            "next": next_path,
-            "provider": "zitadel",
-            "flow": "mcp_token",
-        }
-        params = {
-            "client_id": _zitadel_client_id(),
-            "redirect_uri": _website_zitadel_redirect_uri(deps),
-            "response_type": "code",
-            "scope": _zitadel_scopes(),
-            "state": state,
-            "code_challenge": code_challenge,
-            "code_challenge_method": "S256",
-            "prompt": "login",
-        }
-        resource = _zitadel_resource()
-        audience = _zitadel_audience()
-        if resource:
-            params["resource"] = resource
-        if audience:
-            params["audience"] = audience
-
-        resp = make_response(
-            jsonify(
-                {
-                    "authorize_url": f"{_zitadel_authorization_endpoint()}?{urlencode(params)}",
-                }
-            )
+        return _zitadel_authorize_start(
+            deps,
+            redirect_uri=_website_zitadel_redirect_uri,
+            cookie_fields={"next": next_path, "provider": "zitadel", "flow": "mcp_token"},
+            set_cookie=_set_zitadel_web_cookie,
+            leading_params={"prompt": "login"},
         )
-        resp.headers["Cache-Control"] = "no-store"
-        _set_zitadel_web_cookie(resp, cookie_payload)
-        return resp
 
     @auth_blp.route("/zitadel/google/start", methods=["GET"])
     def auth_zitadel_google_start():
@@ -498,6 +459,8 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         user_id = data.get("user_id")
         has_oauth_code = isinstance(code, str) and bool(code.strip())
         has_intent = isinstance(intent_id, str) and bool(intent_id.strip()) and isinstance(intent_token, str) and bool(intent_token.strip())
+        if has_intent and not _ZITADEL_ID_RE.fullmatch(cast(str, intent_id).strip()):
+            abort(400, description="Missing auth provider callback payload.")
         if not has_oauth_code and not has_intent:
             abort(400, description="Missing auth provider callback payload.")
         if has_oauth_code and (not isinstance(state, str) or not state.strip()):
@@ -585,14 +548,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         except Exception as exc:
             deps.db.session.rollback()
             current_app.logger.exception("ZITADEL website auth completion failed.")
-            message = str(exc)
-            if "Unsupported MCP identity provider" in message:
-                abort(400, description="Unsupported external identity provider.")
-            if isinstance(exc, McpAuthError):
-                if exc.status_code >= 500:
-                    abort(503, description="External identity provider is unavailable right now.")
-                abort(400, description="External access token is invalid or expired.")
-            abort(503, description="External identity provider is unavailable right now.")
+            _abort_for_external_identity_error(exc)
 
         response_payload = resp.get_json(silent=True)
         _clear_zitadel_web_cookie(resp)
@@ -631,12 +587,21 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             user = deps.db.session.get(deps.AuthUser, user_id)
             if user is None:
                 abort(401, description="Pending account no longer exists.")
+            if user.email_verified_at is not None and not pending_identity_proven(pending):
+                # The sign-up form starts this prompt without proof of who the
+                # caller is. That can lead to a verification email, never to
+                # a session or to terms recorded for the account.
+                abort(400, description="No pending auth flow to complete.")
             deps._ensure_current_legal_acceptances(user_id=user.id, checked_at=checked_at)
             if user.email_verified_at is None:
                 if not website_auth.send_email_verification_for_user(user=user):
                     abort(
                         400,
-                        description="Resume account setup from signup so we can send your verification email.",
+                        description=(
+                            "We could not send a verification email for this account. "
+                            "To finish setting it up, please contact Nikita Bogdanov at "
+                            f"{_SUPPORT_CONTACT_EMAIL_SPELLED_OUT}."
+                        ),
                     )
                 deps.db.session.commit()
                 resp = website_auth.verification_required_response(user=user, next_path=next_path)
@@ -737,7 +702,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             deps._safe_next_path(data.get("next") if isinstance(data.get("next"), str) else None)
             or "/account"
         )
-        if not isinstance(user_id, str) or not user_id.strip():
+        if not isinstance(user_id, str) or not _ZITADEL_ID_RE.fullmatch(user_id.strip()):
             abort(400, description="User ID is required.")
         if not isinstance(code, str) or not code.strip():
             abort(400, description="Verification code is required.")
@@ -870,7 +835,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
         user_id = data.get("user_id")
         code = data.get("code")
         password = data.get("password")
-        if not isinstance(user_id, str) or not user_id.strip():
+        if not isinstance(user_id, str) or not _ZITADEL_ID_RE.fullmatch(user_id.strip()):
             abort(400, description="User ID is required.")
         if not isinstance(code, str) or not code.strip():
             abort(400, description="Reset code is required.")
@@ -880,16 +845,22 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             abort(400, description=_PASSWORD_LENGTH_MESSAGE)
 
         try:
-            zitadel_api.json(
-                path=f"/v2/users/{user_id.strip()}/password",
-                json_body={
-                    "verificationCode": code.strip(),
-                    "newPassword": {
-                        "password": password,
-                        "changeRequired": False,
+            # The service token is fetched outside the limiter, so a failure of
+            # the backend's own credentials never counts against the user id.
+            token = zitadel_api.access_token()
+            with deps._account_code_attempt(user_id.strip()):
+                zitadel_api.request_with_token(
+                    path=f"/v2/users/{user_id.strip()}/password",
+                    method="POST",
+                    token=token,
+                    json_body={
+                        "verificationCode": code.strip(),
+                        "newPassword": {
+                            "password": password,
+                            "changeRequired": False,
+                        },
                     },
-                },
-            )
+                )
         except HTTPException:
             raise
         except Exception:
@@ -1115,9 +1086,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             report = account.parse_flag_report(data)
         except AccountInputError as exc:
             abort(400, description=exc.message)
-        if not current_app.testing and not deps._is_agreement_section_eligible(
-            report.agreement_uuid, report.section_uuid
-        ):
+        if not deps._is_agreement_section_eligible(report.agreement_uuid, report.section_uuid):
             abort(
                 400,
                 description="Agreement or section not found or not eligible for flagging.",

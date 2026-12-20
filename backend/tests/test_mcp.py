@@ -1,9 +1,11 @@
 import os
 import json
 import threading
-import tempfile
 import unittest
-from typing import TYPE_CHECKING, cast
+from collections.abc import Generator
+from contextlib import contextmanager
+from types import ModuleType
+from typing import TYPE_CHECKING, ClassVar, cast
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from urllib.request import Request, urlopen
@@ -16,7 +18,8 @@ from sqlalchemy import text
 from werkzeug.exceptions import BadRequest
 from werkzeug.serving import BaseWSGIServer, make_server
 
-from backend.mcp.metrics import get_mcp_metrics_registry
+from backend.tests.support.app_case import MainDbTestCase
+from backend.tests.support.assertions import assert_error
 
 if TYPE_CHECKING:
     from backend.auth.mcp_runtime import ExternalIdentity
@@ -191,55 +194,74 @@ def _normalized_capabilities_snapshot(payload: dict[str, object]) -> dict[str, o
     }
 
 
-def _set_default_env(main_db_uri: str, auth_db_uri: str) -> None:
+def _ordered_like(value: object, reference: object) -> object:
+    # The app's JSON output sorts keys; keep the fixture's key order so a
+    # rewritten fixture diffs only where the content changed.
+    if isinstance(value, dict) and isinstance(reference, dict):
+        ref = cast(dict[str, object], reference)
+        items = cast(dict[str, object], value)
+        keys = [key for key in ref if key in items] + [key for key in items if key not in ref]
+        return {key: _ordered_like(items[key], ref.get(key)) for key in keys}
+    if isinstance(value, list) and isinstance(reference, list):
+        ref_items = cast(list[object], reference)
+        return [
+            _ordered_like(item, ref_items[index] if index < len(ref_items) else None)
+            for index, item in enumerate(cast(list[object], value))
+        ]
+    return value
+
+
+def _assert_matches_snapshot(case: unittest.TestCase, name: str, actual: object) -> None:
+    """Compare with tests/fixtures/<name>.
+
+    With UPDATE_MCP_SNAPSHOTS=1 the test writes ``actual`` to the fixture and
+    skips instead; review the fixture diff before committing it.
+    """
+    path = os.path.join(os.path.dirname(__file__), "fixtures", name)
+    with open(path, "r", encoding="utf-8") as snapshot_file:
+        expected = cast(object, json.load(snapshot_file))
+    if os.environ.get("UPDATE_MCP_SNAPSHOTS") == "1":
+        with open(path, "w", encoding="utf-8") as snapshot_file:
+            json.dump(_ordered_like(actual, expected), snapshot_file, indent=2, ensure_ascii=False)
+            _ = snapshot_file.write("\n")
+        case.skipTest(f"Wrote fixtures/{name}.")
+    case.assertEqual(actual, expected)
+
+
+# On top of the shared test env.
+_MCP_TEST_ENV = {
     # Keep the capabilities changelog section deterministic and offline-safe.
-    os.environ["MCP_CHANGELOG_FETCH"] = "0"
-    os.environ["SKIP_MAIN_DB_REFLECTION"] = "1"
-    os.environ["TEMPORARY_ACCESS_LOCKDOWN"] = "0"
-    os.environ["MAIN_DATABASE_URI"] = main_db_uri
-    os.environ["MAIN_DB_SCHEMA"] = ""
-    os.environ.setdefault("MARIADB_USER", "root")
-    os.environ.setdefault("MARIADB_PASSWORD", "password")
-    os.environ.setdefault("MARIADB_HOST", "127.0.0.1")
-    os.environ.setdefault("MARIADB_DATABASE", "pdx")
-    os.environ.setdefault("AUTH_SECRET_KEY", "test-auth-secret")
-    os.environ["PUBLIC_API_BASE_URL"] = "http://localhost:5000"
-    os.environ["PUBLIC_FRONTEND_BASE_URL"] = "http://localhost:8080"
-    os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
-    os.environ["AUTH_DATABASE_URI"] = auth_db_uri
-    os.environ["MCP_OIDC_ISSUER"] = "https://issuer.example.com"
-    os.environ["MCP_OIDC_AUDIENCE"] = "pandects-mcp"
-    os.environ["MCP_OIDC_JWKS_URL"] = "https://issuer.example.com/jwks"
-    os.environ["MCP_OIDC_SIGNING_ALGORITHMS"] = "HS256"
-    os.environ["MCP_OIDC_AUTHORIZATION_SERVER_URL"] = "https://issuer.example.com"
+    "MCP_CHANGELOG_FETCH": "0",
+    "MCP_OIDC_ISSUER": "https://issuer.example.com",
+    "MCP_OIDC_AUDIENCE": "pandects-mcp",
+    "MCP_OIDC_JWKS_URL": "https://issuer.example.com/jwks",
+    "MCP_OIDC_SIGNING_ALGORITHMS": "HS256",
+}
 
 
-class McpTests(unittest.TestCase):
+class McpFixtureCase(MainDbTestCase):
+    """The MCP app with fixture agreements, one linked user and HS256 tokens.
+
+    Other MCP test modules subclass it to reuse the fixture.
+    """
+
+    mcp_runtime: ClassVar[ModuleType]
+
+    @classmethod
+    @contextmanager
+    def _test_env(cls) -> Generator[None]:
+        with super()._test_env():
+            os.environ.update(_MCP_TEST_ENV)
+            yield
+
     @classmethod
     def setUpClass(cls) -> None:
-        main_db = tempfile.NamedTemporaryFile(prefix="pandects_mcp_main_", suffix=".sqlite", delete=False)
-        main_db.close()
-        auth_db = tempfile.NamedTemporaryFile(prefix="pandects_mcp_auth_", suffix=".sqlite", delete=False)
-        auth_db.close()
-        _set_default_env(f"sqlite:///{main_db.name}", f"sqlite:///{auth_db.name}")
-
-        import backend.app as app_module
+        super().setUpClass()
         import backend.auth.mcp_runtime as mcp_runtime
 
-        cls.app_module = app_module
         cls.mcp_runtime = mcp_runtime
-        sqlite_uri = f"sqlite:///{main_db.name}"
-        cls.app = cls.app_module.create_test_app(
-            config_overrides={
-                "MAIN_DB_SCHEMA": "",
-                "SQLALCHEMY_DATABASE_URI": sqlite_uri,
-                "SQLALCHEMY_BINDS": {"auth": f"sqlite:///{auth_db.name}"},
-            }
-        )
         with cls.app.app_context():
             engine = cls.app_module.db.engine
-            cls.app_module.metadata.create_all(engine)
-            cls.app_module.db.create_all(bind_key="auth")
             with engine.begin() as conn:
                 conn.execute(
                     text(
@@ -635,41 +657,32 @@ class McpTests(unittest.TestCase):
                     )
                 )
 
-            user = cls.app_module.AuthUser()
-            user.id = "00000000-0000-0000-0000-0000000000f1"
-            user.email = "mcp@example.com"
-            user.password_hash = None
-            user.email_verified_at = datetime.now(timezone.utc).replace(tzinfo=None)
-            cls.app_module.db.session.add(user)
-            cls.app_module.db.session.flush()
-
-            subject = cls.app_module.AuthExternalSubject()
-            subject.user_id = user.id
-            subject.issuer = "https://issuer.example.com"
-            subject.subject = "sub-123"
-            cls.app_module.db.session.add(subject)
-            cls.app_module.db.session.commit()
-
         class DummyJwkClient:
             def get_signing_key_from_jwt(self, _token: str):
                 return type("SigningKey", (), {"key": "test-signing-secret"})()
 
-        cls.mcp_runtime._mcp_jwk_client = DummyJwkClient()
-        cls.mcp_runtime._mcp_identity_provider = None
+        for name, value in (("_mcp_jwk_client", DummyJwkClient()), ("_mcp_identity_provider", None)):
+            runtime_patch = patch.object(cls.mcp_runtime, name, value)
+            runtime_patch.start()
+            cls.addClassCleanup(runtime_patch.stop)
 
     def setUp(self) -> None:
-        get_mcp_metrics_registry().reset()
-        # MCP routes share the same rate-limit / login-throttle dicts as
-        # the rest of the Flask app. Clear them so a previous test's
-        # state can't make this one flap on the rate-limiter.
-        self.app_module._rate_limit_state.clear()
-        self.app_module._endpoint_rate_limit_state.clear()
-        self.app_module._account_login_failure_state.clear()
-        self.app_module._api_key_last_used_touch_state.clear()
-        self.app_module._search_count_cache.clear()
-        from backend.mcp.tools import handlers as mcp_handlers
+        super().setUp()
+        with self.app.app_context():
+            user = self.app_module.AuthUser()
+            user.id = "00000000-0000-0000-0000-0000000000f1"
+            user.email = "mcp@example.com"
+            user.password_hash = None
+            user.email_verified_at = datetime.now(timezone.utc).replace(tzinfo=None)
+            self.app_module.db.session.add(user)
+            self.app_module.db.session.flush()
 
-        mcp_handlers._search_rate_limit_state.clear()
+            subject = self.app_module.AuthExternalSubject()
+            subject.user_id = user.id
+            subject.issuer = "https://issuer.example.com"
+            subject.subject = "sub-123"
+            self.app_module.db.session.add(subject)
+            self.app_module.db.session.commit()
 
     def _bearer(self, scope: str = "sections:search agreements:search agreements:read") -> str:
         return self._bearer_for_subject(subject="sub-123", scope=scope)
@@ -692,6 +705,8 @@ class McpTests(unittest.TestCase):
         )
         return f"Bearer {token}"
 
+
+class McpTests(McpFixtureCase):
     def _call_tool(self, name: str, arguments: dict[str, object], *, scope: str | None = None):
         client = self.app.test_client()
         return client.post(
@@ -1079,7 +1094,7 @@ class McpTests(unittest.TestCase):
     def test_authorization_server_metadata_rejects_unknown_issuer_path(self):
         client = self.app.test_client()
         res = client.get("/.well-known/oauth-authorization-server/bogus/path")
-        self.assertEqual(res.status_code, 404)
+        assert_error(self, res, 404, "not_found")
 
     def test_openid_configuration_served_at_host_root(self):
         client = self.app.test_client()
@@ -1099,6 +1114,30 @@ class McpTests(unittest.TestCase):
         self.assertIn("Mcp-Session-Id", res.headers)
         self.assertTrue(res.headers["Mcp-Session-Id"].strip())
         self.assertIn("MCP-Protocol-Version", res.headers)
+
+    def test_initialize_without_client_version_uses_default_protocol_version(self):
+        client = self.app.test_client()
+        with patch.dict(os.environ, {"MCP_PROTOCOL_VERSION": ""}):
+            res = client.post(
+                "/mcp",
+                headers={"Authorization": self._bearer()},
+                json={"jsonrpc": "2.0", "id": 1, "method": "initialize"},
+            )
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.get_json()["result"]["protocolVersion"], "2025-06-18")
+        self.assertEqual(res.headers["MCP-Protocol-Version"], "2025-06-18")
+
+    def test_mcp_protocol_version_env_overrides_the_default(self):
+        client = self.app.test_client()
+        with patch.dict(os.environ, {"MCP_PROTOCOL_VERSION": "2025-03-26"}):
+            res = client.post(
+                "/mcp",
+                headers={"Authorization": self._bearer()},
+                json={"jsonrpc": "2.0", "id": 1, "method": "initialize"},
+            )
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.get_json()["result"]["protocolVersion"], "2025-03-26")
+        self.assertEqual(res.headers["MCP-Protocol-Version"], "2025-03-26")
 
     def test_post_returns_sse_when_client_prefers_event_stream(self):
         client = self.app.test_client()
@@ -2337,6 +2376,17 @@ class McpTests(unittest.TestCase):
                 error["message"],
             )
             self.assertIn("Retry in 30 seconds", error["message"])
+            self.assertEqual(
+                error["data"],
+                {
+                    "category": "rate_limited",
+                    "limit": "text_query",
+                    "limit_per_minute": _TEXT_QUERY_RATE_LIMIT_PER_MINUTE,
+                    "window_seconds": 60,
+                    "retry_after_seconds": 30,
+                    "retryable": True,
+                },
+            )
 
             clock["now"] += 30.0
             res = self._call_tool("search_sections", text_search_args)
@@ -2385,6 +2435,17 @@ class McpTests(unittest.TestCase):
                 error["message"],
             )
             self.assertIn("Retry in 60 seconds", error["message"])
+            self.assertEqual(
+                error["data"],
+                {
+                    "category": "rate_limited",
+                    "limit": "search",
+                    "limit_per_minute": _SEARCH_RATE_LIMIT_PER_MINUTE,
+                    "window_seconds": 60,
+                    "retry_after_seconds": 60,
+                    "retryable": True,
+                },
+            )
 
     def test_search_sections_omits_snippet_fields_by_default(self):
         res = self._call_tool("search_sections", {"page_size": 5})
@@ -2932,19 +2993,13 @@ class McpTests(unittest.TestCase):
         )
         self.assertEqual(res.status_code, 200)
         tools = _normalized_tools_snapshot(res.get_json()["result"]["tools"])
-        snapshot_path = os.path.join(os.path.dirname(__file__), "fixtures", "mcp_tools_list_snapshot.json")
-        with open(snapshot_path, "r", encoding="utf-8") as snapshot_file:
-            expected = json.load(snapshot_file)
-        self.assertEqual(tools, expected)
+        _assert_matches_snapshot(self, "mcp_tools_list_snapshot.json", tools)
 
     def test_server_capabilities_snapshot(self):
         res = self._call_tool("get_server_capabilities", {"sections": ["server", "auth_help", "tool_index", "field_inventory", "concept_notes", "tool_limitations", "workflows", "tools"]})
         self.assertEqual(res.status_code, 200)
         payload = _normalized_capabilities_snapshot(res.get_json()["result"]["structuredContent"])
-        snapshot_path = os.path.join(os.path.dirname(__file__), "fixtures", "mcp_server_capabilities_snapshot.json")
-        with open(snapshot_path, "r", encoding="utf-8") as snapshot_file:
-            expected = json.load(snapshot_file)
-        self.assertEqual(payload, expected)
+        _assert_matches_snapshot(self, "mcp_server_capabilities_snapshot.json", payload)
 
     def test_summary_and_trends_tools(self):
         summary_res = self._call_tool("get_agreements_summary", {})
@@ -3251,6 +3306,17 @@ class McpTests(unittest.TestCase):
         self.assertTrue(payload["is_redacted"])
         self.assertIn("[REDACTED]", payload["xml"])
 
+    def test_get_agreement_redaction_window_out_of_range_is_invalid_params(self):
+        res = self._call_tool(
+            "get_agreement",
+            {"agreement_uuid": "a1", "include_xml": True, "neighbor_sections": 9},
+            scope="agreements:read",
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(
+            res.get_json()["error"], {"code": -32602, "message": "Tool request was invalid."}
+        )
+
     def test_get_agreement_fulltext_requires_scope(self):
         client = self.app.test_client()
         res = client.post(
@@ -3526,42 +3592,32 @@ class McpTests(unittest.TestCase):
         self.assertEqual(payload["error"]["message"], "You do not have permission to call this tool.")
 
     def test_zitadel_provider_falls_back_to_introspection_for_opaque_tokens(self):
-        original_provider = os.environ.get("MCP_IDENTITY_PROVIDER")
-        original_decode = self.mcp_runtime._decode_access_token
-        original_introspect = self.mcp_runtime._introspect_access_token
-        self.mcp_runtime._mcp_identity_provider = None
-        os.environ["MCP_IDENTITY_PROVIDER"] = "zitadel"
-        try:
-            def _fail_decode(_token: str):
-                raise RuntimeError("not a jwt")
+        def _fail_decode(_token: str):
+            raise RuntimeError("not a jwt")
 
-            def _fake_introspect(token: str):
-                self.assertEqual(token, "opaque-zitadel-token")
-                return {
-                    "active": True,
-                    "iss": "https://issuer.example.com",
-                    "sub": "sub-123",
-                    "aud": ["pandects-mcp"],
-                    "scope": "agreements:read",
-                }
+        def _fake_introspect(token: str):
+            self.assertEqual(token, "opaque-zitadel-token")
+            return {
+                "active": True,
+                "iss": "https://issuer.example.com",
+                "sub": "sub-123",
+                "aud": ["pandects-mcp"],
+                "scope": "agreements:read",
+            }
 
-            self.mcp_runtime._decode_access_token = _fail_decode
-            self.mcp_runtime._introspect_access_token = _fake_introspect
+        with (
+            patch.dict(os.environ, {"MCP_IDENTITY_PROVIDER": "zitadel"}),
+            patch.object(self.mcp_runtime, "_mcp_identity_provider", None),
+            patch.object(self.mcp_runtime, "_decode_access_token", _fail_decode),
+            patch.object(self.mcp_runtime, "_introspect_access_token", _fake_introspect),
+        ):
             identity = self.mcp_runtime.authenticate_external_identity(
                 access_token="opaque-zitadel-token",
                 provider_name="zitadel",
             )
-            self.assertEqual(identity.issuer, "https://issuer.example.com")
-            self.assertEqual(identity.subject, "sub-123")
-            self.assertEqual(identity.scopes, frozenset({"agreements:read"}))
-        finally:
-            self.mcp_runtime._decode_access_token = original_decode
-            self.mcp_runtime._introspect_access_token = original_introspect
-            self.mcp_runtime._mcp_identity_provider = None
-            if original_provider is None:
-                os.environ.pop("MCP_IDENTITY_PROVIDER", None)
-            else:
-                os.environ["MCP_IDENTITY_PROVIDER"] = original_provider
+        self.assertEqual(identity.issuer, "https://issuer.example.com")
+        self.assertEqual(identity.subject, "sub-123")
+        self.assertEqual(identity.scopes, frozenset({"agreements:read"}))
 
     def test_unlinked_subject_is_401(self):
         client = self.app.test_client()
@@ -3644,27 +3700,16 @@ class McpTests(unittest.TestCase):
         )
 
     def test_identity_provider_name_defaults_to_oidc(self):
-        previous = os.environ.pop("MCP_IDENTITY_PROVIDER", None)
-        try:
+        with patch.dict(os.environ):
+            os.environ.pop("MCP_IDENTITY_PROVIDER", None)
             self.assertEqual(self.mcp_runtime.mcp_identity_provider_name(), "oidc")
-        finally:
-            if previous is not None:
-                os.environ["MCP_IDENTITY_PROVIDER"] = previous
 
     def test_identity_provider_name_is_normalized(self):
-        previous = os.environ.get("MCP_IDENTITY_PROVIDER")
-        os.environ["MCP_IDENTITY_PROVIDER"] = " ZITADEL "
-        try:
+        with patch.dict(os.environ, {"MCP_IDENTITY_PROVIDER": " ZITADEL "}):
             self.assertEqual(self.mcp_runtime.mcp_identity_provider_name(), "zitadel")
-        finally:
-            if previous is None:
-                os.environ.pop("MCP_IDENTITY_PROVIDER", None)
-            else:
-                os.environ["MCP_IDENTITY_PROVIDER"] = previous
 
     def test_identity_provider_can_be_selected_by_env(self):
         runtime = self.mcp_runtime
-        previous = os.environ.get("MCP_IDENTITY_PROVIDER")
 
         class StubProvider(runtime.McpIdentityProvider):
             seen_token: str | None = None
@@ -3680,47 +3725,30 @@ class McpTests(unittest.TestCase):
                 )
 
         runtime.register_mcp_identity_provider("stub", StubProvider)
-        runtime._mcp_identity_provider = None
-        os.environ["MCP_IDENTITY_PROVIDER"] = "stub"
-        try:
+        with (
+            patch.dict(os.environ, {"MCP_IDENTITY_PROVIDER": "stub"}),
+            patch.object(runtime, "_mcp_identity_provider", None),
+        ):
             provider = runtime._identity_provider()
-            self.assertIsInstance(provider, StubProvider)
-        finally:
-            runtime._mcp_identity_provider = None
-            if previous is None:
-                os.environ.pop("MCP_IDENTITY_PROVIDER", None)
-            else:
-                os.environ["MCP_IDENTITY_PROVIDER"] = previous
+        self.assertIsInstance(provider, StubProvider)
 
     def test_zitadel_identity_provider_can_be_selected_by_env(self):
         runtime = self.mcp_runtime
-        previous = os.environ.get("MCP_IDENTITY_PROVIDER")
-        runtime._mcp_identity_provider = None
-        os.environ["MCP_IDENTITY_PROVIDER"] = "zitadel"
-        try:
+        with (
+            patch.dict(os.environ, {"MCP_IDENTITY_PROVIDER": "zitadel"}),
+            patch.object(runtime, "_mcp_identity_provider", None),
+        ):
             provider = runtime._identity_provider()
-            self.assertIsInstance(provider, runtime.ZitadelMcpIdentityProvider)
-        finally:
-            runtime._mcp_identity_provider = None
-            if previous is None:
-                os.environ.pop("MCP_IDENTITY_PROVIDER", None)
-            else:
-                os.environ["MCP_IDENTITY_PROVIDER"] = previous
+        self.assertIsInstance(provider, runtime.ZitadelMcpIdentityProvider)
 
     def test_unknown_identity_provider_raises_runtime_error(self):
         runtime = self.mcp_runtime
-        previous = os.environ.get("MCP_IDENTITY_PROVIDER")
-        runtime._mcp_identity_provider = None
-        os.environ["MCP_IDENTITY_PROVIDER"] = "missing-provider"
-        try:
+        with (
+            patch.dict(os.environ, {"MCP_IDENTITY_PROVIDER": "missing-provider"}),
+            patch.object(runtime, "_mcp_identity_provider", None),
+        ):
             with self.assertRaises(RuntimeError):
                 runtime._identity_provider()
-        finally:
-            runtime._mcp_identity_provider = None
-            if previous is None:
-                os.environ.pop("MCP_IDENTITY_PROVIDER", None)
-            else:
-                os.environ["MCP_IDENTITY_PROVIDER"] = previous
 
     # -- P0: filed_after/filed_before were advertised and validated but never applied --
 

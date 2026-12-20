@@ -1,4 +1,3 @@
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false
 """Join a paragraph cut by a page break.
 
 Each page's text is built on its own, so a sentence that runs over a page
@@ -54,6 +53,7 @@ import re
 from bisect import bisect_right
 from collections import Counter
 from dataclasses import dataclass, field
+from typing import cast
 
 _MARKUP_RE = re.compile(r"</?(?:article|section|page|pageUUID)\b[^>]*>")
 _OPEN_HEADING_RE = re.compile(r"<(/?)(?:article|section)>")
@@ -140,7 +140,8 @@ class _Edge:
 
 def _last_line(text: str) -> tuple[_Edge | None, str | None]:
     """The last content line and, when it is not joinable, why not."""
-    tail_start = _TAIL_MARKERS_RE.search(text).start()
+    tail = _TAIL_MARKERS_RE.search(text)
+    tail_start = tail.start() if tail is not None else len(text)  # The pattern always matches at the end.
     body = text[:tail_start]
     last = None
     for m in _LINE_RE.finditer(body):
@@ -466,7 +467,7 @@ def agreement_words(texts: list[str]) -> Counter[str]:
     """How often the agreement's pages print each word whole, hyphenated ones as one word."""
     words: Counter[str] = Counter()
     for text in texts:
-        words.update(w.casefold() for w in _WORD_TOKEN_RE.findall(text))
+        words.update(w.casefold() for w in cast("list[str]", _WORD_TOKEN_RE.findall(text)))
     return words
 
 

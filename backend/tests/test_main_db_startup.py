@@ -10,18 +10,14 @@ from pathlib import Path
 from unittest.mock import patch
 
 from sqlalchemy import create_engine
-from sqlalchemy.exc import SAWarning
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import NoSuchTableError, SAWarning
+from sqlalchemy.pool import QueuePool
 
+from backend.tests.support import env as env  # noqa: F401  (installs the env guard)
+from backend.models.main_db import main_db_uri_from_env
 
 _MAIN_DB_PATH = Path(__file__).resolve().parents[1] / "models" / "main_db.py"
-
-
-def _set_default_env() -> None:
-    os.environ.setdefault("SKIP_MAIN_DB_REFLECTION", "1")
-    os.environ.setdefault("MARIADB_USER", "root")
-    os.environ.setdefault("MARIADB_PASSWORD", "password")
-    os.environ.setdefault("MARIADB_HOST", "127.0.0.1")
-    os.environ.setdefault("MARIADB_DATABASE", "pdx")
 
 
 def _load_main_db_module_isolated(module_name: str):
@@ -43,8 +39,6 @@ def _load_main_db_module_isolated(module_name: str):
     _ = sys.modules.pop(module_name, None)
     return module
 
-
-_set_default_env()
 
 _NULL_FALLBACK_COLUMNS = ("transaction_price_rollover", "transaction_price_buyer_owned")
 
@@ -83,10 +77,14 @@ print(json.dumps({"status": res.status_code, "body": res.get_json()}))
 """
 
 
+_TEMP_DB_PATHS: list[str] = []
+
+
 def _sqlite_main_db_engine(*, include_section_text_search: bool):
     fallback = _load_main_db_module_isolated("_main_db_probe_fallback_schema")
     db_file = tempfile.NamedTemporaryFile(prefix="pandects_reflect_", suffix=".sqlite", delete=False)
     db_file.close()
+    _TEMP_DB_PATHS.append(db_file.name)
     engine = create_engine(
         f"sqlite:///{db_file.name}",
         execution_options={"schema_translate_map": {fallback.MAIN_SCHEMA_TOKEN: None}},
@@ -156,7 +154,7 @@ class MainDbStartupTests(unittest.TestCase):
         from sqlalchemy import select
         from sqlalchemy.dialects import mysql
 
-        from backend.filtering import build_transaction_price_bucket_filter
+        from backend.services.filtering import build_transaction_price_bucket_filter
 
         for model in (mod.Agreements, mod.LatestSectionsSearch):
             for column_name in _NULL_FALLBACK_COLUMNS:
@@ -183,6 +181,7 @@ class MainDbStartupTests(unittest.TestCase):
         # backend.app binds the models at import, so the route check needs a fresh interpreter.
         auth_db = tempfile.NamedTemporaryFile(prefix="pandects_auth_", suffix=".sqlite", delete=False)
         auth_db.close()
+        self.addCleanup(os.unlink, auth_db.name)
         env = {
             **os.environ,
             "ENABLE_MAIN_DB_REFLECTION": "1",
@@ -278,6 +277,137 @@ class MainDbStartupTests(unittest.TestCase):
             self.assertFalse(mod.ENABLE_MAIN_DB_REFLECTION)
             self.assertTrue(mod.SKIP_MAIN_DB_REFLECTION)
             self.assertIsNone(mod.engine)
+
+
+    def test_reflection_closes_its_engine_pool(self):
+        engine = _sqlite_main_db_engine(include_section_text_search=True)
+        mod = _load_reflected_main_db("_main_db_probe_dispose", engine)
+        self.assertIs(mod.engine, engine)
+        pool = engine.pool
+        assert isinstance(pool, QueuePool)
+        self.assertEqual(pool.checkedin(), 0)
+
+    def test_missing_required_table_fails_at_import(self):
+        engine = _sqlite_main_db_engine(include_section_text_search=True)
+        with engine.begin() as conn:
+            _ = conn.exec_driver_sql("DROP TABLE clauses")
+        with self.assertRaises(NoSuchTableError):
+            _ = _load_reflected_main_db("_main_db_probe_missing_clauses", engine)
+
+    def test_test_mode_tables_match_model_annotations(self):
+        # The test-mode tables stand in for the reflected schema. Each model lists the
+        # columns the code reads, so a stub column must be one of them and the reverse.
+        mod = _load_main_db_module_isolated("_main_db_probe_stub_columns")
+        models = [
+            mod.Agreements,
+            mod.AgreementCounsel,
+            mod.Clauses,
+            mod.Counsel,
+            mod.LatestSectionsSearch,
+            mod.LatestSectionsSearchStandardId,
+            mod.NaicsSector,
+            mod.NaicsSubSector,
+            mod.ReaderIndex,
+            mod.Sections,
+            mod.SectionTextSearch,
+            mod.TaxClauseAssignment,
+            mod.TaxClauseTaxonomyL1,
+            mod.TaxClauseTaxonomyL2,
+            mod.TaxClauseTaxonomyL3,
+            mod.TaxonomyL1,
+            mod.TaxonomyL2,
+            mod.TaxonomyL3,
+            mod.XML,
+        ]
+        self.assertEqual(
+            {model.__table__.name for model in models},
+            {table.name for table in mod.metadata.tables.values()},
+        )
+        # Declarative models reserve the attribute name "metadata".
+        unannotated = {"agreements": {"metadata"}}
+        for model in models:
+            table = model.__table__
+            with self.subTest(table=table.name):
+                self.assertEqual(
+                    set(table.c.keys()) - unannotated.get(table.name, set()),
+                    set(model.__dict__.get("__annotations__", {})),
+                )
+
+
+class MainDbUriTests(unittest.TestCase):
+    def _uri(self, **env: str) -> str:
+        values = {
+            "MAIN_DATABASE_URI": "",
+            "MARIADB_USER": "panda",
+            "MARIADB_PASSWORD": "unused",
+            "MARIADB_HOST": "db.invalid",
+            "MARIADB_DATABASE": "pdx",
+            "MARIADB_PORT": "",
+        }
+        values.update(env)
+        with patch.dict(os.environ, values):
+            return main_db_uri_from_env()
+
+    def test_password_with_url_characters_round_trips(self):
+        password = "p@ss:w/rd#?&="
+        url = make_url(self._uri(MARIADB_PASSWORD=password))
+        self.assertEqual(url.drivername, "mysql+pymysql")
+        self.assertEqual(url.username, "panda")
+        self.assertEqual(url.password, password)
+        self.assertEqual(url.host, "db.invalid")
+        self.assertEqual(url.port, 3306)
+        self.assertEqual(url.database, "pdx")
+
+    def test_percent_escapes_in_user_and_password_are_decoded_as_before(self):
+        url = make_url(self._uri(MARIADB_USER="pan%64a", MARIADB_PASSWORD="a%40b"))
+        self.assertEqual(url.username, "panda")
+        self.assertEqual(url.password, "a@b")
+
+    def test_non_numeric_port_names_the_variable(self):
+        with self.assertRaisesRegex(ValueError, "MARIADB_PORT"):
+            _ = self._uri(MARIADB_PORT="33o6")
+
+    def test_plain_credentials_give_the_same_uri_as_before(self):
+        self.assertEqual(
+            self._uri(MARIADB_PASSWORD="secret"),
+            "mysql+pymysql://panda:secret@db.invalid:3306/pdx",
+        )
+
+    def test_mariadb_port_is_honored(self):
+        self.assertEqual(make_url(self._uri(MARIADB_PORT="3307")).port, 3307)
+
+    def test_main_database_uri_without_pymysql_driver_uses_pymysql(self):
+        query = "?charset=utf8mb4&ssl_ca=%2Fetc%2Fca.pem"
+        cases = {
+            f"mysql://u:p%40w@h:3307/pdx{query}": "mysql+pymysql",
+            f"mysql+mysqldb://u:p%40w@h:3307/pdx{query}": "mysql+pymysql",
+            f"mariadb://u:p%40w@h:3307/pdx{query}": "mariadb+pymysql",
+            f"mariadb+mysqldb://u:p%40w@h:3307/pdx{query}": "mariadb+pymysql",
+        }
+        for raw, drivername in cases.items():
+            with self.subTest(raw=raw):
+                with self.assertLogs("backend.models.main_db", level="WARNING") as logs:
+                    url = make_url(self._uri(MAIN_DATABASE_URI=raw))
+                self.assertEqual(url.drivername, drivername)
+                self.assertEqual(url.password, "p@w")
+                self.assertEqual((url.host, url.port, url.database), ("h", 3307, "pdx"))
+                self.assertEqual(dict(url.query), {"charset": "utf8mb4", "ssl_ca": "/etc/ca.pem"})
+                self.assertNotIn("p@w", logs.output[0])
+                self.assertNotIn("p%40w", logs.output[0])
+
+    def test_main_database_uri_with_another_driver_is_unchanged(self):
+        for raw in (
+            "mysql+pymysql://u:p%40w@h:3307/pdx?charset=utf8mb4",
+            "mariadb+pymysql://u:p@h/pdx",
+            "sqlite:////tmp/main.sqlite",
+        ):
+            with self.subTest(raw=raw):
+                self.assertEqual(self._uri(MAIN_DATABASE_URI=raw), raw)
+
+
+def tearDownModule() -> None:
+    while _TEMP_DB_PATHS:
+        os.unlink(_TEMP_DB_PATHS.pop())
 
 
 if __name__ == "__main__":

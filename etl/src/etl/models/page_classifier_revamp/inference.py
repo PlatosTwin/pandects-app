@@ -3,35 +3,45 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
-from typing import TypedDict, cast
+from typing import TYPE_CHECKING, TypedDict, cast
 
 import joblib
 import numpy as np
 import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.pipeline import Pipeline
 
-from .crf_pipeline import (
+from .decoding import (
     DecodableCRFProtocol,
-    POSTPROCESS_ANNEX_ENTRY_MAX_RATIO,
-    POSTPROCESS_BACK_WINDOW_SIZE,
-    POSTPROCESS_BODY_LIKE_MIN_RATIO,
-    POSTPROCESS_EARLY_BACK_RELATIVE_PAGE_MAX,
-    POSTPROCESS_LATE_BACK_TRIGGER_RELATIVE_PAGE,
-    PostprocessParameters,
-    build_feature_sequences,
-    guard_page_sequence,
     monotonic_transition_overrides,
-    postprocess_prediction_sequence,
     predict_with_transition_overrides,
 )
-from .page_classifier_constants import CLASSIFIER_CRF_PATH, CLASSIFIER_LABEL_LIST
+from .features import build_feature_sequences
+from .page_classifier_constants import (
+    CLASSIFIER_CRF_PATH,
+    CLASSIFIER_LABEL_LIST,
+    CLASSIFIER_REVIEW_MODEL_PATH,
+)
 from .page_types import AgreementDocument
+from .postprocess import (
+    PostprocessParameters,
+    default_postprocess_parameters,
+    guard_page_sequence,
+    postprocess_prediction_sequence,
+)
 from .typesafe_judgments import (
     append_typesafe_features,
     fetch_page_judgments,
+    judgment_cache_path_from_env,
     typesafe_artifact_metadata,
 )
+
+if TYPE_CHECKING:
+    from .crf_pipeline import CRFHyperparameters
+
+logger = logging.getLogger(__name__)
 
 
 class ClassifierProbs(TypedDict):
@@ -46,6 +56,24 @@ class ClassifierPrediction(TypedDict):
     pred_class: str
     pred_probs: ClassifierProbs
     postprocess_modified: bool
+
+
+class ReviewPrediction(TypedDict):
+    agreement_uuid: str
+    needs_review: bool
+    review_probability: float
+    review_threshold: float
+    review_score: float
+
+
+class ReviewArtifact(TypedDict):
+    model: Pipeline
+    model_name: str
+    feature_columns: list[str]
+    threshold: float
+    page_model_hyperparameters: CRFHyperparameters
+    summary_thresholds: dict[str, float]
+    typesafe_features: dict[str, str] | None
 
 
 class AgreementReviewSummary(TypedDict):
@@ -102,23 +130,20 @@ class _PreparedInferenceBatch:
     row_count: int
 
 
-def _default_postprocess_parameters() -> PostprocessParameters:
-    return {
-        "early_back_relative_page_max": POSTPROCESS_EARLY_BACK_RELATIVE_PAGE_MAX,
-        "back_window_size": POSTPROCESS_BACK_WINDOW_SIZE,
-        "body_like_min_ratio": POSTPROCESS_BODY_LIKE_MIN_RATIO,
-        "annex_entry_max_ratio": POSTPROCESS_ANNEX_ENTRY_MAX_RATIO,
-        "late_back_trigger_relative_page": POSTPROCESS_LATE_BACK_TRIGGER_RELATIVE_PAGE,
-    }
-
-
 def _coerce_transition_overrides(value: object) -> dict[tuple[str, str], float]:
-    if not isinstance(value, dict) or not value:
+    if value is None:
+        logger.warning(
+            "CRF artifact has no overwritten_transitions; using the default monotonic transitions."
+        )
         return monotonic_transition_overrides()
+    if not isinstance(value, dict) or not value:
+        raise ValueError(f"CRF artifact overwritten_transitions must be a non-empty dict, got {value!r}.")
     overrides: dict[tuple[str, str], float] = {}
     for transition, weight in value.items():
         if not isinstance(transition, tuple) or len(transition) != 2:
-            return monotonic_transition_overrides()
+            raise ValueError(
+                f"CRF artifact overwritten_transitions has a malformed transition {transition!r}."
+            )
         overrides[(str(transition[0]), str(transition[1]))] = float(weight)
     return overrides
 
@@ -135,8 +160,13 @@ def _coerce_typesafe_features(value: object) -> dict[str, str] | None:
 
 
 def _coerce_postprocess_parameters(value: object) -> PostprocessParameters:
+    if value is None:
+        logger.warning(
+            "CRF artifact has no postprocess_parameters; using the default postprocess parameters."
+        )
+        return default_postprocess_parameters()
     if not isinstance(value, dict):
-        return _default_postprocess_parameters()
+        raise ValueError(f"CRF artifact postprocess_parameters must be a dict, got {value!r}.")
     required_keys = {
         "early_back_relative_page_max",
         "back_window_size",
@@ -144,8 +174,11 @@ def _coerce_postprocess_parameters(value: object) -> PostprocessParameters:
         "annex_entry_max_ratio",
         "late_back_trigger_relative_page",
     }
-    if required_keys - set(value):
-        return _default_postprocess_parameters()
+    missing_keys = required_keys - set(value)
+    if missing_keys:
+        raise ValueError(
+            f"CRF artifact postprocess_parameters is missing {sorted(missing_keys)}."
+        )
     return {
         "early_back_relative_page_max": float(value["early_back_relative_page_max"]),
         "back_window_size": int(value["back_window_size"]),
@@ -541,41 +574,6 @@ class ClassifierInference:
                 }
         return [output_by_row_index[row_index] for row_index in range(prepared.row_count)]
 
-    def summarize_review_risk(
-        self,
-        df: pd.DataFrame,
-        *,
-        low_confidence_threshold: float = DEFAULT_REVIEW_LOW_CONFIDENCE_THRESHOLD,
-        very_low_confidence_threshold: float = DEFAULT_REVIEW_VERY_LOW_CONFIDENCE_THRESHOLD,
-        low_margin_threshold: float = DEFAULT_REVIEW_LOW_MARGIN_THRESHOLD,
-    ) -> list[AgreementReviewSummary]:
-        prepared = self._prepare_dataframe(df)
-        predictions, marginals, _ = self._predict_with_marginals(prepared.documents)
-        summaries = [
-            build_agreement_review_summary(
-                document.agreement_uuid,
-                predicted_labels,
-                marginal_rows,
-                low_confidence_threshold=low_confidence_threshold,
-                very_low_confidence_threshold=very_low_confidence_threshold,
-                low_margin_threshold=low_margin_threshold,
-            )
-            for document, predicted_labels, marginal_rows in zip(
-            prepared.documents,
-            predictions,
-            marginals,
-            strict=True,
-            )
-        ]
-
-        return sorted(
-            summaries,
-            key=lambda summary: (
-                -summary["review_score"],
-                summary["agreement_uuid"],
-            ),
-        )
-
     def _prepare_dataframe(self, df: pd.DataFrame) -> _PreparedInferenceBatch:
         required_columns = {"agreement_uuid", "text", "order"}
         missing_columns = required_columns - set(df.columns)
@@ -624,7 +622,11 @@ class ClassifierInference:
         documents: list[AgreementDocument],
     ) -> tuple[list[list[str]], list[list[dict[str, float]]], list[list[bool]]]:
         sequences = build_feature_sequences(documents, self.vectorizer)
-        judgments = fetch_page_judgments(documents) if self.typesafe_features is not None else None
+        judgments = (
+            fetch_page_judgments(documents, cache_path=judgment_cache_path_from_env())
+            if self.typesafe_features is not None
+            else None
+        )
         if judgments is not None:
             sequences = append_typesafe_features(sequences, judgments)
         predictions, marginals = predict_with_transition_overrides(
@@ -656,3 +658,47 @@ class ClassifierInference:
             processed_predictions.append(processed_labels)
             postprocess_modified_masks.append(modified_mask)
         return processed_predictions, marginals, postprocess_modified_masks
+
+
+class ReviewModelInference:
+    """Inference wrapper for the agreement-level review model."""
+
+    def __init__(
+        self,
+        model_path: str = CLASSIFIER_REVIEW_MODEL_PATH,
+        *,
+        page_classifier: ClassifierInference | None = None,
+    ):
+        artifact = cast(ReviewArtifact, cast(object, joblib.load(model_path)))
+        self.model = artifact["model"]
+        self.feature_columns = list(artifact["feature_columns"])
+        self.threshold = float(artifact["threshold"])
+        self.typesafe_features = artifact.get("typesafe_features")
+        self.page_classifier: ClassifierInference | None = None
+        if page_classifier is not None:
+            self.attach_page_classifier(page_classifier)
+
+    def attach_page_classifier(self, page_classifier: ClassifierInference) -> None:
+        if page_classifier.typesafe_features != self.typesafe_features:
+            raise ValueError("Review model and page classifier were trained with different TypeSafe features.")
+        self.page_classifier = page_classifier
+
+    def predict_from_summaries(
+        self,
+        summaries: list[AgreementReviewSummary],
+    ) -> list[ReviewPrediction]:
+        feature_frame = review_summaries_to_frame(summaries)
+        x_features = cast(pd.DataFrame, feature_frame[self.feature_columns])
+        probabilities = cast(np.ndarray, self.model.predict_proba(x_features))[:, 1]
+        outputs: list[ReviewPrediction] = []
+        for row, probability in zip(feature_frame.to_dict("records"), probabilities.tolist(), strict=True):
+            outputs.append(
+                {
+                    "agreement_uuid": str(row["agreement_uuid"]),
+                    "needs_review": bool(probability >= self.threshold),
+                    "review_probability": float(probability),
+                    "review_threshold": self.threshold,
+                    "review_score": float(row["review_score"]),
+                }
+            )
+        return outputs

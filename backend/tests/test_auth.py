@@ -1,58 +1,46 @@
 import os
-import tempfile
 import unittest
 import hashlib
 import hmac
 import json
+import threading
 import time
 import uuid
 from base64 import urlsafe_b64encode
-from collections.abc import Mapping
+from collections.abc import Generator, Mapping
+from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from urllib.parse import parse_qs, urlparse
 from unittest.mock import patch
 from typing import cast
 from sqlalchemy import text
 
+from backend.tests.support.app_case import AuthDbTestCase
+from backend.tests.support.assertions import assert_error
+from backend.app import create_test_app
+from backend.extensions import db
+from backend.models.auth import ApiKey, ApiUsageDaily, AuthExternalSubject, AuthOAuthAuthorizationCode, AuthOAuthClient, AuthOAuthRefreshToken, AuthOAuthUserGrant, AuthUser, LegalAcceptance
+import backend.app as backend_app
+from backend.auth import api_keys as api_keys_module
+from backend.auth import email_runtime as email_runtime_module
+from backend.services import notifications as notifications_module
+from backend.services.async_tasks import AsyncTaskRunner
+from backend.services import side_effects as side_effects_module
+import backend.routes.auth as auth_routes
+from werkzeug.exceptions import Conflict, NotFound, Unauthorized
 
-def _set_default_env() -> None:
-    os.environ["SKIP_MAIN_DB_REFLECTION"] = "1"
-    os.environ["TEMPORARY_ACCESS_LOCKDOWN"] = "0"
-    os.environ["MARIADB_USER"] = "root"
-    os.environ["MARIADB_PASSWORD"] = "password"
-    os.environ["MARIADB_HOST"] = "127.0.0.1"
-    os.environ["MARIADB_DATABASE"] = "pdx"
-    os.environ["AUTH_SECRET_KEY"] = "test-auth-secret"
-    os.environ["PUBLIC_API_BASE_URL"] = "http://localhost:5000"
-    os.environ["PUBLIC_FRONTEND_BASE_URL"] = "http://localhost:8080"
-    os.environ["GOOGLE_OAUTH_CLIENT_ID"] = "test-google-client-id"
-    os.environ["GOOGLE_OAUTH_CLIENT_SECRET"] = "test-google-client-secret"
-    os.environ["MCP_ZITADEL_CLIENT_ID"] = "test-zitadel-client-id"
-    os.environ["MCP_OIDC_ISSUER"] = "https://pandects-test-zitadel.example.com"
-    os.environ["MCP_OIDC_AUDIENCE"] = "https://api.pandects.org/mcp"
-    _ = os.environ.pop("AUTH_ZITADEL_PROJECT_ID", None)
-    _ = os.environ.pop("AUTH_ZITADEL_PROJECT_NAME", None)
-    os.environ["TURNSTILE_ENABLED"] = "0"
-    _ = os.environ.pop("TURNSTILE_SITE_KEY", None)
-    _ = os.environ.pop("TURNSTILE_SECRET_KEY", None)
-
-
-_set_default_env()
-
-_AUTH_DB_TEMP = tempfile.NamedTemporaryFile(prefix="pandects_auth_", suffix=".sqlite", delete=False)
-_AUTH_DB_TEMP.close()
-os.environ["AUTH_DATABASE_URI"] = f"sqlite:///{_AUTH_DB_TEMP.name}"
-
-
-from backend.app import create_test_app  # noqa: E402
-from backend.extensions import db  # noqa: E402
-from backend.models.auth import ApiKey, ApiUsageDaily, AuthExternalSubject, AuthOAuthAuthorizationCode, AuthOAuthClient, AuthOAuthRefreshToken, AuthOAuthUserGrant, AuthUser, LegalAcceptance  # noqa: E402
-import backend.app as backend_app  # noqa: E402
-from backend.auth import api_keys as api_keys_module  # noqa: E402
-from backend.auth import email_runtime as email_runtime_module  # noqa: E402
-from backend.services import side_effects as side_effects_module  # noqa: E402
-import backend.routes.auth as auth_routes  # noqa: E402
-from werkzeug.exceptions import Conflict, NotFound, Unauthorized  # noqa: E402
+# On top of the shared test env. The session transport stays unset, so it is
+# the production default (cookie) unless a test sets it.
+_AUTH_TEST_ENV = {
+    "MCP_ZITADEL_CLIENT_ID": "test-zitadel-client-id",
+    "MCP_OIDC_ISSUER": "https://pandects-test-zitadel.example.com",
+    "MCP_OIDC_AUDIENCE": "https://api.pandects.org/mcp",
+}
+_AUTH_TEST_ENV_UNSET = (
+    "AUTH_SESSION_TRANSPORT",
+    "AUTH_ZITADEL_PROJECT_ID",
+    "AUTH_ZITADEL_PROJECT_NAME",
+)
 
 
 def _make_api_usage_daily(*, api_key_id: str, day: date, count: int) -> object:
@@ -63,44 +51,36 @@ def _pkce_challenge(verifier: str) -> str:
     return urlsafe_b64encode(hashlib.sha256(verifier.encode("utf-8")).digest()).rstrip(b"=").decode("ascii")
 
 
-class AuthFlowTests(unittest.TestCase):
+_FLAG_AGREEMENT_UUID = "11111111-1111-4111-8111-111111111111"
+_FLAG_OTHER_AGREEMENT_UUID = "22222222-2222-4222-8222-222222222222"
+_FLAG_SECTION_UUID = "33333333-3333-4333-8333-333333333333"
+
+class AuthFlowTests(AuthDbTestCase):
     @classmethod
-    def setUpClass(cls) -> None:
-        cls.app = create_test_app(
-            config_overrides={
-                "SQLALCHEMY_BINDS": {"auth": f"sqlite:///{_AUTH_DB_TEMP.name}"},
-            }
-        )
-        with cls.app.app_context():
-            db.create_all(bind_key="auth")
+    @contextmanager
+    def _test_env(cls) -> Generator[None]:
+        with super()._test_env():
+            os.environ.update(_AUTH_TEST_ENV)
+            for key in _AUTH_TEST_ENV_UNSET:
+                _ = os.environ.pop(key, None)
+            yield
 
     def setUp(self) -> None:
-        _set_default_env()
-        with self.app.app_context():
-            engine = db.engines["auth"]
-            with engine.begin() as conn:
-                conn.execute(text("DELETE FROM auth_sessions"))
-                conn.execute(text("DELETE FROM auth_password_reset_tokens"))
-                conn.execute(text("DELETE FROM api_request_events"))
-                conn.execute(text("DELETE FROM api_usage_hourly"))
-                conn.execute(text("DELETE FROM api_usage_daily_ips"))
-                conn.execute(text("DELETE FROM api_usage_daily"))
-                conn.execute(text("DELETE FROM api_keys"))
-                conn.execute(text("DELETE FROM legal_acceptances"))
-                conn.execute(text("DELETE FROM auth_external_subjects"))
-                conn.execute(text("DELETE FROM auth_signon_events"))
-                # OAuth tables: FK order matters — codes/refresh/grants
-                # reference clients; grants also reference users.
-                conn.execute(text("DELETE FROM auth_oauth_authorization_codes"))
-                conn.execute(text("DELETE FROM auth_oauth_refresh_tokens"))
-                conn.execute(text("DELETE FROM auth_oauth_user_grants"))
-                conn.execute(text("DELETE FROM auth_oauth_clients"))
-                conn.execute(text("DELETE FROM auth_users"))
-        backend_app._rate_limit_state.clear()
-        backend_app._endpoint_rate_limit_state.clear()
-        backend_app._account_login_failure_state.clear()
-        backend_app._api_key_last_used_touch_state.clear()
-        auth_routes._ZITADEL_API_TOKEN_CACHE.clear()
+        self._drain_async_side_effects()
+        super().setUp()
+
+    def _drain_async_side_effects(self) -> None:
+        # Signup notifications run on the app's background thread and look up
+        # email_runtime.send_resend_text_email only when they run. A task left
+        # over from an earlier test could reach the sender that this test
+        # patches, so wait until the queue is empty. The runner is FIFO with one
+        # thread: once this marker task runs, every earlier task has finished.
+        runner = cast("AsyncTaskRunner | None", self.app.extensions.get("async_task_runner"))
+        if runner is None:
+            return
+        drained = threading.Event()
+        if runner.enqueue(drained.set):
+            self.assertTrue(drained.wait(timeout=10), "The async side-effect queue did not drain.")
 
     def _csrf_cookie_value(self, client) -> str:
         cookie = client.get_cookie("pdcts_csrf")
@@ -230,10 +210,6 @@ class AuthFlowTests(unittest.TestCase):
         res = client.get("/v1/auth/csrf")
         self.assertEqual(res.status_code, 200)
         csrf = self._csrf_cookie_value(client)
-        res = client.post("/v1/auth/register", json={})
-        self.assertEqual(res.status_code, 404)
-        res = client.post("/v1/auth/login", json={})
-        self.assertEqual(res.status_code, 404)
 
         self._create_local_user(email="a@example.com")
         self._set_cookie_session(client, email="a@example.com")
@@ -260,28 +236,7 @@ class AuthFlowTests(unittest.TestCase):
         self.assertIn("pdcts_session=;", set_cookie)
 
         res = client.get("/v1/auth/me")
-        self.assertEqual(res.status_code, 401)
-
-    def test_register_and_login_record_signon_events(self):
-        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
-        client = self.app.test_client()
-        res = client.post("/v1/auth/register", json={})
-        self.assertEqual(res.status_code, 404)
-        res = client.post("/v1/auth/login", json={})
-        self.assertEqual(res.status_code, 404)
-
-    def test_register_persists_account_when_verification_email_delivery_fails(self):
-        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
-        client = self.app.test_client()
-        res = client.post("/v1/auth/register", json={})
-        self.assertEqual(res.status_code, 404)
-
-    def test_register_existing_user_still_succeeds_when_verification_email_delivery_fails(self):
-        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
-        client = self.app.test_client()
-        self._create_local_user(email="existing-unverified@example.com", verified=False, legal=False)
-        res = client.post("/v1/auth/register", json={})
-        self.assertEqual(res.status_code, 404)
+        assert_error(self, res, 401, "unauthorized")
 
     def test_logout_revokes_bearer_session(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
@@ -302,7 +257,7 @@ class AuthFlowTests(unittest.TestCase):
         res = client.get(
             "/v1/auth/me", headers={"Authorization": f"Bearer {session_token}"}
         )
-        self.assertEqual(res.status_code, 401)
+        assert_error(self, res, 401, "unauthorized")
 
     def test_flag_inaccurate_requires_auth_and_validates(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
@@ -312,8 +267,8 @@ class AuthFlowTests(unittest.TestCase):
             "/v1/auth/flag-inaccurate",
             json={
                 "source": "search_result",
-                "agreement_uuid": "a1",
-                "section_uuid": "s1",
+                "agreement_uuid": _FLAG_AGREEMENT_UUID,
+                "section_uuid": _FLAG_SECTION_UUID,
                 "message": "Typo in summary.",
                 "request_follow_up": True,
                 "issue_types": ["Incorrect metadata"],
@@ -323,14 +278,17 @@ class AuthFlowTests(unittest.TestCase):
 
         self._create_local_user(email="flag@example.com")
         headers = {"Authorization": f"Bearer {self._issue_bearer_session(email='flag@example.com')}"}
+        eligible = self.enterContext(
+            patch.object(backend_app, "_is_agreement_section_eligible", return_value=True)
+        )
 
         res = client.post(
             "/v1/auth/flag-inaccurate",
             headers=headers,
             json={
                 "source": "search_result",
-                "agreement_uuid": "a1",
-                "section_uuid": "s1",
+                "agreement_uuid": _FLAG_AGREEMENT_UUID,
+                "section_uuid": _FLAG_SECTION_UUID,
                 "message": "Metadata mismatch in clause excerpt.",
                 "request_follow_up": False,
                 "issue_types": ["Incorrect metadata", "Incorrect tagging (Article/Section)"],
@@ -344,26 +302,53 @@ class AuthFlowTests(unittest.TestCase):
             headers=headers,
             json={
                 "source": "agreement_view",
-                "agreement_uuid": "a2",
+                "agreement_uuid": _FLAG_OTHER_AGREEMENT_UUID,
                 "request_follow_up": True,
                 "issue_types": ["Incorrect taxonomy class"],
             },
         )
         self.assertEqual(res.status_code, 200)
+        self.assertEqual(
+            [c.args for c in eligible.call_args_list],
+            [(_FLAG_AGREEMENT_UUID, _FLAG_SECTION_UUID), (_FLAG_OTHER_AGREEMENT_UUID, None)],
+        )
 
         res = client.post(
             "/v1/auth/flag-inaccurate",
             headers=headers,
             json={
                 "source": "bad",
-                "agreement_uuid": "a1",
-                "section_uuid": "s1",
+                "agreement_uuid": _FLAG_AGREEMENT_UUID,
+                "section_uuid": _FLAG_SECTION_UUID,
                 "message": "Bad source",
                 "request_follow_up": False,
                 "issue_types": ["Something else"],
             },
         )
+        assert_error(self, res, 400, "bad_request")
+
+    def test_flag_inaccurate_rejects_ineligible_agreement(self):
+        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
+        self._create_local_user(email="flag-ineligible@example.com")
+        headers = {
+            "Authorization": f"Bearer {self._issue_bearer_session(email='flag-ineligible@example.com')}"
+        }
+        with patch.object(backend_app, "_is_agreement_section_eligible", return_value=False) as eligible:
+            res = self.app.test_client().post(
+                "/v1/auth/flag-inaccurate",
+                headers=headers,
+                json={
+                    "source": "agreement_view",
+                    "agreement_uuid": _FLAG_AGREEMENT_UUID,
+                    "issue_types": ["Incorrect metadata"],
+                },
+            )
         self.assertEqual(res.status_code, 400)
+        self.assertEqual(
+            res.get_json()["message"],
+            "Agreement or section not found or not eligible for flagging.",
+        )
+        eligible.assert_called_once_with(_FLAG_AGREEMENT_UUID, None)
 
     def test_external_subject_link_and_list(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
@@ -372,7 +357,6 @@ class AuthFlowTests(unittest.TestCase):
         self._create_local_user(email="link@example.com")
         headers = {"Authorization": f"Bearer {self._issue_bearer_session(email='link@example.com')}"}
 
-        original_authenticate = backend_app._authenticate_external_identity
 
         def _fake_authenticate_external_identity(
             *, access_token: str, provider_name: str | None = None
@@ -388,58 +372,55 @@ class AuthFlowTests(unittest.TestCase):
                 },
             )()
 
-        backend_app._authenticate_external_identity = _fake_authenticate_external_identity
-        try:
-            res = client.post(
-                "/v1/auth/external-subjects",
-                headers=headers,
-                json={
-                    "provider": "zitadel",
-                    "access_token": "zitadel-access-token",
-                },
-            )
-            self.assertEqual(res.status_code, 201)
-            link_payload = res.get_json()
-            self.assertEqual(link_payload["status"], "linked")
-            self.assertEqual(link_payload["link"]["provider"], "zitadel")
-            self.assertEqual(
-                link_payload["link"]["issuer"],
-                "https://pandects-test-zitadel.example.com",
-            )
-            self.assertEqual(link_payload["link"]["subject"], "zitadel-user-123")
+        _ = self.enterContext(patch.object(backend_app, "_authenticate_external_identity", _fake_authenticate_external_identity))
+        res = client.post(
+            "/v1/auth/external-subjects",
+            headers=headers,
+            json={
+                "provider": "zitadel",
+                "access_token": "zitadel-access-token",
+            },
+        )
+        self.assertEqual(res.status_code, 201)
+        link_payload = res.get_json()
+        self.assertEqual(link_payload["status"], "linked")
+        self.assertEqual(link_payload["link"]["provider"], "zitadel")
+        self.assertEqual(
+            link_payload["link"]["issuer"],
+            "https://pandects-test-zitadel.example.com",
+        )
+        self.assertEqual(link_payload["link"]["subject"], "zitadel-user-123")
 
-            res = client.post(
-                "/v1/auth/external-subjects",
-                headers=headers,
-                json={
-                    "provider": "zitadel",
-                    "access_token": "zitadel-access-token",
-                },
-            )
-            self.assertEqual(res.status_code, 200)
-            link_payload = res.get_json()
-            self.assertEqual(link_payload["status"], "already_linked")
+        res = client.post(
+            "/v1/auth/external-subjects",
+            headers=headers,
+            json={
+                "provider": "zitadel",
+                "access_token": "zitadel-access-token",
+            },
+        )
+        self.assertEqual(res.status_code, 200)
+        link_payload = res.get_json()
+        self.assertEqual(link_payload["status"], "already_linked")
 
-            res = client.get("/v1/auth/external-subjects", headers=headers)
-            self.assertEqual(res.status_code, 200)
-            list_payload = res.get_json()
-            self.assertEqual(len(list_payload["links"]), 1)
-            self.assertEqual(
-                list_payload["links"][0]["issuer"],
-                "https://pandects-test-zitadel.example.com",
-            )
+        res = client.get("/v1/auth/external-subjects", headers=headers)
+        self.assertEqual(res.status_code, 200)
+        list_payload = res.get_json()
+        self.assertEqual(len(list_payload["links"]), 1)
+        self.assertEqual(
+            list_payload["links"][0]["issuer"],
+            "https://pandects-test-zitadel.example.com",
+        )
 
-            link_id = list_payload["links"][0]["id"]
-            res = client.delete(f"/v1/auth/external-subjects/{link_id}", headers=headers)
-            self.assertEqual(res.status_code, 200)
-            unlink_payload = res.get_json()
-            self.assertEqual(unlink_payload["status"], "unlinked")
+        link_id = list_payload["links"][0]["id"]
+        res = client.delete(f"/v1/auth/external-subjects/{link_id}", headers=headers)
+        self.assertEqual(res.status_code, 200)
+        unlink_payload = res.get_json()
+        self.assertEqual(unlink_payload["status"], "unlinked")
 
-            res = client.get("/v1/auth/external-subjects", headers=headers)
-            self.assertEqual(res.status_code, 200)
-            self.assertEqual(res.get_json()["links"], [])
-        finally:
-            backend_app._authenticate_external_identity = original_authenticate
+        res = client.get("/v1/auth/external-subjects", headers=headers)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.get_json()["links"], [])
 
         with self.app.app_context():
             rows = AuthExternalSubject.query.all()
@@ -468,7 +449,6 @@ class AuthFlowTests(unittest.TestCase):
             "Authorization": f"Bearer {self._issue_bearer_session(email='second-link@example.com')}"
         }
 
-        original_authenticate = backend_app._authenticate_external_identity
 
         def _fake_authenticate_external_identity(
             *, access_token: str, provider_name: str | None = None
@@ -484,41 +464,39 @@ class AuthFlowTests(unittest.TestCase):
                 },
             )()
 
-        backend_app._authenticate_external_identity = _fake_authenticate_external_identity
-        try:
-            res = client.post(
-                "/v1/auth/external-subjects",
-                headers=headers,
-                json={
-                    "provider": "zitadel",
-                    "access_token": "zitadel-access-token",
-                },
-            )
-        finally:
-            backend_app._authenticate_external_identity = original_authenticate
+        _ = self.enterContext(patch.object(backend_app, "_authenticate_external_identity", _fake_authenticate_external_identity))
+        res = client.post(
+            "/v1/auth/external-subjects",
+            headers=headers,
+            json={
+                "provider": "zitadel",
+                "access_token": "zitadel-access-token",
+            },
+        )
 
-        self.assertEqual(res.status_code, 409)
+        assert_error(self, res, 409, "conflict")
 
         res = client.post(
             "/v1/auth/flag-inaccurate",
             headers=headers,
             json={
                 "source": "search_result",
-                "agreement_uuid": "a1",
+                "agreement_uuid": _FLAG_AGREEMENT_UUID,
                 "issue_types": ["Corrupted formatting"],
             },
         )
-        self.assertEqual(res.status_code, 400)
+        assert_error(self, res, 400, "bad_request")
 
-        res = client.post(
-            "/v1/auth/flag-inaccurate",
-            headers=headers,
-            json={
-                "source": "agreement_view",
-                "agreement_uuid": "a1",
-                "issue_types": ["Incorrect tagging (Article/Section)"],
-            },
-        )
+        with patch.object(backend_app, "_is_agreement_section_eligible", return_value=True):
+            res = client.post(
+                "/v1/auth/flag-inaccurate",
+                headers=headers,
+                json={
+                    "source": "agreement_view",
+                    "agreement_uuid": _FLAG_AGREEMENT_UUID,
+                    "issue_types": ["Incorrect tagging (Article/Section)"],
+                },
+            )
         self.assertEqual(res.status_code, 200)
 
         res = client.post(
@@ -526,12 +504,12 @@ class AuthFlowTests(unittest.TestCase):
             headers=headers,
             json={
                 "source": "agreement_view",
-                "agreement_uuid": "a1",
+                "agreement_uuid": _FLAG_AGREEMENT_UUID,
                 "message": "Invalid issue type.",
                 "issue_types": ["Not a real option"],
             },
         )
-        self.assertEqual(res.status_code, 400)
+        assert_error(self, res, 400, "bad_request")
 
     def test_zitadel_oauth_start_and_complete_links_identity(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
@@ -553,8 +531,6 @@ class AuthFlowTests(unittest.TestCase):
             "Authorization": f"Bearer {self._issue_bearer_session(email='zitadel-oauth@example.com')}"
         }
 
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
-        original_authenticate = backend_app._authenticate_external_identity
 
         def _fake_oauth_fetch_json(url: str, *, data: dict[str, str] | None = None):
             self.assertEqual(url, "https://pandects-test-zitadel.example.com/oauth/v2/token")
@@ -584,50 +560,46 @@ class AuthFlowTests(unittest.TestCase):
                 },
             )()
 
-        backend_app._oauth_fetch_json = _fake_oauth_fetch_json
-        backend_app._authenticate_external_identity = _fake_authenticate_external_identity
-        try:
-            res = client.get(
-                "/v1/auth/external-subjects/zitadel/start?next=/account",
-                headers=headers,
-            )
-            self.assertEqual(res.status_code, 200)
-            start_payload = res.get_json()
-            self.assertIsInstance(start_payload, dict)
-            authorize_url = start_payload.get("authorize_url")
-            self.assertIsInstance(authorize_url, str)
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
+        _ = self.enterContext(patch.object(backend_app, "_authenticate_external_identity", _fake_authenticate_external_identity))
+        res = client.get(
+            "/v1/auth/external-subjects/zitadel/start?next=/account",
+            headers=headers,
+        )
+        self.assertEqual(res.status_code, 200)
+        start_payload = res.get_json()
+        self.assertIsInstance(start_payload, dict)
+        authorize_url = start_payload.get("authorize_url")
+        self.assertIsInstance(authorize_url, str)
 
-            parsed = urlparse(authorize_url)
-            self.assertEqual(
-                f"{parsed.scheme}://{parsed.netloc}{parsed.path}",
-                "https://pandects-test-zitadel.example.com/oauth/v2/authorize",
-            )
-            query = parse_qs(parsed.query)
-            state = query.get("state", [None])[0]
-            self.assertIsInstance(state, str)
-            self.assertEqual(query.get("client_id"), ["test-zitadel-client-id"])
-            self.assertEqual(
-                query.get("redirect_uri"),
-                ["http://localhost:8080/auth/zitadel/callback"],
-            )
+        parsed = urlparse(authorize_url)
+        self.assertEqual(
+            f"{parsed.scheme}://{parsed.netloc}{parsed.path}",
+            "https://pandects-test-zitadel.example.com/oauth/v2/authorize",
+        )
+        query = parse_qs(parsed.query)
+        state = query.get("state", [None])[0]
+        self.assertIsInstance(state, str)
+        self.assertEqual(query.get("client_id"), ["test-zitadel-client-id"])
+        self.assertEqual(
+            query.get("redirect_uri"),
+            ["http://localhost:8080/auth/zitadel/callback"],
+        )
 
-            res = client.post(
-                "/v1/auth/external-subjects/zitadel/complete",
-                headers=headers,
-                json={"code": "auth-code-123", "state": state},
-            )
-            self.assertEqual(res.status_code, 201)
-            complete_payload = res.get_json()
-            self.assertEqual(complete_payload["status"], "linked")
-            self.assertEqual(complete_payload["return_to"], "/account")
-            self.assertEqual(
-                complete_payload["link"]["issuer"],
-                "https://pandects-test-zitadel.example.com",
-            )
-            self.assertEqual(complete_payload["link"]["subject"], "zitadel-user-456")
-        finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
-            backend_app._authenticate_external_identity = original_authenticate
+        res = client.post(
+            "/v1/auth/external-subjects/zitadel/complete",
+            headers=headers,
+            json={"code": "auth-code-123", "state": state},
+        )
+        self.assertEqual(res.status_code, 201)
+        complete_payload = res.get_json()
+        self.assertEqual(complete_payload["status"], "linked")
+        self.assertEqual(complete_payload["return_to"], "/account")
+        self.assertEqual(
+            complete_payload["link"]["issuer"],
+            "https://pandects-test-zitadel.example.com",
+        )
+        self.assertEqual(complete_payload["link"]["subject"], "zitadel-user-456")
 
         with self.app.app_context():
             rows = AuthExternalSubject.query.all()
@@ -640,22 +612,22 @@ class AuthFlowTests(unittest.TestCase):
             headers=headers,
             json={
                 "source": "agreement_view",
-                "agreement_uuid": "a1",
+                "agreement_uuid": _FLAG_AGREEMENT_UUID,
                 "message": "Missing issue types.",
             },
         )
-        self.assertEqual(res.status_code, 400)
+        assert_error(self, res, 400, "validation_error")
 
         res = client.post(
             "/v1/auth/flag-inaccurate",
             headers=headers,
             json={
                 "source": "agreement_view",
-                "agreement_uuid": "a1",
+                "agreement_uuid": _FLAG_AGREEMENT_UUID,
                 "issue_types": [],
             },
         )
-        self.assertEqual(res.status_code, 400)
+        assert_error(self, res, 400, "bad_request")
 
     def test_zitadel_website_auth_auto_links_existing_verified_user(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
@@ -691,8 +663,6 @@ class AuthFlowTests(unittest.TestCase):
             db.session.commit()
             existing_user_id = existing.id
 
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
-        original_authenticate = backend_app._authenticate_external_identity
 
         def _fake_oauth_fetch_json(url: str, *, data: dict[str, str] | None = None):
             self.assertEqual(url, "https://pandects-test-zitadel.example.com/oauth/v2/token")
@@ -723,42 +693,38 @@ class AuthFlowTests(unittest.TestCase):
                 },
             )()
 
-        backend_app._oauth_fetch_json = _fake_oauth_fetch_json
-        backend_app._authenticate_external_identity = _fake_authenticate_external_identity
-        try:
-            res = client.get(
-                "/v1/auth/zitadel/start?next=/search&provider=google&prompt=select_account"
-            )
-            self.assertEqual(res.status_code, 200)
-            start_payload = res.get_json()
-            self.assertIsInstance(start_payload, dict)
-            authorize_url = start_payload.get("authorize_url")
-            self.assertIsInstance(authorize_url, str)
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
+        _ = self.enterContext(patch.object(backend_app, "_authenticate_external_identity", _fake_authenticate_external_identity))
+        res = client.get(
+            "/v1/auth/zitadel/start?next=/search&provider=google&prompt=select_account"
+        )
+        self.assertEqual(res.status_code, 200)
+        start_payload = res.get_json()
+        self.assertIsInstance(start_payload, dict)
+        authorize_url = start_payload.get("authorize_url")
+        self.assertIsInstance(authorize_url, str)
 
-            parsed = urlparse(authorize_url)
-            query = parse_qs(parsed.query)
-            state = query.get("state", [None])[0]
-            self.assertIsInstance(state, str)
-            self.assertEqual(query.get("prompt"), ["select_account"])
+        parsed = urlparse(authorize_url)
+        query = parse_qs(parsed.query)
+        state = query.get("state", [None])[0]
+        self.assertIsInstance(state, str)
+        self.assertEqual(query.get("prompt"), ["select_account"])
 
-            res = client.post(
-                "/v1/auth/zitadel/complete",
-                json={"code": "auth-code-website-123", "state": state},
-            )
-            self.assertEqual(res.status_code, 200)
-            payload = res.get_json()
-            self.assertEqual(payload["status"], "authenticated")
-            self.assertEqual(payload["next_path"], "/search")
-            session_token = payload.get("session_token")
-            self.assertIsInstance(session_token, str)
-            me = client.get(
-                "/v1/auth/me", headers={"Authorization": f"Bearer {session_token}"}
-            )
-            self.assertEqual(me.status_code, 200)
-            self.assertEqual(me.get_json()["user"]["email"], "existing-zitadel@example.com")
-        finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
-            backend_app._authenticate_external_identity = original_authenticate
+        res = client.post(
+            "/v1/auth/zitadel/complete",
+            json={"code": "auth-code-website-123", "state": state},
+        )
+        self.assertEqual(res.status_code, 200)
+        payload = res.get_json()
+        self.assertEqual(payload["status"], "authenticated")
+        self.assertEqual(payload["next_path"], "/search")
+        session_token = payload.get("session_token")
+        self.assertIsInstance(session_token, str)
+        me = client.get(
+            "/v1/auth/me", headers={"Authorization": f"Bearer {session_token}"}
+        )
+        self.assertEqual(me.status_code, 200)
+        self.assertEqual(me.get_json()["user"]["email"], "existing-zitadel@example.com")
 
         with self.app.app_context():
             rows = AuthExternalSubject.query.all()
@@ -779,9 +745,6 @@ class AuthFlowTests(unittest.TestCase):
         client = self.app.test_client()
 
         existing_user_id = self._create_local_user(email="existing-google@example.com")
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
-
-        sent_verification = {"called": False}
 
         def _fake_oauth_fetch_json(
             url: str,
@@ -840,40 +803,38 @@ class AuthFlowTests(unittest.TestCase):
                                 "family_name": "Google",
                             }
                         },
-                    }
+                    },
+                    "userId": "zitadel-user-google-123",
                 }
             self.fail(f"Unexpected ZITADEL API request: {url}")
 
-        backend_app._oauth_fetch_json = _fake_oauth_fetch_json
-        try:
-            res = client.get("/v1/auth/zitadel/google/start?next=/search")
-            self.assertEqual(res.status_code, 200)
-            self.assertEqual(
-                res.get_json()["authorize_url"],
-                "https://accounts.google.com/o/oauth2/v2/auth?client_id=test",
-            )
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
+        res = client.get("/v1/auth/zitadel/google/start?next=/search")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(
+            res.get_json()["authorize_url"],
+            "https://accounts.google.com/o/oauth2/v2/auth?client_id=test",
+        )
 
-            res = client.post(
-                "/v1/auth/zitadel/complete",
-                json={
-                    "intent_id": "intent-123",
-                    "intent_token": "intent-token-123",
-                    "user_id": "zitadel-user-google-123",
-                },
-            )
-            self.assertEqual(res.status_code, 200)
-            payload = res.get_json()
-            self.assertEqual(payload["status"], "authenticated")
-            self.assertEqual(payload["next_path"], "/search")
-            session_token = payload.get("session_token")
-            self.assertIsInstance(session_token, str)
-            me = client.get(
-                "/v1/auth/me", headers={"Authorization": f"Bearer {session_token}"}
-            )
-            self.assertEqual(me.status_code, 200)
-            self.assertEqual(me.get_json()["user"]["email"], "existing-google@example.com")
-        finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
+        res = client.post(
+            "/v1/auth/zitadel/complete",
+            json={
+                "intent_id": "intent-123",
+                "intent_token": "intent-token-123",
+                "user_id": "zitadel-user-google-123",
+            },
+        )
+        self.assertEqual(res.status_code, 200)
+        payload = res.get_json()
+        self.assertEqual(payload["status"], "authenticated")
+        self.assertEqual(payload["next_path"], "/search")
+        session_token = payload.get("session_token")
+        self.assertIsInstance(session_token, str)
+        me = client.get(
+            "/v1/auth/me", headers={"Authorization": f"Bearer {session_token}"}
+        )
+        self.assertEqual(me.status_code, 200)
+        self.assertEqual(me.get_json()["user"]["email"], "existing-google@example.com")
 
         with self.app.app_context():
             rows = AuthExternalSubject.query.all()
@@ -895,7 +856,6 @@ class AuthFlowTests(unittest.TestCase):
         os.environ["AUTH_ZITADEL_GOOGLE_IDP_ID"] = "google-idp-123"
         client = self.app.test_client()
 
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
         original_send_resend_text_email = email_runtime_module.send_resend_text_email
         original_send_welcome_email = email_runtime_module.send_welcome_email
         original_async_enabled = side_effects_module.ASYNC_SIDE_EFFECTS_ENABLED
@@ -944,7 +904,7 @@ class AuthFlowTests(unittest.TestCase):
                 return {"userId": "zitadel-new-google-123"}
             self.fail(f"Unexpected ZITADEL API request: {url}")
 
-        backend_app._oauth_fetch_json = _fake_oauth_fetch_json
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
         email_runtime_module.send_resend_text_email = _fake_send_resend_text_email
         email_runtime_module.send_welcome_email = lambda **_kwargs: None
         side_effects_module.ASYNC_SIDE_EFFECTS_ENABLED = False
@@ -961,13 +921,12 @@ class AuthFlowTests(unittest.TestCase):
             self.assertEqual(payload["status"], "legal_required")
             self.assertEqual(payload["user"]["email"], "new-google@example.com")
         finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
             email_runtime_module.send_resend_text_email = original_send_resend_text_email
             email_runtime_module.send_welcome_email = original_send_welcome_email
             side_effects_module.ASYNC_SIDE_EFFECTS_ENABLED = original_async_enabled
 
         self.assertEqual(len(sent_notifications), 1)
-        self.assertEqual(sent_notifications[0]["to_email"], "nmbogdan@alumni.stanford.edu")
+        self.assertEqual(sent_notifications[0]["to_email"], notifications_module.admin_notification_email())
         self.assertEqual(sent_notifications[0]["subject"], "New Pandects signup")
         self.assertIn("Full name: New Google", sent_notifications[0]["text"])
         self.assertIn("Email: new-google@example.com", sent_notifications[0]["text"])
@@ -993,7 +952,6 @@ class AuthFlowTests(unittest.TestCase):
             )
             db.session.commit()
 
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
         retrieved_intent = {"value": False}
 
         def _fake_oauth_fetch_json(
@@ -1021,35 +979,33 @@ class AuthFlowTests(unittest.TestCase):
                                 "name": "Linked Google",
                             }
                         },
-                    }
+                    },
+                    "userId": "zitadel-user-linked-123",
                 }
             self.fail(f"Unexpected ZITADEL API request: {url}")
 
-        backend_app._oauth_fetch_json = _fake_oauth_fetch_json
-        try:
-            start = client.get("/v1/auth/zitadel/google/start?next=/account")
-            self.assertEqual(start.status_code, 200)
-            res = client.post(
-                "/v1/auth/zitadel/complete",
-                json={
-                    "intent_id": "intent-123",
-                    "intent_token": "intent-token-123",
-                    "user_id": "zitadel-user-linked-123",
-                },
-            )
-            self.assertEqual(res.status_code, 200)
-            payload = res.get_json()
-            self.assertEqual(payload["status"], "authenticated")
-            session_token = payload.get("session_token")
-            self.assertIsInstance(session_token, str)
-            me = client.get(
-                "/v1/auth/me", headers={"Authorization": f"Bearer {session_token}"}
-            )
-            self.assertEqual(me.status_code, 200)
-            self.assertEqual(me.get_json()["user"]["email"], "linked-google@example.com")
-            self.assertTrue(retrieved_intent["value"])
-        finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
+        start = client.get("/v1/auth/zitadel/google/start?next=/account")
+        self.assertEqual(start.status_code, 200)
+        res = client.post(
+            "/v1/auth/zitadel/complete",
+            json={
+                "intent_id": "intent-123",
+                "intent_token": "intent-token-123",
+                "user_id": "zitadel-user-linked-123",
+            },
+        )
+        self.assertEqual(res.status_code, 200)
+        payload = res.get_json()
+        self.assertEqual(payload["status"], "authenticated")
+        session_token = payload.get("session_token")
+        self.assertIsInstance(session_token, str)
+        me = client.get(
+            "/v1/auth/me", headers={"Authorization": f"Bearer {session_token}"}
+        )
+        self.assertEqual(me.status_code, 200)
+        self.assertEqual(me.get_json()["user"]["email"], "linked-google@example.com")
+        self.assertTrue(retrieved_intent["value"])
 
     def test_zitadel_complete_rejects_google_intent_payload_without_google_intent_flow(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
@@ -1084,7 +1040,6 @@ class AuthFlowTests(unittest.TestCase):
         client = self.app.test_client()
 
         existing_user_id = self._create_local_user(email="conflict-google@example.com")
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
 
         def _fake_oauth_fetch_json(
             url: str,
@@ -1150,19 +1105,16 @@ class AuthFlowTests(unittest.TestCase):
                 }
             self.fail(f"Unexpected ZITADEL API request: {url}")
 
-        backend_app._oauth_fetch_json = _fake_oauth_fetch_json
-        try:
-            start = client.get("/v1/auth/zitadel/google/start?next=/account")
-            self.assertEqual(start.status_code, 200)
-            res = client.post(
-                "/v1/auth/zitadel/complete",
-                json={
-                    "intent_id": "intent-123",
-                    "intent_token": "intent-token-123",
-                },
-            )
-        finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
+        start = client.get("/v1/auth/zitadel/google/start?next=/account")
+        self.assertEqual(start.status_code, 200)
+        res = client.post(
+            "/v1/auth/zitadel/complete",
+            json={
+                "intent_id": "intent-123",
+                "intent_token": "intent-token-123",
+            },
+        )
 
         self.assertEqual(res.status_code, 200)
         payload = res.get_json()
@@ -1217,7 +1169,6 @@ class AuthFlowTests(unittest.TestCase):
         )
         os.environ["AUTH_ZITADEL_GOOGLE_IDP_ID"] = "google-idp-123"
         client = self.app.test_client()
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
 
         def _fake_oauth_fetch_json(
             url: str,
@@ -1251,16 +1202,13 @@ class AuthFlowTests(unittest.TestCase):
                 return {"authUrl": "https://accounts.google.com/o/oauth2/v2/auth?client_id=test"}
             self.fail(f"Unexpected ZITADEL request: {url}")
 
-        backend_app._oauth_fetch_json = _fake_oauth_fetch_json
-        try:
-            res = client.get("/v1/auth/zitadel/google/start?next=/search")
-            self.assertEqual(res.status_code, 200)
-            self.assertEqual(
-                res.get_json()["authorize_url"],
-                "https://accounts.google.com/o/oauth2/v2/auth?client_id=test",
-            )
-        finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
+        res = client.get("/v1/auth/zitadel/google/start?next=/search")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(
+            res.get_json()["authorize_url"],
+            "https://accounts.google.com/o/oauth2/v2/auth?client_id=test",
+        )
 
     def test_zitadel_website_auth_new_user_requires_legal_then_finalizes(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
@@ -1275,8 +1223,6 @@ class AuthFlowTests(unittest.TestCase):
         )
         client = self.app.test_client()
 
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
-        original_authenticate = backend_app._authenticate_external_identity
 
         def _fake_oauth_fetch_json(url: str, *, data: dict[str, str] | None = None):
             self.assertEqual(url, "https://pandects-test-zitadel.example.com/oauth/v2/token")
@@ -1300,42 +1246,38 @@ class AuthFlowTests(unittest.TestCase):
                 },
             )()
 
-        backend_app._oauth_fetch_json = _fake_oauth_fetch_json
-        backend_app._authenticate_external_identity = _fake_authenticate_external_identity
-        try:
-            res = client.get("/v1/auth/zitadel/start?next=/account&provider=email&prompt=create")
-            self.assertEqual(res.status_code, 200)
-            query = parse_qs(urlparse(res.get_json()["authorize_url"]).query)
-            state = query.get("state", [None])[0]
-            self.assertIsInstance(state, str)
-            self.assertEqual(query.get("prompt"), ["create"])
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
+        _ = self.enterContext(patch.object(backend_app, "_authenticate_external_identity", _fake_authenticate_external_identity))
+        res = client.get("/v1/auth/zitadel/start?next=/account&provider=email&prompt=create")
+        self.assertEqual(res.status_code, 200)
+        query = parse_qs(urlparse(res.get_json()["authorize_url"]).query)
+        state = query.get("state", [None])[0]
+        self.assertIsInstance(state, str)
+        self.assertEqual(query.get("prompt"), ["create"])
 
-            res = client.post(
-                "/v1/auth/zitadel/complete",
-                json={"code": "auth-code-website-456", "state": state},
-            )
-            self.assertEqual(res.status_code, 200)
-            payload = res.get_json()
-            self.assertEqual(payload["status"], "legal_required")
-            self.assertEqual(payload["user"]["email"], "new-zitadel-user@example.com")
+        res = client.post(
+            "/v1/auth/zitadel/complete",
+            json={"code": "auth-code-website-456", "state": state},
+        )
+        self.assertEqual(res.status_code, 200)
+        payload = res.get_json()
+        self.assertEqual(payload["status"], "legal_required")
+        self.assertEqual(payload["user"]["email"], "new-zitadel-user@example.com")
 
-            finalize = client.post(
-                "/v1/auth/zitadel/finalize",
-                json={
-                    "legal": {
-                        "checked_at_ms": 1700000000000,
-                        "docs": ["tos", "privacy", "license"],
-                    }
-                },
-            )
-            self.assertEqual(finalize.status_code, 200)
-            finalize_payload = finalize.get_json()
-            self.assertEqual(finalize_payload["status"], "authenticated")
-            session_token = finalize_payload.get("session_token")
-            self.assertIsInstance(session_token, str)
-        finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
-            backend_app._authenticate_external_identity = original_authenticate
+        finalize = client.post(
+            "/v1/auth/zitadel/finalize",
+            json={
+                "legal": {
+                    "checked_at_ms": 1700000000000,
+                    "docs": ["tos", "privacy", "license"],
+                }
+            },
+        )
+        self.assertEqual(finalize.status_code, 200)
+        finalize_payload = finalize.get_json()
+        self.assertEqual(finalize_payload["status"], "authenticated")
+        session_token = finalize_payload.get("session_token")
+        self.assertIsInstance(session_token, str)
 
     def test_password_login_auto_links_existing_verified_user_by_email(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
@@ -1362,7 +1304,6 @@ class AuthFlowTests(unittest.TestCase):
             db.session.commit()
             existing_user_id = existing.id
 
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
 
         def _fake_oauth_fetch_json(
             url: str,
@@ -1433,18 +1374,15 @@ class AuthFlowTests(unittest.TestCase):
             self.fail(f"Unexpected URL: {url}")
 
         os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"
-        backend_app._oauth_fetch_json = _fake_oauth_fetch_json_second
-        try:
-            res = client.post(
-                "/v1/auth/login/password",
-                json={
-                    "email": "existing-password@example.com",
-                    "password": "password123",
-                    "next": "/search",
-                },
-            )
-        finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json_second))
+        res = client.post(
+            "/v1/auth/login/password",
+            json={
+                "email": "existing-password@example.com",
+                "password": "password123",
+                "next": "/search",
+            },
+        )
 
         self.assertEqual(res.status_code, 200)
         payload = res.get_json()
@@ -1462,6 +1400,114 @@ class AuthFlowTests(unittest.TestCase):
             assert link is not None
             self.assertEqual(link.user_id, existing_user_id)
 
+    def test_password_login_verified_user_without_legal_gets_inline_prompt_under_lockdown(self):
+        # A pre-provisioned account (verified email, no legal acceptances) must
+        # reach the inline legal prompt at password sign-in, with or without a
+        # Zitadel link, even while the access lockdown disables /signup.
+        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
+        os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"
+        email = "preprovisioned@example.com"
+
+        def _fake_oauth_fetch_json(
+            url: str,
+            *,
+            data: dict[str, str] | None = None,
+            json_body: dict[str, object] | None = None,
+            headers: dict[str, str] | None = None,
+            method: str | None = None,
+        ):
+            if url == "https://pandects-test-zitadel.example.com/v2/sessions":
+                return {"sessionId": "session-pre"}
+            if url == "https://pandects-test-zitadel.example.com/v2/sessions/session-pre":
+                if method == "PATCH":
+                    return {"sessionToken": "zitadel-session-token"}
+                return {
+                    "session": {
+                        "factors": {
+                            "user": {"id": "zitadel-user-pre", "loginName": email},
+                            "password": {"verifiedAt": "2026-04-04T00:00:00Z"},
+                        }
+                    }
+                }
+            if url == "https://pandects-test-zitadel.example.com/v2/users/zitadel-user-pre":
+                return {"user": {"human": {"email": {"email": email, "isVerified": True}}}}
+            self.fail(f"Unexpected URL: {url}")
+
+        for linked in (True, False):
+            with self.subTest(linked=linked):
+                with self.app.app_context():
+                    db.session.query(AuthExternalSubject).delete()
+                    db.session.query(AuthUser).filter_by(email=email).delete()
+                    db.session.commit()
+                    user = AuthUser()
+                    user.email = email
+                    user.password_hash = None
+                    user.email_verified_at = backend_app._utc_now()
+                    db.session.add(user)
+                    db.session.flush()
+                    if linked:
+                        db.session.add(
+                            self._auth_external_subject(
+                                user_id=user.id,
+                                issuer="https://pandects-test-zitadel.example.com",
+                                subject="zitadel-user-pre",
+                            )
+                        )
+                    db.session.commit()
+                    user_id = user.id
+
+                def _reject_password(url, *, data=None, json_body=None, headers=None, method=None):
+                    if url.endswith("/v2/sessions"):
+                        raise Unauthorized(description="Invalid credentials.")
+                    self.fail(f"Unexpected URL: {url}")
+
+                client = self.app.test_client()
+                os.environ["TEMPORARY_ACCESS_LOCKDOWN"] = "1"
+                try:
+                    # A wrong password gets the same 401 as an unknown email.
+                    _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _reject_password))
+                    wrong = client.post(
+                        "/v1/auth/login/password",
+                        json={"email": email, "password": "wrong-password"},
+                    )
+                    self.assertEqual(wrong.status_code, 401, wrong.get_json())
+                    self.assertEqual(wrong.get_json()["message"], "Invalid email or password.")
+
+                    _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
+                    res = client.post(
+                        "/v1/auth/login/password",
+                        json={"email": email, "password": "password123", "next": "/search"},
+                    )
+                    self.assertEqual(res.status_code, 200, res.get_json())
+                    payload = res.get_json()
+                    self.assertEqual(payload["status"], "legal_required")
+                    self.assertEqual(payload["user"]["id"], user_id)
+                    # No session before the terms are accepted.
+                    self.assertNotIn("session_token", payload)
+
+                    finalize = client.post(
+                        "/v1/auth/zitadel/finalize",
+                        json={
+                            "legal": {
+                                "checked_at_ms": 1700000000000,
+                                "docs": ["tos", "privacy", "license"],
+                            }
+                        },
+                    )
+                    self.assertEqual(finalize.status_code, 200, finalize.get_json())
+                    self.assertEqual(finalize.get_json()["status"], "authenticated")
+                finally:
+                    os.environ["TEMPORARY_ACCESS_LOCKDOWN"] = "0"
+
+                with self.app.app_context():
+                    self.assertTrue(
+                        backend_app._user_has_current_legal_acceptances(user_id=user_id)
+                    )
+                    link = AuthExternalSubject.query.filter_by(subject="zitadel-user-pre").first()
+                    assert link is not None
+                    self.assertEqual(link.user_id, user_id)
+                    self.assertEqual(AuthUser.query.filter_by(email=email).count(), 1)
+
     def test_password_login_migrates_existing_local_password_user_when_zitadel_user_missing(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
         os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"
@@ -1474,7 +1520,6 @@ class AuthFlowTests(unittest.TestCase):
             legal=True,
         )
 
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
 
         def _fake_oauth_fetch_json(
             url: str,
@@ -1504,7 +1549,7 @@ class AuthFlowTests(unittest.TestCase):
                 return {"id": "grant-123"}
             self.fail(f"Unexpected URL: {url}")
 
-        backend_app._oauth_fetch_json = _fake_oauth_fetch_json
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
         try:
             res = client.post(
                 "/v1/auth/login/password",
@@ -1514,7 +1559,6 @@ class AuthFlowTests(unittest.TestCase):
                 },
             )
         finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
             os.environ.pop("AUTH_ZITADEL_PROJECT_ID", None)
 
         self.assertEqual(res.status_code, 200)
@@ -1534,7 +1578,6 @@ class AuthFlowTests(unittest.TestCase):
         os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"
         client = self.app.test_client()
 
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
         original_send_resend_text_email = email_runtime_module.send_resend_text_email
         original_send_welcome_email = email_runtime_module.send_welcome_email
         original_async_enabled = side_effects_module.ASYNC_SIDE_EFFECTS_ENABLED
@@ -1582,7 +1625,7 @@ class AuthFlowTests(unittest.TestCase):
             self.assertIs(email_payload["isVerified"], False)
             return {"userId": "zitadel-new-user"}
 
-        backend_app._oauth_fetch_json = _fake_oauth_fetch_json
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
         email_runtime_module.send_resend_text_email = _fake_send_resend_text_email
         email_runtime_module.send_welcome_email = lambda **_kwargs: None
         side_effects_module.ASYNC_SIDE_EFFECTS_ENABLED = False
@@ -1611,7 +1654,6 @@ class AuthFlowTests(unittest.TestCase):
                 },
             )
         finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
             email_runtime_module.send_resend_text_email = original_send_resend_text_email
             email_runtime_module.send_welcome_email = original_send_welcome_email
             side_effects_module.ASYNC_SIDE_EFFECTS_ENABLED = original_async_enabled
@@ -1622,7 +1664,7 @@ class AuthFlowTests(unittest.TestCase):
         self.assertEqual(len(created_signup_payloads), 1)
         self.assertTrue(sent_verification["called"])
         self.assertEqual(len(sent_notifications), 1)
-        self.assertEqual(sent_notifications[0]["to_email"], "nmbogdan@alumni.stanford.edu")
+        self.assertEqual(sent_notifications[0]["to_email"], notifications_module.admin_notification_email())
         self.assertEqual(sent_notifications[0]["subject"], "New Pandects signup")
         self.assertIn("Full name: New User", sent_notifications[0]["text"])
         self.assertIn("Email: new-password-user@example.com", sent_notifications[0]["text"])
@@ -1636,7 +1678,6 @@ class AuthFlowTests(unittest.TestCase):
         os.environ["AUTH_ZITADEL_PROJECT_ID"] = "pandects-project-123"
         client = self.app.test_client()
 
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
         grant_calls: list[tuple[str, str | None, dict[str, object] | None]] = []
 
         def _fake_oauth_fetch_json(
@@ -1661,7 +1702,7 @@ class AuthFlowTests(unittest.TestCase):
                 return {"details": {}}
             self.fail(f"Unexpected URL: {url}")
 
-        backend_app._oauth_fetch_json = _fake_oauth_fetch_json
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
         try:
             res = client.post(
                 "/v1/auth/signup/password",
@@ -1672,7 +1713,6 @@ class AuthFlowTests(unittest.TestCase):
                 },
             )
         finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
             os.environ.pop("AUTH_ZITADEL_PROJECT_ID", None)
 
         self.assertEqual(res.status_code, 200)
@@ -1714,7 +1754,6 @@ class AuthFlowTests(unittest.TestCase):
         os.environ["AUTH_ZITADEL_PROJECT_ID"] = "pandects-project-123"
         client = self.app.test_client()
 
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
         grant_calls: list[tuple[str, str | None, dict[str, object] | None]] = []
 
         def _fake_oauth_fetch_json(
@@ -1747,7 +1786,7 @@ class AuthFlowTests(unittest.TestCase):
                 return {"id": "grant-123"}
             self.fail(f"Unexpected URL: {url}")
 
-        backend_app._oauth_fetch_json = _fake_oauth_fetch_json
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
         try:
             res = client.post(
                 "/v1/auth/signup/password",
@@ -1758,7 +1797,6 @@ class AuthFlowTests(unittest.TestCase):
                 },
             )
         finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
             os.environ.pop("AUTH_ZITADEL_PROJECT_ID", None)
 
         self.assertEqual(res.status_code, 200)
@@ -1780,7 +1818,7 @@ class AuthFlowTests(unittest.TestCase):
             },
         )
 
-    def test_password_signup_resumes_incomplete_account_instead_of_conflicting(self):
+    def test_password_signup_does_not_resume_a_verified_account_without_current_terms(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
         client = self.app.test_client()
         with self.app.app_context():
@@ -1799,30 +1837,32 @@ class AuthFlowTests(unittest.TestCase):
             )
             db.session.commit()
 
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
 
         def _fail_oauth_fetch_json(*args, **kwargs):
             self.fail("Signup resume should not create or fetch a remote auth user.")
 
-        backend_app._oauth_fetch_json = _fail_oauth_fetch_json
-        try:
-            res = client.post(
-                "/v1/auth/signup/password",
-                json={
-                    "email": "resume-signup@example.com",
-                    "password": "Secr3tP4ss!",
-                    "first_name": "Resume",
-                    "last_name": "Signup",
-                    "next": "/account",
-                },
-            )
-        finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fail_oauth_fetch_json))
+        res = client.post(
+            "/v1/auth/signup/password",
+            json={
+                "email": "resume-signup@example.com",
+                "password": "Secr3tP4ss!",
+                "first_name": "Resume",
+                "last_name": "Signup",
+                "next": "/account",
+            },
+        )
 
+        # A verified account gets the terms prompt after a password check at
+        # /login/password. The sign-up form answers as for a new address.
         self.assertEqual(res.status_code, 200)
         payload = res.get_json()
-        self.assertEqual(payload["status"], "legal_required")
+        self.assertEqual(payload["status"], "verification_required")
         self.assertEqual(payload["user"]["email"], "resume-signup@example.com")
+        self.assertNotEqual(payload["user"]["id"], user_id)
+        self.assertIsNone(
+            client.get_cookie("pdcts_zitadel_pending", path="/v1/auth/zitadel/finalize")
+        )
 
     def test_password_signup_masks_existing_verified_account_to_prevent_enumeration(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
@@ -1843,23 +1883,19 @@ class AuthFlowTests(unittest.TestCase):
             )
             db.session.commit()
 
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
 
         def _fail_oauth_fetch_json(*args, **kwargs):
             self.fail("Masked-existing-account signup must not call the remote auth provider.")
 
-        backend_app._oauth_fetch_json = _fail_oauth_fetch_json
-        try:
-            res = client.post(
-                "/v1/auth/signup/password",
-                json={
-                    "email": "taken@example.com",
-                    "password": "AnotherP4ss!",
-                    "next": "/account",
-                },
-            )
-        finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fail_oauth_fetch_json))
+        res = client.post(
+            "/v1/auth/signup/password",
+            json={
+                "email": "taken@example.com",
+                "password": "AnotherP4ss!",
+                "next": "/account",
+            },
+        )
 
         self.assertEqual(res.status_code, 200)
         payload = res.get_json()
@@ -1918,7 +1954,6 @@ class AuthFlowTests(unittest.TestCase):
             )
             db.session.commit()
 
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
 
         def _fake_oauth_fetch_json(
             url: str,
@@ -1949,18 +1984,15 @@ class AuthFlowTests(unittest.TestCase):
                 }
             }
 
-        backend_app._oauth_fetch_json = _fake_oauth_fetch_json
-        try:
-            res = client.post(
-                "/v1/auth/signup/password",
-                json={
-                    "email": "pending-no-legal@example.com",
-                    "password": "DifferentP4ss!",
-                    "next": "/account",
-                },
-            )
-        finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
+        res = client.post(
+            "/v1/auth/signup/password",
+            json={
+                "email": "pending-no-legal@example.com",
+                "password": "DifferentP4ss!",
+                "next": "/account",
+            },
+        )
 
         self.assertEqual(res.status_code, 200)
         payload = res.get_json()
@@ -1987,7 +2019,6 @@ class AuthFlowTests(unittest.TestCase):
             )
             db.session.commit()
 
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
 
         def _fake_oauth_fetch_json(
             url: str,
@@ -2014,18 +2045,15 @@ class AuthFlowTests(unittest.TestCase):
                 return {"userId": "zitadel-recreated-pending-user"}
             self.fail(f"Unexpected URL: {url}")
 
-        backend_app._oauth_fetch_json = _fake_oauth_fetch_json
-        try:
-            res = client.post(
-                "/v1/auth/signup/password",
-                json={
-                    "email": "pending-missing-remote@example.com",
-                    "password": "NewP4ssword!",
-                    "next": "/account",
-                },
-            )
-        finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
+        res = client.post(
+            "/v1/auth/signup/password",
+            json={
+                "email": "pending-missing-remote@example.com",
+                "password": "NewP4ssword!",
+                "next": "/account",
+            },
+        )
 
         self.assertEqual(res.status_code, 200)
         payload = res.get_json()
@@ -2059,7 +2087,6 @@ class AuthFlowTests(unittest.TestCase):
             )
             db.session.commit()
 
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
 
         def _fake_oauth_fetch_json(
             url: str,
@@ -2101,18 +2128,15 @@ class AuthFlowTests(unittest.TestCase):
             )
             return {"details": {}}
 
-        backend_app._oauth_fetch_json = _fake_oauth_fetch_json
-        try:
-            res = client.post(
-                "/v1/auth/signup/password",
-                json={
-                    "email": "verify-again@example.com",
-                    "password": "Secr3tP4ss!",
-                    "next": "/account",
-                },
-            )
-        finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
+        res = client.post(
+            "/v1/auth/signup/password",
+            json={
+                "email": "verify-again@example.com",
+                "password": "Secr3tP4ss!",
+                "next": "/account",
+            },
+        )
 
         self.assertEqual(res.status_code, 200)
         payload = res.get_json()
@@ -2124,7 +2148,6 @@ class AuthFlowTests(unittest.TestCase):
         os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"
         client = self.app.test_client()
 
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
         signup_payloads: list[dict[str, object]] = []
         sent_verification = {"called": False}
 
@@ -2153,32 +2176,29 @@ class AuthFlowTests(unittest.TestCase):
                 return {"details": {}}
             self.fail(f"Unexpected URL: {url}")
 
-        backend_app._oauth_fetch_json = _fake_oauth_fetch_json
-        try:
-            res = client.post(
-                "/v1/auth/signup/password",
-                json={
-                    "email": "deferred-verify@example.com",
-                    "password": "Secr3tP4ss!",
-                    "next": "/account",
-                },
-            )
-            self.assertEqual(res.status_code, 200)
-            payload = res.get_json()
-            self.assertEqual(payload["status"], "legal_required")
-            self.assertFalse(sent_verification["called"])
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
+        res = client.post(
+            "/v1/auth/signup/password",
+            json={
+                "email": "deferred-verify@example.com",
+                "password": "Secr3tP4ss!",
+                "next": "/account",
+            },
+        )
+        self.assertEqual(res.status_code, 200)
+        payload = res.get_json()
+        self.assertEqual(payload["status"], "legal_required")
+        self.assertFalse(sent_verification["called"])
 
-            finalize = client.post(
-                "/v1/auth/zitadel/finalize",
-                json={
-                    "legal": {
-                        "checked_at_ms": 1_715_000_000_000,
-                        "docs": ["tos", "privacy", "license"],
-                    }
-                },
-            )
-        finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
+        finalize = client.post(
+            "/v1/auth/zitadel/finalize",
+            json={
+                "legal": {
+                    "checked_at_ms": 1_715_000_000_000,
+                    "docs": ["tos", "privacy", "license"],
+                }
+            },
+        )
 
         self.assertEqual(len(signup_payloads), 1)
         self.assertEqual(finalize.status_code, 200)
@@ -2198,7 +2218,6 @@ class AuthFlowTests(unittest.TestCase):
             legal=True,
         )
 
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
         seen_reset = {"called": False}
 
         def _fake_oauth_fetch_json(
@@ -2236,14 +2255,13 @@ class AuthFlowTests(unittest.TestCase):
                 return {"details": {}}
             self.fail(f"Unexpected URL: {url}")
 
-        backend_app._oauth_fetch_json = _fake_oauth_fetch_json
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
         try:
             res = client.post(
                 "/v1/auth/password-reset/request",
                 json={"email": "reset-me@example.com"},
             )
         finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
             os.environ.pop("AUTH_ZITADEL_PROJECT_ID", None)
 
         self.assertEqual(res.status_code, 200)
@@ -2270,7 +2288,6 @@ class AuthFlowTests(unittest.TestCase):
             )
             db.session.commit()
 
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
         seen_reset = {"called": False}
 
         def _fake_oauth_fetch_json(
@@ -2296,14 +2313,11 @@ class AuthFlowTests(unittest.TestCase):
                 return {"details": {}}
             self.fail(f"Unexpected URL: {url}")
 
-        backend_app._oauth_fetch_json = _fake_oauth_fetch_json
-        try:
-            res = client.post(
-                "/v1/auth/password-reset/request",
-                json={"email": "unverified-reset@example.com"},
-            )
-        finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
+        res = client.post(
+            "/v1/auth/password-reset/request",
+            json={"email": "unverified-reset@example.com"},
+        )
 
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.get_json(), {"status": "requested"})
@@ -2314,7 +2328,6 @@ class AuthFlowTests(unittest.TestCase):
         os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"
         client = self.app.test_client()
 
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
 
         def _fake_oauth_fetch_json(
             url: str,
@@ -2361,18 +2374,15 @@ class AuthFlowTests(unittest.TestCase):
                 }
             self.fail(f"Unexpected URL: {url}")
 
-        backend_app._oauth_fetch_json = _fake_oauth_fetch_json
-        try:
-            res = client.post(
-                "/v1/auth/login/password",
-                json={
-                    "email": "unverified@example.com",
-                    "password": "Secr3tP4ss!",
-                    "next": "/account",
-                },
-            )
-        finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
+        res = client.post(
+            "/v1/auth/login/password",
+            json={
+                "email": "unverified@example.com",
+                "password": "Secr3tP4ss!",
+                "next": "/account",
+            },
+        )
 
         self.assertEqual(res.status_code, 400)
         self.assertEqual(res.get_json()["message"], "Verify your email before signing in.")
@@ -2397,7 +2407,6 @@ class AuthFlowTests(unittest.TestCase):
             )
             db.session.commit()
 
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
 
         def _fake_oauth_fetch_json(
             url: str,
@@ -2438,14 +2447,11 @@ class AuthFlowTests(unittest.TestCase):
                 return {"details": {}}
             self.fail(f"Unexpected URL: {url}")
 
-        backend_app._oauth_fetch_json = _fake_oauth_fetch_json
-        try:
-            res = client.post(
-                "/v1/auth/email/verify/resend",
-                json={"email": "resend-verify@example.com"},
-            )
-        finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
+        res = client.post(
+            "/v1/auth/email/verify/resend",
+            json={"email": "resend-verify@example.com"},
+        )
 
         self.assertEqual(res.status_code, 200)
         payload = res.get_json()
@@ -2454,19 +2460,15 @@ class AuthFlowTests(unittest.TestCase):
 
     def test_email_verify_resend_unknown_email_returns_same_shape_without_zitadel_calls(self):
         client = self.app.test_client()
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
 
         def _fail_oauth_fetch_json(url: str, **_kwargs: object):
             self.fail(f"Unexpected ZITADEL call: {url}")
 
-        backend_app._oauth_fetch_json = _fail_oauth_fetch_json
-        try:
-            res = client.post(
-                "/v1/auth/email/verify/resend",
-                json={"email": "nobody-here@example.com"},
-            )
-        finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fail_oauth_fetch_json))
+        res = client.post(
+            "/v1/auth/email/verify/resend",
+            json={"email": "nobody-here@example.com"},
+        )
 
         self.assertEqual(res.status_code, 200)
         self.assertEqual(
@@ -2529,19 +2531,15 @@ class AuthFlowTests(unittest.TestCase):
         fake_fetch, calls = self._verify_confirm_fake_fetch(
             subject="zitadel-verify-confirm-user", email="verify-confirm@example.com"
         )
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
-        backend_app._oauth_fetch_json = fake_fetch
-        try:
-            res = client.post(
-                "/v1/auth/email/verify/confirm",
-                json={
-                    "user_id": " zitadel-verify-confirm-user ",
-                    "code": " 123456 ",
-                    "next": "/search",
-                },
-            )
-        finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", fake_fetch))
+        res = client.post(
+            "/v1/auth/email/verify/confirm",
+            json={
+                "user_id": " zitadel-verify-confirm-user ",
+                "code": " 123456 ",
+                "next": "/search",
+            },
+        )
 
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.headers.get("Cache-Control"), "no-store")
@@ -2552,6 +2550,59 @@ class AuthFlowTests(unittest.TestCase):
         self.assertIsInstance(payload.get("session_token"), str)
         self.assertEqual([method for _url, method in calls], ["POST", "GET"])
 
+    def test_email_verify_confirm_without_legal_gets_inline_prompt_under_lockdown(self):
+        # An unverified, linked account with no legal acceptances is told to
+        # verify its email at sign-in. The verify link must then reach the
+        # inline legal prompt and finish sign-in while /signup is disabled.
+        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
+        os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"
+        client = self.app.test_client()
+        with self.app.app_context():
+            user_id = self._create_local_user(
+                email="verify-no-legal@example.com", verified=False, legal=False
+            )
+            db.session.add(
+                self._auth_external_subject(
+                    user_id=user_id,
+                    issuer="https://pandects-test-zitadel.example.com",
+                    subject="zitadel-verify-no-legal-user",
+                )
+            )
+            db.session.commit()
+
+        fake_fetch, _calls = self._verify_confirm_fake_fetch(
+            subject="zitadel-verify-no-legal-user", email="verify-no-legal@example.com"
+        )
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", fake_fetch))
+        os.environ["TEMPORARY_ACCESS_LOCKDOWN"] = "1"
+        try:
+            res = client.post(
+                "/v1/auth/email/verify/confirm",
+                json={"user_id": "zitadel-verify-no-legal-user", "code": "123456", "next": "/search"},
+            )
+            self.assertEqual(res.status_code, 200, res.get_json())
+            payload = res.get_json()
+            self.assertEqual(payload["status"], "legal_required")
+            self.assertNotIn("session_token", payload)
+
+            finalize = client.post(
+                "/v1/auth/zitadel/finalize",
+                json={
+                    "legal": {
+                        "checked_at_ms": 1700000000000,
+                        "docs": ["tos", "privacy", "license"],
+                    }
+                },
+            )
+            self.assertEqual(finalize.status_code, 200, finalize.get_json())
+            self.assertEqual(finalize.get_json()["status"], "authenticated")
+            self.assertIsInstance(finalize.get_json().get("session_token"), str)
+        finally:
+            os.environ["TEMPORARY_ACCESS_LOCKDOWN"] = "0"
+
+        with self.app.app_context():
+            self.assertTrue(backend_app._user_has_current_legal_acceptances(user_id=user_id))
+
     def test_email_verify_confirm_propagates_zitadel_rejection(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
         os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"
@@ -2561,15 +2612,11 @@ class AuthFlowTests(unittest.TestCase):
             email="bad-code@example.com",
             verify_error=Conflict(description="Code is invalid."),
         )
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
-        backend_app._oauth_fetch_json = fake_fetch
-        try:
-            res = client.post(
-                "/v1/auth/email/verify/confirm",
-                json={"user_id": "zitadel-bad-code-user", "code": "123456"},
-            )
-        finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", fake_fetch))
+        res = client.post(
+            "/v1/auth/email/verify/confirm",
+            json={"user_id": "zitadel-bad-code-user", "code": "123456"},
+        )
 
         self.assertEqual(res.status_code, 409)
         self.assertEqual(res.get_json(), {"error": "conflict", "message": "Code is invalid."})
@@ -2647,7 +2694,7 @@ class AuthFlowTests(unittest.TestCase):
             headers={"Content-Type": "application/json", "Zitadel-Signature": "t=1,v1=bad"},
         )
 
-        self.assertEqual(res.status_code, 401)
+        assert_error(self, res, 401, "unauthorized")
 
     def test_password_login_requires_terms_and_email_verification_for_pending_signup(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
@@ -2668,36 +2715,31 @@ class AuthFlowTests(unittest.TestCase):
             )
             db.session.commit()
 
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
 
         def _fail_oauth_fetch_json(*args, **kwargs):
             self.fail("Pending signup login block should not call remote auth.")
 
-        backend_app._oauth_fetch_json = _fail_oauth_fetch_json
-        try:
-            res = client.post(
-                "/v1/auth/login/password",
-                json={
-                    "email": "pending-login@example.com",
-                    "password": "Secr3tP4ss!",
-                    "next": "/account",
-                },
-            )
-        finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fail_oauth_fetch_json))
+        res = client.post(
+            "/v1/auth/login/password",
+            json={
+                "email": "pending-login@example.com",
+                "password": "Secr3tP4ss!",
+                "next": "/account",
+            },
+        )
 
         self.assertEqual(res.status_code, 400)
-        self.assertEqual(
-            res.get_json()["message"],
-            "You need to accept the terms and verify your email before signing in.",
-        )
+        # Verification comes first; the verify link then shows the terms
+        # prompt. The message must not send the user to /signup, which the
+        # access lockdown disables.
+        self.assertEqual(res.get_json()["message"], "Verify your email before signing in.")
 
     def test_password_reset_confirm_updates_password_via_zitadel(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
         os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"
         client = self.app.test_client()
 
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
 
         def _fake_oauth_fetch_json(
             url: str,
@@ -2723,18 +2765,15 @@ class AuthFlowTests(unittest.TestCase):
             )
             return {"details": {}}
 
-        backend_app._oauth_fetch_json = _fake_oauth_fetch_json
-        try:
-            res = client.post(
-                "/v1/auth/password-reset/confirm",
-                json={
-                    "user_id": "zitadel-reset-user",
-                    "code": "reset-code-123",
-                    "password": "N3wPassw0rd!",
-                },
-            )
-        finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
+        res = client.post(
+            "/v1/auth/password-reset/confirm",
+            json={
+                "user_id": "zitadel-reset-user",
+                "code": "reset-code-123",
+                "password": "N3wPassw0rd!",
+            },
+        )
 
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.get_json(), {"status": "updated"})
@@ -2752,8 +2791,6 @@ class AuthFlowTests(unittest.TestCase):
         )
         client = self.app.test_client()
 
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
-        original_authenticate = backend_app._authenticate_external_identity
         token_counter = {"value": 0}
 
         def _fake_oauth_fetch_json(url: str, *, data: dict[str, str] | None = None):
@@ -2777,34 +2814,30 @@ class AuthFlowTests(unittest.TestCase):
                 },
             )()
 
-        backend_app._oauth_fetch_json = _fake_oauth_fetch_json
-        backend_app._authenticate_external_identity = _fake_authenticate_external_identity
-        try:
-            for _ in range(2):
-                res = client.get("/v1/auth/zitadel/start?next=/account&provider=email")
-                self.assertEqual(res.status_code, 200)
-                query = parse_qs(urlparse(res.get_json()["authorize_url"]).query)
-                state = query.get("state", [None])[0]
-                self.assertIsInstance(state, str)
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
+        _ = self.enterContext(patch.object(backend_app, "_authenticate_external_identity", _fake_authenticate_external_identity))
+        for _ in range(2):
+            res = client.get("/v1/auth/zitadel/start?next=/account&provider=email")
+            self.assertEqual(res.status_code, 200)
+            query = parse_qs(urlparse(res.get_json()["authorize_url"]).query)
+            state = query.get("state", [None])[0]
+            self.assertIsInstance(state, str)
+            res = client.post(
+                "/v1/auth/zitadel/complete",
+                json={"code": "repeat-code", "state": state},
+            )
+            if res.get_json()["status"] == "legal_required":
                 res = client.post(
-                    "/v1/auth/zitadel/complete",
-                    json={"code": "repeat-code", "state": state},
+                    "/v1/auth/zitadel/finalize",
+                    json={
+                        "legal": {
+                            "checked_at_ms": 1700000000000,
+                            "docs": ["tos", "privacy", "license"],
+                        }
+                    },
                 )
-                if res.get_json()["status"] == "legal_required":
-                    res = client.post(
-                        "/v1/auth/zitadel/finalize",
-                        json={
-                            "legal": {
-                                "checked_at_ms": 1700000000000,
-                                "docs": ["tos", "privacy", "license"],
-                            }
-                        },
-                    )
-                self.assertEqual(res.status_code, 200)
-                self.assertEqual(res.get_json()["status"], "authenticated")
-        finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
-            backend_app._authenticate_external_identity = original_authenticate
+            self.assertEqual(res.status_code, 200)
+            self.assertEqual(res.get_json()["status"], "authenticated")
 
         with self.app.app_context():
             users = AuthUser.query.filter_by(email="repeat-zitadel@example.com").all()
@@ -2828,8 +2861,6 @@ class AuthFlowTests(unittest.TestCase):
         session_token = self._issue_bearer_session(email="token-user@example.com")
         auth_headers = {"Authorization": f"Bearer {session_token}"}
 
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
-        original_authenticate = backend_app._authenticate_external_identity
 
         def _fake_oauth_fetch_json(url: str, *, data: dict[str, str] | None = None):
             self.assertEqual(url, "https://pandects-test-zitadel.example.com/oauth/v2/token")
@@ -2861,23 +2892,19 @@ class AuthFlowTests(unittest.TestCase):
                 },
             )()
 
-        backend_app._oauth_fetch_json = _fake_oauth_fetch_json
-        backend_app._authenticate_external_identity = _fake_authenticate_external_identity
-        try:
-            start = client.get("/v1/auth/mcp-token/start?next=/account", headers=auth_headers)
-            self.assertEqual(start.status_code, 200)
-            query = parse_qs(urlparse(start.get_json()["authorize_url"]).query)
-            state = query.get("state", [None])[0]
-            self.assertIsInstance(state, str)
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
+        _ = self.enterContext(patch.object(backend_app, "_authenticate_external_identity", _fake_authenticate_external_identity))
+        start = client.get("/v1/auth/mcp-token/start?next=/account", headers=auth_headers)
+        self.assertEqual(start.status_code, 200)
+        query = parse_qs(urlparse(start.get_json()["authorize_url"]).query)
+        state = query.get("state", [None])[0]
+        self.assertIsInstance(state, str)
 
-            res = client.post(
-                "/v1/auth/zitadel/complete",
-                json={"code": "token-code", "state": state},
-                headers=auth_headers,
-            )
-        finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
-            backend_app._authenticate_external_identity = original_authenticate
+        res = client.post(
+            "/v1/auth/zitadel/complete",
+            json={"code": "token-code", "state": state},
+            headers=auth_headers,
+        )
 
         self.assertEqual(res.status_code, 200)
         self.assertEqual(
@@ -3261,7 +3288,7 @@ class AuthFlowTests(unittest.TestCase):
                 "refresh_token": refresh_token_v2,
             },
         )
-        self.assertEqual(second_refresh.status_code, 400)
+        assert_error(self, second_refresh, 400, "invalid_grant")
 
     def test_refresh_token_grant_rejects_client_without_refresh_token_registration(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "cookie"
@@ -3311,7 +3338,7 @@ class AuthFlowTests(unittest.TestCase):
                 "refresh_token": raw_refresh,
             },
         )
-        self.assertEqual(refreshed.status_code, 400)
+        assert_error(self, refreshed, 400, "unauthorized_client")
 
     def test_authorization_code_grant_rejects_client_without_authorization_code_registration(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "cookie"
@@ -3367,7 +3394,7 @@ class AuthFlowTests(unittest.TestCase):
                 "code_verifier": "good-verifier",
             },
         )
-        self.assertEqual(token.status_code, 400)
+        assert_error(self, token, 400, "unauthorized_client")
 
     def test_oauth_authorize_returns_login_bridge_when_session_transport_is_bearer(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
@@ -4078,14 +4105,14 @@ class AuthFlowTests(unittest.TestCase):
             json={"client_id": client_id, "redirect_uri": "https://codex.example.com/callback", "scope": "totally:made-up"},
             headers={"X-CSRF-Token": csrf, "Content-Type": "application/json"},
         )
-        self.assertEqual(bad_scope.status_code, 400)
+        assert_error(self, bad_scope, 400, "bad_request")
 
         unknown_client = client.post(
             "/v1/auth/oauth/consent",
             json={"client_id": "does-not-exist", "redirect_uri": "https://codex.example.com/callback", "scope": "agreements:read"},
             headers={"X-CSRF-Token": csrf, "Content-Type": "application/json"},
         )
-        self.assertEqual(unknown_client.status_code, 400)
+        assert_error(self, unknown_client, 400, "bad_request")
 
     def test_oauth_consent_endpoint_widens_existing_grant(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "cookie"
@@ -4150,7 +4177,7 @@ class AuthFlowTests(unittest.TestCase):
             {"client_id": client_id, "redirect_uri": "https://claude.ai/api/mcp/auth_callback", "scope": "agreements:read"},
         ):
             res = client.post("/v1/auth/oauth/consent", json=payload, headers=headers)
-            self.assertEqual(res.status_code, 400, payload)
+            assert_error(self, res, 400, "bad_request")
         ok = client.post(
             "/v1/auth/oauth/consent",
             json={"client_id": client_id, "redirect_uri": "https://evil.example/cb", "scope": "agreements:read"},
@@ -4236,7 +4263,6 @@ class AuthFlowTests(unittest.TestCase):
             email="brute@example.com", password="password123", verified=True, legal=True
         )
 
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
 
         def _fake_oauth_fetch_json(url, *, data=None, json_body=None, headers=None, method=None):
             # Every Zitadel session-create call fails → drops into the
@@ -4246,38 +4272,35 @@ class AuthFlowTests(unittest.TestCase):
                 raise Unauthorized(description="Invalid credentials.")
             self.fail(f"Unexpected URL: {url}")
 
-        backend_app._oauth_fetch_json = _fake_oauth_fetch_json
-        try:
-            for _ in range(backend_app._ACCOUNT_LOGIN_FAILURE_LIMIT):
-                res = client.post(
-                    "/v1/auth/login/password",
-                    json={"email": "brute@example.com", "password": "wrong"},
-                )
-                self.assertEqual(res.status_code, 401)
-
-            # Account is now locked. The next attempt — even with the CORRECT
-            # password — must 429, proving the throttle is account-scoped and
-            # not just a wrong-password counter.
-            locked = client.post(
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
+        for _ in range(backend_app._ACCOUNT_LOGIN_FAILURE_LIMIT):
+            res = client.post(
                 "/v1/auth/login/password",
-                json={"email": "brute@example.com", "password": "password123"},
+                json={"email": "brute@example.com", "password": "wrong"},
             )
-            self.assertEqual(locked.status_code, 429)
-            self.assertIn("Retry-After", locked.headers)
-            body = locked.get_json()
-            self.assertEqual(body.get("error"), "rate_limited")
+            assert_error(self, res, 401, "unauthorized")
 
-            # A different email is untouched.
-            self._create_local_user(
-                email="bystander@example.com", password="password123", verified=True, legal=True
-            )
-            other = client.post(
-                "/v1/auth/login/password",
-                json={"email": "bystander@example.com", "password": "wrong"},
-            )
-            self.assertEqual(other.status_code, 401)
-        finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
+        # Account is now locked. The next attempt — even with the CORRECT
+        # password — must 429, proving the throttle is account-scoped and
+        # not just a wrong-password counter.
+        locked = client.post(
+            "/v1/auth/login/password",
+            json={"email": "brute@example.com", "password": "password123"},
+        )
+        self.assertEqual(locked.status_code, 429)
+        self.assertIn("Retry-After", locked.headers)
+        body = locked.get_json()
+        self.assertEqual(body.get("error"), "rate_limited")
+
+        # A different email is untouched.
+        self._create_local_user(
+            email="bystander@example.com", password="password123", verified=True, legal=True
+        )
+        other = client.post(
+            "/v1/auth/login/password",
+            json={"email": "bystander@example.com", "password": "wrong"},
+        )
+        assert_error(self, other, 401, "unauthorized")
 
     def test_login_success_clears_per_account_failure_counter(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
@@ -4293,7 +4316,6 @@ class AuthFlowTests(unittest.TestCase):
         for _ in range(backend_app._ACCOUNT_LOGIN_FAILURE_LIMIT - 1):
             backend_app._record_account_login_failure("reset-throttle@example.com")
 
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
 
         def _fake_oauth_fetch_json(url, *, data=None, json_body=None, headers=None, method=None):
             # First /v2/sessions call: rejected, falls through to local
@@ -4308,16 +4330,13 @@ class AuthFlowTests(unittest.TestCase):
                 return {"id": "grant-reset"}
             self.fail(f"Unexpected URL: {url}")
 
-        backend_app._oauth_fetch_json = _fake_oauth_fetch_json
-        try:
-            ok = client.post(
-                "/v1/auth/login/password",
-                json={"email": "reset-throttle@example.com", "password": "password123"},
-            )
-            self.assertEqual(ok.status_code, 200)
-            self.assertEqual(ok.get_json()["status"], "authenticated")
-        finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
+        ok = client.post(
+            "/v1/auth/login/password",
+            json={"email": "reset-throttle@example.com", "password": "password123"},
+        )
+        self.assertEqual(ok.status_code, 200)
+        self.assertEqual(ok.get_json()["status"], "authenticated")
 
         # Counter cleared — a fresh batch of failures shouldn't trip the lock
         # before reaching the limit again.
@@ -4547,48 +4566,6 @@ class AuthFlowTests(unittest.TestCase):
             self.assertIsNotNone(row.last_used_at)
             self.assertGreaterEqual(row.last_used_at, after_authorize)
 
-    def test_legacy_password_reset_routes_are_disabled(self):
-        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
-        client = self.app.test_client()
-        forgot = client.post("/v1/auth/password/forgot", json={"email": "reset@example.com"})
-        self.assertEqual(forgot.status_code, 404)
-
-        reset = client.post(
-            "/v1/auth/password/reset",
-            json={"token": "unused", "password": "newpassword123"},
-        )
-        self.assertEqual(reset.status_code, 404)
-
-    def test_legacy_email_verification_routes_are_disabled(self):
-        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
-        client = self.app.test_client()
-
-        resend = client.post("/v1/auth/email/resend", json={"email": "resend-fail@example.com"})
-        self.assertEqual(resend.status_code, 404)
-
-        verify = client.post("/v1/auth/email/verify", json={"token": "unused"})
-        self.assertEqual(verify.status_code, 404)
-
-    def test_legacy_google_credential_route_is_not_registered(self):
-        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
-        client = self.app.test_client()
-        res = client.post("/v1/auth/google/credential", json={"credential": "fake"})
-        self.assertEqual(res.status_code, 404)
-
-    def test_register_requires_captcha_when_enabled(self):
-        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
-        os.environ["TURNSTILE_ENABLED"] = "1"
-        os.environ["TURNSTILE_SITE_KEY"] = "test-site-key"
-        os.environ["TURNSTILE_SECRET_KEY"] = "test-secret-key"
-        client = self.app.test_client()
-        try:
-            res = client.post("/v1/auth/register", json={})
-            self.assertEqual(res.status_code, 404)
-        finally:
-            os.environ.pop("TURNSTILE_ENABLED", None)
-            os.environ.pop("TURNSTILE_SITE_KEY", None)
-            os.environ.pop("TURNSTILE_SECRET_KEY", None)
-
     def test_bearer_transport_issues_session_tokens(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
         client = self.app.test_client()
@@ -4632,7 +4609,7 @@ class AuthFlowTests(unittest.TestCase):
         try:
             app = create_test_app(
                 config_overrides={
-                    "SQLALCHEMY_BINDS": {"auth": f"sqlite:///{_AUTH_DB_TEMP.name}"},
+                    "SQLALCHEMY_BINDS": {"auth": self.auth_db_uri},
                 }
             )
             client = app.test_client()
@@ -4653,16 +4630,30 @@ class AuthFlowTests(unittest.TestCase):
 
         res = client.get("/v1/auth/csrf")
         csrf = self._csrf_cookie_value(client)
-        self._create_local_user(email="delete-me@example.com")
+        user_id = self._create_local_user(email="delete-me@example.com")
         self._set_cookie_session(client, email="delete-me@example.com")
 
         csrf = self._csrf_cookie_value(client)
+        res = client.post(
+            "/v1/auth/api-keys",
+            json={"name": "doomed"},
+            headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(res.status_code, 200)
+        api_key = (res.get_json() or {}).get("api_key_plaintext")
+        if not isinstance(api_key, str):
+            self.fail("Expected api_key_plaintext in the create response.")
+        with self.app.app_context():
+            self.assertIsNotNone(api_keys_module.lookup_api_key(api_key))
+
         res = client.post(
             "/v1/auth/account/delete",
             json={"confirm": "nope"},
             headers={"X-CSRF-Token": csrf},
         )
-        self.assertEqual(res.status_code, 400)
+        assert_error(self, res, 400, "bad_request")
+        with self.app.app_context():
+            self.assertIsNotNone(api_keys_module.lookup_api_key(api_key))
 
         res = client.post(
             "/v1/auth/account/delete",
@@ -4672,7 +4663,13 @@ class AuthFlowTests(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
 
         res = client.get("/v1/auth/me")
-        self.assertEqual(res.status_code, 401)
+        assert_error(self, res, 401, "unauthorized")
+
+        with self.app.app_context():
+            self.assertIsNone(api_keys_module.lookup_api_key(api_key))
+            rows = ApiKey.query.filter_by(user_id=user_id).all()
+            self.assertEqual(len(rows), 1)
+            self.assertTrue(all(row.revoked_at is not None for row in rows))
 
     def test_delete_account_removes_linked_zitadel_user(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "cookie"
@@ -4694,7 +4691,6 @@ class AuthFlowTests(unittest.TestCase):
         self._set_cookie_session(client, email="delete-zitadel@example.com")
         csrf = self._csrf_cookie_value(client)
 
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
 
         def _fake_oauth_fetch_json(
             url: str,
@@ -4714,15 +4710,12 @@ class AuthFlowTests(unittest.TestCase):
             )
             return {"details": {}}
 
-        backend_app._oauth_fetch_json = _fake_oauth_fetch_json
-        try:
-            res = client.post(
-                "/v1/auth/account/delete",
-                json={"confirm": "Delete"},
-                headers={"X-CSRF-Token": csrf},
-            )
-        finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
+        res = client.post(
+            "/v1/auth/account/delete",
+            json={"confirm": "Delete"},
+            headers={"X-CSRF-Token": csrf},
+        )
 
         self.assertEqual(res.status_code, 200)
         with self.app.app_context():
@@ -4758,22 +4751,18 @@ class AuthFlowTests(unittest.TestCase):
         self._set_cookie_session(client, email="delete-flaky@example.com")
         csrf = self._csrf_cookie_value(client)
 
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
 
         def _fake_oauth_fetch_json(*args, **kwargs):
             from werkzeug.exceptions import ServiceUnavailable
 
             raise ServiceUnavailable(description="ZITADEL is down for maintenance.")
 
-        backend_app._oauth_fetch_json = _fake_oauth_fetch_json
-        try:
-            res = client.post(
-                "/v1/auth/account/delete",
-                json={"confirm": "Delete"},
-                headers={"X-CSRF-Token": csrf},
-            )
-        finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
+        res = client.post(
+            "/v1/auth/account/delete",
+            json={"confirm": "Delete"},
+            headers={"X-CSRF-Token": csrf},
+        )
 
         # User still sees success — local privacy guarantee is what matters.
         self.assertEqual(res.status_code, 200)
@@ -4812,7 +4801,6 @@ class AuthFlowTests(unittest.TestCase):
         csrf = self._csrf_cookie_value(client)
 
         observed: dict[str, object] = {}
-        original_oauth_fetch_json = backend_app._oauth_fetch_json
 
         def _fake_oauth_fetch_json(url: str, *, method: str | None = None, **_):
             # By the time Zitadel is called the local row must already be
@@ -4827,15 +4815,12 @@ class AuthFlowTests(unittest.TestCase):
             observed["zitadel_method"] = method
             return {"details": {}}
 
-        backend_app._oauth_fetch_json = _fake_oauth_fetch_json
-        try:
-            res = client.post(
-                "/v1/auth/account/delete",
-                json={"confirm": "Delete"},
-                headers={"X-CSRF-Token": csrf},
-            )
-        finally:
-            backend_app._oauth_fetch_json = original_oauth_fetch_json
+        _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
+        res = client.post(
+            "/v1/auth/account/delete",
+            json={"confirm": "Delete"},
+            headers={"X-CSRF-Token": csrf},
+        )
 
         self.assertEqual(res.status_code, 200)
         self.assertEqual(observed["zitadel_method"], "DELETE")
@@ -4873,7 +4858,7 @@ class AuthFlowTests(unittest.TestCase):
             self.assertIsNone(key_row.last_used_at)
 
         res = client.get("/v1/auth/me", headers={"X-API-Key": f"  {api_key}  "})
-        self.assertEqual(res.status_code, 401)
+        assert_error(self, res, 401, "unauthorized")
 
         with self.app.app_context():
             key_row = ApiKey.query.filter_by(prefix=api_key[:18]).first()
@@ -4937,7 +4922,7 @@ class AuthFlowTests(unittest.TestCase):
             f"/v1/auth/usage?period=1w&api_key_id={key_id}",
             headers={"Authorization": f"Bearer {token}"},
         )
-        self.assertEqual(res.status_code, 404)
+        assert_error(self, res, 404, "not_found")
 
     def test_api_key_last_used_updates_are_throttled(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
@@ -4963,7 +4948,7 @@ class AuthFlowTests(unittest.TestCase):
 
             with patch("backend.app.time.time", return_value=1000.0):
                 res = client.get("/v1/auth/me", headers={"X-API-Key": api_key})
-                self.assertEqual(res.status_code, 401)
+                assert_error(self, res, 401, "unauthorized")
             with self.app.app_context():
                 key_row = ApiKey.query.filter_by(prefix=api_key[:18]).first()
                 if key_row is None:
@@ -4973,7 +4958,7 @@ class AuthFlowTests(unittest.TestCase):
 
             with patch("backend.app.time.time", return_value=1001.0):
                 res = client.get("/v1/auth/me", headers={"X-API-Key": api_key})
-                self.assertEqual(res.status_code, 401)
+                assert_error(self, res, 401, "unauthorized")
             with self.app.app_context():
                 key_row = ApiKey.query.filter_by(prefix=api_key[:18]).first()
                 if key_row is None:
@@ -4982,7 +4967,7 @@ class AuthFlowTests(unittest.TestCase):
 
             with patch("backend.app.time.time", return_value=1401.0):
                 res = client.get("/v1/auth/me", headers={"X-API-Key": api_key})
-                self.assertEqual(res.status_code, 401)
+                assert_error(self, res, 401, "unauthorized")
             with self.app.app_context():
                 key_row = ApiKey.query.filter_by(prefix=api_key[:18]).first()
                 if key_row is None:
@@ -5099,24 +5084,24 @@ class AuthFlowTests(unittest.TestCase):
         self.assertEqual(all_by_day[1].get("count"), 4)
 
         res = client.get("/v1/auth/usage?period=90d", headers={"Authorization": f"Bearer {token}"})
-        self.assertEqual(res.status_code, 400)
+        assert_error(self, res, 400, "bad_request")
 
         res = client.get(
             "/v1/auth/usage?api_key_id=00000000-0000-0000-0000-000000000000",
             headers={"Authorization": f"Bearer {token}"},
         )
-        self.assertEqual(res.status_code, 404)
+        assert_error(self, res, 404, "not_found")
 
     def test_password_login_pending_block_path_invokes_enumeration_delay(self):
-        # Verified-but-no-legal user with a Zitadel link triggers the local
-        # fast-path that reveals account existence. We need the randomized
-        # delay to fire so its timing matches a real Zitadel round-trip.
+        # Unverified user with a Zitadel link triggers the local fast-path
+        # that reveals account existence. We need the randomized delay to
+        # fire so its timing matches a real Zitadel round-trip.
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
         client = self.app.test_client()
         with self.app.app_context():
             user_id = self._create_local_user(
                 email="pending-block@example.com",
-                verified=True,
+                verified=False,
                 legal=False,
             )
             db.session.add(
@@ -5128,8 +5113,6 @@ class AuthFlowTests(unittest.TestCase):
             )
             db.session.commit()
 
-        from unittest.mock import patch
-
         with patch("backend.app.time.sleep") as sleep_mock:
             res = client.post(
                 "/v1/auth/login/password",
@@ -5140,7 +5123,7 @@ class AuthFlowTests(unittest.TestCase):
             )
 
         self.assertEqual(res.status_code, 400)
-        self.assertIn("terms", (res.get_json() or {}).get("message", "").lower())
+        self.assertIn("verify", (res.get_json() or {}).get("message", "").lower())
         sleep_mock.assert_called()
 
     def test_password_reset_request_fails_closed_when_turnstile_unconfigured_on_fly(self):
@@ -5159,7 +5142,7 @@ class AuthFlowTests(unittest.TestCase):
         finally:
             os.environ.pop("FLY_APP_NAME", None)
 
-        self.assertEqual(res.status_code, 503)
+        assert_error(self, res, 503, "service_unavailable")
 
     def test_password_signup_fails_closed_when_turnstile_unconfigured_on_fly(self):
         os.environ["FLY_APP_NAME"] = "pandects-test"
@@ -5179,7 +5162,7 @@ class AuthFlowTests(unittest.TestCase):
         finally:
             os.environ.pop("FLY_APP_NAME", None)
 
-        self.assertEqual(res.status_code, 503)
+        assert_error(self, res, 503, "service_unavailable")
 
     def test_signup_existing_account_log_does_not_leak_raw_email(self):
         # The endpoint masks existing-vs-new in its response shape; the log
@@ -5240,8 +5223,8 @@ class AuthFlowTests(unittest.TestCase):
             headers=headers,
             json={
                 "source": "search_result",
-                "agreement_uuid": "a1",
-                "section_uuid": "s1",
+                "agreement_uuid": _FLAG_AGREEMENT_UUID,
+                "section_uuid": _FLAG_SECTION_UUID,
                 "message": "x" * 2001,
                 "request_follow_up": False,
                 "issue_types": ["Incorrect metadata"],

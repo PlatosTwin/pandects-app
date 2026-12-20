@@ -1,3 +1,10 @@
+# Values here override the PipelineConfig defaults in
+# src/etl/defs/resources.py for every Dagster run and every etl.agent
+# command. Many differ from the code defaults (for example the batch
+# sizes), so read this file, not resources.py, to see what a run uses.
+#
+# staging_target_date caps staging: it ingests filings through this date.
+# Move it forward by hand at each data refresh.
 resources:
   pipeline_config:
     config:
@@ -6,18 +13,12 @@ resources:
       refresh: true
       resume_openai_batches: true
       xml_enable_llm_verification: false
+      allow_billed_providers: false
       tagging_agreement_batch_size: 10
       pre_processing_agreement_batch_size: 10
       xml_agreement_batch_size: 10
       ai_repair_page_budget: 400
       ai_repair_attempt_priority: not_attempted_first
-      taxonomy_agreement_batch_size: 10
-      enable_section_taxonomy: true
-      taxonomy_mode: llm
-      taxonomy_section_title_regex: null
-      taxonomy_llm_model: gpt-5.4-mini
-      taxonomy_llm_sections_per_request: 5
-      enable_tax_taxonomy: false
       tx_metadata_agreement_batch_size: 10
       tx_metadata_mode: offline
       tx_metadata_web_search_verify_recent_pending: false

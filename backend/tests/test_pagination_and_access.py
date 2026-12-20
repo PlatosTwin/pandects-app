@@ -1,52 +1,16 @@
 import os
-import tempfile
 import unittest
-import importlib
-import warnings
 from unittest.mock import patch
-from sqlalchemy.exc import SAWarning
+
+from backend.tests.support.app_case import AuthDbTestCase
+import backend.app as backend_app
+from backend.core import rate_limit
+from backend.core.runtime_utils import pagination_metadata
 
 
-def _set_default_env() -> None:
-    os.environ.setdefault("SKIP_MAIN_DB_REFLECTION", "1")
-    os.environ.setdefault("TEMPORARY_ACCESS_LOCKDOWN", "0")
-    os.environ.setdefault("MARIADB_USER", "root")
-    os.environ.setdefault("MARIADB_PASSWORD", "password")
-    os.environ.setdefault("MARIADB_HOST", "127.0.0.1")
-    os.environ.setdefault("MARIADB_DATABASE", "pdx")
-    os.environ.setdefault("AUTH_SECRET_KEY", "test-auth-secret")
-    os.environ.setdefault("PUBLIC_API_BASE_URL", "http://localhost:5000")
-    os.environ.setdefault("PUBLIC_FRONTEND_BASE_URL", "http://localhost:8080")
-    os.environ.setdefault("GOOGLE_OAUTH_CLIENT_ID", "test-google-client-id")
-    os.environ.setdefault("GOOGLE_OAUTH_CLIENT_SECRET", "test-google-client-secret")
-    os.environ.setdefault("AUTH_SESSION_TRANSPORT", "bearer")
-
-
-_set_default_env()
-
-_AUTH_DB_TEMP = tempfile.NamedTemporaryFile(prefix="pandects_auth_", suffix=".sqlite", delete=False)
-_AUTH_DB_TEMP.close()
-os.environ.setdefault("AUTH_DATABASE_URI", f"sqlite:///{_AUTH_DB_TEMP.name}")
-
-
-from backend.app import create_test_app, db  # noqa: E402
-import backend.app as backend_app  # noqa: E402
-from backend.core import rate_limit  # noqa: E402
-
-
-class PaginationAndAccessTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        cls.app = create_test_app(
-            config_overrides={
-                "SQLALCHEMY_BINDS": {"auth": f"sqlite:///{_AUTH_DB_TEMP.name}"},
-            }
-        )
-        with cls.app.app_context():
-            db.create_all(bind_key="auth")
-
+class PaginationAndAccessTests(AuthDbTestCase):
     def test_pagination_metadata_basic(self):
-        meta = backend_app._pagination_metadata(total_count=101, page=1, page_size=25)
+        meta = pagination_metadata(total_count=101, page=1, page_size=25)
         self.assertEqual(meta["total_pages"], 5)
         self.assertTrue(meta["has_next"])
         self.assertFalse(meta["has_prev"])
@@ -54,7 +18,7 @@ class PaginationAndAccessTests(unittest.TestCase):
         self.assertIsNone(meta["prev_num"])
 
     def test_pagination_metadata_empty(self):
-        meta = backend_app._pagination_metadata(total_count=0, page=1, page_size=25)
+        meta = pagination_metadata(total_count=0, page=1, page_size=25)
         self.assertEqual(meta["total_pages"], 0)
         self.assertFalse(meta["has_next"])
         self.assertFalse(meta["has_prev"])
@@ -176,52 +140,6 @@ class PaginationAndAccessTests(unittest.TestCase):
             rate_limit.rate_limit_last_prune_at = old_last_prune
             backend_app._rate_limit_state.clear()
             backend_app._endpoint_rate_limit_state.clear()
-
-    def test_reflection_toggle_defaults_enabled_and_can_be_disabled(self):
-        def _reload_backend_app_safely():
-            with warnings.catch_warnings():
-                warnings.filterwarnings(
-                    "ignore",
-                    message=(
-                        r"This declarative base already contains a class "
-                        r"with the same class name and module name as backend\.app\..*"
-                    ),
-                    category=SAWarning,
-                )
-                return importlib.reload(backend_app)
-
-        with patch.dict(
-            os.environ,
-            {
-                "SKIP_MAIN_DB_REFLECTION": "1",
-                "ENABLE_MAIN_DB_REFLECTION": "1",
-            },
-            clear=False,
-        ):
-            mod = _reload_backend_app_safely()
-            self.assertTrue(mod._ENABLE_MAIN_DB_REFLECTION)
-
-        with patch.dict(
-            os.environ,
-            {
-                "SKIP_MAIN_DB_REFLECTION": "1",
-                "ENABLE_MAIN_DB_REFLECTION": "0",
-            },
-            clear=False,
-        ):
-            mod = _reload_backend_app_safely()
-            self.assertFalse(mod._ENABLE_MAIN_DB_REFLECTION)
-
-        with patch.dict(
-            os.environ,
-            {
-                "SKIP_MAIN_DB_REFLECTION": "1",
-                "ENABLE_MAIN_DB_REFLECTION": "1",
-            },
-            clear=False,
-        ):
-            mod = _reload_backend_app_safely()
-            self.assertTrue(mod._ENABLE_MAIN_DB_REFLECTION)
 
 
 if __name__ == "__main__":

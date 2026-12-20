@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from html import unescape
 
-from backend.text_search import parse_text_search_terms
+from backend.core.text_search import parse_text_search_terms
 
 _TAG_RE = re.compile(r"<[^>]+>")
 _WHITESPACE_RE = re.compile(r"\s+")

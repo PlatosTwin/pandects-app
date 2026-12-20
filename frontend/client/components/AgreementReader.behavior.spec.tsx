@@ -1,0 +1,331 @@
+// @vitest-environment jsdom
+/**
+ * Behavior of the reader as a whole: deep links, cross-references and Back,
+ * match stepping, and the find shortcut. The data hooks are mocked; the
+ * document, overlay and history run for real.
+ */
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useEffect, type ReactElement } from "react";
+import { MemoryRouter, useLocation, type InitialEntry, type Location } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { AgreementReader } from "./AgreementReader";
+import type { ReaderIndex } from "@/lib/reader-index";
+
+const mocks = vi.hoisted(() => ({
+  matches: undefined as undefined | { sectionUuids: string[]; totalCount: number },
+  useReaderIndex: vi.fn(),
+}));
+
+const XML = [
+  "<document><body>",
+  '<article uuid="a1" title="ARTICLE I DEFINITIONS">',
+  '<section uuid="s1" title="Section 1.1 Definitions"><text>As used in Section 5.2, terms have meanings.</text></section>',
+  "</article>",
+  '<article uuid="a5" title="ARTICLE V COVENANTS">',
+  '<section uuid="s52" title="Section 5.2 Conduct"><text>Section 5.2 Conduct.</text><text>(c) The Company shall not act.</text></section>',
+  '<section uuid="s53" title="Section 5.3 Access"><text>Access text.</text></section>',
+  "</article>",
+  "</body></document>",
+].join("");
+
+const AGREEMENT = {
+  xml: XML,
+  target: "Acme Corp",
+  acquirer: "Buyer Inc",
+  year: 2020,
+  url: null,
+  filing_date: null,
+  announce_date: null,
+  close_date: null,
+  deal_type: null,
+  deal_status: null,
+  attitude: null,
+  purpose: null,
+  transaction_consideration: null,
+  transaction_price_total: null,
+  target_industry: null,
+  target_industry_label: null,
+  acquirer_industry: null,
+  acquirer_industry_label: null,
+  target_pe: null,
+  acquirer_pe: null,
+  is_redacted: false,
+};
+
+const INDEX: ReaderIndex = {
+  schema: 1,
+  enricher: "test",
+  agreement_uuid: "A",
+  xml_version: 1,
+  stats: {},
+  terms: [],
+  uses: {},
+  outline: [
+    {
+      id: "a1",
+      kind: "article",
+      label: "I",
+      title: "ARTICLE I DEFINITIONS",
+      anchor: { s: "a1" },
+      children: [
+        { id: "s1.1", kind: "section", label: "1.1", title: "Section 1.1 Definitions", anchor: { s: "s1" } },
+      ],
+    },
+    {
+      id: "a5",
+      kind: "article",
+      label: "V",
+      title: "ARTICLE V COVENANTS",
+      anchor: { s: "a5" },
+      children: [
+        {
+          id: "s5.2",
+          kind: "section",
+          label: "5.2",
+          title: "Section 5.2 Conduct",
+          anchor: { s: "s52" },
+          children: [
+            {
+              id: "s5.2(c)",
+              kind: "sub",
+              label: "5.2(c)",
+              title: "(c) The Company shall not act.",
+              anchor: { s: "s52", t: 1 },
+            },
+          ],
+        },
+        { id: "s5.3", kind: "section", label: "5.3", title: "Section 5.3 Access", anchor: { s: "s53" } },
+      ],
+    },
+  ],
+  xrefs: [
+    { at: { s: "s1", t: 0 }, span: [11, 22], text: "Section 5.2", status: "resolved", target: "s5.2(c)" },
+  ],
+};
+
+const NO_SECTIONS: never[] = [];
+
+vi.mock("@/hooks/use-agreement", () => ({
+  useAgreementQuery: () => ({
+    agreement: AGREEMENT,
+    isLoading: false,
+    error: null,
+    query: { error: null, refetch: () => Promise.resolve() },
+  }),
+  useAgreementSections: () => ({ sections: NO_SECTIONS, error: null }),
+  useReaderIndex: (...args: unknown[]) => {
+    mocks.useReaderIndex(...args);
+    return INDEX;
+  },
+}));
+vi.mock("@/components/reader/use-reader-data", () => ({
+  useReaderMatches: () => ({ data: mocks.matches }),
+}));
+vi.mock("@/hooks/use-taxonomy", () => ({ useTaxonomy: () => ({ taxonomyTree: null }) }));
+vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: null }) }));
+vi.mock("@/hooks/use-transaction-chart", () => ({ useTransactionChart: () => ({ data: undefined }) }));
+vi.mock("@/contexts/FavoritesContext", () => ({ useFavorites: () => ({ ensureLoaded: () => {} }) }));
+vi.mock("@/components/StarButton", () => ({ StarButton: () => null }));
+vi.mock("@/components/FlagAsInaccurateButton", () => ({ FlagAsInaccurateButton: () => null }));
+
+/** Viewport tops of rendered targets, keyed by section uuid or text anchor. */
+const TOPS: Record<string, number> = { a1: 200, s1: 220, a5: 900, s52: 920, "s52/1": 980, s53: 1500 };
+/** Site nav (64) + reader header (48) + the 16px landing gap. */
+const LANDING_OFFSET = 64 + 48 + 16;
+
+const seen: { location?: Location } = {};
+function LocationProbe() {
+  const current = useLocation();
+  useEffect(() => {
+    seen.location = current;
+  });
+  return null;
+}
+
+function renderReader(entry: InitialEntry, focusSectionUuid?: string) {
+  const ui = (focus?: string): ReactElement => (
+    <MemoryRouter initialEntries={[entry]}>
+      <LocationProbe />
+      <AgreementReader agreementUuid="A" focusSectionUuid={focus} />
+    </MemoryRouter>
+  );
+  const result = render(ui(focusSectionUuid));
+  return { ...result, rerenderWithFocus: (focus?: string) => result.rerender(ui(focus)) };
+}
+
+let scrollTo: ReturnType<typeof vi.fn>;
+
+function scrollTops(): number[] {
+  return scrollTo.mock.calls.map((call) => (call[0] as ScrollToOptions).top ?? -1);
+}
+
+async function documentRendered() {
+  await screen.findByText("Access text.");
+}
+
+beforeEach(() => {
+  mocks.matches = undefined;
+  mocks.useReaderIndex.mockClear();
+  scrollTo = vi.fn();
+  window.scrollTo = scrollTo as unknown as typeof window.scrollTo;
+  Object.defineProperty(window, "scrollY", { value: 0, configurable: true, writable: true });
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    const height = this.tagName === "HEADER" ? 48 : 10;
+    const key = this.getAttribute("data-section-uuid") ?? this.getAttribute("data-anchor") ?? "";
+    const top = this.tagName === "HEADER" ? 0 : (TOPS[key] ?? 0);
+    return { top, height, bottom: top + height, left: 0, right: 0, width: 0, x: 0, y: top, toJSON() {} };
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe("AgreementReader deep links", () => {
+  it("opens at the outline id in the URL hash, instantly, and flashes the paragraph", async () => {
+    renderReader("/agreements/A#s5.2(c)");
+    await documentRendered();
+    await waitFor(() =>
+      expect(scrollTo).toHaveBeenCalledWith({ top: TOPS["s52/1"] - LANDING_OFFSET, behavior: "auto" }),
+    );
+    expect(document.querySelector('[data-anchor="s52/1"]')?.classList.contains("reader-flash")).toBe(
+      true,
+    );
+  });
+
+  it("scrolls to a focus section and marks it as the current match", async () => {
+    renderReader("/agreements/A", "s53");
+    await documentRendered();
+    await waitFor(() =>
+      expect(scrollTo).toHaveBeenCalledWith({ top: TOPS.s53 - LANDING_OFFSET, behavior: "auto" }),
+    );
+    expect(screen.getByRole("region", { name: "Search matches in this agreement" }).textContent).toContain(
+      "§5.3",
+    );
+  });
+
+  it("restores the saved scroll position of a history entry", async () => {
+    renderReader({ pathname: "/agreements/A", state: { readerY: 640 } });
+    await documentRendered();
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ top: 640 }));
+  });
+
+  it("requests the smart-reader index for the agreement and its focus", async () => {
+    renderReader("/agreements/A", "s53");
+    await documentRendered();
+    expect(mocks.useReaderIndex.mock.calls[0]?.slice(0, 2)).toEqual(["A", "s53"]);
+  });
+});
+
+describe("AgreementReader cross-references", () => {
+  it("pushes a history entry for the target, and Back returns to the citing text", async () => {
+    renderReader("/agreements/A");
+    await documentRendered();
+    const link = await waitFor(() => {
+      const element = document.querySelector('[data-xref-index="0"]');
+      expect(element).not.toBeNull();
+      return element as HTMLElement;
+    });
+    window.scrollY = 300;
+    fireEvent.click(link);
+
+    expect(seen.location?.hash).toBe("#s5.2(c)");
+    expect(seen.location?.state).toEqual({ readerJump: "s5.2(c)", readerBack: "Section 1.1" });
+    await waitFor(() =>
+      expect(scrollTo).toHaveBeenCalledWith({
+        top: 300 + TOPS["s52/1"] - LANDING_OFFSET,
+        behavior: "smooth",
+      }),
+    );
+
+    scrollTo.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Back to Section 1.1" }));
+    await waitFor(() => expect(seen.location?.hash).toBe(""));
+    expect(seen.location?.state).toMatchObject({ readerY: 300 });
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ top: 300 }));
+    expect(screen.queryByRole("button", { name: /^Back to/ })).toBeNull();
+  });
+});
+
+describe("AgreementReader match stepping", () => {
+  it("steps through matches in document order and wraps at both ends", async () => {
+    mocks.matches = { sectionUuids: ["s53", "s1"], totalCount: 2 };
+    renderReader("/agreements/A");
+    await documentRendered();
+    const strip = screen.getByRole("region", { name: "Search matches in this agreement" });
+    expect(strip.textContent).toContain("2 sections");
+
+    const next = screen.getByRole("button", { name: "Next matched section" });
+    const previous = screen.getByRole("button", { name: "Previous matched section" });
+    for (const button of [next, next, next, previous]) {
+      fireEvent.click(button);
+    }
+    await waitFor(() => expect(scrollTops().length).toBeGreaterThanOrEqual(4));
+    expect(scrollTops().slice(0, 4)).toEqual(
+      [TOPS.s1, TOPS.s53, TOPS.s1, TOPS.s53].map((top) => top - LANDING_OFFSET),
+    );
+    expect(strip.textContent).toContain("§5.3");
+    expect(strip.textContent).toContain("2 of 2");
+  });
+
+  it("makes a new focus section the current match and reopens a dismissed strip", async () => {
+    mocks.matches = { sectionUuids: ["s1", "s53"], totalCount: 2 };
+    const { rerenderWithFocus } = renderReader("/agreements/A", "s53");
+    await documentRendered();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss match navigation" }));
+    expect(screen.queryByRole("region", { name: "Search matches in this agreement" })).toBeNull();
+
+    rerenderWithFocus("s1");
+    const strip = screen.getByRole("region", { name: "Search matches in this agreement" });
+    expect(strip.textContent).toContain("§1.1");
+    await waitFor(() =>
+      expect(scrollTo).toHaveBeenCalledWith({ top: TOPS.s1 - LANDING_OFFSET, behavior: "auto" }),
+    );
+  });
+});
+
+describe("AgreementReader find shortcut", () => {
+  it("opens and focuses the find bar on Cmd+F or Ctrl+F", async () => {
+    renderReader("/agreements/A");
+    await documentRendered();
+    expect(screen.queryByRole("searchbox", { name: "Find in agreement" })).toBeNull();
+
+    // fireEvent returns false when the handler called preventDefault.
+    expect(fireEvent.keyDown(window, { key: "f", metaKey: true })).toBe(false);
+    const input = await screen.findByRole("searchbox", { name: "Find in agreement" });
+    await waitFor(() => expect(document.activeElement).toBe(input));
+
+    // A second Cmd+F inside the input goes to the browser's own find.
+    expect(fireEvent.keyDown(input, { key: "f", metaKey: true })).toBe(true);
+
+    fireEvent.keyDown(input, { key: "Escape" });
+    const findButton = await screen.findByRole("button", { name: /Find/ });
+    await waitFor(() => expect(document.activeElement).toBe(findButton));
+
+    expect(fireEvent.keyDown(window, { key: "F", ctrlKey: true })).toBe(false);
+    await screen.findByRole("searchbox", { name: "Find in agreement" });
+  });
+
+  it("leaves other key combinations alone", async () => {
+    renderReader("/agreements/A");
+    await documentRendered();
+    expect(fireEvent.keyDown(window, { key: "f", metaKey: true, shiftKey: true })).toBe(true);
+    expect(fireEvent.keyDown(window, { key: "f", ctrlKey: true, altKey: true })).toBe(true);
+    expect(fireEvent.keyDown(window, { key: "g", metaKey: true })).toBe(true);
+    expect(fireEvent.keyDown(window, { key: "f" })).toBe(true);
+    await act(async () => {});
+    expect(screen.queryByRole("searchbox", { name: "Find in agreement" })).toBeNull();
+  });
+});

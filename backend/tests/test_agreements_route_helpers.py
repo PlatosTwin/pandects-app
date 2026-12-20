@@ -1,7 +1,7 @@
 import unittest
 from decimal import Decimal
 
-from backend.routes.agreements import _to_float_or_none
+from backend.services.agreements.metadata import to_float_or_none as _to_float_or_none
 
 
 class AgreementsRouteHelperTests(unittest.TestCase):

@@ -10,23 +10,24 @@ from difflib import SequenceMatcher
 from decimal import Decimal
 from typing import Any, NoReturn, cast
 
-from sqlalchemy import and_, asc, desc, func, or_, text
+from sqlalchemy import and_, func, or_, text
 from werkzeug.exceptions import BadRequest
 
 from backend.core.pagination import AUTHENTICATED_MAX_PAGE_SIZE, clamp_page_size
 from backend.mcp.tools.constants import _STRUCTURED_FILTER_ARRAY_FIELDS
-from backend.filtering import agreement_is_public_eligible_expr
+from backend.services.filtering import agreement_is_public_eligible_expr
 from backend.services.agreements_service import (
     industry_pairings,
-    naics_label_by_code,
     ownership_trends,
     target_industries_by_year,
 )
-from backend.services.reference_labels import resolve_naics_label
+from backend.services.reference_labels import naics_label_by_code, resolve_naics_label
 from backend.services.snippets import extract_text_from_xml, focused_snippet
 from backend.services.taxonomy_service import build_taxonomy_tree
 from backend.routes.deps import AgreementsDeps, ReferenceDataDeps
 from backend.schemas.public_api import AgreementsBulkArgsPayload
+from backend.models.main_db import agreement_latest_xml_join_condition
+from backend.core.runtime_utils import to_int
 
 
 class AgentVisibleBadRequest(BadRequest):
@@ -36,12 +37,17 @@ class AgentVisibleBadRequest(BadRequest):
     contract deliberately keeps those opaque. Handlers raise this type instead to opt a
     specific, self-correcting message ("Invalid section_uuid: <x>") into the JSON-RPC
     error, which is the difference between an agent fixing its call and blindly retrying.
+    ``data``, when set, goes into the JSON-RPC error's ``data`` field.
     """
 
+    def __init__(self, description: str, *, data: dict[str, object] | None = None) -> None:
+        super().__init__(description=description)
+        self.data = data
 
-def _abort_invalid_argument(description: str) -> NoReturn:
+
+def _abort_invalid_argument(description: str, *, data: dict[str, object] | None = None) -> NoReturn:
     """Reject a tool call with a reason the calling agent is allowed to see."""
-    raise AgentVisibleBadRequest(description=description)
+    raise AgentVisibleBadRequest(description, data=data)
 
 
 def _normalized_page(page: int) -> int:
@@ -763,27 +769,6 @@ def _naics_payload(deps: ReferenceDataDeps) -> dict[str, object]:
     return {"sectors": sectors}
 
 
-def _naics_label_map(*, db: Any, schema_prefix: str) -> dict[str, str]:
-    """Map raw NAICS sector/subsector codes to their human-readable descriptions.
-
-    Agreement industry columns store bare codes (e.g. "334"); an LLM otherwise has
-    to make a separate get_naics_catalog call to decode them. Both sector (2-digit)
-    and subsector (3-digit) codes share one flat map since either can appear.
-    """
-    label_by_code: dict[str, str] = {}
-    for table, code_col, desc_col in (
-        ("naics_sectors", "sector_code", "sector_desc"),
-        ("naics_sub_sectors", "sub_sector_code", "sub_sector_desc"),
-    ):
-        rows = db.session.execute(
-            text(f"SELECT CAST({code_col} AS CHAR), {desc_col} FROM {schema_prefix}{table}")
-        ).fetchall()
-        for code, desc in rows:
-            if code is not None and isinstance(desc, str) and desc:
-                label_by_code[str(code)] = desc
-    return label_by_code
-
-
 def _decorate_industry_labels(
     payload: dict[str, object],
     *,
@@ -823,9 +808,8 @@ def _counsel_names_by_agreement(
     """Batch-fetch canonical counsel names for a page of agreements, one query total.
 
     Returns ``{agreement_uuid: {"target": [names in position order], "acquirer": [...]}}``.
-    An agreement with no recorded counsel on a side is simply absent from that side's
-    list (not an error) -- filtering by ``any_counsel`` previously returned rows with no
-    way to tell which side the matched firm was on, which this closes.
+    An agreement with no recorded counsel on a side has an empty list for that side,
+    so a row matched by ``any_counsel`` still shows which side the firm is on.
     """
     result: dict[str, dict[str, list[str]]] = {}
     if not agreement_uuids:
@@ -850,6 +834,21 @@ def _counsel_names_by_agreement(
         if side in by_side:
             by_side[side].append(canonical_name)
     return result
+
+
+def _attach_counsel(items: list[dict[str, object]], *, deps: AgreementsDeps) -> None:
+    """Set ``target_counsel`` and ``acquirer_counsel`` on each item, by its agreement_uuid."""
+    agreement_uuids = [uuid for item in items if isinstance(uuid := item.get("agreement_uuid"), str)]
+    counsel_by_agreement = _counsel_names_by_agreement(
+        db=deps.db,
+        agreement_counsel=deps.AgreementCounsel,
+        counsel=deps.Counsel,
+        agreement_uuids=agreement_uuids,
+    )
+    for item in items:
+        sides = counsel_by_agreement.get(cast(str, item.get("agreement_uuid")), {"target": [], "acquirer": []})
+        item["target_counsel"] = list(sides.get("target", []))
+        item["acquirer_counsel"] = list(sides.get("acquirer", []))
 
 
 def _counsel_payload(
@@ -893,7 +892,7 @@ def _agreements_summary_payload(deps: AgreementsDeps) -> dict[str, object]:
     agreements = deps.Agreements
     retrievable = (
         deps.db.session.query(func.count(func.distinct(agreements.agreement_uuid)))
-        .join(deps.XML, deps._agreement_latest_xml_join_condition())
+        .join(deps.XML, agreement_latest_xml_join_condition())
         .filter(agreement_is_public_eligible_expr(agreements))
         .scalar()
     )
@@ -912,9 +911,9 @@ def _agreements_summary_payload(deps: AgreementsDeps) -> dict[str, object]:
         )
     ).scalar()
     return {
-        "agreements": deps._to_int(cast(object, retrievable)),
-        "sections": deps._to_int(cast(object, sections)),
-        "pages": deps._to_int(cast(object, pages)),
+        "agreements": to_int(cast(object, retrievable)),
+        "sections": to_int(cast(object, sections)),
+        "pages": to_int(cast(object, pages)),
     }
 
 
@@ -964,7 +963,7 @@ def _agreement_trends_payload(
         }
 
     label_by_code: dict[str, str] = (
-        naics_label_by_code(deps) if requested & {"target_industries", "pairings"} else {}
+        naics_label_by_code() if requested & {"target_industries", "pairings"} else {}
     )
     industries: dict[str, object] = {}
     if "target_industries" in requested:

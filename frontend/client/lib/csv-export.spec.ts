@@ -4,9 +4,14 @@ const authFetch = vi.fn();
 vi.mock("@/lib/auth-fetch", () => ({ authFetch: (url: string) => authFetch(url) }));
 vi.mock("@/hooks/use-toast", () => ({ toast: vi.fn(() => ({ dismiss: vi.fn() })) }));
 
-const { CSV_EXPORT_MAX_PAGES, exportAllPagesForCsv, fetchAllPagesForCsv } = await import(
-  "./csv-export"
-);
+const { toast } = await import("@/hooks/use-toast");
+const {
+  CSV_EXPORT_MAX_PAGES,
+  downloadBlob,
+  exportAllPagesForCsv,
+  fetchAllPagesForCsv,
+  notifyCsvTruncated,
+} = await import("./csv-export");
 
 function page(results: number[], totalCount: number, hasNext: boolean) {
   return {
@@ -66,5 +71,55 @@ describe("fetchAllPagesForCsv", () => {
     expect(second).toBeNull();
     expect((await first)?.rows).toEqual([1]);
     expect(authFetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("downloadBlob", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it("clicks a temporary link with the file name, then revokes the URL", () => {
+    vi.useFakeTimers();
+    const link = { href: "", download: "", click: vi.fn(), remove: vi.fn() };
+    const appendChild = vi.fn();
+    vi.stubGlobal("document", { createElement: vi.fn(() => link), body: { appendChild } });
+    vi.stubGlobal("window", { setTimeout });
+    const createObjectURL = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:1");
+    const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const blob = new Blob(["text"]);
+
+    downloadBlob(blob, "tree.txt");
+
+    expect(createObjectURL).toHaveBeenCalledWith(blob);
+    expect(link).toMatchObject({ href: "blob:1", download: "tree.txt" });
+    expect(appendChild).toHaveBeenCalledWith(link);
+    expect(link.click).toHaveBeenCalledTimes(1);
+    expect(link.remove).toHaveBeenCalledTimes(1);
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+    vi.runAllTimers();
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:1");
+  });
+});
+
+describe("notifyCsvTruncated", () => {
+  it("prints counts in en-US whatever the viewer's default locale", () => {
+    const realToLocaleString = Number.prototype.toLocaleString;
+    const spy = vi.spyOn(Number.prototype, "toLocaleString").mockImplementation(function (
+      this: number,
+      locales?: Intl.LocalesArgument,
+      options?: Intl.NumberFormatOptions,
+    ) {
+      return realToLocaleString.call(this, locales ?? "de-DE", options);
+    });
+    notifyCsvTruncated(1234, 56789, true, true);
+    spy.mockRestore();
+    expect(vi.mocked(toast)).toHaveBeenLastCalledWith({
+      title: "Partial CSV export",
+      description:
+        "The file holds the first 1,234 of about 56,789 results. Sign in to export up to 2,000 rows.",
+    });
   });
 });

@@ -8,7 +8,7 @@ import { lazy, type LazyExoticComponent, type ComponentType } from "react";
  * `shared/route-manifest.mjs`; a unit test cross-checks that every static
  * runtime path also has a manifest entry, so adding a route in one file but
  * forgetting the other fails CI instead of silently shipping a "Not Found"
- * tab title on a working page (see CLAUDE.md).
+ * tab title on a working page. Every new route needs both entries.
  */
 export interface RouteEntry {
   path: string;
@@ -62,6 +62,11 @@ export const ROUTES: ReadonlyArray<RouteEntry> = [
     path: "/agreements/:agreementUuid",
     component: lazyPage(() => import("@/pages/Agreement")),
     shell: "none",
+  },
+  {
+    path: "/agreements/:agreementUuid/transaction-structure",
+    component: lazyPage(() => import("@/pages/TransactionStructure")),
+    shell: "docs",
   },
   { path: "/bulk-data", component: lazyPage(() => import("@/pages/BulkData")) },
   {

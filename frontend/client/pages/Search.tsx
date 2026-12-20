@@ -12,8 +12,8 @@ import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { ResultsToolbar, type ResultsDensity, type ResultsSortField } from "@/components/ResultsToolbar";
-import { useHydrated } from "@/components/landing/use-hydrated";
+import { ResultsToolbar, type ResultsDensity, type ResultsSortField } from "@/components/search/ResultsToolbar";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { useAuth } from "@/hooks/use-auth";
 import { useFilterOptions, useFilterOptionSearch } from "@/hooks/use-filter-options";
 import { describeSearchError, useSearch, type SortDirection, type SortField } from "@/hooks/use-search";
@@ -25,6 +25,7 @@ import { buildAgreementHref } from "@/lib/agreement-links";
 import { indexClauseTypeLabels, indexClauseTypePaths } from "@/lib/clause-type-index";
 import type { ClauseTypeTree } from "@/lib/clause-types";
 import { DEFAULT_PAGE_SIZE } from "@/lib/constants";
+import { formatCount } from "@/lib/format-utils";
 import {
   DEALS_SEARCH_CONFIG,
   KEYWORD_SEARCH_SUPPORT,
@@ -33,6 +34,7 @@ import {
   SECTIONS_SEARCH_CONFIG,
   TAX_CLAUSES_SEARCH_CONFIG,
 } from "@/lib/search-configs";
+import { readLocalStorage, writeLocalStorage } from "@/lib/storage";
 import { buildCompareHref, stashCompareClauses } from "@/lib/tax-compare-handoff";
 import {
   buildSearchStateParams,
@@ -115,12 +117,10 @@ function parseSort(params: URLSearchParams): { sortBy: SortField; sortDirection:
   };
 }
 
+const DENSITY_STORAGE_KEY = "pandects.resultsDensity";
+
 function readDensity(): ResultsDensity {
-  try {
-    return window.localStorage.getItem("pandects.resultsDensity") === "compact" ? "compact" : "comfy";
-  } catch {
-    return "comfy";
-  }
+  return readLocalStorage(DENSITY_STORAGE_KEY) === "compact" ? "compact" : "comfy";
 }
 
 /**
@@ -417,11 +417,7 @@ export default function Search() {
 
   const onDensityChange = (next: ResultsDensity) => {
     setDensity(next);
-    try {
-      window.localStorage.setItem("pandects.resultsDensity", next);
-    } catch {
-      // Storage unavailable: the choice lasts for this visit only.
-    }
+    writeLocalStorage(DENSITY_STORAGE_KEY, next);
   };
 
   const downloadCsv = (scope: "all" | "selected") => {
@@ -472,12 +468,15 @@ export default function Search() {
       : null;
 
   const pageSelection = (() => {
-    if (mode === "transactions" || active.results.length === 0) return undefined;
-    const ids = (active.results as Array<{ id: string }>).map((r) => r.id);
-    const selectedCount = ids.filter((id) => active.selectedResults.has(id)).length;
+    if (mode === "transactions") return undefined;
+    const selectable = mode === "tax" ? taxSearch : sectionSearch;
+    const results: ReadonlyArray<{ id: string }> = selectable.results;
+    if (results.length === 0) return undefined;
+    const ids = results.map((r) => r.id);
+    const selectedCount = ids.filter((id) => selectable.selectedResults.has(id)).length;
     return {
       checked: selectedCount === 0 ? false : selectedCount === ids.length ? true : ("indeterminate" as const),
-      onToggle: active.actions.toggleSelectAll,
+      onToggle: selectable.actions.toggleSelectAll,
       label: `Select all ${mode === "tax" ? "tax clauses" : "sections"} on this page`,
     };
   })();
@@ -747,7 +746,7 @@ export default function Search() {
           <div className="border-t border-border p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
             <Button type="button" className="h-11 w-full" onClick={() => setMobileFiltersOpen(false)}>
               {active.hasSearched && !active.isSearching
-                ? `Show ${active.totalCountIsApproximate ? "about " : ""}${active.totalCount.toLocaleString()} results`
+                ? `Show ${active.totalCountIsApproximate ? "about " : ""}${formatCount(active.totalCount)} results`
                 : "Show results"}
             </Button>
           </div>

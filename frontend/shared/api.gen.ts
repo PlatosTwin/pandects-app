@@ -1043,23 +1043,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/auth/oauth/browser-session": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Bind the signed-in user to the OAuth browser cookie */
-        post: operations["postAuthOAuthBrowserSession"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/me/favorite-projects": {
         parameters: {
             query?: never;
@@ -4086,27 +4069,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuthOAuthConsentResponse"];
-                };
-            };
-            default: components["responses"]["DEFAULT_ERROR"];
-        };
-    };
-    postAuthOAuthBrowserSession: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AuthStatusResponse"];
                 };
             };
             default: components["responses"]["DEFAULT_ERROR"];

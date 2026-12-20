@@ -13,10 +13,10 @@ import {
   Shield,
   Tags,
 } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
-import type { SVGProps } from "react";
+import type { LucideIcon, LucideProps } from "lucide-react";
+import { forwardRef } from "react";
 import { FactCard } from "@/components/FactCard";
-import { useHydrated } from "@/components/landing/use-hydrated";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { CodeBlock } from "@/components/ui/code-block";
 import { ExternalLink } from "@/components/ui/external-link";
 import { Eyebrow, eyebrowClassName } from "@/components/ui/eyebrow";
@@ -24,12 +24,11 @@ import { PageShell } from "@/components/PageShell";
 import { SectionHeader } from "@/components/SectionHeader";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAgreementSummary } from "@/hooks/use-agreement-summary";
-import { formatDateValue } from "@/lib/format-utils";
-import { getDocsUrl } from "@/lib/docs-url";
+import { formatCount, formatDateValue } from "@/lib/format-utils";
+import { DOCS_HOME_URL, GITHUB_URL } from "@/components/navigation-links";
 import { Link } from "react-router-dom";
 import { useIsLockedOut } from "@/components/NavLinkParts";
 
-const docsUrl = `${getDocsUrl()}/docs/guides/getting-started`;
 const ssrnUrl = "https://papers.ssrn.com/sol3/papers.cfm?abstract_id=6653778";
 const pandectsBibtex = String.raw`@article{Bogdanov2026Pandects,
   author  = {Bogdanov, Nikita},
@@ -39,26 +38,30 @@ const pandectsBibtex = String.raw`@article{Bogdanov2026Pandects,
   url     = {https://papers.ssrn.com/sol3/papers.cfm?abstract_id=6653778}
 }`;
 
-function A11ySymbol(props: SVGProps<SVGSVGElement>) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      {...props}
-    >
-      <circle cx="12" cy="12" r="9" />
-      <circle cx="12" cy="7" r="1" />
-      <path d="M7.5 10h9" />
-      <path d="M12 10v3.5" />
-      <path d="m9.5 18 2.5-4.5 2.5 4.5" />
-    </svg>
-  );
-}
+/** Custom glyph, typed as a lucide icon so FactCard accepts it. */
+const A11ySymbol: LucideIcon = forwardRef<SVGSVGElement, Omit<LucideProps, "ref">>(
+  function A11ySymbol(props, ref) {
+    return (
+      <svg
+        ref={ref}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        {...props}
+      >
+        <circle cx="12" cy="12" r="9" />
+        <circle cx="12" cy="7" r="1" />
+        <path d="M7.5 10h9" />
+        <path d="M12 10v3.5" />
+        <path d="m9.5 18 2.5-4.5 2.5 4.5" />
+      </svg>
+    );
+  },
+);
 
 const quickFacts = [
   {
@@ -111,8 +114,7 @@ const helpAreas = [
     description: "Including OAuth flow reviews.",
   },
   {
-    // Custom glyph; structurally compatible with a lucide icon component.
-    icon: A11ySymbol as unknown as LucideIcon,
+    icon: A11ySymbol,
     title: "Accessibility",
     description: "Keyboard, focus, contrast.",
   },
@@ -237,12 +239,12 @@ export default function About() {
                                 <span className="sr-only">Loading {label}</span>
                               </>
                             ) : (
-                              (
-                                (key === "processed_agreements"
+                              formatCount(
+                                key === "processed_agreements"
                                   ? (summary?.processed_agreements ??
                                     summary?.agreements)
-                                  : summary?.[key]) ?? 0
-                              ).toLocaleString("en-US")
+                                  : summary?.[key],
+                              )
                             )}
                           </div>
                           <div className="text-xs text-muted-foreground">
@@ -279,14 +281,14 @@ export default function About() {
               research agent of your choice. To aid adoption of both the API and
               MCP server, we've put together a small collection of{" "}
               <ExternalLink
-                href="https://github.com/PlatosTwin/pandects-app/tree/main/examples"
+                href={`${GITHUB_URL}/tree/main/examples`}
                 className="underline underline-offset-2"
               >
                 Jupyter Notebook examples
               </ExternalLink>{" "}
               as well as built out a{" "}
               <ExternalLink
-                href={docsUrl}
+                href={DOCS_HOME_URL}
                 className="underline underline-offset-2"
               >
                 documentation site
@@ -314,7 +316,7 @@ export default function About() {
               This is an open-source project, and contributions are welcome. See
               the{" "}
               <ExternalLink
-                href="https://github.com/PlatosTwin/pandects-app"
+                href={GITHUB_URL}
                 className="underline underline-offset-2"
               >
                 GitHub repository

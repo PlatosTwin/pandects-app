@@ -1,6 +1,7 @@
 # Snapshot of the redesigned section taxonomy (taxonomy_l1/l2/l3_new: 12 / 62 / 140), taken
 # read-only from the local pdx database on 2026-11-22. The same ids appear in
-# etl/src/etl/models/taxonomy/deepseek/taxonomy_enrichment.yaml. Do not edit.
+# etl/src/etl/models/taxonomy/deepseek/taxonomy_enrichment.yaml (removed; see git commit
+# 4f8265c3). Do not edit.
 scheme: section_v2
 nodes:
 - id: 69a47a289b21c88f

@@ -8,7 +8,6 @@ Returns the number of new filings processed.
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from pathlib import Path
 from typing import Callable, cast
 from zoneinfo import ZoneInfo
 
@@ -21,8 +20,8 @@ from sqlalchemy.engine import Connection, Engine
 from etl.defs.resources import DBResource, PipelineConfig
 from etl.domain.a_staging import (
     FilingMetadata,
-    SecDailyIndexUnavailable,
     StagedFiling,
+    StagingFetchSettings,
     fetch_document_signature,
     fetch_new_filings_sec_index,
 )
@@ -38,6 +37,7 @@ from etl.domain.dedupe_signatures import (
     same_edgar_accession,
 )
 from etl.models.exhibit_classifier.exhibit_classifier import ExhibitClassifier
+from etl.models.exhibit_classifier.exhibit_classifier_constants import EXHIBIT_CLASSIFIER_PATH
 from etl.utils.agreement_signature_store import (
     SIGNATURE_TABLE_NAMES,
     StoredSignature,
@@ -57,9 +57,18 @@ from etl.utils.logical_job_runs import (
     should_skip_managed_stage,
     start_or_resume_logical_run,
 )
+from etl.utils.agreement_delete import delete_duplicate_agreements
 from etl.utils.db_utils import upsert_agreements as _upsert_agreements
-from etl.utils.post_asset_refresh import run_post_asset_refresh
 from etl.utils.schema_guards import assert_tables_exist
+from etl.utils.sec_fetch import (
+    DailyIndexListing,
+    SecDailyIndexUnavailable,
+    SecFetchError,
+    SecIndexListingUnavailable,
+    daily_index_listing_url,
+    next_quarter_start,
+)
+from etl.utils.sec_utils import sec_user_agent
 
 UpsertAgreements = Callable[[Sequence[FilingMetadata], str, Connection], None]
 upsert_agreements = cast(UpsertAgreements, _upsert_agreements)
@@ -374,34 +383,6 @@ def _merge_secondary_filing_urls(
     )
 
 
-# Aligned with the manual-dedupe table set (dedupe_bak_20260805_* backups):
-# every live table keyed on agreement_uuid or (via pages) page_uuid.
-_AGREEMENT_KEYED_DELETE_TABLES = (
-    "xml_status_reasons",
-    "latest_sections_search_standard_ids",
-    "latest_sections_search",
-    "section_text_search",
-    "clauses",
-    "sections",
-    "xml",
-    "agreement_counsel",
-    "agreement_index_summary",
-    "ai_repair_source_verdicts",
-    "transaction_charts",
-    "tx_metadata_web_failures",
-    "pipeline_job_run_agreements",
-)
-_PAGE_KEYED_DELETE_TABLES = (
-    "ai_repair_processed_spans",
-    "ai_repair_rulings",
-    "ai_repair_requests",
-    "ai_repair_full_pages",
-    "tagged_outputs",
-    "ner_training_data",
-    "ner_training_realign_tracking",
-    "preprocess_backfill_tracking",
-)
-
 # Curated deal metadata carried from a deleted loser into survivor NULLs.
 # Pipeline-state flags (status, verified, gated, ...) are deliberately absent.
 _CARRY_OVER_METADATA_COLUMNS = (
@@ -463,50 +444,11 @@ def _carry_over_loser_metadata(
         )
 
 
-def _delete_duplicate_agreements(
-    conn: Connection,
-    schema: str,
-    loser_uuids: Sequence[str],
-) -> None:
-    target_uuids = tuple(sorted({agreement_uuid for agreement_uuid in loser_uuids if agreement_uuid}))
-    if not target_uuids:
-        return
-
-    # Page-keyed tables first (they join through pages), then agreement-keyed
-    # tables, then pages, then the agreements row last.
-    for table_name in _PAGE_KEYED_DELETE_TABLES:
-        delete_sql = text(
-            f"""
-            DELETE d
-            FROM {schema}.{table_name} d
-            JOIN {schema}.pages p
-                ON p.page_uuid = d.page_uuid
-            WHERE p.agreement_uuid IN :agreement_uuids
-            """
-        ).bindparams(bindparam("agreement_uuids", expanding=True))
-        _ = conn.execute(delete_sql, {"agreement_uuids": target_uuids})
-
-    for table_name in _AGREEMENT_KEYED_DELETE_TABLES:
-        delete_sql = text(
-            f"DELETE FROM {schema}.{table_name} WHERE agreement_uuid IN :agreement_uuids"
-        ).bindparams(bindparam("agreement_uuids", expanding=True))
-        _ = conn.execute(delete_sql, {"agreement_uuids": target_uuids})
-
-    delete_pages_sql = text(
-        f"DELETE FROM {schema}.pages WHERE agreement_uuid IN :agreement_uuids"
-    ).bindparams(bindparam("agreement_uuids", expanding=True))
-    _ = conn.execute(delete_pages_sql, {"agreement_uuids": target_uuids})
-
-    delete_agreements_sql = text(
-        f"DELETE FROM {schema}.agreements WHERE agreement_uuid IN :agreement_uuids"
-    ).bindparams(bindparam("agreement_uuids", expanding=True))
-    _ = conn.execute(delete_agreements_sql, {"agreement_uuids": target_uuids})
-
-
 def _retry_pending_signatures(
     context: AssetExecutionContext,
     engine: Engine,
     schema: str,
+    user_agent: str,
 ) -> None:
     """Retry signature computation for candidates recorded in pending state.
 
@@ -529,7 +471,7 @@ def _retry_pending_signatures(
                 clear_pending(conn, schema, [entry.agreement_uuid])
             continue
         try:
-            result = fetch_document_signature(entry.url)
+            result = fetch_document_signature(entry.url, user_agent=user_agent)
         except Exception as exc:
             context.log.warning(
                 f"Dedupe guard: pending signature retry failed for {entry.url}: {exc}"
@@ -605,7 +547,7 @@ def _reconcile_corpus_duplicates(
         context.log.warning(
             f"Dedupe guard: {len(missing)} edgar agreements have no persisted "
             "signature; recording them as pending. Run "
-            "etl/src/etl/utils/backfill_agreement_signatures.py to backfill in bulk."
+            "etl/src/etl/tools/backfill_agreement_signatures.py to backfill in bulk."
         )
         for agreement in missing:
             record_pending_if_absent(
@@ -653,7 +595,7 @@ def _reconcile_corpus_duplicates(
         _carry_over_loser_metadata(conn, schema, resolutions)
         _merge_secondary_filing_urls(conn, agreements_table, resolutions)
         deleted_uuids = {resolution.loser_uuid for resolution in resolutions}
-        _delete_duplicate_agreements(conn, schema, sorted(deleted_uuids))
+        delete_duplicate_agreements(conn, schema, sorted(deleted_uuids))
         delete_signatures(conn, schema, deleted_uuids)
         clear_pending(conn, schema, deleted_uuids)
         context.log.info(
@@ -668,12 +610,6 @@ def _reconcile_corpus_duplicates(
     # the scope stays unreconciled and the next run rescans it.
     mark_reconciled(conn, schema, sorted(new_uuids - deleted_uuids))
     return len(resolutions), deleted_uuids
-
-
-def _get_exhibit_classifier_path() -> Path:
-    """Get the path to the exhibit classifier model."""
-    base_dir = Path(__file__).resolve().parents[1]
-    return base_dir / "models" / "exhibit_classifier" / "model_files" / "exhibit-classifier.joblib"
 
 
 class _DagsterLogAdapter:
@@ -722,8 +658,57 @@ def _update_pipeline_run_progress(
 
 def _latest_sec_index_date_available(today: date | None = None) -> date:
     """Return the most recent date whose daily SEC index we should expect."""
-    reference_date = today if today is not None else date.today()
+    reference_date = today if today is not None else _today_eastern()
     return reference_date - timedelta(days=1)
+
+
+def _make_daily_index_listing(
+    context: _DagsterContextAdapter, pipeline_config: PipelineConfig, user_agent: str
+) -> DailyIndexListing:
+    return DailyIndexListing(
+        user_agent,
+        context,
+        rate_limit_max_requests=pipeline_config.staging_rate_limit_max_requests,
+        rate_limit_window_seconds=pipeline_config.staging_rate_limit_window_seconds,
+    )
+
+
+def _decide_missing_index_day(
+    listing: DailyIndexListing, index_date: date, latest_expected_index_date: date
+) -> str | SecIndexListingUnavailable:
+    """Classify a weekday whose form and company index files are both missing.
+
+    Returns "listed" when the quarter listing has a file for the date,
+    "holiday" when it has none but a listing already has a file for a later
+    date, and "no_later_file" when no later file exists yet (the index may be
+    late). Looks at the next quarter's listing only when this quarter's has no
+    later file and the next quarter has started. Returns the listing error
+    when a listing cannot be read.
+    """
+    day_key = index_date.strftime("%Y%m%d")
+    try:
+        dates = listing.dates_with_files(index_date)
+        if day_key in dates:
+            return "listed"
+        if any(listed > day_key for listed in dates):
+            return "holiday"
+        next_start = next_quarter_start(index_date)
+        if next_start <= latest_expected_index_date:
+            next_dates = listing.dates_with_files(next_start)
+            if any(listed > day_key for listed in next_dates):
+                return "holiday"
+    except SecIndexListingUnavailable as exc:
+        return exc
+    return "no_later_file"
+
+
+def _staging_stop_message(
+    index_date: date, last_good_day: date, problem: str
+) -> str:
+    return (
+        f"Staging stopped at {index_date}: {problem}. The cursor stays at "
+        + f"{last_good_day}, the last fully processed day, so a rerun resumes at {index_date}."
+    )
 
 
 def _persist_staged_signatures(
@@ -765,6 +750,8 @@ def _run_staging(
     pipeline_config: PipelineConfig,
 ) -> tuple[int, list[str]]:
     target_date = _parse_staging_target_date(pipeline_config.staging_target_date)
+    # Read the SEC contact before any database write or SEC request.
+    user_agent = sec_user_agent()
     engine = db.get_engine()
     schema = db.database
     agreements_table = f"{schema}.agreements"
@@ -788,8 +775,14 @@ def _run_staging(
         if last_run is None:
             last_run = datetime(2020, 12, 31)
 
-    classifier = ExhibitClassifier.load(_get_exhibit_classifier_path())
+    classifier = ExhibitClassifier.load(EXHIBIT_CLASSIFIER_PATH)
     staging_context = _DagsterContextAdapter(context)
+    fetch_settings = StagingFetchSettings(
+        rate_limit_max_requests=pipeline_config.staging_rate_limit_max_requests,
+        rate_limit_window_seconds=pipeline_config.staging_rate_limit_window_seconds,
+        max_workers=pipeline_config.staging_max_workers,
+        use_keyword_filter=pipeline_config.staging_use_keyword_filter,
+    )
 
     days_to_fetch = max(0, (target_date - last_run.date()).days)
     if days_to_fetch == 0:
@@ -822,6 +815,8 @@ def _run_staging(
     processed_days = 0
     latest_expected_index_date = _latest_sec_index_date_available()
     inserted_agreement_uuids: set[str] = set()
+    daily_index_listing: DailyIndexListing | None = None
+    context.log.info(f"PROGRESS staging 0/{days_to_fetch} days, 0 filings")
 
     try:
         for day_offset in range(days_to_fetch):
@@ -833,38 +828,82 @@ def _run_staging(
                 f"Processing day {day_offset + 1}/{days_to_fetch}: fetching index for {index_date}"
             )
 
-            try:
-                staged_filings = fetch_new_filings_sec_index(
-                    exhibit_classifier=classifier,
-                    context=staging_context,
-                    start_date=start_date_for_fetch,
-                    pipeline_config=pipeline_config,
-                    days_override=1,
-                )
-            except SecDailyIndexUnavailable:
-                if index_date > latest_expected_index_date:
-                    context.log.info(
-                        (
-                            "Stopping staging early: SEC daily index for {index_date} is not "
-                            + "available, and the availability cutoff is "
-                            + "{latest_expected_index_date}."
-                        ).format(
-                            index_date=index_date,
-                            latest_expected_index_date=latest_expected_index_date,
-                        )
-                    )
-                    break
-                context.log.info(
-                    (
-                        "SEC daily index for {index_date} is missing, but it is on or before "
-                        + "the availability cutoff {latest_expected_index_date}; treating as an "
-                        + "empty day."
-                    ).format(
-                        index_date=index_date,
-                        latest_expected_index_date=latest_expected_index_date,
-                    )
-                )
+            last_good_day = latest_pulled_to.date()
+            if index_date.weekday() >= 5:
+                # EDGAR publishes no daily index on Saturday or Sunday.
+                context.log.info(f"  {index_date} is a weekend day; no SEC index to read.")
                 staged_filings = []
+            else:
+                try:
+                    staged_filings = fetch_new_filings_sec_index(
+                        exhibit_classifier=classifier,
+                        context=staging_context,
+                        start_date=start_date_for_fetch,
+                        fetch_settings=fetch_settings,
+                        days_override=1,
+                    )
+                except SecFetchError as exc:
+                    raise RuntimeError(
+                        _staging_stop_message(
+                            index_date, last_good_day, f"{exc.detail} for {exc.url}"
+                        )
+                    ) from exc
+                except SecDailyIndexUnavailable as exc:
+                    if index_date >= latest_expected_index_date:
+                        # The newest day's index may not be published yet; a later
+                        # run reads it or, once older, checks the quarter listing.
+                        context.log.info(
+                            f"Stopping staging early: SEC daily index for {index_date} is not "
+                            + "available yet, and the availability cutoff is "
+                            + f"{latest_expected_index_date}."
+                        )
+                        break
+                    if daily_index_listing is None:
+                        daily_index_listing = _make_daily_index_listing(
+                            staging_context, pipeline_config, user_agent
+                        )
+                    decision = _decide_missing_index_day(
+                        daily_index_listing, index_date, latest_expected_index_date
+                    )
+                    statuses = "/".join(str(code) for code in exc.status_codes)
+                    answered = (
+                        f"{exc.index_url} and {exc.fallback_url} answered HTTP {statuses}"
+                    )
+                    if exc.refused:
+                        answered = f"SEC refused the request: {answered}"
+                    if isinstance(decision, SecIndexListingUnavailable):
+                        raise RuntimeError(
+                            _staging_stop_message(
+                                index_date,
+                                last_good_day,
+                                f"{answered}, and the quarter listing {decision.url} "
+                                + f"could not be read ({decision.reason})",
+                            )
+                        ) from decision
+                    if decision == "listed":
+                        raise RuntimeError(
+                            _staging_stop_message(
+                                index_date,
+                                last_good_day,
+                                f"{answered}, but the quarter listing "
+                                + f"{daily_index_listing_url(index_date)} shows index "
+                                + "files for that date",
+                            )
+                        ) from exc
+                    if decision == "no_later_file":
+                        context.log.info(
+                            f"Stopping staging early: SEC has no daily index for {index_date} "
+                            + "and no quarter listing shows a file for a later date yet, so "
+                            + "the index may be late. The cursor stays at "
+                            + f"{last_good_day}; a later run checks {index_date} again."
+                        )
+                        break
+                    context.log.info(
+                        f"  SEC has no daily index for weekday {index_date}, the quarter "
+                        + "listing has no file for it and has files for later dates; "
+                        + "treating it as a market holiday (empty day)."
+                    )
+                    staged_filings = []
             filings = [staged.metadata for staged in staged_filings]
             day_count = len(filings)
             total_count += day_count
@@ -886,9 +925,9 @@ def _run_staging(
                         upsert_agreements(filings, db.database, conn)
                         _persist_staged_signatures(context, conn, schema, staged_filings)
                         context.log.info(f"  Upserted {day_count} agreements for {index_date}")
-                    except Exception as e:
-                        context.log.error(f"Error upserting agreements for {index_date}: {e}")
-                        raise RuntimeError(e)
+                    except Exception:
+                        context.log.exception("Error upserting agreements for %s", index_date)
+                        raise
                 else:
                     context.log.info(f"  No M&A filings found for {index_date}")
 
@@ -898,6 +937,9 @@ def _run_staging(
                     conn, pipeline_runs_table, run_id, latest_pulled_to, total_count
                 )
             processed_days += 1
+            context.log.info(
+                f"PROGRESS staging {day_offset + 1}/{days_to_fetch} days, {total_count} filings"
+            )
 
         context.log.info(
             f"Staging complete: {total_count} total filings across {processed_days} processed days"
@@ -905,13 +947,11 @@ def _run_staging(
         # EDGAR retry fetches run outside any write transaction; the
         # reconciliation pass itself is one transaction and scopes itself from
         # the persisted reconciled_at flag (not the in-memory ingest list).
-        _retry_pending_signatures(context, engine, schema)
+        _retry_pending_signatures(context, engine, schema, user_agent)
         with engine.begin() as conn:
             _, deleted_uuids = _reconcile_corpus_duplicates(context, conn, schema)
         scoped_agreement_uuids = sorted(inserted_agreement_uuids - deleted_uuids)
-        run_post_asset_refresh(context, db, pipeline_config)
 
-        # Only mark the run successful after downstream refresh work completes.
         with engine.begin() as conn:
             _ = conn.execute(
                 text(
@@ -939,6 +979,9 @@ def _run_staging(
                 {"run_id": run_id},
             )
         raise
+    finally:
+        if daily_index_listing is not None:
+            daily_index_listing.close()
 
 
 @dg.asset(name="01_staging_asset")

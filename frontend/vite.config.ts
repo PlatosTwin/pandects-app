@@ -2,7 +2,7 @@ import { defineConfig, loadEnv, Plugin } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import fs from "fs";
 import path from "path";
-import { createServer } from "./server";
+import { FRONTEND_SECURITY_HEADERS } from "./shared/security-headers";
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
@@ -20,7 +20,6 @@ export default defineConfig(({ mode }) => {
       host,
       port: 8080,
       https,
-      // Enable compression in dev mode for better performance testing
       middlewareMode: false,
       proxy: {
         "/api": {
@@ -52,10 +51,10 @@ export default defineConfig(({ mode }) => {
           },
         },
       },
-      // Increase chunk size warning limit since we're doing manual chunking
+      // Raise Vite's chunk size warning limit (default 500 kB).
       chunkSizeWarningLimit: 1000,
     },
-    plugins: [react(), expressPlugin(), criticalCssPlugin()],
+    plugins: [react(), devSecurityHeadersPlugin(), criticalCssPlugin()],
     resolve: {
       alias: {
         "@": path.resolve(__dirname, "./client"),
@@ -66,15 +65,21 @@ export default defineConfig(({ mode }) => {
   };
 });
 
-function expressPlugin(): Plugin {
+// Production headers come from nginx.conf. The dev server sends the same set
+// minus CSP (Vite's dev client uses inline scripts) and HSTS (dev runs on
+// localhost).
+function devSecurityHeadersPlugin(): Plugin {
+  const devHeaders = Object.entries(FRONTEND_SECURITY_HEADERS);
   return {
-    name: "express-plugin",
-    apply: "serve", // Only apply during development (serve mode)
+    name: "dev-security-headers",
+    apply: "serve",
     configureServer(server) {
-      const app = createServer();
-
-      // Add Express app as middleware to Vite dev server
-      server.middlewares.use(app);
+      server.middlewares.use((_req, res, next) => {
+        for (const [name, value] of devHeaders) {
+          res.setHeader(name, value);
+        }
+        next();
+      });
     },
   };
 }
@@ -142,46 +147,6 @@ function criticalCssPlugin(): Plugin {
         /<script\s+type="module"/g,
         '<script type="module" data-cfasync="false"',
       );
-    },
-    writeBundle(options, bundle) {
-      // After bundle is written, inject logo preload hints only if not already present
-      const htmlPath = path.join(options.dir || "dist/spa", "index.html");
-      if (fs.existsSync(htmlPath)) {
-        let html = fs.readFileSync(htmlPath, "utf-8");
-        const headLinks: string[] = html.match(/<link[^>]+>/g) ?? [];
-        const hasLogoPreload = headLinks.some(
-          (link) =>
-            link.includes("rel=\"preload\"") &&
-            link.includes("logo-128") &&
-            link.includes("as=\"image\""),
-        );
-        if (hasLogoPreload) return;
-
-        const preloadHints: string[] = [];
-        for (const [, chunk] of Object.entries(bundle)) {
-          if (chunk.type === "asset") {
-            const assetFileName = chunk.fileName;
-            if (assetFileName.includes("logo-128")) {
-              if (assetFileName.endsWith(".webp")) {
-                preloadHints.push(
-                  `  <link rel="preload" href="/${assetFileName}" as="image" type="image/webp" />`,
-                );
-              } else if (assetFileName.endsWith(".png")) {
-                preloadHints.push(
-                  `  <link rel="preload" href="/${assetFileName}" as="image" type="image/png" />`,
-                );
-              }
-            }
-          }
-        }
-        if (preloadHints.length > 0) {
-          html = html.replace(
-            "</head>",
-            `\n${preloadHints.join("\n")}\n</head>`,
-          );
-          fs.writeFileSync(htmlPath, html, "utf-8");
-        }
-      }
     },
   };
 }

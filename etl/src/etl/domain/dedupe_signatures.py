@@ -53,7 +53,7 @@ LSH_INDEX_THRESHOLD: Final[float] = 0.2
 
 # Validated on the labeled pairs in dedupe_plan_20260805 (171 true-dupe pairs,
 # 5 non-dupe pairs including 4 distinct-deal traps) via
-# etl/src/etl/utils/eval_dedupe_similarity.py.
+# etl/src/etl/tools/eval_dedupe_similarity.py.
 #
 # Two tiers:
 # - "content hit" (the lower pair): the pair is copies-or-near-copies and at
@@ -196,16 +196,6 @@ def similarity_scores(left: DocumentSignature, right: DocumentSignature) -> Simi
     estimated_intersection = jaccard / (1.0 + jaccard) * (left.shingle_count + right.shingle_count)
     containment = min(1.0, estimated_intersection / smaller)
     return SimilarityScores(jaccard=jaccard, containment=containment)
-
-
-def is_content_duplicate(left: DocumentSignature, right: DocumentSignature) -> bool:
-    if left.content_fingerprint == right.content_fingerprint:
-        return True
-    scores = similarity_scores(left, right)
-    return (
-        scores.jaccard >= JACCARD_DUPLICATE_THRESHOLD
-        or scores.containment >= CONTAINMENT_DUPLICATE_THRESHOLD
-    )
 
 
 # --- Cover identity extraction -------------------------------------------------

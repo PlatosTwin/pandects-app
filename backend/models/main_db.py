@@ -3,10 +3,13 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 from datetime import date, datetime
 from functools import lru_cache
 from typing import Any, ClassVar, cast
+from urllib.parse import unquote
 
+from flask import current_app, has_app_context
 from sqlalchemy import (
     BINARY,
     CHAR,
@@ -27,6 +30,7 @@ from sqlalchemy import (
     cast as sql_cast,
 )
 from sqlalchemy.dialects import mysql as mysql_dialect
+from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import NoSuchTableError, SQLAlchemyError
 from sqlalchemy.orm import Mapped, column_property
 from sqlalchemy.sql.elements import ColumnElement
@@ -44,18 +48,56 @@ _REQUIRED_MAIN_DB_ENV_VARS = (
 )
 
 
+_SCHEMA_NAME_PATTERN = re.compile(r"[A-Za-z0-9_]+")
+
+
+def validated_main_db_schema(value: str) -> str:
+    """Return ``value`` if it is empty or a plain identifier; raw SQL interpolates it."""
+    if value and _SCHEMA_NAME_PATTERN.fullmatch(value) is None:
+        raise RuntimeError(
+            f"MAIN_DB_SCHEMA must contain only letters, digits and underscores; got {value!r}."
+        )
+    return value
+
+
 def main_db_schema_from_env() -> str:
     raw = os.environ.get("MAIN_DB_SCHEMA")
     if raw is None:
         return "pdx"
     value = raw.strip()
-    return value or "pdx"
+    return validated_main_db_schema(value or "pdx")
+
+
+def schema_prefix() -> str:
+    """Return the configured schema prefix (``"<schema>."``) for raw SQL assembly."""
+    if has_app_context():
+        config = cast(dict[str, object], current_app.config)
+        raw = config.get("MAIN_DB_SCHEMA", "")
+        value = raw.strip() if isinstance(raw, str) else ""
+    else:
+        value = main_db_schema_from_env()
+    return f"{value}." if value else ""
+
+
+def _pymysql_main_db_uri(raw: str) -> str:
+    # The image ships only PyMySQL. A MySQL or MariaDB URI with no driver, or with
+    # mysqldb, would load the mysqlclient package, so point it at pymysql instead.
+    url = make_url(raw)
+    backend_name, _, driver = url.drivername.partition("+")
+    if backend_name not in {"mysql", "mariadb"} or driver not in {"", "mysqldb"}:
+        return raw
+    _logger.warning(
+        "MAIN_DATABASE_URI names the %s driver; connecting with %s+pymysql instead.",
+        driver or "default",
+        backend_name,
+    )
+    return url.set(drivername=f"{backend_name}+pymysql").render_as_string(hide_password=False)
 
 
 def main_db_uri_from_env() -> str:
     raw = os.environ.get("MAIN_DATABASE_URI", "").strip()
     if raw:
-        return raw
+        return _pymysql_main_db_uri(raw)
     missing = [
         env_key
         for env_key in _REQUIRED_MAIN_DB_ENV_VARS
@@ -67,11 +109,22 @@ def main_db_uri_from_env() -> str:
         raise RuntimeError(
             f"Main DB reflection requires MAIN_DATABASE_URI or all MariaDB env vars ({required}). Missing: {missing_list}."
         )
-    db_user = os.environ["MARIADB_USER"].strip()
-    db_pass = os.environ["MARIADB_PASSWORD"].strip()
-    db_host = os.environ["MARIADB_HOST"].strip()
-    db_name = os.environ["MARIADB_DATABASE"].strip()
-    return f"mysql+pymysql://{db_user}:{db_pass}@{db_host}:3306/{db_name}"
+    raw_port = os.environ.get("MARIADB_PORT", "").strip() or "3306"
+    try:
+        port = int(raw_port)
+    except ValueError:
+        raise ValueError(f"MARIADB_PORT must be a whole number; got {raw_port!r}.") from None
+    # The URI used to be an f-string that make_url parsed, which percent-decodes the
+    # user and password. Production secrets may rely on that, so keep decoding them.
+    url = URL.create(
+        "mysql+pymysql",
+        username=unquote(os.environ["MARIADB_USER"].strip()),
+        password=unquote(os.environ["MARIADB_PASSWORD"].strip()),
+        host=os.environ["MARIADB_HOST"].strip(),
+        port=port,
+        database=os.environ["MARIADB_DATABASE"].strip(),
+    )
+    return url.render_as_string(hide_password=False)
 
 
 def schema_translate_map(schema: str | None) -> dict[str, str | None]:
@@ -108,6 +161,29 @@ _mysql_dialect_ischema_names = cast(dict[str, object], mysql_dialect.dialect.isc
 _ = _mysql_base_ischema_names.setdefault("vector", _MySQLVector)
 _ = _mysql_dialect_ischema_names.setdefault("vector", _MySQLVector)
 
+_REFLECTED_MAIN_TABLES = (
+    "agreements",
+    "xml",
+    "taxonomy_l1",
+    "taxonomy_l2",
+    "taxonomy_l3",
+    "naics_sectors",
+    "naics_sub_sectors",
+    "sections",
+    "latest_sections_search",
+    "section_text_search",
+    "reader_index",
+    "latest_sections_search_standard_ids",
+    "clauses",
+    "tax_clause_taxonomy_l1",
+    "tax_clause_taxonomy_l2",
+    "tax_clause_taxonomy_l3",
+    "tax_clause_assignments",
+    "counsel",
+    "agreement_counsel",
+)
+_OPTIONAL_MAIN_TABLES = frozenset({"section_text_search", "reader_index"})
+
 if _ENABLE_MAIN_DB_REFLECTION and not _SKIP_MAIN_DB_REFLECTION:
     engine = create_engine(
         main_db_uri_from_env(),
@@ -120,128 +196,41 @@ if _ENABLE_MAIN_DB_REFLECTION and not _SKIP_MAIN_DB_REFLECTION:
         },
     )
 
-    agreements_table = Table(
-        "agreements",
-        metadata,
-        schema=_MAIN_SCHEMA_TOKEN,
-        autoload_with=engine,
-    )
-    xml_table = Table(
-        "xml",
-        metadata,
-        schema=_MAIN_SCHEMA_TOKEN,
-        autoload_with=engine,
-    )
-    taxonomy_l1_table = Table(
-        "taxonomy_l1",
-        metadata,
-        schema=_MAIN_SCHEMA_TOKEN,
-        autoload_with=engine,
-    )
-    taxonomy_l2_table = Table(
-        "taxonomy_l2",
-        metadata,
-        schema=_MAIN_SCHEMA_TOKEN,
-        autoload_with=engine,
-    )
-    taxonomy_l3_table = Table(
-        "taxonomy_l3",
-        metadata,
-        schema=_MAIN_SCHEMA_TOKEN,
-        autoload_with=engine,
-    )
-    naics_sectors_table = Table(
-        "naics_sectors",
-        metadata,
-        schema=_MAIN_SCHEMA_TOKEN,
-        autoload_with=engine,
-    )
-    naics_sub_sectors_table = Table(
-        "naics_sub_sectors",
-        metadata,
-        schema=_MAIN_SCHEMA_TOKEN,
-        autoload_with=engine,
-    )
-    sections_table = Table(
-        "sections",
-        metadata,
-        schema=_MAIN_SCHEMA_TOKEN,
-        autoload_with=engine,
-    )
-    latest_sections_search_table = Table(
-        "latest_sections_search",
-        metadata,
-        schema=_MAIN_SCHEMA_TOKEN,
-        autoload_with=engine,
-    )
-    try:
-        section_text_search_table: Table | None = Table(
-            "section_text_search",
-            metadata,
-            schema=_MAIN_SCHEMA_TOKEN,
-            autoload_with=engine,
-        )
-    except NoSuchTableError:
-        section_text_search_table = None
-    # Smart-reader index (docs/plans/smart-reader.md). It reaches prod with the next
-    # push, so a schema without it must still boot; the endpoint then 404s.
-    try:
-        reader_index_table: Table | None = Table(
-            "reader_index",
-            metadata,
-            schema=_MAIN_SCHEMA_TOKEN,
-            autoload_with=engine,
-        )
-    except NoSuchTableError:
-        reader_index_table = None
-    latest_sections_search_standard_ids_table = Table(
-        "latest_sections_search_standard_ids",
-        metadata,
-        schema=_MAIN_SCHEMA_TOKEN,
-        autoload_with=engine,
-    )
-    clauses_table = Table(
-        "clauses",
-        metadata,
-        schema=_MAIN_SCHEMA_TOKEN,
-        autoload_with=engine,
-    )
-    tax_clause_taxonomy_l1_table = Table(
-        "tax_clause_taxonomy_l1",
-        metadata,
-        schema=_MAIN_SCHEMA_TOKEN,
-        autoload_with=engine,
-    )
-    tax_clause_taxonomy_l2_table = Table(
-        "tax_clause_taxonomy_l2",
-        metadata,
-        schema=_MAIN_SCHEMA_TOKEN,
-        autoload_with=engine,
-    )
-    tax_clause_taxonomy_l3_table = Table(
-        "tax_clause_taxonomy_l3",
-        metadata,
-        schema=_MAIN_SCHEMA_TOKEN,
-        autoload_with=engine,
-    )
-    tax_clause_assignments_table = Table(
-        "tax_clause_assignments",
-        metadata,
-        schema=_MAIN_SCHEMA_TOKEN,
-        autoload_with=engine,
-    )
-    counsel_table = Table(
-        "counsel",
-        metadata,
-        schema=_MAIN_SCHEMA_TOKEN,
-        autoload_with=engine,
-    )
-    agreement_counsel_table = Table(
-        "agreement_counsel",
-        metadata,
-        schema=_MAIN_SCHEMA_TOKEN,
-        autoload_with=engine,
-    )
+    # In metadata order. The two optional tables may be absent: a schema without them
+    # must still boot. The smart-reader index (design/smart-reader.md) reaches prod
+    # with the next push, and its endpoint 404s until then.
+    _reflected: dict[str, Table] = {}
+    for _table_name in _REFLECTED_MAIN_TABLES:
+        try:
+            _reflected[_table_name] = Table(
+                _table_name,
+                metadata,
+                schema=_MAIN_SCHEMA_TOKEN,
+                autoload_with=engine,
+            )
+        except NoSuchTableError:
+            if _table_name not in _OPTIONAL_MAIN_TABLES:
+                raise
+
+    agreements_table = _reflected["agreements"]
+    xml_table = _reflected["xml"]
+    taxonomy_l1_table = _reflected["taxonomy_l1"]
+    taxonomy_l2_table = _reflected["taxonomy_l2"]
+    taxonomy_l3_table = _reflected["taxonomy_l3"]
+    naics_sectors_table = _reflected["naics_sectors"]
+    naics_sub_sectors_table = _reflected["naics_sub_sectors"]
+    sections_table = _reflected["sections"]
+    latest_sections_search_table = _reflected["latest_sections_search"]
+    section_text_search_table: Table | None = _reflected.get("section_text_search")
+    reader_index_table: Table | None = _reflected.get("reader_index")
+    latest_sections_search_standard_ids_table = _reflected["latest_sections_search_standard_ids"]
+    clauses_table = _reflected["clauses"]
+    tax_clause_taxonomy_l1_table = _reflected["tax_clause_taxonomy_l1"]
+    tax_clause_taxonomy_l2_table = _reflected["tax_clause_taxonomy_l2"]
+    tax_clause_taxonomy_l3_table = _reflected["tax_clause_taxonomy_l3"]
+    tax_clause_assignments_table = _reflected["tax_clause_assignments"]
+    counsel_table = _reflected["counsel"]
+    agreement_counsel_table = _reflected["agreement_counsel"]
 
     if section_text_search_table is None:
         _logger.warning(
@@ -264,6 +253,8 @@ if _ENABLE_MAIN_DB_REFLECTION and not _SKIP_MAIN_DB_REFLECTION:
             _logger.warning(
                 "section_text_search table is empty; text_query searches return no results until it is populated."
             )
+    # The app queries through Flask-SQLAlchemy's own engine; close this one's pool.
+    engine.dispose()
 else:
     # Test mode: avoid connecting to the main DB at import time.
     engine = None
@@ -598,6 +589,8 @@ class LatestSectionsSearch(db.Model):
     transaction_consideration: ClassVar[Mapped[str | None]]
     target_type: ClassVar[Mapped[str | None]]
     acquirer_type: ClassVar[Mapped[str | None]]
+    target_counsel: ClassVar[Mapped[str | None]]
+    acquirer_counsel: ClassVar[Mapped[str | None]]
     target_industry: ClassVar[Mapped[str | None]]
     acquirer_industry: ClassVar[Mapped[str | None]]
     announce_date: ClassVar[Mapped[str | None]]
@@ -789,15 +782,10 @@ def agreement_year_expr():
 def xml_latest_ok_filter():
     # Serve only a latest XML that passed validation. A NULL status means the XML
     # has not been validated yet, and the Agreement Index tells users that such
-    # agreements are not served. Keep XML_LATEST_OK_SQL and the ETL builds of the
-    # served tables on the same rule: latest_sections_search.py,
+    # agreements are not served. Keep the ETL builds of the served tables
+    # on the same rule: latest_sections_search.py,
     # section_text_search.py and summary_data.py in etl/src/etl/utils/.
     return and_(XML.latest == 1, XML.status == "verified")
-
-
-# Raw-SQL form of xml_latest_ok_filter() for text() queries. Format it with the
-# xml table alias, for example XML_LATEST_OK_SQL.format(alias="x").
-XML_LATEST_OK_SQL = "{alias}.latest = 1 AND {alias}.status = 'verified'"
 
 
 def agreement_latest_xml_join_condition():
@@ -1066,7 +1054,6 @@ __all__ = [
     "TaxonomyL2",
     "TaxonomyL3",
     "XML",
-    "XML_LATEST_OK_SQL",
     "agreement_latest_xml_join_condition",
     "agreement_year_expr",
     "coalesced_section_standard_ids",
@@ -1076,7 +1063,9 @@ __all__ = [
     "expand_taxonomy_standard_ids_cached",
     "tax_clause_standard_id_filter_expr",
     "main_db_schema_from_env",
+    "schema_prefix",
     "main_db_uri_from_env",
+    "validated_main_db_schema",
     "parse_section_standard_ids",
     "schema_translate_map",
     "section_latest_xml_join_condition",

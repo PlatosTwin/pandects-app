@@ -11,9 +11,16 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-5 changes: 2 notable, 3 minor.
+11 changes: 3 notable, 8 minor.
 
-### Notable (2)
+| Area | Breaking | Notable | Minor | Total |
+| --- | ---: | ---: | ---: | ---: |
+| Schema | – | – | 1 | 1 |
+| Data | – | 2 | 1 | 3 |
+| API | – | – | 2 | 2 |
+| MCP | – | 1 | 4 | 5 |
+
+### Notable (3)
 
 - **Data:** reader_index rebuilt with enricher 0.10.0: 2,488,796 cross-references in the main agreement text now link to their target, 28,447 more than at 0.9.0.
 
@@ -55,7 +62,27 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`, `latest_sections_search`
 
-### Minor (3)
+- **MCP:** MCP now reports protocol version 2025-06-18 by default, and a search rate-limit error carries details in its JSON-RPC data field.
+
+  The default MCP protocol version changes from 2025-11-05, which is not a published MCP revision, to 2025-06-18. Every /mcp response sends this value in the MCP-Protocol-Version header, and initialize returns it when the client sends no protocolVersion. A client that sends a protocolVersion still gets its own value back in initialize. The MCP_PROTOCOL_VERSION environment variable still overrides the default.
+
+  A search call over the per-account rate limit still returns JSON-RPC -32602 with the same message. The error now also has a data object: category "rate_limited", limit ("search" for the 120 search calls per minute, "text_query" for the 30 search_sections calls with a text_query per minute), limit_per_minute, window_seconds, retry_after_seconds and retryable true. A client can use category to tell a rate limit from a bad argument. Each server worker process counts calls on its own, so an account can make up to the limit once per worker.
+
+### Minor (8)
+
+- **Schema:** sections.gold_label_model has a new value, agent, for section taxonomy labels written by an AI agent.
+
+  The column says who produced section_standard_id_gold_label. Until now every value named a language model (gpt-5.1, gpt-5-mini, gpt-5.4, gpt-5.4-mini, deepseek-v4-pro). The new value agent marks a label that an AI agent wrote from the article and section titles, under the same labeling rules the models follow.
+
+  About 14,250 labels in 137 agreements ingested in December 2026 carry the new value. In the working data they had a label and a NULL gold_label_model; none of them was in a published dump before. A query that lists or filters the known model names should allow for the new value.
+
+  **Tables:** `sections`
+
+- **Data:** Two law firms that were listed under several names are merged: Johnston Allison & Hord and Wikborg Rein.
+
+  The counsel table loses four rows. Johnston, Allison & Hord, P.A. and Johnston, Allison & Hord, PA join Johnston Allison & Hord. Wikborg, Rein & Co. and Wikborg Rein Advokatfirma AS join Wikborg Rein. agreement_counsel and the leaderboard and filter-option summaries use the kept name. The counsel text printed in each agreement (raw_name) does not change.
+
+  **Tables:** `counsel`, `agreement_counsel`, `agreement_counsel_leaderboard_summary`, `agreement_filter_option_summary`
 
 - **API:** ReaderOutlineNode has a new optional boolean field, inferred, for outline numbers the filed text does not print.
 
@@ -68,6 +95,20 @@ the MCP surface. Machine-readable version:
 - **API:** The API and the MCP tools serve an agreement only when its latest XML has passed validation.
 
   The serving rule used to accept a latest XML with an empty validation status, which means the XML has not been checked yet. It now requires the status "verified". The search tables behind /v1/sections follow the same rule from their next build, and the MCP list_filter_options tool now uses the shared rule, which also limits it to the latest XML version. In the 2026-11-18 release no latest XML has an empty status and only latest versions are published, so results do not change.
+
+- **MCP:** Internal cleanup: an unused import is removed from the MCP output schema module. Tool names, arguments, results and errors do not change.
+
+- **MCP:** Internal reorganization of the backend modules behind the MCP tools. Tool names, arguments, results and errors do not change.
+
+  Shared backend helpers that the MCP tools use moved to new modules, and the tools now import them directly. A differential snapshot of MCP tool calls and REST responses is identical before and after the change.
+
+- **MCP:** MCP get_counsel_catalog rejects an invalid limit or query, tools/call answers the same over JSON and SSE, and get_server_metrics counts its own call.
+
+  get_counsel_catalog now validates its arguments. A limit that is not a positive integer (for example -1, 0, 2.0, true or "5") or a query that is not a string returns a JSON-RPC -32602 error. Before, a negative or zero limit reached the SQL LIMIT, and a value of the wrong type, such as 2.0, was ignored. Null values and unknown keys are still accepted and ignored.
+
+  The JSON and streamed (SSE) tools/call paths now share one error mapping, so an error has the same JSON-RPC code, message and data on both. A streamed get_server_metrics call used to report the metrics as they were just before the call; it now includes the call itself, as the JSON path always did.
+
+  NAICS industry labels in MCP results, in MCP get_agreement_trends and in REST /v1/agreement-trends now come from one cached map. The map is cached for up to 6 hours (TAXONOMY_TTL_SECONDS), so a change to the NAICS tables can take that long to show. In both trends responses, a NAICS code whose description is empty now shows the raw code instead of an empty label. All other labels are the same as before. Tool names, arguments, input schemas and result shapes do not change.
 
 - **MCP:** submit_feedback is now user-initiated: the server asks the agent to send feedback only when the user asks or agrees; the tool's inputs and outputs are unchanged.
 

@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { PageShell } from "@/components/PageShell";
-import { TurnstileWidget } from "@/components/TurnstileWidget";
+import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -11,6 +11,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { fetchCaptchaSiteKey, requestPasswordReset } from "@/lib/auth-api";
 import { navigateToNextPath, nextPathRequiresDocumentNavigation, safeNextPath } from "@/lib/auth-next";
 import { withAuthWakeRetry } from "@/lib/auth-wake";
+import { errorMessage } from "@/lib/api/client";
 
 export default function ResetPassword() {
   const { status } = useAuth();
@@ -69,7 +70,7 @@ export default function ResetPassword() {
       await requestPasswordReset({ email, captcha_token: captchaToken ?? undefined });
       setSubmittedEmail(email);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err, String(err)));
     } finally {
       // Turnstile tokens are single-use: drop the consumed token and ask the
       // widget for a fresh one so a retry doesn't fail on a stale token.

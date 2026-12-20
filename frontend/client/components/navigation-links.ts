@@ -3,7 +3,7 @@
 // Pure constants hoisted to module scope so array identity is stable
 // across renders without needing useMemo(..., []).
 import { getDocsUrl } from "@/lib/docs-url";
-import { ACCESS_GATED_PATHS } from "@/lib/lockdown";
+import { ACCESS_GATED_PATHS, isAccessGateBypassed } from "@/lib/lockdown";
 
 export type InternalNavLink = {
   kind: "internal";
@@ -34,6 +34,7 @@ export const DOCS_HOME_URL = `${DOCS_BASE}/guides/getting-started`;
 export const DOCS_MCP_URL = `${DOCS_BASE}/mcp/using`;
 export const DOCS_CHANGELOG_URL = `${DOCS_BASE}/guides/changelog`;
 export const GITHUB_URL = "https://github.com/PlatosTwin/pandects-app";
+export const PUBLIC_MCP_URL = "https://api.pandects.org/mcp";
 
 export const SEARCH_LINK: InternalNavLink = {
   kind: "internal",
@@ -156,7 +157,7 @@ export function isGroupActive(group: NavGroup, pathname: string): boolean {
 // ACCESS_GATED_PATHS is non-empty, unless the dev-only bypass is set.
 export const LOCKDOWN_ACTIVE =
   ACCESS_GATED_PATHS.size > 0 &&
-  !(import.meta.env.DEV && import.meta.env.VITE_DISABLE_ACCESS_GATE === "1");
+  !isAccessGateBypassed();
 
 export function isGatedLink(link: NavLinkItem): boolean {
   return link.kind === "internal" && ACCESS_GATED_PATHS.has(link.to);

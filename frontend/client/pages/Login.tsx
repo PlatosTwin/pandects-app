@@ -21,6 +21,7 @@ import { navigateToNextPath, nextPathRequiresDocumentNavigation, safeNextPath } 
 import { setSessionToken } from "@/lib/auth-session";
 import { authSessionTransport } from "@/lib/auth-transport";
 import { prewarmAuthBackend, withAuthWakeRetry } from "@/lib/auth-wake";
+import { errorMessage } from "@/lib/api/client";
 
 type LoginState =
   | { kind: "form" }
@@ -138,7 +139,7 @@ export default function Login() {
       }
       await finishSession(result);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err, String(err)));
     } finally {
       setSubmitting(false);
     }
@@ -154,7 +155,7 @@ export default function Login() {
       window.location.assign(authorize_url);
     } catch (err) {
       setGoogleSubmitting(false);
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err, String(err)));
     }
   };
 
@@ -176,7 +177,7 @@ export default function Login() {
       }
       await finishSession(result);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err, String(err)));
     } finally {
       setSubmitting(false);
     }
@@ -200,7 +201,7 @@ export default function Login() {
         setResendCooldown(false);
       }, 30_000);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err, String(err)));
     } finally {
       setResending(false);
     }
@@ -225,16 +226,6 @@ export default function Login() {
             <AlertDescription>
               <div className="grid gap-3">
                 <div>{error}</div>
-                {email && error.toLowerCase().includes("accept the terms") ? (
-                  <div>
-                    <Link
-                      to={`/signup?email=${encodeURIComponent(email)}&next=${encodeURIComponent(nextPath)}`}
-                      className="text-primary underline underline-offset-4 hover:text-primary/80"
-                    >
-                      Resume account setup
-                    </Link>
-                  </div>
-                ) : null}
                 {canResendVerification ? (
                   <div>
                     <Button
@@ -290,14 +281,7 @@ export default function Login() {
                 </Button>
               </div>
               <div className="text-sm text-muted-foreground">
-                Need to restart setup?{" "}
-                <Link
-                  to={`/signup?email=${encodeURIComponent(state.email)}&next=${encodeURIComponent(nextPath)}`}
-                  className="text-primary underline underline-offset-4 hover:text-primary/80"
-                >
-                  Resume account setup
-                </Link>
-                . Already verified?{" "}
+                Already verified?{" "}
                 <button
                   type="button"
                   className="text-primary underline underline-offset-4 hover:text-primary/80"

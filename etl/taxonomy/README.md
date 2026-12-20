@@ -1,6 +1,6 @@
 # Taxonomy packs
 
-This folder is the source of truth for the Pandects provision taxonomy. The design and its reasons are in `docs/plans/full-taxonomy.md`. The packs are a draft (release `2026.1`). Nothing reads them in production yet.
+This folder is the source of truth for the Pandects provision taxonomy. The design and its reasons are in `design/full-taxonomy.md`. The packs are release `2026.1`, and their ids are frozen since PR 316. No Dagster asset reads them. `src/etl/domain/taxonomy_pack.py` (the loader and validator), the scripts in `design/full-taxonomy/` and the label loader `python -m etl.agent taxonomy load` read them. The label loader copies the nodes to the table `taxonomy_nodes` and stores section labels in `section_taxonomy_labels` (see `etl/ARCHITECTURE.md`, "Taxonomy labels").
 
 ## Layout
 
@@ -61,7 +61,7 @@ Labeling of the M&A pack runs in two waves (decided 2026-11-22). Each M&A concep
 
 | Wave | Contents | Rule |
 |---|---|---|
-| `wave: 1` | Section-level topics and the catch-alls | A provision that is the heading of a section of its own in at least 1% of agreements, measured with `docs/plans/full-taxonomy/prevalence.py`. Also the catch-all concepts, and `ma.other.lead_in` for the opening words of an article when they stand as a section of their own. |
+| `wave: 1` | Section-level topics and the catch-alls | A provision that is the heading of a section of its own in at least 1% of agreements, measured with `design/full-taxonomy/prevalence.py`. Also the catch-all concepts, and `ma.other.lead_in` for the opening words of an article when they stand as a section of their own. |
 | `wave: 2` | Clause-level provisions, parts and definitions | A provision that sits inside a larger section, such as a termination trigger or the indemnity cap. Every `component`, `modifier` and `definition`. The catch-all for termination rights, because its siblings are in wave 2. |
 
 A new M&A concept gets its wave by the same rule. The validator rejects an M&A concept with no wave, a part or a definition in wave 1, and a tax concept with a wave.
@@ -88,7 +88,7 @@ The groups are the default level for browsing and filtering. A label on a concep
 | Scheme | The older tree |
 |---|---|
 | `section_v1` | The live section tree (12 / 61 / 99). Ids are the hashes in `taxonomy_l1`, `taxonomy_l2` and `taxonomy_l3`. |
-| `section_v2` | The 140-leaf redesign in `etl/src/etl/models/taxonomy/deepseek/taxonomy_enrichment.yaml`. |
+| `section_v2` | The 140-leaf redesign (12 / 62 / 140). Ids are in `legacy/section_v2.yaml`. Its research folder, `etl/src/etl/models/taxonomy/deepseek/`, was removed. Its last version is in git commit `3ac0aeed`. |
 | `tax_v1` | The tax clause tree (9 / 45 / 96), ids such as `tax.4.1.3`. |
 
 `relation` describes the new node compared with the older node:
@@ -99,6 +99,37 @@ The groups are the default level for browsing and filtering. A label on a concep
 - `related`: the scopes overlap.
 
 `party` (`target` or `buyer`) records which party-specific older leaf the link came from. A new representation concept that replaces a target leaf and a buyer leaf links to both, each as `exact` with its party. An entry has no other keys.
+
+## Legacy snapshots
+
+The three files in `legacy/` were taken once, read-only, from the local `pdx` database on 2026-11-22. They are frozen on purpose, and no script regenerates them. Each file holds `scheme` and a `nodes` list. Each node has these keys:
+
+| Key | Value |
+|---|---|
+| `id` | `standard_id` of the row. |
+| `level` | `l1`, `l2` or `l3`: the table that the row comes from. |
+| `label` | `label` of the row. |
+| `parent` | `parent_id` of the row; `null` for a level 1 node. |
+| `leaf` | `true` when no node in the file names this node as its `parent`. |
+
+The section files list the nodes by level, then by label. The tax file lists them by level, then by id.
+
+| File | Tables |
+|---|---|
+| `section_v1.yaml` | `taxonomy_l1`, `taxonomy_l2`, `taxonomy_l3` |
+| `section_v2.yaml` | `taxonomy_l1_new`, `taxonomy_l2_new`, `taxonomy_l3_new` |
+| `tax_v1.yaml` | `tax_clause_taxonomy_l1`, `tax_clause_taxonomy_l2`, `tax_clause_taxonomy_l3` |
+
+To compare a snapshot with the database, run this read-only query with the three tables of the file:
+
+```sql
+SELECT standard_id AS id, 'l1' AS level, label, NULL AS parent FROM pdx.taxonomy_l1
+UNION ALL
+SELECT standard_id, 'l2', label, parent_id FROM pdx.taxonomy_l2
+UNION ALL
+SELECT standard_id, 'l3', label, parent_id FROM pdx.taxonomy_l3
+ORDER BY level, label;
+```
 
 ## Rules for changes
 

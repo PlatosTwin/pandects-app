@@ -1,89 +1,49 @@
 from __future__ import annotations
 
-import threading
-import time
-from typing import Any, Protocol, cast
+from collections.abc import Callable
+from typing import Any, NamedTuple, cast
 
 from marshmallow import ValidationError
-from sqlalchemy import and_, asc, desc, distinct, text
-from sqlalchemy.dialects.mysql import match as mysql_match
-from sqlalchemy.exc import DatabaseError, SQLAlchemyError
-from sqlalchemy.sql.elements import ColumnElement
+from sqlalchemy import asc, desc
+from sqlalchemy.exc import DatabaseError
 
 from backend.core.caching import ttl_cached
 from backend.core.fulltext_slots import fulltext_slot
 from backend.core.pagination import clamp_page_size, search_max_page_size
-from backend.filtering import (
+from backend.services.filtering import (
     apply_agreement_filters,
     has_agreement_filters,
     ineligible_agreement_uuids_query,
 )
-from backend.routes.deps import AccessContextProtocol, SectionsServiceDeps
-from backend.search_counts import build_search_count_cache_key
+from backend.core.deps import AccessContextProtocol, SectionsServiceDeps
+from backend.services.search_counts import build_search_count_cache_key
 from backend.services.dumps import current_dump_version_token
+from backend.services.search_count_policy import (
+    estimated_query_row_count,
+    sections_total_count_metadata,
+)
+from backend.services.text_search_plans import (
+    SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE,
+    TEXT_QUERY_TOO_EXPENSIVE_MESSAGE,
+    apply_section_text_join,
+    budgeted_exact_count,
+    build_section_text_candidate_expression,
+    fetch_with_text_plan_race,
+    is_text_plan_exhausted_error,
+)
 from backend.schemas.sections import SectionsArgsPayload
-from backend.text_search import (
-    TEXT_SEARCH_MAX_STATEMENT_SECONDS,
-    compile_boolean_text_query,
-    compile_phrase_text_pattern,
+from backend.core.text_search import compile_phrase_text_pattern
+from backend.models.main_db import (
+    expand_taxonomy_standard_ids_cached,
+    parse_section_standard_ids,
+    standard_id_filter_expr,
+    year_from_filing_date_value,
 )
-
-
-SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE = "Section text search is not available on this server yet."
-TEXT_QUERY_TOO_EXPENSIVE_MESSAGE = (
-    "text_query matched too many sections to rank within the time limit. "
-    "Use a longer or more distinctive phrase; extra words shrink the candidate set. "
-    "Metadata filters do not help here — the full-text scan runs before them."
+from backend.core.runtime_utils import (
+    dedupe_preserve_order,
+    pagination_metadata,
+    row_mapping_as_dict,
 )
-_STATEMENT_TIMEOUT_ERROR_CODE = 1969
-# HA_ERR_OUT_OF_MEM. InnoDB raises it when a FULLTEXT query's result cache
-# exceeds innodb_ft_result_cache_limit -- the bound that stops a dense phrase
-# from exhausting the server's memory. Verified against MariaDB 11.8.2:
-# "ERROR 128 (HY000): Table handler out of memory".
-# The driver reports it as pymysql InternalError, which SQLAlchemy maps to
-# InternalError -- a sibling of OperationalError, not a subclass. Catch the
-# shared DatabaseError parent and discriminate on the code, or a bounded query
-# escapes as a 500 on exactly the phrases the bound exists to protect.
-_FTS_RESULT_CACHE_ERROR_CODE = 128
-
-# Phrase search has two viable plans with opposite failure modes. The FULLTEXT
-# plan narrows by the candidate index first, so its cost scales with how many
-# sections contain the phrase's words -- fast for rare phrases, unusable for
-# common ones ("material adverse effect" matches ~16% of the corpus). The
-# date-ordered plan walks latest_sections_search in sort order and applies the
-# phrase REGEXP per row, so it stops early exactly when the phrase is common and
-# degrades when it is rare. Neither wins everywhere and the candidate count that
-# would let us choose up front costs more than the query it optimizes, so the
-# first request for a filter signature races them: try one under a short budget,
-# fall back to the other, then remember the winner for subsequent pages.
-TEXT_PLAN_FULLTEXT = "fulltext_candidates"
-TEXT_PLAN_DATE_SCAN = "date_ordered_scan"
-# The date-ordered plan wins fast and loses slowly: when it suits the phrase it
-# answers in well under a second, and when it does not it grinds. A tight first
-# budget therefore cuts a wrong guess short, while the FULLTEXT fallback still
-# gets the room it needs for the rare phrases it is good at.
-_TEXT_PLAN_FIRST_ATTEMPT_SECONDS = 2
-# A cold buffer pool (just after a database restart) can make the date-ordered
-# page of a common phrase miss that first budget while still being cheap in page
-# reads. When the FULLTEXT plan then overflows its result cache -- the sign of a
-# common phrase -- the date-ordered plan gets one more, longer try. Kept well
-# under the full text budget: the request still holds a FULLTEXT slot.
-_TEXT_PLAN_COLD_RETRY_SECONDS = 8
-# What this budget really buys is latency, not safety: innodb_ft_result_cache_limit
-# already stops the phrases that threaten the server. Production measured 16.5s
-# average on search_sections at 15s -- the count spending the whole budget only to
-# fall back to a bound, on a shared vCPU too slow to finish it. A caller is far
-# better served by a fast page with an approximate total than by a precise one it
-# waits 17s for, so fail over quickly; phrases the host can still count in time
-# keep their exact total, and the count cache means it is paid once.
-_TEXT_COUNT_BUDGET_SECONDS = 4
-_TEXT_PLAN_CACHE_TTL_SECONDS = 900.0
-_TEXT_PLAN_CACHE_MAX_KEYS = 512
-_text_plan_cache: dict[str, tuple[float, str]] = {}
-_text_plan_cache_lock = threading.Lock()
-# Counts that already blew the budget once. Re-running them on every page of the
-# same search burns the budget again to reach the same verdict.
-_text_count_unaffordable: dict[str, float] = {}
 
 
 # The gated-and-unverified agreements that still have latest_sections_search rows
@@ -138,323 +98,6 @@ def _clause_only_count_query(
     if ineligible_uuids:
         query = query.filter(mapping.agreement_uuid.notin_(list(ineligible_uuids)))
     return query.distinct()
-
-
-def _remembered_text_plan(cache_key: str | None) -> str | None:
-    if cache_key is None:
-        return None
-    now = time.time()
-    with _text_plan_cache_lock:
-        entry = _text_plan_cache.get(cache_key)
-        if entry is None or (now - entry[0]) >= _TEXT_PLAN_CACHE_TTL_SECONDS:
-            return None
-        return entry[1]
-
-
-def _remember_text_plan(cache_key: str | None, plan: str) -> None:
-    if cache_key is None:
-        return
-    now = time.time()
-    with _text_plan_cache_lock:
-        expired = [
-            key
-            for key, (stamp, _plan) in _text_plan_cache.items()
-            if (now - stamp) >= _TEXT_PLAN_CACHE_TTL_SECONDS
-        ]
-        for key in expired:
-            del _text_plan_cache[key]
-        overflow = len(_text_plan_cache) - _TEXT_PLAN_CACHE_MAX_KEYS
-        if overflow > 0:
-            oldest = sorted(_text_plan_cache.items(), key=lambda item: item[1][0])
-            for key, _entry in oldest[:overflow]:
-                del _text_plan_cache[key]
-        _text_plan_cache[cache_key] = (now, plan)
-
-
-def reset_text_plan_cache() -> None:
-    """Drop every remembered plan choice. Test seam; not used at runtime."""
-    with _text_plan_cache_lock:
-        _text_plan_cache.clear()
-        _text_count_unaffordable.clear()
-
-
-def _count_known_unaffordable(cache_key: str | None) -> bool:
-    if cache_key is None:
-        return False
-    now = time.time()
-    with _text_plan_cache_lock:
-        stamp = _text_count_unaffordable.get(cache_key)
-        if stamp is None or (now - stamp) >= _TEXT_PLAN_CACHE_TTL_SECONDS:
-            return False
-        return True
-
-
-def _remember_count_unaffordable(cache_key: str | None) -> None:
-    if cache_key is None:
-        return
-    now = time.time()
-    with _text_plan_cache_lock:
-        expired = [
-            key
-            for key, stamp in _text_count_unaffordable.items()
-            if (now - stamp) >= _TEXT_PLAN_CACHE_TTL_SECONDS
-        ]
-        for key in expired:
-            del _text_count_unaffordable[key]
-        overflow = len(_text_count_unaffordable) - _TEXT_PLAN_CACHE_MAX_KEYS
-        if overflow > 0:
-            oldest = sorted(_text_count_unaffordable.items(), key=lambda item: item[1])
-            for key, _stamp in oldest[:overflow]:
-                del _text_count_unaffordable[key]
-        _text_count_unaffordable[cache_key] = now
-
-
-def _error_code(exc: SQLAlchemyError) -> object | None:
-    orig_args = cast(tuple[object, ...], getattr(getattr(exc, "orig", None), "args", ()))
-    return orig_args[0] if orig_args else None
-
-
-def is_statement_timeout_error(exc: SQLAlchemyError) -> bool:
-    """True when MariaDB aborted the statement for exceeding max_statement_time."""
-    return _error_code(exc) == _STATEMENT_TIMEOUT_ERROR_CODE
-
-
-def is_fts_result_cache_error(exc: SQLAlchemyError) -> bool:
-    """True when a FULLTEXT query outgrew innodb_ft_result_cache_limit."""
-    return _error_code(exc) == _FTS_RESULT_CACHE_ERROR_CODE
-
-
-def is_text_plan_exhausted_error(exc: SQLAlchemyError) -> bool:
-    """True when a text query failed in a way another plan or a bound can absorb.
-
-    Both outcomes mean "this plan cannot serve this phrase here": one ran out of
-    time, the other out of memory. Neither is a fault the caller can act on, so
-    both fall through to the other plan and then to a degraded count.
-    """
-    return is_statement_timeout_error(exc) or is_fts_result_cache_error(exc)
-
-
-def _join_section_text_search(
-    query: Any,
-    *,
-    latest: Any,
-    section_text_search: Any,
-    text_query: str,
-) -> Any:
-    if not text_query.strip():
-        raise ValueError("text_query must contain searchable text.")
-    if section_text_search is None:
-        raise ValidationError({"text_query": [SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE]})
-    return query.execution_options(
-        max_statement_time=TEXT_SEARCH_MAX_STATEMENT_SECONDS
-    ).join(
-        section_text_search,
-        section_text_search.section_uuid == latest.section_uuid,
-    )
-
-
-def build_section_text_match_expression(
-    normalized_text_column: object,
-    *,
-    text_query: str,
-    match_mode: str,
-) -> ColumnElement[bool]:
-    """Build a parameterized MariaDB FULLTEXT predicate for normalized section text."""
-    compiled_query = compile_boolean_text_query(text_query, match_mode)
-    candidate_match = cast(
-        ColumnElement[bool],
-        mysql_match(
-            cast(Any, normalized_text_column),
-            against=compiled_query,
-            in_boolean_mode=True,
-        ),
-    )
-    if match_mode != "phrase":
-        return candidate_match
-    phrase_pattern = compile_phrase_text_pattern(text_query)
-    phrase_match = cast(
-        ColumnElement[bool],
-        cast(Any, normalized_text_column).op("REGEXP")(phrase_pattern),
-    )
-    return and_(candidate_match, phrase_match)
-
-
-def build_section_text_candidate_expression(
-    normalized_text_column: object,
-    *,
-    text_query: str,
-    match_mode: str,
-) -> ColumnElement[bool]:
-    """Build the indexed candidate predicate used for result and count planning."""
-    return cast(
-        ColumnElement[bool],
-        mysql_match(
-            cast(Any, normalized_text_column),
-            against=compile_boolean_text_query(text_query, match_mode),
-            in_boolean_mode=True,
-        ),
-    )
-
-
-def apply_section_text_join(
-    query: Any,
-    *,
-    latest: Any,
-    section_text_search: Any,
-    text_query: str | None,
-) -> Any:
-    """Join the private text index without applying any text predicate.
-
-    Both phrase plans need the join (the REGEXP reads normalized_text); they
-    differ only in whether the FULLTEXT candidate predicate is also applied.
-    """
-    if text_query is None:
-        return query
-    return _join_section_text_search(
-        query,
-        latest=latest,
-        section_text_search=section_text_search,
-        text_query=text_query,
-    )
-
-
-class _CompilableStatement(Protocol):
-    def compile(
-        self,
-        *,
-        dialect: object,
-        compile_kwargs: dict[str, object],
-    ) -> object:
-        ...
-
-
-class _StatementQuery(Protocol):
-    def order_by(self, *clauses: object) -> "_StatementQuery":
-        ...
-
-    def count(self) -> object:
-        ...
-
-    @property
-    def statement(self) -> _CompilableStatement:
-        ...
-
-
-def estimated_query_row_count(deps: SectionsServiceDeps, query: object) -> int | None:
-    """Ask the database for an approximate row count when exact counts are too expensive."""
-    if not deps._SEARCH_EXPLAIN_ESTIMATE_ENABLED:
-        return None
-    db = deps.db
-    to_int = deps._to_int
-    bind = db.session.get_bind()
-    if bind.dialect.name == "sqlite":
-        return None
-    try:
-        typed_query = cast(_StatementQuery, query)
-        selectable = typed_query.order_by(None).statement
-        compiled = selectable.compile(
-            dialect=bind.dialect,
-            compile_kwargs={"literal_binds": True},
-        )
-        explain_rows = (
-            db.session.execute(text(f"EXPLAIN {compiled}"))
-            .mappings()
-            .all()
-        )
-    except SQLAlchemyError:
-        return None
-
-    max_rows = 0
-    for explain_row in explain_rows:
-        row_estimate = to_int(explain_row.get("rows"))
-        if row_estimate > max_rows:
-            max_rows = row_estimate
-    return max_rows if max_rows > 0 else None
-
-
-def estimated_latest_sections_search_table_rows(deps: SectionsServiceDeps) -> int | None:
-    """Read MariaDB's table estimate for the unfiltered search corpus."""
-    db = deps.db
-    bind = db.session.get_bind()
-    if bind.dialect.name == "sqlite":
-        return None
-    try:
-        row = (
-            db.session.execute(
-                text(
-                    """
-                    SELECT TABLE_ROWS
-                    FROM information_schema.TABLES
-                    WHERE TABLE_SCHEMA = DATABASE()
-                      AND TABLE_NAME = 'latest_sections_search'
-                    """
-                )
-            )
-            .mappings()
-            .first()
-        )
-    except SQLAlchemyError:
-        return None
-    if row is None:
-        return None
-    return deps._to_int(row.get("TABLE_ROWS"))
-
-
-def sections_total_count_metadata(
-    deps: SectionsServiceDeps,
-    *,
-    query: object,
-    page: int,
-    page_size: int,
-    item_count: int,
-    has_next: bool,
-    has_filters: bool,
-    count_mode: str,
-    count_cache_key: str | None = None,
-    prefer_estimate: bool = False,
-) -> tuple[int, bool, str]:
-    """Return `(total_count, is_approximate, method)` without forcing exact counts unless requested.
-
-    Filtered searches may use a database-planner estimate when it remains consistent
-    with the rows already observed. Unfiltered searches can fall back to the table-level
-    estimate because the endpoint already reads from a denormalized latest-sections table.
-
-    Exact counts (explicit `count_mode=exact`, ordinary filtered first pages, and
-    estimate fallbacks) are memoized per filter signature via `count_cache_key` so
-    paging one search re-counts once instead of once per page. Text search can set
-    `prefer_estimate` to avoid a first-page count scan. `count_cache_key=None`
-    always counts fresh.
-    """
-    estimated_query_row_count_fn = deps._estimated_query_row_count
-    estimated_table_rows_fn = deps._estimated_latest_sections_search_table_rows
-    if count_mode == "exact":
-        exact_total = deps._cached_exact_query_count(query, cache_key=count_cache_key)
-        return exact_total, False, "query_count"
-
-    if has_filters:
-        if page <= 1 and not prefer_estimate:
-            exact_total = deps._cached_exact_query_count(query, cache_key=count_cache_key)
-            return exact_total, False, "query_count"
-
-        observed_total = ((page - 1) * page_size) + item_count
-        minimum_total = observed_total + (1 if has_next else 0)
-        estimate = estimated_query_row_count_fn(query)
-        if estimate is not None and estimate >= minimum_total:
-            return estimate, True, "table_estimate"
-
-        # Never present a page-derived lower bound as an approximate corpus total.
-        # If the optimizer cannot supply a credible estimate, use the memoized exact
-        # count instead.
-        exact_total = deps._cached_exact_query_count(query, cache_key=count_cache_key)
-        return exact_total, False, "query_count"
-
-    table_rows = estimated_table_rows_fn()
-    if table_rows is None:
-        table_rows = deps._cached_exact_query_count(query, cache_key=count_cache_key)
-        total_count = max(item_count, table_rows)
-        return total_count, False, "query_count"
-    total_count = max(item_count, table_rows)
-    return total_count, True, "table_estimate"
 
 
 def _sections_count_metadata_payload(
@@ -605,33 +248,6 @@ def _count_with_timeout_fallback(
     return estimated_query_row_count(deps, query), False
 
 
-def budgeted_exact_count(
-    db: Any,
-    *,
-    cached_exact_query_count: Any,
-    query: Any,
-    cache_key: str | None,
-) -> int | None:
-    """Exact COUNT(*) under the text-count time budget, or None when it cannot fit.
-
-    A count that blew the budget once is remembered per ``cache_key`` and not
-    retried on later pages of the same search.
-    """
-    if _count_known_unaffordable(cache_key):
-        return None
-    try:
-        budgeted = query.execution_options(
-            max_statement_time=_TEXT_COUNT_BUDGET_SECONDS
-        )
-        return cast(int, cached_exact_query_count(budgeted, cache_key=cache_key))
-    except DatabaseError as exc:
-        if not is_text_plan_exhausted_error(exc):
-            raise
-        db.session.rollback()
-    _remember_count_unaffordable(cache_key)
-    return None
-
-
 def _fetch_phrase_page(
     deps: SectionsServiceDeps,
     *,
@@ -649,73 +265,6 @@ def _fetch_phrase_page(
         offset=offset,
         limit=limit,
     )
-
-
-def fetch_with_text_plan_race(
-    db: Any,
-    *,
-    fulltext_query: Any,
-    date_scan_query: Any,
-    cache_key: str | None,
-    offset: int,
-    limit: int,
-) -> tuple[list[object], Any]:
-    """Serve a phrase page under whichever plan can actually run it.
-
-    Shared by section and agreement text search: both have a FULLTEXT-candidate
-    plan and a sort-ordered scan plan selecting the same rows. Returns the rows
-    and the query that produced them, so the count path runs against the same
-    shape the page came from.
-    """
-    remembered = _remembered_text_plan(cache_key)
-    ordered_plans: list[tuple[str, Any]] = [
-        (TEXT_PLAN_DATE_SCAN, date_scan_query),
-        (TEXT_PLAN_FULLTEXT, fulltext_query),
-    ]
-    if remembered == TEXT_PLAN_FULLTEXT:
-        ordered_plans.reverse()
-    (first_plan, first_query), (second_plan, second_query) = ordered_plans
-
-    if remembered is not None:
-        rows = cast(list[object], first_query.offset(offset).limit(limit).all())
-        return rows, first_query
-
-    try:
-        budgeted = first_query.execution_options(
-            max_statement_time=_TEXT_PLAN_FIRST_ATTEMPT_SECONDS
-        )
-        rows = cast(list[object], budgeted.offset(offset).limit(limit).all())
-    except DatabaseError as exc:
-        if not is_text_plan_exhausted_error(exc):
-            raise
-        # The abort leaves the session unusable; the fallback needs a clean one.
-        db.session.rollback()
-        first_cut_short = is_statement_timeout_error(exc)
-    else:
-        _remember_text_plan(cache_key, first_plan)
-        return rows, first_query
-
-    try:
-        rows = cast(list[object], second_query.offset(offset).limit(limit).all())
-    except DatabaseError as exc:
-        # Only a cut-short date scan followed by a FULLTEXT result-cache
-        # overflow earns a retry: the overflow says the phrase is common, so
-        # its date-ordered page is cheap and was only slow from disk. A FULLTEXT
-        # timeout says nothing of the kind, and a retry would grind the table.
-        if not (first_cut_short and is_fts_result_cache_error(exc)):
-            raise
-        db.session.rollback()
-    else:
-        _remember_text_plan(cache_key, second_plan)
-        return rows, second_query
-
-    # The pages this reads stay cached for the requests after it.
-    patient = first_query.execution_options(
-        max_statement_time=_TEXT_PLAN_COLD_RETRY_SECONDS
-    )
-    rows = cast(list[object], patient.offset(offset).limit(limit).all())
-    _remember_text_plan(cache_key, first_plan)
-    return rows, first_query
 
 
 def run_sections(
@@ -739,48 +288,51 @@ def run_sections(
         raise ValidationError({"text_query": [TEXT_QUERY_TOO_EXPENSIVE_MESSAGE]}) from exc
 
 
-def _run_sections(
-    deps: SectionsServiceDeps,
-    *,
-    ctx: AccessContextProtocol,
-    parsed_args: SectionsArgsPayload,
-    hydrate_xml: bool,
-) -> dict[str, object]:
+class _SectionQueries(NamedTuple):
+    """The ID-only queries of one /v1/sections request, sharing one filter set."""
+
+    page_query: Any
+    date_scan_query: Any
+    text_count_query: Any
+    count_query: Any
+    agreement_count_query: Any
+    standard_ids_expanded: bool
+    text_active: bool
+    phrase_mode: bool
+
+
+def _section_sort(latest: Any, sort_by: str, *, descending: bool) -> Callable[[Any], Any]:
+    if sort_by == "year":
+        primary_sort = latest.filing_date
+    elif sort_by == "target":
+        primary_sort = latest.target
+    else:
+        primary_sort = latest.acquirer
+
+    def apply_sort(query: Any) -> Any:
+        if descending:
+            return query.order_by(desc(primary_sort), desc(latest.section_uuid))
+        return query.order_by(asc(primary_sort), asc(latest.section_uuid))
+
+    return apply_sort
+
+
+def _section_id_query(
+    deps: SectionsServiceDeps, *, parsed_args: SectionsArgsPayload
+) -> _SectionQueries:
+    """The filtered, sorted ID-only page query and the queries that count it.
+
+    Filters, sort order and count estimation all share this search surface
+    before the selected rows are hydrated.
+    """
     db = deps.db
-    agreement_counsel = deps.AgreementCounsel
-    counsel = deps.Counsel
     latest = deps.LatestSectionsSearch
     section_text_search = deps.SectionTextSearch
-    sections = deps.Sections
-    row_mapping_as_dict = deps._row_mapping_as_dict
-    pagination_metadata = deps._pagination_metadata
-    dedupe_preserve_order = deps._dedupe_preserve_order
-    expand_taxonomy_cached = deps._expand_taxonomy_standard_ids_cached
-    standard_id_filter_expr = deps._standard_id_filter_expr
-    parse_standard_ids = deps._parse_section_standard_ids
-    year_from_filing_date = deps._year_from_filing_date_value
-
     standard_ids = parsed_args["standard_id"]
-    requested_metadata_fields = dedupe_preserve_order(parsed_args["metadata"])
     section_uuid = parsed_args["section_uuid"]
     text_query = parsed_args["text_query"]
     text_match_mode = parsed_args["text_match_mode"]
-    count_mode = parsed_args["count_mode"]
-    sort_by = parsed_args["sort_by"]
-    sort_direction = parsed_args["sort_direction"]
-    page = parsed_args["page"]
-    page_size = parsed_args["page_size"]
-    include_xml = hydrate_xml
 
-    if page < 1:
-        page = 1
-    page_size = clamp_page_size(
-        page_size,
-        max_page_size=search_max_page_size(is_authenticated=ctx.is_authenticated),
-    )
-
-    # Build the ID-only query first so filters, sort order, and count estimation all share
-    # the same search surface before we hydrate the selected rows.
     q = db.session.query(latest.section_uuid.label("section_uuid"))
     q = apply_section_text_join(
         q,
@@ -801,15 +353,15 @@ def _run_sections(
         q,
         latest,
         cast(dict[str, object], cast(object, parsed_args)),
-        agreement_counsel=agreement_counsel,
-        counsel=counsel,
+        agreement_counsel=deps.AgreementCounsel,
+        counsel=deps.Counsel,
     )
 
     standard_ids_expanded = False
     expanded_standard_ids: list[str] = []
     if standard_ids:
         standard_ids_key = tuple(sorted({value for value in standard_ids if value}))
-        expanded_standard_ids = list(expand_taxonomy_cached(standard_ids_key))
+        expanded_standard_ids = list(expand_taxonomy_standard_ids_cached(standard_ids_key))
         if expanded_standard_ids:
             standard_ids_expanded = set(expanded_standard_ids) != set(standard_ids_key)
             q = q.filter(standard_id_filter_expr(expanded_standard_ids))
@@ -834,6 +386,9 @@ def _run_sections(
         candidate_query = base_query
     text_count_query = candidate_query
 
+    apply_sort = _section_sort(
+        latest, parsed_args["sort_by"], descending=parsed_args["sort_direction"] == "desc"
+    )
     date_scan_query: Any = None
     if phrase_mode:
         phrase_expression = cast(Any, section_text_search.normalized_text).op("REGEXP")(
@@ -843,27 +398,12 @@ def _run_sections(
         # filter, and the FULLTEXT predicate only narrows candidates ahead of it.
         # Dropping it lets the optimizer drive from the sort index instead.
         q = candidate_query.filter(phrase_expression)
-        date_scan_query = base_query.filter(phrase_expression)
+        date_scan_query = apply_sort(base_query.filter(phrase_expression))
     else:
         q = candidate_query
 
-    descending = sort_direction == "desc"
-    if sort_by == "year":
-        primary_sort = latest.filing_date
-    elif sort_by == "target":
-        primary_sort = latest.target
-    else:
-        primary_sort = latest.acquirer
-
-    def apply_sort(query: Any) -> Any:
-        if descending:
-            return query.order_by(desc(primary_sort), desc(latest.section_uuid))
-        return query.order_by(asc(primary_sort), asc(latest.section_uuid))
-
     q = apply_sort(q)
 
-    count_cache_key = build_search_count_cache_key("sections", parsed_args)
-    offset = (page - 1) * page_size
     # Counting always uses the FULLTEXT-narrowed shape, whichever plan served the
     # page. The two select the same rows, but the date-ordered one carries no
     # candidate predicate: counting it means running the phrase REGEXP across the
@@ -885,20 +425,41 @@ def _run_sections(
             ineligible_uuids=ineligible_uuids,
             column="agreement_uuid",
         )
-    if phrase_mode and date_scan_query is not None:
-        page_rows, _page_query = _fetch_phrase_page(
-            deps,
-            fulltext_query=q,
-            date_scan_query=apply_sort(date_scan_query),
-            cache_key=count_cache_key,
-            offset=offset,
-            limit=page_size + 1,
-        )
-    else:
-        page_rows = cast(list[object], q.offset(offset).limit(page_size + 1).all())
-    has_next = len(page_rows) > page_size
-    item_rows = page_rows[:page_size]
-    item_count = len(item_rows)
+    return _SectionQueries(
+        page_query=q,
+        date_scan_query=date_scan_query,
+        text_count_query=text_count_query,
+        count_query=count_query,
+        agreement_count_query=agreement_count_query,
+        standard_ids_expanded=standard_ids_expanded,
+        text_active=text_active,
+        phrase_mode=phrase_mode,
+    )
+
+
+def _section_total_count(
+    deps: SectionsServiceDeps,
+    *,
+    queries: _SectionQueries,
+    parsed_args: SectionsArgsPayload,
+    page: int,
+    page_size: int,
+    item_count: int,
+    has_next: bool,
+    count_cache_key: str,
+) -> tuple[int, bool, str, int | None]:
+    """(total_count, is_approximate, count_method, total_agreement_count).
+
+    The total is exact or an honest estimate (see the "Search counts" rule in
+    backend/ARCHITECTURE.md); total_agreement_count is set only for an exact
+    count_mode=exact total.
+    """
+    standard_ids = parsed_args["standard_id"]
+    section_uuid = parsed_args["section_uuid"]
+    text_query = parsed_args["text_query"]
+    text_match_mode = parsed_args["text_match_mode"]
+    count_mode = parsed_args["count_mode"]
+
     has_filters = bool(
         has_agreement_filters(cast(dict[str, object], cast(object, parsed_args)))
         or standard_ids
@@ -912,12 +473,12 @@ def _run_sections(
     unknown_total_floor = page_lower_bound + 1 if has_next else page_lower_bound
     if count_mode == "exact":
         counted, counted_exactly = _count_with_timeout_fallback(
-            deps, query=count_query, cache_key=count_cache_key
+            deps, query=queries.count_query, cache_key=count_cache_key
         )
         if counted_exactly:
             total_count = cast(int, counted)
             total_agreement_count = deps._cached_exact_query_count(
-                agreement_count_query,
+                queries.agreement_count_query,
                 cache_key=f"{count_cache_key}:agreements",
             )
             total_count_is_approximate = False
@@ -936,7 +497,7 @@ def _run_sections(
         else:
             counted, counted_exactly = _count_with_timeout_fallback(
                 deps,
-                query=text_count_query,
+                query=queries.text_count_query,
                 cache_key=f"{count_cache_key}:fulltext-candidates",
             )
             if counted is None:
@@ -957,7 +518,7 @@ def _run_sections(
     else:
         total_count, total_count_is_approximate, count_method = sections_total_count_metadata(
             deps,
-            query=count_query,
+            query=queries.count_query,
             page=page,
             page_size=page_size,
             item_count=item_count,
@@ -966,42 +527,20 @@ def _run_sections(
             count_mode=count_mode,
             count_cache_key=count_cache_key,
         )
+    return total_count, total_count_is_approximate, count_method, total_agreement_count
 
-    section_uuids = [
-        section_id
-        for item_row in item_rows
-        for section_id in [row_mapping_as_dict(item_row).get("section_uuid")]
-        if isinstance(section_id, str)
-    ]
 
-    metadata_column_by_field = {
-        "filing_date": latest.filing_date,
-        "prob_filing": latest.prob_filing,
-        "filing_company_name": latest.filing_company_name,
-        "filing_company_cik": latest.filing_company_cik,
-        "form_type": latest.form_type,
-        "exhibit_type": latest.exhibit_type,
-        "transaction_price_total": latest.transaction_price_total,
-        "transaction_price_stock": latest.transaction_price_stock,
-        "transaction_price_cash": latest.transaction_price_cash,
-        "transaction_price_assets": latest.transaction_price_assets,
-        "transaction_price_rollover": latest.transaction_price_rollover,
-        "transaction_price_buyer_owned": latest.transaction_price_buyer_owned,
-        "transaction_consideration": latest.transaction_consideration,
-        "target_type": latest.target_type,
-        "acquirer_type": latest.acquirer_type,
-        "target_industry": latest.target_industry,
-        "acquirer_industry": latest.acquirer_industry,
-        "announce_date": latest.announce_date,
-        "close_date": latest.close_date,
-        "deal_status": latest.deal_status,
-        "attitude": latest.attitude,
-        "deal_type": latest.deal_type,
-        "purpose": latest.purpose,
-        "target_pe": latest.target_pe,
-        "acquirer_pe": latest.acquirer_pe,
-        "url": latest.url,
-    }
+def _hydrate_section_rows(
+    deps: SectionsServiceDeps,
+    *,
+    section_uuids: list[str],
+    requested_metadata_fields: list[str],
+    include_xml: bool,
+) -> list[dict[str, object]]:
+    """The result payloads for the page's section ids, in page order."""
+    db = deps.db
+    latest = deps.LatestSectionsSearch
+    sections = deps.Sections
 
     details_by_uuid: dict[str, dict[str, object]] = {}
     if section_uuids:
@@ -1019,10 +558,10 @@ def _run_sections(
         ]
         if include_xml:
             detail_columns.append(sections.xml_content.label("xml_content"))
+        # The schema accepts only SECTIONS_RESULT_METADATA_FIELDS, each a
+        # latest_sections_search column of the same name.
         for field_name in requested_metadata_fields:
-            detail_columns.append(
-                metadata_column_by_field[field_name].label(field_name)
-            )
+            detail_columns.append(getattr(latest, field_name).label(field_name))
         section_rows = cast(
             list[object],
             db.session.query(*detail_columns)
@@ -1040,14 +579,6 @@ def _run_sections(
             if isinstance(row_section_uuid, str):
                 details_by_uuid[row_section_uuid] = row_map
 
-    meta = pagination_metadata(
-        total_count=total_count,
-        page=page,
-        page_size=page_size,
-        has_next_override=has_next,
-        total_count_is_approximate=total_count_is_approximate,
-    )
-
     results: list[dict[str, object]] = []
     for section_uuid_value in section_uuids:
         detail_row = details_by_uuid.get(section_uuid_value)
@@ -1059,7 +590,7 @@ def _run_sections(
             "id": section_uuid_value,
             "agreement_uuid": detail_row.get("agreement_uuid"),
             "section_uuid": section_uuid_value,
-            "standard_id": parse_standard_ids(
+            "standard_id": parse_section_standard_ids(
                 detail_row.get("section_standard_ids")
             ),
             "article_title": detail_row.get("article_title"),
@@ -1068,7 +599,7 @@ def _run_sections(
             "target": detail_row.get("target"),
             "filing_date": detail_row.get("filing_date"),
             "transaction_price_total": detail_row.get("transaction_price_total"),
-            "year": year_from_filing_date(detail_row.get("filing_date")),
+            "year": year_from_filing_date_value(detail_row.get("filing_date")),
             "verified": (
                 bool(detail_row.get("verified"))
                 if detail_row.get("verified") is not None
@@ -1083,6 +614,79 @@ def _run_sections(
                 for field_name in requested_metadata_fields
             }
         results.append(result_payload)
+    return results
+
+
+def _run_sections(
+    deps: SectionsServiceDeps,
+    *,
+    ctx: AccessContextProtocol,
+    parsed_args: SectionsArgsPayload,
+    hydrate_xml: bool,
+) -> dict[str, object]:
+    count_mode = parsed_args["count_mode"]
+    page = parsed_args["page"]
+    page_size = parsed_args["page_size"]
+
+    if page < 1:
+        page = 1
+    page_size = clamp_page_size(
+        page_size,
+        max_page_size=search_max_page_size(is_authenticated=ctx.is_authenticated),
+    )
+
+    queries = _section_id_query(deps, parsed_args=parsed_args)
+    count_cache_key = build_search_count_cache_key("sections", parsed_args)
+    offset = (page - 1) * page_size
+    if queries.phrase_mode and queries.date_scan_query is not None:
+        page_rows, _page_query = _fetch_phrase_page(
+            deps,
+            fulltext_query=queries.page_query,
+            date_scan_query=queries.date_scan_query,
+            cache_key=count_cache_key,
+            offset=offset,
+            limit=page_size + 1,
+        )
+    else:
+        page_rows = cast(
+            list[object], queries.page_query.offset(offset).limit(page_size + 1).all()
+        )
+    has_next = len(page_rows) > page_size
+    item_rows = page_rows[:page_size]
+    item_count = len(item_rows)
+    total_count, total_count_is_approximate, count_method, total_agreement_count = (
+        _section_total_count(
+            deps,
+            queries=queries,
+            parsed_args=parsed_args,
+            page=page,
+            page_size=page_size,
+            item_count=item_count,
+            has_next=has_next,
+            count_cache_key=count_cache_key,
+        )
+    )
+
+    section_uuids = [
+        section_id
+        for item_row in item_rows
+        for section_id in [row_mapping_as_dict(item_row).get("section_uuid")]
+        if isinstance(section_id, str)
+    ]
+    results = _hydrate_section_rows(
+        deps,
+        section_uuids=section_uuids,
+        requested_metadata_fields=dedupe_preserve_order(parsed_args["metadata"]),
+        include_xml=hydrate_xml,
+    )
+
+    meta = pagination_metadata(
+        total_count=total_count,
+        page=page,
+        page_size=page_size,
+        has_next_override=has_next,
+        total_count_is_approximate=total_count_is_approximate,
+    )
 
     unique_agreement_count = len({
         str(r["agreement_uuid"])
@@ -1105,7 +709,7 @@ def _run_sections(
         ),
         "interpretation": _sections_interpretation_payload(
             parsed_args=parsed_args,
-            standard_ids_expanded=standard_ids_expanded,
+            standard_ids_expanded=queries.standard_ids_expanded,
             total_count_is_approximate=total_count_is_approximate,
             count_method=count_method,
         ),
@@ -1117,17 +721,8 @@ def _run_sections(
 
 
 __all__ = [
+    # The two messages stay only for the frozen MCP tests; drop them when the freeze ends.
     "SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE",
-    "TEXT_PLAN_DATE_SCAN",
-    "TEXT_PLAN_FULLTEXT",
     "TEXT_QUERY_TOO_EXPENSIVE_MESSAGE",
-    "apply_section_text_join",
-    "build_section_text_candidate_expression",
-    "build_section_text_match_expression",
-    "estimated_latest_sections_search_table_rows",
-    "estimated_query_row_count",
-    "is_statement_timeout_error",
-    "reset_text_plan_cache",
     "run_sections",
-    "sections_total_count_metadata",
 ]

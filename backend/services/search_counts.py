@@ -1,0 +1,111 @@
+"""Shared helpers for paginated-search result counts.
+
+The number of rows a search matches depends only on its filter signature, never
+on which page or sort order is being viewed. These helpers memoize the exact
+`COUNT(*)` per filter signature so paging through one search runs a single count
+instead of one per page, while every page reports the identical exact total.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from collections.abc import Mapping
+from typing import Protocol, cast
+
+from backend.core.caching import TtlStore
+from backend.core.deps import ToIntProtocol
+from backend.core.runtime_utils import to_int
+from backend.services.dumps import current_dump_version_token
+
+SEARCH_COUNT_CACHE_TTL_SECONDS = float(os.environ.get("SEARCH_COUNT_CACHE_TTL_SECONDS", "120"))
+SEARCH_COUNT_CACHE_MAX_KEYS = int(os.environ.get("SEARCH_COUNT_CACHE_MAX_KEYS", "10000"))
+# Exact counts per dump-scoped filter signature (see cached_exact_query_count).
+search_count_store: TtlStore[str, int] = TtlStore(
+    ttl_seconds=SEARCH_COUNT_CACHE_TTL_SECONDS,
+    max_keys=SEARCH_COUNT_CACHE_MAX_KEYS,
+)
+
+
+class _StatementQuery(Protocol):
+    def order_by(self, *clauses: object) -> "_StatementQuery": ...
+
+    def count(self) -> object: ...
+
+
+# Argument keys that never change which rows match a search. They must be kept
+# out of the cache key so that paging/sorting reuses one cached count. This is
+# an exclude-list on purpose: every other parsed arg participates in the key, so
+# a filter added later is captured automatically. Dropping a real filter from
+# the key is the only mistake that can return a wrong count; excluding a true
+# non-filter can at worst cost a redundant cache miss.
+_NON_FILTER_ARG_KEYS = frozenset(
+    {
+        "page",
+        "page_size",
+        "sort_by",
+        "sort_direction",
+        "count_mode",
+        "include_dump",
+        "include_xml",
+        "include_snippet",
+        "snippet_focus_terms",
+        "snippet_max_chars",
+        "metadata",
+    }
+)
+
+
+def exact_query_count(query: object, to_int: ToIntProtocol) -> int:
+    """Run an exact `COUNT(*)` for a query, dropping any ORDER BY first."""
+    return to_int(cast(_StatementQuery, query).order_by(None).count())
+
+
+def build_search_count_cache_key(scope: str, parsed_args: Mapping[str, object]) -> str:
+    """Derive a stable cache key from a search's filter signature.
+
+    `scope` distinguishes endpoints (and query shapes within an endpoint). List
+    values are sorted because `IN (...)` filters are order-independent, which
+    lifts the cache hit rate without affecting which rows match.
+    """
+    filter_items: list[tuple[str, object]] = []
+    for key in sorted(parsed_args):
+        if key in _NON_FILTER_ARG_KEYS:
+            continue
+        value = parsed_args[key]
+        if isinstance(value, (list, tuple)):
+            value = sorted(str(item) for item in value)
+        filter_items.append((key, value))
+    raw = json.dumps([scope, filter_items], sort_keys=True, default=str)
+    return hashlib.sha1(raw.encode("utf-8")).hexdigest()
+
+
+def cached_exact_query_count(query: object, *, cache_key: str | None) -> int:
+    """Exact `COUNT(*)` for a search query, memoized per filter signature and dump.
+
+    `cache_key=None` bypasses the cache and always runs a fresh count (used when
+    a caller explicitly requests an authoritative, uncached total).
+    """
+    if cache_key is None:
+        return exact_query_count(query, to_int)
+    scoped_key = f"{current_dump_version_token()}|{cache_key}"
+    cached = search_count_store.get(scoped_key)
+    if cached is not None:
+        return cached
+    # Run the COUNT outside the store's lock: it can hit the database and must
+    # not serialize unrelated count requests behind one slow query. A concurrent
+    # miss only costs a redundant COUNT, never a wrong value.
+    value = exact_query_count(query, to_int)
+    search_count_store.set(scoped_key, value)
+    return value
+
+
+__all__ = [
+    "SEARCH_COUNT_CACHE_MAX_KEYS",
+    "SEARCH_COUNT_CACHE_TTL_SECONDS",
+    "exact_query_count",
+    "build_search_count_cache_key",
+    "cached_exact_query_count",
+    "search_count_store",
+]

@@ -18,7 +18,6 @@ class AiRepairDomainTests(unittest.TestCase):
             text="Sample text.",
             decision=decision,
             model="gpt-5.4",
-            uncertain_spans=[],
             xml_version=7,
         )
 
@@ -32,6 +31,16 @@ class AiRepairDomainTests(unittest.TestCase):
             metas[0]["request_id"],
             "11111111-1111-1111-1111-111111111111::full::7",
         )
+
+    def test_non_full_mode_is_rejected(self) -> None:
+        decision = RepairDecision(mode="excerpt", windows=[(0, 12)], token_map=[])
+        with self.assertRaisesRegex(ValueError, "Unsupported repair mode"):
+            _ = build_jsonl_lines_for_page(
+                page_uuid="11111111-1111-1111-1111-111111111111",
+                text="Sample text.",
+                decision=decision,
+                model="gpt-5.4",
+            )
 
     def test_full_mode_user_prompt_is_raw_page_text_only(self) -> None:
         page_text = "Line 1\nLine 2"
@@ -59,7 +68,6 @@ class AiRepairDomainTests(unittest.TestCase):
             text="Sample text.",
             decision=decision,
             model="gpt-5.4",
-            uncertain_spans=[],
             xml_version=7,
         )
 
@@ -73,7 +81,6 @@ class AiRepairDomainTests(unittest.TestCase):
             text="5.22 Customers and Suppliers.",
             decision=decision,
             model="gpt-5.4",
-            uncertain_spans=[],
             xml_version=7,
             toc_context="Article 5 TOC section numbering: 5.20, 5.21, 5.22, 5.23",
         )

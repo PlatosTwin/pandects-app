@@ -20,6 +20,7 @@ from backend.auth.mcp_oauth_runtime import decode_access_token, mcp_oauth_issuer
 from backend.auth.session_runtime import AccessContext
 from backend.extensions import db
 from backend.models import AuthExternalSubject, AuthOAuthSigningKey, AuthUser
+from backend.auth.mcp_scopes import DEFAULT_MCP_SCOPES, mcp_supported_scopes
 
 
 logger = logging.getLogger(__name__)
@@ -85,12 +86,6 @@ class ExternalIdentity:
     claims: dict[str, object]
 
 
-_DEFAULT_MCP_SCOPES = (
-    "sections:search",
-    "agreements:search",
-    "agreements:read",
-    "agreements:read_fulltext",
-)
 _DEFAULT_ZITADEL_ROLE_SCOPE_MAP = {
     "sections_search": "sections:search",
     "agreements_search": "agreements:search",
@@ -114,7 +109,7 @@ _mcp_identity_provider: "McpIdentityProvider | None" = None
 
 def mcp_protocol_version() -> str:
     raw = os.environ.get("MCP_PROTOCOL_VERSION", "").strip()
-    return raw or "2025-11-05"
+    return raw or "2025-06-18"
 
 
 def mcp_server_name() -> str:
@@ -174,13 +169,6 @@ def mcp_oidc_audiences() -> tuple[str, ...]:
     raw = os.environ.get("MCP_OIDC_AUDIENCE", "").strip()
     if not raw:
         raise RuntimeError("MCP_OIDC_AUDIENCE is required for MCP auth.")
-    return tuple(part.strip() for part in raw.split(",") if part.strip())
-
-
-def mcp_supported_scopes() -> tuple[str, ...]:
-    raw = os.environ.get("MCP_SUPPORTED_SCOPES", "").strip()
-    if not raw:
-        return _DEFAULT_MCP_SCOPES
     return tuple(part.strip() for part in raw.split(",") if part.strip())
 
 
@@ -264,7 +252,18 @@ def _authenticate_pandects_access_token(token: str) -> McpPrincipal | None:
         db.session.rollback()
         logger.exception("mcp_auth_signing_keys_unavailable")
         raise RuntimeError("Auth backend is unavailable right now.") from exc
-    for key in active_keys:
+    import jwt
+
+    try:
+        token_kid = jwt.get_unverified_header(token).get("kid")
+    except jwt.PyJWTError:
+        token_kid = None
+    # Try the key the token names first. The other keys stay as a fallback,
+    # so the same tokens are accepted and rejected as before.
+    ordered_keys = [key for key in active_keys if key.kid == token_kid] + [
+        key for key in active_keys if key.kid != token_kid
+    ]
+    for key in ordered_keys:
         try:
             payload = decode_access_token(
                 token=token,
@@ -353,7 +352,7 @@ def _scope_set(payload: Mapping[str, object]) -> frozenset[str]:
             mapped_scope = role_scope_map.get(normalized_role)
             if mapped_scope:
                 scopes.add(mapped_scope)
-            elif normalized_role in _DEFAULT_MCP_SCOPES:
+            elif normalized_role in DEFAULT_MCP_SCOPES:
                 scopes.add(normalized_role)
 
     for claim_key, claim_value in payload.items():
@@ -618,10 +617,14 @@ def register_mcp_identity_provider(
     return _PROVIDER_REGISTRY.register(name, provider_cls)
 
 
+class UnsupportedIdentityProviderError(RuntimeError):
+    """No MCP identity provider is registered under the requested name."""
+
+
 def _provider_by_name(provider_name: str) -> McpIdentityProvider:
     provider_cls = _PROVIDER_REGISTRY.get(provider_name)
     if provider_cls is None:
-        raise RuntimeError(f"Unsupported MCP identity provider: {provider_name}.")
+        raise UnsupportedIdentityProviderError(f"Unsupported MCP identity provider: {provider_name}.")
     return provider_cls()
 
 
@@ -683,13 +686,19 @@ def _linked_verified_user(*, issuer: str, subject: str) -> AuthUser:
     return cast(AuthUser, user)
 
 
+_AUTH_UNAVAILABLE_MESSAGE = "Authentication is temporarily unavailable."
+
+
 def authenticate_mcp_request() -> McpPrincipal:
     try:
         _ = mcp_authorization_server_url()
     except RuntimeError as exc:
+        # The detail names config variables or repeats upstream error text:
+        # log it, and send unauthenticated callers a fixed message.
+        logger.warning("mcp_auth_unavailable: %s", exc, exc_info=exc)
         raise McpAuthError(
             status_code=503,
-            message=str(exc),
+            message=_AUTH_UNAVAILABLE_MESSAGE,
             www_authenticate=_bearer_challenge(),
             reason="invalid_token",
             action="contact_support",
@@ -736,9 +745,10 @@ def authenticate_mcp_request() -> McpPrincipal:
     except McpAuthError:
         raise
     except RuntimeError as exc:
+        logger.warning("mcp_auth_unavailable: %s", exc, exc_info=exc)
         raise McpAuthError(
             status_code=503,
-            message=str(exc),
+            message=_AUTH_UNAVAILABLE_MESSAGE,
             www_authenticate=_bearer_challenge(),
             reason="invalid_token",
             action="contact_support",

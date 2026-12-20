@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { formatDateValue } from "@/lib/format-utils";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { formatCount, formatDateValue, formatPercent } from "@/lib/format-utils";
 
 describe("formatDateValue", () => {
   it("formats date-only strings without timezone drift", () => {
@@ -21,5 +21,45 @@ describe("formatDateValue", () => {
 
   it("returns an em dash for invalid values", () => {
     expect(formatDateValue("not-a-date")).toBe("—");
+  });
+});
+
+describe("formatCount", () => {
+  it("rounds to a whole number with en-US grouping and reads null as 0", () => {
+    expect(formatCount(1234.5)).toBe("1,235");
+    expect(formatCount(1_000_000)).toBe("1,000,000");
+    expect(formatCount(null)).toBe("0");
+    expect(formatCount(undefined)).toBe("0");
+  });
+});
+
+describe("formatPercent", () => {
+  it("shows one decimal by default and more when asked", () => {
+    expect(formatPercent(12.34)).toBe("12.3%");
+    expect(formatPercent(0)).toBe("0.0%");
+    expect(formatPercent(97.176, 2)).toBe("97.18%");
+  });
+});
+
+describe("number formatting for a viewer outside the US", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  it("uses en-US grouping whatever the viewer's default locale", async () => {
+    const RealNumberFormat = Intl.NumberFormat;
+    // A German default locale would print 1234.5 as "1.234,5".
+    const GermanDefault = function (
+      locales?: Intl.LocalesArgument,
+      options?: Intl.NumberFormatOptions,
+    ) {
+      return new RealNumberFormat(locales ?? "de-DE", options);
+    } as unknown as typeof Intl.NumberFormat;
+    vi.stubGlobal("Intl", { ...Intl, NumberFormat: GermanDefault });
+    vi.resetModules();
+    const fresh = await import("@/lib/format-utils");
+    expect(fresh.formatNumber(1234.5)).toBe("1,234.5");
+    expect(fresh.formatCount(1234)).toBe("1,234");
   });
 });

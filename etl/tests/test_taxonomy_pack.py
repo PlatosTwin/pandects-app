@@ -42,7 +42,7 @@ PILOT_SIBLING_IDS = (
     "ma.regulatory.filing_fee_allocation",
 )
 
-# Leaves folded into a neighbor on 2026-11-22 (docs/plans/full-taxonomy.md, section 4.4).
+# Leaves folded into a neighbor on 2026-11-22 (design/full-taxonomy.md, section 4.4).
 # An independent review on 2026-11-23 split five of the first 20 back out. See RESTORED_2026_11_23.
 MERGED_2026_11_22 = (
     "ma.structure.effects_of_merger",
@@ -72,7 +72,7 @@ RESTORED_2026_11_23 = {
 }
 
 # Concepts added after the 50-agreement labeling trial of 2026-11-23: id -> (kind, wave, nav_parent).
-# The wave follows the 1% heading rule, measured with docs/plans/full-taxonomy/prevalence.py.
+# The wave follows the 1% heading rule, measured with design/full-taxonomy/prevalence.py.
 TRIAL_CONCEPTS_2026_11_23 = {
     "ma.other.lead_in": ("provision", 1, "ma.nav.general.other"),
     "ma.rep.communications": ("provision", 1, "ma.nav.reps.industry"),

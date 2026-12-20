@@ -13,7 +13,9 @@ Usage: bulk/push_to_r2.sh
 
 With no arguments: regenerate schema docs, run the changelog prechecks, take
 the private logical backup and the public SQL dump, upload both to R2, and
-roll the changelog release.
+roll the changelog release. This full push runs only when HEAD is origin/main
+and the bulk/ files and the two generated docs guides have no local changes,
+and only after you type "publish" at the prompt.
 
 --dump-only OUTPUT_DIR   Only take the two dumps (OUTPUT_DIR/logical and
                          OUTPUT_DIR/public.sql.gz) against the local MariaDB
@@ -62,26 +64,33 @@ if [ -f "${REPO_ROOT}/backend/.env" ]; then
     set +a
 fi
 
-if [ -f "${SCRIPT_DIR}/.env" ]; then
+# Exports only the two R2 keys from an env file and ignores every other line.
+load_r2_env() {
+    local key value
     while IFS='=' read -r key value; do
         case "$key" in
             R2_ACCESS_KEY_ID|R2_SECRET_ACCESS_KEY)
                 export "$key=$value"
                 ;;
         esac
-    done < <(grep -E '^(R2_ACCESS_KEY_ID|R2_SECRET_ACCESS_KEY)=' "${SCRIPT_DIR}/.env" || true)
+    done < <(grep -E '^(R2_ACCESS_KEY_ID|R2_SECRET_ACCESS_KEY)=' "$1" || true)
+}
+
+if [ -f "${SCRIPT_DIR}/.env" ]; then
+    load_r2_env "${SCRIPT_DIR}/.env"
 fi
 
 # R2 Credentials should be exported in the environment:
 # export R2_ACCESS_KEY_ID="..."
 # export R2_SECRET_ACCESS_KEY="..."
 
+# For the summary lines only; bulk/r2_publish.py takes the R2 settings from
+# bulk/bulk_common.py, and a test checks that the two agree.
 R2_BUCKET_NAME="pandects-bulk"
-R2_ENDPOINT="https://7b5e7846d94ee35b35e21999fc4fad5b.r2.cloudflarestorage.com"
-PUBLIC_DEV_BASE="https://bulk.pandects.org"
 
-# Local paths
-BACKUP_ROOT="/tmp/db_sync_artifacts"
+# Local paths. A full push writes several GB here; set BULK_ARTIFACT_ROOT to
+# use another disk.
+BACKUP_ROOT="${BULK_ARTIFACT_ROOT:-/tmp/db_sync_artifacts}"
 TIMESTAMP=$(date +"%Y-%m-%d_%H-%M-%S")
 SESSION_DIR="${BACKUP_ROOT}/${TIMESTAMP}"
 
@@ -230,6 +239,40 @@ if [ "${#PRIVATE_RESTORE_TABLES[@]}" -gt 0 ]; then
   PRIVATE_RESTORE_TABLES_LIST="$(qualified_tables_csv "${PRIVATE_RESTORE_TABLES[@]}")"
 fi
 
+# ── Database password ───────────────────────────────────────────
+# mydumper and mysqldump read the password from 0600 option files, so it never
+# shows in a process listing. The folder is removed on exit. The MariaDB
+# client programs and mydumper use two formats; bulk/bulk_common.py writes the
+# same two for the restore, and a test checks that both writers agree.
+DB_OPTION_DIR=""
+write_db_option_files() {
+  local escaped
+  case "$MARIADB_PASSWORD" in
+    *$'\n'*|*$'\r'*)
+      echo "❌ Error: MARIADB_PASSWORD must not contain a line break."
+      exit 1
+      ;;
+  esac
+  DB_OPTION_DIR="$(mktemp -d "${TMPDIR:-/tmp}/push_to_r2_db.XXXXXX")"
+  escaped="$(printf '%s' "$MARIADB_PASSWORD" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')"
+  (umask 077 && printf '[client]\npassword="%s"\n' "$escaped" > "${DB_OPTION_DIR}/client.cnf")
+  escaped="$(printf '%s' "$MARIADB_PASSWORD" | sed -e 's/\\/\\\\/g' -e 's/ /\\s/g' -e $'s/\t/\\\\t/g')"
+  # Always quoted: mydumper removes one pair of quotes around a value.
+  (umask 077 && printf '[mydumper]\npassword="%s"\n' "$escaped" > "${DB_OPTION_DIR}/mydumper.cnf")
+}
+
+REPORT_KEPT_ARTIFACTS=0
+on_exit() {
+  local status=$?
+  if [ -n "$DB_OPTION_DIR" ]; then
+    rm -rf "$DB_OPTION_DIR"
+  fi
+  if [ "$REPORT_KEPT_ARTIFACTS" -eq 1 ]; then
+    report_kept_artifacts "$status"
+  fi
+}
+trap on_exit EXIT
+
 # ── Dump helpers ────────────────────────────────────────────────
 # Both dumps take every table whole except those in dump_row_filters.txt,
 # which are dumped in a second pass with their WHERE condition.
@@ -250,10 +293,10 @@ split_by_row_filter() {
 
 mydumper_conn_args() {
   MYDUMPER_ARGS=(
+    --defaults-extra-file="${DB_OPTION_DIR}/mydumper.cnf"
     --host="${MARIADB_HOST}"
     --port="${MARIADB_PORT:-3306}"
     --user="${MARIADB_USER}"
-    --password="${MARIADB_PASSWORD}"
     --database="${TARGET_DB}"
     --threads="${MYDUMPER_THREADS:-6}"
     --rows="${MYDUMPER_ROWS:-100000}"
@@ -365,11 +408,12 @@ run_public_sql_dump() {
   shift
   local table
   split_by_row_filter "$@"
+  # --defaults-extra-file must come first for the MariaDB client programs.
   local mysqldump_args=(
+    --defaults-extra-file="${DB_OPTION_DIR}/client.cnf"
     --host="${MARIADB_HOST}"
     --port="${MARIADB_PORT:-3306}"
     --user="${MARIADB_USER}"
-    --password="${MARIADB_PASSWORD}"
     --single-transaction
     --quick
     --lock-tables=false
@@ -416,6 +460,7 @@ if [ -n "$DUMP_ONLY_DIR" ]; then
   echo "📚 Public dump tables (${#PUBLIC_TABLES[@]}): ${PUBLIC_TABLES[*]}"
   echo "📦 Restore dump tables (${#RESTORE_TABLES[@]}): ${RESTORE_TABLES[*]}"
   mkdir -p "$DUMP_ONLY_DIR"
+  write_db_option_files
   echo "📦 Taking logical backup (mydumper)..."
   run_logical_dump "${DUMP_ONLY_DIR}/logical" "${RESTORE_TABLES[@]}"
   check_logical_dump "${DUMP_ONLY_DIR}/logical"
@@ -451,6 +496,56 @@ if [ ! -x "$PYTHON_BIN" ]; then
     echo "   bulk/.venv/bin/python3 -m pip install -r bulk/requirements.txt"
     exit 1
 fi
+
+# ── Publish guard ───────────────────────────────────────────────
+# A full push publishes a public dump and stamps a changelog release from this
+# checkout. It runs only from the commit on origin/main, with no local changes
+# to the files that shape the dump, and only after the user types "publish".
+PUBLISH_INPUT_PATHS=(
+  "bulk"
+  "docs/docs/guides/bulk-data-schema.md"
+  "docs/docs/guides/changelog.md"
+)
+check_publish_preflight() {
+  local head main dirty
+  if ! git -C "$REPO_ROOT" fetch --quiet origin main; then
+    echo "❌ Error: could not fetch origin main. Nothing was published."
+    exit 1
+  fi
+  head="$(git -C "$REPO_ROOT" rev-parse HEAD)"
+  main="$(git -C "$REPO_ROOT" rev-parse origin/main)"
+  if [ "$head" != "$main" ]; then
+    echo "❌ Error: HEAD (${head}) is not origin/main (${main}). Nothing was published."
+    echo "   Check out origin/main (git switch main && git pull --ff-only), then rerun."
+    exit 1
+  fi
+  dirty="$(git -C "$REPO_ROOT" status --porcelain --untracked-files=all -- "${PUBLISH_INPUT_PATHS[@]}")"
+  if [ -n "$dirty" ]; then
+    echo "❌ Error: these files have local changes. Commit or remove them first. Nothing was published."
+    printf '%s\n' "$dirty"
+    exit 1
+  fi
+  PUBLISH_COMMIT="$head"
+}
+
+confirm_publish() {
+  local answer=""
+  echo "This push publishes a new public dump to the R2 bucket ${R2_BUCKET_NAME},"
+  echo "moves the latest pointers to it, and stamps a changelog release from"
+  echo "commit ${PUBLISH_COMMIT}."
+  printf 'Type publish to continue: '
+  # Exact match, no trimming. A last line without a newline does not count.
+  if ! IFS= read -r answer || [ "$answer" != "publish" ]; then
+    echo ""
+    echo "❌ Not confirmed. Nothing was published."
+    exit 1
+  fi
+}
+
+check_publish_preflight
+confirm_publish
+
+write_db_option_files
 
 echo "🚀 Starting Full Sync: Local -> R2 (Logical + SQL)"
 echo "📚 Public dump tables (${#PUBLIC_TABLES[@]}): ${PUBLIC_TABLES[*]}"
@@ -489,6 +584,16 @@ fi
 # Row counts are written to the session dir and reused for the release stats.
 echo "📜 [0b/4] Running changelog prechecks..."
 mkdir -p "$SESSION_DIR"
+
+# A failed push keeps its artifacts for inspection; say where they are.
+report_kept_artifacts() {
+  local status="$1"
+  if [ "$status" -ne 0 ] && [ -d "$SESSION_DIR" ]; then
+    echo "⚠️  Push failed (exit ${status}). Local artifacts are kept in ${SESSION_DIR}" \
+      "($(du -sh "$SESSION_DIR" 2>/dev/null | cut -f1)). Delete them when done." >&2
+  fi
+}
+REPORT_KEPT_ARTIFACTS=1
 ROW_COUNTS_FILE="${SESSION_DIR}/row_counts.json"
 CHANGELOG_JSON_FILE="${SESSION_DIR}/changelog.json"
 "$PYTHON_BIN" "${SCRIPT_DIR}/changelog/render_changelog.py" precheck \
@@ -507,188 +612,13 @@ mkdir -p "$LOGICAL_DIR"
 # indexed. Gate publication here so a stale or partially built shadow table can
 # never become the promoted restore snapshot.
 echo "🔎 [0b/4] Validating private restore tables..."
-export PRIVATE_RESTORE_TABLES_FILE PRIVATE_TABLE_ROW_COUNTS_FILE
-export RESTORE_TABLES_LIST RESTORE_TABLE_ROW_COUNTS_FILE DUMP_ROW_FILTERS_FILE
-"$PYTHON_BIN" - <<'PY'
-import json
-import os
-from pathlib import Path
-
-import pymysql
-
-
-def read_table_file(path: Path) -> list[str]:
-    tables: list[str] = []
-    for raw_line in path.read_text().splitlines():
-        table = raw_line.split("#", 1)[0].strip()
-        if table:
-            tables.append(table)
-    return tables
-
-
-def quote_identifier(identifier: str) -> str:
-    if not identifier.replace("_", "").isalnum():
-        raise RuntimeError(f"Unsafe table identifier: {identifier!r}")
-    return f"`{identifier}`"
-
-
-def read_row_filters(path: Path) -> dict[str, str]:
-    filters: dict[str, str] = {}
-    for raw_line in path.read_text().splitlines():
-        parts = raw_line.split("#", 1)[0].strip().split(None, 1)
-        if len(parts) == 2:
-            filters[parts[0]] = parts[1].strip()
-    return filters
-
-
-private_tables = read_table_file(Path(os.environ["PRIVATE_RESTORE_TABLES_FILE"]))
-# Count what the dumps hold: filtered tables only count their dumped rows.
-row_filters = read_row_filters(Path(os.environ["DUMP_ROW_FILTERS_FILE"]))
-restore_tables = [
-    entry.rsplit(".", 1)[-1]
-    for entry in os.environ["RESTORE_TABLES_LIST"].split(",")
-    if entry
-]
-connection = pymysql.connect(
-    host=os.environ["MARIADB_HOST"],
-    port=int(os.environ.get("MARIADB_PORT", "3306")),
-    user=os.environ["MARIADB_USER"],
-    password=os.environ["MARIADB_PASSWORD"],
-    database=os.environ["MARIADB_DATABASE"],
-    charset="utf8mb4",
-    cursorclass=pymysql.cursors.DictCursor,
-    read_timeout=300,
-)
-try:
-    with connection.cursor() as cursor:
-        restore_row_counts: dict[str, int] = {}
-        for table in restore_tables:
-            where = f" WHERE {row_filters[table]}" if table in row_filters else ""
-            cursor.execute(
-                f"SELECT COUNT(*) AS row_count FROM {quote_identifier(table)}{where}"
-            )
-            row = cursor.fetchone()
-            if row is None:
-                raise RuntimeError(f"Could not count restore table: {table}")
-            restore_row_counts[table] = int(row["row_count"])
-
-        row_counts = {
-            table: restore_row_counts[table]
-            for table in private_tables
-        }
-
-        if "section_text_search" in private_tables:
-            cursor.execute(
-                """
-                SELECT
-                    @@innodb_ft_min_token_size AS min_token_size,
-                    @@innodb_ft_enable_stopword AS enable_stopword,
-                    COALESCE(@@innodb_ft_server_stopword_table, '') AS stopword_table
-                """
-            )
-            fulltext_settings = cursor.fetchone()
-            if (
-                fulltext_settings is None
-                or int(fulltext_settings["min_token_size"]) != 3
-                or int(fulltext_settings["enable_stopword"]) != 1
-                or str(fulltext_settings["stopword_table"]) != ""
-            ):
-                raise RuntimeError(
-                    "section_text_search requires MariaDB's default InnoDB FULLTEXT "
-                    "minimum token size and stopword configuration."
-                )
-            cursor.execute(
-                """
-                SELECT COUNT(*) AS index_column_count
-                FROM information_schema.STATISTICS
-                WHERE TABLE_SCHEMA = DATABASE()
-                  AND TABLE_NAME = 'section_text_search'
-                  AND INDEX_TYPE = 'FULLTEXT'
-                  AND COLUMN_NAME = 'normalized_text'
-                """
-            )
-            index_row = cursor.fetchone()
-            if index_row is None or int(index_row["index_column_count"]) < 1:
-                raise RuntimeError(
-                    "section_text_search must have a FULLTEXT index containing normalized_text."
-                )
-
-            cursor.execute(
-                """
-                SELECT
-                    (SELECT COUNT(*) FROM latest_sections_search) AS source_count,
-                    (SELECT COUNT(*) FROM section_text_search) AS target_count,
-                    (
-                        SELECT COUNT(*)
-                        FROM latest_sections_search source
-                        LEFT JOIN section_text_search target
-                          ON target.section_uuid = source.section_uuid
-                        WHERE target.section_uuid IS NULL
-                    ) AS missing_count,
-                    (
-                        SELECT COUNT(*)
-                        FROM section_text_search target
-                        LEFT JOIN latest_sections_search source
-                          ON source.section_uuid = target.section_uuid
-                        WHERE source.section_uuid IS NULL
-                    ) AS extra_count,
-                    (
-                        SELECT COUNT(*)
-                        FROM latest_sections_search source
-                        JOIN sections source_section
-                          ON source_section.section_uuid = source.section_uuid
-                        JOIN section_text_search target
-                          ON target.section_uuid = source.section_uuid
-                        WHERE NOT (target.agreement_uuid <=> source.agreement_uuid)
-                           OR NOT (target.xml_version <=> source_section.xml_version)
-                    ) AS version_mismatch_count,
-                    (
-                        SELECT COUNT(*)
-                        FROM latest_sections_search source
-                        JOIN sections source_section
-                          ON source_section.section_uuid = source.section_uuid
-                        JOIN section_text_search target
-                          ON target.section_uuid = source.section_uuid
-                        WHERE target.source_xml_sha256 IS NULL
-                           OR target.source_xml_sha256 <>
-                              UNHEX(SHA2(source_section.xml_content, 256))
-                    ) AS source_hash_mismatch_count
-                """
-            )
-            coverage = cursor.fetchone()
-            if coverage is None:
-                raise RuntimeError("Could not validate section_text_search coverage.")
-            failures = {
-                key: int(coverage[key])
-                for key in (
-                    "missing_count",
-                    "extra_count",
-                    "version_mismatch_count",
-                    "source_hash_mismatch_count",
-                )
-                if int(coverage[key]) != 0
-            }
-            if int(coverage["source_count"]) != int(coverage["target_count"]):
-                failures["row_count_delta"] = (
-                    int(coverage["target_count"]) - int(coverage["source_count"])
-                )
-            if failures:
-                raise RuntimeError(
-                    "section_text_search does not exactly cover latest_sections_search: "
-                    + json.dumps(failures, sort_keys=True)
-                )
-            row_counts["section_text_search"] = int(coverage["target_count"])
-            restore_row_counts["section_text_search"] = int(coverage["target_count"])
-
-    Path(os.environ["PRIVATE_TABLE_ROW_COUNTS_FILE"]).write_text(
-        json.dumps(row_counts, sort_keys=True) + "\n"
-    )
-    Path(os.environ["RESTORE_TABLE_ROW_COUNTS_FILE"]).write_text(
-        json.dumps(restore_row_counts, sort_keys=True) + "\n"
-    )
-finally:
-    connection.close()
-PY
+"$PYTHON_BIN" "${SCRIPT_DIR}/r2_publish.py" validate-private \
+  --private-tables-file "$PRIVATE_RESTORE_TABLES_FILE" \
+  --row-filters-file "$DUMP_ROW_FILTERS_FILE" \
+  --restore-tables "$RESTORE_TABLES_LIST" \
+  --public-row-counts "$ROW_COUNTS_FILE" \
+  --private-counts-out "$PRIVATE_TABLE_ROW_COUNTS_FILE" \
+  --restore-counts-out "$RESTORE_TABLE_ROW_COUNTS_FILE"
 echo "✅ Private restore table integrity checks passed"
 
 # ── 1. Create Logical Backup (For Fly Restore) ──────────────────
@@ -731,232 +661,17 @@ if ! "$PYTHON_BIN" -c "import boto3" 2>/dev/null; then
     "$PYTHON_BIN" -m pip install -r "${SCRIPT_DIR}/requirements.txt"
 fi
 
-"$PYTHON_BIN" - <<EOF
-import boto3
-import hashlib
-import json
-import os
-import sys
-import threading
-import time
-from botocore.config import Config
-from pathlib import Path
-
-endpoint        = "${R2_ENDPOINT}"
-public_dev_base = "${PUBLIC_DEV_BASE}"
-bucket          = "${R2_BUCKET_NAME}"
-public_tables_csv = "${PUBLIC_TABLES_LIST}"
-private_restore_tables_csv = "${PRIVATE_RESTORE_TABLES_LIST}"
-restore_tables_csv = "${RESTORE_TABLES_LIST}"
-private_table_row_counts = json.loads(
-    Path("${PRIVATE_TABLE_ROW_COUNTS_FILE}").read_text()
-)
-restore_table_row_counts = json.loads(
-    Path("${RESTORE_TABLE_ROW_COUNTS_FILE}").read_text()
-)
-
-session = boto3.session.Session()
-client  = session.client(
-    service_name='s3',
-    aws_access_key_id=os.environ['R2_ACCESS_KEY_ID'],
-    aws_secret_access_key=os.environ['R2_SECRET_ACCESS_KEY'],
-    endpoint_url=endpoint,
-    config=Config(
-        connect_timeout=30,
-        read_timeout=300,
-        retries={"max_attempts": 10, "mode": "standard"},
-    ),
-)
-
-
-class ProgressPrinter:
-    def __init__(self, label: str, path: Path) -> None:
-        self.label = label
-        self.path = path
-        self.total_bytes = path.stat().st_size
-        self.seen_bytes = 0
-        self.last_percent = -1
-        self.last_line_length = 0
-        self.lock = threading.Lock()
-
-    @staticmethod
-    def _format_bytes(num_bytes: int) -> str:
-        units = ["B", "KB", "MB", "GB", "TB"]
-        value = float(num_bytes)
-        unit = units[0]
-        for unit in units:
-            if value < 1024 or unit == units[-1]:
-                break
-            value /= 1024
-        if unit == "B":
-            return f"{int(value)} {unit}"
-        return f"{value:.1f} {unit}"
-
-    def __call__(self, chunk_size: int) -> None:
-        with self.lock:
-            self.seen_bytes += chunk_size
-            if self.total_bytes == 0:
-                percent = 100
-            else:
-                percent = min(int(self.seen_bytes * 100 / self.total_bytes), 100)
-
-            if percent != self.last_percent or self.seen_bytes >= self.total_bytes:
-                progress = (
-                    f"\r   {self.label}: {percent:3d}% "
-                    f"({self._format_bytes(self.seen_bytes)}/"
-                    f"{self._format_bytes(self.total_bytes)})"
-                )
-                padded_progress = progress.ljust(self.last_line_length)
-                sys.stdout.write(padded_progress)
-                sys.stdout.flush()
-                self.last_percent = percent
-                self.last_line_length = len(padded_progress)
-
-    def finish(self) -> None:
-        with self.lock:
-            if self.last_percent < 100:
-                self.seen_bytes = self.total_bytes
-                progress = (
-                    f"\r   {self.label}: 100% "
-                    f"({self._format_bytes(self.total_bytes)}/"
-                    f"{self._format_bytes(self.total_bytes)})"
-                )
-                padded_progress = progress.ljust(self.last_line_length)
-                sys.stdout.write(padded_progress)
-            else:
-                sys.stdout.write("\r".ljust(self.last_line_length))
-            sys.stdout.write("\n")
-            sys.stdout.flush()
-
-
-def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def upload_with_progress(path: Path, key: str, acl: str, label: str) -> None:
-    print(f"📤 Uploading {label}: {key}")
-    progress = ProgressPrinter(label, path)
-    client.upload_file(
-        str(path),
-        bucket,
-        key,
-        ExtraArgs={"ACL": acl},
-        Callback=progress,
-    )
-    progress.finish()
-
-
-def update_latest_pointer(src_key: str, dst_key: str, acl: str = "public-read") -> None:
-    print(f"   ↪ {dst_key} <= {src_key}")
-    client.copy_object(
-        Bucket=bucket,
-        CopySource={"Bucket": bucket, "Key": src_key},
-        Key=dst_key,
-        ACL=acl,
-    )
-
-# ── Upload Logical Backup ────────────────────────────────────────
-logical_path = Path("${LOGICAL_ARCHIVE}")
-logical_checksum_path = Path("${LOGICAL_CHECKSUM_FILE}")
-logical_key = f"logical_backups/backup_${TIMESTAMP}.tar.gz"
-logical_checksum_key = f"{logical_key}.sha256"
-
-upload_with_progress(logical_path, logical_key, "private", "logical backup")
-upload_with_progress(logical_checksum_path, logical_checksum_key, "private", "logical checksum")
-print(f"   ✅ Logical backup uploaded: {logical_key}")
-
-# ── Upload SQL Dump and Related Files ─────────────────────────────
-dump_path     = Path("${SQL_DUMP_FILE}")
-checksum_path = Path("${CHECKSUM_FILE}")
-
-dump_key     = f"dumps/{dump_path.name}"
-checksum_key = f"dumps/{checksum_path.name}"
-
-upload_with_progress(dump_path, dump_key, "public-read", "dump")
-
-upload_with_progress(checksum_path, checksum_key, "public-read", "checksum")
-
-# Deterministic key; the changelog itself is rolled up and uploaded in steps
-# 3b/3c, after this upload has succeeded.
-changelog_key = f"dumps/changelog_${TIMESTAMP}.json"
-
-logical_sha256 = sha256_file(logical_path)
-dump_sha256 = sha256_file(dump_path)
-
-# ── Generate Manifest ─────────────────────────────────────────────
-dump_url       = f"{endpoint}/{bucket}/{dump_key}"
-checksum_url   = f"{endpoint}/{bucket}/{checksum_key}"
-dump_url_dev   = f"{public_dev_base}/{dump_key}"
-checksum_url_dev = f"{public_dev_base}/{checksum_key}"
-
-manifest = {
-    "filename":          dump_path.name,
-    "timestamp":         time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-    "size_bytes":        dump_path.stat().st_size,
-    "sha256":            dump_sha256,
-    "download_url":      dump_url,
-    "checksum_url":      checksum_url,
-    "download_url_dev":  dump_url_dev,
-    "checksum_url_dev":  checksum_url_dev,
-    "changelog_key":     changelog_key,
-    "changelog_url":     f"{public_dev_base}/dumps/changelog.json",
-}
-
-manifest_path = dump_path.with_name(dump_path.name + ".manifest.json")
-print(f"📝 Writing manifest to {manifest_path}")
-manifest_path.write_text(json.dumps(manifest, indent=2))
-
-manifest_key = f"dumps/{manifest_path.name}"
-upload_with_progress(manifest_path, manifest_key, "public-read", "manifest")
-
-logical_manifest = {
-    "manifest_version": 2,
-    "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-    "logical_key": logical_key,
-    "logical_sha256": logical_sha256,
-    "logical_size_bytes": logical_path.stat().st_size,
-    "logical_checksum_key": logical_checksum_key,
-    "public_dump_key": dump_key,
-    "public_dump_sha256": dump_sha256,
-    "public_dump_size_bytes": dump_path.stat().st_size,
-    "tables": restore_tables_csv.split(","),
-    "restore_tables": [entry.rsplit(".", 1)[-1] for entry in restore_tables_csv.split(",")],
-    "public_tables": [entry.rsplit(".", 1)[-1] for entry in public_tables_csv.split(",")],
-    "private_restore_tables": (
-        [entry.rsplit(".", 1)[-1] for entry in private_restore_tables_csv.split(",")]
-        if private_restore_tables_csv
-        else []
-    ),
-    "private_table_row_counts": private_table_row_counts,
-    "restore_table_row_counts": restore_table_row_counts,
-}
-
-logical_manifest_path = logical_path.with_suffix(logical_path.suffix + ".manifest.json")
-print(f"📝 Writing logical manifest to {logical_manifest_path}")
-logical_manifest_path.write_text(json.dumps(logical_manifest, indent=2))
-
-logical_manifest_key = f"logical_backups/{logical_manifest_path.name}"
-upload_with_progress(logical_manifest_path, logical_manifest_key, "private", "logical manifest")
-
-# ── Update latest.* Pointers ─────────────────────────────────────
-print("🔁 Updating latest.* symlinks...")
-for src_key, dst_key in [
-    (dump_key,             "dumps/latest.sql.gz"),
-    (checksum_key,         "dumps/latest.sql.gz.sha256"),
-    (manifest_key,         "dumps/latest.json"),
-    (logical_key,          "logical_backups/latest.tar.gz"),
-    (logical_checksum_key, "logical_backups/latest.tar.gz.sha256"),
-    (logical_manifest_key, "logical_backups/latest.json"),
-]:
-    acl = "public-read" if dst_key.startswith("dumps/") else "private"
-    update_latest_pointer(src_key, dst_key, acl=acl)
-
-print("✅ All uploads successful.")
-EOF
+"$PYTHON_BIN" "${SCRIPT_DIR}/r2_publish.py" upload \
+  --timestamp "$TIMESTAMP" \
+  --logical-archive "$LOGICAL_ARCHIVE" \
+  --logical-checksum "$LOGICAL_CHECKSUM_FILE" \
+  --sql-dump "$SQL_DUMP_FILE" \
+  --sql-checksum "$CHECKSUM_FILE" \
+  --public-tables "$PUBLIC_TABLES_LIST" \
+  --private-restore-tables "$PRIVATE_RESTORE_TABLES_LIST" \
+  --restore-tables "$RESTORE_TABLES_LIST" \
+  --private-counts "$PRIVATE_TABLE_ROW_COUNTS_FILE" \
+  --restore-counts "$RESTORE_TABLE_ROW_COUNTS_FILE"
 
 # ── 3b. Roll Up Changelog Release ───────────────────────────────
 # Runs only after the dump artifacts are safely on R2, so a failed upload
@@ -979,36 +694,9 @@ DUMP_SHA256="$(cut -d' ' -f1 "$CHECKSUM_FILE")"
 # If this step fails after the roll-up, do NOT revert the repo: re-render and
 # upload by hand (see bulk/README.md, "Changelog").
 echo "☁️  [3c/4] Uploading changelog to R2..."
-"$PYTHON_BIN" - <<EOF
-import os
-from botocore.config import Config
-import boto3
-
-session = boto3.session.Session()
-client = session.client(
-    service_name='s3',
-    aws_access_key_id=os.environ['R2_ACCESS_KEY_ID'],
-    aws_secret_access_key=os.environ['R2_SECRET_ACCESS_KEY'],
-    endpoint_url="${R2_ENDPOINT}",
-    config=Config(
-        connect_timeout=30,
-        read_timeout=300,
-        retries={"max_attempts": 10, "mode": "standard"},
-    ),
-)
-bucket = "${R2_BUCKET_NAME}"
-changelog_key = f"dumps/changelog_${TIMESTAMP}.json"
-print(f"📤 Uploading changelog: {changelog_key}")
-client.upload_file("${CHANGELOG_JSON_FILE}", bucket, changelog_key, ExtraArgs={"ACL": "public-read"})
-print(f"   ↪ dumps/changelog.json <= {changelog_key}")
-client.copy_object(
-    Bucket=bucket,
-    CopySource={"Bucket": bucket, "Key": changelog_key},
-    Key="dumps/changelog.json",
-    ACL="public-read",
-)
-print("✅ Changelog uploaded.")
-EOF
+"$PYTHON_BIN" "${SCRIPT_DIR}/r2_publish.py" upload-changelog \
+  --timestamp "$TIMESTAMP" \
+  --changelog-json "$CHANGELOG_JSON_FILE"
 
 # ── Cleanup ─────────────────────────────────────────────────────
 echo "🧹 [4/4] Cleaning up local artifacts..."

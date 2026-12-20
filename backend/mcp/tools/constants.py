@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from backend.filtering import TRANSACTION_PRICE_BUCKETS
+from backend.services.filtering import TRANSACTION_PRICE_BUCKETS
 
 _SECTION_LIST_SORT_FIELDS = ("article_title", "section_title", "section_uuid", "document_order")
 _TRANSACTION_PRICE_BUCKET_OPTIONS = TRANSACTION_PRICE_BUCKETS
@@ -150,3 +150,30 @@ _CLAUSE_FIT_VALUES = ("canonical", "proxy", "broad_match")
 _CLAUSE_CONFIDENCE_VALUES = ("high", "medium", "low")
 _CLAUSE_COVERAGE_VALUES = ("canonical", "proxy", "weak", "none")
 _TAX_EXTRACTION_STATUS_VALUES = ("found", "no_tax_clauses", "not_extracted")
+
+_ANY_COUNSEL_OVERRIDE: dict[str, object] = {
+    "type": "array",
+    "items": {"type": "string"},
+    "description": "Filter to agreements where the firm appears on either side (target or acquirer). Use instead of target_counsel + acquirer_counsel when side is unknown.",
+}
+
+_YEAR_RANGE_OVERRIDES: dict[str, dict[str, object]] = {
+    "year_min": {
+        "type": ["integer", "null"],
+        "description": "Earliest filing year to include (inclusive). Use with year_max for a range; use year for specific individual years.",
+    },
+    "year_max": {
+        "type": ["integer", "null"],
+        "description": "Latest filing year to include (inclusive). Use with year_min for a range.",
+    },
+    "filed_after": {
+        "type": ["string", "null"],
+        "description": "Include only agreements with filing_date >= this date (ISO 8601: YYYY-MM-DD). Provides sub-year precision over year_min.",
+        "examples": ["2022-06-01"],
+    },
+    "filed_before": {
+        "type": ["string", "null"],
+        "description": "Include only agreements with filing_date < this date (ISO 8601: YYYY-MM-DD). Provides sub-year precision over year_max.",
+        "examples": ["2024-01-01"],
+    },
+}

@@ -22,6 +22,8 @@ CLAUDE.md
 
 # Frontend / email tooling
 frontend/.cert/
+# Vite's dependency pre-bundle cache.
+frontend/.vite/
 emails/.react-email/
 
 
@@ -52,34 +54,50 @@ backend/build/
 
 .dagster_home
 *.sqlite
+# SQL dumps can land anywhere, so *.sql stays broad. A SQL file outside
+# etl/sql/migrations/ needs its own exception line here. Every file in that
+# folder is tracked by default; the three names ignored below are superseded drafts
+# that must not be run.
 *.sql
 !db/section_text_search.sql
+!backend/transaction_charts/transaction_charts.sql
 etl/sql/*
 !etl/sql/migrations/
-etl/sql/migrations/*
-!etl/sql/migrations/20260805_agreement_signatures.sql
+!etl/sql/migrations/*.sql
+etl/sql/migrations/20260409_tax_clause_taxonomy_seed.sql
+etl/sql/migrations/20260430_transaction_charts.sql
+etl/sql/migrations/20260430_transaction_charts_token_usage.sql
 *.csv
 !etl/src/etl/models/ner/configs/grid.csv
 *.parquet
 
-**/data/*
+# ETL model training writes datasets, splits, metrics and checkpoints here.
+etl/**/data/*
 # The dedupe-guard labeled eval dataset is a committed artifact.
 !etl/data/dedupe_eval/
 !etl/data/dedupe_eval/**
-**/deprecated/*
-**/eval_metrics/*
-**/model_files/
-**/configs/splits/*
+etl/**/deprecated/*
+etl/**/eval_metrics/*
+etl/**/model_files/
+etl/**/configs/splits/*
 
 .pycache/
 
-_t.*
+# Debug dumps (_t.html, _t.json, ...) from ad hoc ETL runs.
+etl/**/_t.*
 
 
 ############################
 # Various backfill and ad hoc utilities
 ############################
 
+# One-off scripts, their tests and their outputs go in etl/scratch/ (see
+# etl/scratch/README.md). Only the README there is committed.
+/etl/scratch/*
+!/etl/scratch/README.md
+
+# Old locations of local one-off scripts. These rules go away once those
+# files move to etl/scratch/.
 etl/backfills/**
 etl/src/etl/utils/backfill_*.py
 !etl/src/etl/utils/backfill_auto_verify_edgar.py
@@ -109,10 +127,13 @@ etl/tmp/
 # ML / Experiment Logs
 ############################
 
-**/tb_logs/
-**/logs/
-**/lightning_logs/
-**/*.tmp_dagster*
+# TensorBoard, PyTorch Lightning and Dagster run logs, and Dagster's
+# temporary homes from test runs.
+etl/**/tb_logs/
+etl/**/logs/
+etl/**/lightning_logs/
+/etl/.tmp_dagster*/
+/.tmp_dagster*/
 
 
 ############################

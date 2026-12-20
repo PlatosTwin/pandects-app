@@ -37,16 +37,12 @@ from backend.auth.mcp_oauth_runtime import (
     mcp_oauth_refresh_token_ttl_seconds,
     public_jwk_from_private_pem,
 )
-from backend.auth.mcp_runtime import mcp_resource_url, mcp_supported_scopes
+from backend.auth.mcp_runtime import mcp_resource_url
+from backend.auth.mcp_scopes import mcp_supported_scopes
 from backend.core.errors import oauth_error
-from backend.routes.auth.cookies import (
-    _clear_oauth_authorize_cookie,
-    _clear_oauth_browser_cookie,
-    _load_oauth_browser_cookie,
-    _set_oauth_browser_cookie,
-)
+from backend.routes.auth.cookies import _clear_oauth_authorize_cookie
 from backend.routes.auth.zitadel_config import _build_pkce_challenge
-from backend.routes.deps import AuthDeps
+from backend.core.deps import AuthDeps
 
 _OAUTH_LOOPBACK_REDIRECT_HOSTS = {"localhost", "127.0.0.1", "::1"}
 # DCR clients are world-registerable. Sweep clients that were registered but
@@ -393,19 +389,12 @@ window.location.replace({json.dumps(login_url)});
         resp = make_response(body, 200)
         resp.headers["Content-Type"] = "text/html; charset=utf-8"
         resp.headers["Cache-Control"] = "no-store"
-        # Clear any stale pending cookie left over from prior versions; resume now
-        # relies on the `next=` query string, not on this cookie.
+        # Resume reads the `next=` query string and never this cookie. Nothing sets
+        # it, so clear any copy a browser still holds.
         _clear_oauth_authorize_cookie(resp)
         return resp
 
     def _oauth_authenticated_user():
-        cookie_payload = _load_oauth_browser_cookie()
-        if cookie_payload is not None:
-            user_id = cookie_payload.get("user_id")
-            if isinstance(user_id, str) and user_id.strip():
-                user = deps.db.session.get(deps.AuthUser, user_id.strip())
-                if user is not None and cast(object, user.email_verified_at) is not None:
-                    return user
         try:
             user, _ctx = deps._require_verified_user()
             return user
@@ -648,15 +637,6 @@ window.location.replace({json.dumps(login_url)});
         resp.headers["Cache-Control"] = "no-store"
         return resp
 
-    @auth_blp.post("/oauth/browser-session")
-    def oauth_browser_session():
-        deps._require_auth_db()
-        user, _ctx = deps._require_verified_user()
-        resp = make_response(jsonify({"status": "ok"}), 200)
-        _set_oauth_browser_cookie(resp, {"user_id": user.id})
-        resp.headers["Cache-Control"] = "no-store"
-        return resp
-
     @auth_blp.get("/oauth/authorize")
     def oauth_authorize():
         deps._require_auth_db()
@@ -759,7 +739,6 @@ window.location.replace({json.dumps(login_url)});
         if state:
             _params["state"] = state
         resp = redirect(_oauth_redirect_location(redirect_uri, _params), code=302)
-        _clear_oauth_browser_cookie(resp)
         _clear_oauth_authorize_cookie(resp)
         return resp
 

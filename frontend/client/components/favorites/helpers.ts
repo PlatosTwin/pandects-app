@@ -1,7 +1,88 @@
 import { buildAgreementHref } from "@/lib/agreement-links";
 import type { Favorite } from "@/lib/favorites-api";
 
-import type { AgreementMetadata, FavoriteFilters } from "./types";
+import type { AgreementMetadata, FavoriteFilters, Filter } from "./types";
+
+const FILTERS: readonly string[] = ["all", "section", "agreement", "tax_clause"] satisfies Filter[];
+
+export function isFilter(value: string): value is Filter {
+  return FILTERS.includes(value);
+}
+
+/**
+ * Favorites that pass the project, type, tag and deal filters. Year and size
+ * filters need agreement metadata: a favorite without it is left out while
+ * either filter is set.
+ */
+export function filterFavorites(
+  favorites: readonly Favorite[],
+  {
+    activeProjectId,
+    filter,
+    filters,
+    agreementByUuid,
+  }: {
+    activeProjectId: string | null;
+    filter: Filter;
+    filters: FavoriteFilters;
+    agreementByUuid: Record<string, AgreementMetadata | null>;
+  },
+): Favorite[] {
+  const yearMin = filters.yearMin.trim() ? Number(filters.yearMin) : null;
+  const yearMax = filters.yearMax.trim() ? Number(filters.yearMax) : null;
+  const sizeMin = filters.sizeMinUsd.trim() ? Number(filters.sizeMinUsd) : null;
+  const sizeMax = filters.sizeMaxUsd.trim() ? Number(filters.sizeMaxUsd) : null;
+  const targetQ = filters.target.trim().toLowerCase();
+  const acquirerQ = filters.acquirer.trim().toLowerCase();
+
+  return favorites.filter((fav) => {
+    if (
+      activeProjectId !== null &&
+      !fav.project_ids.includes(activeProjectId) &&
+      fav.project_id !== activeProjectId
+    ) {
+      return false;
+    }
+    if (filter !== "all" && fav.item_type !== filter) return false;
+    if (filters.tagIds.length > 0) {
+      const ids = new Set(fav.tags.map((t) => t.id));
+      if (!filters.tagIds.every((id) => ids.has(id))) return false;
+    }
+
+    const agreement = fav.agreement_uuid
+      ? (agreementByUuid[fav.agreement_uuid] ?? null)
+      : null;
+    const ctxTarget = (
+      agreement?.target ??
+      (typeof fav.context?.target === "string" ? (fav.context.target as string) : "")
+    )
+      .toString()
+      .toLowerCase();
+    const ctxAcquirer = (
+      agreement?.acquirer ??
+      (typeof fav.context?.acquirer === "string" ? (fav.context.acquirer as string) : "")
+    )
+      .toString()
+      .toLowerCase();
+
+    if (targetQ && !ctxTarget.includes(targetQ)) return false;
+    if (acquirerQ && !ctxAcquirer.includes(acquirerQ)) return false;
+
+    if (yearMin !== null || yearMax !== null) {
+      const year = agreement?.year ?? null;
+      if (year === null) return false;
+      if (yearMin !== null && year < yearMin) return false;
+      if (yearMax !== null && year > yearMax) return false;
+    }
+    if (sizeMin !== null || sizeMax !== null) {
+      const size = agreement?.transaction_price_total ?? null;
+      if (size === null) return false;
+      if (sizeMin !== null && size < sizeMin) return false;
+      if (sizeMax !== null && size > sizeMax) return false;
+    }
+    return true;
+  });
+}
 
 export function hasActiveFilters(f: FavoriteFilters): boolean {
   return (

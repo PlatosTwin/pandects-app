@@ -8,12 +8,13 @@ import { Button } from "@/components/ui/button";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAgreementSummary } from "@/hooks/use-agreement-summary";
-import { formatDateValue } from "@/lib/format-utils";
+import { formatCount, formatDateValue } from "@/lib/format-utils";
 
 const BROWSE_DEALS_HREF = "/search?mode=transactions";
 
-const formatCount = (value: number | null | undefined) =>
-  typeof value === "number" ? value.toLocaleString("en-US") : "—";
+// Unlike formatCount in format-utils, shows "—" (not "0") for a missing value.
+const formatCountOrDash = (value: number | null | undefined) =>
+  typeof value === "number" ? formatCount(value) : "—";
 
 function StatCard({
   label,
@@ -72,13 +73,13 @@ export default function AgreementIndex() {
         <div className="grid gap-4 md:grid-cols-3">
           <StatCard
             label="Agreements"
-            value={formatCount(processed)}
+            value={formatCountOrDash(processed)}
             description="Processed and searchable"
             loading={isLoading}
           />
           <StatCard
             label="Sections"
-            value={formatCount(sections)}
+            value={formatCountOrDash(sections)}
             description="Indexed across processed agreements"
             loading={isLoading}
           />
@@ -93,7 +94,7 @@ export default function AgreementIndex() {
           {error
             ? "Dataset totals are unavailable right now."
             : processed !== null && ingested !== null
-              ? `${formatCount(processed)} agreements processed and searchable of ${formatCount(ingested)} ingested.`
+              ? `${formatCountOrDash(processed)} agreements processed and searchable of ${formatCountOrDash(ingested)} ingested.`
               : null}
         </p>
       </section>

@@ -27,10 +27,11 @@ from etl.models.exhibit_classifier.exhibit_classifier import (
     ExhibitClassifier,
     load_training_data,
 )
+from etl.models.exhibit_classifier.exhibit_classifier_constants import EXHIBIT_CLASSIFIER_PATH
 
 BASE_DIR = Path(__file__).resolve().parent
 DEFAULT_DATA_PATH = BASE_DIR / "data" / "exhibit-data.parquet"
-DEFAULT_MODEL_PATH = BASE_DIR / "model_files" / "exhibit-classifier.joblib"
+DEFAULT_MODEL_PATH = EXHIBIT_CLASSIFIER_PATH
 DEFAULT_SPLIT_PATH = BASE_DIR / "data" / "exhibit-splits.json"
 EVAL_METRICS_DIR = BASE_DIR / "eval_metrics"
 DEFAULT_OPTUNA_PATH = EVAL_METRICS_DIR / "exhibit_classifier_optuna_best.yaml"

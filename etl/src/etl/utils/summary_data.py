@@ -4,12 +4,30 @@
 from collections import defaultdict
 from decimal import Decimal
 from dagster import AssetExecutionContext
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Connection
 
 from etl.defs.resources import DBResource
 from etl.utils.pipeline_state_sql import canonical_stage_state_sql
+from etl.utils.schema_guards import assert_tables_exist
 
+
+# Every table that refresh_summary_data empties and rebuilds.
+_SUMMARY_TABLES = (
+    "summary_data",
+    "agreement_status_summary",
+    "agreement_deal_type_summary",
+    "agreement_overview_summary",
+    "agreement_ownership_mix_summary",
+    "agreement_ownership_deal_size_summary",
+    "agreement_buyer_type_matrix_summary",
+    "agreement_target_industry_summary",
+    "agreement_industry_pairing_summary",
+    "agreement_filter_option_summary",
+    "agreement_metadata_field_coverage_summary",
+    "agreement_counsel_leaderboard_summary",
+    "agreement_index_summary",
+)
 
 _TREND_TARGET_BUCKET_ORDER = ("public", "private")
 _TREND_BUYER_BUCKET_ORDER = (
@@ -224,121 +242,44 @@ def _summary_eligible_agreement_where_sql(*, alias: str = "a") -> str:
     )
 
 
-def _ensure_deal_type_summary_table(
-    conn: Connection,
-    *,
-    schema: str,
-    table: str,
-) -> None:
-    """Ensure deal type summary table exists."""
-    _ = conn.execute(
-        text(
-            f"""
-            CREATE TABLE IF NOT EXISTS {schema}.{table} (
-                year INT NOT NULL,
-                deal_type VARCHAR(64) NOT NULL,
-                `count` BIGINT NOT NULL,
-                PRIMARY KEY (year, deal_type)
-            )
-            """
-        )
-    )
+# Columns added after agreement_overview_summary first shipped. The table DDL lives in
+# etl/sql/migrations/20261215_summary_tables.sql, which the maintainer runs by hand.
+_OVERVIEW_SUMMARY_ADDED_COLUMNS = ("metadata_covered_agreements", "taxonomy_covered_sections")
 
 
-def _ensure_agreement_overview_summary_table(
-    conn: Connection,
-    *,
-    schema: str,
-    table: str,
-) -> None:
-    _ = conn.execute(
-        text(
-            f"""
-            CREATE TABLE IF NOT EXISTS {schema}.{table} (
-                singleton_key TINYINT NOT NULL,
-                metadata_covered_agreements BIGINT NULL,
-                metadata_coverage_pct DECIMAL(5, 1) NULL,
-                taxonomy_covered_sections BIGINT NULL,
-                taxonomy_coverage_pct DECIMAL(5, 1) NULL,
-                latest_filing_date DATE NULL,
-                PRIMARY KEY (singleton_key)
-            )
-            """
-        )
+def _assert_summary_schema(conn: Connection, *, schema: str) -> None:
+    """Fail before the refresh when a summary table or a later-added column is missing."""
+    assert_tables_exist(conn, schema=schema, table_names=_SUMMARY_TABLES)
+    present = set(
+        conn.execute(
+            text(
+                """
+                SELECT column_name
+                FROM information_schema.columns
+                WHERE table_schema = :schema
+                  AND table_name = 'agreement_overview_summary'
+                  AND column_name IN :column_names
+                """
+            ).bindparams(bindparam("column_names", expanding=True)),
+            {"schema": schema, "column_names": list(_OVERVIEW_SUMMARY_ADDED_COLUMNS)},
+        ).scalars().all()
     )
-    _ = conn.execute(
-        text(
-            f"""
-            ALTER TABLE {schema}.{table}
-            ADD COLUMN IF NOT EXISTS metadata_covered_agreements BIGINT NULL
-            """
+    missing = [name for name in _OVERVIEW_SUMMARY_ADDED_COLUMNS if name not in present]
+    if missing:
+        raise RuntimeError(
+            f"Missing column(s) in {schema}.agreement_overview_summary: {', '.join(missing)}. "
+            + "Run etl/sql/migrations/20261215_summary_tables.sql before this refresh."
         )
-    )
-    _ = conn.execute(
-        text(
-            f"""
-            ALTER TABLE {schema}.{table}
-            ADD COLUMN IF NOT EXISTS taxonomy_covered_sections BIGINT NULL
-            """
-        )
-    )
-
-
-def _ensure_agreement_trends_summary_tables(conn: Connection, *, schema: str) -> None:
-    table_sql = (
-        f"""
-        CREATE TABLE IF NOT EXISTS {schema}.agreement_ownership_mix_summary (
-            year INT NOT NULL,
-            target_bucket VARCHAR(32) NOT NULL,
-            deal_count BIGINT NOT NULL,
-            total_transaction_value DECIMAL(24, 2) NOT NULL,
-            PRIMARY KEY (year, target_bucket)
-        )
-        """,
-        f"""
-        CREATE TABLE IF NOT EXISTS {schema}.agreement_ownership_deal_size_summary (
-            year INT NOT NULL,
-            target_bucket VARCHAR(32) NOT NULL,
-            deal_count BIGINT NOT NULL,
-            p25_transaction_value DECIMAL(24, 2) NULL,
-            median_transaction_value DECIMAL(24, 2) NULL,
-            p75_transaction_value DECIMAL(24, 2) NULL,
-            PRIMARY KEY (year, target_bucket)
-        )
-        """,
-        f"""
-        CREATE TABLE IF NOT EXISTS {schema}.agreement_buyer_type_matrix_summary (
-            target_bucket VARCHAR(32) NOT NULL,
-            buyer_bucket VARCHAR(32) NOT NULL,
-            deal_count BIGINT NOT NULL,
-            median_transaction_value DECIMAL(24, 2) NULL,
-            PRIMARY KEY (target_bucket, buyer_bucket)
-        )
-        """,
-        f"""
-        CREATE TABLE IF NOT EXISTS {schema}.agreement_target_industry_summary (
-            year INT NOT NULL,
-            industry VARCHAR(255) NOT NULL,
-            deal_count BIGINT NOT NULL,
-            total_transaction_value DECIMAL(24, 2) NOT NULL,
-            PRIMARY KEY (year, industry)
-        )
-        """,
-        f"""
-        CREATE TABLE IF NOT EXISTS {schema}.agreement_industry_pairing_summary (
-            target_industry VARCHAR(255) NOT NULL,
-            acquirer_industry VARCHAR(255) NOT NULL,
-            deal_count BIGINT NOT NULL,
-            total_transaction_value DECIMAL(24, 2) NOT NULL,
-            PRIMARY KEY (target_industry, acquirer_industry)
-        )
-        """,
-    )
-    for sql in table_sql:
-        _ = conn.execute(text(sql))
 
 
 def _build_summary_temp_tables(conn: Connection, *, schema: str) -> None:
+    """Build the session's temp tables, committing after each one.
+
+    CREATE TEMPORARY TABLE ... SELECT holds shared row locks on its source
+    tables until the transaction ends, so each build commits at once. The
+    primary key is declared inline because ALTER TABLE commits implicitly in
+    MariaDB, even on a temporary table.
+    """
     pages_table = f"{schema}.pages"
     sections_table = f"{schema}.sections"
     xml_table = f"{schema}.xml"
@@ -347,7 +288,7 @@ def _build_summary_temp_tables(conn: Connection, *, schema: str) -> None:
     _ = conn.execute(
         text(
             f"""
-            CREATE TEMPORARY TABLE tmp_page_counts AS
+            CREATE TEMPORARY TABLE tmp_page_counts (PRIMARY KEY (agreement_uuid)) AS
             SELECT
                 agreement_uuid,
                 COUNT(*) AS page_count
@@ -357,13 +298,13 @@ def _build_summary_temp_tables(conn: Connection, *, schema: str) -> None:
             """
         )
     )
-    _ = conn.execute(text("ALTER TABLE tmp_page_counts ADD PRIMARY KEY (agreement_uuid)"))
+    conn.commit()
 
     _ = conn.execute(text("DROP TEMPORARY TABLE IF EXISTS tmp_pages_agg"))
     _ = conn.execute(
         text(
             """
-            CREATE TEMPORARY TABLE tmp_pages_agg AS
+            CREATE TEMPORARY TABLE tmp_pages_agg (PRIMARY KEY (agreement_uuid)) AS
             SELECT
                 pc.agreement_uuid,
                 pc.page_count
@@ -371,13 +312,13 @@ def _build_summary_temp_tables(conn: Connection, *, schema: str) -> None:
             """
         )
     )
-    _ = conn.execute(text("ALTER TABLE tmp_pages_agg ADD PRIMARY KEY (agreement_uuid)"))
+    conn.commit()
 
     _ = conn.execute(text("DROP TEMPORARY TABLE IF EXISTS tmp_sections_agg"))
     _ = conn.execute(
         text(
             f"""
-            CREATE TEMPORARY TABLE tmp_sections_agg AS
+            CREATE TEMPORARY TABLE tmp_sections_agg (PRIMARY KEY (agreement_uuid)) AS
             SELECT
                 s.agreement_uuid,
                 COUNT(*) AS section_count
@@ -392,13 +333,13 @@ def _build_summary_temp_tables(conn: Connection, *, schema: str) -> None:
             """
         )
     )
-    _ = conn.execute(text("ALTER TABLE tmp_sections_agg ADD PRIMARY KEY (agreement_uuid)"))
+    conn.commit()
 
     _ = conn.execute(text("DROP TEMPORARY TABLE IF EXISTS tmp_xml_latest"))
     _ = conn.execute(
         text(
             f"""
-            CREATE TEMPORARY TABLE tmp_xml_latest AS
+            CREATE TEMPORARY TABLE tmp_xml_latest (PRIMARY KEY (agreement_uuid)) AS
             SELECT
                 agreement_uuid,
                 version,
@@ -410,37 +351,37 @@ def _build_summary_temp_tables(conn: Connection, *, schema: str) -> None:
             """
         )
     )
-    _ = conn.execute(text("ALTER TABLE tmp_xml_latest ADD PRIMARY KEY (agreement_uuid)"))
+    conn.commit()
 
     _ = conn.execute(text("DROP TEMPORARY TABLE IF EXISTS tmp_xml_eligible"))
     _ = conn.execute(
         text(
             """
-            CREATE TEMPORARY TABLE tmp_xml_eligible AS
+            CREATE TEMPORARY TABLE tmp_xml_eligible (PRIMARY KEY (agreement_uuid)) AS
             SELECT agreement_uuid
             FROM tmp_xml_latest
             WHERE status = 'verified'
             """
         )
     )
-    _ = conn.execute(text("ALTER TABLE tmp_xml_eligible ADD PRIMARY KEY (agreement_uuid)"))
+    conn.commit()
 
     _ = conn.execute(text("DROP TEMPORARY TABLE IF EXISTS tmp_stage_state"))
     _ = conn.execute(
         text(
             f"""
-            CREATE TEMPORARY TABLE tmp_stage_state AS
+            CREATE TEMPORARY TABLE tmp_stage_state (PRIMARY KEY (agreement_uuid)) AS
             {canonical_stage_state_sql(schema, include_year=True)}
             """
         )
     )
-    _ = conn.execute(text("ALTER TABLE tmp_stage_state ADD PRIMARY KEY (agreement_uuid)"))
+    conn.commit()
 
     _ = conn.execute(text("DROP TEMPORARY TABLE IF EXISTS tmp_agreement_trends_base"))
     _ = conn.execute(
         text(
             f"""
-            CREATE TEMPORARY TABLE tmp_agreement_trends_base AS
+            CREATE TEMPORARY TABLE tmp_agreement_trends_base (PRIMARY KEY (agreement_uuid)) AS
             SELECT
                 a.agreement_uuid,
                 CASE
@@ -472,13 +413,13 @@ def _build_summary_temp_tables(conn: Connection, *, schema: str) -> None:
             """
         )
     )
-    _ = conn.execute(text("ALTER TABLE tmp_agreement_trends_base ADD PRIMARY KEY (agreement_uuid)"))
+    conn.commit()
 
     _ = conn.execute(text("DROP TEMPORARY TABLE IF EXISTS tmp_filter_option_base"))
     _ = conn.execute(
         text(
             f"""
-            CREATE TEMPORARY TABLE tmp_filter_option_base AS
+            CREATE TEMPORARY TABLE tmp_filter_option_base (PRIMARY KEY (agreement_uuid)) AS
             SELECT
                 a.agreement_uuid,
                 a.target,
@@ -495,13 +436,13 @@ def _build_summary_temp_tables(conn: Connection, *, schema: str) -> None:
             """
         )
     )
-    _ = conn.execute(text("ALTER TABLE tmp_filter_option_base ADD PRIMARY KEY (agreement_uuid)"))
+    conn.commit()
 
     _ = conn.execute(text("DROP TEMPORARY TABLE IF EXISTS tmp_agreement_index_base"))
     _ = conn.execute(
         text(
             f"""
-            CREATE TEMPORARY TABLE tmp_agreement_index_base AS
+            CREATE TEMPORARY TABLE tmp_agreement_index_base (PRIMARY KEY (agreement_uuid)) AS
             SELECT
                 a.agreement_uuid,
                 CASE
@@ -520,7 +461,7 @@ def _build_summary_temp_tables(conn: Connection, *, schema: str) -> None:
             """
         )
     )
-    _ = conn.execute(text("ALTER TABLE tmp_agreement_index_base ADD PRIMARY KEY (agreement_uuid)"))
+    conn.commit()
 
 
 def _refresh_filter_option_summary_table(conn: Connection, *, schema: str) -> None:
@@ -1051,10 +992,6 @@ def _refresh_agreement_trends_summary_tables(conn: Connection, *, schema: str) -
     buyer_type_matrix_table = f"{schema}.agreement_buyer_type_matrix_summary"
     target_industry_table = f"{schema}.agreement_target_industry_summary"
     industry_pairing_table = f"{schema}.agreement_industry_pairing_summary"
-    filter_option_table = f"{schema}.agreement_filter_option_summary"
-    metadata_field_coverage_table = f"{schema}.agreement_metadata_field_coverage_summary"
-    counsel_leaderboard_table = f"{schema}.agreement_counsel_leaderboard_summary"
-    agreement_index_table = f"{schema}.agreement_index_summary"
 
     _ = conn.execute(
         text(
@@ -1265,28 +1202,15 @@ def refresh_summary_data(
     schema = db.database
     engine = db.get_engine()
 
-    summary_table = f"{schema}.summary_data"
-    status_summary_table = f"{schema}.agreement_status_summary"
-    deal_type_summary_table = f"{schema}.agreement_deal_type_summary"
-    overview_summary_table = f"{schema}.agreement_overview_summary"
-    ownership_mix_table = f"{schema}.agreement_ownership_mix_summary"
-    ownership_deal_size_table = f"{schema}.agreement_ownership_deal_size_summary"
-    buyer_type_matrix_table = f"{schema}.agreement_buyer_type_matrix_summary"
-    target_industry_table = f"{schema}.agreement_target_industry_summary"
-    industry_pairing_table = f"{schema}.agreement_industry_pairing_summary"
-    filter_option_table = f"{schema}.agreement_filter_option_summary"
-    metadata_field_coverage_table = f"{schema}.agreement_metadata_field_coverage_summary"
-    counsel_leaderboard_table = f"{schema}.agreement_counsel_leaderboard_summary"
-    agreement_index_table = f"{schema}.agreement_index_summary"
-
     lock_name = f"{schema}.summary_data_refresh"
     lock_timeout_seconds = 300
 
-    with engine.begin() as conn:
+    with engine.connect() as conn:
         lock_result = conn.execute(
             text("SELECT GET_LOCK(:lock_name, :timeout_seconds) AS got_lock"),
             {"lock_name": lock_name, "timeout_seconds": lock_timeout_seconds},
         ).scalar()
+        conn.commit()
 
         if lock_result != 1:
             if context is not None:
@@ -1296,44 +1220,30 @@ def refresh_summary_data(
             return
 
         try:
-            _ensure_deal_type_summary_table(
-                conn,
-                schema=schema,
-                table="agreement_deal_type_summary",
-            )
-            _ensure_agreement_overview_summary_table(
-                conn,
-                schema=schema,
-                table="agreement_overview_summary",
-            )
-            _ensure_agreement_trends_summary_tables(conn, schema=schema)
-            _ = conn.execute(text(f"TRUNCATE TABLE {summary_table}"))
-            _ = conn.execute(text(f"TRUNCATE TABLE {status_summary_table}"))
-            _ = conn.execute(text(f"TRUNCATE TABLE {deal_type_summary_table}"))
-            _ = conn.execute(text(f"TRUNCATE TABLE {overview_summary_table}"))
-            _ = conn.execute(text(f"TRUNCATE TABLE {ownership_mix_table}"))
-            _ = conn.execute(text(f"TRUNCATE TABLE {ownership_deal_size_table}"))
-            _ = conn.execute(text(f"TRUNCATE TABLE {buyer_type_matrix_table}"))
-            _ = conn.execute(text(f"TRUNCATE TABLE {target_industry_table}"))
-            _ = conn.execute(text(f"TRUNCATE TABLE {industry_pairing_table}"))
-            _ = conn.execute(text(f"TRUNCATE TABLE {filter_option_table}"))
-            _ = conn.execute(text(f"TRUNCATE TABLE {metadata_field_coverage_table}"))
-            _ = conn.execute(text(f"TRUNCATE TABLE {counsel_leaderboard_table}"))
-            _ = conn.execute(text(f"TRUNCATE TABLE {agreement_index_table}"))
+            _assert_summary_schema(conn, schema=schema)
+            conn.commit()
             _build_summary_temp_tables(conn, schema=schema)
-            _refresh_summary_table(conn, schema=schema)
-            _refresh_status_summary_table(conn, schema=schema)
-            _refresh_deal_type_summary_table(conn, schema=schema)
-            _refresh_agreement_overview_summary_table(conn, schema=schema)
-            _refresh_agreement_trends_summary_tables(conn, schema=schema)
-            _refresh_filter_option_summary_table(conn, schema=schema)
-            _refresh_metadata_field_coverage_summary_table(conn, schema=schema)
-            _refresh_counsel_leaderboard_summary_table(conn, schema=schema)
-            _refresh_agreement_index_summary_table(conn, schema=schema)
+            # MariaDB commits implicitly on TRUNCATE and on any DDL other than
+            # CREATE/DROP TEMPORARY TABLE, so none of them may run in here.
+            # Readers keep seeing the old rows until this commits.
+            with conn.begin():
+                for table in _SUMMARY_TABLES:
+                    _ = conn.execute(text(f"DELETE FROM {schema}.{table}"))
+                _refresh_summary_table(conn, schema=schema)
+                _refresh_status_summary_table(conn, schema=schema)
+                _refresh_deal_type_summary_table(conn, schema=schema)
+                _refresh_agreement_overview_summary_table(conn, schema=schema)
+                _refresh_agreement_trends_summary_tables(conn, schema=schema)
+                _refresh_filter_option_summary_table(conn, schema=schema)
+                _refresh_metadata_field_coverage_summary_table(conn, schema=schema)
+                _refresh_counsel_leaderboard_summary_table(conn, schema=schema)
+                _refresh_agreement_index_summary_table(conn, schema=schema)
         finally:
+            conn.rollback()
             _ = conn.execute(
                 text("SELECT RELEASE_LOCK(:lock_name)"), {"lock_name": lock_name}
             )
+            conn.commit()
 
     if context is not None:
         context.log.info("summary_data refreshed.")

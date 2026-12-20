@@ -26,7 +26,7 @@ from backend.routes.auth.zitadel_config import (
     _zitadel_project_id,
     _zitadel_token_endpoint,
 )
-from backend.routes.deps import AuthDeps
+from backend.core.deps import AuthDeps
 
 # Module-level cache so tests can clear it between cases without reaching into
 # the client instance owned by the blueprint closure.
@@ -130,10 +130,27 @@ class ZitadelApiClient:
         method: str,
         json_body: dict[str, object] | None = None,
     ) -> dict[str, object]:
+        return self.request_with_token(
+            path=path, method=method, json_body=json_body, token=self.access_token()
+        )
+
+    def request_with_token(
+        self,
+        *,
+        path: str,
+        method: str,
+        json_body: dict[str, object] | None,
+        token: str,
+    ) -> dict[str, object]:
+        """Call the API with a token the caller already holds.
+
+        For callers that must tell a failed service-token fetch apart from
+        ZITADEL's answer to the call itself.
+        """
         return self._deps._oidc_fetch_json(
             f"{mcp_oidc_issuer()}{path}",
             json_body=json_body,
-            headers={"Authorization": f"Bearer {self.access_token()}"},
+            headers={"Authorization": f"Bearer {token}"},
             method=method,
         )
 

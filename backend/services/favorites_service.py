@@ -16,15 +16,16 @@ from __future__ import annotations
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import datetime
 from typing import Any, cast
 
 from marshmallow import Schema
 from sqlalchemy.exc import SQLAlchemyError
 
-from backend.filtering import agreement_is_public_eligible_expr
-from backend.routes.deps import AccessContextProtocol, UserLikeProtocol
-from backend.services.agreements_service import to_float_or_none
+from backend.services.filtering import agreement_is_public_eligible_expr
+from backend.models.main_db import year_from_filing_date_value
+from backend.core.deps import AccessContextProtocol, UserLikeProtocol
+from backend.services.agreements.metadata import to_float_or_none
 from backend.services.taxonomy_service import standard_id_labels
 
 DEFAULT_PROJECT_NAME = "Scratchpad"
@@ -318,14 +319,6 @@ def favorite_tags_best_effort(deps: FavoritesDeps, favorite_id: str) -> list[dic
     return tag_map.get(favorite_id, [])
 
 
-def _year_from_filing_date(value: object) -> int | None:
-    if isinstance(value, (date, datetime)):
-        return value.year
-    if isinstance(value, str) and len(value) >= 4 and value[:4].isdigit():
-        return int(value[:4])
-    return None
-
-
 def load_agreement_metadata(
     deps: FavoritesDeps, *, agreement_uuids: list[str]
 ) -> dict[str, dict[str, object]]:
@@ -359,7 +352,7 @@ def load_agreement_metadata(
     for agreement_uuid, filing_date, target, acquirer, price_total in rows:
         out[agreement_uuid] = {
             "agreement_uuid": agreement_uuid,
-            "year": _year_from_filing_date(filing_date),
+            "year": year_from_filing_date_value(filing_date),
             "target": target,
             "acquirer": acquirer,
             "transaction_price_total": to_float_or_none(price_total),

@@ -1,0 +1,993 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Taxonomy markup > renders the same search results, tree view and tile view > search results and tree view 1`] = `
+"<div class="app-frame flex-1 py-8">
+<header class="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
+<div class="min-w-0">
+<h1 class="text-[clamp(1.625rem,1.25rem+1.25vw,2rem)] font-semibold leading-tight tracking-tight text-foreground">Taxonomy</h1>
+<div class="mt-2 text-sm text-muted-foreground sm:text-base">Pull the latest taxonomy via the <span class="font-mono text-sm text-foreground">/v1/taxonomy</span> API route. See the <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5" href="http://localhost:3001/docs/pandects/get-taxonomy">Docs<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<path d="M7 7h10v10">
+</path>
+<path d="M7 17 17 7">
+</path>
+</svg>
+<span class="sr-only"> (opens in a new tab)</span>
+</a> for usage details.</div>
+</div>
+<div class="flex shrink-0 flex-wrap items-center gap-2">
+<div dir="ltr" role="radiogroup" aria-label="Taxonomy mode" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Main</button>
+<button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Tax</button>
+</div>
+</div>
+</header>
+<div class="w-full">
+<div class="lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-8">
+<div class="grid min-w-0 gap-6">
+<section aria-labelledby="taxonomy-controls" role="search">
+<label class="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 sr-only" id="taxonomy-controls" for="taxonomy-search-input">Find a section class</label>
+<div class="relative">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true">
+<path d="m21 21-4.34-4.34">
+</path>
+<circle cx="11" cy="11" r="8">
+</circle>
+</svg>
+<input class="flex w-full rounded-lg border border-input bg-background px-3 py-2 ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 h-11 pl-10 pr-4 text-base md:text-sm" id="taxonomy-search-input" placeholder="Search section types or taxonomy IDs" autocomplete="off" value="c-a-p">
+</div>
+<div class="mt-3 rounded-xl border border-border bg-card shadow-raised p-3" aria-live="polite" aria-atomic="true">
+<div class="space-y-2">
+<p class="text-xs font-medium text-muted-foreground">8 results</p>
+<ul class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+<li class="rounded-lg border border-border bg-card shadow-raised">
+<button type="button" class="flex w-full items-start gap-2 rounded-lg px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" aria-label="View clause: Capital &amp; Debt">
+<span class="inline-flex items-center rounded-full border px-2.5 py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background min-w-10 shrink-0 justify-center text-[11px] border-transparent bg-[color-mix(in_srgb,hsl(var(--primary))_45%,black)] text-white">L1</span>
+<div class="flex-1 space-y-0.5">
+<div class="font-medium leading-snug">
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">Cap</span>
+<span>ital &amp; Debt</span>
+</div>
+<div class="font-mono text-xs text-muted-foreground">
+<span>L1-</span>
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">CAP</span>
+</div>
+</div>
+</button>
+</li>
+<li class="rounded-lg border border-border bg-card shadow-raised">
+<button type="button" class="flex w-full items-start gap-2 rounded-lg px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" aria-label="View clause: Apex Matters &gt; Capex Limits">
+<span class="inline-flex items-center rounded-full border px-2.5 py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background min-w-10 shrink-0 justify-center text-[11px] border-transparent bg-[color-mix(in_srgb,hsl(var(--primary))_72%,black)] text-white">L2</span>
+<div class="flex-1 space-y-0.5">
+<div class="font-medium leading-snug">Apex Matters</div>
+<div class="ml-1 mt-0.5 border-l border-border pl-3">
+<div class="leading-snug">
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">Cap</span>
+<span>ex Limits</span>
+</div>
+</div>
+<div class="font-mono text-xs text-muted-foreground">
+<span>L2-</span>
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">CAP</span>
+<span>EX</span>
+</div>
+</div>
+</button>
+</li>
+<li class="rounded-lg border border-border bg-card shadow-raised">
+<button type="button" class="flex w-full items-start gap-2 rounded-lg px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" aria-label="View clause: Capital &amp; Debt &gt; Capital Structure (Authorized)">
+<span class="inline-flex items-center rounded-full border px-2.5 py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background min-w-10 shrink-0 justify-center text-[11px] border-transparent bg-[color-mix(in_srgb,hsl(var(--primary))_72%,black)] text-white">L2</span>
+<div class="flex-1 space-y-0.5">
+<div class="font-medium leading-snug">
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">Cap</span>
+<span>ital &amp; Debt</span>
+</div>
+<div class="ml-1 mt-0.5 border-l border-border pl-3">
+<div class="leading-snug">
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">Cap</span>
+<span>ital Structure (Authorized)</span>
+</div>
+</div>
+<div class="font-mono text-xs text-muted-foreground">
+<span>L2-</span>
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">CAP</span>
+<span>-STR</span>
+</div>
+</div>
+</button>
+</li>
+<li class="rounded-lg border border-border bg-card shadow-raised">
+<button type="button" class="flex w-full items-start gap-2 rounded-lg px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" aria-label="View clause: Capital &amp; Debt &gt; Indebtedness">
+<span class="inline-flex items-center rounded-full border px-2.5 py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background min-w-10 shrink-0 justify-center text-[11px] border-transparent bg-[color-mix(in_srgb,hsl(var(--primary))_72%,black)] text-white">L2</span>
+<div class="flex-1 space-y-0.5">
+<div class="font-medium leading-snug">
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">Cap</span>
+<span>ital &amp; Debt</span>
+</div>
+<div class="ml-1 mt-0.5 border-l border-border pl-3">
+<div class="leading-snug">Indebtedness</div>
+</div>
+<div class="font-mono text-xs text-muted-foreground">L2-DEBT</div>
+</div>
+</button>
+</li>
+<li class="rounded-lg border border-border bg-card shadow-raised">
+<button type="button" class="flex w-full items-start gap-2 rounded-lg px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" aria-label="View clause: Apex Matters &gt; Capex Limits &gt; Annual CAP-EX">
+<span class="inline-flex items-center rounded-full border px-2.5 py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background min-w-10 shrink-0 justify-center text-[11px] border-transparent bg-primary text-white">L3</span>
+<div class="flex-1 space-y-0.5">
+<div class="font-medium leading-snug">Apex Matters</div>
+<div class="ml-1 mt-0.5 border-l border-border pl-3">
+<div class="leading-snug">
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">Cap</span>
+<span>ex Limits</span>
+</div>
+<div class="ml-3 mt-0.5 border-l border-border pl-3 leading-snug">
+<span>Annual </span>
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">CAP</span>
+<span>-EX</span>
+</div>
+</div>
+<div class="font-mono text-xs text-muted-foreground">
+<span>L3-</span>
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">CAP</span>
+<span>EX-ANNUAL</span>
+</div>
+</div>
+</button>
+</li>
+<li class="rounded-lg border border-border bg-card shadow-raised">
+<button type="button" class="flex w-full items-start gap-2 rounded-lg px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" aria-label="View clause: Capital &amp; Debt &gt; Capital Structure (Authorized) &gt; Authorized Capital">
+<span class="inline-flex items-center rounded-full border px-2.5 py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background min-w-10 shrink-0 justify-center text-[11px] border-transparent bg-primary text-white">L3</span>
+<div class="flex-1 space-y-0.5">
+<div class="font-medium leading-snug">
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">Cap</span>
+<span>ital &amp; Debt</span>
+</div>
+<div class="ml-1 mt-0.5 border-l border-border pl-3">
+<div class="leading-snug">
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">Cap</span>
+<span>ital Structure (Authorized)</span>
+</div>
+<div class="ml-3 mt-0.5 border-l border-border pl-3 leading-snug">
+<span>Authorized </span>
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">Cap</span>
+<span>ital</span>
+</div>
+</div>
+<div class="font-mono text-xs text-muted-foreground">
+<span>L3-AUTH-</span>
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">CAP</span>
+</div>
+</div>
+</button>
+</li>
+<li class="rounded-lg border border-border bg-card shadow-raised">
+<button type="button" class="flex w-full items-start gap-2 rounded-lg px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" aria-label="View clause: Capital &amp; Debt &gt; Capital Structure (Authorized) &gt; Capitalization; Cap Table">
+<span class="inline-flex items-center rounded-full border px-2.5 py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background min-w-10 shrink-0 justify-center text-[11px] border-transparent bg-primary text-white">L3</span>
+<div class="flex-1 space-y-0.5">
+<div class="font-medium leading-snug">
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">Cap</span>
+<span>ital &amp; Debt</span>
+</div>
+<div class="ml-1 mt-0.5 border-l border-border pl-3">
+<div class="leading-snug">
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">Cap</span>
+<span>ital Structure (Authorized)</span>
+</div>
+<div class="ml-3 mt-0.5 border-l border-border pl-3 leading-snug">
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">Cap</span>
+<span>italization; </span>
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">Cap</span>
+<span> Table</span>
+</div>
+</div>
+<div class="font-mono text-xs text-muted-foreground">
+<span>L3-</span>
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">CAP</span>
+<span>-TABLE</span>
+</div>
+</div>
+</button>
+</li>
+<li class="rounded-lg border border-border bg-card shadow-raised">
+<button type="button" class="flex w-full items-start gap-2 rounded-lg px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" aria-label="View clause: Capital &amp; Debt &gt; Indebtedness &gt; No Debt">
+<span class="inline-flex items-center rounded-full border px-2.5 py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background min-w-10 shrink-0 justify-center text-[11px] border-transparent bg-primary text-white">L3</span>
+<div class="flex-1 space-y-0.5">
+<div class="font-medium leading-snug">
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">Cap</span>
+<span>ital &amp; Debt</span>
+</div>
+<div class="ml-1 mt-0.5 border-l border-border pl-3">
+<div class="leading-snug">Indebtedness</div>
+<div class="ml-3 mt-0.5 border-l border-border pl-3 leading-snug">No Debt</div>
+</div>
+<div class="font-mono text-xs text-muted-foreground">L3-NO-DEBT</div>
+</div>
+</button>
+</li>
+</ul>
+</div>
+</div>
+</section>
+<section aria-labelledby="taxonomy-tree">
+<div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+<div class="space-y-1">
+<h2 id="taxonomy-tree" class="text-xl">Taxonomy Tree View</h2>
+<p class="text-sm text-muted-foreground">2 categories · 3 groups · 4 types</p>
+</div>
+<div class="flex flex-wrap items-center gap-3 sm:justify-end">
+<div class="flex items-center gap-2">
+<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium ring-offset-background transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground py-2 h-10 px-3" type="button" aria-label="Copy taxonomy tree as text">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-copy h-4 w-4" aria-hidden="true">
+<rect width="14" height="14" x="8" y="8" rx="2" ry="2">
+</rect>
+<path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2">
+</path>
+</svg>Copy</button>
+<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium ring-offset-background transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground py-2 h-10 px-3" type="button" aria-label="Download taxonomy tree as a text file">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-download h-4 w-4" aria-hidden="true">
+<path d="M12 15V3">
+</path>
+<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4">
+</path>
+<path d="m7 10 5 5 5-5">
+</path>
+</svg>Download</button>
+<span class="sr-only" role="status" aria-live="polite">
+</span>
+</div>
+<div dir="ltr" role="radiogroup" aria-label="Taxonomy view" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Tree</button>
+<button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Tile</button>
+</div>
+</div>
+</div>
+<div class="mt-4" aria-busy="false">
+<div class="rounded-xl border border-border bg-card shadow-raised p-2 sm:p-3">
+<div class="flex justify-end pb-1 pr-10" aria-hidden="true">
+<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Sections</p>
+</div>
+<ul class="space-y-3">
+<li>
+<div id="taxonomy-l1-L1-CAP" class="group flex items-center gap-2 rounded-lg pl-2 pr-1 transition-colors duration-700 hover:bg-accent/60 ring-1 ring-transparent">
+<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<span class="text-foreground font-semibold">Capital &amp; Debt</span>
+<span class="font-mono text-[11px] text-muted-foreground">L1-CAP</span>
+</button>
+<span class="shrink-0 text-xs tabular-nums text-muted-foreground" aria-label="12,000 sections">12,000</span>
+<span class="w-8 shrink-0" aria-hidden="true">
+</span>
+</div>
+<ul class="ml-3 mt-1 space-y-1 border-l border-border pl-3">
+<li>
+<div id="taxonomy-l2-L2-CAP-STR" class="group flex items-center gap-2 rounded-lg pl-2 pr-1 transition-colors duration-700 hover:bg-accent/60 ring-1 ring-transparent">
+<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<span class="text-foreground font-medium">Capital Structure (Authorized)</span>
+<span class="font-mono text-[11px] text-muted-foreground">L2-CAP-STR</span>
+</button>
+<span class="shrink-0 text-xs tabular-nums text-muted-foreground" aria-label="1,500 sections">1,500</span>
+<span class="w-8 shrink-0" aria-hidden="true">
+</span>
+</div>
+<ul class="ml-3 mt-0.5 space-y-0.5 border-l border-dashed border-border pl-3">
+<li>
+<div id="taxonomy-l3-L3-AUTH-CAP" class="group flex items-center gap-2 rounded-lg pl-2 pr-1 transition-colors duration-700 hover:bg-accent/60 ring-1 ring-transparent">
+<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<span class="text-foreground">Authorized Capital</span>
+<span class="font-mono text-[11px] text-muted-foreground">L3-AUTH-CAP</span>
+</button>
+<span class="shrink-0 text-xs tabular-nums text-muted-foreground" aria-label="1,234 sections">1,234</span>
+<a aria-label="Find Authorized Capital in search" title="Find in search" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" href="/search?standard_id=L3-AUTH-CAP" data-discover="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search h-4 w-4" aria-hidden="true">
+<path d="m21 21-4.34-4.34">
+</path>
+<circle cx="11" cy="11" r="8">
+</circle>
+</svg>
+</a>
+</div>
+</li>
+<li>
+<div id="taxonomy-l3-L3-CAP-TABLE" class="group flex items-center gap-2 rounded-lg pl-2 pr-1 transition-colors duration-700 hover:bg-accent/60 ring-1 ring-transparent">
+<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<span class="text-foreground">Capitalization; Cap Table</span>
+<span class="font-mono text-[11px] text-muted-foreground">L3-CAP-TABLE</span>
+</button>
+<span class="shrink-0 text-xs tabular-nums text-muted-foreground" aria-label="0 sections">0</span>
+<a aria-label="Find Capitalization; Cap Table in search" title="Find in search" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" href="/search?standard_id=L3-CAP-TABLE" data-discover="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search h-4 w-4" aria-hidden="true">
+<path d="m21 21-4.34-4.34">
+</path>
+<circle cx="11" cy="11" r="8">
+</circle>
+</svg>
+</a>
+</div>
+</li>
+</ul>
+</li>
+<li>
+<div id="taxonomy-l2-L2-DEBT" class="group flex items-center gap-2 rounded-lg pl-2 pr-1 transition-colors duration-700 hover:bg-accent/60 ring-1 ring-transparent">
+<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<span class="text-foreground font-medium">Indebtedness</span>
+<span class="font-mono text-[11px] text-muted-foreground">L2-DEBT</span>
+</button>
+<span class="shrink-0 text-xs tabular-nums text-muted-foreground" aria-label="0 sections">0</span>
+<span class="w-8 shrink-0" aria-hidden="true">
+</span>
+</div>
+<ul class="ml-3 mt-0.5 space-y-0.5 border-l border-dashed border-border pl-3">
+<li>
+<div id="taxonomy-l3-L3-NO-DEBT" class="group flex items-center gap-2 rounded-lg pl-2 pr-1 transition-colors duration-700 hover:bg-accent/60 ring-1 ring-transparent">
+<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<span class="text-foreground">No Debt</span>
+<span class="font-mono text-[11px] text-muted-foreground">L3-NO-DEBT</span>
+</button>
+<span class="shrink-0 text-xs tabular-nums text-muted-foreground" aria-label="0 sections">0</span>
+<a aria-label="Find No Debt in search" title="Find in search" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" href="/search?standard_id=L3-NO-DEBT" data-discover="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search h-4 w-4" aria-hidden="true">
+<path d="m21 21-4.34-4.34">
+</path>
+<circle cx="11" cy="11" r="8">
+</circle>
+</svg>
+</a>
+</div>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li>
+<div id="taxonomy-l1-L1-APEX" class="group flex items-center gap-2 rounded-lg pl-2 pr-1 transition-colors duration-700 hover:bg-accent/60 ring-1 ring-transparent">
+<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<span class="text-foreground font-semibold">Apex Matters</span>
+<span class="font-mono text-[11px] text-muted-foreground">L1-APEX</span>
+</button>
+<span class="shrink-0 text-xs tabular-nums text-muted-foreground" aria-label="0 sections">0</span>
+<span class="w-8 shrink-0" aria-hidden="true">
+</span>
+</div>
+<ul class="ml-3 mt-1 space-y-1 border-l border-border pl-3">
+<li>
+<div id="taxonomy-l2-L2-CAPEX" class="group flex items-center gap-2 rounded-lg pl-2 pr-1 transition-colors duration-700 hover:bg-accent/60 ring-1 ring-transparent">
+<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<span class="text-foreground font-medium">Capex Limits</span>
+<span class="font-mono text-[11px] text-muted-foreground">L2-CAPEX</span>
+</button>
+<span class="shrink-0 text-xs tabular-nums text-muted-foreground" aria-label="0 sections">0</span>
+<span class="w-8 shrink-0" aria-hidden="true">
+</span>
+</div>
+<ul class="ml-3 mt-0.5 space-y-0.5 border-l border-dashed border-border pl-3">
+<li>
+<div id="taxonomy-l3-L3-CAPEX-ANNUAL" class="group flex items-center gap-2 rounded-lg pl-2 pr-1 transition-colors duration-700 hover:bg-accent/60 ring-1 ring-transparent">
+<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<span class="text-foreground">Annual CAP-EX</span>
+<span class="font-mono text-[11px] text-muted-foreground">L3-CAPEX-ANNUAL</span>
+</button>
+<span class="shrink-0 text-xs tabular-nums text-muted-foreground" aria-label="1 section">1</span>
+<a aria-label="Find Annual CAP-EX in search" title="Find in search" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" href="/search?standard_id=L3-CAPEX-ANNUAL" data-discover="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search h-4 w-4" aria-hidden="true">
+<path d="m21 21-4.34-4.34">
+</path>
+<circle cx="11" cy="11" r="8">
+</circle>
+</svg>
+</a>
+</div>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</div>
+</div>
+</section>
+</div>
+</div>
+</div>
+</div>"
+`;
+
+exports[`Taxonomy markup > renders the same search results, tree view and tile view > single-result search 1`] = `
+"<div class="app-frame flex-1 py-8">
+<header class="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
+<div class="min-w-0">
+<h1 class="text-[clamp(1.625rem,1.25rem+1.25vw,2rem)] font-semibold leading-tight tracking-tight text-foreground">Taxonomy</h1>
+<div class="mt-2 text-sm text-muted-foreground sm:text-base">Pull the latest taxonomy via the <span class="font-mono text-sm text-foreground">/v1/taxonomy</span> API route. See the <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5" href="http://localhost:3001/docs/pandects/get-taxonomy">Docs<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<path d="M7 7h10v10">
+</path>
+<path d="M7 17 17 7">
+</path>
+</svg>
+<span class="sr-only"> (opens in a new tab)</span>
+</a> for usage details.</div>
+</div>
+<div class="flex shrink-0 flex-wrap items-center gap-2">
+<div dir="ltr" role="radiogroup" aria-label="Taxonomy mode" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Main</button>
+<button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Tax</button>
+</div>
+</div>
+</header>
+<div class="w-full">
+<div class="lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-8">
+<div class="grid min-w-0 gap-6">
+<section aria-labelledby="taxonomy-controls" role="search">
+<label class="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 sr-only" id="taxonomy-controls" for="taxonomy-search-input">Find a section class</label>
+<div class="relative">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true">
+<path d="m21 21-4.34-4.34">
+</path>
+<circle cx="11" cy="11" r="8">
+</circle>
+</svg>
+<input class="flex w-full rounded-lg border border-input bg-background px-3 py-2 ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 h-11 pl-10 pr-4 text-base md:text-sm" id="taxonomy-search-input" placeholder="Search section types or taxonomy IDs" autocomplete="off" value="debt">
+</div>
+<div class="mt-3 rounded-xl border border-border bg-card shadow-raised p-3" aria-live="polite" aria-atomic="true">
+<div class="space-y-2">
+<p class="text-xs font-medium text-muted-foreground">6 results</p>
+<ul class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+<li class="rounded-lg border border-border bg-card shadow-raised">
+<button type="button" class="flex w-full items-start gap-2 rounded-lg px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" aria-label="View clause: Capital &amp; Debt">
+<span class="inline-flex items-center rounded-full border px-2.5 py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background min-w-10 shrink-0 justify-center text-[11px] border-transparent bg-[color-mix(in_srgb,hsl(var(--primary))_45%,black)] text-white">L1</span>
+<div class="flex-1 space-y-0.5">
+<div class="font-medium leading-snug">
+<span>Capital &amp; </span>
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">Debt</span>
+</div>
+<div class="font-mono text-xs text-muted-foreground">L1-CAP</div>
+</div>
+</button>
+</li>
+<li class="rounded-lg border border-border bg-card shadow-raised">
+<button type="button" class="flex w-full items-start gap-2 rounded-lg px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" aria-label="View clause: Capital &amp; Debt &gt; Capital Structure (Authorized)">
+<span class="inline-flex items-center rounded-full border px-2.5 py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background min-w-10 shrink-0 justify-center text-[11px] border-transparent bg-[color-mix(in_srgb,hsl(var(--primary))_72%,black)] text-white">L2</span>
+<div class="flex-1 space-y-0.5">
+<div class="font-medium leading-snug">
+<span>Capital &amp; </span>
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">Debt</span>
+</div>
+<div class="ml-1 mt-0.5 border-l border-border pl-3">
+<div class="leading-snug">Capital Structure (Authorized)</div>
+</div>
+<div class="font-mono text-xs text-muted-foreground">L2-CAP-STR</div>
+</div>
+</button>
+</li>
+<li class="rounded-lg border border-border bg-card shadow-raised">
+<button type="button" class="flex w-full items-start gap-2 rounded-lg px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" aria-label="View clause: Capital &amp; Debt &gt; Indebtedness">
+<span class="inline-flex items-center rounded-full border px-2.5 py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background min-w-10 shrink-0 justify-center text-[11px] border-transparent bg-[color-mix(in_srgb,hsl(var(--primary))_72%,black)] text-white">L2</span>
+<div class="flex-1 space-y-0.5">
+<div class="font-medium leading-snug">
+<span>Capital &amp; </span>
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">Debt</span>
+</div>
+<div class="ml-1 mt-0.5 border-l border-border pl-3">
+<div class="leading-snug">
+<span>In</span>
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">debt</span>
+<span>edness</span>
+</div>
+</div>
+<div class="font-mono text-xs text-muted-foreground">
+<span>L2-</span>
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">DEBT</span>
+</div>
+</div>
+</button>
+</li>
+<li class="rounded-lg border border-border bg-card shadow-raised">
+<button type="button" class="flex w-full items-start gap-2 rounded-lg px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" aria-label="View clause: Capital &amp; Debt &gt; Capital Structure (Authorized) &gt; Authorized Capital">
+<span class="inline-flex items-center rounded-full border px-2.5 py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background min-w-10 shrink-0 justify-center text-[11px] border-transparent bg-primary text-white">L3</span>
+<div class="flex-1 space-y-0.5">
+<div class="font-medium leading-snug">
+<span>Capital &amp; </span>
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">Debt</span>
+</div>
+<div class="ml-1 mt-0.5 border-l border-border pl-3">
+<div class="leading-snug">Capital Structure (Authorized)</div>
+<div class="ml-3 mt-0.5 border-l border-border pl-3 leading-snug">Authorized Capital</div>
+</div>
+<div class="font-mono text-xs text-muted-foreground">L3-AUTH-CAP</div>
+</div>
+</button>
+</li>
+<li class="rounded-lg border border-border bg-card shadow-raised">
+<button type="button" class="flex w-full items-start gap-2 rounded-lg px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" aria-label="View clause: Capital &amp; Debt &gt; Capital Structure (Authorized) &gt; Capitalization; Cap Table">
+<span class="inline-flex items-center rounded-full border px-2.5 py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background min-w-10 shrink-0 justify-center text-[11px] border-transparent bg-primary text-white">L3</span>
+<div class="flex-1 space-y-0.5">
+<div class="font-medium leading-snug">
+<span>Capital &amp; </span>
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">Debt</span>
+</div>
+<div class="ml-1 mt-0.5 border-l border-border pl-3">
+<div class="leading-snug">Capital Structure (Authorized)</div>
+<div class="ml-3 mt-0.5 border-l border-border pl-3 leading-snug">Capitalization; Cap Table</div>
+</div>
+<div class="font-mono text-xs text-muted-foreground">L3-CAP-TABLE</div>
+</div>
+</button>
+</li>
+<li class="rounded-lg border border-border bg-card shadow-raised">
+<button type="button" class="flex w-full items-start gap-2 rounded-lg px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" aria-label="View clause: Capital &amp; Debt &gt; Indebtedness &gt; No Debt">
+<span class="inline-flex items-center rounded-full border px-2.5 py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background min-w-10 shrink-0 justify-center text-[11px] border-transparent bg-primary text-white">L3</span>
+<div class="flex-1 space-y-0.5">
+<div class="font-medium leading-snug">
+<span>Capital &amp; </span>
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">Debt</span>
+</div>
+<div class="ml-1 mt-0.5 border-l border-border pl-3">
+<div class="leading-snug">
+<span>In</span>
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">debt</span>
+<span>edness</span>
+</div>
+<div class="ml-3 mt-0.5 border-l border-border pl-3 leading-snug">
+<span>No </span>
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">Debt</span>
+</div>
+</div>
+<div class="font-mono text-xs text-muted-foreground">
+<span>L3-NO-</span>
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">DEBT</span>
+</div>
+</div>
+</button>
+</li>
+</ul>
+</div>
+</div>
+</section>
+<section aria-labelledby="taxonomy-tree">
+<div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+<div class="space-y-1">
+<h2 id="taxonomy-tree" class="text-xl">Taxonomy Tree View</h2>
+<p class="text-sm text-muted-foreground">2 categories · 3 groups · 4 types</p>
+</div>
+<div class="flex flex-wrap items-center gap-3 sm:justify-end">
+<div class="flex items-center gap-2">
+<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium ring-offset-background transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground py-2 h-10 px-3" type="button" aria-label="Copy taxonomy tree as text">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-copy h-4 w-4" aria-hidden="true">
+<rect width="14" height="14" x="8" y="8" rx="2" ry="2">
+</rect>
+<path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2">
+</path>
+</svg>Copy</button>
+<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium ring-offset-background transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground py-2 h-10 px-3" type="button" aria-label="Download taxonomy tree as a text file">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-download h-4 w-4" aria-hidden="true">
+<path d="M12 15V3">
+</path>
+<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4">
+</path>
+<path d="m7 10 5 5 5-5">
+</path>
+</svg>Download</button>
+<span class="sr-only" role="status" aria-live="polite">
+</span>
+</div>
+<div dir="ltr" role="radiogroup" aria-label="Taxonomy view" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Tree</button>
+<button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Tile</button>
+</div>
+</div>
+</div>
+<div class="mt-4" aria-busy="false">
+<div class="rounded-xl border border-border bg-card shadow-raised p-2 sm:p-3">
+<div class="flex justify-end pb-1 pr-10" aria-hidden="true">
+<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Sections</p>
+</div>
+<ul class="space-y-3">
+<li>
+<div id="taxonomy-l1-L1-CAP" class="group flex items-center gap-2 rounded-lg pl-2 pr-1 transition-colors duration-700 hover:bg-accent/60 ring-1 ring-transparent">
+<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<span class="text-foreground font-semibold">Capital &amp; Debt</span>
+<span class="font-mono text-[11px] text-muted-foreground">L1-CAP</span>
+</button>
+<span class="shrink-0 text-xs tabular-nums text-muted-foreground" aria-label="12,000 sections">12,000</span>
+<span class="w-8 shrink-0" aria-hidden="true">
+</span>
+</div>
+<ul class="ml-3 mt-1 space-y-1 border-l border-border pl-3">
+<li>
+<div id="taxonomy-l2-L2-CAP-STR" class="group flex items-center gap-2 rounded-lg pl-2 pr-1 transition-colors duration-700 hover:bg-accent/60 ring-1 ring-transparent">
+<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<span class="text-foreground font-medium">Capital Structure (Authorized)</span>
+<span class="font-mono text-[11px] text-muted-foreground">L2-CAP-STR</span>
+</button>
+<span class="shrink-0 text-xs tabular-nums text-muted-foreground" aria-label="1,500 sections">1,500</span>
+<span class="w-8 shrink-0" aria-hidden="true">
+</span>
+</div>
+<ul class="ml-3 mt-0.5 space-y-0.5 border-l border-dashed border-border pl-3">
+<li>
+<div id="taxonomy-l3-L3-AUTH-CAP" class="group flex items-center gap-2 rounded-lg pl-2 pr-1 transition-colors duration-700 hover:bg-accent/60 ring-1 ring-transparent">
+<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<span class="text-foreground">Authorized Capital</span>
+<span class="font-mono text-[11px] text-muted-foreground">L3-AUTH-CAP</span>
+</button>
+<span class="shrink-0 text-xs tabular-nums text-muted-foreground" aria-label="1,234 sections">1,234</span>
+<a aria-label="Find Authorized Capital in search" title="Find in search" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" href="/search?standard_id=L3-AUTH-CAP" data-discover="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search h-4 w-4" aria-hidden="true">
+<path d="m21 21-4.34-4.34">
+</path>
+<circle cx="11" cy="11" r="8">
+</circle>
+</svg>
+</a>
+</div>
+</li>
+<li>
+<div id="taxonomy-l3-L3-CAP-TABLE" class="group flex items-center gap-2 rounded-lg pl-2 pr-1 transition-colors duration-700 hover:bg-accent/60 ring-1 ring-transparent">
+<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<span class="text-foreground">Capitalization; Cap Table</span>
+<span class="font-mono text-[11px] text-muted-foreground">L3-CAP-TABLE</span>
+</button>
+<span class="shrink-0 text-xs tabular-nums text-muted-foreground" aria-label="0 sections">0</span>
+<a aria-label="Find Capitalization; Cap Table in search" title="Find in search" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" href="/search?standard_id=L3-CAP-TABLE" data-discover="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search h-4 w-4" aria-hidden="true">
+<path d="m21 21-4.34-4.34">
+</path>
+<circle cx="11" cy="11" r="8">
+</circle>
+</svg>
+</a>
+</div>
+</li>
+</ul>
+</li>
+<li>
+<div id="taxonomy-l2-L2-DEBT" class="group flex items-center gap-2 rounded-lg pl-2 pr-1 transition-colors duration-700 hover:bg-accent/60 ring-1 ring-transparent">
+<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<span class="text-foreground font-medium">Indebtedness</span>
+<span class="font-mono text-[11px] text-muted-foreground">L2-DEBT</span>
+</button>
+<span class="shrink-0 text-xs tabular-nums text-muted-foreground" aria-label="0 sections">0</span>
+<span class="w-8 shrink-0" aria-hidden="true">
+</span>
+</div>
+<ul class="ml-3 mt-0.5 space-y-0.5 border-l border-dashed border-border pl-3">
+<li>
+<div id="taxonomy-l3-L3-NO-DEBT" class="group flex items-center gap-2 rounded-lg pl-2 pr-1 transition-colors duration-700 hover:bg-accent/60 ring-1 ring-transparent">
+<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<span class="text-foreground">No Debt</span>
+<span class="font-mono text-[11px] text-muted-foreground">L3-NO-DEBT</span>
+</button>
+<span class="shrink-0 text-xs tabular-nums text-muted-foreground" aria-label="0 sections">0</span>
+<a aria-label="Find No Debt in search" title="Find in search" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" href="/search?standard_id=L3-NO-DEBT" data-discover="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search h-4 w-4" aria-hidden="true">
+<path d="m21 21-4.34-4.34">
+</path>
+<circle cx="11" cy="11" r="8">
+</circle>
+</svg>
+</a>
+</div>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li>
+<div id="taxonomy-l1-L1-APEX" class="group flex items-center gap-2 rounded-lg pl-2 pr-1 transition-colors duration-700 hover:bg-accent/60 ring-1 ring-transparent">
+<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<span class="text-foreground font-semibold">Apex Matters</span>
+<span class="font-mono text-[11px] text-muted-foreground">L1-APEX</span>
+</button>
+<span class="shrink-0 text-xs tabular-nums text-muted-foreground" aria-label="0 sections">0</span>
+<span class="w-8 shrink-0" aria-hidden="true">
+</span>
+</div>
+<ul class="ml-3 mt-1 space-y-1 border-l border-border pl-3">
+<li>
+<div id="taxonomy-l2-L2-CAPEX" class="group flex items-center gap-2 rounded-lg pl-2 pr-1 transition-colors duration-700 hover:bg-accent/60 ring-1 ring-transparent">
+<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<span class="text-foreground font-medium">Capex Limits</span>
+<span class="font-mono text-[11px] text-muted-foreground">L2-CAPEX</span>
+</button>
+<span class="shrink-0 text-xs tabular-nums text-muted-foreground" aria-label="0 sections">0</span>
+<span class="w-8 shrink-0" aria-hidden="true">
+</span>
+</div>
+<ul class="ml-3 mt-0.5 space-y-0.5 border-l border-dashed border-border pl-3">
+<li>
+<div id="taxonomy-l3-L3-CAPEX-ANNUAL" class="group flex items-center gap-2 rounded-lg pl-2 pr-1 transition-colors duration-700 hover:bg-accent/60 ring-1 ring-transparent">
+<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<span class="text-foreground">Annual CAP-EX</span>
+<span class="font-mono text-[11px] text-muted-foreground">L3-CAPEX-ANNUAL</span>
+</button>
+<span class="shrink-0 text-xs tabular-nums text-muted-foreground" aria-label="1 section">1</span>
+<a aria-label="Find Annual CAP-EX in search" title="Find in search" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" href="/search?standard_id=L3-CAPEX-ANNUAL" data-discover="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search h-4 w-4" aria-hidden="true">
+<path d="m21 21-4.34-4.34">
+</path>
+<circle cx="11" cy="11" r="8">
+</circle>
+</svg>
+</a>
+</div>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</div>
+</div>
+</section>
+</div>
+</div>
+</div>
+</div>"
+`;
+
+exports[`Taxonomy markup > renders the same search results, tree view and tile view > tile view 1`] = `
+"<div class="app-frame flex-1 py-8">
+<header class="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
+<div class="min-w-0">
+<h1 class="text-[clamp(1.625rem,1.25rem+1.25vw,2rem)] font-semibold leading-tight tracking-tight text-foreground">Taxonomy</h1>
+<div class="mt-2 text-sm text-muted-foreground sm:text-base">Pull the latest taxonomy via the <span class="font-mono text-sm text-foreground">/v1/taxonomy</span> API route. See the <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5" href="http://localhost:3001/docs/pandects/get-taxonomy">Docs<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<path d="M7 7h10v10">
+</path>
+<path d="M7 17 17 7">
+</path>
+</svg>
+<span class="sr-only"> (opens in a new tab)</span>
+</a> for usage details.</div>
+</div>
+<div class="flex shrink-0 flex-wrap items-center gap-2">
+<div dir="ltr" role="radiogroup" aria-label="Taxonomy mode" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Main</button>
+<button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Tax</button>
+</div>
+</div>
+</header>
+<div class="w-full">
+<div class="lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-8">
+<div class="grid min-w-0 gap-6">
+<section aria-labelledby="taxonomy-controls" role="search">
+<label class="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 sr-only" id="taxonomy-controls" for="taxonomy-search-input">Find a section class</label>
+<div class="relative">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true">
+<path d="m21 21-4.34-4.34">
+</path>
+<circle cx="11" cy="11" r="8">
+</circle>
+</svg>
+<input class="flex w-full rounded-lg border border-input bg-background px-3 py-2 ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 h-11 pl-10 pr-4 text-base md:text-sm" id="taxonomy-search-input" placeholder="Search section types or taxonomy IDs" autocomplete="off" value="debt">
+</div>
+<div class="mt-3 rounded-xl border border-border bg-card shadow-raised p-3" aria-live="polite" aria-atomic="true">
+<div class="space-y-2">
+<p class="text-xs font-medium text-muted-foreground">6 results</p>
+<ul class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+<li class="rounded-lg border border-border bg-card shadow-raised">
+<button type="button" class="flex w-full items-start gap-2 rounded-lg px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" aria-label="View clause: Capital &amp; Debt">
+<span class="inline-flex items-center rounded-full border px-2.5 py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background min-w-10 shrink-0 justify-center text-[11px] border-transparent bg-[color-mix(in_srgb,hsl(var(--primary))_45%,black)] text-white">L1</span>
+<div class="flex-1 space-y-0.5">
+<div class="font-medium leading-snug">
+<span>Capital &amp; </span>
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">Debt</span>
+</div>
+<div class="font-mono text-xs text-muted-foreground">L1-CAP</div>
+</div>
+</button>
+</li>
+<li class="rounded-lg border border-border bg-card shadow-raised">
+<button type="button" class="flex w-full items-start gap-2 rounded-lg px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" aria-label="View clause: Capital &amp; Debt &gt; Capital Structure (Authorized)">
+<span class="inline-flex items-center rounded-full border px-2.5 py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background min-w-10 shrink-0 justify-center text-[11px] border-transparent bg-[color-mix(in_srgb,hsl(var(--primary))_72%,black)] text-white">L2</span>
+<div class="flex-1 space-y-0.5">
+<div class="font-medium leading-snug">
+<span>Capital &amp; </span>
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">Debt</span>
+</div>
+<div class="ml-1 mt-0.5 border-l border-border pl-3">
+<div class="leading-snug">Capital Structure (Authorized)</div>
+</div>
+<div class="font-mono text-xs text-muted-foreground">L2-CAP-STR</div>
+</div>
+</button>
+</li>
+<li class="rounded-lg border border-border bg-card shadow-raised">
+<button type="button" class="flex w-full items-start gap-2 rounded-lg px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" aria-label="View clause: Capital &amp; Debt &gt; Indebtedness">
+<span class="inline-flex items-center rounded-full border px-2.5 py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background min-w-10 shrink-0 justify-center text-[11px] border-transparent bg-[color-mix(in_srgb,hsl(var(--primary))_72%,black)] text-white">L2</span>
+<div class="flex-1 space-y-0.5">
+<div class="font-medium leading-snug">
+<span>Capital &amp; </span>
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">Debt</span>
+</div>
+<div class="ml-1 mt-0.5 border-l border-border pl-3">
+<div class="leading-snug">
+<span>In</span>
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">debt</span>
+<span>edness</span>
+</div>
+</div>
+<div class="font-mono text-xs text-muted-foreground">
+<span>L2-</span>
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">DEBT</span>
+</div>
+</div>
+</button>
+</li>
+<li class="rounded-lg border border-border bg-card shadow-raised">
+<button type="button" class="flex w-full items-start gap-2 rounded-lg px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" aria-label="View clause: Capital &amp; Debt &gt; Capital Structure (Authorized) &gt; Authorized Capital">
+<span class="inline-flex items-center rounded-full border px-2.5 py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background min-w-10 shrink-0 justify-center text-[11px] border-transparent bg-primary text-white">L3</span>
+<div class="flex-1 space-y-0.5">
+<div class="font-medium leading-snug">
+<span>Capital &amp; </span>
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">Debt</span>
+</div>
+<div class="ml-1 mt-0.5 border-l border-border pl-3">
+<div class="leading-snug">Capital Structure (Authorized)</div>
+<div class="ml-3 mt-0.5 border-l border-border pl-3 leading-snug">Authorized Capital</div>
+</div>
+<div class="font-mono text-xs text-muted-foreground">L3-AUTH-CAP</div>
+</div>
+</button>
+</li>
+<li class="rounded-lg border border-border bg-card shadow-raised">
+<button type="button" class="flex w-full items-start gap-2 rounded-lg px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" aria-label="View clause: Capital &amp; Debt &gt; Capital Structure (Authorized) &gt; Capitalization; Cap Table">
+<span class="inline-flex items-center rounded-full border px-2.5 py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background min-w-10 shrink-0 justify-center text-[11px] border-transparent bg-primary text-white">L3</span>
+<div class="flex-1 space-y-0.5">
+<div class="font-medium leading-snug">
+<span>Capital &amp; </span>
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">Debt</span>
+</div>
+<div class="ml-1 mt-0.5 border-l border-border pl-3">
+<div class="leading-snug">Capital Structure (Authorized)</div>
+<div class="ml-3 mt-0.5 border-l border-border pl-3 leading-snug">Capitalization; Cap Table</div>
+</div>
+<div class="font-mono text-xs text-muted-foreground">L3-CAP-TABLE</div>
+</div>
+</button>
+</li>
+<li class="rounded-lg border border-border bg-card shadow-raised">
+<button type="button" class="flex w-full items-start gap-2 rounded-lg px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" aria-label="View clause: Capital &amp; Debt &gt; Indebtedness &gt; No Debt">
+<span class="inline-flex items-center rounded-full border px-2.5 py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background min-w-10 shrink-0 justify-center text-[11px] border-transparent bg-primary text-white">L3</span>
+<div class="flex-1 space-y-0.5">
+<div class="font-medium leading-snug">
+<span>Capital &amp; </span>
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">Debt</span>
+</div>
+<div class="ml-1 mt-0.5 border-l border-border pl-3">
+<div class="leading-snug">
+<span>In</span>
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">debt</span>
+<span>edness</span>
+</div>
+<div class="ml-3 mt-0.5 border-l border-border pl-3 leading-snug">
+<span>No </span>
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">Debt</span>
+</div>
+</div>
+<div class="font-mono text-xs text-muted-foreground">
+<span>L3-NO-</span>
+<span class="rounded-sm bg-primary/10 font-semibold text-foreground">DEBT</span>
+</div>
+</div>
+</button>
+</li>
+</ul>
+</div>
+</div>
+</section>
+<section aria-labelledby="taxonomy-tree">
+<div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+<div class="space-y-1">
+<h2 id="taxonomy-tree" class="text-xl">Taxonomy Tree</h2>
+<p class="text-sm text-muted-foreground">2 categories · 3 groups · 4 types</p>
+</div>
+<div class="flex flex-wrap items-center gap-3 sm:justify-end">
+<div class="flex items-center gap-2">
+<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium ring-offset-background transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground py-2 h-10 px-3" type="button" aria-label="Copy taxonomy tree as text">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-copy h-4 w-4" aria-hidden="true">
+<rect width="14" height="14" x="8" y="8" rx="2" ry="2">
+</rect>
+<path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2">
+</path>
+</svg>Copy</button>
+<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium ring-offset-background transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground py-2 h-10 px-3" type="button" aria-label="Download taxonomy tree as a text file">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-download h-4 w-4" aria-hidden="true">
+<path d="M12 15V3">
+</path>
+<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4">
+</path>
+<path d="m7 10 5 5 5-5">
+</path>
+</svg>Download</button>
+<span class="sr-only" role="status" aria-live="polite">
+</span>
+</div>
+<div dir="ltr" role="radiogroup" aria-label="Taxonomy view" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Tree</button>
+<button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Tile</button>
+</div>
+</div>
+</div>
+<div class="mt-4" aria-busy="false">
+<div class="space-y-3" data-orientation="vertical">
+<div data-state="closed" data-orientation="vertical" class="rounded-xl border border-border bg-card px-0 transition-shadow duration-700 ring-1 ring-transparent" id="taxonomy-l1-L1-CAP">
+<h3 class="relative flex" data-orientation="vertical" data-state="closed">
+<button type="button" aria-expanded="false" data-state="closed" data-orientation="vertical" id="radix-_r_6_" aria-label="Toggle Capital &amp; Debt" class="absolute inset-0 rounded-lg focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 [&amp;[data-state=open]+div_.taxonomy-accordion-chevron]:rotate-180" data-radix-collection-item="">
+</button>
+<div class="pointer-events-none relative flex w-full items-center justify-between gap-4 text-left px-5 py-4">
+<div class="min-w-0 flex-1">
+<div class="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+<span class="text-lg font-semibold text-foreground">Capital &amp; Debt</span>
+<span class="inline-flex items-center gap-1">
+<span class="font-mono text-[13px] text-foreground/80">L1-CAP</span>
+<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium ring-offset-background transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden hover:bg-accent/60 h-8 w-8 text-muted-foreground hover:text-foreground pointer-events-auto" type="button" aria-label="Copy level 1 ID" title="Copy level 1 ID">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-copy" aria-hidden="true">
+<rect width="14" height="14" x="8" y="8" rx="2" ry="2">
+</rect>
+<path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2">
+</path>
+</svg>
+</button>
+<span class="sr-only" role="status" aria-live="polite">
+</span>
+</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-primary/20 bg-primary/10 text-primary">2 Groups</span>
+<span class="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-primary/20 bg-primary/10 text-primary">3 Types</span>
+</div>
+</div>
+</div>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down taxonomy-accordion-chevron h-4 w-4 shrink-0 transition-transform duration-200" aria-hidden="true">
+<path d="m6 9 6 6 6-6">
+</path>
+</svg>
+</div>
+</h3>
+<div data-state="closed" id="radix-_r_7_" hidden="" role="region" aria-labelledby="radix-_r_6_" data-orientation="vertical" class="overflow-hidden text-sm transition-all data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down data-[state=open]:overflow-visible" style="--radix-accordion-content-height: var(--radix-collapsible-content-height); --radix-accordion-content-width: var(--radix-collapsible-content-width);">
+</div>
+</div>
+<div data-state="closed" data-orientation="vertical" class="rounded-xl border border-border bg-card px-0 transition-shadow duration-700 ring-1 ring-transparent" id="taxonomy-l1-L1-APEX">
+<h3 class="relative flex" data-orientation="vertical" data-state="closed">
+<button type="button" aria-expanded="false" data-state="closed" data-orientation="vertical" id="radix-_r_8_" aria-label="Toggle Apex Matters" class="absolute inset-0 rounded-lg focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 [&amp;[data-state=open]+div_.taxonomy-accordion-chevron]:rotate-180" data-radix-collection-item="">
+</button>
+<div class="pointer-events-none relative flex w-full items-center justify-between gap-4 text-left px-5 py-4">
+<div class="min-w-0 flex-1">
+<div class="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+<span class="text-lg font-semibold text-foreground">Apex Matters</span>
+<span class="inline-flex items-center gap-1">
+<span class="font-mono text-[13px] text-foreground/80">L1-APEX</span>
+<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium ring-offset-background transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden hover:bg-accent/60 h-8 w-8 text-muted-foreground hover:text-foreground pointer-events-auto" type="button" aria-label="Copy level 1 ID" title="Copy level 1 ID">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-copy" aria-hidden="true">
+<rect width="14" height="14" x="8" y="8" rx="2" ry="2">
+</rect>
+<path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2">
+</path>
+</svg>
+</button>
+<span class="sr-only" role="status" aria-live="polite">
+</span>
+</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-primary/20 bg-primary/10 text-primary">1 Groups</span>
+<span class="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-primary/20 bg-primary/10 text-primary">1 Types</span>
+</div>
+</div>
+</div>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down taxonomy-accordion-chevron h-4 w-4 shrink-0 transition-transform duration-200" aria-hidden="true">
+<path d="m6 9 6 6 6-6">
+</path>
+</svg>
+</div>
+</h3>
+<div data-state="closed" id="radix-_r_9_" hidden="" role="region" aria-labelledby="radix-_r_8_" data-orientation="vertical" class="overflow-hidden text-sm transition-all data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down data-[state=open]:overflow-visible" style="--radix-accordion-content-height: var(--radix-collapsible-content-height); --radix-accordion-content-width: var(--radix-collapsible-content-width);">
+</div>
+</div>
+</div>
+</div>
+</section>
+</div>
+</div>
+</div>
+</div>"
+`;

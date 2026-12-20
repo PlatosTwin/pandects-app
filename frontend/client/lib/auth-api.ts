@@ -1,6 +1,5 @@
 import type { components } from "@shared/api.gen";
-import { apiUrl } from "@/lib/api-config";
-import { apiFetchJson } from "@/lib/api/client";
+import { apiDelete, apiGet, apiPost } from "@/lib/api/client";
 import type { UsagePeriod } from "@/lib/auth-types";
 
 // Response types are generated from the backend spec (shared/api.gen.ts).
@@ -36,139 +35,66 @@ export type McpTokenResult = Pick<
 };
 
 export async function fetchMe() {
-  return apiFetchJson<Schemas["AuthMeResponse"]>(apiUrl("v1/auth/me"));
+  return apiGet<Schemas["AuthMeResponse"]>("v1/auth/me");
 }
 
 export async function logoutSession() {
-  return apiFetchJson<AuthStatusResponse>(apiUrl("v1/auth/logout"), { method: "POST" });
+  return apiPost<AuthStatusResponse>("v1/auth/logout");
 }
 
 export async function listApiKeys() {
-  return apiFetchJson<Schemas["AuthApiKeysResponse"]>(apiUrl("v1/auth/api-keys"));
+  return apiGet<Schemas["AuthApiKeysResponse"]>("v1/auth/api-keys");
 }
 
 export async function createApiKey(name?: string) {
-  return apiFetchJson<Schemas["AuthCreateApiKeyResponse"]>(apiUrl("v1/auth/api-keys"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name }),
-  });
+  return apiPost<Schemas["AuthCreateApiKeyResponse"]>("v1/auth/api-keys", { name });
 }
 
 export async function revokeApiKey(id: string) {
-  return apiFetchJson<AuthStatusResponse>(apiUrl(`v1/auth/api-keys/${id}`), {
-    method: "DELETE",
-  });
+  return apiDelete<AuthStatusResponse>(`v1/auth/api-keys/${id}`);
 }
 
 export async function permanentlyDeleteApiKey(id: string) {
-  return apiFetchJson<AuthStatusResponse>(apiUrl(`v1/auth/api-keys/${id}/permanent`), {
-    method: "DELETE",
-  });
+  return apiDelete<AuthStatusResponse>(`v1/auth/api-keys/${id}/permanent`);
 }
 
 export async function fetchUsage(params?: { period?: UsagePeriod; apiKeyId?: string }) {
-  const query = new URLSearchParams();
-  if (params?.period) query.set("period", params.period);
-  if (params?.apiKeyId) query.set("api_key_id", params.apiKeyId);
-  const suffix = query.toString();
-  return apiFetchJson<Schemas["AuthUsageResponse"]>(
-    apiUrl(`v1/auth/usage${suffix ? `?${suffix}` : ""}`),
-  );
-}
-
-export async function fetchOAuthConsentClient(params: { client_id: string; redirect_uri: string }) {
-  const query = new URLSearchParams(params);
-  return apiFetchJson<Schemas["AuthOAuthConsentClientResponse"]>(
-    apiUrl(`v1/auth/oauth/consent/client?${query.toString()}`),
-  );
-}
-
-export async function grantOAuthConsent(payload: {
-  client_id: string;
-  redirect_uri: string;
-  scope: string;
-}) {
-  return apiFetchJson<Schemas["AuthOAuthConsentResponse"]>(
-    apiUrl("v1/auth/oauth/consent"),
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    },
-  );
-}
-
-export async function deleteAccount(payload: { confirm: string }) {
-  return apiFetchJson<AuthStatusResponse>(apiUrl("v1/auth/account/delete"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+  return apiGet<Schemas["AuthUsageResponse"]>("v1/auth/usage", {
+    // A blank value means "not set": leave it out of the query.
+    period: params?.period || undefined,
+    api_key_id: params?.apiKeyId || undefined,
   });
 }
 
-export async function startZitadelWebsiteAuth(
-  nextPath = "/account",
-  provider: "google" | "email" = "email",
-  prompt?: "login" | "create" | "select_account",
+export async function fetchOAuthConsentClient(
+  params: Pick<Schemas["AuthOAuthConsentBody"], "client_id" | "redirect_uri">,
 ) {
-  const query = new URLSearchParams({ next: nextPath, provider });
-  if (prompt) query.set("prompt", prompt);
-  return apiFetchJson<Schemas["AuthAuthorizeUrlResponse"]>(
-    apiUrl(`v1/auth/zitadel/start?${query.toString()}`),
+  return apiGet<Schemas["AuthOAuthConsentClientResponse"]>(
+    "v1/auth/oauth/consent/client",
+    { client_id: params.client_id, redirect_uri: params.redirect_uri },
   );
+}
+
+export async function grantOAuthConsent(payload: Schemas["AuthOAuthConsentBody"]) {
+  return apiPost<Schemas["AuthOAuthConsentResponse"]>("v1/auth/oauth/consent", payload);
+}
+
+export async function deleteAccount(payload: Schemas["AuthDeleteAccount"]) {
+  return apiPost<AuthStatusResponse>("v1/auth/account/delete", payload);
 }
 
 export async function startZitadelGoogleWebsiteAuth(nextPath = "/account") {
-  const query = new URLSearchParams({ next: nextPath });
-  return apiFetchJson<Schemas["AuthAuthorizeUrlResponse"]>(
-    apiUrl(`v1/auth/zitadel/google/start?${query.toString()}`),
-  );
-}
-
-export async function startMcpAccessTokenAuth(nextPath = "/account") {
-  const query = new URLSearchParams({ next: nextPath });
-  return apiFetchJson<Schemas["AuthAuthorizeUrlResponse"]>(
-    apiUrl(`v1/auth/mcp-token/start?${query.toString()}`),
-  );
-}
-
-export async function loginWithPassword(payload: {
-  email: string;
-  password: string;
-  next?: string;
-}) {
-  return apiFetchJson<WebsiteAuthResult>(apiUrl("v1/auth/login/password"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+  return apiGet<Schemas["AuthAuthorizeUrlResponse"]>("v1/auth/zitadel/google/start", {
+    next: nextPath,
   });
 }
 
-export async function signupWithPassword(payload: {
-  email: string;
-  password: string;
-  first_name?: string;
-  last_name?: string;
-  next?: string;
-  captcha_token?: string;
-}) {
-  return apiFetchJson<WebsiteAuthResult>(apiUrl("v1/auth/signup/password"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
+export async function loginWithPassword(payload: Schemas["AuthPasswordLogin"]) {
+  return apiPost<WebsiteAuthResult>("v1/auth/login/password", payload);
 }
 
-export async function requestPasswordReset(payload: {
-  email: string;
-  captcha_token?: string;
-}) {
-  return apiFetchJson<AuthStatusResponse>(apiUrl("v1/auth/password-reset/request"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
+export async function requestPasswordReset(payload: Schemas["AuthPasswordResetRequest"]) {
+  return apiPost<AuthStatusResponse>("v1/auth/password-reset/request", payload);
 }
 
 /** `AuthCaptchaSiteKeyResponse` narrowed on `enabled`: an enabled widget always has a site key. */
@@ -180,112 +106,49 @@ export type CaptchaSiteKeyResponse =
     });
 
 export async function fetchCaptchaSiteKey() {
-  return apiFetchJson<CaptchaSiteKeyResponse>(apiUrl("v1/auth/captcha/site-key"));
+  return apiGet<CaptchaSiteKeyResponse>("v1/auth/captcha/site-key");
 }
 
-export async function confirmPasswordReset(payload: {
-  user_id: string;
-  code: string;
-  password: string;
-}) {
-  return apiFetchJson<AuthStatusResponse>(apiUrl("v1/auth/password-reset/confirm"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
+export async function confirmPasswordReset(payload: Schemas["AuthPasswordResetConfirm"]) {
+  return apiPost<AuthStatusResponse>("v1/auth/password-reset/confirm", payload);
 }
 
-export async function completeZitadelWebsiteAuth(
-  payload:
-    | { code: string; state: string }
-    | { intent_id: string; intent_token: string; user_id?: string },
-) {
-  return apiFetchJson<WebsiteAuthResult | McpTokenResult>(apiUrl("v1/auth/zitadel/complete"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
+type ZitadelCompleteBody = Schemas["AuthZitadelCompleteBody"];
+
+/** The two shapes the backend accepts: a code grant, or an IdP intent. */
+export type ZitadelCompletePayload =
+  | Required<Pick<ZitadelCompleteBody, "code" | "state">>
+  | (Required<Pick<ZitadelCompleteBody, "intent_id" | "intent_token">> &
+      Pick<ZitadelCompleteBody, "user_id">);
+
+export async function completeZitadelWebsiteAuth(payload: ZitadelCompletePayload) {
+  return apiPost<WebsiteAuthResult | McpTokenResult>("v1/auth/zitadel/complete", payload);
 }
 
 export async function finalizeZitadelWebsiteAuth(legal: LegalAcceptancePayload) {
-  return apiFetchJson<WebsiteAuthResult>(apiUrl("v1/auth/zitadel/finalize"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ legal }),
-  });
+  return apiPost<WebsiteAuthResult>("v1/auth/zitadel/finalize", { legal });
 }
 
-export async function completeEmailVerification(payload: {
-  user_id: string;
-  code: string;
-  next?: string;
-}) {
-  return apiFetchJson<WebsiteAuthResult>(apiUrl("v1/auth/email/verify/confirm"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
+export async function completeEmailVerification(
+  payload: Schemas["AuthEmailVerifyConfirmBody"],
+) {
+  return apiPost<WebsiteAuthResult>("v1/auth/email/verify/confirm", payload);
 }
 
-export async function resendEmailVerification(payload: { email: string }) {
-  return apiFetchJson<Schemas["AuthVerificationResendResponse"]>(apiUrl("v1/auth/email/verify/resend"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-}
-
-export async function listExternalSubjects() {
-  return apiFetchJson<Schemas["AuthExternalSubjectsResponse"]>(
-    apiUrl("v1/auth/external-subjects"),
+export async function resendEmailVerification(payload: Schemas["AuthEmailVerifyResendBody"]) {
+  return apiPost<Schemas["AuthVerificationResendResponse"]>(
+    "v1/auth/email/verify/resend",
+    payload,
   );
-}
-
-export async function linkExternalSubject(payload: {
-  provider?: string;
-  access_token: string;
-}) {
-  return apiFetchJson<Schemas["AuthExternalLinkResponse"]>(apiUrl("v1/auth/external-subjects"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-}
-
-export async function startZitadelLink(nextPath = "/account") {
-  const query = new URLSearchParams({ next: nextPath });
-  return apiFetchJson<Schemas["AuthAuthorizeUrlResponse"]>(
-    apiUrl(`v1/auth/external-subjects/zitadel/start?${query.toString()}`),
-  );
-}
-
-export async function completeZitadelLink(payload: { code: string; state: string }) {
-  return apiFetchJson<Schemas["AuthZitadelLinkCompleteResponse"]>(apiUrl("v1/auth/external-subjects/zitadel/complete"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-}
-
-export async function unlinkExternalSubject(id: number) {
-  return apiFetchJson<AuthStatusResponse>(apiUrl(`v1/auth/external-subjects/${id}`), {
-    method: "DELETE",
-  });
 }
 
 export type FlagInaccurateSource = "search_result" | "agreement_view";
 
-export async function flagAsInaccurate(payload: {
-  source: FlagInaccurateSource;
-  agreement_uuid: string;
-  section_uuid?: string;
-  message?: string;
-  request_follow_up: boolean;
-  issue_types: string[];
-}) {
-  return apiFetchJson<AuthStatusResponse>(apiUrl("v1/auth/flag-inaccurate"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
+export async function flagAsInaccurate(
+  payload: Omit<Schemas["AuthFlagInaccurate"], "source" | "request_follow_up"> & {
+    source: FlagInaccurateSource;
+    request_follow_up: boolean;
+  },
+) {
+  return apiPost<AuthStatusResponse>("v1/auth/flag-inaccurate", payload);
 }

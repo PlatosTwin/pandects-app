@@ -7,7 +7,6 @@ vi.mock("@/lib/auth-fetch", () => ({
 
 const {
   ApiError,
-  apiFetchJson,
   apiGet,
   apiPost,
   buildApiUrl,
@@ -72,7 +71,7 @@ describe("api client", () => {
       }),
     );
 
-    const error = await apiFetchJson("https://example.com/api").catch((e: unknown) => e);
+    const error = await apiGet("https://example.com/api").catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({
       name: "ApiError",

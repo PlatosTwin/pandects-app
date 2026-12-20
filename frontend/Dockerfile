@@ -19,13 +19,6 @@ FROM base AS build
 # Vite env vars are baked in at build time; pass as Docker build args (configured in fly.toml).
 ARG VITE_API_BASE_URL
 ENV VITE_API_BASE_URL="${VITE_API_BASE_URL}"
-# "1" turns the smart reader on for every visitor (client/components/reader/reader-preferences.ts).
-ARG VITE_SMART_READER
-ENV VITE_SMART_READER="${VITE_SMART_READER}"
-
-# Install packages needed to build node modules
-RUN apt-get update -qq && \
-    apt-get install --no-install-recommends -y build-essential node-gyp pkg-config python-is-python3
 
 # Install node modules
 COPY frontend/package-lock.json frontend/package.json ./
@@ -38,9 +31,6 @@ COPY branding /app/branding
 
 # Build application
 RUN npm run build
-
-# Remove development dependencies
-RUN npm prune --omit=dev
 
 
 # Final stage for app image

@@ -1,4 +1,4 @@
-// The smart reader's view of the reader index (docs/plans/smart-reader.md,
+// The smart reader's view of the reader index (design/smart-reader.md,
 // Sections 6.3 and 6.5): stand-off anchors into the agreement XML for the
 // outline, defined terms and cross-references.
 //
@@ -7,7 +7,7 @@
 // ordinal in that container. Spans are UTF-16 offsets into the element's text
 // after entity decoding, with the non-breaking spaces the reader replaces. The
 // walk below has to match the enricher's `_collect_texts`
-// (etl/src/etl/domain/reader_index.py) exactly; reader-index.spec.ts pins both
+// (etl/src/etl/domain/reader_index/) exactly; reader-index.spec.ts pins both
 // against the same fixture.
 
 import type { components } from "@shared/api.gen";

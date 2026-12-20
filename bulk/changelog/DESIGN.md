@@ -25,8 +25,8 @@ exactly the entry a changelog should carry.
 | Bulk push pipeline | `bulk/push_to_r2.sh` | Runs schema-docs gate (step 0), dumps, uploads to R2 `pandects-bulk`, writes per-dump `*.manifest.json` + `dumps/latest.json` pointers |
 | Schema docs | `bulk/schema_docs/generate_schema_docs.py` → `pandects.dbml`, `docs/docs/guides/bulk-data-schema.md` | Already regenerated before every dump; its output is a ready-made schema fingerprint |
 | Dump provenance | `X-Pandects-Dump-Hash` header + `dump_version` body field on API responses (see `docs/docs/guides/getting-started.md`) | Every API response is already keyed to a dump sha256 — the changelog should be keyed the same way |
-| Dumps API | `GET /v1/dumps` in `backend/routes/reference_data.py` (`DumpEntrySchema`, R2-listing + TTL cache in `backend/routes/deps.py`) | Pattern to reuse for serving the changelog |
-| MCP | `_server_capabilities_payload()` in `backend/mcp/tools/__init__.py:1113`; `initialize` instructions string in `backend/mcp/routes/__init__.py:178` | Where agents learn what this server offers |
+| Dumps API | `GET /v1/dumps` in `backend/routes/reference_data.py` (`DumpEntrySchema`, R2 listing cached with `ttl_cached`) | Pattern to reuse for serving the changelog |
+| MCP | `_server_capabilities_payload()` in `backend/mcp/tools/__init__.py`; `initialize` instructions string `SERVER_INSTRUCTIONS` in `backend/mcp/tools/instructions.py` | Where agents learn what this server offers |
 | LLM docs | `docs/scripts/generate-llms-docs.js` → `llms.txt`, `llms-full.txt`, per-guide/per-endpoint md (guides are an explicit list, `GUIDES`) | Changelog guide must be added to the list |
 | Contributor/agent instructions | `CONTRIBUTING.md`, `bulk/README.md`, local (gitignored) `CLAUDE.md` | Where the "write a changelog entry" rule must live |
 
@@ -174,13 +174,13 @@ describe releases newer than the dump prod is actually serving. Serving the *pub
 receive on every response.
 
 - `GET /v1/changelog` — new blueprint in `backend/routes/reference_data.py`, cloning the
-  `/v1/dumps` pattern: fetch `dumps/changelog.json` from R2, TTL cache in
-  `backend/routes/deps.py` (same `_dumps_cache` idiom), return as JSON. Query params:
+  `/v1/dumps` pattern: fetch `dumps/changelog.json` from R2, cache it with
+  `ttl_cached` as `/v1/dumps` does, return as JSON. Query params:
   - `since=<version>` — releases newer than a version (agents catching up),
   - `dump_sha256=<hash>` — the single release matching a provenance hash (closes the loop
     with the response header).
 - `GET /v1/dumps` — add `changelog_url` to `DumpEntrySchema`
-  (`backend/schemas/public_api.py:342`) populated from the manifest.
+  (`backend/schemas/public_api.py`) populated from the manifest.
 - New marshmallow schemas (`ChangelogReleaseSchema`, `ChangelogChangeSchema`) so the
   endpoint lands in `openapi.yaml` → the per-endpoint llms md
   (`/llms/pandects/getChangelog.md`) is generated for free by `generate-llms-docs.js`.
@@ -197,9 +197,9 @@ needed initially; the docs-site changelog page is the human surface.
 ## 7. MCP integration
 
 1. **`get_server_capabilities`**: add a `changelog` section to
-   `_server_capabilities_payload()` (`backend/mcp/tools/__init__.py:1113`) and to
+   `_server_capabilities_payload()` (`backend/mcp/tools/__init__.py`) and to
    `_CAPABILITIES_SECTIONS_ALL`/defaults + output schema
-   (`backend/mcp/tools/output_schemas.py:1206`):
+   (`_server_capabilities_output_schema()` in `backend/mcp/tools/output_schemas.py`):
 
    ```json
    "changelog": {
@@ -215,7 +215,8 @@ needed initially; the docs-site changelog page is the human surface.
    Populated from the same cached R2 read as `/v1/changelog` (graceful `null`s if R2 is
    unreachable — capabilities must never 500).
 
-2. **`initialize` instructions string** (`backend/mcp/routes/__init__.py:178`): append one
+2. **`initialize` instructions string** (`SERVER_INSTRUCTIONS` in
+   `backend/mcp/tools/instructions.py`): append one
    sentence: *"Dataset and schema changes are documented in the changelog (see the
    changelog section of get_server_capabilities); check it when results seem to have
    changed across sessions."*
@@ -295,7 +296,9 @@ nothing mechanical catches is a same-cardinality value rewrite; that remains lay
 
 ## 11. Implementation checklist
 
-**Phase 1 — ship with the next monthly push (the September push documents the SPAC fix):**
+Phases 1 and 2 are done. Phase 3 is deferred.
+
+**Phase 1 (done) — ship with the next monthly push (the September push documents the SPAC fix):**
 1. `bulk/changelog/changelog.yml` seeded with the SPAC-fix entry under `unreleased` and one
    retroactive release entry for the currently published dump (fields backfilled from
    `dumps/latest.json`).
@@ -305,14 +308,14 @@ nothing mechanical catches is a same-cardinality value rewrite; that remains lay
 4. `bulk/README.md` + `CONTRIBUTING.md` + local `CLAUDE.md` rule text (§9 layer 1).
 5. `backend/tests/test_changelog.py` yml validation test.
 
-**Phase 2 — serving surfaces (independent deploy, any time after phase 1's first push):**
+**Phase 2 (done) — serving surfaces (independent deploy, any time after phase 1's first push):**
 6. `/v1/changelog` route + `changelog_url` on `/v1/dumps` + schemas/OpenAPI (§6.2).
 7. MCP capabilities `changelog` section + instructions-string sentence (§7.1–7.2).
 8. `docs/docs/guides/changelog.md` generation + `GUIDES` list entry + getting-started
    provenance paragraph (§8).
 9. CI path-guard workflow (§9 layer 2).
 
-**Phase 3 — optional:**
+**Phase 3 (deferred) — optional:**
 10. `get_changelog` MCP tool.
 11. Auto-generated schema-diff summaries (parse dbml diff into draft entries).
 12. Frontend dump-page changelog links.

@@ -5,16 +5,19 @@ from unittest.mock import Mock, patch
 import requests
 from bs4 import BeautifulSoup
 
+import etl.domain.b_html_format as b_html_format
 import etl.domain.b_pre_processing as b_pre_processing
-from etl.domain.b_pre_processing import (
-    AgreementRow,
-    ContextProtocol,
+from etl.domain.b_html_format import (
     collapse_tables,
     format_content,
     normalize_padded_quoted_terms,
     normalize_text,
-    pre_process,
     strip_rendered_navigation_chrome,
+)
+from etl.domain.b_pre_processing import (
+    AgreementRow,
+    ContextProtocol,
+    pre_process,
 )
 
 
@@ -822,93 +825,17 @@ class PreProcessingTests(unittest.TestCase):
 
         self.assertEqual(cleaned, text)
 
-    def test_format_content_uses_legacy_html_formatter_by_default(self) -> None:
-        html = "<div>ARTICLE I</div><div>THE MERGER</div>"
-
-        with patch.object(
-            b_pre_processing,
-            "_format_html_content_legacy",
-            return_value="legacy-result",
-        ) as mock_legacy, patch.object(
-            b_pre_processing,
-            "_format_html_content_rendered",
-            return_value="rendered-result",
-        ) as mock_rendered, patch.dict("os.environ", {}, clear=False):
-            text = format_content(html, is_txt=False, is_html=True)
-
-        self.assertEqual(text, "legacy-result")
-        mock_legacy.assert_called_once_with(html)
-        mock_rendered.assert_not_called()
-
-    def test_format_content_uses_rendered_html_formatter_when_gated_on(self) -> None:
-        html = "<div>ARTICLE I</div><div>THE MERGER</div>"
-
-        with patch.object(
-            b_pre_processing,
-            "_format_html_content_legacy",
-            return_value="legacy-result",
-        ) as mock_legacy, patch.object(
-            b_pre_processing,
-            "_format_html_content_rendered",
-            return_value="rendered-result",
-        ) as mock_rendered, patch.dict(
-            "os.environ",
-            {"ETL_HTML_FORMATTER_MODE": "rendered"},
-            clear=False,
-        ):
-            text = format_content(html, is_txt=False, is_html=True)
-
-        self.assertEqual(text, "rendered-result")
-        mock_rendered.assert_called_once_with(html)
-        mock_legacy.assert_not_called()
-
     def test_rendered_html_text_cleanup_strips_navigation_chrome(self) -> None:
-        dumped_dom = (
-            "<html><body><pre id=\"rendered-text\">"
+        text = b_html_format._normalize_rendered_visible_text(
             "EX-2.1 3 a2090849zex-2_1.htm EXHIBIT 2.1\n"
             "QuickLinks -- Click here to rapidly navigate through this document\n\n"
             "Execution Copy"
-            "</pre></body></html>"
         )
-
-        with patch.object(
-            b_pre_processing.subprocess,
-            "run",
-            return_value=Mock(stdout=dumped_dom),
-        ):
-            text = b_pre_processing._render_visible_html_text("<div>ignored</div>")
 
         self.assertEqual(
             text,
             "EX-2.1 3 a2090849zex-2_1.htm EXHIBIT 2.1\n\nExecution Copy",
         )
-
-    def test_pull_agreement_content_retries_read_timeout(self) -> None:
-        class _SuccessResponse:
-            text = "<html>ok</html>"
-
-            def raise_for_status(self) -> None:
-                return None
-
-        with (
-            patch.object(
-                b_pre_processing,
-                "requests_get",
-                side_effect=[requests.exceptions.ReadTimeout("slow"), _SuccessResponse()],
-            ) as mock_get,
-            patch.object(b_pre_processing, "_wait_for_sec_rate_limit_slot"),
-            patch("etl.domain.b_pre_processing.time.sleep") as mock_sleep,
-        ):
-            content = b_pre_processing.pull_agreement_content(
-                "https://www.sec.gov/Archives/test.html",
-                timeout=1.0,
-                max_attempts=2,
-                backoff_seconds=0.5,
-            )
-
-        self.assertEqual(content, "<html>ok</html>")
-        self.assertEqual(mock_get.call_count, 2)
-        mock_sleep.assert_called_once_with(0.5)
 
     def test_pre_process_skips_agreement_after_fetch_retries_exhausted(self) -> None:
         class _FakeLogger:
@@ -966,6 +893,25 @@ class PreProcessingTests(unittest.TestCase):
                 "agreement-timeout" in message and "Skipping for now" in message
                 for message in context.log.messages
             )
+        )
+
+    def test_pre_process_without_context_prints_its_log_lines(self) -> None:
+        agreements: list[AgreementRow] = [
+            AgreementRow(agreement_uuid="agreement-short", url="https://www.sec.gov/Archives/a.html"),
+        ]
+        with (
+            patch.object(b_pre_processing, "pull_agreement_content", return_value="<html></html>"),
+            patch.object(b_pre_processing, "split_to_pages", return_value=[{"content": "page"}]),
+            patch("builtins.print") as mock_print,
+        ):
+            staged_pages, pagination_statuses = pre_process(
+                None, agreements, classifier_model=Mock(), review_model=Mock()
+            )
+
+        self.assertEqual(staged_pages, [])
+        self.assertEqual(pagination_statuses, {"agreement-short": False})
+        mock_print.assert_called_once_with(
+            "Agreement agreement-short likely is not paginated. Skipping page upload."
         )
 
     def test_format_content_reads_blank_lines_inside_a_block_as_a_space(self) -> None:

@@ -1,35 +1,14 @@
 import os
-import tempfile
 import unittest
 from datetime import datetime, timedelta
 from unittest.mock import patch
 
 from sqlalchemy.exc import OperationalError
 
-
-def _set_default_env() -> None:
-    os.environ.setdefault("SKIP_MAIN_DB_REFLECTION", "1")
-    os.environ.setdefault("MARIADB_USER", "root")
-    os.environ.setdefault("MARIADB_PASSWORD", "password")
-    os.environ.setdefault("MARIADB_HOST", "127.0.0.1")
-    os.environ.setdefault("MARIADB_DATABASE", "pdx")
-    os.environ.setdefault("AUTH_SECRET_KEY", "test-auth-secret")
-    os.environ.setdefault("PUBLIC_API_BASE_URL", "http://localhost:5000")
-    os.environ.setdefault("PUBLIC_FRONTEND_BASE_URL", "http://localhost:8080")
-    os.environ.setdefault("GOOGLE_OAUTH_CLIENT_ID", "test-google-client-id")
-    os.environ.setdefault("GOOGLE_OAUTH_CLIENT_SECRET", "test-google-client-secret")
-    os.environ.setdefault("AUTH_SESSION_TRANSPORT", "bearer")
-
-
-_set_default_env()
-
-_AUTH_DB_TEMP = tempfile.NamedTemporaryFile(prefix="pandects_gate_", suffix=".sqlite", delete=False)
-_AUTH_DB_TEMP.close()
-os.environ.setdefault("AUTH_DATABASE_URI", f"sqlite:///{_AUTH_DB_TEMP.name}")
-
-
-from backend.app import create_test_app, db  # noqa: E402
-import backend.app as backend_app  # noqa: E402
+from backend.tests.support.app_case import AuthDbTestCase
+from backend.tests.support.assertions import assert_error
+from backend.app import db
+import backend.app as backend_app
 
 
 # The gate reads TEMPORARY_ACCESS_LOCKDOWN per-request, so each test forces the
@@ -37,17 +16,7 @@ import backend.app as backend_app  # noqa: E402
 _LOCKDOWN_ON = {"TEMPORARY_ACCESS_LOCKDOWN": "1"}
 
 
-class TemporaryAccessGateTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        cls.app = create_test_app(
-            config_overrides={
-                "SQLALCHEMY_BINDS": {"auth": f"sqlite:///{_AUTH_DB_TEMP.name}"},
-            }
-        )
-        with cls.app.app_context():
-            db.create_all(bind_key="auth")
-
+class TemporaryAccessGateTests(AuthDbTestCase):
     def _seed_user(self, *, user_id: str, email: str, created_at: datetime) -> None:
         with self.app.app_context():
             user = backend_app.AuthUser()
@@ -79,7 +48,7 @@ class TemporaryAccessGateTests(unittest.TestCase):
         # anonymous /me reaches the handler and returns 401, not the gate's 403.
         client = self.app.test_client()
         res = client.get("/v1/auth/me")
-        self.assertEqual(res.status_code, 401)
+        assert_error(self, res, 401, "unauthorized")
 
     @patch.dict(os.environ, _LOCKDOWN_ON)
     def test_healthz_is_not_gated(self):
@@ -91,7 +60,7 @@ class TemporaryAccessGateTests(unittest.TestCase):
     def test_unknown_bearer_token_still_blocked(self):
         client = self.app.test_client()
         res = client.get("/v1/agreements", headers={"Authorization": "Bearer not-a-session"})
-        self.assertEqual(res.status_code, 403)
+        assert_error(self, res, 403, "forbidden")
 
     @patch.dict(os.environ, _LOCKDOWN_ON)
     def test_auth_db_error_answers_503_not_lockdown_403(self):
@@ -132,7 +101,7 @@ class TemporaryAccessGateTests(unittest.TestCase):
         ):
             res = client.get("/v1/agreements", headers={"Authorization": "Bearer some-session"})
         self.assertEqual(tiers, ["user"])
-        self.assertEqual(res.status_code, 503)
+        assert_error(self, res, 503, "service_unavailable")
 
     @patch.dict(os.environ, _LOCKDOWN_ON)
     def test_auth_db_error_without_credentials_still_403(self):
@@ -144,9 +113,9 @@ class TemporaryAccessGateTests(unittest.TestCase):
             patch("backend.auth.access.db.session.get", side_effect=outage),
         ):
             res = client.get("/v1/agreements")
-            self.assertEqual(res.status_code, 403)
+            assert_error(self, res, 403, "forbidden")
             res = client.get("/v1/agreements", headers={"Authorization": "Bearer "})
-            self.assertEqual(res.status_code, 403)
+            assert_error(self, res, 403, "forbidden")
 
     def test_predates_today_helper(self):
         now = backend_app._utc_now()
@@ -172,6 +141,7 @@ class TemporaryAccessGateTests(unittest.TestCase):
             self.assertTrue(backend_app._access_account_predates_today(existing_ctx))
             self.assertFalse(backend_app._access_account_predates_today(today_ctx))
             self.assertFalse(backend_app._access_account_predates_today(anon_ctx))
+
 
 
 if __name__ == "__main__":

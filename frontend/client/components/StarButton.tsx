@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Star } from "lucide-react";
 import { useLocation } from "react-router-dom";
 
@@ -22,6 +22,7 @@ import { useFavorites } from "@/contexts/FavoritesContext";
 import { TagEditor } from "@/components/favorites/TagEditor";
 import { TagPill, TagSwatch } from "@/components/favorites/TagPill";
 import { cn } from "@/lib/utils";
+import { useStarGestures } from "@/components/use-star-gestures";
 import type { FavoriteItemType } from "@/lib/favorites-api";
 
 interface StarButtonProps {
@@ -38,9 +39,6 @@ interface StarButtonProps {
   /** Show the tag swatches under the star. Off in single-row toolbars. */
   showTagSwatches?: boolean;
 }
-
-const DOUBLE_CLICK_MS = 300;
-const TOUCH_LONG_PRESS_MS = 550;
 
 export function StarButton({
   itemType,
@@ -82,11 +80,12 @@ export function StarButton({
   const [optimisticStarred, setOptimisticStarred] = useState<boolean | null>(
     null,
   );
-  const clickTimerRef = useRef<number | null>(null);
-  const longPressTimerRef = useRef<number | null>(null);
-  const pendingClickRef = useRef<boolean>(false);
-  const ignoreSingleRef = useRef<boolean>(false);
-  const suppressNextClickRef = useRef<boolean>(false);
+  const starred = user ? isStarred(itemType, itemUuid) : false;
+  const favoriteId = favoriteIdFor(itemType, itemUuid);
+  // The optimistic value is dropped once the server state agrees with it.
+  if (optimisticStarred !== null && optimisticStarred === starred) {
+    setOptimisticStarred(null);
+  }
 
   useEffect(() => {
     if (user && itemUuid) {
@@ -100,21 +99,7 @@ export function StarButton({
     }
   }, [popoverOpen, user, ensureProjectsLoaded]);
 
-  useEffect(
-    () => () => {
-      if (clickTimerRef.current !== null) {
-        window.clearTimeout(clickTimerRef.current);
-      }
-      if (longPressTimerRef.current !== null) {
-        window.clearTimeout(longPressTimerRef.current);
-      }
-    },
-    [],
-  );
-
-  const starred = user ? isStarred(itemType, itemUuid) : false;
   const displayedStarred = optimisticStarred ?? starred;
-  const favoriteId = favoriteIdFor(itemType, itemUuid);
   const displayTags = favoriteId ? (tagsForFavorite(favoriteId) ?? []) : [];
 
   useEffect(() => {
@@ -124,11 +109,6 @@ export function StarButton({
     });
   }, [displayedStarred, favoriteId, tagsForFavorite, loadTagsForFavorite]);
 
-  useEffect(() => {
-    if (optimisticStarred !== null && optimisticStarred === starred) {
-      setOptimisticStarred(null);
-    }
-  }, [optimisticStarred, starred]);
 
   const baseContext = useCallback(
     () => ({
@@ -139,12 +119,12 @@ export function StarButton({
     [context, location.pathname, location.search],
   );
 
-  const requireSignIn = () => {
+  const requireSignIn = useCallback(() => {
     toast({
       title: "Sign in to favorite",
       description: "Sign in or create an account to star results.",
     });
-  };
+  }, [toast]);
 
   const performToggle = useCallback(async () => {
     if (!user) {
@@ -154,8 +134,9 @@ export function StarButton({
     try {
       if (displayedStarred) {
         setOptimisticStarred(false);
-        if (favoriteId) {
-          await deleteFavorite(itemType, itemUuid, favoriteId);
+        const id = favoriteIdFor(itemType, itemUuid);
+        if (id) {
+          await deleteFavorite(itemType, itemUuid, id);
         }
       } else {
         setOptimisticStarred(true);
@@ -179,48 +160,13 @@ export function StarButton({
     displayedStarred,
     itemType,
     itemUuid,
-    favoriteId,
+    favoriteIdFor,
     deleteFavorite,
     upsertFavorite,
     baseContext,
+    requireSignIn,
     toast,
   ]);
-
-  const handleClick = useCallback(
-    (event: React.MouseEvent) => {
-      event.preventDefault();
-      event.stopPropagation();
-      if (suppressNextClickRef.current) {
-        suppressNextClickRef.current = false;
-        return;
-      }
-      if (!user) {
-        requireSignIn();
-        return;
-      }
-      if (event.detail > 1) {
-        if (clickTimerRef.current !== null) {
-          window.clearTimeout(clickTimerRef.current);
-          clickTimerRef.current = null;
-        }
-        pendingClickRef.current = false;
-        return;
-      }
-      if (ignoreSingleRef.current) {
-        // The second click of a double-click landed; popover already opened.
-        ignoreSingleRef.current = false;
-        return;
-      }
-      if (pendingClickRef.current) return;
-      pendingClickRef.current = true;
-      clickTimerRef.current = window.setTimeout(() => {
-        pendingClickRef.current = false;
-        clickTimerRef.current = null;
-        void performToggle();
-      }, DOUBLE_CLICK_MS);
-    },
-    [performToggle, user],
-  );
 
   const openFavoriteEditor = useCallback(async () => {
     if (!user) {
@@ -269,73 +215,21 @@ export function StarButton({
     favoriteIdFor,
     tagsForFavorite,
     baseContext,
+    requireSignIn,
     toast,
   ]);
 
-  const handleDoubleClick = useCallback(
-    (event: React.MouseEvent) => {
-      event.preventDefault();
-      event.stopPropagation();
-      // Cancel the pending single-click toggle.
-      if (clickTimerRef.current !== null) {
-        window.clearTimeout(clickTimerRef.current);
-        clickTimerRef.current = null;
-      }
-      pendingClickRef.current = false;
-      ignoreSingleRef.current = true;
-      void openFavoriteEditor();
-    },
+  const toggleFromGesture = useCallback(() => void performToggle(), [performToggle]);
+  const openEditorFromGesture = useCallback(
+    () => void openFavoriteEditor(),
     [openFavoriteEditor],
   );
-
-  const cancelLongPress = useCallback(() => {
-    if (longPressTimerRef.current !== null) {
-      window.clearTimeout(longPressTimerRef.current);
-      longPressTimerRef.current = null;
-    }
-  }, []);
-
-  const handlePointerDown = useCallback(
-    (event: React.PointerEvent) => {
-      if (event.pointerType !== "touch") return;
-      event.stopPropagation();
-      cancelLongPress();
-      longPressTimerRef.current = window.setTimeout(() => {
-        longPressTimerRef.current = null;
-        suppressNextClickRef.current = true;
-        if (clickTimerRef.current !== null) {
-          window.clearTimeout(clickTimerRef.current);
-          clickTimerRef.current = null;
-        }
-        pendingClickRef.current = false;
-        void openFavoriteEditor();
-      }, TOUCH_LONG_PRESS_MS);
-    },
-    [cancelLongPress, openFavoriteEditor],
-  );
-
-  const handlePointerEnd = useCallback(() => {
-    cancelLongPress();
-  }, [cancelLongPress]);
-
-  const handleKeyDown = useCallback(
-    (event: React.KeyboardEvent) => {
-      if (
-        (event.key === "Enter" && event.shiftKey) ||
-        event.key === "ArrowDown"
-      ) {
-        event.preventDefault();
-        event.stopPropagation();
-        if (clickTimerRef.current !== null) {
-          window.clearTimeout(clickTimerRef.current);
-          clickTimerRef.current = null;
-        }
-        pendingClickRef.current = false;
-        void openFavoriteEditor();
-      }
-    },
-    [openFavoriteEditor],
-  );
+  const gestures = useStarGestures({
+    signedIn: !!user,
+    onToggle: toggleFromGesture,
+    onOpenEditor: openEditorFromGesture,
+    onSignInRequired: requireSignIn,
+  });
 
   const handleSaveNote = useCallback(async () => {
     if (!user) return;
@@ -411,13 +305,13 @@ export function StarButton({
       aria-label={ariaLabel ?? defaultAriaLabel}
       aria-pressed={displayedStarred}
       title={title}
-      onClick={handleClick}
-      onDoubleClick={handleDoubleClick}
-      onPointerDown={handlePointerDown}
-      onPointerUp={handlePointerEnd}
-      onPointerCancel={handlePointerEnd}
-      onPointerLeave={handlePointerEnd}
-      onKeyDown={handleKeyDown}
+      onClick={gestures.onClick}
+      onDoubleClick={gestures.onDoubleClick}
+      onPointerDown={gestures.onPointerDown}
+      onPointerUp={gestures.onPointerUp}
+      onPointerCancel={gestures.onPointerCancel}
+      onPointerLeave={gestures.onPointerLeave}
+      onKeyDown={gestures.onKeyDown}
     >
       <Star
         size={iconSize}

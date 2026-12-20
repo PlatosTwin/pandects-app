@@ -1,11 +1,11 @@
-import importlib.util
+import importlib
 import sys
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
-from backend.redaction import redact_agreement_xml, redact_reader_index
+from backend.services.redaction import redact_agreement_xml, redact_reader_index
 
 
 class TestXmlRedaction(unittest.TestCase):
@@ -131,15 +131,12 @@ class TestReaderIndexRedaction(unittest.TestCase):
 
 
 def _load_enricher() -> Any:
-    # The ETL enricher is stdlib-only, so load it by path rather than installing the ETL package.
-    path = Path(__file__).resolve().parents[2] / "etl" / "src" / "etl" / "domain" / "reader_index.py"
-    spec = importlib.util.spec_from_file_location("reader_index_enricher", path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    # dataclasses look their module up in sys.modules while the class is built
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
+    # The ETL enricher is stdlib-only, so import it from etl/src rather than installing the ETL package.
+    # `etl` and `etl.domain` have no __init__.py, so nothing else of the ETL package loads.
+    etl_src = str(Path(__file__).resolve().parents[2] / "etl" / "src")
+    if etl_src not in sys.path:
+        sys.path.append(etl_src)
+    return importlib.import_module("etl.domain.reader_index")
 
 
 class TestReaderIndexRedactionAgainstEnricher(unittest.TestCase):

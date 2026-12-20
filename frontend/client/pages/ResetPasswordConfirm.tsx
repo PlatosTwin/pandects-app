@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { confirmPasswordReset } from "@/lib/auth-api";
+import { errorMessage } from "@/lib/api/client";
 
 export default function ResetPasswordConfirm() {
   const location = useLocation();
@@ -31,7 +32,7 @@ export default function ResetPasswordConfirm() {
       await confirmPasswordReset({ user_id: userId, code, password });
       setSubmitted(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err, String(err)));
     } finally {
       setSubmitting(false);
     }

@@ -19,16 +19,39 @@
 
 ```bash
 python3 -m venv backend/venv
-backend/venv/bin/python -m pip install -r backend/requirements.txt
+backend/venv/bin/python -m pip install -r backend/requirements-dev.txt
 cp backend/.env.example backend/.env
 ```
+
+`requirements.txt` lists the packages of the production image, and `requirements-dev.txt` adds development tools. Both are edited by hand; never write a `pip freeze` into them. To change a pin, edit the line in the right file, run `backend/venv/bin/python -m pip install -r backend/requirements-dev.txt`, then run the tests.
 
 ## Public-safe local commands
 
 Run tests:
 
 ```bash
-caffeinate -i env SKIP_MAIN_DB_REFLECTION=1 backend/venv/bin/python -m unittest discover backend/tests -v
+caffeinate -i env SKIP_MAIN_DB_REFLECTION=1 backend/venv/bin/python -m unittest discover -s backend/tests -t . -v
+```
+
+`backend/tests/support/env.py` keeps the tests away from `backend/.env` and from every database except SQLite. It loads when Python imports the `backend.tests` package. These commands, run from the repository root, always load it:
+
+- `make backend-test` and the full-suite command above.
+- `make backend-test-one T=...`, and any `python -m unittest backend.tests.<module>[.<Class>.<test>]`.
+- Any `discover` with `-s backend/tests -t .`, including one with `-p test_x.py`.
+
+Without `-t .`, or from inside `backend/tests` (for example `discover -s backend/tests -p test_x.py` or `cd backend/tests && python -m unittest test_x`), Python imports the test file as a top-level module and `backend.tests` is not imported. No test file imports a module that reads `backend/.env` before it imports `backend.tests.support`, which loads the guard, so these forms are safe too. `test_support_imports.py` checks this for every test file.
+
+Run one file, or one test:
+
+```bash
+make backend-test-one T=backend.tests.test_favorites
+make backend-test-one T=backend.tests.test_favorites.FavoritesRoutesTests.test_patch_note_and_delete
+```
+
+The MCP contract tests compare `tools/list` and `get_server_capabilities` with `backend/tests/fixtures/mcp_tools_list_snapshot.json` and `mcp_server_capabilities_snapshot.json`. After an intended change to a tool or to the capabilities payload, rewrite both fixtures, review their diff, and run the tests again without the variable:
+
+```bash
+UPDATE_MCP_SNAPSHOTS=1 make backend-test-one T=backend.tests.test_mcp
 ```
 
 Run the backend without touching the main MariaDB reflection path:

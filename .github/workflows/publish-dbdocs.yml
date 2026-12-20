@@ -22,10 +22,11 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version-file: ".nvmrc"
 
+      # Pinned: this job holds DBDOCS_TOKEN.
       - name: Install dbdocs CLI
-        run: npm install -g dbdocs
+        run: npm install -g dbdocs@1.7.0
 
       - name: Validate DBML
         run: dbdocs validate bulk/schema_docs/pandects.dbml

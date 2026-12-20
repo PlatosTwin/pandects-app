@@ -1,6 +1,6 @@
 """HTTP wiring for the agreements domain.
 
-Each view validates its request, delegates to ``backend.services.agreements_service``,
+Each view validates its request, delegates to ``backend.services.agreements``,
 and shapes the response (access checks, dump version, cache headers). The summary
 endpoints and the default filter-options payload keep an in-process
 ``ttl_cached`` entry each (one slot per payload, see ``backend/core/caching.py``).
@@ -9,23 +9,18 @@ endpoints and the default filter-options payload keep an in-process
 from __future__ import annotations
 
 import gzip
-import json
 import os
 from collections.abc import Hashable
 from typing import cast
 
-from flask import Flask, Response, abort, g, jsonify, request
+from flask import Flask, Response, abort, jsonify, request
 from flask.views import MethodView
 from flask_smorest import Blueprint
 
 from backend.core.caching import ttl_cached
-from backend.redaction import READER_INDEX_REDACTION_VERSION, redact_reader_index
-from backend.routes.agreements.helpers import (
-    _agreement_is_public_eligible_expr,
-    _cacheable_json_response,
-    _to_float_or_none,
-)
-from backend.routes.deps import AgreementsDeps
+from backend.services.redaction import MAX_NEIGHBOR_SECTIONS, neighbor_sections_in_range
+from backend.core.deps import AgreementsDeps
+from backend.core.responses import public_cached_json
 from backend.schemas.public_api import (
     AgreementArgsPayload,
     AgreementArgsSchema,
@@ -41,13 +36,21 @@ from backend.schemas.public_api import (
     TaxClauseListResponseSchema,
 )
 from backend.schemas.sections import SectionsArgsPayload, SectionsArgsSchema
-from backend.services import agreements_service
+from backend.services import tax_clauses_service
+from backend.services.dumps import with_dump_version
+from backend.services.agreements import (
+    filter_options,
+    listing,
+    reads,
+    search,
+    summaries,
+    trends,
+)
+from backend.core.ids import SECTION_ID_RE
 
 __all__ = [
     "AGREEMENTS_SUMMARY_TTL_SECONDS",
     "FILTER_OPTIONS_TTL_SECONDS",
-    "_agreement_is_public_eligible_expr",
-    "_to_float_or_none",
     "register_agreements_routes",
 ]
 
@@ -62,40 +65,33 @@ def _single_slot(_deps: AgreementsDeps, /) -> Hashable:
 
 @ttl_cached(AGREEMENTS_SUMMARY_TTL_SECONDS, key=_single_slot)
 def agreements_summary_cached(deps: AgreementsDeps) -> dict[str, object]:
-    return agreements_service.agreements_corpus_summary_payload(deps)
+    return summaries.agreements_corpus_summary_payload(deps)
 
 
 @ttl_cached(AGREEMENTS_SUMMARY_TTL_SECONDS, key=_single_slot)
 def agreements_status_summary_cached(deps: AgreementsDeps) -> dict[str, object]:
-    return agreements_service.agreements_status_summary_payload(deps)
+    return summaries.agreements_status_summary_payload(deps)
 
 
 @ttl_cached(AGREEMENTS_SUMMARY_TTL_SECONDS, key=_single_slot)
 def agreements_deal_types_summary_cached(deps: AgreementsDeps) -> dict[str, object]:
-    return agreements_service.agreements_deal_types_summary_payload(deps)
+    return summaries.agreements_deal_types_summary_payload(deps)
 
 
 @ttl_cached(AGREEMENTS_SUMMARY_TTL_SECONDS, key=_single_slot)
 def counsel_leaderboards_cached(deps: AgreementsDeps) -> dict[str, object]:
-    return agreements_service.counsel_leaderboards_payload(deps)
+    return summaries.counsel_leaderboards_payload(deps)
 
 
 @ttl_cached(AGREEMENTS_SUMMARY_TTL_SECONDS, key=_single_slot)
 def agreement_trends_cached(deps: AgreementsDeps) -> dict[str, object]:
-    return agreements_service.agreement_trends_payload(deps)
+    return trends.agreement_trends_payload(deps)
 
 
 @ttl_cached(FILTER_OPTIONS_TTL_SECONDS, key=_single_slot)
 def default_filter_options_cached(deps: AgreementsDeps) -> dict[str, object]:
     """The full filter-options payload; a `fields=` subset is never cached."""
-    return agreements_service.filter_options_payload(deps, agreements_service.FILTER_OPTION_FIELDS)
-
-
-def _with_dump_version(payload: dict[str, object], args: dict[str, object]) -> dict[str, object]:
-    dump_version = getattr(g, "dump_version", None)
-    if dump_version is not None and bool(args.get("include_dump", True)):
-        payload["dump_version"] = dump_version
-    return payload
+    return filter_options.filter_options_payload(deps, filter_options.FILTER_OPTION_FIELDS)
 
 
 def register_agreements_routes(
@@ -142,8 +138,8 @@ def register_agreements_routes(
                 abort(400, description="The standard_id filter is not supported on /v1/agreements.")
             if parsed_args["include_xml"] and not ctx.is_authenticated:
                 abort(403, description="Authentication required when include_xml=true.")
-            payload = agreements_service.list_agreements(deps, ctx=ctx, parsed_args=parsed_args)
-            return _with_dump_version(payload, args)
+            payload = listing.list_agreements(deps, ctx=ctx, parsed_args=parsed_args)
+            return with_dump_version(payload, args)
 
     @agreement_search_blp.route("")
     class AgreementSearchResource(MethodView):
@@ -166,8 +162,8 @@ def register_agreements_routes(
         def get(self, args: dict[str, object]) -> dict[str, object]:
             ctx = deps._current_access_context()
             parsed_args = cast(SectionsArgsPayload, cast(object, args))
-            payload = agreements_service.search_agreements(deps, ctx=ctx, parsed_args=parsed_args)
-            return _with_dump_version(payload, args)
+            payload = search.search_agreements(deps, ctx=ctx, parsed_args=parsed_args)
+            return with_dump_version(payload, args)
 
     @agreements_blp.route("/<string:agreement_uuid>")
     class AgreementResource(MethodView):
@@ -184,15 +180,18 @@ def register_agreements_routes(
             focus_section_uuid = parsed_args.get("focus_section_uuid")
             if focus_section_uuid is not None:
                 focus_section_uuid = focus_section_uuid.strip()
-                if not deps._SECTION_ID_RE.match(focus_section_uuid):
+                if not SECTION_ID_RE.match(focus_section_uuid):
                     abort(400, description="Invalid focus_section_uuid.")
-            payload = agreements_service.get_agreement(
-                deps,
-                ctx=ctx,
-                agreement_uuid=agreement_uuid,
-                focus_section_uuid=focus_section_uuid,
-                neighbor_sections=parsed_args["neighbor_sections"],
-            )
+            try:
+                payload = reads.get_agreement(
+                    deps,
+                    ctx=ctx,
+                    agreement_uuid=agreement_uuid,
+                    focus_section_uuid=focus_section_uuid,
+                    neighbor_sections=parsed_args["neighbor_sections"],
+                )
+            except ValueError as exc:
+                abort(400, description=str(exc))
             if payload is None:
                 abort(404)
             return payload
@@ -209,7 +208,7 @@ def register_agreements_routes(
         )
         @agreements_blp.response(200, AgreementSectionIndexResponseSchema)
         def get(self, agreement_uuid: str) -> dict[str, object]:
-            payload = agreements_service.list_agreement_sections(deps, agreement_uuid)
+            payload = reads.list_agreement_sections(deps, agreement_uuid)
             if payload is None:
                 abort(404)
             return payload
@@ -237,46 +236,48 @@ def register_agreements_routes(
             focus_section_uuid = parsed_args.get("focus_section_uuid")
             if focus_section_uuid is not None:
                 focus_section_uuid = focus_section_uuid.strip()
-                if not deps._SECTION_ID_RE.match(focus_section_uuid):
+                if not SECTION_ID_RE.match(focus_section_uuid):
                     abort(400, description="Invalid focus_section_uuid.")
             neighbor_sections = parsed_args["neighbor_sections"]
-            if neighbor_sections < 0 or neighbor_sections > 5:
-                abort(400, description="neighbor_sections must be between 0 and 5.")
+            if not neighbor_sections_in_range(neighbor_sections):
+                abort(
+                    400,
+                    description=f"neighbor_sections must be between 0 and {MAX_NEIGHBOR_SECTIONS}.",
+                )
             redact = not ctx.is_authenticated
             agreement_uuid = agreement_uuid.strip()
             # versions first: a browser revalidates on every view, and a 304 should not
             # pull the payload (or, for anonymous callers, the whole XML) from the database
-            row = agreements_service.get_reader_index_row(
+            row = reads.get_reader_index_row(
                 deps, agreement_uuid, include_payload=False, include_xml=False
             )
             if row is None:
                 abort(404)
-            window = f"-r{READER_INDEX_REDACTION_VERSION}-{focus_section_uuid or ''}-{neighbor_sections}"
 
             def _etag(r: dict[str, object]) -> str:
-                return f"{r['xml_version']}-{r['enricher_version']}" + (window if redact else "")
+                return reads.reader_index_etag(
+                    r,
+                    redact=redact,
+                    focus_section_uuid=focus_section_uuid,
+                    neighbor_sections=neighbor_sections,
+                )
 
             etag = _etag(row)
             if request.if_none_match.contains_weak(etag):
                 resp = Response(status=304)
             else:
-                row = agreements_service.get_reader_index_row(
+                row = reads.get_reader_index_row(
                     deps, agreement_uuid, include_payload=True, include_xml=redact
                 )
                 if row is None:
                     abort(404)
                 etag = _etag(row)  # the row may have been rebuilt between the two reads
-                body = cast(bytes, row["payload_gz"])
-                if redact:
-                    payload = json.loads(gzip.decompress(body))
-                    payload = redact_reader_index(
-                        payload,
-                        cast(str, row.get("xml") or ""),
-                        focus_section_uuid=focus_section_uuid,
-                        neighbor_sections=neighbor_sections,
-                    )
-                    raw = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-                    body = gzip.compress(raw, compresslevel=6)
+                body = reads.reader_index_body(
+                    row,
+                    redact=redact,
+                    focus_section_uuid=focus_section_uuid,
+                    neighbor_sections=neighbor_sections,
+                )
                 if request.accept_encodings.quality("gzip") > 0:
                     resp = Response(body, status=200, mimetype="application/json")
                     resp.headers["Content-Encoding"] = "gzip"
@@ -303,9 +304,9 @@ def register_agreements_routes(
         @sections_blp.response(200, SectionResponseSchema)
         def get(self, section_uuid: str) -> dict[str, object]:
             section_uuid = section_uuid.strip()
-            if not deps._SECTION_ID_RE.match(section_uuid):
+            if not SECTION_ID_RE.match(section_uuid):
                 abort(400, description="Invalid section_uuid.")
-            payload = agreements_service.get_section(deps, section_uuid)
+            payload = reads.get_section(deps, section_uuid)
             if payload is None:
                 abort(404)
             return payload
@@ -322,7 +323,7 @@ def register_agreements_routes(
             agreement_uuid = agreement_uuid.strip()
             if agreement_uuid == "":
                 abort(400, description="Invalid agreement_uuid.")
-            return {"clauses": agreements_service.tax_clause_rows(deps, agreement_uuid=agreement_uuid)}
+            return {"clauses": tax_clauses_service.tax_clause_rows(deps, agreement_uuid=agreement_uuid)}
 
     @sections_blp.route("/<string:section_uuid>/tax-clauses")
     class SectionTaxClausesResource(MethodView):
@@ -334,9 +335,9 @@ def register_agreements_routes(
         @sections_blp.response(200, TaxClauseListResponseSchema)
         def get(self, section_uuid: str) -> dict[str, object]:
             section_uuid = section_uuid.strip()
-            if not deps._SECTION_ID_RE.match(section_uuid):
+            if not SECTION_ID_RE.match(section_uuid):
                 abort(400, description="Invalid section_uuid.")
-            return {"clauses": agreements_service.tax_clause_rows(deps, section_uuid=section_uuid)}
+            return {"clauses": tax_clauses_service.tax_clause_rows(deps, section_uuid=section_uuid)}
 
     def get_agreements_index() -> dict[str, object]:
         ctx = deps._current_access_context()
@@ -344,7 +345,7 @@ def register_agreements_routes(
         # `sort_direction` matches every other endpoint; `sort_dir` is the deprecated
         # spelling this endpoint used to require, and still works when it is the only one.
         sort_direction = args.get("sort_direction") or args.get("sort_dir") or "desc"
-        return agreements_service.agreements_index(
+        return listing.agreements_index(
             deps,
             ctx=ctx,
             page=cast(int, args["page"]),
@@ -355,7 +356,7 @@ def register_agreements_routes(
         )
 
     def _summary_response(payload: dict[str, object]) -> tuple[Response, int]:
-        return _cacheable_json_response(payload, max_age=AGREEMENTS_SUMMARY_TTL_SECONDS)
+        return public_cached_json(payload, max_age=AGREEMENTS_SUMMARY_TTL_SECONDS), 200
 
     def get_agreements_status_summary() -> tuple[Response, int]:
         return _summary_response(agreements_status_summary_cached(deps))
@@ -373,7 +374,7 @@ def register_agreements_routes(
         return _summary_response(agreements_summary_cached(deps))
 
     def get_filter_options() -> tuple[Response, int]:
-        allowed_fields = set(agreements_service.FILTER_OPTION_FIELDS)
+        allowed_fields = set(filter_options.FILTER_OPTION_FIELDS)
         requested_fields_raw = [
             field.strip()
             for field in request.args.getlist("fields")
@@ -384,12 +385,10 @@ def register_agreements_routes(
             if unknown_fields:
                 abort(400, description=f"Unsupported filter option fields: {', '.join(unknown_fields)}.")
             requested_fields = tuple(dict.fromkeys(requested_fields_raw))
-            payload = agreements_service.filter_options_payload(deps, requested_fields)
+            payload = filter_options.filter_options_payload(deps, requested_fields)
         else:
             payload = default_filter_options_cached(deps)
-        resp = jsonify(payload)
-        resp.headers["Cache-Control"] = f"public, max-age={FILTER_OPTIONS_TTL_SECONDS}"
-        return resp, 200
+        return public_cached_json(payload, max_age=FILTER_OPTIONS_TTL_SECONDS), 200
 
     def get_filter_option_values(field_name: str) -> tuple[Response, int]:
         normalized_field_name = field_name.strip().lower()
@@ -400,7 +399,7 @@ def register_agreements_routes(
             limit = int(limit_raw) if limit_raw is not None else 100
         except (TypeError, ValueError):
             abort(400, description="Invalid limit.")
-        options = agreements_service.filter_option_values(
+        options = filter_options.filter_option_values(
             deps,
             field_name=normalized_field_name,
             query=str(request.args.get("query") or "").strip(),

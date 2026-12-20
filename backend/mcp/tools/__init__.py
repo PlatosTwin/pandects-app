@@ -4,39 +4,44 @@ from dataclasses import replace
 from functools import lru_cache
 from typing import cast
 
-from marshmallow import ValidationError, fields as ma_fields, validate
+from marshmallow import ValidationError
 
 from backend.auth.mcp_runtime import McpPrincipal
 from backend.mcp.metrics import get_mcp_metrics_registry
 from backend.mcp.tools.args_schemas import (
     McpAgreementArgsSchema,
+    McpBatchSectionSnippetsArgsSchema,
+    McpBatchSectionsArgsSchema,
+    McpSectionSnippetArgsSchema,
+    McpSuggestClauseFamiliesArgsSchema,
+    list_agreements_args_schema,
+    search_agreements_args_schema,
     McpAgreementTaxClausesArgsSchema,
-    McpAgreementIdentifierSchema,
     McpAgreementTrendsArgsSchema,
     McpBatchAgreementSectionsArgsSchema,
     McpBatchAgreementsArgsSchema,
     McpFilterOptionsArgsSchema,
     McpListAgreementSectionsArgsSchema,
-    McpListAgreementsExtraArgsSchema,
-    McpSearchAgreementsExtraArgsSchema,
-    McpSearchAgreementsFieldsArgsSchema,
     McpSectionArgsSchema,
     McpSectionsArgsSchema,
     McpSectionTaxClausesArgsSchema,
     McpSubmitFeedbackArgsSchema,
 )
 from backend.mcp.tools.constants import (
+    _ANY_COUNSEL_OVERRIDE,
     _CAPABILITIES_SECTION_DESCRIPTIONS,
     _CAPABILITIES_SECTIONS_ALL,
     _CAPABILITIES_SECTIONS_DEFAULT,
     _COUNT_MODE_VALUES,
     _SECTION_LIST_SORT_FIELDS,
+    _YEAR_RANGE_OVERRIDES,
 )
 from backend.mcp.tools.dispatch import (
     McpOutputValidationError,
     McpToolResult,
     McpToolSpec,
     _validate_output_against_schema,
+    handler_argument_sources,
 )
 from backend.mcp.tools.arg_descriptions import with_compact_arg_descriptions
 from backend.mcp.tools.changelog_info import changelog_capabilities_section
@@ -96,49 +101,15 @@ from backend.mcp.tools.output_schemas import (
 )
 from backend.mcp.tools.schema_utils import (
     _enum_array_schema,
-    _merge_schema_instances,
     _object_schema,
-    _schema_from_fields,
     _schema_input_schema,
     _structured_filter_properties,
 )
 from backend.routes.deps import AgreementsDeps, ReferenceDataDeps, SectionsServiceDeps
 from backend.services.tax_clauses_service import TaxClausesServiceDeps
-from backend.schemas.public_api import (
-    AgreementsBulkArgsSchema,
-    AgreementsIndexArgsSchema,
-)
 from backend.schemas.sections import SECTIONS_RESULT_METADATA_FIELDS
 from backend.schemas.tax_clauses import TaxClausesArgsSchema
 
-
-
-_ANY_COUNSEL_OVERRIDE: dict[str, object] = {
-    "type": "array",
-    "items": {"type": "string"},
-    "description": "Filter to agreements where the firm appears on either side (target or acquirer). Use instead of target_counsel + acquirer_counsel when side is unknown.",
-}
-
-_YEAR_RANGE_OVERRIDES: dict[str, dict[str, object]] = {
-    "year_min": {
-        "type": ["integer", "null"],
-        "description": "Earliest filing year to include (inclusive). Use with year_max for a range; use year for specific individual years.",
-    },
-    "year_max": {
-        "type": ["integer", "null"],
-        "description": "Latest filing year to include (inclusive). Use with year_min for a range.",
-    },
-    "filed_after": {
-        "type": ["string", "null"],
-        "description": "Include only agreements with filing_date >= this date (ISO 8601: YYYY-MM-DD). Provides sub-year precision over year_min.",
-        "examples": ["2022-06-01"],
-    },
-    "filed_before": {
-        "type": ["string", "null"],
-        "description": "Include only agreements with filing_date < this date (ISO 8601: YYYY-MM-DD). Provides sub-year precision over year_max.",
-        "examples": ["2024-01-01"],
-    },
-}
 
 
 def _without_properties(input_schema: dict[str, object], names: tuple[str, ...]) -> dict[str, object]:
@@ -156,26 +127,11 @@ def _tool_specs() -> tuple[McpToolSpec, ...]:
 
 @lru_cache(maxsize=1)
 def _base_tool_specs() -> tuple[McpToolSpec, ...]:
-    # search_agreements and list_agreements both validate payloads against these exact
-    # merges (see handlers._search_agreements / handlers._list_agreements). Previously
-    # list_agreements advertised its schema from AgreementsBulkArgsSchema() alone, with
-    # any_counsel/year_min/year_max/filed_after/filed_before injected only as JSON-schema
-    # overrides -- which _schema_input_schema silently drops for a field the base schema
-    # does not already declare. The advertised schema therefore omitted those five
-    # properties entirely even though the handler accepted (and, after the filed_after/
-    # filed_before fix, applied) them. Building both advertised schemas from the same
-    # merge the handler validates against keeps the two from drifting apart again.
-    search_agreements_schema = _merge_schema_instances(
-        AgreementsIndexArgsSchema(),
-        AgreementsBulkArgsSchema(),
-        McpSearchAgreementsExtraArgsSchema(),
-        McpSearchAgreementsFieldsArgsSchema(),
-    )
-    list_agreements_schema = _merge_schema_instances(
-        AgreementsBulkArgsSchema(),
-        McpSearchAgreementsExtraArgsSchema(),
-        McpListAgreementsExtraArgsSchema(),
-    )
+    # Each tool advertises the schema its handler validates against. A JSON-schema
+    # override only changes a property the schema already declares; _schema_input_schema
+    # drops an override for an undeclared field.
+    search_agreements_schema = search_agreements_args_schema()
+    list_agreements_schema = list_agreements_args_schema()
     structured_filter_overrides = _structured_filter_properties()
     agreements_list_overrides: dict[str, dict[str, object]] = {
         **_structured_filter_properties(include_cursor=True, include_xml=True),
@@ -255,34 +211,8 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
             "description": "Maximum sections returned per agreement (1-1000, default 200). Agreements run up to 530 sections, so 20 of them uncapped is several thousand rows in one response. `sections_truncated` and `matched_section_count` report when the cap bit; use list_agreement_sections to page through a single long agreement.",
         },
     }
-    suggest_clause_families_schema = _schema_from_fields(
-        "McpSuggestClauseFamiliesArgs",
-        {
-            "concept": ma_fields.Str(
-                required=True,
-                validate=validate.Length(min=1),
-                metadata={"description": "Plain-English M&A legal concept or clause type, e.g. 'MAE carveouts', 'no-shop', 'reverse termination fee', 'tax-free reorganization'."},
-            ),
-            "taxonomy": ma_fields.Str(
-                load_default="clauses",
-                validate=validate.OneOf(["clauses", "tax_clauses"]),
-                metadata={"description": "`clauses` (default) returns 16-hex standard_id nodes for search_sections; `tax_clauses` returns dotted tax.* ids for search_tax_clauses."},
-            ),
-            "top_k": ma_fields.Int(
-                load_default=5,
-                validate=validate.Range(min=1, max=10),
-                metadata={"description": "Number of ranked suggestions to return (1-10)."},
-            ),
-        },
-    )
-    section_snippet_schema = _schema_from_fields(
-        "McpSectionSnippetArgs",
-        {
-            "section_uuid": ma_fields.Str(required=True, validate=validate.Length(min=1)),
-            "focus_terms": ma_fields.List(ma_fields.Str(), load_default=[]),
-            "max_chars": ma_fields.Int(load_default=400, validate=validate.Range(min=120, max=1200)),
-        },
-    )
+    suggest_clause_families_schema = McpSuggestClauseFamiliesArgsSchema()
+    section_snippet_schema = McpSectionSnippetArgsSchema()
     return (
         McpToolSpec(
             name="search_agreements",
@@ -655,20 +585,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
             name="get_section_snippets_batch",
             title="Get section snippets in batch",
             description="Return focused plain-text excerpts for up to 20 sections in a single call. Eliminates N sequential get_section_snippet calls when comparing clause language across multiple agreements. Accepts the same focus_terms and max_chars as get_section_snippet.",
-            input_schema=_schema_input_schema(
-                _schema_from_fields(
-                    "McpBatchSectionSnippetsArgs",
-                    {
-                        "section_uuids": ma_fields.List(
-                            ma_fields.Str(),
-                            required=True,
-                            validate=validate.Length(min=1, max=20),
-                        ),
-                        "focus_terms": ma_fields.List(ma_fields.Str(), load_default=[]),
-                        "max_chars": ma_fields.Int(load_default=400, validate=validate.Range(min=120, max=1200)),
-                    },
-                )
-            ),
+            input_schema=_schema_input_schema(McpBatchSectionSnippetsArgsSchema()),
             output_schema=_batch_section_snippet_output_schema(),
             examples=(
                 {"description": "Fetch snippets for sections from multiple agreements at once.", "arguments": {"section_uuids": ["00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002"], "focus_terms": ["termination fee"], "max_chars": 400}},
@@ -692,19 +609,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
             name="get_sections_batch",
             title="Get sections in batch",
             description="Fetch full XML content for up to 10 sections in a single call, with inline agreement metadata (target, acquirer, year, filing_date, transaction_price_total) and extracted monetary values. Eliminates N sequential get_section calls when you need the complete authoritative text for multiple sections. XML is capped at max_xml_chars per section (default 10000) to prevent context overload; xml_truncated signals when a result was cut. Pass max_xml_chars=null only if you specifically need uncapped XML. Use get_section_snippets_batch instead when only excerpts are needed.",
-            input_schema=_schema_input_schema(
-                _schema_from_fields(
-                    "McpBatchSectionsArgs",
-                    {
-                        "section_uuids": ma_fields.List(
-                            ma_fields.Str(),
-                            required=True,
-                            validate=validate.Length(min=1, max=10),
-                        ),
-                        "max_xml_chars": ma_fields.Int(load_default=10000, allow_none=True, validate=validate.Range(min=500, max=20000)),
-                    },
-                )
-            ),
+            input_schema=_schema_input_schema(McpBatchSectionsArgsSchema()),
             output_schema=_batch_sections_output_schema(),
             examples=(
                 {"description": "Fetch full XML for sections from multiple agreements at once.", "arguments": {"section_uuids": ["00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002"]}},
@@ -1489,27 +1394,22 @@ def call_tool(
     spec = _tool_spec_map().get(name)
     if spec is None:
         raise KeyError(name)
-    handler_kwargs: dict[str, object] = {"principal": principal}
-    if name in {"search_agreements", "list_agreements", "get_agreement", "get_agreements_batch", "get_section", "get_section_snippet", "get_section_snippets_batch", "get_sections_batch", "get_agreement_tax_clauses", "get_section_tax_clauses", "list_filter_options", "get_agreements_summary"}:
-        handler_kwargs["deps"] = agreements_deps
-    if name in {"search_sections", "list_agreement_sections", "list_agreement_sections_batch"}:
-        handler_kwargs["deps"] = sections_service_deps
-    if name == "search_tax_clauses":
-        handler_kwargs["deps"] = tax_clauses_service_deps
-    if name == "search_sections":
-        handler_kwargs["agreements_deps"] = agreements_deps
-    if name in {"get_clause_taxonomy", "get_tax_clause_taxonomy", "get_counsel_catalog", "get_naics_catalog", "suggest_clause_families"}:
-        handler_kwargs["deps"] = reference_data_deps
-    if name in {"search_agreements", "search_sections", "search_tax_clauses", "list_agreements", "list_agreement_sections", "list_agreement_sections_batch", "get_agreement", "get_agreements_batch", "get_section", "get_section_snippet", "get_section_snippets_batch", "get_sections_batch", "get_agreement_tax_clauses", "get_section_tax_clauses", "list_filter_options", "suggest_clause_families", "get_counsel_catalog", "get_server_capabilities", "submit_feedback"}:
-        handler_kwargs["payload"] = arguments
-    if name == "get_agreement_trends":
-        handler_kwargs["deps"] = agreements_deps
-        handler_kwargs["reference_data_deps"] = reference_data_deps
-        handler_kwargs["payload"] = arguments
-    if name == "submit_feedback":
-        # The handler validates tool_name against the live registry; passing the
-        # names in avoids a handlers -> __init__ import cycle.
-        handler_kwargs["known_tool_names"] = frozenset(_tool_spec_map())
+    values: dict[str, object] = {
+        "principal": principal,
+        "payload": arguments,
+        "agreements_deps": agreements_deps,
+        "sections_service_deps": sections_service_deps,
+        "tax_clauses_service_deps": tax_clauses_service_deps,
+        "reference_data_deps": reference_data_deps,
+    }
+    handler_kwargs: dict[str, object] = {}
+    for parameter, source in handler_argument_sources(spec.handler):
+        if source == "known_tool_names":
+            # submit_feedback checks tool_name against the live registry; passing the
+            # names in avoids a handlers -> __init__ import cycle.
+            handler_kwargs[parameter] = frozenset(_tool_spec_map())
+        else:
+            handler_kwargs[parameter] = values[source]
     result = spec.handler(**handler_kwargs)
     normalized_content = _json_compatible_structure(result.structured_content)
     output_errors = _validate_output_against_schema(spec.output_schema, normalized_content)

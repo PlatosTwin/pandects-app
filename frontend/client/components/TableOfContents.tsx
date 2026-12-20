@@ -103,23 +103,44 @@ export function TableOfContents({
     [isFiltered, tocItems],
   );
 
-  useEffect(() => {
-    if (!targetSectionUuid) return;
-    setExpandedItems((prev) => {
-      const next = new Set(prev);
-      findAndExpandParents(tocItems, targetSectionUuid, next);
-      return next;
-    });
-  }, [tocItems, targetSectionUuid]);
-
-  useEffect(() => {
-    if (!activeItemId) return;
-    setExpandedItems((prev) => {
-      const next = new Set(prev);
-      findAndExpandParents(tocItems, activeItemId, next);
-      return next.size === prev.size ? prev : next;
-    });
-  }, [tocItems, activeItemId]);
+  // Expand the parents of the target section, and of the active entry, each
+  // time the list or that id changes.
+  const [expandedForTarget, setExpandedForTarget] = useState<{
+    items: TOCItem[];
+    id: string | undefined;
+  } | null>(null);
+  if (
+    expandedForTarget === null ||
+    expandedForTarget.items !== tocItems ||
+    expandedForTarget.id !== targetSectionUuid
+  ) {
+    setExpandedForTarget({ items: tocItems, id: targetSectionUuid });
+    if (targetSectionUuid) {
+      setExpandedItems((prev) => {
+        const next = new Set(prev);
+        findAndExpandParents(tocItems, targetSectionUuid, next);
+        return next;
+      });
+    }
+  }
+  const [expandedForActive, setExpandedForActive] = useState<{
+    items: TOCItem[];
+    id: string | null | undefined;
+  } | null>(null);
+  if (
+    expandedForActive === null ||
+    expandedForActive.items !== tocItems ||
+    expandedForActive.id !== activeItemId
+  ) {
+    setExpandedForActive({ items: tocItems, id: activeItemId });
+    if (activeItemId) {
+      setExpandedItems((prev) => {
+        const next = new Set(prev);
+        findAndExpandParents(tocItems, activeItemId, next);
+        return next.size === prev.size ? prev : next;
+      });
+    }
+  }
 
   // Keep the active entry visible inside the TOC's scroll container, unless
   // the user is interacting with the TOC themselves.
@@ -348,6 +369,20 @@ function findScrollContainer(element: HTMLElement): HTMLElement | null {
   return null;
 }
 
+/**
+ * Attributes of every `<section>` tag that closes after the last
+ * `</article>` (all of them when there is none), in document order. One
+ * linear scan: a lookahead for `</article>` per tag cost sections x length.
+ */
+export function standaloneSectionAttributes(content: string): string[] {
+  const lastArticleClose = content.lastIndexOf("</article>");
+  const attributes: string[] = [];
+  for (const match of content.matchAll(/<section([^>]*)>/g)) {
+    if (match.index + match[0].length > lastArticleClose) attributes.push(match[1]);
+  }
+  return attributes;
+}
+
 function extractTOCFromXML(xmlContent: string): TOCItem[] {
   const items: TOCItem[] = [];
   let itemCounter = 0;
@@ -357,7 +392,6 @@ function extractTOCFromXML(xmlContent: string): TOCItem[] {
     const contentToScan = bodyMatch ? bodyMatch[1] : xmlContent;
     const bodyChildren: TOCItem[] = [];
 
-    // Extract all articles from the body
     const articleMatches = contentToScan.matchAll(
       /<article([^>]*)>(.*?)<\/article>/gs,
     );
@@ -366,13 +400,11 @@ function extractTOCFromXML(xmlContent: string): TOCItem[] {
       const articleAttributes = articleMatch[1];
       const articleContent = articleMatch[2];
 
-      // Extract title from article attributes
       const titleMatch = articleAttributes.match(/title="([^"]*)"/);
       const articleTitle = titleMatch
         ? decodeXmlEntities(titleMatch[1])
         : `Article ${itemCounter + 1}`;
 
-      // Extract UUID from article attributes
       const uuidMatch = articleAttributes.match(/uuid="([^"]*)"/);
       const articleUuid = uuidMatch ? uuidMatch[1] : undefined;
 
@@ -384,7 +416,6 @@ function extractTOCFromXML(xmlContent: string): TOCItem[] {
         children: [],
       };
 
-      // Extract sections within this article
       const sectionMatches = articleContent.matchAll(
         /<section([^>]*)>(.*?)<\/section>/gs,
       );
@@ -392,13 +423,11 @@ function extractTOCFromXML(xmlContent: string): TOCItem[] {
       for (const sectionMatch of sectionMatches) {
         const sectionAttributes = sectionMatch[1];
 
-        // Extract title from section attributes
         const sectionTitleMatch = sectionAttributes.match(/title="([^"]*)"/);
         const sectionTitle = sectionTitleMatch
           ? decodeXmlEntities(sectionTitleMatch[1])
           : `Section ${articleItem.children!.length + 1}`;
 
-        // Extract UUID from section attributes
         const sectionUuidMatch = sectionAttributes.match(/uuid="([^"]*)"/);
         const sectionUuid = sectionUuidMatch ? sectionUuidMatch[1] : undefined;
 
@@ -410,19 +439,10 @@ function extractTOCFromXML(xmlContent: string): TOCItem[] {
         });
       }
 
-      // Sections are already in document order from the XML scan; keep that
-      // order so the TOC matches the rendered document.
       bodyChildren.push(articleItem);
     }
 
-    // Also look for any standalone sections that might not be in articles
-    const standaloneSectionMatches = contentToScan.matchAll(
-      /<section([^>]*)>(?!.*<\/article>)/gs,
-    );
-
-    for (const sectionMatch of standaloneSectionMatches) {
-      const sectionAttributes = sectionMatch[1];
-
+    for (const sectionAttributes of standaloneSectionAttributes(contentToScan)) {
       const titleMatch = sectionAttributes.match(/title="([^"]*)"/);
       const sectionTitle = titleMatch
         ? decodeXmlEntities(titleMatch[1])

@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { buildFindRegex, splitFindSegments } from "./find-highlight";
+import { splitFindSegments } from "@/lib/text-utils";
+import { buildFindRegex } from "./find-highlight";
 import { extractSectionPlainText, sectionShortLabel } from "./section-text";
 import { buildReaderMatchesQuery } from "./use-reader-data";
 import { buildSectionTypeOptions } from "./ReaderContents";
 
 describe("buildSectionTypeOptions", () => {
-  const index = [
+  const index: Parameters<typeof buildSectionTypeOptions>[0] = [
     { standard_id: ["a", "b"], standard_id_labels: { a: "Notice", b: "Notice" } },
     { standard_id: ["a", "c"], standard_id_labels: { a: "Notice", c: "Survival" } },
   ];

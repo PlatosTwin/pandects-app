@@ -10,7 +10,7 @@ import pandas as pd
 import requests.api as requests_api
 
 from etl.domain.b_pre_processing import format_content, split_to_pages
-from etl.utils.sec_utils import SEC_USER_AGENT
+from etl.utils.sec_utils import sec_user_agent
 
 
 class _ResponseLike(Protocol):
@@ -62,11 +62,12 @@ def _load_links(path: Path) -> list[str]:
 
 
 def _fetch_texts_from_links(links: list[str], label_name: str) -> tuple[list[str], list[str]]:
+    user_agent = sec_user_agent()
     texts: list[str] = []
     urls: list[str] = []
     for idx, link in enumerate(links, start=1):
         try:
-            content, is_txt, is_html = _fetch_exhibit_content(link, SEC_USER_AGENT)
+            content, is_txt, is_html = _fetch_exhibit_content(link, user_agent)
             agreement_text = _render_agreement_text(content, is_txt=is_txt, is_html=is_html)
             if agreement_text.strip():
                 texts.append(agreement_text)

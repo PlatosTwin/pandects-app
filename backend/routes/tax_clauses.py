@@ -4,16 +4,16 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import cast
 
-from flask import g
 from flask_smorest import Blueprint
 from flask.views import MethodView
 
-from backend.routes.deps import AccessContextProtocol
+from backend.core.deps import AccessContextProtocol
 from backend.schemas.tax_clauses import (
     TaxClausesArgsPayload,
     TaxClausesQueryArgsSchema,
     TaxClausesResponseSchema,
 )
+from backend.services.dumps import with_dump_version
 from backend.services.tax_clauses_service import TaxClausesServiceDeps, run_tax_clauses
 
 
@@ -53,10 +53,7 @@ def register_tax_clauses_routes(*, deps: TaxClausesDeps) -> Blueprint:
                 ctx=ctx,
                 parsed_args=parsed_args,
             )
-            dump_version = getattr(g, "dump_version", None)
-            if dump_version is not None and bool(args.get("include_dump", True)):
-                result["dump_version"] = dump_version
-            return result
+            return with_dump_version(result, args)
 
     return tax_clauses_blp
 

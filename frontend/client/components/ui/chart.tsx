@@ -1,7 +1,21 @@
 import * as React from "react";
 import * as RechartsPrimitive from "recharts";
+import type {
+  NameType,
+  ValueType,
+} from "recharts/types/component/DefaultTooltipContent";
 
+import { formatNumber } from "@/lib/format-utils";
 import { cn } from "@/lib/utils";
+
+/** A tooltip value in en-US; a range value prints as "1,000,2,000" as before. */
+export function formatTooltipValue(value: ValueType): string {
+  const format = (part: number | string) =>
+    typeof part === "number" ? formatNumber(part) : part;
+  return typeof value === "number" || typeof value === "string"
+    ? format(value)
+    : value.map(format).join(",");
+}
 
 // Format: { THEME_NAME: CSS_SELECTOR }
 const THEMES = { light: "", dark: ".dark" } as const;
@@ -105,8 +119,8 @@ const ChartTooltip = RechartsPrimitive.Tooltip;
 
 const ChartTooltipContent = React.forwardRef<
   HTMLDivElement,
-  React.ComponentProps<typeof RechartsPrimitive.Tooltip> &
-    React.ComponentProps<"div"> & {
+  React.ComponentProps<"div"> &
+    Partial<RechartsPrimitive.TooltipContentProps<ValueType, NameType>> & {
       hideLabel?: boolean;
       hideIndicator?: boolean;
       indicator?: "line" | "dot" | "dashed";
@@ -193,7 +207,7 @@ const ChartTooltipContent = React.forwardRef<
 
             return (
               <div
-                key={item.dataKey}
+                key={String(item.dataKey ?? index)}
                 className={cn(
                   "flex w-full flex-wrap items-stretch gap-2 [&>svg]:h-2.5 [&>svg]:w-2.5 [&>svg]:text-muted-foreground",
                   indicator === "dot" && "items-center",
@@ -241,7 +255,7 @@ const ChartTooltipContent = React.forwardRef<
                       </div>
                       {item.value && (
                         <span className="font-mono font-medium tabular-nums text-foreground">
-                          {item.value.toLocaleString()}
+                          {formatTooltipValue(item.value)}
                         </span>
                       )}
                     </div>
@@ -257,23 +271,34 @@ const ChartTooltipContent = React.forwardRef<
 );
 ChartTooltipContent.displayName = "ChartTooltip";
 
-const ChartLegend = RechartsPrimitive.Legend;
+// Recharts 3 sorts legend items by name unless told otherwise. Keep the
+// series order (for example, firms by rank), as Recharts 2 did.
+function ChartLegend({
+  itemSorter = null,
+  ...props
+}: React.ComponentProps<typeof RechartsPrimitive.Legend>) {
+  return <RechartsPrimitive.Legend itemSorter={itemSorter} {...props} />;
+}
 
 const ChartLegendContent = React.forwardRef<
   HTMLDivElement,
-  React.ComponentProps<"div"> &
-    Pick<RechartsPrimitive.LegendProps, "payload" | "verticalAlign"> & {
-      hideIcon?: boolean;
-      nameKey?: string;
-    }
+  React.ComponentProps<"div"> & {
+    payload?: ReadonlyArray<RechartsPrimitive.LegendPayload>;
+    verticalAlign?: RechartsPrimitive.VerticalAlignmentType;
+    hideIcon?: boolean;
+    nameKey?: string;
+  }
 >(
   (
     { className, hideIcon = false, payload, verticalAlign = "bottom", nameKey },
     ref,
   ) => {
     const { config } = useChart();
+    // Series drawn with legendType="none" (such as invisible band bases)
+    // stay out of the legend.
+    const items = payload?.filter((item) => item.type !== "none") ?? [];
 
-    if (!payload?.length) {
+    if (!items.length) {
       return null;
     }
 
@@ -286,7 +311,7 @@ const ChartLegendContent = React.forwardRef<
           className,
         )}
       >
-        {payload.map((item) => {
+        {items.map((item) => {
           const key = `${nameKey || item.dataKey || "value"}`;
           const itemConfig = getPayloadConfigFromPayload(config, item, key);
 

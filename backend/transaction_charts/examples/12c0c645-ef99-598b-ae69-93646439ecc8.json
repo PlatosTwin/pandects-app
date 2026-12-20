@@ -1,0 +1,172 @@
+{
+  "schema_version": 2,
+  "agreement_uuid": "12c0c645-ef99-598b-ae69-93646439ecc8",
+  "structure_type": "two_step_merger",
+  "features": [],
+  "summary": "Parent acquires the Company for cash and Parent Common Stock in two mergers. Merger Sub I merges with and into the Company, and immediately after, the Surviving Corporation merges with and into Merger Sub II, which survives as a direct, wholly owned Subsidiary of Parent.",
+  "entities": [
+    {
+      "id": "parent",
+      "name": "Adobe Inc.",
+      "term": "Parent",
+      "role": "acquirer",
+      "entity_type": "corporation",
+      "jurisdiction": "Delaware",
+      "note": null,
+      "formed_in": null,
+      "ceases_in": null
+    },
+    {
+      "id": "sub1",
+      "name": "Saratoga Merger Sub I, Inc.",
+      "term": "Merger Sub I",
+      "role": "merger_sub",
+      "entity_type": "corporation",
+      "jurisdiction": "Delaware",
+      "note": null,
+      "formed_in": null,
+      "ceases_in": "first_merger"
+    },
+    {
+      "id": "sub2",
+      "name": "Saratoga Merger Sub II, LLC",
+      "term": "Merger Sub II",
+      "role": "merger_sub",
+      "entity_type": "llc",
+      "jurisdiction": "Delaware",
+      "note": "Surviving Company, renamed Figma, LLC",
+      "formed_in": null,
+      "ceases_in": null
+    },
+    {
+      "id": "holders",
+      "name": "Company stockholders",
+      "term": "Former Stock Holders",
+      "role": "target_holders",
+      "entity_type": "group",
+      "jurisdiction": null,
+      "note": "Receive Parent Common Stock and cash in the First Merger",
+      "formed_in": null,
+      "ceases_in": null
+    },
+    {
+      "id": "company",
+      "name": "Figma, Inc.",
+      "term": "Company",
+      "role": "target",
+      "entity_type": "corporation",
+      "jurisdiction": "Delaware",
+      "note": null,
+      "formed_in": null,
+      "ceases_in": "second_merger"
+    }
+  ],
+  "steps": [
+    {
+      "id": "first_merger",
+      "order": 1,
+      "title": "The First Merger",
+      "description": "Merger Sub I merges with and into the Company under the DGCL, and the Company survives as the Surviving Corporation, a direct, wholly owned Subsidiary of Parent. Each share of Company Capital Stock, other than treasury shares and Dissenting Shares, converts into the right to receive the Per Share Closing Stock Consideration plus the Per Share Closing Cash Consideration, plus any later escrow and Representative Fund releases. Each share of Merger Sub I converts one-for-one into common stock of the Surviving Corporation.",
+      "timing": "First Effective Time",
+      "sections": [
+        "180f2d11-046d-532e-bcbb-c5f5478f1741",
+        "1365ae3d-ce53-55ae-a01b-06e74006732b",
+        "61d4cbf1-c94b-552b-b449-72313e30c502",
+        "3dac00cf-b550-56af-9551-833ffa7be23e",
+        "862c5519-69ba-5440-9d51-51c8f6d3921c"
+      ]
+    },
+    {
+      "id": "second_merger",
+      "order": 2,
+      "title": "The Second Merger",
+      "description": "As part of a single integrated transaction, the Surviving Corporation merges with and into Merger Sub II under the DGCL and the DLLCA. Merger Sub II survives as the Surviving Company, a direct, wholly owned Subsidiary of Parent, named Figma, LLC. Each share of the Surviving Corporation is canceled, and each limited liability company interest of Merger Sub II remains outstanding.",
+      "timing": "Second Effective Time, immediately following the First Effective Time",
+      "sections": [
+        "180f2d11-046d-532e-bcbb-c5f5478f1741",
+        "1365ae3d-ce53-55ae-a01b-06e74006732b",
+        "9c2d10d9-4134-545d-a734-13dab0515cf9",
+        "61d4cbf1-c94b-552b-b449-72313e30c502"
+      ]
+    }
+  ],
+  "ownership": [
+    {
+      "parent": "parent",
+      "child": "sub1",
+      "label": "100%",
+      "from_step": null,
+      "until_step": "first_merger"
+    },
+    {
+      "parent": "parent",
+      "child": "sub2",
+      "label": "100%",
+      "from_step": null,
+      "until_step": null
+    },
+    {
+      "parent": "holders",
+      "child": "company",
+      "label": "Company Capital Stock",
+      "from_step": null,
+      "until_step": "first_merger"
+    },
+    {
+      "parent": "parent",
+      "child": "company",
+      "label": "100%",
+      "from_step": "first_merger",
+      "until_step": "second_merger"
+    },
+    {
+      "parent": "holders",
+      "child": "parent",
+      "label": "Parent Common Stock",
+      "from_step": "first_merger",
+      "until_step": null
+    }
+  ],
+  "actions": [
+    {
+      "step": "first_merger",
+      "kind": "merger",
+      "from": "sub1",
+      "to": "company",
+      "label": "Merger Sub I merges with and into the Company",
+      "survivor_term": "Surviving Corporation"
+    },
+    {
+      "step": "second_merger",
+      "kind": "merger",
+      "from": "company",
+      "to": "sub2",
+      "label": "The Surviving Corporation merges with and into Merger Sub II",
+      "survivor_term": "Surviving Company"
+    }
+  ],
+  "consideration": [
+    {
+      "step": "first_merger",
+      "kind": "cash_and_stock",
+      "from": "parent",
+      "to": "holders",
+      "label": "Per Share Closing Stock Consideration plus Per Share Closing Cash Consideration, plus any escrow and Representative Fund releases"
+    }
+  ],
+  "notes": [
+    "Parent deposits the $40,000,000 Escrow Amount and the Specified Escrow Amount at the First Effective Time; released funds go to the Former Stock Holders.",
+    "Vested Company Equity Awards are canceled for cash and Parent Common Stock; unvested options, RSU awards and restricted stock convert into Parent RSU Awards or Parent Restricted Stock Awards.",
+    "The Parties intend the Mergers, taken together, to qualify as a reorganization under Section 368(a) of the Code.",
+    "The Company Warrant is canceled at the First Effective Time unless exercised; a holder who signs a Warrant Termination Agreement receives per share consideration."
+  ],
+  "uncertainty": [
+    "The packet does not include the definitions of the Per Share Closing Stock Consideration and Per Share Closing Cash Consideration, so the per share amounts and the exchange ratio are not stated.",
+    "The packet does not state who holds Parent Common Stock before closing, so the existing Parent stockholders are not drawn."
+  ],
+  "provenance": {
+    "generator": "claude-code-subagent",
+    "brief_version": "2026-12-12",
+    "generated_at": "2026-12-13"
+  }
+}

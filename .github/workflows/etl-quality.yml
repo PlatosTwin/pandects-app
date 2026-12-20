@@ -1,0 +1,138 @@
+name: ETL Quality
+
+# Unit tests and typecheck for etl/. Needs no secrets, database, model files
+# or model API: the tests use fixtures and mocks only.
+#
+# The job runs on macOS (arm64). etl/uv.lock pins torch from PyPI, which on
+# Linux is the CUDA build (about 3 GB of nvidia-* and triton wheels) and on
+# macOS is the CPU build. macOS is also where the maintainer runs the ETL, so
+# CI installs exactly what the lockfile gives a local checkout.
+
+# Cancel superseded runs on the same ref (force-pushes, rapid commits).
+concurrency:
+  group: etl-quality-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  pull_request:
+    paths:
+      - "etl/**"
+      - ".github/workflows/etl-quality.yml"
+      - "ruff.toml"
+  push:
+    branches: [ main ]
+    paths:
+      - "etl/**"
+      - ".github/workflows/etl-quality.yml"
+      - "ruff.toml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
+jobs:
+  quality:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      UV_PYTHON_DOWNLOADS: never
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      # Same check as in OSS Quality, which does not run on etl/** changes.
+      - name: Check ENVIRONMENT.md against the code
+        run: python3 scripts/check_env_docs.py
+
+      - name: Set up Python
+        id: python
+        uses: actions/setup-python@v7
+        with:
+          # Must satisfy requires-python in etl/pyproject.toml.
+          python-version: "3.11"
+
+      # No dependency cache, on purpose. A cold `uv sync` downloads and
+      # installs all 154 packages in about 6 s on this runner, while
+      # restoring a cached venv plus the uv cache took about 27 s
+      # (runs 49059941007 attempts 1 and 2).
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
+      # mysqlclient is the MariaDB driver. It ships no macOS wheel, so it
+      # would need MySQL client headers to build. No ETL code imports it
+      # directly (SQLAlchemy loads it only when an engine connects), and CI
+      # never connects to a database, so it is left out.
+      - name: Install ETL dependencies
+        working-directory: etl
+        run: |
+          uv sync --frozen \
+            --python "${{ steps.python.outputs.python-path }}" \
+            --no-install-package mysqlclient
+
+      # Settings are in the root ruff.toml. The version is pinned here, in
+      # backend-quality.yml and in the Makefile; change all three together.
+      - name: Run ruff
+        run: uv tool run ruff@0.17.7 check etl
+
+      - name: Run basedpyright
+        # Same command as `make etl-typecheck`; reads [tool.basedpyright] in
+        # etl/pyproject.toml (Python 3.11, src and tests). As in
+        # backend-quality.yml, the step reads the JSON report and fails on
+        # error diagnostics, or when the report is missing (a crash).
+        # Warnings do not fail the step.
+        # A larger Node heap: near the default limit, basedpyright drops
+        # parse data to save memory and then crashed while reporting import
+        # cycles (run 49058719113).
+        working-directory: etl
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: |
+          .venv/bin/basedpyright -p . --outputjson > "$RUNNER_TEMP/basedpyright.json" || true
+          .venv/bin/python - <<'PY'
+          import json
+          import os
+          import sys
+
+          path = os.path.join(os.environ["RUNNER_TEMP"], "basedpyright.json")
+          try:
+              with open(path, "r", encoding="utf-8") as f:
+                  report = json.load(f)
+          except (OSError, ValueError) as exc:
+              print(f"basedpyright did not write a JSON report: {exc}")
+              sys.exit(1)
+
+          errors = [
+              diag for diag in report.get("generalDiagnostics", [])
+              if diag.get("severity") == "error"
+          ]
+          summary = report.get("summary", {})
+          if errors:
+              for diag in errors[:50]:
+                  file = diag.get("file", "<unknown>")
+                  line = diag.get("range", {}).get("start", {}).get("line", -1) + 1
+                  message = diag.get("message", "")
+                  rule = diag.get("rule", "")
+                  print(f"{file}:{line}: {message} {f'[{rule}]' if rule else ''}".rstrip())
+              print(f"basedpyright found {len(errors)} error diagnostics.")
+              sys.exit(1)
+          if not summary.get("filesAnalyzed"):
+              print("basedpyright analyzed no files.")
+              sys.exit(1)
+
+          print(
+              f"basedpyright passed on {summary.get('filesAnalyzed')} files with "
+              f"{summary.get('errorCount', 0)} errors and "
+              f"{summary.get('warningCount', 0)} warnings."
+          )
+          PY
+
+      - name: Run ETL unit tests
+        # Some tests read files by paths relative to etl/.
+        working-directory: etl
+        run: .venv/bin/python -m unittest discover -s tests

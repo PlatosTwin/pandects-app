@@ -22,6 +22,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { flagAsInaccurate, type FlagInaccurateSource } from "@/lib/auth-api";
 import { useToast } from "@/hooks/use-toast";
 import { buildAccountPathWithNext } from "@/lib/auth-next";
+import { errorMessage } from "@/lib/api/client";
 
 const TOOLTIP_REST =
   " Click here to report an issue with this section or agreement; we'll look into it and correct the formatting or taxonomy classification by hand if something is amiss.";
@@ -109,7 +110,7 @@ export function FlagAsInaccurateButton({
     } catch (e) {
       toast({
         title: "Could not submit flag",
-        description: e instanceof Error ? e.message : "Please try again later.",
+        description: errorMessage(e, "Please try again later."),
         variant: "destructive",
       });
     } finally {

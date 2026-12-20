@@ -3,7 +3,7 @@ Load and validate the taxonomy packs under etl/taxonomy/.
 
 The YAML files there are the source of truth for the span taxonomy
 (the span taxonomy plan of draft PR 317, https://github.com/PlatosTwin/pandects-app/pull/317,
-and docs/plans/full-taxonomy.md). This module
+and design/full-taxonomy.md). This module
 reads them and checks them. It needs no network and no database.
 
 Run from the repo root:
@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from yaml.constructor import ConstructorError
 
 DEFAULT_ROOT = Path(__file__).resolve().parents[3] / "taxonomy"
 
@@ -129,7 +130,7 @@ class _UniqueKeyLoader(yaml.SafeLoader):
             except TypeError:
                 continue  # An unhashable key. The base loader reports it.
             if duplicate:
-                raise yaml.constructor.ConstructorError(None, None, f"duplicate key {key!r}", key_node.start_mark)
+                raise ConstructorError(None, None, f"duplicate key {key!r}", key_node.start_mark)
             seen.add(key)
         return super().construct_mapping(node, deep=deep)
 
@@ -481,148 +482,160 @@ def _wave_note_errors(taxonomy: Taxonomy, node: Node, own_parts: list[str]) -> I
             yield f"{node.id}: an exclusion cue must name the wave 2 part {part} and say that it keeps this label in wave 1"
 
 
-def validate(taxonomy: Taxonomy) -> list[str]:
-    """Return every problem found. An empty list means the packs are valid."""
-    nodes = taxonomy.nodes
-    errors = list(taxonomy.load_errors)
-    wave_two_groups = groups_with_wave_two_content(taxonomy)
-    parts_by_parent = wave_two_parts(taxonomy)
+def _base_errors(node: Node, nodes: dict[str, Node]) -> list[str]:
+    """Checks for every node: id form, fields, label, description, releases and replaced_by."""
+    data = node.data
+    errors: list[str] = []
+    errors.extend(_id_form_errors(node))
+    errors.extend(_field_errors(node))
+    label = data.get("label")
+    if label is not None and not isinstance(label, str):
+        errors.append(f"{node.id}: label must be a string")
+    elif not node.label.strip():
+        errors.append(f"{node.id}: label is empty")
+    description = data.get("description")
+    if not isinstance(description, str) or not description.strip():
+        errors.append(f"{node.id}: description must be a non-empty string")
+    errors.extend(_release_errors(node.id, "introduced_in", data.get("introduced_in")))
+    if "deprecated_in" in data:
+        errors.extend(_release_errors(node.id, "deprecated_in", data["deprecated_in"]))
+    for target in _ids_in(node, "replaced_by", errors):
+        if target not in nodes:
+            errors.append(f"{node.id}: replaced_by names unknown id {target}")
+    return errors
 
-    for node in nodes.values():
-        data = node.data
-        errors.extend(_id_form_errors(node))
-        errors.extend(_field_errors(node))
-        label = data.get("label")
-        if label is not None and not isinstance(label, str):
-            errors.append(f"{node.id}: label must be a string")
-        elif not node.label.strip():
-            errors.append(f"{node.id}: label is empty")
-        description = data.get("description")
-        if not isinstance(description, str) or not description.strip():
-            errors.append(f"{node.id}: description must be a non-empty string")
-        errors.extend(_release_errors(node.id, "introduced_in", data.get("introduced_in")))
-        if "deprecated_in" in data:
-            errors.extend(_release_errors(node.id, "deprecated_in", data["deprecated_in"]))
-        for target in _ids_in(node, "replaced_by", errors):
-            if target not in nodes:
-                errors.append(f"{node.id}: replaced_by names unknown id {target}")
 
-        if node.kind not in NAV_KINDS + CONCEPT_KINDS:
-            errors.append(f"{node.id}: unknown kind {node.kind!r}")
-            continue
+def _nav_parent_errors(node: Node, nodes: dict[str, Node]) -> Iterable[str]:
+    """Navigation parent. A branch has none: the field check reports one."""
+    if node.kind == "branch":
+        return
+    parent = nodes.get(node.nav_parent or "")
+    if parent is None:
+        yield f"{node.id}: nav_parent {node.nav_parent!r} does not exist"
+    elif parent.pack != node.pack:
+        yield f"{node.id}: nav_parent {parent.id} is in another pack"
+    elif node.kind == "group" and parent.kind != "branch":
+        yield f"{node.id}: a group's nav_parent must be a branch"
+    elif node.is_concept and not parent.is_nav:
+        yield f"{node.id}: nav_parent {parent.id} is not a navigation node"
+    elif node.is_concept and node.pack == "ma" and parent.kind == "branch":
+        # Some tax concepts sit directly under a branch on purpose. Every M&A concept has a group.
+        yield f"{node.id}: an M&A concept must sit under a group, not under branch {parent.id}"
 
-        # Navigation parent. A branch has none: the field check reports one.
-        if node.kind != "branch":
-            parent = nodes.get(node.nav_parent or "")
-            if parent is None:
-                errors.append(f"{node.id}: nav_parent {node.nav_parent!r} does not exist")
-            elif parent.pack != node.pack:
-                errors.append(f"{node.id}: nav_parent {parent.id} is in another pack")
-            elif node.kind == "group" and parent.kind != "branch":
-                errors.append(f"{node.id}: a group's nav_parent must be a branch")
-            elif node.is_concept and not parent.is_nav:
-                errors.append(f"{node.id}: nav_parent {parent.id} is not a navigation node")
-            elif node.is_concept and node.pack == "ma" and parent.kind == "branch":
-                # Some tax concepts sit directly under a branch on purpose. Every M&A concept has a group.
-                errors.append(f"{node.id}: an M&A concept must sit under a group, not under branch {parent.id}")
 
-        for target in _ids_in(node, "also_listed_under", errors):
-            listed = nodes.get(target)
-            if listed is None:
-                errors.append(f"{node.id}: also_listed_under names unknown id {target}")
-            elif not listed.is_nav:
-                errors.append(f"{node.id}: also_listed_under {target} is not a navigation node")
-            elif target == node.nav_parent:
-                errors.append(f"{node.id}: also_listed_under repeats its nav_parent {target}")
+def _also_listed_under_errors(node: Node, nodes: dict[str, Node]) -> list[str]:
+    errors: list[str] = []
+    for target in _ids_in(node, "also_listed_under", errors):
+        listed = nodes.get(target)
+        if listed is None:
+            errors.append(f"{node.id}: also_listed_under names unknown id {target}")
+        elif not listed.is_nav:
+            errors.append(f"{node.id}: also_listed_under {target} is not a navigation node")
+        elif target == node.nav_parent:
+            errors.append(f"{node.id}: also_listed_under repeats its nav_parent {target}")
+    return errors
 
-        if node.is_nav:
-            assignable = data.get("assignable")
-            if assignable is not None and not isinstance(assignable, bool):
-                errors.append(f"{node.id}: assignable must be true or false")
-            elif node.pack == "tax":
-                # The tax labeler assigns a level 1 or level 2 node today.
-                if assignable is not True:
-                    errors.append(f"{node.id}: every tax navigation node needs assignable: true")
-            elif node.pack == "ma":
-                # In wave 1, a section that holds only wave 2 concepts gets its group as the label.
-                if node.kind == "branch":
-                    if assignable:
-                        errors.append(f"{node.id}: an M&A branch is not assignable")
-                elif node.id in wave_two_groups and not assignable:
-                    errors.append(f"{node.id}: a group that holds a wave 2 provision or definition needs assignable: true")
-                elif node.id not in wave_two_groups and assignable:
-                    errors.append(f"{node.id}: assignable is for a group that holds a wave 2 provision or definition")
-        else:
-            # Concept parent (part-of), separate from navigation.
-            concept_parent = data.get("parent")
-            if concept_parent is not None:
-                target_node = nodes.get(concept_parent) if isinstance(concept_parent, str) else None
-                if not isinstance(concept_parent, str):
-                    errors.append(f"{node.id}: parent must be a concept id")
-                elif target_node is None:
-                    errors.append(f"{node.id}: parent {concept_parent!r} does not exist")
-                elif not target_node.is_concept:
-                    errors.append(f"{node.id}: parent {concept_parent} is not a concept")
-                elif target_node.pack != node.pack:
-                    errors.append(f"{node.id}: parent {concept_parent} is in another pack")
-            elif node.kind in ("component", "modifier"):
-                errors.append(f"{node.id}: a {node.kind} needs a parent concept")
 
-            # A derived concept labels no spans of its own. Its value is built from the spans of other concepts.
-            derived = data.get("derived")
-            if derived is not None and not isinstance(derived, bool):
-                errors.append(f"{node.id}: derived must be true or false")
+def _assignable_errors(node: Node, wave_two_groups: set[str]) -> Iterable[str]:
+    """Which navigation nodes a labeler may assign."""
+    assignable = node.data.get("assignable")
+    if assignable is not None and not isinstance(assignable, bool):
+        yield f"{node.id}: assignable must be true or false"
+    elif node.pack == "tax":
+        # The tax labeler assigns a level 1 or level 2 node today.
+        if assignable is not True:
+            yield f"{node.id}: every tax navigation node needs assignable: true"
+    elif node.pack == "ma":
+        # In wave 1, a section that holds only wave 2 concepts gets its group as the label.
+        if node.kind == "branch":
+            if assignable:
+                yield f"{node.id}: an M&A branch is not assignable"
+        elif node.id in wave_two_groups and not assignable:
+            yield f"{node.id}: a group that holds a wave 2 provision or definition needs assignable: true"
+        elif node.id not in wave_two_groups and assignable:
+            yield f"{node.id}: assignable is for a group that holds a wave 2 provision or definition"
 
-            tier = data.get("tier")
-            if tier not in TIERS:
-                errors.append(f"{node.id}: tier must be one of {TIERS}")
-            schema = data.get("value_schema")
-            status = schema.get("status") if isinstance(schema, dict) else None
-            if schema is not None:
-                errors.extend(_value_schema_errors(node, schema))
-            # A value concept is one whose schema has been piloted. A stub marks a candidate only.
-            if (tier == "value") != (status == "piloted"):
-                errors.append(f"{node.id}: tier value needs a piloted value_schema, and only then")
 
-            # Each M&A concept states its labeling wave. The tax pack has no waves: one tax pass labels it.
-            wave = data.get("wave")
-            wave_ok = isinstance(wave, int) and not isinstance(wave, bool) and wave in WAVES
-            if node.pack != "ma":
-                if "wave" in data:
-                    errors.append(f"{node.id}: the {node.pack} pack has no waves")
-            elif not wave_ok:
-                errors.append(f"{node.id}: wave must be one of {WAVES}")
-            elif wave == 1 and node.kind != "provision":
-                errors.append(f"{node.id}: a {node.kind} belongs to wave 2")
-            elif wave == 1 and concept_parent is not None:
-                errors.append(f"{node.id}: a concept with a parent belongs to wave 2")
+def _concept_parent_errors(node: Node, nodes: dict[str, Node]) -> Iterable[str]:
+    """Concept parent (part-of), separate from navigation."""
+    concept_parent = node.data.get("parent")
+    if concept_parent is not None:
+        target_node = nodes.get(concept_parent) if isinstance(concept_parent, str) else None
+        if not isinstance(concept_parent, str):
+            yield f"{node.id}: parent must be a concept id"
+        elif target_node is None:
+            yield f"{node.id}: parent {concept_parent!r} does not exist"
+        elif not target_node.is_concept:
+            yield f"{node.id}: parent {concept_parent} is not a concept"
+        elif target_node.pack != node.pack:
+            yield f"{node.id}: parent {concept_parent} is in another pack"
+    elif node.kind in ("component", "modifier"):
+        yield f"{node.id}: a {node.kind} needs a parent concept"
 
-            attributes = data.get("attributes")
-            if attributes is not None:
-                if not isinstance(attributes, dict) or set(attributes) != {"party"}:
-                    errors.append(f"{node.id}: attributes supports only the key party")
-                elif attributes["party"] not in PARTY_ROLES:
-                    errors.append(f"{node.id}: attributes.party must be one of {PARTY_ROLES}")
 
-            for field in ("canonical_terms", "example_phrases", "exclusion_cues"):
-                errors.extend(_string_list_errors(node, field))
-            for cue in _as_list(data.get("exclusion_cues")):
-                for ref in _ID_IN_TEXT_RE.findall(str(cue)):
-                    if ref not in nodes:
-                        errors.append(f"{node.id}: exclusion cue names unknown id {ref}")
-            # A wave 1 reader cannot give a wave 2 concept, so a wave 1 cue also names the wave 1 label.
-            if node.pack == "ma" and wave == 1:
-                errors.extend(_wave_note_errors(taxonomy, node, parts_by_parent.get(node.id, [])))
+def _tier_errors(node: Node) -> Iterable[str]:
+    data = node.data
+    # A derived concept labels no spans of its own. Its value is built from the spans of other concepts.
+    derived = data.get("derived")
+    if derived is not None and not isinstance(derived, bool):
+        yield f"{node.id}: derived must be true or false"
 
-        errors.extend(_crosswalk_errors(node, taxonomy.legacy))
+    tier = data.get("tier")
+    if tier not in TIERS:
+        yield f"{node.id}: tier must be one of {TIERS}"
+    schema = data.get("value_schema")
+    status = schema.get("status") if isinstance(schema, dict) else None
+    if schema is not None:
+        yield from _value_schema_errors(node, schema)
+    # A value concept is one whose schema has been piloted. A stub marks a candidate only.
+    if (tier == "value") != (status == "piloted"):
+        yield f"{node.id}: tier value needs a piloted value_schema, and only then"
 
-    errors.extend(_cycle_errors(nodes, "nav_parent"))
-    errors.extend(_cycle_errors(nodes, "parent"))
 
-    # Every legacy leaf must map somewhere, so that old filters keep working.
+def _wave_errors(node: Node) -> Iterable[str]:
+    """Each M&A concept states its labeling wave. The tax pack has no waves: one tax pass labels it."""
+    data = node.data
+    wave = data.get("wave")
+    wave_ok = isinstance(wave, int) and not isinstance(wave, bool) and wave in WAVES
+    if node.pack != "ma":
+        if "wave" in data:
+            yield f"{node.id}: the {node.pack} pack has no waves"
+    elif not wave_ok:
+        yield f"{node.id}: wave must be one of {WAVES}"
+    elif wave == 1 and node.kind != "provision":
+        yield f"{node.id}: a {node.kind} belongs to wave 2"
+    elif wave == 1 and data.get("parent") is not None:
+        yield f"{node.id}: a concept with a parent belongs to wave 2"
+
+
+def _attribute_errors(node: Node) -> Iterable[str]:
+    attributes = node.data.get("attributes")
+    if attributes is not None:
+        if not isinstance(attributes, dict) or set(attributes) != {"party"}:
+            yield f"{node.id}: attributes supports only the key party"
+        elif attributes["party"] not in PARTY_ROLES:
+            yield f"{node.id}: attributes.party must be one of {PARTY_ROLES}"
+
+
+def _cue_errors(taxonomy: Taxonomy, node: Node, parts_by_parent: dict[str, list[str]]) -> Iterable[str]:
+    data = node.data
+    for field in ("canonical_terms", "example_phrases", "exclusion_cues"):
+        yield from _string_list_errors(node, field)
+    for cue in _as_list(data.get("exclusion_cues")):
+        for ref in _ID_IN_TEXT_RE.findall(str(cue)):
+            if ref not in taxonomy.nodes:
+                yield f"{node.id}: exclusion cue names unknown id {ref}"
+    # A wave 1 reader cannot give a wave 2 concept, so a wave 1 cue also names the wave 1 label.
+    if node.pack == "ma" and data.get("wave") == 1:
+        yield from _wave_note_errors(taxonomy, node, parts_by_parent.get(node.id, []))
+
+
+def _legacy_coverage_errors(taxonomy: Taxonomy) -> list[str]:
+    """Every legacy leaf must map somewhere, so that old filters keep working."""
+    errors: list[str] = []
     mapped: dict[str, Counter[str]] = {scheme: Counter() for scheme in LEGACY_SCHEMES}
     exact: dict[str, Counter[str]] = {scheme: Counter() for scheme in LEGACY_SCHEMES}
-    for node in nodes.values():
+    for node in taxonomy.nodes.values():
         crosswalk = node.data.get("crosswalk")
         if not isinstance(crosswalk, dict):
             continue
@@ -642,7 +655,36 @@ def validate(taxonomy: Taxonomy) -> list[str]:
     for legacy_id in taxonomy.legacy.get("tax_v1", {}):
         if exact["tax_v1"][legacy_id] != 1:
             errors.append(f"tax_v1: {legacy_id} must have exactly one exact crosswalk, found {exact['tax_v1'][legacy_id]}")
+    return errors
 
+
+def validate(taxonomy: Taxonomy) -> list[str]:
+    """Return every problem found. An empty list means the packs are valid."""
+    nodes = taxonomy.nodes
+    errors = list(taxonomy.load_errors)
+    wave_two_groups = groups_with_wave_two_content(taxonomy)
+    parts_by_parent = wave_two_parts(taxonomy)
+
+    for node in nodes.values():
+        errors.extend(_base_errors(node, nodes))
+        if node.kind not in NAV_KINDS + CONCEPT_KINDS:
+            errors.append(f"{node.id}: unknown kind {node.kind!r}")
+            continue
+        errors.extend(_nav_parent_errors(node, nodes))
+        errors.extend(_also_listed_under_errors(node, nodes))
+        if node.is_nav:
+            errors.extend(_assignable_errors(node, wave_two_groups))
+        else:
+            errors.extend(_concept_parent_errors(node, nodes))
+            errors.extend(_tier_errors(node))
+            errors.extend(_wave_errors(node))
+            errors.extend(_attribute_errors(node))
+            errors.extend(_cue_errors(taxonomy, node, parts_by_parent))
+        errors.extend(_crosswalk_errors(node, taxonomy.legacy))
+
+    errors.extend(_cycle_errors(nodes, "nav_parent"))
+    errors.extend(_cycle_errors(nodes, "parent"))
+    errors.extend(_legacy_coverage_errors(taxonomy))
     return errors
 
 

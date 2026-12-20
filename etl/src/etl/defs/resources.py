@@ -5,6 +5,8 @@ including database connections, ML models, and pipeline configuration.
 """
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
 
+import logging
+import os
 from enum import Enum
 from pathlib import Path
 from types import UnionType
@@ -13,25 +15,60 @@ from typing import Any, Union, get_args, get_origin
 import dagster as dg
 import yaml
 from pydantic import PrivateAttr
-from sqlalchemy import create_engine
-from sqlalchemy.engine import Engine
+from typing_extensions import override
+from sqlalchemy import create_engine, event
+from sqlalchemy.engine import URL, Engine
+from sqlalchemy.exc import DisconnectionError
 
+from etl.utils import billed
+from etl.utils.schema_guards import validate_schema_name
 from etl.models.page_classifier_revamp.inference import ClassifierInference
-from etl.models.page_classifier_revamp.review_model import ReviewModelInference
-from etl.models.ner.ner import NERInference
-from etl.models.ner.ner_constants import NER_CKPT_PATH, NER_LABEL_LIST
+from etl.models.page_classifier_revamp.inference import ReviewModelInference
+from etl.models.ner.ner_inference import NERInference
+from etl.models.ner.ner_constants import NER_CKPT_PATH, NER_LABEL_LIST, NER_REVIEW_THRESHOLD
 from etl.models.page_classifier_revamp.page_classifier_constants import (
     CLASSIFIER_CRF_PATH,
     CLASSIFIER_REVIEW_MODEL_PATH,
 )
-from etl.models.taxonomy.ml.taxonomy import TaxonomyInference
-from etl.models.taxonomy.ml.taxonomy_constants import (
-    TAXONOMY_CKPT_PATH,
-    TAXONOMY_TITLE_RULES_PATH,
-    TAXONOMY_VECTORIZER_PATH,
-)
 
 PIPELINE_CONFIG_FILENAME = "pipeline_config.yaml"
+
+_READ_ONLY_SESSION_KEY = "etl_read_only_session"
+
+logger = logging.getLogger(__name__)
+
+ALLOWED_DB_HOSTS_SETTING = "ETL_ALLOWED_DB_HOSTS"
+_LOCAL_DB_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+# Fly private-network names reach the production database, so no setting allows them.
+_REFUSED_DB_HOST_SUFFIXES = (".flycast", ".internal")
+
+
+def _host_key(host: str) -> str:
+    return host.strip().strip("[]").rstrip(".").strip().lower()
+
+
+def check_db_host(host: str) -> None:
+    """Raise ValueError unless the ETL may connect to this database host.
+
+    The ETL writes to a local database only; production is refreshed by a restore.
+    A host other than localhost, 127.0.0.1 or ::1 must be listed in ETL_ALLOWED_DB_HOSTS
+    (comma-separated). Names ending in .flycast or .internal are always refused.
+    """
+    name = _host_key(host)
+    if name.endswith(_REFUSED_DB_HOST_SUFFIXES):
+        raise ValueError(f"Refusing database host {host!r}: it is on the Fly private network.")
+    if name in _LOCAL_DB_HOSTS:
+        return
+    allowed = {
+        _host_key(entry)
+        for entry in os.environ.get(ALLOWED_DB_HOSTS_SETTING, "").split(",")
+        if entry.strip()
+    }
+    if name not in allowed:
+        raise ValueError(
+            f"Refusing database host {host!r}: it is not local. "
+            + f"List it in {ALLOWED_DB_HOSTS_SETTING} to allow it."
+        )
 
 
 class PreProcessingMode(Enum):
@@ -53,14 +90,6 @@ class TxMetadataMode(Enum):
 
     OFFLINE = "offline"
     WEB_SEARCH = "web_search"
-
-
-class TaxonomyMode(Enum):
-    """Taxonomy asset execution mode."""
-
-    LLM = "llm"
-    ML = "ml"
-    GOLD_BACKFILL = "gold_backfill"
 
 
 class EmbedTarget(Enum):
@@ -85,6 +114,7 @@ class PipelineConfig(dg.ConfigurableResource[object]):
     refresh: bool = True  # run end-of-job gating + summary refresh for terminal assets
     resume_openai_batches: bool = True  # resume matching in-flight OpenAI batches when possible
     xml_enable_llm_verification: bool = False  # gate XML LLM verification route; hard rules still run when disabled
+    allow_billed_providers: bool = False  # the one switch for OpenAI, Anthropic, Voyage and DeepSeek clients (etl.utils.billed)
     resume_logical_runs: bool = True  # resume unfinished logical runs for managed ingest jobs
     force_new_logical_run: bool = False  # bypass unfinished logical run and start a fresh managed ingest run
     tagging_agreement_batch_size: int = 500  # used in tagging_asset
@@ -92,16 +122,6 @@ class PipelineConfig(dg.ConfigurableResource[object]):
     xml_agreement_batch_size: int = 10  # used across XML + AI-repair cycle assets
     ai_repair_page_budget: int = 0  # when > 0, ai_repair_enqueue selects by page budget instead of agreement count
     ai_repair_attempt_priority: AIRepairAttemptPriority = AIRepairAttemptPriority.NOT_ATTEMPTED_FIRST
-    taxonomy_agreement_batch_size: int = 50  # used in taxonomy_asset
-    enable_section_taxonomy: bool = True  # managed ingest: run section taxonomy LLM stage when true
-    taxonomy_mode: TaxonomyMode = TaxonomyMode.LLM  # llm | ml | gold_backfill
-    taxonomy_section_title_regex: str | None = None  # optional REGEXP filter for taxonomy prediction modes
-    taxonomy_llm_model: str = "gpt-5.4-mini"  # used in taxonomy_asset llm mode
-    taxonomy_llm_sections_per_request: int = 5  # sections bundled into each LLM request within a batch
-    tax_module_agreement_batch_size: int = 25  # used in tax_module assets
-    enable_tax_taxonomy: bool = False  # managed ingest: run tax taxonomy stage when true
-    tax_module_llm_model: str = "gpt-5.4-mini"  # used in tax_module_asset
-    tax_module_llm_clauses_per_request: int = 5  # clauses bundled into each LLM request within a batch
     tx_metadata_agreement_batch_size: int = 10  # used in tx_metadata_asset
     tx_metadata_mode: TxMetadataMode = TxMetadataMode.OFFLINE  # offline | web_search
     tx_metadata_web_search_verify_recent_pending: bool = False  # regular_ingest: end-of-job web-search sweep over recent pending deals (expensive)
@@ -115,6 +135,18 @@ class PipelineConfig(dg.ConfigurableResource[object]):
     staging_max_workers: int = 8  # used in staging_asset alt flow
     staging_use_keyword_filter: bool = True  # used in staging_asset alt flow
 
+    @override
+    def setup_for_execution(self, context: dg.InitResourceContext) -> None:
+        """Pass the billed-provider switch of this run's config to `etl.utils.billed`."""
+        _ = context
+        billed.configure(self.allow_billed_providers)
+
+    @override
+    def teardown_after_execution(self, context: dg.InitResourceContext) -> None:
+        """Forget the switch, so one run's value never carries into later work in this process."""
+        _ = context
+        billed.reset()
+
     def is_pre_processing_cleanup_mode(self) -> bool:
         """Check if pre-processing should run in cleanup mode."""
         return self.pre_processing_mode == PreProcessingMode.CLEANUP
@@ -122,6 +154,13 @@ class PipelineConfig(dg.ConfigurableResource[object]):
     def runs_single_batch(self) -> bool:
         """Check if queue-draining assets should stop after one batch."""
         return self.queue_run_mode == QueueRunMode.SINGLE_BATCH
+
+    def require_single_batch(self, asset_name: str) -> None:
+        """Raise unless queue-draining assets stop after one batch."""
+        if not self.runs_single_batch():
+            raise ValueError(
+                f"{asset_name} requires pipeline_config.queue_run_mode='single_batch'."
+            )
 
 
 class DBResource(dg.ConfigurableResource[object]):
@@ -133,17 +172,77 @@ class DBResource(dg.ConfigurableResource[object]):
     password: str
     database: str
 
+    _engine: Engine | None = PrivateAttr(default=None)
+
     def get_engine(self) -> Engine:
-        """Create a SQLAlchemy engine for the configured database."""
-        url = (
-            f"mariadb+mysqldb://{self.user}:{self.password}"
-            f"@{self.host}:{self.port}/{self.database}"
-        )
-        return create_engine(
-            url,
-            pool_pre_ping=True,
-            pool_recycle=3600,
-        )
+        """Return this resource's SQLAlchemy engine, created on the first call.
+
+        Raises ValueError when the database name is not a plain SQL name (callers put it
+        into SQL text as the schema), or when check_db_host refuses the host.
+        """
+        if self._engine is None:
+            _ = validate_schema_name(self.database)
+            check_db_host(self.host)
+            # WARNING so that the target shows with default logging settings.
+            logger.warning("ETL database: %s:%s/%s", self.host, self.port, self.database)
+            url = URL.create(
+                "mariadb+mysqldb",
+                username=self.user,
+                password=self.password,
+                host=self.host,
+                port=int(self.port),
+                database=self.database,
+            )
+            self._engine = create_engine(
+                url,
+                pool_pre_ping=True,
+                pool_recycle=3600,
+            )
+            _restore_read_write_after_read_only_sessions(self._engine)
+        return self._engine
+
+    @override
+    def teardown_after_execution(self, context: dg.InitResourceContext) -> None:
+        """Close the pooled connections when Dagster releases the resource."""
+        _ = context
+        if self._engine is not None:
+            self._engine.dispose()
+            self._engine = None
+
+
+def _restore_read_write_after_read_only_sessions(engine: Engine) -> None:
+    """Undo `SET SESSION TRANSACTION READ ONLY` before a pooled connection is reused.
+
+    Read-only etl.agent commands set that on their connection. The engine is
+    shared, so without this a later write in the same process could get the
+    read-only connection and fail with MariaDB error 1792.
+    """
+
+    @event.listens_for(engine, "before_cursor_execute")
+    def _mark_read_only(  # pyright: ignore[reportUnusedFunction]
+        conn: Any, cursor: Any, statement: str, parameters: Any, context: Any, executemany: bool
+    ) -> None:
+        _ = (cursor, parameters, context, executemany)
+        if " ".join(statement.split()).upper().startswith("SET SESSION TRANSACTION READ ONLY"):
+            conn.info[_READ_ONLY_SESSION_KEY] = True
+
+    @event.listens_for(engine, "checkout")
+    def _reset_read_only(  # pyright: ignore[reportUnusedFunction]
+        dbapi_connection: Any, connection_record: Any, connection_proxy: Any
+    ) -> None:
+        _ = connection_proxy
+        if not connection_record.info.get(_READ_ONLY_SESSION_KEY):
+            return
+        try:
+            cursor = dbapi_connection.cursor()
+            try:
+                cursor.execute("SET SESSION TRANSACTION READ WRITE")
+            finally:
+                cursor.close()
+        except Exception as exc:
+            # The pool drops this connection and checks out another one.
+            raise DisconnectionError("could not restore READ WRITE on a pooled connection") from exc
+        connection_record.info.pop(_READ_ONLY_SESSION_KEY, None)
 
 
 class ClassifierModel(dg.ConfigurableResource[object]):
@@ -175,7 +274,7 @@ class ReviewModel(dg.ConfigurableResource[object]):
                 page_classifier=page_classifier,
             )
         elif page_classifier is not None and self._inf.page_classifier is None:
-            self._inf.page_classifier = page_classifier
+            self._inf.attach_page_classifier(page_classifier)
         return self._inf
 
 
@@ -188,29 +287,9 @@ class TaggingModel(dg.ConfigurableResource[object]):
         """Load and return the NER tagging model."""
         if self._inf is None:
             self._inf = NERInference(
-                ckpt_path=NER_CKPT_PATH, label_list=NER_LABEL_LIST, review_threshold=0.80
-            )
-        return self._inf
-
-
-class TaxonomyModel(dg.ConfigurableResource[object]):
-    """Resource for section taxonomy classification."""
-
-    _inf: TaxonomyInference | None = PrivateAttr(default=None)
-
-    def model(self) -> TaxonomyInference:
-        if self._inf is None:
-            ckpt_path = Path(TAXONOMY_CKPT_PATH)
-            if not ckpt_path.exists():
-                raise RuntimeError(
-                    f"Taxonomy checkpoint not found at {ckpt_path}."
-                )
-            self._inf = TaxonomyInference(
-                ckpt_path=TAXONOMY_CKPT_PATH,
-                label_list=None,
-                mode=None,
-                vectorizer_path=TAXONOMY_VECTORIZER_PATH,
-                title_rules_path=TAXONOMY_TITLE_RULES_PATH,
+                ckpt_path=NER_CKPT_PATH,
+                label_list=NER_LABEL_LIST,
+                review_threshold=NER_REVIEW_THRESHOLD,
             )
         return self._inf
 
@@ -308,14 +387,12 @@ def _coerce_pipeline_config_value(*, field_name: str, annotation: Any, raw: Any)
     )
 
 
-def get_resources() -> dict[str, object]:
-    """Get the base resource configuration for the pipeline.
+def load_pipeline_config(**overrides: Any) -> PipelineConfig:
+    """Build a PipelineConfig from etl/configs/pipeline_config.yaml plus overrides.
 
-    Loads defaults from etl/configs/pipeline_config.yaml if available.
-    Values can still be overridden via Dagster's -c flag at runtime.
-
-    Returns:
-        Dictionary containing all resource definitions.
+    The YAML holds enum values (`from_scratch`); overrides are Python values
+    (`QueueRunMode.DRAIN`, `False`, `10`). Code that runs outside a Dagster
+    run (the `etl.agent` commands) uses this instead of a `-c` config file.
     """
     yaml_config = _load_yaml_config()
 
@@ -328,6 +405,11 @@ def get_resources() -> dict[str, object]:
             "Unknown keys in resources.pipeline_config.config: "
             + ", ".join(unknown_keys)
         )
+    unknown_overrides = sorted(set(overrides) - set(pipeline_config_fields))
+    if unknown_overrides:
+        raise ValueError(
+            "Unknown PipelineConfig overrides: " + ", ".join(unknown_overrides)
+        )
 
     pipeline_config_kwargs: dict[str, Any] = {
         key: _coerce_pipeline_config_value(
@@ -337,7 +419,19 @@ def get_resources() -> dict[str, object]:
         )
         for key, raw in yaml_config.items()
     }
+    pipeline_config_kwargs.update(overrides)
+    return PipelineConfig(**pipeline_config_kwargs)  # type: ignore
 
+
+def get_resources() -> dict[str, object]:
+    """Get the base resource configuration for the pipeline.
+
+    Loads defaults from etl/configs/pipeline_config.yaml if available.
+    Values can still be overridden via Dagster's -c flag at runtime.
+
+    Returns:
+        Dictionary containing all resource definitions.
+    """
     return {
         "db": DBResource(
             user=dg.EnvVar("MARIADB_USER"),
@@ -349,6 +443,5 @@ def get_resources() -> dict[str, object]:
         "classifier_model": ClassifierModel(),
         "review_model": ReviewModel(),
         "tagging_model": TaggingModel(),
-        "taxonomy_model": TaxonomyModel(),
-        "pipeline_config": PipelineConfig(**pipeline_config_kwargs),  # type: ignore
+        "pipeline_config": load_pipeline_config(),
     }

@@ -18,9 +18,9 @@ from backend.auth.mcp_runtime import (
     mcp_jwt_algorithms,
     mcp_oidc_audiences,
     mcp_oidc_issuer,
-    mcp_supported_scopes,
 )
-from backend.routes.deps import AuthDeps
+from backend.auth.mcp_scopes import mcp_supported_scopes
+from backend.core.deps import AuthDeps
 
 
 def _zitadel_client_id() -> str:
@@ -75,6 +75,16 @@ def _zitadel_resource() -> str | None:
     if raw:
         return raw
     return _zitadel_audience()
+
+
+def _add_zitadel_resource_audience(params: dict[str, str]) -> None:
+    """Add the configured resource and audience to authorize or token params."""
+    resource = _zitadel_resource()
+    audience = _zitadel_audience()
+    if resource:
+        params["resource"] = resource
+    if audience:
+        params["audience"] = audience
 
 
 def _zitadel_authorization_endpoint() -> str:

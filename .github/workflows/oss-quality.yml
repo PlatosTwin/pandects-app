@@ -21,13 +21,15 @@ on:
       - "branding/**"
       - "bulk/**"
       - "db/**"
-      - ".github/workflows/oss-quality.yml"
-      - ".github/workflows/frontend-quality.yml"
-  # frontend/** is intentionally absent from the push paths: pushes to main
-  # that touch frontend/** run the same checks via the gated Deploy Frontend
-  # workflow, so listing it here would only duplicate the run.
+      # scripts/** and update.sh are here for the env-docs check: it lives in
+      # scripts/ and scans update.sh. ETL Quality runs the same check on etl/**.
+      - "scripts/**"
+      - "update.sh"
+      # The env-docs check reads the env: blocks of every workflow.
+      - ".github/workflows/**"
   push:
     branches: [ main ]
+    # frontend/** and branding/** are pull request only: changes reach main through PRs.
     paths:
       - "README.md"
       - "CONTRIBUTING.md"
@@ -39,11 +41,14 @@ on:
       - "docs/**"
       - "emails/**"
       - "examples/**"
-      - "branding/**"
       - "bulk/**"
       - "db/**"
-      - ".github/workflows/oss-quality.yml"
-      - ".github/workflows/frontend-quality.yml"
+      # scripts/** and update.sh are here for the env-docs check: it lives in
+      # scripts/ and scans update.sh. ETL Quality runs the same check on etl/**.
+      - "scripts/**"
+      - "update.sh"
+      # The env-docs check reads the env: blocks of every workflow.
+      - ".github/workflows/**"
 
 permissions:
   contents: read
@@ -73,37 +78,5 @@ jobs:
           test -f bulk/README.md
           test -f db/README.md
 
-  frontend:
-    uses: ./.github/workflows/frontend-quality.yml
-
-  docs:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: docs
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-
-      - name: Set up Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: "24"
-          cache: "yarn"
-          cache-dependency-path: "docs/yarn.lock"
-
-      - name: Install docs dependencies
-        run: |
-          corepack enable
-          for attempt in 1 2 3; do
-            yarn install --frozen-lockfile && break
-            if [ "$attempt" -eq 3 ]; then
-              exit 1
-            fi
-            sleep 5
-          done
-
-      - name: Build docs
-        run: |
-          corepack enable
-          yarn build
+      - name: Check ENVIRONMENT.md against the code
+        run: python3 scripts/check_env_docs.py

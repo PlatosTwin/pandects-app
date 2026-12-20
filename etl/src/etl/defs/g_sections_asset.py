@@ -1,5 +1,5 @@
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false, reportAny=false, reportDeprecated=false, reportExplicitAny=false
-from typing import List, Optional, cast
+from collections.abc import Sequence
+from typing import cast
 
 import dagster as dg
 from dagster import AssetExecutionContext
@@ -23,38 +23,41 @@ from etl.domain.g_sections import extract_sections_from_xml
 from etl.utils.db_utils import delete_stale_sections, upsert_sections
 from etl.utils.logical_job_runs import (
     load_active_scope_for_job,
-    mark_logical_run_stage_completed,
-    should_skip_managed_stage,
+    run_managed_stage,
     start_or_resume_logical_run,
 )
-from etl.utils.post_asset_refresh import run_post_asset_refresh
 from etl.utils.latest_sections_search import refresh_latest_sections_search
+from etl.utils.legacy_taxonomy_carryover import (
+    carry_legacy_gold_labels_into_xml,
+    carry_legacy_labels_to_rebuilt_sections,
+)
 from etl.utils.pipeline_state_sql import canonical_fresh_sections_queue_sql
-from etl.utils.run_config import runs_single_batch
 from etl.utils.section_text_search import refresh_section_text_search
 
 
 def _select_sections_cleanup_scope(
-    context: AssetExecutionContext,
     *,
     db: DBResource,
     pipeline_config: PipelineConfig,
-) -> List[str]:
+) -> list[str]:
     agreement_batch_size = pipeline_config.xml_agreement_batch_size
-    single_batch_run = runs_single_batch(context, pipeline_config)
+    single_batch_run = pipeline_config.runs_single_batch()
     engine = db.get_engine()
     schema = db.database
     last_uuid = ""
-    selected_agreement_uuids: List[str] = []
+    selected_agreement_uuids: list[str] = []
 
     while True:
         with engine.begin() as conn:
             agreement_uuids = [
                 str(row)
-                for row in conn.execute(
-                    text(canonical_fresh_sections_queue_sql(schema)),
-                    {"last_uuid": last_uuid, "lim": agreement_batch_size},
-                ).scalars().all()
+                for row in cast(
+                    "Sequence[object]",
+                    conn.execute(
+                        text(canonical_fresh_sections_queue_sql(schema)),
+                        {"last_uuid": last_uuid, "lim": agreement_batch_size},
+                    ).scalars().all(),
+                )
             ]
 
         if not agreement_uuids:
@@ -74,17 +77,17 @@ def _run_sections_for_agreements(
     db: DBResource,
     pipeline_config: PipelineConfig,
     *,
-    target_agreement_uuids: Optional[List[str]],
+    target_agreement_uuids: list[str] | None,
     log_prefix: str,
-) -> List[str]:
+) -> list[str]:
     agreement_batch_size = pipeline_config.xml_agreement_batch_size
-    single_batch_run = runs_single_batch(context, pipeline_config)
+    single_batch_run = pipeline_config.runs_single_batch()
 
     engine = db.get_engine()
     schema = db.database
     xml_table = f"{schema}.xml"
     last_uuid = ""
-    processed_agreement_uuids: List[str] = []
+    processed_agreement_uuids: list[str] = []
 
     explicit_scope = target_agreement_uuids is not None
     scoped_uuids = sorted(set(target_agreement_uuids or []))
@@ -104,6 +107,7 @@ def _run_sections_for_agreements(
 
     while True:
         with engine.begin() as conn:
+            agreement_uuids: Sequence[str]
             if use_scope:
                 agreement_uuids = (
                     conn.execute(
@@ -145,11 +149,11 @@ def _run_sections_for_agreements(
                 .fetchall()
             )
 
-            staged = []
+            staged: list[dict[str, object]] = []
             for r in rows:
-                xml_str = r["xml"]
-                agr_uuid = str(r["agreement_uuid"])
-                xml_version = r["xml_version"]
+                xml_str = cast(str, r["xml"])
+                agr_uuid = str(r["agreement_uuid"])  # pyright: ignore[reportAny]
+                xml_version = cast(int, r["xml_version"])
                 secs = extract_sections_from_xml(xml_str)
                 for s in secs:
                     staged.append(
@@ -170,17 +174,22 @@ def _run_sections_for_agreements(
 
             if staged:
                 upsert_sections(staged, db.database, conn)
-                stale_deleted = delete_stale_sections(
-                    {str(s["agreement_uuid"]): cast(int, s["xml_version"]) for s in staged},
-                    db.database,
-                    conn,
+                agreement_versions = {str(s["agreement_uuid"]): cast(int, s["xml_version"]) for s in staged}
+                # Before the stale delete: a section whose uuid changed keeps its frozen legacy label.
+                labels_moved = carry_legacy_labels_to_rebuilt_sections(conn, db.database, agreement_versions)
+                stale_deleted = delete_stale_sections(agreement_versions, db.database, conn)
+                carried = carry_legacy_gold_labels_into_xml(
+                    conn, db.database, sorted({str(s["agreement_uuid"]) for s in staged})
                 )
                 context.log.info(
-                    "%s: upserted %s sections from %s agreements (deleted %s stale sections)",
+                    "%s: upserted %s sections from %s agreements (deleted %s stale sections; "
+                    + "moved frozen legacy taxonomy labels to %s renamed sections; carried them into %s XMLs)",
                     log_prefix,
                     len(staged),
                     len(rows),
                     stale_deleted,
+                    labels_moved,
+                    carried,
                 )
             if rows:
                 refreshed = refresh_latest_sections_search(conn, db.database, agreement_uuids)
@@ -206,7 +215,6 @@ def _run_sections_for_agreements(
         if single_batch_run:
             break
 
-    run_post_asset_refresh(context, db, pipeline_config)
     return sorted(set(processed_agreement_uuids))
 
 
@@ -215,7 +223,7 @@ def sections_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-) -> List[str]:
+) -> list[str]:
     # Backward-compatible manual sections run (not run-scoped).
     return _run_sections_for_agreements(
         context,
@@ -234,8 +242,8 @@ def sections_from_fresh_xml_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    verified_fresh_agreement_uuids: List[str],
-) -> List[str]:
+    verified_fresh_agreement_uuids: list[str],
+) -> list[str]:
     scoped_uuids = sorted(set(verified_fresh_agreement_uuids))
     if len(scoped_uuids) > pipeline_config.xml_agreement_batch_size:
         context.log.warning(
@@ -264,39 +272,29 @@ def regular_ingest_sections_from_fresh_xml_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    verified_fresh_agreement_uuids: List[str],
-) -> List[str]:
-    should_skip, current_stage = should_skip_managed_stage(
+    verified_fresh_agreement_uuids: list[str],
+) -> list[str]:
+    return run_managed_stage(
         context=context,
         db=db,
         job_name="regular_ingest",
         stage_name="regular_ingest_sections_from_fresh_xml",
-    )
-    if should_skip:
-        context.log.info(
-            "regular_ingest_sections_from_fresh_xml_asset: skipping because logical run already reached %s.",
-            current_stage,
-        )
-        return []
-    processed_agreement_uuids = _run_sections_for_agreements(
-        context,
-        db,
-        pipeline_config,
-        target_agreement_uuids=load_active_scope_for_job(
-            context,
-            db=db,
-            job_name="regular_ingest",
-            fallback_agreement_uuids=verified_fresh_agreement_uuids,
-        ),
         log_prefix="regular_ingest_sections_from_fresh_xml_asset",
+        skip_if_completed=True,
+        skip_value=[],
+        body=lambda: _run_sections_for_agreements(
+            context,
+            db,
+            pipeline_config,
+            target_agreement_uuids=load_active_scope_for_job(
+                context,
+                db=db,
+                job_name="regular_ingest",
+                fallback_agreement_uuids=verified_fresh_agreement_uuids,
+            ),
+            log_prefix="regular_ingest_sections_from_fresh_xml_asset",
+        ),
     )
-    mark_logical_run_stage_completed(
-        context=context,
-        db=db,
-        job_name="regular_ingest",
-        stage_name="regular_ingest_sections_from_fresh_xml",
-    )
-    return processed_agreement_uuids
 
 
 @dg.asset(
@@ -307,8 +305,8 @@ def sections_from_repair_xml_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    verified_repair_agreement_uuids: List[str],
-) -> List[str]:
+    verified_repair_agreement_uuids: list[str],
+) -> list[str]:
     return _run_sections_for_agreements(
         context,
         db,
@@ -326,39 +324,29 @@ def regular_ingest_sections_from_repair_xml_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    verified_repair_agreement_uuids: List[str],
-) -> List[str]:
-    should_skip, current_stage = should_skip_managed_stage(
+    verified_repair_agreement_uuids: list[str],
+) -> list[str]:
+    return run_managed_stage(
         context=context,
         db=db,
         job_name="regular_ingest",
         stage_name="regular_ingest_sections_from_repair_xml",
-    )
-    if should_skip:
-        context.log.info(
-            "regular_ingest_sections_from_repair_xml_asset: skipping because logical run already reached %s.",
-            current_stage,
-        )
-        return []
-    processed_agreement_uuids = _run_sections_for_agreements(
-        context,
-        db,
-        pipeline_config,
-        target_agreement_uuids=load_active_scope_for_job(
-            context,
-            db=db,
-            job_name="regular_ingest",
-            fallback_agreement_uuids=verified_repair_agreement_uuids,
-        ),
         log_prefix="regular_ingest_sections_from_repair_xml_asset",
+        skip_if_completed=True,
+        skip_value=[],
+        body=lambda: _run_sections_for_agreements(
+            context,
+            db,
+            pipeline_config,
+            target_agreement_uuids=load_active_scope_for_job(
+                context,
+                db=db,
+                job_name="regular_ingest",
+                fallback_agreement_uuids=verified_repair_agreement_uuids,
+            ),
+            log_prefix="regular_ingest_sections_from_repair_xml_asset",
+        ),
     )
-    mark_logical_run_stage_completed(
-        context=context,
-        db=db,
-        job_name="regular_ingest",
-        stage_name="regular_ingest_sections_from_repair_xml",
-    )
-    return processed_agreement_uuids
 
 
 @dg.asset(
@@ -369,39 +357,29 @@ def ingestion_cleanup_a_sections_from_fresh_xml_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    verified_fresh_agreement_uuids: List[str],
-) -> List[str]:
-    should_skip, current_stage = should_skip_managed_stage(
+    verified_fresh_agreement_uuids: list[str],
+) -> list[str]:
+    return run_managed_stage(
         context=context,
         db=db,
         job_name="ingestion_cleanup_a",
         stage_name="ingestion_cleanup_a_sections_from_fresh_xml",
-    )
-    if should_skip:
-        context.log.info(
-            "ingestion_cleanup_a_sections_from_fresh_xml_asset: skipping because logical run already reached %s.",
-            current_stage,
-        )
-        return []
-    processed_agreement_uuids = _run_sections_for_agreements(
-        context,
-        db,
-        pipeline_config,
-        target_agreement_uuids=load_active_scope_for_job(
-            context,
-            db=db,
-            job_name="ingestion_cleanup_a",
-            fallback_agreement_uuids=verified_fresh_agreement_uuids,
-        ),
         log_prefix="ingestion_cleanup_a_sections_from_fresh_xml_asset",
+        skip_if_completed=True,
+        skip_value=[],
+        body=lambda: _run_sections_for_agreements(
+            context,
+            db,
+            pipeline_config,
+            target_agreement_uuids=load_active_scope_for_job(
+                context,
+                db=db,
+                job_name="ingestion_cleanup_a",
+                fallback_agreement_uuids=verified_fresh_agreement_uuids,
+            ),
+            log_prefix="ingestion_cleanup_a_sections_from_fresh_xml_asset",
+        ),
     )
-    mark_logical_run_stage_completed(
-        context=context,
-        db=db,
-        job_name="ingestion_cleanup_a",
-        stage_name="ingestion_cleanup_a_sections_from_fresh_xml",
-    )
-    return processed_agreement_uuids
 
 
 @dg.asset(
@@ -412,39 +390,29 @@ def ingestion_cleanup_a_sections_from_repair_xml_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    verified_repair_agreement_uuids: List[str],
-) -> List[str]:
-    should_skip, current_stage = should_skip_managed_stage(
+    verified_repair_agreement_uuids: list[str],
+) -> list[str]:
+    return run_managed_stage(
         context=context,
         db=db,
         job_name="ingestion_cleanup_a",
         stage_name="ingestion_cleanup_a_sections_from_repair_xml",
-    )
-    if should_skip:
-        context.log.info(
-            "ingestion_cleanup_a_sections_from_repair_xml_asset: skipping because logical run already reached %s.",
-            current_stage,
-        )
-        return []
-    processed_agreement_uuids = _run_sections_for_agreements(
-        context,
-        db,
-        pipeline_config,
-        target_agreement_uuids=load_active_scope_for_job(
-            context,
-            db=db,
-            job_name="ingestion_cleanup_a",
-            fallback_agreement_uuids=verified_repair_agreement_uuids,
-        ),
         log_prefix="ingestion_cleanup_a_sections_from_repair_xml_asset",
+        skip_if_completed=True,
+        skip_value=[],
+        body=lambda: _run_sections_for_agreements(
+            context,
+            db,
+            pipeline_config,
+            target_agreement_uuids=load_active_scope_for_job(
+                context,
+                db=db,
+                job_name="ingestion_cleanup_a",
+                fallback_agreement_uuids=verified_repair_agreement_uuids,
+            ),
+            log_prefix="ingestion_cleanup_a_sections_from_repair_xml_asset",
+        ),
     )
-    mark_logical_run_stage_completed(
-        context=context,
-        db=db,
-        job_name="ingestion_cleanup_a",
-        stage_name="ingestion_cleanup_a_sections_from_repair_xml",
-    )
-    return processed_agreement_uuids
 
 
 @dg.asset(
@@ -455,39 +423,29 @@ def ingestion_cleanup_b_sections_from_repair_xml_asset(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
-    verified_repair_agreement_uuids: List[str],
-) -> List[str]:
-    should_skip, current_stage = should_skip_managed_stage(
+    verified_repair_agreement_uuids: list[str],
+) -> list[str]:
+    return run_managed_stage(
         context=context,
         db=db,
         job_name="ingestion_cleanup_b",
         stage_name="ingestion_cleanup_b_sections_from_repair_xml",
-    )
-    if should_skip:
-        context.log.info(
-            "ingestion_cleanup_b_sections_from_repair_xml_asset: skipping because logical run already reached %s.",
-            current_stage,
-        )
-        return []
-    processed_agreement_uuids = _run_sections_for_agreements(
-        context,
-        db,
-        pipeline_config,
-        target_agreement_uuids=load_active_scope_for_job(
-            context,
-            db=db,
-            job_name="ingestion_cleanup_b",
-            fallback_agreement_uuids=verified_repair_agreement_uuids,
-        ),
         log_prefix="ingestion_cleanup_b_sections_from_repair_xml_asset",
+        skip_if_completed=True,
+        skip_value=[],
+        body=lambda: _run_sections_for_agreements(
+            context,
+            db,
+            pipeline_config,
+            target_agreement_uuids=load_active_scope_for_job(
+                context,
+                db=db,
+                job_name="ingestion_cleanup_b",
+                fallback_agreement_uuids=verified_repair_agreement_uuids,
+            ),
+            log_prefix="ingestion_cleanup_b_sections_from_repair_xml_asset",
+        ),
     )
-    mark_logical_run_stage_completed(
-        context=context,
-        db=db,
-        job_name="ingestion_cleanup_b",
-        stage_name="ingestion_cleanup_b_sections_from_repair_xml",
-    )
-    return processed_agreement_uuids
 
 
 @dg.asset(
@@ -506,32 +464,23 @@ def ingestion_cleanup_c_sections_asset(
         job_name="ingestion_cleanup_c",
         fallback_agreement_uuids=verified_agreement_uuids,
     )
-    should_skip, current_stage = should_skip_managed_stage(
+
+    return run_managed_stage(
         context=context,
         db=db,
         job_name="ingestion_cleanup_c",
         stage_name="ingestion_cleanup_c_sections",
-    )
-    if should_skip:
-        context.log.info(
-            "ingestion_cleanup_c_sections_asset: skipping because logical run already reached %s.",
-            current_stage,
-        )
-        return []
-    processed_agreement_uuids = _run_sections_for_agreements(
-        context,
-        db,
-        pipeline_config,
-        target_agreement_uuids=scope_uuids,
         log_prefix="ingestion_cleanup_c_sections_asset",
+        skip_if_completed=True,
+        skip_value=[],
+        body=lambda: _run_sections_for_agreements(
+            context,
+            db,
+            pipeline_config,
+            target_agreement_uuids=scope_uuids,
+            log_prefix="ingestion_cleanup_c_sections_asset",
+        ),
     )
-    mark_logical_run_stage_completed(
-        context=context,
-        db=db,
-        job_name="ingestion_cleanup_c",
-        stage_name="ingestion_cleanup_c_sections",
-    )
-    return processed_agreement_uuids
 
 
 @dg.asset(name="06-07_ingestion_cleanup_d_sections_asset")
@@ -541,7 +490,6 @@ def ingestion_cleanup_d_sections_asset(
     pipeline_config: PipelineConfig,
 ) -> list[str]:
     selected_scope = _select_sections_cleanup_scope(
-        context,
         db=db,
         pipeline_config=pipeline_config,
     )
@@ -554,29 +502,20 @@ def ingestion_cleanup_d_sections_asset(
         selected_agreement_uuids=selected_scope,
     )
     scope_uuids = logical_run.agreement_uuids if logical_run is not None else []
-    should_skip, current_stage = should_skip_managed_stage(
+
+    return run_managed_stage(
         context=context,
         db=db,
         job_name="ingestion_cleanup_d",
         stage_name="ingestion_cleanup_d_sections",
-    )
-    if should_skip:
-        context.log.info(
-            "ingestion_cleanup_d_sections_asset: skipping because logical run already reached %s.",
-            current_stage,
-        )
-        return []
-    processed_agreement_uuids = _run_sections_for_agreements(
-        context,
-        db,
-        pipeline_config,
-        target_agreement_uuids=scope_uuids,
         log_prefix="ingestion_cleanup_d_sections_asset",
+        skip_if_completed=True,
+        skip_value=[],
+        body=lambda: _run_sections_for_agreements(
+            context,
+            db,
+            pipeline_config,
+            target_agreement_uuids=scope_uuids,
+            log_prefix="ingestion_cleanup_d_sections_asset",
+        ),
     )
-    mark_logical_run_stage_completed(
-        context=context,
-        db=db,
-        job_name="ingestion_cleanup_d",
-        stage_name="ingestion_cleanup_d_sections",
-    )
-    return processed_agreement_uuids

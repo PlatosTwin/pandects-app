@@ -1,6 +1,6 @@
 import { Outlet, matchPath, useLocation } from "react-router-dom";
 import { Suspense, useEffect, useRef } from "react";
-import Navigation from "@/components/Navigation";
+import Navigation from "@/components/navigation/Navigation";
 import Footer from "@/components/Footer";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { STATUS_FRAME } from "@/components/StatusPage";
@@ -9,10 +9,10 @@ import { applySeoForLocation } from "@/lib/seo";
 import {
   installOutboundLinkTracking,
   sanitizeAnalyticsPath,
-  scheduleWhenBrowserIdle,
   trackPageview,
   trackTimeOnPage,
 } from "@/lib/analytics";
+import { scheduleWhenBrowserIdle } from "@/lib/idle";
 import {
   captureAttributionOnce,
   recordFirstPartyPageView,
@@ -152,7 +152,7 @@ export function AppLayout() {
   }, []);
 
   useEffect(() => {
-    let cleanup = () => undefined;
+    let cleanup: () => void = () => {};
     const cancelScheduledInstall = scheduleWhenBrowserIdle(() => {
       cleanup = installOutboundLinkTracking();
     });
