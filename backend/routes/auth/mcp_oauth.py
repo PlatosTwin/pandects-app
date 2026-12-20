@@ -18,7 +18,7 @@ import uuid
 from datetime import timedelta
 from hashlib import sha256
 from html import escape
-from typing import Callable, cast
+from typing import Callable
 from urllib.parse import urlencode, urlparse, urlunparse
 
 from flask import Blueprint, abort, current_app, jsonify, make_response, redirect, request
