@@ -51,13 +51,18 @@ _DEFAULT_CORS_ORIGINS = _ALWAYS_CORS_ORIGINS + _DEV_CORS_ORIGINS
 SUPPORT_CONTACT_EMAIL = "nmbogdan@alumni.stanford.edu"
 _DB_POOL_RECYCLE_SECONDS = 240
 _DB_MAX_STATEMENT_SECONDS = 55
-# How long a worker thread waits on the main database socket for an answer.
+# How long a worker thread waits on the main database socket for one answer.
 # max_statement_time is enforced by the server, so it bounds nothing when the
 # server itself cannot run: on 2026-12-21 the database machine ran out of memory
 # and stalled, six of an API machine's eight threads sat in a socket read with
 # no limit, and /healthz (which shares those threads) failed for 14 minutes.
 # Past the statement ceiling plus a margin for the reply to arrive, the read
-# fails, the connection is discarded and the thread is free again.
+# fails and the connection is discarded. The limit applies to each socket read,
+# so one request can wait for several of them (pre-ping, reconnect, statement,
+# lock release). It makes every wait end and lets the API recover as soon as the
+# database does; it does not keep /healthz answering while a stall lasts, because
+# new requests still hold the threads. Keeping the database from stalling is the
+# job of its memory budget (db/fly.toml).
 _DB_SOCKET_TIMEOUT_SECONDS = _DB_MAX_STATEMENT_SECONDS + 15
 _MYSQL_DIALECT_NAMES = frozenset({"mysql", "mariadb"})
 STATEMENT_TIMEOUT_OPTION = "max_statement_time"

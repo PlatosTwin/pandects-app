@@ -15,7 +15,11 @@ from sqlalchemy.exc import NoSuchTableError, SAWarning
 from sqlalchemy.pool import QueuePool
 
 from backend.tests.support import env as env  # noqa: F401  (installs the env guard)
-from backend.models.main_db import main_db_uri_from_env
+from backend.models.main_db import (
+    REFLECTION_SOCKET_TIMEOUT_SECONDS,
+    main_db_uri_from_env,
+    reflection_connect_args,
+)
 
 _MAIN_DB_PATH = Path(__file__).resolve().parents[1] / "models" / "main_db.py"
 
@@ -286,6 +290,44 @@ class MainDbStartupTests(unittest.TestCase):
         pool = engine.pool
         assert isinstance(pool, QueuePool)
         self.assertEqual(pool.checkedin(), 0)
+
+    def test_reflection_bounds_its_socket_waits_on_mariadb(self):
+        # A machine that boots while the database is stalled must not wait in a
+        # socket read forever (the 2026-12-21 stall left request threads that way).
+        engine = _sqlite_main_db_engine(include_section_text_search=True)
+        with patch.dict(
+            os.environ,
+            {
+                "ENABLE_MAIN_DB_REFLECTION": "1",
+                "SKIP_MAIN_DB_REFLECTION": "0",
+                "MAIN_DATABASE_URI": "mysql+pymysql://reader:secret@db.invalid:3306/pdx",
+            },
+            clear=False,
+        ), patch("sqlalchemy.create_engine", return_value=engine) as create:
+            mod = _load_main_db_module_isolated("_main_db_probe_socket_timeouts")
+        connect_args = create.call_args.kwargs["connect_args"]
+        self.assertEqual(
+            connect_args,
+            {
+                "read_timeout": mod.REFLECTION_SOCKET_TIMEOUT_SECONDS,
+                "write_timeout": mod.REFLECTION_SOCKET_TIMEOUT_SECONDS,
+            },
+        )
+
+    def test_reflection_socket_timeout_matches_the_request_engine(self):
+        from backend.core import config as core_config
+
+        self.assertEqual(
+            reflection_connect_args("mariadb+pymysql://u:p@h/pdx")["read_timeout"],
+            core_config._DB_SOCKET_TIMEOUT_SECONDS,
+        )
+        self.assertEqual(
+            REFLECTION_SOCKET_TIMEOUT_SECONDS, core_config._DB_SOCKET_TIMEOUT_SECONDS
+        )
+
+    def test_reflection_passes_no_socket_timeouts_to_other_drivers(self):
+        # sqlite3.connect rejects read_timeout and write_timeout.
+        self.assertEqual(reflection_connect_args("sqlite:///:memory:"), {})
 
     def test_missing_required_table_fails_at_import(self):
         engine = _sqlite_main_db_engine(include_section_text_search=True)
