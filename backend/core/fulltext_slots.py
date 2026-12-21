@@ -2,12 +2,14 @@
 
 A FULLTEXT query on common words ("material adverse effect") fills the InnoDB
 result cache up to ``innodb_ft_result_cache_limit`` and then fails with error
-128. Filling it grows the server by about 1.65 times that limit (105MB at 64M,
-55MB at 32M, measured on MariaDB 11.8.2), and the stock glibc allocator keeps
-the memory after the query ends. Production MariaDB has a 1GB machine with a
-448MB buffer pool, so only a few such growths fit. Every API machine, worker
-and thread can start one, and the server keeps running a search after the
-browser gives up on it, so an in-process limit cannot bound them.
+128, or runs close to the limit until its time budget ends. Either way the
+server grows, by up to 152MB for one query at the production 64M limit and by
+251MB for two at the same time (measured on MariaDB 11.8.2), and the stock
+glibc allocator keeps the memory after the query ends. Production MariaDB has
+a 1GB machine with a 448MB buffer pool: one such growth fits and two do not.
+Every API machine, worker and thread can start one, and the server keeps
+running a search after the browser gives up on it, so an in-process limit
+cannot bound them.
 
 ``fulltext_slot()`` takes one of ``FULLTEXT_SEARCH_SLOTS`` MariaDB named locks
 (``GET_LOCK``) on a dedicated connection and holds it for the whole text search.
@@ -37,8 +39,10 @@ from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.exceptions import ServiceUnavailable
 
 # db/fly.toml sizes the production database's memory for this many FULLTEXT
-# queries at once; backend/tests/test_db_memory_budget.py checks the sum.
-DEFAULT_FULLTEXT_SEARCH_SLOTS = 2
+# queries at once; backend/tests/test_db_memory_budget.py checks the sum. It was
+# 2 until the 2026-12-21 stall: two at once need a 32M result cache, which
+# refuses searches that 64M serves, or a larger machine.
+DEFAULT_FULLTEXT_SEARCH_SLOTS = 1
 FULLTEXT_SEARCH_SLOTS = max(
     1, int(os.environ.get("FULLTEXT_SEARCH_SLOTS", str(DEFAULT_FULLTEXT_SEARCH_SLOTS)))
 )

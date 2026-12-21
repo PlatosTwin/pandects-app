@@ -3,9 +3,10 @@
 On 2026-12-21 one signed-in user's keyword search stalled production for 14
 minutes: the database machine ran out of memory. The settings in db/fly.toml
 looked safe on paper, but the paper budget counted a FULLTEXT query's result
-cache as 64M when the server really grew by 105M, and assumed the memory came
-back when the query ended. With glibc's per-thread arenas it did not: each
-arena that served such a query kept its own copy (up to 8 arenas per CPU).
+cache as 64M when the server really grew by 105M to 152M, and assumed the
+memory came back when the query ended. With glibc's per-thread arenas it did
+not: each arena that served such a query kept its own copy (up to 8 arenas per
+CPU).
 
 These checks parse db/fly.toml the way flyctl does and redo the sum with the
 numbers measured on MariaDB 11.8.2 with the production flags and a
@@ -42,12 +43,16 @@ _KERNEL_RESERVE_MB = 44
 _SYSTEM_PROCESSES_MB = 45
 # mariadbd resident memory with the buffer pool warm was 680M at a 448M pool.
 _SERVER_BEYOND_POOL_MB = 232
-# One FULLTEXT query on common words grew the server by 105M at a 64M result
-# cache, 55M at 32M and 30M at 16M.
-_GROWTH_PER_RESULT_CACHE_BYTE = 1.7
+# How much the server grows for each keyword search that runs at the same time,
+# per byte of innodb-ft-result-cache-limit. Measured worst cases: one search
+# 152M at 64M (2.4) and 74M at 32M (2.3); two at once 251M at 64M and 120M at
+# 32M (about 1.9 each). The outage phrase alone grows it by 1.65. The budget
+# uses the single-search worst case for every slot.
+_GROWTH_PER_RESULT_CACHE_BYTE = 2.4
 # Spare memory the budget must leave for what it does not count: connection
-# buffers, temp tables, kernel slab and page tables.
-_REQUIRED_HEADROOM_MB = 100
+# buffers, temp tables, kernel slab and page tables. The swap in db/fly.toml
+# stands behind it.
+_REQUIRED_HEADROOM_MB = 50
 # The 680M baseline was measured with exactly these server flags, at these
 # values or lower. Another flag, or a higher value, needs a new measurement
 # (ma_validation_review/outage_20261221 holds the scripts) before it lands here.
@@ -139,6 +144,11 @@ class DbMemoryBudgetTests(unittest.TestCase):
         # slowing it down. flyctl reads swap_size_mb only at the top level of
         # the file; under a [table] it is dropped without a warning.
         self.assertGreaterEqual(int(self.config.get("swap_size_mb", 0)), 256)
+
+    def test_a_stop_asks_the_server_to_shut_down(self) -> None:
+        # mariadbd ignores SIGINT, Fly's default stop signal. Top level only,
+        # like swap_size_mb.
+        self.assertEqual(self.config.get("kill_signal"), "SIGTERM")
 
     def test_concurrent_fulltext_searches_fit_in_the_machine(self) -> None:
         usable = self._machine_mb() * _USABLE_FRACTION

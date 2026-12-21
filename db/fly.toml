@@ -12,6 +12,14 @@ primary_region = 'iad'
 # This key must stay above the first [table]: below one, TOML reads it as that
 # table's key and flyctl drops it without a warning.
 swap_size_mb = 512
+# Fly stops a machine with SIGINT unless told otherwise, and mariadbd ignores
+# SIGINT: each deploy or restart spent its whole 5 s stop timeout before Fly sent
+# SIGTERM (seen in the logs of the 2026-12-21 restart). SIGTERM starts a normal
+# shutdown at once, about 1 s on the test server; the timeout is the longest Fly
+# waits for it to finish. Like swap_size_mb, these keys must stay above the
+# first [table].
+kill_signal = 'SIGTERM'
+kill_timeout = '30s'
 
 [build]
   image = 'mariadb:11.8.2'
@@ -20,12 +28,13 @@ swap_size_mb = 512
   MARIADB_DATABASE = 'pdx'
   MARIADB_USER = 'panda'
   # One glibc malloc arena for the whole server. glibc gives each thread its own
-  # arena and MariaDB runs one thread per connection. A FULLTEXT query on common
-  # words grows its thread's arena by about 1.65 x innodb_ft_result_cache_limit,
-  # and glibc keeps that memory after the query ends. With per-thread arenas,
-  # every connection that ever ran such a query kept its own copy, until the
-  # machine had no memory left (the 2026-12-21 stall). With one arena the next
-  # query reuses it, so the growth is bounded by how many run at the same time.
+  # arena (up to 8 per CPU) and MariaDB runs one thread per connection. A
+  # FULLTEXT query on common words grows its thread's arena by 1.65 to 2.4 x
+  # innodb_ft_result_cache_limit, and glibc keeps that memory after the query
+  # ends. With per-thread arenas each arena that served such a query kept its
+  # own copy, until the machine had no memory left (the 2026-12-21 stall). With
+  # one arena the next query reuses it, so the growth is bounded by how many run
+  # at the same time.
   MALLOC_ARENA_MAX = '1'
 
 [processes]
@@ -37,22 +46,23 @@ swap_size_mb = 512
   # that the ceiling is reachable only by real work.
   #
   # Budget on this 1024M machine (988M usable, no more: the kernel keeps 44M in
-  # reserve and the system processes use about 45M). Measured on MariaDB 11.8.2
-  # with these flags and the production-sized search tables, 2026-12-21:
+  # reserve and the system processes use about 45M, which leaves the server
+  # 899M). Measured on MariaDB 11.8.2 with these flags and the production-sized
+  # search tables, 2026-12-21:
   #   680M  server with the 448M buffer pool warm
-  # + 110M  2 FULLTEXT queries at once, 55M each at a 32M result cache (the API
-  #         runs at most 2 keyword searches at once, backend/core/fulltext_slots.py;
-  #         the growth is kept after the queries end, see MALLOC_ARENA_MAX above)
-  # = 790M, which leaves about 110M above the kernel reserve.
-  # At 64M each query took 105M: 890M at peak, with nothing to spare.
+  # + 152M  1 keyword search at a time at a 64M result cache (the API runs at
+  #         most 1, backend/core/fulltext_slots.py; the growth is kept after the
+  #         search ends, see MALLOC_ARENA_MAX above)
+  # = 832M, which leaves about 67M, with the swap above behind it.
+  # Two searches at once grew the server by 251M at 64M (931M: does not fit) and
+  # by 120M at 32M (800M: fits). 64M with one at a time was chosen over 32M with
+  # two because a search that outgrows the result cache is refused unless it is
+  # a phrase that the date-ordered plan can serve, and 32M refuses rare phrases
+  # and all-words searches that contain "merger", "closing", "material",
+  # "subsidiaries" or "parent" (64M serves them in 5 to 17 s). At 64M the same
+  # happens only for the two densest words, "company" and "agreement".
   # backend/tests/test_db_memory_budget.py checks this sum against this file.
-  # A query that outgrows the result cache is not an error: the API reports an
-  # approximate total or switches to the date-ordered plan. Measured at 32M: a
-  # count still fits for a single word in 187k sections ("knowledge") and for
-  # "termination fee" or "governing law"; only the densest words ("material",
-  # "subsidiaries", "company") overflow. At 16M "specific performance" (27k
-  # sections) already overflows, so do not go lower.
-  app = '--datadir /data/mysql --key-buffer-size=8M --innodb-ft-result-cache-limit=32M --innodb-ft-total-cache-size=64M --innodb-buffer-pool-size=448M --max-connections=60 --table-open-cache=400'
+  app = '--datadir /data/mysql --key-buffer-size=8M --innodb-ft-result-cache-limit=64M --innodb-ft-total-cache-size=64M --innodb-buffer-pool-size=448M --max-connections=60 --table-open-cache=400'
 
 [[mounts]]
   source = 'pdex_data'
