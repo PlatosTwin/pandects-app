@@ -1,18 +1,25 @@
 """A server-wide cap on concurrent FULLTEXT searches.
 
-Each InnoDB FULLTEXT query may hold up to ``innodb_ft_result_cache_limit``
-(128MB in production) while it runs, and a common phrase ("Material Adverse
-Effect means") fills it. Production MariaDB has a 768MB VM with a 192MB buffer
-pool, so a few of these at once got mariadbd OOM-killed (2026-10-21 17:07).
-Every API machine, worker and thread can start one, and the server keeps
-running a search after the browser gives up on it, so an in-process limit
-cannot bound them.
+A FULLTEXT query on common words ("material adverse effect") fills the InnoDB
+result cache up to ``innodb_ft_result_cache_limit`` and then fails with error
+128. Filling it grows the server by about 1.65 times that limit (105MB at 64M,
+55MB at 32M, measured on MariaDB 11.8.2), and the stock glibc allocator keeps
+the memory after the query ends. Production MariaDB has a 1GB machine with a
+448MB buffer pool, so only a few such growths fit. Every API machine, worker
+and thread can start one, and the server keeps running a search after the
+browser gives up on it, so an in-process limit cannot bound them.
 
 ``fulltext_slot()`` takes one of ``FULLTEXT_SEARCH_SLOTS`` MariaDB named locks
 (``GET_LOCK``) on a dedicated connection and holds it for the whole text search.
 A named lock belongs to its connection, so it is released when the block exits
 or, if the process dies, when the server drops the connection. Other databases
 (SQLite in tests) have no named locks and are not limited.
+
+The slots bound how many FULLTEXT queries run at the same time. They do not
+bound how much memory the server keeps afterwards: that needs the single malloc
+arena set in ``db/fly.toml`` (``MALLOC_ARENA_MAX=1``). Without it each server
+thread keeps its own copy of the growth, one per connection that ever ran such
+a query, which is how one user's searches stalled production on 2026-12-21.
 """
 
 from __future__ import annotations
@@ -28,7 +35,12 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.exceptions import ServiceUnavailable
 
-FULLTEXT_SEARCH_SLOTS = max(1, int(os.environ.get("FULLTEXT_SEARCH_SLOTS", "2")))
+# db/fly.toml sizes the production database's memory for this many FULLTEXT
+# queries at once; backend/tests/test_db_memory_budget.py checks the sum.
+DEFAULT_FULLTEXT_SEARCH_SLOTS = 2
+FULLTEXT_SEARCH_SLOTS = max(
+    1, int(os.environ.get("FULLTEXT_SEARCH_SLOTS", str(DEFAULT_FULLTEXT_SEARCH_SLOTS)))
+)
 # How long a search waits for a slot before answering 503. A slot is held for the
 # whole request; its statements are each capped (2s, 4s, 8s and 20s budgets, so
 # up to about 54s for an agreement search whose first try hits a cold cache), so
@@ -97,6 +109,7 @@ def fulltext_slot(engine: Any) -> Iterator[None]:
 
 
 __all__ = [
+    "DEFAULT_FULLTEXT_SEARCH_SLOTS",
     "FULLTEXT_BUSY_MESSAGE",
     "FULLTEXT_SEARCH_SLOTS",
     "FulltextSearchBusy",
