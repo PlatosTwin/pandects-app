@@ -244,11 +244,14 @@ class PrepareTests(_TempDir):
                 "FROM pdx.sections": FakeResult(sections),
                 "page_rank": FakeResult([page]),
                 "FROM pdx.agreements WHERE": FakeResult([agreement]),
+                "FROM pdx.agent_review_log": FakeResult(),
             }
         )
         body = C.prepare(fake_runtime(conn), _db(conn), [U1], self.rdir, lambda _line: None)
         item = body["items"][U1]
         self.assertEqual(item["filing_date"], "2026-10-28")
+        self.assertIsNone(item["announce_stand_in"])
+        self.assertNotIn("stand-in", self.rdir.input_path(U1).read_text())
         self.assertNotIn("announce_date", item["empty_fields"])
         self.assertIn("consideration_type", item["empty_fields"])
         self.assertEqual(item["price_sections"], 1)
@@ -268,6 +271,39 @@ class PrepareTests(_TempDir):
         self.assertIn("public data dump", brief)
         self.assertNotIn("{{", brief)
         self.assertTrue(all("SELECT" in s.upper() for s in conn.executed_sql))
+
+    def test_prepare_marks_an_announce_date_the_metadata_review_wrote(self) -> None:
+        agreement = {
+            "agreement_uuid": U1,
+            "target": "Target Corp.",
+            "acquirer": "Buyer Inc.",
+            "deal_type": "merger",
+            "filing_date": date(2026, 10, 28),
+            "url": URL,
+            "metadata": 0,
+            **{column: None for column in D.PARAM_COLUMNS.values()},
+            "announce_date": date(2026, 10, 26),
+            "metadata_sources": None,
+            "metadata_uncited_fields": None,
+        }
+        # The older row wrote another date; the latest row wrote the stored one.
+        log = [
+            {"agreement_uuid": U1, "after_json": json.dumps({"announce_date": "2026-10-01"})},
+            {"agreement_uuid": U1, "after_json": json.dumps({"target": "Target Corp.", "announce_date": "2026-10-26"})},
+        ]
+        conn = _conn(
+            {
+                "FROM pdx.sections": FakeResult(),
+                "page_rank": FakeResult(),
+                "FROM pdx.agreements WHERE": FakeResult([agreement]),
+                "FROM pdx.agent_review_log": FakeResult(log),
+            }
+        )
+        body = C.prepare(fake_runtime(conn), _db(conn), [U1], self.rdir, lambda _line: None)
+        self.assertEqual(body["items"][U1]["announce_stand_in"], "2026-10-26")
+        text = self.rdir.input_path(U1).read_text()
+        self.assertIn("announce_date = 2026-10-26 (the agreement date, a stand-in", text)
+        self.assertIn("1 to 7 days later", self.rdir.brief_path.read_text())
 
 
 class ValidateTests(_TempDir):
@@ -354,6 +390,16 @@ class ValidateTests(_TempDir):
         self.assertIn("already set, not used: announce_date", notes)
         self.assertIn("needs a second review (confidence not high): target_industry", notes)
 
+    def test_a_stand_in_announce_date_gets_its_own_note(self) -> None:
+        empty = [f for f in D.FIELDS if f != "announce_date"]
+        manifest = _manifest(empty_fields=empty, announce_stand_in="2026-10-26")
+        _, notes = C.validate_one(U1, _output(), manifest)
+        self.assertFalse(any(n.startswith("already set, not used") for n in notes))
+        self.assertTrue(any("the stored 2026-10-26 is the agreement date" in n and "1 day later" in n for n in notes))
+        # The same date as the stand-in needs no note.
+        _, notes = C.validate_one(U1, _output(announce_date="2026-10-26"), manifest)
+        self.assertIn("already set, not used: announce_date", notes)
+
     def test_validate_over_a_folder(self) -> None:
         manifest = {"contract": "deal-details", "items": {**_manifest(U1)["items"], **_manifest(U2)["items"]}}
         _ = (self.rdir.out_dir / f"{U1}.json").write_text(json.dumps(_output()))
@@ -380,11 +426,21 @@ def _current(**overrides: Any) -> dict[str, Any]:
 
 
 class ApplyTests(unittest.TestCase):
-    def _conn(self, current: dict[str, Any], *, flags: dict[str, Any] | None = None, rowcount: int = 1) -> RecordingConnection:
+    def _conn(
+        self,
+        current: dict[str, Any],
+        *,
+        flags: dict[str, Any] | None = None,
+        rowcount: int = 1,
+        stand_in: str | None = None,
+    ) -> RecordingConnection:
+        """`stand_in`: the announce_date that the metadata review logged for the agreement."""
+        log = [{"agreement_uuid": U1, "after_json": json.dumps({"announce_date": stand_in})}] if stand_in else []
         return _conn(
             {
                 "AS details_open": FakeResult([flags or _flags(U1)]),
                 "FROM pdx.agreements WHERE agreement_uuid = :uuid": FakeResult([current]),
+                "FROM pdx.agent_review_log": FakeResult(log),
                 "agent_review_log": FakeResult(),
                 "UPDATE pdx.agreements": FakeResult(rowcount=rowcount),
                 "tx_metadata_web_failures": FakeResult(),
@@ -462,6 +518,95 @@ class ApplyTests(unittest.TestCase):
         announce = [c for c in citations if c["field"] == "announce_date"]
         # The judge's citation supports another date and is dropped; the stored one stays.
         self.assertEqual([c["url"] for c in announce], [URL])
+
+    def _logged(self, conn: RecordingConnection) -> tuple[dict[str, Any], dict[str, Any]]:
+        rows = [p for s, p in conn.executed if "INSERT INTO pdx.agent_review_log" in s]
+        self.assertEqual(len(rows), 1)
+        return json.loads(rows[0]["before_json"]), json.loads(rows[0]["after_json"])
+
+    def test_a_stand_in_announce_date_is_replaced(self) -> None:
+        # Stored 2026-10-26 came from the agreement date; the judge found the release of 2026-10-27.
+        conn = self._conn(_current(announce_date=date(2026, 10, 26)), stand_in="2026-10-26")
+        outcome, _ = self._apply(conn, _judgment())
+        params = self._update(conn)
+        self.assertEqual(params["announce_date"], "2026-10-27")
+        self.assertNotIn("for the owner", outcome)
+        before, after = self._logged(conn)
+        self.assertEqual((before["announce_date"], after["announce_date"]), ("2026-10-26", "2026-10-27"))
+        citations = json.loads(params["metadata_sources"])["metadata_sources"]["citations"]
+        self.assertEqual([c["url"] for c in citations if c["field"] == "announce_date"], [PR])
+
+    def test_a_date_the_metadata_review_did_not_write_is_never_replaced(self) -> None:
+        # The log holds another date, so the stored one came from somewhere else.
+        conn = self._conn(_current(announce_date=date(2026, 10, 26)), stand_in="2026-10-20")
+        outcome, _ = self._apply(conn, _judgment())
+        self.assertEqual(self._update(conn)["announce_date"], "2026-10-26")
+        self.assertNotIn("for the owner", outcome)
+
+    def test_a_stand_in_stays_when_the_found_date_is_far_low_confidence_or_after_a_public_closing(self) -> None:
+        far = self._conn(_current(announce_date=date(2026, 10, 6)), stand_in="2026-10-06")
+        outcome, _ = self._apply(far, _judgment())
+        self.assertEqual(self._update(far)["announce_date"], "2026-10-06")
+        self.assertIn("for the owner: announce_date: the stored agreement date 2026-10-06 stays", outcome)
+        self.assertIn("21 days later; outside 1 to 7 days later", outcome)
+        actions = json.loads((self.folder / "owner_actions.json").read_text())
+        self.assertIn("2026-10-27", json.dumps(actions))
+
+        earlier = self._conn(_current(announce_date=date(2026, 10, 28)), stand_in="2026-10-28")
+        outcome, _ = self._apply(earlier, _judgment())
+        self.assertEqual(self._update(earlier)["announce_date"], "2026-10-28")
+        self.assertIn("1 day earlier", outcome)
+
+        unsure = _output()
+        unsure["confidence"]["announce_date"] = "medium"
+        low = self._conn(_current(announce_date=date(2026, 10, 26)), stand_in="2026-10-26")
+        outcome, _ = self._apply(low, _judgment(unsure))
+        self.assertEqual(self._update(low)["announce_date"], "2026-10-26")
+        self.assertIn("its confidence is not high", outcome)
+
+        # A public target with a stored closing date: no announcement after the closing.
+        stored = {"close_date": date(2026, 10, 26), "deal_status": "complete", "announce_date": date(2026, 10, 26)}
+        late = self._conn(_current(target_type="public", **stored), stand_in="2026-10-26")
+        outcome, _ = self._apply(late, _judgment())
+        self.assertEqual(self._update(late)["announce_date"], "2026-10-26")
+        self.assertIn("it is after the closing date 2026-10-26 and the target is not private", outcome)
+
+    def test_a_private_target_takes_an_announcement_after_its_closing(self) -> None:
+        # Signed and closed on one day, first reported the day after.
+        cited = [_cite(f) for f in ("target_public", "close_date", "deal_status")]
+        stored = {
+            "close_date": date(2026, 10, 26),
+            "deal_status": "complete",
+            "announce_date": date(2026, 10, 26),
+            "metadata_sources": json.dumps({"metadata_sources": {"citations": cited, "notes": None}}),
+        }
+        conn = self._conn(_current(target_type="private", **stored), stand_in="2026-10-26")
+        outcome, _ = self._apply(conn, _judgment())
+        params = self._update(conn)
+        self.assertEqual((params["announce_date"], params["close_date"]), ("2026-10-27", "2026-10-26"))
+        self.assertNotIn("for the owner", outcome)
+        # The same holds when the judge states the closing and the private target.
+        out = _output(close_date="2026-10-26", deal_status="complete", target_public=False)
+        out["null_reasons"].pop("close_date", None)
+        conn = self._conn(_current(announce_date=date(2026, 10, 26)), stand_in="2026-10-26")
+        _ = self._apply(conn, _judgment(out))
+        params = self._update(conn)
+        self.assertEqual((params["announce_date"], params["close_date"]), ("2026-10-27", "2026-10-26"))
+
+    def test_a_mixed_deal_with_one_leg_gets_a_total_only_when_the_other_legs_are_zero(self) -> None:
+        out = _output(
+            consideration_type="mixed", purchase_price__cash=0, purchase_price__stock=0, purchase_price__assets=125_000_000
+        )
+        conn = self._conn(_current())
+        _ = self._apply(conn, _judgment(out))
+        params = self._update(conn)
+        self.assertEqual((params["price_cash"], params["price_stock"], params["price_assets"]), (0.0, 0.0, 125_000_000.0))
+        self.assertEqual(params["price_total"], 125_000_000.0)
+        # Null legs mean "not known": one leg alone makes no total.
+        out = _output(consideration_type="mixed", purchase_price__cash=None, purchase_price__assets=125_000_000)
+        conn = self._conn(_current())
+        _ = self._apply(conn, _judgment(out))
+        self.assertIsNone(self._update(conn)["price_total"])
 
     def test_a_judgment_that_would_change_a_stored_value_skips(self) -> None:
         stored_sources = json.dumps(

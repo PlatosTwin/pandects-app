@@ -29,7 +29,14 @@ Validate the asset's own parser and parameter builder
          for every value, a reason for every null, full USD amounts.
 Apply    fills only empty fields. Stored values win: the judgment is merged
          over them, and an agreement whose stored values the merged answer
-         would change is skipped. A stored `transaction_price_total` always
+         would change is skipped. One stored value is replaceable: an
+         `announce_date` that the metadata review wrote from the agreement
+         date (found in `agent_review_log`) is a stand-in, and a cited,
+         high-confidence date 1 to `ANNOUNCE_STAND_IN_MAX_DAYS` days later
+         replaces it (a date after the closing date only for a private
+         target). Any other differing date leaves the stand-in stored and
+         goes to `owner_actions.json`.
+         A stored `transaction_price_total` always
          stays: new price legs are written only when the total they make is
          within `PRICE_TOTAL_TOLERANCE` (1%, or $1) of it; legs that disagree
          are left empty, their reason records the conflict, the other fields
@@ -72,7 +79,7 @@ from typing import Any, cast
 from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Connection
 
-from etl.agent.review.base import Contract, Printer, ReviewDir, ReviewLog, SkipApply, problems
+from etl.agent.review.base import REVIEW_LOG_TABLE, Contract, Printer, ReviewDir, ReviewLog, SkipApply, problems
 from etl.agent.review.metadata import _as_date, _clean_text
 from etl.agent.runtime import Runtime
 from etl.agent.state import chunked, fetch_states, not_in_pipeline_reason, verified_xml_reason
@@ -117,6 +124,12 @@ PRICE_TOTAL_TOLERANCE = 0.01
 TOTAL_LEGS = ("purchase_price.cash", "purchase_price.stock", "purchase_price.assets", "purchase_price.rollover")
 # "unknown" is allowed by the pipeline prompt and stored as NULL; here the judge writes null with a reason.
 UNKNOWN = "unknown"
+# The metadata review fills an empty `announce_date` with the agreement's "dated as of" date. That
+# date is a stand-in for the announcement. A cited announcement date at most this many days later
+# replaces it; a date further away stays for the owner.
+ANNOUNCE_STAND_IN_MAX_DAYS = 7
+METADATA_CONTRACT = "metadata"
+METADATA_FILL_ACTION = "fill_metadata"
 
 # Field -> the agreements column that holds it.
 FIELD_COLUMNS: dict[str, str] = {
@@ -262,6 +275,10 @@ The pipeline's web-search answer, plus `confidence` and `null_reasons`:
   fields again; a field you fill loses its old reason.
 - Fill every field, also fields that are already set (the header lists them): the apply step fills
   only empty fields and never overwrites a stored value. Your value for a set field is not used.
+  One exception: an `announce_date` that the header marks as the agreement date is a stand-in.
+  Apply replaces it with your date when your date is 1 to {{STAND_IN_DAYS}} days later and has high
+  confidence and a citation. A date after the closing date replaces it only for a private target.
+  Any other difference stays as stored and is named for the owner.
 
 ## Allowed values
 {{ENUMS}}
@@ -283,6 +300,11 @@ Price:
   from the legs. When the parties announce a debt-inclusive or enterprise-value headline that
   differs from the legs, keep the legs as the amounts holders receive and give the headline and
   its source in `metadata_sources.notes`.
+- A mixed deal whose whole price is one leg (for example a price paid only in seller notes, which
+  is the assets leg): write 0 for the cash, stock or assets legs that the sources show do not
+  exist, each with high confidence and a citation of the price clause. The pipeline then stores
+  the one leg as the total. Write 0 only for a leg that does not exist. A leg that exists and has
+  no printed value is null, and the total stays empty.
 - Public targets: the value the parties announced at signing beats per-share math or a
   closing-date value when they differ by more than 5%. A party release wins over the agreement's
   printed price when they differ. A combined-company or pro forma value never counts.
@@ -351,6 +373,7 @@ def _brief() -> str:
         BRIEF.replace("{{FIELDS}}", ", ".join(f"`{f}`" for f in FIELDS))
         .replace("{{ENUMS}}", _enum_lines())
         .replace("{{PIPELINE_PROMPT}}", TX_METADATA_INSTRUCTIONS_WEB_SEARCH)
+        .replace("{{STAND_IN_DAYS}}", str(ANNOUNCE_STAND_IN_MAX_DAYS))
     )
 
 
@@ -448,6 +471,54 @@ def _skip_reason(row: dict[str, Any]) -> str:
     if int(row.get("metadata") or 0):
         return "the deal details were researched: the core fields are set or their null reasons are recorded"
     return "the web-search step would not select it"
+
+
+def stand_in_announce_dates(conn: Connection, schema: str, agreement_uuids: Sequence[str]) -> dict[str, date]:
+    """uuid -> the `announce_date` the metadata review wrote from the agreement date.
+
+    The metadata review fills an empty announce_date with the agreement's "dated as of" date and
+    logs the write. The latest such log row per agreement gives the date. The caller compares
+    it with the stored value: a stored date that this row did not write is not a stand-in.
+    """
+    wanted = sorted({u.lower() for u in agreement_uuids})
+    if not wanted:
+        return {}
+    query = text(
+        f"""
+        SELECT agreement_uuid, after_json
+        FROM {schema}.{REVIEW_LOG_TABLE}
+        WHERE contract = :contract
+          AND action = :action
+          AND agreement_uuid IN :auuids
+          AND after_json LIKE :needle
+        ORDER BY id
+        """
+    ).bindparams(bindparam("auuids", expanding=True))
+    found: dict[str, date] = {}
+    for chunk in chunked(wanted):
+        rows = conn.execute(
+            query,
+            {
+                "contract": METADATA_CONTRACT,
+                "action": METADATA_FILL_ACTION,
+                "auuids": tuple(chunk),
+                "needle": '%"announce_date"%',
+            },
+        ).mappings().fetchall()
+        for r in rows:
+            try:
+                written = _as_date(cast("dict[str, Any]", json.loads(str(r["after_json"]))).get("announce_date"))
+            except (TypeError, ValueError):
+                continue
+            if written is not None:
+                # Rows come oldest first, so the latest write wins.
+                found[str(r["agreement_uuid"]).lower()] = written
+    return found
+
+
+def _stand_in_gap(stored: date, judged: date) -> str:
+    days = (judged - stored).days
+    return f"{abs(days)} day{'' if abs(days) == 1 else 's'} {'later' if days > 0 else 'earlier'}"
 
 
 # ---- stored sources ---------------------------------------------------------------
@@ -679,11 +750,23 @@ class DealDetailsContract(Contract):
             agreements = self._fetch_agreements(conn, schema, chunk)
             first_pages = self._fetch_first_pages(conn, schema, chunk)
             sections = self._fetch_price_sections(conn, schema, chunk)
+            dated = [u for u in chunk if not _is_empty(agreements[u]["announce_date"])]
+            written = stand_in_announce_dates(conn, schema, dated)
             for agreement_uuid in chunk:
                 row = agreements[agreement_uuid]
                 filing = _as_date(row["filing_date"])
                 empty = [f for f in FIELDS if _is_empty(row[FIELD_COLUMNS[f]])]
                 kept = [f"{f} = {row[FIELD_COLUMNS[f]]}" for f in FIELDS if f not in empty]
+                stand_in = written.get(agreement_uuid.lower())
+                if stand_in is None or stand_in != _as_date(row["announce_date"]):
+                    stand_in = None
+                else:
+                    kept = [
+                        k + " (the agreement date, a stand-in: research the announcement date)"
+                        if k.startswith("announce_date = ")
+                        else k
+                        for k in kept
+                    ]
                 lines = [
                     f"# {agreement_uuid}",
                     f"target: {row['target'] or '(empty)'}",
@@ -720,6 +803,7 @@ class DealDetailsContract(Contract):
                     "filing_date": filing.isoformat() if filing else None,
                     "url": row["url"],
                     "empty_fields": empty,
+                    "announce_stand_in": stand_in.isoformat() if stand_in else None,
                     "metadata": int(row["metadata"] or 0),
                     "price_sections": len(found),
                 }
@@ -815,6 +899,15 @@ class DealDetailsContract(Contract):
                 f"deal_status pending will not be stored: the filing is {PENDING_MAX_AGE_YEARS} or more years old"
             )
         empty = set(item.get("empty_fields", FIELDS))
+        stand_in = _as_date(item.get("announce_stand_in"))
+        judged_announce = _as_date(values["announce_date"])
+        if stand_in is not None and judged_announce is not None and judged_announce != stand_in:
+            notes.append(
+                f"announce_date: the stored {stand_in.isoformat()} is the agreement date; apply replaces it only "
+                + f"when yours is 1 to {ANNOUNCE_STAND_IN_MAX_DAYS} days later and has high confidence "
+                + f"(yours is {_stand_in_gap(stand_in, judged_announce)})"
+            )
+            empty = empty | {"announce_date"}
         if ignored := [f for f in FIELDS if values[f] is not None and f not in empty]:
             notes.append(f"already set, not used: {', '.join(ignored)}")
         if review := sorted(f for f in FIELDS if values[f] is not None and f in empty and confidence[f] != "high"):
@@ -837,6 +930,43 @@ class DealDetailsContract(Contract):
         if row is None:
             raise SkipApply("the agreement no longer exists")
         return dict(row)
+
+    def _stand_in(
+        self, conn: Connection, schema: str, agreement_uuid: str, current: dict[str, Any], judgment: dict[str, Any]
+    ) -> tuple[dict[str, Any], str | None]:
+        """(the row with a replaceable stand-in announce_date emptied, an owner line for one that stays).
+
+        A stored announce_date is a stand-in when the metadata review wrote it from the agreement
+        date. The judged date replaces it when it is 1 to `ANNOUNCE_STAND_IN_MAX_DAYS` days
+        later and has high confidence. A date after the closing date replaces it only for a
+        private target: the builder allows no other target to close before the announcement.
+        Any other differing date leaves the stand-in stored and gives the owner a line. A date
+        that the metadata review did not write is never replaced.
+        """
+        stored = _as_date(current["announce_date"])
+        answer = cast("dict[str, Any]", judgment["answer"])
+        judged = _as_date(answer.get("announce_date"))
+        if stored is None or judged is None or judged == stored:
+            return current, None
+        if stand_in_announce_dates(conn, schema, [agreement_uuid]).get(agreement_uuid.lower()) != stored:
+            return current, None
+        closed = _as_date(current["close_date"]) or _as_date(answer.get("close_date"))
+        if _is_empty(current["target_type"]):
+            private_target = answer.get("target_public") is False
+        else:
+            private_target = str(current["target_type"]).strip().lower() == "private"
+        if not 1 <= (judged - stored).days <= ANNOUNCE_STAND_IN_MAX_DAYS:
+            why = f"outside 1 to {ANNOUNCE_STAND_IN_MAX_DAYS} days later"
+        elif cast("dict[str, str]", judgment["confidence"]).get("announce_date") != "high":
+            why = "its confidence is not high"
+        elif closed is not None and judged > closed and not private_target:
+            why = f"it is after the closing date {closed.isoformat()} and the target is not private"
+        else:
+            return {**current, "announce_date": None}, None
+        return current, (
+            f"announce_date: the stored agreement date {stored.isoformat()} stays; the announcement date found is "
+            + f"{judged.isoformat()} ({_stand_in_gap(stored, judged)}; {why})"
+        )
 
     def _merge(
         self, current: dict[str, Any], judgment: dict[str, Any], blob: dict[str, Any], *, drop: Sequence[str] = ()
@@ -940,11 +1070,14 @@ class DealDetailsContract(Contract):
             raise SkipApply(str(exc)) from exc
         today = date.today().isoformat()
 
-        merged, _, refused = self._merge(current, judgment, blob)
-        params, derived = self._build(agreement_uuid, merged, current)
+        # `effective` is the stored row as the fill-only rule sees it: a stand-in announce_date
+        # that the judged date replaces counts as empty. `current` stays the real row for the log.
+        effective, stand_in_line = self._stand_in(conn, schema, agreement_uuid, current, judgment)
+        merged, _, refused = self._merge(effective, judgment, blob)
+        params, derived = self._build(agreement_uuid, merged, effective)
         conflict_reasons: dict[str, str] = {}
-        owner: list[str] = []
-        if conflicting := self._price_conflict(current, judgment, derived):
+        owner: list[str] = [stand_in_line] if stand_in_line else []
+        if conflicting := self._price_conflict(effective, judgment, derived):
             judged = _field_values(cast("dict[str, Any]", judgment["answer"]))
             found = ", ".join(f"{f.split('.', 1)[1]} {_usd(judged[f])}" for f in conflicting)
             urls = sorted(
@@ -961,18 +1094,18 @@ class DealDetailsContract(Contract):
             )
             conflict_reasons = {f: text_ for f in conflicting}
             owner.append(f"price legs disagree with the stored total: {text_}")
-            merged, _, refused = self._merge(current, judgment, blob, drop=conflicting)
-            params, _ = self._build(agreement_uuid, merged, current)
+            merged, _, refused = self._merge(effective, judgment, blob, drop=conflicting)
+            params, _ = self._build(agreement_uuid, merged, effective)
 
         changed_stored = [
             column
             for key, column in PARAM_COLUMNS.items()
-            if not _is_empty(current[column]) and not _same(current[column], params[key])
+            if not _is_empty(effective[column]) and not _same(effective[column], params[key])
         ]
         if changed_stored:
             raise SkipApply(f"would change stored values ({', '.join(changed_stored)}): fill-only refuses")
         filled = [
-            column for key, column in PARAM_COLUMNS.items() if _is_empty(current[column]) and params[key] is not None
+            column for key, column in PARAM_COLUMNS.items() if _is_empty(effective[column]) and params[key] is not None
         ]
         confidence = cast("dict[str, str]", judgment["confidence"])
         unsure = sorted(
