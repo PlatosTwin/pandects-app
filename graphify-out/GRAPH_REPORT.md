@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `d3d50098`
+- Built from commit: `51f79217`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -681,7 +681,7 @@ Nodes (106): McpPrincipal, AgreementsDeps, ReferenceDataDeps, row_mapping_as_dic
 
 ### Community 37 - "frontend/package.json"
 Cohesion: 0.05
-Nodes (59): dependencies, class-variance-authority@^0.7.1, clsx@^2.1.1, cmdk@^1.0.0, @dnd-kit/core@^6.3.1, @dnd-kit/sortable@^10.0.0, @dnd-kit/utilities@^3.2.2, lucide-react@^1.89.0 (+51 more)
+Nodes (59): dependencies, class-variance-authority@^0.7.1, clsx@^2.1.1, cmdk@^1.0.0, @dnd-kit/core@^6.3.1, @dnd-kit/sortable@^10.0.0, @dnd-kit/utilities@^3.2.2, lucide-react@^1.94.0 (+51 more)
 
 ### Community 39 - "app.py"
 Cohesion: 0.03
@@ -1069,7 +1069,7 @@ Nodes (18): _counts(), _differs(), _existing_agreements(), _load_agreement(), _l
 
 ### Community 142 - "vite.config.ts"
 Cohesion: 0.15
-Nodes (8): vite@^8.4.3, @vitejs/plugin-react-swc@^4.3.3, FRONTEND_SECURITY_HEADERS, nginxConf, criticalCssPlugin(), devSecurityHeadersPlugin(), vite, @vitejs/plugin-react-swc
+Nodes (8): vite@^8.4.4, @vitejs/plugin-react-swc@^4.3.3, FRONTEND_SECURITY_HEADERS, nginxConf, criticalCssPlugin(), devSecurityHeadersPlugin(), vite, @vitejs/plugin-react-swc
 
 ### Community 143 - "ui_auth.py"
 Cohesion: 0.09
@@ -2098,13 +2098,13 @@ Nodes (4): _assert_matches_snapshot(), _normalized_capabilities_snapshot(), _nor
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `10.21 Enricher 0.10.0: blind body sample, body clause rules and the second review (2026-11-20)` connect `re` to `routes/agreements/__init__.py`, `XMLRenderer.tsx`, `outline.py`?**
-  _High betweenness centrality (0.139) - this node is a cross-community bridge._
+  _High betweenness centrality (0.142) - this node is a cross-community bridge._
 - **What connects `etl`, `RFC-8252`, `RFC-6749` to the rest of the system?**
   _44 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `AiRepairTargetingTests` be split into smaller, more focused modules?**
   _Cohesion score 0.10338680926916222 - nodes in this community are weakly interconnected._
 - **Why does `ReaderOutlineNode` connect `XMLRenderer.tsx` to `re`?**
-  _High betweenness centrality (0.119) - this node is a cross-community bridge._
+  _High betweenness centrality (0.123) - this node is a cross-community bridge._
 - **Should `PipelineConfig` be split into smaller, more focused modules?**
   _Cohesion score 0.030843706777316737 - nodes in this community are weakly interconnected._
 
