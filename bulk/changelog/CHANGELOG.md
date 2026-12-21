@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-10 changes: 3 notable, 7 minor.
+11 changes: 3 notable, 8 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 1 | 1 |
 | Data | – | 2 | 1 | 3 |
 | API | – | – | 2 | 2 |
-| MCP | – | 1 | 3 | 4 |
+| MCP | – | 1 | 4 | 5 |
 
 ### Notable (3)
 
@@ -68,7 +68,7 @@ the MCP surface. Machine-readable version:
 
   A search call over the per-account rate limit still returns JSON-RPC -32602 with the same message. The error now also has a data object: category "rate_limited", limit ("search" for the 120 search calls per minute, "text_query" for the 30 search_sections calls with a text_query per minute), limit_per_minute, window_seconds, retry_after_seconds and retryable true. A client can use category to tell a rate limit from a bad argument. Each server worker process counts calls on its own, so an account can make up to the limit once per worker.
 
-### Minor (7)
+### Minor (8)
 
 - **Schema:** sections.gold_label_model has a new value, agent, for section taxonomy labels written by an AI agent.
 
@@ -109,6 +109,10 @@ the MCP surface. Machine-readable version:
   The JSON and streamed (SSE) tools/call paths now share one error mapping, so an error has the same JSON-RPC code, message and data on both. A streamed get_server_metrics call used to report the metrics as they were just before the call; it now includes the call itself, as the JSON path always did.
 
   NAICS industry labels in MCP results, in MCP get_agreement_trends and in REST /v1/agreement-trends now come from one cached map. The map is cached for up to 6 hours (TAXONOMY_TTL_SECONDS), so a change to the NAICS tables can take that long to show. In both trends responses, a NAICS code whose description is empty now shows the raw code instead of an empty label. All other labels are the same as before. Tool names, arguments, input schemas and result shapes do not change.
+
+- **MCP:** submit_feedback is now user-initiated: the server asks the agent to send feedback only when the user asks or agrees; the tool's inputs and outputs are unchanged.
+
+  The server instructions, the submit_feedback description and selection hint, the feedback_note and feedback workflow in get_server_capabilities, and the result message no longer ask the agent to report friction as it happens or to file a session-end wrap-up. They now ask the agent to send a note when the user asks to report something, or after the user agrees to the agent's offer. The feedback workflow is renamed "report friction or gaps when the user asks", and the result message is now "Feedback recorded. Thank you." The tool's arguments, output schema and scope are unchanged. MCP access also ends at once when a user deletes their Pandects account.
 
 ## 2026-11-18 — released 2026-11-18
 
