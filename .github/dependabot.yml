@@ -42,12 +42,6 @@ updates:
     groups:
       backend-minor-patch:
         update-types: ["minor", "patch"]
-    ignore:
-      # botocore (a boto3 dependency, used by backend/services/dumps.py)
-      # requires python-dateutil<3.0.0, so a major bump cannot install.
-      # Remove this rule once botocore accepts python-dateutil 3 or newer.
-      - dependency-name: "python-dateutil"
-        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "pip"
     directory: "/bulk"
@@ -66,6 +60,14 @@ updates:
     groups:
       etl-minor-patch:
         update-types: ["minor", "patch"]
+    ignore:
+      # datasketch 2 changes the default MinHash scheme, so every hash value
+      # differs from 1.x. A signature stored under 1.x then scores 0 against
+      # a new one, and duplicate detection stops finding matches with no
+      # error. Move to 2 only together with a rebuild of the stored
+      # signatures, or with scheme="legacy" set everywhere a MinHash is made.
+      - dependency-name: "datasketch"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
