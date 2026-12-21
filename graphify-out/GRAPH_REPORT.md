@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `91eb2f9f`
+- Built from commit: `c23397a8`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -549,12 +549,12 @@
   .github/workflows/backend-quality.yml → backend/ARCHITECTURE.md
 - `6.4 API` --references--> `get_section()`  [INFERRED]
   design/smart-reader.md → backend/services/agreements/reads.py
-- `10.23 Enricher 0.10.0: run-on paragraph letters (2026-11-22)` --references--> `_runon_letters()`  [INFERRED]
-  design/smart-reader.md → etl/src/etl/domain/reader_index/outline.py
-- `10.9 Phase 3: the reader (2026-10-30)` --references--> `_collect_texts()`  [INFERRED]
-  design/smart-reader.md → etl/src/etl/domain/reader_index/texts.py
 - `6.1 Enricher (ETL)` --references--> `text_hash()`  [INFERRED]
   design/smart-reader.md → etl/src/etl/domain/reader_index/texts.py
+- `6.3 Payload and the anchor contract` --references--> `normalizeXmlText()`  [INFERRED]
+  design/smart-reader.md → frontend/client/lib/agreement-toc-text.ts
+- `10.23 Enricher 0.10.0: run-on paragraph letters (2026-11-22)` --references--> `_runon_letters()`  [INFERRED]
+  design/smart-reader.md → etl/src/etl/domain/reader_index/outline.py
 
 ## Import Cycles
 - None detected.
@@ -2156,7 +2156,7 @@ Nodes (4): _assert_matches_snapshot(), _normalized_capabilities_snapshot(), _nor
   docs/docs/pandects/list-dumps.api.mdx · relation: conceptually_related_to
 
 ## Knowledge Gaps
-- **44 isolated node(s):** `etl`, `RFC-8252`, `RFC-6749`, `linkify`, `Public dump table allowlist` (+39 more)
+- **44 isolated node(s):** `Public dump table allowlist`, `Bulk tooling dependencies (boto3, PyMySQL, PyYAML)`, `etl`, `RFC-8252`, `linkify` (+39 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 5741 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **161 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
@@ -2164,13 +2164,13 @@ Nodes (4): _assert_matches_snapshot(), _normalized_capabilities_snapshot(), _nor
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `10.21 Enricher 0.10.0: blind body sample, body clause rules and the second review (2026-11-20)` connect `re` to `routes/agreements/__init__.py`, `XMLRenderer.tsx`, `Smart reader: live TOC, defined terms and cross-references`?**
-  _High betweenness centrality (0.138) - this node is a cross-community bridge._
-- **What connects `etl`, `RFC-8252`, `RFC-6749` to the rest of the system?**
+  _High betweenness centrality (0.168) - this node is a cross-community bridge._
+- **What connects `Public dump table allowlist`, `Bulk tooling dependencies (boto3, PyMySQL, PyYAML)`, `etl` to the rest of the system?**
   _44 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `d_ai_repair_asset.py` be split into smaller, more focused modules?**
   _Cohesion score 0.041782178217821785 - nodes in this community are weakly interconnected._
 - **Why does `ReaderOutlineNode` connect `XMLRenderer.tsx` to `re`?**
-  _High betweenness centrality (0.121) - this node is a cross-community bridge._
+  _High betweenness centrality (0.148) - this node is a cross-community bridge._
 - **Should `PipelineConfig` be split into smaller, more focused modules?**
   _Cohesion score 0.028763823179403826 - nodes in this community are weakly interconnected._
 
