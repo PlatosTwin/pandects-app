@@ -244,6 +244,7 @@ class PrepareTests(_TempDir):
                 "FROM pdx.sections": FakeResult(sections),
                 "page_rank": FakeResult([page]),
                 "FROM pdx.agreements WHERE": FakeResult([agreement]),
+                "information_schema.tables": FakeResult([(1,)]),
                 "FROM pdx.agent_review_log": FakeResult(),
             }
         )
@@ -296,6 +297,7 @@ class PrepareTests(_TempDir):
                 "FROM pdx.sections": FakeResult(),
                 "page_rank": FakeResult(),
                 "FROM pdx.agreements WHERE": FakeResult([agreement]),
+                "information_schema.tables": FakeResult([(1,)]),
                 "FROM pdx.agent_review_log": FakeResult(log),
             }
         )
@@ -304,6 +306,44 @@ class PrepareTests(_TempDir):
         text = self.rdir.input_path(U1).read_text()
         self.assertIn("announce_date = 2026-10-26 (the agreement date, a stand-in", text)
         self.assertIn("1 to 7 days later", self.rdir.brief_path.read_text())
+        # The log is read for the metadata review's own rows only.
+        (params,) = [p for s, p in conn.executed if "FROM pdx.agent_review_log" in s]
+        self.assertEqual(
+            (params["contract"], params["action"], params["needle"], tuple(params["auuids"])),
+            ("metadata", "fill_metadata", '%"announce_date"%', (U1,)),
+        )
+
+        # A stored citation supports the date: it is no stand-in.
+        agreement["metadata_sources"] = json.dumps({"metadata_sources": {"citations": [_cite("announce_date")]}})
+        self.rdir.input_path(U1).unlink()
+        body = C.prepare(fake_runtime(conn), _db(conn), [U1], self.rdir, lambda _line: None)
+        self.assertIsNone(body["items"][U1]["announce_stand_in"])
+
+    def test_prepare_works_without_the_review_log_table(self) -> None:
+        agreement = {
+            "agreement_uuid": U1,
+            "target": "Target Corp.",
+            "acquirer": "Buyer Inc.",
+            "deal_type": "merger",
+            "filing_date": date(2026, 10, 28),
+            "url": URL,
+            "metadata": 0,
+            **{column: None for column in D.PARAM_COLUMNS.values()},
+            "announce_date": date(2026, 10, 26),
+            "metadata_sources": None,
+            "metadata_uncited_fields": None,
+        }
+        # No route for the log table: reading it would fail the test.
+        conn = _conn(
+            {
+                "FROM pdx.sections": FakeResult(),
+                "page_rank": FakeResult(),
+                "FROM pdx.agreements WHERE": FakeResult([agreement]),
+                "information_schema.tables": FakeResult([(0,)]),
+            }
+        )
+        body = C.prepare(fake_runtime(conn), _db(conn), [U1], self.rdir, lambda _line: None)
+        self.assertIsNone(body["items"][U1]["announce_stand_in"])
 
 
 class ValidateTests(_TempDir):
@@ -399,6 +439,20 @@ class ValidateTests(_TempDir):
         # The same date as the stand-in needs no note.
         _, notes = C.validate_one(U1, _output(announce_date="2026-10-26"), manifest)
         self.assertIn("already set, not used: announce_date", notes)
+        # In the window with lower confidence: a second review, as for an empty field.
+        unsure = _output()
+        unsure["confidence"]["announce_date"] = "medium"
+        _, notes = C.validate_one(U1, unsure, manifest)
+        self.assertIn("needs a second review (confidence not high): announce_date", notes)
+        # Outside the window apply keeps the stored date, so no second review is asked for.
+        far = _output(announce_date="2026-12-01")
+        far["confidence"]["announce_date"] = "medium"
+        _, notes = C.validate_one(U1, far, manifest)
+        self.assertFalse(any(n.startswith("needs a second review") for n in notes))
+        self.assertIn("already set, not used: announce_date", notes)
+        # A manifest made before the rule has no stand-in key.
+        _, notes = C.validate_one(U1, _output(), _manifest(empty_fields=empty))
+        self.assertIn("already set, not used: announce_date", notes)
 
     def test_validate_over_a_folder(self) -> None:
         manifest = {"contract": "deal-details", "items": {**_manifest(U1)["items"], **_manifest(U2)["items"]}}
@@ -433,6 +487,7 @@ class ApplyTests(unittest.TestCase):
         flags: dict[str, Any] | None = None,
         rowcount: int = 1,
         stand_in: str | None = None,
+        log_table: bool = True,
     ) -> RecordingConnection:
         """`stand_in`: the announce_date that the metadata review logged for the agreement."""
         log = [{"agreement_uuid": U1, "after_json": json.dumps({"announce_date": stand_in})}] if stand_in else []
@@ -440,6 +495,7 @@ class ApplyTests(unittest.TestCase):
             {
                 "AS details_open": FakeResult([flags or _flags(U1)]),
                 "FROM pdx.agreements WHERE agreement_uuid = :uuid": FakeResult([current]),
+                "information_schema.tables": FakeResult([(1 if log_table else 0,)]),
                 "FROM pdx.agent_review_log": FakeResult(log),
                 "agent_review_log": FakeResult(),
                 "UPDATE pdx.agreements": FakeResult(rowcount=rowcount),
@@ -536,6 +592,39 @@ class ApplyTests(unittest.TestCase):
         citations = json.loads(params["metadata_sources"])["metadata_sources"]["citations"]
         self.assertEqual([c["url"] for c in citations if c["field"] == "announce_date"], [PR])
 
+    def test_a_cited_date_is_no_stand_in(self) -> None:
+        # An earlier research run confirmed the date and left its citation.
+        sources = json.dumps({"metadata_sources": {"citations": [_cite("announce_date", URL)], "notes": None}})
+        conn = self._conn(_current(announce_date=date(2026, 10, 26), metadata_sources=sources), stand_in="2026-10-26")
+        outcome, _ = self._apply(conn, _judgment())
+        params = self._update(conn)
+        self.assertEqual(params["announce_date"], "2026-10-26")
+        citations = json.loads(params["metadata_sources"])["metadata_sources"]["citations"]
+        self.assertEqual([c["url"] for c in citations if c["field"] == "announce_date"], [URL])
+        self.assertNotIn("for the owner", outcome)
+        self.assertFalse(any("FROM pdx.agent_review_log" in s for s in conn.executed_sql))
+
+    def test_a_rerun_after_a_replacement_changes_nothing(self) -> None:
+        conn = self._conn(_current(announce_date=date(2026, 10, 26)), stand_in="2026-10-26")
+        _ = self._apply(conn, _judgment())
+        params = self._update(conn)
+        written = _current(
+            **{column: params[key] for key, column in D.PARAM_COLUMNS.items()},
+            metadata=1,
+            metadata_sources=params["metadata_sources"],
+            metadata_uncited_fields=params["metadata_uncited_fields"],
+        )
+        again = self._conn(written, flags=_flags(U1, metadata=1), stand_in="2026-10-26")
+        with self.assertRaisesRegex(SkipApply, "nothing to change|no longer selects"):
+            _ = self._apply(again, _judgment())
+
+    def test_no_review_log_table_means_no_stand_in(self) -> None:
+        conn = self._conn(_current(announce_date=date(2026, 10, 26)), log_table=False)
+        _ = C.check_one(fake_runtime(conn), _db(conn), U1, _judgment(), _manifest())
+        _ = self._apply(conn, _judgment())
+        self.assertEqual(self._update(conn)["announce_date"], "2026-10-26")
+        self.assertFalse(any("FROM pdx.agent_review_log" in s for s in conn.executed_sql))
+
     def test_a_date_the_metadata_review_did_not_write_is_never_replaced(self) -> None:
         # The log holds another date, so the stored one came from somewhere else.
         conn = self._conn(_current(announce_date=date(2026, 10, 26)), stand_in="2026-10-20")
@@ -560,9 +649,27 @@ class ApplyTests(unittest.TestCase):
         unsure = _output()
         unsure["confidence"]["announce_date"] = "medium"
         low = self._conn(_current(announce_date=date(2026, 10, 26)), stand_in="2026-10-26")
-        outcome, _ = self._apply(low, _judgment(unsure))
-        self.assertEqual(self._update(low)["announce_date"], "2026-10-26")
-        self.assertIn("its confidence is not high", outcome)
+        with self.assertRaisesRegex(SkipApply, "needs a second review .*announce_date"):
+            _ = self._apply(low, _judgment(unsure))
+        self.assertFalse(any("UPDATE pdx" in s for s in low.executed_sql))
+
+        # Filed on the signing day: a later date is a news date, not the announcement.
+        filed = self._conn(
+            _current(announce_date=date(2026, 10, 26), filing_date=date(2026, 10, 26)), stand_in="2026-10-26"
+        )
+        outcome, _ = self._apply(filed, _judgment(manifest=_manifest(filing_date="2026-10-26")), _manifest(filing_date="2026-10-26"))
+        self.assertEqual(self._update(filed)["announce_date"], "2026-10-26")
+        self.assertIn("it is after the filing date 2026-10-26", outcome)
+
+        # An unknown target with a closing before the found date: the builder would refuse it.
+        unknown = _output(close_date="2026-10-26", deal_status="complete", target_public=None, announce_date="2026-10-26")
+        unknown["null_reasons"].pop("close_date", None)
+        judgment = _judgment(unknown)
+        judgment["answer"]["announce_date"] = "2026-10-27"
+        open_target = self._conn(_current(announce_date=date(2026, 10, 26)), stand_in="2026-10-26")
+        outcome, _ = self._apply(open_target, judgment)
+        self.assertEqual(self._update(open_target)["announce_date"], "2026-10-26")
+        self.assertIn("the target is not private", outcome)
 
         # A public target with a stored closing date: no announcement after the closing.
         stored = {"close_date": date(2026, 10, 26), "deal_status": "complete", "announce_date": date(2026, 10, 26)}

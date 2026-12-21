@@ -31,9 +31,10 @@ Apply    fills only empty fields. Stored values win: the judgment is merged
          over them, and an agreement whose stored values the merged answer
          would change is skipped. One stored value is replaceable: an
          `announce_date` that the metadata review wrote from the agreement
-         date (found in `agent_review_log`) is a stand-in, and a cited,
-         high-confidence date 1 to `ANNOUNCE_STAND_IN_MAX_DAYS` days later
-         replaces it (a date after the closing date only for a private
+         date (found in `agent_review_log`) and that no stored citation
+         supports is a stand-in, and a cited, high-confidence date 1 to
+         `ANNOUNCE_STAND_IN_MAX_DAYS` days later and not after the filing
+         date replaces it (a date after the closing date only for a private
          target). Any other differing date leaves the stand-in stored and
          goes to `owner_actions.json`.
          A stored `transaction_price_total` always
@@ -276,9 +277,10 @@ The pipeline's web-search answer, plus `confidence` and `null_reasons`:
 - Fill every field, also fields that are already set (the header lists them): the apply step fills
   only empty fields and never overwrites a stored value. Your value for a set field is not used.
   One exception: an `announce_date` that the header marks as the agreement date is a stand-in.
-  Apply replaces it with your date when your date is 1 to {{STAND_IN_DAYS}} days later and has high
-  confidence and a citation. A date after the closing date replaces it only for a private target.
-  Any other difference stays as stored and is named for the owner.
+  Apply replaces it with your date when your date is 1 to {{STAND_IN_DAYS}} days later, is not
+  after the filing date, and has high confidence and a citation. A date after the closing date
+  replaces it only for a private target. Any other difference stays as stored and is named for
+  the owner.
 
 ## Allowed values
 {{ENUMS}}
@@ -479,9 +481,24 @@ def stand_in_announce_dates(conn: Connection, schema: str, agreement_uuids: Sequ
     The metadata review fills an empty announce_date with the agreement's "dated as of" date and
     logs the write. The latest such log row per agreement gives the date. The caller compares
     it with the stored value: a stored date that this row did not write is not a stand-in.
+    A database without the log table (a restored public dump, for example) has no stand-ins:
+    no metadata review ran there.
     """
     wanted = sorted({u.lower() for u in agreement_uuids})
     if not wanted:
+        return {}
+    exists = conn.execute(
+        text(
+            """
+            SELECT COUNT(*)
+            FROM information_schema.tables
+            WHERE table_schema = :schema
+              AND table_name = :table_name
+            """
+        ),
+        {"schema": schema, "table_name": REVIEW_LOG_TABLE},
+    ).scalar()
+    if not exists:
         return {}
     query = text(
         f"""
@@ -507,7 +524,8 @@ def stand_in_announce_dates(conn: Connection, schema: str, agreement_uuids: Sequ
         ).mappings().fetchall()
         for r in rows:
             try:
-                written = _as_date(cast("dict[str, Any]", json.loads(str(r["after_json"]))).get("announce_date"))
+                after = json.loads(str(r["after_json"]))
+                written = _as_date(cast("dict[str, Any]", after).get("announce_date")) if isinstance(after, dict) else None
             except (TypeError, ValueError):
                 continue
             if written is not None:
@@ -519,6 +537,15 @@ def stand_in_announce_dates(conn: Connection, schema: str, agreement_uuids: Sequ
 def _stand_in_gap(stored: date, judged: date) -> str:
     days = (judged - stored).days
     return f"{abs(days)} day{'' if abs(days) == 1 else 's'} {'later' if days > 0 else 'earlier'}"
+
+
+def _in_stand_in_window(stored: date, judged: date) -> bool:
+    return 1 <= (judged - stored).days <= ANNOUNCE_STAND_IN_MAX_DAYS
+
+
+def _announce_cited(blob: dict[str, Any]) -> bool:
+    """Whether a stored citation supports the stored announce_date: such a date is no stand-in."""
+    return any(c.get("field") == "announce_date" for c in _stored_citations(blob))
 
 
 # ---- stored sources ---------------------------------------------------------------
@@ -758,7 +785,11 @@ class DealDetailsContract(Contract):
                 empty = [f for f in FIELDS if _is_empty(row[FIELD_COLUMNS[f]])]
                 kept = [f"{f} = {row[FIELD_COLUMNS[f]]}" for f in FIELDS if f not in empty]
                 stand_in = written.get(agreement_uuid.lower())
-                if stand_in is None or stand_in != _as_date(row["announce_date"]):
+                try:
+                    cited = stand_in is not None and _announce_cited(_stored_blob(row["metadata_sources"]))
+                except ValueError:
+                    cited = True
+                if stand_in is None or cited or stand_in != _as_date(row["announce_date"]):
                     stand_in = None
                 else:
                     kept = [
@@ -907,7 +938,9 @@ class DealDetailsContract(Contract):
                 + f"when yours is 1 to {ANNOUNCE_STAND_IN_MAX_DAYS} days later and has high confidence "
                 + f"(yours is {_stand_in_gap(stand_in, judged_announce)})"
             )
-            empty = empty | {"announce_date"}
+            if _in_stand_in_window(stand_in, judged_announce):
+                # Apply treats the field as empty, so the second-review rule covers it too.
+                empty = empty | {"announce_date"}
         if ignored := [f for f in FIELDS if values[f] is not None and f not in empty]:
             notes.append(f"already set, not used: {', '.join(ignored)}")
         if review := sorted(f for f in FIELDS if values[f] is not None and f in empty and confidence[f] != "high"):
@@ -932,35 +965,46 @@ class DealDetailsContract(Contract):
         return dict(row)
 
     def _stand_in(
-        self, conn: Connection, schema: str, agreement_uuid: str, current: dict[str, Any], judgment: dict[str, Any]
+        self,
+        conn: Connection,
+        schema: str,
+        agreement_uuid: str,
+        current: dict[str, Any],
+        judgment: dict[str, Any],
+        blob: dict[str, Any],
     ) -> tuple[dict[str, Any], str | None]:
         """(the row with a replaceable stand-in announce_date emptied, an owner line for one that stays).
 
         A stored announce_date is a stand-in when the metadata review wrote it from the agreement
-        date. The judged date replaces it when it is 1 to `ANNOUNCE_STAND_IN_MAX_DAYS` days
-        later and has high confidence. A date after the closing date replaces it only for a
-        private target: the builder allows no other target to close before the announcement.
-        Any other differing date leaves the stand-in stored and gives the owner a line. A date
-        that the metadata review did not write is never replaced.
+        date and no stored citation supports it. The judged date replaces it when it is 1 to
+        `ANNOUNCE_STAND_IN_MAX_DAYS` days later, has high confidence, and is not after the
+        filing date. A date after the closing date replaces it only for a private target: the
+        builder allows no other target to close before the announcement. A date in the window
+        with lower confidence is a second-review case, as for an empty field. Any other
+        differing date leaves the stand-in stored and gives the owner a line. A date that the
+        metadata review did not write, or that a citation supports, is never replaced.
         """
         stored = _as_date(current["announce_date"])
         answer = cast("dict[str, Any]", judgment["answer"])
         judged = _as_date(answer.get("announce_date"))
-        if stored is None or judged is None or judged == stored:
+        if stored is None or judged is None or judged == stored or _announce_cited(blob):
             return current, None
         if stand_in_announce_dates(conn, schema, [agreement_uuid]).get(agreement_uuid.lower()) != stored:
             return current, None
         closed = _as_date(current["close_date"]) or _as_date(answer.get("close_date"))
+        filed = _as_date(current["filing_date"])
         if _is_empty(current["target_type"]):
             private_target = answer.get("target_public") is False
         else:
-            private_target = str(current["target_type"]).strip().lower() == "private"
-        if not 1 <= (judged - stored).days <= ANNOUNCE_STAND_IN_MAX_DAYS:
+            private_target = current["target_type"] == "private"
+        if not _in_stand_in_window(stored, judged):
             why = f"outside 1 to {ANNOUNCE_STAND_IN_MAX_DAYS} days later"
-        elif cast("dict[str, str]", judgment["confidence"]).get("announce_date") != "high":
-            why = "its confidence is not high"
+        elif filed is not None and judged > filed:
+            why = f"it is after the filing date {filed.isoformat()}"
         elif closed is not None and judged > closed and not private_target:
             why = f"it is after the closing date {closed.isoformat()} and the target is not private"
+        elif cast("dict[str, str]", judgment["confidence"]).get("announce_date") != "high":
+            raise SkipApply("needs a second review (confidence not high): announce_date")
         else:
             return {**current, "announce_date": None}, None
         return current, (
@@ -1072,7 +1116,7 @@ class DealDetailsContract(Contract):
 
         # `effective` is the stored row as the fill-only rule sees it: a stand-in announce_date
         # that the judged date replaces counts as empty. `current` stays the real row for the log.
-        effective, stand_in_line = self._stand_in(conn, schema, agreement_uuid, current, judgment)
+        effective, stand_in_line = self._stand_in(conn, schema, agreement_uuid, current, judgment, blob)
         merged, _, refused = self._merge(effective, judgment, blob)
         params, derived = self._build(agreement_uuid, merged, effective)
         conflict_reasons: dict[str, str] = {}
