@@ -1,3 +1,3 @@
-boto3==1.44.22
+boto3==1.45.0
 PyMySQL==1.2.4
-PyYAML==6.0.4
+PyYAML==6.0.5
