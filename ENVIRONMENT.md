@@ -70,7 +70,7 @@ All values are seconds unless the name says otherwise.
 | `SEARCH_COUNT_CACHE_TTL_SECONDS` | Exact search-count cache. | `120` |
 | `SEARCH_COUNT_CACHE_MAX_KEYS` | Size limit of that cache. | `10000` |
 | `SEARCH_EXPLAIN_ESTIMATE_ENABLED` | `0` turns off planner-based count estimates. | `1` |
-| `FULLTEXT_SEARCH_SLOTS` | Number of text searches that can run at the same time on the server. The production database's memory is sized for 1 (`db/fly.toml`). | `1` |
+| `FULLTEXT_SEARCH_SLOTS` | Number of text searches that can run at the same time on the server. | `2` |
 | `FULLTEXT_SLOT_WAIT_SECONDS` | How long a text search waits for a free slot. | `8` |
 | `RATE_LIMIT_MAX_KEYS` | Size limit of the rate-limit state. | `50000` |
 | `RATE_LIMIT_PRUNE_INTERVAL_SECONDS` | How often the rate-limit state is pruned. | `30` |

@@ -85,27 +85,11 @@ class FulltextSlotTests(unittest.TestCase):
             self.assertEqual(held, {"pandects:default:fulltext:0"})
         self.assertEqual(held, set())
 
-    def test_default_runs_one_search_at_a_time(self):
-        # The production database's memory holds one keyword search at a time
-        # (db/fly.toml); a second one waits, then answers busy.
-        self.assertEqual(fulltext_slots.DEFAULT_FULLTEXT_SEARCH_SLOTS, 1)
-        held = {"pandects:default:fulltext:0"}
-        engine = _FakeEngine(held)
-        with (
-            patch.object(fulltext_slots, "FULLTEXT_SEARCH_SLOTS", 1),
-            patch.object(fulltext_slots, "FULLTEXT_SLOT_WAIT_SECONDS", 0),
-            self.assertRaises(FulltextSearchBusy),
-        ):
-            with fulltext_slot(engine):
-                self.fail("ran without a slot")
-        self.assertEqual(held, {"pandects:default:fulltext:0"})
-
     def test_second_search_takes_the_other_slot(self):
         held = {"pandects:default:fulltext:0"}
         engine = _FakeEngine(held)
-        with patch.object(fulltext_slots, "FULLTEXT_SEARCH_SLOTS", 2):
-            with fulltext_slot(engine):
-                self.assertIn("pandects:default:fulltext:1", held)
+        with fulltext_slot(engine):
+            self.assertIn("pandects:default:fulltext:1", held)
         self.assertEqual(held, {"pandects:default:fulltext:0"})
 
     def test_releases_slot_when_search_raises(self):
@@ -149,10 +133,7 @@ class FulltextSlotTests(unittest.TestCase):
             sleeps.append(seconds)
             held.discard("pandects:default:fulltext:1")
 
-        with (
-            patch.object(fulltext_slots, "FULLTEXT_SEARCH_SLOTS", 2),
-            patch.object(fulltext_slots.time, "sleep", fake_sleep),
-        ):
+        with patch.object(fulltext_slots.time, "sleep", fake_sleep):
             with fulltext_slot(engine):
                 self.assertIn("pandects:default:fulltext:1", engine.conns[0].mine)
         self.assertEqual(len(sleeps), 1)

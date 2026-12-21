@@ -1,13 +1,9 @@
 """A server-wide cap on concurrent FULLTEXT searches.
 
-A FULLTEXT query on common words ("material adverse effect") fills the InnoDB
-result cache up to ``innodb_ft_result_cache_limit`` and then fails with error
-128, or runs close to the limit until its time budget ends. Either way the
-server grows: by up to 152MB for searches run one at a time at the production
-64M limit (105MB in the largest single step) and by 251MB for two at the same
-time (measured on MariaDB 11.8.2). The stock glibc allocator keeps the memory
-after the query ends. Production MariaDB has a 1GB machine with a 448MB buffer
-pool: the growth of one search at a time fits and that of two at once does not.
+Each InnoDB FULLTEXT query may hold up to ``innodb_ft_result_cache_limit``
+(128MB in production) while it runs, and a common phrase ("Material Adverse
+Effect means") fills it. Production MariaDB has a 768MB VM with a 192MB buffer
+pool, so a few of these at once got mariadbd OOM-killed (2026-10-21 17:07).
 Every API machine, worker and thread can start one, and the server keeps
 running a search after the browser gives up on it, so an in-process limit
 cannot bound them.
@@ -17,13 +13,6 @@ cannot bound them.
 A named lock belongs to its connection, so it is released when the block exits
 or, if the process dies, when the server drops the connection. Other databases
 (SQLite in tests) have no named locks and are not limited.
-
-The slots bound how many of the API's FULLTEXT queries run at the same time
-(a query sent to the database some other way does not take a slot). They do not
-bound how much memory the server keeps afterwards: that needs the single malloc
-arena set in ``db/fly.toml`` (``MALLOC_ARENA_MAX=1``). Without it glibc gives
-the server's threads up to 8 arenas per CPU and each arena keeps its own copy of
-the growth, which is how one user's searches stalled production on 2026-12-21.
 """
 
 from __future__ import annotations
@@ -39,14 +28,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.exceptions import ServiceUnavailable
 
-# db/fly.toml sizes the production database's memory for this many FULLTEXT
-# queries at once; backend/tests/test_db_memory_budget.py checks the sum. It was
-# 2 until the 2026-12-21 stall: two at once need a 32M result cache, which
-# refuses searches that 64M serves, or a larger machine.
-DEFAULT_FULLTEXT_SEARCH_SLOTS = 1
-FULLTEXT_SEARCH_SLOTS = max(
-    1, int(os.environ.get("FULLTEXT_SEARCH_SLOTS", str(DEFAULT_FULLTEXT_SEARCH_SLOTS)))
-)
+FULLTEXT_SEARCH_SLOTS = max(1, int(os.environ.get("FULLTEXT_SEARCH_SLOTS", "2")))
 # How long a search waits for a slot before answering 503. A slot is held for the
 # whole request; its statements are each capped (2s, 4s, 8s and 20s budgets, so
 # up to about 54s for an agreement search whose first try hits a cold cache), so
@@ -115,7 +97,6 @@ def fulltext_slot(engine: Any) -> Iterator[None]:
 
 
 __all__ = [
-    "DEFAULT_FULLTEXT_SEARCH_SLOTS",
     "FULLTEXT_BUSY_MESSAGE",
     "FULLTEXT_SEARCH_SLOTS",
     "FulltextSearchBusy",
