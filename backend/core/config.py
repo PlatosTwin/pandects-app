@@ -51,6 +51,14 @@ _DEFAULT_CORS_ORIGINS = _ALWAYS_CORS_ORIGINS + _DEV_CORS_ORIGINS
 SUPPORT_CONTACT_EMAIL = "nmbogdan@alumni.stanford.edu"
 _DB_POOL_RECYCLE_SECONDS = 240
 _DB_MAX_STATEMENT_SECONDS = 55
+# How long a worker thread waits on the main database socket for an answer.
+# max_statement_time is enforced by the server, so it bounds nothing when the
+# server itself cannot run: on 2026-12-21 the database machine ran out of memory
+# and stalled, six of an API machine's eight threads sat in a socket read with
+# no limit, and /healthz (which shares those threads) failed for 14 minutes.
+# Past the statement ceiling plus a margin for the reply to arrive, the read
+# fails, the connection is discarded and the thread is free again.
+_DB_SOCKET_TIMEOUT_SECONDS = _DB_MAX_STATEMENT_SECONDS + 15
 _MYSQL_DIALECT_NAMES = frozenset({"mysql", "mariadb"})
 STATEMENT_TIMEOUT_OPTION = "max_statement_time"
 
@@ -284,6 +292,8 @@ def configure_main_db(target_app: Flask) -> None:
             "init_command",
             f"SET SESSION max_statement_time={_DB_MAX_STATEMENT_SECONDS}",
         )
+        _ = connect_args.setdefault("read_timeout", _DB_SOCKET_TIMEOUT_SECONDS)
+        _ = connect_args.setdefault("write_timeout", _DB_SOCKET_TIMEOUT_SECONDS)
         engine_options["connect_args"] = connect_args
     raw_execution_options = engine_options.get("execution_options", {})
     execution_options = (
