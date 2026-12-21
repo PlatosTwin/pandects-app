@@ -3,10 +3,11 @@
 A FULLTEXT query on common words ("material adverse effect") fills the InnoDB
 result cache up to ``innodb_ft_result_cache_limit`` and then fails with error
 128, or runs close to the limit until its time budget ends. Either way the
-server grows, by up to 152MB for one query at the production 64M limit and by
-251MB for two at the same time (measured on MariaDB 11.8.2), and the stock
-glibc allocator keeps the memory after the query ends. Production MariaDB has
-a 1GB machine with a 448MB buffer pool: one such growth fits and two do not.
+server grows: by up to 152MB for searches run one at a time at the production
+64M limit (105MB in the largest single step) and by 251MB for two at the same
+time (measured on MariaDB 11.8.2). The stock glibc allocator keeps the memory
+after the query ends. Production MariaDB has a 1GB machine with a 448MB buffer
+pool: the growth of one search at a time fits and that of two at once does not.
 Every API machine, worker and thread can start one, and the server keeps
 running a search after the browser gives up on it, so an in-process limit
 cannot bound them.

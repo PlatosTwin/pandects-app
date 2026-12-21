@@ -44,10 +44,13 @@ _SYSTEM_PROCESSES_MB = 45
 # mariadbd resident memory with the buffer pool warm was 680M at a 448M pool.
 _SERVER_BEYOND_POOL_MB = 232
 # How much the server grows for each keyword search that runs at the same time,
-# per byte of innodb-ft-result-cache-limit. Measured worst cases: one search
-# 152M at 64M (2.4) and 74M at 32M (2.3); two at once 251M at 64M and 120M at
-# 32M (about 1.9 each). The outage phrase alone grows it by 1.65. The budget
-# uses the single-search worst case for every slot.
+# per byte of innodb-ft-result-cache-limit. Measured worst cases: searches run
+# one at a time 152M at 64M (2.4) and 74M at 32M (2.3); two at once 251M at 64M
+# and 120M at 32M (about 1.9 each). The outage phrase alone grows it by 1.65.
+# The budget uses the one-at-a-time worst case for every slot. The two-at-once
+# runs are weaker evidence: the 32M pairs mostly failed fast and barely
+# overlapped, and the 64M pair ran into the test's 900M limit. Before raising
+# FULLTEXT_SEARCH_SLOTS above 1, measure pairs again.
 _GROWTH_PER_RESULT_CACHE_BYTE = 2.4
 # Spare memory the budget must leave for what it does not count: connection
 # buffers, temp tables, kernel slab and page tables. The swap in db/fly.toml
@@ -114,7 +117,10 @@ class DbMemoryBudgetTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         with _DB_FLY_TOML.open("rb") as handle:
             cls.config = tomllib.load(handle)
-        cls.flags = _server_flags(cls.config["processes"]["app"])
+        processes = cls.config["processes"]
+        if set(processes) != {"app"}:
+            raise AssertionError("the budget covers one process group, [processes] app")
+        cls.flags = _server_flags(processes["app"])
 
     def _machine_mb(self) -> float:
         machines = self.config["vm"]
@@ -149,6 +155,14 @@ class DbMemoryBudgetTests(unittest.TestCase):
         # mariadbd ignores SIGINT, Fly's default stop signal. Top level only,
         # like swap_size_mb.
         self.assertEqual(self.config.get("kill_signal"), "SIGTERM")
+        # Long enough for a normal shutdown (about 1 s measured) with room to
+        # spare; Fly reads a bare number as seconds.
+        timeout = str(self.config.get("kill_timeout", "5")).strip().lower()
+        match = re.fullmatch(r"(\d+)\s*(s|m)?", timeout)
+        self.assertIsNotNone(match, f"unreadable kill_timeout: {timeout!r}")
+        assert match is not None
+        seconds = int(match.group(1)) * (60 if match.group(2) == "m" else 1)
+        self.assertGreaterEqual(seconds, 15)
 
     def test_concurrent_fulltext_searches_fit_in_the_machine(self) -> None:
         usable = self._machine_mb() * _USABLE_FRACTION

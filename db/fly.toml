@@ -50,17 +50,20 @@ kill_timeout = '30s'
   # 899M). Measured on MariaDB 11.8.2 with these flags and the production-sized
   # search tables, 2026-12-21:
   #   680M  server with the 448M buffer pool warm
-  # + 152M  1 keyword search at a time at a 64M result cache (the API runs at
-  #         most 1, backend/core/fulltext_slots.py; the growth is kept after the
-  #         search ends, see MALLOC_ARENA_MAX above)
+  # + 152M  keyword searches run one at a time at a 64M result cache: the total
+  #         after 23 different searches, the largest single step being 105M
+  #         (the API runs at most 1, backend/core/fulltext_slots.py; the growth
+  #         is kept after the search ends, see MALLOC_ARENA_MAX above)
   # = 832M, which leaves about 67M, with the swap above behind it.
   # Two searches at once grew the server by 251M at 64M (931M: does not fit) and
   # by 120M at 32M (800M: fits). 64M with one at a time was chosen over 32M with
-  # two because a search that outgrows the result cache is refused unless it is
-  # a phrase that the date-ordered plan can serve, and 32M refuses rare phrases
-  # and all-words searches that contain "merger", "closing", "material",
-  # "subsidiaries" or "parent" (64M serves them in 5 to 17 s). At 64M the same
-  # happens only for the two densest words, "company" and "agreement".
+  # two because of what 32M refuses. A search that outgrows the result cache is
+  # refused unless it is a phrase that the date-ordered plan can serve. At 64M
+  # that happens for "company", "agreement" and all-words searches on several
+  # dense words; the single words "merger", "closing", "material",
+  # "subsidiaries" and "parent" run into the 20 s limit instead. 32M refuses
+  # those at once, and also refuses rare multi-word phrases that hold one of
+  # them, such as "subsidiaries guarantee", which 64M serves in 2 to 17 s.
   # backend/tests/test_db_memory_budget.py checks this sum against this file.
   app = '--datadir /data/mysql --key-buffer-size=8M --innodb-ft-result-cache-limit=64M --innodb-ft-total-cache-size=64M --innodb-buffer-pool-size=448M --max-connections=60 --table-open-cache=400'
 
