@@ -299,9 +299,14 @@ Price:
   agreement's own collar or reference price) times the printed share count makes the stock leg.
 - The pipeline computes the total from the legs (cash deal: the cash leg; stock deal: the stock
   leg; mixed: the sum of two or more legs, plus rollover). It cannot store a total that differs
-  from the legs. When the parties announce a debt-inclusive or enterprise-value headline that
-  differs from the legs, keep the legs as the amounts holders receive and give the headline and
-  its source in `metadata_sources.notes`.
+  from the legs. Public target: when the parties announce a debt-inclusive or enterprise-value
+  headline that differs from the legs, keep the legs as the amounts holders receive and give the
+  headline and its source in `metadata_sources.notes`.
+- Private target or carve-out: the price includes assumed or repaid debt. Use the printed base
+  purchase price, also on a cash-free, debt-free basis, or the debt-inclusive value the parties
+  announce, and not the smaller amount that reaches the sellers. The stock leg is the printed
+  stock amount and the cash leg is the rest of that price. Say in the notes what the sellers
+  receive.
 - A mixed deal whose whole price is one leg (for example a price paid only in seller notes, which
   is the assets leg): write 0 for the cash, stock or assets legs that the sources show do not
   exist, each with high confidence and a citation of the price clause. The pipeline then stores
