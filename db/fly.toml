@@ -5,15 +5,16 @@
 
 app = 'pandects-db'
 primary_region = 'iad'
-
-[build]
-  image = 'mariadb:11.8.2'
-
 # Swap is the safety net for memory this file's budget does not foresee. With
 # none, a machine that runs out of memory does not fail cleanly: it evicts the
 # server's own program code and re-reads it from the root disk at the disk's
 # rate limit, and nothing runs (2026-12-21, 14 minutes, ended by a restart).
+# This key must stay above the first [table]: below one, TOML reads it as that
+# table's key and flyctl drops it without a warning.
 swap_size_mb = 512
+
+[build]
+  image = 'mariadb:11.8.2'
 
 [env]
   MARIADB_DATABASE = 'pdx'

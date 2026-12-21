@@ -15,11 +15,12 @@ A named lock belongs to its connection, so it is released when the block exits
 or, if the process dies, when the server drops the connection. Other databases
 (SQLite in tests) have no named locks and are not limited.
 
-The slots bound how many FULLTEXT queries run at the same time. They do not
+The slots bound how many of the API's FULLTEXT queries run at the same time
+(a query sent to the database some other way does not take a slot). They do not
 bound how much memory the server keeps afterwards: that needs the single malloc
-arena set in ``db/fly.toml`` (``MALLOC_ARENA_MAX=1``). Without it each server
-thread keeps its own copy of the growth, one per connection that ever ran such
-a query, which is how one user's searches stalled production on 2026-12-21.
+arena set in ``db/fly.toml`` (``MALLOC_ARENA_MAX=1``). Without it glibc gives
+the server's threads up to 8 arenas per CPU and each arena keeps its own copy of
+the growth, which is how one user's searches stalled production on 2026-12-21.
 """
 
 from __future__ import annotations
