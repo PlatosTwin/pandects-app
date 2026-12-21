@@ -144,6 +144,11 @@ export function describeSearchError(error: unknown): string {
       ? `Too many searches in a short time: ${server} Wait a moment and try again.`
       : "Too many searches in a short time. Wait a moment and try again.";
   }
+  if (status === 503 && server) {
+    // The API's own 503 says why and what to do, for example that keyword
+    // search is busy (one runs at a time). A proxy's 503 has no message.
+    return server;
+  }
   if (status >= 500) {
     return `The search service had a problem (HTTP ${status}). Try again in a moment.`;
   }

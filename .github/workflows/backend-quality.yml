@@ -17,6 +17,9 @@ on:
       # docs/docs/mcp/** is for test_mcp_docs.py (added in PR 358), and
       # marketplace/** is for test_marketplace_bundles.py.
       - "bulk/**"
+      # db/fly.toml is for test_db_memory_budget.py, which redoes the
+      # production database's memory sum from that file.
+      - "db/fly.toml"
       - "db/section_text_search.sql"
       - "docs/docs/guides/changelog.md"
       - "docs/docs/mcp/**"
@@ -34,6 +37,9 @@ on:
       # docs/docs/mcp/** is for test_mcp_docs.py (added in PR 358), and
       # marketplace/** is for test_marketplace_bundles.py.
       - "bulk/**"
+      # db/fly.toml is for test_db_memory_budget.py, which redoes the
+      # production database's memory sum from that file.
+      - "db/fly.toml"
       - "db/section_text_search.sql"
       - "docs/docs/guides/changelog.md"
       - "docs/docs/mcp/**"
