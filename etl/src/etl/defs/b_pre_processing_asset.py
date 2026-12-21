@@ -95,7 +95,7 @@ def _run_pre_processing_from_scratch(
                     .scalars()
                     .all()
                 )
-            rows: Sequence[Row[tuple[str, str]]] = (
+            rows: Sequence[Row[str, str]] = (
                 conn.execute(
                     text(
                         f"""
