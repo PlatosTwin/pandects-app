@@ -15,6 +15,12 @@ updates:
       # exist in production. Raise this together with the Node version.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # typescript stays on 5.x here: openapi-typescript (peer ^5.x) and
+      # typescript-eslint (below 6.1) need its JavaScript API. TypeScript 7
+      # is installed under the alias "typescript-7" and runs
+      # `npm run typecheck`. Lift this when both tools support TypeScript 7.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "npm"
     directory: "/docs"
