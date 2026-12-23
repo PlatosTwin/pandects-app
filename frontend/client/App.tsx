@@ -5,9 +5,7 @@ import { scheduleWhenBrowserIdle } from "@/lib/idle";
 import { AppLayout } from "@/components/AppLayout";
 import { AppProviders } from "@/components/AppProviders";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
-import { AccessGate } from "@/components/auth/AccessGate";
 import { createQueryClient } from "@/lib/query-client";
-import { ACCESS_GATED_PATHS } from "@/lib/lockdown";
 import { ROUTES } from "@/lib/routes";
 
 export const App = () => {
@@ -39,8 +37,6 @@ export const App = () => {
                   element={
                     route.protected ? (
                       <ProtectedRoute>{element}</ProtectedRoute>
-                    ) : ACCESS_GATED_PATHS.has(route.path) ? (
-                      <AccessGate>{element}</AccessGate>
                     ) : (
                       element
                     )

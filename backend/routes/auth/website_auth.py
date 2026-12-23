@@ -22,7 +22,6 @@ from werkzeug.security import check_password_hash
 
 from backend.auth import identity_links
 from backend.auth.mcp_runtime import ExternalIdentity, mcp_oidc_issuer
-from backend.core.config import temporary_access_lockdown_enabled
 from backend.routes.auth.cookies import _set_zitadel_pending_cookie
 from backend.routes.auth.zitadel_api import (
     ZitadelApiClient,
@@ -287,16 +286,6 @@ class WebsiteAuthService:
         action, user = identity_links.resolve_user_from_external_identity(
             deps, external_identity=external_identity
         )
-        if action == "register" and temporary_access_lockdown_enabled():
-            # TEMPORARY (December reopen): new account creation is disabled, so
-            # discard the just-created user/link instead of provisioning it.
-            deps.db.session.rollback()
-            abort(
-                403,
-                description=(
-                    "New user creation is temporarily disabled. Please check back in December."
-                ),
-            )
         claims = getattr(external_identity, "claims", None)
         signup_first_name = claims.get("given_name") if isinstance(claims, dict) else None
         signup_last_name = claims.get("family_name") if isinstance(claims, dict) else None
@@ -418,8 +407,7 @@ class WebsiteAuthService:
         # pre-provisioned account, or one whose terms changed) continues to
         # Zitadel: a correct password then gets the inline `legal_required`
         # prompt from complete_website_auth_for_identity, and a wrong one gets
-        # the usual 401. Neither case may point the user at /signup, which
-        # the access lockdown disables.
+        # the usual 401.
         if user.email_verified_at is not None:
             return
         # This abort reveals "account exists with a Zitadel link" via a local

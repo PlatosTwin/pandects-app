@@ -18,7 +18,6 @@ import {
   AvatarInitial,
   NavItemLink,
   useNavAuth,
-  useShowLock,
 } from "@/components/NavLinkParts";
 import { NavBetaBadge } from "@/components/navigation/NavBetaBadge";
 import { NavLogo } from "@/components/navigation/NavLogo";
@@ -56,7 +55,6 @@ function NavigationMobileMenuComponent() {
   const location = useLocation();
   const [isOpen, setIsOpen] = useState(false);
   const { status, user, logout } = useNavAuth();
-  const showLock = useShowLock();
   const isActive = (link: NavLinkItem) =>
     link.kind === "internal" && location.pathname === link.to;
 
@@ -65,7 +63,6 @@ function NavigationMobileMenuComponent() {
       <NavItemLink
         link={link}
         active={isActive(link)}
-        locked={showLock(link)}
         onClick={() =>
           trackEvent(event, {
             nav_item: link.label,

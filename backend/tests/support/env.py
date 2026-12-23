@@ -55,7 +55,6 @@ TEST_ENV = {
     "SKIP_MAIN_DB_REFLECTION": "1",
     "AUTH_DATABASE_URI": "sqlite://",
     "MAIN_DATABASE_URI": "",
-    "TEMPORARY_ACCESS_LOCKDOWN": "0",
     "MARIADB_USER": "test",
     "MARIADB_PASSWORD": "unused",
     "MARIADB_HOST": "db.invalid",

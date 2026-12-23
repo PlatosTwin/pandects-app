@@ -1,43 +1,5 @@
-import { useMemo } from "react";
-import { Link, Navigate, useLocation } from "react-router-dom";
-import { PageShell } from "@/components/PageShell";
-import { Alert, AlertTitle } from "@/components/ui/alert";
-import { Card } from "@/components/ui/card";
-import { useAuth } from "@/hooks/use-auth";
-import { nextPathRequiresDocumentNavigation, safeNextPath } from "@/lib/auth-next";
+import { AccountAccess } from "@/components/auth/AccountAccess";
 
-// TEMPORARY (access lockdown): new account creation is disabled. Restore the prior
-// signup form (Google + email/password + captcha + legal/verify flow) from
-// version control to re-enable registration.
 export default function Signup() {
-  const { status } = useAuth();
-  const location = useLocation();
-  const nextPath = useMemo(
-    () => safeNextPath(new URLSearchParams(location.search).get("next")),
-    [location.search],
-  );
-
-  if (status === "authenticated") {
-    return <Navigate to={nextPathRequiresDocumentNavigation(nextPath) ? "/account" : nextPath} replace />;
-  }
-
-  return (
-    <PageShell title="Create account" layout="form">
-      <Card className="w-full p-6 shadow-raised sm:p-8">
-        <Alert>
-          <AlertTitle as="h2">Account creation is temporarily disabled</AlertTitle>
-        </Alert>
-        <div className="mt-6 text-sm text-muted-foreground">
-          Already have an account?{" "}
-          <Link
-            to={`/login?next=${encodeURIComponent(nextPath)}`}
-            className="font-medium text-primary underline underline-offset-4 hover:text-primary/80"
-          >
-            Sign in
-          </Link>
-          .
-        </div>
-      </Card>
-    </PageShell>
-  );
+  return <AccountAccess signup={true} />;
 }

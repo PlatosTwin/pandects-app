@@ -35,7 +35,7 @@ class SectionRoutesTests(MainRoutesTestCase):
         self.assertEqual(body.get("total_count"), 1)
         self.assertFalse(body.get("total_count_is_approximate"))
         self.assertEqual(len(body.get("results", [])), 1)
-        self.assertIn("access", body)
+        self.assertEqual(body["access"]["tier"], "anonymous")
         self.assertEqual(
             body.get("results", [])[0].get("xml"),
             "<section>TEXT</section>",
@@ -50,14 +50,21 @@ class SectionRoutesTests(MainRoutesTestCase):
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0].get("xml"), "<section>TEXT</section>")
 
-    def test_sections_default_includes_xml_for_logged_in_user(self):
+    def test_unknown_session_gets_only_anonymous_access(self):
+        headers = {"Authorization": "Bearer expired"}
+        res = self.client.get("/v1/sections", headers=headers)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.get_json()["access"]["tier"], "anonymous")
+        assert_error(self, self.client.get("/v1/auth/me", headers=headers), 401, "unauthorized")
+
+    def test_newly_verified_user_gets_user_tier_and_xml_immediately(self):
         client = self.app.test_client()
         with self.app.app_context():
             user = self.app_module.AuthUser()
             user.id = "00000000-0000-0000-0000-0000000000b2"
             user.email = "sections-user@example.com"
             user.password_hash = "not-used"
-            user.email_verified_at = datetime.now(timezone.utc).replace(tzinfo=None)
+            user.created_at = user.email_verified_at = self.app_module._utc_now()
             self.app_module.db.session.add(user)
             self.app_module.db.session.commit()
             with self.app.test_request_context():
@@ -69,6 +76,7 @@ class SectionRoutesTests(MainRoutesTestCase):
         )
         self.assertEqual(res.status_code, 200)
         body = res.get_json()
+        self.assertEqual(body["access"]["tier"], "user")
         results = body.get("results", [])
         self.assertEqual(len(results), 1)
         self.assertIn("xml", results[0])
@@ -92,6 +100,7 @@ class SectionRoutesTests(MainRoutesTestCase):
         )
         self.assertEqual(res.status_code, 200)
         body = res.get_json()
+        self.assertEqual(body["access"]["tier"], "api_key")
         results = body.get("results", [])
         self.assertEqual(len(results), 1)
         self.assertIn("xml", results[0])

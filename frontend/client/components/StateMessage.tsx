@@ -47,7 +47,7 @@ export function describeError(error: ErrorLike): DescribedError {
       message,
     );
 
-  // A 403 with its own explanation (lockdown, unverified email) isn't a sign-in problem.
+  // A 403 with its own explanation (such as an unverified email) isn't a sign-in problem.
   if (
     status === 403 &&
     shape.serverMessage &&

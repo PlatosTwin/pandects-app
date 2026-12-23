@@ -226,6 +226,7 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
 
   const query = useQuery<SearchPageResponse<TResult>>({
     queryKey: config.queryKey({ q: committedQueryString, n: committed?.nonce ?? 0 }),
+    meta: { dependsOnAccess: true },
     enabled: !IS_SERVER_RENDER && committed !== null,
     staleTime: 60 * 1000,
     // Each commit gets a fresh key (see CommittedSearch.nonce); keep the

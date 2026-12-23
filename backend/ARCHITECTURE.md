@@ -109,7 +109,7 @@ Registration functions (called in `backend.app._register_blueprints`):
 | Module | Owns |
 |---|---|
 | `session_runtime.py` | Session transport, cookies, auth DB and mock store, session tokens |
-| `access.py` | Resolving a request into an `AccessContext`, the `require_user` and `require_verified_user` gates, the temporary lockdown gate |
+| `access.py` | Resolving a request into an `AccessContext`, the `require_user` and `require_verified_user` gates, 503 responses when the data API cannot check credentials |
 | `api_keys.py` | API key issuance, lookup, last-used throttling |
 | `account.py` | Account self-service |
 | `identity_links.py` | Linking Zitadel identities to local users, parsing Zitadel notifications |

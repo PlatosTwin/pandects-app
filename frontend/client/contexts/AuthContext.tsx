@@ -7,6 +7,8 @@ import {
   useMemo,
   useState,
 } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "@/hooks/use-toast";
 import type { AuthUser } from "@/lib/auth-types";
 import { clearSessionToken, getSessionToken } from "@/lib/auth-session";
 import { fetchMe, logoutSession } from "@/lib/auth-api";
@@ -27,7 +29,15 @@ interface AuthContextValue {
 export const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const transport = authSessionTransport();
+
+  // The same URL can return a preview or full text, and different page sizes.
+  const resetAccessQueries = useCallback(() => {
+    void queryClient.resetQueries({
+      predicate: (query) => query.meta?.dependsOnAccess === true,
+    });
+  }, [queryClient]);
   const initialToken = transport === "bearer" ? getSessionToken() : null;
   const [status, setStatus] = useState<AuthStatus>(
     transport === "cookie" || initialToken ? "loading" : "anonymous",
@@ -83,15 +93,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [transport],
   );
 
-  const refresh = useCallback(() => load((update) => update()), [load]);
+  const refresh = useCallback(async () => {
+    await load((update) => update());
+    resetAccessQueries();
+  }, [load, resetAccessQueries]);
 
   useEffect(() => {
     void load(startTransition);
   }, [load]);
 
-  const logout = useCallback(() => {
+  const logout = useCallback(async () => {
     if (transport === "cookie") {
-      void logoutSession().catch(() => undefined);
+      // Wait for the cookie to clear before refetching public previews.
+      try {
+        await logoutSession();
+      } catch {
+        toast({ title: "Could not sign out. Please try again.", variant: "destructive" });
+        return;
+      }
     } else {
       clearSessionToken();
     }
@@ -99,7 +118,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
     setStatus("anonymous");
     setWakePending(false);
-  }, [transport]);
+    resetAccessQueries();
+  }, [transport, resetAccessQueries]);
 
   const value = useMemo<AuthContextValue>(
     () => ({ status, user, session_token, wakePending, refresh, logout }),

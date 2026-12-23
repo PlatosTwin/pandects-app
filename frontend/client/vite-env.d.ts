@@ -7,8 +7,6 @@ interface ImportMetaEnv {
   readonly VITE_API_BASE_URL?: string;
   /** "cookie" (default) or "bearer". */
   readonly VITE_AUTH_SESSION_TRANSPORT?: string;
-  /** "1" in dev shows the access-gated pages without an account. */
-  readonly VITE_DISABLE_ACCESS_GATE?: string;
   readonly VITE_DISABLE_ANALYTICS?: string;
   readonly VITE_DISABLE_PANDA_EASTER_EGG?: string;
   readonly VITE_GA_DEBUG_MODE?: string;
