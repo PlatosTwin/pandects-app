@@ -11,7 +11,7 @@ import {
   linkKey,
   type NavLinkItem,
 } from "@/components/navigation-links";
-import { NavItemLink, useShowLock } from "@/components/NavLinkParts";
+import { NavItemLink } from "@/components/NavLinkParts";
 import { ThemeToggle } from "@/components/navigation/ThemeToggle";
 import {
   DropdownMenu,
@@ -40,7 +40,6 @@ const topLevelIdle =
 
 function NavigationDesktopMenusComponent() {
   const location = useLocation();
-  const showLock = useShowLock();
   const isActive = (link: NavLinkItem) =>
     link.kind === "internal" && location.pathname === link.to;
 
@@ -56,7 +55,6 @@ function NavigationDesktopMenusComponent() {
       key={linkKey(link)}
       link={link}
       active={isActive(link)}
-      locked={showLock(link)}
       onClick={track("nav_primary_click", link)}
       className={cn(topLevelBase, isActive(link) ? topLevelActive : topLevelIdle)}
     />
@@ -87,7 +85,6 @@ function NavigationDesktopMenusComponent() {
                     <NavItemLink
                       link={link}
                       active={isActive(link)}
-                      locked={showLock(link)}
                       onClick={track("nav_data_click", link)}
                       className={cn(
                         "flex items-center gap-2",

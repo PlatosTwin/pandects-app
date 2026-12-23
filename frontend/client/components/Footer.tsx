@@ -6,7 +6,7 @@ import {
   LEGAL_LINKS,
   linkKey,
 } from "@/components/navigation-links";
-import { NavItemLink, useShowLock } from "@/components/NavLinkParts";
+import { NavItemLink } from "@/components/NavLinkParts";
 
 // lucide-react 1.x removed brand icons. This is the GitHub mark from
 // lucide-react 0.462 (ISC license), drawn the same way as other lucide icons.
@@ -32,8 +32,6 @@ const focusRing =
   "rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 
 function FooterComponent() {
-  // Same signal as the header menus: a lock on pages that need sign-in.
-  const showLock = useShowLock();
   const currentYear = new Date().getFullYear();
 
   return (
@@ -53,7 +51,6 @@ function FooterComponent() {
                   <li key={linkKey(link)}>
                     <NavItemLink
                       link={link}
-                      locked={showLock(link)}
                       className={`inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground ${focusRing}`}
                     />
                   </li>

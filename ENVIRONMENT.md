@@ -26,7 +26,6 @@ The backend loads `backend/.env` when it starts.
 |---|---|---|---|---|
 | `SKIP_MAIN_DB_REFLECTION` | `1` skips reflection of the main MariaDB schema. Use it for tests and for work without the dataset. | unset (reflect) | no | public |
 | `ENABLE_MAIN_DB_REFLECTION` | `0` also turns off main DB reflection. | `1` | no | public |
-| `TEMPORARY_ACCESS_LOCKDOWN` | When on, new sign-ups are blocked and the data API serves only accounts created before the current day. Set `0` for local work. The test suite sets `0`. | `1` (on) | no | public |
 | `EXPOSE_SWAGGER_UI` | `1` or `0` forces Swagger UI on or off. | on locally, off on Fly | no | public |
 | `PUBLIC_API_BASE_URL` | Base URL of this API, used in links and as the MCP base URL fallback. | none | no | public |
 | `PUBLIC_FRONTEND_BASE_URL` | Base URL of the web app, used in redirects and emails. | none | no | public |
@@ -162,7 +161,6 @@ Vite reads `VITE_*` values at build time from `frontend/.env.local` or the shell
 |---|---|---|---|
 | `VITE_API_BASE_URL` | API base URL. | `http://localhost:5113` in dev, the production API in a production build, `/api` through `npm run dev:https` | public |
 | `VITE_AUTH_SESSION_TRANSPORT` | `cookie` or `bearer`. | `cookie` | public |
-| `VITE_DISABLE_ACCESS_GATE` | `1` turns off the access gate. Works only in a dev build. | off | public |
 | `VITE_DISABLE_ANALYTICS` | `1` turns off Google Analytics and first-party telemetry. | off | public |
 | `VITE_GA_MEASUREMENT_ID` | Google Analytics id. | the site's id in code | public |
 | `VITE_GA_DEBUG_MODE` | `1` sends GA events with `debug_mode`. | off | public |

@@ -1,0 +1,122 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { afterEach, expect, it, vi } from "vitest";
+import { AuthContext } from "@/contexts/AuthContext";
+import Login from "./Login";
+import Signup from "./Signup";
+
+const api = vi.hoisted(() => ({
+  fetchCaptchaSiteKey: vi.fn(),
+  signupWithPassword: vi.fn(),
+  finalizeZitadelWebsiteAuth: vi.fn(),
+  startZitadelGoogleWebsiteAuth: vi.fn(),
+  loginWithPassword: vi.fn(),
+}));
+vi.mock("@/lib/auth-api", () => api);
+vi.mock("@/lib/auth-wake", () => ({
+  prewarmAuthBackend: vi.fn(),
+  withAuthWakeRetry: (run: () => unknown) => run(),
+}));
+
+const email = "visitor@example.com";
+const password = "test-password";
+const user = { id: "u1", email };
+const refresh = vi.fn(async () => undefined);
+
+function renderPage(path: string) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <AuthContext.Provider value={{
+        status: "anonymous", user: null, session_token: null, wakePending: false,
+        refresh, logout: vi.fn(),
+      }}>
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route path="/signup" element={<Signup />} />
+            <Route path="/login" element={<Login />} />
+            <Route path="/favorites" element={<div>My favorites</div>} />
+          </Routes>
+        </MemoryRouter>
+      </AuthContext.Provider>
+    </QueryClientProvider>,
+  );
+}
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.resetAllMocks();
+});
+
+function fillCredentials() {
+  fireEvent.change(screen.getByLabelText("Email"), { target: { value: email } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: password } });
+}
+
+it("preserves the destination from sign-in through signup, terms and verification", async () => {
+  api.fetchCaptchaSiteKey.mockResolvedValue({ enabled: false });
+  api.signupWithPassword.mockResolvedValue({ status: "legal_required", user });
+  api.finalizeZitadelWebsiteAuth.mockResolvedValue({ status: "verification_required", user });
+  api.loginWithPassword.mockResolvedValue({ status: "authenticated", next_path: "/favorites", user });
+  renderPage("/login?next=%2Ffavorites");
+  expect(api.fetchCaptchaSiteKey).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("link", { name: "Create account" }));
+  const submit = screen.getByRole("button", { name: "Create account" }) as HTMLButtonElement;
+  await waitFor(() => expect(submit.disabled).toBe(false));
+  fillCredentials();
+  fireEvent.change(screen.getByLabelText(/First name/), { target: { value: "Sam" } });
+  fireEvent.click(submit);
+  const checkbox = await screen.findByRole("checkbox");
+  expect(api.signupWithPassword).toHaveBeenCalledWith({
+    email, password, first_name: "Sam", next: "/favorites",
+  });
+  fireEvent.click(checkbox);
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  expect(await screen.findByText("Check your email")).toBeTruthy();
+  expect(api.finalizeZitadelWebsiteAuth).toHaveBeenCalledWith({
+    checked_at_ms: expect.any(Number), docs: ["tos", "privacy", "license"],
+  });
+  expect(refresh).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  expect(screen.getByDisplayValue(email)).toBeTruthy();
+  fillCredentials();
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  expect(await screen.findByText("My favorites")).toBeTruthy();
+  expect(api.loginWithPassword).toHaveBeenCalledWith({ email, password, next: "/favorites" });
+  expect(refresh).toHaveBeenCalledOnce();
+});
+
+it("requires a fresh CAPTCHA token after a failed signup", async () => {
+  api.fetchCaptchaSiteKey.mockResolvedValue({ enabled: true, site_key: "test" });
+  api.signupWithPassword.mockRejectedValueOnce(new Error("Try a different password."));
+  const reset = vi.fn();
+  const widget = vi.fn(() => "widget");
+  vi.stubGlobal("turnstile", { render: widget, reset, remove: vi.fn() });
+  renderPage("/signup");
+  fillCredentials();
+  const submit = screen.getByRole("button", { name: "Create account" }) as HTMLButtonElement;
+  await waitFor(() => expect(widget).toHaveBeenCalledOnce());
+  expect(submit.disabled).toBe(true);
+  const options = vi.mocked(window.turnstile!.render).mock.calls[0][1];
+  act(() => options.callback?.("token"));
+  fireEvent.click(submit);
+  expect(await screen.findByText("Try a different password.")).toBeTruthy();
+  expect(api.signupWithPassword).toHaveBeenCalledWith(expect.objectContaining({ captcha_token: "token" }));
+  expect(reset).toHaveBeenCalledWith("widget");
+  expect(submit.disabled).toBe(true);
+  act(() => options.callback?.("fresh"));
+  expect(submit.disabled).toBe(false);
+});
+
+it("offers Google signup independently of CAPTCHA and rejects off-site return URLs", async () => {
+  api.fetchCaptchaSiteKey.mockResolvedValue({ enabled: true, site_key: "test" });
+  api.startZitadelGoogleWebsiteAuth.mockRejectedValue(new Error("Google unavailable."));
+  renderPage("/signup?next=//other.example.com");
+  fireEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
+  expect(await screen.findByText("Google unavailable.")).toBeTruthy();
+  expect(api.startZitadelGoogleWebsiteAuth).toHaveBeenCalledWith("/account");
+  expect(api.signupWithPassword).not.toHaveBeenCalled();
+});

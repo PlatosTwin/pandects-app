@@ -18,7 +18,6 @@ _ZITADEL_ISSUER = "https://pandects-test-zitadel.example.com"
 def _base_env(*, auth_db_uri: str) -> dict[str, str]:
     return {
         "SKIP_MAIN_DB_REFLECTION": "1",
-        "TEMPORARY_ACCESS_LOCKDOWN": "0",
         "MARIADB_USER": "root",
         "MARIADB_PASSWORD": "password",
         "MARIADB_HOST": "127.0.0.1",

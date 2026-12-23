@@ -143,6 +143,19 @@ const CASES: Case[] = [
     body: { email: "a@example.com", password: "pw" },
   },
   {
+    name: "signupWithPassword",
+    call: (a) => a.signupWithPassword({
+      email: "a@example.com", password: "password", next: "/x",
+      first_name: "Test", last_name: "User", captcha_token: "cap",
+    }),
+    url: "v1/auth/signup/password",
+    method: "POST",
+    body: {
+      email: "a@example.com", password: "password", next: "/x",
+      first_name: "Test", last_name: "User", captcha_token: "cap",
+    },
+  },
+  {
     name: "requestPasswordReset",
     call: (a) =>
       a.requestPasswordReset({ email: "a@example.com", captcha_token: "cap" }),

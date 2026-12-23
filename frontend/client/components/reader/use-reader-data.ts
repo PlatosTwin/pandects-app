@@ -85,6 +85,7 @@ export function useReaderMatches(origin: AgreementOrigin | null, agreementUuid: 
   const queryString = query ? `${query.endpoint}?${query.params.toString()}` : null;
   return useQuery<ReaderMatches>({
     queryKey: keys.reader.matches(queryString),
+    meta: { dependsOnAccess: true },
     enabled: queryString !== null,
     staleTime: 5 * 60 * 1000,
     queryFn: async ({ signal }) => {

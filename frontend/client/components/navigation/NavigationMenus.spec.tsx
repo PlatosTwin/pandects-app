@@ -8,14 +8,11 @@ import NavigationMobileMenu from "./NavigationMobileMenu";
 import Footer from "../Footer";
 import { AuthMenu } from "../auth/AuthMenu";
 import {
-  DOCS_LINK,
   FOOTER_COLUMNS,
   LEGAL_LINKS,
-  LOCKDOWN_ACTIVE,
   NAV_GROUPS,
   PROJECT_LINKS,
   SEARCH_LINK,
-  isGatedLink,
   isGroupActive,
 } from "../navigation-links";
 
@@ -100,19 +97,12 @@ describe("Navigation menus", () => {
     },
   );
 
-  it("shows a lock glyph on gated links for signed-out visitors only", () => {
-    expect(LOCKDOWN_ACTIVE).toBe(true);
-    expect(isGatedLink(SEARCH_LINK)).toBe(true);
-    expect(isGatedLink(DOCS_LINK)).toBe(false);
-
-    const anonymous = render(createElement(NavigationDesktopMenus), { auth: "anonymous" });
-    const member = render(createElement(NavigationDesktopMenus), { auth: "authenticated" });
-    const loading = render(createElement(NavigationDesktopMenus), { auth: "loading" });
-
-    expect(anonymous).toContain('data-testid="nav-lock"');
-    expect(anonymous).toContain("(sign-in required)");
-    expect(member).not.toContain('data-testid="nav-lock"');
-    expect(loading).not.toContain('data-testid="nav-lock"');
+  it("offers Search without a sign-in requirement to visitors", () => {
+    for (const component of [NavigationDesktopMenus, Footer]) {
+      const markup = render(createElement(component), { auth: "anonymous" });
+      expect(markup).toContain('href="/search"');
+      expect(markup).not.toContain("(sign-in required)");
+    }
   });
 
   it("renders only the avatar initial when signed in (Favorites lives in its menu)", () => {

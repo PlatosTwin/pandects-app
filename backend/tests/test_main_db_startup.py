@@ -193,7 +193,6 @@ class MainDbStartupTests(unittest.TestCase):
             "MAIN_DATABASE_URI": str(engine.url),
             "MAIN_DB_SCHEMA": "",
             "AUTH_DATABASE_URI": f"sqlite:///{auth_db.name}",
-            "TEMPORARY_ACCESS_LOCKDOWN": "0",
             "AUTH_SECRET_KEY": "test-auth-secret",
             "PUBLIC_API_BASE_URL": "http://localhost:5000",
             "PUBLIC_FRONTEND_BASE_URL": "http://localhost:8080",

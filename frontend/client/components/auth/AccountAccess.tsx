@@ -1,0 +1,483 @@
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
+import { keys } from "@/lib/query-keys";
+import { IS_SERVER_RENDER } from "@/lib/query-client";
+import { PageShell } from "@/components/PageShell";
+import { cn } from "@/lib/utils";
+import { eyebrowClassName } from "@/components/ui/eyebrow";
+import { LegalAcceptancePrompt } from "@/components/auth/LegalAcceptancePrompt";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { LoadingSpinner } from "@/components/ui/loading-spinner";
+import { useAuth } from "@/hooks/use-auth";
+import {
+  fetchCaptchaSiteKey,
+  signupWithPassword,
+  finalizeZitadelWebsiteAuth,
+  loginWithPassword,
+  resendEmailVerification,
+  startZitadelGoogleWebsiteAuth,
+} from "@/lib/auth-api";
+import { navigateToNextPath, nextPathRequiresDocumentNavigation, safeNextPath } from "@/lib/auth-next";
+import { setSessionToken } from "@/lib/auth-session";
+import { authSessionTransport } from "@/lib/auth-transport";
+import { prewarmAuthBackend, withAuthWakeRetry } from "@/lib/auth-wake";
+import { errorMessage } from "@/lib/api/client";
+
+type AuthState =
+  | { kind: "form" }
+  | { kind: "legal"; email: string }
+  | { kind: "verify"; email: string };
+
+function GoogleMark() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5">
+      <path
+        d="M21.805 12.23c0-.68-.061-1.334-.174-1.963H12v3.713h5.498a4.703 4.703 0 0 1-2.04 3.086v2.564h3.3c1.93-1.777 3.047-4.4 3.047-7.4Z"
+        fill="#4285F4"
+      />
+      <path
+        d="M12 22c2.76 0 5.076-.915 6.768-2.47l-3.3-2.563c-.916.614-2.09.977-3.468.977-2.656 0-4.906-1.793-5.711-4.205H2.877v2.646A10.22 10.22 0 0 0 12 22Z"
+        fill="#34A853"
+      />
+      <path
+        d="M6.289 13.739A6.145 6.145 0 0 1 5.97 11.8c0-.674.116-1.328.319-1.939V7.215H2.877A10.197 10.197 0 0 0 1.8 11.8c0 1.627.389 3.168 1.077 4.585l3.412-2.646Z"
+        fill="#FBBC05"
+      />
+      <path
+        d="M12 5.656c1.5 0 2.847.517 3.908 1.534l2.93-2.93C17.07 2.614 14.754 1.6 12 1.6a10.22 10.22 0 0 0-9.123 5.615L6.29 9.86c.805-2.411 3.055-4.204 5.711-4.204Z"
+        fill="#EA4335"
+      />
+    </svg>
+  );
+}
+
+export function AccountAccess({ signup }: { signup: boolean }) {
+  const { status, refresh } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const nextPath = useMemo(
+    () => safeNextPath(new URLSearchParams(location.search).get("next")),
+    [location.search],
+  );
+  const initialEmail = useMemo(
+    () => new URLSearchParams(location.search).get("email") ?? "",
+    [location.search],
+  );
+  const [state, setState] = useState<AuthState>({ kind: "form" });
+  const [email, setEmail] = useState(initialEmail);
+  const [password, setPassword] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaReset, setCaptchaReset] = useState(0);
+  const captcha = useQuery({
+    queryKey: keys.captchaSiteKey,
+    queryFn: () => withAuthWakeRetry(fetchCaptchaSiteKey),
+    enabled: signup && !IS_SERVER_RENDER && state.kind === "form" && status !== "authenticated",
+  });
+  const captchaPending = signup && (!captcha.data || (captcha.data.enabled && !captchaToken));
+  const { mutateAsync: register } = useMutation({
+    mutationFn: () => signupWithPassword({
+      email,
+      password,
+      first_name: firstName.trim() || undefined,
+      last_name: lastName.trim() || undefined,
+      next: nextPath,
+      captcha_token: captchaToken ?? undefined,
+    }),
+    retry: false,
+    gcTime: 0,
+  });
+  const [submitting, setSubmitting] = useState(false);
+  const [googleSubmitting, setGoogleSubmitting] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(false);
+  const resendCooldownTimerRef = useRef<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [legalAccepted, setLegalAccepted] = useState(false);
+  const [legalCheckedAtMs, setLegalCheckedAtMs] = useState<number | null>(null);
+  const canResendVerification =
+    !signup && Boolean(email) &&
+    error !== null &&
+    error.toLowerCase().includes("verify your email before signing in");
+
+  useEffect(() => {
+    void prewarmAuthBackend();
+    return () => {
+      if (resendCooldownTimerRef.current !== null) {
+        window.clearTimeout(resendCooldownTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (status !== "authenticated" || !nextPathRequiresDocumentNavigation(nextPath)) {
+      return;
+    }
+    navigateToNextPath(navigate, nextPath, { replace: true });
+  }, [navigate, nextPath, status]);
+
+  if (status === "authenticated") {
+    if (nextPathRequiresDocumentNavigation(nextPath)) {
+      return null;
+    }
+    return <Navigate to={nextPath} replace />;
+  }
+
+  const finishSession = async (payload: {
+    next_path: string;
+    session_token?: string;
+  }) => {
+    if (authSessionTransport() === "bearer") {
+      if (!payload.session_token) {
+        throw new Error("Missing session token.");
+      }
+      setSessionToken(payload.session_token);
+    }
+    await refresh();
+    navigateToNextPath(navigate, payload.next_path, { replace: true });
+  };
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (captchaPending || submitting || googleSubmitting) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const result = signup
+        ? await register()
+        : await loginWithPassword({ email, password, next: nextPath });
+      if (signup) setPassword("");
+      if (result.status === "legal_required") {
+        setState({
+          kind: "legal",
+          email: result.user.email,
+        });
+        return;
+      }
+      if (result.status === "verification_required") {
+        setState({
+          kind: "verify",
+          email: result.user.email,
+        });
+        return;
+      }
+      await finishSession(result);
+    } catch (err) {
+      // A failed request can still consume the single-use Turnstile token.
+      if (signup && captchaToken) {
+        setCaptchaToken(null);
+        setCaptchaReset((value) => value + 1);
+      }
+      setError(errorMessage(err, String(err)));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const startGoogle = async () => {
+    setGoogleSubmitting(true);
+    setError(null);
+    try {
+      const { authorize_url } = await withAuthWakeRetry(() =>
+        startZitadelGoogleWebsiteAuth(nextPath),
+      );
+      window.location.assign(authorize_url);
+    } catch (err) {
+      setGoogleSubmitting(false);
+      setError(errorMessage(err, String(err)));
+    }
+  };
+
+  const submitLegal = async () => {
+    if (state.kind !== "legal" || !legalCheckedAtMs) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const result = await finalizeZitadelWebsiteAuth({
+        checked_at_ms: legalCheckedAtMs,
+        docs: ["tos", "privacy", "license"],
+      });
+      if (result.status === "verification_required") {
+        setState({
+          kind: "verify",
+          email: state.email,
+        });
+        return;
+      }
+      await finishSession(result);
+    } catch (err) {
+      setError(errorMessage(err, String(err)));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleResendVerification = async (targetEmail: string) => {
+    if (!targetEmail) return;
+    setResending(true);
+    setError(null);
+    try {
+      const result = await resendEmailVerification({ email: targetEmail });
+      setState({
+        kind: "verify",
+        email: result.user.email,
+      });
+      setResendCooldown(true);
+      if (resendCooldownTimerRef.current !== null) {
+        window.clearTimeout(resendCooldownTimerRef.current);
+      }
+      resendCooldownTimerRef.current = window.setTimeout(() => {
+        setResendCooldown(false);
+      }, 30_000);
+    } catch (err) {
+      setError(errorMessage(err, String(err)));
+    } finally {
+      setResending(false);
+    }
+  };
+
+  const mode = signup ? "signup" : "login";
+  return (
+    <PageShell
+      title={signup ? "Create account" : "Sign in"}
+      description={
+        !signup && status === "anonymous"
+          ? "Sign in to Pandects to manage API keys, review usage, and unlock full access."
+          : undefined
+      }
+      layout="form"
+    >
+      <div className="grid gap-6">
+        {error ? (
+          <Alert variant="destructive">
+            <AlertTitle as="h2">
+              {signup ? "Could not create account" : state.kind === "form" ? "Could not sign in" : "Could not finish sign-in"}
+            </AlertTitle>
+            <AlertDescription>
+              <div className="grid gap-3">
+                <div>{error}</div>
+                {canResendVerification ? (
+                  <div>
+                    <Button
+                      type="button"
+                      variant="link"
+                      className="h-auto p-0 text-primary"
+                      onClick={() => void handleResendVerification(email)}
+                      disabled={resending}
+                    >
+                      {resending ? "Resending verification email…" : "Resend verification email"}
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+            </AlertDescription>
+          </Alert>
+        ) : null}
+        {state.kind === "legal" ? (
+          <LegalAcceptancePrompt
+            email={state.email}
+            checked={legalAccepted}
+            disabled={submitting}
+            onCheckedChange={(checked) => {
+              setLegalAccepted(checked);
+              setLegalCheckedAtMs(checked ? Date.now() : null);
+            }}
+            onSubmit={() => void submitLegal()}
+            submitLabel={submitting ? "Finishing sign-in…" : "Continue"}
+          />
+        ) : state.kind === "verify" ? (
+          <Card className="w-full p-6 shadow-raised">
+            <div className="grid gap-4">
+              <div>
+                <h2 className="text-base font-medium">Check your email</h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Verify the email for{" "}
+                  <span className="font-medium text-foreground">{state.email}</span> to finish
+                  activating the account, then sign in.
+                </p>
+              </div>
+              <div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => void handleResendVerification(state.email)}
+                  disabled={resending || resendCooldown}
+                >
+                  {resending
+                    ? "Resending verification email…"
+                    : resendCooldown
+                      ? "Verification email sent"
+                      : "Resend verification email"}
+                </Button>
+              </div>
+              <div className="text-sm text-muted-foreground">
+                Already verified?{" "}
+                <button
+                  type="button"
+                  className="text-primary underline underline-offset-4 hover:text-primary/80"
+                  onClick={() => {
+                    setEmail(state.email);
+                    setPassword("");
+                    setError(null);
+                    setState({ kind: "form" });
+                    navigate(
+                      `/login?email=${encodeURIComponent(state.email)}&next=${encodeURIComponent(nextPath)}`,
+                      { replace: true },
+                    );
+                  }}
+                >
+                  Sign in
+                </button>
+                .
+              </div>
+            </div>
+          </Card>
+        ) : (
+          <Card className="w-full p-6 shadow-raised sm:p-8">
+            <div className="grid gap-5">
+              <div className="grid gap-6">
+                <div>
+                  <Button
+                    onClick={() => void startGoogle()}
+                    disabled={submitting || googleSubmitting}
+                    variant="outline"
+                    className="h-11 w-full px-5 shadow-raised"
+                  >
+                    <GoogleMark />
+                    {googleSubmitting ? "Redirecting…" : "Continue with Google"}
+                  </Button>
+                </div>
+                <div className={cn("flex items-center gap-4", eyebrowClassName)}>
+                  <div className="flex-1 border-t border-border" aria-hidden="true" />
+                  <span>{signup ? "or sign up with email" : "or sign in with email"}</span>
+                  <div className="flex-1 border-t border-border" aria-hidden="true" />
+                </div>
+              </div>
+              <form className="grid gap-5" onSubmit={submit}>
+                {signup && (
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="grid gap-2">
+                      <Label htmlFor="signup-first-name">First name (optional)</Label>
+                      <Input
+                        id="signup-first-name"
+                        autoComplete="given-name"
+                        value={firstName}
+                        onChange={(event) => setFirstName(event.target.value)}
+                        className="h-11 border-border bg-background"
+                      />
+                    </div>
+                    <div className="grid gap-2">
+                      <Label htmlFor="signup-last-name">Last name (optional)</Label>
+                      <Input
+                        id="signup-last-name"
+                        autoComplete="family-name"
+                        value={lastName}
+                        onChange={(event) => setLastName(event.target.value)}
+                        className="h-11 border-border bg-background"
+                      />
+                    </div>
+                  </div>
+                )}
+                <div className="grid gap-2">
+                  <Label htmlFor={`${mode}-email`} className="text-sm/5 font-medium text-foreground/90">
+                    Email
+                  </Label>
+                  <Input
+                    id={`${mode}-email`}
+                    type="email"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    required
+                    className="h-11 border-border bg-background"
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <div className="flex items-center justify-between gap-4">
+                    <Label
+                      htmlFor={`${mode}-password`}
+                      className="text-sm/5 font-medium text-foreground/90"
+                    >
+                      Password
+                    </Label>
+                    {!signup && (
+                      <Link
+                        to={`/reset-password?next=${encodeURIComponent(nextPath)}`}
+                        className="text-sm font-medium text-primary/90 hover:text-primary hover:underline"
+                      >
+                        Forgot password?
+                      </Link>
+                    )}
+                  </div>
+                  <Input
+                    id={`${mode}-password`}
+                    type="password"
+                    autoComplete={signup ? "new-password" : "current-password"}
+                    minLength={signup ? 8 : undefined}
+                    aria-describedby={signup ? "signup-password-help" : undefined}
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    required
+                    className="h-11 border-border bg-background"
+                  />
+                </div>
+                {signup && (
+                  <p id="signup-password-help" className="text-sm text-muted-foreground">
+                    Use 8 to 128 characters. Next, accept the terms and verify your email.
+                  </p>
+                )}
+                {signup && captcha.isError && (
+                  <Alert variant="destructive">
+                    <AlertTitle as="h2">Could not load CAPTCHA</AlertTitle>
+                    <Button type="button" variant="link" onClick={() => void captcha.refetch()}>
+                      Try again
+                    </Button>
+                  </Alert>
+                )}
+                {signup && captcha.data?.enabled && (
+                  <TurnstileWidget
+                    siteKey={captcha.data.site_key}
+                    onToken={setCaptchaToken}
+                    onError={setError}
+                    resetSignal={captchaReset}
+                  />
+                )}
+                <div className="pt-1">
+                  <Button
+                    type="submit"
+                    disabled={submitting || googleSubmitting || captchaPending}
+                    className="h-11 w-full"
+                  >
+                    {submitting ? (
+                      <span className="inline-flex items-center gap-2">
+                        <LoadingSpinner size="sm" aria-label={signup ? "Creating account" : "Signing in"} />
+                        {signup ? "Creating account…" : "Signing in…"}
+                      </span>
+                    ) : signup ? "Create account" : "Sign in"}
+                  </Button>
+                </div>
+              </form>
+
+              <div className="text-sm text-muted-foreground">
+                {signup ? "Already have an account?" : "New to Pandects?"}{" "}
+                <Link
+                  to={`/${signup ? "login" : "signup"}?next=${encodeURIComponent(nextPath)}`}
+                  className="font-medium text-primary underline underline-offset-4 hover:text-primary/80"
+                >
+                  {signup ? "Sign in" : "Create account"}
+                </Link>
+              </div>
+            </div>
+          </Card>
+        )}
+      </div>
+    </PageShell>
+  );
+}

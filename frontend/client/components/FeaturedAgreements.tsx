@@ -1,5 +1,4 @@
 import { Link } from "react-router-dom";
-import { useIsLockedOut } from "@/components/NavLinkParts";
 
 import { buildAgreementHref } from "@/lib/agreement-links";
 import { useHydrated } from "@/hooks/use-hydrated";
@@ -30,7 +29,7 @@ const ROW = "flex min-h-15 items-center gap-3 px-4 py-2.5";
  *
  * SSR-safe: the query is disabled during prerender, so the server and the
  * first client paint both render the skeleton rows; after hydration the rows
- * fill in. If the fetch fails (for example while the API is locked) the
+ * fill in. If the fetch fails the
  * section renders nothing; the landing page works without it.
  */
 export function FeaturedAgreements({
@@ -38,17 +37,9 @@ export function FeaturedAgreements({
   className,
 }: FeaturedAgreementsProps) {
   const hydrated = useHydrated();
-  const isLockedOut = useIsLockedOut();
-  const lockedOut = isLockedOut("/agreements/any");
-
-  const { results, isLoading, error } = useRecentAgreements(limit, !lockedOut);
+  const { results, isLoading, error } = useRecentAgreements(limit);
   const loading = !hydrated || isLoading;
 
-  // TEMPORARY (access lockdown): every row opens an agreement page, which a
-  // signed-out visitor can't open, so the section isn't offered at all.
-  if (lockedOut) {
-    return null;
-  }
   if (!loading && (error || results.length === 0)) {
     return null;
   }

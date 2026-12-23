@@ -119,22 +119,6 @@ class UsageCollectionTests(AuthDbTestCase):
             self.assertEqual(rows[0].path, "/abc")
             self.assertIsNone(rows[0].referrer)
 
-    def test_page_view_allowed_while_temporary_lockdown_enabled(self) -> None:
-        # The anonymous-visitor pipeline is the point of this endpoint; it
-        # must stay open when the temporary access gate 403s the data API.
-        os.environ["TEMPORARY_ACCESS_LOCKDOWN"] = "1"
-        try:
-            client = self.app.test_client()
-            res = client.post("/v1/page-views", json={"path": "/pricing"})
-            self.assertEqual(res.status_code, 204)
-            # Control: other anonymous data-API requests are gated.
-            gated = client.get("/v1/not-a-real-route")
-            self.assertEqual(gated.status_code, 403)
-        finally:
-            os.environ["TEMPORARY_ACCESS_LOCKDOWN"] = "0"
-        with self.app.app_context():
-            self.assertEqual(PageView.query.count(), 1)
-
     # ── MCP tool-call rollups ───────────────────────────────────────────
 
     def test_mcp_tool_usage_rolls_up_by_user_client_tool_status(self) -> None:

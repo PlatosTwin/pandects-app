@@ -249,6 +249,7 @@ describe("Account page", () => {
     await flush();
     expect(calls.slice(2)).toEqual(['POST /v1/auth/account/delete {"confirm":"Delete"}']);
     expect(mocks.logout).toHaveBeenCalledTimes(1);
+    expect(mocks.logout).toHaveBeenCalledWith("account-deleted");
     expect(screen.getByText("home page")).toBeTruthy();
   });
 
