@@ -14,9 +14,10 @@ vi.mock("@/lib/auth-transport", () => ({ authSessionTransport: () => "cookie" })
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.resetAllMocks();
 });
 
-it("refreshes the mounted agreement and index when the session changes", async () => {
+it.each(["sign out", "delete account"])("refreshes the agreement and index after %s", async (action) => {
   const client = new QueryClient();
   let signedIn = false;
   api.fetchMe.mockImplementation(async () => {
@@ -49,7 +50,14 @@ it("refreshes the mounted agreement and index when the session changes", async (
     expect(result.current.text).toBe("full");
     expect(result.current.index).toMatchObject({ redacted: false });
   });
-  await act(async () => result.current.auth.logout());
+  if (action === "delete account") {
+    signedIn = false;
+    act(() => { result.current.auth.logout("account-deleted"); });
+    expect(api.logoutSession).not.toHaveBeenCalled();
+  } else {
+    await act(async () => result.current.auth.logout());
+    expect(api.logoutSession).toHaveBeenCalledOnce();
+  }
   await waitFor(() => {
     expect(result.current.text).toBe("preview");
     expect(result.current.index).toMatchObject({ redacted: true });

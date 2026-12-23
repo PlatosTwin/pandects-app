@@ -23,7 +23,7 @@ interface AuthContextValue {
   session_token: string | null;
   wakePending: boolean;
   refresh: () => Promise<void>;
-  logout: () => void;
+  logout: (reason?: "account-deleted") => void;
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);
@@ -102,8 +102,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void load(startTransition);
   }, [load]);
 
-  const logout = useCallback(async () => {
-    if (transport === "cookie") {
+  const logout = useCallback(async (reason?: "account-deleted") => {
+    // Account deletion already revoked the session and cleared both cookies.
+    if (transport === "cookie" && reason !== "account-deleted") {
       // Wait for the cookie to clear before refetching public previews.
       try {
         await logoutSession();
@@ -111,7 +112,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         toast({ title: "Could not sign out. Please try again.", variant: "destructive" });
         return;
       }
-    } else {
+    } else if (transport === "bearer") {
       clearSessionToken();
     }
     setSessionTokenState(null);
