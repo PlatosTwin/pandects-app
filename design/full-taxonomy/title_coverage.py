@@ -80,7 +80,7 @@ RULES: list[tuple[str | None, str, str]] = [
     # Release 2026.2: the four covenants and four representations that left the catch-alls.
     (None, r"^no (\w+ ){0,3}trading(?! or short)|trading in (acquiror|spac|parent|purchaser|buyer)( securities| stock|$)|no (\w+ ){0,2}(securities|stock) transactions|insider trading", "ma.no_trading"),
     (None, r"\bcontacts? (with|by)\b|no.?contact|communications? with (customers|suppliers|business)", "ma.access.no_contact"),
-    ("COV", r"(incentive equity|equity incentive|omnibus( equity)? incentive|new (equity|incentive)|long.?term incentive|management incentive|equity) (award |compensation )?(plans?|program)", "ma.employee.new_equity_plan"),
+    ("COV", r"^(?!.*(terminat|assum|treatment)).*(incentive equity|equity incentive|omnibus( equity)? incentive|new (equity|incentive)|long.?term incentive|management incentive|equity) (award |compensation )?(plans?|program)", "ma.employee.new_equity_plan"),
     ("REP", r"no trading or short|short positions?", "ma.rep.other"),
     ("REP", r"\bindebtedness\b|^debt\b(?! (offer )?financ)|guaranties|suret(y|ies)|suretyship|performance bonds?|^bonds\b|credit support|letters? of credit", "ma.rep.indebtedness"),
     ("REP", r"stock exchange|\bnyse\b|nasdaq|stock market|^listing\b|\blisting (and|of|status|exchange|compliance|requirements)|listing$|^listed\b", "ma.rep.stock_exchange_listing"),
@@ -305,7 +305,7 @@ RULES: list[tuple[str | None, str, str]] = [
     (None, r"notif|notices? of (certain|developments|events|breach|changes|claims|actions)|advice of changes|notice of developments|certain notices|notice to (parent|buyer|purchaser|other)|advise|current information|reporting", "ma.access.notification"),
     (None, r"confidential|non-?disclosure|nondisclosure", "ma.access.confidentiality"),
     (None, r"public|press|publicity|announcement|communications|media", "ma.access.public_announcements"),
-    (None, r"pcaob|(audited|interim|required|carve.?out|monthly|quarterly|additional|annual) (company |interim |and interim )?financial|financial (statements|information|reports)|^financials$|delivery of financial|preparation of .*financial", "ma.access.financial_statements"),
+    ("COV", r"pcaob|(audited|interim|required|carve.?out|monthly|quarterly|additional|annual) (company |interim |and interim )?financial|financial (statements|information|reports)|^financials$|delivery of financial|preparation of .*financial", "ma.access.financial_statements"),
     (None, r"access|inspection|investigation|information$|due diligence|examination|books and records|furnishing|availability of|review of|monthly reports|delivery of reports", "ma.access.information"),
     # ---- deal protection and approval
     (None, r"go-?shop", "ma.noshop.go_shop"),

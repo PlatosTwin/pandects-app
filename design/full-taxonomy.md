@@ -9,7 +9,7 @@ This document belongs to the span taxonomy plan (draft PR 317, https://github.co
 - **What exists now.** Two sets of taxonomy files, called packs, are in `etl/taxonomy/`. The M&A pack (`ma`) has 15 branches, 54 groups and 282 concepts (274 in release `2026.1`, 8 added in `2026.2`, see 11.6). The tax pack (`tax`) has 10 branches, 35 groups and 115 concepts. A validator and a test suite check them without network or database access.
 - **A concept is one thing a researcher filters on.** `ma.governing_law` answers "which law governs this agreement". It does not also hold the forum clause or the jury waiver. Each of those has its own concept.
 - **Groups are the default filter level.** A researcher browses and filters by the 54 M&A groups first. A label on a concept also counts for its group and its branch. A filter on one concept is the finer choice.
-- **Two labeling waves.** Each M&A concept states its wave. Wave 1 has the 200 section-level topics and catch-alls. Wave 2 has the 74 clause-level provisions, parts and definitions. Section 4.4 gives the rule. In wave 1, a section that holds only wave 2 concepts gets its group as the label.
+- **Two labeling waves.** Each M&A concept states its wave. Wave 1 has the 208 section-level topics and catch-alls. Wave 2 has the 74 clause-level provisions, parts and definitions. Section 4.4 gives the rule. In wave 1, a section that holds only wave 2 concepts gets its group as the label.
 - **The tax tree keeps its structure.** All 150 nodes of the tax clause tree are present with the same labels and the same parents. This design has 10 additions and no removals, renames or merges. Section 8 lists each addition with its reason. The maintainer accepted 7 on 2026-11-22 and 3 on 2026-11-23.
 - **Party is an attribute.** "Organization" as a representation is one concept. Each labeled instance records who made it. The older trees held a target copy and a buyer copy of each representation.
 - **Coverage by section title.** Of 1,138,095 titled sections in the corpus, 85.7% map to one specific concept and a further 8.0% map to a group that holds several concepts by design. 4.2% map to nothing. A sample of those shows that most are other wordings of provisions the tree already has, or headings that say too little to place.
@@ -25,12 +25,12 @@ This document belongs to the span taxonomy plan (draft PR 317, https://github.co
 | `etl/taxonomy/legacy/*.yaml` | Read-only snapshots of the ids of the three older trees. The validator checks crosswalks against them. |
 | `etl/taxonomy/README.md` | Field reference and the rules for changes. |
 | `etl/src/etl/domain/taxonomy_pack.py` | Loader and validator. Run `etl/.venv/bin/python -m etl.domain.taxonomy_pack`. |
-| `etl/tests/test_taxonomy_pack.py` | 82 tests. Run from `etl/` with `.venv/bin/python -m unittest tests.test_taxonomy_pack`. |
+| `etl/tests/test_taxonomy_pack.py` | The tests of the packs. Run from `etl/` with `.venv/bin/python -m unittest tests.test_taxonomy_pack`. |
 | `design/full-taxonomy/tree.md` | Every node, generated from the packs. |
 | `design/full-taxonomy/crosswalk.md` | Every older leaf and the nodes it maps to, generated from the packs. |
 | `design/full-taxonomy/title_coverage.py` | The coverage measurement in section 6. |
 | `design/full-taxonomy/prevalence.py` | The prevalence measurement in section 4.4. It reads two read-only exports from the database. |
-| `design/full-taxonomy/prevalence_patterns.tsv` | The 160 text patterns that `prevalence.py` uses. |
+| `design/full-taxonomy/prevalence_patterns.tsv` | The 168 text patterns that `prevalence.py` uses. |
 | `design/full-taxonomy/render_appendix.py` | Writes `tree.md` and `crosswalk.md`. |
 
 ## 3. Design
@@ -114,7 +114,7 @@ Three points need a note here:
 
 ### 3.8 Releases
 
-Each node carries `introduced_in: '2026.1'`. The packs are a draft until the maintainer approves them. After approval, a change adds a release number, and released ids are frozen.
+Each node states the release that added it in `introduced_in`. Release `2026.1` was approved with PR 316, and its ids are frozen. A change that adds nodes takes a new release number. Release `2026.2` is the first one (11.6).
 
 ## 4. Granularity
 
@@ -565,7 +565,7 @@ What can change the workload: the share of sections that need a second read, the
 4. **Industry topics.** The M&A pack has 5 industry representation concepts. Industry titles are most of the real gaps in 6.3. Is a later industry pack (banking, healthcare, energy, insurance) wanted, or is `ma.rep.other` enough?
 5. **SPAC concepts.** 8 SPAC concepts sit in the M&A pack. Keep them there, or plan a separate pack?
 6. **Foreign-law provisions.** Locked box, squeeze-out and similar UK or Australian provisions have no concept, in line with the US focus. Decided 2026-11-23: the first corpus run labels US agreements. Other agreements may be labeled later.
-7. **Waves.** Decided 2026-11-22: provisions first, then parts and definitions. The trim in 4.4 refined this the same day. After the reviews, the trial fixes, the ruling on question 18 and the wave 2 trial of 2026-11-23, wave 1 has 200 M&A concepts (193 section-level topics, 6 catch-alls and the lead-in concept). Wave 2 has the other 74: 34 clause-level provisions, 24 parts and 16 definitions. The tax pack (115 concepts) has no waves.
+7. **Waves.** Decided 2026-11-22: provisions first, then parts and definitions. The trim in 4.4 refined this the same day. After the reviews, the trial fixes, the ruling on question 18 and the wave 2 trial of 2026-11-23, wave 1 has 200 M&A concepts (193 section-level topics, 6 catch-alls and the lead-in concept). Wave 2 has the other 74: 34 clause-level provisions, 24 parts and 16 definitions. Release `2026.2` brought wave 1 to 208 concepts (201 topics). The tax pack (115 concepts) has no waves.
 8. **Defined terms.** Are the 16 M&A definition concepts the right set? Which should get value schemas first?
 9. **Value schema stubs.** 76 M&A concepts carry an untested sketch of fields. Keep the stubs in the pack as candidates, or remove them until each is piloted?
 10. Withdrawn on 2026-11-23. The other questions keep their numbers.
@@ -788,11 +788,11 @@ After 4,149 agreements were labeled, a check of the catch-all labels showed topi
 | `ma.rep.foreign_person_status` | 4.1 | 2.9 | Legal and Compliance |
 | `ma.access.no_contact` | 3.7 | 3.7 | Information, Confidentiality and Publicity |
 
-The first count includes sections that already had another specific label. The patterns are wider than the title rules of `title_coverage.py`, so the "no trading" share is higher than the 2.6% measured in November. The foreign person topic is under 3% in the second count. It was added because its headings grew from 1% of agreements before 2016 to 10% from 2023 on.
+The first count includes sections that already had another specific label. The patterns are wider than the title rules of `title_coverage.py`, so the "no trading" share is higher than the 2.6% measured in November. About 10% of the foreign person headings are statements for tax withholding, which are `tax.rep.firpta`; without them the first figure is about 3.6%. The topic is under 3% in the second count. It was added because its headings grew from 1% of agreements before 2016 to 10% from 2023 on.
 
 **Measured and not added.** "Time is of the essence" (6.6%) and currency (3.7%) pass the bar, but they are standard wording, so they stay in `ma.misc.other`. Employment agreements to be signed (3.7%) are a mixture of topics. Pandemic relief (2.7%), a license of intellectual property between the parties (2.6% of the 4,149) and "no partnership" (2.0%) are under the bar.
 
-**Effect on labels.** All eight are wave 1 provisions with a party role. No released id changed. Each catch-all and each close neighbor has a cue that names the new concept. A label file states the release of the packs, so files of release `2026.1` must be brought to `2026.2` before the loader takes them.
+**Effect on labels.** All eight are wave 1 provisions with a party role. No released id changed. The catch-alls and the close neighbors have a cue that names the new concept. A label file states the release of the packs, so files of release `2026.1` must be brought to `2026.2` before the loader takes them.
 
 ## 12. What this work did not do
 

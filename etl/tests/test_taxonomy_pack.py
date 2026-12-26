@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import re
 import shutil
 import tempfile
 import unittest
@@ -22,7 +23,7 @@ import yaml
 
 from etl.domain import taxonomy_pack
 
-# Concept ids that the value pilot already uses (span taxonomy plan, draft PR 317). They must not change.
+# Release 2026.2: eight topics that left the catch-alls.
 RELEASE_2026_2 = {  # concept: (group, party role, the catch-all that held the topic)
     "ma.rep.indebtedness": ("ma.nav.reps.financial", "maker", "ma.rep.other"),
     "ma.rep.stock_exchange_listing": ("ma.nav.reps.financial", "maker", "ma.rep.other"),
@@ -34,6 +35,7 @@ RELEASE_2026_2 = {  # concept: (group, party role, the catch-all that held the t
     "ma.employee.new_equity_plan": ("ma.nav.employees.continuing", "obligor", "ma.covenant.other"),
 }
 
+# Concept ids that the value pilot already uses (span taxonomy plan, draft PR 317). They must not change.
 PILOT_VALUE_IDS = (
     "ma.termination.fee.target",
     "ma.termination.fee.reverse",
@@ -298,6 +300,17 @@ class ShippedPacksTest(unittest.TestCase):
         added = {node.id for node in nodes.values() if node.data["introduced_in"] == "2026.2"}
         self.assertEqual(added, set(RELEASE_2026_2))
         self.assertNotIn("no trading", nodes["ma.covenant.other"].data["canonical_terms"])
+
+    def test_no_cue_sends_a_moved_topic_to_its_old_catch_all(self) -> None:
+        """A cue left over from 2026.1 would tell readers the opposite of the catch-all's own cue."""
+        moved = re.compile(
+            r"not to trade|no trading|foreign person|indebtedness|financial statements|incentive plan|listed on", re.I
+        )
+        for node in self.taxonomy.nodes.values():
+            for cue in node.data.get("exclusion_cues") or []:
+                for sentence in re.split(r"(?<=\.) ", cue):
+                    if re.search(r"\b(is|are) ma\.(covenant|rep)\.other\b", sentence):
+                        self.assertIsNone(moved.search(sentence), f"{node.id}: {sentence}")
 
     def test_wave_two_trial_changes(self) -> None:
         """Wave 2 trial (2026-11-23): the general fiduciary out has a concept, and the efforts cue reaches two list gaps."""

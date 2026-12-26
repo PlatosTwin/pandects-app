@@ -583,7 +583,7 @@ concepts:
         A short limit on contacts inside an access covenant is part of ma.access.information. Use this
         concept when the limit is a section or a paragraph of its own.
       - >-
-        The target's messages to its employees and customers about the deal are
+        A duty to agree on or coordinate messages about the deal to employees or customers is
         ma.access.public_announcements.
       - A promise not to hire or solicit employees or customers is ma.restrictive.non_solicit.
     introduced_in: '2026.2'
@@ -715,6 +715,8 @@ concepts:
         the transactions without the prior written consent of the other party, except as such party may
         reasonably determine is required by applicable Law or the rules of any stock exchange.
     exclusion_cues:
+      - >-
+        A ban on contacting the target's customers, suppliers or employees is ma.access.no_contact.
       - >-
         A SPAC's promise to keep its SEC reports current until closing, often headed "Public Filings", is
         ma.spac.public_filings.

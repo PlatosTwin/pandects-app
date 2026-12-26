@@ -112,12 +112,13 @@ concepts:
       - New Equity Plan
       - approve and adopt
       - number of shares reserved for issuance
-      - Form S-8
     example_phrases:
       - >-
         Prior to the Closing Date, Acquiror shall approve and, subject to the approval of its
         stockholders, adopt an incentive equity plan in the form attached hereto as an exhibit.
     exclusion_cues:
+      - >-
+        A Form S-8 for the target's awards that the buyer assumes is ma.equity.awards.
       - >-
         What happens to the target's existing awards at closing is ma.equity.awards. The end of its
         existing stock purchase plan is ma.equity.espp.

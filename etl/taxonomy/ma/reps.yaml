@@ -203,6 +203,9 @@ concepts:
         Except for the equity awards set forth on the Schedule, there are no outstanding options, warrants,
         or other rights to acquire capital stock of the Company.
     exclusion_cues:
+      - >-
+        A list of the party's debt, or a statement that it has none, is ma.rep.indebtedness. A statement
+        that no debt carries voting rights stays here.
       - A seller's ownership of the shares it sells is ma.rep.title_to_shares.
       - Ownership of subsidiaries is ma.rep.subsidiaries.
     crosswalk:
@@ -549,6 +552,10 @@ concepts:
       - >-
         The minute books of the Company have been made available to Buyer and are complete and correct
         in all material respects.
+    exclusion_cues:
+      - >-
+        Guaranties and suretyships are ma.rep.indebtedness, also when the same section covers powers of
+        attorney. Use both concepts then.
     crosswalk:
       section_v1:
         - id: 0da9daafa2623ea4
@@ -638,6 +645,10 @@ concepts:
         Neither the Company nor any of its Subsidiaries has guaranteed the obligations of any other
         Person.
     exclusion_cues:
+      - >-
+        A statement that no bonds or debt carry voting rights is ma.rep.capitalization. A list of debt
+        agreements inside the list of material contracts is ma.rep.material_contracts. Powers of attorney
+        are ma.rep.books_records: when one section covers them and suretyships, use both concepts.
       - >-
         The general statement that there are no liabilities outside the balance sheet is
         ma.rep.undisclosed_liabilities.
@@ -1649,6 +1660,10 @@ concepts:
         Neither Parent nor Merger Sub beneficially owns any shares of Company Common Stock, and neither
         is an "interested stockholder" of the Company as defined in Section 203 of the DGCL.
     exclusion_cues:
+      - >-
+        A statement that the buyer has no agreements with the target's management or stockholders is
+        ma.rep.no_side_arrangements. A statement here that the buyer is party to no agreement to acquire,
+        hold or vote target shares stays here.
       - The target's statement that anti-takeover statutes do not apply is ma.takeover.statutes.
     introduced_in: '2026.1'
 
@@ -2013,10 +2028,10 @@ concepts:
       - PPP Loan
     exclusion_cues:
       - >-
-        Four representations that were here in release 2026.1 have their own concepts: debt and guaranties
-        are ma.rep.indebtedness, a stock exchange listing is ma.rep.stock_exchange_listing, foreign person
-        and critical technology status is ma.rep.foreign_person_status, and the buyer's statement that it
-        has no arrangements with target management or stockholders is ma.rep.no_side_arrangements.
+        Four common representations have their own concepts: debt and guaranties are ma.rep.indebtedness,
+        a stock exchange listing is ma.rep.stock_exchange_listing, foreign person and critical technology
+        status is ma.rep.foreign_person_status, and the buyer's statement that it has no arrangements with
+        target management or stockholders is ma.rep.no_side_arrangements.
       - >-
         Check the industry concepts first: ma.rep.banking, ma.rep.healthcare_regulatory,
         ma.rep.insurance_business, ma.rep.energy_natural_resources and ma.rep.communications.

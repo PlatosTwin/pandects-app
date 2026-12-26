@@ -254,8 +254,7 @@ concepts:
       party: obligor
     description: >-
       The target or another party may not buy, sell or short the securities of the SPAC or of a listed
-      buyer or target before closing, or acknowledges the insider trading laws and promises to follow
-      them.
+      buyer before closing, or acknowledges the insider trading laws and promises to follow them.
     canonical_terms:
       - No Trading
       - No SPAC Securities Transactions
@@ -271,8 +270,8 @@ concepts:
         company, and that it shall not purchase or sell any securities of Purchaser.
     exclusion_cues:
       - >-
-        A standstill on buying the target's shares is ma.noshop.standstill_waiver when it is about waiving
-        the standstill of another bidder. Any other standstill is ma.covenant.other.
+        A promise by the buyer not to acquire the target's shares before closing is ma.covenant.other. The
+        waiver of another bidder's standstill is ma.noshop.standstill_waiver.
       - >-
         The holder's agreement not to sell the shares it receives in the deal is
         ma.consideration.buyer_securities.
@@ -666,6 +665,8 @@ concepts:
         paid under a Seller Guarantee after the Closing.
     exclusion_cues:
       - >-
+        A representation that lists guaranties, bonds or letters of credit is ma.rep.indebtedness.
+      - >-
         A guarantee of the buyer's own obligations by its parent or sponsor is ma.financing.limited_guarantee.
       - The end of contracts between the target and the seller group is ma.intercompany_termination.
     introduced_in: '2026.1'
@@ -798,10 +799,10 @@ concepts:
       - Interim Order
     exclusion_cues:
       - >-
-        Four covenants that were here in release 2026.1 have their own concepts: delivery of financial
-        statements is ma.access.financial_statements, no contact with customers or employees is
-        ma.access.no_contact, no trading in the SPAC's or buyer's securities is ma.no_trading, and a new
-        equity plan is ma.employee.new_equity_plan.
+        Four common covenants have their own concepts: delivery of financial statements is
+        ma.access.financial_statements, no contact with customers or employees is ma.access.no_contact, no
+        trading in the SPAC's or buyer's securities is ma.no_trading, and a new equity plan is
+        ma.employee.new_equity_plan.
       - >-
         A SPAC's promise to keep its SEC reports current and its securities listed until closing is
         ma.spac.public_filings.

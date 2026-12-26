@@ -533,6 +533,9 @@ concepts:
         The Company shall take all actions necessary to provide that no new offering period shall commence
         under the Company ESPP after the date of this Agreement and that the Company ESPP shall terminate
         as of the Effective Time.
+    exclusion_cues:
+      - >-
+        The adoption of a new stock purchase plan is ma.employee.new_equity_plan.
     crosswalk:
       section_v1:
         - id: d0c5431584506154
