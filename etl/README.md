@@ -83,7 +83,7 @@ See `etl/.env.example` and the root `ENVIRONMENT.md` ("ETL"). Real ETL runs need
 
 ## Taxonomy
 
-The taxonomy is the provision taxonomy in `etl/taxonomy/` (release `2026.1`). `src/etl/domain/taxonomy_pack.py` loads and validates the packs. Claude agents label sections with it, and `python -m etl.agent taxonomy load` stores the labels in `section_taxonomy_labels` (see `etl/ARCHITECTURE.md`, "Taxonomy labels"). `etl/taxonomy/README.md` describes the packs.
+The taxonomy is the provision taxonomy in `etl/taxonomy/` (release `2026.2`). `src/etl/domain/taxonomy_pack.py` loads and validates the packs. Claude agents label sections with it, and `python -m etl.agent taxonomy load` stores the labels in `section_taxonomy_labels` (see `etl/ARCHITECTURE.md`, "Taxonomy labels"). `etl/taxonomy/README.md` describes the packs.
 
 The legacy taxonomy is two older trees. The ETL no longer writes them. Their stored labels stay frozen, because the site and the API still read them.
 

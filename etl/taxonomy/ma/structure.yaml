@@ -2,7 +2,7 @@
 # Source of truth for these nodes. Field reference: etl/taxonomy/README.md.
 # Validate with: python -m etl.domain.taxonomy_pack
 pack: ma
-release: '2026.1'
+release: '2026.2'
 branch:
   id: ma.nav.structure
   label: Deal Structure and Closing
@@ -870,6 +870,6 @@ concepts:
         The representation that the SPAC has filed its SEC reports in the past is ma.rep.sec_reports. This
         concept is the promise to keep filing until closing.
       - >-
-        The SPAC's promise not to trade in its own securities, or the target's promise not to trade in them,
-        is ma.covenant.other.
+        The SPAC's promise not to trade in its own securities, or the target's promise not to trade in
+        them, is ma.no_trading.
     introduced_in: '2026.1'

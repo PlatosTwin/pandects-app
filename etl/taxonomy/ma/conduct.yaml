@@ -2,7 +2,7 @@
 # Source of truth for these nodes. Field reference: etl/taxonomy/README.md.
 # Validate with: python -m etl.domain.taxonomy_pack
 pack: ma
-release: '2026.1'
+release: '2026.2'
 branch:
   id: ma.nav.conduct
   label: Conduct of Business and Access
@@ -501,6 +501,10 @@ concepts:
       - >-
         Such access shall not unreasonably interfere with the conduct of the business of the Company.
     exclusion_cues:
+      - >-
+        A duty to deliver or prepare financial statements is ma.access.financial_statements. A ban on
+        contact with customers, suppliers or employees in a section or paragraph of its own is
+        ma.access.no_contact.
       - Access to records after closing is ma.records_access.
       - Access to tax records is tax.cooperation.records_access.
     crosswalk:
@@ -511,6 +515,78 @@ concepts:
         - id: 29229cf809e696c3
           relation: exact
     introduced_in: '2026.1'
+
+  - id: ma.access.financial_statements
+    label: Delivery of Financial Statements
+    kind: provision
+    nav_parent: ma.nav.conduct.access
+    tier: label
+    wave: 1
+    attributes:
+      party: obligor
+    description: >-
+      The duty to prepare or deliver financial statements before or after closing, or to help the other
+      party prepare them: monthly or quarterly interim statements, audited or PCAOB-standard statements,
+      and carve-out statements that the buyer needs for its SEC reports.
+    canonical_terms:
+      - PCAOB Audited Financials
+      - Audited Financial Statements
+      - Interim Financial Statements
+      - monthly financial statements
+      - Required Financial Statements
+      - carve-out financial statements
+      - Rule 3-05 of Regulation S-X
+      - delivery of financial statements
+    example_phrases:
+      - >-
+        As soon as reasonably practicable following the date hereof, the Company shall deliver to SPAC the
+        audited consolidated balance sheet of the Company, audited in accordance with the standards of the
+        PCAOB.
+      - >-
+        Within thirty days after the end of each month, the Company shall deliver to Buyer an unaudited
+        balance sheet and income statement.
+    exclusion_cues:
+      - Financial information for the buyer's debt financing is ma.financing.cooperation.
+      - >-
+        The closing statement and the working capital statement are ma.price_adjustment.closing_statement.
+      - The representation on financial statements is ma.rep.financial_statements.
+      - >-
+        Access to books, records and personnel is ma.access.information. Use both concepts when a section
+        holds both duties. Access after closing is ma.records_access.
+    introduced_in: '2026.2'
+
+  - id: ma.access.no_contact
+    label: No Contact with Customers, Suppliers or Employees
+    kind: provision
+    nav_parent: ma.nav.conduct.access
+    tier: label
+    wave: 1
+    attributes:
+      party: obligor
+    description: >-
+      The buyer may not contact the target's customers, suppliers, employees, landlords or other business
+      relations about the deal or the business before closing without consent, except for contact in the
+      ordinary course.
+    canonical_terms:
+      - contact with customers and suppliers
+      - Contact with Business Relations
+      - not authorized to and shall not contact
+      - contact with employees
+      - no contact
+    example_phrases:
+      - >-
+        From the date hereof until the Closing, Buyer shall not, and shall cause its Representatives not
+        to, contact or communicate with any customer, supplier, distributor, landlord or employee of the
+        Company regarding the transactions without the prior written consent of the Company.
+    exclusion_cues:
+      - >-
+        A short limit on contacts inside an access covenant is part of ma.access.information. Use this
+        concept when the limit is a section or a paragraph of its own.
+      - >-
+        A duty to agree on or coordinate messages about the deal to employees or customers is
+        ma.access.public_announcements.
+      - A promise not to hire or solicit employees or customers is ma.restrictive.non_solicit.
+    introduced_in: '2026.2'
 
   - id: ma.access.notification
     label: Notice of Certain Events
@@ -639,6 +715,8 @@ concepts:
         the transactions without the prior written consent of the other party, except as such party may
         reasonably determine is required by applicable Law or the rules of any stock exchange.
     exclusion_cues:
+      - >-
+        A ban on contacting the target's customers, suppliers or employees is ma.access.no_contact.
       - >-
         A SPAC's promise to keep its SEC reports current until closing, often headed "Public Filings", is
         ma.spac.public_filings.

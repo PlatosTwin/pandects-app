@@ -202,7 +202,7 @@ class NodeRowsTests(unittest.TestCase):
         self.assertEqual((notices["pack"], notices["kind"], notices["wave"], notices["assignable"]), ("ma", "provision", 1, 1))
         self.assertEqual(notices["nav_parent"], "ma.nav.general.agreement")
         self.assertEqual(by_id["ma.nav.general"]["assignable"], 0)
-        self.assertTrue(all(r["release"] == "2026.1" for r in rows))
+        self.assertTrue(all(r["release"] == "2026.2" for r in rows))
 
 
 class RunLoadTests(_Folder):

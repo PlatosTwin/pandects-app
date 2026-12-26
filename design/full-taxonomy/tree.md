@@ -90,13 +90,16 @@ In the M&A pack, † after a group name means that the group can be the label of
 | Financial | `ma.rep.sec_reports` | SEC Reports | party: maker |
 | Financial | `ma.rep.financial_statements` | Financial Statements | party: maker |
 | Financial | `ma.rep.internal_controls` | Internal Controls; Disclosure Controls | party: maker |
+| Financial | `ma.rep.stock_exchange_listing` | Stock Exchange Listing | party: maker |
 | Financial | `ma.rep.books_records` | Books and Records; Bank Accounts | party: maker |
 | Financial | `ma.rep.undisclosed_liabilities` | No Undisclosed Liabilities | party: maker |
+| Financial | `ma.rep.indebtedness` | Indebtedness, Guaranties and Credit Support | party: maker |
 | Financial | `ma.rep.absence_of_changes` | Absence of Certain Changes | party: maker |
 | Financial | `ma.rep.receivables_inventory` | Accounts Receivable; Inventory | party: maker |
 | Legal and Compliance | `ma.rep.litigation` | Litigation; Orders | party: maker |
 | Legal and Compliance | `ma.rep.compliance_permits` | Compliance with Laws; Permits | party: maker |
 | Legal and Compliance | `ma.rep.anti_corruption_sanctions` | Anti-Corruption; Sanctions; Trade Controls | party: maker |
+| Legal and Compliance | `ma.rep.foreign_person_status` | Foreign Person and National Security Status | party: maker |
 | Legal and Compliance | `ma.rep.investment_company` | Investment Company Act Status; Emerging Growth Company (JOBS Act) | party: maker |
 | Commercial | `ma.rep.material_contracts` | Material Contracts | party: maker |
 | Commercial | `ma.rep.customers_suppliers` | Customers and Suppliers | party: maker |
@@ -119,6 +122,7 @@ In the M&A pack, † after a group name means that the group can be the label of
 | Buyer-Specific | `ma.rep.solvency` | Solvency | party: maker |
 | Buyer-Specific | `ma.rep.investment_intent` | Investment Intent; Securities Law Status | party: maker |
 | Buyer-Specific | `ma.rep.ownership_of_target_stock` | Ownership of Target Stock | party: maker |
+| Buyer-Specific | `ma.rep.no_side_arrangements` | No Arrangements with Target Management or Stockholders | party: maker |
 | Buyer-Specific | `ma.rep.merger_sub` | Merger Sub; No Prior Activities | party: maker |
 | Buyer-Specific | `ma.rep.valid_issuance` | Valid Issuance of Buyer Shares | party: maker |
 | Disclaimers | `ma.rep.no_other_reps` | No Other Representations | party: maker |
@@ -152,6 +156,8 @@ In the M&A pack, † after a group name means that the group can be the label of
 | Interim Operations | `ma.conduct.no_control` | No Control of the Other Party's Business |  |
 | Interim Operations | `ma.conduct.integration_planning` | Integration Planning; Systems Conversion |  |
 | Information, Confidentiality and Publicity | `ma.access.information` | Access to Information | party: obligor |
+| Information, Confidentiality and Publicity | `ma.access.financial_statements` | Delivery of Financial Statements | party: obligor |
+| Information, Confidentiality and Publicity | `ma.access.no_contact` | No Contact with Customers, Suppliers or Employees | party: obligor |
 | Information, Confidentiality and Publicity | `ma.access.notification` | Notice of Certain Events | party: obligor |
 | Information, Confidentiality and Publicity | `ma.access.schedule_updates` | Disclosure Schedule Updates | value stub |
 | Information, Confidentiality and Publicity | `ma.access.confidentiality` | Confidentiality |  |
@@ -223,6 +229,7 @@ In the M&A pack, † after a group name means that the group can be the label of
 | Group | Id | Label | Marks |
 |---|---|---|---|
 | Continuing Employees | `ma.employee.comp_benefits_continuation` | Continuing Employees; Compensation, Benefits and Plan Transition | value stub; party: obligor |
+| Continuing Employees | `ma.employee.new_equity_plan` | New Equity Incentive Plan | party: obligor; also under `ma.nav.structure.spac` |
 | Continuing Employees | `ma.employee.no_third_party_rights` | No Employee Third-Party Rights | component; wave 2; part of `ma.employee.comp_benefits_continuation` |
 | Transaction-Related Employee Matters | `ma.employee.retention_severance` | Severance, Retention and Bonuses |  |
 | Transaction-Related Employee Matters | `ma.employee.warn` | WARN Act |  |
@@ -241,6 +248,7 @@ In the M&A pack, † after a group name means that the group can be the label of
 | Directors, Officers and Governance | `ma.governance.resignations` | Resignations of Directors and Officers |  |
 | Directors, Officers and Governance | `ma.governance.section_16` | Section 16 Matters |  |
 | Securities, Listing and Deal Litigation | `ma.listing.stock_exchange` | Stock Exchange Listing; Delisting |  |
+| Securities, Listing and Deal Litigation | `ma.no_trading` | No Trading in the SPAC's or Buyer's Securities | party: obligor; also under `ma.nav.structure.spac` |
 | Securities, Listing and Deal Litigation | `ma.dividend_coordination` | Coordination of Dividends |  |
 | Securities, Listing and Deal Litigation | `ma.rule_145_affiliates` | Rule 145 Affiliates; Affiliate Letters |  |
 | Securities, Listing and Deal Litigation | `ma.transaction_litigation` | Transaction Litigation |  |

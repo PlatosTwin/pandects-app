@@ -2,7 +2,7 @@
 # Source of truth for these nodes. Field reference: etl/taxonomy/README.md.
 # Validate with: python -m etl.domain.taxonomy_pack
 pack: ma
-release: '2026.1'
+release: '2026.2'
 branch:
   id: ma.nav.covenants
   label: Other Covenants
@@ -227,6 +227,8 @@ concepts:
         cooperate with Parent to cause the Company Common Stock to be delisted from the Nasdaq Stock Market
         and deregistered under the Exchange Act.
     exclusion_cues:
+      - >-
+        The representation that existing shares are listed is ma.rep.stock_exchange_listing.
       - The closing condition on listing is ma.condition.registration_listing.
       - >-
         A SPAC's promise to keep its existing securities listed until closing, with its SEC reports current,
@@ -239,6 +241,42 @@ concepts:
         - id: 1428ea6d01b75d67
           relation: exact
     introduced_in: '2026.1'
+
+  - id: ma.no_trading
+    label: No Trading in the SPAC's or Buyer's Securities
+    kind: provision
+    nav_parent: ma.nav.covenants.securities_litigation
+    also_listed_under:
+      - ma.nav.structure.spac
+    tier: label
+    wave: 1
+    attributes:
+      party: obligor
+    description: >-
+      The target or another party may not buy, sell or short the securities of the SPAC or of a listed
+      buyer before closing, or acknowledges the insider trading laws and promises to follow them.
+    canonical_terms:
+      - No Trading
+      - No SPAC Securities Transactions
+      - shall not engage in any transactions involving the securities of Acquiror
+      - shall not purchase or sell any securities of SPAC
+      - no insider trading
+      - material nonpublic information
+      - short sales
+    example_phrases:
+      - >-
+        The Company acknowledges and agrees that it is aware of the restrictions imposed by U.S. federal
+        securities laws on a Person possessing material nonpublic information about a publicly traded
+        company, and that it shall not purchase or sell any securities of Purchaser.
+    exclusion_cues:
+      - >-
+        A promise by the buyer not to acquire the target's shares before closing is ma.covenant.other. The
+        waiver of another bidder's standstill is ma.noshop.standstill_waiver.
+      - >-
+        The holder's agreement not to sell the shares it receives in the deal is
+        ma.consideration.buyer_securities.
+      - A statement that a party has not traded or shorted the stock is ma.rep.other.
+    introduced_in: '2026.2'
 
   - id: ma.dividend_coordination
     label: Coordination of Dividends
@@ -627,6 +665,8 @@ concepts:
         paid under a Seller Guarantee after the Closing.
     exclusion_cues:
       - >-
+        A representation that lists guaranties, bonds or letters of credit is ma.rep.indebtedness.
+      - >-
         A guarantee of the buyer's own obligations by its parent or sponsor is ma.financing.limited_guarantee.
       - The end of contracts between the target and the seller group is ma.intercompany_termination.
     introduced_in: '2026.1'
@@ -751,13 +791,18 @@ concepts:
       party: obligor
     description: >-
       A covenant on a topic that no other concept covers. Check the covenant concepts of every branch first.
-      Covenants that have no concept of their own belong here, for example a promise not to trade in a
-      SPAC's securities and the court steps of a plan or scheme of arrangement under Canadian or UK-style law.
+      Covenants that have no concept of their own belong here, for example the court steps of a plan or scheme
+      of arrangement under Canadian or UK-style law, a license of intellectual property between the parties,
+      and consultation with a works council.
     canonical_terms:
-      - no trading
-      - shall not engage in any transactions involving the securities of Acquiror
+      - works council
       - Interim Order
     exclusion_cues:
+      - >-
+        Four common covenants have their own concepts: delivery of financial statements is
+        ma.access.financial_statements, no contact with customers or employees is ma.access.no_contact, no
+        trading in the SPAC's or buyer's securities is ma.no_trading, and a new equity plan is
+        ma.employee.new_equity_plan.
       - >-
         A SPAC's promise to keep its SEC reports current and its securities listed until closing is
         ma.spac.public_filings.

@@ -6,15 +6,15 @@ This document belongs to the span taxonomy plan (draft PR 317, https://github.co
 
 ## 1. Summary
 
-- **What exists now.** Two sets of taxonomy files, called packs, are in `etl/taxonomy/`. The M&A pack (`ma`) has 15 branches, 54 groups and 274 concepts. The tax pack (`tax`) has 10 branches, 35 groups and 115 concepts. A validator and 82 tests check them without network or database access.
+- **What exists now.** Two sets of taxonomy files, called packs, are in `etl/taxonomy/`. The M&A pack (`ma`) has 15 branches, 54 groups and 282 concepts (274 in release `2026.1`, 8 added in `2026.2`, see 11.6). The tax pack (`tax`) has 10 branches, 35 groups and 115 concepts. A validator and a test suite check them without network or database access.
 - **A concept is one thing a researcher filters on.** `ma.governing_law` answers "which law governs this agreement". It does not also hold the forum clause or the jury waiver. Each of those has its own concept.
 - **Groups are the default filter level.** A researcher browses and filters by the 54 M&A groups first. A label on a concept also counts for its group and its branch. A filter on one concept is the finer choice.
-- **Two labeling waves.** Each M&A concept states its wave. Wave 1 has the 200 section-level topics and catch-alls. Wave 2 has the 74 clause-level provisions, parts and definitions. Section 4.4 gives the rule. In wave 1, a section that holds only wave 2 concepts gets its group as the label.
+- **Two labeling waves.** Each M&A concept states its wave. Wave 1 has the 208 section-level topics and catch-alls. Wave 2 has the 74 clause-level provisions, parts and definitions. Section 4.4 gives the rule. In wave 1, a section that holds only wave 2 concepts gets its group as the label.
 - **The tax tree keeps its structure.** All 150 nodes of the tax clause tree are present with the same labels and the same parents. This design has 10 additions and no removals, renames or merges. Section 8 lists each addition with its reason. The maintainer accepted 7 on 2026-11-22 and 3 on 2026-11-23.
 - **Party is an attribute.** "Organization" as a representation is one concept. Each labeled instance records who made it. The older trees held a target copy and a buyer copy of each representation.
 - **Coverage by section title.** Of 1,138,095 titled sections in the corpus, 85.7% map to one specific concept and a further 8.0% map to a group that holds several concepts by design. 4.2% map to nothing. A sample of those shows that most are other wordings of provisions the tree already has, or headings that say too little to place.
 - **Old filters keep working.** Each of the 99 leaves of the live tree, each of the 140 leaves of the unreleased redesign and each of the 150 tax nodes maps to at least one new node.
-- **Labels must come from body text.** 154 of the 389 concepts never appear as a section title. Section 9 describes the labeling run: a smaller model for the first read and a stronger model for the hard cases. All labeling runs as Claude Code subagents on the subscription (decided 2026-11-23). The ETL makes no model API call for taxonomy labeling, and no billed run is planned.
+- **Labels must come from body text.** 155 of the 397 concepts never appear as a section title. Section 9 describes the labeling run: a smaller model for the first read and a stronger model for the hard cases. All labeling runs as Claude Code subagents on the subscription (decided 2026-11-23). The ETL makes no model API call for taxonomy labeling, and no billed run is planned.
 
 ## 2. Files
 
@@ -25,12 +25,12 @@ This document belongs to the span taxonomy plan (draft PR 317, https://github.co
 | `etl/taxonomy/legacy/*.yaml` | Read-only snapshots of the ids of the three older trees. The validator checks crosswalks against them. |
 | `etl/taxonomy/README.md` | Field reference and the rules for changes. |
 | `etl/src/etl/domain/taxonomy_pack.py` | Loader and validator. Run `etl/.venv/bin/python -m etl.domain.taxonomy_pack`. |
-| `etl/tests/test_taxonomy_pack.py` | 82 tests. Run from `etl/` with `.venv/bin/python -m unittest tests.test_taxonomy_pack`. |
+| `etl/tests/test_taxonomy_pack.py` | The tests of the packs. Run from `etl/` with `.venv/bin/python -m unittest tests.test_taxonomy_pack`. |
 | `design/full-taxonomy/tree.md` | Every node, generated from the packs. |
 | `design/full-taxonomy/crosswalk.md` | Every older leaf and the nodes it maps to, generated from the packs. |
 | `design/full-taxonomy/title_coverage.py` | The coverage measurement in section 6. |
 | `design/full-taxonomy/prevalence.py` | The prevalence measurement in section 4.4. It reads two read-only exports from the database. |
-| `design/full-taxonomy/prevalence_patterns.tsv` | The 160 text patterns that `prevalence.py` uses. |
+| `design/full-taxonomy/prevalence_patterns.tsv` | The 168 text patterns that `prevalence.py` uses. |
 | `design/full-taxonomy/render_appendix.py` | Writes `tree.md` and `crosswalk.md`. |
 
 ## 3. Design
@@ -114,7 +114,7 @@ Three points need a note here:
 
 ### 3.8 Releases
 
-Each node carries `introduced_in: '2026.1'`. The packs are a draft until the maintainer approves them. After approval, a change adds a release number, and released ids are frozen.
+Each node states the release that added it in `introduced_in`. Release `2026.1` was approved with PR 316, and its ids are frozen. A change that adds nodes takes a new release number. Release `2026.2` is the first one (11.6).
 
 ## 4. Granularity
 
@@ -157,7 +157,7 @@ Three topics were left to catch-alls because they are rare: comfort letters (114
 |---|---|---|
 | Live section tree | 99 | Many leaves join several provisions, and representations are doubled by party. |
 | Unreleased redesign | 140 | Finer, still doubled by party. |
-| This design, M&A pack | 274 | 234 provisions, 24 parts and 16 definitions. The first draft had 281. |
+| This design, M&A pack | 282 | 242 provisions, 24 parts and 16 definitions. The first draft had 281, and release `2026.1` had 274. |
 | This design, tax pack | 115 | 106 existing nodes and 9 new concepts (6 accepted on 2026-11-22, 3 on 2026-11-23). |
 
 Accuracy falls as the number of classes in one decision grows. This design is finer than the older trees, so the labeling run in section 9 never shows a model the full list. It shows a short list for the section at hand.
@@ -265,7 +265,7 @@ Three results of the audit need a note:
 
 | Wave | Contents | M&A concepts |
 |---|---|---|
-| 1 | Section-level topics: a provision that is the heading of a section of its own in at least 1% of agreements. Also the catch-alls and the lead-in concept. | 200 (193 topics, 6 catch-alls and `ma.other.lead_in`) |
+| 1 | Section-level topics: a provision that is the heading of a section of its own in at least 1% of agreements. Also the catch-alls and the lead-in concept. | 208 (201 topics, 6 catch-alls and `ma.other.lead_in`) |
 | 2 | Clause-level provisions, parts (components and modifiers) and definitions. | 74 (34 provisions, 24 parts, 16 definitions) |
 
 - The catch-all for termination rights, `ma.termination.right.other`, is in wave 2 with its siblings. All other termination triggers except mutual consent are clause-level.
@@ -290,21 +290,21 @@ Three results of the audit need a note:
 |---|---|
 | Branches | 15 |
 | Groups | 54 |
-| Concepts directly under a group | 250 (234 provisions, 16 definitions) |
+| Concepts directly under a group | 258 (242 provisions, 16 definitions) |
 | Parts of a concept | 24 (21 components, 3 modifiers) |
-| All concepts | 274 |
+| All concepts | 282 |
 
 | Branch | Groups | Concepts | Groups (concepts in each) |
 |---|---|---|---|
 | Deal Structure and Closing | 5 | 28 | The Transaction (4); Asset Deal Scope (8); Tender Offer (5); Closing (3); SPAC Transactions (8) |
 | Consideration and Payment Mechanics | 4 | 21 | Price and Form of Consideration (11); Equity Awards and Other Securities (3); Exchange and Payment Procedures (3); Purchase Price Adjustment (4) |
-| Representations and Warranties | 10 | 49 | Fundamental (7); Financial (7); Legal and Compliance (4); Commercial (6); Assets, IP and Environmental (5); Employees (2); Transaction-Specific (4); Buyer-Specific (6); Disclaimers (2); Industry-Specific (6) |
-| Conduct of Business and Access | 2 | 20 | Interim Operations (15); Information, Confidentiality and Publicity (5) |
+| Representations and Warranties | 10 | 53 | Fundamental (7); Financial (9); Legal and Compliance (5); Commercial (6); Assets, IP and Environmental (5); Employees (2); Transaction-Specific (4); Buyer-Specific (7); Disclaimers (2); Industry-Specific (6) |
+| Conduct of Business and Access | 2 | 22 | Interim Operations (15); Information, Confidentiality and Publicity (7) |
 | Deal Protection and Stockholder Approval | 4 | 18 | No-Shop and Go-Shop (5); Board Recommendation and Fiduciary Out (6); Stockholder Approval Process (5); Takeover Statutes and Rights Plans (2) |
 | Efforts and Regulatory Approvals | 3 | 11 | Efforts to Close (2); Antitrust (6); Other Regulatory Approvals (3) |
 | Financing | 3 | 9 | Financing Arrangements (4); Financing Covenants (4); Financing Source Protections (1) |
-| Employees and Benefits | 2 | 6 | Continuing Employees (2); Transaction-Related Employee Matters (4) |
-| Other Covenants | 4 | 24 | Directors, Officers and Governance (5); Securities, Listing and Deal Litigation (4); Post-Closing and Separation (15); Tax Matters (lists tax pack nodes only) |
+| Employees and Benefits | 2 | 7 | Continuing Employees (3); Transaction-Related Employee Matters (4) |
+| Other Covenants | 4 | 25 | Directors, Officers and Governance (5); Securities, Listing and Deal Litigation (5); Post-Closing and Separation (15); Tax Matters (lists tax pack nodes only) |
 | Conditions to Closing | 2 | 13 | Mutual Conditions (5); Conditions for One Party (8) |
 | Termination | 3 | 16 | Termination Rights (9); Effect of Termination (2); Termination Fees and Expenses (5) |
 | Survival and Indemnification | 4 | 16 | Survival and Scope (3); Limits on Recovery (7); Claims and Sources of Recovery (5); R&W Insurance (1) |
@@ -432,7 +432,7 @@ What the sample shows:
 ### 6.4 Limits of this measurement
 
 - A title is a weak signal. A section titled "Governing Law" can also hold the forum clause. The measurement shows that the tree has a place for the section, and it does not show that a label would be right.
-- 235 of the 389 concepts are the target of at least one title rule. The other 154 never appear as a title: components, definitions, clauses inside a larger section, and most tax leaves. Title coverage says nothing about them.
+- 242 of the 397 concepts are the target of at least one title rule. The other 155 never appear as a title: components, definitions, clauses inside a larger section, and most tax leaves. Title coverage says nothing about them.
 - The rules were tuned on this corpus. The figures describe fit to this corpus and are not a forecast for new filings.
 - Agreements under UK or Australian law are in the corpus and were not removed. They lower the figures slightly.
 
@@ -449,7 +449,7 @@ What the sample shows:
 - **Party copies.** A target leaf and a buyer leaf of the same representation both map to one concept as `exact`, each with `party: target` or `party: buyer`. The merge of the two copies is not counted as "broader", because the party survives on the instance.
 - **Splits.** A split leaf maps to 2 to 8 concepts in the live tree and to 2 to 12 in the redesign. The widest split is the conduct of business leaf, which maps to the ordinary course covenant, the negative covenants and their 10 components.
 - **Merges.** 4 live leaves and 9 redesign leaves map to one broader concept. Two live leaves on protections for lenders map to `ma.financing.source_protections`. The leaves for specific performance map to `ma.specific_performance`, which also holds the remedies cumulative clause. The "(non-indemnity)" leaves for the damages waiver map to `ma.damages_waiver`, which also covers the clause in the indemnification article. The redesign's leaves for amendment and waiver, for severability and counterparts, and for exchange procedures map to the merged concepts of 4.4. Its two fee leaves map to the fee concepts, which also hold the fee triggers.
-- **New concepts.** 98 M&A concepts have no older leaf. They include the 8 SPAC concepts, most of the definitions, covenants after closing such as the non-compete and the release, 20 representations and the 6 concepts added after the trial. `crosswalk.md` lists them.
+- **New concepts.** 106 M&A concepts have no older leaf. They include the 8 SPAC concepts, most of the definitions, covenants after closing such as the non-compete and the release, 20 representations and the 6 concepts added after the trial. `crosswalk.md` lists them.
 - **How to use it.** An old filter on a live leaf becomes a filter on the set of new concepts that the leaf maps to. A new label on a narrower concept can also be shown under its old leaf while the old tree is still served.
 
 ## 8. Tax changes
@@ -521,7 +521,7 @@ This section is a plan. No full labeling ran. A trial of steps 1 to 6 on 50 agre
 
 ### 9.1 Why body text
 
-- 154 of the 389 concepts never appear as a title.
+- 155 of the 397 concepts never appear as a title.
 - 4.9% of sections have no title, and about 1 in 10 titled sections sits in the group class and holds several concepts.
 - A title names the main topic and misses the rest. The governing law section often holds the jury waiver.
 - The title rules of section 6 serve only as a starting hint and as a check on the result.
@@ -565,7 +565,7 @@ What can change the workload: the share of sections that need a second read, the
 4. **Industry topics.** The M&A pack has 5 industry representation concepts. Industry titles are most of the real gaps in 6.3. Is a later industry pack (banking, healthcare, energy, insurance) wanted, or is `ma.rep.other` enough?
 5. **SPAC concepts.** 8 SPAC concepts sit in the M&A pack. Keep them there, or plan a separate pack?
 6. **Foreign-law provisions.** Locked box, squeeze-out and similar UK or Australian provisions have no concept, in line with the US focus. Decided 2026-11-23: the first corpus run labels US agreements. Other agreements may be labeled later.
-7. **Waves.** Decided 2026-11-22: provisions first, then parts and definitions. The trim in 4.4 refined this the same day. After the reviews, the trial fixes, the ruling on question 18 and the wave 2 trial of 2026-11-23, wave 1 has 200 M&A concepts (193 section-level topics, 6 catch-alls and the lead-in concept). Wave 2 has the other 74: 34 clause-level provisions, 24 parts and 16 definitions. The tax pack (115 concepts) has no waves.
+7. **Waves.** Decided 2026-11-22: provisions first, then parts and definitions. The trim in 4.4 refined this the same day. After the reviews, the trial fixes, the ruling on question 18 and the wave 2 trial of 2026-11-23, wave 1 has 200 M&A concepts (193 section-level topics, 6 catch-alls and the lead-in concept). Wave 2 has the other 74: 34 clause-level provisions, 24 parts and 16 definitions. Release `2026.2` brought wave 1 to 208 concepts (201 topics). The tax pack (115 concepts) has no waves.
 8. **Defined terms.** Are the 16 M&A definition concepts the right set? Which should get value schemas first?
 9. **Value schema stubs.** 76 M&A concepts carry an untested sketch of fields. Keep the stubs in the pack as candidates, or remove them until each is piloted?
 10. Withdrawn on 2026-11-23. The other questions keep their numbers.
@@ -576,7 +576,7 @@ What can change the workload: the share of sections that need a second read, the
 15. **Granularity.** Decided 2026-11-22: trim the M&A pack to 261 concepts with 20 merges, label in two waves, and use the groups as the default filter level. The review of 2026-11-23 restored 5 concepts, so the pack had 266 concepts and 15 merges. See 4.4. The trial fixes added 6 concepts, so the pack had 272. See 11.4. The ruling on question 18 added `ma.spac.public_filings`, so the pack had 273. The wave 2 trial added `ma.recommendation.change_general_fiduciary`, so the pack has 274 (11.5).
 16. **Sections that hold only wave 2 concepts.** Decided 2026-11-23: yes. In wave 1 such a section gets its group as the label. 14 groups are marked `assignable: true` (section 3.5). No M&A branch is assignable.
 17. **The merge list.** Reviewed on 2026-11-23 by an independent model reviewer: 13 merges confirmed, 5 concepts restored, 2 moved (section 4.4). Decided 2026-11-23: the ids are frozen without a further review of the 15 merges that stay.
-18. **Topics above the 1% heading bar that have no concept.** Decided 2026-11-23: a topic stays in its catch-all when its heading share is under 3% of agreements. The trial fixes measured five such topics. Four stay in their catch-alls, and the card of the catch-all names each: representations on government grants and subsidies (headings in 155 agreements, 1.3%) and on relief-program loans (166, 1.4%) in `ma.rep.other`, the officer's certificate condition (310, 2.5%) in `ma.condition.other`, and the SPAC "no trading" covenant (315, 2.6%) in `ma.covenant.other`. The SPAC covenant to keep SEC reports current (402, 3.3%) gets the wave 1 concept `ma.spac.public_filings`, with the role `obligor`. Its title rule now also takes a bare "Public Filings" covenant heading, so its heading count is 432 agreements (3.5%).
+18. **Topics above the 1% heading bar that have no concept.** Decided 2026-11-23: a topic stays in its catch-all when its heading share is under 3% of agreements. The trial fixes measured five such topics. Four stay in their catch-alls, and the card of the catch-all names each: representations on government grants and subsidies (headings in 155 agreements, 1.3%) and on relief-program loans (166, 1.4%) in `ma.rep.other`, the officer's certificate condition (310, 2.5%) in `ma.condition.other`, and the SPAC "no trading" covenant (315, 2.6%) in `ma.covenant.other`. The SPAC covenant to keep SEC reports current (402, 3.3%) gets the wave 1 concept `ma.spac.public_filings`, with the role `obligor`. Its title rule now also takes a bare "Public Filings" covenant heading, so its heading count is 432 agreements (3.5%). Release `2026.2` added eight more topics that pass the bar (decided 2026-12-26, 11.6).
 
 ## 11. Independent review
 
@@ -718,7 +718,7 @@ One proposal of the report was not applied to the packs: canonical terms of thei
 | Transportation representations (aviation, vessels, motor carriers) | 119 | `ma.rep.other` | Below the bar. |
 | Government grants and subsidies representations | 155 | `ma.rep.other` | Under 3% of agreements (1.3%), the bar of the ruling on open question 18. The trial saw it in one agreement. |
 | Relief-program loans (PPP, CARES Act) representations | 166 | `ma.rep.other` | Under 3% (1.4%). |
-| SPAC "no trading" covenant | 315 | `ma.covenant.other` | Under 3% (2.6%). A standard clause that answers no research question. |
+| SPAC "no trading" covenant | 315 | `ma.covenant.other` | Under 3% (2.6%). A standard clause that answers no research question. Release `2026.2` gave it a concept (11.6). |
 | Officer's certificate as a closing condition | 310 | `ma.condition.other` | Under 3% (2.5%). It is the proof of the bring-down and covenant conditions, which have their own concepts. |
 | Plan or scheme of arrangement: interim order, final order | 189 | `ma.covenant.other`, `ma.condition.other` | Canadian and UK-style law. The focus is US agreements (open question 6). |
 
@@ -772,6 +772,27 @@ The two reads never swapped two concepts: every disagreement is a missed or an e
 **Not applied here.** Proposals for the labeling code: the pool and the read set above, the second read for group-label sections with no wave 2 concept and for low-confidence labels, the defined-term channel's new names, and a rule on whether a definition of the target fee amount carries `ma.termination.fee.target`.
 
 **Validator and tests.** One test checks the new concept, its party role and cues, and the efforts cue links. The suite has 82 tests.
+
+### 11.6 Release 2026.2: eight topics that passed the 3% bar (2026-12-26)
+
+After 4,149 agreements were labeled, a check of the catch-all labels showed topics that came back often. The bar of open question 18 is a heading of its own in at least 3% of agreements. The headings were counted by pattern in the 11,393 US agreements of the corpus run that have sections. The maintainer chose the eight topics below on 2026-12-26.
+
+| Concept | Heading, % of US agreements | Heading and a catch-all label, % of the 4,149 | Group |
+|---|---|---|---|
+| `ma.access.financial_statements` | 19.4 | 12.4 | Information, Confidentiality and Publicity |
+| `ma.rep.indebtedness` (debt, guaranties and credit support) | 19.2 | 7.4 for debt, 3.5 for guaranties | Financial |
+| `ma.rep.stock_exchange_listing` | 9.5 | 7.3 | Financial |
+| `ma.rep.no_side_arrangements` | 7.9 | 6.8 | Buyer-Specific |
+| `ma.employee.new_equity_plan` | 6.4 | 5.1 | Continuing Employees |
+| `ma.no_trading` | 4.1 | 4.0 | Securities, Listing and Deal Litigation |
+| `ma.rep.foreign_person_status` | 4.1 | 2.9 | Legal and Compliance |
+| `ma.access.no_contact` | 3.7 | 3.7 | Information, Confidentiality and Publicity |
+
+The first count includes sections that already had another specific label. The patterns are wider than the title rules of `title_coverage.py`, so the "no trading" share is higher than the 2.6% measured in November. About 10% of the foreign person headings are statements for tax withholding, which are `tax.rep.firpta`; without them the first figure is about 3.6%. The topic is under 3% in the second count. It was added because its headings grew from 1% of agreements before 2016 to 10% from 2023 on.
+
+**Measured and not added.** "Time is of the essence" (6.6%) and currency (3.7%) pass the bar, but they are standard wording, so they stay in `ma.misc.other`. Employment agreements to be signed (3.7%) are a mixture of topics. Pandemic relief (2.7%), a license of intellectual property between the parties (2.6% of the 4,149) and "no partnership" (2.0%) are under the bar.
+
+**Effect on labels.** All eight are wave 1 provisions with a party role. No released id changed. The catch-alls and the close neighbors have a cue that names the new concept. A label file states the release of the packs, so files of release `2026.1` must be brought to `2026.2` before the loader takes them.
 
 ## 12. What this work did not do
 

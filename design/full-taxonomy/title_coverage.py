@@ -77,7 +77,15 @@ RULES: list[tuple[str | None, str, str]] = [
     (None, r"intervening events?$", "ma.recommendation.change_intervening_event"),
     (None, r"offer conditions|conditions (to|of) the offer", "ma.tender.offer_conditions"),
     (None, r"financing (cooperation|assistance)|cooperation with (the )?(debt )?financing", "ma.financing.cooperation"),
-    (None, r"^no trading|trading in (acquiror|spac|parent) securities", "ma.covenant.other"),
+    # Release 2026.2: the four covenants and four representations that left the catch-alls.
+    (None, r"^no (\w+ ){0,3}trading(?! or short)|trading in (acquiror|spac|parent|purchaser|buyer)( securities| stock|$)|no (\w+ ){0,2}(securities|stock) transactions|insider trading", "ma.no_trading"),
+    (None, r"\bcontacts? (with|by)\b|no.?contact|communications? with (customers|suppliers|business)", "ma.access.no_contact"),
+    ("COV", r"^(?!.*(terminat|assum|treatment)).*(incentive equity|equity incentive|omnibus( equity)? incentive|new (equity|incentive)|long.?term incentive|management incentive|equity) (award |compensation )?(plans?|program)", "ma.employee.new_equity_plan"),
+    ("REP", r"no trading or short|short positions?", "ma.rep.other"),
+    ("REP", r"\bindebtedness\b|^debt\b(?! (offer )?financ)|guaranties|suret(y|ies)|suretyship|performance bonds?|^bonds\b|credit support|letters? of credit", "ma.rep.indebtedness"),
+    ("REP", r"stock exchange|\bnyse\b|nasdaq|stock market|^listing\b|\blisting (and|of|status|exchange|compliance|requirements)|listing$|^listed\b", "ma.rep.stock_exchange_listing"),
+    ("REP", r"(?<!non-)foreign person|critical technolog|\bcfius\b|\btid u|outbound investment|investment canada", "ma.rep.foreign_person_status"),
+    ("REP", r"(certain|management|stockholders?|shareholders?) (and (management|stockholder|shareholder) )?arrangements|absence of (certain |other |any )?(arrangements|agreements)|arrangements with (management|stockholders|shareholders|directors)", "ma.rep.no_side_arrangements"),
     (None, r"^business activities$|business activities of|activities of (acquiror|spac|purchaser|parent)$", "ma.rep.merger_sub"),
     (None, r"restrictions? on business", "ma.rep.material_contracts"),
     (None, r"jobs act|emerging growth", "ma.rep.investment_company"),
@@ -145,7 +153,6 @@ RULES: list[tuple[str | None, str, str]] = [
     ("REP", r"guarant", "ma.financing.limited_guarantee"),
     ("REP", r"knowledge", "ma.def.knowledge"),
     ("REP", r"representations and warranties|^general$|^representations$|schedules|^survival", "ma.nav.reps"),
-    ("REP", r"indebtedness|^debt", "ma.rep.other"),
     # ---- conditions (context)
     # These two come before the group rules below, which match any title with "conditions" or "obligation".
     ("COND", r"frustration", "ma.condition.frustration"),
@@ -298,7 +305,8 @@ RULES: list[tuple[str | None, str, str]] = [
     (None, r"notif|notices? of (certain|developments|events|breach|changes|claims|actions)|advice of changes|notice of developments|certain notices|notice to (parent|buyer|purchaser|other)|advise|current information|reporting", "ma.access.notification"),
     (None, r"confidential|non-?disclosure|nondisclosure", "ma.access.confidentiality"),
     (None, r"public|press|publicity|announcement|communications|media", "ma.access.public_announcements"),
-    (None, r"access|inspection|investigation|information$|due diligence|examination|books and records|furnishing|availability of|review of|monthly (financial|reports)|financial (statements|information|reports)|delivery of (financial|reports)|interim financial", "ma.access.information"),
+    ("COV", r"pcaob|(audited|interim|required|carve.?out|monthly|quarterly|additional|annual) (company |interim |and interim )?financial|financial (statements|information|reports)|^financials$|delivery of financial|preparation of .*financial", "ma.access.financial_statements"),
+    (None, r"access|inspection|investigation|information$|due diligence|examination|books and records|furnishing|availability of|review of|monthly reports|delivery of reports", "ma.access.information"),
     # ---- deal protection and approval
     (None, r"go-?shop", "ma.noshop.go_shop"),
     (None, r"standstill", "ma.noshop.standstill_waiver"),
@@ -436,7 +444,6 @@ RULES: list[tuple[str | None, str, str]] = [
     (None, r"names? following|sellers.? names?|use of .*names?$", "ma.use_of_name"),
     (None, r"payment of (borrowed|debt)|method of payment", "ma.closing.payments"),
     (None, r"products? liability|warranty obligations", "ma.rep.product_liability_warranty"),
-    (None, r"contact with|pcaob", "ma.access.information"),
     (None, r"domestication", "ma.spac.domestication"),
     (None, r"covid|pandemic", "ma.conduct.emergency_exception"),
     (None, r"capital expenditures", "ma.conduct.restriction.capex"),
