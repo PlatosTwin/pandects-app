@@ -2,7 +2,7 @@
 # Source of truth for these nodes. Field reference: etl/taxonomy/README.md.
 # Validate with: python -m etl.domain.taxonomy_pack
 pack: ma
-release: '2026.1'
+release: '2026.2'
 branch:
   id: ma.nav.structure
   label: Deal Structure and Closing

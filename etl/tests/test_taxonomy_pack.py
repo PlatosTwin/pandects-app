@@ -23,6 +23,17 @@ import yaml
 from etl.domain import taxonomy_pack
 
 # Concept ids that the value pilot already uses (span taxonomy plan, draft PR 317). They must not change.
+RELEASE_2026_2 = {  # concept: (group, party role, the catch-all that held the topic)
+    "ma.rep.indebtedness": ("ma.nav.reps.financial", "maker", "ma.rep.other"),
+    "ma.rep.stock_exchange_listing": ("ma.nav.reps.financial", "maker", "ma.rep.other"),
+    "ma.rep.foreign_person_status": ("ma.nav.reps.legal", "maker", "ma.rep.other"),
+    "ma.rep.no_side_arrangements": ("ma.nav.reps.buyer", "maker", "ma.rep.other"),
+    "ma.access.financial_statements": ("ma.nav.conduct.access", "obligor", "ma.covenant.other"),
+    "ma.access.no_contact": ("ma.nav.conduct.access", "obligor", "ma.covenant.other"),
+    "ma.no_trading": ("ma.nav.covenants.securities_litigation", "obligor", "ma.covenant.other"),
+    "ma.employee.new_equity_plan": ("ma.nav.employees.continuing", "obligor", "ma.covenant.other"),
+}
+
 PILOT_VALUE_IDS = (
     "ma.termination.fee.target",
     "ma.termination.fee.reverse",
@@ -267,7 +278,7 @@ class ShippedPacksTest(unittest.TestCase):
             self.assertEqual(self.taxonomy.nodes[concept_id].data.get("attributes"), {"party": "obligor"}, concept_id)
 
     def test_spac_public_filings_has_its_own_concept(self) -> None:
-        """Open question 18 (ruled 2026-11-23): a topic gets a concept at 3% of headings. Only this one qualified."""
+        """Open question 18 (ruled 2026-11-23): a topic gets a concept at 3% of headings. This one was the first."""
         nodes = self.taxonomy.nodes
         node = nodes["ma.spac.public_filings"]
         self.assertEqual((node.kind, node.data["wave"], node.nav_parent), ("provision", 1, "ma.nav.structure.spac"))
@@ -275,7 +286,18 @@ class ShippedPacksTest(unittest.TestCase):
         catch_all = nodes["ma.covenant.other"].data
         self.assertNotIn("SEC reports", catch_all["description"])
         self.assertTrue(any("ma.spac.public_filings" in cue for cue in catch_all["exclusion_cues"]))
-        self.assertIn("no trading", catch_all["canonical_terms"])
+
+    def test_release_2026_2_concepts(self) -> None:
+        """Eight topics passed the 3% bar of open question 18 (ruled 2026-12-26). The catch-alls send readers to them."""
+        nodes = self.taxonomy.nodes
+        for concept_id, (nav_parent, role, catch_all) in RELEASE_2026_2.items():
+            node = nodes[concept_id]
+            self.assertEqual((node.kind, node.data["wave"], node.nav_parent), ("provision", 1, nav_parent), concept_id)
+            self.assertEqual(node.data["attributes"], {"party": role}, concept_id)
+            self.assertTrue(any(concept_id in cue for cue in nodes[catch_all].data["exclusion_cues"]), concept_id)
+        added = {node.id for node in nodes.values() if node.data["introduced_in"] == "2026.2"}
+        self.assertEqual(added, set(RELEASE_2026_2))
+        self.assertNotIn("no trading", nodes["ma.covenant.other"].data["canonical_terms"])
 
     def test_wave_two_trial_changes(self) -> None:
         """Wave 2 trial (2026-11-23): the general fiduciary out has a concept, and the efforts cue reaches two list gaps."""

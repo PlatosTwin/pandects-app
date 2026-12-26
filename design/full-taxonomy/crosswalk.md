@@ -409,7 +409,7 @@ The relation describes the new node compared with the older node.
 | `tax.8.5.1` | Other Tax Attributes | `tax.attribute.other` (exact) |
 | `tax.9.1.1` | Other / Unclassified Tax Provision | `tax.other.unclassified` (exact) |
 
-## M&A concepts with no older leaf (98)
+## M&A concepts with no older leaf (106)
 
 These concepts are new. No leaf of either older section tree has the same or a wider scope.
 
@@ -417,6 +417,8 @@ These concepts are new. No leaf of either older section tree has the same or a w
 - `ma.conduct.emergency_exception`: Emergency and Pandemic Exception
 - `ma.conduct.no_control`: No Control of the Other Party's Business
 - `ma.conduct.integration_planning`: Integration Planning; Systems Conversion
+- `ma.access.financial_statements`: Delivery of Financial Statements
+- `ma.access.no_contact`: No Contact with Customers, Suppliers or Employees
 - `ma.access.schedule_updates`: Disclosure Schedule Updates
 - `ma.consideration.election_proration`: Cash or Stock Election; Proration
 - `ma.consideration.buyer_securities`: Buyer Stock as Consideration; Reservation, Lock-Up and Registration
@@ -427,6 +429,7 @@ These concepts are new. No leaf of either older section tree has the same or a w
 - `ma.price_adjustment.dispute_resolution`: Independent Accountant Dispute Resolution
 - `ma.governance.post_closing`: Governance of the Combined Company
 - `ma.governance.resignations`: Resignations of Directors and Officers
+- `ma.no_trading`: No Trading in the SPAC's or Buyer's Securities
 - `ma.dividend_coordination`: Coordination of Dividends
 - `ma.rule_145_affiliates`: Rule 145 Affiliates; Affiliate Letters
 - `ma.restrictive.non_compete`: Non-Competition
@@ -463,6 +466,7 @@ These concepts are new. No leaf of either older section tree has the same or a w
 - `ma.def.losses`: "Losses" Definition
 - `ma.def.fundamental_reps`: "Fundamental Representations" Definition
 - `ma.recitals`: Preamble and Recitals
+- `ma.employee.new_equity_plan`: New Equity Incentive Plan
 - `ma.employee.section_280g`: Section 280G Stockholder Vote
 - `ma.employee.transfer`: Employee Transfers and Offers of Employment
 - `ma.financing.structure`: Financing Structure
@@ -480,7 +484,10 @@ These concepts are new. No leaf of either older section tree has the same or a w
 - `ma.attorneys_fees`: Attorneys' Fees
 - `ma.rep.title_to_shares`: Title to the Shares Being Sold
 - `ma.rep.required_vote`: Required Stockholder Vote
+- `ma.rep.stock_exchange_listing`: Stock Exchange Listing
+- `ma.rep.indebtedness`: Indebtedness, Guaranties and Credit Support
 - `ma.rep.receivables_inventory`: Accounts Receivable; Inventory
+- `ma.rep.foreign_person_status`: Foreign Person and National Security Status
 - `ma.rep.investment_company`: Investment Company Act Status; Emerging Growth Company (JOBS Act)
 - `ma.rep.government_contracts`: Government Contracts
 - `ma.rep.product_liability_warranty`: Product Liability; Product Warranty
@@ -490,6 +497,7 @@ These concepts are new. No leaf of either older section tree has the same or a w
 - `ma.rep.solvency`: Solvency
 - `ma.rep.investment_intent`: Investment Intent; Securities Law Status
 - `ma.rep.ownership_of_target_stock`: Ownership of Target Stock
+- `ma.rep.no_side_arrangements`: No Arrangements with Target Management or Stockholders
 - `ma.rep.merger_sub`: Merger Sub; No Prior Activities
 - `ma.rep.valid_issuance`: Valid Issuance of Buyer Shares
 - `ma.rep.banking`: Banking and Financial Institution Matters

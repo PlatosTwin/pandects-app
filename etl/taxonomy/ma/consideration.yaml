@@ -2,7 +2,7 @@
 # Source of truth for these nodes. Field reference: etl/taxonomy/README.md.
 # Validate with: python -m etl.domain.taxonomy_pack
 pack: ma
-release: '2026.1'
+release: '2026.2'
 branch:
   id: ma.nav.consideration
   label: Consideration and Payment Mechanics
@@ -485,6 +485,8 @@ concepts:
         Each outstanding Company RSU shall be assumed by Parent and converted into a Parent RSU covering
         a number of shares determined using the Exchange Ratio.
     exclusion_cues:
+      - >-
+        The adoption of a new equity plan is ma.employee.new_equity_plan.
       - The employee stock purchase plan is ma.equity.espp.
       - Warrants and convertible securities are ma.equity.warrants_convertibles.
       - Section 16 exemptions for these dispositions are ma.governance.section_16.

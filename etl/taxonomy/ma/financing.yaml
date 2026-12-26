@@ -2,7 +2,7 @@
 # Source of truth for these nodes. Field reference: etl/taxonomy/README.md.
 # Validate with: python -m etl.domain.taxonomy_pack
 pack: ma
-release: '2026.1'
+release: '2026.2'
 branch:
   id: ma.nav.financing
   label: Financing
@@ -251,6 +251,9 @@ concepts:
         and the Company shall not be required to incur any liability prior to the Closing or to take any
         action that would conflict with its Organizational Documents.
     exclusion_cues:
+      - >-
+        Financial statements that the buyer needs for its own SEC reports, and not for its debt financing,
+        are ma.access.financial_statements.
       - Repayment of the target's existing debt is ma.financing.payoff_letters.
       - >-
         In wave 1 this label also covers its part ma.financing.cooperation_costs, which wave 2 marks inside
