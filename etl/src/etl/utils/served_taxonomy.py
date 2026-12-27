@@ -47,8 +47,10 @@ PLACEHOLDER = "<placeholder>"
 _IDS_TABLE = "tmp_served_taxonomy_ids"
 _LISTS_TABLE = "tmp_served_taxonomy_lists"
 
+# The elements that become rows of `sections`: each section, and an article whose text has no
+# section of its own (its row carries the article's uuid).
 # A start tag, read attribute by attribute, so a ">" inside a title does not end it.
-_SECTION_TAG_RE = re.compile(r"""<section(?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*\s*/?>""")
+_SECTION_TAG_RE = re.compile(r"""<(?:section|article)(?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*\s*/?>""")
 _UUID_RE = re.compile(r"""\suuid\s*=\s*["']([^"']*)["']""")
 _STANDARD_ID_RE = re.compile(r"""(\sstandardId\s*=\s*)("[^"]*"|'[^']*')""")
 
@@ -236,10 +238,10 @@ def refresh_section_and_search_ids(conn: Connection, schema: str, agreement_uuid
 
 
 def set_section_standard_ids(xml_str: str, labels: Mapping[str, str | None]) -> tuple[str, dict[str, str | None]]:
-    """The XML with every section's `standardId` set, and the values it held before.
+    """The XML with `standardId` set on every section and article, and the values it held before.
 
-    A section that `labels` does not list gets the placeholder that the XML
-    builder writes. The returned map leaves out sections that held the
+    One that `labels` does not list gets the placeholder that the XML
+    builder writes. The returned map leaves out those that held the
     placeholder; None means that the attribute was absent. Only the attribute
     values change: every other byte of the XML stays.
     """

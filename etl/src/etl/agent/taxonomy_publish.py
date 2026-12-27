@@ -19,7 +19,8 @@ Steps, in order:
    both search tables, the tax clauses and their ids.
 5. `xml`: the `standardId` attributes of the latest XML, in parallel processes.
 6. `summary`: rebuild the summary tables.
-7. `verify`: count what is still legacy. Each count must be 0.
+7. `verify`: count rows that are still legacy or do not agree, and labeled
+   agreements with no search ids. Each count must be 0.
 
 Every step changes only rows that differ, so a run that stopped is run again
 from the start, and a second run changes nothing. After new labels are loaded,
@@ -337,6 +338,16 @@ def _verify(conn: Connection, schema: str) -> dict[str, int]:
             SELECT COUNT(*) FROM {schema}.latest_sections_search lss
             LEFT JOIN {schema}.latest_sections_search_standard_ids i ON i.section_uuid = lss.section_uuid
             WHERE lss.section_standard_ids IS NOT NULL AND i.section_uuid IS NULL""",
+        # The API says "no tax clauses" only for a record with `ma.*` ids here.
+        "labeled_agreements_without_search_ids": f"""
+            SELECT COUNT(*) FROM {schema}.taxonomy_labeled_agreements t
+            WHERE EXISTS (
+                SELECT 1 FROM {schema}.latest_sections_search lss WHERE lss.agreement_uuid = t.agreement_uuid
+            )
+              AND NOT EXISTS (
+                SELECT 1 FROM {schema}.latest_sections_search_standard_ids i
+                WHERE i.agreement_uuid = t.agreement_uuid
+            )""",
     }
     return {name: int(conn.execute(text(sql)).scalar() or 0) for name, sql in checks.items()}
 

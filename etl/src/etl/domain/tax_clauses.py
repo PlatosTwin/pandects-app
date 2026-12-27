@@ -27,6 +27,8 @@ _SPACE_RE = re.compile(r"\s+")
 _TEXT_BLOCK_RE = re.compile(r"<text>(.*?)</text>", re.DOTALL)
 _ENUMERATOR_RE = re.compile(r"^\(\s*([a-z])\s*\)\s*", re.IGNORECASE)
 _REP_ARTICLE_RE = re.compile(r"representations|warranties", re.IGNORECASE)
+# A tax representation: the branch, its groups and its provisions.
+_REP_ID_RE = re.compile(r"tax\.(?:rep\.|nav\.reps(?:\.|$))")
 # Quotes were copied by a model, so they can differ from the print in the shape of a quote mark or a dash.
 _PUNCTUATION = str.maketrans(
     {"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"', "\u2013": "-", "\u2014": "-", "\u2011": "-"}
@@ -69,8 +71,12 @@ def match_key(value: str) -> str:
     return _SPACE_RE.sub(" ", value.translate(_PUNCTUATION)).strip().casefold()
 
 
-def context_type_for_article(article_title: str | None) -> str:
-    return CONTEXT_REP if _REP_ARTICLE_RE.search(article_title or "") else CONTEXT_OPERATIVE
+def context_type_for(article_title: str | None, standard_ids: Iterable[str]) -> str:
+    """`rep_warranty` in a representations article, or when every id is a tax representation."""
+    if _REP_ARTICLE_RE.search(article_title or ""):
+        return CONTEXT_REP
+    ids = tuple(standard_ids)
+    return CONTEXT_REP if ids and all(_REP_ID_RE.match(i) for i in ids) else CONTEXT_OPERATIVE
 
 
 def _paragraphs(xml_content: str) -> list[_Paragraph]:
@@ -110,7 +116,6 @@ def build_tax_clauses(
         else:
             in_paragraph.setdefault(index, []).append(item.concept_id)
 
-    context_type = context_type_for_article(article_title)
     clauses: list[TaxClause] = []
     for index in sorted(in_paragraph):
         paragraph = paragraphs[index]
@@ -124,7 +129,7 @@ def build_tax_clauses(
                 end_char=paragraph.end_char,
                 clause_text=paragraph.text,
                 source_method=SOURCE_PARAGRAPH,
-                context_type=context_type,
+                context_type=context_type_for(article_title, in_paragraph[index]),
                 standard_ids=_distinct(in_paragraph[index]),
             )
         )
@@ -138,7 +143,7 @@ def build_tax_clauses(
                 end_char=len(xml_content),
                 clause_text=quote,
                 source_method=SOURCE_QUOTE,
-                context_type=context_type,
+                context_type=context_type_for(article_title, concept_ids),
                 standard_ids=_distinct(concept_ids),
             )
         )
