@@ -39,6 +39,7 @@ from backend.models.main_db import (
     standard_id_filter_expr,
     year_from_filing_date_value,
 )
+from backend.services.taxonomy_service import TAXONOMY_FILTER_NOTES
 from backend.core.runtime_utils import (
     dedupe_preserve_order,
     pagination_metadata,
@@ -203,7 +204,7 @@ def _sections_interpretation_payload(
             "Text search is case-insensitive and literal; a trailing `*` performs word-prefix matching."
         )
     if taxonomy_filters:
-        notes.append("Taxonomy filters reflect clause-family assignments and may act as proxies for broader legal concepts.")
+        notes.extend(TAXONOMY_FILTER_NOTES)
     if total_count_is_approximate:
         if count_method == "fulltext_candidate_count":
             notes.append(

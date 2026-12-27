@@ -496,8 +496,10 @@ _PROMPT_TEMPLATES: tuple[dict[str, object], ...] = (
             "2. Map the focus to taxonomy nodes with `suggest_clause_families`, then call `search_sections`\n"
             "   with those standard_ids, agreement_uuid, and include_snippet=true. When the focus includes\n"
             "   literal drafting language, also pass it as text_query to narrow the results and focus snippets\n"
-            "   directly. Fall back to `list_agreement_sections` + `get_section` only for full authoritative text.\n"
-            "3. For tax structure specifically, call `get_agreement_tax_clauses` (dotted `tax.*` ids only).\n"
+            "   directly. If a standard_id filter finds nothing, repeat the search with text_query and no\n"
+            "   standard_id: labels cover part of the agreements. Fall back to `list_agreement_sections` +\n"
+            "   `get_section` only for full authoritative text.\n"
+            "3. For tax structure specifically, call `get_agreement_tax_clauses` (`tax.*` ids only).\n"
             "4. Present a table: Deal A vs Deal B across structure, consideration, conditions, covenants, remedies, and the focus area.\n"
             "5. Call out material divergences and explain likely negotiating rationale."
         ),
@@ -521,10 +523,14 @@ _PROMPT_TEMPLATES: tuple[dict[str, object], ...] = (
             "2. Call `list_filter_options` to confirm which filter values exist for the hinted dimensions.\n"
             "3. Call `search_sections` with the taxonomy match plus filters. Add text_query when the concept\n"
             "   includes literal drafting language, and pass include_snippet=true so the matching text arrives\n"
-            "   with each result. Use count_mode=exact when reporting section or agreement prevalence.\n"
+            "   with each result. If a standard_id filter finds nothing, repeat the search with text_query and\n"
+            "   no standard_id. Use count_mode=exact when reporting section or agreement prevalence.\n"
             "4. Cluster the returned snippets by drafting pattern. Only call `get_section` where the excerpt is\n"
             "   too narrow to classify — a follow-up snippet call for sections you just searched is redundant.\n"
-            "5. Deliver: (a) the taxonomy nodes used, (b) prevalence of each drafting variant, (c) illustrative excerpts with citations."
+            "5. Deliver: (a) the taxonomy nodes used, (b) prevalence of each drafting variant, (c) illustrative excerpts with citations.\n"
+            "   State prevalence among labeled agreements only, because labels cover part of the agreements.\n"
+            "   To count them, call `search_agreements` with the filters and every top-level `standard_id`\n"
+            "   of `get_clause_taxonomy`."
         ),
     },
     {

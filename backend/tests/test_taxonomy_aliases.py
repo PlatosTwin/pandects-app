@@ -1,0 +1,197 @@
+"""suggest_clause_families against the taxonomy that the site serves.
+
+The tree is built from the pack files in etl/taxonomy, the source of the served
+taxonomy tables, so a renamed or removed node fails here before it is released.
+"""
+
+import unittest
+from functools import cache
+from pathlib import Path
+from typing import cast
+from unittest.mock import MagicMock, patch
+
+import yaml
+
+from backend.mcp.tools import shared
+from backend.mcp.tools.shared import _TaxonomyEntry, _match_form
+from backend.mcp.tools.taxonomy_aliases import TAXONOMY_ALIASES, UNLABELED_GROUP_IDS
+
+_PACK_ROOT = Path(__file__).resolve().parents[2] / "etl" / "taxonomy"
+_PACK_BY_TAXONOMY = {"clauses": "ma", "tax_clauses": "tax"}
+
+# (concept, the node that must rank first). A group ranks first where its label is the
+# concept: a filter on a group includes every node below it.
+_CLAUSE_CASES = (
+    ("termination fee", "ma.termination.fee.target"),
+    ("break-up fee", "ma.termination.fee.target"),
+    ("reverse termination fee", "ma.termination.fee.reverse"),
+    ("Reverse Termination Fees", "ma.termination.fee.reverse"),
+    ("MAE", "ma.mae.definition"),
+    ("material adverse effect", "ma.mae.definition"),
+    ("MAE carveouts", "ma.mae.carveout"),
+    ("disproportionate effects", "ma.mae.disproportionate_effect"),
+    ("no-shop", "ma.noshop.non_solicitation"),
+    ("go-shop", "ma.noshop.go_shop"),
+    ("matching rights", "ma.recommendation.match_right"),
+    ("fiduciary out", "ma.recommendation.change_superior_proposal"),
+    ("intervening event", "ma.recommendation.change_intervening_event"),
+    ("earnout", "ma.consideration.earnout"),
+    ("earn-out", "ma.consideration.earnout"),
+    ("escrow", "ma.indemn.escrow"),
+    ("R&W insurance", "ma.nav.indemnification.insurance"),
+    ("representations and warranties insurance", "ma.indemn.rwi"),
+    ("specific performance", "ma.specific_performance"),
+    ("outside date", "ma.termination.outside_date"),
+    ("drop-dead date", "ma.termination.outside_date"),
+    ("drag-along", "ma.approval.voting_agreements"),
+    ("appraisal rights", "ma.exchange.dissenting_shares"),
+    ("HSR", "ma.regulatory.antitrust_filings"),
+    ("HSR filing", "ma.regulatory.antitrust_filings"),
+    ("hell or high water", "ma.regulatory.remedies"),
+    ("CFIUS", "ma.regulatory.cfius"),
+    ("non-compete", "ma.restrictive.non_compete"),
+    ("D&O indemnification", "ma.dando.indemnification"),
+    ("D&O tail insurance", "ma.dando.tail_insurance"),
+    ("sandbagging", "ma.indemn.sandbagging"),
+    ("fraud carveout", "ma.def.fraud"),
+    ("fraud carve-out", "ma.def.fraud"),
+    ("working capital adjustment", "ma.price_adjustment.mechanism"),
+    ("debt financing cooperation", "ma.financing.cooperation"),
+    ("guaranties", "ma.financing.limited_guarantee"),
+    ("limited guaranty", "ma.financing.limited_guarantee"),
+    ("listing", "ma.listing.stock_exchange"),
+    ("governing law", "ma.governing_law"),
+    ("choice of law", "ma.governing_law"),
+    ("definitions", "ma.nav.definitions"),
+    ("release", "ma.release"),
+    ("indemnification cap", "ma.indemn.cap"),
+    ("materiality scrape", "ma.indemn.materiality_scrape"),
+    ("reasonable best efforts", "ma.efforts.general"),
+)
+_TAX_CASES = (
+    ("338(h)(10)", "tax.election.338h10"),
+    ("338(h)(10) election", "tax.election.338h10"),
+    ("336(e)", "tax.election.338h10"),
+    ("section 336(e) election", "tax.election.338h10"),
+    ("transfer taxes", "tax.nav.transfer_withholding.transfer"),
+    ("straddle periods", "tax.nav.indemnity.straddle"),
+    ("tax contests", "tax.nav.compliance.contests"),
+    ("FIRPTA", "tax.rep.firpta"),
+    ("Section 382", "tax.attribute.section_382"),
+    ("tax-free reorganization", "tax.treatment.reorganization"),
+    ("purchase price allocation", "tax.nav.deal.allocation"),
+    ("tax refunds", "tax.refund.ownership"),
+    ("net operating losses", "tax.attribute.nol"),
+)
+
+
+@cache
+def pack_entries(taxonomy: str) -> tuple[_TaxonomyEntry, ...]:
+    """The pack's nodes as the backend reads them from the three level tables."""
+    labels: dict[str, str] = {}
+    parents: dict[str, str] = {}
+    for path in sorted((_PACK_ROOT / _PACK_BY_TAXONOMY[taxonomy]).glob("*.yaml")):
+        document = cast(dict[str, object], yaml.safe_load(path.read_text(encoding="utf-8")))
+        nodes = [
+            document["branch"],
+            *cast(list[object], document.get("groups") or []),
+            *cast(list[object], document.get("concepts") or []),
+        ]
+        for node in cast(list[dict[str, object]], nodes):
+            node_id = cast(str, node["id"])
+            labels[node_id] = cast(str, node["label"])
+            if node.get("nav_parent"):
+                parents[node_id] = cast(str, node["nav_parent"])
+
+    def label_path(node_id: str) -> tuple[str, ...]:
+        parent = parents.get(node_id)
+        above = label_path(parent) if parent else ()
+        return (*above, labels[node_id])
+
+    entries = [_TaxonomyEntry(node_id, label, label_path(node_id)) for node_id, label in labels.items()]
+    return tuple(sorted(entries, key=lambda entry: (len(entry.path), entry.path)))
+
+
+def suggest(concept: str, taxonomy: str) -> list[dict[str, object]]:
+    with patch.object(shared, "_taxonomy_entries", return_value=list(pack_entries(taxonomy))):
+        return shared._ranked_taxonomy_matches(
+            deps=MagicMock(), concept=concept, taxonomy=taxonomy, top_k=5
+        )
+
+
+class TaxonomyAliasTests(unittest.TestCase):
+    def test_common_concepts_rank_the_right_node_first(self) -> None:
+        for taxonomy, cases in (("clauses", _CLAUSE_CASES), ("tax_clauses", _TAX_CASES)):
+            for concept, expected in cases:
+                with self.subTest(concept=concept):
+                    matches = suggest(concept, taxonomy)
+                    ranked = [match["standard_id"] for match in matches]
+                    self.assertEqual(ranked[0], expected, ranked)
+                    self.assertEqual(matches[0]["fit"], "canonical")
+                    self.assertEqual(matches[0]["confidence"], "high")
+
+    def test_no_alias_is_the_label_of_another_node(self) -> None:
+        # Only an equal name scores 1.0, so each label ranks its own node first
+        # as long as no other node claims that name as an alias.
+        for taxonomy in _PACK_BY_TAXONOMY:
+            entries = pack_entries(taxonomy)
+            node_by_label = {_match_form(entry.label): entry.standard_id for entry in entries}
+            for entry in entries:
+                for alias in TAXONOMY_ALIASES.get(entry.standard_id, ()):
+                    owner = node_by_label.get(_match_form(alias), entry.standard_id)
+                    self.assertEqual(owner, entry.standard_id, alias)
+
+    def test_canonical_coverage_means_that_the_first_match_is_canonical(self) -> None:
+        concepts = [concept for concept, _ in (*_CLAUSE_CASES, *_TAX_CASES)]
+        for taxonomy in _PACK_BY_TAXONOMY:
+            labels = [entry.label for entry in pack_entries(taxonomy)]
+            words = {word for label in labels for word in label.split() if len(word) > 3}
+            for concept in (*concepts, *labels, *sorted(words)):
+                matches = suggest(concept, taxonomy)
+                is_canonical = shared._taxonomy_coverage(matches)[0] == "canonical"
+                first_fit = matches[0]["fit"] if matches else None
+                self.assertEqual(is_canonical, first_fit == "canonical", (taxonomy, concept))
+
+    def test_a_group_without_labels_is_not_suggested(self) -> None:
+        self.assertNotIn(
+            "ma.nav.covenants.tax", [match["standard_id"] for match in suggest("tax matters", "clauses")]
+        )
+        self.assertNotEqual(shared._taxonomy_coverage(suggest("tax matters", "clauses"))[0], "canonical")
+        self.assertEqual(suggest("tax matters", "tax_clauses")[0]["fit"], "canonical")
+
+    def test_the_groups_without_labels_are_the_groups_without_children(self) -> None:
+        groups: set[str] = set()
+        parents: set[str] = set()
+        for pack in _PACK_BY_TAXONOMY.values():
+            for path in (_PACK_ROOT / pack).glob("*.yaml"):
+                document = cast(dict[str, object], yaml.safe_load(path.read_text(encoding="utf-8")))
+                document_groups = cast(list[dict[str, object]], document.get("groups") or [])
+                concepts = cast(list[dict[str, object]], document.get("concepts") or [])
+                groups.update(cast(str, node["id"]) for node in document_groups)
+                parents.update(cast(str, node.get("nav_parent")) for node in (*document_groups, *concepts))
+        self.assertEqual(groups - parents, UNLABELED_GROUP_IDS)
+
+    def test_a_concept_outside_the_taxonomy_is_reported_as_weak(self) -> None:
+        coverage, _ = shared._taxonomy_coverage(suggest("zzzq unrelated xyzzy", "clauses"))
+        self.assertEqual(coverage, "weak")
+
+    def test_every_alias_key_is_a_node(self) -> None:
+        node_ids = {entry.standard_id for name in _PACK_BY_TAXONOMY for entry in pack_entries(name)}
+        self.assertEqual(sorted(set(TAXONOMY_ALIASES) - node_ids), [])
+
+    def test_an_alias_belongs_to_one_node(self) -> None:
+        owners: dict[str, set[str]] = {}
+        for node_id, aliases in TAXONOMY_ALIASES.items():
+            for alias in aliases:
+                self.assertEqual(alias, alias.lower())
+                owners.setdefault(_match_form(alias), set()).add(node_id)
+        self.assertEqual({alias: ids for alias, ids in owners.items() if len(ids) > 1}, {})
+
+    def test_the_tree_has_at_most_three_levels(self) -> None:
+        # The served tables hold three levels, and the site and the API read no more.
+        for taxonomy in _PACK_BY_TAXONOMY:
+            self.assertLessEqual(max(len(entry.path) for entry in pack_entries(taxonomy)), 3)
+
+
+if __name__ == "__main__":
+    unittest.main()

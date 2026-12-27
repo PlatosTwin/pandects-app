@@ -47,6 +47,8 @@ export interface SearchResultsPanelProps {
   /** Tax mode: compare the selected clauses. */
   onCompare?: () => void;
   emptyState: ReactNode;
+  /** Added to the "no matches" message, for example about the clause-type filter. */
+  noMatchesNote?: string | null;
   results: ReactNode;
   pagination: ReactNode;
   skeleton: ReactNode;
@@ -235,7 +237,7 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
         ) : resultsLength === 0 ? (
           <EmptyState
             title={`No ${MODE_NOUNS[mode].many} match these filters`}
-            body="Remove a filter or try a different keyword."
+            body={["Remove a filter or try a different keyword.", props.noMatchesNote].filter(Boolean).join(" ")}
           />
         ) : (
           <>

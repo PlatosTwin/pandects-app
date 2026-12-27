@@ -15,6 +15,7 @@ from werkzeug.exceptions import BadRequest
 
 from backend.core.pagination import AUTHENTICATED_MAX_PAGE_SIZE, clamp_page_size
 from backend.mcp.tools.constants import _STRUCTURED_FILTER_ARRAY_FIELDS
+from backend.mcp.tools.taxonomy_aliases import TAXONOMY_ALIASES, UNLABELED_GROUP_IDS
 from backend.services.filtering import agreement_is_public_eligible_expr
 from backend.services.agreements_service import (
     industry_pairings,
@@ -23,7 +24,7 @@ from backend.services.agreements_service import (
 )
 from backend.services.reference_labels import naics_label_by_code, resolve_naics_label
 from backend.services.snippets import extract_text_from_xml, focused_snippet
-from backend.services.taxonomy_service import build_taxonomy_tree
+from backend.services.taxonomy_service import TAXONOMY_FILTER_NOTES, build_taxonomy_tree
 from backend.routes.deps import AgreementsDeps, ReferenceDataDeps
 from backend.schemas.public_api import AgreementsBulkArgsPayload
 from backend.models.main_db import agreement_latest_xml_join_condition
@@ -239,6 +240,30 @@ def _interpretation_payload(
     return payload
 
 
+# Ids of the taxonomy that release 2026.2 replaced: 16 hex digits for clause families,
+# numbers after "tax." for tax clauses. Saved links and agent prompts still hold them.
+_REPLACED_TAXONOMY_ID_RE = re.compile(r"^([0-9a-f]{16}|tax(\.\d+)+)$")
+
+
+def replaced_taxonomy_id_note(unrecognized: list[str]) -> str:
+    """A sentence to append when an unrecognized id has the replaced taxonomy's form."""
+    if not any(_REPLACED_TAXONOMY_ID_RE.match(standard_id) for standard_id in unrecognized):
+        return ""
+    return (
+        " Ids that are 16 hex characters or tax.<numbers> belong to an earlier taxonomy "
+        "and no longer match anything."
+    )
+
+
+def unrecognized_standard_ids_note(unrecognized: list[str]) -> str:
+    return (
+        "Ignored unrecognized standard_id(s): "
+        + ", ".join(unrecognized)
+        + ". Use get_clause_taxonomy or suggest_clause_families to obtain valid taxonomy IDs."
+        + replaced_taxonomy_id_note(unrecognized)
+    )
+
+
 def _agreement_filter_interpretation(
     parsed_args: AgreementsBulkArgsPayload,
     *,
@@ -292,13 +317,9 @@ def _agreement_filter_interpretation(
             heuristics_used.append("prefix_name_match")
             notes.append("The free-text query uses prefix matching on target and acquirer names.")
     if taxonomy_filters:
-        notes.append("Taxonomy filters reflect clause-family assignments and may act as proxies for broader legal concepts.")
+        notes.extend(TAXONOMY_FILTER_NOTES)
     if unrecognized_standard_ids:
-        notes.append(
-            "Ignored unrecognized standard_id(s): "
-            + ", ".join(unrecognized_standard_ids)
-            + ". Use get_clause_taxonomy or suggest_clause_families to obtain valid taxonomy IDs."
-        )
+        notes.append(unrecognized_standard_ids_note(unrecognized_standard_ids))
     return _interpretation_payload(
         applied_filters=applied_filters,
         taxonomy_filters=taxonomy_filters,
@@ -317,47 +338,6 @@ class _TaxonomyEntry:
 
 _WHITESPACE_RE = re.compile(r"\s+")
 _TAG_RE = re.compile(r"<[^>]+>")
-_CONCEPT_SYNONYM_HINTS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
-    (
-        ("material adverse", "mae", "material adverse effect", "material adverse change"),
-        (
-            "mae",
-            "material adverse effect",
-            "material adverse change",
-            "mae carveouts",
-            "disproportionate effects",
-            "carveout provisions",
-        ),
-    ),
-    (
-        ("fiduciary", "recommendation", "superior proposal", "intervening event"),
-        (
-            "fiduciary out",
-            "change of recommendation",
-            "superior proposal",
-            "intervening event",
-            "matching rights",
-        ),
-    ),
-    (
-        ("no shop", "no-shop", "solicit", "solicitation"),
-        (
-            "no shop",
-            "no-shop",
-            "non solicitation",
-            "non-solicitation",
-            "matching rights",
-        ),
-    ),
-    (
-        ("specific performance", "equitable relief"),
-        ("specific performance", "equitable relief"),
-    ),
-    (
-        ("antitrust", "regulatory", "hell or high water", "efforts"),
-        ("antitrust efforts", "regulatory efforts", "hell or high water", "reasonable best efforts"),
-    ),
-)
 
 
 def _normalized_text(value: object) -> str:
@@ -366,13 +346,6 @@ def _normalized_text(value: object) -> str:
     lowered = value.lower().replace("&", " and ")
     cleaned = re.sub(r"[^a-z0-9]+", " ", lowered)
     return _WHITESPACE_RE.sub(" ", cleaned).strip()
-
-
-def _normalized_tokens(value: object) -> set[str]:
-    normalized = _normalized_text(value)
-    if normalized == "":
-        return set()
-    return {token for token in normalized.split(" ") if token}
 
 
 def _taxonomy_entries(
@@ -446,51 +419,62 @@ def _taxonomy_entries(
     return sorted(entries, key=lambda entry: (len(entry.path), entry.path))
 
 
+def _match_form(value: object) -> str:
+    """Normalized text with plural endings dropped, for whole-word comparison."""
+    return " ".join(
+        token[:-1] if len(token) > 3 and token.endswith("s") and not token.endswith("ss") else token
+        for token in _normalized_text(value).split(" ")
+        if token
+    )
+
+
+def _contains_words(haystack: str, needle: str) -> bool:
+    return f" {needle} " in f" {haystack} "
+
+
 def _taxonomy_alias_terms(entry: _TaxonomyEntry) -> tuple[str, ...]:
-    path_text = " ".join(entry.path)
-    normalized_path = _normalized_text(path_text)
-    aliases: set[str] = set()
-    for trigger_terms, alias_terms in _CONCEPT_SYNONYM_HINTS:
-        if any(trigger in normalized_path for trigger in trigger_terms):
-            aliases.update(alias_terms)
-    return tuple(sorted(aliases))
+    return TAXONOMY_ALIASES.get(entry.standard_id, ())
 
 
 def _score_taxonomy_entry(entry: _TaxonomyEntry, concept: str) -> tuple[float, list[str]]:
-    concept_normalized = _normalized_text(concept)
-    concept_tokens = _normalized_tokens(concept)
-    if concept_normalized == "":
+    """Score one node for a concept, from 0 to 1, with the terms that matched.
+
+    The node's own names (label and aliases) outrank its path: every node under
+    "Termination" has that word in its path, but only some are about it.
+    """
+    concept_form = _match_form(concept)
+    if concept_form == "":
         return 0.0, []
+    concept_tokens = set(concept_form.split(" "))
 
-    search_terms = [entry.label, " > ".join(entry.path), *_taxonomy_alias_terms(entry)]
-    matched_terms: list[str] = []
-    best_ratio = 0.0
-    token_overlap_bonus = 0.0
-
-    for term in search_terms:
-        term_normalized = _normalized_text(term)
-        if term_normalized == "":
+    own_terms = (entry.label, *_taxonomy_alias_terms(entry))
+    search_terms = own_terms if len(entry.path) < 2 else (*own_terms, " > ".join(entry.path))
+    scored_terms: list[tuple[float, str]] = []
+    best_score = 0.0
+    for index, term in enumerate(search_terms):
+        term_form = _match_form(term)
+        if term_form == "":
             continue
-        ratio = SequenceMatcher(None, concept_normalized, term_normalized).ratio()
-        if ratio > best_ratio:
-            best_ratio = ratio
-        if concept_normalized in term_normalized or term_normalized in concept_normalized:
-            matched_terms.append(term)
-            best_ratio = max(best_ratio, 0.95)
-        overlap = concept_tokens & _normalized_tokens(term)
-        if overlap:
-            token_overlap_bonus = max(token_overlap_bonus, len(overlap) / max(len(concept_tokens), 1))
-            if term not in matched_terms:
-                matched_terms.append(term)
-
-    score = round((best_ratio * 0.7) + (token_overlap_bonus * 0.3), 4)
-    return score, matched_terms[:4]
+        ratio = SequenceMatcher(None, concept_form, term_form).ratio()
+        overlap = concept_tokens & set(term_form.split(" "))
+        contained = _contains_words(term_form, concept_form) or _contains_words(concept_form, term_form)
+        if contained:
+            floor = 0.95 if index < len(own_terms) else 0.8
+            ratio = floor + (1 - floor) * ratio if index < len(own_terms) else max(ratio, floor)
+        term_score = (ratio * 0.7) + (len(overlap) / len(concept_tokens) * 0.3)
+        best_score = max(best_score, term_score)
+        if contained or overlap:
+            scored_terms.append((term_score, term))
+    scored_terms.sort(key=lambda item: -item[0])
+    return round(best_score, 4), [term for _, term in scored_terms[:4]]
 
 
 def _taxonomy_fit(score: float, *, matched_terms: list[str], entry: _TaxonomyEntry, concept: str) -> str:
-    concept_normalized = _normalized_text(concept)
-    entry_label = _normalized_text(entry.label)
-    if concept_normalized and concept_normalized in entry_label:
+    concept_form = _match_form(concept)
+    if concept_form and (
+        _contains_words(_match_form(entry.label), concept_form)
+        or any(_match_form(alias) == concept_form for alias in _taxonomy_alias_terms(entry))
+    ):
         return "canonical"
     if matched_terms and score >= 0.75:
         return "proxy"
@@ -545,8 +529,7 @@ def _taxonomy_coverage(matches: list[dict[str, object]]) -> tuple[str, str]:
         "weak",
         "No close taxonomy match. The returned nodes are broad, nearest-neighbor "
         "matches that may be adjacent to — or even the opposite of — the requested "
-        "concept (for example, 'go-shop' only surfaces the distinct 'no-shop' node). "
-        "Treat them as leads to verify in section text, not equivalents, and consider "
+        "concept. Treat them as leads to verify in section text, not equivalents, and consider "
         "that this concept may not be a separate clause family in the taxonomy.",
     )
 
@@ -573,18 +556,24 @@ def _ranked_taxonomy_matches(
             deps=deps,
         )
 
-    scored: list[tuple[float, _TaxonomyEntry, list[str]]] = []
+    scored: list[tuple[float, str, _TaxonomyEntry, list[str]]] = []
     for entry in entries:
+        if entry.standard_id in UNLABELED_GROUP_IDS:
+            continue
         score, matched_terms = _score_taxonomy_entry(entry, concept)
         if score > 0:
-            scored.append((score, entry, matched_terms))
-    scored.sort(key=lambda item: (-item[0], len(item[1].path), item[1].path))
+            fit = _taxonomy_fit(score, matched_terms=matched_terms, entry=entry, concept=concept)
+            scored.append((score, fit, entry, matched_terms))
+    # A canonical node comes first even when an alias of another node scores higher:
+    # "release" is in "press release", but it names the release of claims.
+    scored.sort(
+        key=lambda item: (item[1] != "canonical", -item[0], len(item[2].path), item[2].path)
+    )
 
     qualified_label_by_id = _qualified_labels_by_standard_id(entries)
 
     results: list[dict[str, object]] = []
-    for score, entry, matched_terms in scored[:top_k]:
-        fit = _taxonomy_fit(score, matched_terms=matched_terms, entry=entry, concept=concept)
+    for score, fit, entry, matched_terms in scored[:top_k]:
         qualified_label = qualified_label_by_id.get(entry.standard_id, entry.label)
         results.append(
             {

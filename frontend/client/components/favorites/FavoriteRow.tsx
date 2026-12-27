@@ -40,6 +40,9 @@ import {
   type SectionDetails,
 } from "./types";
 
+/** A section can carry about 25 types; the rest are counted, with their names in the tooltip. */
+const MAX_TYPE_BADGES = 6;
+
 export function FavoriteRow({
   fav,
   agreement,
@@ -212,7 +215,7 @@ export function FavoriteRow({
             <div className="space-y-2 rounded-md border bg-muted/20 p-3">
               {labeledSectionTypes.length > 0 ? (
                 <div className="flex flex-wrap gap-1.5">
-                  {labeledSectionTypes.map(({ id, label }) => (
+                  {labeledSectionTypes.slice(0, MAX_TYPE_BADGES).map(({ id, label }) => (
                     <Badge
                       key={id}
                       variant="outline"
@@ -222,6 +225,17 @@ export function FavoriteRow({
                       <span className="truncate">{label}</span>
                     </Badge>
                   ))}
+                  {labeledSectionTypes.length > MAX_TYPE_BADGES ? (
+                    <span
+                      className="self-center text-xs text-muted-foreground"
+                      title={labeledSectionTypes
+                        .slice(MAX_TYPE_BADGES)
+                        .map(({ label }) => label)
+                        .join("; ")}
+                    >
+                      +{labeledSectionTypes.length - MAX_TYPE_BADGES} more
+                    </span>
+                  ) : null}
                 </div>
               ) : null}
               {(sectionArticleTitle || sectionTitle) && (

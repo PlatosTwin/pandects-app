@@ -154,11 +154,11 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
             "type": "array",
             "items": {"type": "string"},
             "description": (
-                "Tax-clause taxonomy standard IDs (dotted `tax.*` ids from "
+                "Tax-clause taxonomy standard IDs (`tax.*` ids from "
                 "get_tax_clause_taxonomy or suggest_clause_families with taxonomy='tax_clauses'). "
                 "Parent ids expand to include their descendant tax nodes."
             ),
-            "examples": [["tax.1.1.1"]],
+            "examples": [["tax.treatment.reorganization"]],
         },
         "count_mode": {
             "type": "string",
@@ -217,7 +217,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="search_agreements",
             title="Search agreements",
-            description="Find merger agreements by target/acquirer name, year, counsel, industry, deal type, any of the standard M&A filters, or by clause taxonomy (standard_id). Passing standard_id filters to agreements that contain at least one section tagged with that taxonomy node — this is the efficient way to find all deals with a specific clause type without paginating search_sections. Best for exploratory discovery where you may combine a free-text hint with structured filters. For deep pagination or bulk exports of a known filter set, use list_agreements instead. Rows are slim (agreement_uuid, year, target, acquirer, filing_date, url, verified, section_count, target_counsel, acquirer_counsel) — use list_agreements when you need full deal metadata. `verified` is a metadata human-verification flag, distinct from XML-structure verification during ingestion. Every row reports target_counsel/acquirer_counsel (canonical firm names by side) so a counsel filter's match is attributable to a side. Pass fields=[...] to project each row down to only the keys you need.",
+            description="Find merger agreements by target/acquirer name, year, counsel, industry, deal type, any of the standard M&A filters, or by clause taxonomy (standard_id). Passing standard_id filters to labeled agreements that contain at least one section tagged with that taxonomy node (labels cover part of the agreements) — this is the efficient way to find all deals with a specific clause type without paginating search_sections. Best for exploratory discovery where you may combine a free-text hint with structured filters. For deep pagination or bulk exports of a known filter set, use list_agreements instead. Rows are slim (agreement_uuid, year, target, acquirer, filing_date, url, verified, section_count, target_counsel, acquirer_counsel) — use list_agreements when you need full deal metadata. `verified` is a metadata human-verification flag, distinct from XML-structure verification during ingestion. Every row reports target_counsel/acquirer_counsel (canonical firm names by side) so a counsel filter's match is attributable to a side. Pass fields=[...] to project each row down to only the keys you need.",
             input_schema=_without_properties(
                 _schema_input_schema(search_agreements_schema, field_overrides=search_agreements_overrides),
                 # Merged in from AgreementsBulkArgsSchema, but _search_agreements pages by
@@ -228,7 +228,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
             examples=(
                 {"description": "Find agreements involving a target counsel.", "arguments": {"target_counsel": ["Wachtell, Lipton, Rosen & Katz"]}},
                 {"description": "Combine a text lookup with a year filter.", "arguments": {"query": "Target", "year": [2020]}},
-                {"description": "Find all agreements containing a go-shop or no-shop clause by taxonomy id.", "arguments": {"standard_id": ["1a7aeab47932d0d4"]}},
+                {"description": "Find all agreements containing a go-shop or no-shop clause by taxonomy id.", "arguments": {"standard_id": ["ma.nav.deal_protection.no_shop"]}},
                 {"description": "Project a slim row for bulk scanning.", "arguments": {"query": "Target", "fields": ["agreement_uuid", "url"]}},
             ),
             response_examples=(
@@ -253,20 +253,21 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
             input_schema=_schema_input_schema(McpSectionsArgsSchema(), field_overrides=sections_search_overrides),
             output_schema=_search_sections_output_schema(),
             examples=(
-                {"description": "Find sections by taxonomy id.", "arguments": {"standard_id": ["5e59453aaa9255c4"], "page_size": 10}},
+                {"description": "Find sections by taxonomy id.", "arguments": {"standard_id": ["ma.governing_law"], "page_size": 10}},
                 {"description": "Search for a literal phrase across section text.", "arguments": {"text_query": "reasonable best efforts", "text_match_mode": "phrase", "include_snippet": True, "page_size": 10}},
-                {"description": "Combine a word-prefix query with taxonomy and deal filters.", "arguments": {"text_query": "sandbag*", "text_match_mode": "all_terms", "standard_id": ["5e59453aaa9255c4"], "year_min": 2020, "include_snippet": True}},
-                {"description": "Map a concept to taxonomy first, then search by the returned standard_id.", "arguments": {"standard_id": ["1a7aeab47932d0d4"], "metadata": ["deal_type"]}},
-                {"description": "Read clause language directly from the search result, with no follow-up snippet call.", "arguments": {"standard_id": ["4207f2e8f6698935"], "include_snippet": True, "snippet_focus_terms": ["termination fee"], "page_size": 10}},
+                {"description": "Combine a word-prefix query with taxonomy and deal filters.", "arguments": {"text_query": "sandbag*", "text_match_mode": "all_terms", "standard_id": ["ma.nav.indemnification.limits"], "year_min": 2020, "include_snippet": True}},
+                {"description": "Map a concept to taxonomy first, then search by the returned standard_id.", "arguments": {"standard_id": ["ma.nav.deal_protection.no_shop"], "metadata": ["deal_type"]}},
+                {"description": "Read clause language directly from the search result, with no follow-up snippet call.", "arguments": {"standard_id": ["ma.termination.fee.target"], "include_snippet": True, "snippet_focus_terms": ["termination fee"], "page_size": 10}},
                 {"description": "Get exact matching-section and distinct-agreement totals.", "arguments": {"text_query": "termination fee", "text_match_mode": "phrase", "count_mode": "exact", "page_size": 10}},
             ),
             response_examples=(
-                {"description": "Section search result page.", "content": {"results": [{"section_uuid": "00000000-0000-0000-0000-000000000001", "agreement_uuid": "a1", "standard_id": ["5e59453aaa9255c4"]}], "access": {"tier": "mcp"}}},
+                {"description": "Section search result page.", "content": {"results": [{"section_uuid": "00000000-0000-0000-0000-000000000001", "agreement_uuid": "a1", "standard_id": ["ma.governing_law"]}], "access": {"tier": "mcp"}}},
             ),
             scopes=("sections:search",),
             selection_hint="Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.",
             negative_guidance=(
                 "Do not use this tool as a source of normalized document-level facts; it returns clause text and metadata attached to matching sections.",
+                "Do not treat a missing taxonomy hit as proof that an agreement lacks the clause: labels cover part of the agreements. Check with text_query.",
                 "Do not assume taxonomy hits are always canonical for the user concept; inspect interpretation notes, and the concept_notes section of get_server_capabilities, first.",
                 "Do not treat literal text search as semantic search: use suggest_clause_families for concepts and text_query for words or phrases that should actually appear in the clause.",
                 "Do not pass raw boolean-search operators, leading wildcards, or infix wildcards. Choose text_match_mode and use only a trailing * for word-prefix matching.",
@@ -282,21 +283,21 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="search_tax_clauses",
             title="Search tax clauses",
-            description="Search individual tax clauses (clause-level text) across the corpus by tax-clause taxonomy node (tax_standard_id) and the same structured M&A filters as search_sections. This is the corpus-wide entry point for the tax taxonomy: go from a plain-English tax concept to a tax node with suggest_clause_families(taxonomy='tax_clauses') (or browse get_tax_clause_taxonomy), then pass the resulting dotted `tax.*` id here. Returns extracted tax-clause language with agreement context. Excludes clauses inside representations & warranties by default; pass include_rep_warranty=true to include them. Use get_agreement_tax_clauses / get_section_tax_clauses when you already have a specific agreement or section UUID.",
+            description="Search individual tax clauses (clause-level text) across the corpus by tax-clause taxonomy node (tax_standard_id) and the same structured M&A filters as search_sections. This is the corpus-wide entry point for the tax taxonomy: go from a plain-English tax concept to a tax node with suggest_clause_families(taxonomy='tax_clauses') (or browse get_tax_clause_taxonomy), then pass the resulting `tax.*` id here. Returns extracted tax-clause language with agreement context, from labeled agreements only: a missing result does not mean that the clause is absent. Leaves out clauses inside representations & warranties by default, unless tax_standard_id names a tax representation (tax.nav.reps or a type below it); pass include_rep_warranty=true to include them. Use get_agreement_tax_clauses / get_section_tax_clauses when you already have a specific agreement or section UUID.",
             input_schema=_schema_input_schema(TaxClausesArgsSchema(), field_overrides=tax_clauses_search_overrides),
             output_schema=_search_tax_clauses_output_schema(),
             examples=(
-                {"description": "Find tax clauses by tax taxonomy id.", "arguments": {"tax_standard_id": ["tax.1.1.1"], "page_size": 10}},
-                {"description": "Map a tax concept to a node first, then search by the returned tax_standard_id.", "arguments": {"tax_standard_id": ["tax.3.1"], "transaction_consideration": ["stock"]}},
-                {"description": "Include representations & warranties tax clauses.", "arguments": {"tax_standard_id": ["tax.7"], "include_rep_warranty": True}},
+                {"description": "Find tax clauses by tax taxonomy id.", "arguments": {"tax_standard_id": ["tax.treatment.reorganization"], "page_size": 10}},
+                {"description": "Map a tax concept to a node first, then search by the returned tax_standard_id.", "arguments": {"tax_standard_id": ["tax.nav.transfer_withholding.transfer"], "transaction_consideration": ["stock"]}},
+                {"description": "Find tax representations.", "arguments": {"tax_standard_id": ["tax.nav.reps"]}},
             ),
             response_examples=(
-                {"description": "Tax clause search result page.", "content": {"results": [{"clause_uuid": "clause-a1-1", "tax_standard_ids": ["tax.3.1.1"], "clause_text": "Parent shall bear all transfer taxes.", "target": "Target A", "acquirer": "Acquirer A"}], "access": {"tier": "mcp", "message": None}}},
+                {"description": "Tax clause search result page.", "content": {"results": [{"clause_uuid": "clause-a1-1", "tax_standard_ids": ["tax.transfer.allocation"], "clause_text": "Parent shall bear all transfer taxes.", "target": "Target A", "acquirer": "Acquirer A"}], "access": {"tier": "mcp", "message": None}}},
             ),
             scopes=("agreements:read",),
             selection_hint="Use for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values are ignored and reported under interpretation.unrecognized_tax_standard_ids — check for that block before reading an empty result as a real absence.",
             negative_guidance=(
-                "Do not pass clause-family standard_id (16-hex) here; this tool filters on the tax taxonomy (dotted tax.* ids) via tax_standard_id.",
+                "Do not pass a clause-family standard_id (ma.*) here; this tool filters on the tax taxonomy (tax.* ids) via tax_standard_id.",
                 "Do not use this tool as a source of normalized document-level facts; it returns extracted clause text and agreement metadata.",
             ),
             pagination="page",
@@ -308,13 +309,13 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="list_agreements",
             title="List agreements by exact filters",
-            description="Paginate through agreements that match an exact structured filter set, with cursor pagination suitable for exporting or iterating large result sets. Supports standard_id to filter by clause taxonomy — pass a taxonomy node id to get only agreements containing that clause type. Use when filters are already known and you expect to scan many pages; use search_agreements for exploratory discovery. Rows are rich (full deal metadata, unlike search_agreements' slim rows) and include target_counsel/acquirer_counsel (canonical firm names by side). Full rows at page_size=100 produce roughly 100k-character responses; pass fields=[...] (e.g. fields=[\"agreement_uuid\", \"url\"] for a bulk-export scan) or keep page_size <= 25 when reading results in-context. sort_by (agreement_uuid default -- the original behavior --, year, target, acquirer, filing_date) and sort_dir control iteration order; a cursor is only valid for the sort_by/sort_dir it was issued under.",
+            description="Paginate through agreements that match an exact structured filter set, with cursor pagination suitable for exporting or iterating large result sets. Supports standard_id to filter by clause taxonomy — pass a taxonomy node id to get only labeled agreements containing that clause type (labels cover part of the agreements). Use when filters are already known and you expect to scan many pages; use search_agreements for exploratory discovery. Rows are rich (full deal metadata, unlike search_agreements' slim rows) and include target_counsel/acquirer_counsel (canonical firm names by side). Full rows at page_size=100 produce roughly 100k-character responses; pass fields=[...] (e.g. fields=[\"agreement_uuid\", \"url\"] for a bulk-export scan) or keep page_size <= 25 when reading results in-context. sort_by (agreement_uuid default -- the original behavior --, year, target, acquirer, filing_date) and sort_dir control iteration order; a cursor is only valid for the sort_by/sort_dir it was issued under.",
             input_schema=_schema_input_schema(list_agreements_schema, field_overrides=agreements_list_overrides),
             output_schema=_list_agreements_output_schema(),
             examples=(
                 {"description": "Page through agreements by exact counsel filter.", "arguments": {"target_counsel": ["Wachtell, Lipton, Rosen & Katz"], "page_size": 50}},
                 {"description": "Retrieve all cash deals with a cursor.", "arguments": {"transaction_consideration": ["cash"], "cursor": None}},
-                {"description": "Export all agreements containing a specific clause type by taxonomy id.", "arguments": {"standard_id": ["1a7aeab47932d0d4"], "page_size": 100}},
+                {"description": "Export all agreements containing a specific clause type by taxonomy id.", "arguments": {"standard_id": ["ma.nav.deal_protection.no_shop"], "page_size": 100}},
                 {"description": "Bulk-export a slim projection for out-of-band full-text analysis.", "arguments": {"fields": ["agreement_uuid", "url"], "page_size": 100}},
                 {"description": "Iterate the full corpus oldest-first by filing date.", "arguments": {"sort_by": "filing_date", "sort_dir": "asc", "page_size": 100}},
             ),
@@ -366,7 +367,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
             output_schema=_batch_agreement_sections_output_schema(),
             examples=(
                 {"description": "Batch-fetch sections for three agreements.", "arguments": {"agreement_uuids": ["a1", "a2", "a3"]}},
-                {"description": "Batch-fetch with taxonomy filter.", "arguments": {"agreement_uuids": ["a1", "a2"], "standard_id": ["1a7aeab47932d0d4"]}},
+                {"description": "Batch-fetch with taxonomy filter.", "arguments": {"agreement_uuids": ["a1", "a2"], "standard_id": ["ma.nav.deal_protection.no_shop"]}},
             ),
             response_examples=(
                 {"description": "Batch section listing.", "content": {"returned_agreement_count": 2, "total_section_count": 80, "results": [{"agreement_uuid": "a1", "total_agreement_sections": 48, "section_count": 48, "matched_section_count": 48, "sections_truncated": False, "sections": []}]}},
@@ -449,7 +450,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
                 {"description": "Fetch one section after search_sections.", "arguments": {"section_uuid": "00000000-0000-0000-0000-000000000001"}},
             ),
             response_examples=(
-                {"description": "Exact section payload.", "content": {"section_uuid": "00000000-0000-0000-0000-000000000001", "agreement_uuid": "a1", "standard_id": ["5e59453aaa9255c4"]}},
+                {"description": "Exact section payload.", "content": {"section_uuid": "00000000-0000-0000-0000-000000000001", "agreement_uuid": "a1", "standard_id": ["ma.governing_law"]}},
             ),
             scopes=("agreements:read",),
             selection_hint="Use when you already have a section UUID and want the exact section payload.",
@@ -463,20 +464,20 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="get_agreement_tax_clauses",
             title="Get an agreement's tax clauses",
-            description="Fetch tax clauses extracted from one agreement, with their tax-taxonomy assignments. Page-paginated (default 25 per page); filter with tax_standard_id to retrieve only clauses assigned to specific tax taxonomy nodes, since most extracted tax-module clauses carry no assignment. Use for focused tax-structure research; use get_agreement when you need the full agreement body. An empty `clauses` list is disambiguated by `extraction_status`: `no_tax_clauses` means extraction ran and found none (a real absence), while `not_extracted` means no clauses of any module exist so the empty result is uninformative. `extraction_status` always describes the record as a whole, never the tax_standard_id filter, so a `found` status alongside an empty page means the filter excluded everything. Unrecognized tax_standard_id values are ignored and reported under interpretation.unrecognized_tax_standard_ids; check for that block before concluding the agreement lacks the clause.",
+            description="Fetch tax clauses extracted from one agreement, with their tax-taxonomy assignments. Page-paginated (default 25 per page); filter with tax_standard_id to retrieve only clauses assigned to specific tax taxonomy nodes. Use for focused tax-structure research; use get_agreement when you need the full agreement body. An empty `clauses` list is disambiguated by `extraction_status`: `no_tax_clauses` means that the agreement was labeled and has none (a real absence), while `not_extracted` means that it was not labeled, so the empty result is uninformative. `extraction_status` always describes the record as a whole, never the tax_standard_id filter, so a `found` status alongside an empty page means the filter excluded everything. Unrecognized tax_standard_id values are ignored and reported under interpretation.unrecognized_tax_standard_ids; check for that block before concluding the agreement lacks the clause.",
             input_schema=_schema_input_schema(McpAgreementTaxClausesArgsSchema()),
             output_schema=_get_agreement_tax_clauses_output_schema(),
             examples=(
                 {"description": "Retrieve the first page of tax clauses for one agreement.", "arguments": {"agreement_uuid": "a1"}},
-                {"description": "Retrieve only Section 338/336 election clauses for one agreement.", "arguments": {"agreement_uuid": "a1", "tax_standard_id": ["tax.1.3.1"]}},
+                {"description": "Retrieve only Section 338/336 election clauses for one agreement.", "arguments": {"agreement_uuid": "a1", "tax_standard_id": ["tax.election.338h10"]}},
             ),
             response_examples=(
-                {"description": "Agreement tax clause list.", "content": {"agreement_uuid": "a1", "returned_count": 2, "extraction_status": "found", "extraction_note": "Tax-module clauses were extracted here.", "clauses": [{"clause_uuid": "clause-a1-1", "standard_ids": ["tax_transfer"]}]}},
+                {"description": "Agreement tax clause list.", "content": {"agreement_uuid": "a1", "returned_count": 2, "extraction_status": "found", "extraction_note": "Tax-module clauses were extracted here.", "clauses": [{"clause_uuid": "clause-a1-1", "standard_ids": ["tax.transfer.allocation"]}]}},
             ),
             scopes=("agreements:read",),
             selection_hint="Use for agreement-level tax clause extraction once you know the agreement UUID.",
             negative_guidance=(
-                "Do not treat every returned clause as taxonomy-classified: most extracted tax-module clauses have an empty standard_ids list. Pass tax_standard_id when you want only classified clauses.",
+                "Do not read an empty result as an absence of tax clauses unless extraction_status is no_tax_clauses.",
                 "Do not page through this tool to survey tax structure across many agreements; use search_tax_clauses, which filters the whole corpus in one call.",
             ),
             pagination="page",
@@ -493,15 +494,15 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
             output_schema=_get_section_tax_clauses_output_schema(),
             examples=(
                 {"description": "Retrieve the first page of tax clauses for one section.", "arguments": {"section_uuid": "00000000-0000-0000-0000-000000000001"}},
-                {"description": "Retrieve only clauses assigned to a tax taxonomy node.", "arguments": {"section_uuid": "00000000-0000-0000-0000-000000000001", "tax_standard_id": ["tax.1.3.1"]}},
+                {"description": "Retrieve only clauses assigned to a tax taxonomy node.", "arguments": {"section_uuid": "00000000-0000-0000-0000-000000000001", "tax_standard_id": ["tax.election.338h10"]}},
             ),
             response_examples=(
-                {"description": "Section tax clause list.", "content": {"section_uuid": "00000000-0000-0000-0000-000000000001", "returned_count": 2, "extraction_status": "found", "extraction_note": "Tax-module clauses were extracted here.", "clauses": [{"clause_uuid": "clause-a1-1", "standard_ids": ["tax_transfer"]}]}},
+                {"description": "Section tax clause list.", "content": {"section_uuid": "00000000-0000-0000-0000-000000000001", "returned_count": 2, "extraction_status": "found", "extraction_note": "Tax-module clauses were extracted here.", "clauses": [{"clause_uuid": "clause-a1-1", "standard_ids": ["tax.transfer.allocation"]}]}},
             ),
             scopes=("agreements:read",),
             selection_hint="Use for section-level tax clause extraction when you already have a section UUID.",
             negative_guidance=(
-                "Do not treat every returned clause as taxonomy-classified: most extracted tax-module clauses have an empty standard_ids list. Pass tax_standard_id when you want only classified clauses.",
+                "Do not read an empty result as an absence of tax clauses unless extraction_status is no_tax_clauses.",
             ),
             pagination="page",
             access_behavior="strict_scope_required",
@@ -536,7 +537,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="suggest_clause_families",
             title="Map a concept to clause taxonomy",
-            description="Translate a plain-English M&A concept (e.g. 'MAE carveouts', 'no-shop', 'reverse termination fee') into ranked clause-family taxonomy nodes. Each suggestion reports whether it is a canonical match, a proxy, or a broader semantic match, plus a confidence score. The top-level `coverage` field (canonical / proxy / weak / none) and `coverage_note` summarize whether the concept is actually represented — when coverage is `weak` or `none`, the returned nodes may be adjacent or even opposite concepts (e.g. 'go-shop' only surfaces 'no-shop'), so do not filter on them without verifying. Set taxonomy='tax_clauses' to map tax concepts, then pass the resulting tax_standard_id to search_tax_clauses. Call before search_sections/search_tax_clauses when you know the concept but not the taxonomy. Labels are not unique: many leaf nodes repeat verbatim under different parents (for example the same rep under Buyer/Parent and under Company/Seller) and score identically, so never pick a node by `label` alone — key on `standard_id`, and use `qualified_label` when you need to name the node. `label_is_ambiguous` flags the affected nodes.",
+            description="Translate a plain-English M&A concept (e.g. 'MAE carveouts', 'no-shop', 'reverse termination fee') into ranked clause-family taxonomy nodes. Each suggestion reports whether it is a canonical match, a proxy, or a broader semantic match, plus a confidence score. The top-level `coverage` field (canonical / proxy / weak / none) and `coverage_note` summarize whether the concept is actually represented — when coverage is `weak` or `none`, the returned nodes may be adjacent or even opposite concepts, so do not filter on them without verifying. Set taxonomy='tax_clauses' to map tax concepts, then pass the resulting tax_standard_id to search_tax_clauses. Call before search_sections/search_tax_clauses when you know the concept but not the taxonomy. A representation node covers the representations of every party, so read the section text to see who makes it. A few labels repeat in the tree: key on `standard_id`, and use `qualified_label` when you need to name a node. `label_is_ambiguous` flags the affected nodes.",
             input_schema=_schema_input_schema(suggest_clause_families_schema),
             output_schema=_suggest_clause_families_output_schema(),
             examples=(
@@ -544,7 +545,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
                 {"description": "Map a tax concept to the tax-clause taxonomy.", "arguments": {"concept": "tax-free reorganization", "taxonomy": "tax_clauses"}},
             ),
             response_examples=(
-                {"description": "Ranked taxonomy suggestions for a concept.", "content": {"concept": "MAE carveouts", "taxonomy": "clauses", "returned_count": 1, "coverage": "proxy", "coverage_note": "No exact node exists, but a reasonable proxy is available. Confirm the returned clause text matches your concept before relying on the filter.", "matches": [{"standard_id": "2.1", "label": "Material Adverse Effect", "path": ["Definitions", "Material Adverse Effect"], "score": 0.93, "matched_terms": ["MAE", "disproportionate effects"], "fit": "proxy", "scope_note": "This taxonomy node is a reasonable proxy and may be broader or narrower than the requested concept.", "confidence": "high", "reason": "Matched concept tokens and clause-family synonyms."}]}},
+                {"description": "Ranked taxonomy suggestions for a concept.", "content": {"concept": "MAE carveouts", "taxonomy": "clauses", "returned_count": 1, "coverage": "canonical", "coverage_note": "A close canonical taxonomy node exists for this concept; the top match is a direct fit.", "matches": [{"standard_id": "ma.mae.carveout", "label": "MAE Carve-Out", "path": ["Definitions and Interpretation", "Key Defined Terms", "MAE Carve-Out"], "score": 1.0, "matched_terms": ["mae carveouts"], "fit": "canonical", "scope_note": "This taxonomy node is a close canonical match for the concept.", "confidence": "high", "reason": "Matched concept tokens and clause-family synonyms."}]}},
             ),
             scopes=("sections:search",),
             selection_hint="Use when you know the legal concept but not the right taxonomy id.",
@@ -568,7 +569,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
                 {"description": "Extract a short excerpt around a carveout phrase.", "arguments": {"section_uuid": "00000000-0000-0000-0000-000000000001", "focus_terms": ["disproportionate effects"], "max_chars": 350}},
             ),
             response_examples=(
-                {"description": "Focused section snippet.", "content": {"agreement_uuid": "a1", "section_uuid": "00000000-0000-0000-0000-000000000001", "standard_id": ["1314b4b7cda311c9"], "article_title": "ARTICLE I", "section_title": "Material Adverse Effect", "snippet": "...disproportionate effects on the Company relative to others in the industry...", "matched_terms": ["disproportionate effects"], "source_length": 512}},
+                {"description": "Focused section snippet.", "content": {"agreement_uuid": "a1", "section_uuid": "00000000-0000-0000-0000-000000000001", "standard_id": ["ma.mae.definition"], "article_title": "ARTICLE I", "section_title": "Material Adverse Effect", "snippet": "...disproportionate effects on the Company relative to others in the industry...", "matched_terms": ["disproportionate effects"], "source_length": 512}},
             ),
             scopes=("sections:search",),
             selection_hint="Use after search_sections when you need a quick excerpt for comparison or quoting.",
@@ -722,7 +723,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
                 {"description": "Discover valid standard_id values before taxonomy-filtered section search.", "arguments": {}},
             ),
             response_examples=(
-                {"description": "Clause taxonomy tree.", "content": {"Deal Protection": {"id": "1", "children": {}}}},
+                {"description": "Clause taxonomy tree.", "content": {"Termination": {"id": "ma.nav.termination", "children": {}}}},
             ),
             scopes=("sections:search",),
             selection_hint="Use when you need valid standard_id values for section taxonomy filtering.",
@@ -744,7 +745,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
                 {"description": "Look up valid tax clause ids before agreement tax-clause retrieval.", "arguments": {}},
             ),
             response_examples=(
-                {"description": "Tax clause taxonomy tree.", "content": {"Tax": {"id": "tax", "children": {}}}},
+                {"description": "Tax clause taxonomy tree.", "content": {"Tax Representations": {"id": "tax.nav.reps", "children": {}}}},
             ),
             scopes=("sections:search",),
             selection_hint="Use when you need tax-clause taxonomy ids before calling a tax-clause retrieval tool.",
@@ -878,7 +879,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
                 field_overrides={
                     "context": {
                         "type": ["object", "null"],
-                        "examples": [{"tool": "search_sections", "arguments": {"standard_id": ["1a7aeab47932d0d4"]}}],
+                        "examples": [{"tool": "search_sections", "arguments": {"standard_id": ["ma.nav.deal_protection.no_shop"]}}],
                     },
                 },
             ),
@@ -1029,8 +1030,8 @@ def _concept_notes_payload() -> list[dict[str, object]]:
             "concept": "no-shop",
             "recommended_tools": ["suggest_clause_families", "get_clause_taxonomy", "search_sections"],
             "representation": "taxonomy_assignment",
-            "canonical_or_proxy": "proxy",
-            "scope_note": "No-shop style concepts are usually approached through clause-family taxonomy and section text rather than a dedicated normalized agreement field.",
+            "canonical_or_proxy": "canonical",
+            "scope_note": "The taxonomy has separate nodes for the no-shop, the go-shop period, the exception for unsolicited proposals and the notice of competing proposals. There is no normalized agreement field for them.",
         },
         {
             "concept": "fiduciary out",
@@ -1043,8 +1044,8 @@ def _concept_notes_payload() -> list[dict[str, object]]:
             "concept": "MAE carveouts",
             "recommended_tools": ["suggest_clause_families", "search_sections", "get_section_snippet"],
             "representation": "taxonomy_assignment",
-            "canonical_or_proxy": "proxy",
-            "scope_note": "MAE carveouts are often proxied by Material Adverse Effect taxonomy nodes plus section text, especially disproportionate-effects language.",
+            "canonical_or_proxy": "canonical",
+            "scope_note": "The taxonomy has separate nodes for the Material Adverse Effect definition, its carve-outs and the disproportionate-effect exception.",
         },
         {
             "concept": "disproportionate effects",

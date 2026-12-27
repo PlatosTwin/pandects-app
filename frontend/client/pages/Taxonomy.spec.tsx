@@ -188,3 +188,28 @@ describe("Taxonomy page", () => {
     expect(retry).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("a level 2 entry without children", () => {
+  const shallowTree: ClauseTypeTree = {
+    Covenants: {
+      id: "tax.nav.interim",
+      children: { "Timely Payment": { id: "tax.interim.timely_payment", children: {} } },
+    },
+  };
+
+  it("links to search in both views and has no empty accordion", async () => {
+    renderPage({ taxonomyTree: shallowTree, isLoading: false });
+    expect(screen.getByText("1 categories · 0 groups · 1 types")).toBeTruthy();
+    const link = await screen.findByRole(
+      "link",
+      { name: "Find Timely Payment in search" },
+      { timeout: 4000 },
+    );
+    expect(link.getAttribute("href")).toContain("standard_id=tax.interim.timely_payment");
+
+    fireEvent.click(screen.getByRole("radio", { name: "Tile" }));
+    fireEvent.click(screen.getByRole("button", { name: "Toggle Covenants" }));
+    expect(screen.getByRole("link", { name: "Find Timely Payment in search" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Toggle Timely Payment" })).toBeNull();
+  });
+});

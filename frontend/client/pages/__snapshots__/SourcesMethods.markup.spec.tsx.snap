@@ -106,7 +106,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground mb-1 md:hidden" aria-hidden="true">The Pandects Standard</p>
 <span class="sr-only">Pandects standard: </span>
 <div class="font-semibold text-foreground">Rigorous Taxonomy</div>
-<p class="mt-1 text-foreground">We use machine learning to classify every section into a specific section taxonomy, making it effortless to query specific section types across thousands of deals.</p>
+<p class="mt-1 text-foreground">We use machine learning to classify sections into a specific section taxonomy, making it effortless to query specific section types across thousands of deals.</p>
 </div>
 </li>
 <li class="grid gap-3 rounded-xl border border-border bg-background/60 p-3 text-sm md:grid-cols-[1.5rem_1fr_1fr]">
@@ -272,7 +272,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <span class="font-mono text-sm font-semibold text-foreground">Taxonomy</span>
 <span class="inline-flex items-center rounded-full border py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 text-[11px] text-foreground">LLM</span>
 </div>
-<p class="text-sm prose-copy">Sends section and nearby heading context to an LLM, then assigns section-level taxonomy labels for cross-agreement analysis.</p>
+<p class="text-sm prose-copy">An LLM reads the text of each section and assigns section-level taxonomy labels for cross-agreement analysis. The labels cover part of the agreements.</p>
 </div>
 </li>
 <li class="relative flex gap-4">
@@ -430,8 +430,8 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <li>At the moment, we do not process agreements that are not paginated.</li>
 <li>The creators of the DMA Corpus started with merger data from FactSet and then filtered down SEC filings to the FactSet deals. We take a different approach: instead of identifying deals and matching them to filings, our Exhibit Model simply identifies filings that are sufficiently similar to bona fide filings, assumes they are from legitimate M&amp;A deals, and then fills in deal metadata after the fact. This means that we might pull in some filings that are not properly M&amp;A agreements. This also means that the deal universe from 2000 through 2020 may not be comparable to the deal universe from 2021 onwards.</li>
 <li>We source deal metadata via OpenAI enabled with the web-search tool, and use LLM research agents to fill missing fields and to correct errors that audits turn up; in October 2026, an audit of 250 deals led to corrections on about 1,300 agreements. Deal price is the equity value at signing, excluding earnouts and contingent value rights. While we&#x27;ve built in some validations, we have no way of validating metadata at scale, meaning that consideration types and totals, industry values, and other derived metadata may contain errors.</li>
-<li>We apply our taxonomy at the <em>section</em> level, meaning that some sections may belong to multiple taxonomic categories. For instance, sections that cover governing law and forum selection in one pass will belong to both <span class="font-mono text-sm text-foreground">Governing Law</span> and <span class="font-mono text-sm text-foreground">Forum Selection / Venue; Submission to Jurisdiction</span>. In the future, to complement section-level classification, we plan to create a clause-level taxonomy as well.</li>
-<li>We currently assign sections to taxonomic classes by sending the target section title and the title of its parent article, as well as section and article titles from both preceding and following sections, to <span class="font-mono text-sm text-foreground">gpt-5.1</span> and <span class="font-mono text-sm text-foreground">gpt-5-mini</span> (as our free token allowance permits). This means taxonomy is currently assigned by LLM using titles and nearby structural context alone, with no attention to section body text.</li>
+<li>We apply our taxonomy at the <em>section</em> level, meaning that some sections may belong to multiple taxonomic categories. For instance, sections that cover governing law and forum selection in one pass will belong to both <span class="font-mono text-sm text-foreground">Governing Law</span> and <span class="font-mono text-sm text-foreground">Forum Selection; Submission to Jurisdiction</span>. In the future, to complement section-level classification, we plan to create a clause-level taxonomy as well.</li>
+<li>Claude agents assign the taxonomy labels. They read the body text of each section and give it every label that applies. The labels cover part of the agreements, so a search by taxonomy label returns only labeled agreements, and a missing result does not mean that the clause is absent.</li>
 </ul>
 </section>
 <section id="validations" class="scroll-mt-32 space-y-4" aria-labelledby="validations-heading">

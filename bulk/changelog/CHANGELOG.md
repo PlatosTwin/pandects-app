@@ -9,6 +9,36 @@ Change history for the public Pandects database dumps, the REST API, and
 the MCP surface. Machine-readable version:
 <https://bulk.pandects.org/dumps/changelog.json>.
 
+## Unreleased
+
+5 changes: 4 notable, 1 minor.
+
+### Notable (4)
+
+- **API:** GET /v1/tax-clauses returns tax representations without a flag when tax_standard_id names them.
+
+  The search still leaves out clauses inside representations and warranties by default. The exception is new: when a value of tax_standard_id is the tax representations branch (tax.nav.reps) or a type below it, the default includes them for the whole request. An explicit include_rep_warranty=true or include_rep_warranty=false always applies.
+
+- **API:** GET /v1/taxonomy/tax-clauses/counts now counts clauses inside representations and warranties.
+
+  Each count equals the total of GET /v1/tax-clauses with the same tax_standard_id and include_rep_warranty=true. Before, the counts left these clauses out.
+
+- **MCP:** MCP search_tax_clauses returns tax representations without a flag when tax_standard_id names them.
+
+  The default is the same as in GET /v1/tax-clauses. When a value of tax_standard_id is tax.nav.reps or a type below it, the search includes clauses inside representations and warranties for the whole request. An explicit include_rep_warranty always applies.
+
+- **MCP:** MCP list_agreements and search_tax_clauses return an interpretation block on every search with a taxonomy filter.
+
+  Before, interpretation was present only when an ID was not recognized. Now it is present whenever standard_id (list_agreements) or tax_standard_id (search_tax_clauses) is set, and its notes say that labels cover part of the agreements. The keys unrecognized_standard_ids and unrecognized_tax_standard_ids are present only when an ID was not recognized. A client that read the presence of interpretation as an error must check these keys instead.
+
+### Minor (1)
+
+- **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
+
+  suggest_clause_families lists canonical matches before all others, so a match can come before one with a higher score. It knows more common names, such as "choice of law", and it names the other taxonomy when only that one has a direct match. It no longer suggests ma.nav.covenants.tax (Tax Matters), which has no labels.
+
+  In get_agreement_tax_clauses and get_section_tax_clauses, the extraction_status no_tax_clauses now means that the agreement or section has clause-family labels or non-tax clauses but no tax clauses. Before, only non-tax clauses counted.
+
 ## 2026-12-26 — released 2026-12-27
 
 - Dump: `dumps/public_2026-12-26_21-31-56.sql.gz`

@@ -141,13 +141,16 @@ class SectionsArgsSchema(Schema):
         metadata={
             "description": (
                 "Clause type taxonomy standard IDs (Clause Type in the Search UI). "
-                "These are opaque 16-character hex node IDs obtained from "
-                "get_clause_taxonomy or suggest_clause_families — not dotted numbers. "
+                "These are the node IDs from `GET /v1/taxonomy` (the MCP tools "
+                "get_clause_taxonomy and suggest_clause_families return the same IDs), such "
+                "as `ma.governing_law`. "
                 "Parent IDs expand to include descendant taxonomy nodes. "
-                "Unrecognized IDs are ignored and reported under "
-                "interpretation.unrecognized_standard_ids."
+                "Labels cover part of the agreements, so a filter returns only labeled "
+                "agreements, and a missing result does not mean that the clause is absent. "
+                "An unrecognized ID matches nothing. The REST response does not report it; "
+                "the MCP tools list it under interpretation.unrecognized_standard_ids."
             ),
-            "example": ["4207f2e8f6698935", "fe2f63338a1eaf30"],
+            "example": ["ma.termination.fee.target", "ma.termination.fee.reverse"],
         },
     )
     transaction_price_total = price_bucket_list_field()
@@ -190,7 +193,7 @@ class SectionsArgsSchema(Schema):
         allow_none=True,
         metadata={
             "description": "Filter to one section UUID.",
-            "example": "5e59453aaa9255c4",
+            "example": "5a1c8d11-2ff7-5724-8a7d-26ee05906467",
         },
     )
     text_query = fields.Str(

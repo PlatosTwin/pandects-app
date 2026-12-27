@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { withDescendantIds } from "@/lib/clause-type-index";
 import type { ClauseTypeTree } from "@/lib/clause-types";
 import {
   buildTaxonomyEntries,
@@ -45,6 +46,43 @@ describe("taxonomy search", () => {
         l3: "Board Recommendation",
       }),
     ]);
+  });
+});
+
+describe("a level 2 entry without children", () => {
+  const entries = buildTaxonomyEntries({
+    "Tax Interim Operating Covenants": {
+      id: "tax.nav.interim",
+      children: {
+        "Timely Payment of Taxes": { id: "tax.interim.timely_payment", children: {} },
+        Other: { id: "tax.nav.interim.other", children: { Leaf: { id: "tax.interim.leaf" } } },
+      },
+    },
+  });
+
+  it("counts as a type, not as a group", () => {
+    expect(entries[0]).toMatchObject({ groupCount: 1, typeCount: 2 });
+  });
+
+  it("is found by its dotted id", () => {
+    const found = filterTaxonomySearchEntries(
+      buildTaxonomySearchEntries(entries),
+      "tax.interim.timely_payment",
+    );
+    expect(found.map((entry) => entry.id)).toEqual(["tax.interim.timely_payment"]);
+  });
+});
+
+describe("withDescendantIds", () => {
+  const tree: ClauseTypeTree = {
+    A: { id: "a", children: { B: { id: "b", children: { C: { id: "c" } } }, D: { id: "d" } } },
+    E: "e",
+  };
+
+  it("adds everything below the given ids and keeps unknown ones", () => {
+    expect(withDescendantIds(tree, ["b", "gone"]).sort()).toEqual(["b", "c", "gone"]);
+    expect(withDescendantIds(tree, ["a"]).sort()).toEqual(["a", "b", "c", "d"]);
+    expect(withDescendantIds(tree, [])).toEqual([]);
   });
 });
 

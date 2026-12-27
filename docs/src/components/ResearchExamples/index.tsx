@@ -230,7 +230,8 @@ export function ResearchExamplesIntro() {
           approach: <code>search_sections</code> now accepts <code>include_snippet: true</code>{" "}
           and returns the excerpt inline at no extra query cost, so the same research is one
           call rather than thirteen. The server's own tool guidance now advises against the
-          pattern shown here.
+          pattern shown here. The session also used an earlier taxonomy: the{" "}
+          <code>standard_id</code> in step 5 no longer matches anything.
         </p>
         <dl>
           <div>

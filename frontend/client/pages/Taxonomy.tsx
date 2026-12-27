@@ -201,9 +201,9 @@ export default function Taxonomy() {
     highlightedId === id ? "bg-primary/10 ring-2 ring-primary/35" : "ring-1 ring-transparent";
 
   const totals = useMemo(() => {
-    const l2 = taxonomyEntries.reduce((sum, entry) => sum + entry.children.length, 0);
-    const l3 = taxonomyEntries.reduce((sum, entry) => sum + entry.l3Count, 0);
-    return { l1: taxonomyEntries.length, l2, l3 };
+    const groups = taxonomyEntries.reduce((sum, entry) => sum + entry.groupCount, 0);
+    const types = taxonomyEntries.reduce((sum, entry) => sum + entry.typeCount, 0);
+    return { categories: taxonomyEntries.length, groups, types };
   }, [taxonomyEntries]);
 
   const handleTabChange = (nextTab: TaxonomyKind) => {
@@ -253,6 +253,7 @@ export default function Taxonomy() {
     label: string,
     level: 1 | 2 | 3,
     domId: string,
+    isType = level === 3,
   ) => {
     const isSelected = selectedId === id;
     return (
@@ -279,11 +280,44 @@ export default function Taxonomy() {
             {label}
           </span>
           {!isMobile ? (
-            <span className="font-mono text-[11px] text-muted-foreground">{id}</span>
+            <span className="break-all font-mono text-[11px] text-muted-foreground">{id}</span>
           ) : null}
         </button>
         {nodeCount(id)}
-        {level === 3 ? searchLink(id, label) : <span className="w-8 shrink-0" aria-hidden="true" />}
+        {isType ? searchLink(id, label) : <span className="w-8 shrink-0" aria-hidden="true" />}
+      </div>
+    );
+  };
+
+  /** One type in the tile view. */
+  const tileType = (id: string, label: string, domId: string) => {
+    const isSelected = selectedId === id;
+    return (
+      <div
+        id={domId}
+        className={cn(
+          "flex h-full items-start gap-1 rounded-lg border bg-card shadow-raised p-1 transition-colors duration-700",
+          isSelected ? "border-primary/60 bg-primary/5" : "border-border",
+          highlightRingClass(domId),
+        )}
+      >
+        <button
+          type="button"
+          onClick={() => selectNode(id)}
+          aria-pressed={isSelected}
+          className="min-w-0 flex-1 rounded-md px-2 py-1.5 text-left hover:bg-accent/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span className="block text-sm font-medium text-foreground">{label}</span>
+          <span className="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
+            {!isMobile ? <span className="break-all font-mono">{id}</span> : null}
+            {counts ? (
+              <span className="tabular-nums">
+                {formatNodeCount(counts[id] ?? 0)} {countNoun(currentTab, counts[id] ?? 0)}
+              </span>
+            ) : null}
+          </span>
+        </button>
+        {searchLink(id, label)}
       </div>
     );
   };
@@ -307,7 +341,7 @@ export default function Taxonomy() {
           Pull the latest taxonomy via the{" "}
           <span className="font-mono text-sm text-foreground">{endpointPath}</span> API
           route. See the <ExternalLink href={endpointDocsUrl}>Docs</ExternalLink> for usage
-          details.
+          details. Labels cover part of the agreements, and the counts include only labeled agreements.
         </>
       }
       actions={
@@ -418,7 +452,7 @@ export default function Taxonomy() {
                 </h2>
                 {!isLoading && taxonomyEntries.length > 0 ? (
                   <p className="text-sm text-muted-foreground">
-                    {totals.l1} categories · {totals.l2} groups · {totals.l3} types
+                    {totals.categories} categories · {totals.groups} groups · {totals.types} types
                   </p>
                 ) : null}
               </div>
@@ -496,8 +530,10 @@ export default function Taxonomy() {
                             ) : null}
                           </div>
                           <div className="flex items-center gap-2">
-                            <Badge variant="count">{entry.l2Count} Groups</Badge>
-                            <Badge variant="count">{entry.l3Count} Types</Badge>
+                            {entry.groupCount > 0 ? (
+                              <Badge variant="count">{entry.groupCount} Groups</Badge>
+                            ) : null}
+                            <Badge variant="count">{entry.typeCount} Types</Badge>
                           </div>
                         </div>
                       </TileAccordionHeader>
@@ -510,84 +546,58 @@ export default function Taxonomy() {
                           }}
                           className="space-y-2"
                         >
-                          {entry.children.map((child) => (
-                            <AccordionItem
-                              key={child.id}
-                              value={child.id}
-                              id={`taxonomy-l2-${child.id}`}
-                              className={`rounded-lg border border-border bg-muted/20 transition-shadow duration-700 ${highlightRingClass(
-                                `taxonomy-l2-${child.id}`,
-                              )}`}
-                            >
-                              <TileAccordionHeader
-                                headingLevel="h4"
-                                ariaLabel={`Toggle ${child.label}`}
-                                className="px-4 py-3"
+                          {entry.children.map((child) =>
+                            child.children.length === 0 ? (
+                              <div key={child.id}>
+                                {tileType(child.id, child.label, `taxonomy-l2-${child.id}`)}
+                              </div>
+                            ) : (
+                              <AccordionItem
+                                key={child.id}
+                                value={child.id}
+                                id={`taxonomy-l2-${child.id}`}
+                                className={`rounded-lg border border-border bg-muted/20 transition-shadow duration-700 ${highlightRingClass(
+                                  `taxonomy-l2-${child.id}`,
+                                )}`}
                               >
-                                <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                                    <span className="text-sm font-semibold text-foreground">
-                                      {child.label}
-                                    </span>
-                                    {!isMobile ? (
-                                      <span className="inline-flex items-center gap-1">
-                                        <span className="font-mono text-[11px] text-foreground/80">
-                                          {child.id}
-                                        </span>
-                                        <CopyButton
-                                          value={child.id}
-                                          label="Copy level 2 ID"
-                                          className="pointer-events-auto"
-                                        />
+                                <TileAccordionHeader
+                                  headingLevel="h4"
+                                  ariaLabel={`Toggle ${child.label}`}
+                                  className="px-4 py-3"
+                                >
+                                  <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                                      <span className="text-sm font-semibold text-foreground">
+                                        {child.label}
                                       </span>
-                                    ) : null}
+                                      {!isMobile ? (
+                                        <span className="inline-flex items-center gap-1">
+                                          <span className="font-mono text-[11px] text-foreground/80">
+                                            {child.id}
+                                          </span>
+                                          <CopyButton
+                                            value={child.id}
+                                            label="Copy level 2 ID"
+                                            className="pointer-events-auto"
+                                          />
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                    <Badge variant="count">{child.children.length} Types</Badge>
                                   </div>
-                                  <Badge variant="count">{child.children.length} Types</Badge>
-                                </div>
-                              </TileAccordionHeader>
-                              <AccordionContent className="px-4 pb-4 pt-0">
-                                <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                                  {child.children.map((leaf) => {
-                                    const isSelected = selectedId === leaf.id;
-                                    return (
-                                      <li
-                                        key={leaf.id}
-                                        id={`taxonomy-l3-${leaf.id}`}
-                                        className={cn(
-                                          "flex items-start gap-1 rounded-lg border bg-card shadow-raised p-1 transition-colors duration-700",
-                                          isSelected ? "border-primary/60 bg-primary/5" : "border-border",
-                                          highlightRingClass(`taxonomy-l3-${leaf.id}`),
-                                        )}
-                                      >
-                                        <button
-                                          type="button"
-                                          onClick={() => selectNode(leaf.id)}
-                                          aria-pressed={isSelected}
-                                          className="min-w-0 flex-1 rounded-md px-2 py-1.5 text-left hover:bg-accent/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-                                        >
-                                          <span className="block text-sm font-medium text-foreground">
-                                            {leaf.label}
-                                          </span>
-                                          <span className="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
-                                            {!isMobile ? (
-                                              <span className="font-mono">{leaf.id}</span>
-                                            ) : null}
-                                            {counts ? (
-                                              <span className="tabular-nums">
-                                                {formatNodeCount(counts[leaf.id] ?? 0)}{" "}
-                                                {countNoun(currentTab, counts[leaf.id] ?? 0)}
-                                              </span>
-                                            ) : null}
-                                          </span>
-                                        </button>
-                                        {searchLink(leaf.id, leaf.label)}
+                                </TileAccordionHeader>
+                                <AccordionContent className="px-4 pb-4 pt-0">
+                                  <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                                    {child.children.map((leaf) => (
+                                      <li key={leaf.id}>
+                                        {tileType(leaf.id, leaf.label, `taxonomy-l3-${leaf.id}`)}
                                       </li>
-                                    );
-                                  })}
-                                </ul>
-                              </AccordionContent>
-                            </AccordionItem>
-                          ))}
+                                    ))}
+                                  </ul>
+                                </AccordionContent>
+                              </AccordionItem>
+                            ),
+                          )}
                         </Accordion>
                       </AccordionContent>
                     </AccordionItem>
@@ -607,14 +617,22 @@ export default function Taxonomy() {
                         <ul className="ml-3 mt-1 space-y-1 border-l border-border pl-3">
                           {entry.children.map((child) => (
                             <li key={child.id}>
-                              {treeRow(child.id, child.label, 2, `taxonomy-l2-${child.id}`)}
-                              <ul className="ml-3 mt-0.5 space-y-0.5 border-l border-dashed border-border pl-3">
-                                {child.children.map((leaf) => (
-                                  <li key={leaf.id}>
-                                    {treeRow(leaf.id, leaf.label, 3, `taxonomy-l3-${leaf.id}`)}
-                                  </li>
-                                ))}
-                              </ul>
+                              {treeRow(
+                                child.id,
+                                child.label,
+                                2,
+                                `taxonomy-l2-${child.id}`,
+                                child.children.length === 0,
+                              )}
+                              {child.children.length > 0 ? (
+                                <ul className="ml-3 mt-0.5 space-y-0.5 border-l border-dashed border-border pl-3">
+                                  {child.children.map((leaf) => (
+                                    <li key={leaf.id}>
+                                      {treeRow(leaf.id, leaf.label, 3, `taxonomy-l3-${leaf.id}`)}
+                                    </li>
+                                  ))}
+                                </ul>
+                              ) : null}
                             </li>
                           ))}
                         </ul>
@@ -635,7 +653,7 @@ export default function Taxonomy() {
                   variant="inline"
                   icon={ListTree}
                   title="Select an entry"
-                  body="Its path, corpus count, and an example appear here."
+                  body="Its path, count, and an example appear here."
                 />
               )}
             </div>

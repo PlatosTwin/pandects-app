@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ClauseTypeTree } from "@/lib/clause-types";
-import { leafIdsOf, NestedCheckboxFilter, NestedCheckboxTree } from "./NestedCheckboxFilter";
+import { idsToToggle, leafIdsOf, NestedCheckboxFilter, NestedCheckboxTree } from "./NestedCheckboxFilter";
 
 const TREE: ClauseTypeTree = {
   Termination: {
@@ -63,6 +63,38 @@ describe("leafIdsOf", () => {
   });
 });
 
+describe("idsToToggle", () => {
+  const nested: ClauseTypeTree = {
+    A: {
+      id: "a",
+      children: {
+        B: { id: "b", children: { C: { id: "c" }, D: { id: "d" } } },
+        // A level 2 entry without children is a type.
+        E: { id: "e", children: {} },
+      },
+    },
+  };
+  const a = nested.A as { id: string; children: ClauseTypeTree };
+  const b = a.children.B as { id: string; children: ClauseTypeTree };
+
+  it("replaces a selected grandparent with everything beside the cleared leaf", () => {
+    expect(idsToToggle([a, b, b.children.C], new Set(["a"])).sort()).toEqual(["a", "d", "e"]);
+  });
+
+  it("keeps entries that were already selected beside the cleared one", () => {
+    expect(idsToToggle([a, b, b.children.C], new Set(["b", "d"]))).toEqual(["b"]);
+  });
+
+  it("toggles a level 2 entry without children like a leaf", () => {
+    expect(idsToToggle([a, a.children.E], new Set())).toEqual(["e"]);
+    expect(idsToToggle([a, a.children.E], new Set(["e"]))).toEqual(["e"]);
+  });
+
+  it("selects a category without an id by its leaves", () => {
+    expect(idsToToggle([TREE.Deal], new Set()).sort()).toEqual(["d-fin", "d-price"]);
+  });
+});
+
 describe("NestedCheckboxTree", () => {
   it("lists top-level entries sorted and expands a category on demand", () => {
     renderTree();
@@ -75,22 +107,32 @@ describe("NestedCheckboxTree", () => {
     expect(screen.getByText("Breach")).toBeTruthy();
   });
 
-  it("selects every unselected leaf of a category, or clears it when all are selected", () => {
+  it("selects a category by its own id, and clears it when it is covered", () => {
     const none = renderTree();
     fireEvent.click(categoryCheckbox("Termination"));
-    expect(vi.mocked(none.onToggle).mock.calls.flat().sort()).toEqual(["t-breach", "t-outside"]);
+    expect(vi.mocked(none.onToggle).mock.calls).toEqual([["term"]]);
     cleanup();
 
     const some = renderTree({ selectedValues: ["t-breach"] });
     expect(categoryCheckbox("Termination").indeterminate).toBe(true);
     fireEvent.click(categoryCheckbox("Termination"));
-    expect(vi.mocked(some.onToggle).mock.calls).toEqual([["t-outside"]]);
+    expect(vi.mocked(some.onToggle).mock.calls).toEqual([["t-breach"], ["term"]]);
     cleanup();
 
     const all = renderTree({ selectedValues: ["t-breach", "t-outside"] });
     expect(categoryCheckbox("Termination").checked).toBe(true);
     fireEvent.click(categoryCheckbox("Termination"));
     expect(vi.mocked(all.onToggle).mock.calls.flat().sort()).toEqual(["t-breach", "t-outside"]);
+  });
+
+  it("checks everything below a selected category", () => {
+    const props = renderTree({ selectedValues: ["term"] });
+    expect(categoryCheckbox("Termination").checked).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Expand Termination" }));
+    expect(categoryCheckbox("Outside date").checked).toBe(true);
+    // Clearing one entry keeps the ones beside it.
+    fireEvent.click(categoryCheckbox("Outside date"));
+    expect(vi.mocked(props.onToggle).mock.calls).toEqual([["term"], ["t-breach"]]);
   });
 
   it("searches leaf names and parent paths, with keyboard selection", () => {

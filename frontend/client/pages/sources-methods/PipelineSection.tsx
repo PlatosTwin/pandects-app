@@ -385,9 +385,9 @@ export function PipelineSection({
                 <Badge variant="chip">LLM</Badge>
               </div>
               <p className="text-sm prose-copy">
-                Sends section and nearby heading context to an LLM, then
-                assigns section-level taxonomy labels for cross-agreement
-                analysis.
+                An LLM reads the text of each section and assigns
+                section-level taxonomy labels for cross-agreement analysis.
+                The labels cover part of the agreements.
               </p>
             </div>
           </li>

@@ -340,8 +340,8 @@
         "search_sections"
       ],
       "representation": "taxonomy_assignment",
-      "canonical_or_proxy": "proxy",
-      "scope_note": "No-shop style concepts are usually approached through clause-family taxonomy and section text rather than a dedicated normalized agreement field."
+      "canonical_or_proxy": "canonical",
+      "scope_note": "The taxonomy has separate nodes for the no-shop, the go-shop period, the exception for unsolicited proposals and the notice of competing proposals. There is no normalized agreement field for them."
     },
     {
       "concept": "fiduciary out",
@@ -362,8 +362,8 @@
         "get_section_snippet"
       ],
       "representation": "taxonomy_assignment",
-      "canonical_or_proxy": "proxy",
-      "scope_note": "MAE carveouts are often proxied by Material Adverse Effect taxonomy nodes plus section text, especially disproportionate-effects language."
+      "canonical_or_proxy": "canonical",
+      "scope_note": "The taxonomy has separate nodes for the Material Adverse Effect definition, its carve-outs and the disproportionate-effect exception."
     },
     {
       "concept": "disproportionate effects",
@@ -703,6 +703,11 @@
     {
       "tool": "search_sections",
       "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.",
+      "do_not_use_for": "Do not treat a missing taxonomy hit as proof that an agreement lacks the clause: labels cover part of the agreements. Check with text_query."
+    },
+    {
+      "tool": "search_sections",
+      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.",
       "do_not_use_for": "Do not assume taxonomy hits are always canonical for the user concept; inspect interpretation notes, and the concept_notes section of get_server_capabilities, first."
     },
     {
@@ -728,7 +733,7 @@
     {
       "tool": "search_tax_clauses",
       "use_when": "Use for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values are ignored and reported under interpretation.unrecognized_tax_standard_ids — check for that block before reading an empty result as a real absence.",
-      "do_not_use_for": "Do not pass clause-family standard_id (16-hex) here; this tool filters on the tax taxonomy (dotted tax.* ids) via tax_standard_id."
+      "do_not_use_for": "Do not pass a clause-family standard_id (ma.*) here; this tool filters on the tax taxonomy (tax.* ids) via tax_standard_id."
     },
     {
       "tool": "search_tax_clauses",
@@ -813,7 +818,7 @@
     {
       "tool": "get_agreement_tax_clauses",
       "use_when": "Use for agreement-level tax clause extraction once you know the agreement UUID.",
-      "do_not_use_for": "Do not treat every returned clause as taxonomy-classified: most extracted tax-module clauses have an empty standard_ids list. Pass tax_standard_id when you want only classified clauses."
+      "do_not_use_for": "Do not read an empty result as an absence of tax clauses unless extraction_status is no_tax_clauses."
     },
     {
       "tool": "get_agreement_tax_clauses",
@@ -823,7 +828,7 @@
     {
       "tool": "get_section_tax_clauses",
       "use_when": "Use for section-level tax clause extraction when you already have a section UUID.",
-      "do_not_use_for": "Do not treat every returned clause as taxonomy-classified: most extracted tax-module clauses have an empty standard_ids list. Pass tax_standard_id when you want only classified clauses."
+      "do_not_use_for": "Do not read an empty result as an absence of tax clauses unless extraction_status is no_tax_clauses."
     },
     {
       "tool": "list_filter_options",
@@ -891,9 +896,9 @@
       "do_not_use_for": "Do not include user personal data, credentials, or full document texts in feedback; tool names, arguments, and short excerpts are enough."
     },
     {
+      "do_not_use_for": "Do not file one submission per minor variation of the same issue; consolidate related observations into a single report.",
       "tool": "submit_feedback",
-      "use_when": "Use whenever you notice friction, gaps, wrong or missing data, or notably good behavior while researching, and for a session-end wrap-up of observations worth keeping.",
-      "do_not_use_for": "Do not file one submission per minor variation of the same issue; consolidate related observations into a single report."
+      "use_when": "Use whenever you notice friction, gaps, wrong or missing data, or notably good behavior while researching, and for a session-end wrap-up of observations worth keeping."
     }
   ],
   "tools": [
@@ -1206,9 +1211,9 @@
             "items": {
               "type": "string"
             },
-            "description": "Filter to agreements that contain at least one section tagged with any of these taxonomy standard_ids. Accepts the same ids as search_sections: opaque 16-character hex node IDs from get_clause_taxonomy or suggest_clause_families (not dotted numbers). Unrecognized IDs are ignored and reported under interpretation.unrecognized_standard_ids.",
+            "description": "Taxonomy node IDs. `GET /v1/agreements` answers 400 when this filter is present: over REST, use `GET /v1/search/agreements`. The MCP tools accept it.",
             "example": [
-              "4207f2e8f6698935"
+              "ma.termination.fee.target"
             ]
           },
           "any_counsel": {
@@ -1500,6 +1505,7 @@
       "selection_hint": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.",
       "negative_guidance": [
         "Do not use this tool as a source of normalized document-level facts; it returns clause text and metadata attached to matching sections.",
+        "Do not treat a missing taxonomy hit as proof that an agreement lacks the clause: labels cover part of the agreements. Check with text_query.",
         "Do not assume taxonomy hits are always canonical for the user concept; inspect interpretation notes, and the concept_notes section of get_server_capabilities, first.",
         "Do not treat literal text search as semantic search: use suggest_clause_families for concepts and text_query for words or phrases that should actually appear in the clause.",
         "Do not pass raw boolean-search operators, leading wildcards, or infix wildcards. Choose text_match_mode and use only a trailing * for word-prefix matching.",
@@ -1515,7 +1521,7 @@
                 "section_uuid": "00000000-0000-0000-0000-000000000001",
                 "agreement_uuid": "a1",
                 "standard_id": [
-                  "5e59453aaa9255c4"
+                  "ma.governing_law"
                 ]
               }
             ],
@@ -1613,10 +1619,10 @@
             "items": {
               "type": "string"
             },
-            "description": "Clause type taxonomy standard IDs (Clause Type in the Search UI). These are opaque 16-character hex node IDs obtained from get_clause_taxonomy or suggest_clause_families — not dotted numbers. Parent IDs expand to include descendant taxonomy nodes. Unrecognized IDs are ignored and reported under interpretation.unrecognized_standard_ids.",
+            "description": "Clause type taxonomy standard IDs (Clause Type in the Search UI). These are the node IDs from `GET /v1/taxonomy` (the MCP tools get_clause_taxonomy and suggest_clause_families return the same IDs), such as `ma.governing_law`. Parent IDs expand to include descendant taxonomy nodes. Labels cover part of the agreements, so a filter returns only labeled agreements, and a missing result does not mean that the clause is absent. An unrecognized ID matches nothing. The REST response does not report it; the MCP tools list it under interpretation.unrecognized_standard_ids.",
             "example": [
-              "4207f2e8f6698935",
-              "fe2f63338a1eaf30"
+              "ma.termination.fee.target",
+              "ma.termination.fee.reverse"
             ]
           },
           "transaction_price_total": {
@@ -1830,7 +1836,7 @@
               "null"
             ],
             "description": "Filter to one section UUID.",
-            "example": "5e59453aaa9255c4"
+            "example": "5a1c8d11-2ff7-5724-8a7d-26ee05906467"
           },
           "text_query": {
             "type": [
@@ -2244,7 +2250,7 @@
       "pagination": "page",
       "selection_hint": "Use for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values are ignored and reported under interpretation.unrecognized_tax_standard_ids — check for that block before reading an empty result as a real absence.",
       "negative_guidance": [
-        "Do not pass clause-family standard_id (16-hex) here; this tool filters on the tax taxonomy (dotted tax.* ids) via tax_standard_id.",
+        "Do not pass a clause-family standard_id (ma.*) here; this tool filters on the tax taxonomy (tax.* ids) via tax_standard_id.",
         "Do not use this tool as a source of normalized document-level facts; it returns extracted clause text and agreement metadata."
       ],
       "response_examples": [
@@ -2255,7 +2261,7 @@
               {
                 "clause_uuid": "clause-a1-1",
                 "tax_standard_ids": [
-                  "tax.3.1.1"
+                  "tax.transfer.allocation"
                 ],
                 "clause_text": "Parent shall bear all transfer taxes.",
                 "target": "Target A",
@@ -2307,11 +2313,14 @@
             "items": {
               "type": "string"
             },
-            "description": "Tax-clause taxonomy standard IDs (dotted `tax.*` ids from get_tax_clause_taxonomy or suggest_clause_families with taxonomy='tax_clauses'). Parent ids expand to include their descendant tax nodes.",
+            "description": "Tax-clause taxonomy standard IDs (`tax.*` ids from get_tax_clause_taxonomy or suggest_clause_families with taxonomy='tax_clauses'). Parent ids expand to include their descendant tax nodes.",
             "examples": [
               [
-                "tax.1.1.1"
+                "tax.treatment.reorganization"
               ]
+            ],
+            "example": [
+              "tax.transfer.allocation"
             ]
           },
           "transaction_price_total": {
@@ -2488,8 +2497,11 @@
             ]
           },
           "include_rep_warranty": {
-            "type": "boolean",
-            "description": "Include clauses found inside representations & warranties articles. Defaults to false so that operative drafting precedents are surfaced first."
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Include clauses found inside representations & warranties. When omitted, they are left out, unless `tax_standard_id` names the tax representations branch (`tax.nav.reps`) or a type below it. An explicit value always applies."
           },
           "count_mode": {
             "type": "string",
@@ -2756,7 +2768,6 @@
             },
             "additionalProperties": false,
             "required": [
-              "unrecognized_tax_standard_ids",
               "notes"
             ]
           }
@@ -3069,9 +3080,9 @@
             "items": {
               "type": "string"
             },
-            "description": "Filter to agreements that contain at least one section tagged with any of these taxonomy standard_ids. Accepts the same ids as search_sections: opaque 16-character hex node IDs from get_clause_taxonomy or suggest_clause_families (not dotted numbers). Unrecognized IDs are ignored and reported under interpretation.unrecognized_standard_ids.",
+            "description": "Taxonomy node IDs. `GET /v1/agreements` answers 400 when this filter is present: over REST, use `GET /v1/search/agreements`. The MCP tools accept it.",
             "example": [
-              "4207f2e8f6698935"
+              "ma.termination.fee.target"
             ]
           },
           "any_counsel": {
@@ -3427,7 +3438,6 @@
             },
             "additionalProperties": false,
             "required": [
-              "unrecognized_standard_ids",
               "notes"
             ]
           }
@@ -3934,7 +3944,7 @@
               "null"
             ],
             "description": "Optional section UUID used when redacting anonymous responses to keep a focused neighborhood visible.",
-            "example": "5e59453aaa9255c4"
+            "example": "5a1c8d11-2ff7-5724-8a7d-26ee05906467"
           },
           "neighbor_sections": {
             "type": "integer",
@@ -4497,7 +4507,7 @@
             "section_uuid": "00000000-0000-0000-0000-000000000001",
             "agreement_uuid": "a1",
             "standard_id": [
-              "5e59453aaa9255c4"
+              "ma.governing_law"
             ]
           }
         }
@@ -4575,7 +4585,7 @@
       "pagination": "page",
       "selection_hint": "Use for agreement-level tax clause extraction once you know the agreement UUID.",
       "negative_guidance": [
-        "Do not treat every returned clause as taxonomy-classified: most extracted tax-module clauses have an empty standard_ids list. Pass tax_standard_id when you want only classified clauses.",
+        "Do not read an empty result as an absence of tax clauses unless extraction_status is no_tax_clauses.",
         "Do not page through this tool to survey tax structure across many agreements; use search_tax_clauses, which filters the whole corpus in one call."
       ],
       "response_examples": [
@@ -4590,7 +4600,7 @@
               {
                 "clause_uuid": "clause-a1-1",
                 "standard_ids": [
-                  "tax_transfer"
+                  "tax.transfer.allocation"
                 ]
               }
             ]
@@ -4619,7 +4629,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Tax clause taxonomy standard IDs (dotted tax.* ids from get_tax_clause_taxonomy or suggest_clause_families with taxonomy='tax_clauses'). Parent IDs expand to descendants. Omit to return every extracted tax-module clause, most of which carry no taxonomy assignment."
+            "description": "Tax clause taxonomy standard IDs (tax.* ids from get_tax_clause_taxonomy or suggest_clause_families with taxonomy='tax_clauses'). Parent IDs expand to descendants. Omit to return every extracted tax-module clause."
           },
           "page": {
             "type": "integer",
@@ -4813,7 +4823,7 @@
       "pagination": "page",
       "selection_hint": "Use for section-level tax clause extraction when you already have a section UUID.",
       "negative_guidance": [
-        "Do not treat every returned clause as taxonomy-classified: most extracted tax-module clauses have an empty standard_ids list. Pass tax_standard_id when you want only classified clauses."
+        "Do not read an empty result as an absence of tax clauses unless extraction_status is no_tax_clauses."
       ],
       "response_examples": [
         {
@@ -4827,7 +4837,7 @@
               {
                 "clause_uuid": "clause-a1-1",
                 "standard_ids": [
-                  "tax_transfer"
+                  "tax.transfer.allocation"
                 ]
               }
             ]
@@ -4856,7 +4866,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Tax clause taxonomy standard IDs (dotted tax.* ids from get_tax_clause_taxonomy or suggest_clause_families with taxonomy='tax_clauses'). Parent IDs expand to descendants. Omit to return every extracted tax-module clause, most of which carry no taxonomy assignment."
+            "description": "Tax clause taxonomy standard IDs (tax.* ids from get_tax_clause_taxonomy or suggest_clause_families with taxonomy='tax_clauses'). Parent IDs expand to descendants. Omit to return every extracted tax-module clause."
           },
           "page": {
             "type": "integer",
@@ -5362,23 +5372,23 @@
             "concept": "MAE carveouts",
             "taxonomy": "clauses",
             "returned_count": 1,
-            "coverage": "proxy",
-            "coverage_note": "No exact node exists, but a reasonable proxy is available. Confirm the returned clause text matches your concept before relying on the filter.",
+            "coverage": "canonical",
+            "coverage_note": "A close canonical taxonomy node exists for this concept; the top match is a direct fit.",
             "matches": [
               {
-                "standard_id": "2.1",
-                "label": "Material Adverse Effect",
+                "standard_id": "ma.mae.carveout",
+                "label": "MAE Carve-Out",
                 "path": [
-                  "Definitions",
-                  "Material Adverse Effect"
+                  "Definitions and Interpretation",
+                  "Key Defined Terms",
+                  "MAE Carve-Out"
                 ],
-                "score": 0.93,
+                "score": 1.0,
                 "matched_terms": [
-                  "MAE",
-                  "disproportionate effects"
+                  "mae carveouts"
                 ],
-                "fit": "proxy",
-                "scope_note": "This taxonomy node is a reasonable proxy and may be broader or narrower than the requested concept.",
+                "fit": "canonical",
+                "scope_note": "This taxonomy node is a close canonical match for the concept.",
                 "confidence": "high",
                 "reason": "Matched concept tokens and clause-family synonyms."
               }
@@ -5408,7 +5418,7 @@
               "clauses",
               "tax_clauses"
             ],
-            "description": "`clauses` (default) returns 16-hex standard_id nodes for search_sections; `tax_clauses` returns dotted tax.* ids for search_tax_clauses."
+            "description": "`clauses` (default) returns ma.* standard_id nodes for search_sections; `tax_clauses` returns tax.* ids for search_tax_clauses."
           },
           "top_k": {
             "type": "integer",
@@ -5552,7 +5562,7 @@
             "agreement_uuid": "a1",
             "section_uuid": "00000000-0000-0000-0000-000000000001",
             "standard_id": [
-              "1314b4b7cda311c9"
+              "ma.mae.definition"
             ],
             "article_title": "ARTICLE I",
             "section_title": "Material Adverse Effect",
@@ -6796,9 +6806,9 @@
         {
           "description": "Clause taxonomy tree.",
           "content": {
-            "Deal Protection": {
-              "id": "1",
-              "children": {}
+            "Termination": {
+              "children": {},
+              "id": "ma.nav.termination"
             }
           }
         }
@@ -6877,9 +6887,9 @@
         {
           "description": "Tax clause taxonomy tree.",
           "content": {
-            "Tax": {
-              "id": "tax",
-              "children": {}
+            "Tax Representations": {
+              "children": {},
+              "id": "tax.nav.reps"
             }
           }
         }
@@ -7656,7 +7666,7 @@
                 "tool": "search_sections",
                 "arguments": {
                   "standard_id": [
-                    "1a7aeab47932d0d4"
+                    "ma.nav.deal_protection.no_shop"
                   ]
                 }
               }

@@ -39,7 +39,7 @@ class TaxClausesArgsPayload(TypedDict):
     agreement_uuid: str | None
     section_uuid: str | None
     clause_uuid: str | None
-    include_rep_warranty: bool
+    include_rep_warranty: bool | None
     count_mode: str
     sort_by: str
     sort_direction: str
@@ -56,8 +56,12 @@ class TaxClausesArgsSchema(Schema):
         load_default=[],
         metadata={
             "description": (
-                "Tax clause taxonomy standard IDs. Parent IDs expand to descendants."
+                "Tax clause taxonomy standard IDs from `GET /v1/taxonomy/tax-clauses`, such as "
+                "`tax.transfer.allocation`. Parent IDs expand to descendants. "
+                "Labels cover part of the agreements, so a filter returns only labeled "
+                "agreements, and a missing result does not mean that the clause is absent."
             ),
+            "example": ["tax.transfer.allocation"],
         },
     )
     transaction_price_total = price_bucket_list_field()
@@ -83,11 +87,13 @@ class TaxClausesArgsSchema(Schema):
     section_uuid = fields.Str(load_default=None, allow_none=True)
     clause_uuid = fields.Str(load_default=None, allow_none=True)
     include_rep_warranty = fields.Bool(
-        load_default=False,
+        load_default=None,
+        allow_none=True,
         metadata={
             "description": (
-                "Include clauses found inside representations & warranties articles. "
-                "Defaults to false so that operative drafting precedents are surfaced first."
+                "Include clauses found inside representations & warranties. When omitted, "
+                "they are left out, unless `tax_standard_id` names the tax representations "
+                "branch (`tax.nav.reps`) or a type below it. An explicit value always applies."
             ),
         },
     )

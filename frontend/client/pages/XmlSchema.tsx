@@ -223,7 +223,11 @@ export default function XmlSchema() {
                     <span className="font-mono text-sm text-foreground">
                       body
                     </span>{" "}
-                    if no article precedes them.
+                    if no article precedes them. On a labeled section,{" "}
+                    <span className="font-mono text-sm text-foreground">
+                      standardId
+                    </span>{" "}
+                    lists its taxonomy IDs.
                   </p>
                 </div>
               </div>
