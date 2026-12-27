@@ -281,10 +281,31 @@ def _cmd_scan(args: argparse.Namespace) -> int:
     return finish(result, result_path=args.result, ok=True)
 
 
+def _taxonomy_publish(args: argparse.Namespace) -> int:
+    from etl.agent.taxonomy_publish import run_publish
+
+    if args.dir is not None:
+        raise ValueError("--dir belongs to taxonomy load; publish reads the loaded labels")
+    runtime = build_runtime("taxonomy_publish", env_file=args.env_file, quiet=args.quiet)
+    result, ok, aborted = run_publish(
+        runtime,
+        dry_run=not args.apply,
+        limit_agreements=args.limit_agreements,
+        wait_lock_seconds=args.wait_lock,
+        emit=_emit,
+    )
+    code = finish(result, result_path=args.result, ok=ok)
+    return EXIT_ABORTED if aborted else code
+
+
 def _cmd_taxonomy(args: argparse.Namespace) -> int:
-    """Load taxonomy label files: sync taxonomy_nodes, then replace each agreement's labels."""
+    """Load taxonomy label files, or publish the loaded labels to the tables that the site reads."""
+    if args.action == "publish":
+        return _taxonomy_publish(args)
     from etl.agent.taxonomy import run_load
 
+    if args.limit_agreements is not None:
+        raise ValueError("--limit-agreements belongs to taxonomy publish")
     if args.dir is None:
         raise ValueError("taxonomy load needs --dir DIR (a folder of <uuid>.json label files)")
     directory = args.dir.expanduser().resolve()
@@ -393,14 +414,20 @@ def build_parser() -> argparse.ArgumentParser:
 
     taxonomy = commands.add_parser(
         "taxonomy",
-        help="load taxonomy label files into the database",
+        help="load taxonomy label files into the database, and publish them to the served tables",
         description="`taxonomy load --dir DIR` syncs taxonomy_nodes from the packs in etl/taxonomy, "
         + "checks each <uuid>.json label file (pandects.taxonomy_labels/1) against the packs and the "
         + "agreement's served sections, and replaces the agreement's labels in one transaction. "
-        + "An agreement whose sections changed is skipped with the reason. A dry run without --apply.",
+        + "An agreement whose sections changed is skipped with the reason. "
+        + "`taxonomy publish` then fills the tables that the site reads (the level tables, the section "
+        + "ids, the search tables, the tax clauses, the XML attributes and the summaries) from the loaded "
+        + "labels, for every agreement. Both are a dry run without --apply.",
     )
-    _ = taxonomy.add_argument("action", choices=["load"])
-    _ = taxonomy.add_argument("--dir", type=Path, help="folder of label files; read recursively")
+    _ = taxonomy.add_argument("action", choices=["load", "publish"])
+    _ = taxonomy.add_argument("--dir", type=Path, help="load: folder of label files; read recursively")
+    _ = taxonomy.add_argument(
+        "--limit-agreements", type=int, help="publish: only the first N agreements, for a trial"
+    )
     _ = taxonomy.add_argument("--apply", action="store_true", help="write; the default is a dry run")
     _ = taxonomy.add_argument("--wait-lock", type=int, default=0, help="seconds to wait for the writer lock")
     add_common_arguments(taxonomy)

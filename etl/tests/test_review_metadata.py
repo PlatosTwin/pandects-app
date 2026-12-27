@@ -112,7 +112,7 @@ class SelectionTests(unittest.TestCase):
         sql = conn.executed_sql[1]  # [0] is the taxonomy table check
         self.assertIn("x.agreement_uuid IS NOT NULL", sql)
         self.assertIn("a.target_counsel IS NULL", sql)
-        self.assertIn("d75eeddb4839a607", sql)
+        self.assertIn("REGEXP :notices_title_re", sql)
 
     def test_eligible_gives_a_reason_for_every_agreement_it_does_not_take(self) -> None:
         rows = [
@@ -183,10 +183,10 @@ class PrepareTests(_TempDir):
         notices = [
             {"agreement_uuid": U1, "section_uuid": "s2", "section_title": "<b>8.7 Notices.</b>",
              "xml_content": "<p>with a copy to:</p> <p>Dinsmore &amp; Shohl LLP</p>",
-             "article_order": 8, "section_order": 7, "is_taxonomy": 0, "is_legacy": 0, "is_title": 1},
+             "article_order": 8, "section_order": 7, "is_taxonomy": 0, "is_title": 1},
             {"agreement_uuid": U1, "section_uuid": "s3", "section_title": "Communications",
              "xml_content": "<p>Bowles Rice LLP</p>",
-             "article_order": 8, "section_order": 8, "is_taxonomy": 0, "is_legacy": 0, "is_title": 1},
+             "article_order": 8, "section_order": 8, "is_taxonomy": 0, "is_title": 1},
         ]
         conn = _conn(
             {
@@ -625,10 +625,10 @@ class JudgeBilledTests(_TempDir):
                     [
                         {"agreement_uuid": U1, "section_uuid": "s1", "xml_content": "<p>with a copy to Firm A LLP</p>",
                          "section_title": "Notices", "article_order": 9, "section_order": 1,
-                         "is_taxonomy": 0, "is_legacy": 1, "is_title": 1},
+                         "is_taxonomy": 0, "is_title": 1},
                         {"agreement_uuid": U2, "section_uuid": "s2", "xml_content": "<p>Firm C LLP</p>",
                          "section_title": "Notices", "article_order": 9, "section_order": 1,
-                         "is_taxonomy": 0, "is_legacy": 1, "is_title": 1},
+                         "is_taxonomy": 0, "is_title": 1},
                     ]
                 ),
             }

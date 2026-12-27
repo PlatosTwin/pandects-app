@@ -44,7 +44,7 @@ Asset modules carry a letter. The letter names the module; it is not the run ord
 | `l_reader_index_asset.py` | Reader index: outline, defined terms, cross-references | no |
 | `gating_asset.py` | Manual maintenance: gating rules and summary refresh (`99_gating`) | no |
 
-The letters h and k are free. The legacy section taxonomy stage (`h_taxonomy`, assets `07_*`) and the legacy tax clause stage (`k_tax_module`, assets `08_*`) were retired on 2026-12-16. Their stored labels (`sections.section_standard_id*`, `taxonomy_l1`..`l3`, `tax_clause_*`) stay frozen: the site and the API still read them, and no ETL code writes new ones. The sections stage keeps one carry-over path, `utils/legacy_taxonomy_carryover.py`, and it only copies labels that exist. A section uuid is a hash of the agreement, the titles and the order numbers, so it stays the same across a rebuild only when those do not change. A section that keeps its uuid keeps its label columns. When a rebuild fixes a heading or a number, the section gets a new uuid and the old row is deleted as stale. Before that delete, in the same transaction, the path copies the legacy label columns and `gold_label_model` from the old row to the new row, when the new row has no label and the match is safe and one to one: the same normalized section title, or else the same article and section order with nearly the same body text (at least 97% of the words, `BODY_MATCH_MIN_RATIO`). It never matches on order alone, because an inserted or removed section shifts the order. With no safe match, the new row stays without a label. After the stale delete, the path copies the gold labels into the `standardId` attributes of the rebuilt XML. Agents label sections with the new taxonomy, and `etl.agent taxonomy load` stores the labels (see "Taxonomy labels" below).
+The letters h and k are free. The legacy section taxonomy stage (`h_taxonomy`, assets `07_*`) and the legacy tax clause stage (`k_tax_module`, assets `08_*`) were retired on 2026-12-16. Their tables now hold the taxonomy packs (see "Taxonomy labels").
 
 XML verification runs the hard rules (`domain/xml_hard_rules.py`) on every new XML version, fresh or rebuilt after repair. A version that fails them is `invalid`. With `xml_enable_llm_verification` off (the committed config), a version that passes them is `verified` with no model call. With it on, each passing version goes to an OpenAI batch, and the model's answer sets the status. A version stays `status IS NULL` when its batch fails or its answer is missing or unparseable. With the setting off, a managed post-repair verify stage marks its own run's leftover verify batch pulled without applying it. Sections and the served dataset use only `latest = 1 AND status = 'verified'`.
 
@@ -103,6 +103,21 @@ Claude agents label the sections of each agreement with the taxonomy packs in `e
 | Kept as given | Superseded labels are stored with `superseded_by` set. `fixes.removed` in a file is ignored. A section can hold several rows for the same concept and party, one per quote. Count sections, agreements or concepts with `COUNT(DISTINCT ...)`, never with `COUNT(*)`. |
 | Reading | A current label has `superseded_by IS NULL`. Join to served sections to use it. |
 
+The site, the API and the MCP tools read older tables, which kept their names. `taxonomy publish` (`agent/taxonomy_publish.py`) fills them from the labels for every agreement:
+
+| Step | What it does |
+|---|---|
+| `backup` | On the first run, copies the legacy values into `legacy_taxonomy_bak_20261226_*`. A copy gets its final name only when it is complete, and it is never written again. |
+| `columns` | Runs `etl/sql/migrations/20261226_served_taxonomy_columns.sql` when a column is too narrow. |
+| `levels` | Refills `taxonomy_l1`..`l3` (pack `ma`) and `tax_clause_taxonomy_l1`..`l3` (pack `tax`) in one transaction, by depth in the browse tree. The PRIMARY KEYs stay: the backend cannot start without them. |
+| `sections` | In batches of 100 agreements, one transaction each: `sections.section_standard_id`, both `latest_sections_search*` tables, `clauses` and `tax_clause_assignments`. |
+| `xml` | The `standardId` attributes of the latest XML, in 6 processes. The text and `sections.xml_content` do not change, so the reader index and `section_text_search` stay valid. |
+| `summary`, `verify` | Rebuilds the summary tables, then counts rows that are still legacy or do not agree. |
+
+A tax clause is the paragraph that holds the quote of a `tax.*` label (`domain/tax_clauses.py`).
+
+The sections step derives the same values for the agreements it rebuilds, with the same functions (`utils/served_taxonomy.py`), so a rebuild keeps the ids and an old id cannot come back. A section uuid is a hash of the agreement, the titles and the order numbers. When a rebuild fixes a heading or a number, the section gets a new uuid. Before the old row is deleted, the step moves its rows in `section_taxonomy_labels` to the new section when the match is safe: the same unique title, or the same position and nearly the same body. With no safe match, the new section has no labels until the agreement is labeled again. `status` reports the agreement as owed labels in both cases.
+
 ### Review contracts
 
 A judgment step is a review contract in `etl/src/etl/agent/review/`: one file format in, one file format out, and one apply step, whoever judges. An agent and a billed model are two providers of the same contract.
@@ -120,7 +135,7 @@ A judgment step is a review contract in `etl/src/etl/agent/review/`: one file fo
 | `duplicates` | open `agreement_dedupe_review` pairs | `resolved = 1`; a new copy with no pages is set invalid; anything else is named for the owner. It never deletes. |
 | `page-labels` | page review | `pages.gold_label` for every page |
 | `xml-repair` | invalid XML | label and tag-text fixes that pass a simulated rebuild and keep the body text, or a hand-accept (`status_source = manual`). It never takes an XML a person set invalid. A text fix may change only the heading tags `<section>`, `</section>`, `<article>`, `</article>`, never a page marker or other tag-like text, may add no Unicode format character, and may leave no heading tag without its partner on the page; all text fixes together change at most 400 characters. Body text a label fix moves in or out of the body counts in full. When the current pages build no XML that parses, fixes go to the owner. Validate and apply build the XML before and after the fixes and compare, word by word, the text outside heading titles and page markers: every deleted, replaced or inserted character counts, with no credit for gains. They refuse a change of more than 300 characters around one page (the page and its two neighbors), more than 1,000 in the agreement (earlier applies count, from the `body_text_change` log row each apply writes), any heading title over 300 characters and any new `<page>` marker over 20 characters; a hand-accept of an XML with such a title or marker is refused too. |
-| `metadata` | empty deal fields or counsel | the pipeline's own offline metadata and counsel updates (fills empty fields only). Counsel is read from the notices section that `utils/notices_sections.py` finds: the `ma.notices` taxonomy label, else the legacy taxonomy label, else a section titled as notices. It does not wait for labels. |
+| `metadata` | empty deal fields or counsel | the pipeline's own offline metadata and counsel updates (fills empty fields only). Counsel is read from the notices section that `utils/notices_sections.py` finds: the `ma.notices` taxonomy label, else a section titled as notices. It does not wait for labels. |
 | `deal-details` | details the web-search step of `i_tx_metadata` would select (price, consideration, public status, private equity, industries, dates, status, attitude, purpose) | the web-search step's own update, fills empty fields only; a judge is a Claude agent with web search, and every value needs a source and every null a reason. The reasons go into `metadata_sources` under `null_reasons`, which ends the web-search step's retries for that agreement. Each reason carries the date it was recorded, and reasons are public (they ship in the dump), so they stay short and factual. A stored `transaction_price_total` always stays; legs are filled only when their total is within 1% of it, and a conflict is recorded as the reason of the open legs and listed in `owner_actions.json`. Stored citations, notes and run stats are kept. `prepare --reopen --uuids-file F` takes agreements closed by null reasons (for example a price made public later); apply then removes the reason of each field it fills. Values below high confidence wait for a second reader. No billed provider. |
 
 | Rule | Detail |
@@ -198,7 +213,7 @@ OpenAI, Anthropic, Voyage and DeepSeek cost money per call. One switch controls 
 
 - The tables and columns the backend reads, and the tables in `bulk/public_tables.txt`. A change to a public table needs a `bulk/changelog/changelog.yml` entry and updated `bulk/schema_docs/table_docs.yml`.
 - The data shape rules in `etl/README.md` (`section_standard_id` can hold a JSON list).
-- The frozen legacy taxonomy labels. No ETL code writes them; `etl/tests/test_legacy_taxonomy_retired.py` checks this.
+- The served taxonomy columns have one writer, `utils/served_taxonomy.py`, plus `agent/taxonomy_publish.py` for the level tables. `etl/tests/test_legacy_taxonomy_retired.py` checks this.
 - Schema changes go through `etl/sql/migrations/`. Asset code runs no DDL for new tables.
 - The reader index output offsets, pinned by `etl/tests/test_reader_offset_contract.py`.
 

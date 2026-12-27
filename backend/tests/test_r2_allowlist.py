@@ -16,6 +16,13 @@ from table_lists import read_table_list  # noqa: E402  # pyright: ignore[reportM
 _PUBLIC_TABLES_PATH = _REPO_ROOT / "bulk" / "public_tables.txt"
 _PRIVATE_RESTORE_TABLES_PATH = _REPO_ROOT / "bulk" / "private_restore_tables.txt"
 _EXPECTED_PRIVATE_API_TABLES = {"section_text_search"}
+# In the public dump for its users only: the full taxonomy and its labels. The API reads the
+# level tables and section ids that `etl.agent taxonomy publish` derives from them.
+_PUBLIC_DATA_ONLY_TABLES = {
+    "section_taxonomy_labels",
+    "taxonomy_labeled_agreements",
+    "taxonomy_nodes",
+}
 _MAIN_DB_MODELS_PATH = _REPO_ROOT / "backend" / "models" / "main_db.py"
 _PUBLIC_API_SOURCE_PATHS = (
     _REPO_ROOT / "backend" / "routes" / "agreements" / "__init__.py",
@@ -110,8 +117,9 @@ class R2AllowlistTests(unittest.TestCase):
         self.assertEqual(set(private_restore_tables), _EXPECTED_PRIVATE_API_TABLES)
         self.assertEqual(
             set(public_tables),
-            expected_api_tables - _EXPECTED_PRIVATE_API_TABLES,
+            (expected_api_tables - _EXPECTED_PRIVATE_API_TABLES) | _PUBLIC_DATA_ONLY_TABLES,
         )
+        self.assertTrue(_PUBLIC_DATA_ONLY_TABLES.isdisjoint(expected_api_tables))
 
     def test_private_serving_tables_are_not_in_public_dump(self) -> None:
         public_tables = set(read_table_list(_PUBLIC_TABLES_PATH))

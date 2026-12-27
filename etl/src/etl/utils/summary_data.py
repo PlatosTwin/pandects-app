@@ -910,18 +910,10 @@ def _refresh_agreement_overview_summary_table(conn: Connection, *, schema: str) 
                 (
                     SELECT SUM(
                         CASE
-                            WHEN (
-                                (
-                                    s.section_standard_id IS NOT NULL
-                                    AND TRIM(s.section_standard_id) <> ''
-                                    AND TRIM(s.section_standard_id) <> '[]'
-                                )
-                                OR (
-                                    s.section_standard_id_gold_label IS NOT NULL
-                                    AND TRIM(s.section_standard_id_gold_label) <> ''
-                                    AND TRIM(s.section_standard_id_gold_label) <> '[]'
-                                )
-                            ) THEN 1
+                            WHEN s.section_standard_id IS NOT NULL
+                                AND TRIM(s.section_standard_id) <> ''
+                                AND TRIM(s.section_standard_id) <> '[]'
+                                THEN 1
                             ELSE 0
                         END
                     )
@@ -938,18 +930,10 @@ def _refresh_agreement_overview_summary_table(conn: Connection, *, schema: str) 
                     SELECT ROUND(
                         100.0 * SUM(
                             CASE
-                                WHEN (
-                                    (
-                                        s.section_standard_id IS NOT NULL
-                                        AND TRIM(s.section_standard_id) <> ''
-                                        AND TRIM(s.section_standard_id) <> '[]'
-                                    )
-                                    OR (
-                                        s.section_standard_id_gold_label IS NOT NULL
-                                        AND TRIM(s.section_standard_id_gold_label) <> ''
-                                        AND TRIM(s.section_standard_id_gold_label) <> '[]'
-                                    )
-                                ) THEN 1
+                                WHEN s.section_standard_id IS NOT NULL
+                                    AND TRIM(s.section_standard_id) <> ''
+                                    AND TRIM(s.section_standard_id) <> '[]'
+                                    THEN 1
                                 ELSE 0
                             END
                         ) / NULLIF(COUNT(*), 0),

@@ -61,6 +61,8 @@ One row per merger agreement. Rows are discovered from SEC EDGAR filings (or the
 - `clauses.agreement_uuid` → `agreements.agreement_uuid` (one-to-many)
 - `xml.agreement_uuid` → `agreements.agreement_uuid` (one-to-many)
 - `reader_index.agreement_uuid` → `agreements.agreement_uuid` (one-to-many)
+- `section_taxonomy_labels.agreement_uuid` → `agreements.agreement_uuid` (one-to-many)
+- `taxonomy_labeled_agreements.agreement_uuid` ↔ `agreements.agreement_uuid` (one-to-one)
 - `latest_sections_search.agreement_uuid` → `agreements.agreement_uuid` (one-to-many)
 - `agreement_index_summary.agreement_uuid` ↔ `agreements.agreement_uuid` (one-to-one)
 
@@ -82,11 +84,12 @@ One row per section of each agreement's XML, in document order. This is the main
 **Relationships**:
 - `sections.agreement_uuid` → `agreements.agreement_uuid` (many-to-one)
 - `clauses.section_uuid` → `sections.section_uuid` (one-to-many)
+- `section_taxonomy_labels.section_uuid` → `sections.section_uuid` (one-to-many)
 - `latest_sections_search.section_uuid` ↔ `sections.section_uuid` (one-to-one)
 
 ### `clauses`
 
-Clause-level spans carved out of sections for clause-taxonomy modules. Each row is a contiguous span of a section's text. Only sections relevant to a module are carved; currently the only module is `tax`.
+Clause-level spans carved out of sections for clause-taxonomy modules. The only module is `tax`: each row is a paragraph of a section that holds the quote of at least one current `tax.*` label in `section_taxonomy_labels`. Only labeled agreements have clauses.
 
 **Primary key**: `clause_uuid`
 
@@ -108,13 +111,46 @@ One row per indexed XML version. The index is computed from the latest verified 
 **Relationships**:
 - `reader_index.agreement_uuid` → `agreements.agreement_uuid` (many-to-one)
 
+## Taxonomy labels
+
+The provision taxonomy and the labels that place it in the agreements. The taxonomy has two packs: `ma` (merger agreement provisions) and `tax` (tax provisions). A label points a concept at a section and quotes the words it rests on. These three tables are the source; the section taxonomy, the clause taxonomy and the search tables below hold the same content in the form that the app and API read.
+
+### `taxonomy_nodes`
+
+Every node of the provision taxonomy, both packs in one table. An id never changes after it is released, and it does not state where the node sits: read `nav_parent` for that.
+
+**Primary key**: `node_id`
+
+**Relationships**:
+- `section_taxonomy_labels.concept_id` → `taxonomy_nodes.node_id` (one-to-many)
+
+### `section_taxonomy_labels`
+
+One row per label: a taxonomy concept, a section and the words of the section that support it. AI agents wrote the labels. A section can hold several rows for one concept, one per quote or party, so count with COUNT(DISTINCT ...). For the current labels, filter on `superseded_by IS NULL`.
+
+**Primary key**: `label_id`
+
+**Relationships**:
+- `section_taxonomy_labels.agreement_uuid` → `agreements.agreement_uuid` (many-to-one)
+- `section_taxonomy_labels.section_uuid` → `sections.section_uuid` (many-to-one)
+- `section_taxonomy_labels.concept_id` → `taxonomy_nodes.node_id` (many-to-one)
+
+### `taxonomy_labeled_agreements`
+
+One row per agreement whose labels are loaded. An agreement that is not here has no labels yet, so the absence of a concept says nothing about its text.
+
+**Primary key**: `agreement_uuid`
+
+**Relationships**:
+- `taxonomy_labeled_agreements.agreement_uuid` ↔ `agreements.agreement_uuid` (one-to-one)
+
 ## Section taxonomy
 
-A three-level taxonomy of merger-agreement section types. Sections are labeled with these `standard_id`s via `sections.section_standard_id_gold_label` and, in exploded form, via `latest_sections_search_standard_ids`.
+The `ma` pack of the taxonomy as three tables, one per level of its browse tree. Sections carry these `standard_id`s in `sections.section_standard_id` and, in exploded form, in `latest_sections_search_standard_ids`. Only agreements in `taxonomy_labeled_agreements` have labels.
 
 ### `taxonomy_l1`
 
-Top level of the section taxonomy — broad categories such as "Definitions and Interpretation" or "Representations and Warranties (Company/Seller)".
+Top level of the section taxonomy: the branches of the `ma` pack.
 
 **Primary key**: `standard_id`
 
@@ -123,7 +159,7 @@ Top level of the section taxonomy — broad categories such as "Definitions and 
 
 ### `taxonomy_l2`
 
-Middle level of the section taxonomy.
+Middle level of the section taxonomy, the groups of the `ma` pack.
 
 **Primary key**: `standard_id`
 
@@ -133,7 +169,7 @@ Middle level of the section taxonomy.
 
 ### `taxonomy_l3`
 
-Leaf level of the section taxonomy — the most specific section types (e.g. "Termination Events; Outside Date; Extensions").
+Leaf level of the section taxonomy, the concepts of the `ma` pack: provisions, their parts, definitions and modifiers (e.g. `ma.governing_law`).
 
 **Primary key**: `standard_id`
 
@@ -143,11 +179,11 @@ Leaf level of the section taxonomy — the most specific section types (e.g. "Te
 
 ## Clause taxonomy (tax module)
 
-A separate, deeper taxonomy applied at the clause level, organized into modules. The first module, `tax`, covers tax provisions; its nodes use dotted identifiers (`tax.1`, `tax.1.1`, `tax.1.1.1`). `tax_clause_assignments` links clauses to these nodes.
+The `tax` pack of the taxonomy as three tables, one per level of its browse tree, applied at the clause level. Its nodes use dotted identifiers (`tax.nav.reps`, `tax.rep.section_355`). `tax_clause_assignments` links clauses to these nodes.
 
 ### `tax_clause_taxonomy_l1`
 
-Top level of the tax-module clause taxonomy (e.g. tax.1 "Intended Tax Treatment, Elections, and Purchase Price Allocation").
+Top level of the tax-module clause taxonomy: the branches of the `tax` pack (e.g. `tax.nav.deal`, "Intended Tax Treatment, Elections, and Purchase Price Allocation").
 
 **Primary key**: `standard_id`
 
@@ -156,7 +192,7 @@ Top level of the tax-module clause taxonomy (e.g. tax.1 "Intended Tax Treatment,
 
 ### `tax_clause_taxonomy_l2`
 
-Middle level of the tax-module clause taxonomy.
+Middle level of the tax-module clause taxonomy: the groups of the `tax` pack, and the concepts that sit directly under a branch (e.g. `tax.def.tax`).
 
 **Primary key**: `standard_id`
 
@@ -166,7 +202,7 @@ Middle level of the tax-module clause taxonomy.
 
 ### `tax_clause_taxonomy_l3`
 
-Leaf level of the tax-module clause taxonomy (e.g. tax.1.1.1 "Intended Tax-Free Reorganization").
+Leaf level of the tax-module clause taxonomy: the concepts of the `tax` pack that sit under a group (e.g. `tax.rep.section_355`).
 
 **Primary key**: `standard_id`
 
@@ -176,7 +212,7 @@ Leaf level of the tax-module clause taxonomy (e.g. tax.1.1.1 "Intended Tax-Free 
 
 ### `tax_clause_assignments`
 
-Assignments of clauses to clause-taxonomy nodes. `standard_id` may point at an L2 or an L3 node — clauses are labeled at the most specific level the model supports for that branch.
+Taxonomy ids of the tax clauses. A clause has one row for each `tax.*` concept whose quote falls in its text. `standard_id` can be a node of any of the three levels.
 
 **Primary key**: `clause_uuid`, `standard_id`
 

@@ -164,8 +164,7 @@ class _FakeCounselSelectionConn(RecordingConnection):
                         "article_order": 1,
                         "section_order": index,
                         "is_taxonomy": 0,
-                        "is_legacy": 1,
-                        "is_title": 0,
+                        "is_title": 1,
                         **row,
                     }
                     for index, row in enumerate(self.section_rows)
@@ -810,8 +809,8 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
         self.assertIn("Wachtell", str(lines[0]["body"]["input"]))
         self.assertIn("Example Buyer Counsel", str(lines[0]["body"]["input"]))
         candidate_sql = conn.selection_sql[0]
-        # The notices section by legacy label or by title; no taxonomy table yet.
-        self.assertIn("nlssi.standard_id = 'd75eeddb4839a607'", candidate_sql)
+        # The notices section by title; no taxonomy table yet.
+        self.assertNotIn("latest_sections_search_standard_ids", candidate_sql)
         self.assertIn("REGEXP :notices_title_re", candidate_sql)
         self.assertNotIn("section_taxonomy_labels", candidate_sql)
         self.assertTrue(str(conn.params_history[0]["notices_title_re"]).startswith("(?i)"))
@@ -821,9 +820,9 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
             candidate_rows=[{"agreement_uuid": "agreement-1", "target": "T", "acquirer": "A"}],
             section_rows=[
                 {"agreement_uuid": "agreement-1", "section_uuid": "s-title", "xml_content": "<p>title match</p>",
-                 "is_legacy": 0, "is_title": 1},
+                 "is_title": 1},
                 {"agreement_uuid": "agreement-1", "section_uuid": "s-new", "xml_content": "<p>Labeled counsel</p>",
-                 "is_legacy": 0, "is_taxonomy": 1},
+                 "is_taxonomy": 1},
             ],
             taxonomy_tables=True,
         )
