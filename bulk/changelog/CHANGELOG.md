@@ -9,7 +9,11 @@ Change history for the public Pandects database dumps, the REST API, and
 the MCP surface. Machine-readable version:
 <https://bulk.pandects.org/dumps/changelog.json>.
 
-## Unreleased
+## 2026-12-26 — released 2026-12-27
+
+- Dump: `dumps/public_2026-12-26_21-31-56.sql.gz`
+- SHA-256: `c6bb780060dce0ce4c6564ced53f1672fcd27480626c6b7276db1d1051f5088e`
+- Stats: 34 tables, 4,520,698 total rows (per-table counts in the machine-readable changelog)
 
 13 changes: 2 breaking, 5 notable, 6 minor.
 
