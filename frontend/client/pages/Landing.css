@@ -9,9 +9,10 @@
 }
 
 .landing-pair {
+  --pair-gap: clamp(42px, 7.3vw, 116px);
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: clamp(42px, 7.3vw, 116px);
+  gap: var(--pair-gap);
 }
 
 .landing-overview {
@@ -145,16 +146,34 @@
   .bulk-releases thead { font-size: 12px; }
 }
 
+@media (width > 700px) {
+  /* Extend the first access row’s top border across the gap and the count. */
+  .landing-overview nav {
+    position: relative;
+
+    &::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      right: 100%;
+      width: calc(100% + var(--pair-gap));
+      border-top: 1px solid hsl(var(--border));
+      pointer-events: none;
+    }
+  }
+}
+
 @media (max-width: 820px) {
-  .landing-pair { gap: 38px; }
+  .landing-pair { --pair-gap: 38px; }
   .landing-inventory figcaption span, .landing-inventory h2 { font-size: 17px; }
   .filings output { font-size: 13px; }
   .bulk-releases td:last-child { width: 20px; }
 }
 
 @media (max-width: 700px) {
-  .landing-pair { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .landing-pair { grid-template-columns: minmax(0, 1fr); --pair-gap: 18px; }
   .landing-overview { padding-block: 25px 18px; }
+  .landing-overview > div { border-top: 1px solid hsl(var(--border)); padding-block: 13px 2px; }
   .landing-overview h1 { font-size: clamp(26px, 6.85vw, 35px); }
   .landing-count { font-size: clamp(67px, 17vw, 85px); margin-bottom: 7px; }
   .landing-overview p { margin-top: 9px; font-size: 16px; }
