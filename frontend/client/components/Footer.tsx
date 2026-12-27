@@ -77,6 +77,7 @@ function MoreLinks() {
                         if (menu.current) menu.current.open = false;
                       }}
                     />
+                    {link.dividerAfter && <hr className="my-1.5 border-border" />}
                   </li>
                 ))}
               </ul>

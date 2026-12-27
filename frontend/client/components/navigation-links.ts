@@ -14,7 +14,9 @@ export type ExternalNavLink = {
   pandaTarget?: string;
 };
 
-export type NavLinkItem = InternalNavLink | ExternalNavLink;
+export type NavLinkItem = (InternalNavLink | ExternalNavLink) & {
+  dividerAfter?: boolean;
+};
 
 export type NavGroup = {
   id: "explore" | "data";
@@ -66,9 +68,9 @@ const CHANGELOG: ExternalNavLink = {
 };
 const LICENSE: InternalNavLink = { kind: "internal", to: "/license", label: "License" };
 
-const EXPLORE_LINKS: readonly InternalNavLink[] = [
+const EXPLORE_LINKS: readonly NavLinkItem[] = [
   { kind: "internal", to: "/agreement-index", label: "Agreement Index" },
-  { kind: "internal", to: "/taxonomy", label: "Taxonomy" },
+  { kind: "internal", to: "/taxonomy", label: "Taxonomy", dividerAfter: true },
   { kind: "internal", to: "/trends-analyses", label: "Trends & Analyses" },
   { kind: "internal", to: "/leaderboards", label: "Leaderboards" },
 ];
@@ -76,7 +78,7 @@ const EXPLORE_LINKS: readonly InternalNavLink[] = [
 const ACCESS_LINKS: readonly NavLinkItem[] = [
   { kind: "external", href: DOCS_MCP_SETUP_URL, label: "MCP" },
   { kind: "external", href: DOCS_HOME_URL, label: "REST API" },
-  { kind: "internal", to: "/bulk-data", label: "Bulk Data" },
+  { kind: "internal", to: "/bulk-data", label: "Bulk Data", dividerAfter: true },
 ];
 
 const REFERENCE_LINKS: readonly NavLinkItem[] = [
