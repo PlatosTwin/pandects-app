@@ -484,7 +484,7 @@ class McpFixtureCase(MainDbTestCase):
                 )
                 conn.execute(
                     text(
-                        "INSERT INTO taxonomy_l2 (standard_id, label, parent_id) VALUES ('2.1', 'Material Adverse Effect', '2')"
+                        "INSERT INTO taxonomy_l2 (standard_id, label, parent_id) VALUES ('2.1', 'MAE Carveouts', '2')"
                     )
                 )
                 conn.execute(
@@ -2267,11 +2267,11 @@ class McpTests(McpFixtureCase):
         self.assertEqual(naics_payload["sectors"][0]["sector_code"], "11")
 
     def test_concept_mapping_and_snippet_tools(self):
-        suggest_res = self._call_tool("suggest_clause_families", {"concept": "material adverse effect carveouts", "top_k": 3})
+        suggest_res = self._call_tool("suggest_clause_families", {"concept": "MAE carveouts", "top_k": 3})
         self.assertEqual(suggest_res.status_code, 200)
         suggest_payload = suggest_res.get_json()["result"]["structuredContent"]
         self.assertEqual(suggest_payload["matches"][0]["standard_id"], "2.1")
-        self.assertIn("Material Adverse Effect", suggest_payload["matches"][0]["path"])
+        self.assertIn("MAE Carveouts", suggest_payload["matches"][0]["path"])
         self.assertIn(suggest_payload["matches"][0]["fit"], ["canonical", "proxy", "broad_match"])
         self.assertIn(suggest_payload["matches"][0]["confidence"], ["high", "medium", "low"])
         self.assertIsInstance(suggest_payload["matches"][0]["scope_note"], str)
@@ -2663,7 +2663,7 @@ class McpTests(McpFixtureCase):
             client.initialize()
             client.list_tools()
 
-            suggestions = client.call_tool("suggest_clause_families", {"concept": "material adverse effect carveouts", "top_k": 2})
+            suggestions = client.call_tool("suggest_clause_families", {"concept": "MAE carveouts", "top_k": 2})
             self.assertEqual(cast(list[dict[str, object]], suggestions["matches"])[0]["standard_id"], "2.1")
             snippet = client.call_tool(
                 "get_section_snippet",
@@ -3279,7 +3279,7 @@ class McpTests(McpFixtureCase):
         self.assertEqual(agreement_res.status_code, 200)
 
     def test_chain_workflow_from_concept_to_snippet(self):
-        suggest_res = self._call_tool("suggest_clause_families", {"concept": "material adverse effect carveouts"})
+        suggest_res = self._call_tool("suggest_clause_families", {"concept": "MAE carveouts"})
         suggest_payload = suggest_res.get_json()["result"]["structuredContent"]
         standard_id = suggest_payload["matches"][0]["standard_id"]
 

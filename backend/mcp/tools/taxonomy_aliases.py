@@ -12,6 +12,10 @@ stands for all the nodes below it, so it can hold an alias that fits several of 
 
 from __future__ import annotations
 
+# Groups with no nodes below them. No section carries their id, so a filter on one
+# finds nothing. The tax taxonomy holds the concepts of "Tax Matters".
+UNLABELED_GROUP_IDS = frozenset({"ma.nav.covenants.tax"})
+
 TAXONOMY_ALIASES: dict[str, tuple[str, ...]] = {
     # Structure and closing
     "ma.structure.merger": ("merger structure", "constituent corporations", "reverse triangular merger"),
@@ -180,9 +184,11 @@ TAXONOMY_ALIASES: dict[str, tuple[str, ...]] = {
     # Remedies
     "ma.specific_performance": ("equitable relief", "injunctive relief"),
     "ma.forum_selection": ("jurisdiction", "venue", "exclusive forum"),
+    "ma.governing_law": ("choice of law",),
     "ma.jury_waiver": ("jury trial waiver",),
     "ma.damages_waiver": ("consequential damages", "punitive damages", "lost profits"),
     # Definitions
+    "ma.nav.definitions": ("definitions",),
     "ma.mae.definition": (
         "mae",
         "material adverse effect",

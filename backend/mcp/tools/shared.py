@@ -15,7 +15,7 @@ from werkzeug.exceptions import BadRequest
 
 from backend.core.pagination import AUTHENTICATED_MAX_PAGE_SIZE, clamp_page_size
 from backend.mcp.tools.constants import _STRUCTURED_FILTER_ARRAY_FIELDS
-from backend.mcp.tools.taxonomy_aliases import TAXONOMY_ALIASES
+from backend.mcp.tools.taxonomy_aliases import TAXONOMY_ALIASES, UNLABELED_GROUP_IDS
 from backend.services.filtering import agreement_is_public_eligible_expr
 from backend.services.agreements_service import (
     industry_pairings,
@@ -556,18 +556,24 @@ def _ranked_taxonomy_matches(
             deps=deps,
         )
 
-    scored: list[tuple[float, _TaxonomyEntry, list[str]]] = []
+    scored: list[tuple[float, str, _TaxonomyEntry, list[str]]] = []
     for entry in entries:
+        if entry.standard_id in UNLABELED_GROUP_IDS:
+            continue
         score, matched_terms = _score_taxonomy_entry(entry, concept)
         if score > 0:
-            scored.append((score, entry, matched_terms))
-    scored.sort(key=lambda item: (-item[0], len(item[1].path), item[1].path))
+            fit = _taxonomy_fit(score, matched_terms=matched_terms, entry=entry, concept=concept)
+            scored.append((score, fit, entry, matched_terms))
+    # A canonical node comes first even when an alias of another node scores higher:
+    # "release" is in "press release", but it names the release of claims.
+    scored.sort(
+        key=lambda item: (item[1] != "canonical", -item[0], len(item[2].path), item[2].path)
+    )
 
     qualified_label_by_id = _qualified_labels_by_standard_id(entries)
 
     results: list[dict[str, object]] = []
-    for score, entry, matched_terms in scored[:top_k]:
-        fit = _taxonomy_fit(score, matched_terms=matched_terms, entry=entry, concept=concept)
+    for score, fit, entry, matched_terms in scored[:top_k]:
         qualified_label = qualified_label_by_id.get(entry.standard_id, entry.label)
         results.append(
             {

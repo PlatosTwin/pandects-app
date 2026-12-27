@@ -14,7 +14,7 @@ import yaml
 
 from backend.mcp.tools import shared
 from backend.mcp.tools.shared import _TaxonomyEntry, _match_form
-from backend.mcp.tools.taxonomy_aliases import TAXONOMY_ALIASES
+from backend.mcp.tools.taxonomy_aliases import TAXONOMY_ALIASES, UNLABELED_GROUP_IDS
 
 _PACK_ROOT = Path(__file__).resolve().parents[2] / "etl" / "taxonomy"
 _PACK_BY_TAXONOMY = {"clauses": "ma", "tax_clauses": "tax"}
@@ -61,6 +61,9 @@ _CLAUSE_CASES = (
     ("limited guaranty", "ma.financing.limited_guarantee"),
     ("listing", "ma.listing.stock_exchange"),
     ("governing law", "ma.governing_law"),
+    ("choice of law", "ma.governing_law"),
+    ("definitions", "ma.nav.definitions"),
+    ("release", "ma.release"),
     ("indemnification cap", "ma.indemn.cap"),
     ("materiality scrape", "ma.indemn.materiality_scrape"),
     ("reasonable best efforts", "ma.efforts.general"),
@@ -137,6 +140,36 @@ class TaxonomyAliasTests(unittest.TestCase):
                 for alias in TAXONOMY_ALIASES.get(entry.standard_id, ()):
                     owner = node_by_label.get(_match_form(alias), entry.standard_id)
                     self.assertEqual(owner, entry.standard_id, alias)
+
+    def test_canonical_coverage_means_that_the_first_match_is_canonical(self) -> None:
+        concepts = [concept for concept, _ in (*_CLAUSE_CASES, *_TAX_CASES)]
+        for taxonomy in _PACK_BY_TAXONOMY:
+            labels = [entry.label for entry in pack_entries(taxonomy)]
+            words = {word for label in labels for word in label.split() if len(word) > 3}
+            for concept in (*concepts, *labels, *sorted(words)):
+                matches = suggest(concept, taxonomy)
+                is_canonical = shared._taxonomy_coverage(matches)[0] == "canonical"
+                first_fit = matches[0]["fit"] if matches else None
+                self.assertEqual(is_canonical, first_fit == "canonical", (taxonomy, concept))
+
+    def test_a_group_without_labels_is_not_suggested(self) -> None:
+        self.assertNotIn(
+            "ma.nav.covenants.tax", [match["standard_id"] for match in suggest("tax matters", "clauses")]
+        )
+        self.assertNotEqual(shared._taxonomy_coverage(suggest("tax matters", "clauses"))[0], "canonical")
+        self.assertEqual(suggest("tax matters", "tax_clauses")[0]["fit"], "canonical")
+
+    def test_the_groups_without_labels_are_the_groups_without_children(self) -> None:
+        groups: set[str] = set()
+        parents: set[str] = set()
+        for pack in _PACK_BY_TAXONOMY.values():
+            for path in (_PACK_ROOT / pack).glob("*.yaml"):
+                document = cast(dict[str, object], yaml.safe_load(path.read_text(encoding="utf-8")))
+                document_groups = cast(list[dict[str, object]], document.get("groups") or [])
+                concepts = cast(list[dict[str, object]], document.get("concepts") or [])
+                groups.update(cast(str, node["id"]) for node in document_groups)
+                parents.update(cast(str, node.get("nav_parent")) for node in (*document_groups, *concepts))
+        self.assertEqual(groups - parents, UNLABELED_GROUP_IDS)
 
     def test_a_concept_outside_the_taxonomy_is_reported_as_weak(self) -> None:
         coverage, _ = shared._taxonomy_coverage(suggest("zzzq unrelated xyzzy", "clauses"))

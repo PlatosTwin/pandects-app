@@ -147,8 +147,8 @@ class SectionsArgsSchema(Schema):
                 "Parent IDs expand to include descendant taxonomy nodes. "
                 "Labels cover part of the agreements, so a filter returns only labeled "
                 "agreements, and a missing result does not mean that the clause is absent. "
-                "Unrecognized IDs are ignored and reported under "
-                "interpretation.unrecognized_standard_ids."
+                "An unrecognized ID matches nothing. The REST response does not report it; "
+                "the MCP tools list it under interpretation.unrecognized_standard_ids."
             ),
             "example": ["ma.termination.fee.target", "ma.termination.fee.reverse"],
         },
@@ -193,7 +193,7 @@ class SectionsArgsSchema(Schema):
         allow_none=True,
         metadata={
             "description": "Filter to one section UUID.",
-            "example": "5e59453aaa9255c4",
+            "example": "5a1c8d11-2ff7-5724-8a7d-26ee05906467",
         },
     )
     text_query = fields.Str(

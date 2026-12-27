@@ -2485,7 +2485,7 @@ export interface operations {
                 target?: string[];
                 /** @description Exact acquirer company names to include. */
                 acquirer?: string[];
-                /** @description Clause type taxonomy standard IDs (Clause Type in the Search UI). These are the node IDs from `GET /v1/taxonomy` (the MCP tools get_clause_taxonomy and suggest_clause_families return the same IDs), such as `ma.governing_law`. Parent IDs expand to include descendant taxonomy nodes. Labels cover part of the agreements, so a filter returns only labeled agreements, and a missing result does not mean that the clause is absent. Unrecognized IDs are ignored and reported under interpretation.unrecognized_standard_ids. */
+                /** @description Clause type taxonomy standard IDs (Clause Type in the Search UI). These are the node IDs from `GET /v1/taxonomy` (the MCP tools get_clause_taxonomy and suggest_clause_families return the same IDs), such as `ma.governing_law`. Parent IDs expand to include descendant taxonomy nodes. Labels cover part of the agreements, so a filter returns only labeled agreements, and a missing result does not mean that the clause is absent. An unrecognized ID matches nothing. The REST response does not report it; the MCP tools list it under interpretation.unrecognized_standard_ids. */
                 standard_id?: string[];
                 transaction_price_total?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
                 transaction_price_stock?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
@@ -2593,7 +2593,7 @@ export interface operations {
                 section_uuid?: string | null;
                 /** @description When false, omit `dump_version` from the response body. The `X-Pandects-Dump-Hash` response header is always included. */
                 include_dump?: boolean;
-                /** @description Filter to agreements that contain at least one section tagged with any of these taxonomy standard_ids. Accepts the node IDs from `GET /v1/taxonomy`, such as `ma.governing_law`; a parent ID includes its descendants. Labels cover part of the agreements, so a filter returns only labeled agreements, and a missing result does not mean that the clause is absent. Unrecognized IDs are ignored and reported under interpretation.unrecognized_standard_ids. */
+                /** @description Taxonomy node IDs. `GET /v1/agreements` answers 400 when this filter is present: over REST, use `GET /v1/search/agreements`. The MCP tools accept it. */
                 standard_id?: string[];
             };
             header?: never;
@@ -2837,7 +2837,7 @@ export interface operations {
                 target?: string[];
                 /** @description Exact acquirer company names to include. */
                 acquirer?: string[];
-                /** @description Clause type taxonomy standard IDs (Clause Type in the Search UI). These are the node IDs from `GET /v1/taxonomy` (the MCP tools get_clause_taxonomy and suggest_clause_families return the same IDs), such as `ma.governing_law`. Parent IDs expand to include descendant taxonomy nodes. Labels cover part of the agreements, so a filter returns only labeled agreements, and a missing result does not mean that the clause is absent. Unrecognized IDs are ignored and reported under interpretation.unrecognized_standard_ids. */
+                /** @description Clause type taxonomy standard IDs (Clause Type in the Search UI). These are the node IDs from `GET /v1/taxonomy` (the MCP tools get_clause_taxonomy and suggest_clause_families return the same IDs), such as `ma.governing_law`. Parent IDs expand to include descendant taxonomy nodes. Labels cover part of the agreements, so a filter returns only labeled agreements, and a missing result does not mean that the clause is absent. An unrecognized ID matches nothing. The REST response does not report it; the MCP tools list it under interpretation.unrecognized_standard_ids. */
                 standard_id?: string[];
                 transaction_price_total?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
                 transaction_price_stock?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];

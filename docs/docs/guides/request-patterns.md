@@ -9,7 +9,7 @@ sidebar_position: 2
 
 ## Search by year and clause type
 
-`standard_id` takes the IDs from `/v1/taxonomy`. The ID below is Governing Law. The API ignores IDs it does not recognize. Labels cover part of the agreements, so a filter returns only labeled agreements, and a missing result does not mean that the clause is absent.
+`standard_id` takes the IDs from `/v1/taxonomy`. The ID below is Governing Law. An ID that the API does not recognize matches nothing. Labels cover part of the agreements, so a filter returns only labeled agreements, and a missing result does not mean that the clause is absent.
 
 ```bash
 curl "https://api.pandects.org/v1/sections?year=2023&standard_id=ma.governing_law&page=1&page_size=25"
