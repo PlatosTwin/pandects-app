@@ -1,3 +1,5 @@
+import { SectionHeader } from "@/components/SectionHeader";
+
 export function GapsSection() {
   return (
     <section
@@ -5,12 +7,7 @@ export function GapsSection() {
       className="scroll-mt-32 space-y-4"
       aria-labelledby="gaps-and-callouts-heading"
     >
-      <h2
-        id="gaps-and-callouts-heading"
-        className="text-xl font-semibold tracking-tight text-foreground"
-      >
-        Gaps and Other Call Outs
-      </h2>
+      <SectionHeader id="gaps-and-callouts-heading" title="Gaps and Other Call Outs" />
       <ul className="list-disc space-y-2 pl-6 prose-copy">
         <li>
           We force each agreement into our five-class structure—

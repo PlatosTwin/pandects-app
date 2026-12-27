@@ -38,17 +38,17 @@ function ProjectDropButton({
       type="button"
       onClick={() => onSelect(project.id)}
       aria-pressed={active}
-      className={`flex w-full items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-left text-sm transition-colors ${
+      className={`flex w-full min-w-0 items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
         active
-          ? "border-primary bg-primary/10 text-foreground"
-          : "border-transparent bg-background hover:border-border hover:bg-muted/60"
+          ? "bg-primary/10 text-primary"
+          : "hover:bg-muted"
       } ${isOver ? "ring-2 ring-primary ring-offset-1 ring-offset-background" : ""}`}
     >
       <span className="flex min-w-0 items-center gap-2">
         <TagSwatch color={project.color} className="h-3 w-3 shrink-0" />
         <span className="truncate font-medium">{project.name}</span>
       </span>
-      <Badge variant="muted" className="px-1.5 text-[10px]">
+      <Badge variant="muted" className="px-1.5 text-xs tabular-nums">
         {count}
       </Badge>
     </button>
@@ -170,13 +170,13 @@ export function ProjectSidebar({
   };
 
   return (
-    <aside className="self-start rounded-lg border bg-background p-3 shadow-raised lg:sticky lg:top-20">
+    <aside className="min-w-0 self-start border-b border-border bg-muted/50 p-3 lg:sticky lg:top-16 lg:max-h-[calc(100dvh-4rem)] lg:overflow-y-auto lg:border-r lg:border-b-0">
       <Collapsible open={open} onOpenChange={setOpen}>
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          <h2 className="flex items-center gap-1.5 text-base font-semibold tracking-tight text-foreground">
             <Folder className="h-3.5 w-3.5" aria-hidden="true" />
             Projects
-          </div>
+          </h2>
           <div className="flex items-center gap-1">
             <Badge variant="secondary">{projects.length}</Badge>
             <CollapsibleTrigger asChild>
@@ -202,14 +202,14 @@ export function ProjectSidebar({
               type="button"
               onClick={() => onSelectProject(null)}
               aria-pressed={activeProjectId === null}
-              className={`flex w-full items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-left text-sm transition-colors ${
+              className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
                 activeProjectId === null
-                  ? "border-primary bg-primary/10 text-foreground"
-                  : "border-transparent bg-background hover:border-border hover:bg-muted/60"
+                  ? "bg-primary/10 text-primary"
+                  : "hover:bg-muted"
               }`}
             >
               <span className="font-medium">All projects</span>
-              <Badge variant="muted" className="px-1.5 text-[10px]">
+              <Badge variant="muted" className="px-1.5 text-xs tabular-nums">
                 {total}
               </Badge>
             </button>
@@ -259,7 +259,7 @@ export function ProjectSidebar({
                     </div>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-[1fr_auto] items-center gap-1">
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1">
                     <ProjectDropButton
                       project={project}
                       active={activeProjectId === project.id}

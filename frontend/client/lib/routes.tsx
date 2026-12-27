@@ -25,7 +25,7 @@ export interface RouteEntry {
 }
 
 /**
- * Mirrors the PageShell layouts, plus the landing card and StatusPage. `none`
+ * Mirrors the PageShell layouts, plus the landing page and StatusPage. `none`
  * draws no placeholder, for full-bleed app pages (search, the reader) whose
  * frame a boxed skeleton would not match.
  */

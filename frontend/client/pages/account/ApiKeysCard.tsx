@@ -1,6 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { toast } from "@/hooks/use-toast";
 import type { ApiKeySummary } from "@/lib/auth-types";
@@ -44,10 +43,10 @@ export function ApiKeysCard({
   openPermanentDeleteDialog,
 }: ApiKeysCardProps) {
   return (
-    <Card className="p-6">
+    <section className="min-w-0 border-t border-border pt-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <h2 className="text-xl font-semibold">API keys</h2>
+          <h2>API keys</h2>
           <p className="mt-1 text-sm prose-copy">
             Use <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">X-API-Key</code> for API access. Keep keys secret — you can view
             a newly created key only once. Full API examples and reference are on the{" "}
@@ -104,12 +103,12 @@ export function ApiKeysCard({
       ) : null}
 
       <div className="mt-4">
-        <div className="grid gap-4 sm:hidden">
+        <div className="grid grid-cols-1 gap-4 wrap-anywhere md:hidden">
           {accountDataBootstrapping || accountWakeLoading ? (
             <div
               role="status"
               aria-live="polite"
-              className="rounded-md border border-dashed border-border px-3 py-4 text-sm text-muted-foreground"
+              className="border-t border-border py-4 text-sm text-muted-foreground"
             >
               {accountWakeLoading ? AUTH_WAKEUP_MESSAGE : "Loading API keys…"}
             </div>
@@ -118,14 +117,14 @@ export function ApiKeysCard({
               <section className="grid gap-3">
                 <h3 className="text-sm font-medium">Active keys</h3>
                 {activeApiKeys.length === 0 ? (
-                  <div className="rounded-md border border-dashed border-border px-3 py-4 text-sm text-muted-foreground">
+                  <div className="border-t border-border py-4 text-sm text-muted-foreground">
                     No active API keys.
                   </div>
                 ) : (
                   activeApiKeys.map((k) => (
                     <div
                       key={k.id}
-                      className="rounded-md border border-border p-3"
+                      className="border-t border-border py-3 tabular-nums"
                     >
                       <div className="text-sm font-medium text-foreground">
                         {k.name ?? "Untitled key"}
@@ -180,7 +179,7 @@ export function ApiKeysCard({
                   {revokedApiKeys.map((k) => (
                     <div
                       key={k.id}
-                      className="rounded-md border border-border bg-muted/20 p-3"
+                      className="border-t border-border py-3 tabular-nums"
                     >
                       <div className="flex items-center gap-2">
                         <div className="text-sm font-medium text-foreground">
@@ -234,12 +233,12 @@ export function ApiKeysCard({
             </>
           )}
         </div>
-        <div className="hidden sm:grid sm:gap-6">
+        <div className="hidden grid-cols-1 tabular-nums md:grid md:gap-6">
           <section className="overflow-x-auto">
             <h3 className="mb-2 text-sm font-medium">Active keys</h3>
             <table className="w-full text-sm">
               <caption className="sr-only">Active API keys</caption>
-              <thead className="text-muted-foreground">
+              <thead className="text-xs text-muted-foreground">
                 <tr className="border-b">
                   <th scope="col" className="py-2 text-left font-medium">Name</th>
                   <th scope="col" className="py-2 text-left font-medium">Prefix</th>
@@ -264,10 +263,10 @@ export function ApiKeysCard({
                 ) : (
                   activeApiKeys.map((k) => (
                     <tr key={k.id} className="border-b last:border-b-0">
-                      <td className="py-3">{k.name ?? "—"}</td>
-                      <td className="py-3 font-mono">{k.prefix}</td>
-                      <td className="py-3">{formatDate(k.created_at)}</td>
-                      <td className="py-3">{formatDate(k.last_used_at)}</td>
+                      <td className="wrap-anywhere py-3 pr-3 font-medium">{k.name ?? "—"}</td>
+                      <td className="py-3 pr-3 font-mono text-[13px]">{k.prefix}</td>
+                      <td className="py-3 pr-3">{formatDate(k.created_at)}</td>
+                      <td className="py-3 pr-3">{formatDate(k.last_used_at)}</td>
                       <td className="py-3 text-right">
                         <div className="flex flex-wrap justify-end gap-2">
                           <Button
@@ -303,7 +302,7 @@ export function ApiKeysCard({
               <h3 className="mb-2 text-sm font-medium">Revoked keys</h3>
               <table className="w-full text-sm">
                 <caption className="sr-only">Revoked API keys</caption>
-                <thead className="text-muted-foreground">
+                <thead className="text-xs text-muted-foreground">
                   <tr className="border-b">
                     <th scope="col" className="py-2 text-left font-medium">Name</th>
                     <th scope="col" className="py-2 text-left font-medium">Prefix</th>
@@ -316,11 +315,11 @@ export function ApiKeysCard({
                 <tbody>
                   {revokedApiKeys.map((k) => (
                     <tr key={k.id} className="border-b last:border-b-0">
-                      <td className="py-3">{k.name ?? "—"}</td>
-                      <td className="py-3 font-mono">{k.prefix}</td>
-                      <td className="py-3">{formatDate(k.created_at)}</td>
-                      <td className="py-3">{formatDate(k.last_used_at)}</td>
-                      <td className="py-3">{formatDate(k.revoked_at)}</td>
+                        <td className="wrap-anywhere py-3 pr-3 font-medium">{k.name ?? "—"}</td>
+                        <td className="py-3 pr-3 font-mono text-[13px]">{k.prefix}</td>
+                        <td className="py-3 pr-3">{formatDate(k.created_at)}</td>
+                        <td className="py-3 pr-3">{formatDate(k.last_used_at)}</td>
+                        <td className="py-3 pr-3">{formatDate(k.revoked_at)}</td>
                       <td className="py-3 text-right">
                         <Button
                           type="button"
@@ -343,6 +342,6 @@ export function ApiKeysCard({
           ) : null}
         </div>
       </div>
-    </Card>
+    </section>
   );
 }

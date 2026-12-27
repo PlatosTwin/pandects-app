@@ -1,3 +1,4 @@
+import { SectionHeader } from "@/components/SectionHeader";
 import type { RefObject } from "react";
 import { cn } from "@/lib/utils";
 import { Badge, badgeVariants } from "@/components/ui/badge";
@@ -11,6 +12,9 @@ import { TOOLTIP_PANEL_CLASS } from "./tooltip-panel";
 // shade clears WCAG AA (4.5:1) for this small mono text.
 const markupHighlightClass =
   "rounded-sm bg-warning/10 px-1 text-[hsl(30_90%_30%)] dark:text-warning";
+
+const stepMarker =
+  "relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-sm font-medium text-primary";
 
 export function PipelineSection({
   pipelineRef,
@@ -31,12 +35,7 @@ export function PipelineSection({
       className="scroll-mt-32 space-y-4"
       aria-labelledby="data-pipeline-architecture-heading"
     >
-      <h2
-        id="data-pipeline-architecture-heading"
-        className="text-xl font-semibold tracking-tight text-foreground"
-      >
-        Pipeline Architecture
-      </h2>
+      <SectionHeader id="data-pipeline-architecture-heading" title="Pipeline Architecture" />
       <p className="prose-copy">
         Our pipeline takes raw EDGAR filings and produces clean XML,
         structured sections, and taxonomy labels. We use three ML models
@@ -62,22 +61,22 @@ export function PipelineSection({
           className="pointer-events-none absolute left-4 -translate-x-1/2 w-[2px]"
           style={{ top: pipelineLine.top, height: pipelineLine.height }}
         >
-          <div className="absolute left-0 top-0 h-full w-full bg-[linear-gradient(to_bottom,hsl(var(--border)/0.6)_0,hsl(var(--border)/0.6)_6px,transparent_6px,transparent_12px)] bg-size-[2px_12px] bg-repeat-y" />
+          <div className="absolute left-0 top-0 h-full w-full bg-border" />
           <div
             ref={progressRef}
-            className="absolute left-0 top-0 h-full w-full origin-top bg-linear-to-b from-success/40 via-success/80 to-success shadow-[0_0_10px_hsl(var(--success)/0.35)]"
+            className="absolute left-0 top-0 h-full w-full origin-top bg-primary"
             style={{ transform: "scaleY(0)" }}
           />
         </div>
         <ol className="space-y-8" aria-label="Pipeline steps">
-          <li className="relative flex gap-4">
+          <li className="relative flex gap-3 sm:gap-4">
             <div
               ref={firstStepRef}
-              className="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-xs font-semibold text-muted-foreground before:absolute before:left-full before:top-1/2 before:h-px before:w-3 before:-translate-y-1/2 before:bg-border/70"
+              className={stepMarker}
             >
               1
             </div>
-            <div className="space-y-2">
+            <div className="min-w-0 space-y-2 wrap-anywhere">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-sm font-semibold text-foreground">
                   Ingestion
@@ -98,11 +97,11 @@ export function PipelineSection({
               </p>
             </div>
           </li>
-          <li className="relative flex gap-4">
-            <div className="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-xs font-semibold text-muted-foreground before:absolute before:left-full before:top-1/2 before:h-px before:w-3 before:-translate-y-1/2 before:bg-border/70">
+          <li className="relative flex gap-3 sm:gap-4">
+            <div className={stepMarker}>
               2
             </div>
-            <div className="space-y-2">
+            <div className="min-w-0 space-y-2 wrap-anywhere">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-sm font-semibold text-foreground">
                   Normalization
@@ -166,7 +165,7 @@ export function PipelineSection({
                 </span>
                 .
               </p>
-              <div className="rounded-xl border border-border bg-muted/30 p-4">
+              <div className="rounded-lg bg-muted p-4">
                 <div className="grid gap-4 md:grid-cols-2">
                   <div>
                     <Eyebrow className="flex items-center gap-2">
@@ -246,11 +245,11 @@ export function PipelineSection({
               </div>
             </div>
           </li>
-          <li className="relative flex gap-4">
-            <div className="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-xs font-semibold text-muted-foreground before:absolute before:left-full before:top-1/2 before:h-px before:w-3 before:-translate-y-1/2 before:bg-border/70">
+          <li className="relative flex gap-3 sm:gap-4">
+            <div className={stepMarker}>
               3
             </div>
-            <div className="space-y-3">
+            <div className="min-w-0 space-y-3 wrap-anywhere">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-sm font-semibold text-foreground">
                   Tagging
@@ -272,7 +271,7 @@ export function PipelineSection({
                 </span>{" "}
                 pages, marking articles, sections, and page numbers.
               </p>
-              <div className="rounded-xl border border-border bg-muted/30 p-4">
+              <div className="rounded-lg bg-muted p-4">
                 <div className="grid gap-4 md:grid-cols-2">
                   <div>
                     <Eyebrow className="flex items-center gap-2">
@@ -336,11 +335,11 @@ export function PipelineSection({
               </div>
             </div>
           </li>
-          <li className="relative flex gap-4">
-            <div className="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-xs font-semibold text-muted-foreground before:absolute before:left-full before:top-1/2 before:h-px before:w-3 before:-translate-y-1/2 before:bg-border/70">
+          <li className="relative flex gap-3 sm:gap-4">
+            <div className={stepMarker}>
               4
             </div>
-            <div className="space-y-3">
+            <div className="min-w-0 space-y-3 wrap-anywhere">
               <div className="font-mono text-sm font-semibold text-foreground">
                 XML Generation
               </div>
@@ -353,11 +352,11 @@ export function PipelineSection({
               </p>
             </div>
           </li>
-          <li className="relative flex gap-4">
-            <div className="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-xs font-semibold text-muted-foreground before:absolute before:left-full before:top-1/2 before:h-px before:w-3 before:-translate-y-1/2 before:bg-border/70">
+          <li className="relative flex gap-3 sm:gap-4">
+            <div className={stepMarker}>
               5
             </div>
-            <div className="space-y-3">
+            <div className="min-w-0 space-y-3 wrap-anywhere">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-sm font-semibold text-foreground">
                   XML Repair Loop
@@ -373,11 +372,11 @@ export function PipelineSection({
               </p>
             </div>
           </li>
-          <li className="relative flex gap-4">
-            <div className="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-xs font-semibold text-muted-foreground before:absolute before:left-full before:top-1/2 before:h-px before:w-3 before:-translate-y-1/2 before:bg-border/70">
+          <li className="relative flex gap-3 sm:gap-4">
+            <div className={stepMarker}>
               6
             </div>
-            <div className="space-y-2">
+            <div className="min-w-0 space-y-2 wrap-anywhere">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-sm font-semibold text-foreground">
                   Taxonomy
@@ -391,14 +390,14 @@ export function PipelineSection({
               </p>
             </div>
           </li>
-          <li className="relative flex gap-4">
+          <li className="relative flex gap-3 sm:gap-4">
             <div
               ref={lastStepRef}
-              className="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-xs font-semibold text-muted-foreground before:absolute before:left-full before:top-1/2 before:h-px before:w-3 before:-translate-y-1/2 before:bg-border/70"
+              className={stepMarker}
             >
               7
             </div>
-            <div className="space-y-2">
+            <div className="min-w-0 space-y-2 wrap-anywhere">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-sm font-semibold text-foreground">
                   Metadata

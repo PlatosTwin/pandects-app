@@ -115,8 +115,8 @@ export function ReaderContents({
   const chipClass = (active: boolean) =>
     cn(
       badgeVariants({ variant: active ? "count" : "chip" }),
-      "max-w-full cursor-pointer gap-1 py-0.5 font-medium",
-      !active && "hover:bg-muted",
+      "max-w-full cursor-pointer gap-1 rounded-md py-1 text-xs font-medium focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
+      !active && "bg-background hover:border-primary/50",
     );
 
   return (

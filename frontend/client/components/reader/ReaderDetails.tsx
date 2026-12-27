@@ -22,16 +22,16 @@ export function ReaderDetails({
 }) {
   return (
     <div className="space-y-3">
-      <dl className="divide-y divide-border/50">
+      <dl className="divide-y divide-border">
         {metadata.map((item) => (
           <div
             key={item.label}
             className="grid grid-cols-[120px_minmax(0,1fr)] gap-3 py-1.5 text-sm"
           >
-            <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            <dt className="text-sm text-muted-foreground">
               {item.label}
             </dt>
-            <dd className="wrap-break-word text-foreground">{item.value}</dd>
+            <dd className="wrap-anywhere font-medium tabular-nums text-foreground">{item.value}</dd>
           </div>
         ))}
       </dl>

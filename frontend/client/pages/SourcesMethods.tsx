@@ -102,23 +102,23 @@ export default function SourcesMethods() {
         />
       }
     >
-        <article className="space-y-12 min-w-0">
-          <OverviewSection />
+      <article className="min-w-0 space-y-12 leading-relaxed wrap-anywhere">
+        <OverviewSection />
 
-          <PipelineSection
-            pipelineRef={pipelineRef}
-            progressRef={progressRef}
-            firstStepRef={firstStepRef}
-            lastStepRef={lastStepRef}
-            pipelineLine={pipelineLine}
-          />
+        <PipelineSection
+          pipelineRef={pipelineRef}
+          progressRef={progressRef}
+          firstStepRef={firstStepRef}
+          lastStepRef={lastStepRef}
+          pipelineLine={pipelineLine}
+        />
 
-          <MlModelsSection metricsRef={metricsRef} metricsData={metricsData} />
+        <MlModelsSection metricsRef={metricsRef} metricsData={metricsData} />
 
-          <GapsSection />
+        <GapsSection />
 
-          <ValidationsSection />
-        </article>
+        <ValidationsSection />
+      </article>
     </PageShell>
   );
 }

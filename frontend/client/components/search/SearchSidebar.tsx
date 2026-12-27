@@ -84,7 +84,7 @@ function FacetGroup({
     <Collapsible open={open} onOpenChange={onOpenChange} className="border-b border-border last:border-b-0">
       <div className="flex items-center gap-2 py-1">
         <CollapsibleTrigger
-          className="flex min-h-10 flex-1 items-center gap-2 rounded-md px-1 text-left text-sm font-semibold text-foreground hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex min-h-10 flex-1 items-center gap-2 rounded-md px-1 text-left text-sm font-semibold tracking-tight text-foreground hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
           aria-controls={`facet-group-${id}`}
         >
           <ChevronDown
@@ -364,7 +364,7 @@ export function SearchSidebar({
     <aside
       aria-label="Filters"
       className={cn(
-        "sticky top-[calc(4rem+var(--search-bar-h,0px))] hidden h-[calc(100vh-4rem-var(--search-bar-h,0px))] w-64 shrink-0 self-start overflow-y-auto overscroll-contain border-r border-border bg-card pb-8 pt-2 lg:block xl:w-72 2xl:w-80",
+        "sticky top-[calc(4rem+var(--search-bar-h,0px))] hidden h-[calc(100vh-4rem-var(--search-bar-h,0px))] w-64 shrink-0 self-start overflow-y-auto overscroll-contain border-r border-border bg-muted/50 pb-8 pt-1 lg:block xl:w-72 2xl:w-80",
         className,
       )}
     >

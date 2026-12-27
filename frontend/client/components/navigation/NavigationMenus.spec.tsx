@@ -8,12 +8,15 @@ import NavigationMobileMenu from "./NavigationMobileMenu";
 import Footer from "../Footer";
 import { AuthMenu } from "../auth/AuthMenu";
 import {
+  DOCS_HOME_URL,
+  DOCS_MCP_SETUP_URL,
   FOOTER_COLUMNS,
   LEGAL_LINKS,
   NAV_GROUPS,
   PROJECT_LINKS,
   SEARCH_LINK,
   isGroupActive,
+  linkKey,
 } from "../navigation-links";
 
 type AuthStatus = "loading" | "anonymous" | "authenticated";
@@ -54,12 +57,10 @@ function triggerTag(markup: string, label: string): string {
 }
 
 describe("Navigation menus", () => {
-  it("renders Search, the three groups and an external Docs link on desktop", () => {
+  it("leads with Data and Explore, with Docs, About and Search after them", () => {
     const markup = render(createElement(NavigationDesktopMenus));
 
-    for (const group of NAV_GROUPS) {
-      expect(markup).toContain(`>${group.label}<svg`);
-    }
+    expect(markup).toMatch(/>Data<svg.*>Explore<svg.*>Docs<.*>About<.*>Search</);
     expect(markup).not.toContain(">Project<");
     expect(markup).toContain("/docs/guides/getting-started");
     expect(markup).toMatch(
@@ -67,6 +68,21 @@ describe("Navigation menus", () => {
     );
     expect(markup).toContain("(opens in a new tab)");
     expect(markup).not.toContain('href="/examples"');
+  });
+
+  it("prioritizes MCP, the REST API and bulk data, and keeps the research pages together", () => {
+    const [data, explore] = NAV_GROUPS;
+    expect(data.links.slice(0, 3).map(linkKey)).toEqual([
+      DOCS_MCP_SETUP_URL,
+      DOCS_HOME_URL,
+      "/bulk-data",
+    ]);
+    expect(explore.links.map(linkKey)).toEqual([
+      "/agreement-index",
+      "/taxonomy",
+      "/trends-analyses",
+      "/leaderboards",
+    ]);
   });
 
   it("marks the current top-level link with aria-current and the bottom indicator", () => {
@@ -121,7 +137,7 @@ describe("Navigation menus", () => {
     expect(markup).not.toContain('href="/favorites"');
   });
 
-  it("keeps the mobile bar to the menu button", () => {
+  it("keeps sign-in inside the mobile menu", () => {
     const markup = render(createElement(NavigationMobileMenu));
 
     expect(markup).toContain('aria-label="Open menu"');
@@ -134,8 +150,17 @@ describe("Navigation menus", () => {
     expect(markup).toContain('aria-label="Theme: System"');
   });
 
-  it("renders footer columns, legal and license links from the shared lists", () => {
+  it("prerenders footer, project and legal links before navigation scripts load", () => {
     const markup = render(createElement(Footer));
+
+    expect(markup).toContain('href="/sources-methods"');
+    expect(markup).toContain('href="/feedback"');
+    expect(markup).toContain('href="/support"');
+    expect(markup).toContain('aria-label="Read beta notice"');
+    expect(markup).toContain('/tree/main/examples');
+    for (const link of NAV_GROUPS.flatMap((group) => group.links)) {
+      expect(markup).toContain(`href="${linkKey(link)}"`);
+    }
 
     for (const column of FOOTER_COLUMNS) {
       expect(markup).toContain(`>${column.heading}</h2>`);

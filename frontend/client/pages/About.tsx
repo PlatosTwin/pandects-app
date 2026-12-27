@@ -1,14 +1,8 @@
 import {
   ArrowRight,
-  BookOpen,
-  CalendarClock,
   Cpu,
-  FileCode2,
-  FileText,
   LineChart,
-  Layers,
   ListTree,
-  Plug,
   Search,
   Shield,
   Tags,
@@ -19,7 +13,6 @@ import { FactCard } from "@/components/FactCard";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { CodeBlock } from "@/components/ui/code-block";
 import { ExternalLink } from "@/components/ui/external-link";
-import { Eyebrow, eyebrowClassName } from "@/components/ui/eyebrow";
 import { PageShell } from "@/components/PageShell";
 import { SectionHeader } from "@/components/SectionHeader";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -62,45 +55,19 @@ const A11ySymbol: LucideIcon = forwardRef<SVGSVGElement, Omit<LucideProps, "ref"
   },
 );
 
-const quickFacts = [
-  {
-    icon: FileText,
-    eyebrow: "Coverage",
-    value: "Definitive merger agreements",
-  },
-  {
-    icon: FileCode2,
-    eyebrow: "Structure",
-    value: "XML",
-  },
-  {
-    icon: Plug,
-    eyebrow: "Access",
-    value: "UI Search, API, MCP, bulk",
-  },
-  {
-    icon: CalendarClock,
-    eyebrow: "Cadence",
-    value: "Monthly refresh",
-  },
-];
-
 const corpusMetrics = [
   {
     key: "processed_agreements",
-    icon: FileText,
     label: "Agreements",
     detail: "Processed and searchable",
   },
   {
     key: "sections",
-    icon: Layers,
     label: "Sections",
     detail: "Indexed",
   },
   {
     key: "pages",
-    icon: BookOpen,
     label: "Pages",
     detail: "Parsed",
   },
@@ -155,7 +122,7 @@ const roadmapItems: {
 
 export default function About() {
   // The summary query is disabled during prerender, so render the loading
-  // state on the server and on the first client paint (as LandingStats does).
+  // state on the server and on the first client paint.
   const hydrated = useHydrated();
   const {
     summary,
@@ -168,8 +135,15 @@ export default function About() {
       ? formatDateValue(summary.latest_filing_date)
       : null;
   const coverageValue = latestFilingDate
-    ? `Jan. 1, 2000 - ${latestFilingDate}`
+    ? `Jan. 1, 2000 – ${latestFilingDate}`
     : "Since Jan. 1, 2000";
+
+  const facts = [
+    ["Coverage", coverageValue],
+    ["Structure", "XML"],
+    ["Access", "MCP, API, bulk, UI search"],
+    ["Cadence", "Monthly refresh"],
+  ];
 
   return (
     <PageShell layout="docs" title="About">
@@ -182,73 +156,63 @@ export default function About() {
           >
             <SectionHeader title="Overview" id="overview-heading" />
 
-            <div className="mt-6 grid gap-3 sm:grid-cols-2">
-              {quickFacts.map(({ icon, eyebrow, value }) => (
-                <FactCard
-                  key={eyebrow}
-                  icon={icon}
-                  eyebrow={eyebrow}
-                  title={eyebrow === "Coverage" ? coverageValue : value}
-                  titleAs="h3"
-                />
+            <dl className="mt-4 grid gap-x-6 gap-y-2 border-y border-border py-4 text-sm sm:grid-cols-[1.15fr_1fr]">
+              {facts.map(([label, value]) => (
+                <div key={label} className="grid grid-cols-[5rem_1fr] items-baseline gap-2">
+                  <dt className="text-muted-foreground">{label}</dt>
+                  <dd className="font-medium tracking-tight">{value}</dd>
+                </div>
               ))}
-            </div>
+            </dl>
 
-            <div className="mt-4 rounded-xl border border-border bg-card shadow-raised p-5">
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0">
-                  <Eyebrow>Agreement Index</Eyebrow>
-                  <p className="mt-1 text-sm prose-copy">
+            <div className="mt-7 border-b border-border pb-6">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-lg font-[550] tracking-tight">Agreement Index</h3>
+                  <p className="mt-1 text-sm text-muted-foreground">
                     Browse the corpus by year, party, and processing status.
                   </p>
                 </div>
                 <Link
                   to="/agreement-index"
-                  className="inline-flex w-fit shrink-0 items-center gap-2 rounded-lg border border-primary/30 bg-primary/10 px-3 py-2 text-sm font-medium text-primary transition-colors hover:border-primary/50 hover:bg-primary/15"
+                  className="inline-flex min-h-9 items-center gap-2 rounded-sm text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   Browse the index
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  <ArrowRight className="size-4" aria-hidden="true" />
                 </Link>
               </div>
 
               {!summaryError && (
-                <div
-                  className="mt-4 grid gap-3 sm:grid-cols-3"
+                <dl
+                  className="mt-5 grid gap-3 sm:grid-cols-3"
                   aria-busy={summaryLoading}
                   aria-live="polite"
                 >
-                  {corpusMetrics.map(({ key, icon: Icon, label, detail }) => (
-                    <div
-                      key={key}
-                      className="flex min-h-22 items-center gap-3 rounded-lg border border-border bg-background p-3"
-                    >
-                      <div className="flex h-9 w-9 flex-none items-center justify-center rounded-md bg-primary/10 text-primary">
-                        <Icon className="h-4 w-4" aria-hidden="true" />
-                      </div>
-                      <div className="min-w-0">
-                        <Eyebrow>{label}</Eyebrow>
-                        <div className="flex min-h-7 items-center text-xl font-semibold tabular-nums text-foreground">
-                          {summaryLoading ? (
-                            <>
-                              <Skeleton className="h-6 w-20" />
-                              <span className="sr-only">Loading {label}</span>
-                            </>
-                          ) : (
-                            formatCount(
-                              key === "processed_agreements"
-                                ? (summary?.processed_agreements ??
-                                  summary?.agreements)
-                                : summary?.[key],
-                            )
-                          )}
-                        </div>
-                        <div className="text-xs text-muted-foreground">
+                  {corpusMetrics.map(({ key, label, detail }) => (
+                    <div key={key} className="flex items-center justify-between gap-1 sm:flex-col-reverse sm:items-start">
+                      <dt className="text-sm font-medium">
+                        {label}
+                        <span className="block text-xs font-normal text-muted-foreground">
                           {detail}
-                        </div>
-                      </div>
+                        </span>
+                      </dt>
+                      <dd className={`text-2xl font-[550] tracking-[-0.04em] tabular-nums sm:text-3xl ${key === "processed_agreements" ? "text-vermilion" : "text-foreground"}`}>
+                        {summaryLoading ? (
+                          <>
+                            <Skeleton className="h-8 w-24" />
+                            <span className="sr-only">Loading {label}</span>
+                          </>
+                        ) : (
+                          formatCount(
+                            key === "processed_agreements"
+                              ? (summary?.processed_agreements ?? summary?.agreements)
+                              : summary?.[key],
+                          )
+                        )}
+                      </dd>
                     </div>
                   ))}
-                </div>
+                </dl>
               )}
             </div>
 
@@ -293,6 +257,11 @@ export default function About() {
               </Link>{" "}
               a copy of the complete database.
             </p>
+            <p className="mt-4 prose-copy">
+              Pandects takes its name from Emperor Justinian’s sixth-century
+              compendium, the <em>Pandects</em>, which gathered centuries of
+              legal writing into a single digest.
+            </p>
           </section>
 
           <section
@@ -314,10 +283,10 @@ export default function About() {
               for details.
             </p>
 
-            <Eyebrow asChild className="mt-8">
-              <h3>Where help is most welcome</h3>
-            </Eyebrow>
-            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <h3 className="mt-8 text-lg font-[550] tracking-tight">
+              Where help is most welcome
+            </h3>
+            <div className="mt-3 grid grid-cols-1 gap-x-6 sm:grid-cols-3">
               {helpAreas.map(({ icon, title, description }) => (
                 <FactCard
                   key={title}
@@ -329,10 +298,8 @@ export default function About() {
               ))}
             </div>
 
-            <Eyebrow asChild className="mt-8">
-              <h3>On the roadmap</h3>
-            </Eyebrow>
-            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <h3 className="mt-8 text-lg font-[550] tracking-tight">On the roadmap</h3>
+            <div className="mt-3 grid grid-cols-1 gap-x-6 sm:grid-cols-2">
               {roadmapItems.map(({ icon, title, description }) => (
                 <FactCard
                   key={title}
@@ -353,13 +320,13 @@ export default function About() {
             <SectionHeader title="Credits" id="credits-heading" />
 
             <dl className="mt-6 grid grid-cols-1 sm:grid-cols-[160px_1fr] gap-x-6 gap-y-5">
-              <dt className={`${eyebrowClassName} self-start`}>Advisors</dt>
+              <dt className="text-sm font-medium text-muted-foreground">Advisors</dt>
               <dd className="text-sm text-foreground">
                 Emiliano Catan (NYU Law); Alex Walker (NYU Law, tax taxonomy);
                 Chris Sprigman (NYU Law).
               </dd>
 
-              <dt className={`${eyebrowClassName} self-start`}>
+              <dt className="text-sm font-medium text-muted-foreground">
                 Institutional support
               </dt>
               <dd className="text-sm text-foreground">
@@ -372,7 +339,7 @@ export default function About() {
                 ; NYU IT High Performance Computing.
               </dd>
 
-              <dt className={`${eyebrowClassName} self-start`}>Inspiration</dt>
+              <dt className="text-sm font-medium text-muted-foreground">Inspiration</dt>
               <dd className="text-sm text-foreground">
                 Site concept and design borrow from{" "}
                 <ExternalLink
@@ -392,7 +359,7 @@ export default function About() {
                 guidance.
               </dd>
 
-              <dt className={`${eyebrowClassName} self-start`}>Prior work</dt>
+              <dt className="text-sm font-medium text-muted-foreground">Prior work</dt>
               <dd className="text-sm text-foreground">
                 Peter Adelson, Matthew Jennejohn, Julian Nyarko, Eric Talley —{" "}
                 <ExternalLink
@@ -414,7 +381,7 @@ export default function About() {
                 .
               </dd>
 
-              <dt className={`${eyebrowClassName} self-start`}>
+              <dt className="text-sm font-medium text-muted-foreground">
                 Technical assistance
               </dt>
               <dd className="text-sm text-foreground">
@@ -442,7 +409,7 @@ export default function About() {
               . 2026. Available at SSRN:{" "}
               <ExternalLink
                 href={ssrnUrl}
-                className="underline underline-offset-2"
+                className="wrap-anywhere underline underline-offset-2"
               >
                 {ssrnUrl}
               </ExternalLink>

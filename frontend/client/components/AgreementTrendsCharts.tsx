@@ -121,7 +121,7 @@ function TrendsMedianBandTooltipContent({
   ) => (
     <div className="space-y-1">
       <div className="font-medium text-foreground">{title}</div>
-      <div className="font-mono text-xs text-muted-foreground">
+      <div className="text-xs tabular-nums text-muted-foreground">
         P25 {p25 !== null ? valueFormatter(p25) : "—"} · Median{" "}
         {median !== null ? valueFormatter(median) : "—"} · P75{" "}
         {p75 !== null ? valueFormatter(p75) : "—"}
@@ -197,7 +197,7 @@ export function TrendsStackedShareAreaChart({
   return (
     <div className={cn("min-w-0", className)}>
       <ChartContainer
-        className="h-[260px] w-full min-w-0 aspect-auto sm:h-[320px] lg:h-[360px]"
+        className="h-[260px] w-full min-w-0 aspect-auto tabular-nums sm:h-[320px] lg:h-[360px]"
         config={chartConfig}
         role="img"
         aria-label={ariaLabel}
@@ -248,13 +248,13 @@ export function TrendsStackedShareAreaChart({
                   return `Filing year ${year ?? "—"}`;
                 }}
                 formatter={(value, _name, item) => {
-                  const indicatorColor = item?.payload?.fill || item?.color;
                   const payload = item?.payload as
                     | { year?: number }
                     | undefined;
                   const year = Number(payload?.year ?? NaN);
                   const dataKey =
                     typeof item.dataKey === "string" ? item.dataKey : "";
+                  const indicatorColor = chartConfig[dataKey]?.color ?? item.color;
                   const rawRow = Number.isFinite(year) ? dataByYear.get(year) : undefined;
                   const rawValue = Number(
                     rawRow && dataKey ? (rawRow[dataKey] ?? 0) : 0,
@@ -274,10 +274,10 @@ export function TrendsStackedShareAreaChart({
                       <span className="min-w-0 flex-1 truncate text-left text-foreground">
                         {item.name}
                       </span>
-                      <span className="shrink-0 text-right font-mono font-medium tabular-nums text-foreground">
+                      <span className="shrink-0 text-right font-medium tabular-nums text-foreground">
                         {valueFormatter(rawValue)}
                       </span>
-                      <span className="shrink-0 text-right font-mono text-xs tabular-nums text-muted-foreground">
+                      <span className="shrink-0 text-right text-xs tabular-nums text-muted-foreground">
                         {formatPercent(Number(value))} of year
                       </span>
                     </div>
@@ -327,7 +327,7 @@ export function TrendsMedianBandChart({
   return (
     <div className={cn("min-w-0", className)}>
       <ChartContainer
-        className="h-[260px] w-full min-w-0 aspect-auto sm:h-[320px] lg:h-[360px]"
+        className="h-[260px] w-full min-w-0 aspect-auto tabular-nums sm:h-[320px] lg:h-[360px]"
         config={MEDIAN_CHART_CONFIG}
         role="img"
         aria-label={ariaLabel}
@@ -452,7 +452,7 @@ export function TrendsPercentLineChart({
   return (
     <div className={cn("min-w-0", className)}>
       <ChartContainer
-        className="h-[220px] w-full min-w-0 aspect-auto sm:h-[280px] lg:h-[320px]"
+        className="h-[220px] w-full min-w-0 aspect-auto tabular-nums sm:h-[280px] lg:h-[320px]"
         config={{
           share: {
             label: "Share",
@@ -508,7 +508,7 @@ export function TrendsPercentLineChart({
                   return `Filing year ${year ?? "—"}`;
                 }}
                 formatter={(value) => (
-                  <span className="font-mono font-medium tabular-nums text-foreground">
+                  <span className="font-medium tabular-nums text-foreground">
                     {formatPercent(Number(value))}
                   </span>
                 )}

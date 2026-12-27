@@ -186,9 +186,9 @@ const config: Config = {
         },
       ],
       navbar: {
-        title: "v1.0",
+        title: "Pandects Docs v1.0",
         logo: {
-          alt: "Pandects",
+          alt: "",
           src: "img/pandects-logo-128.png",
         },
         items: [

@@ -140,7 +140,7 @@ export function ProcessingStatusChart({
       className={cn("min-w-0", className)}
     >
       <ChartContainer
-        className="h-[240px] w-full min-w-0 aspect-auto sm:h-[300px] lg:h-[340px]"
+        className="h-[240px] w-full min-w-0 aspect-auto tabular-nums sm:h-[300px] lg:h-[340px]"
         config={{
           processed: {
             label: "Complete",
@@ -219,10 +219,10 @@ export function ProcessingStatusChart({
                         }
                         aria-hidden="true"
                       />
-                      <span className="text-left font-mono font-medium tabular-nums text-foreground">
+                      <span className="text-left font-medium tabular-nums text-foreground">
                         {formatCount(countValue)}
                       </span>
-                      <span className="text-right font-mono text-xs tabular-nums text-muted-foreground">
+                      <span className="text-right text-xs tabular-nums text-muted-foreground">
                         {formatPercent(pct)}
                       </span>
                     </div>
@@ -336,7 +336,7 @@ export function DealTypesChart({
       className={cn("min-w-0", className)}
     >
       <ChartContainer
-        className="h-[240px] w-full min-w-0 aspect-auto sm:h-[300px] lg:h-[340px]"
+        className="h-[240px] w-full min-w-0 aspect-auto tabular-nums sm:h-[300px] lg:h-[340px]"
         config={chartConfig}
         role="img"
         aria-label={
@@ -430,10 +430,10 @@ export function DealTypesChart({
                         }
                         aria-hidden="true"
                       />
-                      <span className="text-left font-mono font-medium tabular-nums text-foreground">
+                      <span className="text-left font-medium tabular-nums text-foreground">
                         {valueLabel}
                       </span>
-                      <span className="text-right font-mono text-xs tabular-nums text-muted-foreground">
+                      <span className="text-right text-xs tabular-nums text-muted-foreground">
                         {metaLabel}
                       </span>
                     </div>

@@ -54,7 +54,7 @@ export function MatchStrip({
         {jumping ? (
           <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-primary" aria-hidden="true" />
         ) : (
-          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true" />
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-vermilion" aria-hidden="true" />
         )}
         <span className="shrink-0 font-medium text-primary">
           {jumping ? "Jumping to" : "Matched"}

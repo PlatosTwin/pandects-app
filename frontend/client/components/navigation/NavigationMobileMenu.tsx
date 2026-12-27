@@ -35,15 +35,15 @@ import {
 // Every sheet item carries the same 2px left border so labels line up; the
 // active item colors it.
 const itemBase =
-  "flex items-center gap-2 rounded-md border-l-2 px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+  "flex min-h-11 items-center gap-2 rounded-md border-l-2 px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 const itemActive = "border-primary bg-primary/10 text-primary";
 const itemIdle =
-  "border-transparent text-muted-foreground hover:bg-accent/60 hover:text-foreground";
+  "border-transparent text-foreground hover:bg-accent/60 hover:text-primary";
 
 function SheetSection({ heading, children }: { heading: string; children: ReactNode }) {
   return (
-    <div className="mt-4">
-      <div className="pb-1 pl-[calc(0.75rem+2px)] pr-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+    <div className="mt-4 first:mt-0">
+      <div className="pb-1 pl-[calc(0.75rem+2px)] pr-3 text-xs font-semibold text-muted-foreground">
         {heading}
       </div>
       <div className="grid gap-0.5">{children}</div>
@@ -81,10 +81,10 @@ function NavigationMobileMenuComponent() {
   ];
 
   return (
-    <div className="flex items-center md:hidden">
+    <div className="flex items-center min-[821px]:hidden">
       <Sheet open={isOpen} onOpenChange={setIsOpen}>
         <SheetTrigger asChild>
-          <Button variant="ghost" size="icon" className="h-10 w-10" aria-label="Open menu">
+          <Button variant="ghost" size="icon" className="size-11 [&_svg]:size-5" aria-label="Open menu">
             <Menu className="h-5 w-5" aria-hidden="true" />
           </Button>
         </SheetTrigger>
@@ -94,7 +94,7 @@ function NavigationMobileMenuComponent() {
               <div className="flex items-center gap-3">
                 <SheetTitle className="flex items-center gap-3">
                   <NavLogo />
-                  <span className="text-base font-semibold tracking-tight">Pandects</span>
+                  <span className="text-[21px] leading-none font-[650] tracking-[-0.055em]">Pandects</span>
                 </SheetTitle>
                 <NavBetaBadge />
               </div>
@@ -104,15 +104,16 @@ function NavigationMobileMenuComponent() {
             </SheetHeader>
 
             <nav aria-label="Mobile" className="flex-1 overflow-auto px-2 py-3">
-              <div className="grid gap-0.5">{renderItem(SEARCH_LINK)}</div>
-
               {NAV_GROUPS.map((group) => (
                 <SheetSection key={group.id} heading={group.label}>
                   {group.links.map((link) => renderItem(link, "nav_data_click"))}
                 </SheetSection>
               ))}
 
-              <div className="mt-4 grid gap-0.5">{renderItem(DOCS_LINK)}</div>
+              <div className="mt-4 grid gap-0.5">
+                {renderItem(DOCS_LINK)}
+                {renderItem(SEARCH_LINK)}
+              </div>
 
               <SheetSection heading="Account">
                 {user ? (

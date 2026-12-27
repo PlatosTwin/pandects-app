@@ -328,7 +328,8 @@ const ChartLegendContent = React.forwardRef<
                 <div
                   className="h-2 w-2 shrink-0 rounded-[2px]"
                   style={{
-                    backgroundColor: item.color,
+                    // Stacked areas use a surface-colored stroke between fills.
+                    backgroundColor: itemConfig?.color ?? item.color,
                   }}
                 />
               )}

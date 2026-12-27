@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { History, Search as SearchIcon } from "lucide-react";
+import { ArrowRight, History } from "lucide-react";
 import type { ClauseTypeTree } from "@/lib/clause-types";
 import { buildSearchStateParams, createEmptySearchFilters } from "@/lib/url-params";
 import type { SearchMode, SearchQueryFilters } from "@shared/search";
@@ -122,12 +122,12 @@ export function SearchEmptyState({
   isLoadingStarters: boolean;
 }) {
   return (
-    <div className="space-y-8 py-2">
+    <div className="space-y-8 py-2 sm:py-5">
       <div>
-        <h2 className="text-lg font-semibold text-foreground">
+        <h2 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
           {mode === "tax" ? "Find tax clause precedents" : "Find clauses across agreements"}
         </h2>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <p className="mt-2 text-sm text-muted-foreground sm:text-base">
           Pick a {mode === "tax" ? "tax clause type" : "clause type"}
           {mode === "tax" ? "" : ", type a keyword,"} or set a filter. Results update as you go.
         </p>
@@ -140,18 +140,18 @@ export function SearchEmptyState({
         {isLoadingStarters && starters.length === 0 ? (
           <p className="mt-2 text-sm text-muted-foreground">Loading clause types…</p>
         ) : (
-          <ul className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+          <ul className="mt-3 grid gap-x-8 sm:grid-cols-2">
             {starters.map((starter) => (
               <li key={starter.key}>
                 <Link
                   to={starter.href}
-                  className="flex h-full items-start gap-3 rounded-lg border border-border bg-card shadow-raised px-3 py-2.5 surface-interactive hover:border-primary/40 hover:bg-accent/40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                  className="group flex h-full items-center justify-between gap-3 border-t border-border py-4 text-foreground transition-colors hover:bg-muted/60 hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <SearchIcon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                   <span className="min-w-0">
-                    <span className="block text-sm font-medium text-foreground">{starter.label}</span>
-                    <span className="block text-xs text-muted-foreground">{starter.hint}</span>
+                    <span className="block text-base font-medium tracking-tight">{starter.label}</span>
+                    <span className="mt-0.5 block text-sm text-muted-foreground">{starter.hint}</span>
                   </span>
+                  <ArrowRight className="mr-1 h-4 w-4 shrink-0 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5" aria-hidden="true" />
                 </Link>
               </li>
             ))}
@@ -164,12 +164,12 @@ export function SearchEmptyState({
           <h3 id="recent-searches-heading" className="text-sm font-semibold text-foreground">
             Recent searches
           </h3>
-          <ul className="mt-2 divide-y divide-border rounded-lg border border-border bg-card shadow-raised">
+          <ul className="mt-3 divide-y divide-border border-y border-border">
             {recent.map((entry) => (
               <li key={entry.search}>
                 <Link
                   to={`/search?${entry.search}`}
-                  className="flex items-center gap-3 px-3 py-2.5 text-sm text-foreground hover:bg-accent/40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  className="flex items-center gap-3 py-3 text-sm text-foreground hover:bg-muted/60 hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 >
                   <History className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                   <span className="min-w-0 truncate">{entry.label}</span>

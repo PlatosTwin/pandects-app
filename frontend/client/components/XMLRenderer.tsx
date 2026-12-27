@@ -339,11 +339,11 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
           className="scroll-mt-3"
         >
           <div className="my-8 flex items-center gap-4" aria-hidden="true">
-            <div className="h-0.5 flex-1 bg-foreground/30" />
-            <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            <div className="h-px flex-1 bg-border" />
+            <div className="text-sm font-medium text-muted-foreground">
               {regionLabel}
             </div>
-            <div className="h-0.5 flex-1 bg-foreground/30" />
+            <div className="h-px flex-1 bg-border" />
           </div>
           <div className="min-w-0">
             {node.tagName === "tableOfContents"
@@ -364,7 +364,7 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
     }
 
     return (
-      <div className="my-5 border-t border-foreground/20" aria-hidden="true" />
+      <div className="my-5 border-t border-border" aria-hidden="true" />
     );
   }
 
@@ -376,8 +376,8 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
 
     const headerLevel =
       node.tagName === "article"
-        ? "text-lg font-semibold"
-        : "text-base font-medium";
+        ? "text-xl font-semibold tracking-tight"
+        : "text-base font-semibold";
     // Articles sit under the agreement's h1, and their sections under them.
     const HeadingTag = node.tagName === "article" ? "h2" : "h3";
     const isMatched = sectionUuid != null && matchedSectionUuids.has(sectionUuid);
@@ -396,7 +396,7 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
         // Persistent match marker: a left rule in the gutter, so the
         // section text keeps the same left edge as its neighbors.
         isMatched && "-ml-3.5 border-l-2 border-primary/30 pl-3",
-        isCurrentMatch && "rounded-r-lg border-primary bg-primary/5 py-1 pr-2",
+        isCurrentMatch && "border-vermilion bg-primary/5 py-1 pr-2",
       ),
       ...dataAttributes,
       ...additionalAttributes,

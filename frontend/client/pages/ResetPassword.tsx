@@ -4,7 +4,6 @@ import { PageShell } from "@/components/PageShell";
 import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/hooks/use-auth";
@@ -86,7 +85,7 @@ export default function ResetPassword() {
       description="Request a Pandects password reset link for your email address."
       layout="form"
     >
-      <Card className="w-full p-6 shadow-raised sm:p-8">
+      <div className="w-full border-t border-border pt-6">
         <div className="grid gap-6">
           {submittedEmail ? (
             <Alert>
@@ -123,7 +122,7 @@ export default function ResetPassword() {
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 required
-                className="h-11 border-border bg-background"
+                className="h-11 bg-card"
               />
             </div>
             {captchaSiteKey ? (
@@ -163,7 +162,7 @@ export default function ResetPassword() {
             .
           </div>
         </div>
-      </Card>
+      </div>
     </PageShell>
   );
 }

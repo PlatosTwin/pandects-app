@@ -15,7 +15,7 @@ import {
 describe("keyword (q) and deal paging in the search URL", () => {
   const base = { mode: "sections", sortBy: "year", sortDirection: "desc" } as const;
 
-  it("reads ?q= (the landing page's link) as the keyword", () => {
+  it("reads ?q= (direct links) as the keyword", () => {
     const parsed = parseSearchFilters(new URLSearchParams("q=reverse+termination+fee"));
     expect(parsed.text_query).toBe("reverse termination fee");
     expect(parsed.text_match_mode).toBeUndefined();

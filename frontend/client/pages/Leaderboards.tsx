@@ -3,7 +3,6 @@ import { lazy, Suspense, useId, useMemo, useState } from "react";
 import { PageShell } from "@/components/PageShell";
 import { ChartPanel } from "@/components/ChartPanel";
 import { EmptyState, ErrorState } from "@/components/StateMessage";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -164,8 +163,8 @@ function LeaderboardSection({ description, side, title }: CounselSectionProps) {
       title={title}
       description={<span className="prose-copy">{description}</span>}
       controls={
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <div className="flex flex-col gap-1">
+        <div className="flex max-w-full flex-wrap items-end gap-4">
+          <div className="flex min-w-0 flex-col gap-1">
             <Eyebrow>Rank by</Eyebrow>
             <SegmentedControl<LeaderboardMetric>
               value={metric}
@@ -190,7 +189,7 @@ function LeaderboardSection({ description, side, title }: CounselSectionProps) {
     >
       <div className="space-y-4">
         {activeView === "table" ? (
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <Eyebrow>Filing year</Eyebrow>
             <SegmentedControl
               value={tableYear}
@@ -198,7 +197,7 @@ function LeaderboardSection({ description, side, title }: CounselSectionProps) {
               options={yearOptions}
               aria-label={`${title} table year`}
               size="sm"
-              className="flex-wrap self-start"
+              className="flex-wrap"
             />
           </div>
         ) : null}
@@ -209,34 +208,39 @@ function LeaderboardSection({ description, side, title }: CounselSectionProps) {
             title="No counsel leaderboard data is available for that year yet."
           />
         ) : activeView === "table" ? (
-          <div className="overflow-x-auto rounded-lg border border-border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-12 text-right">#</TableHead>
-                  <TableHead className="w-[52%] min-w-48 sm:min-w-56">Firm</TableHead>
-                  <TableHead className="text-right">Deals</TableHead>
-                  <TableHead className="text-right">Total value</TableHead>
+          <Table className="tabular-nums [&_td]:px-1 [&_td]:py-3 [&_th]:px-1 sm:[&_td]:px-3 sm:[&_th]:px-3">
+            <caption className="sr-only">
+              {title}, {tableYear === "all" ? "all time" : tableYear}
+            </caption>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-8 text-right sm:w-12" aria-label="Rank">#</TableHead>
+                <TableHead className="sm:w-[52%]">Firm</TableHead>
+                <TableHead className="text-right" aria-sort={metric === "deal_count" ? "descending" : undefined}>
+                  Deals
+                </TableHead>
+                <TableHead className="text-right" aria-sort={metric === "total_transaction_value" ? "descending" : undefined}>
+                  Total value
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {tableRows.map((row, index) => (
+                <TableRow key={row.counsel}>
+                  <TableCell className="text-right text-muted-foreground">
+                    {index + 1}
+                  </TableCell>
+                  <TableCell className="font-medium [overflow-wrap:anywhere]">{row.counsel}</TableCell>
+                  <TableCell className={metric === "deal_count" ? "text-right font-semibold text-primary" : "text-right"}>
+                    {formatDealCount(row.deal_count)}
+                  </TableCell>
+                  <TableCell className={metric === "total_transaction_value" ? "text-right font-semibold text-primary" : "text-right"}>
+                    {formatTransactionValue(row.total_transaction_value)}
+                  </TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {tableRows.map((row, index) => (
-                  <TableRow key={row.counsel}>
-                    <TableCell className="text-right font-mono tabular-nums text-muted-foreground">
-                      {index + 1}
-                    </TableCell>
-                    <TableCell className="font-medium">{row.counsel}</TableCell>
-                    <TableCell className="text-right font-mono tabular-nums">
-                      {formatDealCount(row.deal_count)}
-                    </TableCell>
-                    <TableCell className="text-right font-mono tabular-nums">
-                      {formatTransactionValue(row.total_transaction_value)}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+              ))}
+            </TableBody>
+          </Table>
         ) : chartData.length === 0 ? (
           <EmptyState variant="inline" title="No counsel leaderboard data is available yet." />
         ) : (
@@ -254,16 +258,16 @@ function LeaderboardSection({ description, side, title }: CounselSectionProps) {
                 <Skeleton className="h-[260px] w-full sm:h-[320px] lg:h-[380px]" />
               }
             >
-            <CounselLeaderboardChart
-              data={chartData}
-              describedBy={descriptionId}
-              metricLabel={metric === "deal_count" ? "deal count" : "transaction value"}
-              series={chartSeries}
-              tableId={tableId}
-              valueFormatter={
-                metric === "deal_count" ? formatDealCount : formatTransactionValue
-              }
-            />
+              <CounselLeaderboardChart
+                data={chartData}
+                describedBy={descriptionId}
+                metricLabel={metric === "deal_count" ? "deal count" : "transaction value"}
+                series={chartSeries}
+                tableId={tableId}
+                valueFormatter={
+                  metric === "deal_count" ? formatDealCount : formatTransactionValue
+                }
+              />
             </Suspense>
           </>
         )}
@@ -274,19 +278,14 @@ function LeaderboardSection({ description, side, title }: CounselSectionProps) {
 
 function LeaderboardsSkeleton() {
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {[0, 1].map((index) => (
-        <Card key={index} variant="subtle">
-          <CardHeader>
-            <Skeleton className="h-7 w-48" />
-            <Skeleton className="h-4 w-full max-w-3xl" />
-            <Skeleton className="h-4 w-full max-w-2xl" />
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-64 w-full" />
-          </CardContent>
-        </Card>
+        <div key={index} className="space-y-3 border-t pt-6">
+          <Skeleton className="h-7 w-48" />
+          <Skeleton className="h-4 w-full max-w-2xl" />
+          <Skeleton className="h-10 w-full max-w-sm" />
+          <Skeleton className="h-64 w-full" />
+        </div>
       ))}
     </div>
   );
@@ -306,7 +305,7 @@ export default function Leaderboards() {
         </span>
       }
     >
-      <div className="space-y-6">
+      <div className="space-y-8">
         {loading ? <LeaderboardsSkeleton /> : null}
 
         {!loading && error ? <ErrorState error={apiError ?? error} onRetry={() => void refetch()} /> : null}

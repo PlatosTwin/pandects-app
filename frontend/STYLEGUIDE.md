@@ -4,6 +4,19 @@ Working reference for the design system as implemented. Tokens live in
 `client/global.css`, the Tailwind theme in `tailwind.config.ts`, chart colors
 in `client/lib/chart-palette.ts`, badges in `client/components/ui/badge.tsx`.
 
+## Daylight
+
+Pandects leads with its dataset. The home page pairs the processed agreement
+count with three ways to get the data. Keep MCP first, REST API second and
+the database download third. Search stays in the navigation. The deep blue
+band belongs to the yearly chart and release history. Other pages use quiet
+dividers, navy links and occasional vermilion figures on warm white.
+
+Use the shared `data-access` class for the home and download action lists.
+Each row has an icon, a label and detail, and one trailing arrow or action.
+Rows are at least 85px tall on desktop and 72px on phones. The home columns
+stack at 700px. Keep the year control operable with a keyboard and touch.
+
 ## Typography
 
 Base font is Geist with an Inter Variable fallback (`body` in `global.css`).
@@ -16,11 +29,11 @@ sizes below are exact.
 
 | Class | Role |
 |-------|------|
-| `text-5xl` / `text-4xl` | Landing hero only |
-| `text-3xl` | `h1` default (semibold, `-0.02em` tracking, set globally) |
+| `text-5xl` / `text-4xl` | Large data figures |
+| `text-3xl` | `h1` default (semibold, `-0.043em` tracking, set globally) |
 | `text-2xl` | Section headers (`SectionHeader.tsx`) |
-| `text-xl` | `h2` default (semibold, `-0.015em`); card titles |
-| `text-lg` | `h3` default (semibold, `-0.01em`); result titles |
+| `text-xl` | `h2` default (semibold, `-0.033em`); card titles |
+| `text-lg` | `h3` default (semibold, `-0.023em`); result titles |
 | `text-base` | Emphasized body, mobile result titles |
 | `text-sm` | Default body/UI text (most common size) |
 | `text-xs` | Secondary UI text: badges, table meta, captions, helper text |
@@ -48,11 +61,10 @@ Eyebrows (uppercase labels above titles, stats and control groups) use the
 `Eyebrow` component (`components/ui/eyebrow.tsx`, or `eyebrowClassName` on
 elements you can't wrap): `text-xs font-medium uppercase tracking-wider
 text-muted-foreground`. One size, one tracking. Don't hand-roll
-`tracking-[...]` values; the nav BETA pill and Landing tagline are the only
-remaining bespoke brand accents.
+`tracking-[...]` values.
 
 Page titles come from `PageHeader` (through `PageShell`): the h1 uses
-`clamp(1.625rem, 1.25rem + 1.25vw, 2rem)` so it never wraps at desktop width.
+`clamp(1.75rem, 1.25rem + 1.6vw, 2.5rem)` so it never wraps at desktop width.
 
 ## Color
 
@@ -66,9 +78,10 @@ or `hsl(...)` literals in components.
 | Token | Role |
 |-------|------|
 | `background` / `foreground` | Surfaces and primary text |
-| `cream` | App/page background (`body` uses `bg-cream`) — cool near-white in light, near-black in dark |
+| `cream` | App/page background (`body` uses `bg-cream`) — warm white in light mode and charcoal in dark mode |
 | `card`, `popover` | Elevated surfaces |
-| `primary` | Brand cobalt; actions, active nav, links, tinted counts (`bg-primary/10 text-primary`) |
+| `primary` | Navy in light mode and pale blue in dark mode for actions, active nav, links and tinted counts (`bg-primary/10 text-primary`) |
+| `vermilion` | Primary dataset count and selected data markers |
 | `secondary` | Soft fills; `secondary-foreground` also powers `.prose-copy` body-copy color |
 | `muted` / `muted-foreground` | Subdued fills and secondary text |
 | `accent` | Hover fills (`hover:bg-accent/60`) |
@@ -144,6 +157,7 @@ elements that need pill styling on a `button` or `a`.
 | Variant | Look | Use for |
 |---------|------|---------|
 | `default` | Solid primary | Primary emphasis (taxonomy level chips override its bg) |
+| `vermilion` | Primary dataset count and selected data markers |
 | `secondary` | Soft secondary fill | Generic counts/labels ("3 sections") |
 | `destructive` | Solid destructive | Error states |
 | `outline` | Bordered, foreground text | Years, deal metadata on cards/tables |
@@ -157,24 +171,18 @@ Interactive pills stay real `button`/`a` elements and compose
 `cn(badgeVariants({ variant }), ...)` — see the verified/clause-type triggers
 in `search/SearchResultsTable.tsx` and the anchor chips in `sources-methods/PipelineSection.tsx`.
 
-Deliberately **not** badges: the nav BETA pill and Landing tagline (bespoke
-tracking/brand accents), the SEC-filing link pill, filter remove-pills, chart-legend pills
+Deliberately **not** badges: the footer beta notice, the SEC-filing link pill, filter remove-pills, chart-legend pills
 (`Leaderboards`, `TrendsAnalyses`), segmented controls, step-number circles,
 and status dots.
 
 ## Page frame
 
-Every page renders inside `PageShell` (`components/PageShell.tsx`). The outer
-frame is the `app-frame` class (`global.css`: `max-w-[1536px]` plus the
-`px-4 sm:px-6 lg:px-8` gutter), the same class the navigation bar, footer
-and the reader use, so the title always lines up with the logo. Change
-the width there only; `lib/design-system.spec.ts` fails on a copied
-`max-w-7xl`. Search is the exception: a full-bleed workspace with the
-filter rail flush against the screen edge, like most search UIs. Its query
-bar uses `app-frame-bleed` (`global.css`). The navigation bar stays on
-`app-frame` on every route, Search included, so it never shifts when you
-change pages; never switch the nav's frame per route. Pick one `layout`;
-it sets the page's single reading measure. Never add per-paragraph `max-w-NNch` caps inside it.
+Use `PageShell` for standard pages. The navigation, footer, homepage,
+reader and page shells share `app-frame` in `global.css`. The frame is at
+most 1370px wide with 6.15vw gutters (30–92px). Below 701px, the gutters
+are 5.3vw (18–34px). Search uses `app-frame-bleed` for the query bar and
+keeps its filter rail flush with the viewport. Navigation stays fixed to
+the same frame across routes. Keep each layout on a single reading measure.
 
 | `layout` | Content width | Use for |
 |----------|---------------|---------|
@@ -200,14 +208,12 @@ on them, and on any bordered, rounded `bg-card` surface with no shadow.
 | `shadow-lifted` | Hovered or selected surfaces; `Card variant="elevated"`. |
 | `shadow-overlay` | Popovers, menus, selects, tooltips, dialogs, sheets, floating cards. |
 
-- A card that is itself one link or button (starter tiles, linked
-  `FactCard`s) also gets `surface-interactive`: on hover the border picks up
+- A card that is itself one link or button (for example, a dashboard tile) also gets `surface-interactive`: on hover the border picks up
   primary, the shadow lifts and the card rises 1px; it settles on press.
   Motion is skipped under `prefers-reduced-motion`. Cards that only contain
-  links or are selectable (result rows, matched sections) don't rise; they
-  take `hover:border-primary/30` (and `hover:shadow-lifted`) instead.
+  links or are selectable stay in place. Use a tinted hover on list rows.
 - New content fades up with `motion-safe:animate-enter` (220ms): result cards,
-  an expanded deal row, the landing card. Use it for content that arrives,
+  an expanded deal row, a chart. Use it for content that arrives,
   not for every re-render.
 - Primary buttons press in (`active:scale-[0.98]`); list-row chevrons nudge
   right on hover (`motion-safe:group-hover:translate-x-0.5`).
@@ -257,9 +263,3 @@ on them, and on any bordered, rounded `bg-card` surface with no shadow.
 
 Surfaces: `backdrop-blur` is for sticky bars and overlays only, never static
 cards. Cards are opaque `bg-card`.
-
-## Known gaps
-
-Places where the code does not yet follow this guide:
-
-- The `Landing` hero card uses `backdrop-blur-sm` on a static surface.

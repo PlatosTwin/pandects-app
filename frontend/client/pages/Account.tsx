@@ -3,7 +3,6 @@ import { useNavigate } from "react-router-dom";
 import { PageShell } from "@/components/PageShell";
 import { useAccountData } from "@/hooks/use-account-data";
 import { useAuth } from "@/hooks/use-auth";
-import { Card } from "@/components/ui/card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { toast } from "@/hooks/use-toast";
 import { errorMessage } from "@/lib/api/client";
@@ -184,11 +183,11 @@ function AccountPage() {
       layout="settings"
     >
       {status === "loading" ? (
-        <Card className="p-6" role="status" aria-live="polite">
+        <div className="border-t border-border py-6 text-sm text-muted-foreground" role="status" aria-live="polite">
           {wakePending ? AUTH_WAKEUP_MESSAGE : "Loading…"}
-        </Card>
+        </div>
       ) : (
-        <div className="grid gap-6">
+        <div className="grid grid-cols-1 gap-8">
           {user ? (
             <ProfileCard user={user} logout={logout} />
           ) : null}

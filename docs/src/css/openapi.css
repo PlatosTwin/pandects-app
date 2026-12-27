@@ -1,9 +1,9 @@
 .openapi__route-heading {
-  color: #1f2e46;
+  color: var(--brand-ink);
   font-size: clamp(1.5rem, 0.8vw + 1.2rem, 1.875rem);
   line-height: 1.12;
-  letter-spacing: -0.02em;
-  font-weight: 700;
+  letter-spacing: -0.04em;
+  font-weight: 600;
   margin: 0 0 0.82rem;
 }
 
@@ -23,8 +23,8 @@
 }
 
 .openapi__method-endpoint .badge {
-  background: #d8f2e2 !important;
-  color: #0f7a4d;
+  background: var(--brand-sidebar-active) !important;
+  color: var(--brand-primary);
   border: 0;
   border-radius: 7px;
   font-size: 0.75rem;
@@ -35,7 +35,7 @@
 
 .openapi__method-endpoint-path {
   margin: 0 0 0 0.68rem;
-  color: #465c80 !important;
+  color: var(--brand-muted-text) !important;
   font-size: 1.0rem !important;
   font-family: var(--ifm-font-family-monospace);
   font-weight: 400 !important;
@@ -48,7 +48,7 @@
 
 .openapi__method-endpoint-path .openapi__url-param,
 .openapi__url-param {
-  color: #465c80 !important;
+  color: var(--brand-muted-text) !important;
 }
 
 .openapi__copy-url-btn {
@@ -57,7 +57,7 @@
   border: 0;
   border-radius: 7px;
   background: transparent;
-  color: #26354c;
+  color: var(--brand-ink);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -67,7 +67,7 @@
 }
 
 .openapi__copy-url-btn:hover {
-  background: #e8eef7;
+  background: var(--brand-surface);
 }
 
 .openapi__copy-url-btn:focus-visible {
@@ -82,7 +82,7 @@
 .openapi__divider {
   width: 100%;
   margin: 1rem 0;
-  border-bottom: 1px solid #dbe3ef;
+  border-bottom: 1px solid var(--brand-border);
 }
 
 .openapi__divider + p {
@@ -109,17 +109,18 @@
   padding-right: 1.45rem !important;
 }
 
-.openapi-tabs__code-container,
-.openapi-explorer__request-form,
-.openapi-explorer__response-container,
-.openapi-security__summary-container {
+/* The OpenAPI theme loads its own tab and panel rules after this file. */
+.theme-api-markdown .openapi-tabs__code-container:not(.openapi-tabs__code-container-inner),
+.theme-api-markdown .openapi-explorer__request-form,
+.theme-api-markdown .openapi-explorer__response-container,
+.theme-api-markdown .openapi-security__summary-container {
   border-radius: var(--openapi-card-border-radius);
   border: 1px solid var(--openapi-explorer-border-color);
-  box-shadow: 0 1px 2px rgba(12, 26, 51, 0.04);
-  background: rgba(255, 255, 255, 0.9);
+  box-shadow: none !important;
+  background: var(--ifm-background-surface-color);
 }
 
-.openapi-tabs__code-container {
+.theme-api-markdown .openapi-tabs__code-container:not(.openapi-tabs__code-container-inner) {
   padding: 0.78rem;
   margin-bottom: 0.82rem;
 }
@@ -133,35 +134,34 @@
   overflow-x: auto;
 }
 
-.openapi-tabs__code-item {
+.theme-api-markdown .openapi-tabs__code-container .openapi-tabs__code-item {
   min-width: 74px;
   border: 1px solid transparent;
-  border-radius: 9px;
-  transition: all 150ms ease;
+  border-radius: var(--ifm-global-radius);
+  transition: background-color 150ms ease, border-color 150ms ease;
 }
 
-.openapi-tabs__code-item span {
-  color: #465c80;
-  font-size: 0.68rem;
+.theme-api-markdown .openapi-tabs__code-container .openapi-tabs__code-item span {
+  color: var(--brand-muted-text);
+  font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.02em;
 }
 
-.openapi-tabs__code-item.active {
-  border-color: #e2c978;
-  background: #fffcf3;
+.theme-api-markdown .openapi-tabs__code-container .openapi-tabs__code-item.active {
+  border-color: var(--brand-primary);
+  background: var(--brand-sidebar-active);
+  box-shadow: none;
+}
+
+.theme-api-markdown .openapi-tabs__code-container .openapi-tabs__code-item.active span {
+  color: var(--brand-primary);
 }
 
 .openapi-explorer__code-block {
-  border-radius: 9px;
-  border: 1px solid var(--docs-code-border);
-  background: linear-gradient(180deg, var(--docs-code-bg), var(--docs-code-bg-alt));
-}
-
-.openapi-explorer__code-block code,
-.openapi-explorer__code-block-lines,
-.openapi-explorer__code-block-lines span {
-  color: var(--docs-code-fg);
+  border-radius: var(--ifm-global-radius);
+  border: 1px solid var(--brand-border);
+  background: var(--prism-background-color);
 }
 
 .openapi-response__status-code .openapi-explorer__code-block-lines,
@@ -172,11 +172,11 @@
 .openapi-explorer__code-block-title,
 .openapi-explorer__request-header-container,
 .openapi-explorer__response-title-container {
-  border-bottom: 1px solid #dbe3ef;
-  color: #344a69;
+  border-bottom: 1px solid var(--brand-border);
+  color: var(--brand-ink);
   font-size: 0.8rem;
   letter-spacing: 0.03em;
-  font-weight: 800;
+  font-weight: 650;
 }
 
 .openapi-explorer__request-header-container,
@@ -190,9 +190,9 @@
 
 div.col > form.openapi-explorer__request-form > div.openapi-explorer__details-outer-container > button.openapi-explorer__request-btn,
 .openapi-explorer__request-form .openapi-explorer__request-btn {
-  border-radius: 9px;
-  border: 1px solid #1258e2 !important;
-  background: #1258e2 !important;
+  border-radius: var(--ifm-global-radius);
+  border: 1px solid var(--brand-navy) !important;
+  background: var(--brand-navy) !important;
   color: #ffffff !important;
   font-size: 0.84rem;
   font-weight: 700;
@@ -203,7 +203,7 @@ div.col > form.openapi-explorer__request-form > div.openapi-explorer__details-ou
 
 div.col > form.openapi-explorer__request-form > div.openapi-explorer__details-outer-container > button.openapi-explorer__request-btn:hover,
 .openapi-explorer__request-form .openapi-explorer__request-btn:hover {
-  background: #104dc6 !important;
+  background: var(--ifm-color-primary-dark) !important;
 }
 
 .openapi-explorer__request-btn:focus-visible {
@@ -213,7 +213,7 @@ div.col > form.openapi-explorer__request-form > div.openapi-explorer__details-ou
 
 .openapi-explorer__response-placeholder-message {
   font-size: 0.88rem;
-  color: #465c80;
+  color: var(--brand-muted-text);
   line-height: 1.58;
   padding: 1.25rem 1rem;
 }
@@ -225,8 +225,8 @@ div.col > form.openapi-explorer__request-form > div.openapi-explorer__details-ou
 
 div.openapi-tabs__response-header-section > div.openapi-tabs__response-container > ul.openapi-tabs__response-list-container > li.tabs__item,
 .openapi-tabs__response-list-container > .tabs__item.openapi-tabs__response-code-item {
-  color: #31445e !important;
-  background: #f8fafc !important;
+  color: var(--brand-ink) !important;
+  background: var(--brand-sidebar-bg) !important;
   font-weight: 700;
   opacity: 1 !important;
 }
@@ -248,14 +248,11 @@ div.openapi-tabs__response-header-section > div.openapi-tabs__response-container
 div.openapi-tabs__response-header-section > div.openapi-tabs__response-container > ul.openapi-tabs__response-list-container > li.tabs__item.info.active,
 .openapi-tabs__response-list-container > .tabs__item.openapi-tabs__response-code-item.info.active {
   color: #ffffff !important;
-  background: #1258e2 !important;
+  background: var(--brand-navy) !important;
 }
 
 /* Response panel: lighter, readme-style presentation */
 .openapi-explorer__response-container {
-  border-radius: 14px;
-  border: 1px solid #d5dce7;
-  background: rgba(255, 255, 255, 0.92);
   overflow: hidden;
   position: relative;
 }
@@ -265,16 +262,16 @@ div.openapi-tabs__response-header-section > div.openapi-tabs__response-container
   align-items: center;
   justify-content: space-between;
   padding: 0.82rem 1rem;
-  border-bottom: 1px solid #dbe3ef;
-  background: rgba(255, 255, 255, 0.92);
+  border-bottom: 1px solid var(--brand-border);
+  background: var(--ifm-background-surface-color);
 }
 
 .openapi-explorer__response-title {
-  color: #425774;
+  color: var(--brand-muted-text);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   font-size: 0.74rem;
-  font-weight: 800;
+  font-weight: 650;
 }
 
 .openapi-explorer__response-title-meta {
@@ -289,7 +286,7 @@ div.openapi-tabs__response-header-section > div.openapi-tabs__response-container
 .openapi-explorer__response-status {
   display: inline-flex;
   align-items: center;
-  color: #445972;
+  color: var(--brand-muted-text);
   font-size: 0.76rem;
   font-weight: 750;
   white-space: nowrap;
@@ -319,9 +316,9 @@ div.openapi-tabs__response-header-section > div.openapi-tabs__response-container
 }
 
 .openapi-explorer__response-example-chip {
-  color: #31445e;
-  background: #e9eef4;
-  border: 1px solid #d8e0ea;
+  color: var(--brand-ink);
+  background: var(--brand-surface);
+  border: 1px solid var(--brand-border);
   border-radius: 999px;
   padding: 0.1rem 0.48rem;
   font-size: 0.7rem;
@@ -330,22 +327,22 @@ div.openapi-tabs__response-header-section > div.openapi-tabs__response-container
 }
 
 .openapi-explorer__response-body {
-  background: #f8fafc;
+  background: var(--brand-sidebar-bg);
 }
 
 .openapi-explorer__response-body .openapi-response__status-code.openapi-explorer__code-block {
   margin: 0;
   border: 0;
   border-radius: 0;
-  background: #f8fafc;
+  background: var(--brand-sidebar-bg);
 }
 
 .openapi-explorer__response-body .openapi-response__status-code .openapi-explorer__code-block {
   margin: 0;
   border: 0 !important;
   border-radius: 0 !important;
-  background: #f8fafc !important;
-  --ifm-pre-background: #f8fafc !important;
+  background: var(--brand-sidebar-bg) !important;
+  --ifm-pre-background: var(--brand-sidebar-bg) !important;
   height: auto !important;
   min-height: 0;
   max-height: clamp(30rem, 72vh, 56rem);
@@ -372,31 +369,31 @@ div.openapi-tabs__response-header-section > div.openapi-tabs__response-container
 
 .openapi-explorer__response-body .openapi-response__status-code .openapi-explorer__code-block-lines,
 .openapi-explorer__response-body .openapi-response__status-code .openapi-explorer__code-block-lines span {
-  color: #334155;
+  color: var(--brand-ink);
 }
 
 .openapi-explorer__response-body .openapi-response__status-code .openapi-explorer__code-block-code-line-number {
-  background: #f8fafc !important;
-  color: #b1bacb;
+  background: var(--brand-sidebar-bg) !important;
+  color: var(--brand-muted-text);
   min-width: 2.35rem;
 }
 
 .openapi-explorer__response-body .openapi-response__status-code .token.property {
-  color: #0f6ab8 !important;
+  color: var(--brand-primary) !important;
 }
 
 .openapi-explorer__response-body .openapi-response__status-code .token.string {
-  color: #b35b0d !important;
+  color: var(--docs-string) !important;
 }
 
 .openapi-explorer__response-body .openapi-response__status-code .token.number,
 .openapi-explorer__response-body .openapi-response__status-code .token.boolean {
-  color: #7a4ca2 !important;
+  color: var(--docs-number) !important;
 }
 
 .openapi-explorer__response-body .openapi-response__status-code .token.punctuation,
 .openapi-explorer__response-body .openapi-response__status-code .token.operator {
-  color: #637082 !important;
+  color: var(--brand-muted-text) !important;
 }
 
 .openapi-explorer__response-body .openapi-response__status-code .openapi-explorer__code-block-btn-group {
@@ -409,9 +406,9 @@ div.openapi-tabs__response-header-section > div.openapi-tabs__response-container
 
 /* OpenAPI parameter readability */
 .theme-api-markdown .openapi-markdown__details {
-  border: 1px solid #d6deea !important;
-  border-radius: 14px;
-  background: #fff;
+  border: 1px solid var(--brand-border) !important;
+  border-radius: var(--openapi-card-border-radius);
+  background: var(--ifm-background-surface-color);
   overflow: hidden;
 }
 
@@ -419,7 +416,7 @@ div.openapi-tabs__response-header-section > div.openapi-tabs__response-container
   position: relative;
   padding: 0.95rem 1rem;
   padding-left: 2.2rem;
-  border-bottom: 1px solid #dde5f0;
+  border-bottom: 1px solid var(--brand-border);
 }
 
 .theme-api-markdown .openapi-markdown__details-summary-header-params,
@@ -428,7 +425,7 @@ div.openapi-tabs__response-header-section > div.openapi-tabs__response-container
   letter-spacing: 0;
   font-size: 1.02rem;
   font-weight: 700;
-  color: #213654;
+  color: var(--brand-ink);
 }
 
 .theme-api-markdown .openapi-markdown__details > summary::before {
@@ -450,7 +447,7 @@ div.openapi-tabs__response-header-section > div.openapi-tabs__response-container
   margin: 0 !important;
   padding: 0.92rem 1rem;
   border-left: 0 !important;
-  border-bottom: 1px solid #e2e8f1;
+  border-bottom: 1px solid var(--brand-border);
 }
 
 .theme-api-markdown .openapi-markdown__details .openapi-params__list-item:last-child {
@@ -470,12 +467,12 @@ div.openapi-tabs__response-header-section > div.openapi-tabs__response-container
 }
 
 .theme-api-markdown .openapi-params__list-item .openapi-schema__property {
-  color: #1e3354;
+  color: var(--brand-ink);
   font-weight: 700;
 }
 
 .theme-api-markdown .openapi-params__list-item .openapi-schema__type {
-  color: #556b88;
+  color: var(--brand-muted-text);
   opacity: 1;
   padding-left: 0;
 }
@@ -514,7 +511,7 @@ div.openapi-tabs__response-header-section > div.openapi-tabs__response-container
 
 .theme-api-markdown .openapi-params__list-item p {
   margin: 0.38rem 0 0;
-  color: #344964;
+  color: var(--brand-ink);
   line-height: 1.5;
 }
 
@@ -523,34 +520,27 @@ div.openapi-tabs__response-header-section > div.openapi-tabs__response-container
 }
 
 .theme-api-markdown .openapi-params__list-item .openapi-example strong {
-  color: #12233d;
-}
-
-.theme-api-markdown .openapi-params__list-item code {
-  background: #edf2f7;
-  border: 1px solid #d9e2ed;
-  border-radius: 6px;
-  padding: 0.16rem 0.52rem;
+  color: var(--brand-ink);
 }
 
 .openapi-schema__required {
-  color: #b42318 !important;
+  color: var(--openapi-required) !important;
   font-weight: 700;
 }
 
 li.openapi-schema__list-item > div > span.openapi-schema__container > span.openapi-schema__nullable,
 .theme-api-markdown .openapi-schema__nullable {
-  color: #0f5f8f !important;
+  color: var(--brand-primary) !important;
   font-weight: 700;
 }
 
 .openapi-schema__property,
 .openapi-schema__name {
-  color: #1f3357;
+  color: var(--brand-ink);
 }
 
 .openapi-schema__type {
-  color: #4f6684;
+  color: var(--brand-muted-text);
   opacity: 1;
 }
 
@@ -570,7 +560,7 @@ details.details_lb9f > summary > span.openapi-schema__container > span.openapi-s
 li.openapi-schema__list-item > div > span.openapi-schema__container > span.openapi-schema__name,
 .theme-api-markdown .openapi-markdown__details .openapi-schema__name,
 .theme-api-markdown .openapi-schema__list-item .openapi-schema__name {
-  color: #4f6684 !important;
+  color: var(--brand-muted-text) !important;
   opacity: 1 !important;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -602,7 +592,7 @@ li.openapi-schema__list-item > div > span.openapi-schema__container > span.opena
 div.openapi-explorer__form-item > label > div.openapi-schema__container > span.openapi-schema__type,
 .theme-api-markdown .openapi-explorer__form-item .openapi-schema__type,
 .theme-api-markdown .openapi-explorer__form-item-meta .openapi-schema__type {
-  color: #556b88 !important;
+  color: var(--brand-muted-text) !important;
   opacity: 1 !important;
 }
 
@@ -641,6 +631,10 @@ div.openapi-explorer__form-item > label > div.openapi-schema__container > span.o
 }
 
 @media (max-width: 996px) {
+  html:root {
+    --ifm-navbar-height: 3.75rem;
+  }
+
   .navbar a,
   .navbar button,
   .menu a,
@@ -676,8 +670,7 @@ div.openapi-explorer__form-item > label > div.openapi-schema__container > span.o
   }
 
   .navbar__title {
-    font-size: 0.82rem;
-    font-weight: 600;
+    font-size: 1.125rem;
   }
 
   .navbar__item.navbar__link {
@@ -691,7 +684,6 @@ div.openapi-explorer__form-item > label > div.openapi-schema__container > span.o
 
   .openapi__method-endpoint-path {
     font-size: 0.875rem !important;
-    color: var(--brand-muted-text) !important;
   }
 
   .openapi__route-heading {
@@ -707,7 +699,7 @@ div.openapi-explorer__form-item > label > div.openapi-schema__container > span.o
   }
 
   .menu {
-    padding: 3.8rem 0.72rem 0.7rem;
+    padding: 0.75rem;
   }
 
   .breadcrumbs__link,

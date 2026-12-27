@@ -69,7 +69,7 @@ function ThemeToggleComponent() {
         <Button
           variant="ghost"
           size="icon"
-          className="h-9 w-9 rounded-md text-muted-foreground hover:text-foreground"
+          className="size-11 rounded-md text-muted-foreground hover:text-foreground min-[821px]:size-9 [&_svg]:size-[18px]"
           aria-label={`Theme: ${current.label}`}
         >
           <CurrentIcon className="h-4 w-4" aria-hidden="true" />
