@@ -158,7 +158,7 @@ async function fetchTaxonomyNodeExample(
   if (kind === "tax") {
     const payload = await apiGet<TaxClauseExampleResponse>(
       "v1/tax-clauses",
-      { tax_standard_id: standardId, page_size: 1 },
+      { tax_standard_id: standardId, include_rep_warranty: true, page_size: 1 },
       { signal },
     );
     const clause = payload.results[0];

@@ -2497,8 +2497,11 @@
             ]
           },
           "include_rep_warranty": {
-            "type": "boolean",
-            "description": "Include clauses found inside representations & warranties articles. Defaults to false so that operative drafting precedents are surfaced first."
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Include clauses found inside representations & warranties. When omitted, they are left out, unless `tax_standard_id` names the tax representations branch (`tax.nav.reps`) or a type below it. An explicit value always applies."
           },
           "count_mode": {
             "type": "string",

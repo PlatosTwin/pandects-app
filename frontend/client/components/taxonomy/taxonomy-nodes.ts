@@ -59,7 +59,8 @@ export function indexTaxonomyNodes(
 
 /**
  * Search URL filtered to one taxonomy node. Search writes the clause-type
- * filter as `standard_id` in both modes; `mode=tax` selects tax clauses.
+ * filter as `standard_id` in both modes; `mode=tax` selects tax clauses. Node
+ * counts include clauses inside representations, so the tax link does too.
  */
 export function taxonomySearchHref(
   kind: TaxonomyKind,
@@ -70,6 +71,7 @@ export function taxonomySearchHref(
     mode: kind === "tax" ? "tax" : "sections",
     sortBy: null,
     sortDirection: "desc",
+    taxIncludeRepWarranty: kind === "tax",
   });
   return `/search?${params.toString()}`;
 }

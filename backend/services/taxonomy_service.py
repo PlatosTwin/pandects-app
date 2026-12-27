@@ -43,6 +43,9 @@ TaxonomyKind = Literal["clauses", "tax_clauses"]
 
 TAXONOMY_TTL_SECONDS = int(os.environ.get("TAXONOMY_TTL_SECONDS", "21600"))
 
+# The branch of the tax taxonomy that holds the tax representations.
+_TAX_REPRESENTATIONS_ID = "tax.nav.reps"
+
 TAXONOMY_COVERAGE_NOTE = (
     "Taxonomy labels cover part of the agreements. A taxonomy filter returns only labeled "
     "agreements, so a missing result does not mean that the clause is absent."
@@ -309,12 +312,21 @@ def taxonomy_section_counts() -> dict[str, int]:
     return cached_reference_value("taxonomy_section_counts", _build)
 
 
-def tax_clause_taxonomy_clause_counts() -> dict[str, int]:
-    """Tax clauses per tax-taxonomy node, as ``/v1/tax-clauses`` counts them by default.
+def names_tax_representation(standard_ids: list[str]) -> bool:
+    """Whether an id is the tax representations branch or sits below it in the tree."""
+    selected = {value for value in standard_ids if value}
+    return bool(selected) and any(
+        standard_id in selected and _TAX_REPRESENTATIONS_ID in (standard_id, *ancestors)
+        for standard_id, _, ancestors in iter_taxonomy_nodes(taxonomy_tree("tax_clauses"))
+    )
 
-    Same gates as the default tax-clause search: tax module, eligible agreement,
-    latest valid XML, rep-and-warranty context excluded. A parent counts the
-    distinct clauses tagged with it or any descendant.
+
+def tax_clause_taxonomy_clause_counts() -> dict[str, int]:
+    """Tax clauses per tax-taxonomy node, clauses inside representations included.
+
+    Same gates as ``/v1/tax-clauses`` with ``include_rep_warranty=true``: tax
+    module, eligible agreement, latest valid XML. A parent counts the distinct
+    clauses tagged with it or any descendant.
     """
 
     def _build() -> dict[str, int]:
@@ -336,7 +348,6 @@ def tax_clause_taxonomy_clause_counts() -> dict[str, int]:
             )
             .where(
                 Clauses.module == "tax",
-                Clauses.context_type != "rep_warranty",
                 agreement_is_public_eligible_expr(cast(Any, Agreements)),
             )
         ).all()
@@ -363,6 +374,7 @@ __all__ = [
     "cached_reference_value",
     "clear_reference_caches",
     "iter_taxonomy_nodes",
+    "names_tax_representation",
     "standard_id_labels",
     "tax_clause_taxonomy_clause_counts",
     "taxonomy_label_by_id",

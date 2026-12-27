@@ -150,7 +150,6 @@ def _partition_known_standard_ids(
 
 
 _CLAUSE_FAMILY_ID_RE = re.compile(r"^ma\.")
-_TAX_REP_ID_RE = re.compile(r"^tax\.(nav\.reps|rep)(\.|$)")
 
 
 def _partition_known_tax_standard_ids(
@@ -194,20 +193,13 @@ def _tax_interpretation(unrecognized: list[str]) -> dict[str, object] | None:
 
 
 def _tax_search_interpretation(
-    *, tax_standard_ids: list[str], unrecognized: list[str], include_rep_warranty: bool
+    *, tax_standard_ids: list[str], unrecognized: list[str]
 ) -> dict[str, object] | None:
     """The interpretation block of a corpus-wide search filtered by tax_standard_id."""
     if not tax_standard_ids:
         return None
     interpretation = _tax_interpretation(unrecognized) or {"notes": []}
-    notes = cast(list[str], interpretation["notes"])
-    notes.append(TAXONOMY_COVERAGE_NOTE)
-    if not include_rep_warranty and any(_TAX_REP_ID_RE.match(sid) for sid in tax_standard_ids):
-        notes.append(
-            "The filter names a tax representation, and this search leaves out clauses inside "
-            "representations and warranties by default. Pass include_rep_warranty=true to "
-            "include them."
-        )
+    cast(list[str], interpretation["notes"]).append(TAXONOMY_COVERAGE_NOTE)
     return interpretation
 
 
@@ -1374,7 +1366,6 @@ def _search_tax_clauses(
     interpretation = _tax_search_interpretation(
         tax_standard_ids=tax_standard_ids,
         unrecognized=unrecognized_tax_standard_ids,
-        include_rep_warranty=parsed_args["include_rep_warranty"],
     )
     if interpretation is not None:
         response["interpretation"] = interpretation

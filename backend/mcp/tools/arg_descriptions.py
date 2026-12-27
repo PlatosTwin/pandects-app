@@ -101,7 +101,7 @@ _PER_TOOL: dict[str, dict[str, str]] = {
             "tax.* taxonomy ids (from suggest_clause_families with taxonomy='tax_clauses'). "
             "Parents include descendants. Labels cover part of the agreements."
         ),
-        "include_rep_warranty": "Also include clauses inside reps & warranties (default false). Needed for tax.rep.*.",
+        "include_rep_warranty": "Include clauses inside reps & warranties. Omitted: left out, unless tax_standard_id names a tax representation.",
         "clause_uuid": "Only this tax clause.",
     },
 }

@@ -157,10 +157,9 @@ def register_reference_data_routes(
             summary="Tax-clause counts per tax-clause-taxonomy node",
             description=(
                 "Returns, for every tax-clause-taxonomy node, how many clauses "
-                "`GET /v1/tax-clauses?tax_standard_id=<id>` matches with default "
-                "options (rep-and-warranty clauses excluded): a parent node counts the "
-                "distinct clauses tagged with it or any descendant. Nodes with no "
-                "clauses are omitted."
+                "`GET /v1/tax-clauses?tax_standard_id=<id>&include_rep_warranty=true` "
+                "matches: a parent node counts the distinct clauses tagged with it or "
+                "any descendant. Nodes with no clauses are omitted."
             ),
         )
         @tax_clause_taxonomy_blp.response(200, TaxonomyCountsResponseSchema)

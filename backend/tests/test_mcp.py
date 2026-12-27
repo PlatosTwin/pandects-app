@@ -2032,16 +2032,37 @@ class McpTests(McpFixtureCase):
                 notes = res.get_json()["result"]["structuredContent"]["interpretation"]["notes"]
                 self.assertTrue(any("earlier taxonomy" in note for note in notes), notes)
 
-    def test_a_tax_representation_filter_names_the_default_exclusion(self):
-        for include, expected in ((False, True), (True, False)):
-            with self.subTest(include_rep_warranty=include):
+    def test_a_tax_representation_filter_returns_representation_clauses(self):
+        from backend.models.main_db import expand_tax_clause_taxonomy_standard_ids_cached
+        from backend.services.taxonomy_service import clear_reference_caches
+
+        def _run(*statements: str) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                for statement in statements:
+                    conn.execute(text(statement))
+            clear_reference_caches()
+            expand_tax_clause_taxonomy_standard_ids_cached.cache_clear()
+
+        self.addCleanup(
+            _run,
+            "DELETE FROM tax_clause_assignments WHERE standard_id = 'tax.nav.reps'",
+            "DELETE FROM tax_clause_taxonomy_l1 WHERE standard_id = 'tax.nav.reps'",
+        )
+        _run(
+            "INSERT INTO tax_clause_taxonomy_l1 (standard_id, label) "
+            "VALUES ('tax.nav.reps', 'Tax Representations')",
+            "INSERT INTO tax_clause_assignments (clause_uuid, standard_id, is_gold_label) "
+            "VALUES ('clause-a1-2', 'tax.nav.reps', 1)",
+        )
+        for flag, expected in (({}, 1), ({"include_rep_warranty": False}, 0)):
+            with self.subTest(flag=flag):
                 res = self._call_tool(
                     "search_tax_clauses",
-                    {"tax_standard_id": ["tax.rep.firpta"], "include_rep_warranty": include},
+                    {"tax_standard_id": ["tax.nav.reps"], **flag},
                     scope="agreements:read",
                 )
-                notes = res.get_json()["result"]["structuredContent"]["interpretation"]["notes"]
-                self.assertEqual(any("include_rep_warranty=true" in note for note in notes), expected)
+                payload = res.get_json()["result"]["structuredContent"]
+                self.assertEqual(payload["total_count"], expected)
 
     def test_suggest_clause_families_names_the_other_taxonomy(self):
         res = self._call_tool("suggest_clause_families", {"concept": "transfer taxes"})

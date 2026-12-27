@@ -61,7 +61,7 @@ The response additionally rolls the per-match verdicts up into a top-level `cove
 - `get_agreement_tax_clauses`
 - `get_section_tax_clauses`
 
-Use these when the task is specifically about extracted tax-module clauses rather than the full agreement or section text. `search_tax_clauses` is the corpus-wide entry point for the tax taxonomy: it mirrors `search_sections` but filters clause-level tax precedents by `tax_standard_id` (`tax.*` ids from `suggest_clause_families(taxonomy='tax_clauses')` or `get_tax_clause_taxonomy`) plus the standard M&A filters. It excludes clauses inside representations & warranties by default; pass `include_rep_warranty=true` to include them, as you must for a tax representation (`tax.rep.*`). `get_agreement_tax_clauses` and `get_section_tax_clauses` remain the right tools once you already hold a specific agreement or section UUID.
+Use these when the task is specifically about extracted tax-module clauses rather than the full agreement or section text. `search_tax_clauses` is the corpus-wide entry point for the tax taxonomy: it mirrors `search_sections` but filters clause-level tax precedents by `tax_standard_id` (`tax.*` ids from `suggest_clause_families(taxonomy='tax_clauses')` or `get_tax_clause_taxonomy`) plus the standard M&A filters. It leaves out clauses inside representations & warranties by default, unless `tax_standard_id` names a tax representation (`tax.nav.reps` or a type below it); pass `include_rep_warranty=true` to include them, or `false` to leave them out. `get_agreement_tax_clauses` and `get_section_tax_clauses` remain the right tools once you already hold a specific agreement or section UUID.
 
 ### Research Bootstrap
 

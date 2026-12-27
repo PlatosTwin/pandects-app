@@ -1325,7 +1325,7 @@
   {
     "name": "search_tax_clauses",
     "title": "Search tax clauses",
-    "description": "Search individual tax clauses (clause-level text) across the corpus by tax-clause taxonomy node (tax_standard_id) and the same structured M&A filters as search_sections. This is the corpus-wide entry point for the tax taxonomy: go from a plain-English tax concept to a tax node with suggest_clause_families(taxonomy='tax_clauses') (or browse get_tax_clause_taxonomy), then pass the resulting `tax.*` id here. Returns extracted tax-clause language with agreement context, from labeled agreements only: a missing result does not mean that the clause is absent. Excludes clauses inside representations & warranties by default; pass include_rep_warranty=true to include them, as you must for a tax representation (tax.rep.*). Use get_agreement_tax_clauses / get_section_tax_clauses when you already have a specific agreement or section UUID.\n\nUse for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values are ignored and reported under interpretation.unrecognized_tax_standard_ids — check for that block before reading an empty result as a real absence.\n\nAvoid:\n- Do not pass a clause-family standard_id (ma.*) here; this tool filters on the tax taxonomy (tax.* ids) via tax_standard_id.\n- Do not use this tool as a source of normalized document-level facts; it returns extracted clause text and agreement metadata.",
+    "description": "Search individual tax clauses (clause-level text) across the corpus by tax-clause taxonomy node (tax_standard_id) and the same structured M&A filters as search_sections. This is the corpus-wide entry point for the tax taxonomy: go from a plain-English tax concept to a tax node with suggest_clause_families(taxonomy='tax_clauses') (or browse get_tax_clause_taxonomy), then pass the resulting `tax.*` id here. Returns extracted tax-clause language with agreement context, from labeled agreements only: a missing result does not mean that the clause is absent. Leaves out clauses inside representations & warranties by default, unless tax_standard_id names a tax representation (tax.nav.reps or a type below it); pass include_rep_warranty=true to include them. Use get_agreement_tax_clauses / get_section_tax_clauses when you already have a specific agreement or section UUID.\n\nUse for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values are ignored and reported under interpretation.unrecognized_tax_standard_ids — check for that block before reading an empty result as a real absence.\n\nAvoid:\n- Do not pass a clause-family standard_id (ma.*) here; this tool filters on the tax taxonomy (tax.* ids) via tax_standard_id.\n- Do not use this tool as a source of normalized document-level facts; it returns extracted clause text and agreement metadata.",
     "annotations": {
       "title": "Search tax clauses",
       "readOnlyHint": true,
@@ -1571,8 +1571,11 @@
           "description": "Only this tax clause."
         },
         "include_rep_warranty": {
-          "type": "boolean",
-          "description": "Also include clauses inside reps & warranties (default false). Needed for tax.rep.*."
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Include clauses inside reps & warranties. Omitted: left out, unless tax_standard_id names a tax representation."
         },
         "count_mode": {
           "type": "string",

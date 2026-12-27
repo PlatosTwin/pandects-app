@@ -21,10 +21,14 @@ class TaxonomyServiceTests(MainDbTestCase):
                 "('t1.fees.co', 'Company Termination Fee', 't1.fees'), "
                 "('t1.fees.rev', 'Reverse Termination Fee', 't1.fees'), "
                 "('d1.ns.fo', 'Fiduciary Out', 'd1.ns')",
-                "INSERT INTO tax_clause_taxonomy_l1 (standard_id, label) VALUES ('tax', 'Tax')",
-                "INSERT INTO tax_clause_taxonomy_l2 (standard_id, label, parent_id) VALUES ('tax.op', 'Operational', 'tax')",
+                "INSERT INTO tax_clause_taxonomy_l1 (standard_id, label) VALUES "
+                "('tax', 'Tax'), ('tax.nav.reps', 'Tax Representations')",
+                "INSERT INTO tax_clause_taxonomy_l2 (standard_id, label, parent_id) VALUES "
+                "('tax.op', 'Operational', 'tax'), ('tax.nav.reps.status', 'Status', 'tax.nav.reps')",
                 "INSERT INTO tax_clause_taxonomy_l3 (standard_id, label, parent_id) VALUES "
-                "('tax.op.transfer', 'Transfer Taxes', 'tax.op'), ('tax.op.allocation', 'Allocation', 'tax.op')",
+                "('tax.op.transfer', 'Transfer Taxes', 'tax.op'), ('tax.op.allocation', 'Allocation', 'tax.op'), "
+                # The branch decides what is a representation, so ids and branches disagree here.
+                "('tax.rep.outside', 'Outside', 'tax.op'), ('tax.firpta', 'FIRPTA', 'tax.nav.reps.status')",
                 "INSERT INTO naics_sectors (super_sector, sector_group, sector_desc, sector_code) VALUES "
                 "('Goods-Producing Industries', 'Manufacturing', 'Manufacturing', 31), "
                 "('Service-Providing Industries', 'Information', 'Information', 51)",
@@ -50,7 +54,8 @@ class TaxonomyServiceTests(MainDbTestCase):
                 "('c2', 'a2', 's2', 1, 'tax', 1, 0, 5, 'x', 'm', 'operative'), "
                 "('c3', 'a2', 's2', 1, 'tax', 2, 0, 5, 'x', 'm', 'rep_warranty'), "
                 "('c4', 'a3', 's5', 1, 'tax', 1, 0, 5, 'x', 'm', 'operative'), "
-                "('c5', 'a1', 's1', 1, 'other', 2, 0, 5, 'x', 'm', 'operative')",
+                "('c5', 'a1', 's1', 1, 'other', 2, 0, 5, 'x', 'm', 'operative'), "
+                "('c6', 'a1', 's1', 1, 'tax', 3, 0, 5, 'x', 'm', 'rep_warranty')",
                 "CREATE TABLE IF NOT EXISTS agreement_filter_option_summary ("
                 "field_name TEXT NOT NULL, option_value TEXT NOT NULL, agreement_count INTEGER NOT NULL)",
                 "INSERT INTO agreement_filter_option_summary (field_name, option_value, agreement_count) VALUES "
@@ -59,7 +64,8 @@ class TaxonomyServiceTests(MainDbTestCase):
                 "INSERT INTO tax_clause_assignments (clause_uuid, standard_id, is_gold_label) VALUES "
                 "('c1', 'tax.op.transfer', 1), ('c1', 'tax.op.allocation', 1), "
                 "('c2', 'tax.op.transfer', 1), ('c3', 'tax.op.transfer', 1), "
-                "('c4', 'tax.op.transfer', 1), ('c5', 'tax.op.transfer', 1)",
+                "('c4', 'tax.op.transfer', 1), ('c5', 'tax.op.transfer', 1), "
+                "('c6', 'tax.firpta', 1), ('c6', 'tax.op.allocation', 1), ('c6', 'tax.rep.outside', 1)",
             ]
             with engine.begin() as conn:
                 for statement in statements:
@@ -68,9 +74,11 @@ class TaxonomyServiceTests(MainDbTestCase):
     def setUp(self) -> None:
         super().setUp()
         from backend.core.caching import clear_all_ttl_caches
+        from backend.models.main_db import expand_tax_clause_taxonomy_standard_ids_cached
         from backend.services.taxonomy_service import clear_reference_caches
 
         clear_reference_caches()
+        expand_tax_clause_taxonomy_standard_ids_cached.cache_clear()
         clear_all_ttl_caches()
 
     def test_rest_mcp_and_filter_options_share_one_tree(self):
@@ -126,13 +134,55 @@ class TaxonomyServiceTests(MainDbTestCase):
             },
         )
 
-    def test_tax_clause_counts_follow_default_search_gates(self):
+    def _tax_search(self, query: str) -> set[str]:
+        res = self.app.test_client().get(f"/v1/tax-clauses?{query}")
+        self.assertEqual(res.status_code, 200, res.get_json())
+        body = res.get_json()
+        found = {row["clause_uuid"] for row in body["results"]}
+        self.assertEqual(body["total_count"], len(found))
+        return found
+
+    def test_a_tax_representation_filter_returns_representation_clauses(self):
+        for query, expected in (
+            ("", {"c1", "c2"}),
+            ("tax_standard_id=tax.op", {"c1", "c2"}),
+            ("tax_standard_id=tax.nav.reps", {"c6"}),
+            ("tax_standard_id=tax.nav.reps.status", {"c6"}),
+            ("tax_standard_id=tax.firpta", {"c6"}),
+            ("tax_standard_id=tax.firpta&tax_standard_id=tax.op", {"c1", "c2", "c3", "c6"}),
+            # The id looks like a representation, but the tree puts it elsewhere.
+            ("tax_standard_id=tax.rep.outside", set()),
+            ("tax_standard_id=tax.rep.unknown", set()),
+            # An explicit flag wins over the default.
+            ("tax_standard_id=tax.nav.reps&include_rep_warranty=false", set()),
+            ("tax_standard_id=tax.op&include_rep_warranty=true", {"c1", "c2", "c3", "c6"}),
+        ):
+            with self.subTest(query=query):
+                self.assertEqual(self._tax_search(query), expected)
+
+    def test_a_tax_node_count_equals_its_search_with_representations(self):
+        counts = self.app.test_client().get("/v1/taxonomy/tax-clauses/counts").get_json()["counts"]
+        for node_id, count in counts.items():
+            with self.subTest(node_id=node_id):
+                found = self._tax_search(f"tax_standard_id={node_id}&include_rep_warranty=true")
+                self.assertEqual(len(found), count)
+
+    def test_tax_clause_counts_include_representations_and_skip_gated(self):
         res = self.app.test_client().get("/v1/taxonomy/tax-clauses/counts")
         self.assertEqual(res.status_code, 200)
-        # c3 is rep_warranty, c4 gated, c5 not the tax module.
+        # c4 is gated and c5 is not in the tax module.
         self.assertEqual(
             res.get_json()["counts"],
-            {"tax.op.transfer": 2, "tax.op.allocation": 1, "tax.op": 2, "tax": 2},
+            {
+                "tax.op.transfer": 3,
+                "tax.op.allocation": 2,
+                "tax.rep.outside": 1,
+                "tax.op": 4,
+                "tax": 4,
+                "tax.firpta": 1,
+                "tax.nav.reps.status": 1,
+                "tax.nav.reps": 1,
+            },
         )
 
     def test_naics_industry_label_rolls_up_to_sector(self):

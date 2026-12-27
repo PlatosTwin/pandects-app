@@ -283,13 +283,13 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="search_tax_clauses",
             title="Search tax clauses",
-            description="Search individual tax clauses (clause-level text) across the corpus by tax-clause taxonomy node (tax_standard_id) and the same structured M&A filters as search_sections. This is the corpus-wide entry point for the tax taxonomy: go from a plain-English tax concept to a tax node with suggest_clause_families(taxonomy='tax_clauses') (or browse get_tax_clause_taxonomy), then pass the resulting `tax.*` id here. Returns extracted tax-clause language with agreement context, from labeled agreements only: a missing result does not mean that the clause is absent. Excludes clauses inside representations & warranties by default; pass include_rep_warranty=true to include them, as you must for a tax representation (tax.rep.*). Use get_agreement_tax_clauses / get_section_tax_clauses when you already have a specific agreement or section UUID.",
+            description="Search individual tax clauses (clause-level text) across the corpus by tax-clause taxonomy node (tax_standard_id) and the same structured M&A filters as search_sections. This is the corpus-wide entry point for the tax taxonomy: go from a plain-English tax concept to a tax node with suggest_clause_families(taxonomy='tax_clauses') (or browse get_tax_clause_taxonomy), then pass the resulting `tax.*` id here. Returns extracted tax-clause language with agreement context, from labeled agreements only: a missing result does not mean that the clause is absent. Leaves out clauses inside representations & warranties by default, unless tax_standard_id names a tax representation (tax.nav.reps or a type below it); pass include_rep_warranty=true to include them. Use get_agreement_tax_clauses / get_section_tax_clauses when you already have a specific agreement or section UUID.",
             input_schema=_schema_input_schema(TaxClausesArgsSchema(), field_overrides=tax_clauses_search_overrides),
             output_schema=_search_tax_clauses_output_schema(),
             examples=(
                 {"description": "Find tax clauses by tax taxonomy id.", "arguments": {"tax_standard_id": ["tax.treatment.reorganization"], "page_size": 10}},
                 {"description": "Map a tax concept to a node first, then search by the returned tax_standard_id.", "arguments": {"tax_standard_id": ["tax.nav.transfer_withholding.transfer"], "transaction_consideration": ["stock"]}},
-                {"description": "Include representations & warranties tax clauses.", "arguments": {"tax_standard_id": ["tax.nav.reps"], "include_rep_warranty": True}},
+                {"description": "Find tax representations.", "arguments": {"tax_standard_id": ["tax.nav.reps"]}},
             ),
             response_examples=(
                 {"description": "Tax clause search result page.", "content": {"results": [{"clause_uuid": "clause-a1-1", "tax_standard_ids": ["tax.transfer.allocation"], "clause_text": "Parent shall bear all transfer taxes.", "target": "Target A", "acquirer": "Acquirer A"}], "access": {"tier": "mcp", "message": None}}},
