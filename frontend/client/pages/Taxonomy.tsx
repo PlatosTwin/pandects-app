@@ -341,7 +341,7 @@ export default function Taxonomy() {
           Pull the latest taxonomy via the{" "}
           <span className="font-mono text-sm text-foreground">{endpointPath}</span> API
           route. See the <ExternalLink href={endpointDocsUrl}>Docs</ExternalLink> for usage
-          details. The labels cover part of the agreements, and the counts include only those.
+          details. Labels cover part of the agreements, and the counts include only labeled agreements.
         </>
       }
       actions={
@@ -530,7 +530,9 @@ export default function Taxonomy() {
                             ) : null}
                           </div>
                           <div className="flex items-center gap-2">
-                            <Badge variant="count">{entry.groupCount} Groups</Badge>
+                            {entry.groupCount > 0 ? (
+                              <Badge variant="count">{entry.groupCount} Groups</Badge>
+                            ) : null}
                             <Badge variant="count">{entry.typeCount} Types</Badge>
                           </div>
                         </div>

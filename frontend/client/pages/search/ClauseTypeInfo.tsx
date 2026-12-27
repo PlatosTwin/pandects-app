@@ -40,14 +40,11 @@ export function ClauseTypeInfo({ kind, standardId, label }: ClauseTypeInfoProps)
         onSelectNode={setViewingId}
         titleAs="h3"
         titleId={titleId}
+        note="Labels cover part of the agreements, so a missing result does not mean that the clause is absent."
       />
-      <p className="mt-4 text-xs text-muted-foreground">
-        Labels cover part of the agreements, so a missing result does not mean that the clause is
-        absent.
-      </p>
       <ReferenceLink
         to="/taxonomy"
-        className="mt-2 inline-block text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+        className="mt-4 inline-block text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
       >
         Open the Taxonomy page
       </ReferenceLink>

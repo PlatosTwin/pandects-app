@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ChevronRight, Search } from "lucide-react";
 
@@ -40,6 +40,8 @@ export interface TaxonomyNodePanelProps {
   titleAs?: "h2" | "h3";
   /** Id for the title element, e.g. for `aria-labelledby`. */
   titleId?: string;
+  /** Small text under the count and the id. */
+  note?: ReactNode;
   className?: string;
 }
 
@@ -55,6 +57,7 @@ export function TaxonomyNodePanel({
   onSelectNode,
   titleAs: TitleTag = "h2",
   titleId,
+  note,
   className,
 }: TaxonomyNodePanelProps) {
   const {
@@ -168,6 +171,8 @@ export function TaxonomyNodePanel({
           />
         </dd>
       </dl>
+
+      {note ? <p className="text-xs text-muted-foreground">{note}</p> : null}
 
       <Button asChild size="sm" className="w-full sm:w-auto">
         <Link to={taxonomySearchHref(kind, node.id)}>
