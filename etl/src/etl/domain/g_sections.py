@@ -62,11 +62,10 @@ _PRE_ARTICLE_AGREEMENT_OPENING_RE = re.compile(
 
 
 def parse_section_standard_ids(raw: object) -> list[str]:
-    """Parse a stored `section_standard_id` value into a list of legacy taxonomy ids.
+    """Parse a stored `section_standard_id` value into a list of taxonomy ids.
 
-    The frozen legacy columns hold a JSON list of ids (as the retired legacy
-    labeling step wrote it), a JSON string, or a bare
-    scalar id; a Python list is also accepted. List items must be strings or
+    The column holds a JSON list of ids. A JSON string, a bare scalar id and a
+    Python list are also accepted. List items must be strings or
     numbers; null, bool, list and dict items raise. Each id is stripped, and empty
     ids and repeats are dropped, keeping the first occurrence: the same
     normalization the writer applies. backend/models/main_db.py keeps its own

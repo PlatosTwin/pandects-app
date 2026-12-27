@@ -22,7 +22,6 @@ _USER_ID = "312345678901234567"
 def _base_env(*, auth_db_uri: str) -> dict[str, str]:
     return {
         "SKIP_MAIN_DB_REFLECTION": "1",
-        "TEMPORARY_ACCESS_LOCKDOWN": "0",
         "AUTH_SECRET_KEY": "test-auth-secret",
         "PUBLIC_API_BASE_URL": "http://localhost:5000",
         "PUBLIC_FRONTEND_BASE_URL": "http://localhost:8080",

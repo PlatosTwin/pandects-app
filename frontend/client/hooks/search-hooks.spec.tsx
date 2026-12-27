@@ -28,7 +28,8 @@ vi.mock("@/lib/logger", () => ({
 
 import { authFetch } from "@/lib/auth-fetch";
 import { trackEvent } from "@/lib/analytics";
-import { useSearch } from "@/hooks/use-search";
+import { describeSearchError, useSearch } from "@/hooks/use-search";
+import { ApiError } from "@/lib/api/client";
 import {
   DEALS_SEARCH_CONFIG,
   SECTIONS_SEARCH_CONFIG,
@@ -715,5 +716,18 @@ describe("useSearch (deals)", () => {
     await waitFor(() => expect(result.current.showErrorModal).toBe(true));
     // Deals mode sends no api_error telemetry for search fetches.
     expect(eventsNamed("api_error")).toEqual([]);
+  });
+});
+
+describe("describeSearchError", () => {
+  it("shows the API's own message for a 503, such as a busy keyword search", () => {
+    const busy = "Keyword search is busy right now. Please try again in a few seconds.";
+    const error = new ApiError({ message: busy, status: 503, serverMessage: busy });
+    expect(describeSearchError(error)).toBe(busy);
+  });
+
+  it("keeps the general text for a 503 with no message (a proxy answer)", () => {
+    const error = new ApiError({ message: "Service Unavailable", status: 503 });
+    expect(describeSearchError(error)).toMatch(/HTTP 503/);
   });
 });

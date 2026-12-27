@@ -16,6 +16,7 @@ function sortedFields(fields?: ReadonlyArray<keyof FilterOptionsResponse>) {
 export type TaxonomyKind = "main" | "tax";
 
 export const keys = {
+  captchaSiteKey: ["auth", "captcha-site-key"] as const,
   filterOptions: {
     list: (fields?: ReadonlyArray<keyof FilterOptionsResponse>) =>
       ["filter-options", sortedFields(fields)] as const,

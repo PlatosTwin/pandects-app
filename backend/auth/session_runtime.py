@@ -214,9 +214,8 @@ _AUTH_LOOKUP_FAILED_KEY = "pandects.auth_lookup_failed"
 def note_auth_lookup_failed() -> None:
     """Record that this request's credentials could not be checked (auth DB error).
 
-    Callers still fall back to anonymous, but gates that would reject an anonymous
-    request answer 503 instead, so a signed-in user is never told they lack access
-    because Postgres was briefly unreachable. The session is rolled back so later
+    If no credential resolves, the data API answers 503 so clients can retry
+    instead of losing their signed-in access. The session is rolled back so later
     lookups in the same request can reconnect instead of raising PendingRollbackError.
     """
     try:

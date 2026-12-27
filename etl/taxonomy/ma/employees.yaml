@@ -2,7 +2,7 @@
 # Source of truth for these nodes. Field reference: etl/taxonomy/README.md.
 # Validate with: python -m etl.domain.taxonomy_pack
 pack: ma
-release: '2026.1'
+release: '2026.2'
 branch:
   id: ma.nav.employees
   label: Employees and Benefits
@@ -66,6 +66,8 @@ concepts:
         terminate the Company 401(k) Plan effective as of the day immediately preceding the Closing Date.
     exclusion_cues:
       - >-
+        The adoption of a new equity incentive plan or stock purchase plan is ma.employee.new_equity_plan.
+      - >-
         The interim limit on raising pay before closing is ma.conduct.restriction.compensation (in wave 1,
         label its parent ma.conduct.negative_covenants).
       - >-
@@ -89,6 +91,42 @@ concepts:
         - id: 7ea0e3846121a19c
           relation: related
     introduced_in: '2026.1'
+
+  - id: ma.employee.new_equity_plan
+    label: New Equity Incentive Plan
+    kind: provision
+    nav_parent: ma.nav.employees.continuing
+    also_listed_under:
+      - ma.nav.structure.spac
+    tier: label
+    wave: 1
+    attributes:
+      party: obligor
+    description: >-
+      The duty to adopt a new equity incentive plan or employee stock purchase plan at or before closing,
+      often with a share reserve and a stockholder vote. It is common in SPAC deals.
+    canonical_terms:
+      - Incentive Equity Plan
+      - Equity Incentive Plan
+      - Omnibus Incentive Plan
+      - New Equity Plan
+      - approve and adopt
+      - number of shares reserved for issuance
+    example_phrases:
+      - >-
+        Prior to the Closing Date, Acquiror shall approve and, subject to the approval of its
+        stockholders, adopt an incentive equity plan in the form attached hereto as an exhibit.
+    exclusion_cues:
+      - >-
+        A Form S-8 for the target's awards that the buyer assumes is ma.equity.awards.
+      - >-
+        What happens to the target's existing awards at closing is ma.equity.awards. The end of its
+        existing stock purchase plan is ma.equity.espp.
+      - >-
+        A promise to grant awards under a plan as pay for continuing employees is
+        ma.employee.comp_benefits_continuation.
+      - Cash bonuses and retention awards are ma.employee.retention_severance.
+    introduced_in: '2026.2'
 
   - id: ma.employee.no_third_party_rights
     label: No Employee Third-Party Rights

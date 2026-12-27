@@ -942,7 +942,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 </svg>
 </div>
 </h3>
-<div data-state="closed" id="radix-_r_7_" hidden="" role="region" aria-labelledby="radix-_r_6_" data-orientation="vertical" class="overflow-hidden text-sm transition-all data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down data-[state=open]:overflow-visible" style="--radix-accordion-content-height: var(--radix-collapsible-content-height); --radix-accordion-content-width: var(--radix-collapsible-content-width);">
+<div data-state="closed" id="radix-_r_7_" hidden="" role="region" aria-labelledby="radix-_r_6_" data-orientation="vertical" class="overflow-hidden text-sm transition-all data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down data-[state=open]:overflow-visible" style="--radix-accordion-content-height: var(--radix-collapsible-content-height); --radix-accordion-content-width: var(--radix-collapsible-content-width); --radix-collapsible-content-height: 0px; --radix-collapsible-content-width: 0px;">
 </div>
 </div>
 <div data-state="closed" data-orientation="vertical" class="rounded-xl border border-border bg-card px-0 transition-shadow duration-700 ring-1 ring-transparent" id="taxonomy-l1-L1-APEX">
@@ -980,7 +980,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 </svg>
 </div>
 </h3>
-<div data-state="closed" id="radix-_r_9_" hidden="" role="region" aria-labelledby="radix-_r_8_" data-orientation="vertical" class="overflow-hidden text-sm transition-all data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down data-[state=open]:overflow-visible" style="--radix-accordion-content-height: var(--radix-collapsible-content-height); --radix-accordion-content-width: var(--radix-collapsible-content-width);">
+<div data-state="closed" id="radix-_r_9_" hidden="" role="region" aria-labelledby="radix-_r_8_" data-orientation="vertical" class="overflow-hidden text-sm transition-all data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down data-[state=open]:overflow-visible" style="--radix-accordion-content-height: var(--radix-collapsible-content-height); --radix-accordion-content-width: var(--radix-collapsible-content-width); --radix-collapsible-content-height: 0px; --radix-collapsible-content-width: 0px;">
 </div>
 </div>
 </div>

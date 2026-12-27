@@ -27,7 +27,6 @@ _LEGAL = {"legal": {"checked_at_ms": 1700000000000, "docs": ["tos", "privacy", "
 def _base_env(*, auth_db_uri: str) -> dict[str, str]:
     return {
         "SKIP_MAIN_DB_REFLECTION": "1",
-        "TEMPORARY_ACCESS_LOCKDOWN": "0",
         "MARIADB_USER": "root",
         "MARIADB_PASSWORD": "password",
         "MARIADB_HOST": "127.0.0.1",
@@ -383,6 +382,26 @@ class GoogleIntentSubjectTests(unittest.TestCase):
         self.assertEqual(self.zitadel.created_users, [])
 
     # -- new user: sign-up through Google ---------------------------------------
+
+    def test_google_user_created_before_registration_reopened_can_finish_signup(self):
+        self.zitadel.google_user = _google_user(sub="google-sub", email="visitor@example.com")
+        self.zitadel.link(
+            google_sub="google-sub",
+            zitadel_user_id="zitadel-existing",
+            login_name="visitor@example.com",
+        )
+        client = self.app.test_client()
+
+        first = self._complete(client)
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(first.get_json()["status"], "legal_required")
+        self.assertEqual(self.zitadel.created_users, [])
+        self.assertEqual(self._links(), {("visitor@example.com", "zitadel-existing")})
+        self.assertEqual(self._session_count(), 0)
+
+        finalize = client.post("/v1/auth/zitadel/finalize", json=_LEGAL)
+        self.assertEqual(finalize.status_code, 200)
+        self.assertEqual(self._signed_in_email(client, finalize.get_json()), "visitor@example.com")
 
     def test_new_user_is_created_linked_and_signed_in_and_can_return(self):
         self.zitadel.google_user = _google_user(sub="google-sub-new", email="new@example.com")

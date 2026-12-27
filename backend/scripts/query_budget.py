@@ -22,7 +22,6 @@ database; page reads are server-wide counters):
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 import time
 from dataclasses import dataclass
@@ -63,7 +62,6 @@ def main(argv: list[str] | None = None) -> int:
     _ = parser.add_argument("--only", help="run only probes whose path contains this text")
     args = parser.parse_args(argv)
 
-    os.environ["TEMPORARY_ACCESS_LOCKDOWN"] = "0"
     from sqlalchemy import event, text
     from sqlalchemy.engine import Engine
 

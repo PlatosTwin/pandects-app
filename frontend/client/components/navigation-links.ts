@@ -3,7 +3,6 @@
 // Pure constants hoisted to module scope so array identity is stable
 // across renders without needing useMemo(..., []).
 import { getDocsUrl } from "@/lib/docs-url";
-import { ACCESS_GATED_PATHS, isAccessGateBypassed } from "@/lib/lockdown";
 
 export type InternalNavLink = {
   kind: "internal";
@@ -151,14 +150,4 @@ export function isGroupActive(group: NavGroup, pathname: string): boolean {
   return group.links.some(
     (link) => link.kind === "internal" && link.to === pathname,
   );
-}
-
-// TEMPORARY (access lockdown): mirrors <AccessGate>. The lockdown is on while
-// ACCESS_GATED_PATHS is non-empty, unless the dev-only bypass is set.
-export const LOCKDOWN_ACTIVE =
-  ACCESS_GATED_PATHS.size > 0 &&
-  !isAccessGateBypassed();
-
-export function isGatedLink(link: NavLinkItem): boolean {
-  return link.kind === "internal" && ACCESS_GATED_PATHS.has(link.to);
 }

@@ -2,13 +2,23 @@ import os
 import unittest
 from unittest.mock import patch
 
+from sqlalchemy.exc import OperationalError
+
 from backend.tests.support.app_case import AuthDbTestCase
+from backend.tests.support.assertions import assert_error
 import backend.app as backend_app
 from backend.core import rate_limit
 from backend.core.runtime_utils import pagination_metadata
 
 
 class PaginationAndAccessTests(AuthDbTestCase):
+    def test_data_api_returns_503_when_session_lookup_fails(self):
+        outage = OperationalError("SELECT auth_sessions", {}, Exception("connection refused"))
+        with patch("backend.auth.session_runtime.session_token_hash", side_effect=outage):
+            res = self.client.get("/v1/agreements", headers={"Authorization": "Bearer some-session"})
+        assert_error(self, res, 503, "service_unavailable")
+        self.assertIn("Auth backend is unavailable", res.get_json()["message"])
+
     def test_pagination_metadata_basic(self):
         meta = pagination_metadata(total_count=101, page=1, page_size=25)
         self.assertEqual(meta["total_pages"], 5)

@@ -223,8 +223,6 @@ _should_touch_api_key_last_used = _api_keys.should_touch_api_key_last_used
 
 _current_access_context = _access.current_access_context
 _require_verified_user = _access.require_verified_user
-_access_account_predates_today = _access.access_account_predates_today
-_temporary_access_gate = _access.temporary_access_gate
 
 _send_signup_notification_email = _notifications.send_signup_notification_email
 _send_flag_notification_email = _notifications.send_flag_notification_email
@@ -491,6 +489,7 @@ def _auth_rate_limit_guard() -> None:
         check_endpoint_rate_limit=_check_endpoint_rate_limit,
         csrf_cookie_name=_CSRF_COOKIE_NAME,
     )
+    _access.check_data_api_auth_availability()
 
 
 def _record_api_key_usage(response: Response) -> Response:
@@ -512,8 +511,6 @@ def _register_request_hooks(target_app: Flask) -> None:
         populate_dump_version=_dumps.populate_dump_version,
         attach_dump_version_header=_dumps.attach_dump_version_header,
     )
-    # Temporary lockdown gate; registered after the core guard so g.access_ctx is set.
-    _temp_access_gate: object = target_app.before_request(_temporary_access_gate)
 
 
 # ── Blueprints ────────────────────────────────────────────────────────────

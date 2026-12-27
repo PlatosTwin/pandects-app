@@ -204,8 +204,8 @@ class LatestSectionsSearchRefreshTests(unittest.TestCase):
                     "agreement_uuid": "a1",
                     "article_title": "ARTICLE I",
                     "section_title": "New",
-                    "section_standard_id": "[\"fallback\"]",
-                    "section_standard_id_gold_label": "[\"gold\"]",
+                    "section_standard_id": "[\"ma.notices\"]",
+                    "section_standard_id_gold_label": "[\"0023564e1a34f3f3\"]",
                     "xml_version": 2,
                 },
             ],
@@ -232,7 +232,7 @@ class LatestSectionsSearchRefreshTests(unittest.TestCase):
             """
             )
         ).fetchall()
-        self.assertEqual(rows, [("fresh-section", '["gold"]')])
+        self.assertEqual(rows, [("fresh-section", '["ma.notices"]')])
         standard_id_rows = self.conn.execute(
             text(
                 """
@@ -242,7 +242,7 @@ class LatestSectionsSearchRefreshTests(unittest.TestCase):
             """
             )
         ).fetchall()
-        self.assertEqual(standard_id_rows, [("gold", "fresh-section", "a1")])
+        self.assertEqual(standard_id_rows, [("ma.notices", "fresh-section", "a1")])
 
     def test_refresh_populates_standard_id_mapping_for_multi_label_sections(self) -> None:
         assert self.conn is not None
@@ -262,7 +262,7 @@ class LatestSectionsSearchRefreshTests(unittest.TestCase):
                 section_standard_id, section_standard_id_gold_label, xml_version
             ) VALUES (
                 'multi-section', 'a1', 'ARTICLE I', 'Multi',
-                '["fallback"]', '["governing_law","other","governing_law"]', 2
+                '["governing_law","other","governing_law"]', NULL, 2
             )
             """
             )

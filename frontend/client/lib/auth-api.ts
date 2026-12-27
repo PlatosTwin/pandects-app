@@ -93,6 +93,10 @@ export async function loginWithPassword(payload: Schemas["AuthPasswordLogin"]) {
   return apiPost<WebsiteAuthResult>("v1/auth/login/password", payload);
 }
 
+export async function signupWithPassword(payload: Schemas["AuthPasswordSignup"]) {
+  return apiPost<WebsiteAuthResult>("v1/auth/signup/password", payload);
+}
+
 export async function requestPasswordReset(payload: Schemas["AuthPasswordResetRequest"]) {
   return apiPost<AuthStatusResponse>("v1/auth/password-reset/request", payload);
 }

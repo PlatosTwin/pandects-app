@@ -22,14 +22,11 @@ function fetchRecentAgreements(
   );
 }
 
-export function useRecentAgreements(
-  limit: number = 4,
-  enabled: boolean = true,
-) {
+export function useRecentAgreements(limit: number = 4) {
   const query = useQuery({
     queryKey: keys.agreements.recent(limit),
     queryFn: ({ signal }) => fetchRecentAgreements(limit, signal),
-    enabled: enabled && !IS_SERVER_RENDER,
+    enabled: !IS_SERVER_RENDER,
     staleTime: 5 * 60 * 1000,
     gcTime: 30 * 60 * 1000,
   });

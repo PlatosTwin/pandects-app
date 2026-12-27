@@ -1400,10 +1400,10 @@ class AuthFlowTests(AuthDbTestCase):
             assert link is not None
             self.assertEqual(link.user_id, existing_user_id)
 
-    def test_password_login_verified_user_without_legal_gets_inline_prompt_under_lockdown(self):
+    def test_password_login_verified_user_without_legal_gets_inline_prompt(self):
         # A pre-provisioned account (verified email, no legal acceptances) must
         # reach the inline legal prompt at password sign-in, with or without a
-        # Zitadel link, even while the access lockdown disables /signup.
+        # Zitadel link.
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
         os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"
         email = "preprovisioned@example.com"
@@ -1462,42 +1462,38 @@ class AuthFlowTests(AuthDbTestCase):
                     self.fail(f"Unexpected URL: {url}")
 
                 client = self.app.test_client()
-                os.environ["TEMPORARY_ACCESS_LOCKDOWN"] = "1"
-                try:
-                    # A wrong password gets the same 401 as an unknown email.
-                    _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _reject_password))
-                    wrong = client.post(
-                        "/v1/auth/login/password",
-                        json={"email": email, "password": "wrong-password"},
-                    )
-                    self.assertEqual(wrong.status_code, 401, wrong.get_json())
-                    self.assertEqual(wrong.get_json()["message"], "Invalid email or password.")
+                # A wrong password gets the same 401 as an unknown email.
+                _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _reject_password))
+                wrong = client.post(
+                    "/v1/auth/login/password",
+                    json={"email": email, "password": "wrong-password"},
+                )
+                self.assertEqual(wrong.status_code, 401, wrong.get_json())
+                self.assertEqual(wrong.get_json()["message"], "Invalid email or password.")
 
-                    _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
-                    res = client.post(
-                        "/v1/auth/login/password",
-                        json={"email": email, "password": "password123", "next": "/search"},
-                    )
-                    self.assertEqual(res.status_code, 200, res.get_json())
-                    payload = res.get_json()
-                    self.assertEqual(payload["status"], "legal_required")
-                    self.assertEqual(payload["user"]["id"], user_id)
-                    # No session before the terms are accepted.
-                    self.assertNotIn("session_token", payload)
+                _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
+                res = client.post(
+                    "/v1/auth/login/password",
+                    json={"email": email, "password": "password123", "next": "/search"},
+                )
+                self.assertEqual(res.status_code, 200, res.get_json())
+                payload = res.get_json()
+                self.assertEqual(payload["status"], "legal_required")
+                self.assertEqual(payload["user"]["id"], user_id)
+                # No session before the terms are accepted.
+                self.assertNotIn("session_token", payload)
 
-                    finalize = client.post(
-                        "/v1/auth/zitadel/finalize",
-                        json={
-                            "legal": {
-                                "checked_at_ms": 1700000000000,
-                                "docs": ["tos", "privacy", "license"],
-                            }
-                        },
-                    )
-                    self.assertEqual(finalize.status_code, 200, finalize.get_json())
-                    self.assertEqual(finalize.get_json()["status"], "authenticated")
-                finally:
-                    os.environ["TEMPORARY_ACCESS_LOCKDOWN"] = "0"
+                finalize = client.post(
+                    "/v1/auth/zitadel/finalize",
+                    json={
+                        "legal": {
+                            "checked_at_ms": 1700000000000,
+                            "docs": ["tos", "privacy", "license"],
+                        }
+                    },
+                )
+                self.assertEqual(finalize.status_code, 200, finalize.get_json())
+                self.assertEqual(finalize.get_json()["status"], "authenticated")
 
                 with self.app.app_context():
                     self.assertTrue(
@@ -2550,10 +2546,10 @@ class AuthFlowTests(AuthDbTestCase):
         self.assertIsInstance(payload.get("session_token"), str)
         self.assertEqual([method for _url, method in calls], ["POST", "GET"])
 
-    def test_email_verify_confirm_without_legal_gets_inline_prompt_under_lockdown(self):
+    def test_email_verify_confirm_without_legal_gets_inline_prompt(self):
         # An unverified, linked account with no legal acceptances is told to
         # verify its email at sign-in. The verify link must then reach the
-        # inline legal prompt and finish sign-in while /signup is disabled.
+        # inline legal prompt and finish sign-in.
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
         os.environ["AUTH_ZITADEL_API_TOKEN"] = "test-zitadel-api-token"
         client = self.app.test_client()
@@ -2574,31 +2570,27 @@ class AuthFlowTests(AuthDbTestCase):
             subject="zitadel-verify-no-legal-user", email="verify-no-legal@example.com"
         )
         _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", fake_fetch))
-        os.environ["TEMPORARY_ACCESS_LOCKDOWN"] = "1"
-        try:
-            res = client.post(
-                "/v1/auth/email/verify/confirm",
-                json={"user_id": "zitadel-verify-no-legal-user", "code": "123456", "next": "/search"},
-            )
-            self.assertEqual(res.status_code, 200, res.get_json())
-            payload = res.get_json()
-            self.assertEqual(payload["status"], "legal_required")
-            self.assertNotIn("session_token", payload)
+        res = client.post(
+            "/v1/auth/email/verify/confirm",
+            json={"user_id": "zitadel-verify-no-legal-user", "code": "123456", "next": "/search"},
+        )
+        self.assertEqual(res.status_code, 200, res.get_json())
+        payload = res.get_json()
+        self.assertEqual(payload["status"], "legal_required")
+        self.assertNotIn("session_token", payload)
 
-            finalize = client.post(
-                "/v1/auth/zitadel/finalize",
-                json={
-                    "legal": {
-                        "checked_at_ms": 1700000000000,
-                        "docs": ["tos", "privacy", "license"],
-                    }
-                },
-            )
-            self.assertEqual(finalize.status_code, 200, finalize.get_json())
-            self.assertEqual(finalize.get_json()["status"], "authenticated")
-            self.assertIsInstance(finalize.get_json().get("session_token"), str)
-        finally:
-            os.environ["TEMPORARY_ACCESS_LOCKDOWN"] = "0"
+        finalize = client.post(
+            "/v1/auth/zitadel/finalize",
+            json={
+                "legal": {
+                    "checked_at_ms": 1700000000000,
+                    "docs": ["tos", "privacy", "license"],
+                }
+            },
+        )
+        self.assertEqual(finalize.status_code, 200, finalize.get_json())
+        self.assertEqual(finalize.get_json()["status"], "authenticated")
+        self.assertIsInstance(finalize.get_json().get("session_token"), str)
 
         with self.app.app_context():
             self.assertTrue(backend_app._user_has_current_legal_acceptances(user_id=user_id))
@@ -2730,9 +2722,7 @@ class AuthFlowTests(AuthDbTestCase):
         )
 
         self.assertEqual(res.status_code, 400)
-        # Verification comes first; the verify link then shows the terms
-        # prompt. The message must not send the user to /signup, which the
-        # access lockdown disables.
+        # The verification link shows the terms prompt.
         self.assertEqual(res.get_json()["message"], "Verify your email before signing in.")
 
     def test_password_reset_confirm_updates_password_via_zitadel(self):

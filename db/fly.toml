@@ -5,6 +5,21 @@
 
 app = 'pandects-db'
 primary_region = 'iad'
+# Swap is the safety net for memory this file's budget does not foresee. With
+# none, a machine that runs out of memory does not fail cleanly: it evicts the
+# server's own program code and re-reads it from the root disk at the disk's
+# rate limit, and nothing runs (2026-12-21, 14 minutes, ended by a restart).
+# This key must stay above the first [table]: below one, TOML reads it as that
+# table's key and flyctl drops it without a warning.
+swap_size_mb = 512
+# Fly stops a machine with SIGINT unless told otherwise, and mariadbd ignores
+# SIGINT: each deploy or restart spent its whole 5 s stop timeout before Fly sent
+# SIGTERM (seen in the logs of the 2026-12-21 restart). SIGTERM starts a normal
+# shutdown at once, about 1 s on the test server; the timeout is the longest Fly
+# waits for it to finish. Like swap_size_mb, these keys must stay above the
+# first [table].
+kill_signal = 'SIGTERM'
+kill_timeout = '30s'
 
 [build]
   image = 'mariadb:11.8.2'
@@ -12,6 +27,15 @@ primary_region = 'iad'
 [env]
   MARIADB_DATABASE = 'pdx'
   MARIADB_USER = 'panda'
+  # One glibc malloc arena for the whole server. glibc gives each thread its own
+  # arena (up to 8 per CPU) and MariaDB runs one thread per connection. A
+  # FULLTEXT query on common words grows its thread's arena by 1.65 to 2.4 x
+  # innodb_ft_result_cache_limit, and glibc keeps that memory after the query
+  # ends. With per-thread arenas each arena that served such a query kept its
+  # own copy, until the machine had no memory left (the 2026-12-21 stall). With
+  # one arena the next query reuses it, so the growth is bounded by how many run
+  # at the same time.
+  MALLOC_ARENA_MAX = '1'
 
 [processes]
   # Stock MariaDB defaults assume a machine several times this size: they reserve
@@ -21,13 +45,26 @@ primary_region = 'iad'
   # that actually serves reads, and keep connection-scoped memory small enough
   # that the ceiling is reachable only by real work.
   #
-  # Budget on this 1024M machine (scaled from 768M after the 2026-10-21 OOM):
-  # 448M buffer pool + 2 x 64M FTS result caches (the API runs at most 2 keyword
-  # searches at once, backend/core/fulltext_slots.py) + ~150M server baseline +
-  # per-connection buffers leaves ~100M headroom at peak. A query that outgrows
-  # the 64M result cache is not an error: the API reports an approximate total or
-  # switches to the date-ordered plan. At 32M that cut off ordinary counts near
-  # 8k matches; 64M should roughly double that (estimated, not measured).
+  # Budget on this 1024M machine (988M usable, no more: the kernel keeps 44M in
+  # reserve and the system processes use about 45M, which leaves the server
+  # 899M). Measured on MariaDB 11.8.2 with these flags and the production-sized
+  # search tables, 2026-12-21:
+  #   680M  server with the 448M buffer pool warm
+  # + 152M  keyword searches run one at a time at a 64M result cache: the total
+  #         after 23 different searches, the largest single step being 105M
+  #         (the API runs at most 1, backend/core/fulltext_slots.py; the growth
+  #         is kept after the search ends, see MALLOC_ARENA_MAX above)
+  # = 832M, which leaves about 67M, with the swap above behind it.
+  # Two searches at once grew the server by 251M at 64M (931M: does not fit) and
+  # by 120M at 32M (800M: fits). 64M with one at a time was chosen over 32M with
+  # two because of what 32M refuses. A search that outgrows the result cache is
+  # refused unless it is a phrase that the date-ordered plan can serve. At 64M
+  # that happens for "company", "agreement" and all-words searches on several
+  # dense words; the single words "merger", "closing", "material",
+  # "subsidiaries" and "parent" run into the 20 s limit instead. 32M refuses
+  # those at once, and also refuses rare multi-word phrases that hold one of
+  # them, such as "subsidiaries guarantee", which 64M serves in 2 to 17 s.
+  # backend/tests/test_db_memory_budget.py checks this sum against this file.
   app = '--datadir /data/mysql --key-buffer-size=8M --innodb-ft-result-cache-limit=64M --innodb-ft-total-cache-size=64M --innodb-buffer-pool-size=448M --max-connections=60 --table-open-cache=400'
 
 [[mounts]]

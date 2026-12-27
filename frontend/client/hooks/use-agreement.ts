@@ -38,6 +38,7 @@ export function useAgreementQuery(
 ) {
   const query = useQuery({
     queryKey: keys.agreement.detail(agreementUuid ?? "", focusSectionUuid),
+    meta: { dependsOnAccess: true },
     queryFn: ({ signal }) => fetchAgreement(agreementUuid!, focusSectionUuid, signal),
     enabled: !IS_SERVER_RENDER && Boolean(agreementUuid),
     staleTime: AGREEMENT_STALE_TIME_MS,
@@ -100,6 +101,7 @@ export function useReaderIndex(
 ) {
   const query = useQuery({
     queryKey: keys.agreement.readerIndex(agreementUuid ?? "", focusSectionUuid),
+    meta: { dependsOnAccess: true },
     queryFn: async ({ signal }) => {
       try {
         return await apiGet<ReaderIndex>(

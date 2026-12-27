@@ -583,6 +583,48 @@ class StatementTimeoutTests(unittest.TestCase):
                 )
                 self.assertEqual(connect_args.get("init_command"), expected)
 
+    def test_main_db_socket_waits_are_bounded_above_the_statement_ceiling(self) -> None:
+        # Regression (2026-12-21): the database machine stalled, the server-side
+        # statement limit could not fire, and API threads waited on the socket
+        # with no limit until /healthz starved.
+        for uri, bounded in (
+            ("mysql+pymysql://user:pass@db.internal:3306/pdx", True),
+            ("mariadb+pymysql://user:pass@db.internal:3306/pdx", True),
+            ("sqlite:///:memory:", False),
+        ):
+            with self.subTest(uri=uri):
+                app = Flask("socket-timeout-test")
+                app.config["SQLALCHEMY_DATABASE_URI"] = uri
+                app.config["MAIN_DB_SCHEMA"] = ""
+                configure_auth_bind(app, auth_database_uri="sqlite:///:memory:")
+                configure_main_db(app)
+                connect_args = cast(
+                    dict[str, object],
+                    app.config["SQLALCHEMY_ENGINE_OPTIONS"].get("connect_args", {}),
+                )
+                if not bounded:
+                    self.assertNotIn("read_timeout", connect_args)
+                    self.assertNotIn("write_timeout", connect_args)
+                    continue
+                for option in ("read_timeout", "write_timeout"):
+                    seconds = cast(int, connect_args[option])
+                    # Above the 55s statement ceiling, so a statement the server
+                    # is still allowed to run is never cut off by the client.
+                    self.assertGreater(seconds, 55)
+                    self.assertLessEqual(seconds, 120)
+
+    def test_main_db_socket_timeout_keeps_an_explicit_override(self) -> None:
+        app = Flask("socket-timeout-override-test")
+        app.config["SQLALCHEMY_DATABASE_URI"] = "mysql+pymysql://user:pass@db.internal:3306/pdx"
+        app.config["MAIN_DB_SCHEMA"] = ""
+        app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"connect_args": {"read_timeout": 300}}
+        configure_auth_bind(app, auth_database_uri="sqlite:///:memory:")
+        configure_main_db(app)
+        connect_args = cast(
+            dict[str, object], app.config["SQLALCHEMY_ENGINE_OPTIONS"]["connect_args"]
+        )
+        self.assertEqual(connect_args["read_timeout"], 300)
+
     def test_is_statement_timeout_error_matches_mariadb_error_1969(self) -> None:
         self.assertTrue(is_statement_timeout_error(_statement_timeout()))
         self.assertFalse(

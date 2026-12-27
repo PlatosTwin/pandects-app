@@ -162,3 +162,11 @@ ma.separation.shared_contracts	shared contracts?|commingled contracts?|mixed.use
 ma.separation.insurance_access	occurrence.based (insurance )?polic|cease to be (insured|covered)[^.]{0,160}(seller|parent)|(seller|parent)[^.]{0,80}insurance polic[^.]{0,240}(prior to|before|pre-)[^.]{0,20}closing[^.]{0,240}(claims?|occurrences?)
 ma.environmental.remediation	industrial site recovery act|\bisra\b|connecticut transfer act|(seller|sellers|buyer|purchaser|company) shall[^.]{0,160}(remediat|remedial action)|remedial action (work )?plan|response action outcome|no further action letter
 ma.bankruptcy.court_approval	sale order|bidding procedures order|section 363 of the bankruptcy code|bankruptcy court shall have entered
+ma.rep.indebtedness	(sets? forth|lists?|contains)[^.]{0,120}\bindebtedness\b|(no|any) (outstanding )?indebtedness for borrowed money|(has|have) (not )?guaranteed[^.]{0,60}(obligations|indebtedness|liabilities) of any
+ma.rep.stock_exchange_listing	(are|is) listed (for trading )?on (the )?(nasdaq|nyse|new york stock exchange)|registered pursuant to section 12\(b\)|continued listing
+ma.rep.foreign_person_status	(is|are) not (a |and is not controlled by a )?.{0,3}foreign person|critical technolog(y|ies)|tid u\.?s\.? business|covered foreign person
+ma.rep.no_side_arrangements	(no|any) (contracts?|agreements?|undertakings?|arrangements?)[^.]{0,200}between (parent|buyer|merger sub|purchaser)[^.]{0,200}(management|directors|stockholders|shareholders)
+ma.access.financial_statements	pcaob (audited )?financ|shall (deliver|prepare|provide|furnish)[^.]{0,120}(audited|unaudited|interim|monthly)[^.]{0,80}(financial statements|balance sheet)
+ma.access.no_contact	(shall not|not authorized to)[^.]{0,160}(contact|communicate)[^.]{0,160}(customer|supplier|employee|vendor|landlord)
+ma.no_trading	(shall not|not to) (purchase|buy|engage in)[^.]{0,120}(securities|stock) of (the )?(spac|acquiror|parent|purchaser|buyer)|restrictions imposed by[^.]{0,60}securities laws[^.]{0,120}material non-?public
+ma.employee.new_equity_plan	(adopt|approve)[^.]{0,120}(equity incentive plan|incentive equity plan|omnibus incentive plan|new (equity|incentive) plan)

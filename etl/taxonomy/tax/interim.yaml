@@ -3,7 +3,7 @@
 # Nodes marked `new_in_redesign: true` are additions to the legacy tax tree. The maintainer accepted them on 2026-11-22.
 # Field reference: etl/taxonomy/README.md. Validate with: python -m etl.domain.taxonomy_pack
 pack: tax
-release: '2026.1'
+release: '2026.2'
 branch:
   id: tax.nav.interim
   label: Tax Interim Operating Covenants

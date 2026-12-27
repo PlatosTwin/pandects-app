@@ -31,8 +31,8 @@ function StatPill({ children }: { children: ReactNode }) {
  * Corpus facts under the landing search box. The row has a fixed minimum
  * height (two pill lines below md, one at md+), so it never moves the content
  * below it: the live pills show a skeleton until the summary loads and are
- * simply left out when the summary fails (for example while the API is
- * locked). The static facts always render first, so the row is never empty
+ * simply left out when the summary fails.
+ * The static facts always render first, so the row is never empty
  * and nothing in it moves when the live pills drop out.
  */
 export function LandingStats({ className }: { className?: string }) {

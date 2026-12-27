@@ -51,31 +51,28 @@ class SelectFocusSectionsTests(unittest.TestCase):
                 """
                 CREATE TABLE sections (
                     section_uuid TEXT, agreement_uuid TEXT, xml_content TEXT,
-                    section_standard_id TEXT, section_standard_id_gold_label TEXT, embedding TEXT
+                    section_standard_id TEXT, embedding TEXT
                 )
                 """
             )
         )
         rows = [
-            ("s-scalar", "a-1", None, "focus", None),
-            ("s-list", "a-1", None, '["other", "focus"]', None),
-            ("s-gold-list", "a-2", '["focus"]', "other", None),
-            ("s-gold-overrides", "a-2", '["other"]', "focus", None),
-            ("s-other-list", "a-3", None, '["other", "focusing"]', None),
-            ("s-plain-other", "a-3", None, "other", None),
-            ("s-embedded", "a-4", None, '["focus"]', "[0.1]"),
+            ("s-scalar", "a-1", "focus", None),
+            ("s-list", "a-1", '["other", "focus"]', None),
+            ("s-other-list", "a-3", '["other", "focusing"]', None),
+            ("s-plain-other", "a-3", "other", None),
+            ("s-embedded", "a-4", '["focus"]', "[0.1]"),
         ]
-        for section_uuid, agreement_uuid, gold, predicted, embedding in rows:
+        for section_uuid, agreement_uuid, standard_id, embedding in rows:
             _ = self.conn.execute(
                 text(
-                    "INSERT INTO sections VALUES (:s, :a, :x, :predicted, :gold, :embedding)"
+                    "INSERT INTO sections VALUES (:s, :a, :x, :standard_id, :embedding)"
                 ),
                 {
                     "s": section_uuid,
                     "a": agreement_uuid,
                     "x": f"<section>{section_uuid}</section>",
-                    "predicted": predicted,
-                    "gold": gold,
+                    "standard_id": standard_id,
                     "embedding": embedding,
                 },
             )
@@ -84,11 +81,11 @@ class SelectFocusSectionsTests(unittest.TestCase):
         selected = _select_focus_sections(self.conn, "sections", "focus", 10)
         self.assertEqual(
             [row["section_uuid"] for row in selected],
-            ["s-list", "s-scalar", "s-gold-list"],
+            ["s-list", "s-scalar"],
         )
 
     def test_limit_applies(self) -> None:
-        self.assertEqual(len(_select_focus_sections(self.conn, "sections", "focus", 2)), 2)
+        self.assertEqual(len(_select_focus_sections(self.conn, "sections", "focus", 1)), 1)
 
 
 class EmbedDocumentsTests(unittest.TestCase):

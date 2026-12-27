@@ -3,9 +3,7 @@ import { Route, Routes } from "react-router-dom";
 import { StaticRouter } from "react-router-dom";
 import { AppLayout } from "@/components/AppLayout";
 import { AppProviders } from "@/components/AppProviders";
-import { AccessGate } from "@/components/auth/AccessGate";
 import { createQueryClient } from "@/lib/query-client";
-import { ACCESS_GATED_PATHS } from "@/lib/lockdown";
 import { PRERENDER_ROUTES } from "@shared/route-manifest.mjs";
 import { PRERENDER_COMPONENTS } from "./components";
 
@@ -24,15 +22,7 @@ export function renderPage(pathname: string): string {
               <Route
                 key={route.pathname}
                 path={route.pathname}
-                element={
-                  ACCESS_GATED_PATHS.has(route.pathname) ? (
-                    <AccessGate>
-                      {PRERENDER_COMPONENTS[route.pathname]}
-                    </AccessGate>
-                  ) : (
-                    PRERENDER_COMPONENTS[route.pathname]
-                  )
-                }
+                element={PRERENDER_COMPONENTS[route.pathname]}
               />
             ))}
           </Route>

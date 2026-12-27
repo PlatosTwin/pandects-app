@@ -51,6 +51,19 @@ _DEFAULT_CORS_ORIGINS = _ALWAYS_CORS_ORIGINS + _DEV_CORS_ORIGINS
 SUPPORT_CONTACT_EMAIL = "nmbogdan@alumni.stanford.edu"
 _DB_POOL_RECYCLE_SECONDS = 240
 _DB_MAX_STATEMENT_SECONDS = 55
+# How long a worker thread waits on the main database socket for one answer.
+# max_statement_time is enforced by the server, so it bounds nothing when the
+# server itself cannot run: on 2026-12-21 the database machine ran out of memory
+# and stalled, six of an API machine's eight threads sat in a socket read with
+# no limit, and /healthz (which shares those threads) failed for 14 minutes.
+# Past the statement ceiling plus a margin for the reply to arrive, the read
+# fails and the connection is discarded. The limit applies to each socket read,
+# so one request can wait for several of them (pre-ping, reconnect, statement,
+# lock release). It makes every wait end and lets the API recover as soon as the
+# database does; it does not keep /healthz answering while a stall lasts, because
+# new requests still hold the threads. Keeping the database from stalling is the
+# job of its memory budget (db/fly.toml).
+_DB_SOCKET_TIMEOUT_SECONDS = _DB_MAX_STATEMENT_SECONDS + 15
 _MYSQL_DIALECT_NAMES = frozenset({"mysql", "mariadb"})
 STATEMENT_TIMEOUT_OPTION = "max_statement_time"
 
@@ -196,21 +209,6 @@ def max_content_length() -> int:
     return 1 * 1024 * 1024
 
 
-def temporary_access_lockdown_enabled() -> bool:
-    """TEMPORARY (December reopen): when enabled, new account creation is blocked and
-    the data API is limited to accounts created before the current day. Enabled by
-    default so production deploys pick it up without extra config; set
-    TEMPORARY_ACCESS_LOCKDOWN=0 to disable (the test suite does this to exercise
-    the underlying data API anonymously)."""
-    return os.environ.get("TEMPORARY_ACCESS_LOCKDOWN", "1").strip().lower() not in {
-        "0",
-        "false",
-        "no",
-        "off",
-        "",
-    }
-
-
 def _expose_swagger_ui() -> bool:
     # Swagger UI pulls scripts from cdn.jsdelivr.net (not in our CSP) and
     # enumerates every authenticated endpoint with parameter schemas — useful
@@ -284,6 +282,8 @@ def configure_main_db(target_app: Flask) -> None:
             "init_command",
             f"SET SESSION max_statement_time={_DB_MAX_STATEMENT_SECONDS}",
         )
+        _ = connect_args.setdefault("read_timeout", _DB_SOCKET_TIMEOUT_SECONDS)
+        _ = connect_args.setdefault("write_timeout", _DB_SOCKET_TIMEOUT_SECONDS)
         engine_options["connect_args"] = connect_args
     raw_execution_options = engine_options.get("execution_options", {})
     execution_options = (

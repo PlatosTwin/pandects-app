@@ -276,7 +276,7 @@ function AccountPage() {
         setDeleteConfirmText={setDeleteConfirmText}
         deletePending={deletePending}
         setDeletePending={setDeletePending}
-        logout={logout}
+        logout={() => logout("account-deleted")}
         navigate={navigate}
       />
     </PageShell>

@@ -184,13 +184,33 @@ _REFLECTED_MAIN_TABLES = (
 )
 _OPTIONAL_MAIN_TABLES = frozenset({"section_text_search", "reader_index"})
 
+# Seconds the boot-time reflection waits on the database socket for one answer.
+# Without a limit, a machine that boots while the database is stalled waits in a
+# socket read forever. The request engine takes the same value from
+# backend.core.config, which imports this module and so cannot be imported here;
+# a test keeps the two equal.
+REFLECTION_SOCKET_TIMEOUT_SECONDS = 70
+
+
+def reflection_connect_args(database_uri: str) -> dict[str, object]:
+    """PyMySQL socket timeouts for the reflection engine; nothing for other drivers."""
+    if make_url(database_uri).get_backend_name() not in {"mysql", "mariadb"}:
+        return {}
+    return {
+        "read_timeout": REFLECTION_SOCKET_TIMEOUT_SECONDS,
+        "write_timeout": REFLECTION_SOCKET_TIMEOUT_SECONDS,
+    }
+
+
 if _ENABLE_MAIN_DB_REFLECTION and not _SKIP_MAIN_DB_REFLECTION:
+    _reflection_uri = main_db_uri_from_env()
     engine = create_engine(
-        main_db_uri_from_env(),
+        _reflection_uri,
         # Machines suspend/resume on idle; pooled sockets die during the gap.
         # pre_ping validates (and transparently reconnects) on checkout.
         pool_pre_ping=True,
         pool_recycle=240,
+        connect_args=reflection_connect_args(_reflection_uri),
         execution_options={
             "schema_translate_map": schema_translate_map(main_db_schema_from_env())
         },
@@ -1065,6 +1085,8 @@ __all__ = [
     "main_db_schema_from_env",
     "schema_prefix",
     "main_db_uri_from_env",
+    "REFLECTION_SOCKET_TIMEOUT_SECONDS",
+    "reflection_connect_args",
     "validated_main_db_schema",
     "parse_section_standard_ids",
     "schema_translate_map",

@@ -3,12 +3,10 @@
 ``current_access_context()`` maps a request's credentials (session cookie,
 ``X-API-Key``, or ``Authorization: Bearer``) to an ``AccessContext``.
 ``require_user`` / ``require_verified_user`` gate user-only routes.
-``temporary_access_gate`` is the temporary lockdown before_request hook.
 """
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import cast
 
 from flask import abort, g, request
@@ -26,8 +24,6 @@ from backend.auth.session_runtime import (
     load_session_token,
     note_auth_lookup_failed,
 )
-from backend.core.config import temporary_access_lockdown_enabled
-from backend.core.runtime_utils import utc_today
 from backend.extensions import db
 from backend.models import AuthUser
 
@@ -180,78 +176,21 @@ def require_verified_user() -> tuple[AuthUser, AccessContext]:
     return user, ctx
 
 
-# --- Temporary access restrictions -------------------------------------------
-# New account creation is disabled and the data API is limited to accounts that
-# already existed before the current day, surfaced in-app as a "check back in
-# December" notice. To reopen access, remove temporary_access_gate (and its
-# before_request registration in backend.app._register_request_hooks) plus the
-# OAuth register guard in backend/routes/auth/__init__.py.
-REGISTRATION_DISABLED_MESSAGE = (
-    "New user creation is temporarily disabled. Please check back in December."
-)
-DATA_API_DISABLED_MESSAGE = (
-    "This API is temporarily disabled for non-authenticated users. "
-    "Please check back in December."
-)
-
-
-def access_account_predates_today(ctx: AccessContext) -> bool:
-    """True only for an authenticated account created before the current UTC day."""
-    if not ctx.is_authenticated or ctx.user_id is None:
-        return False
-    user: object
-    if auth_is_mocked():
-        user = _mock_auth.get_user(ctx.user_id)
-    elif auth_db_is_configured():
-        try:
-            user = db.session.get(AuthUser, ctx.user_id)
-        except SQLAlchemyError:
-            note_auth_lookup_failed()
-            return False
-    else:
-        return False
-    created_at = cast(object, getattr(user, "created_at", None)) if user is not None else None
-    if not isinstance(created_at, datetime):
-        return False
-    return created_at.date() < utc_today()
-
-
-def temporary_access_gate() -> None:
-    """Block new registration and restrict the data API to pre-today accounts."""
-    if not temporary_access_lockdown_enabled():
-        return
-    if request.method == "OPTIONS":
+def check_data_api_auth_availability() -> None:
+    """Let clients retry if an auth outage would reduce them to anonymous access."""
+    if not auth_lookup_failed() or current_access_context().is_authenticated:
         return
     path = request.path
-    if request.method == "POST" and path == "/v1/auth/signup/password":
-        abort(403, description=REGISTRATION_DISABLED_MESSAGE)
-    # Only the data API is gated; /v1/auth/* (sign-in, session, captcha, etc.)
-    # stays reachable so existing users can still authenticate, and
-    # /v1/page-views stays open because anonymous-visitor telemetry is the
-    # point of that endpoint (it exposes no data).
-    if not path.startswith("/v1/") or path.startswith("/v1/auth/"):
+    if request.method == "OPTIONS" or path == "/v1/page-views":
         return
-    if path == "/v1/page-views":
-        return
-    ctx = cast(object, getattr(g, "access_ctx", None))
-    if not isinstance(ctx, AccessContext):
-        ctx = current_access_context()
-    if access_account_predates_today(ctx):
-        return
-    if auth_lookup_failed():
-        # The request carried credentials we could not check; a 403 here would
-        # tell a signed-in user they have no access. 503 lets the client retry.
+    if path.startswith("/v1/") and not path.startswith("/v1/auth/"):
         abort(503, description="Auth backend is unavailable right now.")
-    abort(403, description=DATA_API_DISABLED_MESSAGE)
 
 
 __all__ = [
-    "DATA_API_DISABLED_MESSAGE",
-    "REGISTRATION_DISABLED_MESSAGE",
-    "access_account_predates_today",
+    "check_data_api_auth_availability",
     "current_access_context",
     "require_user",
     "require_verified_user",
-    "temporary_access_gate",
     "user_id_is_verified",
 ]

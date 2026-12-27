@@ -62,7 +62,7 @@ The ETL writes to the main MariaDB dataset. Schema changes are SQL files in `sql
 
 ## Data shape rules
 
-- `sections.section_standard_id` and `sections.section_standard_id_gold_label` often hold a JSON list of ids, not one id. A filter for one id must match both shapes: a plain value, and a member of the JSON list. `COALESCE(section_standard_id_gold_label, section_standard_id) = :id` alone is not enough.
+- `sections.section_standard_id` holds a JSON list of ids, not one id. To filter for one id, join `latest_sections_search_standard_ids` or test for a member of the list. `section_standard_id_gold_label` and `gold_label_model` are retired and always NULL.
 - In Python, parse these values with `parse_section_standard_ids` in `src/etl/domain/g_sections.py`. Do not write a new parser.
 
 ## Scratch and one-off work
@@ -83,14 +83,14 @@ See `etl/.env.example` and the root `ENVIRONMENT.md` ("ETL"). Real ETL runs need
 
 ## Taxonomy
 
-The taxonomy is the provision taxonomy in `etl/taxonomy/` (release `2026.1`). `src/etl/domain/taxonomy_pack.py` loads and validates the packs. Claude agents label sections with it, and `python -m etl.agent taxonomy load` stores the labels in `section_taxonomy_labels` (see `etl/ARCHITECTURE.md`, "Taxonomy labels"). `etl/taxonomy/README.md` describes the packs.
+The taxonomy is the provision taxonomy in `etl/taxonomy/` (release `2026.2`). `src/etl/domain/taxonomy_pack.py` loads and validates the packs. Claude agents label sections with it, `python -m etl.agent taxonomy load` stores the labels in `section_taxonomy_labels`, and `taxonomy publish` fills the tables that the site reads (see `etl/ARCHITECTURE.md`, "Taxonomy labels"). `etl/taxonomy/README.md` describes the packs.
 
-The legacy taxonomy is two older trees. The ETL no longer writes them. Their stored labels stay frozen, because the site and the API still read them.
+The legacy taxonomy, two older trees, left the served tables on 2026-12-26. Its ids are in `etl/taxonomy/legacy/`, and its last labels are in the local `legacy_taxonomy_bak_20261226_*` tables. The served tables kept their names:
 
-| Legacy tree | Where it lives |
+| Pack | Where the site reads it |
 |---|---|
-| Section tree (`section_v1`, 12 / 61 / 99 nodes) | DB tables `taxonomy_l1`, `taxonomy_l2`, `taxonomy_l3`; labels in `sections.section_standard_id` and `section_standard_id_gold_label` |
-| Tax clause tree (`tax_v1`, 9 / 45 / 96 nodes) | DB tables `tax_clause_taxonomy_l1`, `tax_clause_taxonomy_l2`, `tax_clause_taxonomy_l3`; labels in `tax_clause_assignments` |
+| `ma` (15 / 54 / 282 nodes) | `taxonomy_l1`, `taxonomy_l2`, `taxonomy_l3`; ids in `sections.section_standard_id` and the two `latest_sections_search*` tables |
+| `tax` (10 / 48 / 102 nodes) | `tax_clause_taxonomy_l1`, `tax_clause_taxonomy_l2`, `tax_clause_taxonomy_l3`; clauses in `clauses`, ids in `tax_clause_assignments` |
 
 ## Related docs
 

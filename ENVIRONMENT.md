@@ -26,7 +26,6 @@ The backend loads `backend/.env` when it starts.
 |---|---|---|---|---|
 | `SKIP_MAIN_DB_REFLECTION` | `1` skips reflection of the main MariaDB schema. Use it for tests and for work without the dataset. | unset (reflect) | no | public |
 | `ENABLE_MAIN_DB_REFLECTION` | `0` also turns off main DB reflection. | `1` | no | public |
-| `TEMPORARY_ACCESS_LOCKDOWN` | When on, new sign-ups are blocked and the data API serves only accounts created before the current day. Set `0` for local work. The test suite sets `0`. | `1` (on) | no | public |
 | `EXPOSE_SWAGGER_UI` | `1` or `0` forces Swagger UI on or off. | on locally, off on Fly | no | public |
 | `PUBLIC_API_BASE_URL` | Base URL of this API, used in links and as the MCP base URL fallback. | none | no | public |
 | `PUBLIC_FRONTEND_BASE_URL` | Base URL of the web app, used in redirects and emails. | none | no | public |
@@ -70,7 +69,7 @@ All values are seconds unless the name says otherwise.
 | `SEARCH_COUNT_CACHE_TTL_SECONDS` | Exact search-count cache. | `120` |
 | `SEARCH_COUNT_CACHE_MAX_KEYS` | Size limit of that cache. | `10000` |
 | `SEARCH_EXPLAIN_ESTIMATE_ENABLED` | `0` turns off planner-based count estimates. | `1` |
-| `FULLTEXT_SEARCH_SLOTS` | Number of text searches that can run at the same time on the server. | `2` |
+| `FULLTEXT_SEARCH_SLOTS` | Number of text searches that can run at the same time on the server. The production database's memory is sized for 1 (`db/fly.toml`). | `1` |
 | `FULLTEXT_SLOT_WAIT_SECONDS` | How long a text search waits for a free slot. | `8` |
 | `RATE_LIMIT_MAX_KEYS` | Size limit of the rate-limit state. | `50000` |
 | `RATE_LIMIT_PRUNE_INTERVAL_SECONDS` | How often the rate-limit state is pruned. | `30` |
@@ -162,7 +161,6 @@ Vite reads `VITE_*` values at build time from `frontend/.env.local` or the shell
 |---|---|---|---|
 | `VITE_API_BASE_URL` | API base URL. | `http://localhost:5113` in dev, the production API in a production build, `/api` through `npm run dev:https` | public |
 | `VITE_AUTH_SESSION_TRANSPORT` | `cookie` or `bearer`. | `cookie` | public |
-| `VITE_DISABLE_ACCESS_GATE` | `1` turns off the access gate. Works only in a dev build. | off | public |
 | `VITE_DISABLE_ANALYTICS` | `1` turns off Google Analytics and first-party telemetry. | off | public |
 | `VITE_GA_MEASUREMENT_ID` | Google Analytics id. | the site's id in code | public |
 | `VITE_GA_DEBUG_MODE` | `1` sends GA events with `debug_mode`. | off | public |

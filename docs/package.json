@@ -37,7 +37,8 @@
     "cross-spawn": "^7.1.1",
     "websocket-driver": "^0.8.3",
     "css-what": "^8.1.0",
-    "**/postman-code-generators/shelljs": "^0.10.0"
+    "**/postman-code-generators/shelljs": "^0.10.0",
+    "**/postman-collection/semver": "^7.8.6"
   },
   "dependencies": {
     "@docusaurus/core": "^3.10.2",
@@ -46,7 +47,7 @@
     "clsx": "^2.0.0",
     "docusaurus-plugin-openapi-docs": "4.7.1",
     "docusaurus-theme-openapi-docs": "4.7.1",
-    "js-yaml": "^4.1.0",
+    "js-yaml": "^5.6.0",
     "prism-react-renderer": "^2.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
