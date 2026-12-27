@@ -74,7 +74,8 @@ export function useTaxonomy(
 
   return {
     taxonomyTree: query.data ?? null,
-    isLoading: enabled && query.isLoading,
+    // `isPending`, not `isLoading`: see IS_SERVER_RENDER.
+    isLoading: enabled && query.isPending,
     error: query.error ? errorMessage(query.error, "Unable to load the taxonomy.") : null,
     rawError: query.error,
     retry: () => void query.refetch(),
@@ -113,7 +114,8 @@ export function useTaxonomyCounts(
   });
   return {
     counts: query.data?.counts ?? null,
-    isLoading: enabled && query.isLoading,
+    // `isPending`, not `isLoading`: see IS_SERVER_RENDER.
+    isLoading: enabled && query.isPending,
     error: query.error ? errorMessage(query.error, "Unable to load counts.") : null,
   };
 }

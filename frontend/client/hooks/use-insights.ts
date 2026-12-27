@@ -51,10 +51,9 @@ function aggregateResult<T>(query: UseQueryResult<T>, errorFallback: string) {
 }
 
 /*
- * Two loading rules, on purpose. The Agreement Index panels count a query
- * that has not started (prerender, or a panel not yet near the viewport) as
- * not loading. The Leaderboards and Trends pages count it as loading, so
- * their prerendered HTML holds the loading skeleton.
+ * A query that has not started counts as loading, so the prerendered HTML holds
+ * the same skeleton as the browser's first render. The deal-types panel is the
+ * exception: it starts only near the viewport, on both sides.
  */
 
 /** Processing-status chart data (`v1/agreements-status-summary`). */
@@ -65,7 +64,7 @@ export function useAgreementStatusSummary() {
   );
   return {
     ...aggregateResult(query, "Unable to load staging summary."),
-    isLoading: query.isPending && query.fetchStatus !== "idle",
+    isLoading: query.isPending,
   };
 }
 
