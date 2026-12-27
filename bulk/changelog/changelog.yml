@@ -43,8 +43,8 @@ unreleased:
     the labeled agreements. More will be added in later releases.
 
     392,595 sections have at least one id, against 458,562 with an old label.
-    agreement_overview_summary.taxonomy_covered_sections is now TODO_NUM and
-    taxonomy_coverage_pct is TODO_NUM (37.9 before).
+    agreement_overview_summary.taxonomy_covered_sections is now 392,595 and
+    taxonomy_coverage_pct is 32.4 (37.9 before).
 
     In sections, the ids moved: section_standard_id now holds them, as a JSON array, and
     section_standard_id_gold_label and gold_label_model are NULL in every row.
