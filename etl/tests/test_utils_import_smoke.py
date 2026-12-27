@@ -19,7 +19,6 @@ _UTILS_MODULES = (
     "dedupe_eval_dataset",
     "gating_sql",
     "latest_sections_search",
-    "legacy_taxonomy_carryover",
     "llm_models",
     "logical_job_runs",
     "notices_sections",
@@ -31,6 +30,7 @@ _UTILS_MODULES = (
     "sec_utils",
     "staging_cli",
     "section_text_search",
+    "served_taxonomy",
     "sql_dialect",
     "summary_data",
 )
