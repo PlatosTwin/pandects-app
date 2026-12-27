@@ -22,6 +22,8 @@ export interface TransactionResultsListProps {
   showMatches: boolean;
   /** Fallback labels (the clause taxonomy tree) for ids a matched section doesn't label. */
   clauseTypeLabelById?: Record<string, string>;
+  /** Clause types searched for; a matching type is named first. */
+  preferredTypeIds?: readonly string[];
   selectedResults: Set<string>;
   onToggleResultSelection: (agreementUuid: string) => void;
   onToggleSelectAll: () => void;
@@ -137,7 +139,9 @@ function DealDetails({
                 <ul className="mt-2 space-y-2">
                   {result.matched_sections.map((section) => {
                     const title = section.section_title?.trim() || section.article_title?.trim() || "Matched section";
-                    const types = section.standard_id
+                    const preferred = props.preferredTypeIds ?? [];
+                    const types = [...section.standard_id]
+                      .sort((a, b) => Number(!preferred.includes(a)) - Number(!preferred.includes(b)))
                       .map((id) => section.standard_id_labels?.[id] ?? props.clauseTypeLabelById?.[id])
                       .filter(Boolean)
                       .slice(0, 2);

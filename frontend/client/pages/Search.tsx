@@ -22,7 +22,11 @@ import { trackEvent } from "@/lib/analytics";
 import { isApiError } from "@/lib/api/client";
 import { buildAccountPathWithNext } from "@/lib/auth-next";
 import { buildAgreementHref } from "@/lib/agreement-links";
-import { indexClauseTypeLabels, indexClauseTypePaths } from "@/lib/clause-type-index";
+import {
+  indexClauseTypeLabels,
+  indexClauseTypePaths,
+  withDescendantIds,
+} from "@/lib/clause-type-index";
 import type { ClauseTypeTree } from "@/lib/clause-types";
 import { DEFAULT_PAGE_SIZE } from "@/lib/constants";
 import { formatCount } from "@/lib/format-utils";
@@ -438,6 +442,13 @@ export default function Search() {
 
   // --- Derived view data -------------------------------------------------------
   const committedFilters = active.committed?.filters;
+  // The searched-for types with everything below them: a result usually carries
+  // a descendant of the chosen type, and that label is the one to show first.
+  const committedClauseTypes = committedFilters?.clauseType;
+  const preferredTypeIds = useMemo(
+    () => withDescendantIds(clauseTree, committedClauseTypes ?? []),
+    [clauseTree, committedClauseTypes],
+  );
   const keywordApplied = Boolean(KEYWORD_SEARCH_SUPPORT[mode] && committedFilters?.text_query?.trim());
   const highlightPattern = useMemo(
     () =>
@@ -496,7 +507,7 @@ export default function Search() {
           density={density}
           highlightPattern={highlightPattern}
           signInHref={signInHref}
-          preferredTypeIds={committedFilters?.clauseType ?? []}
+          preferredTypeIds={preferredTypeIds}
         />
       ),
     },
@@ -512,7 +523,7 @@ export default function Search() {
           density={density}
           isAnonymous={isAnonymous}
           signInHref={signInHref}
-          preferredTypeIds={committedFilters?.clauseType ?? []}
+          preferredTypeIds={preferredTypeIds}
         />
       ),
     },
@@ -530,6 +541,7 @@ export default function Search() {
               keywordApplied,
           )}
           clauseTypeLabelById={clauseTypeLabelById}
+          preferredTypeIds={preferredTypeIds}
           selectedResults={dealSearch.selectedResults}
           onToggleResultSelection={dealSearch.actions.toggleResultSelection}
           onToggleSelectAll={dealSearch.actions.toggleSelectAll}

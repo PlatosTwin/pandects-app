@@ -10,8 +10,8 @@ const entries: TaxonomyLevel1[] = [
   {
     label: "Corporate",
     id: "L1-CORP",
-    l2Count: 2,
-    l3Count: 3,
+    groupCount: 2,
+    typeCount: 3,
     children: [
       {
         label: "Capital Structure",
@@ -31,8 +31,8 @@ const entries: TaxonomyLevel1[] = [
   {
     label: "Tax",
     id: "L1-TAX",
-    l2Count: 0,
-    l3Count: 0,
+    groupCount: 0,
+    typeCount: 0,
     children: [],
   },
 ];

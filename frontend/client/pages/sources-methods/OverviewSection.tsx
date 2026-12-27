@@ -29,7 +29,7 @@ const COMPARISON_ROWS: ReadonlyArray<{
       "Whether working with raw or structured text, it's challenging to classify sections at scale, and existing datasets don't offer taxonomies.",
     solution: "Rigorous Taxonomy",
     solutionDetail:
-      "We use machine learning to classify every section into a specific section taxonomy, making it effortless to query specific section types across thousands of deals.",
+      "We use machine learning to classify sections into a specific section taxonomy, making it effortless to query specific section types across thousands of deals.",
   },
   {
     problem: "Missing Deal Context",

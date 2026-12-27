@@ -61,3 +61,26 @@ export function indexClauseTypeLabels(
   visit(tree);
   return index;
 }
+
+/** `ids` plus every id below them: a filter on a parent also matches its descendants. */
+export function withDescendantIds(
+  tree: ClauseTypeTree,
+  ids: readonly string[],
+): string[] {
+  const wanted = new Set(ids);
+  const result = new Set(ids);
+
+  const visit = (node: ClauseTypeTree, inherited: boolean) => {
+    for (const value of Object.values(node)) {
+      const id = typeof value === "string" ? value : value.id;
+      const isIncluded = inherited || (typeof id === "string" && wanted.has(id));
+      if (isIncluded && typeof id === "string") result.add(id);
+      if (typeof value === "string") continue;
+      const children = typeof id === "string" ? value.children : value;
+      if (children) visit(children as ClauseTypeTree, isIncluded);
+    }
+  };
+
+  visit(tree, false);
+  return [...result];
+}

@@ -105,13 +105,21 @@ export function truncateAtWord(text: string, maxChars: number): string {
   return `${(lastSpace > maxChars * 0.6 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
 }
 
-export const TAXONOMY_LEVEL_NAMES: Record<
+const TAXONOMY_LEVEL_NAMES: Record<
   TaxonomyKind,
   Record<TaxonomyNodeLevel, string>
 > = {
   main: { 1: "Category", 2: "Group", 3: "Section type" },
   tax: { 1: "Category", 2: "Group", 3: "Clause type" },
 };
+
+/** An entry without children is a type, also when it sits directly under a category. */
+export function taxonomyLevelName(
+  kind: TaxonomyKind,
+  node: Pick<TaxonomyNodeInfo, "level" | "children">,
+): string {
+  return TAXONOMY_LEVEL_NAMES[kind][node.children.length > 0 ? node.level : 3];
+}
 
 // Unlike formatCount in format-utils, keeps up to 3 decimals and takes no null.
 export function formatNodeCount(count: number): string {

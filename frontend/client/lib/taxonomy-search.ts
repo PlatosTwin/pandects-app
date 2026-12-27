@@ -17,8 +17,10 @@ export type TaxonomyLevel1 = {
   label: string;
   id: string;
   children: TaxonomyLevel2[];
-  l2Count: number;
-  l3Count: number;
+  /** Level 2 entries that hold types. */
+  groupCount: number;
+  /** Entries without children, at level 2 or 3. */
+  typeCount: number;
 };
 
 export type TaxonomySearchEntry = {
@@ -53,16 +55,17 @@ export const buildTaxonomyEntries = (tree: ClauseTypeTree): TaxonomyLevel1[] =>
       });
       return { label: l2Label, id: l2Node.id, children: l3Entries };
     });
-    const l3Count = l2Entries.reduce(
-      (sum, entry) => sum + entry.children.length,
+    const groupCount = l2Entries.filter((entry) => entry.children.length > 0).length;
+    const typeCount = l2Entries.reduce(
+      (sum, entry) => sum + (entry.children.length || 1),
       0,
     );
     return {
       label: l1Label,
       id: l1Node.id,
       children: l2Entries,
-      l2Count: l2Entries.length,
-      l3Count,
+      groupCount,
+      typeCount,
     };
   });
 

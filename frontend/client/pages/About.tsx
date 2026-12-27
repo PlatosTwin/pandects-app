@@ -149,7 +149,7 @@ const roadmapItems: {
   },
   {
     icon: ListTree,
-    title: "Refine the section taxonomy",
+    title: "Label every agreement with the section taxonomy",
   },
 ];
 
@@ -260,9 +260,9 @@ export default function About() {
               not just EDGAR URLs or unprocessed HTML, but also{" "}
               <strong>XML</strong>, compiled with purpose-built ML and data
               orchestration pipelines. On top of exposing XML, we{" "}
-              <strong>taxonomize</strong> each section of each agreement into a
-              comprehensive taxonomy, and enrich each deal with detailed
-              metadata.
+              <strong>taxonomize</strong> sections into a comprehensive
+              taxonomy (part of the agreements so far), and enrich each deal
+              with detailed metadata.
             </p>
             <p className="prose-copy mt-4">
               While we expose a web-based search interface, the real power of

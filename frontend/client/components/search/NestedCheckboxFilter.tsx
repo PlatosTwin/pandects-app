@@ -2,6 +2,7 @@ import { useId, useMemo, useState, type KeyboardEvent, type ReactNode } from "re
 import { Check, ChevronDown, ChevronRight, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { withDescendantIds } from "@/lib/clause-type-index";
 import type { ClauseTypeNode, ClauseTypeTree } from "@/lib/clause-types";
 
 type TreeValue = ClauseTypeTree[string];
@@ -36,24 +37,82 @@ export function leafIdsOf(value: TreeValue): string[] {
   return Object.values(childrenOf(value) ?? {}).flatMap(leafIdsOf);
 }
 
+/** Every id in a subtree, the value's own id included. */
+function subtreeIds(value: TreeValue): string[] {
+  const id = nodeIdOf(value);
+  const below = Object.values(childrenOf(value) ?? {}).flatMap(subtreeIds);
+  return id ? [id, ...below] : below;
+}
+
+/** The ids that select a whole subtree: its own id, or its children's when it has none. */
+function coveringIds(value: TreeValue): string[] {
+  const id = nodeIdOf(value);
+  return id ? [id] : Object.values(childrenOf(value) ?? {}).flatMap(coveringIds);
+}
+
+/**
+ * The ids to toggle when the entry at the end of `chain` (root first) is
+ * clicked. Search counts a selected parent as all of its descendants, and a
+ * section can carry the parent's own id, so a category is selected by its own
+ * id. Clearing an entry below a selected parent replaces that parent with the
+ * entries beside the cleared one.
+ */
+export function idsToToggle(chain: readonly TreeValue[], selected: ReadonlySet<string>): string[] {
+  const last = chain.length - 1;
+  const target = chain[last];
+  const top = chain.findIndex((value) => {
+    const id = nodeIdOf(value);
+    return id !== null && selected.has(id);
+  });
+  const leaves = leafIdsOf(target);
+  const isCovered = top >= 0 || (leaves.length > 0 && leaves.every((id) => selected.has(id)));
+
+  const next = new Set(selected);
+  subtreeIds(target).forEach((id) => next.delete(id));
+  if (!isCovered) {
+    coveringIds(target).forEach((id) => next.add(id));
+  } else if (top >= 0) {
+    for (let depth = top; depth < last; depth += 1) {
+      const id = nodeIdOf(chain[depth]);
+      if (id) next.delete(id);
+      for (const sibling of Object.values(childrenOf(chain[depth]) ?? {})) {
+        if (sibling !== chain[depth + 1]) coveringIds(sibling).forEach((each) => next.add(each));
+      }
+    }
+  }
+  return [
+    ...[...selected].filter((id) => !next.has(id)),
+    ...[...next].filter((id) => !selected.has(id)),
+  ];
+}
+
 interface LeafMatch {
   key: string;
   id: string;
   path: string[];
+  /** Tree values from the root to the leaf. */
+  chain: TreeValue[];
 }
 
-function searchLeaves(tree: ClauseTypeTree, query: string, path: string[] = []): LeafMatch[] {
+function searchLeaves(
+  tree: ClauseTypeTree,
+  query: string,
+  path: string[] = [],
+  chain: TreeValue[] = [],
+): LeafMatch[] {
   const needle = query.toLowerCase();
   const matches: LeafMatch[] = [];
   for (const [key, value] of Object.entries(tree)) {
     if (isLeaf(value)) {
       const id = nodeIdOf(value);
       if (id && (key.toLowerCase().includes(needle) || path.join(" ").toLowerCase().includes(needle))) {
-        matches.push({ key, id, path });
+        matches.push({ key, id, path, chain: [...chain, value] });
       }
     } else {
       const children = childrenOf(value);
-      if (children) matches.push(...searchLeaves(children, query, [...path, key]));
+      if (children) {
+        matches.push(...searchLeaves(children, query, [...path, key], [...chain, value]));
+      }
     }
   }
   return matches;
@@ -89,18 +148,18 @@ export function NestedCheckboxTree({
   const [highlighted, setHighlighted] = useState(0);
   const listId = useId();
   const selected = useMemo(() => new Set(selectedValues), [selectedValues]);
+  // A selected parent covers its descendants, so their boxes show as checked.
+  const covered = useMemo(
+    () => new Set(withDescendantIds(data, selectedValues)),
+    [data, selectedValues],
+  );
   const matches = useMemo(
     () => (searchTerm.trim() ? searchLeaves(data, searchTerm.trim()) : []),
     [data, searchTerm],
   );
 
-  const toggleCategory = (value: TreeValue) => {
-    const ids = leafIdsOf(value);
-    if (ids.length === 0) return;
-    const allSelected = ids.every((id) => selected.has(id));
-    ids.forEach((id) => {
-      if (allSelected ? selected.has(id) : !selected.has(id)) onToggle(id);
-    });
+  const toggle = (chain: readonly TreeValue[]) => {
+    for (const id of idsToToggle(chain, selected)) onToggle(id);
   };
 
   const onSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -120,15 +179,21 @@ export function NestedCheckboxTree({
     } else if (event.key === "Enter") {
       event.preventDefault();
       const match = matches[Math.min(highlighted, matches.length - 1)];
-      if (match) onToggle(match.id);
+      if (match) toggle(match.chain);
     }
   };
 
-  const renderTree = (tree: ClauseTypeTree, level: number, path: string[]): ReactNode[] =>
+  const renderTree = (
+    tree: ClauseTypeTree,
+    level: number,
+    path: string[],
+    parents: TreeValue[],
+  ): ReactNode[] =>
     Object.keys(tree)
       .sort()
       .map((key) => {
         const value = tree[key];
+        const chain = [...parents, value];
         const expandKey = [...path, key].join(".");
         const indent = level === 0 ? "" : "ml-5";
         if (isLeaf(value)) {
@@ -144,8 +209,8 @@ export function NestedCheckboxTree({
             >
               <input
                 type="checkbox"
-                checked={selected.has(id)}
-                onChange={() => onToggle(id)}
+                checked={covered.has(id)}
+                onChange={() => toggle(chain)}
                 className="mt-0.5 h-4 w-4 shrink-0 rounded border-input accent-primary"
               />
               <span className="text-foreground">{key}</span>
@@ -153,8 +218,8 @@ export function NestedCheckboxTree({
           );
         }
         const ids = leafIdsOf(value);
-        const allSelected = ids.length > 0 && ids.every((id) => selected.has(id));
-        const someSelected = ids.some((id) => selected.has(id));
+        const allSelected = ids.length > 0 && ids.every((id) => covered.has(id));
+        const someSelected = subtreeIds(value).some((id) => covered.has(id));
         const isOpen = Boolean(expanded[expandKey]);
         const children = childrenOf(value);
         return (
@@ -180,13 +245,13 @@ export function NestedCheckboxTree({
                   ref={(input) => {
                     if (input) input.indeterminate = someSelected && !allSelected;
                   }}
-                  onChange={() => toggleCategory(value)}
+                  onChange={() => toggle(chain)}
                   className="h-4 w-4 shrink-0 rounded border-input accent-primary"
                 />
                 <span className="font-medium text-foreground">{key}</span>
               </label>
             </div>
-            {isOpen && children ? <div>{renderTree(children, level + 1, [...path, key])}</div> : null}
+            {isOpen && children ? <div>{renderTree(children, level + 1, [...path, key], chain)}</div> : null}
           </div>
         );
       });
@@ -222,13 +287,13 @@ export function NestedCheckboxTree({
           ) : (
             <ul aria-label={`Matching ${noun}`}>
               {matches.map((match, index) => {
-                const isSelected = selected.has(match.id);
+                const isSelected = covered.has(match.id);
                 return (
                   <li key={`${match.path.join(".")}.${match.key}`}>
                     <button
                       type="button"
                       aria-pressed={isSelected}
-                      onClick={() => onToggle(match.id)}
+                      onClick={() => toggle(match.chain)}
                       onMouseEnter={() => setHighlighted(index)}
                       className={cn(
                         "flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
@@ -254,7 +319,7 @@ export function NestedCheckboxTree({
             </ul>
           )
         ) : (
-          renderTree(data, 0, [])
+          renderTree(data, 0, [], [])
         )}
       </div>
 

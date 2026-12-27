@@ -15,12 +15,12 @@ import {
 } from "@/hooks/use-taxonomy";
 import { cn } from "@/lib/utils";
 import {
-  TAXONOMY_LEVEL_NAMES,
   countNoun,
   formatNodeCount,
   indexTaxonomyNodes,
   plainTextFromXml,
   sectionReaderHref,
+  taxonomyLevelName,
   taxonomySearchHref,
   truncateAtWord,
 } from "@/components/taxonomy/taxonomy-nodes";
@@ -116,7 +116,7 @@ export function TaxonomyNodePanel({
   return (
     <div className={cn("space-y-5 text-sm", className)}>
       <div className="space-y-1.5">
-        <Eyebrow>{TAXONOMY_LEVEL_NAMES[kind][node.level]}</Eyebrow>
+        <Eyebrow>{taxonomyLevelName(kind, node)}</Eyebrow>
         <TitleTag
           id={titleId}
           className="text-lg font-semibold leading-snug text-foreground"
@@ -146,7 +146,7 @@ export function TaxonomyNodePanel({
       </div>
 
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2">
-        <dt className="text-muted-foreground">In corpus</dt>
+        <dt className="text-muted-foreground">Labeled</dt>
         <dd className="font-medium tabular-nums text-foreground">
           {isCountsLoading ? (
             <Skeleton className="h-4 w-24" />
@@ -158,7 +158,7 @@ export function TaxonomyNodePanel({
         </dd>
         <dt className="text-muted-foreground">Standard ID</dt>
         <dd className="flex min-w-0 items-center gap-1">
-          <span className="truncate font-mono text-xs text-foreground">
+          <span className="min-w-0 break-all font-mono text-xs text-foreground">
             {node.id}
           </span>
           <CopyButton

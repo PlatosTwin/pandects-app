@@ -125,7 +125,11 @@ export function ReaderContents({
         <div
           role="group"
           aria-label="Filter contents by section type"
-          className="flex flex-wrap gap-1.5 px-2 pt-1"
+          className={cn(
+            "flex flex-wrap gap-1.5 px-2 pt-1",
+            // An agreement can hold over 200 types; keep the contents in reach.
+            showAllTypes && "max-h-64 overflow-y-auto pb-1",
+          )}
         >
           <button
             type="button"

@@ -22,7 +22,7 @@ export const formatTaxonomyTreeText = (entries: TaxonomyLevel1[]): string => {
         "",
         entry.label,
         entry.id,
-        `${entry.l2Count} groups, ${entry.l3Count} types`,
+        `${entry.groupCount} groups, ${entry.typeCount} types`,
       ),
     );
 
@@ -33,7 +33,7 @@ export const formatTaxonomyTreeText = (entries: TaxonomyLevel1[]): string => {
           isLastChild ? LAST_BRANCH : BRANCH,
           child.label,
           child.id,
-          `${child.children.length} types`,
+          child.children.length > 0 ? `${child.children.length} types` : undefined,
         ),
       );
 
