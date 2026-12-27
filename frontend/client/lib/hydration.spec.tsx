@@ -7,10 +7,8 @@
  */
 import { act } from "react";
 import { hydrateRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { PRERENDER_ROUTES } from "@shared/route-manifest.mjs";
-import { App } from "@/App";
-import { renderPage } from "../../prerender/entry";
 
 // The software license page imports the repo-root LICENSE.md, which the test
 // server may refuse to read from outside frontend/. It is static markdown,
@@ -25,6 +23,51 @@ const MISMATCH = /hydrat|did not match|server html|server rendered/i;
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
+/** Globals that a browser has and the Node process of the build does not. */
+const BROWSER_GLOBALS = ["window", "document", "localStorage", "sessionStorage", "location"];
+
+/** The server sends the bare page's HTML for these too, whatever the parameters. */
+const URLS_WITH_PARAMS = [
+  "/search?mode=tax",
+  "/search?mode=transactions",
+  "/search?standard_id=ma.governing_law",
+  "/taxonomy?tab=tax",
+  "/taxonomy?node=ma.governing_law",
+];
+
+function matchesWidth(query: string, width: number): boolean {
+  const min = /min-width:\s*(\d+)px/.exec(query);
+  const max = /max-width:\s*(\d+)px/.exec(query);
+  if (!min && !max) return false;
+  return (!min || width >= Number(min[1])) && (!max || width <= Number(max[1]));
+}
+
+const prerendered = new Map<string, string>();
+let App: typeof import("@/App").App;
+
+// The build prerenders in Node, where `window` does not exist and queries are
+// switched off. Render the pages the same way here, then load the app again as
+// a browser would: a module that checks for `window` when it loads must give
+// each side its own answer.
+beforeAll(async () => {
+  for (const name of BROWSER_GLOBALS) vi.stubGlobal(name, undefined);
+  // Built on New Year's Eve, opened on New Year's Day: anything that renders
+  // the date must not fail hydration when the two differ.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 11, 31, 23, 59));
+  try {
+    const { renderPage } = await import("../../prerender/entry");
+    for (const { pathname } of PRERENDER_ROUTES) {
+      prerendered.set(pathname, renderPage(pathname));
+    }
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+  vi.resetModules();
+  ({ App } = await import("@/App"));
+}, 60_000);
+
 let root: Root | null = null;
 
 afterEach(() => {
@@ -36,15 +79,22 @@ afterEach(() => {
 });
 
 describe("prerendered pages", () => {
-  it.each(PRERENDER_ROUTES.map((route) => route.pathname))(
-    "%s hydrates without a mismatch",
-    async (pathname) => {
+  it.each(
+    [...PRERENDER_ROUTES.map((route) => route.pathname), ...URLS_WITH_PARAMS].flatMap((url) => [
+      { url, screen: "desktop" },
+      { url, screen: "phone" },
+    ]),
+  )(
+    "$url hydrates without a mismatch on a $screen",
+    async ({ url, screen }) => {
+      const { pathname } = new URL(url, "https://example.com");
       // No network in tests: every request fails fast, as an API outage would.
       vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("offline"));
       // jsdom has no matchMedia; a light, no-preference browser.
+      const width = screen === "phone" ? 390 : 1280;
       window.matchMedia = (query: string) =>
         ({
-          matches: false,
+          matches: matchesWidth(query, width),
           media: query,
           onchange: null,
           addEventListener: () => undefined,
@@ -53,13 +103,10 @@ describe("prerendered pages", () => {
           removeListener: () => undefined,
           dispatchEvent: () => false,
         }) as MediaQueryList;
-      // Built on New Year's Eve, opened on New Year's Day: anything that
-      // renders the date must not fail hydration when the two differ.
+      const html = prerendered.get(pathname)!;
       vi.useFakeTimers({ toFake: ["Date"] });
-      vi.setSystemTime(new Date(2026, 11, 31, 23, 59));
-      const html = renderPage(pathname);
       vi.setSystemTime(new Date(2027, 0, 1, 0, 1));
-      window.history.replaceState(null, "", pathname);
+      window.history.replaceState(null, "", url);
       const container = document.createElement("div");
       container.id = "root";
       container.innerHTML = html;

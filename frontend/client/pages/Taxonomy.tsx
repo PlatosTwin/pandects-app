@@ -21,6 +21,7 @@ import { Label } from "@/components/ui/label";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useTaxonomy, useTaxonomyCounts } from "@/hooks/use-taxonomy";
@@ -65,10 +66,21 @@ function useDockedPanel(): boolean {
 export default function Taxonomy() {
   const docsUrl = getDocsUrl();
   const [searchParams, setSearchParams] = useSearchParams();
-  const currentTab: TaxonomyKind = searchParams.get("tab") === "tax" ? "tax" : "main";
-  const selectedId = searchParams.get("node");
-  const { taxonomyTree, isLoading, error, rawError, retry } = useTaxonomy({ kind: currentTab });
-  const { counts } = useTaxonomyCounts({ kind: currentTab });
+  // The prerendered HTML is the bare page's: hydrate without the URL's tab and
+  // node, and fetch nothing until they are known.
+  const hydrated = useHydrated();
+  const currentTab: TaxonomyKind =
+    hydrated && searchParams.get("tab") === "tax" ? "tax" : "main";
+  const selectedId = hydrated ? searchParams.get("node") : null;
+  const {
+    taxonomyTree,
+    isLoading: isTreeLoading,
+    error,
+    rawError,
+    retry,
+  } = useTaxonomy({ kind: currentTab, enabled: hydrated });
+  const isLoading = !hydrated || isTreeLoading;
+  const { counts } = useTaxonomyCounts({ kind: currentTab, enabled: hydrated });
   const [searchQuery, setSearchQuery] = useState("");
   const isMobile = useIsMobile();
   const isPanelDocked = useDockedPanel();

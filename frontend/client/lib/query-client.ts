@@ -6,6 +6,10 @@ import { QueryClient } from "@tanstack/react-query";
  * during SSR the QueryClient is fresh per `renderPage()` call and any data
  * fetched is discarded, so a real network round-trip is wasted work — and
  * historically has hung the build when the upstream API is slow.
+ *
+ * A query switched off this way is `isPending` but not `isLoading`, while the
+ * browser's first render is both. A prerendered page must take its loading
+ * state from `isPending`, or its HTML will not match and hydration fails.
  */
 export const IS_SERVER_RENDER = typeof window === "undefined";
 
