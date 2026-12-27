@@ -36,7 +36,7 @@ unreleased:
     tax.rep.section_355. No old id is valid any more. A search with an old id finds nothing.
 
     The labels were written again from the text. A label now quotes the words that support
-    it, and a section can have several. The new labels cover 4,148 of the 12,198 served
+    it, and a section can have several. The new labels cover 4,148 of the 12,332 served
     agreements, about 36% of the US agreements. The old labels were removed from the other
     agreements, so a clause-type filter returns only labeled agreements, and an agreement that
     is missing from the results can still contain the clause. taxonomy_labeled_agreements lists
@@ -61,6 +61,15 @@ unreleased:
     sections.section_standard_id instead of sections.section_standard_id_gold_label. To
     count how common a clause is, divide by the agreements in taxonomy_labeled_agreements, not
     by all agreements.
+- type: data
+  severity: notable
+  summary: 'Monthly load: 136 agreements filed 2026-10-13 to 2026-12-11 added, with 14,644 searchable sections.'
+  details: >
+    Served agreements go from 12,198 to 12,332: 136 were added and 2 are no longer served. The
+    newest served filing is 2026-12-11 (2026-10-09 in the previous release). All 136 have the
+    deal metadata, a reader index and labels from the new taxonomy. The transaction price is
+    empty where the filing and the public sources give none.
+  tables: [agreements, agreement_counsel, counsel, xml, sections, latest_sections_search, reader_index]
 - type: data
   severity: breaking
   summary: 'Tax clauses are rebuilt from the new taxonomy: 100,588 clauses with 157,447 tax ids, against 27,776 clauses in 243 agreements before.'
