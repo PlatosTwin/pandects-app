@@ -40,6 +40,7 @@ export function ClauseTypeInfo({ kind, standardId, label }: ClauseTypeInfoProps)
         onSelectNode={setViewingId}
         titleAs="h3"
         titleId={titleId}
+        note="Labels cover part of the agreements, so a missing result does not mean that the clause is absent."
       />
       <ReferenceLink
         to="/taxonomy"

@@ -65,26 +65,17 @@ export function GapsSection() {
           </span>{" "}
           and{" "}
           <span className="font-mono text-sm text-foreground">
-            Forum Selection / Venue; Submission to Jurisdiction
+            Forum Selection; Submission to Jurisdiction
           </span>
           . In the future, to complement section-level classification, we
           plan to create a clause-level taxonomy as well.
         </li>
         <li>
-          We currently assign sections to taxonomic classes by sending the
-          target section title and the title of its parent article, as
-          well as section and article titles from both preceding and
-          following sections, to{" "}
-          <span className="font-mono text-sm text-foreground">
-            gpt-5.1
-          </span>{" "}
-          and{" "}
-          <span className="font-mono text-sm text-foreground">
-            gpt-5-mini
-          </span>{" "}
-          (as our free token allowance permits). This means taxonomy is
-          currently assigned by LLM using titles and nearby structural
-          context alone, with no attention to section body text.
+          Claude agents assign the taxonomy labels. They read the body text
+          of each section and give it every label that applies. The labels
+          cover part of the agreements, so a search by taxonomy label returns
+          only labeled agreements, and a missing result does not mean that
+          the clause is absent.
         </li>
       </ul>
     </section>

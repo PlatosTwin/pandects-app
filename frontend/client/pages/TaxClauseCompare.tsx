@@ -35,11 +35,21 @@ export default function TaxClauseCompare() {
   const [minN, setMinN] = useState<number>(3);
   const [maxN, setMaxN] = useState<number>(6);
 
-  const allStandardIds = useMemo(() => {
-    const set = new Set<string>();
-    clauses.forEach((c) => c.tax_standard_ids.forEach((s) => set.add(s)));
-    return Array.from(set).sort();
+  // Labels come with each search result; an id without one shows as the id.
+  const labelById = useMemo(() => {
+    const labels = new Map<string, string>();
+    clauses.forEach((c) =>
+      c.tax_standard_ids.forEach((id) => {
+        const label = c.tax_standard_id_labels?.[id];
+        if (label || !labels.has(id)) labels.set(id, label ?? id);
+      }),
+    );
+    return labels;
   }, [clauses]);
+  const typeOptions = useMemo(
+    () => [...labelById].sort(([, a], [, b]) => a.localeCompare(b)),
+    [labelById],
+  );
 
   const filteredClauses = useMemo(() => {
     if (typeFilter === "all") return clauses;
@@ -154,14 +164,14 @@ export default function TaxClauseCompare() {
             <div className="mt-3 flex items-center gap-2">
               <Filter className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
               <Select value={typeFilter} onValueChange={setTypeFilter}>
-                <SelectTrigger className="h-8 text-xs" aria-label="Filter by tax type">
+                <SelectTrigger className="h-8 min-w-0 text-xs" aria-label="Filter by tax type">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All tax types</SelectItem>
-                  {allStandardIds.map((sid) => (
+                  {typeOptions.map(([sid, label]) => (
                     <SelectItem key={sid} value={sid}>
-                      {sid}
+                      {label}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -295,7 +305,7 @@ export default function TaxClauseCompare() {
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         {c.tax_standard_ids.map((sid) => (
                           <Badge key={sid} variant="secondary" className="text-xs">
-                            {sid}
+                            {labelById.get(sid) ?? sid}
                           </Badge>
                         ))}
                       </div>

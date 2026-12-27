@@ -186,7 +186,7 @@ export interface paths {
         };
         /**
          * List tax clause precedents
-         * @description Searches per-clause tax precedents using structured filters and taxonomy IDs. Defaults to excluding representations & warranties articles; pass `include_rep_warranty=true` to include them.
+         * @description Searches per-clause tax precedents using structured filters and taxonomy IDs. Leaves out clauses inside representations & warranties by default, unless `tax_standard_id` names a tax representation; pass `include_rep_warranty=true` to include them.
          */
         get: operations["listTaxClauses"];
         put?: never;
@@ -286,7 +286,7 @@ export interface paths {
         };
         /**
          * Tax-clause counts per tax-clause-taxonomy node
-         * @description Returns, for every tax-clause-taxonomy node, how many clauses `GET /v1/tax-clauses?tax_standard_id=<id>` matches with default options (rep-and-warranty clauses excluded): a parent node counts the distinct clauses tagged with it or any descendant. Nodes with no clauses are omitted.
+         * @description Returns, for every tax-clause-taxonomy node, how many clauses `GET /v1/tax-clauses?tax_standard_id=<id>&include_rep_warranty=true` matches: a parent node counts the distinct clauses tagged with it or any descendant. Nodes with no clauses are omitted.
          */
         get: operations["getTaxClauseTaxonomyCounts"];
         put?: never;
@@ -2485,7 +2485,7 @@ export interface operations {
                 target?: string[];
                 /** @description Exact acquirer company names to include. */
                 acquirer?: string[];
-                /** @description Clause type taxonomy standard IDs (Clause Type in the Search UI). These are opaque 16-character hex node IDs obtained from get_clause_taxonomy or suggest_clause_families — not dotted numbers. Parent IDs expand to include descendant taxonomy nodes. Unrecognized IDs are ignored and reported under interpretation.unrecognized_standard_ids. */
+                /** @description Clause type taxonomy standard IDs (Clause Type in the Search UI). These are the node IDs from `GET /v1/taxonomy` (the MCP tools get_clause_taxonomy and suggest_clause_families return the same IDs), such as `ma.governing_law`. Parent IDs expand to include descendant taxonomy nodes. Labels cover part of the agreements, so a filter returns only labeled agreements, and a missing result does not mean that the clause is absent. An unrecognized ID matches nothing. The REST response does not report it; the MCP tools list it under interpretation.unrecognized_standard_ids. */
                 standard_id?: string[];
                 transaction_price_total?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
                 transaction_price_stock?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
@@ -2593,7 +2593,7 @@ export interface operations {
                 section_uuid?: string | null;
                 /** @description When false, omit `dump_version` from the response body. The `X-Pandects-Dump-Hash` response header is always included. */
                 include_dump?: boolean;
-                /** @description Filter to agreements that contain at least one section tagged with any of these taxonomy standard_ids. Accepts the same ids as search_sections: opaque 16-character hex node IDs from get_clause_taxonomy or suggest_clause_families (not dotted numbers). Unrecognized IDs are ignored and reported under interpretation.unrecognized_standard_ids. */
+                /** @description Taxonomy node IDs. `GET /v1/agreements` answers 400 when this filter is present: over REST, use `GET /v1/search/agreements`. The MCP tools accept it. */
                 standard_id?: string[];
             };
             header?: never;
@@ -2771,7 +2771,7 @@ export interface operations {
                 year?: number[];
                 target?: string[];
                 acquirer?: string[];
-                /** @description Tax clause taxonomy standard IDs. Parent IDs expand to descendants. */
+                /** @description Tax clause taxonomy standard IDs from `GET /v1/taxonomy/tax-clauses`, such as `tax.transfer.allocation`. Parent IDs expand to descendants. Labels cover part of the agreements, so a filter returns only labeled agreements, and a missing result does not mean that the clause is absent. */
                 tax_standard_id?: string[];
                 transaction_price_total?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
                 transaction_price_stock?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
@@ -2795,8 +2795,8 @@ export interface operations {
                 agreement_uuid?: string | null;
                 section_uuid?: string | null;
                 clause_uuid?: string | null;
-                /** @description Include clauses found inside representations & warranties articles. Defaults to false so that operative drafting precedents are surfaced first. */
-                include_rep_warranty?: boolean;
+                /** @description Include clauses found inside representations & warranties. When omitted, they are left out, unless `tax_standard_id` names the tax representations branch (`tax.nav.reps`) or a type below it. An explicit value always applies. */
+                include_rep_warranty?: boolean | null;
                 count_mode?: "auto" | "exact";
                 sort_by?: "year" | "target" | "acquirer";
                 sort_direction?: "asc" | "desc";
@@ -2837,7 +2837,7 @@ export interface operations {
                 target?: string[];
                 /** @description Exact acquirer company names to include. */
                 acquirer?: string[];
-                /** @description Clause type taxonomy standard IDs (Clause Type in the Search UI). These are opaque 16-character hex node IDs obtained from get_clause_taxonomy or suggest_clause_families — not dotted numbers. Parent IDs expand to include descendant taxonomy nodes. Unrecognized IDs are ignored and reported under interpretation.unrecognized_standard_ids. */
+                /** @description Clause type taxonomy standard IDs (Clause Type in the Search UI). These are the node IDs from `GET /v1/taxonomy` (the MCP tools get_clause_taxonomy and suggest_clause_families return the same IDs), such as `ma.governing_law`. Parent IDs expand to include descendant taxonomy nodes. Labels cover part of the agreements, so a filter returns only labeled agreements, and a missing result does not mean that the clause is absent. An unrecognized ID matches nothing. The REST response does not report it; the MCP tools list it under interpretation.unrecognized_standard_ids. */
                 standard_id?: string[];
                 transaction_price_total?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];
                 transaction_price_stock?: ("0 - 100M" | "100M - 250M" | "250M - 500M" | "500M - 750M" | "750M - 1B" | "1B - 2B" | "2B - 5B" | "5B - 10B" | "10B - 20B" | "20B+")[];

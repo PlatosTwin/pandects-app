@@ -45,14 +45,14 @@ const SECTION_STARTERS: StarterSpec[] = [
     label: "MAE closing condition",
     hint: "Clause type",
     mode: "sections",
-    clauseLabel: /material adverse effect/i,
+    clauseLabel: /material adverse effect.*condition/i,
   },
   {
     key: "termination-fee",
     label: "Termination fee",
     hint: "Clause type",
     mode: "sections",
-    clauseLabel: /termination fee/i,
+    clauseLabel: /^(target )?termination fee/i,
   },
   {
     key: "reverse-termination-fee",

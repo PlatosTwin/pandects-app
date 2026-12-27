@@ -132,10 +132,9 @@ _TAX_CLAUSE_STANDARD_ID_FIELD_KWARGS: dict[str, Any] = {
     "load_default": [],
     "metadata": {
         "description": (
-            "Tax clause taxonomy standard IDs (dotted tax.* ids from get_tax_clause_taxonomy "
+            "Tax clause taxonomy standard IDs (tax.* ids from get_tax_clause_taxonomy "
             "or suggest_clause_families with taxonomy='tax_clauses'). Parent IDs expand to "
-            "descendants. Omit to return every extracted tax-module clause, most of which "
-            "carry no taxonomy assignment."
+            "descendants. Omit to return every extracted tax-module clause."
         ),
     },
 }
@@ -341,7 +340,7 @@ class McpSuggestClauseFamiliesArgsSchema(Schema):
     taxonomy = ma_fields.Str(
         load_default="clauses",
         validate=validate.OneOf(["clauses", "tax_clauses"]),
-        metadata={"description": "`clauses` (default) returns 16-hex standard_id nodes for search_sections; `tax_clauses` returns dotted tax.* ids for search_tax_clauses."},
+        metadata={"description": "`clauses` (default) returns ma.* standard_id nodes for search_sections; `tax_clauses` returns tax.* ids for search_tax_clauses."},
     )
     top_k = ma_fields.Int(
         load_default=5,

@@ -39,7 +39,8 @@ def register_tax_clauses_routes(*, deps: TaxClausesDeps) -> Blueprint:
             tags=["tax-clauses"],
             description=(
                 "Searches per-clause tax precedents using structured filters and taxonomy IDs. "
-                "Defaults to excluding representations & warranties articles; pass "
+                "Leaves out clauses inside representations & warranties by default, unless "
+                "`tax_standard_id` names a tax representation; pass "
                 "`include_rep_warranty=true` to include them."
             ),
         )

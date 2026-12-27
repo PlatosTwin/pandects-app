@@ -20,6 +20,7 @@ from backend.core.deps import (
     CachedExactQueryCountProtocol,
 )
 from backend.services.search_counts import build_search_count_cache_key
+from backend.services.taxonomy_service import names_tax_representation
 from backend.schemas.tax_clauses import TaxClausesArgsPayload
 from backend.core.runtime_utils import pagination_metadata, row_mapping_as_dict
 
@@ -97,6 +98,10 @@ def run_tax_clauses(
         ),
     )
 
+    # Without the flag, a search leaves out clauses inside representations, unless
+    # its taxonomy filter names a tax representation.
+    if include_rep_warranty is None:
+        include_rep_warranty = names_tax_representation(tax_standard_ids)
     if not include_rep_warranty:
         q = q.filter(clauses.context_type != "rep_warranty")
 

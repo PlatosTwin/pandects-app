@@ -21,7 +21,9 @@ Each tool's description says when to use it and what to avoid, so you can load j
 tools a task needs; to load one, search for its bare name (e.g. search_sections). Tools by \
 job:
 - Concept to taxonomy id: suggest_clause_families (taxonomy='tax_clauses' for tax \
-concepts), get_clause_taxonomy, get_tax_clause_taxonomy.
+concepts), get_clause_taxonomy, get_tax_clause_taxonomy. Labels cover part of the \
+agreements: a taxonomy filter returns only labeled agreements, so a missing result does not \
+mean that the clause is absent.
 - Valid filter values: list_filter_options (counsel, industries, deal types, price \
 buckets), get_counsel_catalog (law firms), get_naics_catalog (industry codes).
 - Find agreements: search_agreements (exploratory), list_agreements (exact filters, \

@@ -190,7 +190,7 @@ export function SearchSidebar({
         />
         <span>
           Include reps &amp; warranties clauses
-          <span className="block text-xs text-muted-foreground">Excluded by default.</span>
+          <span className="block text-xs text-muted-foreground">Excluded by default, unless a selected type is a tax representation.</span>
         </span>
       </label>
     ),

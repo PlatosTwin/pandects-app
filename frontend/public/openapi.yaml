@@ -83,17 +83,20 @@ paths:
         style: form
       - in: query
         name: standard_id
-        description: "Clause type taxonomy standard IDs (Clause Type in the Search\
-          \ UI). These are opaque 16-character hex node IDs obtained from get_clause_taxonomy\
-          \ or suggest_clause_families \u2014 not dotted numbers. Parent IDs expand\
-          \ to include descendant taxonomy nodes. Unrecognized IDs are ignored and\
-          \ reported under interpretation.unrecognized_standard_ids."
+        description: Clause type taxonomy standard IDs (Clause Type in the Search
+          UI). These are the node IDs from `GET /v1/taxonomy` (the MCP tools get_clause_taxonomy
+          and suggest_clause_families return the same IDs), such as `ma.governing_law`.
+          Parent IDs expand to include descendant taxonomy nodes. Labels cover part
+          of the agreements, so a filter returns only labeled agreements, and a missing
+          result does not mean that the clause is absent. An unrecognized ID matches
+          nothing. The REST response does not report it; the MCP tools list it under
+          interpretation.unrecognized_standard_ids.
         schema:
           type: array
           default: []
           example: &id004
-          - 4207f2e8f6698935
-          - fe2f63338a1eaf30
+          - ma.termination.fee.target
+          - ma.termination.fee.reverse
           items:
             type: string
         required: false
@@ -411,7 +414,7 @@ paths:
         schema:
           type: string
           default: null
-          example: 5e59453aaa9255c4
+          example: 5a1c8d11-2ff7-5724-8a7d-26ee05906467
           nullable: true
         required: false
       - in: query
@@ -896,15 +899,14 @@ paths:
         required: false
       - in: query
         name: standard_id
-        description: 'Filter to agreements that contain at least one section tagged
-          with any of these taxonomy standard_ids. Accepts the same ids as search_sections:
-          opaque 16-character hex node IDs from get_clause_taxonomy or suggest_clause_families
-          (not dotted numbers). Unrecognized IDs are ignored and reported under interpretation.unrecognized_standard_ids.'
+        description: 'Taxonomy node IDs. `GET /v1/agreements` answers 400 when this
+          filter is present: over REST, use `GET /v1/search/agreements`. The MCP tools
+          accept it.'
         schema:
           type: array
           default: []
           example:
-          - 4207f2e8f6698935
+          - ma.termination.fee.target
           items:
             type: string
         required: false
@@ -937,7 +939,7 @@ paths:
           to keep a focused neighborhood visible.
         schema:
           type: string
-          example: 5e59453aaa9255c4
+          example: 5a1c8d11-2ff7-5724-8a7d-26ee05906467
           nullable: true
         required: false
       - in: query
@@ -1006,7 +1008,7 @@ paths:
           to keep a focused neighborhood visible.
         schema:
           type: string
-          example: 5e59453aaa9255c4
+          example: 5a1c8d11-2ff7-5724-8a7d-26ee05906467
           nullable: true
         required: false
       - in: query
@@ -1153,10 +1155,15 @@ paths:
         style: form
       - in: query
         name: tax_standard_id
-        description: Tax clause taxonomy standard IDs. Parent IDs expand to descendants.
+        description: Tax clause taxonomy standard IDs from `GET /v1/taxonomy/tax-clauses`,
+          such as `tax.transfer.allocation`. Parent IDs expand to descendants. Labels
+          cover part of the agreements, so a filter returns only labeled agreements,
+          and a missing result does not mean that the clause is absent.
         schema:
           type: array
           default: []
+          example:
+          - tax.transfer.allocation
           items:
             type: string
         required: false
@@ -1441,11 +1448,13 @@ paths:
         required: false
       - in: query
         name: include_rep_warranty
-        description: Include clauses found inside representations & warranties articles.
-          Defaults to false so that operative drafting precedents are surfaced first.
+        description: Include clauses found inside representations & warranties. When
+          omitted, they are left out, unless `tax_standard_id` names the tax representations
+          branch (`tax.nav.reps`) or a type below it. An explicit value always applies.
         schema:
           type: boolean
-          default: false
+          default: null
+          nullable: true
         required: false
       - in: query
         name: count_mode
@@ -1511,8 +1520,9 @@ paths:
       operationId: listTaxClauses
       summary: List tax clause precedents
       description: Searches per-clause tax precedents using structured filters and
-        taxonomy IDs. Defaults to excluding representations & warranties articles;
-        pass `include_rep_warranty=true` to include them.
+        taxonomy IDs. Leaves out clauses inside representations & warranties by default,
+        unless `tax_standard_id` names a tax representation; pass `include_rep_warranty=true`
+        to include them.
   /v1/search/agreements:
     get:
       parameters:
@@ -1588,11 +1598,14 @@ paths:
         style: form
       - in: query
         name: standard_id
-        description: "Clause type taxonomy standard IDs (Clause Type in the Search\
-          \ UI). These are opaque 16-character hex node IDs obtained from get_clause_taxonomy\
-          \ or suggest_clause_families \u2014 not dotted numbers. Parent IDs expand\
-          \ to include descendant taxonomy nodes. Unrecognized IDs are ignored and\
-          \ reported under interpretation.unrecognized_standard_ids."
+        description: Clause type taxonomy standard IDs (Clause Type in the Search
+          UI). These are the node IDs from `GET /v1/taxonomy` (the MCP tools get_clause_taxonomy
+          and suggest_clause_families return the same IDs), such as `ma.governing_law`.
+          Parent IDs expand to include descendant taxonomy nodes. Labels cover part
+          of the agreements, so a filter returns only labeled agreements, and a missing
+          result does not mean that the clause is absent. An unrecognized ID matches
+          nothing. The REST response does not report it; the MCP tools list it under
+          interpretation.unrecognized_standard_ids.
         schema:
           type: array
           default: []
@@ -1912,7 +1925,7 @@ paths:
         schema:
           type: string
           default: null
-          example: 5e59453aaa9255c4
+          example: 5a1c8d11-2ff7-5724-8a7d-26ee05906467
           nullable: true
         required: false
       - in: query
@@ -2117,9 +2130,9 @@ paths:
       operationId: getTaxClauseTaxonomyCounts
       summary: Tax-clause counts per tax-clause-taxonomy node
       description: 'Returns, for every tax-clause-taxonomy node, how many clauses
-        `GET /v1/tax-clauses?tax_standard_id=<id>` matches with default options (rep-and-warranty
-        clauses excluded): a parent node counts the distinct clauses tagged with it
-        or any descendant. Nodes with no clauses are omitted.'
+        `GET /v1/tax-clauses?tax_standard_id=<id>&include_rep_warranty=true` matches:
+        a parent node counts the distinct clauses tagged with it or any descendant.
+        Nodes with no clauses are omitted.'
   /v1/naics:
     get:
       responses:

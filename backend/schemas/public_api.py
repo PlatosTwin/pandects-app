@@ -26,7 +26,7 @@ class AgreementArgsSchema(Schema):
                 "Optional section UUID used when redacting anonymous responses to keep a "
                 "focused neighborhood visible."
             ),
-            "example": "5e59453aaa9255c4",
+            "example": "5a1c8d11-2ff7-5724-8a7d-26ee05906467",
         },
     )
     neighbor_sections = fields.Int(
@@ -116,8 +116,11 @@ class AgreementsBulkArgsSchema(Schema):
         fields.Str(),
         load_default=[],
         metadata={
-            "description": "Filter to agreements that contain at least one section tagged with any of these taxonomy standard_ids. Accepts the same ids as search_sections: opaque 16-character hex node IDs from get_clause_taxonomy or suggest_clause_families (not dotted numbers). Unrecognized IDs are ignored and reported under interpretation.unrecognized_standard_ids.",
-            "example": ["4207f2e8f6698935"],
+            "description": (
+                "Taxonomy node IDs. `GET /v1/agreements` answers 400 when this filter is "
+                "present: over REST, use `GET /v1/search/agreements`. The MCP tools accept it."
+            ),
+            "example": ["ma.termination.fee.target"],
         },
     )
 
