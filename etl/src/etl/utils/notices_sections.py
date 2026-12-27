@@ -6,21 +6,14 @@ in this order, for each agreement:
 
 1. the taxonomy: sections with a current `ma.notices` label in
    `section_taxonomy_labels` (only when that table exists);
-2. the frozen legacy taxonomy: sections whose legacy label is the Notices node
-   (`latest_sections_search_standard_ids`);
-3. a section title that reads as a notices title.
+2. a section title that reads as a notices title.
 
 The first source that finds a section for the agreement wins. A new agreement
 with no labels at all still gets its notices section from the title.
 
-Measured read-only on the local database on 2026-12-17 against the legacy
-label, over the served sections: the title rule finds a notices section in
-9,361 of the 9,394 agreements that have a legacy Notices label (99.6%). By
-section it matches 92.9% of the legacy Notices sections (9,415 of 10,129), and
-78.2% of its matches carry the legacy label. Of the other 2,622 matches, 2,551
-have no legacy label at all and 2,462 hold a notice address ("attention",
-"copy to", "facsimile" or "e-mail"), so most are real notices sections that
-the legacy model missed.
+A third source, the legacy taxonomy label, went away on 2026-12-26 with the
+legacy taxonomy. Measured on 2026-12-17 against that label, the title rule
+finds a notices section in 9,361 of the 9,394 agreements that had one (99.6%).
 """
 # pyright: reportAny=false, reportExplicitAny=false
 
@@ -35,8 +28,6 @@ from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Connection
 
 NOTICES_CONCEPT_ID = "ma.notices"
-# The "Notices" node (level 3) of the legacy section taxonomy (section_v1).
-LEGACY_NOTICES_STANDARD_ID = "d75eeddb4839a607"
 
 # The title of a notice-address section: "Notices", "Section 8.7 Notices.", "(d) Notice",
 # "Notices; Consents, Etc.", "Notices and Addresses", "Notices and Other Communications",
@@ -67,9 +58,8 @@ NOTICES_TITLE_SQL_PARAM = "(?i)" + NOTICES_TITLE_PATTERN
 TAXONOMY_LABEL_TABLES = ("section_taxonomy_labels", "taxonomy_labeled_agreements")
 
 SOURCE_TAXONOMY = "taxonomy"
-SOURCE_LEGACY = "legacy_taxonomy"
 SOURCE_TITLE = "title"
-_SOURCE_ORDER = (SOURCE_TAXONOMY, SOURCE_LEGACY, SOURCE_TITLE)
+_SOURCE_ORDER = (SOURCE_TAXONOMY, SOURCE_TITLE)
 
 
 def is_notices_title(title: str | None) -> bool:
@@ -103,7 +93,7 @@ def _served_sections(schema: str, alias: str) -> str:
 
 
 def has_notices_section_sql(schema: str, agreement_expr: str, *, taxonomy_tables: bool) -> str:
-    """An SQL boolean: the agreement has a notices section by any of the three sources.
+    """An SQL boolean: the agreement has a notices section by either source.
 
     The query must bind `notices_title_re` to NOTICES_TITLE_SQL_PARAM.
     """
@@ -125,14 +115,6 @@ def has_notices_section_sql(schema: str, agreement_expr: str, *, taxonomy_tables
                   AND ntl.superseded_by IS NULL
             )"""
         )
-    parts.append(
-        f"""EXISTS (
-            SELECT 1
-            FROM {schema}.latest_sections_search_standard_ids nlssi
-            WHERE nlssi.agreement_uuid = {agreement_expr}
-              AND nlssi.standard_id = '{LEGACY_NOTICES_STANDARD_ID}'
-        )"""
-    )
     parts.append(
         f"""EXISTS (
             SELECT 1
@@ -175,12 +157,6 @@ def fetch_notices_sections(
         if taxonomy_tables
         else "0"
     )
-    legacy_flag = f"""EXISTS (
-            SELECT 1 FROM {schema}.latest_sections_search_standard_ids nlssi
-            WHERE nlssi.section_uuid = s.section_uuid
-              AND nlssi.agreement_uuid = s.agreement_uuid
-              AND nlssi.standard_id = '{LEGACY_NOTICES_STANDARD_ID}'
-        )"""
     query = text(
         f"""
         SELECT * FROM (
@@ -192,12 +168,11 @@ def fetch_notices_sections(
                 s.article_order,
                 s.section_order,
                 {taxonomy_flag} AS is_taxonomy,
-                {legacy_flag} AS is_legacy,
                 (TRIM(s.section_title) REGEXP :notices_title_re) AS is_title
             FROM {_served_sections(schema, "s")}
             WHERE s.agreement_uuid IN :auuids
         ) c
-        WHERE c.is_taxonomy OR c.is_legacy OR c.is_title
+        WHERE c.is_taxonomy OR c.is_title
         ORDER BY c.agreement_uuid, c.article_order, c.section_order, c.section_uuid
         """
     ).bindparams(bindparam("auuids", expanding=True))
@@ -208,7 +183,6 @@ def fetch_notices_sections(
     for row in rows:
         flags = {
             SOURCE_TAXONOMY: bool(row["is_taxonomy"]),
-            SOURCE_LEGACY: bool(row["is_legacy"]),
             SOURCE_TITLE: bool(row["is_title"]),
         }
         agreement_uuid = str(row["agreement_uuid"])

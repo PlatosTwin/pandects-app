@@ -12,8 +12,7 @@ Takes    an agreement whose latest XML is verified and that the offline asset
            (`_build_offline_metadata_lines`);
          - counsel: `target_counsel` or `acquirer_counsel` IS NULL, the
            agreement has a notices section (`etl.utils.notices_sections`: the
-           taxonomy label `ma.notices`, else the frozen legacy label, else a
-           notices title), and no body page was re-tagged after the latest XML
+           taxonomy label `ma.notices`, else a notices title), and no body page was re-tagged after the latest XML
            was built (`_build_offline_counsel_lines`). The asset
            also needs `target` and `acquirer` set before it asks for counsel;
            here the judge reads both at once, so that condition is dropped.
@@ -290,7 +289,7 @@ def _skip_reason(row: dict[str, Any]) -> str:
         if not row["has_counsel_section"]:
             parts.append(
                 "a counsel field is empty, but no notices (counsel) section was found: no taxonomy "
-                + "or legacy taxonomy label and no section titled as notices"
+                + "label and no section titled as notices"
             )
         elif row["has_stale_tags"]:
             parts.append("a counsel field is empty, but body pages were re-tagged after the latest XML: rebuild it first")

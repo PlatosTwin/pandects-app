@@ -289,7 +289,7 @@ STEPS: dict[str, StepSpec] = {
         ),
         StepSpec(
             name="sections",
-            summary="Cut verified XML into sections, refresh the section search rows and carry frozen legacy taxonomy labels into the XML.",
+            summary="Cut verified XML into sections, refresh the section search rows and give rebuilt sections their taxonomy ids.",
             eligible=_canonical_queue(canonical_fresh_sections_queue_sql, "lim"),
             run=_run_sections,
             reason=sections_reason,

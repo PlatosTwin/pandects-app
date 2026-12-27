@@ -6,10 +6,8 @@ import unittest
 from fakes import FakeResult, RecordingConnection
 
 from etl.utils.notices_sections import (
-    LEGACY_NOTICES_STANDARD_ID,
     NOTICES_CONCEPT_ID,
     NOTICES_TITLE_SQL_PARAM,
-    SOURCE_LEGACY,
     SOURCE_TAXONOMY,
     SOURCE_TITLE,
     fetch_notices_sections,
@@ -39,10 +37,10 @@ class TitleTests(unittest.TestCase):
 
 
 class ExistsSqlTests(unittest.TestCase):
-    def test_without_the_taxonomy_tables_it_reads_the_legacy_label_and_the_title(self) -> None:
+    def test_without_the_taxonomy_tables_it_reads_the_title_only(self) -> None:
         sql = has_notices_section_sql("pdx", "a.agreement_uuid", taxonomy_tables=False)
         self.assertNotIn("section_taxonomy_labels", sql)
-        self.assertIn(f"nlssi.standard_id = '{LEGACY_NOTICES_STANDARD_ID}'", sql)
+        self.assertNotIn("latest_sections_search_standard_ids", sql)
         self.assertIn("REGEXP :notices_title_re", sql)
 
     def test_with_the_taxonomy_tables_it_reads_current_labels_of_served_sections(self) -> None:
@@ -61,7 +59,6 @@ def _row(agreement: str, section: str, **flags: int) -> dict[str, object]:
         "article_order": 1,
         "section_order": 1,
         "is_taxonomy": flags.get("t", 0),
-        "is_legacy": flags.get("l", 0),
         "is_title": flags.get("n", 0),
     }
 
@@ -70,9 +67,7 @@ class FetchTests(unittest.TestCase):
     def test_the_first_source_that_finds_a_section_wins_per_agreement(self) -> None:
         rows = [
             _row("labeled", "new", t=1),
-            _row("labeled", "old", l=1, n=1),
-            _row("legacy", "old", l=1),
-            _row("legacy", "titled", n=1),
+            _row("labeled", "titled", n=1),
             _row("fresh", "titled", n=1),
         ]
 
@@ -85,12 +80,11 @@ class FetchTests(unittest.TestCase):
                 return FakeResult(rows)
             return None
 
-        found = fetch_notices_sections(RecordingConnection(respond), "pdx", ["labeled", "legacy", "fresh", "none"])  # pyright: ignore[reportArgumentType]
+        found = fetch_notices_sections(RecordingConnection(respond), "pdx", ["labeled", "fresh", "none"])  # pyright: ignore[reportArgumentType]
         self.assertEqual(
             {u: [(s.section_uuid, s.source) for s in v] for u, v in found.items()},
             {
                 "labeled": [("new", SOURCE_TAXONOMY)],
-                "legacy": [("old", SOURCE_LEGACY)],
                 "fresh": [("titled", SOURCE_TITLE)],
             },
         )

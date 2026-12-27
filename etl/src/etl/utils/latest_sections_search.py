@@ -176,7 +176,7 @@ def refresh_latest_sections_search(
             a.acquirer_pe,
             a.verified,
             a.url,
-            COALESCE(s.section_standard_id_gold_label, s.section_standard_id),
+            s.section_standard_id,
             s.article_title,
             s.section_title
         FROM {sections_table} s
