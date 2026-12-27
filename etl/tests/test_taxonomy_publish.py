@@ -152,6 +152,8 @@ class PublishTests(unittest.TestCase):
         result, ok, _sql = _run(db, dry_run=False)
         self.assertFalse(ok)
         self.assertIn("labeled_agreements_without_search_ids", result["verify"])
+        self.assertIn("summary_sections_that_differ", result["verify"])
+        self.assertIn("latest_xml_with_a_legacy_id", result["verify"])
 
     def test_a_limited_run_says_that_it_is_partial(self) -> None:
         result, ok, _sql = _run(_Db(published=True, wide=True), dry_run=False, limit_agreements=1)

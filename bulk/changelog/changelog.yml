@@ -37,7 +37,7 @@ unreleased:
 
     The labels were written again from the text. A label now quotes the words that support
     it, and a section can have several. The new labels cover 4,148 of the 12,332 served
-    agreements, about 36% of the US agreements. The old labels were removed from the other
+    agreements (34%), which is about 36% of the US agreements. The old labels were removed from the other
     agreements, so a clause-type filter returns only labeled agreements, and an agreement that
     is missing from the results can still contain the clause. taxonomy_labeled_agreements lists
     the labeled agreements. More will be added in later releases.

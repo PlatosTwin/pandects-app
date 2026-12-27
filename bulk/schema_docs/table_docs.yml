@@ -272,7 +272,7 @@ tables:
       section_standard_id: >-
         JSON array of the section-taxonomy `standard_id`s of this section, for
         example `["ma.mae.definition", "ma.rep.no_conflict"]`: the distinct
-        `ma.*` concepts of its current labels, in the order of the taxonomy.
+        `ma.*` concepts of its current labels, sorted by id.
         NULL when the section has no label.
       section_standard_id_gold_label: >-
         Always NULL. It held the labels of the retired taxonomy; use
@@ -338,7 +338,7 @@ tables:
         concept: maker, obligor, tested_party, holder, indemnitor or subject.
       tier: value when a schema for extracting values was piloted for the concept, otherwise label.
       derived: 1 for a concept that is built from other concepts and has no labels of its own.
-      sort_order: Position of the node in the browse order of its pack.
+      sort_order: Position of the node among the nodes with the same nav_parent.
       also_listed_under: JSON array of other browse-tree nodes where the node also belongs.
       introduced_in: Taxonomy release that added the node.
       deprecated_in: Taxonomy release that retired the node; NULL while it is in use.

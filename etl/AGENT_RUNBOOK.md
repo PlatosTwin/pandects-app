@@ -238,7 +238,7 @@ UPDATE latest_sections_search l JOIN sections s USING (section_uuid)
 SET l.section_standard_ids = COALESCE(s.section_standard_id_gold_label, s.section_standard_id);
 ```
 
-Then run `refresh --apply` for the summaries. The columns can stay wide. `legacy_taxonomy_bak_20261226_xml` holds the old `standardId` attributes, one JSON map per XML row; `set_section_standard_ids` in `utils/served_taxonomy.py` writes them back. A sections step or a later publish puts the new ids in again.
+Then check out commit `f13cea72`, the last one that reads the legacy label column, run `refresh --apply` for the summaries there, and stay on it: later code reads only `section_standard_id` and clears the legacy ids at its next search refresh. The columns can stay wide. `legacy_taxonomy_bak_20261226_xml` holds the old `standardId` attributes, one JSON map per XML row; `set_section_standard_ids` in `utils/served_taxonomy.py` writes them back. A sections step or a later publish puts the new ids in again.
 
 ### 11. Deal metadata and counsel
 

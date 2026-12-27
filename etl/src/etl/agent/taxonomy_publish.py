@@ -348,6 +348,15 @@ def _verify(conn: Connection, schema: str) -> dict[str, int]:
                 SELECT 1 FROM {schema}.latest_sections_search_standard_ids i
                 WHERE i.agreement_uuid = t.agreement_uuid
             )""",
+        # refresh_summary_data returns without a message when another process holds its lock.
+        "summary_sections_that_differ": f"""
+            SELECT ABS(
+                (SELECT COALESCE(SUM(taxonomy_covered_sections), 0) FROM {schema}.agreement_overview_summary)
+                - (SELECT COUNT(*) FROM {schema}.sections WHERE section_standard_id IS NOT NULL)
+            )""",
+        "latest_xml_with_a_legacy_id": f"""
+            SELECT COUNT(*) FROM {schema}.xml
+            WHERE latest = 1 AND xml REGEXP 'standardId="\\\\[&quot;(?!ma[.])'""",
     }
     return {name: int(conn.execute(text(sql)).scalar() or 0) for name, sql in checks.items()}
 

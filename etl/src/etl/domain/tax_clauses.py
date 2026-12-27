@@ -27,6 +27,7 @@ _SPACE_RE = re.compile(r"\s+")
 _TEXT_BLOCK_RE = re.compile(r"<text>(.*?)</text>", re.DOTALL)
 _ENUMERATOR_RE = re.compile(r"^\(\s*([a-z])\s*\)\s*", re.IGNORECASE)
 _REP_ARTICLE_RE = re.compile(r"representations|warranties", re.IGNORECASE)
+_REMEDY_ARTICLE_RE = re.compile(r"surviv|indemn", re.IGNORECASE)
 # A tax representation: the branch, its groups and its provisions.
 _REP_ID_RE = re.compile(r"tax\.(?:rep\.|nav\.reps(?:\.|$))")
 # Quotes were copied by a model, so they can differ from the print in the shape of a quote mark or a dash.
@@ -72,8 +73,13 @@ def match_key(value: str) -> str:
 
 
 def context_type_for(article_title: str | None, standard_ids: Iterable[str]) -> str:
-    """`rep_warranty` in a representations article, or when every id is a tax representation."""
-    if _REP_ARTICLE_RE.search(article_title or ""):
+    """`rep_warranty` in a representations article, or when every id is a tax representation.
+
+    The title of a survival or indemnification article often names the representations too
+    ("Survival of Representations and Warranties; Indemnification"), so there only the ids decide.
+    """
+    title = article_title or ""
+    if _REP_ARTICLE_RE.search(title) and not _REMEDY_ARTICLE_RE.search(title):
         return CONTEXT_REP
     ids = tuple(standard_ids)
     return CONTEXT_REP if ids and all(_REP_ID_RE.match(i) for i in ids) else CONTEXT_OPERATIVE

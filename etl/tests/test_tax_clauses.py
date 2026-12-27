@@ -69,6 +69,8 @@ class ContextTests(unittest.TestCase):
             ("TAX MATTERS", ["tax.rep.audits", "tax.nav.reps", "tax.nav.reps.status"], "rep_warranty"),
             ("TAX MATTERS", ["tax.rep.audits", "tax.def.tax"], "operative"),
             (None, ["tax.nav.repsx"], "operative"),
+            ("Survival of Representations and Warranties; Indemnification", ["tax.indemnity.pre_closing_taxes"], "operative"),
+            ("Survival of Representations and Warranties; Indemnification", ["tax.rep.audits"], "rep_warranty"),
             (None, [], "operative"),
         ):
             self.assertEqual(context_type_for(article, ids), expected, (article, ids))

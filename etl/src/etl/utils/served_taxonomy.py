@@ -87,7 +87,6 @@ def _build_id_tables(conn: Connection, schema: str, scope: dict[str, tuple[str, 
                 section_uuid CHAR(36) NOT NULL,
                 standard_id VARCHAR(128) NOT NULL,
                 agreement_uuid CHAR(36) NOT NULL,
-                sort_order INT NOT NULL,
                 PRIMARY KEY (section_uuid, standard_id)
             ) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
             """
@@ -96,8 +95,8 @@ def _build_id_tables(conn: Connection, schema: str, scope: dict[str, tuple[str, 
     _ = conn.execute(
         _for_agreements(
             f"""
-            INSERT INTO {_IDS_TABLE} (section_uuid, standard_id, agreement_uuid, sort_order)
-            SELECT DISTINCT l.section_uuid, n.node_id, l.agreement_uuid, n.sort_order
+            INSERT INTO {_IDS_TABLE} (section_uuid, standard_id, agreement_uuid)
+            SELECT DISTINCT l.section_uuid, n.node_id, l.agreement_uuid
             FROM {schema}.section_taxonomy_labels l
             JOIN {schema}.taxonomy_nodes n
               ON n.node_id = l.concept_id
@@ -127,7 +126,7 @@ def _build_id_tables(conn: Connection, schema: str, scope: dict[str, tuple[str, 
             INSERT INTO {_LISTS_TABLE} (section_uuid, standard_ids)
             SELECT section_uuid,
                    CONCAT('[', GROUP_CONCAT(JSON_QUOTE(standard_id)
-                                            ORDER BY sort_order, standard_id SEPARATOR ', '), ']')
+                                            ORDER BY standard_id SEPARATOR ', '), ']')
             FROM {_IDS_TABLE}
             GROUP BY section_uuid
             """
