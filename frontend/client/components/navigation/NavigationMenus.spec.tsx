@@ -85,6 +85,24 @@ describe("Navigation menus", () => {
     ]);
   });
 
+  it("puts the same two dividers between links in the header and footer More menu", () => {
+    for (const groups of [NAV_GROUPS, FOOTER_COLUMNS]) {
+      const dividers = groups.flatMap(({ links }) =>
+        links.flatMap((link, i) =>
+          link.dividerAfter ? [[link.label, links[i + 1]?.label]] : [],
+        ),
+      );
+      expect(dividers).toEqual([
+        ["Bulk Data", "Data schema"],
+        ["Taxonomy", "Trends & Analyses"],
+      ]);
+    }
+    const footer = render(createElement(Footer));
+    expect(footer.match(/<hr\b/g)).toHaveLength(2);
+    expect(footer).toMatch(/>Bulk Data<\/span><\/a><hr\b/);
+    expect(footer).toMatch(/>Taxonomy<\/span><\/a><hr\b/);
+  });
+
   it("marks the current top-level link with aria-current and the bottom indicator", () => {
     const markup = render(createElement(NavigationDesktopMenus), { path: "/search" });
     const searchTag = markup.match(/<a[^>]*href="\/search"[^>]*>/)?.[0] ?? "";

@@ -1,6 +1,6 @@
 import { Link, useLocation } from "react-router-dom";
 import { Menu } from "lucide-react";
-import { memo, useState, type ReactNode } from "react";
+import { Fragment, memo, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { trackEvent } from "@/lib/analytics";
@@ -106,7 +106,12 @@ function NavigationMobileMenuComponent() {
             <nav aria-label="Mobile" className="flex-1 overflow-auto px-2 py-3">
               {NAV_GROUPS.map((group) => (
                 <SheetSection key={group.id} heading={group.label}>
-                  {group.links.map((link) => renderItem(link, "nav_data_click"))}
+                  {group.links.map((link) => (
+                    <Fragment key={linkKey(link)}>
+                      {renderItem(link, "nav_data_click")}
+                      {link.dividerAfter && <hr className="mx-3 my-1 border-border" />}
+                    </Fragment>
+                  ))}
                 </SheetSection>
               ))}
 

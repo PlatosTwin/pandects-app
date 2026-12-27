@@ -40,7 +40,7 @@
   display: block;
   margin: 0 0 12px -0.04em;
   color: hsl(var(--vermilion));
-  font-size: clamp(76px, 8.35vw, 120px);
+  font-size: clamp(64px, 6.4vw, 92px);
   font-weight: 540;
   letter-spacing: -0.052em;
   line-height: 0.97;
@@ -175,7 +175,7 @@
   .landing-overview { padding-block: 25px 18px; }
   .landing-overview > div { border-top: 1px solid hsl(var(--border)); padding-block: 13px 2px; }
   .landing-overview h1 { font-size: clamp(26px, 6.85vw, 35px); }
-  .landing-count { font-size: clamp(67px, 17vw, 85px); margin-bottom: 7px; }
+  .landing-count { font-size: clamp(58px, 14vw, 72px); margin-bottom: 7px; }
   .landing-overview p { margin-top: 9px; font-size: 16px; }
   .landing-inventory { padding-block: 22px 25px; }
   .landing-inventory figcaption span, .landing-inventory h2 { font-size: 18px; }

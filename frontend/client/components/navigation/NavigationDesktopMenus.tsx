@@ -1,6 +1,6 @@
 import { useLocation } from "react-router-dom";
 import { ChevronDown, Search } from "lucide-react";
-import { Suspense, lazy, memo } from "react";
+import { Fragment, Suspense, lazy, memo } from "react";
 import { cn } from "@/lib/utils";
 import { trackEvent } from "@/lib/analytics";
 import {
@@ -18,6 +18,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
@@ -92,19 +93,22 @@ function NavigationDesktopMenusComponent() {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-52 overflow-y-auto rounded-lg">
                 {group.links.map((link) => (
-                  <DropdownMenuItem key={linkKey(link)} asChild>
-                    <NavItemLink
-                      link={link}
-                      active={isActive(link)}
-                      onClick={track("nav_data_click", link)}
-                      className={cn(
-                        "min-h-9 cursor-pointer items-center gap-2 px-3",
-                        isActive(link)
-                          ? "bg-primary/10 font-medium text-primary"
-                          : "text-foreground",
-                      )}
-                    />
-                  </DropdownMenuItem>
+                  <Fragment key={linkKey(link)}>
+                    <DropdownMenuItem asChild>
+                      <NavItemLink
+                        link={link}
+                        active={isActive(link)}
+                        onClick={track("nav_data_click", link)}
+                        className={cn(
+                          "min-h-9 cursor-pointer items-center gap-2 px-3",
+                          isActive(link)
+                            ? "bg-primary/10 font-medium text-primary"
+                            : "text-foreground",
+                        )}
+                      />
+                    </DropdownMenuItem>
+                    {link.dividerAfter && <DropdownMenuSeparator className="mx-2 my-1.5 bg-border" />}
+                  </Fragment>
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
