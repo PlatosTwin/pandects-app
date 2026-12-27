@@ -78,8 +78,10 @@ function saveManifest(dump: DumpInfo) {
   void downloadManifest(dump.manifest);
 }
 
-function LatestActions({ dump, onCopied }: { dump: DumpInfo; onCopied: () => void }) {
+function LatestActions({ dump, onCopied }: { dump: DumpInfo; onCopied: (ok: boolean) => void }) {
   const { copy, state } = useCopyToClipboard();
+  const feedback =
+    state === "copied" ? "Copied to clipboard" : state === "failed" ? "Copy failed. Try again." : "";
   return (
     <div>
       <a
@@ -119,23 +121,18 @@ function LatestActions({ dump, onCopied }: { dump: DumpInfo; onCopied: () => voi
         aria-label="Copy wget command for latest SQL"
         onClick={async () => {
           if (!dump.sql) return;
-          await copy(`wget ${dump.sql}`);
-          onCopied();
+          const ok = await copy(`wget ${dump.sql}`);
+          onCopied(ok);
         }}
       >
         <Terminal aria-hidden="true" />
         <span>
           <strong>Copy wget</strong>
-          <small aria-live="polite">
-            {state === "copied"
-              ? "Copied to clipboard"
-              : state === "failed"
-                ? "Copy failed. Try again."
-                : "Download the latest version in a terminal"}
-          </small>
+          <small>{feedback || "Download the latest version in a terminal"}</small>
         </span>
         {state === "copied" ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
       </button>
+      <span className="sr-only" role="status" aria-label="Copy wget">{feedback}</span>
     </div>
   );
 }

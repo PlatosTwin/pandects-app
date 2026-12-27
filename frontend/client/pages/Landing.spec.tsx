@@ -56,6 +56,7 @@ describe("Daylight homepage", () => {
     fireEvent.change(slider, { target: { value: "0" } });
     expect(slider.getAttribute("aria-valuetext")).toBe("2024, 1,020 agreements");
     expect(screen.getByRole("status").textContent).toContain("1,020");
+    expect(screen.getByRole("status").getAttribute("aria-live")).toBe("off");
   });
 
   it("pairs the three newest versions with immutable manifests and tolerates missing counts", () => {

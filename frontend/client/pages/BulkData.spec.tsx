@@ -71,7 +71,24 @@ describe("BulkData", () => {
       fireEvent.click(latest.getByRole("button", { name: "Copy wget command for latest SQL" }));
     });
     expect(writeText).toHaveBeenCalledWith(`wget ${sql}`);
-    expect(latest.getByText("Copied to clipboard")).toBeTruthy();
+    expect(latest.getByRole("status", { name: "Copy wget" }).textContent).toBe("Copied to clipboard");
+    expect(mocks.trackEvent).toHaveBeenCalledWith("bulk_copy_click", {
+      copy_target: "wget_latest",
+    });
+  });
+
+  it("announces a failed copy separately from the button and still tracks the click", async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error("Clipboard unavailable"));
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    mocks.dumps = [{ timestamp: "latest", sql: "https://bulk.example/latest.sql.gz" }];
+    renderPage();
+    const latest = within(screen.getByRole("region", { name: "Latest version" }));
+    const button = latest.getByRole("button", { name: "Copy wget command for latest SQL" });
+    const status = latest.getByRole("status", { name: "Copy wget" });
+    expect(button.contains(status)).toBe(false);
+    await act(async () => { fireEvent.click(button); });
+    expect(status.textContent).toBe("Copy failed. Try again.");
+    expect(button.textContent).toContain(status.textContent);
     expect(mocks.trackEvent).toHaveBeenCalledWith("bulk_copy_click", {
       copy_target: "wget_latest",
     });

@@ -19,7 +19,7 @@ export function AgreementsByYear({ years, loading, retry }: AgreementsByYearProp
       <figcaption>
         <span>Agreements by year</span>
         {selected && (
-          <output>
+          <output aria-live="off">
             {selected.year} &nbsp;·&nbsp; {formatNumber(selected.processed)}
           </output>
         )}
