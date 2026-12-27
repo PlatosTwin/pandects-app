@@ -16,10 +16,11 @@
 
 .landing-overview {
   align-items: center;
+  min-height: min(29.5vw, 428px);
   padding-block: clamp(36px, 4.7vw, 72px);
 
   h1 {
-    font-size: clamp(30px, 3.55vw, 51px);
+    font-size: clamp(30px, 2.95vw, 42px);
     line-height: 1.12;
     font-weight: 560;
     letter-spacing: -0.048em;
@@ -38,7 +39,7 @@
   display: block;
   margin: 0 0 12px -0.04em;
   color: hsl(var(--vermilion));
-  font-size: clamp(76px, 10.2vw, 148px);
+  font-size: clamp(76px, 8.35vw, 120px);
   font-weight: 540;
   letter-spacing: -0.052em;
   line-height: 0.97;
