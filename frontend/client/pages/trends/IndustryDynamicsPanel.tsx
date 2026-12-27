@@ -81,7 +81,7 @@ export function IndustryDynamicsPanel({
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <ChartPanel
         id={compositionDescriptionId}
         title="Industry Composition Over Time"
@@ -158,7 +158,7 @@ export function IndustryDynamicsPanel({
         footnote={
           <>
             Share of these five industries in the latest year:{" "}
-            <span className="font-mono tabular-nums text-foreground">
+            <span className="font-medium tabular-nums text-foreground">
               {concentrationTrend.data.length > 0
                 ? formatPercent(
                     concentrationTrend.data[concentrationTrend.data.length - 1].share,

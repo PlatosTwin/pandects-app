@@ -107,7 +107,7 @@ export function ClampedText({
       <div
         ref={ref}
         className={cn(
-          "whitespace-pre-line text-sm leading-relaxed text-foreground/90",
+          "whitespace-pre-line wrap-anywhere text-sm leading-relaxed text-foreground/90",
           !expanded && clampClass,
         )}
       >

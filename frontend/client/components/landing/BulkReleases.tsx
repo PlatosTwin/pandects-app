@@ -1,0 +1,70 @@
+import { ArrowRight, ArrowUpRight } from "lucide-react";
+import { Link } from "react-router-dom";
+import type { DumpInfo } from "@shared/insights";
+import { ExternalLink } from "@/components/ui/external-link";
+import { useChangelog } from "@/hooks/use-insights";
+import { trackEvent } from "@/lib/analytics";
+import { formatDateValue, formatNumberValue } from "@/lib/format-utils";
+
+export function BulkReleases({ dumps }: { dumps: DumpInfo[] }) {
+  const { data, isPending, refetch } = useChangelog();
+  const releases = data?.releases.slice(0, 3);
+
+  return (
+    <section className="bulk-releases" aria-labelledby="bulk-releases-title">
+      <div className="release-heading">
+        <h2 id="bulk-releases-title">Bulk releases</h2>
+        <Link
+          to="/bulk-data"
+          onClick={() =>
+            trackEvent("landing_cta_click", { cta: "All downloads", to_path: "/bulk-data" })
+          }
+        >
+          All downloads <ArrowRight size={15} aria-hidden="true" />
+        </Link>
+      </div>
+      {releases?.length ? (
+        <table aria-labelledby="bulk-releases-title">
+          <thead>
+            <tr>
+              <th scope="col">Version</th>
+              <th scope="col">Agreements</th>
+              <th scope="col">Sections</th>
+              <th scope="col"><span className="sr-only">Manifest</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {releases.map((release) => {
+              const counts = release.stats?.row_counts;
+              // The "latest" alias changes at every release. Link to a fixed version.
+              const manifest = dumps.find(
+                (dump) => dump.timestamp !== "latest" && dump.sha256 === release.dump_sha256,
+              )?.manifest;
+              return (
+                <tr key={release.dump_key}>
+                  <th scope="row">{formatDateValue(release.version)}</th>
+                  <td>{formatNumberValue(counts?.agreement_index_summary)}</td>
+                  <td>{formatNumberValue(counts?.sections)}</td>
+                  <td>
+                    {manifest && (
+                      <ExternalLink href={manifest} hideIcon>
+                        <span className="sr-only">Manifest for {release.version}</span>
+                        <ArrowUpRight size={15} aria-hidden="true" />
+                      </ExternalLink>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      ) : (
+        <div className="landing-status" aria-busy={isPending}>
+          {isPending ? "Loading releases…" : (
+            <p>Release history is unavailable. <button onClick={() => void refetch()}>Try again</button></p>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

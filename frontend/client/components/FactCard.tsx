@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { Link } from "react-router-dom";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, ArrowUpRight } from "lucide-react";
 
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { cn } from "@/lib/utils";
@@ -20,7 +20,7 @@ export interface FactCardProps {
 }
 
 /**
- * Small bordered card: icon, eyebrow, title, one or two sentences, and an
+ * An icon, eyebrow, title, one or two sentences, and an
  * optional link. Used for channel lists, feature facts and "next step" cards.
  */
 export function FactCard({
@@ -33,22 +33,22 @@ export function FactCard({
   className,
   children,
 }: FactCardProps) {
+  const external = href?.startsWith("http");
+  const Arrow = external ? ArrowUpRight : ArrowRight;
   // On phones the icon sits beside the text so a stack of cards stays short;
   // from sm up it sits above the text.
   const body = (
     <div className="flex items-start gap-4 sm:block">
       {Icon ? (
-        <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary sm:mb-3">
-          <Icon className="h-4 w-4" aria-hidden="true" />
-        </span>
+        <Icon className="mt-0.5 size-5 shrink-0 text-foreground sm:mb-3" strokeWidth={1.7} aria-hidden="true" />
       ) : null}
       <div className="min-w-0">
         {eyebrow ? <Eyebrow className="mb-1">{eyebrow}</Eyebrow> : null}
-        <Title className="flex items-center gap-1.5 text-base font-semibold tracking-tight text-foreground">
+        <Title className="flex items-center justify-between gap-2 text-base font-[550] tracking-tight text-foreground group-hover:text-primary">
           {title}
           {href ? (
-            <ArrowRight
-              className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5"
+            <Arrow
+              className="size-4 shrink-0"
               aria-hidden="true"
             />
           ) : null}
@@ -64,15 +64,14 @@ export function FactCard({
   );
 
   const frame = cn(
-    "block rounded-xl border border-border bg-card shadow-raised p-5",
+    "block border-t border-border py-4",
     href &&
-      "group surface-interactive hover:border-primary/40 hover:bg-accent/30 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+      "group transition-colors hover:border-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
     className,
   );
 
   if (!href) return <div className={frame}>{body}</div>;
   if (/^(https?:|mailto:)/.test(href)) {
-    const external = href.startsWith("http");
     return (
       <a
         href={href}

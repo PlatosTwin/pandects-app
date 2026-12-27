@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { AuthContext } from "@/contexts/AuthContext";
 import About from "./About";
 import Landing from "./Landing";
+import Footer from "@/components/Footer";
 import NotFound from "./NotFound";
 
 type AuthStatus = "loading" | "anonymous" | "authenticated";
@@ -35,8 +36,18 @@ function render(page: ComponentType, status: AuthStatus) {
   );
 }
 
+// The footer exposes the research pages even before the header menus hydrate.
+function PublicHome() {
+  return (
+    <>
+      <Landing />
+      <Footer />
+    </>
+  );
+}
+
 describe.each([
-  ["Landing", Landing, ["/agreement-index", "/bulk-data", "/search", "/taxonomy"]],
+  ["Landing", PublicHome, ["/agreement-index", "/bulk-data", "/search", "/taxonomy"]],
   ["About", About, ["/agreement-index", "/bulk-data"]],
   ["NotFound", NotFound, ["/search"]],
 ] as const)("%s public links", (_name, page, links) => {

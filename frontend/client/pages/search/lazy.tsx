@@ -35,7 +35,7 @@ export function SearchSidebarFallback({ variant = "rail" }: { variant?: "rail" |
   );
   if (variant === "sheet") return content;
   return (
-    <div className="sticky top-[calc(4rem+var(--search-bar-h,0px))] hidden h-[calc(100vh-4rem-var(--search-bar-h,0px))] w-64 shrink-0 self-start border-r border-border bg-card lg:block xl:w-72 2xl:w-80">
+    <div className="sticky top-[calc(4rem+var(--search-bar-h,0px))] hidden h-[calc(100vh-4rem-var(--search-bar-h,0px))] w-64 shrink-0 self-start border-r border-border bg-muted/50 lg:block xl:w-72 2xl:w-80">
       {content}
     </div>
   );
@@ -52,10 +52,10 @@ export function SearchPaginationFallback() {
 
 export function SearchResultsTableFallback() {
   return (
-    <div className="space-y-3" aria-hidden="true">
+    <div className="divide-y divide-border" aria-hidden="true">
       {Array.from({ length: 4 }).map((_, index) => (
-        <div key={index} className="rounded-lg border border-border bg-card shadow-raised p-4">
-          <Skeleton className="h-4 w-64" />
+        <div key={index} className="py-5 pl-7">
+          <Skeleton className="h-4 w-64 max-w-full" />
           <Skeleton className="mt-3 h-5 w-80 max-w-full" />
           <Skeleton className="mt-3 h-4 w-full" />
           <Skeleton className="mt-2 h-4 w-11/12" />
@@ -68,7 +68,7 @@ export function SearchResultsTableFallback() {
 
 export function TransactionResultsFallback() {
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-card shadow-raised" aria-hidden="true">
+    <div className="overflow-hidden border-b border-border" aria-hidden="true">
       <Skeleton className="h-9 w-full rounded-none" />
       {Array.from({ length: 8 }).map((_, index) => (
         <div key={index} className="flex gap-4 border-t border-border px-4 py-3">

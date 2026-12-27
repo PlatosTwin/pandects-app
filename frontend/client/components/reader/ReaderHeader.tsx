@@ -110,12 +110,12 @@ export function ReaderHeader({
       className="sticky top-16 z-30 border-b border-border bg-background print:hidden"
     >
       <div className="app-frame">
-        <div className="relative flex h-12 items-center gap-1 sm:gap-2">
+        <div className="relative flex h-12 items-center gap-1 sm:h-14 sm:gap-2">
           <ReaderBackLink origin={origin} compact={isMobile} />
           <div className="flex min-w-0 flex-1 items-baseline gap-1.5">
             <h1
               id="agreement-reader-title"
-              className="min-w-0 truncate text-base font-semibold text-foreground sm:text-lg"
+              className="min-w-0 truncate text-base font-semibold tracking-tight text-foreground sm:text-lg"
               title={showAcquirer ? `${title}, acquired by ${acquirerName}` : title}
             >
               {title}
@@ -163,7 +163,7 @@ export function ReaderHeader({
             size="sm"
             className={cn(
               isMobile ? iconButtonClass : labeledButtonClass,
-              showContentsPanel && "bg-accent/60 text-foreground",
+              showContentsPanel && "bg-primary/10 text-primary",
             )}
             onClick={onToggleContents}
             aria-expanded={isDesktopContents ? contentsOpen : undefined}

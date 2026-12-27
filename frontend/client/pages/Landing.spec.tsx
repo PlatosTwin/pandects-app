@@ -1,0 +1,87 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DOCS_HOME_URL, DOCS_MCP_SETUP_URL } from "@/components/navigation-links";
+import { keys } from "@/lib/query-keys";
+import Landing from "./Landing";
+
+const client = new QueryClient({
+  defaultOptions: { queries: { enabled: false, staleTime: Infinity, retry: false } },
+});
+
+function renderPage() {
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <Landing />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+afterEach(() => {
+  cleanup();
+  client.clear();
+  vi.unstubAllGlobals();
+});
+
+describe("Daylight homepage", () => {
+  it("offers all three access routes in order even before data loads", () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    renderPage();
+    const nav = screen.getByRole("navigation", { name: "Get the data" });
+    expect(within(nav).getAllByRole("link").map((a) => a.getAttribute("href")))
+      .toEqual([DOCS_MCP_SETUP_URL, DOCS_HOME_URL, "/bulk-data"]);
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("M&A agreements");
+  });
+
+  it("counts indexed agreements and updates the highlighted year and accessible count together", () => {
+    client.setQueryData(keys.agreements.statusSummary, {
+      years: [
+        { year: 2025, color: "green", count: 274 },
+        { year: 2024, color: "green", count: 1020 },
+        { year: 2024, color: "gray", count: 50 },
+      ],
+    });
+    client.setQueryData(keys.dumps, []);
+    client.setQueryData(keys.changelog, { releases: [] });
+    renderPage();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("1,294");
+    expect(screen.getByText(/SEC filings, 2024–2025/)).toBeTruthy();
+    const slider = screen.getByRole("slider", { name: "Agreements by year" });
+    expect(slider.getAttribute("aria-valuetext")).toBe("2025, 274 agreements");
+    fireEvent.change(slider, { target: { value: "0" } });
+    expect(slider.getAttribute("aria-valuetext")).toBe("2024, 1,020 agreements");
+    expect(screen.getByRole("status").textContent).toContain("1,020");
+  });
+
+  it("pairs the three newest versions with immutable manifests and tolerates missing counts", () => {
+    client.setQueryData(keys.agreements.statusSummary, { years: [] });
+    client.setQueryData(keys.dumps, [
+      { timestamp: "latest", size_bytes: 3842424090, sha256: "abc", manifest: "/latest" },
+      { timestamp: "public_2026-12-26", sha256: "abc", manifest: "/dated" },
+    ]);
+    client.setQueryData(keys.changelog, {
+      releases: [2026, 2025, 2024, 2023].map((year) => ({
+        version: `${year}-12-26`,
+        dump_key: String(year),
+        dump_sha256: year === 2026 ? "abc" : String(year),
+        stats: year === 2026
+          ? { row_counts: { agreement_index_summary: 13001, agreements: 17000, sections: 245990 } }
+          : null,
+      })),
+    });
+    renderPage();
+    expect(screen.getByText("MariaDB · 3.84 GB compressed")).toBeTruthy();
+    const table = within(screen.getByRole("table", { name: "Bulk releases" }));
+    expect(table.getAllByRole("row")).toHaveLength(4);
+    expect(table.getByRole("link").getAttribute("href")).toBe("/dated");
+    expect(table.getByText("13,001")).toBeTruthy();
+    expect(table.getByText("245,990")).toBeTruthy();
+    expect(table.queryByText(/2023/)).toBeNull();
+    expect(table.getAllByText("—")).toHaveLength(4);
+  });
+});

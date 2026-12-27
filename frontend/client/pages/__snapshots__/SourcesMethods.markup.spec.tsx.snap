@@ -1,11 +1,11 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`SourcesMethods markup > renders the same static markup 1`] = `
-"<div class="app-frame flex-1 py-8">
+"<div class="app-frame flex-1 py-6 sm:py-9 lg:py-11">
 <div class="mx-auto max-w-[1008px]">
 <header class="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
 <div class="min-w-0">
-<h1 class="text-[clamp(1.625rem,1.25rem+1.25vw,2rem)] font-semibold leading-tight tracking-tight text-foreground">Sources &amp; Methods</h1>
+<h1 class="text-[clamp(1.75rem,1.25rem+1.6vw,2.5rem)] font-[560] leading-[1.15] tracking-[-0.045em] text-foreground">Sources &amp; Methods</h1>
 </div>
 </header>
 <div class="lg:grid lg:grid-cols-[240px_minmax(0,720px)] lg:gap-12 print:block">
@@ -52,98 +52,89 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 </div>
 </aside>
 <div class="min-w-0">
-<article class="space-y-12 min-w-0">
+<article class="min-w-0 space-y-12 leading-relaxed wrap-anywhere">
 <section id="overview" class="scroll-mt-32 space-y-4" aria-labelledby="overview-heading">
-<h2 id="overview-heading" class="text-xl font-semibold tracking-tight text-foreground">Overview</h2>
+<div class="flex items-center gap-3">
+<div class="min-w-0">
+<h2 id="overview-heading" class="scroll-mt-24 text-xl font-[580] tracking-[-0.035em] text-foreground">Overview</h2>
+</div>
+</div>
 <p class="prose-copy">Pandects sources agreements from the SEC&#x27;s EDGAR database, then runs each agreement through a purpose-built pipeline that turns text and messy HTML into clean, taxonomized XML. Conceptually, our pipeline solves several distinct problems.</p>
-<div class="rounded-2xl border border-border bg-card shadow-raised p-3 sm:p-4">
-<div aria-hidden="true" class="hidden gap-3 border-b border-border px-3 pb-3 md:grid md:grid-cols-[1.5rem_1fr_1fr]">
-<span>
-</span>
-<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">The Status Quo</p>
-<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground px-3">The Pandects Standard</p>
+<div class="border-y border-border">
+<div aria-hidden="true" class="hidden gap-6 border-b border-border py-3 text-sm font-medium md:grid md:grid-cols-2">
+<span class="text-muted-foreground">The Status Quo</span>
+<span class="text-primary">The Pandects Standard</span>
 </div>
-<ol role="list" class="space-y-3 pt-3" aria-label="Status quo versus Pandects standard comparisons">
-<li class="grid gap-3 rounded-xl border border-border bg-background/60 p-3 text-sm md:grid-cols-[1.5rem_1fr_1fr]">
-<span aria-hidden="true" class="hidden h-6 w-6 items-center justify-center rounded-full bg-muted text-xs font-semibold tabular-nums text-muted-foreground md:mt-2 md:flex">1</span>
-<div class="min-w-0 md:py-2.5">
-<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground mb-1 md:hidden" aria-hidden="true">The Status Quo</p>
-<span class="sr-only">Status quo: </span>
-<div class="font-semibold text-foreground">No Scalable Filtering</div>
-<p class="mt-1 prose-copy">Finding definitive M&amp;A agreements in EDGAR is like finding a needle in a haystack.</p>
+<ol role="list" class="divide-y divide-border" aria-label="Status quo versus Pandects standard comparisons">
+<li class="grid gap-3 py-5 text-sm md:grid-cols-2 md:gap-6">
+<div>
+<div class="mb-1 text-xs text-muted-foreground md:sr-only">The Status Quo</div>
+<div class="text-base font-[550] tracking-tight">No Scalable Filtering</div>
+<p class="mt-1 leading-relaxed text-muted-foreground">Finding definitive M&amp;A agreements in EDGAR is like finding a needle in a haystack.</p>
 </div>
-<div class="min-w-0 rounded-lg bg-success/10 px-3 py-2.5">
-<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground mb-1 md:hidden" aria-hidden="true">The Pandects Standard</p>
-<span class="sr-only">Pandects standard: </span>
-<div class="font-semibold text-foreground">Automated Identification</div>
-<p class="mt-1 text-foreground">We parse through Exhibit 2 and Exhibit 10 filings at scale and use machine learning to identify those that represent definitive merger agreements.</p>
+<div>
+<div class="mb-1 text-xs text-primary md:sr-only">The Pandects Standard</div>
+<div class="text-base font-[550] tracking-tight text-primary">Automated Identification</div>
+<p class="mt-1 leading-relaxed prose-copy">We parse through Exhibit 2 and Exhibit 10 filings at scale and use machine learning to identify those that represent definitive merger agreements.</p>
 </div>
 </li>
-<li class="grid gap-3 rounded-xl border border-border bg-background/60 p-3 text-sm md:grid-cols-[1.5rem_1fr_1fr]">
-<span aria-hidden="true" class="hidden h-6 w-6 items-center justify-center rounded-full bg-muted text-xs font-semibold tabular-nums text-muted-foreground md:mt-2 md:flex">2</span>
-<div class="min-w-0 md:py-2.5">
-<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground mb-1 md:hidden" aria-hidden="true">The Status Quo</p>
-<span class="sr-only">Status quo: </span>
-<div class="font-semibold text-foreground">Messy HTML</div>
-<p class="mt-1 prose-copy">Existing datasets provide only links to raw SEC filings, forcing researchers to build their own parsers to extract text and identify articles and sections.</p>
+<li class="grid gap-3 py-5 text-sm md:grid-cols-2 md:gap-6">
+<div>
+<div class="mb-1 text-xs text-muted-foreground md:sr-only">The Status Quo</div>
+<div class="text-base font-[550] tracking-tight">Messy HTML</div>
+<p class="mt-1 leading-relaxed text-muted-foreground">Existing datasets provide only links to raw SEC filings, forcing researchers to build their own parsers to extract text and identify articles and sections.</p>
 </div>
-<div class="min-w-0 rounded-lg bg-success/10 px-3 py-2.5">
-<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground mb-1 md:hidden" aria-hidden="true">The Pandects Standard</p>
-<span class="sr-only">Pandects standard: </span>
-<div class="font-semibold text-foreground">Clean, Normalized XML</div>
-<p class="mt-1 text-foreground">We use machine learning to normalize every agreement into standardized XML, stripping away the HTML mess so researchers don&#x27;t have to invent their own parsing logic.</p>
+<div>
+<div class="mb-1 text-xs text-primary md:sr-only">The Pandects Standard</div>
+<div class="text-base font-[550] tracking-tight text-primary">Clean, Normalized XML</div>
+<p class="mt-1 leading-relaxed prose-copy">We use machine learning to normalize every agreement into standardized XML, stripping away the HTML mess so researchers don&#x27;t have to invent their own parsing logic.</p>
 </div>
 </li>
-<li class="grid gap-3 rounded-xl border border-border bg-background/60 p-3 text-sm md:grid-cols-[1.5rem_1fr_1fr]">
-<span aria-hidden="true" class="hidden h-6 w-6 items-center justify-center rounded-full bg-muted text-xs font-semibold tabular-nums text-muted-foreground md:mt-2 md:flex">3</span>
-<div class="min-w-0 md:py-2.5">
-<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground mb-1 md:hidden" aria-hidden="true">The Status Quo</p>
-<span class="sr-only">Status quo: </span>
-<div class="font-semibold text-foreground">A Sea of Sections</div>
-<p class="mt-1 prose-copy">Whether working with raw or structured text, it&#x27;s challenging to classify sections at scale, and existing datasets don&#x27;t offer taxonomies.</p>
+<li class="grid gap-3 py-5 text-sm md:grid-cols-2 md:gap-6">
+<div>
+<div class="mb-1 text-xs text-muted-foreground md:sr-only">The Status Quo</div>
+<div class="text-base font-[550] tracking-tight">A Sea of Sections</div>
+<p class="mt-1 leading-relaxed text-muted-foreground">Whether working with raw or structured text, it&#x27;s challenging to classify sections at scale, and existing datasets don&#x27;t offer taxonomies.</p>
 </div>
-<div class="min-w-0 rounded-lg bg-success/10 px-3 py-2.5">
-<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground mb-1 md:hidden" aria-hidden="true">The Pandects Standard</p>
-<span class="sr-only">Pandects standard: </span>
-<div class="font-semibold text-foreground">Rigorous Taxonomy</div>
-<p class="mt-1 text-foreground">We use machine learning to classify sections into a specific section taxonomy, making it effortless to query specific section types across thousands of deals.</p>
+<div>
+<div class="mb-1 text-xs text-primary md:sr-only">The Pandects Standard</div>
+<div class="text-base font-[550] tracking-tight text-primary">Rigorous Taxonomy</div>
+<p class="mt-1 leading-relaxed prose-copy">We use machine learning to classify sections into a specific section taxonomy, making it effortless to query specific section types across thousands of deals.</p>
 </div>
 </li>
-<li class="grid gap-3 rounded-xl border border-border bg-background/60 p-3 text-sm md:grid-cols-[1.5rem_1fr_1fr]">
-<span aria-hidden="true" class="hidden h-6 w-6 items-center justify-center rounded-full bg-muted text-xs font-semibold tabular-nums text-muted-foreground md:mt-2 md:flex">4</span>
-<div class="min-w-0 md:py-2.5">
-<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground mb-1 md:hidden" aria-hidden="true">The Status Quo</p>
-<span class="sr-only">Status quo: </span>
-<div class="font-semibold text-foreground">Missing Deal Context</div>
-<p class="mt-1 prose-copy">Structured text is of limited use without metadata on deal value, industry codes, and buyer types, and existing datasets don&#x27;t provide this metadata.</p>
+<li class="grid gap-3 py-5 text-sm md:grid-cols-2 md:gap-6">
+<div>
+<div class="mb-1 text-xs text-muted-foreground md:sr-only">The Status Quo</div>
+<div class="text-base font-[550] tracking-tight">Missing Deal Context</div>
+<p class="mt-1 leading-relaxed text-muted-foreground">Structured text is of limited use without metadata on deal value, industry codes, and buyer types, and existing datasets don&#x27;t provide this metadata.</p>
 </div>
-<div class="min-w-0 rounded-lg bg-success/10 px-3 py-2.5">
-<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground mb-1 md:hidden" aria-hidden="true">The Pandects Standard</p>
-<span class="sr-only">Pandects standard: </span>
-<div class="font-semibold text-foreground">LLM-Enriched Data</div>
-<p class="mt-1 text-foreground">We use LLMs to extract and incorporate deal-specific context—including consideration amounts, NAICS codes, and PE involvement—directly into the dataset.</p>
+<div>
+<div class="mb-1 text-xs text-primary md:sr-only">The Pandects Standard</div>
+<div class="text-base font-[550] tracking-tight text-primary">LLM-Enriched Data</div>
+<p class="mt-1 leading-relaxed prose-copy">We use LLMs to extract and incorporate deal-specific context—including consideration amounts, NAICS codes, and PE involvement—directly into the dataset.</p>
 </div>
 </li>
-<li class="grid gap-3 rounded-xl border border-border bg-background/60 p-3 text-sm md:grid-cols-[1.5rem_1fr_1fr]">
-<span aria-hidden="true" class="hidden h-6 w-6 items-center justify-center rounded-full bg-muted text-xs font-semibold tabular-nums text-muted-foreground md:mt-2 md:flex">5</span>
-<div class="min-w-0 md:py-2.5">
-<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground mb-1 md:hidden" aria-hidden="true">The Status Quo</p>
-<span class="sr-only">Status quo: </span>
-<div class="font-semibold text-foreground">Static Snapshots</div>
-<p class="mt-1 prose-copy">Traditional legal corpora are frozen in time, losing relevance within a few years of publication.</p>
+<li class="grid gap-3 py-5 text-sm md:grid-cols-2 md:gap-6">
+<div>
+<div class="mb-1 text-xs text-muted-foreground md:sr-only">The Status Quo</div>
+<div class="text-base font-[550] tracking-tight">Static Snapshots</div>
+<p class="mt-1 leading-relaxed text-muted-foreground">Traditional legal corpora are frozen in time, losing relevance within a few years of publication.</p>
 </div>
-<div class="min-w-0 rounded-lg bg-success/10 px-3 py-2.5">
-<p class="text-xs font-medium uppercase tracking-wider text-muted-foreground mb-1 md:hidden" aria-hidden="true">The Pandects Standard</p>
-<span class="sr-only">Pandects standard: </span>
-<div class="font-semibold text-foreground">Monthly Updates</div>
-<p class="mt-1 text-foreground">Our pipeline runs every month, ensuring the Pandects dataset remains in sync with the latest market activity.</p>
+<div>
+<div class="mb-1 text-xs text-primary md:sr-only">The Pandects Standard</div>
+<div class="text-base font-[550] tracking-tight text-primary">Monthly Updates</div>
+<p class="mt-1 leading-relaxed prose-copy">Our pipeline runs every month, ensuring the Pandects dataset remains in sync with the latest market activity.</p>
 </div>
 </li>
 </ol>
 </div>
 </section>
 <section id="data-pipeline-architecture" class="scroll-mt-32 space-y-4" aria-labelledby="data-pipeline-architecture-heading">
-<h2 id="data-pipeline-architecture-heading" class="text-xl font-semibold tracking-tight text-foreground">Pipeline Architecture</h2>
+<div class="flex items-center gap-3">
+<div class="min-w-0">
+<h2 id="data-pipeline-architecture-heading" class="scroll-mt-24 text-xl font-[580] tracking-[-0.035em] text-foreground">Pipeline Architecture</h2>
+</div>
+</div>
 <p class="prose-copy">Our pipeline takes raw EDGAR filings and produces clean XML, structured sections, and taxonomy labels. We use three ML models plus targeted LLM calls where they are the better tool. We use <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2 hover:underline" href="https://dagster.io/">Dagster<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
 <path d="M7 7h10v10">
 </path>
@@ -161,15 +152,15 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 </a>.</p>
 <div class="relative">
 <div aria-hidden="true" class="pointer-events-none absolute left-4 -translate-x-1/2 w-[2px]" style="top:0;height:0">
-<div class="absolute left-0 top-0 h-full w-full bg-[linear-gradient(to_bottom,hsl(var(--border)/0.6)_0,hsl(var(--border)/0.6)_6px,transparent_6px,transparent_12px)] bg-size-[2px_12px] bg-repeat-y">
+<div class="absolute left-0 top-0 h-full w-full bg-border">
 </div>
-<div class="absolute left-0 top-0 h-full w-full origin-top bg-linear-to-b from-success/40 via-success/80 to-success shadow-[0_0_10px_hsl(var(--success)/0.35)]" style="transform:scaleY(0)">
+<div class="absolute left-0 top-0 h-full w-full origin-top bg-primary" style="transform:scaleY(0)">
 </div>
 </div>
 <ol class="space-y-8" aria-label="Pipeline steps">
-<li class="relative flex gap-4">
-<div class="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-xs font-semibold text-muted-foreground before:absolute before:left-full before:top-1/2 before:h-px before:w-3 before:-translate-y-1/2 before:bg-border/70">1</div>
-<div class="space-y-2">
+<li class="relative flex gap-3 sm:gap-4">
+<div class="relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-sm font-medium text-primary">1</div>
+<div class="min-w-0 space-y-2 wrap-anywhere">
 <div class="flex flex-wrap items-center gap-2">
 <span class="font-mono text-sm font-semibold text-foreground">Ingestion</span>
 <a href="#exhibit-model" class="inline-flex items-center rounded-full border py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 text-[11px] text-foreground hover:border-primary/40">Exhibit Model</a>
@@ -177,9 +168,9 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <p class="text-sm prose-copy">Identifies new definitive agreements and stages links to the raw content on EDGAR for processing.</p>
 </div>
 </li>
-<li class="relative flex gap-4">
-<div class="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-xs font-semibold text-muted-foreground before:absolute before:left-full before:top-1/2 before:h-px before:w-3 before:-translate-y-1/2 before:bg-border/70">2</div>
-<div class="space-y-2">
+<li class="relative flex gap-3 sm:gap-4">
+<div class="relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-sm font-medium text-primary">2</div>
+<div class="min-w-0 space-y-2 wrap-anywhere">
 <div class="flex flex-wrap items-center gap-2">
 <span class="font-mono text-sm font-semibold text-foreground">Normalization</span>
 <span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-xs border-border bg-popover text-xs text-foreground shadow-overlay&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-xs border-border bg-popover text-xs text-foreground shadow-overlay&quot;}" data-delay="300">
@@ -189,7 +180,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <a href="#page-classifier-model" class="inline-flex items-center rounded-full border py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 text-[11px] text-foreground hover:border-primary/40">Page Classifier Model</a>
 </div>
 <p class="text-sm prose-copy">Splits agreements into pages, sanitizes HTML, and classifies each as <span class="font-mono text-xs text-foreground">front_matter</span>, <span class="font-mono text-xs text-foreground">toc</span>, <span class="font-mono text-xs text-foreground">body</span>, <span class="font-mono text-xs text-foreground">sig</span>, or <span class="font-mono text-xs text-foreground">back_matter</span>.</p>
-<div class="rounded-xl border border-border bg-muted/30 p-4">
+<div class="rounded-lg bg-muted p-4">
 <div class="grid gap-4 md:grid-cols-2">
 <div>
 <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground flex items-center gap-2">Before<span class="inline-flex items-center rounded-full border py-0.5 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 font-mono font-normal text-[10px] text-muted-foreground">HTML</span>
@@ -214,15 +205,15 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 </div>
 </div>
 </li>
-<li class="relative flex gap-4">
-<div class="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-xs font-semibold text-muted-foreground before:absolute before:left-full before:top-1/2 before:h-px before:w-3 before:-translate-y-1/2 before:bg-border/70">3</div>
-<div class="space-y-3">
+<li class="relative flex gap-3 sm:gap-4">
+<div class="relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-sm font-medium text-primary">3</div>
+<div class="min-w-0 space-y-3 wrap-anywhere">
 <div class="flex flex-wrap items-center gap-2">
 <span class="font-mono text-sm font-semibold text-foreground">Tagging</span>
 <a href="#tagging-model" class="inline-flex items-center rounded-full border py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 text-[11px] text-foreground hover:border-primary/40">Tagging Model</a>
 </div>
 <p class="text-sm prose-copy">Applies the tagging model to <span class="font-mono text-xs text-foreground">body</span> pages, marking articles, sections, and page numbers.</p>
-<div class="rounded-xl border border-border bg-muted/30 p-4">
+<div class="rounded-lg bg-muted p-4">
 <div class="grid gap-4 md:grid-cols-2">
 <div>
 <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground flex items-center gap-2">Before<span class="inline-flex items-center rounded-full border py-0.5 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 font-mono font-normal text-[10px] text-muted-foreground">Plain Text</span>
@@ -248,16 +239,16 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 </div>
 </div>
 </li>
-<li class="relative flex gap-4">
-<div class="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-xs font-semibold text-muted-foreground before:absolute before:left-full before:top-1/2 before:h-px before:w-3 before:-translate-y-1/2 before:bg-border/70">4</div>
-<div class="space-y-3">
+<li class="relative flex gap-3 sm:gap-4">
+<div class="relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-sm font-medium text-primary">4</div>
+<div class="min-w-0 space-y-3 wrap-anywhere">
 <div class="font-mono text-sm font-semibold text-foreground">XML Generation</div>
 <p class="text-sm prose-copy">Converts tagged body pages into agreement XML, applying a small set of rule-checked repairs for common tagging slips (such as a stray number tagged as a heading or the same heading tagged twice), and upserts section records into the sections table.</p>
 </div>
 </li>
-<li class="relative flex gap-4">
-<div class="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-xs font-semibold text-muted-foreground before:absolute before:left-full before:top-1/2 before:h-px before:w-3 before:-translate-y-1/2 before:bg-border/70">5</div>
-<div class="space-y-3">
+<li class="relative flex gap-3 sm:gap-4">
+<div class="relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-sm font-medium text-primary">5</div>
+<div class="min-w-0 space-y-3 wrap-anywhere">
 <div class="flex flex-wrap items-center gap-2">
 <span class="font-mono text-sm font-semibold text-foreground">XML Repair Loop</span>
 <span class="inline-flex items-center rounded-full border py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 text-[11px] text-foreground">LLM</span>
@@ -265,9 +256,9 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <p class="text-sm prose-copy">When XML validation fails, we send the affected pages to an LLM for repair, reconcile the fixes back into the tagged text, regenerate XML, and repeat until the agreement either validates or is exhausted by the repair pass budget.</p>
 </div>
 </li>
-<li class="relative flex gap-4">
-<div class="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-xs font-semibold text-muted-foreground before:absolute before:left-full before:top-1/2 before:h-px before:w-3 before:-translate-y-1/2 before:bg-border/70">6</div>
-<div class="space-y-2">
+<li class="relative flex gap-3 sm:gap-4">
+<div class="relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-sm font-medium text-primary">6</div>
+<div class="min-w-0 space-y-2 wrap-anywhere">
 <div class="flex flex-wrap items-center gap-2">
 <span class="font-mono text-sm font-semibold text-foreground">Taxonomy</span>
 <span class="inline-flex items-center rounded-full border py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 text-[11px] text-foreground">LLM</span>
@@ -275,9 +266,9 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <p class="text-sm prose-copy">An LLM reads the text of each section and assigns section-level taxonomy labels for cross-agreement analysis. The labels cover part of the agreements.</p>
 </div>
 </li>
-<li class="relative flex gap-4">
-<div class="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-xs font-semibold text-muted-foreground before:absolute before:left-full before:top-1/2 before:h-px before:w-3 before:-translate-y-1/2 before:bg-border/70">7</div>
-<div class="space-y-2">
+<li class="relative flex gap-3 sm:gap-4">
+<div class="relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-sm font-medium text-primary">7</div>
+<div class="min-w-0 space-y-2 wrap-anywhere">
 <div class="flex flex-wrap items-center gap-2">
 <span class="font-mono text-sm font-semibold text-foreground">Metadata</span>
 <span class="inline-flex items-center rounded-full border py-0.5 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-border bg-muted/40 px-2 text-[11px] text-foreground">LLM</span>
@@ -289,7 +280,11 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 </div>
 </section>
 <section id="ml-models" class="scroll-mt-32 space-y-4" aria-labelledby="ml-models-heading">
-<h2 id="ml-models-heading" class="text-xl font-semibold tracking-tight text-foreground">ML Models</h2>
+<div class="flex items-center gap-3">
+<div class="min-w-0">
+<h2 id="ml-models-heading" class="scroll-mt-24 text-xl font-[580] tracking-[-0.035em] text-foreground">ML Models</h2>
+</div>
+</div>
 <div class="prose-copy">While we&#x27;d prefer to outsource all inference tasks to an LLM, Pandects is a small-scale operation run on a shoestring budget, meaning we don&#x27;t have the resources to send hundreds of thousands of pages of agreements to proprietary LLMs—and as of October 2025, <span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-xs border-border bg-popover text-xs text-foreground shadow-overlay&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-xs border-border bg-popover text-xs text-foreground shadow-overlay&quot;}" data-delay="300">
 <button type="button" class="cursor-help appearance-none rounded-sm bg-transparent p-0 text-inherit underline decoration-dotted underline-offset-4 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">open-source models</button>
 <span data-mock="tooltip-content">We tried DeepSeek R1 on NYU&#x27;s HPC clusters, and the results were less than reliable.</span>
@@ -303,7 +298,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <span class="sr-only"> (opens in a new tab)</span>
 </a>.</p>
 <div id="exhibit-model" class="scroll-mt-32 pt-2 space-y-4">
-<h3 class="text-lg font-semibold text-foreground">Exhibit Model</h3>
+<h3 class="text-lg font-[550] tracking-tight text-foreground">Exhibit Model</h3>
 <div class="prose-copy">The Exhibit Model takes as inputs filings from the SEC&#x27;s EDGAR database, and for each filing outputs the probability that that filing represents a definitive merger agreement. To identify filings, we scan the <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2 hover:underline" href="https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data#:~:text=Using%20the%20EDGAR%20index%20files">SEC&#x27;s daily index files<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
 <path d="M7 7h10v10">
 </path>
@@ -323,7 +318,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 </li>
 </ul>
 <div class="prose-copy">Note that the class distributions in training and evaluation are not representative of the class distribution in practice, where the Exhibit Model sees primarily irrelevant filings—one reason we tune for higher precision. Also, the metrics below are for the Exhibit Model itself, not for the end-to-end staging pipeline, which uses deterministic rules to pre-screen filings before they reach the Exhibit Model. That said, in a random sample of <strong>699</strong> non-Exhibit 99 agreements from the DMA Corpus from 2015 onwards, <strong>694</strong> agreements (99.3%) made it through pre-screening, so it is the Exhibit Model—not the earlier deterministic filtering—that does the important selection work.</div>
-<div class="rounded-xl border text-card-foreground shadow-raised transition-shadow duration-200 border-border bg-card p-6 min-h-[820px] sm:min-h-[380px]">
+<div class="rounded-lg border text-card-foreground shadow-raised transition-shadow duration-200 border-border bg-card p-6 min-h-[820px] sm:min-h-[380px]">
 <div class="space-y-4">
 <div class="animate-pulse rounded-md bg-muted h-6 w-48">
 </div>
@@ -339,7 +334,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 </div>
 </div>
 <div id="page-classifier-model" class="scroll-mt-32 pt-2 space-y-4">
-<h3 class="text-lg font-semibold text-foreground">Page Classifier Model</h3>
+<h3 class="text-lg font-[550] tracking-tight text-foreground">Page Classifier Model</h3>
 <div class="prose-copy">The Page Classifier takes as inputs pages from filings identified as definitive merger agreements and outputs for each page the probability that that page belongs to each one of five classes, along with the actual predicted class. We retain the probabilities for the classes to enable validation of low-confidence pages.</div>
 <ul class="list-disc ml-6 space-y-4 prose-copy">
 <li class="space-y-2">
@@ -363,7 +358,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 </li>
 </ul>
 <p class="prose-copy">Below are model performance metrics for the validation run (fit on the train split) and the final holdout test run (fit on train and validation), both with Jev features and guards. The model reaches a macro F1 of <strong>97.18%</strong> on validation and <strong>99.04%</strong> on the final test split, against 98.45% for the same CRF trained on the same pages without Jev, with most remaining errors at the body/back-matter boundary.</p>
-<div class="rounded-xl border text-card-foreground shadow-raised transition-shadow duration-200 border-border bg-card p-6 min-h-[1040px] sm:min-h-[560px]">
+<div class="rounded-lg border text-card-foreground shadow-raised transition-shadow duration-200 border-border bg-card p-6 min-h-[1040px] sm:min-h-[560px]">
 <div class="space-y-4">
 <div class="animate-pulse rounded-md bg-muted h-6 w-48">
 </div>
@@ -381,7 +376,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 </div>
 </div>
 <div id="tagging-model" class="scroll-mt-32 pt-2 space-y-4">
-<h3 class="text-lg font-semibold text-foreground">Tagging Model</h3>
+<h3 class="text-lg font-[550] tracking-tight text-foreground">Tagging Model</h3>
 <div class="prose-copy">The Tagging Model is the heart of our pipeline. It takes as inputs plain-text body pages—as identified via the Page Classifier model—and outputs text with Article, Section, and Page entities tagged. We then concatenate all pages and use the tags to create XML. We also persist low-confidence token spans for downstream review and AI-assisted reconciliation.</div>
 <ul class="list-disc ml-6 space-y-4 prose-copy">
 <li class="space-y-2">
@@ -405,7 +400,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 </span>. We split the corpus by <strong>agreement</strong>, not by page, so that pages from the same agreement never land in both train and holdout sets. The fixed manifests contain <strong>39,416</strong> train pages across <strong>664</strong> agreements, <strong>3,335</strong> validation pages across <strong>45</strong> agreements, and <strong>3,309</strong> test pages across <strong>45</strong> agreements; the test split is reserved for final evaluation only. All 2,865 Article-oversampled pages remain train-only so model comparisons run on the same agreement-level partitions without leakage.</div>
 </li>
 </ul>
-<div class="rounded-xl border text-card-foreground shadow-raised transition-shadow duration-200 border-border bg-card p-6 min-h-[1270px] sm:min-h-[900px]">
+<div class="rounded-lg border text-card-foreground shadow-raised transition-shadow duration-200 border-border bg-card p-6 min-h-[1270px] sm:min-h-[900px]">
 <div class="space-y-4">
 <div class="animate-pulse rounded-md bg-muted h-6 w-48">
 </div>
@@ -424,7 +419,11 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 </div>
 </section>
 <section id="gaps-and-callouts" class="scroll-mt-32 space-y-4" aria-labelledby="gaps-and-callouts-heading">
-<h2 id="gaps-and-callouts-heading" class="text-xl font-semibold tracking-tight text-foreground">Gaps and Other Call Outs</h2>
+<div class="flex items-center gap-3">
+<div class="min-w-0">
+<h2 id="gaps-and-callouts-heading" class="scroll-mt-24 text-xl font-[580] tracking-[-0.035em] text-foreground">Gaps and Other Call Outs</h2>
+</div>
+</div>
 <ul class="list-disc space-y-2 pl-6 prose-copy">
 <li>We force each agreement into our five-class structure—<span class="font-mono text-sm text-foreground">front_matter</span>, <span class="font-mono text-sm text-foreground">toc</span>, <span class="font-mono text-sm text-foreground">body</span>, <span class="font-mono text-sm text-foreground">sig</span>, <span class="font-mono text-sm text-foreground">back_matter</span>—but this structure is not the best fit for some agreements. For instance, some agreements place definition sections into appendices.</li>
 <li>At the moment, we do not process agreements that are not paginated.</li>
@@ -435,7 +434,11 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 </ul>
 </section>
 <section id="validations" class="scroll-mt-32 space-y-4" aria-labelledby="validations-heading">
-<h2 id="validations-heading" class="text-xl font-semibold tracking-tight text-foreground">Validations</h2>
+<div class="flex items-center gap-3">
+<div class="min-w-0">
+<h2 id="validations-heading" class="scroll-mt-24 text-xl font-[580] tracking-[-0.035em] text-foreground">Validations</h2>
+</div>
+</div>
 <p class="prose-copy">Validation happens at several points in the pipeline rather than in a single end-of-run review step. In practice, we use five checks:</p>
 <ol class="list-decimal ml-6 space-y-4 prose-copy">
 <li class="space-y-2">

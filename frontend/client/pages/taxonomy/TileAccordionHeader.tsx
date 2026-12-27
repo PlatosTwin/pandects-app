@@ -28,7 +28,7 @@ export function TileAccordionHeader({
       <HeadingTag className="relative flex">
         <AccordionPrimitive.Trigger
           aria-label={ariaLabel}
-          className="absolute inset-0 rounded-lg focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 [&[data-state=open]+div_.taxonomy-accordion-chevron]:rotate-180"
+          className="absolute inset-0 hover:bg-muted/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring [&[data-state=open]+div_.taxonomy-accordion-chevron]:rotate-180"
         />
         <div
           className={cn(
@@ -38,7 +38,7 @@ export function TileAccordionHeader({
         >
           <div className="min-w-0 flex-1">{children}</div>
           <ChevronDown
-            className="taxonomy-accordion-chevron h-4 w-4 shrink-0 transition-transform duration-200"
+            className="taxonomy-accordion-chevron h-4 w-4 shrink-0 motion-safe:transition-transform motion-safe:duration-150"
             aria-hidden="true"
           />
         </div>

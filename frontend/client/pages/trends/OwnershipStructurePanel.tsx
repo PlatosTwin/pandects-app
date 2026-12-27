@@ -91,7 +91,7 @@ export function OwnershipStructurePanel({
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <ChartPanel
         id={mixDescriptionId}
         title="Public vs. Private Target Mix Over Time"

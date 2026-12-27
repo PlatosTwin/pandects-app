@@ -121,7 +121,7 @@ function SectionRow({ item, variant, props }: SectionRowProps) {
             <span className="tabular-nums">{formatCompactCurrencyValue(deal.transaction_price_total)}</span>
           ) : null,
           deal.deal_status || deal.deal_type ? (
-            <span className="inline-flex gap-1">
+            <span className="inline-flex flex-wrap gap-1">
               {deal.deal_status ? <Badge variant="muted">{formatEnumValue(deal.deal_status)}</Badge> : null}
               {deal.deal_type ? <Badge variant="muted">{formatEnumValue(deal.deal_type)}</Badge> : null}
             </span>
@@ -141,7 +141,7 @@ function SectionRow({ item, variant, props }: SectionRowProps) {
       selectLabel={`Select ${title} (${result.target || "unknown target"})`}
       meta={meta}
       title={
-        <h3 className={cn("text-base font-semibold leading-snug", density === "compact" && "text-sm/5")}>
+        <h3 className={cn("text-lg font-semibold leading-snug tracking-tight", density === "compact" && "text-base/5")}>
           <Link
             to={href}
             onClick={onOpen}
@@ -222,7 +222,7 @@ function SectionGroup({ group, props }: { group: SectionResultGroup; props: Sear
   const emptyCount = group.empty.length;
 
   const toggles = (
-    <div className="flex flex-wrap gap-x-4 gap-y-1 pl-1 text-sm">
+    <div className="flex flex-wrap gap-x-4 gap-y-1 pb-3 pl-8 text-sm sm:pl-7">
       {moreCount > 0 ? (
         <button
           type="button"
@@ -252,11 +252,11 @@ function SectionGroup({ group, props }: { group: SectionResultGroup; props: Sear
   );
 
   return (
-    <li className="space-y-2">
+    <li>
       {group.lead ? (
         <SectionRow item={group.lead} variant="lead" props={props} />
       ) : first ? (
-        <div className="flex flex-wrap items-center gap-x-1.5 rounded-lg border border-dashed border-border px-4 py-2.5 text-sm text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-x-1.5 py-2.5 pl-8 text-sm text-muted-foreground sm:pl-7">
           <MetaLine
             items={[
               first.year ? <span className="tabular-nums">{first.year}</span> : null,
@@ -267,7 +267,7 @@ function SectionGroup({ group, props }: { group: SectionResultGroup; props: Sear
       ) : null}
       {moreCount > 0 || emptyCount > 0 ? toggles : null}
       {showMore || showEmpty ? (
-        <ul className="space-y-2 border-l-2 border-border pl-3 sm:ml-4">
+        <ul className="mb-3 divide-y divide-border border-l-2 border-border pl-3 sm:ml-4">
           {showMore
             ? group.more.map((item) => (
                 <li key={item.result.id}>
@@ -288,15 +288,15 @@ function SectionGroup({ group, props }: { group: SectionResultGroup; props: Sear
   );
 }
 
-/** Section results: one card per run of hits from the same deal. */
+/** Section results: one group per run of hits from the same deal. */
 export function SearchResultsTable(props: SearchResultsTableProps) {
-  const { searchResults, startPosition, density = "comfy" } = props;
+  const { searchResults, startPosition } = props;
   const groups = useMemo(
     () => groupSectionResults(searchResults, startPosition),
     [searchResults, startPosition],
   );
   return (
-    <ul aria-label="Section results" className={density === "compact" ? "space-y-2" : "space-y-3"}>
+    <ul aria-label="Section results" className="divide-y divide-border border-b border-border">
       {groups.map((group) => (
         <SectionGroup key={group.key} group={group} props={props} />
       ))}

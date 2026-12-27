@@ -23,5 +23,8 @@ export type CounselLeaderboardResponse = Schemas["CounselLeaderboardResponse"];
 // v1/agreement-trends
 export type AgreementTrendsResponse = Schemas["AgreementTrendsResponse"];
 
+// v1/changelog
+export type ChangelogResponse = Schemas["ChangelogResponse"];
+
 // v1/dumps (one entry of the array)
 export type DumpInfo = Schemas["DumpEntry"];

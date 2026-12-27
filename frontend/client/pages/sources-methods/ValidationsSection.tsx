@@ -1,3 +1,5 @@
+import { SectionHeader } from "@/components/SectionHeader";
+
 export function ValidationsSection() {
   return (
     <section
@@ -5,12 +7,7 @@ export function ValidationsSection() {
       className="scroll-mt-32 space-y-4"
       aria-labelledby="validations-heading"
     >
-      <h2
-        id="validations-heading"
-        className="text-xl font-semibold tracking-tight text-foreground"
-      >
-        Validations
-      </h2>
+      <SectionHeader id="validations-heading" title="Validations" />
       <p className="prose-copy">
         Validation happens at several points in the pipeline rather than
         in a single end-of-run review step. In practice, we use five

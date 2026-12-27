@@ -12,7 +12,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Star } from "lucide-react";
 
 import { PageShell } from "@/components/PageShell";
-import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -422,15 +421,15 @@ export default function FavoritesPage() {
       layout="data"
       title="Favorites"
       actions={
-        <span className="text-sm text-muted-foreground">
+        <span className="text-sm font-medium tabular-nums text-muted-foreground">
           {visible.length} of {favorites.length} shown
         </span>
       }
     >
       <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
         <div className="w-full min-w-0">
-          <div className="rounded-xl border border-border bg-muted/20 px-4 py-2.5">
-            <div className="grid min-w-0 gap-2 xl:grid-cols-[18rem_minmax(0,1fr)]">
+          <div className="border-y border-border">
+            <div className="grid min-w-0 grid-cols-1 divide-y divide-border sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-[17rem_minmax(0,1fr)]">
               <TagsManager
                 onTagUpdated={handleTagUpdated}
                 onTagDeleted={handleTagDeleted}
@@ -443,7 +442,7 @@ export default function FavoritesPage() {
             </div>
           </div>
 
-          <div className="mt-4 grid gap-4 xl:grid-cols-[18rem_minmax(0,1fr)]">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-6">
             <ProjectSidebar
               projects={projects}
               activeProjectId={activeProjectId}
@@ -454,12 +453,12 @@ export default function FavoritesPage() {
               onProjectDeleted={handleProjectDeleted}
             />
 
-            <div className="min-w-0 space-y-4">
+            <div className="min-w-0 space-y-4 lg:pt-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-center">
-                  <div className="shrink-0 text-sm font-semibold text-foreground">
+                <div className="flex min-w-0 flex-col gap-3 xl:flex-row xl:items-center">
+                  <h2 className="shrink-0 text-base font-semibold tracking-tight text-foreground">
                     Saved items
-                  </div>
+                  </h2>
                   <Tabs
                     value={filter}
                     onValueChange={(value) => {
@@ -470,7 +469,7 @@ export default function FavoritesPage() {
                     <div className="max-w-full overflow-x-auto">
                       {/* aria-controls overrides Radix's generated content ids:
                           all four tabs filter the one shared items panel. */}
-                      <TabsList className="min-h-9 min-w-max border bg-background px-1 shadow-raised">
+                      <TabsList className="min-h-9 min-w-max tabular-nums">
                         <TabsTrigger
                           className="px-3 text-sm"
                           value="all"
@@ -503,7 +502,7 @@ export default function FavoritesPage() {
                     </div>
                   </Tabs>
                 </div>
-                <label className="flex min-h-9 items-center gap-2 rounded-md border bg-background px-3 text-sm font-medium text-foreground shadow-raised">
+                <label className="flex min-h-9 shrink-0 cursor-pointer items-center gap-2 text-sm font-medium text-foreground">
                   <Checkbox
                     checked={
                       allVisibleSelected
@@ -529,11 +528,11 @@ export default function FavoritesPage() {
               </div>
 
               {selectedIds.size > 0 ? (
-                <div className="sticky top-16 z-20 flex flex-col gap-2 rounded-lg border bg-background px-3 py-2 shadow-raised sm:flex-row sm:items-center">
-                  <span className="text-sm font-medium text-foreground">
+                <div className="sticky top-16 z-20 flex flex-col gap-2 border-y border-border bg-background py-3 sm:flex-row sm:items-center">
+                  <span className="shrink-0 text-sm font-medium tabular-nums text-vermilion">
                     {selectedIds.size} selected
                   </span>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:flex sm:flex-wrap">
                     <Select
                       value={bulkProjectId}
                       onValueChange={setBulkProjectId}
@@ -630,7 +629,7 @@ export default function FavoritesPage() {
                   ))}
                 </div>
               ) : visible.length === 0 ? (
-                <Card className="flex flex-col items-center gap-2 p-8 text-center">
+                <div className="flex flex-col items-center gap-2 border-t border-border px-4 py-12 text-center">
                   <Star className="h-6 w-6 text-muted-foreground" />
                   <div className="text-sm font-medium">
                     {favorites.length === 0
@@ -642,9 +641,9 @@ export default function FavoritesPage() {
                       ? "Click the star on any search result or agreement to save it here."
                       : "Try clearing some filters."}
                   </div>
-                </Card>
+                </div>
               ) : (
-                <div className="space-y-2">
+                <div className="divide-y divide-border border-y border-border">
                   {visible.map((fav) => (
                     <FavoriteRow
                       key={fav.id}

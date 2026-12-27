@@ -182,7 +182,7 @@ export function parseSearchFilters(
   if (params.get("include_rep_warranty") === "true") {
     filters.include_rep_warranty = true;
   }
-  // Keyword search: `q` (the landing page links to /search?q=<text>) and
+  // Keyword search: `q` (for direct links such as /search?q=<text>) and
   // `match` (phrase is the default and is left out of the URL).
   const keyword = params.get("q")?.trim();
   if (keyword) {

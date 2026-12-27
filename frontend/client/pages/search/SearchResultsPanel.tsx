@@ -155,8 +155,13 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
           Results
         </h2>
       ) : null}
-      <div className="z-10 border-b border-border bg-background/95 px-4 py-2 supports-backdrop-filter:bg-background/80 supports-backdrop-filter:backdrop-blur-sm sm:px-6 lg:sticky lg:top-[calc(4rem+var(--search-bar-h,0px))] lg:px-8">
-        <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-2">
+      <div
+        className={cn(
+          "z-10 border-b border-border bg-background px-4 py-2 sm:px-6 lg:sticky lg:top-[calc(4rem+var(--search-bar-h,0px))] lg:px-8",
+          !hasSearched && !isSearching && !error && "lg:border-b-0 lg:py-0",
+        )}
+      >
+        <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-2", hasSearched && "min-h-10")}>
           {props.mobileFilters}
           {props.selectPage && showRows ? (
             <Checkbox
@@ -170,7 +175,11 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
             id="search-results-status"
             role="status"
             aria-live="polite"
-            className="flex min-w-0 flex-1 items-center gap-2 text-xs font-medium leading-tight text-foreground sm:flex-none sm:text-sm/5"
+            className={cn(
+              "flex min-w-0 items-center gap-2 text-sm font-medium leading-tight tabular-nums sm:text-base",
+              hasSearched && "max-sm:order-last max-sm:basis-full",
+              showRows ? "tracking-tight text-vermilion" : "text-foreground",
+            )}
           >
             {isSearching ? (
               <span
@@ -186,7 +195,7 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
                   : status}
             </span>
           </p>
-          <div className="hidden min-w-0 flex-1 lg:block">{props.chips}</div>
+          <div className="hidden min-w-0 flex-1 xl:block">{props.chips}</div>
           <div className={cn("ml-auto flex shrink-0 items-center gap-1", !hasSearched && "hidden")}>
             {props.sortControls}
             <DropdownMenu>
@@ -210,11 +219,11 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
             </DropdownMenu>
           </div>
         </div>
-        {/* Below lg the chips get their own row; the sheet hides what's applied. */}
-        <div className="mt-2 empty:hidden lg:hidden">{props.chips}</div>
+        {/* Keep the chips clear of the sort controls on narrower screens. */}
+        <div className="mt-2 empty:hidden xl:hidden">{props.chips}</div>
       </div>
 
-      <div className="flex-1 px-4 py-4 sm:px-6 lg:px-8">
+      <div className={cn("flex-1 px-4 pb-4 sm:px-6 lg:px-8", !showRows && !isFirstLoad && "pt-4")}>
         {!hasSearched ? (
           props.emptyState
         ) : error ? (

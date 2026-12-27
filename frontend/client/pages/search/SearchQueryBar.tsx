@@ -126,7 +126,7 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}
         className={cn(
-          "h-10 w-full rounded-md border border-input bg-background pl-9 pr-8 text-base text-foreground placeholder:text-muted-foreground focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm [&::-webkit-search-cancel-button]:hidden",
+          "h-10 w-full rounded-lg border border-input bg-background pl-9 pr-8 text-base text-foreground placeholder:text-muted-foreground focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm [&::-webkit-search-cancel-button]:hidden",
           error && "border-destructive",
         )}
       />
@@ -150,7 +150,7 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
   return (
     <div
       ref={ref}
-      className="z-20 border-b border-border bg-background/95 py-3 supports-backdrop-filter:bg-background/80 supports-backdrop-filter:backdrop-blur-sm lg:sticky lg:top-16"
+      className="z-20 border-b border-border bg-background py-3 lg:sticky lg:top-16 lg:py-4"
     >
       <div className="app-frame-bleed">
         <h1 className="sr-only" id="search-page-title">

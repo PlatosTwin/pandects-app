@@ -32,7 +32,7 @@ export interface PageShellProps {
   children: ReactNode;
 }
 
-const FRAME = "app-frame flex-1 py-8";
+const FRAME = "app-frame flex-1 py-6 sm:py-9 lg:py-11";
 
 export function PageShell({
   layout,

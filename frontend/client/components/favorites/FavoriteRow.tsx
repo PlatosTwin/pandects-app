@@ -2,11 +2,10 @@ import { CSS } from "@dnd-kit/utilities";
 import { useDraggable } from "@dnd-kit/core";
 import { useCallback, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ExternalLink, GripVertical, Trash2 } from "lucide-react";
+import { ArrowRight, GripVertical, Trash2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { TagEditor } from "@/components/favorites/TagEditor";
@@ -14,6 +13,7 @@ import { TagPill } from "@/components/favorites/TagPill";
 import { useTaxonomy } from "@/hooks/use-taxonomy";
 import { useToast } from "@/hooks/use-toast";
 import { indexClauseTypeLabels } from "@/lib/clause-type-index";
+import { cn } from "@/lib/utils";
 import {
   deleteFavorite as apiDeleteFavorite,
   patchFavorite as apiPatchFavorite,
@@ -161,14 +161,18 @@ export function FavoriteRow({
   };
 
   return (
-    <Card
+    <div
       ref={setNodeRef}
       style={style}
-      className={`relative overflow-hidden border-l-4 border-l-amber-400 bg-card shadow-raised transition-shadow [contain-intrinsic-size:auto_10rem] [content-visibility:auto] hover:shadow-lifted ${isDragging ? "z-10 opacity-80 ring-2 ring-primary" : ""}`}
+      className={cn(
+        "relative transition-colors [contain-intrinsic-size:auto_10rem] [content-visibility:auto]",
+        selected ? "bg-primary/5 shadow-[inset_3px_0_0_0_hsl(var(--primary))]" : "hover:bg-muted/50",
+        isDragging && "z-10 bg-card opacity-90 shadow-overlay ring-2 ring-primary",
+      )}
     >
       <div className="relative p-4">
         <div className="min-w-0 space-y-2">
-          <div className="flex flex-wrap items-center gap-1.5 sm:pr-48">
+          <div className="flex flex-wrap items-center gap-1.5 tabular-nums sm:pr-36">
             <button
               type="button"
               className="inline-flex h-10 w-10 cursor-grab items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground active:cursor-grabbing sm:h-6 sm:w-6"
@@ -207,12 +211,12 @@ export function FavoriteRow({
               </span>
             ) : null}
           </div>
-          <div className="text-base font-semibold leading-snug text-foreground sm:pr-48">
+          <h3 className="wrap-anywhere text-lg font-semibold leading-snug tracking-tight text-foreground sm:pr-36">
             {heading}
-          </div>
+          </h3>
 
           {fav.item_type === "section" ? (
-            <div className="space-y-2 rounded-md border bg-muted/20 p-3">
+            <div className="space-y-2 wrap-anywhere py-1">
               {labeledSectionTypes.length > 0 ? (
                 <div className="flex flex-wrap gap-1.5">
                   {labeledSectionTypes.slice(0, MAX_TYPE_BADGES).map(({ id, label }) => (
@@ -339,10 +343,10 @@ export function FavoriteRow({
         </div>
         <div className="mt-3 flex shrink-0 gap-2 sm:absolute sm:right-4 sm:top-4 sm:mt-0">
           {href ? (
-            <Button asChild variant="outline" size="sm" className="gap-1.5">
+            <Button asChild variant="link" size="sm" className="gap-1.5 px-1">
               <Link to={href}>
-                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                 Open
+                <ArrowRight aria-hidden="true" />
               </Link>
             </Button>
           ) : null}
@@ -358,6 +362,6 @@ export function FavoriteRow({
           </Button>
         </div>
       </div>
-    </Card>
+    </div>
   );
 }

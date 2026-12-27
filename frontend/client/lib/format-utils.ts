@@ -164,3 +164,11 @@ export function formatTextValue(value?: string | null): string {
   if (value === null || value === undefined || value === "") return "—";
   return String(value);
 }
+
+/** Compressed download size in decimal MB or GB, as labeled. */
+export function formatDumpSize(bytes?: number | null): string {
+  if (!bytes) return "—";
+  return bytes >= 1e9
+    ? `${(bytes / 1e9).toFixed(2)} GB`
+    : `${(bytes / 1e6).toFixed(1)} MB`;
+}

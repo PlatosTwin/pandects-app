@@ -298,8 +298,8 @@ export function AgreementReader({
     textSize === "small"
       ? "text-sm"
       : textSize === "large"
-        ? "text-base sm:text-lg"
-        : "text-sm sm:text-base";
+        ? "text-lg"
+        : "text-base";
 
   const currentMatchTitle = currentMatchUuid
     ? docSections.get(currentMatchUuid)?.title
@@ -402,7 +402,7 @@ export function AgreementReader({
       <section
         aria-labelledby="agreement-reader-title"
         className={cn(
-          "app-frame py-5 sm:py-6",
+          "app-frame pb-8",
           "print:block print:max-w-none print:px-0 print:py-0",
           showContentsPanel && "grid grid-cols-[300px_minmax(0,1fr)] gap-8",
         )}
@@ -413,62 +413,49 @@ export function AgreementReader({
           </ReaderContentsPanel>
         ) : null}
 
-        <div className="min-w-0">
-          {/* One measure for facts, notice and text. Next to the contents
-              panel the text keeps at most a 6rem gap from it, so a wide frame
-              leaves its spare width on the right instead of a gutter. */}
-          <div
-            className={cn(
-              "w-full max-w-[calc(72ch+4rem)]",
-              showContentsPanel
-                ? "ml-[min(6rem,max(0px,calc((100%-72ch-4rem)/2)))]"
-                : "mx-auto",
-            )}
-          >
-            <ReaderFacts
-              agreement={agreement}
-              acquirerName={acquirerName}
-              showAcquirer={showAcquirer}
-              focusSectionUuid={focusSectionUuid}
-            />
+        <div className="mx-auto w-full min-w-0 max-w-[720px] pt-5 sm:pt-6 print:max-w-none print:pt-0">
+          <ReaderFacts
+            agreement={agreement}
+            acquirerName={acquirerName}
+            showAcquirer={showAcquirer}
+            focusSectionUuid={focusSectionUuid}
+          />
 
-            <article
-              className="rounded-xl border border-border bg-card shadow-raised p-4 sm:p-8 print:rounded-none print:border-none print:p-0 print:shadow-none"
-              aria-labelledby="agreement-reader-title"
-              aria-busy={!docReady}
-            >
-              <div ref={contentRef} className="agreement-reader-content min-w-0">
-                {docReady && renderedXml !== null ? (
-                  <XMLRenderer
-                    xmlContent={renderedXml}
-                    isMobile={isMobile}
-                    className={cn(
-                      // No leading-*: each text size brings its own line height.
-                      "text-foreground wrap-break-word",
-                      agreementTextSizeClass,
-                    )}
-                    showBodyOnly={showBodyOnly}
-                    findQuery={find.appliedQuery}
-                    matchedSectionUuids={matchedSet}
-                    currentMatchUuid={currentMatchUuid}
-                    revealRequest={revealRequest}
-                    renderSectionActions={renderSectionActions}
-                    readerIndex={readerIndex}
-                    termMode={termMode}
-                    onOverlayChange={setOverlay}
-                  />
-                ) : (
-                  <div role="status" className="space-y-3">
-                    <span className="sr-only">Loading agreement text</span>
-                    <Skeleton className="h-5 w-1/2" />
-                    <Skeleton className="h-4 w-full" />
-                    <Skeleton className="h-4 w-11/12" />
-                    <Skeleton className="h-4 w-4/5" />
-                  </div>
-                )}
-              </div>
-            </article>
-          </div>
+          <article
+            aria-labelledby="agreement-reader-title"
+            aria-busy={!docReady}
+          >
+            <div ref={contentRef} className="agreement-reader-content min-w-0">
+              {docReady && renderedXml !== null ? (
+                <XMLRenderer
+                  xmlContent={renderedXml}
+                  isMobile={isMobile}
+                  className={cn(
+                    // No leading-*: each text size brings its own line height.
+                    "text-foreground wrap-break-word",
+                    agreementTextSizeClass,
+                  )}
+                  showBodyOnly={showBodyOnly}
+                  findQuery={find.appliedQuery}
+                  matchedSectionUuids={matchedSet}
+                  currentMatchUuid={currentMatchUuid}
+                  revealRequest={revealRequest}
+                  renderSectionActions={renderSectionActions}
+                  readerIndex={readerIndex}
+                  termMode={termMode}
+                  onOverlayChange={setOverlay}
+                />
+              ) : (
+                <div role="status" className="space-y-3">
+                  <span className="sr-only">Loading agreement text</span>
+                  <Skeleton className="h-5 w-1/2" />
+                  <Skeleton className="h-4 w-full" />
+                  <Skeleton className="h-4 w-11/12" />
+                  <Skeleton className="h-4 w-4/5" />
+                </div>
+              )}
+            </div>
+          </article>
         </div>
       </section>
 

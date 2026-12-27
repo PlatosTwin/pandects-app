@@ -3,7 +3,6 @@ import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { PageShell } from "@/components/PageShell";
 import { LegalAcceptancePrompt } from "@/components/auth/LegalAcceptancePrompt";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Card } from "@/components/ui/card";
 import { useAuth } from "@/hooks/use-auth";
 import {
   completeEmailVerification,
@@ -138,7 +137,7 @@ export default function VerifyEmail() {
             submitLabel={submitting ? "Finishing sign-in…" : "Continue"}
           />
         ) : (
-          <Card className="p-6">
+          <div className="border-t border-border pt-6">
             <div className="grid gap-4">
               {!error ? (
                 <Alert>
@@ -159,7 +158,7 @@ export default function VerifyEmail() {
                 </Link>
               </div>
             </div>
-          </Card>
+          </div>
         )}
       </div>
     </PageShell>

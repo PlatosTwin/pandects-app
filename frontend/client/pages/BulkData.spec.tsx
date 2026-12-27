@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { createElement } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -45,6 +45,36 @@ describe("BulkData", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+  });
+
+  it("shows the dated release while keeping the latest URL in the download and wget actions", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const sql = "https://bulk.example/latest.sql.gz";
+    mocks.dumps = [
+      { timestamp: "latest", sql, sha256: SHA, size_bytes: 3842424090 },
+      {
+        timestamp: "public_2026-12-26_21-31-56",
+        sql: "https://bulk.example/public_2026-12-26_21-31-56.sql.gz",
+        sha256: SHA,
+      },
+    ];
+    renderPage();
+
+    const latest = within(screen.getByRole("region", { name: "Latest version" }));
+    expect(latest.getByText("December 26, 2026")).toBeTruthy();
+    expect(latest.getByText("3.84 GB")).toBeTruthy();
+    const link = latest.getByRole("link", { name: /Download SQL/ });
+    expect(link.getAttribute("href")).toBe(sql);
+    expect(link.getAttribute("target")).toBe("_blank");
+    await act(async () => {
+      fireEvent.click(latest.getByRole("button", { name: "Copy wget command for latest SQL" }));
+    });
+    expect(writeText).toHaveBeenCalledWith(`wget ${sql}`);
+    expect(latest.getByText("Copied to clipboard")).toBeTruthy();
+    expect(mocks.trackEvent).toHaveBeenCalledWith("bulk_copy_click", {
+      copy_target: "wget_latest",
+    });
   });
 
   it("renders a dump whose manifest could not be read", () => {

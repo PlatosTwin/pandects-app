@@ -1,4 +1,5 @@
-import { Eyebrow } from "@/components/ui/eyebrow";
+import { SectionHeader } from "@/components/SectionHeader";
+
 
 // Status quo vs. Pandects comparison, rendered as a two-column table.
 const COMPARISON_ROWS: ReadonlyArray<{
@@ -56,61 +57,41 @@ export function OverviewSection() {
       className="scroll-mt-32 space-y-4"
       aria-labelledby="overview-heading"
     >
-      <h2
-        id="overview-heading"
-        className="text-xl font-semibold tracking-tight text-foreground"
-      >
-        Overview
-      </h2>
+      <SectionHeader id="overview-heading" title="Overview" />
       <p className="prose-copy">
         Pandects sources agreements from the SEC's EDGAR database, then
         runs each agreement through a purpose-built pipeline that turns
         text and messy HTML into clean, taxonomized XML. Conceptually, our
         pipeline solves several distinct problems.
       </p>
-      {/* One responsive list: numbered row cards, the status quo on the
-          left and the Pandects answer on a success tint on the right;
-          stacked with labels on phones. */}
-      <div className="rounded-2xl border border-border bg-card shadow-raised p-3 sm:p-4">
+      <div className="border-y border-border">
         <div
           aria-hidden="true"
-          className="hidden gap-3 border-b border-border px-3 pb-3 md:grid md:grid-cols-[1.5rem_1fr_1fr]"
+          className="hidden gap-6 border-b border-border py-3 text-sm font-medium md:grid md:grid-cols-2"
         >
-          <span />
-          <Eyebrow>The Status Quo</Eyebrow>
-          <Eyebrow className="px-3">The Pandects Standard</Eyebrow>
+          <span className="text-muted-foreground">The Status Quo</span>
+          <span className="text-primary">The Pandects Standard</span>
         </div>
         <ol
           role="list"
-          className="space-y-3 pt-3"
+          className="divide-y divide-border"
           aria-label="Status quo versus Pandects standard comparisons"
         >
-          {COMPARISON_ROWS.map((row, index) => (
-            <li
-              key={row.problem}
-              className="grid gap-3 rounded-xl border border-border bg-background/60 p-3 text-sm md:grid-cols-[1.5rem_1fr_1fr]"
-            >
-              <span
-                aria-hidden="true"
-                className="hidden h-6 w-6 items-center justify-center rounded-full bg-muted text-xs font-semibold tabular-nums text-muted-foreground md:mt-2 md:flex"
-              >
-                {index + 1}
-              </span>
-              <div className="min-w-0 md:py-2.5">
-                <Eyebrow className="mb-1 md:hidden" aria-hidden="true">
+          {COMPARISON_ROWS.map((row) => (
+            <li key={row.problem} className="grid gap-3 py-5 text-sm md:grid-cols-2 md:gap-6">
+              <div>
+                <div className="mb-1 text-xs text-muted-foreground md:sr-only">
                   The Status Quo
-                </Eyebrow>
-                <span className="sr-only">Status quo: </span>
-                <div className="font-semibold text-foreground">{row.problem}</div>
-                <p className="mt-1 prose-copy">{row.problemDetail}</p>
+                </div>
+                <div className="text-base font-[550] tracking-tight">{row.problem}</div>
+                <p className="mt-1 leading-relaxed text-muted-foreground">{row.problemDetail}</p>
               </div>
-              <div className="min-w-0 rounded-lg bg-success/10 px-3 py-2.5">
-                <Eyebrow className="mb-1 md:hidden" aria-hidden="true">
+              <div>
+                <div className="mb-1 text-xs text-primary md:sr-only">
                   The Pandects Standard
-                </Eyebrow>
-                <span className="sr-only">Pandects standard: </span>
-                <div className="font-semibold text-foreground">{row.solution}</div>
-                <p className="mt-1 text-foreground">{row.solutionDetail}</p>
+                </div>
+                <div className="text-base font-[550] tracking-tight text-primary">{row.solution}</div>
+                <p className="mt-1 leading-relaxed prose-copy">{row.solutionDetail}</p>
               </div>
             </li>
           ))}

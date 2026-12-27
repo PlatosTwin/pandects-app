@@ -49,7 +49,7 @@ export function TaxClauseResultsList({
   preferredTypeIds = [],
 }: TaxClauseResultsListProps) {
   return (
-    <ul aria-label="Tax clause results" className={density === "compact" ? "space-y-2" : "space-y-3"}>
+    <ul aria-label="Tax clause results" className="divide-y divide-border border-b border-border">
       {results.map((result) => {
         const href = getAgreementHref(result);
         const [primary, ...otherLabels] = clauseLabels(result, clauseTypeLabelById, preferredTypeIds);
@@ -81,7 +81,7 @@ export function TaxClauseResultsList({
               }
               title={
                 <h3
-                  className={cn("text-base font-semibold leading-snug", density === "compact" && "text-sm/5")}
+                  className={cn("text-lg font-semibold leading-snug tracking-tight", density === "compact" && "text-base/5")}
                 >
                   <Link
                     to={href}

@@ -12,7 +12,7 @@ export function ReaderSkeleton() {
         </div>
         <div className="grid gap-8 lg:grid-cols-[300px_minmax(0,1fr)]">
           <Skeleton className="hidden h-96 w-full lg:block" />
-          <div className="mx-auto w-full max-w-[calc(72ch+4rem)] space-y-3">
+          <div className="mx-auto w-full max-w-[720px] space-y-3">
             <Skeleton className="h-4 w-2/3" />
             <Skeleton className="h-[60vh] w-full" />
           </div>

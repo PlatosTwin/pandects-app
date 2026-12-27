@@ -8,6 +8,7 @@ import type {
   AgreementDealTypeSummaryResponse,
   AgreementStatusSummaryResponse,
   AgreementTrendsResponse,
+  ChangelogResponse,
   CounselLeaderboardResponse,
   DumpInfo,
 } from "@shared/insights";
@@ -104,6 +105,10 @@ export function useAgreementTrends() {
     ...aggregateResult(query, "Unable to load trend analyses."),
     isLoading: query.isPending,
   };
+}
+
+export function useChangelog() {
+  return useAggregateQuery<ChangelogResponse>(keys.changelog, "v1/changelog");
 }
 
 export interface DumpsData {

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { ArrowLeft, ExternalLink, Filter, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Filter, X } from "lucide-react";
 import { PageShell } from "@/components/PageShell";
 import { EmptyState } from "@/components/StateMessage";
 import { Button } from "@/components/ui/button";
@@ -99,7 +99,7 @@ export default function TaxClauseCompare() {
   }
 
   const phraseLengthControls = (
-    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+    <div className="flex max-w-full flex-wrap items-center gap-2 text-sm text-muted-foreground">
       <span>Phrase length</span>
       <Select
         value={String(minN)}
@@ -154,11 +154,11 @@ export default function TaxClauseCompare() {
         </div>
       }
     >
-      <div className="grid gap-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[18rem_minmax(0,1fr)]">
         {/* Selected clauses + sub-filter */}
-        <aside className="self-start rounded-xl border border-border bg-card shadow-raised lg:sticky lg:top-24">
+        <aside className="self-start border-y border-border bg-muted/50 lg:sticky lg:top-24 lg:border-y-0 lg:border-r">
           <div className="border-b border-border px-4 py-3">
-            <h2 className="text-sm font-semibold text-foreground">
+            <h2 className="text-base font-semibold tracking-tight text-foreground">
               Selected clauses ({clauses.length})
             </h2>
             <div className="mt-3 flex items-center gap-2">
@@ -182,11 +182,11 @@ export default function TaxClauseCompare() {
             {clauses.map((c) => (
               <li
                 key={c.id}
-                className="group rounded-md p-2 text-xs hover:bg-muted/50"
+                className="rounded-md p-2 text-sm hover:bg-muted"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="font-medium text-foreground">
+                    <div className="wrap-anywhere font-medium tabular-nums text-foreground">
                       {c.year ?? "—"} · {c.target?.trim() || "Unknown"}
                     </div>
                     <div className="text-muted-foreground truncate">
@@ -196,10 +196,10 @@ export default function TaxClauseCompare() {
                   <button
                     type="button"
                     onClick={() => removeClause(c.id)}
-                    className="rounded-sm opacity-0 transition-opacity focus-visible:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 group-hover:opacity-100"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-background hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
                     aria-label="Remove from compare"
                   >
-                    <X className="h-3.5 w-3.5 text-muted-foreground" />
+                    <X className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
               </li>
@@ -221,19 +221,19 @@ export default function TaxClauseCompare() {
         </aside>
 
         {/* Compare pane */}
-        <div className="grid min-w-0 gap-6">
+        <div className="grid min-w-0 grid-cols-1 content-start gap-8">
           {/* Top: common phrases */}
           <section>
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-foreground">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-semibold tracking-tight text-foreground">
                 Common drafting phrases
               </h2>
-              <span className="text-xs text-muted-foreground">
+              <span className="text-sm tabular-nums text-muted-foreground">
                 {phrases.length} phrases · {filteredClauses.length} clauses
               </span>
             </div>
             {phrases.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-border bg-muted/20 p-6 text-sm text-muted-foreground">
+              <div className="border-t border-border pt-4 text-sm text-muted-foreground">
                 No shared phrases found at current settings. Try widening the
                 phrase length range or clearing the tax type filter.
               </div>
@@ -245,20 +245,21 @@ export default function TaxClauseCompare() {
                     <button
                       key={p.phrase}
                       type="button"
+                      aria-pressed={isSelected}
                       onClick={() =>
                         setSelectedPhrase(isSelected ? null : p.phrase)
                       }
                       className={cn(
-                        "inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs transition-colors",
+                        "inline-flex max-w-full items-center gap-2 rounded-md border px-2.5 py-1.5 text-left text-xs transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
                         isSelected
                           ? "border-primary bg-primary/10 text-primary"
                           : "border-border bg-background text-foreground hover:border-primary/40 hover:bg-muted/40",
                       )}
                     >
-                      <span className="font-medium">{p.phrase}</span>
-                      <Badge variant="outline" className="h-4 text-[10px]">
+                      <span className="wrap-anywhere font-medium">{p.phrase}</span>
+                      <span className="shrink-0 tabular-nums text-muted-foreground">
                         {p.clauseCount}/{filteredClauses.length}
-                      </Badge>
+                      </span>
                     </button>
                   );
                 })}
@@ -268,18 +269,18 @@ export default function TaxClauseCompare() {
 
           {/* Bottom: stacked clause reader */}
           <section>
-            <h2 className="mb-3 text-sm font-semibold text-foreground">
+            <h2 className="mb-3 wrap-anywhere text-lg font-semibold tracking-tight text-foreground">
               Clauses{selectedPhrase && <span className="ml-2 text-muted-foreground font-normal">— highlighting "{selectedPhrase}"</span>}
             </h2>
-            <ul className="space-y-3" role="list">
+            <ul className="divide-y divide-border border-y border-border" role="list">
               {filteredClauses.map((c) => {
                 const parts = highlightPhrase(c.clause_text ?? "", selectedPhrase ?? "");
                 return (
                   <li
                     key={c.id}
-                    className="rounded-xl border border-border bg-card p-4 shadow-raised"
+                    className="wrap-anywhere py-5"
                   >
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                    <div className="flex flex-wrap items-center gap-2 text-sm tabular-nums text-muted-foreground">
                       <span className="font-medium text-foreground">
                         {c.year ?? "—"}
                       </span>
@@ -310,7 +311,7 @@ export default function TaxClauseCompare() {
                         ))}
                       </div>
                     )}
-                    <p className="mt-3 whitespace-pre-wrap text-sm text-foreground">
+                    <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-foreground">
                       {parts.map((part, idx) =>
                         part.hit ? (
                           <mark
@@ -325,10 +326,10 @@ export default function TaxClauseCompare() {
                       )}
                     </p>
                     <div className="mt-3">
-                      <Button asChild size="sm" variant="outline" className="gap-1.5">
+                      <Button asChild size="sm" variant="link" className="gap-1.5 px-0">
                         <Link to={readerHref(c)}>
-                          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                           Open agreement
+                          <ArrowRight aria-hidden="true" />
                         </Link>
                       </Button>
                     </div>

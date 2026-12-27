@@ -47,7 +47,7 @@ export function MetricSwitch<T extends string>({
   ariaLabel: string;
 }) {
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">
       <Eyebrow>{label}</Eyebrow>
       <SegmentedControl<T>
         value={value}
@@ -60,9 +60,5 @@ export function MetricSwitch<T extends string>({
 }
 
 export function ChartSkeleton({ className = "h-[260px] sm:h-[320px] lg:h-[360px]" }: { className?: string }) {
-  return (
-    <div className="rounded-lg border border-border bg-muted/20 p-3">
-      <Skeleton className={`w-full ${className}`} />
-    </div>
-  );
+  return <Skeleton className={`w-full ${className}`} />;
 }

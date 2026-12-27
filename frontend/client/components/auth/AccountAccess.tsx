@@ -10,7 +10,6 @@ import { eyebrowClassName } from "@/components/ui/eyebrow";
 import { LegalAcceptancePrompt } from "@/components/auth/LegalAcceptancePrompt";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
@@ -293,7 +292,7 @@ export function AccountAccess({ signup }: { signup: boolean }) {
             submitLabel={submitting ? "Finishing sign-in…" : "Continue"}
           />
         ) : state.kind === "verify" ? (
-          <Card className="w-full p-6 shadow-raised">
+          <div className="w-full border-t border-border pt-6">
             <div className="grid gap-4">
               <div>
                 <h2 className="text-base font-medium">Check your email</h2>
@@ -338,9 +337,9 @@ export function AccountAccess({ signup }: { signup: boolean }) {
                 .
               </div>
             </div>
-          </Card>
+          </div>
         ) : (
-          <Card className="w-full p-6 shadow-raised sm:p-8">
+          <div className="w-full border-t border-border pt-6">
             <div className="grid gap-5">
               <div className="grid gap-6">
                 <div>
@@ -370,7 +369,7 @@ export function AccountAccess({ signup }: { signup: boolean }) {
                         autoComplete="given-name"
                         value={firstName}
                         onChange={(event) => setFirstName(event.target.value)}
-                        className="h-11 border-border bg-background"
+                        className="h-11 bg-card"
                       />
                     </div>
                     <div className="grid gap-2">
@@ -380,7 +379,7 @@ export function AccountAccess({ signup }: { signup: boolean }) {
                         autoComplete="family-name"
                         value={lastName}
                         onChange={(event) => setLastName(event.target.value)}
-                        className="h-11 border-border bg-background"
+                        className="h-11 bg-card"
                       />
                     </div>
                   </div>
@@ -396,7 +395,7 @@ export function AccountAccess({ signup }: { signup: boolean }) {
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
                     required
-                    className="h-11 border-border bg-background"
+                    className="h-11 bg-card"
                   />
                 </div>
                 <div className="grid gap-2">
@@ -425,7 +424,7 @@ export function AccountAccess({ signup }: { signup: boolean }) {
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
                     required
-                    className="h-11 border-border bg-background"
+                    className="h-11 bg-card"
                   />
                 </div>
                 {signup && (
@@ -475,7 +474,7 @@ export function AccountAccess({ signup }: { signup: boolean }) {
                 </Link>
               </div>
             </div>
-          </Card>
+          </div>
         )}
       </div>
     </PageShell>

@@ -47,7 +47,7 @@ export function StatusPage({
     <div role={role} className={cn(STATUS_FRAME, className)}>
       <div className="mx-auto w-full max-w-xl text-center">
         {code ? (
-          <p className="font-mono text-sm font-medium text-primary">{code}</p>
+          <p className="text-6xl font-[540] leading-none tracking-[-0.052em] text-vermilion">{code}</p>
         ) : null}
         {Icon ? (
           <Icon

@@ -21,7 +21,7 @@ import {
 // Neutral route-level placeholder: plain blocks with no card chrome or blur,
 // laid out in the same frame as the page it stands in for (see `shell` in
 // routes.tsx), so nothing moves sideways when the page replaces it.
-const FALLBACK_FRAME = "app-frame py-8";
+const FALLBACK_FRAME = "app-frame py-6 sm:py-9 lg:py-11";
 
 const fallbackBar = "animate-pulse rounded bg-muted/70";
 
@@ -50,8 +50,17 @@ function FallbackBody({ shell }: { shell: Exclude<RouteShell, "none"> }) {
   switch (shell) {
     case "landing":
       return (
-        <div className="px-4 py-8 sm:py-12 lg:py-16">
-          <div className="mx-auto h-144 w-full max-w-[960px] animate-pulse rounded-xl bg-muted/40" />
+        <div className="app-frame grid gap-8 py-12 min-[701px]:grid-cols-2">
+          <div className="flex flex-col justify-center gap-5">
+            <div className={`h-24 w-3/4 ${fallbackBar}`} />
+            <div className={`h-10 w-4/5 ${fallbackBar}`} />
+            <div className={`h-10 w-full ${fallbackBar}`} />
+          </div>
+          <div className="grid gap-3">
+            <div className={`h-18 ${fallbackBar}`} />
+            <div className={`h-18 ${fallbackBar}`} />
+            <div className={`h-18 ${fallbackBar}`} />
+          </div>
         </div>
       );
     case "status":
@@ -196,7 +205,7 @@ export function AppLayout() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-cream flex flex-col">
+    <div className="min-h-svh bg-cream flex flex-col">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 z-60 rounded-md bg-background px-3 py-2 text-sm font-medium text-foreground shadow-overlay focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
@@ -208,10 +217,13 @@ export function AppLayout() {
         id="main-content"
         role="main"
         tabIndex={-1}
-        // At least a viewport tall (minus the h-16 nav), so the footer starts
-        // below the fold whether the route fallback or the page is showing and
-        // never jumps when a lazy page arrives (it was most of each route's CLS).
-        className="min-h-[calc(100svh-4rem)] flex-1 outline-hidden print:min-h-0"
+        // The landing band fills the space above the footer. On other routes
+        // keep the footer below the fold while lazy content loads.
+        className={
+          location.pathname === "/"
+            ? "flex flex-1 flex-col outline-hidden"
+            : "min-h-[calc(100svh-4rem)] flex-1 outline-hidden print:min-h-0"
+        }
       >
         <ErrorBoundary
           key={location.pathname}
