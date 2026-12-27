@@ -49,6 +49,8 @@ let App: typeof import("@/App").App;
 // switched off. Render the pages the same way here, then load the app again as
 // a browser would: a module that checks for `window` when it loads must give
 // each side its own answer.
+// Limit: `resetModules` does not reload packages in node_modules, so a package
+// that makes the same check keeps its server answer in both halves.
 beforeAll(async () => {
   for (const name of BROWSER_GLOBALS) vi.stubGlobal(name, undefined);
   // Built on New Year's Eve, opened on New Year's Day: anything that renders
