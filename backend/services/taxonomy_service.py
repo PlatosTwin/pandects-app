@@ -43,6 +43,17 @@ TaxonomyKind = Literal["clauses", "tax_clauses"]
 
 TAXONOMY_TTL_SECONDS = int(os.environ.get("TAXONOMY_TTL_SECONDS", "21600"))
 
+TAXONOMY_COVERAGE_NOTE = (
+    "Taxonomy labels cover part of the agreements. A taxonomy filter returns only labeled "
+    "agreements, so a missing result does not mean that the clause is absent."
+)
+
+# ``interpretation.notes`` of a search that filters by ``standard_id`` (REST and MCP).
+TAXONOMY_FILTER_NOTES = (
+    "Taxonomy filters reflect clause-family assignments and may act as proxies for broader legal concepts.",
+    TAXONOMY_COVERAGE_NOTE,
+)
+
 _T = TypeVar("_T")
 
 
@@ -344,6 +355,8 @@ def tax_clause_taxonomy_clause_counts() -> dict[str, int]:
 
 
 __all__ = [
+    "TAXONOMY_COVERAGE_NOTE",
+    "TAXONOMY_FILTER_NOTES",
     "TAXONOMY_TTL_SECONDS",
     "TaxonomyKind",
     "build_taxonomy_tree",

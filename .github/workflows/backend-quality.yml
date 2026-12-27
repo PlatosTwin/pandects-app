@@ -24,6 +24,9 @@ on:
       - "docs/docs/guides/changelog.md"
       - "docs/docs/mcp/**"
       - "etl/src/etl/domain/reader_index/**"
+      # Read by test_taxonomy_aliases.py.
+      - "etl/taxonomy/ma/**"
+      - "etl/taxonomy/tax/**"
       - "frontend/public/openapi.yaml"
       - "marketplace/**"
       - ".github/workflows/backend-quality.yml"
@@ -44,6 +47,9 @@ on:
       - "docs/docs/guides/changelog.md"
       - "docs/docs/mcp/**"
       - "etl/src/etl/domain/reader_index/**"
+      # Read by test_taxonomy_aliases.py.
+      - "etl/taxonomy/ma/**"
+      - "etl/taxonomy/tax/**"
       - "frontend/public/openapi.yaml"
       - "marketplace/**"
       - ".github/workflows/backend-quality.yml"

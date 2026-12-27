@@ -83,17 +83,19 @@ paths:
         style: form
       - in: query
         name: standard_id
-        description: "Clause type taxonomy standard IDs (Clause Type in the Search\
-          \ UI). These are opaque 16-character hex node IDs obtained from get_clause_taxonomy\
-          \ or suggest_clause_families \u2014 not dotted numbers. Parent IDs expand\
-          \ to include descendant taxonomy nodes. Unrecognized IDs are ignored and\
-          \ reported under interpretation.unrecognized_standard_ids."
+        description: Clause type taxonomy standard IDs (Clause Type in the Search
+          UI). These are the node IDs from `GET /v1/taxonomy` (the MCP tools get_clause_taxonomy
+          and suggest_clause_families return the same IDs), such as `ma.governing_law`.
+          Parent IDs expand to include descendant taxonomy nodes. Labels cover part
+          of the agreements, so a filter returns only labeled agreements, and a missing
+          result does not mean that the clause is absent. Unrecognized IDs are ignored
+          and reported under interpretation.unrecognized_standard_ids.
         schema:
           type: array
           default: []
           example: &id004
-          - 4207f2e8f6698935
-          - fe2f63338a1eaf30
+          - ma.termination.fee.target
+          - ma.termination.fee.reverse
           items:
             type: string
         required: false
@@ -896,15 +898,17 @@ paths:
         required: false
       - in: query
         name: standard_id
-        description: 'Filter to agreements that contain at least one section tagged
-          with any of these taxonomy standard_ids. Accepts the same ids as search_sections:
-          opaque 16-character hex node IDs from get_clause_taxonomy or suggest_clause_families
-          (not dotted numbers). Unrecognized IDs are ignored and reported under interpretation.unrecognized_standard_ids.'
+        description: Filter to agreements that contain at least one section tagged
+          with any of these taxonomy standard_ids. Accepts the node IDs from `GET
+          /v1/taxonomy`, such as `ma.governing_law`; a parent ID includes its descendants.
+          Labels cover part of the agreements, so a filter returns only labeled agreements,
+          and a missing result does not mean that the clause is absent. Unrecognized
+          IDs are ignored and reported under interpretation.unrecognized_standard_ids.
         schema:
           type: array
           default: []
           example:
-          - 4207f2e8f6698935
+          - ma.termination.fee.target
           items:
             type: string
         required: false
@@ -1153,10 +1157,16 @@ paths:
         style: form
       - in: query
         name: tax_standard_id
-        description: Tax clause taxonomy standard IDs. Parent IDs expand to descendants.
+        description: Tax clause taxonomy standard IDs from `GET /v1/taxonomy/tax-clauses`,
+          such as `tax.transfer.allocation`. Parent IDs expand to descendants. Labels
+          cover part of the agreements, so a filter returns only labeled agreements,
+          and a missing result does not mean that the clause is absent. For a tax
+          representation (`tax.rep.*`), also set `include_rep_warranty=true`.
         schema:
           type: array
           default: []
+          example:
+          - tax.transfer.allocation
           items:
             type: string
         required: false
@@ -1588,11 +1598,13 @@ paths:
         style: form
       - in: query
         name: standard_id
-        description: "Clause type taxonomy standard IDs (Clause Type in the Search\
-          \ UI). These are opaque 16-character hex node IDs obtained from get_clause_taxonomy\
-          \ or suggest_clause_families \u2014 not dotted numbers. Parent IDs expand\
-          \ to include descendant taxonomy nodes. Unrecognized IDs are ignored and\
-          \ reported under interpretation.unrecognized_standard_ids."
+        description: Clause type taxonomy standard IDs (Clause Type in the Search
+          UI). These are the node IDs from `GET /v1/taxonomy` (the MCP tools get_clause_taxonomy
+          and suggest_clause_families return the same IDs), such as `ma.governing_law`.
+          Parent IDs expand to include descendant taxonomy nodes. Labels cover part
+          of the agreements, so a filter returns only labeled agreements, and a missing
+          result does not mean that the clause is absent. Unrecognized IDs are ignored
+          and reported under interpretation.unrecognized_standard_ids.
         schema:
           type: array
           default: []

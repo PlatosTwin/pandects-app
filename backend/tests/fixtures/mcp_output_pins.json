@@ -1271,7 +1271,8 @@
   "has_next": false,
   "interpretation": {
    "notes": [
-    "Ignored unrecognized standard_id(s): bogus-id. Use get_clause_taxonomy or suggest_clause_families to obtain valid taxonomy IDs."
+    "Ignored unrecognized standard_id(s): bogus-id. Use get_clause_taxonomy or suggest_clause_families to obtain valid taxonomy IDs.",
+    "Taxonomy labels cover part of the agreements. A taxonomy filter returns only labeled agreements, so a missing result does not mean that the clause is absent."
    ],
    "unrecognized_standard_ids": [
     "bogus-id"
@@ -1851,6 +1852,7 @@
    "heuristics_used": [],
    "notes": [
     "Taxonomy filters reflect clause-family assignments and may act as proxies for broader legal concepts.",
+    "Taxonomy labels cover part of the agreements. A taxonomy filter returns only labeled agreements, so a missing result does not mean that the clause is absent.",
     "Counts were computed exactly from the current filtered query."
    ],
    "taxonomy_filters": [
@@ -1933,6 +1935,7 @@
    "heuristics_used": [],
    "notes": [
     "Taxonomy filters reflect clause-family assignments and may act as proxies for broader legal concepts.",
+    "Taxonomy labels cover part of the agreements. A taxonomy filter returns only labeled agreements, so a missing result does not mean that the clause is absent.",
     "Ignored unrecognized standard_id(s): bogus-id. Use get_clause_taxonomy or suggest_clause_families to obtain valid taxonomy IDs."
    ],
    "taxonomy_filters": [

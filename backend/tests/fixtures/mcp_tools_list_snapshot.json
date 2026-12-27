@@ -2,7 +2,7 @@
   {
     "name": "search_agreements",
     "title": "Search agreements",
-    "description": "Find merger agreements by target/acquirer name, year, counsel, industry, deal type, any of the standard M&A filters, or by clause taxonomy (standard_id). Passing standard_id filters to agreements that contain at least one section tagged with that taxonomy node — this is the efficient way to find all deals with a specific clause type without paginating search_sections. Best for exploratory discovery where you may combine a free-text hint with structured filters. For deep pagination or bulk exports of a known filter set, use list_agreements instead. Rows are slim (agreement_uuid, year, target, acquirer, filing_date, url, verified, section_count, target_counsel, acquirer_counsel) — use list_agreements when you need full deal metadata. `verified` is a metadata human-verification flag, distinct from XML-structure verification during ingestion. Every row reports target_counsel/acquirer_counsel (canonical firm names by side) so a counsel filter's match is attributable to a side. Pass fields=[...] to project each row down to only the keys you need.\n\nUse for exploratory lookup when you may combine free-text discovery with filters and only need shallow pagination.\n\nAvoid:\n- Do not use this tool when you already know the exact structured filters and expect deep pagination; prefer list_agreements.\n- Do not treat free-text query hits as normalized extracted facts beyond the documented agreement fields.",
+    "description": "Find merger agreements by target/acquirer name, year, counsel, industry, deal type, any of the standard M&A filters, or by clause taxonomy (standard_id). Passing standard_id filters to labeled agreements that contain at least one section tagged with that taxonomy node (labels cover part of the agreements) — this is the efficient way to find all deals with a specific clause type without paginating search_sections. Best for exploratory discovery where you may combine a free-text hint with structured filters. For deep pagination or bulk exports of a known filter set, use list_agreements instead. Rows are slim (agreement_uuid, year, target, acquirer, filing_date, url, verified, section_count, target_counsel, acquirer_counsel) — use list_agreements when you need full deal metadata. `verified` is a metadata human-verification flag, distinct from XML-structure verification during ingestion. Every row reports target_counsel/acquirer_counsel (canonical firm names by side) so a counsel filter's match is attributable to a side. Pass fields=[...] to project each row down to only the keys you need.\n\nUse for exploratory lookup when you may combine free-text discovery with filters and only need shallow pagination.\n\nAvoid:\n- Do not use this tool when you already know the exact structured filters and expect deep pagination; prefer list_agreements.\n- Do not treat free-text query hits as normalized extracted facts beyond the documented agreement fields.",
     "annotations": {
       "title": "Search agreements",
       "readOnlyHint": true,
@@ -305,9 +305,9 @@
           "items": {
             "type": "string"
           },
-          "description": "Only agreements with a section tagged with any of these clause-family ids (16-hex, from suggest_clause_families). Unknown ids are listed in interpretation.unrecognized_standard_ids.",
+          "description": "Only agreements with a section tagged with any of these clause-family ids (ma.*, from suggest_clause_families). Labels cover part of the agreements. Unknown ids are listed in interpretation.unrecognized_standard_ids.",
           "example": [
-            "4207f2e8f6698935"
+            "ma.termination.fee.target"
           ]
         },
         "any_counsel": {
@@ -593,7 +593,7 @@
   {
     "name": "search_sections",
     "title": "Search clause sections",
-    "description": "Search individual sections (clause-level text) across the corpus by literal text, clause-family taxonomy node (standard_id), and the same structured M&A filters as search_agreements. `text_query` supports phrase, all-terms, and any-terms matching; append `*` only to the end of a word for prefix matching. Combine text and taxonomy filters to narrow a concept to specific drafting language. Returns clause language and agreement context, not extracted document-level facts.\n\nUse for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.\n\nAvoid:\n- Do not use this tool as a source of normalized document-level facts; it returns clause text and metadata attached to matching sections.\n- Do not assume taxonomy hits are always canonical for the user concept; inspect interpretation notes, and the concept_notes section of get_server_capabilities, first.\n- Do not treat literal text search as semantic search: use suggest_clause_families for concepts and text_query for words or phrases that should actually appear in the clause.\n- Do not pass raw boolean-search operators, leading wildcards, or infix wildcards. Choose text_match_mode and use only a trailing * for word-prefix matching.\n- Do not follow this tool with get_section_snippets_batch for sections it just returned; pass include_snippet=true instead and save the round-trip.\n- Do not read page_unique_agreement_count as a corpus-wide figure; it counts distinct agreements on the current page. Request count_mode=exact for corpus-wide total_agreement_count alongside the exact matching-section total_count.",
+    "description": "Search individual sections (clause-level text) across the corpus by literal text, clause-family taxonomy node (standard_id), and the same structured M&A filters as search_agreements. `text_query` supports phrase, all-terms, and any-terms matching; append `*` only to the end of a word for prefix matching. Combine text and taxonomy filters to narrow a concept to specific drafting language. Returns clause language and agreement context, not extracted document-level facts.\n\nUse for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.\n\nAvoid:\n- Do not use this tool as a source of normalized document-level facts; it returns clause text and metadata attached to matching sections.\n- Do not treat a missing taxonomy hit as proof that an agreement lacks the clause: labels cover part of the agreements. Check with text_query.\n- Do not assume taxonomy hits are always canonical for the user concept; inspect interpretation notes, and the concept_notes section of get_server_capabilities, first.\n- Do not treat literal text search as semantic search: use suggest_clause_families for concepts and text_query for words or phrases that should actually appear in the clause.\n- Do not pass raw boolean-search operators, leading wildcards, or infix wildcards. Choose text_match_mode and use only a trailing * for word-prefix matching.\n- Do not follow this tool with get_section_snippets_batch for sections it just returned; pass include_snippet=true instead and save the round-trip.\n- Do not read page_unique_agreement_count as a corpus-wide figure; it counts distinct agreements on the current page. Request count_mode=exact for corpus-wide total_agreement_count alongside the exact matching-section total_count.",
     "annotations": {
       "title": "Search clause sections",
       "readOnlyHint": true,
@@ -692,10 +692,10 @@
           "items": {
             "type": "string"
           },
-          "description": "16-hex clause-family ids (suggest_clause_families, get_clause_taxonomy), not dotted numbers. Parents include descendants; unknown ids are listed in interpretation.",
+          "description": "ma.* clause-family ids (suggest_clause_families, get_clause_taxonomy). Parents include descendants; interpretation lists unknown ids. Labels cover part of the agreements.",
           "example": [
-            "4207f2e8f6698935",
-            "fe2f63338a1eaf30"
+            "ma.termination.fee.target",
+            "ma.termination.fee.reverse"
           ]
         },
         "transaction_price_total": {
@@ -1325,7 +1325,7 @@
   {
     "name": "search_tax_clauses",
     "title": "Search tax clauses",
-    "description": "Search individual tax clauses (clause-level text) across the corpus by tax-clause taxonomy node (tax_standard_id) and the same structured M&A filters as search_sections. This is the corpus-wide entry point for the tax taxonomy: go from a plain-English tax concept to a tax node with suggest_clause_families(taxonomy='tax_clauses') (or browse get_tax_clause_taxonomy), then pass the resulting dotted `tax.*` id here. Returns extracted tax-clause language with agreement context. Excludes clauses inside representations & warranties by default; pass include_rep_warranty=true to include them. Use get_agreement_tax_clauses / get_section_tax_clauses when you already have a specific agreement or section UUID.\n\nUse for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values are ignored and reported under interpretation.unrecognized_tax_standard_ids — check for that block before reading an empty result as a real absence.\n\nAvoid:\n- Do not pass clause-family standard_id (16-hex) here; this tool filters on the tax taxonomy (dotted tax.* ids) via tax_standard_id.\n- Do not use this tool as a source of normalized document-level facts; it returns extracted clause text and agreement metadata.",
+    "description": "Search individual tax clauses (clause-level text) across the corpus by tax-clause taxonomy node (tax_standard_id) and the same structured M&A filters as search_sections. This is the corpus-wide entry point for the tax taxonomy: go from a plain-English tax concept to a tax node with suggest_clause_families(taxonomy='tax_clauses') (or browse get_tax_clause_taxonomy), then pass the resulting `tax.*` id here. Returns extracted tax-clause language with agreement context, from labeled agreements only: a missing result does not mean that the clause is absent. Excludes clauses inside representations & warranties by default; pass include_rep_warranty=true to include them, as you must for a tax representation (tax.rep.*). Use get_agreement_tax_clauses / get_section_tax_clauses when you already have a specific agreement or section UUID.\n\nUse for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values are ignored and reported under interpretation.unrecognized_tax_standard_ids — check for that block before reading an empty result as a real absence.\n\nAvoid:\n- Do not pass a clause-family standard_id (ma.*) here; this tool filters on the tax taxonomy (tax.* ids) via tax_standard_id.\n- Do not use this tool as a source of normalized document-level facts; it returns extracted clause text and agreement metadata.",
     "annotations": {
       "title": "Search tax clauses",
       "readOnlyHint": true,
@@ -1376,11 +1376,14 @@
           "items": {
             "type": "string"
           },
-          "description": "Dotted tax.* taxonomy ids (from suggest_clause_families with taxonomy='tax_clauses'). Parents include descendants.",
+          "description": "tax.* taxonomy ids (from suggest_clause_families with taxonomy='tax_clauses'). Parents include descendants. Labels cover part of the agreements.",
           "examples": [
             [
-              "tax.1.1.1"
+              "tax.treatment.reorganization"
             ]
+          ],
+          "example": [
+            "tax.transfer.allocation"
           ]
         },
         "transaction_price_total": {
@@ -1569,7 +1572,7 @@
         },
         "include_rep_warranty": {
           "type": "boolean",
-          "description": "Also include clauses inside reps & warranties (default false)."
+          "description": "Also include clauses inside reps & warranties (default false). Needed for tax.rep.*."
         },
         "count_mode": {
           "type": "string",
@@ -1836,7 +1839,6 @@
           },
           "additionalProperties": false,
           "required": [
-            "unrecognized_tax_standard_ids",
             "notes"
           ]
         }
@@ -1859,7 +1861,7 @@
   {
     "name": "list_agreements",
     "title": "List agreements by exact filters",
-    "description": "Paginate through agreements that match an exact structured filter set, with cursor pagination suitable for exporting or iterating large result sets. Supports standard_id to filter by clause taxonomy — pass a taxonomy node id to get only agreements containing that clause type. Use when filters are already known and you expect to scan many pages; use search_agreements for exploratory discovery. Rows are rich (full deal metadata, unlike search_agreements' slim rows) and include target_counsel/acquirer_counsel (canonical firm names by side). Full rows at page_size=100 produce roughly 100k-character responses; pass fields=[...] (e.g. fields=[\"agreement_uuid\", \"url\"] for a bulk-export scan) or keep page_size <= 25 when reading results in-context. sort_by (agreement_uuid default -- the original behavior --, year, target, acquirer, filing_date) and sort_dir control iteration order; a cursor is only valid for the sort_by/sort_dir it was issued under.\n\nUse when filters are already known and you expect to paginate deeply or export exact result sets.\n\nAvoid:\n- Do not use this tool for free-text exploration; prefer search_agreements when you are still discovering names or years.\n- Do not reuse a cursor after changing sort_by or sort_dir; it is rejected with an agent-visible error instead of silently producing a corrupted page sequence -- restart pagination without a cursor.\n- Do not pull full agreement text through this tool at corpus scale; project fields=[\"agreement_uuid\", \"url\", ...] and fetch bodies from the returned EDGAR url out-of-band.",
+    "description": "Paginate through agreements that match an exact structured filter set, with cursor pagination suitable for exporting or iterating large result sets. Supports standard_id to filter by clause taxonomy — pass a taxonomy node id to get only labeled agreements containing that clause type (labels cover part of the agreements). Use when filters are already known and you expect to scan many pages; use search_agreements for exploratory discovery. Rows are rich (full deal metadata, unlike search_agreements' slim rows) and include target_counsel/acquirer_counsel (canonical firm names by side). Full rows at page_size=100 produce roughly 100k-character responses; pass fields=[...] (e.g. fields=[\"agreement_uuid\", \"url\"] for a bulk-export scan) or keep page_size <= 25 when reading results in-context. sort_by (agreement_uuid default -- the original behavior --, year, target, acquirer, filing_date) and sort_dir control iteration order; a cursor is only valid for the sort_by/sort_dir it was issued under.\n\nUse when filters are already known and you expect to paginate deeply or export exact result sets.\n\nAvoid:\n- Do not use this tool for free-text exploration; prefer search_agreements when you are still discovering names or years.\n- Do not reuse a cursor after changing sort_by or sort_dir; it is rejected with an agent-visible error instead of silently producing a corrupted page sequence -- restart pagination without a cursor.\n- Do not pull full agreement text through this tool at corpus scale; project fields=[\"agreement_uuid\", \"url\", ...] and fetch bodies from the returned EDGAR url out-of-band.",
     "annotations": {
       "title": "List agreements by exact filters",
       "readOnlyHint": true,
@@ -2145,9 +2147,9 @@
           "items": {
             "type": "string"
           },
-          "description": "Only agreements with a section tagged with any of these clause-family ids (16-hex, from suggest_clause_families). Unknown ids are listed in interpretation.unrecognized_standard_ids.",
+          "description": "Only agreements with a section tagged with any of these clause-family ids (ma.*, from suggest_clause_families). Labels cover part of the agreements. Unknown ids are listed in interpretation.unrecognized_standard_ids.",
           "example": [
-            "4207f2e8f6698935"
+            "ma.termination.fee.target"
           ]
         },
         "any_counsel": {
@@ -2502,7 +2504,6 @@
           },
           "additionalProperties": false,
           "required": [
-            "unrecognized_standard_ids",
             "notes"
           ]
         }
@@ -3574,7 +3575,7 @@
   {
     "name": "get_agreement_tax_clauses",
     "title": "Get an agreement's tax clauses",
-    "description": "Fetch tax clauses extracted from one agreement, with their tax-taxonomy assignments. Page-paginated (default 25 per page); filter with tax_standard_id to retrieve only clauses assigned to specific tax taxonomy nodes, since most extracted tax-module clauses carry no assignment. Use for focused tax-structure research; use get_agreement when you need the full agreement body. An empty `clauses` list is disambiguated by `extraction_status`: `no_tax_clauses` means extraction ran and found none (a real absence), while `not_extracted` means no clauses of any module exist so the empty result is uninformative. `extraction_status` always describes the record as a whole, never the tax_standard_id filter, so a `found` status alongside an empty page means the filter excluded everything. Unrecognized tax_standard_id values are ignored and reported under interpretation.unrecognized_tax_standard_ids; check for that block before concluding the agreement lacks the clause.\n\nUse for agreement-level tax clause extraction once you know the agreement UUID.\n\nAvoid:\n- Do not treat every returned clause as taxonomy-classified: most extracted tax-module clauses have an empty standard_ids list. Pass tax_standard_id when you want only classified clauses.\n- Do not page through this tool to survey tax structure across many agreements; use search_tax_clauses, which filters the whole corpus in one call.",
+    "description": "Fetch tax clauses extracted from one agreement, with their tax-taxonomy assignments. Page-paginated (default 25 per page); filter with tax_standard_id to retrieve only clauses assigned to specific tax taxonomy nodes. Use for focused tax-structure research; use get_agreement when you need the full agreement body. An empty `clauses` list is disambiguated by `extraction_status`: `no_tax_clauses` means that the agreement was labeled and has none (a real absence), while `not_extracted` means that it was not labeled, so the empty result is uninformative. `extraction_status` always describes the record as a whole, never the tax_standard_id filter, so a `found` status alongside an empty page means the filter excluded everything. Unrecognized tax_standard_id values are ignored and reported under interpretation.unrecognized_tax_standard_ids; check for that block before concluding the agreement lacks the clause.\n\nUse for agreement-level tax clause extraction once you know the agreement UUID.\n\nAvoid:\n- Do not read an empty result as an absence of tax clauses unless extraction_status is no_tax_clauses.\n- Do not page through this tool to survey tax structure across many agreements; use search_tax_clauses, which filters the whole corpus in one call.",
     "annotations": {
       "title": "Get an agreement's tax clauses",
       "readOnlyHint": true,
@@ -3607,7 +3608,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Tax clause taxonomy standard IDs (dotted tax.* ids from get_tax_clause_taxonomy or suggest_clause_families with taxonomy='tax_clauses'). Parent IDs expand to descendants. Omit to return every extracted tax-module clause, most of which carry no taxonomy assignment."
+          "description": "Tax clause taxonomy standard IDs (tax.* ids from get_tax_clause_taxonomy or suggest_clause_families with taxonomy='tax_clauses'). Parent IDs expand to descendants. Omit to return every extracted tax-module clause."
         },
         "page": {
           "type": "integer",
@@ -3796,7 +3797,7 @@
   {
     "name": "get_section_tax_clauses",
     "title": "Get a section's tax clauses",
-    "description": "Fetch tax clauses extracted from one section, with their tax-taxonomy assignments. Page-paginated (default 25 per page) and filterable by tax_standard_id, like get_agreement_tax_clauses. Use when you have already isolated the right section and want just the tax-relevant clauses inside it. Reports the same `extraction_status` signal as get_agreement_tax_clauses to distinguish a real absence of tax clauses from a section where clause extraction has not run.\n\nUse for section-level tax clause extraction when you already have a section UUID.\n\nAvoid:\n- Do not treat every returned clause as taxonomy-classified: most extracted tax-module clauses have an empty standard_ids list. Pass tax_standard_id when you want only classified clauses.",
+    "description": "Fetch tax clauses extracted from one section, with their tax-taxonomy assignments. Page-paginated (default 25 per page) and filterable by tax_standard_id, like get_agreement_tax_clauses. Use when you have already isolated the right section and want just the tax-relevant clauses inside it. Reports the same `extraction_status` signal as get_agreement_tax_clauses to distinguish a real absence of tax clauses from a section where clause extraction has not run.\n\nUse for section-level tax clause extraction when you already have a section UUID.\n\nAvoid:\n- Do not read an empty result as an absence of tax clauses unless extraction_status is no_tax_clauses.",
     "annotations": {
       "title": "Get a section's tax clauses",
       "readOnlyHint": true,
@@ -3829,7 +3830,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Tax clause taxonomy standard IDs (dotted tax.* ids from get_tax_clause_taxonomy or suggest_clause_families with taxonomy='tax_clauses'). Parent IDs expand to descendants. Omit to return every extracted tax-module clause, most of which carry no taxonomy assignment."
+          "description": "Tax clause taxonomy standard IDs (tax.* ids from get_tax_clause_taxonomy or suggest_clause_families with taxonomy='tax_clauses'). Parent IDs expand to descendants. Omit to return every extracted tax-module clause."
         },
         "page": {
           "type": "integer",
@@ -4310,7 +4311,7 @@
   {
     "name": "suggest_clause_families",
     "title": "Map a concept to clause taxonomy",
-    "description": "Translate a plain-English M&A concept (e.g. 'MAE carveouts', 'no-shop', 'reverse termination fee') into ranked clause-family taxonomy nodes. Each suggestion reports whether it is a canonical match, a proxy, or a broader semantic match, plus a confidence score. The top-level `coverage` field (canonical / proxy / weak / none) and `coverage_note` summarize whether the concept is actually represented — when coverage is `weak` or `none`, the returned nodes may be adjacent or even opposite concepts (e.g. 'go-shop' only surfaces 'no-shop'), so do not filter on them without verifying. Set taxonomy='tax_clauses' to map tax concepts, then pass the resulting tax_standard_id to search_tax_clauses. Call before search_sections/search_tax_clauses when you know the concept but not the taxonomy. Labels are not unique: many leaf nodes repeat verbatim under different parents (for example the same rep under Buyer/Parent and under Company/Seller) and score identically, so never pick a node by `label` alone — key on `standard_id`, and use `qualified_label` when you need to name the node. `label_is_ambiguous` flags the affected nodes.\n\nUse when you know the legal concept but not the right taxonomy id.\n\nAvoid:\n- Do not treat the top suggestion as automatically canonical; check fit, confidence, and scope_note before relying on it.\n- Do not filter on the returned nodes when coverage is `weak` or `none`; verify them in section text first, as they may be adjacent or opposite concepts.",
+    "description": "Translate a plain-English M&A concept (e.g. 'MAE carveouts', 'no-shop', 'reverse termination fee') into ranked clause-family taxonomy nodes. Each suggestion reports whether it is a canonical match, a proxy, or a broader semantic match, plus a confidence score. The top-level `coverage` field (canonical / proxy / weak / none) and `coverage_note` summarize whether the concept is actually represented — when coverage is `weak` or `none`, the returned nodes may be adjacent or even opposite concepts, so do not filter on them without verifying. Set taxonomy='tax_clauses' to map tax concepts, then pass the resulting tax_standard_id to search_tax_clauses. Call before search_sections/search_tax_clauses when you know the concept but not the taxonomy. A representation node covers the representations of every party, so read the section text to see who makes it. A few labels repeat in the tree: key on `standard_id`, and use `qualified_label` when you need to name a node. `label_is_ambiguous` flags the affected nodes.\n\nUse when you know the legal concept but not the right taxonomy id.\n\nAvoid:\n- Do not treat the top suggestion as automatically canonical; check fit, confidence, and scope_note before relying on it.\n- Do not filter on the returned nodes when coverage is `weak` or `none`; verify them in section text first, as they may be adjacent or opposite concepts.",
     "annotations": {
       "title": "Map a concept to clause taxonomy",
       "readOnlyHint": true,
@@ -4345,7 +4346,7 @@
             "clauses",
             "tax_clauses"
           ],
-          "description": "`clauses` (default) returns 16-hex standard_id nodes for search_sections; `tax_clauses` returns dotted tax.* ids for search_tax_clauses."
+          "description": "`clauses` (default) returns ma.* standard_id nodes for search_sections; `tax_clauses` returns tax.* ids for search_tax_clauses."
         },
         "top_k": {
           "type": "integer",
@@ -6465,7 +6466,7 @@
               "tool": "search_sections",
               "arguments": {
                 "standard_id": [
-                  "1a7aeab47932d0d4"
+                  "ma.nav.deal_protection.no_shop"
                 ]
               }
             }

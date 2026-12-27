@@ -116,8 +116,8 @@ class AgreementsBulkArgsSchema(Schema):
         fields.Str(),
         load_default=[],
         metadata={
-            "description": "Filter to agreements that contain at least one section tagged with any of these taxonomy standard_ids. Accepts the same ids as search_sections: opaque 16-character hex node IDs from get_clause_taxonomy or suggest_clause_families (not dotted numbers). Unrecognized IDs are ignored and reported under interpretation.unrecognized_standard_ids.",
-            "example": ["4207f2e8f6698935"],
+            "description": "Filter to agreements that contain at least one section tagged with any of these taxonomy standard_ids. Accepts the node IDs from `GET /v1/taxonomy`, such as `ma.governing_law`; a parent ID includes its descendants. Labels cover part of the agreements, so a filter returns only labeled agreements, and a missing result does not mean that the clause is absent. Unrecognized IDs are ignored and reported under interpretation.unrecognized_standard_ids.",
+            "example": ["ma.termination.fee.target"],
         },
     )
 

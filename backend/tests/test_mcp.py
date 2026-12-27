@@ -1981,6 +1981,74 @@ class McpTests(McpFixtureCase):
         self.assertEqual(absent_payload["returned_count"], 0)
         self.assertEqual(absent_payload["extraction_status"], "not_extracted")
 
+    def test_a_clause_family_label_proves_that_labeling_ran(self):
+        # One labeling pass assigns the ma.* and the tax.* labels, so an agreement with
+        # ma.* labels and no tax clause has none. A label of another form proves nothing.
+        def run(sql: str) -> None:
+            with self.app.app_context():
+                with self.app_module.db.engine.begin() as conn:
+                    conn.execute(text(sql))
+
+        run(
+            "INSERT INTO latest_sections_search_standard_ids (standard_id, section_uuid, agreement_uuid) "
+            "VALUES ('ma.notices', '00000000-0000-0000-0000-000000000004', 'a2')"
+        )
+        self.addCleanup(
+            run, "DELETE FROM latest_sections_search_standard_ids WHERE standard_id = 'ma.notices'"
+        )
+        for tool, args in (
+            ("get_agreement_tax_clauses", {"agreement_uuid": "a2"}),
+            ("get_section_tax_clauses", {"section_uuid": "00000000-0000-0000-0000-000000000004"}),
+        ):
+            with self.subTest(tool=tool):
+                res = self._call_tool(tool, args, scope="agreements:read")
+                payload = res.get_json()["result"]["structuredContent"]
+                self.assertEqual(payload["extraction_status"], "no_tax_clauses")
+
+    def test_taxonomy_filters_state_what_the_labels_cover(self):
+        from backend.services.taxonomy_service import TAXONOMY_COVERAGE_NOTE
+
+        for tool, args in (
+            ("search_sections", {"standard_id": ["2.1"]}),
+            ("search_agreements", {"standard_id": ["2.1"]}),
+            ("list_agreements", {"standard_id": ["2.1"]}),
+            ("search_tax_clauses", {"tax_standard_id": ["tax_transfer"]}),
+        ):
+            with self.subTest(tool=tool):
+                res = self._call_tool(
+                    tool, args, scope="sections:search agreements:search agreements:read"
+                )
+                notes = res.get_json()["result"]["structuredContent"]["interpretation"]["notes"]
+                self.assertIn(TAXONOMY_COVERAGE_NOTE, notes)
+
+    def test_an_id_of_the_replaced_taxonomy_is_explained(self):
+        for tool, args in (
+            ("search_agreements", {"standard_id": ["4207f2e8f6698935"]}),
+            ("list_agreements", {"standard_id": ["4207f2e8f6698935"]}),
+            ("search_tax_clauses", {"tax_standard_id": ["tax.3.1"]}),
+        ):
+            with self.subTest(tool=tool):
+                res = self._call_tool(tool, args, scope="agreements:search agreements:read")
+                notes = res.get_json()["result"]["structuredContent"]["interpretation"]["notes"]
+                self.assertTrue(any("earlier taxonomy" in note for note in notes), notes)
+
+    def test_a_tax_representation_filter_names_the_default_exclusion(self):
+        for include, expected in ((False, True), (True, False)):
+            with self.subTest(include_rep_warranty=include):
+                res = self._call_tool(
+                    "search_tax_clauses",
+                    {"tax_standard_id": ["tax.rep.firpta"], "include_rep_warranty": include},
+                    scope="agreements:read",
+                )
+                notes = res.get_json()["result"]["structuredContent"]["interpretation"]["notes"]
+                self.assertEqual(any("include_rep_warranty=true" in note for note in notes), expected)
+
+    def test_suggest_clause_families_names_the_other_taxonomy(self):
+        res = self._call_tool("suggest_clause_families", {"concept": "transfer taxes"})
+        payload = res.get_json()["result"]["structuredContent"]
+        self.assertIn("taxonomy='tax_clauses'", payload["coverage_note"])
+        self.assertIn("tax_transfer", payload["coverage_note"])
+
     def test_agreement_tax_clauses_paginate_and_filter(self):
         first = self._call_tool(
             "get_agreement_tax_clauses",
@@ -2178,7 +2246,7 @@ class McpTests(McpFixtureCase):
         self.assertEqual(naics_payload["sectors"][0]["sector_code"], "11")
 
     def test_concept_mapping_and_snippet_tools(self):
-        suggest_res = self._call_tool("suggest_clause_families", {"concept": "MAE carveouts", "top_k": 3})
+        suggest_res = self._call_tool("suggest_clause_families", {"concept": "material adverse effect carveouts", "top_k": 3})
         self.assertEqual(suggest_res.status_code, 200)
         suggest_payload = suggest_res.get_json()["result"]["structuredContent"]
         self.assertEqual(suggest_payload["matches"][0]["standard_id"], "2.1")
@@ -2574,7 +2642,7 @@ class McpTests(McpFixtureCase):
             client.initialize()
             client.list_tools()
 
-            suggestions = client.call_tool("suggest_clause_families", {"concept": "MAE carveouts", "top_k": 2})
+            suggestions = client.call_tool("suggest_clause_families", {"concept": "material adverse effect carveouts", "top_k": 2})
             self.assertEqual(cast(list[dict[str, object]], suggestions["matches"])[0]["standard_id"], "2.1")
             snippet = client.call_tool(
                 "get_section_snippet",
@@ -2706,11 +2774,11 @@ class McpTests(McpFixtureCase):
     def test_wrong_namespace_taxonomy_id_is_reported_not_silently_dropped(self):
         """A clause-family id passed to a tax tool must not read as a real absence.
 
-        The two taxonomies use different id shapes, and an id from the wrong namespace
+        The two taxonomies use different id prefixes, and an id from the wrong namespace
         matches nothing. Without a warning the empty result is indistinguishable from
         "this agreement has no such tax clauses", which is a confident false negative.
         """
-        clause_family_id = "4207f2e8f6698935"
+        clause_family_id = "ma.termination.fee.target"
         cases: tuple[tuple[str, dict[str, object]], ...] = (
             ("search_tax_clauses", {"tax_standard_id": [clause_family_id]}),
             (
@@ -2737,7 +2805,7 @@ class McpTests(McpFixtureCase):
                 self.assertEqual(
                     interpretation["unrecognized_tax_standard_ids"], [clause_family_id]
                 )
-                # The hex shape is called out so the agent knows which namespace it used.
+                # The ma. prefix is called out so the agent knows which namespace it used.
                 self.assertTrue(
                     any("clause-family" in note for note in interpretation["notes"])
                 )
@@ -3190,7 +3258,7 @@ class McpTests(McpFixtureCase):
         self.assertEqual(agreement_res.status_code, 200)
 
     def test_chain_workflow_from_concept_to_snippet(self):
-        suggest_res = self._call_tool("suggest_clause_families", {"concept": "MAE carveouts"})
+        suggest_res = self._call_tool("suggest_clause_families", {"concept": "material adverse effect carveouts"})
         suggest_payload = suggest_res.get_json()["result"]["structuredContent"]
         standard_id = suggest_payload["matches"][0]["standard_id"]
 

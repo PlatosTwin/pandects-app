@@ -69,6 +69,8 @@ from backend.mcp.tools.shared import (
     _project_result_fields,
     _ranked_taxonomy_matches,
     _taxonomy_coverage,
+    replaced_taxonomy_id_note,
+    unrecognized_standard_ids_note,
 )
 from backend.models import McpFeedback
 from backend.routes.deps import AgreementsDeps, ReferenceDataDeps, SectionsServiceDeps
@@ -91,6 +93,7 @@ from backend.services.agreements.filter_options import live_filter_option_values
 from backend.services.reference_labels import industry_labels_from, naics_label_by_code
 from backend.services.redaction import redact_agreement_xml
 from backend.services.sections_service import run_sections
+from backend.services.taxonomy_service import TAXONOMY_COVERAGE_NOTE
 from backend.core.text_search import text_query_focus_terms
 from backend.services.tax_clauses_service import TaxClausesServiceDeps, run_tax_clauses
 from backend.models.main_db import (
@@ -146,7 +149,8 @@ def _partition_known_standard_ids(
     )
 
 
-_CLAUSE_FAMILY_ID_RE = re.compile(r"^[0-9a-f]{16}$")
+_CLAUSE_FAMILY_ID_RE = re.compile(r"^ma\.")
+_TAX_REP_ID_RE = re.compile(r"^tax\.(nav\.reps|rep)(\.|$)")
 
 
 def _partition_known_tax_standard_ids(
@@ -154,7 +158,7 @@ def _partition_known_tax_standard_ids(
 ) -> tuple[list[str], list[str]]:
     """``_partition_known_ids`` over the L1/L2/L3 tax-clause taxonomy.
 
-    The two taxonomies use different id shapes (16-hex clause-family vs dotted
+    The two taxonomies use different id prefixes (clause-family ``ma.*`` vs
     ``tax.*``), so an id from the wrong namespace matches nothing. This check
     reports such an id instead of dropping the filter without a word.
     """
@@ -174,18 +178,37 @@ def _tax_interpretation(unrecognized: list[str]) -> dict[str, object] | None:
         "Ignored unrecognized tax_standard_id(s): "
         + ", ".join(unrecognized)
         + ". Use get_tax_clause_taxonomy or suggest_clause_families(taxonomy='tax_clauses') "
-        "to obtain valid dotted tax.* IDs."
+        "to obtain valid tax.* IDs."
+        + replaced_taxonomy_id_note(unrecognized)
     )
     notes = [note]
     if looks_like_clause_family:
         notes.append(
             "The ignored id(s) "
             + ", ".join(looks_like_clause_family)
-            + " look like clause-family standard_id values (16-character hex). Those belong to "
+            + " look like clause-family standard_id values (ma.*). Those belong to "
             "the section taxonomy used by search_sections/search_agreements, not the tax "
             "taxonomy. Results below are NOT filtered by the intended concept."
         )
     return {"unrecognized_tax_standard_ids": unrecognized, "notes": notes}
+
+
+def _tax_search_interpretation(
+    *, tax_standard_ids: list[str], unrecognized: list[str], include_rep_warranty: bool
+) -> dict[str, object] | None:
+    """The interpretation block of a corpus-wide search filtered by tax_standard_id."""
+    if not tax_standard_ids:
+        return None
+    interpretation = _tax_interpretation(unrecognized) or {"notes": []}
+    notes = cast(list[str], interpretation["notes"])
+    notes.append(TAXONOMY_COVERAGE_NOTE)
+    if not include_rep_warranty and any(_TAX_REP_ID_RE.match(sid) for sid in tax_standard_ids):
+        notes.append(
+            "The filter names a tax representation, and this search leaves out clauses inside "
+            "representations and warranties by default. Pass include_rep_warranty=true to "
+            "include them."
+        )
+    return interpretation
 
 
 def _section_count_column(deps: AgreementsDeps) -> Any:
@@ -316,17 +339,14 @@ def _list_agreements(
         "has_next": has_next,
         "next_cursor": next_cursor,
     }
-    # Unrecognized standard_ids are named here, so an empty page is not read as a
-    # real absence in the corpus.
-    if unrecognized_standard_ids:
-        response["interpretation"] = {
-            "unrecognized_standard_ids": unrecognized_standard_ids,
-            "notes": [
-                "Ignored unrecognized standard_id(s): "
-                + ", ".join(unrecognized_standard_ids)
-                + ". Use get_clause_taxonomy or suggest_clause_families to obtain valid taxonomy IDs."
-            ],
-        }
+    # Unrecognized standard_ids and the limits of the labels are named here, so an
+    # empty page is not read as a real absence in the corpus.
+    if standard_ids:
+        notes = [TAXONOMY_COVERAGE_NOTE]
+        response["interpretation"] = {"notes": notes}
+        if unrecognized_standard_ids:
+            response["interpretation"]["unrecognized_standard_ids"] = unrecognized_standard_ids
+            notes.insert(0, unrecognized_standard_ids_note(unrecognized_standard_ids))
     return McpToolResult(
         text=f"Returned {len(results)} agreement(s).",
         structured_content=response,
@@ -675,6 +695,16 @@ def _suggest_clause_families(
     top_k = cast(int, parsed_args["top_k"])
     matches = _ranked_taxonomy_matches(deps=deps, concept=concept, taxonomy=taxonomy, top_k=top_k)
     coverage, coverage_note = _taxonomy_coverage(matches)
+    if coverage != "canonical":
+        # Tax concepts and deal concepts are separate trees; a caller who asked the
+        # wrong one would otherwise read a tax topic as missing from the corpus.
+        other = "clauses" if taxonomy == "tax_clauses" else "tax_clauses"
+        elsewhere = _ranked_taxonomy_matches(deps=deps, concept=concept, taxonomy=other, top_k=1)
+        if elsewhere and elsewhere[0]["fit"] == "canonical":
+            coverage_note += (
+                f" The other taxonomy has a direct match: call again with taxonomy='{other}' "
+                f"({elsewhere[0]['label']}, {elsewhere[0]['standard_id']})."
+            )
     response = {
         "concept": concept,
         "taxonomy": taxonomy,
@@ -1281,11 +1311,7 @@ def _search_sections(
             interpretation["unrecognized_standard_ids"] = unrecognized_standard_ids
             notes = interpretation.get("notes")
             if isinstance(notes, list):
-                notes.append(
-                    "Ignored unrecognized standard_id(s): "
-                    + ", ".join(unrecognized_standard_ids)
-                    + ". Use get_clause_taxonomy or suggest_clause_families to obtain valid taxonomy IDs."
-                )
+                notes.append(unrecognized_standard_ids_note(unrecognized_standard_ids))
 
     all_standard_ids: set[str] = set()
     for item in results:
@@ -1343,10 +1369,13 @@ def _search_tax_clauses(
     _check_search_rate_limit(principal)
     response = run_tax_clauses(deps, ctx=principal.access_context, parsed_args=parsed_args)
     results = cast(list[dict[str, object]], response.get("results", []))
-    _, unrecognized_tax_standard_ids = _partition_known_tax_standard_ids(
-        deps, [v for v in cast(list[str], parsed_args["tax_standard_id"]) if v]
+    tax_standard_ids = [v for v in parsed_args["tax_standard_id"] if v]
+    _, unrecognized_tax_standard_ids = _partition_known_tax_standard_ids(deps, tax_standard_ids)
+    interpretation = _tax_search_interpretation(
+        tax_standard_ids=tax_standard_ids,
+        unrecognized=unrecognized_tax_standard_ids,
+        include_rep_warranty=parsed_args["include_rep_warranty"],
     )
-    interpretation = _tax_interpretation(unrecognized_tax_standard_ids)
     if interpretation is not None:
         response["interpretation"] = interpretation
     # clause_uuid identifies the row; `id` is a verbatim copy of it, so MCP results
@@ -1362,8 +1391,8 @@ def _search_tax_clauses(
 _TAX_EXTRACTION_NOTES = {
     "found": "Tax-module clauses were extracted here.",
     "no_tax_clauses": (
-        "Clause extraction ran (non-tax clauses exist), but no tax-module clauses were "
-        "found; treat the empty result as a genuine absence of extracted tax provisions."
+        "This record was labeled, and no tax clauses were found; treat the empty result as "
+        "a genuine absence of extracted tax provisions."
     ),
     "not_extracted": (
         "No extracted clauses of any module exist here, so clause extraction has likely "
@@ -1383,18 +1412,23 @@ def _tax_extraction_status(
     """Classify an empty tax-clause result so callers can tell absence from non-coverage.
 
     An empty ``clauses`` list is ambiguous: the record may genuinely have no tax
-    provisions, or clause extraction may simply never have run for it. Presence of
-    any non-tax clause proves extraction ran, which disambiguates the two.
+    provisions, or clause extraction may simply never have run for it. One labeling
+    pass assigns both the clause-family (``ma.*``) and the tax labels, so a
+    clause-family label, or a non-tax clause, proves that it ran.
     """
     if has_tax_clauses:
         return "found", _TAX_EXTRACTION_NOTES["found"]
-    query = deps.db.session.query(deps.Clauses.clause_uuid)
+    labels = deps.LatestSectionsSearchStandardId
+    clause_query = deps.db.session.query(deps.Clauses.clause_uuid)
+    label_query = deps.db.session.query(labels.section_uuid).filter(labels.standard_id.like("ma.%"))
     if agreement_uuid is not None:
-        query = query.filter(deps.Clauses.agreement_uuid == agreement_uuid)
+        clause_query = clause_query.filter(deps.Clauses.agreement_uuid == agreement_uuid)
+        label_query = label_query.filter(labels.agreement_uuid == agreement_uuid)
     if section_uuid is not None:
-        query = query.filter(deps.Clauses.section_uuid == section_uuid)
-    any_clause_exists = query.first() is not None
-    status = "no_tax_clauses" if any_clause_exists else "not_extracted"
+        clause_query = clause_query.filter(deps.Clauses.section_uuid == section_uuid)
+        label_query = label_query.filter(labels.section_uuid == section_uuid)
+    was_labeled = clause_query.first() is not None or label_query.first() is not None
+    status = "no_tax_clauses" if was_labeled else "not_extracted"
     return status, _TAX_EXTRACTION_NOTES[status]
 
 

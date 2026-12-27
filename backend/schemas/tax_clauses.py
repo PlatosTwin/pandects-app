@@ -56,8 +56,13 @@ class TaxClausesArgsSchema(Schema):
         load_default=[],
         metadata={
             "description": (
-                "Tax clause taxonomy standard IDs. Parent IDs expand to descendants."
+                "Tax clause taxonomy standard IDs from `GET /v1/taxonomy/tax-clauses`, such as "
+                "`tax.transfer.allocation`. Parent IDs expand to descendants. "
+                "Labels cover part of the agreements, so a filter returns only labeled "
+                "agreements, and a missing result does not mean that the clause is absent. "
+                "For a tax representation (`tax.rep.*`), also set `include_rep_warranty=true`."
             ),
+            "example": ["tax.transfer.allocation"],
         },
     )
     transaction_price_total = price_bucket_list_field()

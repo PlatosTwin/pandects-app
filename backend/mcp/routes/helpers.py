@@ -497,7 +497,7 @@ _PROMPT_TEMPLATES: tuple[dict[str, object], ...] = (
             "   with those standard_ids, agreement_uuid, and include_snippet=true. When the focus includes\n"
             "   literal drafting language, also pass it as text_query to narrow the results and focus snippets\n"
             "   directly. Fall back to `list_agreement_sections` + `get_section` only for full authoritative text.\n"
-            "3. For tax structure specifically, call `get_agreement_tax_clauses` (dotted `tax.*` ids only).\n"
+            "3. For tax structure specifically, call `get_agreement_tax_clauses` (`tax.*` ids only).\n"
             "4. Present a table: Deal A vs Deal B across structure, consideration, conditions, covenants, remedies, and the focus area.\n"
             "5. Call out material divergences and explain likely negotiating rationale."
         ),

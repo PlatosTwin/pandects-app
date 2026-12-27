@@ -219,6 +219,22 @@ def _dropped_filter_interpretation_schema(*, id_field: str) -> dict[str, object]
     )
 
 
+def _taxonomy_filter_interpretation_schema(*, id_field: str) -> dict[str, object]:
+    """Interpretation block of a search that a taxonomy filter narrows.
+
+    Present on every filtered call, because the notes state what the labels cover.
+    ``id_field`` is present only when ids were dropped.
+    """
+    return _object_schema(
+        {
+            id_field: _array_of({"type": "string"}),
+            "notes": _array_of({"type": "string"}),
+        },
+        required=["notes"],
+        additional_properties=False,
+    )
+
+
 def _search_agreements_output_schema() -> dict[str, object]:
     properties = _pagination_response_properties()
     properties.update(
@@ -298,7 +314,7 @@ def _list_agreements_output_schema() -> dict[str, object]:
             "returned_count": {"type": "integer"},
             "has_next": {"type": "boolean"},
             "next_cursor": {"type": ["string", "null"]},
-            "interpretation": _dropped_filter_interpretation_schema(
+            "interpretation": _taxonomy_filter_interpretation_schema(
                 id_field="unrecognized_standard_ids"
             ),
         },
@@ -741,7 +757,7 @@ def _search_tax_clauses_output_schema() -> dict[str, object]:
             "results": _array_of(_tax_clause_search_result_schema()),
             "access": _access_schema(),
             "count_metadata": _count_metadata_schema(),
-            "interpretation": _dropped_filter_interpretation_schema(
+            "interpretation": _taxonomy_filter_interpretation_schema(
                 id_field="unrecognized_tax_standard_ids"
             ),
         }

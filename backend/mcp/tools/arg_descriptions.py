@@ -60,7 +60,7 @@ _SHARED: dict[str, str] = {
 
 _AGREEMENT_STANDARD_ID = (
     "Only agreements with a section tagged with any of these clause-family ids "
-    "(16-hex, from suggest_clause_families). Unknown ids are listed in "
+    "(ma.*, from suggest_clause_families). Labels cover part of the agreements. Unknown ids are listed in "
     "interpretation.unrecognized_standard_ids."
 )
 _AGREEMENT_FIELDS = (
@@ -82,8 +82,8 @@ _PER_TOOL: dict[str, dict[str, str]] = {
     },
     "search_sections": {
         "standard_id": (
-            "16-hex clause-family ids (suggest_clause_families, get_clause_taxonomy), not dotted "
-            "numbers. Parents include descendants; unknown ids are listed in interpretation."
+            "ma.* clause-family ids (suggest_clause_families, get_clause_taxonomy). Parents include "
+            "descendants; interpretation lists unknown ids. Labels cover part of the agreements."
         ),
         "text_query": (
             "Literal, case-insensitive text (max 256 chars, 24 terms). `*` only at a word end "
@@ -98,10 +98,10 @@ _PER_TOOL: dict[str, dict[str, str]] = {
     },
     "search_tax_clauses": {
         "tax_standard_id": (
-            "Dotted tax.* taxonomy ids (from suggest_clause_families with taxonomy='tax_clauses'). "
-            "Parents include descendants."
+            "tax.* taxonomy ids (from suggest_clause_families with taxonomy='tax_clauses'). "
+            "Parents include descendants. Labels cover part of the agreements."
         ),
-        "include_rep_warranty": "Also include clauses inside reps & warranties (default false).",
+        "include_rep_warranty": "Also include clauses inside reps & warranties (default false). Needed for tax.rep.*.",
         "clause_uuid": "Only this tax clause.",
     },
 }

@@ -141,13 +141,16 @@ class SectionsArgsSchema(Schema):
         metadata={
             "description": (
                 "Clause type taxonomy standard IDs (Clause Type in the Search UI). "
-                "These are opaque 16-character hex node IDs obtained from "
-                "get_clause_taxonomy or suggest_clause_families — not dotted numbers. "
+                "These are the node IDs from `GET /v1/taxonomy` (the MCP tools "
+                "get_clause_taxonomy and suggest_clause_families return the same IDs), such "
+                "as `ma.governing_law`. "
                 "Parent IDs expand to include descendant taxonomy nodes. "
+                "Labels cover part of the agreements, so a filter returns only labeled "
+                "agreements, and a missing result does not mean that the clause is absent. "
                 "Unrecognized IDs are ignored and reported under "
                 "interpretation.unrecognized_standard_ids."
             ),
-            "example": ["4207f2e8f6698935", "fe2f63338a1eaf30"],
+            "example": ["ma.termination.fee.target", "ma.termination.fee.reverse"],
         },
     )
     transaction_price_total = price_bucket_list_field()
