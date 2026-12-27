@@ -36,7 +36,6 @@ def _assert_sections_embedding_columns(conn: Connection, schema: str) -> None:
         "agreement_uuid",
         "xml_content",
         "section_standard_id",
-        "section_standard_id_gold_label",
         "embedding",
     ]
     query = text(
@@ -125,11 +124,11 @@ def _select_focus_sections(
                 SELECT section_uuid, agreement_uuid, xml_content
                 FROM {sections_table}
                 WHERE (
-                    COALESCE(section_standard_id_gold_label, section_standard_id) = :focus_section
+                    section_standard_id = :focus_section
                     OR (
-                        JSON_VALID(COALESCE(section_standard_id_gold_label, section_standard_id))
+                        JSON_VALID(section_standard_id)
                         AND JSON_CONTAINS(
-                            COALESCE(section_standard_id_gold_label, section_standard_id),
+                            section_standard_id,
                             JSON_QUOTE(:focus_section)
                         )
                     )
