@@ -26,6 +26,8 @@ import {
   indexClauseTypeLabels,
   indexClauseTypePaths,
   withDescendantIds,
+  UNLABELED_GROUP_IDS,
+  withoutNodes,
 } from "@/lib/clause-type-index";
 import type { ClauseTypeTree } from "@/lib/clause-types";
 import { DEFAULT_PAGE_SIZE } from "@/lib/constants";
@@ -69,6 +71,7 @@ import { SearchQueryBar } from "./search/SearchQueryBar";
 import { SearchResultsPanel } from "./search/SearchResultsPanel";
 import {
   countRailFilters,
+  describeEmptyClauseTypeSearch,
   describeSearch,
   filtersForModeSwitch,
   hasAnySearchFilter,
@@ -215,6 +218,7 @@ export default function Search() {
   const clauseTree = mode === "tax" ? taxTree : sectionTree;
   const isLoadingTaxonomy = mode === "tax" ? taxTaxonomy.isLoading : filterOptions.isLoading;
   const clauseTypeLabelById = useMemo(() => indexClauseTypeLabels(clauseTree), [clauseTree]);
+  const pickerTree = useMemo(() => withoutNodes(clauseTree, UNLABELED_GROUP_IDS), [clauseTree]);
   const clauseTypePathById = useMemo(() => indexClauseTypePaths(sectionTree), [sectionTree]);
 
   // --- Committing searches -----------------------------------------------------
@@ -641,7 +645,7 @@ export default function Search() {
         ref={barRef}
         mode={mode}
         onModeChange={onModeChange}
-        clauseTypes={clauseTree}
+        clauseTypes={pickerTree}
         clauseTypeLabelById={clauseTypeLabelById}
         selectedClauseTypes={filters.clauseType ?? []}
         onToggleClauseType={(id) => onToggleFilterValue("clauseType", id)}
@@ -715,6 +719,7 @@ export default function Search() {
               isLoadingStarters={isLoadingTaxonomy}
             />
           }
+          noMatchesNote={describeEmptyClauseTypeSearch(filters.clauseType ?? [], clauseTypeLabelById)}
           skeleton={view.skeleton}
           results={hydrated ? <Suspense fallback={view.skeleton}>{view.render()}</Suspense> : view.skeleton}
           pagination={pagination}

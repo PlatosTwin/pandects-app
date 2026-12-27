@@ -354,6 +354,22 @@ export function findClauseTypeIds(tree: ClauseTypeTree, pattern: RegExp): string
   return [...leaves, ...branches];
 }
 
+/**
+ * What to say about the clause-type filter when a search finds nothing. An id that
+ * the loaded tree does not hold comes from a link made before taxonomy 2026.2.
+ */
+export function describeEmptyClauseTypeSearch(
+  selectedIds: readonly string[],
+  labelById: Record<string, string>,
+): string | null {
+  if (selectedIds.length === 0) return null;
+  const isTreeLoaded = Object.keys(labelById).length > 0;
+  if (isTreeLoaded && selectedIds.some((id) => !(id in labelById))) {
+    return "A clause type in this search comes from an earlier taxonomy and no longer matches anything. Remove it and pick a current one.";
+  }
+  return "Labels cover part of the agreements, so a missing result does not mean that the clause is absent.";
+}
+
 // ---------------------------------------------------------------------------
 // Recent searches (per-browser convenience; storage may be unavailable)
 // ---------------------------------------------------------------------------
@@ -365,7 +381,8 @@ export interface RecentSearch {
   mode: SearchMode;
 }
 
-export const RECENT_SEARCHES_KEY = "pandects.recentSearches.v1";
+/** v2: entries saved before taxonomy 2026.2 hold clause-type ids that no longer match. */
+export const RECENT_SEARCHES_KEY = "pandects.recentSearches.v2";
 export const MAX_RECENT_SEARCHES = 5;
 
 function isRecentSearch(value: unknown): value is RecentSearch {

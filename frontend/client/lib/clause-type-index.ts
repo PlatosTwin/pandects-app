@@ -62,6 +62,26 @@ export function indexClauseTypeLabels(
   return index;
 }
 
+/**
+ * Groups with no types below them. No section carries their id, so a filter on one
+ * finds nothing. The Taxonomy page still shows them; the clause-type picker does not.
+ */
+export const UNLABELED_GROUP_IDS: ReadonlySet<string> = new Set(["ma.nav.covenants.tax"]);
+
+/** The tree without the given nodes and everything below them. */
+export function withoutNodes(tree: ClauseTypeTree, ids: ReadonlySet<string>): ClauseTypeTree {
+  const result: ClauseTypeTree = {};
+  for (const [label, value] of Object.entries(tree)) {
+    const id = typeof value === "string" ? value : value.id;
+    if (typeof id === "string" && ids.has(id)) continue;
+    result[label] =
+      typeof value !== "string" && typeof id === "string" && value.children
+        ? { id, children: withoutNodes(value.children as ClauseTypeTree, ids) }
+        : value;
+  }
+  return result;
+}
+
 /** `ids` plus every id below them: a filter on a parent also matches its descendants. */
 export function withDescendantIds(
   tree: ClauseTypeTree,

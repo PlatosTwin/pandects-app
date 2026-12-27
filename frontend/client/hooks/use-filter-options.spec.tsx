@@ -52,7 +52,7 @@ describe("useFilterOptions", () => {
 
     await waitFor(() => expect(result.current.clause_types).toEqual(TREE));
     const urls = requestedUrls();
-    expect(urls.some((url) => url.includes("v1/taxonomy"))).toBe(true);
+    expect(urls.some((url) => url.includes("v1/taxonomy?v=2026.2"))).toBe(true);
     expect(urls.some((url) => url.includes("v1/filter-options"))).toBe(false);
   });
 
