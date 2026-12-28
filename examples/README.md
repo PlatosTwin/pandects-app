@@ -1,6 +1,6 @@
 # Examples
 
-Try the [Python example](https://docs.pandects.org/docs/guides/request-patterns#read-a-matching-section-in-python) to find “reasonable best efforts” in SEC filings and read a matching section. It uses the Python 3 standard library and needs no API key.
+Try the [Python example](https://docs.pandects.org/docs/guides/request-patterns#read-a-matching-section-in-python) to find SEC filings with “ticking” and “fee” in the same section and read the matching text. It uses the Python 3 standard library and needs no API key.
 
 The Jupyter notebooks below use an API key to request larger pages or full agreement XML from `https://api.pandects.org`. See the [REST API guide](https://docs.pandects.org/docs/guides/getting-started) for access limits.
 

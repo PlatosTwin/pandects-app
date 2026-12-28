@@ -32,7 +32,7 @@ For a worked comparison, see how [Model N and Everbridge worded their ordinary c
 
 ### Check a count
 
-> Search for `sandbag*` in agreements filed in 2023. Report matching sections and distinct agreements separately. Tell me which pages you checked and whether either count is an estimate.
+> Search for `sandbag*` in filings from 2020 onward. Include sections without taxonomy labels. Report matching sections and distinct agreements separately. Tell me which pages you checked and whether either count is an estimate.
 
 ### Trace a tax provision
 

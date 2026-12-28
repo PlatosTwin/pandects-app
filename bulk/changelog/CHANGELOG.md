@@ -11,13 +11,13 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-25 changes: 2 breaking, 18 notable, 5 minor.
+26 changes: 2 breaking, 18 notable, 6 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Data | – | 1 | – | 1 |
 | API | 1 | 8 | 2 | 11 |
-| MCP | 1 | 9 | 2 | 12 |
+| MCP | 1 | 9 | 3 | 13 |
 | Docs | – | – | 1 | 1 |
 
 ### Breaking (2)
@@ -112,7 +112,7 @@ the MCP surface. Machine-readable version:
 
   Without explicit snippet_focus_terms, search_sections now uses the same word boundaries, punctuation and prefix matching as REST. The matched_terms field preserves the wording in the section, including completed prefixes.
 
-### Minor (5)
+### Minor (6)
 
 - **API:** Search marks a timed-out count with only a lower bound as low reliability.
 
@@ -131,6 +131,10 @@ the MCP surface. Machine-readable version:
 - **MCP:** Batch lookups accept mixed-case UUIDs and hexadecimal section IDs.
 
   Each ID counts once, in the order of its first appearance. A difference in letter case no longer marks a matching record as missing.
+
+- **MCP:** Search examples now demonstrate counts and prefix matches on unlabeled sections.
+
+  Compare section and agreement totals with the same two words in REST and MCP. The sandbagging example includes unlabeled sections from filings since 2020.
 
 - **Docs:** Clarify when the API returns the release hash.
 

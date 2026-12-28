@@ -55,6 +55,12 @@ The MCP contract tests compare `tools/list` and `get_server_capabilities` with `
 UPDATE_MCP_SNAPSHOTS=1 make backend-test-one T=backend.tests.test_mcp
 ```
 
+SQLite cannot run the MariaDB full-text queries. After a release, run this optional check from the repository root. It sends the MCP text examples to the public REST section index, reports elapsed time and fails on an empty example or missing exact totals in the counting example. It makes only anonymous GET requests.
+
+```bash
+AUTH_DATABASE_URI=sqlite:// MAIN_DATABASE_URI=sqlite:// SKIP_MAIN_DB_REFLECTION=1 backend/venv/bin/python -m backend.scripts.check_search_examples
+```
+
 ### Run the local API
 
 From the repository root, set both connections in the shell that will run Flask. The app still requires a main database URI when it skips reflection. The in-memory SQLite connection below has no agreement data.

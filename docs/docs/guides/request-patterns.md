@@ -30,8 +30,8 @@ def get(path, **filters):
 
 page = get(
     "search/agreements",
-    year=2024,
-    text_query="reasonable best efforts",
+    text_query="ticking fee",
+    text_match_mode="all_terms",
     page_size=2,
 )
 for row in page["results"]:
@@ -46,12 +46,12 @@ With `text_query`, `standard_id` or `section_uuid`, each result gives a `match_c
 
 ## Search for wording
 
-To get section XML directly, use the same phrase with `/v1/sections`. Repeat `metadata` to get both the SEC link and filing date.
+To get section XML directly, send the same two words to `/v1/sections`. Repeat `metadata` to get both the SEC link and filing date.
 
 ```bash
 curl -G "https://api.pandects.org/v1/sections" \
-  -d year=2024 -d page_size=2 \
-  --data-urlencode "text_query=reasonable best efforts" \
+  -d text_match_mode=all_terms -d page_size=2 \
+  --data-urlencode "text_query=ticking fee" \
   -d metadata=url -d metadata=filing_date
 ```
 
@@ -59,7 +59,7 @@ Read `xml`, `metadata.url` and `metadata.filing_date` on each result. Agreement 
 
 Both endpoints ignore case. Choose a `text_match_mode` for the words in `text_query`.
 
-- `phrase` (default) matches consecutive words in order. Use it for “change of control.”
+- `phrase` (default) matches consecutive words in order. Use it if you need the exact phrase “ticking fee.”
 - `all_terms` requires every word in the same section, in any order.
 - `any_terms` requires at least one word. It accepts up to eight terms.
 
@@ -86,7 +86,7 @@ curl -G "https://api.pandects.org/v1/sections" \
 
 ## Pagination and counts
 
-Use `page` on both search endpoints. For a metadata export with cursor pagination, call `/v1/agreements` and send each `next_cursor` back as `cursor`. To search tax clauses, use `/v1/tax-clauses` with `tax_standard_id` and repeat `year` for each filing year.
+Use `page` on both search endpoints. To search tax clauses, use `/v1/tax-clauses` with `tax_standard_id` and repeat `year` for each filing year.
 
 Keep the filters, sort order and page size fixed. While `has_next` is true, pass `next_num` as `page`. With `text_query`, page 100 is the last page you can request. If more results remain, split the search into filing date ranges or use the [bulk download](https://pandects.org/bulk-data). Each range includes `filed_after` and excludes `filed_before`.
 
