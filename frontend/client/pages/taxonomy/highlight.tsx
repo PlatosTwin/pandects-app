@@ -8,9 +8,10 @@ import type { ReactNode } from "react";
 export function highlightTaxonomyLabel(
   label: string,
   normalizedQueryValue: string,
+  renderText: (text: string) => ReactNode = (text) => text,
 ): ReactNode {
   if (normalizedQueryValue.length === 0) {
-    return label;
+    return renderText(label);
   }
 
   let normalizedLabel = "";
@@ -24,7 +25,7 @@ export function highlightTaxonomyLabel(
   }
 
   if (!normalizedLabel) {
-    return label;
+    return renderText(label);
   }
 
   const ranges: Array<{ start: number; end: number }> = [];
@@ -41,27 +42,27 @@ export function highlightTaxonomyLabel(
   }
 
   if (ranges.length === 0) {
-    return label;
+    return renderText(label);
   }
 
   const parts: ReactNode[] = [];
   let cursor = 0;
   ranges.forEach((range, index) => {
     if (range.start > cursor) {
-      parts.push(<span key={`text-${index}`}>{label.slice(cursor, range.start)}</span>);
+      parts.push(<span key={`text-${index}`}>{renderText(label.slice(cursor, range.start))}</span>);
     }
     parts.push(
       <span
         key={`highlight-${index}`}
         className="rounded-sm bg-primary/10 font-semibold text-foreground"
       >
-        {label.slice(range.start, range.end)}
+        {renderText(label.slice(range.start, range.end))}
       </span>,
     );
     cursor = range.end;
   });
   if (cursor < label.length) {
-    parts.push(<span key="text-tail">{label.slice(cursor)}</span>);
+    parts.push(<span key="text-tail">{renderText(label.slice(cursor))}</span>);
   }
   return parts;
 }

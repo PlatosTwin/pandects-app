@@ -37,7 +37,6 @@ import { spansSourceSplit } from "@/lib/chart-palette";
 import { formatCount, formatPercent } from "@/lib/format-utils";
 import { cn } from "@/lib/utils";
 import { buildYearAxisGuides } from "@/lib/year-axis";
-import { useIsMobile } from "@/hooks/use-mobile";
 import { useHydrated } from "@/hooks/use-hydrated";
 import {
   useAgreementDealTypesSummary,
@@ -101,7 +100,6 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
   initialDealTypes?: AgreementDealTypeSummaryResponse;
 }) {
   const hydrated = useHydrated();
-  const isMobile = useIsMobile();
   const [dealTypeChartMode, setDealTypeChartMode] =
     useState<DealTypeChartMode>("count");
   const stagedChartDescriptionId = useId();
@@ -226,7 +224,6 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
         className={className}
         data={stagedChartData}
         describedBy={stagedChartDescriptionId}
-        isMobile={isMobile}
         showSourceSplit={showSourceSplit}
         tableId={stagedChartTableId}
         yearRange={stagedYearRange}
@@ -391,7 +388,6 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
         className={className}
         data={dealTypeChartData}
         describedBy={dealTypeChartDescriptionId}
-        isMobile={isMobile}
         mode={dealTypeChartMode}
         series={dealTypeSeries}
         showSourceSplit={showDealTypeSourceSplit}
@@ -511,13 +507,9 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
         </div>
       )}
       <Skeleton className="h-9 w-24 sm:hidden" />
-      <Skeleton className="h-12 w-3/4 sm:h-4" />
     </div>
   );
 
-  // Footnotes and chart controls describe a drawn chart, so they wait for one.
-  const stagedChartShown =
-    !statusSummaryLoading && !statusSummaryError && stagedChartData.length > 0;
   const dealTypeChartShown =
     !dealTypeSummaryLoading &&
     dealTypeSummaryLoaded &&
@@ -541,11 +533,6 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
             routes include an agreement only when its latest XML has passed
             validation.
           </span>
-        }
-        footnote={
-          stagedChartShown
-            ? "The dashed divider marks the 2020/2021 boundary: from 2000 through 2020 the data comes from the DMA Corpus; from 2021 we source it from EDGAR."
-            : undefined
         }
         mobileExpand={stagedChartData.length > 0 ? () => renderStagedChart() : false}
       >
@@ -632,11 +619,6 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
               size="sm"
             />
             ) : undefined
-          }
-          footnote={
-            dealTypeChartShown
-              ? "The dashed divider marks the 2020/2021 boundary between DMA Corpus and EDGAR-sourced data."
-              : undefined
           }
           mobileExpand={
             dealTypeChartData.length > 0 && dealTypeSeries.length > 0

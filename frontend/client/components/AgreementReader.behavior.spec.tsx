@@ -59,8 +59,8 @@ const INDEX: ReaderIndex = {
   agreement_uuid: "A",
   xml_version: 1,
   stats: {},
-  terms: [],
-  uses: {},
+  terms: [{ id: 1, term: "Company", decls: [], confidence: "high" }],
+  uses: { "s52/1": [[8, 15, 1]] },
   outline: [
     {
       id: "a1",
@@ -143,11 +143,11 @@ function LocationProbe() {
   return null;
 }
 
-function renderReader(entry: InitialEntry, focusSectionUuid?: string) {
+function renderReader(entry: InitialEntry, focusSectionUuid?: string, backTo?: string) {
   const ui = (focus?: string): ReactElement => (
     <MemoryRouter initialEntries={[entry]}>
       <LocationProbe />
-      <AgreementReader agreementUuid="A" focusSectionUuid={focus} />
+      <AgreementReader agreementUuid="A" focusSectionUuid={focus} backTo={backTo} />
     </MemoryRouter>
   );
   const result = render(ui(focusSectionUuid));
@@ -182,7 +182,7 @@ beforeEach(() => {
   ) {
     const height = this.tagName === "HEADER" ? 48 : 10;
     const key = this.getAttribute("data-section-uuid") ?? this.getAttribute("data-anchor") ?? "";
-    const top = this.tagName === "HEADER" ? 0 : (TOPS[key] ?? 0);
+    const top = this.classList.contains("search-hit") ? 2200 : (TOPS[key] ?? 0);
     return { top, height, bottom: top + height, left: 0, right: 0, width: 0, x: 0, y: top, toJSON() {} };
   });
 });
@@ -260,6 +260,39 @@ describe("AgreementReader cross-references", () => {
 });
 
 describe("AgreementReader match stepping", () => {
+  it("carries a phrase across a live cross-reference before the scoped search finishes", async () => {
+    renderReader("/agreements/A", "s1", "/search?q=used+in+Section+5.2+terms");
+    await documentRendered();
+    const marks = Array.from(document.querySelectorAll("mark.search-hit"));
+    expect(marks.map((mark) => mark.textContent).join("")).toBe("used in Section 5.2, terms");
+    const link = document.querySelector('[data-xref-index="0"]');
+    expect(link?.textContent).toBe("Section 5.2");
+    expect(link?.contains(marks[1])).toBe(true);
+    expect(document.querySelectorAll("mark[data-find-hit]")).toHaveLength(0);
+    fireEvent.click(marks[1]);
+    expect(seen.location?.hash).toBe("#s5.2(c)");
+  });
+
+  it("brings a deep hit on a defined term into view with a few lines of context", async () => {
+    renderReader("/agreements/A", "s52", "/search?q=company+act&match=any_terms");
+    await documentRendered();
+    await waitFor(() => expect(scrollTops().length).toBeGreaterThan(0));
+    expect(document.querySelectorAll("mark.search-hit")).toHaveLength(2);
+    const hit = document.querySelector('[data-term-id="1"] mark.search-hit');
+    expect(hit?.textContent).toBe("Company");
+    const y = scrollTops()[0];
+    const hitY = hit!.getBoundingClientRect().top - y;
+    expect(y).toBeGreaterThan(TOPS.s52);
+    expect(hitY).toBeGreaterThan(LANDING_OFFSET);
+    expect(hitY).toBeLessThan(window.innerHeight / 2);
+  });
+
+  it("ignores a dormant keyword in tax mode", async () => {
+    renderReader("/agreements/A", "s52", "/search?mode=tax&q=company");
+    await documentRendered();
+    expect(document.querySelector("mark.search-hit")).toBeNull();
+  });
+
   it("steps through matches in document order and wraps at both ends", async () => {
     mocks.matches = { sectionUuids: ["s53", "s1"], totalCount: 2 };
     renderReader("/agreements/A");

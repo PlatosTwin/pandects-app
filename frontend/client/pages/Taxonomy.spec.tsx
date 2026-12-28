@@ -217,6 +217,21 @@ describe("a level 2 entry without children", () => {
     },
   };
 
+  it("wraps the displayed identifier between components and copies its exact value", async () => {
+    const id = "tax.interim.timely_payment";
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    renderPage({ taxonomyTree: shallowTree, isLoading: false });
+    const row = await screen.findByRole("button", { name: /Timely Payment/ });
+    expect(row.textContent).toContain(id);
+    expect(row.querySelectorAll("wbr")).toHaveLength(3);
+    fireEvent.click(row);
+    const copy = await screen.findByRole("button", { name: "Copy standard ID" });
+    expect(copy.closest("dd")?.textContent).toContain(id);
+    fireEvent.click(copy);
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(id));
+  });
+
   it("links to search in both views and has no empty accordion", async () => {
     renderPage({ taxonomyTree: shallowTree, isLoading: false });
     expect(screen.getByText("1 categories · 0 groups · 1 types")).toBeTruthy();

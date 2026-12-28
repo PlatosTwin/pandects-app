@@ -6,6 +6,7 @@ import { PageShell } from "@/components/PageShell";
 import { EmptyState, ErrorState } from "@/components/StateMessage";
 import { TaxonomyExportButtons } from "@/components/taxonomy/TaxonomyExportButtons";
 import { TaxonomyNodePanel } from "@/components/taxonomy/TaxonomyNodePanel";
+import { wrapTaxonomyId } from "@/components/taxonomy/wrap-id";
 import {
   countNoun,
   formatNodeCount,
@@ -246,7 +247,7 @@ export default function Taxonomy() {
   const nodeCount = (id: string) =>
     counts ? (
       <span
-        className={cn("shrink-0 text-[13px] tabular-nums", id === selectedId ? "font-medium text-primary" : "text-muted-foreground")}
+        className={cn("shrink-0 text-right text-[13px] tabular-nums md:w-14", id === selectedId ? "font-medium text-primary" : "text-muted-foreground")}
         aria-label={`${formatNodeCount(counts[id] ?? 0)} ${countNoun(currentTab, counts[id] ?? 0)}`}
       >
         {formatNodeCount(counts[id] ?? 0)}
@@ -289,7 +290,7 @@ export default function Taxonomy() {
           type="button"
           onClick={() => selectNode(id)}
           aria-pressed={isSelected}
-          className="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+          className="grid min-h-9 min-w-0 flex-1 content-center items-baseline gap-x-3 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring @min-[40rem]:grid-cols-[minmax(0,1fr)_15rem]"
         >
           <span
             className={cn(
@@ -301,7 +302,7 @@ export default function Taxonomy() {
             {label}
           </span>
           {!isMobile ? (
-            <span className="break-all font-mono text-[11px] text-muted-foreground">{id}</span>
+            <span className="wrap-anywhere text-balance font-mono text-[11px] text-muted-foreground">{wrapTaxonomyId(id)}</span>
           ) : null}
         </button>
         {nodeCount(id)}
@@ -330,7 +331,7 @@ export default function Taxonomy() {
         >
           <span className="block wrap-anywhere text-sm font-medium text-foreground">{label}</span>
           <span className="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
-            {!isMobile ? <span className="break-all font-mono">{id}</span> : null}
+            {!isMobile ? <span className="w-full wrap-anywhere text-balance font-mono">{wrapTaxonomyId(id)}</span> : null}
             {counts ? (
               <span className="tabular-nums">
                 {formatNodeCount(counts[id] ?? 0)} {countNoun(currentTab, counts[id] ?? 0)}
@@ -452,8 +453,8 @@ export default function Taxonomy() {
                                 </div>
                               )}
                               {!isMobile ? (
-                                <div className="font-mono text-xs text-muted-foreground">
-                                  {renderHighlighted(result.id)}
+                                <div className="text-balance font-mono text-xs text-muted-foreground">
+                                  {highlightTaxonomyLabel(result.id, normalizedQueryValue, wrapTaxonomyId)}
                                 </div>
                               ) : null}
                             </div>
@@ -540,9 +541,9 @@ export default function Taxonomy() {
                               {entry.label}
                             </span>
                             {!isMobile ? (
-                              <span className="inline-flex items-center gap-1">
-                                <span className="font-mono text-[13px] text-foreground/80">
-                                  {entry.id}
+                              <span className="inline-flex min-w-0 items-center gap-1">
+                                <span className="wrap-anywhere text-balance font-mono text-[13px] text-muted-foreground">
+                                  {wrapTaxonomyId(entry.id)}
                                 </span>
                                 <CopyButton
                                   value={entry.id}
@@ -594,9 +595,9 @@ export default function Taxonomy() {
                                         {child.label}
                                       </span>
                                       {!isMobile ? (
-                                        <span className="inline-flex items-center gap-1">
-                                          <span className="font-mono text-[11px] text-foreground/80">
-                                            {child.id}
+                                        <span className="inline-flex min-w-0 items-center gap-1">
+                                          <span className="wrap-anywhere text-balance font-mono text-[11px] text-muted-foreground">
+                                            {wrapTaxonomyId(child.id)}
                                           </span>
                                           <CopyButton
                                             value={child.id}
@@ -633,7 +634,7 @@ export default function Taxonomy() {
                       <Eyebrow>{currentTab === "tax" ? "Clauses" : "Sections"}</Eyebrow>
                     </div>
                   ) : null}
-                  <ul className="divide-y divide-border">
+                  <ul className="@container divide-y divide-border">
                     {taxonomyEntries.map((entry) => (
                       <li key={entry.id} className="py-3 first:pt-0">
                         {treeRow(entry.id, entry.label, 1, `taxonomy-l1-${entry.id}`)}

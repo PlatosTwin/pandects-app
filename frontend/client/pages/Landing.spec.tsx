@@ -83,11 +83,11 @@ describe("Daylight homepage", () => {
     expect(ruler.getAttribute("aria-valuetext")).toBe("2024, 1,020 agreements since 2024");
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("1,020 M&A agreements");
     expect(screen.getByText("through 2024")).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toContain("1,020");
+    expect(screen.getByRole("status").textContent).toBe("1,020 in 2024");
     expect(screen.getByRole("status").getAttribute("aria-live")).toBe("off");
     fireEvent.change(ruler, { target: { value: "1" } });
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("1,294 M&A agreements");
-    expect(screen.getByRole("status").textContent).toContain("274");
+    expect(screen.getByRole("status").textContent).toBe("274 in 2025");
   });
 
   it("keeps the selected filing year through gaps and follows new data at the latest position", async () => {

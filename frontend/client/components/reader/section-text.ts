@@ -1,4 +1,5 @@
 import { decodeXmlEntities, escapeRegExp } from "@/lib/text-utils";
+export { sectionShortLabel } from "@/lib/section-heading";
 
 const NON_BREAKING_CHARS_RE = new RegExp("[\\u00a0\\u2007\\u202f\\u2060\\ufeff]", "g");
 
@@ -26,20 +27,4 @@ export function extractSectionPlainText(xml: string, sectionUuid: string): strin
     .filter(Boolean);
   const heading = title ? decodeXmlEntities(title).trim() : "";
   return [heading, ...paragraphs].filter(Boolean).join("\n\n");
-}
-
-/**
- * Short label for a section: "§7.08" when the title starts with a section
- * number ("Section 7.08 Indemnification", "7.08 Indemnification"), otherwise
- * the title itself.
- */
-export function sectionShortLabel(title: string | null | undefined): string {
-  const trimmed = (title ?? "").trim();
-  if (!trimmed) return "Section";
-  const numbered = trimmed.match(
-    /^(?:(?:section|§)\s*(\d+(?:\.\d+)*[a-z]?)|(\d+\.\d+(?:\.\d+)*[a-z]?))(?![\w.]*\d)/i,
-  );
-  const number = numbered?.[1] ?? numbered?.[2];
-  if (number) return `§${number}`;
-  return trimmed;
 }

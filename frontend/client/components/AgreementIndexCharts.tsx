@@ -4,6 +4,7 @@ import {
   BarChart,
   CartesianGrid,
   ReferenceLine,
+  useChartWidth,
   XAxis,
   YAxis,
 } from "recharts";
@@ -58,7 +59,6 @@ type ProcessingStatusChartProps = {
   className?: string;
   data: ProcessingStatusRow[];
   describedBy: string;
-  isMobile: boolean;
   showSourceSplit: boolean;
   tableId: string;
   yearRange: YearRange;
@@ -69,7 +69,6 @@ type DealTypesChartProps = {
   className?: string;
   data: DealTypeChartRow[];
   describedBy: string;
-  isMobile: boolean;
   mode: DealTypeChartMode;
   series: DealTypeSeries[];
   showSourceSplit: boolean;
@@ -80,28 +79,31 @@ type DealTypesChartProps = {
 
 const PERCENT_AXIS_TICKS = [0, 25, 50, 75, 100];
 
-function SplitMarkerLabel({
-  isMobile,
-  viewBox,
-}: {
-  isMobile: boolean;
-  viewBox?: { x: number; y: number } | null;
-}) {
-  if (!viewBox) return null;
+function chartLabel(description: string, showSourceSplit: boolean) {
+  if (!showSourceSplit) return description;
+  return `${description} The dashed line separates the DMA Corpus through ${SOURCE_SPLIT_LAST_DMA_YEAR} from EDGAR filings starting in ${SOURCE_SPLIT_LAST_DMA_YEAR + 1}.`;
+}
 
-  const text = isMobile ? "2020/21" : "2020/2021 split";
-  const paddingX = isMobile ? 6 : 4;
-  const rectHeight = isMobile ? 16 : 14;
-  const charWidth = isMobile ? 6.1 : 5.4;
-  const textWidth = text.length * charWidth;
-  const rectWidth = textWidth + paddingX * 2;
-  const rectX = viewBox.x - rectWidth - 8;
-  const rectY = viewBox.y + 8;
+function chartMargin(showSourceSplit: boolean) {
+  // Reserve the label's own line so it never obscures a bar in 100% mode.
+  return { top: showSourceSplit ? 36 : 6, right: 24, left: 8, bottom: 0 };
+}
+
+function SplitMarkerLabel({ viewBox }: { viewBox?: { x: number; y: number } }) {
+  const width = useChartWidth();
+  if (!viewBox || !width) return null;
+
+  const compact = width < 320;
+  const dma = compact ? "DMA Corpus" : `DMA Corpus through ${SOURCE_SPLIT_LAST_DMA_YEAR}`;
+  const rectHeight = 24;
+  const rectWidth = Math.max(1, Math.min(width - 2, compact ? 216 : 300));
+  const rectX = Math.max(1, Math.min(viewBox.x - rectWidth / 2, width - rectWidth - 1));
+  const rectY = viewBox.y - rectHeight - 8;
   const textX = rectX + rectWidth / 2;
   const textY = rectY + rectHeight / 2 + 0.5;
 
   return (
-    <g pointerEvents="none">
+    <g pointerEvents="none" aria-hidden="true">
       <rect
         x={rectX}
         y={rectY}
@@ -115,11 +117,11 @@ function SplitMarkerLabel({
         x={textX}
         y={textY}
         fill={CHART_MARKER_TEXT_FILL}
-        fontSize={10}
+        fontSize={width < 218 ? 11 : 12}
         textAnchor="middle"
         dominantBaseline="middle"
       >
-        {text}
+        {width < 218 ? "DMA" : dma} → EDGAR from {SOURCE_SPLIT_LAST_DMA_YEAR + 1}
       </text>
     </g>
   );
@@ -129,7 +131,6 @@ export function ProcessingStatusChart({
   className,
   data,
   describedBy,
-  isMobile,
   showSourceSplit,
   tableId,
   yearRange,
@@ -160,10 +161,13 @@ export function ProcessingStatusChart({
           },
         }}
         role="img"
-        aria-label="Stacked bar chart showing complete, staged, awaiting validation, and not paginated agreements by filing year."
+        aria-label={chartLabel(
+          "Stacked bar chart showing complete, staged, awaiting validation, and not paginated agreements by filing year.",
+          showSourceSplit,
+        )}
         aria-describedby={`${describedBy} ${tableId}`}
       >
-        <BarChart data={data} margin={{ top: 6, right: 24, left: 8, bottom: 0 }}>
+        <BarChart data={data} margin={chartMargin(showSourceSplit)}>
           <CartesianGrid vertical={false} />
           <XAxis
             dataKey="year"
@@ -274,12 +278,7 @@ export function ProcessingStatusChart({
               stroke={CHART_REFERENCE_LINE_STROKE}
               strokeWidth={1.5}
               strokeDasharray="4 4"
-              label={(props) => (
-                <SplitMarkerLabel
-                  isMobile={isMobile}
-                  viewBox={props.viewBox ?? null}
-                />
-              )}
+              label={<SplitMarkerLabel />}
             />
           ) : null}
         </BarChart>
@@ -292,7 +291,6 @@ export function DealTypesChart({
   className,
   data,
   describedBy,
-  isMobile,
   mode,
   series,
   showSourceSplit,
@@ -343,16 +341,17 @@ export function DealTypesChart({
         className="h-[240px] w-full min-w-0 aspect-auto tabular-nums sm:h-[300px] lg:h-[340px]"
         config={chartConfig}
         role="img"
-        aria-label={
+        aria-label={chartLabel(
           mode === "percent"
             ? "100 percent stacked bar chart showing deal type share by filing year."
-            : "Stacked bar chart showing deal type counts by filing year."
-        }
+            : "Stacked bar chart showing deal type counts by filing year.",
+          showSourceSplit,
+        )}
         aria-describedby={`${describedBy} ${tableId}`}
       >
         <BarChart
           data={displayData}
-          margin={{ top: 6, right: 24, left: 8, bottom: 0 }}
+          margin={chartMargin(showSourceSplit)}
         >
           <CartesianGrid vertical={false} />
           <XAxis
@@ -468,12 +467,7 @@ export function DealTypesChart({
               stroke={CHART_REFERENCE_LINE_STROKE}
               strokeWidth={1.5}
               strokeDasharray="4 4"
-              label={(props) => (
-                <SplitMarkerLabel
-                  isMobile={isMobile}
-                  viewBox={props.viewBox ?? null}
-                />
-              )}
+              label={<SplitMarkerLabel />}
             />
           ) : null}
         </BarChart>

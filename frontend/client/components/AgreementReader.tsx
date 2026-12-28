@@ -155,11 +155,8 @@ export function AgreementReader({
   }, [ensureLoaded, sectionIndex, user]);
 
   // ---- Matches from the originating search ---------------------------------
-  const { docSections, matchedUuids, matchedSet, matchTotal, matchHasMore } = useSearchMatches(
-    xml,
-    matchesQuery.data,
-    focusSectionUuid,
-  );
+  const { docSections, matchedUuids, matchedSet, matchTotal, matchHasMore, searchPattern } =
+    useSearchMatches(xml, matchesQuery.data, focusSectionUuid, origin);
   const currentMatchIndex = currentMatchUuid ? matchedUuids.indexOf(currentMatchUuid) : -1;
 
   // ---- Jumping and history ------------------------------------------------
@@ -200,10 +197,10 @@ export function AgreementReader({
   useEffect(() => {
     if (!focusSectionUuid || !docReady) return;
     const frame = window.requestAnimationFrame(() =>
-      scrollToSection(focusSectionUuid, { instant: true }),
+      scrollToSection(focusSectionUuid, { instant: true, preferHit: true }),
     );
     return () => window.cancelAnimationFrame(frame);
-  }, [docReady, focusSectionUuid, scrollToSection]);
+  }, [docReady, focusSectionUuid, scrollToSection, searchPattern]);
 
   const goToMatch = useCallback(
     (index: number) => {
@@ -211,7 +208,7 @@ export function AgreementReader({
       const wrapped = (index + matchedUuids.length) % matchedUuids.length;
       const uuid = matchedUuids[wrapped];
       setCurrentMatchUuid(uuid);
-      scrollToSection(uuid);
+      scrollToSection(uuid, { preferHit: true });
     },
     [matchedUuids, scrollToSection],
   );
@@ -437,6 +434,7 @@ export function AgreementReader({
                   )}
                   showBodyOnly={showBodyOnly}
                   findQuery={find.appliedQuery}
+                  searchPattern={searchPattern}
                   matchedSectionUuids={matchedSet}
                   currentMatchUuid={currentMatchUuid}
                   revealRequest={revealRequest}
