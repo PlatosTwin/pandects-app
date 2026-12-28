@@ -287,6 +287,21 @@ describe("XMLRenderer reader markers", () => {
     expect(paragraphs[2].className).not.toContain("-indent-");
   });
 
+  it("keeps the same spaces and line breaks while searching and using Find", () => {
+    const xmlContent = '<document><body><section uuid="s1" title="1.1 Test">' +
+      '<text>First\r\nSecond&#160;line.</text></section></body></document>';
+    for (const options of [{}, { searchPattern: /second line/gi }, { findQuery: "second line" }]) {
+      const html = renderToStaticMarkup(createElement(XMLRenderer, {
+        xmlContent,
+        matchedSectionUuids: new Set(["s1"]),
+        ...options,
+      }));
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      expect(doc.querySelector(".agreement-children")?.textContent).toBe("First\nSecond line.");
+      if (Object.keys(options).length) expect(doc.querySelector("mark")?.textContent).toBe("Second line");
+    }
+  });
+
   it("keeps Find independent from the originating query, including the original heading", () => {
     const html = renderToStaticMarkup(
       createElement(XMLRenderer, {

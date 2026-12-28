@@ -15,7 +15,7 @@ export interface ResultRowProps {
   meta: ReactNode;
   sectionNumber?: string;
   title: ReactNode;
-  /** Small line under the title (e.g. taxonomy path). */
+  /** Small line after the preview (e.g. taxonomy path). */
   subtitle?: ReactNode;
   /** Trailing action cluster (see RowActions). */
   actions: ReactNode;
@@ -66,7 +66,7 @@ export function ResultRow({
         <div
           className={cn(
             "grid min-w-0 max-w-[720px] items-baseline",
-            sectionNumber && "@md:grid-cols-[minmax(4.5rem,max-content)_minmax(0,1fr)]",
+            sectionNumber && "@md:grid-cols-[4.5rem_minmax(0,1fr)]",
             density === "compact" ? "mt-1.5" : "mt-3",
           )}
         >

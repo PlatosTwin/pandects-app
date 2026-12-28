@@ -5,11 +5,23 @@ import type { XMLNode } from "@/lib/xml-parser";
 export type Hit = { start: number; end: number };
 export type SectionHits = ReadonlyMap<XMLNode, Hit[]>;
 
+/** Reuse offsets when stepping between matches or expanding a section. */
+export function createSectionMatcher(pattern: RegExp) {
+  const cache = new WeakMap<XMLNode, SectionHits>();
+  return (section: XMLNode) => {
+    const existing = cache.get(section);
+    if (existing) return existing;
+    const hits = sectionHits(section, pattern);
+    cache.set(section, hits);
+    return hits;
+  };
+}
+
 /**
  * Match the same paragraph stream as the result preview, then map each hit
  * back to its text nodes. A page break can fall in the middle of a phrase.
  */
-export function sectionHits(section: XMLNode, pattern: RegExp): SectionHits {
+function sectionHits(section: XMLNode, pattern: RegExp): SectionHits {
   const leaves: { node: XMLNode; start: number; end: number }[] = [];
   let text = "";
   const visit = (node: XMLNode) => {

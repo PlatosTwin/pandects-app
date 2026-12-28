@@ -96,7 +96,7 @@ function SplitMarkerLabel({ viewBox }: { viewBox?: { x: number; y: number } }) {
   const compact = width < 320;
   const dma = compact ? "DMA Corpus" : `DMA Corpus through ${SOURCE_SPLIT_LAST_DMA_YEAR}`;
   const rectHeight = 24;
-  const rectWidth = compact ? 216 : 300;
+  const rectWidth = Math.max(1, Math.min(width - 2, compact ? 216 : 300));
   const rectX = Math.max(1, Math.min(viewBox.x - rectWidth / 2, width - rectWidth - 1));
   const rectY = viewBox.y - rectHeight - 8;
   const textX = rectX + rectWidth / 2;
@@ -117,11 +117,11 @@ function SplitMarkerLabel({ viewBox }: { viewBox?: { x: number; y: number } }) {
         x={textX}
         y={textY}
         fill={CHART_MARKER_TEXT_FILL}
-        fontSize={12}
+        fontSize={width < 218 ? 11 : 12}
         textAnchor="middle"
         dominantBaseline="middle"
       >
-        {dma} → EDGAR from {SOURCE_SPLIT_LAST_DMA_YEAR + 1}
+        {width < 218 ? "DMA" : dma} → EDGAR from {SOURCE_SPLIT_LAST_DMA_YEAR + 1}
       </text>
     </g>
   );

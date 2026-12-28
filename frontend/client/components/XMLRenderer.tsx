@@ -8,9 +8,8 @@ import {
   TOC_SUBENTRY_START_RE,
   extractAgreementTocTextChunks,
   normalizeAgreementTableOfContentsText,
-  normalizeXmlText,
 } from "@/lib/agreement-toc-text";
-import { markedSlice, sectionHits, type Hit, type SectionHits } from "@/components/reader/search-highlights";
+import { createSectionMatcher, markedSlice, type Hit, type SectionHits } from "@/components/reader/search-highlights";
 import {
   buildFindRegex,
   renderFindHighlights,
@@ -90,7 +89,7 @@ interface SharedNodeProps {
   onToggleCollapse: (tagId: string) => void;
   findQuery: string;
   findRegex: RegExp | null;
-  searchPattern: RegExp | null;
+  matchSection: ((section: XMLNode) => SectionHits) | null;
   hits?: SectionHits;
   /** Nodes whose subtree contains a hit for `findRegex` (see collectFindHitNodes). */
   findHitNodes: ReadonlySet<XMLNode>;
@@ -246,7 +245,7 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
     onToggleCollapse,
     findQuery,
     findRegex,
-    searchPattern,
+    matchSection,
     hits,
     findHitNodes,
     matchedSectionUuids,
@@ -259,6 +258,7 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
 
   if (node.type === "text") {
     const marks = hits?.get(node);
+    const text = anchorText(node.content);
     return (
       <span
         className={cn(
@@ -267,9 +267,7 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
             : "whitespace-pre-wrap wrap-break-word wrap-anywhere",
         )}
       >
-        {marks
-          ? markedSlice(anchorText(node.content), marks)
-          : renderFindHighlights(normalizeXmlText(node.content), findRegex)}
+        {marks ? markedSlice(text, marks) : renderFindHighlights(text, findRegex)}
       </span>
     );
   }
@@ -295,7 +293,7 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
     onToggleCollapse,
     findQuery,
     findRegex,
-    searchPattern,
+    matchSection,
     hits,
     findHitNodes,
     matchedSectionUuids,
@@ -399,7 +397,7 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
       ? splitSectionHeading(title)
       : { number: "", title };
     if (isSection) {
-      shared.hits = isMatched && searchPattern ? sectionHits(node, searchPattern) : undefined;
+      shared.hits = isMatched ? matchSection?.(node) : undefined;
     }
 
     return (
@@ -531,7 +529,7 @@ function collectFindHitNodes(
   const visit = (node: XMLNode): boolean => {
     let hit = false;
     if (node.type === "text") {
-      hit = regexHits(regex, normalizeXmlText(node.content));
+      hit = regexHits(regex, anchorText(node.content));
     } else {
       if (node.title && regexHits(regex, decodeXmlEntities(node.title))) hit = true;
       for (const child of node.children ?? []) {
@@ -562,7 +560,7 @@ function xmlNodeViewPropsEqual(
     prev.meta !== next.meta ||
     prev.onToggleCollapse !== next.onToggleCollapse ||
     prev.overlay !== next.overlay ||
-    prev.searchPattern !== next.searchPattern ||
+    prev.matchSection !== next.matchSection ||
     prev.hits !== next.hits ||
     prev.termMode !== next.termMode
   ) {
@@ -686,6 +684,10 @@ export function XMLRenderer({
   }
 
   const normalizedFindQuery = findQuery.trim();
+  const matchSection = useMemo(
+    () => searchPattern ? createSectionMatcher(searchPattern) : null,
+    [searchPattern],
+  );
   const findRegex = useMemo(
     () => buildFindRegex(normalizedFindQuery),
     [normalizedFindQuery],
@@ -731,7 +733,7 @@ export function XMLRenderer({
     onToggleCollapse: toggleCollapse,
     findQuery: normalizedFindQuery,
     findRegex,
-    searchPattern: findRegex ? null : searchPattern,
+    matchSection: findRegex ? null : matchSection,
     findHitNodes,
     matchedSectionUuids: matchedSectionUuids ?? EMPTY_SET,
     currentMatchUuid,

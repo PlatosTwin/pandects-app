@@ -88,7 +88,7 @@ or `hsl(...)` literals in components.
 | `cream` | App/page background (`body` uses `bg-cream`) — warm white in light mode and charcoal in dark mode |
 | `card`, `popover` | Elevated surfaces |
 | `primary` | Navy in light mode and pale blue in dark mode for actions, active nav, links and tinted counts (`bg-primary/10 text-primary`) |
-| `vermilion` | Primary dataset count and selected data markers |
+| `vermilion` | Primary dataset count, selected data markers and section marks in the margin |
 | `secondary` | Soft fills; `secondary-foreground` also powers `.prose-copy` body-copy color |
 | `muted` / `muted-foreground` | Subdued fills and secondary text |
 | `accent` | Hover fills (`hover:bg-accent/60`) |
@@ -207,6 +207,15 @@ On phones, keep the main action and the data it affects together. Let a
 wide table scroll inside its own region. Check at 320px and 390px before
 and after data loads. Reserve the same space for a chart, its loading
 state and its error message so controls below it stay in place.
+
+### Section margins
+
+In search results and the reader, reserve a 4.5rem margin for the section
+number. Align the caption with the text below it. In narrow columns, put
+the number above the caption. Keep the original heading for accessible
+names and copying. Use a short vermilion rule for the current match and
+the same warm `search-hit` highlight in previews and agreement text.
+While Find is active, show only its highlights.
 
 ## Elevation and motion
 
