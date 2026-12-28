@@ -283,13 +283,13 @@ describe("AgreementReader excerpts", () => {
     fireEvent.click(action(16, "Pin to top"));
     expect(action(16, "Unpin from top")).toBeTruthy();
     const strip = within(screen.getByRole("region", { name: "Pinned excerpts" }));
-    expect(strip.getAllByRole("button", { name: "View saved excerpt" })).toHaveLength(2);
+    expect(strip.getAllByRole("button", { name: "Remove from Saved" })).toHaveLength(2);
     fireEvent.click(action(16, "Unpin from top"));
     expect(strip.getAllByRole("listitem")).toHaveLength(1);
     fireEvent.keyDown(document, { key: "Escape" });
     fireEvent.click(strip.getByRole("button", { name: "Jump to pinned excerpt" }));
     expect(highlights.get("reader-excerpt")?.[0].startOffset).toBe(8);
-    fireEvent.click(strip.getByRole("button", { name: "View saved excerpt" }));
+    fireEvent.click(screen.getByRole("button", { name: "Saved excerpts (2)" }));
     expect(await screen.findByText("At 8")).toBeTruthy();
     fireEvent.keyDown(document, { key: "Escape" });
     fireEvent.click(strip.getByRole("button", { name: "Unpin excerpt" }));
@@ -610,8 +610,10 @@ describe("AgreementReader excerpts", () => {
     expect(mocks.upsertFavorite).not.toHaveBeenCalled();
   });
 
-  it("saves a pin without a note once and can still open the full passage", async () => {
+  it("removes a saved pin in one click without unpinning and can save it again", async () => {
     mocks.user = { id: "user1" };
+    const highlights = mockHighlights();
+    measureSavedLine();
     storeNewExcerpts();
     renderReader("/agreements/A");
     await documentRendered();
@@ -620,11 +622,46 @@ describe("AgreementReader excerpts", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save pinned excerpt" }));
     fireEvent.click(screen.getByRole("button", { name: "Save excerpt" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    fireEvent.click(await screen.findByRole("button", { name: "View saved excerpt" }));
-    expect(await screen.findByRole("dialog", { name: "Saved excerpt" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Save excerpt" })).toBeNull();
+    const filled = await screen.findByRole("button", { name: "Remove from Saved" });
+    expect(screen.getByRole("button", { name: "View saved passage" })).toBeTruthy();
+    fireEvent.click(filled);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const empty = await screen.findByRole("button", { name: "Save pinned excerpt" });
+    const original = mocks.upsertFavorite.mock.calls[0][0];
+    expect(mocks.deleteFavorite).toHaveBeenCalledExactlyOnceWith("excerpt", original.item_uuid, "fav");
+    expect(screen.queryByRole("button", { name: "Saved excerpts (1)" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "View saved passage" })).toBeNull();
+    expect(highlights.has("reader-saved")).toBe(false);
+    expect(screen.getByRole("region", { name: "Pinned excerpts" }).textContent).toBe("Access text.");
     expect(mocks.upsertFavorite).toHaveBeenCalledTimes(1);
-    expect(mocks.upsertFavorite.mock.calls[0][0].note).toBeNull();
+    expect(original.note).toBeNull();
+    fireEvent.click(empty);
+    fireEvent.click(screen.getByRole("button", { name: "Save excerpt" }));
+    await screen.findByRole("button", { name: "Remove from Saved" });
+    expect(mocks.upsertFavorite.mock.calls[1][0]).toEqual(original);
+  });
+
+  it("keeps the saved note on a failed removal and lets the reader retry", async () => {
+    mocks.user = { id: "reader" };
+    storeNewExcerpts();
+    mocks.deleteFavorite.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(undefined);
+    renderReader("/agreements/A");
+    await documentRendered();
+    selectReaderText();
+    fireEvent.click(await screen.findByRole("button", { name: "Pin to top" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save pinned excerpt" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Note (optional)" }), { target: { value: "Review" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save excerpt" }));
+    const bookmark = await screen.findByRole("button", { name: "Remove from Saved" });
+    fireEvent.click(bookmark);
+    await waitFor(() => expect(mocks.deleteFavorite).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "Saved excerpts (1)" }));
+    expect(await screen.findByText("Review")).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(bookmark);
+    await screen.findByRole("button", { name: "Save pinned excerpt" });
+    expect(mocks.deleteFavorite).toHaveBeenCalledTimes(2);
   });
 
   it("keeps the source, note and selection ID when retrying a failed save", async () => {

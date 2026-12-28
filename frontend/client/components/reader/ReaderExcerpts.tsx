@@ -4,13 +4,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Bookmark, Pin, PinOff, X } from "lucide-react";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { ExcerptActions } from "@/components/favorites/ExcerptActions";
-import { useSavedExcerpts } from "@/hooks/use-saved-excerpts";
-import { useToast } from "@/hooks/use-toast";
+import { useRemoveExcerpt, useSavedExcerpts } from "@/hooks/use-saved-excerpts";
+import { toast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError } from "@/lib/api/client";
-import { MAX_EXCERPT_LENGTH } from "@/lib/favorites-api";
+import { MAX_EXCERPT_LENGTH, type Favorite } from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
 import { useExcerptSelection, type Passage } from "./use-excerpt-selection";
 import { sameLocation, type ExcerptDraft, type ExcerptPins } from "./use-excerpt-pins";
@@ -38,11 +38,40 @@ function excerptLabel(label: string | null) {
   return label && label.length > 1000 ? Array.from(label).slice(0, 1000).join("") : label;
 }
 
+function PinBookmark({ userId, pin, saved, onSave }: {
+  userId: string;
+  pin: ExcerptDraft;
+  saved?: Favorite;
+  onSave: (pin: ExcerptDraft) => void;
+}) {
+  const remove = useRemoveExcerpt(userId);
+  const label = saved ? "Remove from Saved" : "Save pinned excerpt";
+  return (
+    <Button
+      size="icon"
+      variant="ghost"
+      className="size-8 shrink-0"
+      aria-label={label}
+      title={saved?.note ? "Remove excerpt and note from Saved" : label}
+      aria-describedby={pin.id}
+      disabled={remove.isPending}
+      aria-busy={remove.isPending}
+      onClick={() => {
+        if (!saved) return onSave(pin);
+        remove.mutate(saved, {
+          onError: () => toast({ title: "Couldn’t remove excerpt. Try again.", variant: "destructive" }),
+        });
+      }}
+    >
+      <Bookmark className={saved && !remove.isPending ? "fill-current text-primary" : undefined} aria-hidden="true" />
+    </Button>
+  );
+}
+
 /** Mounted only for signed-in readers and keyed by account and agreement. */
 export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target, acquirer, onGoToSection, onGoToExcerpt }: ReaderExcerptsProps) {
   const { upsertFavorite } = useFavorites();
   const client = useQueryClient();
-  const { toast } = useToast();
   const { selection, actionsRef, clearSelection } = useExcerptSelection(contentRef);
   const pinList = useRef<HTMLUListElement>(null);
   const firstPin = pins.items[0];
@@ -112,7 +141,7 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
         <div role="region" aria-label="Pinned excerpts" className="mb-2 rounded-md border border-border bg-card text-sm shadow-raised">
           <ul ref={pinList} className="max-h-[30dvh] divide-y divide-border overflow-y-auto overscroll-contain">
             {pins.items.map(pin => {
-              const isSaved = saved?.some(item => item.item_uuid === pin.id);
+              const favorite = saved?.find(item => item.item_uuid === pin.id);
               return (
                 <li key={pin.id} className="flex min-w-0 items-center gap-1 px-1 py-1 sm:gap-2 sm:px-2">
                   <Pin className="ml-1 size-4 shrink-0 text-vermilion" aria-hidden="true" />
@@ -126,17 +155,7 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
                   >
                     <span id={pin.id} className="line-clamp-2 wrap-anywhere leading-snug">{pin.quote}</span>
                   </button>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="size-8 shrink-0"
-                    aria-label={isSaved ? "View saved excerpt" : "Save pinned excerpt"}
-                    title={isSaved ? "View saved excerpt" : "Save pinned excerpt"}
-                    aria-describedby={pin.id}
-                    onClick={() => openDraft(pin)}
-                  >
-                    <Bookmark className={isSaved ? "fill-current text-primary" : undefined} aria-hidden="true" />
-                  </Button>
+                  <PinBookmark userId={userId} pin={pin} saved={favorite} onSave={openDraft} />
                   <Button
                     size="icon"
                     variant="ghost"

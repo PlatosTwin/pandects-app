@@ -4,7 +4,7 @@ import { ConfirmDeleteDialog } from "@/components/favorites/ConfirmDeleteDialog"
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Textarea } from "@/components/ui/textarea";
-import { useFavorites } from "@/contexts/FavoritesContext";
+import { useRemoveExcerpt } from "@/hooks/use-saved-excerpts";
 import { patchFavorite, type Favorite } from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
@@ -19,28 +19,17 @@ export function ExcerptActions({ fav, userId, source, quote, reader = false, pin
   onDeleted?: () => void;
 }) {
   const client = useQueryClient();
-  const { deleteFavorite } = useFavorites();
+  const remove = useRemoveExcerpt(userId, onDeleted);
   const [draft, setDraft] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const change = useMutation({
     gcTime: 0,
-    mutationFn: async (action: "save" | "remove") => {
-      if (action === "remove") {
-        await deleteFavorite("excerpt", fav.item_uuid, fav.id);
-        return null;
-      }
-      return (await patchFavorite(fav.id, { note: draft?.trim() || null })).favorite;
-    },
+    mutationFn: async () => (await patchFavorite(fav.id, { note: draft?.trim() || null })).favorite,
     onSuccess: (updated) => {
-      // Both the full Favorites list and this account's excerpts share this prefix.
       client.setQueriesData<Favorite[]>({ queryKey: keys.favorites.list(userId) }, (items) =>
-        updated
-          ? items?.map((item) => item.id === fav.id ? updated : item)
-          : items?.filter((item) => item.id !== fav.id),
+        items?.map((item) => item.id === fav.id ? updated : item),
       );
       setDraft(null);
-      setConfirming(false);
-      if (!updated) onDeleted?.();
     },
   });
 
@@ -51,7 +40,7 @@ export function ExcerptActions({ fav, userId, source, quote, reader = false, pin
           className="space-y-2"
           onSubmit={(event) => {
             event.preventDefault();
-            change.mutate("save");
+            change.mutate();
           }}
         >
           <Textarea
@@ -103,7 +92,7 @@ export function ExcerptActions({ fav, userId, source, quote, reader = false, pin
               variant="ghost"
               className="px-2 hover:text-destructive"
               onClick={() => {
-                change.reset();
+                remove.reset();
                 setConfirming(true);
               }}
             >
@@ -116,22 +105,22 @@ export function ExcerptActions({ fav, userId, source, quote, reader = false, pin
         <ConfirmDeleteDialog
           open
           onOpenChange={(open) => {
-            if (!change.isPending) setConfirming(open);
+            if (!remove.isPending) setConfirming(open);
           }}
           title={reader ? "Delete this excerpt?" : "Remove this excerpt?"}
           description={
             <>
               This also removes the excerpt and its note from Favorites.
-              {change.isError && (
+              {remove.isError && (
                 <span role="alert" className="mt-2 block text-destructive">
                   Couldn’t remove this excerpt. Try again.
                 </span>
               )}
             </>
           }
-          confirmLabel={change.isPending ? "Removing…" : reader ? "Delete excerpt" : "Remove excerpt"}
-          pending={change.isPending}
-          onConfirm={() => change.mutate("remove")}
+          confirmLabel={remove.isPending ? "Removing…" : reader ? "Delete excerpt" : "Remove excerpt"}
+          pending={remove.isPending}
+          onConfirm={() => remove.mutate(fav)}
         />
       )}
     </>
