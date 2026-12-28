@@ -13,6 +13,7 @@ from backend.schemas.labels import (
 from backend.schemas.sections import (
     AccessInfoSchema,
     DumpVersionInfoSchema,
+    SectionsArgsSchema,
     pe_filter_list_field,
     price_bucket_list_field,
     validate_filter_id,
@@ -302,6 +303,19 @@ class AgreementsListResponseSchema(Schema):
     dump_version = fields.Nested(DumpVersionInfoSchema, allow_none=True)
 
 
+class AgreementSearchArgsSchema(SectionsArgsSchema):
+    sort_by = fields.Str(
+        load_default="year",
+        validate=validate.OneOf(["year", "target", "acquirer", "value"]),
+        metadata={
+            "description": (
+                "Sort by `year`, `target`, `acquirer`, or `value`. Value sorts by the numeric "
+                "`transaction_price_total`, with missing values last in either direction."
+            ),
+        },
+    )
+
+
 class AgreementSearchMatchedSectionSchema(StandardIdLabelsSchema):
     section_uuid = fields.Str(required=True)
     article_title = fields.Str(allow_none=True, required=True)
@@ -581,6 +595,7 @@ __all__ = [
     "AgreementArgsSchema",
     "AgreementListItemSchema",
     "AgreementResponseSchema",
+    "AgreementSearchArgsSchema",
     "AgreementsBulkArgsPayload",
     "AgreementsBulkArgsSchema",
     "AgreementsIndexArgsSchema",

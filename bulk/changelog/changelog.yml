@@ -153,6 +153,12 @@ unreleased:
     A search by parent label could still use the previous release's list
     of child labels. Server caches now distinguish verified releases.
     Requests without a verified release do not share these results.
+- type: api
+  severity: minor
+  summary: 'GET /v1/search/agreements accepts sort_by=value to sort by total deal value.'
+  details: >
+    Results sort by the numeric transaction_price_total, largest first by default.
+    Set sort_direction=asc for the smallest first. Missing values come last in both directions.
 - type: data
   severity: notable
   summary: 'The next dataset restores missing board recommendation and tax tags.'

@@ -9,23 +9,23 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { sortFieldsForMode, type SearchMode, type SortField } from "@shared/search";
 
-export type ResultsSortField = "year" | "target" | "acquirer";
 export type ResultsDensity = "comfy" | "compact";
 
-export const SORT_FIELD_LABELS: Record<ResultsSortField, string> = {
+const SORT_FIELD_LABELS: Record<SortField, string> = {
   year: "Year",
   target: "Target",
   acquirer: "Acquirer",
+  value: "Value",
 };
 
 export interface ResultsToolbarProps {
-  sortBy: ResultsSortField;
+  mode: SearchMode;
+  sortBy: SortField;
   sortDirection: "asc" | "desc";
-  onSortResults: (field: ResultsSortField) => void;
+  onSortResults: (field: SortField) => void;
   onToggleSortDirection: () => void;
-  /** Accessible name for the sort-field select. */
-  sortSelectLabel: string;
   density?: ResultsDensity;
   /** Omit to hide the density toggle. */
   onDensityChange?: (density: ResultsDensity) => void;
@@ -35,11 +35,11 @@ export interface ResultsToolbarProps {
 
 /** Sort field + direction and the density toggle, for the results header. */
 export function ResultsToolbar({
+  mode,
   sortBy,
   sortDirection,
   onSortResults,
   onToggleSortDirection,
-  sortSelectLabel,
   density = "comfy",
   onDensityChange,
   disabled = false,
@@ -49,14 +49,17 @@ export function ResultsToolbar({
     <div className={cn("flex items-center gap-1", className)}>
       <Select
         value={sortBy}
-        onValueChange={(value) => onSortResults(value as ResultsSortField)}
+        onValueChange={(value) => onSortResults(value as SortField)}
         disabled={disabled}
       >
-        <SelectTrigger className="h-9 w-26 text-sm sm:h-8 sm:w-34" aria-label={sortSelectLabel}>
+        <SelectTrigger
+          className="h-9 w-26 text-sm sm:h-8 sm:w-34"
+          aria-label={`Sort ${mode === "transactions" ? "deals" : mode === "tax" ? "tax clauses" : "sections"} by`}
+        >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {(Object.keys(SORT_FIELD_LABELS) as ResultsSortField[]).map((field) => (
+          {sortFieldsForMode(mode).map((field) => (
             <SelectItem key={field} value={field}>
               <span className="hidden sm:inline">Sort: </span>
               {SORT_FIELD_LABELS[field]}

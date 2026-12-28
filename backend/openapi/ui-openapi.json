@@ -2638,14 +2638,15 @@
           {
             "in": "query",
             "name": "sort_by",
-            "description": "Sort key. One of: `year`, `target`, `acquirer`.",
+            "description": "Sort by `year`, `target`, `acquirer`, or `value`. Value sorts by the numeric `transaction_price_total`, with missing values last in either direction.",
             "schema": {
               "type": "string",
               "default": "year",
               "enum": [
                 "year",
                 "target",
-                "acquirer"
+                "acquirer",
+                "value"
               ]
             },
             "required": false

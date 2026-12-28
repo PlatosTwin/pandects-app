@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** ARIA/DOM contract for the results-header sort and density controls. */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { ResultsToolbar, type ResultsToolbarProps } from "./ResultsToolbar";
 
@@ -13,7 +13,7 @@ function baseProps(overrides: Partial<ResultsToolbarProps> = {}): ResultsToolbar
     sortDirection: "desc",
     onSortResults: vi.fn(),
     onToggleSortDirection: vi.fn(),
-    sortSelectLabel: "Sort sections by",
+    mode: "sections",
     ...overrides,
   };
 }
@@ -31,6 +31,24 @@ describe("ResultsToolbar", () => {
   it("labels the ascending state as switching to descending", () => {
     render(<ResultsToolbar {...baseProps({ sortDirection: "asc" })} />);
     expect(screen.getByRole("button", { name: "Sort descending" })).toBeTruthy();
+  });
+
+  it.each(["transactions", "sections", "tax"] as const)("offers Value only for deals in %s", (mode) => {
+    if (!("scrollIntoView" in Element.prototype)) {
+      Object.defineProperty(Element.prototype, "scrollIntoView", { value: vi.fn(), configurable: true });
+      onTestFinished(() => { Reflect.deleteProperty(Element.prototype, "scrollIntoView"); });
+    }
+    const props = baseProps({ mode });
+    render(<ResultsToolbar {...props} />);
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
+    const option = screen.queryByRole("option", { name: /Value/ });
+    if (mode === "transactions") {
+      expect(option).toBeTruthy();
+      fireEvent.click(option!);
+      expect(props.onSortResults).toHaveBeenCalledWith("value");
+    } else {
+      expect(option).toBeNull();
+    }
   });
 
   it("reports density changes and ignores deselecting the active option", () => {

@@ -17,6 +17,7 @@ from backend.services.filtering import (
     agreement_is_public_eligible_expr,
     apply_agreement_filters,
     has_agreement_filters,
+    numeric_transaction_price,
 )
 from backend.schemas.sections import SectionsArgsPayload
 from backend.services.search_counts import build_search_count_cache_key
@@ -133,19 +134,23 @@ def search_agreements(
     )
 
 
-def _agreement_sort_column(deps: AgreementsDeps, sort_by: str) -> Any:
-    agreements = deps.Agreements
+def _agreement_sort_column(agreements: Any, sort_by: str) -> Any:
     if sort_by == "year":
         return agreements.filing_date
     if sort_by == "target":
         return agreements.target
+    if sort_by == "value":
+        return numeric_transaction_price(agreements.transaction_price_total)
     return agreements.acquirer
 
 
-def _ordered(query: Any, *, primary: Any, tiebreak: Any, descending: bool) -> Any:
-    if descending:
-        return query.order_by(desc(primary), desc(tiebreak))
-    return query.order_by(asc(primary), asc(tiebreak))
+def _ordered(
+    query: Any, *, primary: Any, tiebreak: Any, parsed_args: SectionsArgsPayload
+) -> Any:
+    if parsed_args["sort_by"] == "value":
+        query = query.order_by(primary.is_(None))
+    order = desc if parsed_args["sort_direction"] == "desc" else asc
+    return query.order_by(order(primary), order(tiebreak))
 
 
 def _search_agreements_direct(
@@ -171,9 +176,9 @@ def _search_agreements_direct(
     )
     direct_query = _ordered(
         direct_query,
-        primary=_agreement_sort_column(deps, parsed_args["sort_by"]),
+        primary=_agreement_sort_column(agreements, parsed_args["sort_by"]),
         tiebreak=agreements.agreement_uuid,
-        descending=parsed_args["sort_direction"] == "desc",
+        parsed_args=parsed_args,
     )
 
     page_rows_raw = cast(
@@ -256,17 +261,17 @@ def _taxonomy_only_aggregated_query(
 ) -> Any | None:
     """Per-agreement matches read from the standard-id mapping alone, when it suffices.
 
-    A clause-type search sorted by filing date with no other filter needs, per
-    agreement, only the matching section count and the filing date. The mapping
+    A clause-type search sorted by filing date or value with no other filter
+    needs only the matching section count and one agreement field. The mapping
     holds (standard_id, section_uuid, agreement_uuid) behind a
-    ``(standard_id, section_uuid)`` primary key, and ``agreements.filing_date``
-    equals the ``latest_sections_search`` copy, so this plan never reads the
+    ``(standard_id, section_uuid)`` primary key. Reading the sort field
+    from ``agreements`` means this plan never reads the
     2.5GB ``latest_sections_search`` rows. The general plan reads one of those
     rows per matching section (126k random reads for the broadest clause type);
     on the production database that ran past the 55s statement cap. Returns None
     when another filter or sort needs ``latest_sections_search``.
     """
-    if parsed_args["sort_by"] != "year":
+    if parsed_args["sort_by"] not in ("year", "value"):
         return None
     section_uuid = parsed_args["section_uuid"]
     if section_uuid and section_uuid.strip():
@@ -282,7 +287,6 @@ def _taxonomy_only_aggregated_query(
         deps.db.session.query(
             mapping.agreement_uuid.label("agreement_uuid"),
             func.count(distinct(mapping.section_uuid)).label("match_count"),
-            func.min(agreements.filing_date).label("sort_filing_date"),
         )
         .join(agreements, agreements.agreement_uuid == mapping.agreement_uuid)
         .filter(
@@ -307,21 +311,20 @@ def _search_agreements_by_clause(
     match_query = _build_agreement_search_match_query(deps, parsed_args=parsed_args)
     sort_by = parsed_args["sort_by"]
     aggregated_query = _taxonomy_only_aggregated_query(deps, parsed_args=parsed_args)
+    sort_source = deps.Agreements
     if aggregated_query is None:
+        if sort_by != "value":
+            sort_source = latest
         aggregated_query = match_query.with_entities(
             latest.agreement_uuid.label("agreement_uuid"),
             func.count().label("match_count"),
-            func.min(latest.filing_date).label("sort_filing_date"),
-            func.min(latest.target).label("sort_target"),
-            func.min(latest.acquirer).label("sort_acquirer"),
         ).group_by(latest.agreement_uuid)
 
-    sort_label = {"year": "sort_filing_date", "target": "sort_target"}.get(sort_by, "sort_acquirer")
     aggregated_query = _ordered(
         aggregated_query,
-        primary=text(sort_label),
+        primary=func.min(_agreement_sort_column(sort_source, sort_by)),
         tiebreak=text("agreement_uuid"),
-        descending=parsed_args["sort_direction"] == "desc",
+        parsed_args=parsed_args,
     )
 
     page_rows_raw = cast(
@@ -563,8 +566,7 @@ def _search_agreements_by_text(
         [phrase_predicate] if phrase_predicate is not None else []
     )
 
-    sort_column = _agreement_sort_column(deps, parsed_args["sort_by"])
-    descending = parsed_args["sort_direction"] == "desc"
+    sort_column = _agreement_sort_column(agreements, parsed_args["sort_by"])
 
     # FULLTEXT plan: matching sections grouped per agreement, then agreement filters.
     matches = (
@@ -583,7 +585,7 @@ def _search_agreements_by_text(
         ).join(matches, matches.c.agreement_uuid == agreements.agreement_uuid),
         primary=sort_column,
         tiebreak=agreements.agreement_uuid,
-        descending=descending,
+        parsed_args=parsed_args,
     ).execution_options(max_statement_time=TEXT_SEARCH_MAX_STATEMENT_SECONDS)
 
     plan_cache_key = build_search_count_cache_key("agreements_search:text", parsed_args)
@@ -611,7 +613,7 @@ def _search_agreements_by_text(
             ).filter(first_match.isnot(None)),
             primary=sort_column,
             tiebreak=agreements.agreement_uuid,
-            descending=descending,
+            parsed_args=parsed_args,
         ).execution_options(max_statement_time=TEXT_SEARCH_MAX_STATEMENT_SECONDS)
         page_rows_raw, _ = fetch_with_text_plan_race(
             deps.db,

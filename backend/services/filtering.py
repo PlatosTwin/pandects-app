@@ -51,11 +51,7 @@ TRANSACTION_PRICE_BUCKETS: tuple[str, ...] = tuple(_TRANSACTION_PRICE_BUCKETS)
 _NUMERIC_SQL_TYPES = (Float, Integer, Numeric)
 
 
-def build_transaction_price_bucket_filter(
-    column: Any,
-    selected_buckets: Iterable[str],
-) -> ColumnElement[bool] | None:
-    predicates: list[ColumnElement[bool]] = []
+def numeric_transaction_price(column: Any) -> Any:
     column_type = getattr(column, "type", None)
     # The price columns are DECIMAL(18,2) in MariaDB. Reflected, they are Numeric and
     # compare bare. Under SKIP_MAIN_DB_REFLECTION the static models declare TEXT, so
@@ -63,12 +59,19 @@ def build_transaction_price_bucket_filter(
     # SAWarning), so MariaDB still gets a bare, index-backed `col >= n AND col < m`
     # range (idx_lss_txn_price_*). The CAST only takes effect on SQLite, where a
     # TEXT-affinity column would otherwise compare as text.
-    numeric_column = (
+    return (
         column
         if isinstance(column_type, _NUMERIC_SQL_TYPES)
         else sql_cast(column, Float)
     )
 
+
+def build_transaction_price_bucket_filter(
+    column: Any,
+    selected_buckets: Iterable[str],
+) -> ColumnElement[bool] | None:
+    predicates: list[ColumnElement[bool]] = []
+    numeric_column = numeric_transaction_price(column)
     for bucket in selected_buckets:
         bounds = _TRANSACTION_PRICE_BUCKETS.get(bucket)
         if bounds is None:
@@ -426,5 +429,6 @@ __all__ = [
     "has_agreement_filters",
     "ineligible_agreement_uuids_query",
     "is_filing_year_query",
+    "numeric_transaction_price",
     "pe_flag_values",
 ]
