@@ -156,7 +156,7 @@ function SectionRow({ item, saved, props }: SectionRowProps) {
       selected={props.selectedResults.has(result.id)}
       onToggleSelected={() => props.onToggleResultSelection(result.id)}
       selectLabel={`Select ${title} (${result.target || "unknown target"})`}
-      bookmark={saved.length ? <SavedLinks saved={saved} href={href} onOpen={onOpen} /> : null}
+      bookmark={!redacted && saved.length ? <SavedLinks saved={saved} href={href} onOpen={onOpen} /> : null}
       marginLabel={heading.number}
       className={density === "compact" ? "py-2" : "py-3"}
       title={
@@ -240,8 +240,8 @@ function SectionRow({ item, saved, props }: SectionRowProps) {
 function DealLine({ result }: { result: SearchResult }) {
   const deal = result.metadata ?? {};
   return (
-    <div className="mb-1 ml-7 flex items-baseline gap-2 text-[13px] text-muted-foreground @2xl/sections:gap-0">
-      <span className="shrink-0 tabular-nums @2xl/sections:w-[4.5rem]">{result.year}</span>
+    <div className="mb-1 ml-7 flex items-baseline gap-2 text-[13px] text-muted-foreground result-source">
+      <span className="shrink-0 tabular-nums">{result.year}</span>
       <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
         <MetaLine items={[
           <Parties target={result.target} acquirer={result.acquirer} />,
@@ -276,7 +276,7 @@ function SectionGroup({ group, props, savedBySection }: {
   const emptyCount = group.empty.length;
   const row = (item: SectionResultItem) => (
     <SectionRow key={item.result.id} item={item} props={props}
-      saved={savedBySection.get(item.result.section_uuid) ?? NO_SAVES} />
+      saved={savedBySection.get(`${item.result.agreement_uuid}:${item.result.section_uuid}`) ?? NO_SAVES} />
   );
   return (
     <li className={props.density === "compact" ? "py-3" : "py-4"}>
@@ -285,17 +285,17 @@ function SectionGroup({ group, props, savedBySection }: {
       {group.more.slice(0, showMore ? undefined : shown).map(row)}
       {showEmpty && group.empty.map(row)}
       {(moreCount > 0 || emptyCount > 0) && (
-        <div className="ml-7 flex flex-wrap gap-x-4 gap-y-1 text-sm @2xl/sections:pl-[4.5rem]">
+        <div className="ml-7 flex flex-wrap gap-x-4 gap-y-1 text-sm result-more">
           {moreCount > 0 && (
             <button
               type="button"
               onClick={() => setShowMore(prev => !prev)}
               aria-expanded={showMore}
               data-expanded-result={showMore ? `more:${group.key}` : undefined}
-              className="inline-flex min-h-9 items-center gap-1 font-medium text-primary hover:underline"
+              className="inline-flex min-h-9 min-w-0 items-center gap-1 font-medium text-primary hover:underline"
             >
               <ChevronDown className={cn("size-4", !showMore && "-rotate-90")} aria-hidden="true" />
-              {showMore ? "Hide" : "Show"} {moreCount} more {moreCount === 1 ? "section" : "sections"}
+              <span className="shrink-0">{showMore ? "Hide" : "Show"} {moreCount} more {moreCount === 1 ? "section" : "sections"}</span>
               {!showMore && moreCount === 1 && (
                 <span className="line-clamp-1 min-w-0 text-left text-muted-foreground">
                   · {sectionTitleOf(group.more[shown].result)}
@@ -330,9 +330,10 @@ function SectionResults({ props, saved = NO_SAVES }: { props: SearchResultsTable
     for (const fav of saved) {
       const id = fav.context?.section_uuid;
       if (typeof id !== "string" || typeof fav.context?.quote !== "string") continue;
-      const group = map.get(id) ?? [];
+      const key = `${fav.agreement_uuid}:${id}`;
+      const group = map.get(key) ?? [];
       group.push(fav);
-      map.set(id, group);
+      map.set(key, group);
     }
     return map;
   }, [saved]);

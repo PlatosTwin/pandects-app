@@ -51,13 +51,15 @@ export function SearchReturn({ returnPoint, children }: {
     if (!link || link.target === "_blank") return;
     const reader = link.pathname + link.search;
     const expanded = event.currentTarget.querySelectorAll<HTMLElement>("[data-expanded-result]");
+    // A saved passage opens from a portal. Restore its in-page heading instead.
+    const links = readerLinks(event.currentTarget, reader);
+    const index = Math.max(0, links.indexOf(link));
     lastVisit = {
       key: location.key,
       search: location.search,
       reader,
-      // The title and Open action can point to the same agreement.
-      index: readerLinks(event.currentTarget, reader).indexOf(link),
-      top: link.getBoundingClientRect().top,
+      index,
+      top: (links[index] ?? link).getBoundingClientRect().top,
       expanded: new Set(Array.from(expanded, (item) => item.dataset.expandedResult!)),
     };
   };

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import type { ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Link, MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -431,6 +432,7 @@ describe("returning from an agreement", () => {
     const point = useSearchReturn();
     return (
       <SearchReturn returnPoint={point}>
+        {createPortal(<Link to="/agreements/A">Saved passage</Link>, document.body)}
         <TransactionResultsList
           results={[deal({})]}
           initialExpanded={point?.expanded}
@@ -458,7 +460,7 @@ describe("returning from an agreement", () => {
     );
   }
 
-  it.each(["Browser back", "Back to Search", "New search"])("handles %s", async (action) => {
+  it.each(["Browser back", "Back to Search", "New search", "Saved passage"])("handles %s", async (action) => {
     vi.stubGlobal("scrollTo", vi.fn());
     const scrollBy = vi.fn();
     vi.stubGlobal("scrollBy", scrollBy);
@@ -472,15 +474,17 @@ describe("returning from an agreement", () => {
       </MemoryRouter>,
     );
     fireEvent.click(screen.getByRole("button", { name: "Show details for Target Co" }));
-    const link = screen.getByRole("link", { name: "Open agreement" });
+    const portal = action === "Saved passage";
+    const linkName = portal ? /Open agreement: Target Co/ : "Open agreement";
+    const link = screen.getByRole("link", { name: linkName });
     vi.spyOn(link, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 240));
-    fireEvent.click(link);
-    fireEvent.click(await screen.findByText(action));
+    fireEvent.click(portal ? screen.getByText(action) : link);
+    fireEvent.click(await screen.findByText(portal ? "Browser back" : action));
     if (action === "New search") {
       expect(await screen.findByRole("button", { name: "Show details for Target Co" })).toBeTruthy();
       expect(scrollBy).not.toHaveBeenCalled();
     } else {
-      const restored = await screen.findByRole("link", { name: "Open agreement" });
+      const restored = await screen.findByRole("link", { name: linkName });
       await waitFor(() => expect(document.activeElement).toBe(restored));
       expect(restored.closest("[data-returned]")).toBeTruthy();
       expect(document.querySelectorAll("[data-returned]")).toHaveLength(1);

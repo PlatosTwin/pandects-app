@@ -101,7 +101,8 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
       summaryRef.current?.focus();
     } else {
       const selector = keywordSupported && keyword ? 'input[type="search"]' : '[role="radio"][aria-checked="true"]';
-      formRef.current?.querySelector<HTMLElement>(selector)?.focus();
+      formRef.current?.scrollIntoView?.({ block: "start" });
+      formRef.current?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
     }
   }, [compact, keyword, keywordSupported]);
 
@@ -215,7 +216,7 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
           onFocusCapture={() => onEditingChange(true)}
           onPointerDownCapture={() => onEditingChange(true)}
           hidden={compact}
-          className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center"
+          className="flex scroll-mt-20 flex-col gap-2 md:flex-row md:flex-wrap md:items-center"
         >
           <SegmentedControl
             aria-label="Search mode"

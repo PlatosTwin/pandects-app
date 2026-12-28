@@ -63,7 +63,7 @@ function SortHeader({
       aria-sort={active ? (sortDirection === "asc" ? "ascending" : "descending") : "none"}
       className={cn(
         "px-2 py-2 text-left font-medium",
-        active && "bg-muted/50 text-primary shadow-[inset_0_-1px_0_0_currentColor]",
+        active && "bg-muted/50 text-primary deal-sort-active",
         className,
       )}
     >
@@ -71,13 +71,13 @@ function SortHeader({
         type="button"
         onClick={() => onSort(field)}
         className={cn(
-          "group/sort inline-flex items-center gap-1 rounded px-1 py-0.5 whitespace-nowrap hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
+          "inline-flex items-center gap-1 rounded px-1 py-0.5 whitespace-nowrap hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
           field === "value" ? "-mr-1 flex-row-reverse" : "-ml-1",
         )}
       >
         {label}
         <Icon
-          className={cn("size-3.5", !active && "opacity-0 group-hover/sort:opacity-60 group-focus-visible/sort:opacity-60")}
+          className={cn("size-3.5", !active && "deal-sort-hint")}
           aria-hidden="true"
         />
       </button>
@@ -152,10 +152,10 @@ function DealDetails({
       <div
         className={cn(
           "grid gap-6",
-          showPanel && "@min-[51rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]",
+          showPanel && "deal-matches",
         )}
       >
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 self-start sm:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))]">
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 self-start deal-facts">
           <Fact label="Filed">{formatDateValue(result.filing_date)}</Fact>
           <Fact label="Announced">{formatDateValue(result.announce_date)}</Fact>
           <Fact label="Closed">{formatDateValue(result.close_date)}</Fact>
@@ -295,21 +295,21 @@ function DealRow({
       <FlagAsInaccurateButton
         source="search_result"
         agreement_uuid={id}
-        className="size-11 sm:size-11 md:size-8 md:[@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-hover/deal:opacity-100 group-focus-within/deal:opacity-100"
+        className="size-11 sm:size-11 md:size-8 result-flag"
       />
-      <Button asChild size="sm" variant="link" className="h-11 gap-1 px-2 md:h-8 md:w-8 md:px-1 @min-[46rem]:w-auto">
+      <Button asChild size="sm" variant="link" className="h-11 gap-1 px-2 md:h-8 md:w-8 md:px-1 deal-open">
         <Link
           to={props.getAgreementHref(result, showMatches ? result.matched_sections[0]?.section_uuid : null)}
           aria-label={`Open agreement: ${target} acquired by ${acquirer}`}
         >
-          <span className="md:hidden @min-[46rem]:inline">Open</span>
+          <span className="md:hidden">Open</span>
           <ArrowRight aria-hidden="true" />
         </Link>
       </Button>
     </div>
   );
   const rowClass = cn(
-    "group/deal cursor-pointer transition-colors duration-150 hover:bg-accent/40",
+    "cursor-pointer transition-colors duration-150 hover:bg-accent/40",
     isSelected && "bg-primary/5",
     isOpen && "bg-muted/30 shadow-[inset_3px_0_0_0_hsl(var(--primary))]",
   );
@@ -367,9 +367,9 @@ function DealRow({
         onClick={onRowClick}
         className={cn(
           rowClass,
-          "align-middle [&>td]:border-b [&>td]:border-border",
-          props.density === "compact" ? "[&>td]:py-2" : "[&>td]:py-3.5",
-          newYear && "[&>td]:border-t-[0.75rem] [&>td]:border-t-cream [&>td]:shadow-[inset_0_1px_0_0_hsl(var(--border))]",
+          "deal-row align-middle",
+          props.density === "compact" && "deal-compact",
+          newYear && "deal-new-year",
         )}
       >
         <td className="pl-2 pr-1">{select}</td>
@@ -392,14 +392,14 @@ function DealRow({
           {acquirer}
         </td>
         <td className={cn("px-2 text-right whitespace-nowrap", sortBy === "value" && sorted)}>{value}</td>
-        <td className="hidden wrap-anywhere px-2 text-muted-foreground @min-[64rem]:table-cell">
+        <td className="hidden wrap-anywhere px-2 text-muted-foreground deal-wide">
           {formatEnumValue(result.transaction_consideration)}
         </td>
-        <td className="hidden px-2 @min-[42rem]:table-cell">
+        <td className="hidden px-2 deal-status">
           <DealStatus status={result.deal_status} />
         </td>
         {showCounsel && (
-          <td className="hidden wrap-anywhere px-2 text-muted-foreground @min-[64rem]:table-cell">
+          <td className="hidden wrap-anywhere px-2 text-muted-foreground deal-wide">
             {result.target_counsel || DASH}
           </td>
         )}
@@ -494,7 +494,7 @@ export function TransactionResultsList(props: TransactionResultsListProps) {
           Deals. Sort by year, target, acquirer, or value. Expand a row to see deal details.
         </caption>
         <thead className="text-xs text-muted-foreground">
-          <tr ref={header} className="[&>th]:border-b [&>th]:border-border">
+          <tr ref={header} className="deal-head">
             <th scope="col" className="w-8 py-2 pl-2 pr-1">{selectAll}</th>
             <th scope="col" className="w-8 px-0">
               <span className="sr-only">Details</span>
@@ -513,14 +513,14 @@ export function TransactionResultsList(props: TransactionResultsListProps) {
               {...{ sortBy, sortDirection, onSort }}
               className="w-22 text-right"
             />
-            <th scope="col" className="hidden w-28 px-2 py-2 text-left font-medium @min-[64rem]:table-cell">
+            <th scope="col" className="hidden w-28 px-2 py-2 text-left font-medium deal-wide">
               Consideration
             </th>
-            <th scope="col" className="hidden w-24 px-2 py-2 text-left font-medium @min-[42rem]:table-cell">
+            <th scope="col" className="hidden w-24 px-2 py-2 text-left font-medium deal-status">
               Status
             </th>
             {showCounsel && (
-              <th scope="col" className="hidden px-2 py-2 text-left font-medium @min-[64rem]:table-cell">
+              <th scope="col" className="hidden px-2 py-2 text-left font-medium deal-wide">
                 Target counsel
               </th>
             )}
@@ -529,7 +529,7 @@ export function TransactionResultsList(props: TransactionResultsListProps) {
                 Matches
               </th>
             )}
-            <th scope="col" className="hidden w-26 pr-1 md:table-cell @min-[46rem]:w-36">
+            <th scope="col" className="hidden w-26 pr-1 md:table-cell deal-actions">
               <span className="sr-only">Actions</span>
             </th>
           </tr>

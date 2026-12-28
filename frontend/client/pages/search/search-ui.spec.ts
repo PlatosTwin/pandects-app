@@ -93,6 +93,7 @@ describe("facet group counts and reset", () => {
     const keywordOnly = { ...createEmptySearchFilters(), text_query: "indemnification" };
     expect(hasAnySearchFilter(keywordOnly, "tax")).toBe(false);
     expect(hasAnySearchFilter(keywordOnly, "transactions")).toBe(true);
+    expect(describeSearch("transactions", createEmptySearchFilters(), {})).toBe("All deals");
     expect(describeSearch("tax", keywordOnly, {})).toBe("Tax · No filters");
     expect(useActiveChips(keywordOnly, "tax", {})).toEqual([]);
     expect(useActiveChips(keywordOnly, "sections", {}).map((chip) => chip.key)).toEqual(["q"]);

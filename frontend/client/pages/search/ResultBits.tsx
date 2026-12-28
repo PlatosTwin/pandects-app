@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { BadgeCheck } from "lucide-react";
+import { BadgeCheck, ChevronDown } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import { ChevronDown } from "lucide-react";
 import type { SavedSpan } from "./saved-passages";
 import { Highlight } from "./Highlight";
 
@@ -11,7 +10,7 @@ export function Parties({ target, acquirer }: { target?: string | null; acquirer
   const t = target?.trim() || "Unknown target";
   const a = acquirer?.trim() || "Unknown acquirer";
   return (
-    <span className="min-w-0 max-w-full truncate" title={`${t}, acquired by ${a}`}>
+    <span className="min-w-0 max-w-full wrap-anywhere" title={`${t}, acquired by ${a}`}>
       <span className="font-medium text-foreground">{t}</span>
       <span aria-hidden="true"> ← </span>
       <span className="sr-only">, acquired by </span>

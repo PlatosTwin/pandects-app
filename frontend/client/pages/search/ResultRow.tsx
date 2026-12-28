@@ -48,7 +48,7 @@ export function ResultRow({
     <div
       data-search-row=""
       className={cn(
-        "group/row -mx-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 px-3 transition-colors duration-150 sm:gap-x-3 @2xl/sections:grid-cols-[auto_minmax(0,1fr)_auto]",
+        "result-row -mx-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 px-3 transition-colors duration-150 sm:gap-x-3",
         density === "compact" ? "py-3" : "py-5",
         selected ? "bg-primary/5 shadow-[inset_3px_0_0_0_hsl(var(--primary))]" : "hover:bg-muted/50",
         className,
@@ -68,9 +68,9 @@ export function ResultRow({
             {meta}
           </div>
         )}
-        <div className="grid min-w-0 max-w-[720px] items-baseline @2xl/sections:grid-cols-[4.5rem_minmax(0,1fr)]">
+        <div className="grid min-w-0 max-w-[720px] items-baseline result-body">
           {marginLabel || bookmark ? (
-            <div className="mb-1 flex flex-wrap items-center gap-1 text-sm font-medium tabular-nums text-muted-foreground @2xl/sections:mb-0 @2xl/sections:flex-col @2xl/sections:items-start @2xl/sections:pr-2">
+            <div className="mb-1 flex flex-wrap items-center gap-1 text-sm font-medium tabular-nums text-muted-foreground result-margin">
               {marginLabel && <span aria-hidden="true">{marginLabel}</span>}
               {bookmark}
             </div>
@@ -82,7 +82,7 @@ export function ResultRow({
           </div>
         </div>
       </div>
-      <div className="col-start-2 mt-2 flex flex-wrap items-start gap-1 @2xl/sections:col-start-3 @2xl/sections:row-start-1 @2xl/sections:mt-0">
+      <div className="col-start-2 mt-2 flex flex-wrap items-start gap-1 result-actions">
         {actions}
       </div>
     </div>
@@ -110,7 +110,7 @@ export function RowActions({
     <>
       {/* Center the 44px star target on the 36/32px actions, even with tags below it. */}
       <div className="-my-1 flex shrink-0 sm:-my-1.5">{star}</div>
-      <div className="[@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100">{flag}</div>
+      <div className="result-flag">{flag}</div>
       {extra}
       <Button asChild size="sm" variant="link" className="ml-auto h-9 gap-1 px-1 sm:ml-1 sm:h-8">
         <Link to={openHref} onClick={onOpen} aria-label={openLabel}>

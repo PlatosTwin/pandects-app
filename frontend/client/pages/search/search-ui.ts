@@ -439,6 +439,6 @@ export function describeSearch(
   }
   const railCount = countRailFilters(filters, mode);
   if (railCount > 0) parts.push(railCount === 1 ? "1 filter" : `${railCount} filters`);
-  if (parts.length === 1) parts.push(mode === "transactions" ? "All deals" : "No filters");
+  if (parts.length === 1) return mode === "transactions" ? "All deals" : `${parts[0]} · No filters`;
   return parts.join(" · ");
 }
