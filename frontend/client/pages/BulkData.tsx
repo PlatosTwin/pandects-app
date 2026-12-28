@@ -27,6 +27,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
+// Fill the first screen of history so Usage stays below it while the list loads.
+const historySkeletonRows = Array.from({ length: 8 }, (_, index) => index);
+
 const downloadManifest = async (url: string) => {
   try {
     const res = await fetch(url);
@@ -78,7 +81,7 @@ function saveManifest(dump: DumpInfo) {
   void downloadManifest(dump.manifest);
 }
 
-function LatestActions({ dump, onCopied }: { dump: DumpInfo; onCopied: (ok: boolean) => void }) {
+function LatestActions({ dump, onCopied }: { dump: DumpInfo | null; onCopied: (ok: boolean) => void }) {
   const { copy, state } = useCopyToClipboard();
   const feedback =
     state === "copied" ? "Copied to clipboard" : state === "failed" ? "Copy failed. Try again." : "";
@@ -86,9 +89,10 @@ function LatestActions({ dump, onCopied }: { dump: DumpInfo; onCopied: (ok: bool
     <div>
       <a
         className="data-access aria-disabled:opacity-50"
-        href={dump.sql ?? undefined}
-        onClick={() => dump.sql && trackDownload(dump, "sql")}
-        aria-disabled={!dump.sql}
+        href={dump?.sql ?? undefined}
+        onClick={() => dump?.sql && trackDownload(dump, "sql")}
+        role={dump?.sql ? undefined : "link"}
+        aria-disabled={!dump?.sql}
         target="_blank"
         rel="noopener noreferrer"
         aria-label="Download SQL (opens in a new tab)"
@@ -103,8 +107,8 @@ function LatestActions({ dump, onCopied }: { dump: DumpInfo; onCopied: (ok: bool
       <button
         type="button"
         className="data-access disabled:opacity-50"
-        disabled={!dump.manifest}
-        onClick={() => saveManifest(dump)}
+        disabled={!dump?.manifest}
+        onClick={() => dump && saveManifest(dump)}
         aria-label="Manifest"
       >
         <FileJson aria-hidden="true" />
@@ -117,10 +121,10 @@ function LatestActions({ dump, onCopied }: { dump: DumpInfo; onCopied: (ok: bool
       <button
         type="button"
         className="data-access disabled:opacity-50"
-        disabled={!dump.sql}
+        disabled={!dump?.sql}
         aria-label="Copy wget command for latest SQL"
         onClick={async () => {
-          if (!dump.sql) return;
+          if (!dump?.sql) return;
           const ok = await copy(`wget ${dump.sql}`);
           onCopied(ok);
         }}
@@ -287,23 +291,18 @@ export default function BulkData() {
           {loading ? (
             <div
               className="grid items-center gap-6 min-[821px]:grid-cols-2 min-[821px]:gap-[clamp(42px,7.3vw,116px)]"
-              role="status"
-              aria-live="polite"
             >
-              <span className="sr-only">Loading dumps...</span>
-              <div aria-hidden="true">
-                <Skeleton className="h-5 w-28" />
-                <Skeleton className="mt-3 h-10 w-80 max-w-full" />
+              <span className="sr-only" role="status">Loading latest version…</span>
+              <div aria-hidden="true" className="min-w-0">
+                <Skeleton className="h-6 w-28" />
+                <Skeleton className="mt-1 h-[1lh] w-80 max-w-full text-[clamp(1.6rem,3.3vw,2.8rem)] leading-tight" />
                 <Skeleton className="mt-5 h-5 w-44" />
-                <Skeleton className="mt-3 h-9 w-64 max-w-full" />
+                <div className="mt-1 flex flex-wrap items-center gap-x-3">
+                  <Skeleton className="h-5 w-20" />
+                  <Skeleton className="h-8 w-56 max-w-full" />
+                </div>
               </div>
-              <div aria-hidden="true" className="divide-y divide-border border-y border-border">
-                {[0, 1, 2].map((row) => (
-                  <div key={row} className="flex h-[72px] items-center min-[701px]:h-[85px]">
-                    <Skeleton className="h-10 w-2/3" />
-                  </div>
-                ))}
-              </div>
+              <LatestActions dump={null} onCopied={trackCopy("wget_latest")} />
             </div>
           ) : error ? (
             <ErrorState
@@ -362,14 +361,11 @@ export default function BulkData() {
           />
 
           {loading ? (
-            // Two placeholder rows shaped like the loaded table (lg) and list
-            // (below lg). Exact for two dated dumps; with more, the extra rows
-            // appear farther down the page.
             <div role="status" aria-live="polite">
               <span className="sr-only">Loading dumps...</span>
               <div aria-hidden="true" className="mt-5 hidden border-y border-border lg:block">
                 <div className="h-12 border-b border-border" />
-                {[0, 1].map((row) => (
+                {historySkeletonRows.map((row) => (
                   <div
                     key={row}
                     className="flex items-center gap-12 border-b border-border py-3 last:border-b-0"
@@ -390,7 +386,7 @@ export default function BulkData() {
                 ))}
               </div>
               <ul aria-hidden="true" className="mt-5 divide-y divide-border border-y border-border lg:hidden">
-                {[0, 1].map((row) => (
+                {historySkeletonRows.map((row) => (
                   <li key={row} className="space-y-2 py-4">
                     <div className="flex items-start justify-between gap-3">
                       <div>

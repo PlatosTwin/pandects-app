@@ -1,9 +1,11 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
+import { releaseDefines } from "./scripts/published-release.ts";
 
 export default defineConfig({
   plugins: [react()],
+  define: releaseDefines,
   build: {
     ssr: path.resolve(__dirname, "prerender/entry.tsx"),
     outDir: "dist/prerender",

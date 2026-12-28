@@ -60,7 +60,7 @@ function MoreLinks() {
         More
         <ChevronUp className="size-3.5 group-open:rotate-180" aria-hidden="true" />
       </summary>
-      <div className="absolute right-0 bottom-full z-40 max-h-[70svh] w-[min(87vw,44rem)] overflow-y-auto rounded-lg border border-border bg-popover p-4 text-sm text-popover-foreground shadow-overlay sm:p-5">
+      <div className="absolute right-0 bottom-full z-40 max-h-[min(70svh,100svh-8rem)] w-[min(87vw,44rem)] overflow-y-auto rounded-lg border border-border bg-popover p-4 text-sm text-popover-foreground shadow-overlay sm:p-5">
         <div className="grid grid-cols-2 gap-4 min-[821px]:grid-cols-4">
           {FOOTER_COLUMNS.map((column) => (
             <div key={column.heading}>

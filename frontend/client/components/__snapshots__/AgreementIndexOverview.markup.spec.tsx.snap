@@ -241,8 +241,8 @@ exports[`AgreementIndexOverview markup > renders the same markup for data after 
 }</pre>
 <div>
 <div class="grid divide-y border-y sm:hidden">
-<dl class="min-w-0 py-3">
-<dt class="text-xs font-medium text-muted-foreground">
+<div class="min-w-0 py-3">
+<div class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>Staging</span>
 <span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-[260px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;w-auto max-w-[260px] p-2 text-xs&quot;}" data-delay="0">
@@ -252,20 +252,20 @@ exports[`AgreementIndexOverview markup > renders the same markup for data after 
 </span>
 </span>
 </span>
-</dt>
-<div class="mt-2 grid grid-cols-2 gap-3">
+</div>
+<dl aria-label="Staging" class="mt-2 grid grid-cols-2 gap-3">
 <div>
-<dd class="text-xs font-medium text-muted-foreground">Staged</dd>
+<dt class="text-xs font-medium text-muted-foreground">Staged</dt>
 <dd class="text-lg font-[550] tracking-tight tabular-nums text-foreground">0</dd>
 </div>
 <div>
-<dd class="text-xs font-medium text-muted-foreground">Awaiting validation</dd>
+<dt class="text-xs font-medium text-muted-foreground">Awaiting validation</dt>
 <dd class="text-lg font-[550] tracking-tight tabular-nums text-foreground">0</dd>
-</div>
 </div>
 </dl>
-<dl class="min-w-0 py-3">
-<dt class="text-xs font-medium text-muted-foreground">
+</div>
+<div class="min-w-0 py-3">
+<div class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>Pre-processing</span>
 <span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-[260px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;w-auto max-w-[260px] p-2 text-xs&quot;}" data-delay="0">
@@ -275,20 +275,20 @@ exports[`AgreementIndexOverview markup > renders the same markup for data after 
 </span>
 </span>
 </span>
-</dt>
-<div class="mt-2 grid grid-cols-2 gap-3">
+</div>
+<dl aria-label="Pre-processing" class="mt-2 grid grid-cols-2 gap-3">
 <div>
-<dd class="text-xs font-medium text-muted-foreground">Staged</dd>
+<dt class="text-xs font-medium text-muted-foreground">Staged</dt>
 <dd class="text-lg font-[550] tracking-tight tabular-nums text-foreground">40</dd>
 </div>
 <div>
-<dd class="text-xs font-medium text-muted-foreground">Awaiting validation</dd>
+<dt class="text-xs font-medium text-muted-foreground">Awaiting validation</dt>
 <dd class="text-lg font-[550] tracking-tight tabular-nums text-foreground">0</dd>
 </div>
-</div>
 </dl>
-<dl class="min-w-0 py-3">
-<dt class="text-xs font-medium text-muted-foreground">
+</div>
+<div class="min-w-0 py-3">
+<div class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>Tagging</span>
 <span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-[260px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;w-auto max-w-[260px] p-2 text-xs&quot;}" data-delay="0">
@@ -298,20 +298,20 @@ exports[`AgreementIndexOverview markup > renders the same markup for data after 
 </span>
 </span>
 </span>
-</dt>
-<div class="mt-2 grid grid-cols-2 gap-3">
+</div>
+<dl aria-label="Tagging" class="mt-2 grid grid-cols-2 gap-3">
 <div>
-<dd class="text-xs font-medium text-muted-foreground">Staged</dd>
+<dt class="text-xs font-medium text-muted-foreground">Staged</dt>
 <dd class="text-lg font-[550] tracking-tight tabular-nums text-foreground">0</dd>
 </div>
 <div>
-<dd class="text-xs font-medium text-muted-foreground">Awaiting validation</dd>
+<dt class="text-xs font-medium text-muted-foreground">Awaiting validation</dt>
 <dd class="text-lg font-[550] tracking-tight tabular-nums text-foreground">0</dd>
-</div>
 </div>
 </dl>
-<dl class="min-w-0 py-3">
-<dt class="text-xs font-medium text-muted-foreground">
+</div>
+<div class="min-w-0 py-3">
+<div class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>XML validation</span>
 <span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-[260px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;w-auto max-w-[260px] p-2 text-xs&quot;}" data-delay="0">
@@ -321,18 +321,18 @@ exports[`AgreementIndexOverview markup > renders the same markup for data after 
 </span>
 </span>
 </span>
-</dt>
-<div class="mt-2 grid grid-cols-2 gap-3">
+</div>
+<dl aria-label="XML validation" class="mt-2 grid grid-cols-2 gap-3">
 <div>
-<dd class="text-xs font-medium text-muted-foreground">Staged</dd>
+<dt class="text-xs font-medium text-muted-foreground">Staged</dt>
 <dd class="text-lg font-[550] tracking-tight tabular-nums text-foreground">0</dd>
 </div>
 <div>
-<dd class="text-xs font-medium text-muted-foreground">Awaiting validation</dd>
+<dt class="text-xs font-medium text-muted-foreground">Awaiting validation</dt>
 <dd class="text-lg font-[550] tracking-tight tabular-nums text-foreground">25</dd>
 </div>
-</div>
 </dl>
+</div>
 </div>
 <div class="hidden overflow-x-auto border-y sm:block">
 <div class="relative w-full overflow-auto">
@@ -959,8 +959,8 @@ exports[`AgreementIndexOverview markup > renders the same markup for data that s
 }</pre>
 <div>
 <div class="grid divide-y border-y sm:hidden">
-<dl class="min-w-0 py-3">
-<dt class="text-xs font-medium text-muted-foreground">
+<div class="min-w-0 py-3">
+<div class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>Staging</span>
 <span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-[260px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;w-auto max-w-[260px] p-2 text-xs&quot;}" data-delay="0">
@@ -970,20 +970,20 @@ exports[`AgreementIndexOverview markup > renders the same markup for data that s
 </span>
 </span>
 </span>
-</dt>
-<div class="mt-2 grid grid-cols-2 gap-3">
+</div>
+<dl aria-label="Staging" class="mt-2 grid grid-cols-2 gap-3">
 <div>
-<dd class="text-xs font-medium text-muted-foreground">Staged</dd>
+<dt class="text-xs font-medium text-muted-foreground">Staged</dt>
 <dd class="text-lg font-[550] tracking-tight tabular-nums text-foreground">12</dd>
 </div>
 <div>
-<dd class="text-xs font-medium text-muted-foreground">Awaiting validation</dd>
+<dt class="text-xs font-medium text-muted-foreground">Awaiting validation</dt>
 <dd class="text-lg font-[550] tracking-tight tabular-nums text-foreground">0</dd>
 </div>
-</div>
 </dl>
-<dl class="min-w-0 py-3">
-<dt class="text-xs font-medium text-muted-foreground">
+</div>
+<div class="min-w-0 py-3">
+<div class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>Pre-processing</span>
 <span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-[260px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;w-auto max-w-[260px] p-2 text-xs&quot;}" data-delay="0">
@@ -993,20 +993,20 @@ exports[`AgreementIndexOverview markup > renders the same markup for data that s
 </span>
 </span>
 </span>
-</dt>
-<div class="mt-2 grid grid-cols-2 gap-3">
+</div>
+<dl aria-label="Pre-processing" class="mt-2 grid grid-cols-2 gap-3">
 <div>
-<dd class="text-xs font-medium text-muted-foreground">Staged</dd>
+<dt class="text-xs font-medium text-muted-foreground">Staged</dt>
 <dd class="text-lg font-[550] tracking-tight tabular-nums text-foreground">40</dd>
 </div>
 <div>
-<dd class="text-xs font-medium text-muted-foreground">Awaiting validation</dd>
+<dt class="text-xs font-medium text-muted-foreground">Awaiting validation</dt>
 <dd class="text-lg font-[550] tracking-tight tabular-nums text-foreground">0</dd>
 </div>
-</div>
 </dl>
-<dl class="min-w-0 py-3">
-<dt class="text-xs font-medium text-muted-foreground">
+</div>
+<div class="min-w-0 py-3">
+<div class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>Tagging</span>
 <span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-[260px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;w-auto max-w-[260px] p-2 text-xs&quot;}" data-delay="0">
@@ -1016,20 +1016,20 @@ exports[`AgreementIndexOverview markup > renders the same markup for data that s
 </span>
 </span>
 </span>
-</dt>
-<div class="mt-2 grid grid-cols-2 gap-3">
+</div>
+<dl aria-label="Tagging" class="mt-2 grid grid-cols-2 gap-3">
 <div>
-<dd class="text-xs font-medium text-muted-foreground">Staged</dd>
+<dt class="text-xs font-medium text-muted-foreground">Staged</dt>
 <dd class="text-lg font-[550] tracking-tight tabular-nums text-foreground">0</dd>
 </div>
 <div>
-<dd class="text-xs font-medium text-muted-foreground">Awaiting validation</dd>
+<dt class="text-xs font-medium text-muted-foreground">Awaiting validation</dt>
 <dd class="text-lg font-[550] tracking-tight tabular-nums text-foreground">3</dd>
 </div>
-</div>
 </dl>
-<dl class="min-w-0 py-3">
-<dt class="text-xs font-medium text-muted-foreground">
+</div>
+<div class="min-w-0 py-3">
+<div class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>XML validation</span>
 <span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-[260px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;w-auto max-w-[260px] p-2 text-xs&quot;}" data-delay="0">
@@ -1039,18 +1039,18 @@ exports[`AgreementIndexOverview markup > renders the same markup for data that s
 </span>
 </span>
 </span>
-</dt>
-<div class="mt-2 grid grid-cols-2 gap-3">
+</div>
+<dl aria-label="XML validation" class="mt-2 grid grid-cols-2 gap-3">
 <div>
-<dd class="text-xs font-medium text-muted-foreground">Staged</dd>
+<dt class="text-xs font-medium text-muted-foreground">Staged</dt>
 <dd class="text-lg font-[550] tracking-tight tabular-nums text-foreground">0</dd>
 </div>
 <div>
-<dd class="text-xs font-medium text-muted-foreground">Awaiting validation</dd>
+<dt class="text-xs font-medium text-muted-foreground">Awaiting validation</dt>
 <dd class="text-lg font-[550] tracking-tight tabular-nums text-foreground">55</dd>
 </div>
-</div>
 </dl>
+</div>
 </div>
 <div class="hidden overflow-x-auto border-y sm:block">
 <div class="relative w-full overflow-auto">

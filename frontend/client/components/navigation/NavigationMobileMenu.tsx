@@ -184,7 +184,7 @@ function NavigationMobileMenuComponent() {
                     <SheetClose asChild>
                       <Link
                         to={link.to}
-                        className="rounded-sm hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                        className="inline-flex min-h-8 items-center rounded-sm hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         {link.label}
                       </Link>

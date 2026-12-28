@@ -393,32 +393,32 @@ export function AgreementIndexOverview() {
     <div className={className}>
       <div className="grid divide-y border-y sm:hidden">
         {stageSummaryRows.map((row) => (
-          <dl
+          <div
             key={row.key}
             className="min-w-0 py-3"
           >
-            <dt className="text-xs font-medium text-muted-foreground">
+            <div className="text-xs font-medium text-muted-foreground">
               <StageLabel row={row} />
-            </dt>
-            <div className="mt-2 grid grid-cols-2 gap-3">
+            </div>
+            <dl aria-label={row.label} className="mt-2 grid grid-cols-2 gap-3">
               <div>
-                <dd className="text-xs font-medium text-muted-foreground">
+                <dt className="text-xs font-medium text-muted-foreground">
                   Staged
-                </dd>
+                </dt>
                 <dd className="text-lg font-[550] tracking-tight tabular-nums text-foreground">
                   {formatCount(row.staged)}
                 </dd>
               </div>
               <div>
-                <dd className="text-xs font-medium text-muted-foreground">
+                <dt className="text-xs font-medium text-muted-foreground">
                   Awaiting validation
-                </dd>
+                </dt>
                 <dd className="text-lg font-[550] tracking-tight tabular-nums text-foreground">
                   {formatCount(row.awaiting)}
                 </dd>
               </div>
-            </div>
-          </dl>
+            </dl>
+          </div>
         ))}
       </div>
       <div className="hidden overflow-x-auto border-y sm:block">
@@ -468,10 +468,37 @@ export function AgreementIndexOverview() {
     </div>
   );
 
-  const panelSkeleton = (
-    <div className="space-y-4" aria-hidden="true">
-      <Skeleton className="h-[88px] w-full" />
+  const renderPanelSkeleton = (panel: "processing" | "deals") => (
+    <div className="space-y-4" role="status">
+      <span className="sr-only">{panel === "processing" ? "Loading processing status…" : "Loading deal types…"}</span>
+      {panel === "processing" ? (
+        <div className="grid grid-cols-2 gap-x-4 border-y sm:grid-cols-4">
+          {stagedSummaryMetrics.map((metric, index) => (
+            <div key={metric.key} className={cn("py-3", index >= stagedPrimarySummaryMetrics.length && "sm:col-span-2 sm:border-t")}>
+              <Skeleton className="h-[24px] w-3/4 max-w-32 sm:h-4" />
+              <Skeleton className="mt-1 h-7 w-1/2 max-w-24 sm:mt-2" />
+              <Skeleton className="h-4 w-2/3 max-w-28" />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <Skeleton className="h-44 w-full sm:h-[118px]" />
+      )}
       <Skeleton className={CHART_HEIGHT_CLASS} />
+      {panel === "processing" && (
+        <div className="divide-y border-y">
+          <div className="hidden h-12 sm:block" />
+          {stageSummaryRows.map(({ key }) => (
+            <div className="flex h-24 items-center justify-between sm:h-12" key={key}>
+              <Skeleton className="h-4 w-1/3" />
+              <Skeleton className="h-4 w-1/6" />
+              <Skeleton className="h-4 w-1/6" />
+            </div>
+          ))}
+        </div>
+      )}
+      <Skeleton className="h-9 w-24 sm:hidden" />
+      <Skeleton className="h-12 w-3/4 sm:h-4" />
     </div>
   );
 
@@ -510,7 +537,7 @@ export function AgreementIndexOverview() {
         mobileExpand={stagedChartData.length > 0 ? () => renderStagedChart() : false}
       >
         {statusSummaryLoading ? (
-          panelSkeleton
+          renderPanelSkeleton("processing")
         ) : statusSummaryError ? (
           <ErrorState
             error={statusSummaryQuery.apiError ?? statusSummaryError}
@@ -606,7 +633,7 @@ export function AgreementIndexOverview() {
         >
           {dealTypeSummaryLoading ||
           (!dealTypeSummaryLoaded && !dealTypeSummaryError) ? (
-            panelSkeleton
+            renderPanelSkeleton("deals")
           ) : dealTypeSummaryError ? (
             <ErrorState
               error={dealTypeSummaryQuery.apiError ?? dealTypeSummaryError}

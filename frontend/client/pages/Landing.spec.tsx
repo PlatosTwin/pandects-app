@@ -36,6 +36,30 @@ describe("Daylight homepage", () => {
       .toEqual([DOCS_MCP_SETUP_URL, DOCS_HOME_URL, "/bulk-data"]);
     expect(screen.queryByRole("searchbox")).toBeNull();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("M&A agreements");
+    const chart = screen.getByRole("figure", { name: "Agreements by year", busy: true });
+    const releases = screen.getByRole("region", { name: "Bulk releases", busy: true });
+    expect(chart.querySelector(".filing-bars")?.getAttribute("aria-hidden")).toBe("true");
+    expect(chart.querySelector(".filing-years")).toBeTruthy();
+    expect(screen.queryByRole("slider")).toBeNull();
+    expect(within(releases).queryByRole("table")).toBeNull();
+    expect(releases.querySelectorAll("tbody tr")).toHaveLength(3);
+    expect(screen.queryByText("Try again")).toBeNull();
+  });
+
+  it("reveals each loaded section independently without exposing placeholder data", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    renderPage();
+    client.setQueryData(keys.agreements.statusSummary, {
+      years: [{ year: 2025, color: "green", count: 43 }],
+    });
+    const chart = await screen.findByRole("figure", { name: "Agreements by year", busy: false });
+    expect(within(chart).getByRole("slider").getAttribute("aria-valuetext")).toBe("2025, 43 agreements");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("43 M&A agreements");
+    expect(screen.getByRole("region", { name: "Bulk releases", busy: true })).toBeTruthy();
+    client.setQueryData(keys.changelog, { releases: [] });
+    const releases = await screen.findByRole("region", { name: "Bulk releases", busy: false });
+    expect(within(releases).getByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.getByRole("slider")).toBeTruthy();
   });
 
   it("counts indexed agreements and updates the highlighted year and accessible count together", () => {

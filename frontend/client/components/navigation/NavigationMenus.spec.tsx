@@ -57,8 +57,10 @@ function triggerTag(markup: string, label: string): string {
 }
 
 describe("Navigation menus", () => {
+  const desktopMenus = createElement(NavigationDesktopMenus, { desktop: true });
+
   it("leads with Data and Explore, with Docs, About and Search after them", () => {
-    const markup = render(createElement(NavigationDesktopMenus));
+    const markup = render(desktopMenus);
 
     expect(markup).toMatch(/>Data<svg.*>Explore<svg.*>Docs<.*>About<.*>Search</);
     expect(markup).not.toContain(">Project<");
@@ -104,7 +106,7 @@ describe("Navigation menus", () => {
   });
 
   it("marks the current top-level link with aria-current and the bottom indicator", () => {
-    const markup = render(createElement(NavigationDesktopMenus), { path: "/search" });
+    const markup = render(desktopMenus, { path: "/search" });
     const searchTag = markup.match(/<a[^>]*href="\/search"[^>]*>/)?.[0] ?? "";
 
     expect(searchTag).toContain('aria-current="page"');
@@ -117,7 +119,7 @@ describe("Navigation menus", () => {
     (_label, group) => {
       const first = group.links.find((link) => link.kind === "internal");
       if (!first || first.kind !== "internal") throw new Error("no internal link");
-      const markup = render(createElement(NavigationDesktopMenus), { path: first.to });
+      const markup = render(desktopMenus, { path: first.to });
 
       for (const other of NAV_GROUPS) {
         const tag = triggerTag(markup, other.label);
@@ -132,8 +134,8 @@ describe("Navigation menus", () => {
   );
 
   it("offers Search without a sign-in requirement to visitors", () => {
-    for (const component of [NavigationDesktopMenus, Footer]) {
-      const markup = render(createElement(component), { auth: "anonymous" });
+    for (const element of [desktopMenus, createElement(Footer)]) {
+      const markup = render(element, { auth: "anonymous" });
       expect(markup).toContain('href="/search"');
       expect(markup).not.toContain("(sign-in required)");
     }
@@ -163,9 +165,12 @@ describe("Navigation menus", () => {
     expect(markup).not.toContain(">Sign in<");
   });
 
-  it("renders the theme toggle in the desktop bar", () => {
-    const markup = render(createElement(NavigationDesktopMenus));
-    expect(markup).toContain('aria-label="Theme: System"');
+  it("keeps search and theme in the compact bar without mounting the lazy account menu", () => {
+    const compact = render(createElement(NavigationDesktopMenus, { desktop: false }));
+    expect(compact).toContain('href="/search"');
+    expect(compact).toContain('aria-label="Theme: System"');
+    expect(compact).not.toContain("animate-pulse");
+    expect(render(desktopMenus)).toContain("animate-pulse");
   });
 
   it("prerenders footer, project and legal links before navigation scripts load", () => {

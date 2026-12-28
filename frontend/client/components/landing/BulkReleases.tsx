@@ -11,7 +11,7 @@ export function BulkReleases({ dumps }: { dumps: DumpInfo[] }) {
   const releases = data?.releases.slice(0, 3);
 
   return (
-    <section className="bulk-releases" aria-labelledby="bulk-releases-title">
+    <section className="bulk-releases" aria-labelledby="bulk-releases-title" aria-busy={isPending}>
       <div className="release-heading">
         <h2 id="bulk-releases-title">Bulk releases</h2>
         <Link
@@ -23,8 +23,9 @@ export function BulkReleases({ dumps }: { dumps: DumpInfo[] }) {
           All downloads <ArrowRight size={15} aria-hidden="true" />
         </Link>
       </div>
-      {releases?.length ? (
-        <table aria-labelledby="bulk-releases-title">
+      {isPending && <span className="sr-only">Loading releases…</span>}
+      {isPending || releases?.length ? (
+        <table aria-labelledby="bulk-releases-title" aria-hidden={isPending || undefined}>
           <thead>
             <tr>
               <th scope="col">Version</th>
@@ -34,7 +35,15 @@ export function BulkReleases({ dumps }: { dumps: DumpInfo[] }) {
             </tr>
           </thead>
           <tbody>
-            {releases.map((release) => {
+            {isPending && [0, 1, 2].map((row) => (
+              <tr key={row}>
+                <th scope="row"><span className="landing-placeholder" /></th>
+                <td><span className="landing-placeholder" /></td>
+                <td><span className="landing-placeholder" /></td>
+                <td />
+              </tr>
+            ))}
+            {releases?.map((release) => {
               const counts = release.stats?.row_counts;
               // The "latest" alias changes at every release. Link to a fixed version.
               const manifest = dumps.find(
@@ -59,10 +68,8 @@ export function BulkReleases({ dumps }: { dumps: DumpInfo[] }) {
           </tbody>
         </table>
       ) : (
-        <div className="landing-status" aria-busy={isPending}>
-          {isPending ? "Loading releases…" : (
-            <p>Release history is unavailable. <button onClick={() => void refetch()}>Try again</button></p>
-          )}
+        <div className="landing-status">
+          <p>Release history is unavailable. <button onClick={() => void refetch()}>Try again</button></p>
         </div>
       )}
     </section>
