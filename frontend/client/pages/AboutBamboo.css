@@ -54,14 +54,17 @@
        tips of the leaves it turns and comes back along the other edge. */
     .climb { --pace: linear(0, .03, .12, .24, .36, .46, .5, .51, .56, .68, .83, .93, .98, 1); }
     .blade { --pace: linear(0, .07, .24, .41, .46, .48, .59, .77, .89, 1); }
-    .outward { --pace: cubic-bezier(.28, .34, .62, .94); }
-    .inward { --pace: cubic-bezier(.24, .15, .62, .86); }
+    .outward { --pace: cubic-bezier(.41, .15, .59, .85); }
+    .inward { --pace: cubic-bezier(.37, .03, .37, .86); }
+    .loaded { --pace: linear(0, .038, .16, .34, .47, .52, .55, .64, .81, .94, 1); }
+    .lift { --pace: cubic-bezier(.23, .08, .47, .98); }
 
     .trace {
       stroke-dasharray: 1;
       animation: bamboo-trace var(--duration) var(--pace) var(--start) backwards;
     }
 
+    .wet { animation-name: bamboo-wash; }
     &.invisible .trace { animation-play-state: paused; }
   }
 }
@@ -70,6 +73,14 @@
   from { opacity: 0; stroke-dashoffset: var(--offset); }
   14% { opacity: 1; }
   to { stroke-dashoffset: 0; }
+}
+
+/* The tip leaves the paper before the pigment finishes spreading. */
+@keyframes bamboo-wash {
+  from { opacity: 0; stroke-width: calc(.12 * var(--spread)); stroke-dashoffset: var(--offset); }
+  24% { opacity: .65; stroke-width: calc(.45 * var(--spread)); }
+  68% { opacity: .9; stroke-width: calc(.81 * var(--spread)); stroke-dashoffset: 0; }
+  to { opacity: 1; stroke-width: var(--spread); stroke-dashoffset: 0; }
 }
 
 @media print {
