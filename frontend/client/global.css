@@ -48,6 +48,14 @@
   }
 }
 
+/* A search hit keeps the surrounding text metrics, including inside a link. */
+.search-hit {
+  color: inherit;
+  background: linear-gradient(transparent 32%, hsl(var(--warning) / 0.22) 32% 96%, transparent 96%);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
 @utility prose-copy {
   color: hsl(var(--secondary-foreground) / 0.82);
 
@@ -146,7 +154,7 @@
 @utility reader-term {
   /* Smart reader overlay (design/smart-reader.md, Section 6.5). Thousands
      of these render per agreement, so they are classes, not utility strings. */
-  @apply cursor-pointer rounded-sm underline decoration-primary/70 decoration-dotted decoration-[1.5px] underline-offset-4 hover:bg-primary/10 hover:decoration-primary print:no-underline;
+  @apply cursor-pointer rounded-sm underline decoration-primary/40 decoration-dotted decoration-1 underline-offset-4 hover:bg-primary/10 hover:decoration-primary focus-visible:decoration-primary print:no-underline;
 
   &[data-active='true'] {
     @apply bg-primary/10 decoration-primary;

@@ -48,12 +48,7 @@ export function Highlight({ text, pattern }: { text: string; pattern: RegExp | n
   for (const segment of splitFindSegments(text, re)) {
     parts.push(
       segment.hit ? (
-        <mark
-          key={start}
-          // The reader's amber find treatment, a step stronger because result
-          // snippets are skimmed rather than read.
-          className="rounded-sm bg-warning/25 px-0.5 text-foreground ring-1 ring-warning/40"
-        >
+        <mark key={start} className="search-hit font-medium">
           {segment.text}
         </mark>
       ) : (

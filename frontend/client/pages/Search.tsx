@@ -182,6 +182,7 @@ export default function Search() {
   const storedRecentSearches = useMemo(() => (hydrated ? loadRecentSearches() : []), [hydrated]);
   const recentSearches = savedRecentSearches ?? storedRecentSearches;
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [editingQuery, setEditingQuery] = useState(false);
   const [barHeight, setBarHeight] = useState(0);
   const barRef = useRef<HTMLDivElement | null>(null);
   const lastRecordAtRef = useRef(0);
@@ -292,6 +293,7 @@ export default function Search() {
     setSortBy(sort.sortBy);
     setSortDirection(sort.sortDirection);
     setMode(nextMode);
+    setEditingQuery(false);
     Object.values(searchesRef.current).forEach((search) => search.actions.clearSelection());
 
     const shouldSearch =
@@ -514,6 +516,7 @@ export default function Search() {
           onOpenAgreement={onOpenSection}
           density={density}
           highlightPattern={highlightPattern}
+          matchMode={committedFilters?.text_match_mode}
           signInHref={signInHref}
           preferredTypeIds={preferredTypeIds}
         />
@@ -660,6 +663,8 @@ export default function Search() {
         keywordSupported={KEYWORD_SEARCH_SUPPORT[mode]}
         onSubmit={onKeywordSubmit}
         isSearching={active.isSearching}
+        mobileSummary={active.hasSearched && !editingQuery ? describeSearch(mode, filters, clauseTypeLabelById) : null}
+        onEditingChange={setEditingQuery}
       />
 
       {/* The filter rail comes first in tab order on desktop; let keyboard

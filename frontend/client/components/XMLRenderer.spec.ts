@@ -104,7 +104,10 @@ describe("XMLRenderer anchors and structure", () => {
   it("decodes entities in article and section titles", () => {
     // Articles are h2 under the agreement's h1; their sections are h3.
     expect(markup).toContain("ARTICLE I &amp; THE MERGER</h2>");
-    expect(markup).toContain("Section 1.1 The Merger</h3>");
+    const heading = new DOMParser().parseFromString(markup, "text/html").querySelector("h3");
+    expect(heading?.getAttribute("aria-label")).toBe("Section 1.1 The Merger");
+    expect(heading?.querySelector("[aria-hidden]")?.textContent).toBe("§1.1");
+    expect(heading?.textContent).toContain("The Merger");
   });
 
   it("omits metadata content", () => {
@@ -200,7 +203,7 @@ describe("XMLRenderer memoized subtree rendering", () => {
     // that section, not the whole 300-section document.
     renderedSections.length = 0;
     render("s-150");
-    expect(container.innerHTML).toContain("bg-primary/5");
+    expect(container.querySelector('[data-matched="current"]')?.getAttribute("data-section-uuid")).toBe("s-150");
     expect(renderedSections).toEqual(["s-150"]);
 
     // Moving the match renders only the old and the new section.
@@ -257,7 +260,45 @@ describe("XMLRenderer reader markers", () => {
     expect(marker("s2")).toBeNull();
     expect(marker("s3")).toBe("current");
     expect(doc.querySelectorAll("[data-matched]")).toHaveLength(2);
-    expect(html.match(/>Matched</g)).toHaveLength(2);
+    expect(doc.querySelector('[data-matched="true"] .sr-only')?.textContent).toBe("Matched");
+    expect(doc.querySelector('[data-matched="current"] .sr-only')?.textContent).toBe("Current match");
+    expect(doc.querySelector('[data-matched="current"] h3 span')?.className).toContain("before:bg-vermilion");
+  });
+
+  it("keeps a phrase marked across a page break only in the matching section", () => {
+    const markup = renderToStaticMarkup(
+      createElement(XMLRenderer, {
+        xmlContent:
+          '<document><body><section uuid="s1" title="1.1 Liability">' +
+          '<text>(a) Pay the reverse</text><pageUUID>p1</pageUUID><text>termination fee.</text>' +
+          '</section><section uuid="s2" title="1.2 Other"><text>reverse termination fee</text></section>' +
+          "</body></document>",
+        matchedSectionUuids: new Set(["s1"]),
+        searchPattern: /reverse\s+termination fee/gi,
+        isMobile: true,
+      }),
+    );
+    const doc = new DOMParser().parseFromString(markup, "text/html");
+    expect(Array.from(doc.querySelectorAll("mark.search-hit"), hit => hit.textContent)).toEqual([
+      "reverse", "termination fee",
+    ]);
+    const paragraphs = doc.querySelectorAll('[data-section-uuid="s1"] .agreement-children > div');
+    expect(paragraphs[0].className).toContain("-indent-");
+    expect(paragraphs[2].className).not.toContain("-indent-");
+  });
+
+  it("keeps Find independent from the originating query, including the original heading", () => {
+    const html = renderToStaticMarkup(
+      createElement(XMLRenderer, {
+        xmlContent: AGREEMENT_FIXTURE,
+        matchedSectionUuids: new Set(["s-1"]),
+        searchPattern: /merger/gi,
+        findQuery: "Section 1.1",
+      }),
+    );
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    expect(doc.querySelector("mark.search-hit")).toBeNull();
+    expect(doc.querySelector("h3 mark[data-find-hit]")?.textContent).toBe("Section 1.1");
   });
 
   it("renders per-section actions only for sections", () => {

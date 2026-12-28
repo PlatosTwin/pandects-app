@@ -13,6 +13,7 @@ export interface ResultRowProps {
   selectLabel: string;
   /** One line of context above the title (year, parties, value, badges). */
   meta: ReactNode;
+  sectionNumber?: string;
   title: ReactNode;
   /** Small line under the title (e.g. taxonomy path). */
   subtitle?: ReactNode;
@@ -33,6 +34,7 @@ export function ResultRow({
   onToggleSelected,
   selectLabel,
   meta,
+  sectionNumber,
   title,
   subtitle,
   actions,
@@ -57,13 +59,31 @@ export function ResultRow({
           className="h-5 w-5 sm:h-4 sm:w-4"
         />
       </div>
-      <div className="min-w-0 wrap-anywhere">
+      <div className="@container min-w-0 wrap-anywhere">
         <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-muted-foreground">
           {meta}
         </div>
-        <div className={cn("min-w-0", density === "compact" ? "mt-0.5" : "mt-1")}>{title}</div>
-        {subtitle ? <div className="mt-0.5 min-w-0 text-xs text-muted-foreground">{subtitle}</div> : null}
-        {children ? <div className={density === "compact" ? "mt-1.5" : "mt-2.5"}>{children}</div> : null}
+        <div
+          className={cn(
+            "grid min-w-0 max-w-[720px] items-baseline",
+            sectionNumber && "@md:grid-cols-[minmax(4.5rem,max-content)_minmax(0,1fr)]",
+            density === "compact" ? "mt-1.5" : "mt-3",
+          )}
+        >
+          {sectionNumber ? (
+            <span
+              aria-hidden="true"
+              className="mb-1.5 flex items-center gap-2 text-sm font-medium tabular-nums before:h-0.5 before:w-6 before:bg-vermilion @md:mb-0 @md:flex-col-reverse @md:items-start @md:gap-1 @md:pr-3"
+            >
+              {sectionNumber}
+            </span>
+          ) : null}
+          <div className="min-w-0">
+            {title}
+            {children ? <div className={density === "compact" ? "mt-1.5" : "mt-2.5"}>{children}</div> : null}
+            {subtitle ? <div className="mt-2 min-w-0 text-xs text-muted-foreground">{subtitle}</div> : null}
+          </div>
+        </div>
       </div>
       <div className="col-start-2 mt-3 flex items-start gap-1 sm:col-start-3 sm:row-start-1 sm:mt-0">
         {actions}

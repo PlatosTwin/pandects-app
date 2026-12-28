@@ -14,6 +14,7 @@ import {
   type TaxonomyKind,
 } from "@/hooks/use-taxonomy";
 import { cn } from "@/lib/utils";
+import { wrapTaxonomyId } from "./wrap-id";
 import {
   countNoun,
   formatNodeCount,
@@ -97,7 +98,7 @@ export function TaxonomyNodePanel({
       <EmptyState
         variant="inline"
         title="Unknown taxonomy ID"
-        body={<span className="font-mono">{standardId}</span>}
+        body={<span className="wrap-anywhere font-mono">{wrapTaxonomyId(standardId)}</span>}
         className={className}
       />
     );
@@ -148,7 +149,7 @@ export function TaxonomyNodePanel({
         ) : null}
       </div>
 
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2 border-y border-border py-3">
+      <dl className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-y border-border py-3">
         <dt className="text-muted-foreground">Labeled</dt>
         <dd className="font-medium tabular-nums text-foreground">
           {isCountsLoading ? (
@@ -159,10 +160,10 @@ export function TaxonomyNodePanel({
             `${formatNodeCount(count)} ${countNoun(kind, count)}`
           )}
         </dd>
-        <dt className="text-muted-foreground">Standard ID</dt>
-        <dd className="flex min-w-0 items-center gap-1">
-          <span className="min-w-0 break-all font-mono text-xs text-foreground">
-            {node.id}
+        <dt className="col-span-2 mt-2 text-muted-foreground">Standard ID</dt>
+        <dd className="col-span-2 flex min-w-0 items-center justify-between gap-2">
+          <span className="min-w-0 text-balance font-mono text-xs text-foreground">
+            {wrapTaxonomyId(node.id)}
           </span>
           <CopyButton
             value={node.id}

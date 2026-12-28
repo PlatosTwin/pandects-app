@@ -85,7 +85,7 @@ export function TaxClauseResultsList({
                 >
                   <Link
                     to={href}
-                    className="text-foreground hover:text-primary hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                    className="block w-fit max-w-full text-foreground hover:text-primary hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {title}
                   </Link>

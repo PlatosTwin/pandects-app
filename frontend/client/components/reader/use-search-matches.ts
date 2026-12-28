@@ -1,4 +1,10 @@
 import { useMemo } from "react";
+import { parseSearchMode, parseTextMatchMode } from "@shared/search";
+import { originSearchParams, type AgreementOrigin } from "@/lib/agreement-links";
+import { KEYWORD_SEARCH_SUPPORT } from "@/lib/search-configs";
+import { KEYWORD_MATCH_URL_PARAM, KEYWORD_URL_PARAM } from "@/lib/url-params";
+import { keywordHighlightPattern } from "@/pages/search/Highlight";
+import { validateKeywordQuery } from "@/pages/search/keyword-query";
 
 interface DocSectionInfo {
   title: string;
@@ -30,7 +36,16 @@ export function useSearchMatches(
   xml: string | null,
   searchMatches: { sectionUuids: string[]; totalCount: number } | undefined,
   focusSectionUuid: string | null | undefined,
+  origin: AgreementOrigin | null,
 ) {
+  // Available before the scoped search returns, even on a cold deep link.
+  const searchPattern = useMemo(() => {
+    const params = originSearchParams(origin);
+    if (!params || !KEYWORD_SEARCH_SUPPORT[parseSearchMode(params.get("mode"))]) return null;
+    const query = params.get(KEYWORD_URL_PARAM);
+    const match = parseTextMatchMode(params.get(KEYWORD_MATCH_URL_PARAM));
+    return query && !validateKeywordQuery(query, match) ? keywordHighlightPattern(query, match) : null;
+  }, [origin]);
   const docSections = useMemo(
     () => (xml ? indexDocumentSections(xml) : new Map<string, DocSectionInfo>()),
     [xml],
@@ -50,5 +65,5 @@ export function useSearchMatches(
   const matchTotal = Math.max(matchedUuids.length, searchMatches?.totalCount ?? 0);
   const matchHasMore = matchTotal > matchedUuids.length;
 
-  return { docSections, matchedUuids, matchedSet, matchTotal, matchHasMore };
+  return { docSections, matchedUuids, matchedSet, matchTotal, matchHasMore, searchPattern };
 }

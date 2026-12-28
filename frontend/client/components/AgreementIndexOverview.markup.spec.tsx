@@ -20,7 +20,6 @@ vi.mock("@/hooks/use-insights", () => ({
   useAgreementStatusSummary: () => statusSummary(),
   useAgreementDealTypesSummary: () => dealTypesSummary(),
 }));
-vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
 vi.mock("@/components/ui/adaptive-tooltip", () => ({
   AdaptiveTooltip: (props: {
     trigger: ReactNode;
