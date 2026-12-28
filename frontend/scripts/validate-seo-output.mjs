@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { loadEnv } from "vite";
 import { parse } from "yaml";
 import { PRERENDER_ROUTES, SITEMAP_ROUTES } from "../shared/route-manifest.mjs";
 import { PUBLIC_ORIGIN } from "./public-origin.mjs";
@@ -8,7 +9,8 @@ const spaDir = path.resolve("dist/spa");
 const prerenderDir = path.join(spaDir, "prerender");
 const shellHtml = fs.readFileSync(path.join(spaDir, "index.html"), "utf-8");
 const failures = [];
-const apiBase = process.env.VITE_API_BASE_URL?.trim().replace(/\/+$/, "") || "https://api.pandects.org";
+const env = loadEnv("production", process.cwd(), "VITE_");
+const apiBase = env.VITE_API_BASE_URL?.trim().replace(/\/+$/, "") || "https://api.pandects.org";
 const dumps = JSON.parse(fs.readFileSync(new URL("./published-dumps.json", import.meta.url), "utf8"));
 const { releases } = parse(fs.readFileSync(new URL("../../bulk/changelog/changelog.yml", import.meta.url), "utf8"));
 
