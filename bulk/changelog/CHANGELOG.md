@@ -11,15 +11,22 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-18 changes: 14 notable, 4 minor.
+19 changes: 15 notable, 4 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
+| Data | – | 1 | – | 1 |
 | API | – | 7 | 1 | 8 |
 | MCP | – | 7 | 2 | 9 |
 | Docs | – | – | 1 | 1 |
 
-### Notable (14)
+### Notable (15)
+
+- **Data:** Some sections now appear in the board recommendation group or in tax search results.
+
+  We restored broader tags that stayed hidden after we removed duplicate or narrower labels. We corrected labels that confused buyers with their merger subsidiaries. We also corrected the evidence for tax tags and removed timing tags from statements about accounting methods alone. In the reviewed sections, a reference to a definition alone no longer supports a tag for a substantive tax provision.
+
+  **Tables:** `section_taxonomy_labels`, `clauses`, `latest_sections_search_standard_ids`, `tax_clause_assignments`
 
 - **API:** GET /v1/tax-clauses returns tax representations without a flag when tax_standard_id names them.
 
