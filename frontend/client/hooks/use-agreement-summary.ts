@@ -23,7 +23,8 @@ export function useAgreementSummary() {
 
   return {
     summary: query.data ?? null,
-    isLoading: query.isLoading,
+    // `isPending`, not `isLoading`: see IS_SERVER_RENDER.
+    isLoading: query.isPending,
     error: query.error
       ? errorMessage(query.error, "Unable to load agreement summary.")
       : null,

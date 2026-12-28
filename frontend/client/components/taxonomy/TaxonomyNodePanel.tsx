@@ -117,12 +117,12 @@ export function TaxonomyNodePanel({
     );
 
   return (
-    <div className={cn("space-y-5 text-sm", className)}>
+    <div className={cn("space-y-5 wrap-anywhere text-sm", className)}>
       <div className="space-y-1.5">
         <Eyebrow>{taxonomyLevelName(kind, node)}</Eyebrow>
         <TitleTag
           id={titleId}
-          className="text-lg font-semibold leading-snug text-foreground"
+          className="text-xl font-semibold leading-snug tracking-tight text-foreground"
         >
           {node.label}
         </TitleTag>
@@ -148,7 +148,7 @@ export function TaxonomyNodePanel({
         ) : null}
       </div>
 
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2">
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2 border-y border-border py-3">
         <dt className="text-muted-foreground">Labeled</dt>
         <dd className="font-medium tabular-nums text-foreground">
           {isCountsLoading ? (
@@ -184,11 +184,11 @@ export function TaxonomyNodePanel({
       {node.children.length > 0 ? (
         <section aria-label="Contains" className="space-y-2">
           <Eyebrow>Contains</Eyebrow>
-          <ul className="space-y-1">
+          <ul className="divide-y divide-border">
             {node.children.map((child) => (
               <li
                 key={child.id}
-                className="flex items-baseline justify-between gap-3"
+                className="flex items-baseline justify-between gap-3 py-1.5"
               >
                 {nodeLink(child.id, child.label)}
                 {counts ? (
@@ -242,7 +242,7 @@ function NodeExample({
       EXAMPLE_MAX_CHARS,
     );
     body = (
-      <figure className="space-y-2 rounded-xl border border-border bg-card shadow-raised p-4">
+      <figure className="space-y-2 border-t border-border pt-3">
         <figcaption className="space-y-0.5">
           <p className="font-medium text-foreground">
             {example.target} / {example.acquirer}

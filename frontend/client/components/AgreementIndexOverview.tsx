@@ -224,16 +224,16 @@ export function AgreementIndexOverview() {
 
   const renderStagedSummaryTable = (className?: string) => (
     <div className={className}>
-      <div className="grid gap-2 sm:hidden">
+      <div className="grid grid-cols-2 gap-x-4 border-y sm:hidden">
         {stagedSummaryMetrics.map((metric) => (
           <dl
             key={metric.key}
-            className="rounded-lg border border-border p-3"
+            className="min-w-0 py-3"
           >
-            <dt className="text-xs font-semibold text-muted-foreground">
+            <dt className="text-xs font-medium text-muted-foreground">
               {renderMetricLabel(metric.label, metric.key)}
             </dt>
-            <dd className="mt-1 text-base font-semibold text-foreground">
+            <dd className="mt-1 text-lg font-[550] tracking-tight tabular-nums text-foreground">
               {typeof metric.value === "number"
                 ? formatCount(metric.value)
                 : metric.value}
@@ -242,17 +242,17 @@ export function AgreementIndexOverview() {
           </dl>
         ))}
       </div>
-      <div className="hidden overflow-x-auto rounded-lg border border-border sm:grid">
+      <div className="hidden overflow-x-auto border-y sm:grid">
         <div className="grid min-w-[520px] grid-cols-4">
           {stagedPrimarySummaryMetrics.map((metric, index) => (
             <div
               key={metric.key}
-              className={cn("p-4", index > 0 && "border-l border-border")}
+              className={cn("py-3 pr-3", index > 0 && "border-l pl-4")}
             >
-              <div className="text-xs font-semibold text-muted-foreground">
+              <div className="text-xs font-medium text-muted-foreground">
                 {renderMetricLabel(metric.label, metric.key)}
               </div>
-              <div className="mt-2 text-base font-semibold text-foreground">
+              <div className="mt-2 text-lg font-[550] tracking-tight tabular-nums text-foreground">
                 {typeof metric.value === "number"
                   ? formatCount(metric.value)
                   : metric.value}
@@ -267,12 +267,12 @@ export function AgreementIndexOverview() {
           {stagedSecondarySummaryMetrics.map((metric, index) => (
             <div
               key={metric.key}
-              className={cn("p-4", index > 0 && "border-l border-border")}
+              className={cn("py-3 pr-3", index > 0 && "border-l pl-4")}
             >
-              <div className="text-xs font-semibold text-muted-foreground">
+              <div className="text-xs font-medium text-muted-foreground">
                 {renderMetricLabel(metric.label, metric.key)}
               </div>
-              <div className="mt-2 text-base font-semibold text-foreground">
+              <div className="mt-2 text-lg font-[550] tracking-tight tabular-nums text-foreground">
                 {typeof metric.value === "number"
                   ? formatCount(metric.value)
                   : metric.value}
@@ -315,16 +315,16 @@ export function AgreementIndexOverview() {
 
   const renderDealTypeSummaryTable = (className?: string) => (
     <div className={className}>
-      <div className="grid gap-2 sm:hidden">
+      <div className="grid grid-cols-2 gap-x-4 border-y sm:hidden">
         {dealTypeTotals.metrics.map((metric) => (
           <dl
             key={metric.key}
-            className="rounded-lg border border-border p-3"
+            className="min-w-0 py-3"
           >
-            <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            <dt className="text-xs font-medium text-muted-foreground">
               {metric.label}
             </dt>
-            <dd className="mt-1 text-base font-semibold text-foreground">
+            <dd className="mt-1 text-lg font-[550] tracking-tight tabular-nums text-foreground">
               {formatCount(metric.value)}
             </dd>
             <dd className="text-xs text-muted-foreground">
@@ -333,8 +333,8 @@ export function AgreementIndexOverview() {
           </dl>
         ))}
       </div>
-      <div className="hidden overflow-x-auto rounded-lg border border-border sm:block">
-        <Table className="min-w-[520px]">
+      <div className="hidden overflow-x-auto border-y sm:block">
+        <Table className="min-w-[520px] [&_td]:py-3">
           <caption className="sr-only">
             Deal counts by deal type across all filing years.
           </caption>
@@ -344,7 +344,7 @@ export function AgreementIndexOverview() {
                 <TableHead
                   key={metric.key}
                   scope="col"
-                  className="text-xs uppercase tracking-wide text-muted-foreground"
+                  className="text-xs font-medium text-muted-foreground"
                 >
                   {metric.label}
                 </TableHead>
@@ -355,10 +355,10 @@ export function AgreementIndexOverview() {
             <TableRow>
               {dealTypeTotals.metrics.map((metric) => (
                 <TableCell key={metric.key} className="align-top">
-                  <div className="text-base font-semibold text-foreground">
+                  <div className="text-lg font-[550] tracking-tight tabular-nums text-foreground">
                     {formatCount(metric.value)}
                   </div>
-                  <div className="text-xs font-mono tabular-nums text-muted-foreground">
+                  <div className="text-xs tabular-nums text-muted-foreground">
                     {formatPercent(metric.pct)} of total
                   </div>
                 </TableCell>
@@ -391,38 +391,38 @@ export function AgreementIndexOverview() {
 
   const renderStageFunnelTable = (className?: string) => (
     <div className={className}>
-      <div className="grid gap-2 sm:hidden">
+      <div className="grid divide-y border-y sm:hidden">
         {stageSummaryRows.map((row) => (
-          <dl
+          <div
             key={row.key}
-            className="rounded-lg border border-border p-3"
+            className="min-w-0 py-3"
           >
-            <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            <div className="text-xs font-medium text-muted-foreground">
               <StageLabel row={row} />
-            </dt>
-            <div className="mt-2 grid grid-cols-2 gap-3">
+            </div>
+            <dl aria-label={row.label} className="mt-2 grid grid-cols-2 gap-3">
               <div>
-                <dd className="text-xs uppercase tracking-wide text-muted-foreground">
+                <dt className="text-xs font-medium text-muted-foreground">
                   Staged
-                </dd>
-                <dd className="text-base font-semibold text-foreground">
+                </dt>
+                <dd className="text-lg font-[550] tracking-tight tabular-nums text-foreground">
                   {formatCount(row.staged)}
                 </dd>
               </div>
               <div>
-                <dd className="text-xs uppercase tracking-wide text-muted-foreground">
+                <dt className="text-xs font-medium text-muted-foreground">
                   Awaiting validation
-                </dd>
-                <dd className="text-base font-semibold text-foreground">
+                </dt>
+                <dd className="text-lg font-[550] tracking-tight tabular-nums text-foreground">
                   {formatCount(row.awaiting)}
                 </dd>
               </div>
-            </div>
-          </dl>
+            </dl>
+          </div>
         ))}
       </div>
-      <div className="hidden overflow-x-auto rounded-lg border border-border sm:block">
-        <Table className="min-w-[520px]">
+      <div className="hidden overflow-x-auto border-y sm:block">
+        <Table className="min-w-[520px] [&_td]:py-3">
           <caption className="sr-only">
             Staged agreements and agreements awaiting validation, by pipeline stage.
           </caption>
@@ -430,19 +430,19 @@ export function AgreementIndexOverview() {
             <TableRow>
               <TableHead
                 scope="col"
-                className="text-xs uppercase tracking-wide text-muted-foreground"
+                className="text-xs font-medium text-muted-foreground"
               >
                 Stage
               </TableHead>
               <TableHead
                 scope="col"
-                className="text-xs uppercase tracking-wide text-muted-foreground"
+                className="text-right text-xs font-medium text-muted-foreground"
               >
                 Staged
               </TableHead>
               <TableHead
                 scope="col"
-                className="text-xs uppercase tracking-wide text-muted-foreground"
+                className="text-right text-xs font-medium text-muted-foreground"
               >
                 Awaiting validation
               </TableHead>
@@ -454,10 +454,10 @@ export function AgreementIndexOverview() {
                 <TableCell className="font-medium text-foreground">
                   <StageLabel row={row} />
                 </TableCell>
-                <TableCell className="font-mono tabular-nums text-foreground">
+                <TableCell className="text-right tabular-nums text-foreground">
                   {formatCount(row.staged)}
                 </TableCell>
-                <TableCell className="font-mono tabular-nums text-foreground">
+                <TableCell className="text-right tabular-nums text-foreground">
                   {formatCount(row.awaiting)}
                 </TableCell>
               </TableRow>
@@ -468,10 +468,37 @@ export function AgreementIndexOverview() {
     </div>
   );
 
-  const panelSkeleton = (
-    <div className="space-y-4" aria-hidden="true">
-      <Skeleton className="h-[88px] w-full" />
+  const renderPanelSkeleton = (panel: "processing" | "deals") => (
+    <div className="space-y-4" role="status">
+      <span className="sr-only">{panel === "processing" ? "Loading processing status…" : "Loading deal types…"}</span>
+      {panel === "processing" ? (
+        <div className="grid grid-cols-2 gap-x-4 border-y sm:grid-cols-4">
+          {stagedSummaryMetrics.map((metric, index) => (
+            <div key={metric.key} className={cn("py-3", index >= stagedPrimarySummaryMetrics.length && "sm:col-span-2 sm:border-t")}>
+              <Skeleton className="h-[24px] w-3/4 max-w-32 sm:h-4" />
+              <Skeleton className="mt-1 h-7 w-1/2 max-w-24 sm:mt-2" />
+              <Skeleton className="h-4 w-2/3 max-w-28" />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <Skeleton className="h-44 w-full sm:h-[118px]" />
+      )}
       <Skeleton className={CHART_HEIGHT_CLASS} />
+      {panel === "processing" && (
+        <div className="divide-y border-y">
+          <div className="hidden h-12 sm:block" />
+          {stageSummaryRows.map(({ key }) => (
+            <div className="flex h-24 items-center justify-between sm:h-12" key={key}>
+              <Skeleton className="h-4 w-1/3" />
+              <Skeleton className="h-4 w-1/6" />
+              <Skeleton className="h-4 w-1/6" />
+            </div>
+          ))}
+        </div>
+      )}
+      <Skeleton className="h-9 w-24 sm:hidden" />
+      <Skeleton className="h-12 w-3/4 sm:h-4" />
     </div>
   );
 
@@ -486,7 +513,7 @@ export function AgreementIndexOverview() {
     dealTypeSeries.length > 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <ChartPanel
         id={stagedTitleId}
         title="Processing status"
@@ -510,7 +537,7 @@ export function AgreementIndexOverview() {
         mobileExpand={stagedChartData.length > 0 ? () => renderStagedChart() : false}
       >
         {statusSummaryLoading ? (
-          panelSkeleton
+          renderPanelSkeleton("processing")
         ) : statusSummaryError ? (
           <ErrorState
             error={statusSummaryQuery.apiError ?? statusSummaryError}
@@ -606,7 +633,7 @@ export function AgreementIndexOverview() {
         >
           {dealTypeSummaryLoading ||
           (!dealTypeSummaryLoaded && !dealTypeSummaryError) ? (
-            panelSkeleton
+            renderPanelSkeleton("deals")
           ) : dealTypeSummaryError ? (
             <ErrorState
               error={dealTypeSummaryQuery.apiError ?? dealTypeSummaryError}

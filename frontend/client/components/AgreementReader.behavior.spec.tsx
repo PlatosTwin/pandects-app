@@ -297,6 +297,23 @@ describe("AgreementReader match stepping", () => {
 });
 
 describe("AgreementReader find shortcut", () => {
+  it("keeps the heading but takes covered controls out of mobile Find", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("max-width"),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    renderReader("/agreements/A");
+    await documentRendered();
+    fireEvent.click(screen.getByRole("button", { name: "Find in agreement" }));
+    await screen.findByRole("searchbox", { name: "Find in agreement" });
+    expect(screen.getByRole("heading", { level: 1 }).id).toBe("agreement-reader-title");
+    expect(screen.queryByRole("button", { name: "More options" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Close find" }));
+    expect(screen.getByRole("button", { name: "More options" })).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Find in agreement" })));
+  });
+
   it("opens and focuses the find bar on Cmd+F or Ctrl+F", async () => {
     renderReader("/agreements/A");
     await documentRendered();

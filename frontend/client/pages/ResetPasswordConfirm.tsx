@@ -3,7 +3,6 @@ import { Link, useLocation } from "react-router-dom";
 import { PageShell } from "@/components/PageShell";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { confirmPasswordReset } from "@/lib/auth-api";
@@ -44,7 +43,7 @@ export default function ResetPasswordConfirm() {
       description="Finish resetting your Pandects password."
       layout="form"
     >
-      <Card className="w-full p-6 shadow-raised sm:p-8">
+      <div className="w-full border-t border-border pt-6">
         <div className="grid gap-6">
           {!userId || !code ? (
             <Alert variant="destructive">
@@ -85,7 +84,7 @@ export default function ResetPasswordConfirm() {
                   onChange={(event) => setPassword(event.target.value)}
                   disabled={!userId || !code}
                   required
-                  className="h-11 border-border bg-background"
+                  className="h-11 bg-card"
                 />
               </div>
               <div className="grid gap-2">
@@ -103,7 +102,7 @@ export default function ResetPasswordConfirm() {
                   onChange={(event) => setConfirmPassword(event.target.value)}
                   disabled={!userId || !code}
                   required
-                  className="h-11 border-border bg-background"
+                  className="h-11 bg-card"
                 />
               </div>
               <div className="pt-1">
@@ -124,7 +123,7 @@ export default function ResetPasswordConfirm() {
             </Link>
           </div>
         </div>
-      </Card>
+      </div>
     </PageShell>
   );
 }

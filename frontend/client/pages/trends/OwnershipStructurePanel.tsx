@@ -91,7 +91,7 @@ export function OwnershipStructurePanel({
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <ChartPanel
         id={mixDescriptionId}
         title="Public vs. Private Target Mix Over Time"
@@ -154,6 +154,8 @@ export function OwnershipStructurePanel({
       >
         <TrendsHeatmapTable
           caption="Target type by buyer type heatmap"
+          columnLabel="Buyer type"
+          rowLabel="Target type"
           columns={matrixRows.columns.map((item) => item.label)}
           formatterLabel={
             matrixMetric === "deal_count" ? "Deal count" : "Median value"

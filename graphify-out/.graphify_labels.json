@@ -14,7 +14,6 @@
   "134": "Optuna Best Hyperparameter Config",
   "136": "scripts",
   "137": "Request Patterns",
-  "138": "ResearchExamples/index.tsx",
   "139": "ApiItem/index.tsx",
   "140": "compilerOptions",
   "157": "Pandects Panda Mark - 256px (branding source)",
@@ -32,17 +31,12 @@
   "276": "ner/__init__.py",
   "279": "postcss.config.js",
   "283": "etl",
-  "294": "Getting Started",
-  "297": "Covenant Market Check",
   "310": "SUPPORT.md",
   "311": "Bulk tooling dependencies (boto3, PyMySQL, PyYAML)",
-  "313": "intro.md",
   "314": "agreements.tag.mdx",
   "315": "counsel.tag.mdx",
   "316": "dumps.tag.mdx",
-  "317": "get-agreement.api.mdx",
   "318": "get-agreement-tax-clauses.api.mdx",
   "321": "changelog.tag.mdx",
-  "322": "get-changelog.api.mdx",
-  "332": "Section taxonomy"
+  "322": "get-changelog.api.mdx"
 }

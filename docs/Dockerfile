@@ -8,6 +8,7 @@ WORKDIR /app/docs
 ENV NODE_ENV="production"
 
 COPY docs/package.json docs/yarn.lock ./
+COPY docs/compat/domutils ./compat/domutils
 RUN corepack enable && yarn install --frozen-lockfile
 
 COPY docs ./

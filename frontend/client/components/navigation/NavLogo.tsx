@@ -8,19 +8,19 @@ export function NavLogo({ pandaTarget }: { pandaTarget?: string }) {
     <picture>
       <source
         srcSet={`${logo128Webp} 128w, ${logo256Webp} 256w`}
-        sizes="36px"
+        sizes="32px"
         type="image/webp"
       />
       <img
         src={logo128Png}
-        alt="Pandects Logo"
+        alt=""
         data-panda-target={pandaTarget}
-        width={36}
-        height={36}
+        width={32}
+        height={32}
         srcSet={`${logo128Png} 128w, ${logo256Png} 256w`}
-        sizes="36px"
+        sizes="32px"
         decoding="async"
-        className="relative z-10 h-9 w-9 rounded-md object-cover ring-1 ring-border"
+        className="relative z-10 size-[30px] rounded-lg min-[701px]:size-8 object-cover ring-1 ring-border"
       />
     </picture>
   );

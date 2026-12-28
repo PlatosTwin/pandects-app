@@ -2526,7 +2526,7 @@ export interface operations {
                 page?: number;
                 /** @description Page size. Effective max is 10 for unauthenticated callers and 100 for authenticated callers. */
                 page_size?: number;
-                /** @description When false, omit `dump_version` from the response body. The `X-Pandects-Dump-Hash` response header is always included. */
+                /** @description When false, omit `dump_version` from the response body. The API still sends the `X-Pandects-Dump-Hash` header when the release manifest is available. */
                 include_dump?: boolean;
                 /** @description Deprecated compatibility parameter. Section search results include section XML for all callers. */
                 include_xml?: boolean;
@@ -2591,7 +2591,7 @@ export interface operations {
                 acquirer_pe?: string[];
                 agreement_uuid?: string | null;
                 section_uuid?: string | null;
-                /** @description When false, omit `dump_version` from the response body. The `X-Pandects-Dump-Hash` response header is always included. */
+                /** @description When false, omit `dump_version` from the response body. The API still sends the `X-Pandects-Dump-Hash` header when the release manifest is available. */
                 include_dump?: boolean;
                 /** @description Taxonomy node IDs. `GET /v1/agreements` answers 400 when this filter is present: over REST, use `GET /v1/search/agreements`. The MCP tools accept it. */
                 standard_id?: string[];
@@ -2802,7 +2802,7 @@ export interface operations {
                 sort_direction?: "asc" | "desc";
                 page?: number;
                 page_size?: number;
-                /** @description When false, omit `dump_version` from the response body. The `X-Pandects-Dump-Hash` response header is always included. */
+                /** @description When false, omit `dump_version` from the response body. The API still sends the `X-Pandects-Dump-Hash` header when the release manifest is available. */
                 include_dump?: boolean;
             };
             header?: never;
@@ -2878,7 +2878,7 @@ export interface operations {
                 page?: number;
                 /** @description Page size. Effective max is 10 for unauthenticated callers and 100 for authenticated callers. */
                 page_size?: number;
-                /** @description When false, omit `dump_version` from the response body. The `X-Pandects-Dump-Hash` response header is always included. */
+                /** @description When false, omit `dump_version` from the response body. The API still sends the `X-Pandects-Dump-Hash` header when the release manifest is available. */
                 include_dump?: boolean;
                 /** @description Deprecated compatibility parameter. Section search results include section XML for all callers. */
                 include_xml?: boolean;

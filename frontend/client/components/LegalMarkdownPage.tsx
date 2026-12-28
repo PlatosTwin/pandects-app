@@ -81,7 +81,7 @@ export function LegalMarkdownPage({
     <PageShell layout="docs" title={title} description={prepared?.subtitle}>
       <div>
           <div
-            className="prose prose-slate max-w-none dark:prose-invert prose-headings:tracking-tight prose-h2:scroll-mt-24 prose-h2:text-xl prose-h2:font-semibold prose-h2:mt-10 prose-h2:mb-3 prose-h3:text-base prose-h3:font-semibold prose-h3:mt-6 prose-h3:mb-2 prose-p:leading-relaxed [&_pre:focus-visible]:outline-hidden [&_pre:focus-visible]:ring-2 [&_pre:focus-visible]:ring-ring"
+            className="prose max-w-none dark:prose-invert prose-headings:text-foreground prose-headings:tracking-tight prose-h2:scroll-mt-24 prose-h2:text-xl prose-h2:font-semibold prose-h2:mt-10 prose-h2:mb-3 prose-h3:text-base prose-h3:font-semibold prose-h3:mt-6 prose-h3:mb-2 prose-p:leading-relaxed [&_pre:focus-visible]:outline-hidden [&_pre:focus-visible]:ring-2 [&_pre:focus-visible]:ring-ring"
             dangerouslySetInnerHTML={{ __html: html }}
           />
           {downloadHref && (

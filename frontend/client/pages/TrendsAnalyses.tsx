@@ -1,32 +1,24 @@
 import { PageShell } from "@/components/PageShell";
 import { ErrorState } from "@/components/StateMessage";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAgreementTrends } from "@/hooks/use-insights";
 import { IndustryDynamicsPanel } from "./trends/IndustryDynamicsPanel";
 import { OwnershipStructurePanel } from "./trends/OwnershipStructurePanel";
 
+const tabClassName =
+  "h-auto min-h-11 shrink rounded-none border-b-2 border-transparent px-0 py-2 whitespace-normal tracking-tight data-[state=active]:border-vermilion data-[state=active]:bg-transparent data-[state=active]:shadow-none sm:text-base";
+
 function TrendsSkeleton() {
   return (
     <div className="space-y-6">
-      <Card variant="subtle">
-        <CardHeader>
-          <Skeleton className="h-7 w-56" />
-          <Skeleton className="h-4 w-full max-w-3xl" />
-        </CardHeader>
-      </Card>
+      <Skeleton className="h-10 w-full max-w-sm" />
       {[0, 1, 2].map((index) => (
-        <Card key={index} variant="subtle">
-          <CardHeader>
-            <Skeleton className="h-7 w-64" />
-            <Skeleton className="h-4 w-full max-w-3xl" />
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <Skeleton className="h-10 w-56" />
-            <Skeleton className="h-72 w-full" />
-          </CardContent>
-        </Card>
+        <div key={index} className="space-y-3 border-t pt-6">
+          <Skeleton className="h-7 w-64" />
+          <Skeleton className="h-4 w-full max-w-3xl" />
+          <Skeleton className="h-72 w-full" />
+        </div>
       ))}
     </div>
   );
@@ -41,8 +33,8 @@ export default function TrendsAnalyses() {
       title="Trends & Analyses"
       description={
         <span className="prose-copy">
-          Charts of public and private targets, types of buyer, and target and acquirer
-          industries across the dataset, most of them by filing year.
+          Compare public and private targets, buyer types and industry pairings in
+          SEC-filed M&amp;A agreements. Most charts group deals by filing year.
         </span>
       }
     >
@@ -52,21 +44,15 @@ export default function TrendsAnalyses() {
         {!loading && error ? <ErrorState error={apiError ?? error} onRetry={() => void refetch()} /> : null}
 
         {!loading && !error && data ? (
-          <Tabs
-            defaultValue="ownership"
-            // Inactive panels are [hidden]. Tailwind 4's space-y still gives
-            // the active panel a bottom margin when it is not the last child;
-            // Tailwind 3 did not.
-            className="space-y-4 *:data-[state=active]:mb-0"
-          >
-            <TabsList>
-              <TabsTrigger value="ownership">Ownership Structure</TabsTrigger>
-              <TabsTrigger value="industry">Industry Dynamics</TabsTrigger>
+          <Tabs defaultValue="ownership">
+            <TabsList className="flex w-fit gap-4 rounded-none border-0 bg-transparent p-0 sm:gap-7">
+              <TabsTrigger className={tabClassName} value="ownership">Ownership Structure</TabsTrigger>
+              <TabsTrigger className={tabClassName} value="industry">Industry Dynamics</TabsTrigger>
             </TabsList>
-            <TabsContent value="ownership" className="space-y-6">
+            <TabsContent value="ownership" className="mt-0">
               <OwnershipStructurePanel ownership={data.ownership} />
             </TabsContent>
-            <TabsContent value="industry" className="space-y-6">
+            <TabsContent value="industry" className="mt-0">
               <IndustryDynamicsPanel industries={data.industries} />
             </TabsContent>
           </Tabs>

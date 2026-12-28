@@ -147,7 +147,11 @@ export default function Search() {
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [mode, setMode] = useState<SearchMode>(() => parseSearchMode(searchParams.get("mode")));
+  // The prerendered HTML is the bare page's, so hydration starts from its mode;
+  // the URL effect below then applies the real one.
+  const [mode, setMode] = useState<SearchMode>(() =>
+    parseSearchMode(hydrated ? searchParams.get("mode") : null),
+  );
 
   // The sections search owns the draft (filters + sort) shared by every mode;
   // the other modes search that draft via performSearch({ filters, ... }).

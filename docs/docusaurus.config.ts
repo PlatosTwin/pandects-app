@@ -147,7 +147,6 @@ const config: Config = {
         theme: {
           customCss: [
             require.resolve("./src/css/custom.css"),
-            require.resolve("./src/css/research-examples.css"),
             require.resolve("./src/css/openapi.css"),
           ],
         },
@@ -186,9 +185,9 @@ const config: Config = {
         },
       ],
       navbar: {
-        title: "v1.0",
+        title: "Pandects Docs v1.0",
         logo: {
-          alt: "Pandects",
+          alt: "",
           src: "img/pandects-logo-128.png",
         },
         items: [
@@ -213,7 +212,7 @@ const config: Config = {
           {
             label: "App",
             position: "right",
-            href: `${brandLinks.mainSiteUrl}/search`,
+            href: brandLinks.mainSiteUrl,
           },
         ],
       },

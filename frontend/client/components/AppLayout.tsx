@@ -4,6 +4,7 @@ import Navigation from "@/components/navigation/Navigation";
 import Footer from "@/components/Footer";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { STATUS_FRAME } from "@/components/StatusPage";
+import { SplitIntro } from "@/components/SplitIntro";
 import { ROUTES, type RouteShell } from "@/lib/routes";
 import { applySeoForLocation } from "@/lib/seo";
 import {
@@ -21,7 +22,7 @@ import {
 // Neutral route-level placeholder: plain blocks with no card chrome or blur,
 // laid out in the same frame as the page it stands in for (see `shell` in
 // routes.tsx), so nothing moves sideways when the page replaces it.
-const FALLBACK_FRAME = "app-frame py-8";
+const FALLBACK_FRAME = "app-frame py-6 sm:py-9 lg:py-11";
 
 const fallbackBar = "animate-pulse rounded bg-muted/70";
 
@@ -49,10 +50,26 @@ function FallbackLines() {
 function FallbackBody({ shell }: { shell: Exclude<RouteShell, "none"> }) {
   switch (shell) {
     case "landing":
+    case "split":
+    case "split-page":
       return (
-        <div className="px-4 py-8 sm:py-12 lg:py-16">
-          <div className="mx-auto h-144 w-full max-w-[960px] animate-pulse rounded-xl bg-muted/40" />
-        </div>
+        <SplitIntro standalone={shell === "split-page"}>
+          <div className="grid gap-4">
+            {shell === "landing" && (
+              <div className={`h-[clamp(56px,6.2vw,89px)] w-1/2 ${fallbackBar}`} />
+            )}
+            <FallbackTitle />
+            {shell === "landing" && <div className={`my-4 h-2 w-11/12 ${fallbackBar}`} />}
+          </div>
+          <div className="divide-y">
+            {[0, 1, 2].map((row) => (
+              <div key={row} className="grid h-[85px] content-center gap-2 max-[701px]:h-[72px]">
+                <div className="h-4 w-1/3 rounded bg-foreground/10" />
+                <div className="h-3 w-2/3 rounded bg-foreground/10" />
+              </div>
+            ))}
+          </div>
+        </SplitIntro>
       );
     case "status":
       return (
@@ -123,13 +140,13 @@ function routeShellFor(pathname: string): RouteShell {
   return ROUTES.find((route) => route.catchAll)?.shell ?? "data";
 }
 
-function RouteFallback({ pathname }: { pathname: string }) {
-  const shell = routeShellFor(pathname);
+function RouteFallback({ shell }: { shell: RouteShell }) {
+  const fill = shell === "split-page" ? "flex flex-1 flex-col" : undefined;
   return (
-    <div role="status" aria-live="polite">
+    <div role="status" aria-live="polite" className={fill}>
       <span className="sr-only">Loading page</span>
       {shell === "none" ? null : (
-        <div aria-hidden="true">
+        <div aria-hidden="true" className={fill}>
           <FallbackBody shell={shell} />
         </div>
       )}
@@ -139,6 +156,7 @@ function RouteFallback({ pathname }: { pathname: string }) {
 
 export function AppLayout() {
   const location = useLocation();
+  const shell = routeShellFor(location.pathname);
   const routeTimerRef = useRef<{ path: string; start: number } | null>(null);
 
   useEffect(() => {
@@ -196,7 +214,7 @@ export function AppLayout() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-cream flex flex-col">
+    <div className="min-h-svh bg-cream flex flex-col">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 z-60 rounded-md bg-background px-3 py-2 text-sm font-medium text-foreground shadow-overlay focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
@@ -208,16 +226,19 @@ export function AppLayout() {
         id="main-content"
         role="main"
         tabIndex={-1}
-        // At least a viewport tall (minus the h-16 nav), so the footer starts
-        // below the fold whether the route fallback or the page is showing and
-        // never jumps when a lazy page arrives (it was most of each route's CLS).
-        className="min-h-[calc(100svh-4rem)] flex-1 outline-hidden print:min-h-0"
+        // Short pages fill the space above the footer. On other routes
+        // keep the footer below the fold while lazy content loads.
+        className={
+          shell === "landing" || shell === "split-page"
+            ? "flex flex-1 flex-col outline-hidden"
+            : "min-h-[calc(100svh-4rem)] flex-1 outline-hidden print:min-h-0"
+        }
       >
         <ErrorBoundary
           key={location.pathname}
           scope={`route:${location.pathname}`}
         >
-          <Suspense fallback={<RouteFallback pathname={location.pathname} />}>
+          <Suspense fallback={<RouteFallback shell={shell} />}>
             <Outlet />
           </Suspense>
         </ErrorBoundary>

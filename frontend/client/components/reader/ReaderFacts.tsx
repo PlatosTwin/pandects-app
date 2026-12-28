@@ -23,25 +23,21 @@ export function ReaderFacts({
 }: ReaderFactsProps) {
   const facts = dealFacts(agreement);
   return (
-    <div
-      className={cn(
-        "mb-4 space-y-1.5 print:hidden",
-        // From lg up the acquirer line is hidden. Tailwind 3's space-y
-        // still put its gap above the next line; keep that spacing.
-        showAcquirer && "lg:pt-1.5",
-      )}
-    >
+    <div className="mb-5 flex flex-col gap-2 border-b border-border pb-5 empty:hidden print:hidden">
       {showAcquirer ? (
-        <p className="text-sm text-muted-foreground lg:hidden">
+        <p className="wrap-anywhere text-sm text-muted-foreground lg:hidden">
           Acquired by {acquirerName}
         </p>
       ) : null}
       {facts.length > 0 || agreement.url ? (
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-muted-foreground">
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm tabular-nums text-muted-foreground">
           {facts.map((fact, index) => (
             <span key={fact.key} className="inline-flex items-center gap-2">
               {index > 0 ? <span aria-hidden="true">·</span> : null}
-              <span title={fact.label}>
+              <span
+                title={fact.label}
+                className={cn((fact.key === "year" || fact.key === "value") && "font-medium text-foreground")}
+              >
                 <span className="sr-only">{fact.label}: </span>
                 {fact.value}
               </span>
@@ -52,7 +48,7 @@ export function ReaderFacts({
               {facts.length > 0 ? <span aria-hidden="true">·</span> : null}
               <ExternalLink
                 href={agreement.url}
-                className="text-primary underline-offset-4 hover:underline"
+                className="font-medium text-primary underline-offset-4 hover:underline"
               >
                 SEC filing
               </ExternalLink>

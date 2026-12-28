@@ -49,7 +49,7 @@ describe("theme", () => {
     localStorage.clear();
     document.documentElement.classList.remove("dark");
     document.documentElement.style.colorScheme = "";
-    document.head.innerHTML = '<meta name="theme-color" content="#ffffff" />';
+    document.head.innerHTML = '<meta name="theme-color" content="#fdfdfb" />';
   });
 
   afterEach(() => {
@@ -97,12 +97,12 @@ describe("theme", () => {
     theme.setThemePreference("dark");
     expect(root.classList.contains("dark")).toBe(true);
     expect(root.style.colorScheme).toBe("dark");
-    expect(themeColor()).toBe("#0f1012");
+    expect(themeColor()).toBe("#181817");
 
     theme.setThemePreference("light");
     expect(root.classList.contains("dark")).toBe(false);
     expect(root.style.colorScheme).toBe("light");
-    expect(themeColor()).toBe("#ffffff");
+    expect(themeColor()).toBe("#fdfdfb");
   });
 
   it("follows live system changes while preference is system", async () => {

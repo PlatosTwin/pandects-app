@@ -5,7 +5,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 import { AuthContext } from "@/contexts/AuthContext";
 import About from "./About";
+import Feedback from "./Feedback";
 import Landing from "./Landing";
+import Support from "./Support";
+import { GITHUB_URL } from "@/components/navigation-links";
+import Footer from "@/components/Footer";
 import NotFound from "./NotFound";
 
 type AuthStatus = "loading" | "anonymous" | "authenticated";
@@ -35,9 +39,21 @@ function render(page: ComponentType, status: AuthStatus) {
   );
 }
 
+// The footer exposes the research pages even before the header menus hydrate.
+function PublicHome() {
+  return (
+    <>
+      <Landing />
+      <Footer />
+    </>
+  );
+}
+
 describe.each([
-  ["Landing", Landing, ["/agreement-index", "/bulk-data", "/search", "/taxonomy"]],
+  ["Landing", PublicHome, ["/agreement-index", "/bulk-data", "/search", "/taxonomy"]],
   ["About", About, ["/agreement-index", "/bulk-data"]],
+  ["Feedback", Feedback, [`${GITHUB_URL}/issues`, `${GITHUB_URL}/blob/main/CONTRIBUTING.md`]],
+  ["Support", Support, [GITHUB_URL, `${GITHUB_URL}/issues`, "https://www.buymeacoffee.com/nmbogdan"]],
   ["NotFound", NotFound, ["/search"]],
 ] as const)("%s public links", (_name, page, links) => {
   it.each(["anonymous", "loading", "authenticated"] as const)(

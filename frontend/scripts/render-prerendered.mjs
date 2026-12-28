@@ -14,13 +14,46 @@ const { renderPage } = await import(pathToFileURL(prerenderBundlePath).href);
 const spaDir = path.resolve(__dirname, "../dist/spa");
 const indexHtmlPath = path.join(spaDir, "index.html");
 const indexHtml = fs.readFileSync(indexHtmlPath, "utf-8");
+const manifest = JSON.parse(fs.readFileSync(path.join(spaDir, ".vite/manifest.json"), "utf8"));
+
+// Include route styles in the first paint, including styles shared by the
+// split introductions. Only the homepage also preloads its JavaScript.
+const styledPages = {
+  "/": "Landing",
+  "/bulk-data": "BulkData",
+  "/feedback": "Feedback",
+  "/support": "Support",
+};
+function pageTemplate(pathname) {
+  const page = styledPages[pathname];
+  if (!page) return indexHtml;
+
+  const chunks = new Set();
+  const styles = new Set();
+  function visit(key) {
+    if (key === "index.html" || chunks.has(key)) return;
+    chunks.add(key);
+    const chunk = manifest[key];
+    for (const dependency of chunk.imports ?? []) visit(dependency);
+    for (const file of chunk.css ?? []) styles.add(file);
+  }
+  visit(`client/pages/${page}.tsx`);
+  const hints = Array.from(styles, (file) => `<link rel="stylesheet" crossorigin href="/${file}">`);
+  if (pathname === "/") {
+    for (const key of chunks) {
+      hints.push(`<link rel="modulepreload" crossorigin href="/${manifest[key].file}">`);
+    }
+  }
+  return indexHtml.replace("</head>", `${hints.join("\n")}\n</head>`);
+}
 
 const outDir = path.join(spaDir, "prerender");
 fs.mkdirSync(outDir, { recursive: true });
 
 for (const route of PRERENDER_ROUTES) {
   const rendered = renderPage(route.pathname);
-  const html = injectSeoDocument(injectRootHtml(indexHtml, rendered), buildSeoPage(route.pathname, "", PUBLIC_ORIGIN));
+  const template = pageTemplate(route.pathname);
+  const html = injectSeoDocument(injectRootHtml(template, rendered), buildSeoPage(route.pathname, "", PUBLIC_ORIGIN));
   fs.writeFileSync(path.join(outDir, route.prerenderFilename), html, "utf-8");
 }
 

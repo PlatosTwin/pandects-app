@@ -1,6 +1,6 @@
 import { Link, useLocation } from "react-router-dom";
 import { Menu } from "lucide-react";
-import { memo, useState, type ReactNode } from "react";
+import { Fragment, memo, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { trackEvent } from "@/lib/analytics";
@@ -35,15 +35,15 @@ import {
 // Every sheet item carries the same 2px left border so labels line up; the
 // active item colors it.
 const itemBase =
-  "flex items-center gap-2 rounded-md border-l-2 px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+  "flex min-h-11 items-center gap-2 rounded-md border-l-2 px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 const itemActive = "border-primary bg-primary/10 text-primary";
 const itemIdle =
-  "border-transparent text-muted-foreground hover:bg-accent/60 hover:text-foreground";
+  "border-transparent text-foreground hover:bg-accent/60 hover:text-primary";
 
 function SheetSection({ heading, children }: { heading: string; children: ReactNode }) {
   return (
-    <div className="mt-4">
-      <div className="pb-1 pl-[calc(0.75rem+2px)] pr-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+    <div className="mt-4 first:mt-0">
+      <div className="pb-1 pl-[calc(0.75rem+2px)] pr-3 text-xs font-semibold text-muted-foreground">
         {heading}
       </div>
       <div className="grid gap-0.5">{children}</div>
@@ -81,20 +81,20 @@ function NavigationMobileMenuComponent() {
   ];
 
   return (
-    <div className="flex items-center md:hidden">
+    <div className="flex items-center min-[821px]:hidden">
       <Sheet open={isOpen} onOpenChange={setIsOpen}>
         <SheetTrigger asChild>
-          <Button variant="ghost" size="icon" className="h-10 w-10" aria-label="Open menu">
+          <Button variant="ghost" size="icon" className="size-11 [&_svg]:size-5" aria-label="Open menu">
             <Menu className="h-5 w-5" aria-hidden="true" />
           </Button>
         </SheetTrigger>
         <SheetContent side="right" className="w-[min(320px,100vw)] max-w-full p-0">
-          <div className="flex h-full flex-col">
-            <SheetHeader className="border-b p-4 text-left">
+          <div className="flex h-full flex-col overflow-y-auto overscroll-contain scroll-pt-20">
+            <SheetHeader className="sticky top-0 shrink-0 border-b bg-background p-4 text-left">
               <div className="flex items-center gap-3">
                 <SheetTitle className="flex items-center gap-3">
                   <NavLogo />
-                  <span className="text-base font-semibold tracking-tight">Pandects</span>
+                  <span className="text-[21px] leading-none font-[650] tracking-[-0.055em]">Pandects</span>
                 </SheetTitle>
                 <NavBetaBadge />
               </div>
@@ -103,16 +103,22 @@ function NavigationMobileMenuComponent() {
               </SheetDescription>
             </SheetHeader>
 
-            <nav aria-label="Mobile" className="flex-1 overflow-auto px-2 py-3">
-              <div className="grid gap-0.5">{renderItem(SEARCH_LINK)}</div>
-
+            <nav aria-label="Mobile" className="grow px-2 py-3">
               {NAV_GROUPS.map((group) => (
                 <SheetSection key={group.id} heading={group.label}>
-                  {group.links.map((link) => renderItem(link, "nav_data_click"))}
+                  {group.links.map((link) => (
+                    <Fragment key={linkKey(link)}>
+                      {renderItem(link, "nav_data_click")}
+                      {link.dividerAfter && <hr className="mx-3 my-1 border-border" />}
+                    </Fragment>
+                  ))}
                 </SheetSection>
               ))}
 
-              <div className="mt-4 grid gap-0.5">{renderItem(DOCS_LINK)}</div>
+              <div className="mt-4 grid gap-0.5">
+                {renderItem(DOCS_LINK)}
+                {renderItem(SEARCH_LINK)}
+              </div>
 
               <SheetSection heading="Account">
                 {user ? (
@@ -163,7 +169,7 @@ function NavigationMobileMenuComponent() {
               </SheetSection>
             </nav>
 
-            <div className="border-t border-border p-4">
+            <div className="border-t border-border p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
               <div className="flex items-center justify-between gap-3">
                 <span className="text-xs font-medium text-muted-foreground">Theme</span>
                 <ThemeToggleInline />
@@ -178,7 +184,7 @@ function NavigationMobileMenuComponent() {
                     <SheetClose asChild>
                       <Link
                         to={link.to}
-                        className="rounded-sm hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                        className="inline-flex min-h-8 items-center rounded-sm hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         {link.label}
                       </Link>

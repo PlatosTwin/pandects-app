@@ -52,7 +52,7 @@ export const CHART_NEUTRAL_SERIES_COLOR = "hsl(var(--chart-neutral))";
 /** Public vs. private target split (trends charts, median-band chart). */
 export const OWNERSHIP_SERIES_COLORS = {
   public: CHART_SERIES_COLORS.blue,
-  private: CHART_SERIES_COLORS.teal,
+  private: CHART_SERIES_COLORS.orange,
 } as const;
 
 /** Deal-type series on the agreement index overview. */

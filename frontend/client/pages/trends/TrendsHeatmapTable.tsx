@@ -1,17 +1,20 @@
-import { Eyebrow } from "@/components/ui/eyebrow";
+import { useId, useState } from "react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { heatmapCellFill } from "@/lib/chart-palette";
 import { cn } from "@/lib/utils";
 import type { TrendsHeatmapCell } from "./trends-data";
 
 // The segment column stays put while the cells scroll sideways, so each row
 // keeps its label on narrow screens.
-// Narrow on phones (labels wrap) so a full data cell still fits beside it.
+// On phones a selector replaces the horizontal scroll.
 const STICKY_SEGMENT_CELL =
-  "sticky left-0 z-10 w-24 bg-background px-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--foreground)/0.12)] sm:w-64 sm:px-3";
-const SEGMENT_LABEL = "block wrap-break-word sm:overflow-hidden sm:text-ellipsis sm:whitespace-nowrap";
+  "sticky left-0 z-10 w-24 bg-background pr-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--border))] sm:w-44 sm:pr-3";
 
 export function TrendsHeatmapTable({
   caption,
+  columnLabel,
+  rowLabel,
   className,
   columns,
   formatterLabel,
@@ -19,76 +22,101 @@ export function TrendsHeatmapTable({
   rows,
 }: {
   caption: string;
+  columnLabel: string;
+  rowLabel: string;
   className?: string;
   columns: string[];
   formatterLabel: string;
   getCell: (row: string, column: string) => TrendsHeatmapCell;
   rows: string[];
 }) {
-  return (
-    <div className={cn("overflow-x-auto rounded-lg border border-border bg-background/80", className)}>
-      <table className="w-full min-w-160 table-fixed border-collapse text-sm sm:min-w-4xl">
-        <caption className="sr-only">{caption}</caption>
-        <thead>
-          <tr className="border-b border-border">
-            <th className={cn(STICKY_SEGMENT_CELL, "py-2 font-semibold")}>
-              Segment
-            </th>
-            {columns.map((column) => (
-              <th
-                key={column}
-                className="w-44 px-3 py-2 text-center font-semibold text-foreground"
-                title={column}
-              >
-                <span className="block overflow-hidden text-ellipsis whitespace-nowrap">
-                  {column}
-                </span>
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row} className="border-b border-border/50 last:border-0">
-              <th className={cn(STICKY_SEGMENT_CELL, "py-3 font-medium")} title={row}>
-                <span className={SEGMENT_LABEL}>
-                  {row}
-                </span>
-              </th>
-              {columns.map((column) => {
-                const cell = getCell(row, column);
-                const opacity = 0.1 + (cell.intensity * 0.75);
-                const backgroundColor = heatmapCellFill(opacity);
-                // text-foreground clears WCAG AA against the blue fill at every
-                // intensity in both themes; white-on-blue fails in light mode.
-                const foregroundClass = "text-foreground";
+  const narrow = useMediaQuery(columns.length > 3 ? "(max-width: 900px)" : "(max-width: 639px)");
+  const [selected, setSelected] = useState("");
+  const labelId = useId();
+  // Switching metrics can change which industries are in the top five.
+  const current = columns.includes(selected) ? selected : columns[0];
+  const compact = narrow && columns.length > 0;
+  const hasSelector = compact && columns.length > 1;
+  const visibleColumns = compact ? [current] : columns;
 
-                return (
-                  <td key={`${row}-${column}`} className="w-44 px-2 py-2 align-top">
-                    <div
-                      className={cn(
-                        "flex min-h-27 w-full flex-col items-center justify-center rounded-md border border-border/50 px-3 py-3 text-center shadow-raised transition-colors",
-                        foregroundClass,
-                      )}
-                      style={
-                        cell.rawValue === null || cell.rawValue === 0
-                          ? undefined
-                          : { backgroundColor }
-                      }
-                      aria-label={`${row}, ${column}, ${formatterLabel}: ${cell.displayValue}`}
-                    >
-                      <Eyebrow className="text-current">{formatterLabel}</Eyebrow>
-                      <div className="mt-1 font-mono text-sm tabular-nums">
+  return (
+    <>
+      {hasSelector && (
+        <div className="mb-4 grid gap-1.5">
+          <span id={labelId} className="text-xs font-medium text-muted-foreground">{columnLabel}</span>
+          <Select value={current} onValueChange={setSelected}>
+            <SelectTrigger
+              aria-labelledby={labelId}
+              className="h-auto min-h-11 gap-2 text-left wrap-anywhere [&>span]:line-clamp-none [&>svg]:shrink-0"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className="max-h-[var(--radix-select-content-available-height)] w-[var(--radix-select-trigger-width)]">
+              {columns.map((column) => (
+                <SelectItem key={column} value={column} className="min-h-11 wrap-anywhere">
+                  {column}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+      <div className={cn("overflow-x-auto border-y", className)}>
+        <table className="w-full table-fixed border-collapse text-sm">
+          <caption className="sr-only">{caption}</caption>
+          <thead>
+            <tr className="border-b border-border">
+              <th scope="col" className={cn(compact ? "text-left" : STICKY_SEGMENT_CELL, "py-2 font-medium")}>
+                {compact ? rowLabel : "Segment"}
+                {!hasSelector && <span className="block text-xs text-muted-foreground">{formatterLabel}</span>}
+              </th>
+              {visibleColumns.map((column) => (
+                <th
+                  key={column}
+                  scope="col"
+                  className={cn(compact ? "w-28" : "w-32", "px-2 py-2 text-center font-medium [overflow-wrap:anywhere]")}
+                  title={column}
+                >
+                  {hasSelector ? (
+                    <>{formatterLabel}<span className="sr-only"> for {column}</span></>
+                  ) : column}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row} className="border-b last:border-0">
+                <th scope="row" className={cn(compact ? "pr-2 text-left" : STICKY_SEGMENT_CELL, "py-3 font-medium [overflow-wrap:anywhere]")} title={row}>
+                  {row}
+                </th>
+                {visibleColumns.map((column) => {
+                  const cell = getCell(row, column);
+                  const opacity = 0.1 + (cell.intensity * 0.75);
+                  const backgroundColor = heatmapCellFill(opacity);
+                  // text-foreground clears WCAG AA against the blue fill at every
+                  // intensity in both themes; white-on-blue fails in light mode.
+                  return (
+                    <td key={`${row}-${column}`} className="p-1">
+                      <div
+                        className="flex min-h-14 items-center justify-center rounded-sm px-2 py-3 text-center font-medium tabular-nums text-foreground"
+                        style={
+                          cell.rawValue === null || cell.rawValue === 0
+                            ? undefined
+                            : { backgroundColor }
+                        }
+                        aria-label={`${row}, ${column}, ${formatterLabel}: ${cell.displayValue}`}
+                      >
                         {cell.displayValue}
                       </div>
-                    </div>
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }

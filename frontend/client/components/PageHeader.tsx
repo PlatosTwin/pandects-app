@@ -40,12 +40,12 @@ export function PageHeader({
         {eyebrow ? <Eyebrow className="mb-2">{eyebrow}</Eyebrow> : null}
         <h1
           id={titleId}
-          className="text-[clamp(1.625rem,1.25rem+1.25vw,2rem)] font-semibold leading-tight tracking-tight text-foreground"
+          className="text-[clamp(1.75rem,1.25rem+1.6vw,2.5rem)] font-[560] leading-[1.15] tracking-[-0.045em] text-foreground"
         >
           {title}
         </h1>
         {description ? (
-          <div className="mt-2 text-sm text-muted-foreground sm:text-base">
+          <div className="mt-2.5 text-sm leading-relaxed tracking-[-0.01em] text-muted-foreground sm:text-base">
             {description}
           </div>
         ) : null}

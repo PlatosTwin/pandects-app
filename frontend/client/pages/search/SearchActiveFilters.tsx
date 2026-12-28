@@ -178,7 +178,7 @@ export function groupChips(chips: ActiveChip[]): ChipRun[] {
 }
 
 const CHIP_CLASS =
-  "inline-flex max-w-full items-center gap-1 rounded-md border border-border bg-background py-0.5 pl-2 pr-0.5 text-xs shadow-raised";
+  "inline-flex max-w-full items-center gap-1 rounded-md border border-border bg-muted/60 py-0.5 pl-2 pr-0.5 text-xs";
 const CHIP_REMOVE_CLASS =
   "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring";
 

@@ -1,3 +1,4 @@
+import { SectionHeader } from "@/components/SectionHeader";
 import { Suspense, lazy, type RefObject } from "react";
 import { cn } from "@/lib/utils";
 import { AdaptiveTooltip } from "@/components/ui/adaptive-tooltip";
@@ -84,12 +85,7 @@ export function MlModelsSection({
       className="scroll-mt-32 space-y-4"
       aria-labelledby="ml-models-heading"
     >
-      <h2
-        id="ml-models-heading"
-        className="text-xl font-semibold tracking-tight text-foreground"
-      >
-        ML Models
-      </h2>
+      <SectionHeader id="ml-models-heading" title="ML Models" />
       <div className="prose-copy">
         While we'd prefer to outsource all inference tasks to an LLM,
         Pandects is a small-scale operation run on a shoestring budget,
@@ -139,7 +135,7 @@ export function MlModelsSection({
         .
       </p>
       <div id="exhibit-model" className="scroll-mt-32 pt-2 space-y-4">
-        <h3 className="text-lg font-semibold text-foreground">
+        <h3 className="text-lg font-[550] tracking-tight text-foreground">
           Exhibit Model
         </h3>
         <div className="prose-copy">
@@ -224,7 +220,7 @@ export function MlModelsSection({
         id="page-classifier-model"
         className="scroll-mt-32 pt-2 space-y-4"
       >
-        <h3 className="text-lg font-semibold text-foreground">
+        <h3 className="text-lg font-[550] tracking-tight text-foreground">
           Page Classifier Model
         </h3>
         <div className="prose-copy">
@@ -371,7 +367,7 @@ export function MlModelsSection({
         )}
       </div>
       <div id="tagging-model" className="scroll-mt-32 pt-2 space-y-4">
-        <h3 className="text-lg font-semibold text-foreground">
+        <h3 className="text-lg font-[550] tracking-tight text-foreground">
           Tagging Model
         </h3>
         <div className="prose-copy">

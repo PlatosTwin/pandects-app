@@ -1,6 +1,5 @@
 import { CodeBlock } from "@/components/ui/code-block";
 import { ExternalLink } from "@/components/ui/external-link";
-import { Card } from "@/components/ui/card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { DOCS_MCP_URL, PUBLIC_MCP_URL } from "@/components/navigation-links";
 
@@ -23,12 +22,12 @@ function McpClientCard({ id, title, description, command }: McpClientCardProps) 
     <section
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
-      className="min-w-0 rounded-lg border border-border bg-background p-4"
+      className="min-w-0"
     >
-      <h3 id={titleId} className="text-sm font-semibold">
+      <h3 id={titleId} className="text-base font-semibold">
         {title}
       </h3>
-      <p id={descriptionId} className="mt-1 text-sm prose-copy">
+      <p id={descriptionId} className="mt-1 wrap-anywhere text-sm prose-copy">
         {description}
       </p>
       <CodeBlock
@@ -42,10 +41,10 @@ function McpClientCard({ id, title, description, command }: McpClientCardProps) 
 
 export function McpCard() {
   return (
-    <Card className="p-6">
-      <div className="flex flex-col gap-3">
+    <section className="min-w-0 border-t border-border pt-6">
+      <div className="flex flex-col gap-5">
         <div>
-          <h2 className="text-xl font-semibold">MCP</h2>
+          <h2>MCP</h2>
           <p className="mt-1 text-sm prose-copy">
             Connect Pandects in Codex or Claude Code to discover agreements,
             inspect sections, review tax clauses, and use taxonomy or filter
@@ -53,7 +52,7 @@ export function McpCard() {
           </p>
         </div>
 
-        <Alert className="border-border bg-muted/20 text-muted-foreground">
+        <Alert className="border-0 bg-muted text-muted-foreground">
           <AlertTitle as="h3" className="text-sm/5 font-semibold text-foreground/80">
             MCP uses account login, not API keys
           </AlertTitle>
@@ -63,7 +62,7 @@ export function McpCard() {
           </AlertDescription>
         </Alert>
 
-        <div className="grid gap-4">
+        <div className="grid grid-cols-1 gap-5">
           <McpClientCard
             id="codex"
             title="Codex"
@@ -78,7 +77,7 @@ export function McpCard() {
           />
         </div>
 
-        <div className="rounded-lg border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">
+        <div className="text-sm text-muted-foreground">
           Full walkthrough:{" "}
           <ExternalLink
             href={DOCS_MCP_URL}
@@ -89,6 +88,6 @@ export function McpCard() {
           .
         </div>
       </div>
-    </Card>
+    </section>
   );
 }

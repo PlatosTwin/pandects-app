@@ -95,7 +95,8 @@ export function BulkTagActions({
         align="start"
         sideOffset={8}
         aria-label="Edit tags for selected favorites"
-        className="w-[min(20rem,calc(100vw-2rem))] space-y-3"
+        collisionPadding={8}
+        className="max-h-[var(--radix-popover-content-available-height)] w-[min(20rem,calc(100vw-2rem))] space-y-3 overflow-y-auto overscroll-contain"
       >
         <div className="space-y-2">
           <div className="text-xs font-medium text-muted-foreground">

@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { createElement } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DumpInfo } from "@shared/insights";
 
 const mocks = vi.hoisted(() => ({
+  loading: false,
+  published: null as { count: number; version: string } | null,
   dumps: [] as DumpInfo[],
   toast: vi.fn(),
   trackEvent: vi.fn(),
@@ -16,13 +18,16 @@ vi.mock("@/hooks/use-insights", () => ({
     dumps: mocks.dumps,
     latestSha256: mocks.dumps.find((dump) => dump.timestamp === "latest")?.sha256 ?? null,
     latestSqlUrl: mocks.dumps.find((dump) => dump.timestamp === "latest")?.sql ?? null,
-    isLoading: false,
+    isLoading: mocks.loading,
     error: null,
     apiError: null,
     refetch: vi.fn(),
   }),
 }));
 vi.mock("@/hooks/use-toast", () => ({ toast: mocks.toast }));
+vi.mock("@/lib/published-release", () => ({
+  get published() { return mocks.published; },
+}));
 vi.mock("@/lib/analytics", async (orig) => ({
   ...(await orig<object>()),
   trackEvent: mocks.trackEvent,
@@ -38,6 +43,8 @@ function renderPage() {
 
 describe("BulkData", () => {
   beforeEach(() => {
+    mocks.loading = false;
+    mocks.published = null;
     mocks.toast.mockReset();
     mocks.trackEvent.mockReset();
   });
@@ -45,6 +52,102 @@ describe("BulkData", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+  });
+
+  it("keeps the latest actions visible but disabled while awaiting the dump", () => {
+    mocks.loading = true;
+    mocks.dumps = [];
+    renderPage();
+    const latest = within(screen.getByRole("region", { name: "Latest version" }));
+    const download = latest.getByRole("link", { name: /Download SQL/ });
+    expect(latest.queryByText(/, \d{4}$/)).toBeNull();
+    expect(download.hasAttribute("href")).toBe(false);
+    expect(download.getAttribute("aria-disabled")).toBe("true");
+    for (const button of latest.getAllByRole("button")) {
+      expect(button.hasAttribute("disabled")).toBe(true);
+    }
+    expect(mocks.trackEvent).not.toHaveBeenCalled();
+  });
+
+  it("uses the published date only until the live dump supplies its own version", () => {
+    mocks.published = { count: 12198, version: "2026-11-18" };
+    mocks.loading = true;
+    mocks.dumps = [];
+    const page = renderPage();
+    const latest = within(screen.getByRole("region", { name: "Latest version" }));
+    const date = latest.getByText("November 18, 2026");
+
+    mocks.loading = false;
+    mocks.dumps = [
+      { timestamp: "latest", sha256: SHA },
+      { timestamp: "public_2026-12-26_21-31-56", sha256: SHA },
+    ];
+    page.rerender(createElement(MemoryRouter, null, createElement(BulkData)));
+    expect(latest.getByText("December 26, 2026")).toBe(date);
+    expect(latest.queryByText("November 18, 2026")).toBeNull();
+  });
+
+  it("does not assign a published date to a live dump without a matching checksum", () => {
+    mocks.published = { count: 12198, version: "2026-11-18" };
+    mocks.dumps = [
+      { timestamp: "latest", sha256: SHA },
+      { timestamp: "public_2026-11-18_21-31-56", sha256: "b".repeat(64) },
+    ];
+    renderPage();
+    const latest = within(screen.getByRole("region", { name: "Latest version" }));
+    expect(latest.queryByText("November 18, 2026")).toBeNull();
+  });
+
+  it("shows the dated release while keeping the latest URL in the download and wget actions", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const sql = "https://bulk.example/latest.sql.gz";
+    mocks.dumps = [
+      { timestamp: "latest", sql, sha256: SHA, size_bytes: 3842424090 },
+      {
+        timestamp: "public_2026-12-26_21-31-56",
+        sql: "https://bulk.example/public_2026-12-26_21-31-56.sql.gz",
+        sha256: SHA,
+      },
+    ];
+    renderPage();
+
+    const latest = within(screen.getByRole("region", { name: "Latest version" }));
+    expect(latest.getByText("December 26, 2026")).toBeTruthy();
+    expect(latest.getByText("3.84 GB")).toBeTruthy();
+    expect(latest.getByText("aaaaaaaa…aaaaaaaa")).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(latest.getByRole("button", { name: "Copy SHA256" }));
+    });
+    expect(writeText).toHaveBeenCalledWith(SHA);
+    const link = latest.getByRole("link", { name: /Download SQL/ });
+    expect(link.getAttribute("href")).toBe(sql);
+    expect(link.getAttribute("target")).toBe("_blank");
+    await act(async () => {
+      fireEvent.click(latest.getByRole("button", { name: "Copy wget command for latest SQL" }));
+    });
+    expect(writeText).toHaveBeenCalledWith(`wget ${sql}`);
+    expect(latest.getByRole("status", { name: "Copy wget" }).textContent).toBe("Copied to clipboard");
+    expect(mocks.trackEvent).toHaveBeenCalledWith("bulk_copy_click", {
+      copy_target: "wget_latest",
+    });
+  });
+
+  it("announces a failed copy separately from the button and still tracks the click", async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error("Clipboard unavailable"));
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    mocks.dumps = [{ timestamp: "latest", sql: "https://bulk.example/latest.sql.gz" }];
+    renderPage();
+    const latest = within(screen.getByRole("region", { name: "Latest version" }));
+    const button = latest.getByRole("button", { name: "Copy wget command for latest SQL" });
+    const status = latest.getByRole("status", { name: "Copy wget" });
+    expect(button.contains(status)).toBe(false);
+    await act(async () => { fireEvent.click(button); });
+    expect(status.textContent).toBe("Copy failed. Try again.");
+    expect(button.textContent).toContain(status.textContent);
+    expect(mocks.trackEvent).toHaveBeenCalledWith("bulk_copy_click", {
+      copy_target: "wget_latest",
+    });
   });
 
   it("renders a dump whose manifest could not be read", () => {

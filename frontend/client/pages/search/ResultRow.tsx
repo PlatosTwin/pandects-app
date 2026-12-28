@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
@@ -42,9 +43,9 @@ export function ResultRow({
   return (
     <div
       className={cn(
-        "grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 rounded-lg border bg-card shadow-raised transition-[border-color,box-shadow] duration-150 motion-safe:animate-enter sm:grid-cols-[auto_minmax(0,1fr)_auto]",
-        density === "compact" ? "px-3 py-2.5" : "px-4 py-4",
-        selected ? "border-primary/50 bg-primary/5 shadow-lifted" : "border-border hover:border-primary/30 hover:shadow-lifted",
+        "-mx-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 px-3 transition-colors duration-150 sm:grid-cols-[auto_minmax(0,1fr)_auto]",
+        density === "compact" ? "py-3" : "py-5",
+        selected ? "bg-primary/5 shadow-[inset_3px_0_0_0_hsl(var(--primary))]" : "hover:bg-muted/50",
         className,
       )}
     >
@@ -56,8 +57,8 @@ export function ResultRow({
           className="h-5 w-5 sm:h-4 sm:w-4"
         />
       </div>
-      <div className="min-w-0">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-muted-foreground">
+      <div className="min-w-0 wrap-anywhere">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-muted-foreground">
           {meta}
         </div>
         <div className={cn("min-w-0", density === "compact" ? "mt-0.5" : "mt-1")}>{title}</div>
@@ -93,9 +94,10 @@ export function RowActions({
       {star}
       {flag}
       {extra}
-      <Button asChild size="sm" variant="outline" className="ml-auto h-9 px-3 sm:ml-1 sm:h-8">
+      <Button asChild size="sm" variant="link" className="ml-auto h-9 gap-1 px-1 sm:ml-1 sm:h-8">
         <Link to={openHref} onClick={onOpen} aria-label={openLabel}>
           Open
+          <ArrowRight aria-hidden="true" />
         </Link>
       </Button>
     </>

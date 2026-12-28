@@ -52,7 +52,6 @@ export const keys = {
   },
   agreements: {
     summary: ["agreements", "summary"] as const,
-    recent: (limit: number) => ["agreements", "recent", limit] as const,
     index: (params: {
       page: number;
       pageSize: number;
@@ -78,6 +77,7 @@ export const keys = {
   },
   counselLeaderboards: ["counsel-leaderboards"] as const,
   dumps: ["dumps"] as const,
+  changelog: ["changelog"] as const,
   sections: {
     search: (params: Record<string, unknown>) =>
       ["sections", "search", params] as const,

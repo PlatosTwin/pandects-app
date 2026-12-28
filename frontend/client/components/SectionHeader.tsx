@@ -21,7 +21,7 @@ export function SectionHeader({
     <div className="min-w-0">
       <h2
         id={id}
-        className="scroll-mt-24 text-xl font-semibold tracking-tight text-foreground"
+        className="scroll-mt-24 text-xl font-[580] tracking-[-0.035em] text-foreground"
       >
         {title}
       </h2>

@@ -21,6 +21,7 @@ import { Label } from "@/components/ui/label";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useTaxonomy, useTaxonomyCounts } from "@/hooks/use-taxonomy";
@@ -65,10 +66,21 @@ function useDockedPanel(): boolean {
 export default function Taxonomy() {
   const docsUrl = getDocsUrl();
   const [searchParams, setSearchParams] = useSearchParams();
-  const currentTab: TaxonomyKind = searchParams.get("tab") === "tax" ? "tax" : "main";
-  const selectedId = searchParams.get("node");
-  const { taxonomyTree, isLoading, error, rawError, retry } = useTaxonomy({ kind: currentTab });
-  const { counts } = useTaxonomyCounts({ kind: currentTab });
+  // The prerendered HTML is the bare page's: hydrate without the URL's tab and
+  // node, and fetch nothing until they are known.
+  const hydrated = useHydrated();
+  const currentTab: TaxonomyKind =
+    hydrated && searchParams.get("tab") === "tax" ? "tax" : "main";
+  const selectedId = hydrated ? searchParams.get("node") : null;
+  const {
+    taxonomyTree,
+    isLoading: isTreeLoading,
+    error,
+    rawError,
+    retry,
+  } = useTaxonomy({ kind: currentTab, enabled: hydrated });
+  const isLoading = !hydrated || isTreeLoading;
+  const { counts } = useTaxonomyCounts({ kind: currentTab, enabled: hydrated });
   const [searchQuery, setSearchQuery] = useState("");
   const isMobile = useIsMobile();
   const isPanelDocked = useDockedPanel();
@@ -81,6 +93,14 @@ export default function Taxonomy() {
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [shouldRenderTree, setShouldRenderTree] = useState(false);
   const highlightTimerRef = useRef<number | null>(null);
+  const sheetBody = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Following a parent or child replaces the focused link with a new node.
+    if (!selectedId || !sheetBody.current) return;
+    sheetBody.current.scrollTop = 0;
+    sheetBody.current.focus({ preventScroll: true });
+  }, [selectedId]);
+
   const endpointPath = currentTab === "tax" ? "/v1/taxonomy/tax-clauses" : "/v1/taxonomy";
   const endpointDocsUrl =
     currentTab === "tax"
@@ -89,10 +109,7 @@ export default function Taxonomy() {
   const treeTitle = currentTab === "tax" ? "Tax Taxonomy Tree" : "Taxonomy Tree";
   const taxonomySearchLabel =
     currentTab === "tax" ? "Find a clause class" : "Find a section class";
-  const taxonomySearchPlaceholder =
-    currentTab === "tax"
-      ? "Search clause types or taxonomy IDs"
-      : "Search section types or taxonomy IDs";
+  const taxonomySearchPlaceholder = currentTab === "tax" ? "Clause type or ID" : "Section type or ID";
   const emptySearchMessage =
     currentTab === "tax" ? "No matching tax clause types yet." : "No matching section types yet.";
   const taxonomyEntries = useMemo(
@@ -161,17 +178,20 @@ export default function Taxonomy() {
     items.includes(value) ? items : [...items, value];
 
   const handleResultClick = (result: TaxonomySearchEntry) => {
-    setShouldRenderTree(true);
     const level1Id = result.l1Id;
     const level2Id = result.l2Id;
     const level3Id = result.l3Id;
+    selectNode(level3Id ?? level2Id ?? level1Id);
+    // A sheet covers the tree. Keep the results in place for dismissal.
+    if (!isPanelDocked) return;
+
+    setShouldRenderTree(true);
     const targetId = level3Id
       ? `taxonomy-l3-${level3Id}`
       : level2Id
         ? `taxonomy-l2-${level2Id}`
         : `taxonomy-l1-${level1Id}`;
 
-    selectNode(level3Id ?? level2Id ?? level1Id);
     setOpenLevel1((prev) => addUnique(prev, level1Id));
     if (level2Id) {
       setOpenLevel2ByParent((prev) => ({
@@ -226,7 +246,7 @@ export default function Taxonomy() {
   const nodeCount = (id: string) =>
     counts ? (
       <span
-        className="shrink-0 text-xs tabular-nums text-muted-foreground"
+        className={cn("shrink-0 text-[13px] tabular-nums", id === selectedId ? "font-medium text-primary" : "text-muted-foreground")}
         aria-label={`${formatNodeCount(counts[id] ?? 0)} ${countNoun(currentTab, counts[id] ?? 0)}`}
       >
         {formatNodeCount(counts[id] ?? 0)}
@@ -260,8 +280,8 @@ export default function Taxonomy() {
       <div
         id={domId}
         className={cn(
-          "group flex items-center gap-2 rounded-lg pl-2 pr-1 transition-colors duration-700",
-          isSelected ? "bg-primary/10" : "hover:bg-accent/60",
+          "group flex items-center gap-2 rounded-md pl-2 pr-1 motion-safe:transition-colors",
+          isSelected ? "bg-primary/10" : "hover:bg-muted/60",
           highlightRingClass(domId),
         )}
       >
@@ -273,8 +293,9 @@ export default function Taxonomy() {
         >
           <span
             className={cn(
-              "text-foreground",
-              level === 1 ? "font-semibold" : level === 2 ? "font-medium" : "",
+              "wrap-anywhere",
+              isSelected ? "text-primary" : "text-foreground",
+              level === 1 ? "text-lg font-semibold tracking-tight" : level === 2 ? "font-medium" : "text-sm",
             )}
           >
             {label}
@@ -296,8 +317,8 @@ export default function Taxonomy() {
       <div
         id={domId}
         className={cn(
-          "flex h-full items-start gap-1 rounded-lg border bg-card shadow-raised p-1 transition-colors duration-700",
-          isSelected ? "border-primary/60 bg-primary/5" : "border-border",
+          "flex h-full items-start gap-1 rounded-md border p-1 motion-safe:transition-colors",
+          isSelected ? "border-primary/60 bg-primary/5" : "border-border bg-background",
           highlightRingClass(domId),
         )}
       >
@@ -307,7 +328,7 @@ export default function Taxonomy() {
           aria-pressed={isSelected}
           className="min-w-0 flex-1 rounded-md px-2 py-1.5 text-left hover:bg-accent/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <span className="block text-sm font-medium text-foreground">{label}</span>
+          <span className="block wrap-anywhere text-sm font-medium text-foreground">{label}</span>
           <span className="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
             {!isMobile ? <span className="break-all font-mono">{id}</span> : null}
             {counts ? (
@@ -338,10 +359,11 @@ export default function Taxonomy() {
       title="Taxonomy"
       description={
         <>
-          Pull the latest taxonomy via the{" "}
-          <span className="font-mono text-sm text-foreground">{endpointPath}</span> API
-          route. See the <ExternalLink href={endpointDocsUrl}>Docs</ExternalLink> for usage
-          details. Labels cover part of the agreements, and the counts include only labeled agreements.
+          Browse M&amp;A clause families and their standard IDs. Counts cover only labeled agreements.
+          Retrieve the taxonomy via{" "}
+          <ExternalLink href={endpointDocsUrl} className="text-primary underline underline-offset-4">
+            <code className="wrap-anywhere font-mono text-sm">{endpointPath}</code>
+          </ExternalLink>.
         </>
       }
       actions={
@@ -353,8 +375,8 @@ export default function Taxonomy() {
         />
       }
     >
-      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-8">
-        <div className="grid min-w-0 gap-6">
+      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-6 xl:grid-cols-[minmax(0,1fr)_360px] xl:gap-8">
+        <div className="grid min-w-0 grid-cols-1 content-start gap-6">
           <section aria-labelledby="taxonomy-controls" role="search">
             <Label id="taxonomy-controls" htmlFor="taxonomy-search-input" className="sr-only">
               {taxonomySearchLabel}
@@ -366,6 +388,7 @@ export default function Taxonomy() {
               />
               <Input
                 id="taxonomy-search-input"
+                disabled={!hydrated}
                 value={searchQuery}
                 onChange={(event) => {
                   setHasActivatedSearch(true);
@@ -380,7 +403,7 @@ export default function Taxonomy() {
 
             {hasQuery && (
               <div
-                className="mt-3 rounded-xl border border-border bg-card shadow-raised p-3"
+                className="mt-4"
                 aria-live="polite"
                 aria-atomic="true"
               >
@@ -394,16 +417,16 @@ export default function Taxonomy() {
                   <p className="text-sm text-foreground">{emptySearchMessage}</p>
                 ) : (
                   <div className="space-y-2">
-                    <p className="text-xs font-medium text-muted-foreground">
+                    <p className="text-sm font-medium tabular-nums text-vermilion">
                       {searchResults.length} {searchResults.length === 1 ? "result" : "results"}
                     </p>
-                    <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <ul className="grid grid-cols-1 gap-x-5 sm:grid-cols-2">
                       {orderedResults.map((result) => (
-                        <li key={result.id} className="rounded-lg border border-border bg-card shadow-raised">
+                        <li key={result.id} className="border-t border-border">
                           <button
                             type="button"
                             onClick={() => handleResultClick(result)}
-                            className="flex w-full items-start gap-2 rounded-lg px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                            className="flex h-full w-full items-start gap-2 py-3 text-left text-sm text-foreground transition-colors hover:bg-muted/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
                             aria-label={`View clause: ${[result.l1, result.l2, result.l3].filter(Boolean).join(" > ")}`}
                           >
                             <Badge
@@ -414,7 +437,7 @@ export default function Taxonomy() {
                             >
                               {getResultLevel(result)}
                             </Badge>
-                            <div className="flex-1 space-y-0.5">
+                            <div className="min-w-0 flex-1 space-y-0.5 wrap-anywhere">
                               <div className="font-medium leading-snug">
                                 {renderHighlighted(result.l1)}
                               </div>
@@ -445,13 +468,13 @@ export default function Taxonomy() {
           </section>
 
           <section aria-labelledby="taxonomy-tree">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div className="flex flex-wrap items-end justify-between gap-3">
               <div className="space-y-1">
                 <h2 id="taxonomy-tree" className="text-xl">
                   {viewMode === "tree" ? `${treeTitle} View` : treeTitle}
                 </h2>
                 {!isLoading && taxonomyEntries.length > 0 ? (
-                  <p className="text-sm text-muted-foreground">
+                  <p className="text-sm tabular-nums text-muted-foreground">
                     {totals.categories} categories · {totals.groups} groups · {totals.types} types
                   </p>
                 ) : null}
@@ -495,25 +518,25 @@ export default function Taxonomy() {
                   type="multiple"
                   value={openLevel1}
                   onValueChange={setOpenLevel1}
-                  className="space-y-3"
+                  className="border-t border-border"
                 >
                   {taxonomyEntries.map((entry) => (
                     <AccordionItem
                       key={entry.id}
                       value={entry.id}
                       id={`taxonomy-l1-${entry.id}`}
-                      className={`rounded-xl border border-border bg-card px-0 transition-shadow duration-700 ${highlightRingClass(
+                      className={`border-border motion-safe:transition-shadow ${highlightRingClass(
                         `taxonomy-l1-${entry.id}`,
                       )}`}
                     >
                       <TileAccordionHeader
                         headingLevel="h3"
                         ariaLabel={`Toggle ${entry.label}`}
-                        className="px-5 py-4"
+                        className="px-2 py-4"
                       >
-                        <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex w-full flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                            <span className="text-lg font-semibold text-foreground">
+                            <span className="wrap-anywhere text-lg font-semibold tracking-tight text-foreground">
                               {entry.label}
                             </span>
                             {!isMobile ? (
@@ -537,7 +560,7 @@ export default function Taxonomy() {
                           </div>
                         </div>
                       </TileAccordionHeader>
-                      <AccordionContent className="px-5 pb-5 pt-0">
+                      <AccordionContent className="pb-4 pt-0">
                         <Accordion
                           type="multiple"
                           value={openLevel2ByParent[entry.id] ?? []}
@@ -556,7 +579,7 @@ export default function Taxonomy() {
                                 key={child.id}
                                 value={child.id}
                                 id={`taxonomy-l2-${child.id}`}
-                                className={`rounded-lg border border-border bg-muted/20 transition-shadow duration-700 ${highlightRingClass(
+                                className={`border-border bg-muted/50 motion-safe:transition-shadow ${highlightRingClass(
                                   `taxonomy-l2-${child.id}`,
                                 )}`}
                               >
@@ -565,9 +588,9 @@ export default function Taxonomy() {
                                   ariaLabel={`Toggle ${child.label}`}
                                   className="px-4 py-3"
                                 >
-                                  <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                                  <div className="flex w-full flex-wrap items-center justify-between gap-2">
                                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                                      <span className="text-sm font-semibold text-foreground">
+                                      <span className="wrap-anywhere text-sm font-semibold text-foreground">
                                         {child.label}
                                       </span>
                                       {!isMobile ? (
@@ -587,7 +610,7 @@ export default function Taxonomy() {
                                   </div>
                                 </TileAccordionHeader>
                                 <AccordionContent className="px-4 pb-4 pt-0">
-                                  <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                                  <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 min-[1360px]:grid-cols-3">
                                     {child.children.map((leaf) => (
                                       <li key={leaf.id}>
                                         {tileType(leaf.id, leaf.label, `taxonomy-l3-${leaf.id}`)}
@@ -604,15 +627,15 @@ export default function Taxonomy() {
                   ))}
                 </Accordion>
               ) : (
-                <div className="rounded-xl border border-border bg-card shadow-raised p-2 sm:p-3">
+                <div className="border-y border-border py-3">
                   {counts ? (
                     <div className="flex justify-end pb-1 pr-10" aria-hidden="true">
                       <Eyebrow>{currentTab === "tax" ? "Clauses" : "Sections"}</Eyebrow>
                     </div>
                   ) : null}
-                  <ul className="space-y-3">
+                  <ul className="divide-y divide-border">
                     {taxonomyEntries.map((entry) => (
-                      <li key={entry.id}>
+                      <li key={entry.id} className="py-3 first:pt-0">
                         {treeRow(entry.id, entry.label, 1, `taxonomy-l1-${entry.id}`)}
                         <ul className="ml-3 mt-1 space-y-1 border-l border-border pl-3">
                           {entry.children.map((child) => (
@@ -625,7 +648,7 @@ export default function Taxonomy() {
                                 child.children.length === 0,
                               )}
                               {child.children.length > 0 ? (
-                                <ul className="ml-3 mt-0.5 space-y-0.5 border-l border-dashed border-border pl-3">
+                                <ul className="ml-3 mt-0.5 space-y-0.5 border-l border-border pl-3">
                                   {child.children.map((leaf) => (
                                     <li key={leaf.id}>
                                       {treeRow(leaf.id, leaf.label, 3, `taxonomy-l3-${leaf.id}`)}
@@ -646,8 +669,8 @@ export default function Taxonomy() {
         </div>
 
         {isPanelDocked ? (
-          <aside aria-labelledby={panel ? "taxonomy-node-title" : undefined} className="hidden lg:block">
-            <div className="sticky top-24 max-h-[calc(100vh-7rem)] overflow-y-auto rounded-xl border border-border bg-card shadow-raised p-5">
+          <aside aria-labelledby={panel ? "taxonomy-node-title" : undefined} className="hidden min-w-0 lg:block">
+            <div className="sticky top-24 max-h-[calc(100vh-7rem)] overflow-y-auto border-l border-border bg-muted/50 p-5">
               {panel ?? (
                 <EmptyState
                   variant="inline"
@@ -670,11 +693,19 @@ export default function Taxonomy() {
         >
           <SheetContent
             side="bottom"
-            className="max-h-[85vh] overflow-y-auto rounded-t-2xl"
+            className="flex max-h-[85dvh] flex-col gap-0 overflow-hidden rounded-t-2xl p-0"
             aria-describedby={undefined}
           >
-            <SheetTitle className="sr-only">Taxonomy node</SheetTitle>
-            {panel}
+            <SheetTitle className="shrink-0 border-b px-5 py-4 pr-14 text-base">Taxonomy</SheetTitle>
+            <div
+              ref={sheetBody}
+              role="region"
+              aria-labelledby="taxonomy-node-title"
+              tabIndex={-1}
+              className="overflow-y-auto overscroll-contain p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] focus-visible:-outline-offset-2"
+            >
+              {panel}
+            </div>
           </SheetContent>
         </Sheet>
       ) : null}

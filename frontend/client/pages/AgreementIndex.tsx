@@ -5,10 +5,10 @@ import { ArrowRight } from "lucide-react";
 import { AgreementIndexOverview } from "@/components/AgreementIndexOverview";
 import { PageShell } from "@/components/PageShell";
 import { Button } from "@/components/ui/button";
-import { Eyebrow } from "@/components/ui/eyebrow";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAgreementSummary } from "@/hooks/use-agreement-summary";
 import { formatCount, formatDateValue } from "@/lib/format-utils";
+import { published } from "@/lib/published-release";
 
 const BROWSE_DEALS_HREF = "/search?mode=transactions";
 
@@ -16,7 +16,7 @@ const BROWSE_DEALS_HREF = "/search?mode=transactions";
 const formatCountOrDash = (value: number | null | undefined) =>
   typeof value === "number" ? formatCount(value) : "—";
 
-function StatCard({
+function DatasetTotal({
   label,
   value,
   description,
@@ -28,9 +28,9 @@ function StatCard({
   loading: boolean;
 }) {
   return (
-    <div className="rounded-xl border border-border bg-card shadow-raised p-5">
-      <Eyebrow>{label}</Eyebrow>
-      <div className="mt-2 flex min-h-8 items-center text-2xl font-semibold tabular-nums text-foreground">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-4 sm:block sm:py-6">
+      <dt className="text-sm font-medium">{label}</dt>
+      <dd className="col-start-2 row-span-2 row-start-1 flex min-h-8 items-center text-xl font-[540] tracking-[-0.045em] tabular-nums sm:my-1 sm:min-h-[1lh] sm:text-[clamp(1.5rem,3vw,2.5rem)] sm:leading-tight">
         {loading ? (
           <>
             <Skeleton className="h-7 w-28" />
@@ -39,15 +39,15 @@ function StatCard({
         ) : (
           value
         )}
-      </div>
-      <p className="mt-1 text-xs text-muted-foreground">{description}</p>
+      </dd>
+      <dd className="text-xs text-muted-foreground">{description}</dd>
     </div>
   );
 }
 
 export default function AgreementIndex() {
   const { summary, isLoading, error } = useAgreementSummary();
-  // Every stat card counts processed agreements: the ones users can browse and search.
+  // Processed agreements are the ones users can browse and search.
   const processed = error ? null : (summary?.processed_agreements ?? null);
   const ingested = error ? null : (summary?.agreements ?? null);
   const sections = error ? null : (summary?.sections ?? null);
@@ -58,7 +58,10 @@ export default function AgreementIndex() {
       layout="data"
       title="Agreement Index"
       description={
-        <span className="prose-copy">Explore our deal dataset.</span>
+        <span className="prose-copy">
+          Coverage of merger and acquisition agreements filed with the SEC since 2000.
+          The filing year can differ from the year a deal was announced or closed.
+        </span>
       }
       actions={
         <Button asChild>
@@ -69,37 +72,49 @@ export default function AgreementIndex() {
         </Button>
       }
     >
-      <section aria-label="Dataset totals" aria-busy={isLoading} className="mb-8">
-        <div className="grid gap-4 md:grid-cols-3">
-          <StatCard
+      <section aria-label="Dataset totals" aria-busy={isLoading}>
+        <dl className="grid divide-y border-t sm:grid-cols-3 sm:gap-5 sm:divide-y-0">
+          <DatasetTotal
             label="Agreements"
-            value={formatCountOrDash(processed)}
-            description="Processed and searchable"
+            value={processed === null ? "—" : <span className="text-vermilion">{formatCount(processed)}</span>}
+            description={processed !== null && ingested !== null
+              ? `Searchable · ${formatCount(ingested)} ingested`
+              : "Processed and searchable"}
             loading={isLoading}
           />
-          <StatCard
+          <DatasetTotal
             label="Sections"
             value={formatCountOrDash(sections)}
             description="Indexed across processed agreements"
             loading={isLoading}
           />
-          <StatCard
+          <DatasetTotal
             label="Latest filing"
             value={latestFilingDate ? formatDateValue(latestFilingDate) : "—"}
             description="Most recent filing ingested"
             loading={isLoading}
           />
-        </div>
-        <p className="mt-3 min-h-5 text-sm text-muted-foreground" aria-live="polite">
-          {error
-            ? "Dataset totals are unavailable right now."
-            : processed !== null && ingested !== null
-              ? `${formatCountOrDash(processed)} agreements processed and searchable of ${formatCountOrDash(ingested)} ingested.`
-              : null}
-        </p>
+        </dl>
+        {error && (
+          <p className="mb-4 text-sm text-muted-foreground" role="status">
+            Dataset totals are unavailable right now.
+          </p>
+        )}
       </section>
 
       <AgreementIndexOverview />
+      <div className="prose-copy space-y-2 text-sm text-muted-foreground [&_a]:underline [&_a]:underline-offset-4">
+        {published && (
+          <p>
+            The <Link to="/bulk-data">{formatDateValue(published.version)} release</Link> contains{" "}
+            {formatCount(published.count)} searchable agreements and {formatCount(published.sections)} sections.
+          </p>
+        )}
+        <p>
+          Check <Link to="/sources-methods">sources and methods</Link> before comparing{" "}
+          <Link to="/trends-analyses">M&amp;A trends</Link> or <Link to="/leaderboards">law firm rankings</Link>.
+        </p>
+      </div>
     </PageShell>
   );
 }

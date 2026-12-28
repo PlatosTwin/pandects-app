@@ -16,7 +16,7 @@ Each area has its own guide: `backend/ARCHITECTURE.md`, `frontend/ARCHITECTURE.m
 | `frontend/` | Vite + React web app, served by nginx | Fly |
 | `docs/` | Docusaurus guides and API reference | Fly |
 | `emails/` | React Email templates and Resend sync | Inside the backend image, which renders the templates at runtime; the Resend sync runs on the maintainer's machine |
-| `branding/` | Shared brand links, tokens and logos | Build input for `frontend/` and `docs/` |
+| `branding/` | Shared links, docs colors and master logos | Both builds read `links.json`. Only the docs import `tokens.css`. See [branding/README.md](branding/README.md). |
 | `examples/` | Public notebooks that call the API | Anywhere |
 | `marketplace/` | Listing material for MCP directories | Not deployed |
 | `paper/` | The Pandects paper (LaTeX) and its plots | Not deployed |
@@ -97,8 +97,9 @@ Run the checks for each area you change. Each command runs from the repo root un
 |---|---|
 | Backend tests | `SKIP_MAIN_DB_REFLECTION=1 backend/venv/bin/python -m unittest discover -s backend/tests -t . -v` |
 | Backend types | `backend/venv/bin/python -m basedpyright -p backend/pyrightconfig.json` |
+| Backend and bulk lint | `make backend-lint` |
 | OpenAPI specs | `backend/venv/bin/python -m backend.scripts.export_openapi --check` |
-| Frontend | `cd frontend && npm ci && npm run check:api && npm test && npm run typecheck && npm run lint && npm run build` |
+| Frontend | `cd frontend && npm ci && npm run check:api && npm test && npm run typecheck && npm run lint && npm run check:unused && npm run build` |
 | ETL tests | `cd etl && .venv/bin/python -m unittest discover -s tests` |
 | ETL types | `cd etl && .venv/bin/basedpyright -p .` (settings in `[tool.basedpyright]` in `etl/pyproject.toml`) |
 | ETL lint | `uv tool run ruff@0.17.7 check etl` (settings in the root `ruff.toml`) |
@@ -116,14 +117,16 @@ Safe to run at any time:
 
 - every command in "Checks";
 - `python -m backend.scripts.export_openapi`, `npm run gen:api`, `npm run compute:csp`, `python3 bulk/changelog/render_changelog.py render`;
-- the local dev servers: `make dev-backend-safe`, `npm run dev` in `frontend/`, `yarn start` in `docs/`.
+- `npm run dev` in `frontend/` and `yarn start` in `docs/`.
+
+Before starting Flask, follow [Run the local API](backend/README.md#run-the-local-api) to set the main and auth connections to SQLite. `make dev-backend-safe` skips main database reflection and still reads the configured database URIs.
 
 Never run without the maintainer:
 
 - `bulk/push_to_r2.sh`: dumps the database and publishes to R2;
 - `bulk/restore_prod.sh`: restores the production database;
 - `flyctl` or `fly` commands, and manual runs (`workflow_dispatch`) of deploy workflows;
-- `backend/nuke_auth_postgres.py`: deletes every row in the auth database;
+- `pg/nuke_auth_postgres.py` clears auth Postgres tables when confirmed. It keeps `alembic_version` by default.
 - `bulk/schema_docs/generate_schema_docs.py` and any command that writes to a database;
 - materializing an ETL asset or job that calls a paid API: pre-processing (TypeSafe), AI repair, XML verify and the repair cycle, transaction metadata, embeddings (see `etl/ARCHITECTURE.md`);
 - any script that calls OpenAI, Voyage, TypeSafe or DeepSeek.

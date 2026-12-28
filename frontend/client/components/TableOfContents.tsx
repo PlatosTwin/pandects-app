@@ -207,7 +207,8 @@ export function TableOfContents({
           className={cn(
             "flex w-full items-start gap-2 rounded-md px-2.5 py-1.5 text-left text-sm text-foreground transition-colors",
             "hover:bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-            (isActive || isTarget) && "bg-primary/10 text-primary font-medium",
+            hasChildren && "font-medium",
+            (isActive || isTarget) && "bg-primary/10 font-medium text-primary hover:bg-primary/10",
             depth > 0 && "ml-3 w-[calc(100%-0.75rem)]",
           )}
           onClick={() => {
@@ -244,7 +245,7 @@ export function TableOfContents({
           </span>
           {isMatched ? (
             <span
-              className="mt-[0.45em] h-1.5 w-1.5 shrink-0 rounded-full bg-primary"
+              className="mt-[0.45em] h-1.5 w-1.5 shrink-0 rounded-full bg-vermilion"
               title="Matched"
             >
               <span className="sr-only">(matched)</span>
@@ -356,7 +357,7 @@ function findAndExpandParents(
 }
 
 // The TOC's scroll container differs by surface: the component root when
-// scrollable, otherwise an ancestor (the desktop sidebar `<aside>`).
+// scrollable, otherwise an ancestor in the desktop sidebar.
 function findScrollContainer(element: HTMLElement): HTMLElement | null {
   let node = element.parentElement;
   while (node) {

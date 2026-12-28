@@ -1,6 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
 import { eyebrowClassName } from "@/components/ui/eyebrow";
-import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -44,20 +43,20 @@ export function UsageCard({
   accountWakeLoading,
 }: UsageCardProps) {
   return (
-    <Card className="p-6">
+    <section className="min-w-0 border-t border-border pt-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <h2 className="text-xl font-semibold">Usage</h2>
+        <div className="min-w-0 wrap-anywhere">
+          <h2>Usage</h2>
           <p className="mt-1 text-sm prose-copy">
             Total in selected {USAGE_RANGE_LABELS[usagePeriod]} period:{" "}
-            {formatCount(usageTotal)} API requests.
+            <span className="font-semibold tabular-nums text-vermilion">{formatCount(usageTotal)}</span> API requests.
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
             Showing: {selectedUsageKeyLabel}
           </p>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-[auto_minmax(0,260px)] sm:items-end">
+        <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-[auto_minmax(0,260px)] sm:items-end">
           <div className="flex flex-col gap-1">
             <span className={eyebrowClassName}>
               Range
@@ -122,7 +121,7 @@ export function UsageCard({
         </div>
       </div>
 
-      <div className="mt-4 rounded-lg border border-border bg-muted/20 p-3">
+      <div className="mt-5 min-w-0">
         {accountDataBootstrapping || accountWakeLoading ? (
           <div role="status" aria-live="polite" className="text-sm text-muted-foreground">
             {accountWakeLoading ? AUTH_WAKEUP_MESSAGE : "Loading usage…"}
@@ -202,6 +201,6 @@ export function UsageCard({
           </>
         )}
       </div>
-    </Card>
+    </section>
   );
 }

@@ -1,13 +1,14 @@
 ---
 id: error-model
-title: Error Models
-description: The error envelope, its codes, and how to handle them.
+title: REST API errors and retries
+sidebar_label: Error Models
+description: Interpret Pandects HTTP status codes, validation errors, rate limits and OAuth failures. Learn when to retry a request.
 sidebar_position: 3
 ---
 
-# Error Models
+# REST API errors and retries
 
-Every non-`2xx` response from a `/v1` endpoint has the same JSON body:
+Error responses from the public data endpoints include an `error` code and a `message`. For example, a request with an invalid page size can return this JSON:
 
 ```json
 {
@@ -40,14 +41,15 @@ Any other status uses the snake_case form of its HTTP reason phrase (for example
 Some endpoints return a more specific code for a condition the status alone does not describe:
 
 - Sign-in and account endpoints: `captcha_required`, `captcha_failed`, `legal_required`, `auth_failed`.
-- The OAuth authorization endpoint for MCP clients redirects with RFC 6749 codes in the redirect query (`invalid_request`, `invalid_scope`, `unsupported_response_type`). The OAuth token and client-registration endpoints use the generic codes above.
+- The OAuth authorization endpoint can redirect with an error such as `invalid_request`, `invalid_scope` or `unsupported_response_type`.
+- The OAuth token and client-registration endpoints use OAuth error codes such as `invalid_grant` and `invalid_client_metadata`. They include `error_description` alongside `error` and `message`.
 
-The MCP endpoint (`/mcp`) does not use this envelope; it returns JSON-RPC 2.0 error objects (see the MCP technical details).
+For JSON-RPC errors from `/mcp`, see [MCP tool error codes](../mcp/technical-details.md#tool-error-codes).
 
 ## Client recommendations
 
 - Validate parameter types before sending requests, and send repeated list parameters using repeated query keys (form style). Retry a `422` only after correcting input.
-- Retry `429`, `500`, and `503` with bounded backoff and jitter; honor `Retry-After` on `429`.
+- Retry `429`, `500` and `503` with bounded backoff and jitter. Honor `Retry-After` when present.
 - Do not retry other `4xx` responses unchanged.
 - Log the endpoint, status, `error`, and `message`.
 - Fail closed for downstream writes if agreement or section payloads are incomplete.

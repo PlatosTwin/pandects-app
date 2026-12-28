@@ -8,12 +8,15 @@ import NavigationMobileMenu from "./NavigationMobileMenu";
 import Footer from "../Footer";
 import { AuthMenu } from "../auth/AuthMenu";
 import {
+  DOCS_HOME_URL,
+  DOCS_MCP_SETUP_URL,
   FOOTER_COLUMNS,
   LEGAL_LINKS,
   NAV_GROUPS,
   PROJECT_LINKS,
   SEARCH_LINK,
   isGroupActive,
+  linkKey,
 } from "../navigation-links";
 
 type AuthStatus = "loading" | "anonymous" | "authenticated";
@@ -54,12 +57,12 @@ function triggerTag(markup: string, label: string): string {
 }
 
 describe("Navigation menus", () => {
-  it("renders Search, the three groups and an external Docs link on desktop", () => {
-    const markup = render(createElement(NavigationDesktopMenus));
+  const desktopMenus = createElement(NavigationDesktopMenus, { desktop: true });
 
-    for (const group of NAV_GROUPS) {
-      expect(markup).toContain(`>${group.label}<svg`);
-    }
+  it("leads with Data and Explore, with Docs, About and Search after them", () => {
+    const markup = render(desktopMenus);
+
+    expect(markup).toMatch(/>Data<svg.*>Explore<svg.*>Docs<.*>About<.*>Search</);
     expect(markup).not.toContain(">Project<");
     expect(markup).toContain("/docs/guides/getting-started");
     expect(markup).toMatch(
@@ -69,8 +72,41 @@ describe("Navigation menus", () => {
     expect(markup).not.toContain('href="/examples"');
   });
 
+  it("prioritizes MCP, the REST API and bulk data, and keeps the research pages together", () => {
+    const [data, explore] = NAV_GROUPS;
+    expect(data.links.slice(0, 3).map(linkKey)).toEqual([
+      DOCS_MCP_SETUP_URL,
+      DOCS_HOME_URL,
+      "/bulk-data",
+    ]);
+    expect(explore.links.map(linkKey)).toEqual([
+      "/agreement-index",
+      "/taxonomy",
+      "/trends-analyses",
+      "/leaderboards",
+    ]);
+  });
+
+  it("puts the same two dividers between links in the header and footer More menu", () => {
+    for (const groups of [NAV_GROUPS, FOOTER_COLUMNS]) {
+      const dividers = groups.flatMap(({ links }) =>
+        links.flatMap((link, i) =>
+          link.dividerAfter ? [[link.label, links[i + 1]?.label]] : [],
+        ),
+      );
+      expect(dividers).toEqual([
+        ["Bulk Data", "Data schema"],
+        ["Taxonomy", "Trends & Analyses"],
+      ]);
+    }
+    const footer = render(createElement(Footer));
+    expect(footer.match(/<hr\b/g)).toHaveLength(2);
+    expect(footer).toMatch(/>Bulk Data<\/span><\/a><hr\b/);
+    expect(footer).toMatch(/>Taxonomy<\/span><\/a><hr\b/);
+  });
+
   it("marks the current top-level link with aria-current and the bottom indicator", () => {
-    const markup = render(createElement(NavigationDesktopMenus), { path: "/search" });
+    const markup = render(desktopMenus, { path: "/search" });
     const searchTag = markup.match(/<a[^>]*href="\/search"[^>]*>/)?.[0] ?? "";
 
     expect(searchTag).toContain('aria-current="page"');
@@ -83,7 +119,7 @@ describe("Navigation menus", () => {
     (_label, group) => {
       const first = group.links.find((link) => link.kind === "internal");
       if (!first || first.kind !== "internal") throw new Error("no internal link");
-      const markup = render(createElement(NavigationDesktopMenus), { path: first.to });
+      const markup = render(desktopMenus, { path: first.to });
 
       for (const other of NAV_GROUPS) {
         const tag = triggerTag(markup, other.label);
@@ -98,8 +134,8 @@ describe("Navigation menus", () => {
   );
 
   it("offers Search without a sign-in requirement to visitors", () => {
-    for (const component of [NavigationDesktopMenus, Footer]) {
-      const markup = render(createElement(component), { auth: "anonymous" });
+    for (const element of [desktopMenus, createElement(Footer)]) {
+      const markup = render(element, { auth: "anonymous" });
       expect(markup).toContain('href="/search"');
       expect(markup).not.toContain("(sign-in required)");
     }
@@ -121,7 +157,7 @@ describe("Navigation menus", () => {
     expect(markup).not.toContain('href="/favorites"');
   });
 
-  it("keeps the mobile bar to the menu button", () => {
+  it("keeps sign-in inside the mobile menu", () => {
     const markup = render(createElement(NavigationMobileMenu));
 
     expect(markup).toContain('aria-label="Open menu"');
@@ -129,13 +165,25 @@ describe("Navigation menus", () => {
     expect(markup).not.toContain(">Sign in<");
   });
 
-  it("renders the theme toggle in the desktop bar", () => {
-    const markup = render(createElement(NavigationDesktopMenus));
-    expect(markup).toContain('aria-label="Theme: System"');
+  it("keeps search and theme in the compact bar without mounting the lazy account menu", () => {
+    const compact = render(createElement(NavigationDesktopMenus, { desktop: false }));
+    expect(compact).toContain('href="/search"');
+    expect(compact).toContain('aria-label="Theme: System"');
+    expect(compact).not.toContain("animate-pulse");
+    expect(render(desktopMenus)).toContain("animate-pulse");
   });
 
-  it("renders footer columns, legal and license links from the shared lists", () => {
+  it("prerenders footer, project and legal links before navigation scripts load", () => {
     const markup = render(createElement(Footer));
+
+    expect(markup).toContain('href="/sources-methods"');
+    expect(markup).toContain('href="/feedback"');
+    expect(markup).toContain('href="/support"');
+    expect(markup).toContain('aria-label="Read beta notice"');
+    expect(markup).toContain('/tree/main/examples');
+    for (const link of NAV_GROUPS.flatMap((group) => group.links)) {
+      expect(markup).toContain(`href="${linkKey(link)}"`);
+    }
 
     for (const column of FOOTER_COLUMNS) {
       expect(markup).toContain(`>${column.heading}</h2>`);

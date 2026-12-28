@@ -28,6 +28,7 @@ RUN npm ci --include=dev
 COPY frontend ./
 COPY LICENSE.md /app/LICENSE.md
 COPY branding /app/branding
+COPY bulk/changelog/changelog.yml /app/bulk/changelog/changelog.yml
 
 # Build application
 RUN npm run build

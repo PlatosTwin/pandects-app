@@ -11,7 +11,7 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-6 changes: 4 notable, 2 minor.
+7 changes: 4 notable, 3 minor.
 
 ### Notable (4)
 
@@ -31,7 +31,7 @@ the MCP surface. Machine-readable version:
 
   Before, interpretation was present only when an ID was not recognized. Now it is present whenever standard_id (list_agreements) or tax_standard_id (search_tax_clauses) is set, and its notes say that labels cover part of the agreements. The keys unrecognized_standard_ids and unrecognized_tax_standard_ids are present only when an ID was not recognized. A client that read the presence of interpretation as an error must check these keys instead.
 
-### Minor (2)
+### Minor (3)
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 
@@ -42,6 +42,10 @@ the MCP surface. Machine-readable version:
 - **MCP:** submit_feedback is now user-initiated: the server asks the agent to send feedback only when the user asks or agrees; the tool's inputs and outputs are unchanged.
 
   The server instructions, the submit_feedback description and selection hint, the feedback_note and feedback workflow in get_server_capabilities, and the result message no longer ask the agent to report friction as it happens or to file a session-end wrap-up. They now ask the agent to send a note when the user asks to report something, or after the user agrees to the agent's offer. The feedback workflow is renamed "report friction or gaps when the user asks", and the result message is now "Feedback recorded. Thank you." The tool's arguments, output schema and scope are unchanged. MCP access also ends at once when a user deletes their Pandects account.
+
+- **Docs:** Clarify when the API returns the release hash.
+
+  The API can omit X-Pandects-Dump-Hash and dump_version if the release manifest is unavailable. This corrects the documentation. API behavior is unchanged.
 
 ## 2026-12-26 — released 2026-12-27
 

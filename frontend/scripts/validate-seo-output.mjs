@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { PRERENDER_ROUTES } from "../shared/route-manifest.mjs";
+import { PRERENDER_ROUTES, SITEMAP_ROUTES } from "../shared/route-manifest.mjs";
+import { PUBLIC_ORIGIN } from "./public-origin.mjs";
 
 const spaDir = path.resolve("dist/spa");
 const prerenderDir = path.join(spaDir, "prerender");
@@ -9,6 +10,15 @@ const failures = [];
 
 assert(shellHtml.includes("<!-- SEO:BEGIN -->") && shellHtml.includes("<!-- SEO:END -->"),
   "dist/spa/index.html is missing SEO block markers.");
+assert(shellHtml.includes('name="robots" content="noindex,follow"') && !shellHtml.includes('rel="canonical"'),
+  "The runtime shell should be noindex without a shared canonical URL.");
+const sitemap = fs.readFileSync(path.join(spaDir, "sitemap.xml"), "utf-8");
+const locations = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map((match) => match[1]);
+assert(locations.length === SITEMAP_ROUTES.length, "Unexpected number of URLs in the sitemap.");
+for (const route of SITEMAP_ROUTES) {
+  assert(route.indexable && locations.includes(PUBLIC_ORIGIN + route.pathname),
+    `Invalid or missing sitemap URL for ${route.pathname}.`);
+}
 
 for (const route of PRERENDER_ROUTES) {
   const filePath = path.join(prerenderDir, route.prerenderFilename);
@@ -18,6 +28,14 @@ for (const route of PRERENDER_ROUTES) {
   }
 
   const html = fs.readFileSync(filePath, "utf-8");
+  assert(html.includes(`rel="canonical" href="${PUBLIC_ORIGIN}${route.pathname}"`),
+    `Wrong canonical URL for ${route.pathname}.`);
+  assert(html.includes(`name="robots" content="${route.robots}"`), `Wrong robots policy for ${route.pathname}.`);
+  const json = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1];
+  if (json) {
+    const ids = JSON.parse(json)["@graph"].map((node) => node["@id"]);
+    assert(ids.every(Boolean) && new Set(ids).size === ids.length, `Invalid JSON-LD IDs for ${route.pathname}.`);
+  }
   assert(!html.includes('<div id="root"></div>'), `${route.pathname} prerendered output has an empty root.`);
   assert(!html.includes('data-msg="'), `${route.pathname} prerendered output contains a React server-render error marker.`);
   assert(!html.includes("<!--$!-->"), `${route.pathname} prerendered output contains a React error suspense marker.`);

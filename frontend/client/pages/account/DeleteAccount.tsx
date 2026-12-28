@@ -1,7 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
 import type { NavigateFunction } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -28,7 +27,7 @@ export function DeleteAccountCard({
   setDeleteDialogOpen,
 }: DeleteAccountCardProps) {
   return (
-    <Card className="border-destructive/40 p-6">
+    <section className="border-t border-destructive/40 pt-6">
       <h2 className="text-xl font-semibold text-destructive">
         Delete account
       </h2>
@@ -49,7 +48,7 @@ export function DeleteAccountCard({
           Delete account
         </Button>
       </div>
-    </Card>
+    </section>
   );
 }
 

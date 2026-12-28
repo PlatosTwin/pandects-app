@@ -155,7 +155,7 @@ export function SearchPagination({
 
         {/* Results info. Not a live region: the results header already
           announces counts. */}
-        <div className="whitespace-nowrap text-sm text-muted-foreground">
+        <div className="text-sm tabular-nums text-muted-foreground">
           {formatNumber(startResult)}–{formatNumber(endResult)} of{" "}
           {totalCountIsApproximate ? "about " : ""}
           {formatNumber(totalCount)}

@@ -10,6 +10,7 @@ import {
 } from "recharts";
 
 import { formatPercent } from "@/lib/format-utils";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 import {
   CHART_GRID_STROKE,
@@ -121,7 +122,7 @@ function TrendsMedianBandTooltipContent({
   ) => (
     <div className="space-y-1">
       <div className="font-medium text-foreground">{title}</div>
-      <div className="font-mono text-xs text-muted-foreground">
+      <div className="text-xs tabular-nums text-muted-foreground">
         P25 {p25 !== null ? valueFormatter(p25) : "—"} · Median{" "}
         {median !== null ? valueFormatter(median) : "—"} · P75{" "}
         {p75 !== null ? valueFormatter(p75) : "—"}
@@ -157,6 +158,10 @@ export function TrendsStackedShareAreaChart({
   tableId,
   valueFormatter,
 }: TrendsStackedShareAreaChartProps) {
+  // Recharts subtracts the legend from the plot height. Long industry names
+  // can use nearly the entire plot on a phone.
+  const isMobile = useIsMobile();
+  const separateLegend = isMobile && series.length > 2;
   const chartConfig = useMemo<ChartConfig>(
     () =>
       series.reduce<ChartConfig>((acc, item) => {
@@ -197,7 +202,7 @@ export function TrendsStackedShareAreaChart({
   return (
     <div className={cn("min-w-0", className)}>
       <ChartContainer
-        className="h-[260px] w-full min-w-0 aspect-auto sm:h-[320px] lg:h-[360px]"
+        className="h-[260px] w-full min-w-0 aspect-auto tabular-nums sm:h-[320px] lg:h-[360px]"
         config={chartConfig}
         role="img"
         aria-label={ariaLabel}
@@ -240,28 +245,31 @@ export function TrendsStackedShareAreaChart({
             tickFormatter={(value) => `${Math.round(Number(value))}%`}
           />
           <ChartTooltip
+            position={isMobile ? { x: 0 } : undefined}
+            wrapperStyle={isMobile ? { width: "100%" } : undefined}
             content={
               <ChartTooltipContent
+                className={isMobile ? "grid-cols-1 [&>div]:min-w-0 [&>div]:grid-cols-1" : undefined}
                 indicator="dashed"
                 labelFormatter={(_, payload) => {
                   const year = payload?.[0]?.payload?.year;
                   return `Filing year ${year ?? "—"}`;
                 }}
                 formatter={(value, _name, item) => {
-                  const indicatorColor = item?.payload?.fill || item?.color;
                   const payload = item?.payload as
                     | { year?: number }
                     | undefined;
                   const year = Number(payload?.year ?? NaN);
                   const dataKey =
                     typeof item.dataKey === "string" ? item.dataKey : "";
+                  const indicatorColor = chartConfig[dataKey]?.color ?? item.color;
                   const rawRow = Number.isFinite(year) ? dataByYear.get(year) : undefined;
                   const rawValue = Number(
                     rawRow && dataKey ? (rawRow[dataKey] ?? 0) : 0,
                   );
 
                   return (
-                    <div className="flex w-full max-w-[24rem] items-center gap-3">
+                    <div className="flex min-w-0 w-full max-w-[24rem] items-center gap-2 sm:gap-3">
                       <span
                         className="inline-block h-2.5 w-2.5 shrink-0 rounded-[2px]"
                         style={
@@ -274,11 +282,11 @@ export function TrendsStackedShareAreaChart({
                       <span className="min-w-0 flex-1 truncate text-left text-foreground">
                         {item.name}
                       </span>
-                      <span className="shrink-0 text-right font-mono font-medium tabular-nums text-foreground">
+                      <span className="shrink-0 text-right font-medium tabular-nums text-foreground">
                         {valueFormatter(rawValue)}
                       </span>
-                      <span className="shrink-0 text-right font-mono text-xs tabular-nums text-muted-foreground">
-                        {formatPercent(Number(value))} of year
+                      <span className="shrink-0 text-right text-xs tabular-nums text-muted-foreground">
+                        {formatPercent(Number(value))}<span className="max-sm:sr-only"> of year</span>
                       </span>
                     </div>
                   );
@@ -286,11 +294,13 @@ export function TrendsStackedShareAreaChart({
               />
             }
           />
-          <ChartLegend
-            content={
-              <ChartLegendContent className="flex-wrap justify-start gap-x-4 gap-y-1 sm:justify-center" />
-            }
-          />
+          {!separateLegend && (
+            <ChartLegend
+              content={
+                <ChartLegendContent className="flex-wrap justify-start gap-x-4 gap-y-1 sm:justify-center" />
+              }
+            />
+          )}
           {series.map((item) => (
             <Area
               key={item.key}
@@ -307,6 +317,16 @@ export function TrendsStackedShareAreaChart({
           ))}
         </AreaChart>
       </ChartContainer>
+      {separateLegend && (
+        <ul className="mt-3 grid gap-x-4 gap-y-2 text-xs sm:grid-cols-2">
+          {series.map(({ key, color, label }) => (
+            <li key={key} className="flex items-baseline gap-2 wrap-anywhere">
+              <span aria-hidden="true" className="size-2 shrink-0 rounded-[2px]" style={{ backgroundColor: color }} />
+              {label}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
@@ -319,6 +339,7 @@ export function TrendsMedianBandChart({
   tableId,
   valueFormatter,
 }: TrendsMedianBandChartProps) {
+  const isMobile = useIsMobile();
   const yearAxisGuides = useMemo(
     () => buildYearAxisGuides(data),
     [data],
@@ -327,7 +348,7 @@ export function TrendsMedianBandChart({
   return (
     <div className={cn("min-w-0", className)}>
       <ChartContainer
-        className="h-[260px] w-full min-w-0 aspect-auto sm:h-[320px] lg:h-[360px]"
+        className="h-[260px] w-full min-w-0 aspect-auto tabular-nums sm:h-[320px] lg:h-[360px]"
         config={MEDIAN_CHART_CONFIG}
         role="img"
         aria-label={ariaLabel}
@@ -366,7 +387,11 @@ export function TrendsMedianBandChart({
             width={68}
             tickFormatter={(value) => valueFormatter(Number(value))}
           />
-          <ChartTooltip content={<TrendsMedianBandTooltipContent valueFormatter={valueFormatter} />} />
+          <ChartTooltip
+            position={isMobile ? { x: 0 } : undefined}
+            wrapperStyle={isMobile ? { width: "100%" } : undefined}
+            content={<TrendsMedianBandTooltipContent valueFormatter={valueFormatter} />}
+          />
           <ChartLegend
             content={
               <ChartLegendContent className="flex-wrap justify-start gap-x-4 gap-y-1 sm:justify-center" />
@@ -452,7 +477,7 @@ export function TrendsPercentLineChart({
   return (
     <div className={cn("min-w-0", className)}>
       <ChartContainer
-        className="h-[220px] w-full min-w-0 aspect-auto sm:h-[280px] lg:h-[320px]"
+        className="h-[220px] w-full min-w-0 aspect-auto tabular-nums sm:h-[280px] lg:h-[320px]"
         config={{
           share: {
             label: "Share",
@@ -508,7 +533,7 @@ export function TrendsPercentLineChart({
                   return `Filing year ${year ?? "—"}`;
                 }}
                 formatter={(value) => (
-                  <span className="font-mono font-medium tabular-nums text-foreground">
+                  <span className="font-medium tabular-nums text-foreground">
                     {formatPercent(Number(value))}
                   </span>
                 )}

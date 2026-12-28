@@ -187,6 +187,26 @@ describe("Taxonomy page", () => {
     fireEvent.click(screen.getByRole("button", { name: /try again/i }));
     expect(retry).toHaveBeenCalledTimes(1);
   });
+
+  it("leaves the phone search results in place while inspecting a node", async () => {
+    renderPage();
+    const query = screen.getByRole("textbox", { name: "Find a section class" });
+    fireEvent.change(query, { target: { value: "authorized" } });
+    const result = await screen.findByRole("button", { name: /View clause: .*Authorized Capital/ });
+    const node = document.getElementById("taxonomy-l3-L3-AUTH")!;
+    node.scrollIntoView = vi.fn();
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(result);
+      expect(screen.getByRole("dialog", { name: "Taxonomy" })).toBeTruthy();
+      vi.advanceTimersByTime(100);
+      expect(node.scrollIntoView).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+      expect(screen.getByDisplayValue("authorized")).toBe(query);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("a level 2 entry without children", () => {

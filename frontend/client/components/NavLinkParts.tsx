@@ -1,6 +1,6 @@
 import { forwardRef, useContext, type ComponentPropsWithoutRef } from "react";
 import { Link } from "react-router-dom";
-import { ExternalLink } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { AuthContext } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 import type { NavLinkItem } from "@/components/navigation-links";
@@ -21,8 +21,8 @@ export function NavLinkContent({ link }: { link: NavLinkItem }) {
       <span>{link.label}</span>
       {link.kind === "external" && (
         <>
-          <ExternalLink
-            className="h-3 w-3 shrink-0 text-muted-foreground"
+          <ArrowUpRight
+            className="size-3.5 shrink-0"
             aria-hidden="true"
           />
           <span className="sr-only">(opens in a new tab)</span>
@@ -89,7 +89,7 @@ export function AvatarInitial({
     <span
       aria-hidden="true"
       className={cn(
-        "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary ring-1 ring-inset ring-primary/20",
+        "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold text-foreground ring-1 ring-inset ring-border",
         className,
       )}
     >

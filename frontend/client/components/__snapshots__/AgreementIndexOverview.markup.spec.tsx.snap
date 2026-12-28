@@ -1,27 +1,27 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`AgreementIndexOverview markup > renders the same markup for data after the split with empty coverage 1`] = `
-"<div class="space-y-6">
-<section aria-labelledby="_r_e_" class="rounded-xl border border-border bg-card shadow-raised p-4 sm:p-6">
-<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+"<div class="space-y-8">
+<section aria-labelledby="_r_e_" class="min-w-0 border-t pt-5 sm:pt-6">
+<div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
-<h2 id="_r_e_" class="text-lg font-semibold tracking-tight text-foreground">Processing status</h2>
-<div class="mt-1 text-sm text-muted-foreground">
+<h2 id="_r_e_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Processing status</h2>
+<div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
 <span id="_r_a_" class="prose-copy">Every ingested agreement by pipeline stage and filing year. Staged agreements have not finished processing. Agreements awaiting validation failed one of our automated checks or have not been checked yet. Search results and the API's <span class="font-mono text-foreground">/v1/sections/*</span> and <span class="font-mono text-foreground">/v1/agreements/*</span> routes include an agreement only when its latest XML has passed validation.</span>
 </div>
 </div>
 </div>
-<div class="mt-4 min-w-0">
+<div class="mt-5 min-w-0">
 <div class="flex flex-col gap-4">
 <div>
-<div class="grid gap-2 sm:hidden">
-<dl class="rounded-lg border border-border p-3">
-<dt class="text-xs font-semibold text-muted-foreground">Staged</dt>
-<dd class="mt-1 text-base font-semibold text-foreground">40</dd>
+<div class="grid grid-cols-2 gap-x-4 border-y sm:hidden">
+<dl class="min-w-0 py-3">
+<dt class="text-xs font-medium text-muted-foreground">Staged</dt>
+<dd class="mt-1 text-lg font-[550] tracking-tight tabular-nums text-foreground">40</dd>
 <dd class="text-xs text-muted-foreground">1.7% of total</dd>
 </dl>
-<dl class="rounded-lg border border-border p-3">
-<dt class="text-xs font-semibold text-muted-foreground">
+<dl class="min-w-0 py-3">
+<dt class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>Awaiting validation</span>
 <span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] max-w-[360px] overflow-y-auto text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] w-[min(24rem,calc(100vw-2rem))] max-w-[24rem] overflow-y-auto p-3 text-xs&quot;}" data-delay="0">
@@ -37,11 +37,11 @@ exports[`AgreementIndexOverview markup > renders the same markup for data after 
 </span>
 </span>
 </dt>
-<dd class="mt-1 text-base font-semibold text-foreground">34</dd>
+<dd class="mt-1 text-lg font-[550] tracking-tight tabular-nums text-foreground">34</dd>
 <dd class="text-xs text-muted-foreground">1.5% of total</dd>
 </dl>
-<dl class="rounded-lg border border-border p-3">
-<dt class="text-xs font-semibold text-muted-foreground">
+<dl class="min-w-0 py-3">
+<dt class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>Complete</span>
 <span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-w-[320px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;w-[min(20rem,calc(100vw-2rem))] p-3 text-xs&quot;}" data-delay="0">
@@ -50,16 +50,16 @@ exports[`AgreementIndexOverview markup > renders the same markup for data after 
 </span>
 </span>
 </dt>
-<dd class="mt-1 text-base font-semibold text-foreground">2,222</dd>
+<dd class="mt-1 text-lg font-[550] tracking-tight tabular-nums text-foreground">2,222</dd>
 <dd class="text-xs text-muted-foreground">96.8% of total</dd>
 </dl>
-<dl class="rounded-lg border border-border p-3">
-<dt class="text-xs font-semibold text-muted-foreground">Not paginated</dt>
-<dd class="mt-1 text-base font-semibold text-foreground">0</dd>
+<dl class="min-w-0 py-3">
+<dt class="text-xs font-medium text-muted-foreground">Not paginated</dt>
+<dd class="mt-1 text-lg font-[550] tracking-tight tabular-nums text-foreground">0</dd>
 <dd class="text-xs text-muted-foreground">0.0% of total</dd>
 </dl>
-<dl class="rounded-lg border border-border p-3">
-<dt class="text-xs font-semibold text-muted-foreground">
+<dl class="min-w-0 py-3">
+<dt class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>Metadata coverage</span>
 <span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] max-w-[340px] overflow-y-auto text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] w-[min(22rem,calc(100vw-2rem))] max-w-88 overflow-y-auto p-3 text-xs&quot;}" data-delay="0">
@@ -78,24 +78,24 @@ exports[`AgreementIndexOverview markup > renders the same markup for data after 
 </span>
 </span>
 </dt>
-<dd class="mt-1 text-base font-semibold text-foreground">1,234</dd>
+<dd class="mt-1 text-lg font-[550] tracking-tight tabular-nums text-foreground">1,234</dd>
 <dd class="text-xs text-muted-foreground">—% of searchable</dd>
 </dl>
-<dl class="rounded-lg border border-border p-3">
-<dt class="text-xs font-semibold text-muted-foreground">Taxonomy coverage</dt>
-<dd class="mt-1 text-base font-semibold text-foreground">456,789</dd>
+<dl class="min-w-0 py-3">
+<dt class="text-xs font-medium text-muted-foreground">Taxonomy coverage</dt>
+<dd class="mt-1 text-lg font-[550] tracking-tight tabular-nums text-foreground">456,789</dd>
 <dd class="text-xs text-muted-foreground">12.3% of sections</dd>
 </dl>
 </div>
-<div class="hidden overflow-x-auto rounded-lg border border-border sm:grid">
+<div class="hidden overflow-x-auto border-y sm:grid">
 <div class="grid min-w-[520px] grid-cols-4">
-<div class="p-4">
-<div class="text-xs font-semibold text-muted-foreground">Staged</div>
-<div class="mt-2 text-base font-semibold text-foreground">40</div>
+<div class="py-3 pr-3">
+<div class="text-xs font-medium text-muted-foreground">Staged</div>
+<div class="mt-2 text-lg font-[550] tracking-tight tabular-nums text-foreground">40</div>
 <div class="text-xs text-muted-foreground">1.7% of total</div>
 </div>
-<div class="p-4 border-l border-border">
-<div class="text-xs font-semibold text-muted-foreground">
+<div class="py-3 pr-3 border-l pl-4">
+<div class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>Awaiting validation</span>
 <span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] max-w-[360px] overflow-y-auto text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] w-[min(24rem,calc(100vw-2rem))] max-w-[24rem] overflow-y-auto p-3 text-xs&quot;}" data-delay="0">
@@ -111,11 +111,11 @@ exports[`AgreementIndexOverview markup > renders the same markup for data after 
 </span>
 </span>
 </div>
-<div class="mt-2 text-base font-semibold text-foreground">34</div>
+<div class="mt-2 text-lg font-[550] tracking-tight tabular-nums text-foreground">34</div>
 <div class="text-xs text-muted-foreground">1.5% of total</div>
 </div>
-<div class="p-4 border-l border-border">
-<div class="text-xs font-semibold text-muted-foreground">
+<div class="py-3 pr-3 border-l pl-4">
+<div class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>Complete</span>
 <span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-w-[320px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;w-[min(20rem,calc(100vw-2rem))] p-3 text-xs&quot;}" data-delay="0">
@@ -124,18 +124,18 @@ exports[`AgreementIndexOverview markup > renders the same markup for data after 
 </span>
 </span>
 </div>
-<div class="mt-2 text-base font-semibold text-foreground">2,222</div>
+<div class="mt-2 text-lg font-[550] tracking-tight tabular-nums text-foreground">2,222</div>
 <div class="text-xs text-muted-foreground">96.8% of total</div>
 </div>
-<div class="p-4 border-l border-border">
-<div class="text-xs font-semibold text-muted-foreground">Not paginated</div>
-<div class="mt-2 text-base font-semibold text-foreground">0</div>
+<div class="py-3 pr-3 border-l pl-4">
+<div class="text-xs font-medium text-muted-foreground">Not paginated</div>
+<div class="mt-2 text-lg font-[550] tracking-tight tabular-nums text-foreground">0</div>
 <div class="text-xs text-muted-foreground">0.0% of total</div>
 </div>
 </div>
 <div class="grid min-w-[520px] grid-cols-2 border-t border-border">
-<div class="p-4">
-<div class="text-xs font-semibold text-muted-foreground">
+<div class="py-3 pr-3">
+<div class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>Metadata coverage</span>
 <span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] max-w-[340px] overflow-y-auto text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] w-[min(22rem,calc(100vw-2rem))] max-w-88 overflow-y-auto p-3 text-xs&quot;}" data-delay="0">
@@ -154,12 +154,12 @@ exports[`AgreementIndexOverview markup > renders the same markup for data after 
 </span>
 </span>
 </div>
-<div class="mt-2 text-base font-semibold text-foreground">1,234</div>
+<div class="mt-2 text-lg font-[550] tracking-tight tabular-nums text-foreground">1,234</div>
 <div class="text-xs text-muted-foreground">—% of searchable</div>
 </div>
-<div class="p-4 border-l border-border">
-<div class="text-xs font-semibold text-muted-foreground">Taxonomy coverage</div>
-<div class="mt-2 text-base font-semibold text-foreground">456,789</div>
+<div class="py-3 pr-3 border-l pl-4">
+<div class="text-xs font-medium text-muted-foreground">Taxonomy coverage</div>
+<div class="mt-2 text-lg font-[550] tracking-tight tabular-nums text-foreground">456,789</div>
 <div class="text-xs text-muted-foreground">12.3% of sections</div>
 </div>
 </div>
@@ -240,9 +240,9 @@ exports[`AgreementIndexOverview markup > renders the same markup for data after 
  ]
 }</pre>
 <div>
-<div class="grid gap-2 sm:hidden">
-<dl class="rounded-lg border border-border p-3">
-<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+<div class="grid divide-y border-y sm:hidden">
+<div class="min-w-0 py-3">
+<div class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>Staging</span>
 <span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-[260px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;w-auto max-w-[260px] p-2 text-xs&quot;}" data-delay="0">
@@ -252,20 +252,20 @@ exports[`AgreementIndexOverview markup > renders the same markup for data after 
 </span>
 </span>
 </span>
-</dt>
-<div class="mt-2 grid grid-cols-2 gap-3">
+</div>
+<dl aria-label="Staging" class="mt-2 grid grid-cols-2 gap-3">
 <div>
-<dd class="text-xs uppercase tracking-wide text-muted-foreground">Staged</dd>
-<dd class="text-base font-semibold text-foreground">0</dd>
+<dt class="text-xs font-medium text-muted-foreground">Staged</dt>
+<dd class="text-lg font-[550] tracking-tight tabular-nums text-foreground">0</dd>
 </div>
 <div>
-<dd class="text-xs uppercase tracking-wide text-muted-foreground">Awaiting validation</dd>
-<dd class="text-base font-semibold text-foreground">0</dd>
-</div>
+<dt class="text-xs font-medium text-muted-foreground">Awaiting validation</dt>
+<dd class="text-lg font-[550] tracking-tight tabular-nums text-foreground">0</dd>
 </div>
 </dl>
-<dl class="rounded-lg border border-border p-3">
-<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+</div>
+<div class="min-w-0 py-3">
+<div class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>Pre-processing</span>
 <span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-[260px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;w-auto max-w-[260px] p-2 text-xs&quot;}" data-delay="0">
@@ -275,20 +275,20 @@ exports[`AgreementIndexOverview markup > renders the same markup for data after 
 </span>
 </span>
 </span>
-</dt>
-<div class="mt-2 grid grid-cols-2 gap-3">
+</div>
+<dl aria-label="Pre-processing" class="mt-2 grid grid-cols-2 gap-3">
 <div>
-<dd class="text-xs uppercase tracking-wide text-muted-foreground">Staged</dd>
-<dd class="text-base font-semibold text-foreground">40</dd>
+<dt class="text-xs font-medium text-muted-foreground">Staged</dt>
+<dd class="text-lg font-[550] tracking-tight tabular-nums text-foreground">40</dd>
 </div>
 <div>
-<dd class="text-xs uppercase tracking-wide text-muted-foreground">Awaiting validation</dd>
-<dd class="text-base font-semibold text-foreground">0</dd>
-</div>
+<dt class="text-xs font-medium text-muted-foreground">Awaiting validation</dt>
+<dd class="text-lg font-[550] tracking-tight tabular-nums text-foreground">0</dd>
 </div>
 </dl>
-<dl class="rounded-lg border border-border p-3">
-<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+</div>
+<div class="min-w-0 py-3">
+<div class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>Tagging</span>
 <span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-[260px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;w-auto max-w-[260px] p-2 text-xs&quot;}" data-delay="0">
@@ -298,20 +298,20 @@ exports[`AgreementIndexOverview markup > renders the same markup for data after 
 </span>
 </span>
 </span>
-</dt>
-<div class="mt-2 grid grid-cols-2 gap-3">
+</div>
+<dl aria-label="Tagging" class="mt-2 grid grid-cols-2 gap-3">
 <div>
-<dd class="text-xs uppercase tracking-wide text-muted-foreground">Staged</dd>
-<dd class="text-base font-semibold text-foreground">0</dd>
+<dt class="text-xs font-medium text-muted-foreground">Staged</dt>
+<dd class="text-lg font-[550] tracking-tight tabular-nums text-foreground">0</dd>
 </div>
 <div>
-<dd class="text-xs uppercase tracking-wide text-muted-foreground">Awaiting validation</dd>
-<dd class="text-base font-semibold text-foreground">0</dd>
-</div>
+<dt class="text-xs font-medium text-muted-foreground">Awaiting validation</dt>
+<dd class="text-lg font-[550] tracking-tight tabular-nums text-foreground">0</dd>
 </div>
 </dl>
-<dl class="rounded-lg border border-border p-3">
-<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+</div>
+<div class="min-w-0 py-3">
+<div class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>XML validation</span>
 <span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-[260px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;w-auto max-w-[260px] p-2 text-xs&quot;}" data-delay="0">
@@ -321,28 +321,28 @@ exports[`AgreementIndexOverview markup > renders the same markup for data after 
 </span>
 </span>
 </span>
-</dt>
-<div class="mt-2 grid grid-cols-2 gap-3">
+</div>
+<dl aria-label="XML validation" class="mt-2 grid grid-cols-2 gap-3">
 <div>
-<dd class="text-xs uppercase tracking-wide text-muted-foreground">Staged</dd>
-<dd class="text-base font-semibold text-foreground">0</dd>
+<dt class="text-xs font-medium text-muted-foreground">Staged</dt>
+<dd class="text-lg font-[550] tracking-tight tabular-nums text-foreground">0</dd>
 </div>
 <div>
-<dd class="text-xs uppercase tracking-wide text-muted-foreground">Awaiting validation</dd>
-<dd class="text-base font-semibold text-foreground">25</dd>
-</div>
+<dt class="text-xs font-medium text-muted-foreground">Awaiting validation</dt>
+<dd class="text-lg font-[550] tracking-tight tabular-nums text-foreground">25</dd>
 </div>
 </dl>
 </div>
-<div class="hidden overflow-x-auto rounded-lg border border-border sm:block">
+</div>
+<div class="hidden overflow-x-auto border-y sm:block">
 <div class="relative w-full overflow-auto">
-<table class="w-full caption-bottom text-sm min-w-[520px]">
+<table class="w-full caption-bottom text-sm min-w-[520px] [&amp;_td]:py-3">
 <caption class="sr-only">Staged agreements and agreements awaiting validation, by pipeline stage.</caption>
 <thead class="[&amp;_tr]:border-b">
 <tr class="border-b border-border transition-colors hover:bg-muted/30 data-[state=selected]:bg-muted">
-<th class="h-12 px-4 text-left align-middle font-medium has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground" scope="col">Stage</th>
-<th class="h-12 px-4 text-left align-middle font-medium has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground" scope="col">Staged</th>
-<th class="h-12 px-4 text-left align-middle font-medium has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground" scope="col">Awaiting validation</th>
+<th class="h-12 px-4 text-left align-middle has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs font-medium text-muted-foreground" scope="col">Stage</th>
+<th class="h-12 px-4 align-middle has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-right text-xs font-medium text-muted-foreground" scope="col">Staged</th>
+<th class="h-12 px-4 align-middle has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-right text-xs font-medium text-muted-foreground" scope="col">Awaiting validation</th>
 </tr>
 </thead>
 <tbody class="[&amp;_tr:last-child]:border-0">
@@ -358,8 +358,8 @@ exports[`AgreementIndexOverview markup > renders the same markup for data after 
 </span>
 </span>
 </td>
-<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-mono tabular-nums text-foreground">0</td>
-<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-mono tabular-nums text-foreground">0</td>
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 text-right tabular-nums text-foreground">0</td>
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 text-right tabular-nums text-foreground">0</td>
 </tr>
 <tr class="border-b border-border transition-colors hover:bg-muted/30 data-[state=selected]:bg-muted">
 <td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-medium text-foreground">
@@ -373,8 +373,8 @@ exports[`AgreementIndexOverview markup > renders the same markup for data after 
 </span>
 </span>
 </td>
-<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-mono tabular-nums text-foreground">40</td>
-<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-mono tabular-nums text-foreground">0</td>
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 text-right tabular-nums text-foreground">40</td>
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 text-right tabular-nums text-foreground">0</td>
 </tr>
 <tr class="border-b border-border transition-colors hover:bg-muted/30 data-[state=selected]:bg-muted">
 <td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-medium text-foreground">
@@ -388,8 +388,8 @@ exports[`AgreementIndexOverview markup > renders the same markup for data after 
 </span>
 </span>
 </td>
-<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-mono tabular-nums text-foreground">0</td>
-<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-mono tabular-nums text-foreground">0</td>
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 text-right tabular-nums text-foreground">0</td>
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 text-right tabular-nums text-foreground">0</td>
 </tr>
 <tr class="border-b border-border transition-colors hover:bg-muted/30 data-[state=selected]:bg-muted">
 <td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-medium text-foreground">
@@ -403,8 +403,8 @@ exports[`AgreementIndexOverview markup > renders the same markup for data after 
 </span>
 </span>
 </td>
-<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-mono tabular-nums text-foreground">0</td>
-<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-mono tabular-nums text-foreground">25</td>
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 text-right tabular-nums text-foreground">0</td>
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 text-right tabular-nums text-foreground">25</td>
 </tr>
 </tbody>
 </table>
@@ -455,7 +455,7 @@ exports[`AgreementIndexOverview markup > renders the same markup for data after 
 </div>
 </div>
 <div class="mt-3 sm:hidden">
-<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Processing status chart">
+<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-colors duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Processing status chart">
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-maximize-2" aria-hidden="true">
 <path d="M15 3h6v6">
 </path>
@@ -470,75 +470,75 @@ exports[`AgreementIndexOverview markup > renders the same markup for data after 
 <div class="mt-4 text-xs text-muted-foreground">The dashed divider marks the 2020/2021 boundary: from 2000 through 2020 the data comes from the DMA Corpus; from 2021 we source it from EDGAR.</div>
 </section>
 <div>
-<section aria-labelledby="_r_f_" class="rounded-xl border border-border bg-card shadow-raised p-4 sm:p-6">
-<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+<section aria-labelledby="_r_f_" class="min-w-0 border-t pt-5 sm:pt-6">
+<div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
-<h2 id="_r_f_" class="text-lg font-semibold tracking-tight text-foreground">Deal types</h2>
-<div class="mt-1 text-sm text-muted-foreground">
+<h2 id="_r_f_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Deal types</h2>
+<div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
 <span id="_r_c_" class="prose-copy">Processed agreements by deal type and filing year.</span>
 </div>
 </div>
-<div class="flex flex-wrap items-center gap-2 sm:justify-end">
+<div class="flex max-w-full flex-wrap items-center gap-2 md:shrink-0 md:justify-end">
 <div dir="ltr" role="radiogroup" aria-label="Deal type chart mode" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
 <button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-7 px-2.5 text-xs" tabindex="-1" data-radix-collection-item="">Counts</button>
 <button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-7 px-2.5 text-xs" tabindex="-1" data-radix-collection-item="">100%</button>
 </div>
 </div>
 </div>
-<div class="mt-4 min-w-0">
+<div class="mt-5 min-w-0">
 <div class="flex flex-col gap-4">
 <div>
-<div class="grid gap-2 sm:hidden">
-<dl class="rounded-lg border border-border p-3">
-<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Merger</dt>
-<dd class="mt-1 text-base font-semibold text-foreground">1,005</dd>
+<div class="grid grid-cols-2 gap-x-4 border-y sm:hidden">
+<dl class="min-w-0 py-3">
+<dt class="text-xs font-medium text-muted-foreground">Merger</dt>
+<dd class="mt-1 text-lg font-[550] tracking-tight tabular-nums text-foreground">1,005</dd>
 <dd class="text-xs text-muted-foreground">97.4% of total</dd>
 </dl>
-<dl class="rounded-lg border border-border p-3">
-<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Tender Offer</dt>
-<dd class="mt-1 text-base font-semibold text-foreground">20</dd>
+<dl class="min-w-0 py-3">
+<dt class="text-xs font-medium text-muted-foreground">Tender Offer</dt>
+<dd class="mt-1 text-lg font-[550] tracking-tight tabular-nums text-foreground">20</dd>
 <dd class="text-xs text-muted-foreground">1.9% of total</dd>
 </dl>
-<dl class="rounded-lg border border-border p-3">
-<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Unclassified</dt>
-<dd class="mt-1 text-base font-semibold text-foreground">5</dd>
+<dl class="min-w-0 py-3">
+<dt class="text-xs font-medium text-muted-foreground">Unclassified</dt>
+<dd class="mt-1 text-lg font-[550] tracking-tight tabular-nums text-foreground">5</dd>
 <dd class="text-xs text-muted-foreground">0.5% of total</dd>
 </dl>
-<dl class="rounded-lg border border-border p-3">
-<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Alpha Type</dt>
-<dd class="mt-1 text-base font-semibold text-foreground">2</dd>
+<dl class="min-w-0 py-3">
+<dt class="text-xs font-medium text-muted-foreground">Alpha Type</dt>
+<dd class="mt-1 text-lg font-[550] tracking-tight tabular-nums text-foreground">2</dd>
 <dd class="text-xs text-muted-foreground">0.2% of total</dd>
 </dl>
 </div>
-<div class="hidden overflow-x-auto rounded-lg border border-border sm:block">
+<div class="hidden overflow-x-auto border-y sm:block">
 <div class="relative w-full overflow-auto">
-<table class="w-full caption-bottom text-sm min-w-[520px]">
+<table class="w-full caption-bottom text-sm min-w-[520px] [&amp;_td]:py-3">
 <caption class="sr-only">Deal counts by deal type across all filing years.</caption>
 <thead class="[&amp;_tr]:border-b">
 <tr class="border-b border-border transition-colors hover:bg-muted/30 data-[state=selected]:bg-muted">
-<th class="h-12 px-4 text-left align-middle font-medium has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground" scope="col">Merger</th>
-<th class="h-12 px-4 text-left align-middle font-medium has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground" scope="col">Tender Offer</th>
-<th class="h-12 px-4 text-left align-middle font-medium has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground" scope="col">Unclassified</th>
-<th class="h-12 px-4 text-left align-middle font-medium has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground" scope="col">Alpha Type</th>
+<th class="h-12 px-4 text-left align-middle has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs font-medium text-muted-foreground" scope="col">Merger</th>
+<th class="h-12 px-4 text-left align-middle has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs font-medium text-muted-foreground" scope="col">Tender Offer</th>
+<th class="h-12 px-4 text-left align-middle has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs font-medium text-muted-foreground" scope="col">Unclassified</th>
+<th class="h-12 px-4 text-left align-middle has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs font-medium text-muted-foreground" scope="col">Alpha Type</th>
 </tr>
 </thead>
 <tbody class="[&amp;_tr:last-child]:border-0">
 <tr class="border-b border-border transition-colors hover:bg-muted/30 data-[state=selected]:bg-muted">
 <td class="p-4 has-[[role=checkbox]]:pr-0 align-top">
-<div class="text-base font-semibold text-foreground">1,005</div>
-<div class="text-xs font-mono tabular-nums text-muted-foreground">97.4% of total</div>
+<div class="text-lg font-[550] tracking-tight tabular-nums text-foreground">1,005</div>
+<div class="text-xs tabular-nums text-muted-foreground">97.4% of total</div>
 </td>
 <td class="p-4 has-[[role=checkbox]]:pr-0 align-top">
-<div class="text-base font-semibold text-foreground">20</div>
-<div class="text-xs font-mono tabular-nums text-muted-foreground">1.9% of total</div>
+<div class="text-lg font-[550] tracking-tight tabular-nums text-foreground">20</div>
+<div class="text-xs tabular-nums text-muted-foreground">1.9% of total</div>
 </td>
 <td class="p-4 has-[[role=checkbox]]:pr-0 align-top">
-<div class="text-base font-semibold text-foreground">5</div>
-<div class="text-xs font-mono tabular-nums text-muted-foreground">0.5% of total</div>
+<div class="text-lg font-[550] tracking-tight tabular-nums text-foreground">5</div>
+<div class="text-xs tabular-nums text-muted-foreground">0.5% of total</div>
 </td>
 <td class="p-4 has-[[role=checkbox]]:pr-0 align-top">
-<div class="text-base font-semibold text-foreground">2</div>
-<div class="text-xs font-mono tabular-nums text-muted-foreground">0.2% of total</div>
+<div class="text-lg font-[550] tracking-tight tabular-nums text-foreground">2</div>
+<div class="text-xs tabular-nums text-muted-foreground">0.2% of total</div>
 </td>
 </tr>
 </tbody>
@@ -651,7 +651,7 @@ exports[`AgreementIndexOverview markup > renders the same markup for data after 
 </div>
 </div>
 <div class="mt-3 sm:hidden">
-<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Deal types chart">
+<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-colors duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Deal types chart">
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-maximize-2" aria-hidden="true">
 <path d="M15 3h6v6">
 </path>
@@ -670,27 +670,27 @@ exports[`AgreementIndexOverview markup > renders the same markup for data after 
 `;
 
 exports[`AgreementIndexOverview markup > renders the same markup for data that spans the 2020/2021 source split 1`] = `
-"<div class="space-y-6">
-<section aria-labelledby="_r_4_" class="rounded-xl border border-border bg-card shadow-raised p-4 sm:p-6">
-<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+"<div class="space-y-8">
+<section aria-labelledby="_r_4_" class="min-w-0 border-t pt-5 sm:pt-6">
+<div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
-<h2 id="_r_4_" class="text-lg font-semibold tracking-tight text-foreground">Processing status</h2>
-<div class="mt-1 text-sm text-muted-foreground">
+<h2 id="_r_4_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Processing status</h2>
+<div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
 <span id="_r_0_" class="prose-copy">Every ingested agreement by pipeline stage and filing year. Staged agreements have not finished processing. Agreements awaiting validation failed one of our automated checks or have not been checked yet. Search results and the API's <span class="font-mono text-foreground">/v1/sections/*</span> and <span class="font-mono text-foreground">/v1/agreements/*</span> routes include an agreement only when its latest XML has passed validation.</span>
 </div>
 </div>
 </div>
-<div class="mt-4 min-w-0">
+<div class="mt-5 min-w-0">
 <div class="flex flex-col gap-4">
 <div>
-<div class="grid gap-2 sm:hidden">
-<dl class="rounded-lg border border-border p-3">
-<dt class="text-xs font-semibold text-muted-foreground">Staged</dt>
-<dd class="mt-1 text-base font-semibold text-foreground">52</dd>
+<div class="grid grid-cols-2 gap-x-4 border-y sm:hidden">
+<dl class="min-w-0 py-3">
+<dt class="text-xs font-medium text-muted-foreground">Staged</dt>
+<dd class="mt-1 text-lg font-[550] tracking-tight tabular-nums text-foreground">52</dd>
 <dd class="text-xs text-muted-foreground">1.1% of total</dd>
 </dl>
-<dl class="rounded-lg border border-border p-3">
-<dt class="text-xs font-semibold text-muted-foreground">
+<dl class="min-w-0 py-3">
+<dt class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>Awaiting validation</span>
 <span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] max-w-[360px] overflow-y-auto text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] w-[min(24rem,calc(100vw-2rem))] max-w-[24rem] overflow-y-auto p-3 text-xs&quot;}" data-delay="0">
@@ -706,11 +706,11 @@ exports[`AgreementIndexOverview markup > renders the same markup for data that s
 </span>
 </span>
 </dt>
-<dd class="mt-1 text-base font-semibold text-foreground">67</dd>
+<dd class="mt-1 text-lg font-[550] tracking-tight tabular-nums text-foreground">67</dd>
 <dd class="text-xs text-muted-foreground">1.4% of total</dd>
 </dl>
-<dl class="rounded-lg border border-border p-3">
-<dt class="text-xs font-semibold text-muted-foreground">
+<dl class="min-w-0 py-3">
+<dt class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>Complete</span>
 <span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-w-[320px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;w-[min(20rem,calc(100vw-2rem))] p-3 text-xs&quot;}" data-delay="0">
@@ -719,16 +719,16 @@ exports[`AgreementIndexOverview markup > renders the same markup for data that s
 </span>
 </span>
 </dt>
-<dd class="mt-1 text-base font-semibold text-foreground">4,722</dd>
+<dd class="mt-1 text-lg font-[550] tracking-tight tabular-nums text-foreground">4,722</dd>
 <dd class="text-xs text-muted-foreground">97.4% of total</dd>
 </dl>
-<dl class="rounded-lg border border-border p-3">
-<dt class="text-xs font-semibold text-muted-foreground">Not paginated</dt>
-<dd class="mt-1 text-base font-semibold text-foreground">7</dd>
+<dl class="min-w-0 py-3">
+<dt class="text-xs font-medium text-muted-foreground">Not paginated</dt>
+<dd class="mt-1 text-lg font-[550] tracking-tight tabular-nums text-foreground">7</dd>
 <dd class="text-xs text-muted-foreground">0.1% of total</dd>
 </dl>
-<dl class="rounded-lg border border-border p-3">
-<dt class="text-xs font-semibold text-muted-foreground">
+<dl class="min-w-0 py-3">
+<dt class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>Metadata coverage</span>
 <span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] max-w-[340px] overflow-y-auto text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] w-[min(22rem,calc(100vw-2rem))] max-w-88 overflow-y-auto p-3 text-xs&quot;}" data-delay="0">
@@ -765,24 +765,24 @@ exports[`AgreementIndexOverview markup > renders the same markup for data that s
 </span>
 </span>
 </dt>
-<dd class="mt-1 text-base font-semibold text-foreground">1,234</dd>
+<dd class="mt-1 text-lg font-[550] tracking-tight tabular-nums text-foreground">1,234</dd>
 <dd class="text-xs text-muted-foreground">87.7% of searchable</dd>
 </dl>
-<dl class="rounded-lg border border-border p-3">
-<dt class="text-xs font-semibold text-muted-foreground">Taxonomy coverage</dt>
-<dd class="mt-1 text-base font-semibold text-foreground">456,789</dd>
+<dl class="min-w-0 py-3">
+<dt class="text-xs font-medium text-muted-foreground">Taxonomy coverage</dt>
+<dd class="mt-1 text-lg font-[550] tracking-tight tabular-nums text-foreground">456,789</dd>
 <dd class="text-xs text-muted-foreground">—% of sections</dd>
 </dl>
 </div>
-<div class="hidden overflow-x-auto rounded-lg border border-border sm:grid">
+<div class="hidden overflow-x-auto border-y sm:grid">
 <div class="grid min-w-[520px] grid-cols-4">
-<div class="p-4">
-<div class="text-xs font-semibold text-muted-foreground">Staged</div>
-<div class="mt-2 text-base font-semibold text-foreground">52</div>
+<div class="py-3 pr-3">
+<div class="text-xs font-medium text-muted-foreground">Staged</div>
+<div class="mt-2 text-lg font-[550] tracking-tight tabular-nums text-foreground">52</div>
 <div class="text-xs text-muted-foreground">1.1% of total</div>
 </div>
-<div class="p-4 border-l border-border">
-<div class="text-xs font-semibold text-muted-foreground">
+<div class="py-3 pr-3 border-l pl-4">
+<div class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>Awaiting validation</span>
 <span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] max-w-[360px] overflow-y-auto text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] w-[min(24rem,calc(100vw-2rem))] max-w-[24rem] overflow-y-auto p-3 text-xs&quot;}" data-delay="0">
@@ -798,11 +798,11 @@ exports[`AgreementIndexOverview markup > renders the same markup for data that s
 </span>
 </span>
 </div>
-<div class="mt-2 text-base font-semibold text-foreground">67</div>
+<div class="mt-2 text-lg font-[550] tracking-tight tabular-nums text-foreground">67</div>
 <div class="text-xs text-muted-foreground">1.4% of total</div>
 </div>
-<div class="p-4 border-l border-border">
-<div class="text-xs font-semibold text-muted-foreground">
+<div class="py-3 pr-3 border-l pl-4">
+<div class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>Complete</span>
 <span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-w-[320px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;w-[min(20rem,calc(100vw-2rem))] p-3 text-xs&quot;}" data-delay="0">
@@ -811,18 +811,18 @@ exports[`AgreementIndexOverview markup > renders the same markup for data that s
 </span>
 </span>
 </div>
-<div class="mt-2 text-base font-semibold text-foreground">4,722</div>
+<div class="mt-2 text-lg font-[550] tracking-tight tabular-nums text-foreground">4,722</div>
 <div class="text-xs text-muted-foreground">97.4% of total</div>
 </div>
-<div class="p-4 border-l border-border">
-<div class="text-xs font-semibold text-muted-foreground">Not paginated</div>
-<div class="mt-2 text-base font-semibold text-foreground">7</div>
+<div class="py-3 pr-3 border-l pl-4">
+<div class="text-xs font-medium text-muted-foreground">Not paginated</div>
+<div class="mt-2 text-lg font-[550] tracking-tight tabular-nums text-foreground">7</div>
 <div class="text-xs text-muted-foreground">0.1% of total</div>
 </div>
 </div>
 <div class="grid min-w-[520px] grid-cols-2 border-t border-border">
-<div class="p-4">
-<div class="text-xs font-semibold text-muted-foreground">
+<div class="py-3 pr-3">
+<div class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>Metadata coverage</span>
 <span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] max-w-[340px] overflow-y-auto text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;align&quot;:&quot;start&quot;,&quot;className&quot;:&quot;max-h-[min(28rem,calc(100vh-6rem))] w-[min(22rem,calc(100vw-2rem))] max-w-88 overflow-y-auto p-3 text-xs&quot;}" data-delay="0">
@@ -859,12 +859,12 @@ exports[`AgreementIndexOverview markup > renders the same markup for data that s
 </span>
 </span>
 </div>
-<div class="mt-2 text-base font-semibold text-foreground">1,234</div>
+<div class="mt-2 text-lg font-[550] tracking-tight tabular-nums text-foreground">1,234</div>
 <div class="text-xs text-muted-foreground">87.7% of searchable</div>
 </div>
-<div class="p-4 border-l border-border">
-<div class="text-xs font-semibold text-muted-foreground">Taxonomy coverage</div>
-<div class="mt-2 text-base font-semibold text-foreground">456,789</div>
+<div class="py-3 pr-3 border-l pl-4">
+<div class="text-xs font-medium text-muted-foreground">Taxonomy coverage</div>
+<div class="mt-2 text-lg font-[550] tracking-tight tabular-nums text-foreground">456,789</div>
 <div class="text-xs text-muted-foreground">—% of sections</div>
 </div>
 </div>
@@ -958,9 +958,9 @@ exports[`AgreementIndexOverview markup > renders the same markup for data that s
  ]
 }</pre>
 <div>
-<div class="grid gap-2 sm:hidden">
-<dl class="rounded-lg border border-border p-3">
-<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+<div class="grid divide-y border-y sm:hidden">
+<div class="min-w-0 py-3">
+<div class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>Staging</span>
 <span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-[260px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;w-auto max-w-[260px] p-2 text-xs&quot;}" data-delay="0">
@@ -970,20 +970,20 @@ exports[`AgreementIndexOverview markup > renders the same markup for data that s
 </span>
 </span>
 </span>
-</dt>
-<div class="mt-2 grid grid-cols-2 gap-3">
+</div>
+<dl aria-label="Staging" class="mt-2 grid grid-cols-2 gap-3">
 <div>
-<dd class="text-xs uppercase tracking-wide text-muted-foreground">Staged</dd>
-<dd class="text-base font-semibold text-foreground">12</dd>
+<dt class="text-xs font-medium text-muted-foreground">Staged</dt>
+<dd class="text-lg font-[550] tracking-tight tabular-nums text-foreground">12</dd>
 </div>
 <div>
-<dd class="text-xs uppercase tracking-wide text-muted-foreground">Awaiting validation</dd>
-<dd class="text-base font-semibold text-foreground">0</dd>
-</div>
+<dt class="text-xs font-medium text-muted-foreground">Awaiting validation</dt>
+<dd class="text-lg font-[550] tracking-tight tabular-nums text-foreground">0</dd>
 </div>
 </dl>
-<dl class="rounded-lg border border-border p-3">
-<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+</div>
+<div class="min-w-0 py-3">
+<div class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>Pre-processing</span>
 <span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-[260px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;w-auto max-w-[260px] p-2 text-xs&quot;}" data-delay="0">
@@ -993,20 +993,20 @@ exports[`AgreementIndexOverview markup > renders the same markup for data that s
 </span>
 </span>
 </span>
-</dt>
-<div class="mt-2 grid grid-cols-2 gap-3">
+</div>
+<dl aria-label="Pre-processing" class="mt-2 grid grid-cols-2 gap-3">
 <div>
-<dd class="text-xs uppercase tracking-wide text-muted-foreground">Staged</dd>
-<dd class="text-base font-semibold text-foreground">40</dd>
+<dt class="text-xs font-medium text-muted-foreground">Staged</dt>
+<dd class="text-lg font-[550] tracking-tight tabular-nums text-foreground">40</dd>
 </div>
 <div>
-<dd class="text-xs uppercase tracking-wide text-muted-foreground">Awaiting validation</dd>
-<dd class="text-base font-semibold text-foreground">0</dd>
-</div>
+<dt class="text-xs font-medium text-muted-foreground">Awaiting validation</dt>
+<dd class="text-lg font-[550] tracking-tight tabular-nums text-foreground">0</dd>
 </div>
 </dl>
-<dl class="rounded-lg border border-border p-3">
-<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+</div>
+<div class="min-w-0 py-3">
+<div class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>Tagging</span>
 <span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-[260px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;w-auto max-w-[260px] p-2 text-xs&quot;}" data-delay="0">
@@ -1016,20 +1016,20 @@ exports[`AgreementIndexOverview markup > renders the same markup for data that s
 </span>
 </span>
 </span>
-</dt>
-<div class="mt-2 grid grid-cols-2 gap-3">
+</div>
+<dl aria-label="Tagging" class="mt-2 grid grid-cols-2 gap-3">
 <div>
-<dd class="text-xs uppercase tracking-wide text-muted-foreground">Staged</dd>
-<dd class="text-base font-semibold text-foreground">0</dd>
+<dt class="text-xs font-medium text-muted-foreground">Staged</dt>
+<dd class="text-lg font-[550] tracking-tight tabular-nums text-foreground">0</dd>
 </div>
 <div>
-<dd class="text-xs uppercase tracking-wide text-muted-foreground">Awaiting validation</dd>
-<dd class="text-base font-semibold text-foreground">3</dd>
-</div>
+<dt class="text-xs font-medium text-muted-foreground">Awaiting validation</dt>
+<dd class="text-lg font-[550] tracking-tight tabular-nums text-foreground">3</dd>
 </div>
 </dl>
-<dl class="rounded-lg border border-border p-3">
-<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+</div>
+<div class="min-w-0 py-3">
+<div class="text-xs font-medium text-muted-foreground">
 <span class="inline-flex items-center gap-1">
 <span>XML validation</span>
 <span data-mock="adaptive-tooltip" data-tooltip-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;max-w-[260px] text-xs&quot;}" data-popover-props="{&quot;side&quot;:&quot;top&quot;,&quot;className&quot;:&quot;w-auto max-w-[260px] p-2 text-xs&quot;}" data-delay="0">
@@ -1039,28 +1039,28 @@ exports[`AgreementIndexOverview markup > renders the same markup for data that s
 </span>
 </span>
 </span>
-</dt>
-<div class="mt-2 grid grid-cols-2 gap-3">
+</div>
+<dl aria-label="XML validation" class="mt-2 grid grid-cols-2 gap-3">
 <div>
-<dd class="text-xs uppercase tracking-wide text-muted-foreground">Staged</dd>
-<dd class="text-base font-semibold text-foreground">0</dd>
+<dt class="text-xs font-medium text-muted-foreground">Staged</dt>
+<dd class="text-lg font-[550] tracking-tight tabular-nums text-foreground">0</dd>
 </div>
 <div>
-<dd class="text-xs uppercase tracking-wide text-muted-foreground">Awaiting validation</dd>
-<dd class="text-base font-semibold text-foreground">55</dd>
-</div>
+<dt class="text-xs font-medium text-muted-foreground">Awaiting validation</dt>
+<dd class="text-lg font-[550] tracking-tight tabular-nums text-foreground">55</dd>
 </div>
 </dl>
 </div>
-<div class="hidden overflow-x-auto rounded-lg border border-border sm:block">
+</div>
+<div class="hidden overflow-x-auto border-y sm:block">
 <div class="relative w-full overflow-auto">
-<table class="w-full caption-bottom text-sm min-w-[520px]">
+<table class="w-full caption-bottom text-sm min-w-[520px] [&amp;_td]:py-3">
 <caption class="sr-only">Staged agreements and agreements awaiting validation, by pipeline stage.</caption>
 <thead class="[&amp;_tr]:border-b">
 <tr class="border-b border-border transition-colors hover:bg-muted/30 data-[state=selected]:bg-muted">
-<th class="h-12 px-4 text-left align-middle font-medium has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground" scope="col">Stage</th>
-<th class="h-12 px-4 text-left align-middle font-medium has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground" scope="col">Staged</th>
-<th class="h-12 px-4 text-left align-middle font-medium has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground" scope="col">Awaiting validation</th>
+<th class="h-12 px-4 text-left align-middle has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs font-medium text-muted-foreground" scope="col">Stage</th>
+<th class="h-12 px-4 align-middle has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-right text-xs font-medium text-muted-foreground" scope="col">Staged</th>
+<th class="h-12 px-4 align-middle has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-right text-xs font-medium text-muted-foreground" scope="col">Awaiting validation</th>
 </tr>
 </thead>
 <tbody class="[&amp;_tr:last-child]:border-0">
@@ -1076,8 +1076,8 @@ exports[`AgreementIndexOverview markup > renders the same markup for data that s
 </span>
 </span>
 </td>
-<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-mono tabular-nums text-foreground">12</td>
-<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-mono tabular-nums text-foreground">0</td>
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 text-right tabular-nums text-foreground">12</td>
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 text-right tabular-nums text-foreground">0</td>
 </tr>
 <tr class="border-b border-border transition-colors hover:bg-muted/30 data-[state=selected]:bg-muted">
 <td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-medium text-foreground">
@@ -1091,8 +1091,8 @@ exports[`AgreementIndexOverview markup > renders the same markup for data that s
 </span>
 </span>
 </td>
-<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-mono tabular-nums text-foreground">40</td>
-<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-mono tabular-nums text-foreground">0</td>
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 text-right tabular-nums text-foreground">40</td>
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 text-right tabular-nums text-foreground">0</td>
 </tr>
 <tr class="border-b border-border transition-colors hover:bg-muted/30 data-[state=selected]:bg-muted">
 <td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-medium text-foreground">
@@ -1106,8 +1106,8 @@ exports[`AgreementIndexOverview markup > renders the same markup for data that s
 </span>
 </span>
 </td>
-<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-mono tabular-nums text-foreground">0</td>
-<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-mono tabular-nums text-foreground">3</td>
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 text-right tabular-nums text-foreground">0</td>
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 text-right tabular-nums text-foreground">3</td>
 </tr>
 <tr class="border-b border-border transition-colors hover:bg-muted/30 data-[state=selected]:bg-muted">
 <td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-medium text-foreground">
@@ -1121,8 +1121,8 @@ exports[`AgreementIndexOverview markup > renders the same markup for data that s
 </span>
 </span>
 </td>
-<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-mono tabular-nums text-foreground">0</td>
-<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 font-mono tabular-nums text-foreground">55</td>
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 text-right tabular-nums text-foreground">0</td>
+<td class="p-4 align-middle has-[[role=checkbox]]:pr-0 text-right tabular-nums text-foreground">55</td>
 </tr>
 </tbody>
 </table>
@@ -1189,7 +1189,7 @@ exports[`AgreementIndexOverview markup > renders the same markup for data that s
 </div>
 </div>
 <div class="mt-3 sm:hidden">
-<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Processing status chart">
+<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-colors duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Processing status chart">
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-maximize-2" aria-hidden="true">
 <path d="M15 3h6v6">
 </path>
@@ -1204,95 +1204,95 @@ exports[`AgreementIndexOverview markup > renders the same markup for data that s
 <div class="mt-4 text-xs text-muted-foreground">The dashed divider marks the 2020/2021 boundary: from 2000 through 2020 the data comes from the DMA Corpus; from 2021 we source it from EDGAR.</div>
 </section>
 <div>
-<section aria-labelledby="_r_5_" class="rounded-xl border border-border bg-card shadow-raised p-4 sm:p-6">
-<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+<section aria-labelledby="_r_5_" class="min-w-0 border-t pt-5 sm:pt-6">
+<div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
-<h2 id="_r_5_" class="text-lg font-semibold tracking-tight text-foreground">Deal types</h2>
-<div class="mt-1 text-sm text-muted-foreground">
+<h2 id="_r_5_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Deal types</h2>
+<div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
 <span id="_r_2_" class="prose-copy">Processed agreements by deal type and filing year.</span>
 </div>
 </div>
-<div class="flex flex-wrap items-center gap-2 sm:justify-end">
+<div class="flex max-w-full flex-wrap items-center gap-2 md:shrink-0 md:justify-end">
 <div dir="ltr" role="radiogroup" aria-label="Deal type chart mode" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
 <button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-7 px-2.5 text-xs" tabindex="-1" data-radix-collection-item="">Counts</button>
 <button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-7 px-2.5 text-xs" tabindex="-1" data-radix-collection-item="">100%</button>
 </div>
 </div>
 </div>
-<div class="mt-4 min-w-0">
+<div class="mt-5 min-w-0">
 <div class="flex flex-col gap-4">
 <div>
-<div class="grid gap-2 sm:hidden">
-<dl class="rounded-lg border border-border p-3">
-<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Merger</dt>
-<dd class="mt-1 text-base font-semibold text-foreground">1,805</dd>
+<div class="grid grid-cols-2 gap-x-4 border-y sm:hidden">
+<dl class="min-w-0 py-3">
+<dt class="text-xs font-medium text-muted-foreground">Merger</dt>
+<dd class="mt-1 text-lg font-[550] tracking-tight tabular-nums text-foreground">1,805</dd>
 <dd class="text-xs text-muted-foreground">95.8% of total</dd>
 </dl>
-<dl class="rounded-lg border border-border p-3">
-<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Asset Acquisition</dt>
-<dd class="mt-1 text-base font-semibold text-foreground">50</dd>
+<dl class="min-w-0 py-3">
+<dt class="text-xs font-medium text-muted-foreground">Asset Acquisition</dt>
+<dd class="mt-1 text-lg font-[550] tracking-tight tabular-nums text-foreground">50</dd>
 <dd class="text-xs text-muted-foreground">2.7% of total</dd>
 </dl>
-<dl class="rounded-lg border border-border p-3">
-<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Tender Offer</dt>
-<dd class="mt-1 text-base font-semibold text-foreground">20</dd>
+<dl class="min-w-0 py-3">
+<dt class="text-xs font-medium text-muted-foreground">Tender Offer</dt>
+<dd class="mt-1 text-lg font-[550] tracking-tight tabular-nums text-foreground">20</dd>
 <dd class="text-xs text-muted-foreground">1.1% of total</dd>
 </dl>
-<dl class="rounded-lg border border-border p-3">
-<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Unclassified</dt>
-<dd class="mt-1 text-base font-semibold text-foreground">5</dd>
+<dl class="min-w-0 py-3">
+<dt class="text-xs font-medium text-muted-foreground">Unclassified</dt>
+<dd class="mt-1 text-lg font-[550] tracking-tight tabular-nums text-foreground">5</dd>
 <dd class="text-xs text-muted-foreground">0.3% of total</dd>
 </dl>
-<dl class="rounded-lg border border-border p-3">
-<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Alpha Type</dt>
-<dd class="mt-1 text-base font-semibold text-foreground">2</dd>
+<dl class="min-w-0 py-3">
+<dt class="text-xs font-medium text-muted-foreground">Alpha Type</dt>
+<dd class="mt-1 text-lg font-[550] tracking-tight tabular-nums text-foreground">2</dd>
 <dd class="text-xs text-muted-foreground">0.1% of total</dd>
 </dl>
-<dl class="rounded-lg border border-border p-3">
-<dt class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Zeta Type</dt>
-<dd class="mt-1 text-base font-semibold text-foreground">3</dd>
+<dl class="min-w-0 py-3">
+<dt class="text-xs font-medium text-muted-foreground">Zeta Type</dt>
+<dd class="mt-1 text-lg font-[550] tracking-tight tabular-nums text-foreground">3</dd>
 <dd class="text-xs text-muted-foreground">0.2% of total</dd>
 </dl>
 </div>
-<div class="hidden overflow-x-auto rounded-lg border border-border sm:block">
+<div class="hidden overflow-x-auto border-y sm:block">
 <div class="relative w-full overflow-auto">
-<table class="w-full caption-bottom text-sm min-w-[520px]">
+<table class="w-full caption-bottom text-sm min-w-[520px] [&amp;_td]:py-3">
 <caption class="sr-only">Deal counts by deal type across all filing years.</caption>
 <thead class="[&amp;_tr]:border-b">
 <tr class="border-b border-border transition-colors hover:bg-muted/30 data-[state=selected]:bg-muted">
-<th class="h-12 px-4 text-left align-middle font-medium has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground" scope="col">Merger</th>
-<th class="h-12 px-4 text-left align-middle font-medium has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground" scope="col">Asset Acquisition</th>
-<th class="h-12 px-4 text-left align-middle font-medium has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground" scope="col">Tender Offer</th>
-<th class="h-12 px-4 text-left align-middle font-medium has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground" scope="col">Unclassified</th>
-<th class="h-12 px-4 text-left align-middle font-medium has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground" scope="col">Alpha Type</th>
-<th class="h-12 px-4 text-left align-middle font-medium has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground" scope="col">Zeta Type</th>
+<th class="h-12 px-4 text-left align-middle has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs font-medium text-muted-foreground" scope="col">Merger</th>
+<th class="h-12 px-4 text-left align-middle has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs font-medium text-muted-foreground" scope="col">Asset Acquisition</th>
+<th class="h-12 px-4 text-left align-middle has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs font-medium text-muted-foreground" scope="col">Tender Offer</th>
+<th class="h-12 px-4 text-left align-middle has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs font-medium text-muted-foreground" scope="col">Unclassified</th>
+<th class="h-12 px-4 text-left align-middle has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs font-medium text-muted-foreground" scope="col">Alpha Type</th>
+<th class="h-12 px-4 text-left align-middle has-[[role=checkbox]]:pr-0 has-[button]:hover:bg-muted/40 text-xs font-medium text-muted-foreground" scope="col">Zeta Type</th>
 </tr>
 </thead>
 <tbody class="[&amp;_tr:last-child]:border-0">
 <tr class="border-b border-border transition-colors hover:bg-muted/30 data-[state=selected]:bg-muted">
 <td class="p-4 has-[[role=checkbox]]:pr-0 align-top">
-<div class="text-base font-semibold text-foreground">1,805</div>
-<div class="text-xs font-mono tabular-nums text-muted-foreground">95.8% of total</div>
+<div class="text-lg font-[550] tracking-tight tabular-nums text-foreground">1,805</div>
+<div class="text-xs tabular-nums text-muted-foreground">95.8% of total</div>
 </td>
 <td class="p-4 has-[[role=checkbox]]:pr-0 align-top">
-<div class="text-base font-semibold text-foreground">50</div>
-<div class="text-xs font-mono tabular-nums text-muted-foreground">2.7% of total</div>
+<div class="text-lg font-[550] tracking-tight tabular-nums text-foreground">50</div>
+<div class="text-xs tabular-nums text-muted-foreground">2.7% of total</div>
 </td>
 <td class="p-4 has-[[role=checkbox]]:pr-0 align-top">
-<div class="text-base font-semibold text-foreground">20</div>
-<div class="text-xs font-mono tabular-nums text-muted-foreground">1.1% of total</div>
+<div class="text-lg font-[550] tracking-tight tabular-nums text-foreground">20</div>
+<div class="text-xs tabular-nums text-muted-foreground">1.1% of total</div>
 </td>
 <td class="p-4 has-[[role=checkbox]]:pr-0 align-top">
-<div class="text-base font-semibold text-foreground">5</div>
-<div class="text-xs font-mono tabular-nums text-muted-foreground">0.3% of total</div>
+<div class="text-lg font-[550] tracking-tight tabular-nums text-foreground">5</div>
+<div class="text-xs tabular-nums text-muted-foreground">0.3% of total</div>
 </td>
 <td class="p-4 has-[[role=checkbox]]:pr-0 align-top">
-<div class="text-base font-semibold text-foreground">2</div>
-<div class="text-xs font-mono tabular-nums text-muted-foreground">0.1% of total</div>
+<div class="text-lg font-[550] tracking-tight tabular-nums text-foreground">2</div>
+<div class="text-xs tabular-nums text-muted-foreground">0.1% of total</div>
 </td>
 <td class="p-4 has-[[role=checkbox]]:pr-0 align-top">
-<div class="text-base font-semibold text-foreground">3</div>
-<div class="text-xs font-mono tabular-nums text-muted-foreground">0.2% of total</div>
+<div class="text-lg font-[550] tracking-tight tabular-nums text-foreground">3</div>
+<div class="text-xs tabular-nums text-muted-foreground">0.2% of total</div>
 </td>
 </tr>
 </tbody>
@@ -1449,7 +1449,7 @@ exports[`AgreementIndexOverview markup > renders the same markup for data that s
 </div>
 </div>
 <div class="mt-3 sm:hidden">
-<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Deal types chart">
+<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-colors duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Deal types chart">
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-maximize-2" aria-hidden="true">
 <path d="M15 3h6v6">
 </path>

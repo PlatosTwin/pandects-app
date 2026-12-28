@@ -1,8 +1,7 @@
 # Marketplace submission packet
 
 This folder holds what Pandects needs to list its MCP server (`https://api.pandects.org/mcp`) in
-the Anthropic and OpenAI directories. No deploy workflow watches this folder. Nothing here has
-been submitted.
+the Anthropic and OpenAI directories. No deploy workflow watches this folder.
 
 | File | What it is |
 | --- | --- |
@@ -16,32 +15,20 @@ been submitted.
 
 ## Checklist
 
-Items still NOT MET or UNCLEAR, in the order to do them. "Maintainer" means only the maintainer
-can do it (an account, a decision, legal text, or a production change).
+The [audit](audit.md) records the findings from November 17, 2026. Two changes since that review affect the submission instructions.
 
-Audit totals ([audit.md](audit.md)): Anthropic connector 15 MET, 4 NOT MET, 3 UNCLEAR (plus one
-item needed only on request); OpenAI plugin 17 MET, 7 NOT MET, 3 UNCLEAR. After the P1/P2 PR
-merges: Anthropic 18 MET, 3 NOT MET, 1 UNCLEAR; OpenAI 19 MET, 6 NOT MET, 2 UNCLEAR.
+- [PR #269](https://github.com/PlatosTwin/pandects-app/pull/269) added [Claude and ChatGPT setup instructions](https://docs.pandects.org/docs/mcp/setup), per-tool `securitySchemes` and the OpenAI verification route.
+- [PR #484](https://github.com/PlatosTwin/pandects-app/pull/484) reopened registration. Disregard the signup lockdown and pre-authorization instructions in the original packet, including audit items A23 and O27.
 
 Before submitting to either program:
 
-- [ ] Decide whether to end the signup lockdown before listing; the listing cannot work for
-      new users while it is on. `TEMPORARY_ACCESS_LOCKDOWN` defaults to on in production, so
-      password signup and first-time Google or OAuth sign-in return 403 (audit A23, O27).
-      (Maintainer; production setting)
-- [ ] Merge the PR that added this folder, so the setup docs for Claude and ChatGPT, the
-      per-tool `securitySchemes` and the OpenAI verification route go live. (Maintainer; a
-      merge deploys to production.)
 - [ ] Merge the P1/P2 PR. It makes `submit_feedback` user-initiated
       ([P1](proposals.md#p1-make-feedback-user-initiated)) and adds the MCP section to the
       privacy policy ([P2](proposals.md#p2-privacy-policy-section-for-the-mcp-server)). It bumps
       the privacy-policy version, so every existing user re-accepts once at next sign-in.
-      After it merges, update `LEGAL_DOCS` in the pre-authorization script to the new privacy
-      version and hash. (Maintainer; a merge deploys to production)
-- [ ] Create a dedicated reviewer account: email-verified, no MFA, password sign-in, works from
-      outside your network. While the lockdown is on, create it with the pre-authorization
-      script, not through signup. OpenAI requires it at submission; Anthropic asks for it only
-      if it escalates to Verified review. (Maintainer; production write)
+      (Maintainer; a merge deploys to production)
+- [ ] Create a dedicated reviewer account with a verified email, password sign-in and no MFA.
+      Check that it works from outside your network. (Maintainer, production write)
 - [ ] Choose a support contact (the `/support` page links to GitHub issues) and the company
       name for the listings. (Maintainer)
 
@@ -52,8 +39,7 @@ Anthropic (connector):
       (Maintainer)
 - [ ] Submit through https://claude.ai/directory/manage, following [anthropic-claude.md](anthropic-claude.md).
       (Maintainer)
-- [ ] Optional: submit the plugin bundle `marketplace/claude-plugin/pandects` after the PR
-      merges; needs GitHub connected on claude.ai. (Maintainer)
+- [ ] Optionally submit the plugin bundle `marketplace/claude-plugin/pandects` with GitHub connected on claude.ai. (Maintainer)
 
 OpenAI (plugin):
 
