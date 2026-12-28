@@ -142,6 +142,11 @@ describe("AgreementIndexOverview markup", () => {
     const { container } = render(<AgreementIndexOverview />);
     await screen.findAllByTestId("processing-status-chart");
     await screen.findAllByTestId("deal-types-chart");
+    const terms = container.querySelectorAll("dl[aria-label='Staging'] dt");
+    expect(Array.from(terms, (term) => term.textContent)).toEqual(["Staged", "Awaiting validation"]);
+    for (const term of terms) {
+      expect(term.nextElementSibling?.tagName).toBe("DD");
+    }
     expect(markupLines(container)).toMatchSnapshot();
   });
 
@@ -164,5 +169,15 @@ describe("AgreementIndexOverview markup", () => {
     await screen.findAllByTestId("processing-status-chart");
     await screen.findAllByTestId("deal-types-chart");
     expect(markupLines(container)).toMatchSnapshot();
+  });
+
+  it("announces pending charts without reporting zero counts", () => {
+    const pending = { ...queryState(null), isLoading: true, isLoaded: false };
+    statusSummary.mockReturnValue(pending);
+    dealTypesSummary.mockReturnValue(pending);
+    const { container } = render(<AgreementIndexOverview />);
+    expect(screen.getByText("Loading processing status…")).toBeTruthy();
+    expect(screen.getByText("Loading deal types…")).toBeTruthy();
+    expect(container.querySelector("dd, td")).toBeNull();
   });
 });

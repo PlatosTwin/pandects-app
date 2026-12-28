@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DumpInfo } from "@shared/insights";
 
 const mocks = vi.hoisted(() => ({
+  loading: false,
   dumps: [] as DumpInfo[],
   toast: vi.fn(),
   trackEvent: vi.fn(),
@@ -16,7 +17,7 @@ vi.mock("@/hooks/use-insights", () => ({
     dumps: mocks.dumps,
     latestSha256: mocks.dumps.find((dump) => dump.timestamp === "latest")?.sha256 ?? null,
     latestSqlUrl: mocks.dumps.find((dump) => dump.timestamp === "latest")?.sql ?? null,
-    isLoading: false,
+    isLoading: mocks.loading,
     error: null,
     apiError: null,
     refetch: vi.fn(),
@@ -38,6 +39,7 @@ function renderPage() {
 
 describe("BulkData", () => {
   beforeEach(() => {
+    mocks.loading = false;
     mocks.toast.mockReset();
     mocks.trackEvent.mockReset();
   });
@@ -45,6 +47,20 @@ describe("BulkData", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+  });
+
+  it("keeps the latest actions visible but disabled while awaiting the dump", () => {
+    mocks.loading = true;
+    mocks.dumps = [];
+    renderPage();
+    const latest = within(screen.getByRole("region", { name: "Latest version" }));
+    const download = latest.getByRole("link", { name: /Download SQL/ });
+    expect(download.hasAttribute("href")).toBe(false);
+    expect(download.getAttribute("aria-disabled")).toBe("true");
+    for (const button of latest.getAllByRole("button")) {
+      expect(button.hasAttribute("disabled")).toBe(true);
+    }
+    expect(mocks.trackEvent).not.toHaveBeenCalled();
   });
 
   it("shows the dated release while keeping the latest URL in the download and wget actions", async () => {

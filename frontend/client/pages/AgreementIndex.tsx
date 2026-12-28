@@ -29,7 +29,7 @@ function DatasetTotal({
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-4 sm:block sm:py-6">
       <dt className="text-sm font-medium">{label}</dt>
-      <dd className="col-start-2 row-span-2 row-start-1 flex min-h-8 items-center text-xl font-[540] tracking-[-0.045em] tabular-nums sm:my-1 sm:text-[clamp(1.5rem,3vw,2.5rem)] sm:leading-tight">
+      <dd className="col-start-2 row-span-2 row-start-1 flex min-h-8 items-center text-xl font-[540] tracking-[-0.045em] tabular-nums sm:my-1 sm:min-h-[1lh] sm:text-[clamp(1.5rem,3vw,2.5rem)] sm:leading-tight">
         {loading ? (
           <>
             <Skeleton className="h-7 w-28" />
@@ -89,7 +89,7 @@ export default function AgreementIndex() {
             loading={isLoading}
           />
         </dl>
-        <p className="mt-3 min-h-5 text-sm text-muted-foreground" aria-live="polite">
+        <p className="mt-3 min-h-10 text-sm text-muted-foreground min-[480px]:min-h-5" aria-live="polite">
           {error
             ? "Dataset totals are unavailable right now."
             : processed !== null && ingested !== null
