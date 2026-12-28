@@ -1,16 +1,19 @@
 import dataclasses
 import unittest
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from typing import cast
 from unittest.mock import patch
 
 from flask import Flask
-from sqlalchemy import text
+from sqlalchemy import event, text
 
 from backend.tests.support.app_case import AuthDbTestCase, MainDbTestCase
 from backend.tests.support.assertions import assert_error
 from backend.auth.session_runtime import AccessContext
 from backend.extensions import db
-from backend.models.auth import AuthUser
+from backend.models.auth import AuthUser, FavoriteProject, FavoriteProjectAssignment
 from backend.routes.favorites import register_favorites_routes
 import backend.app as backend_app
 
@@ -129,6 +132,33 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
         self.assertEqual(projects[0]["name"], "Scratchpad")
         self.assertTrue(projects[0]["is_default"])
 
+    def test_listing_projects_repairs_membership_without_per_favorite_queries(self):
+        client = self._client_with_bearer()
+        favorite_ids: list[str] = []
+        for index in range(8):
+            result = client.post("/v1/me/favorites", json={
+                "item_type": "agreement", "item_uuid": f"11111111-1111-1111-1111-11111111111{index}"
+            })
+            favorite_ids.append(result.get_json()["favorite"]["id"])
+        with self.app.app_context():
+            FavoriteProjectAssignment.query.filter_by(favorite_id=favorite_ids[0]).delete()
+            db.session.commit()
+            engine = db.engines["auth"]
+        statements: list[str] = []
+
+        def record(_conn: object, _cursor: object, statement: str, *_args: object) -> None:
+            if "favorite_project_assignments" in statement and statement.lstrip().startswith("SELECT"):
+                statements.append(statement)
+
+        event.listen(engine, "before_cursor_execute", record)
+        try:
+            self.assertEqual(client.get("/v1/me/favorite-projects").status_code, 200)
+        finally:
+            event.remove(engine, "before_cursor_execute", record)
+        self.assertLessEqual(len(statements), 1)
+        with self.app.app_context():
+            self.assertEqual(FavoriteProjectAssignment.query.count(), len(favorite_ids))
+
     def test_create_then_idempotent_then_list(self):
         client = self._client_with_bearer()
         item_uuid = "11111111-1111-1111-1111-111111111111"
@@ -166,6 +196,106 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
         favs = cast(list[dict[str, object]], res.get_json()["favorites"])
         self.assertEqual(len(favs), 1)
         self.assertEqual(favs[0]["id"], first_id)
+
+    def _race_inserts(self, tables: tuple[str, ...], send: Callable[[], int]) -> list[int]:
+        with self.app.app_context():
+            engine = db.engines["auth"]
+        together = Barrier(2, timeout=5)
+
+        def synchronize(_conn: object, _cursor: object, statement: str, *_args: object) -> None:
+            if any(statement.startswith(f"INSERT INTO {table} ") for table in tables):
+                _ = together.wait()
+
+        event.listen(engine, "before_cursor_execute", synchronize)
+        try:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                requests = [pool.submit(send) for _ in range(2)]
+                return sorted(request.result() for request in requests)
+        finally:
+            event.remove(engine, "before_cursor_execute", synchronize)
+
+    def test_two_tabs_can_repair_the_same_missing_project_membership(self):
+        token = self._create_user_and_bearer()
+        headers = {"Authorization": f"Bearer {token}"}
+        saved = self.app.test_client().post(
+            "/v1/me/favorites?view=minimal",
+            headers=headers,
+            json={"item_type": "section", "item_uuid": "11111111-1111-1111-1111-111111111111"},
+        )
+        self.assertEqual(saved.status_code, 201)
+        with self.app.app_context():
+            FavoriteProjectAssignment.query.delete()
+            db.session.commit()
+
+        def load() -> int:
+            return self.app.test_client().get("/v1/me/favorite-projects", headers=headers).status_code
+
+        self.assertEqual(self._race_inserts(("favorite_project_assignments",), load), [200, 200])
+        with self.app.app_context():
+            self.assertEqual(FavoriteProjectAssignment.query.count(), 1)
+
+    def test_two_tabs_can_save_the_first_favorite_at_the_same_time(self):
+        token = self._create_user_and_bearer()
+
+        def save() -> int:
+            return self.app.test_client().post(
+                "/v1/me/favorites?view=minimal",
+                headers={"Authorization": f"Bearer {token}"},
+                json={"item_type": "section", "item_uuid": "11111111-1111-1111-1111-111111111111"},
+            ).status_code
+
+        self.assertEqual(self._race_inserts(("favorite_projects", "favorites"), save), [200, 201])
+        with self.app.app_context():
+            self.assertEqual(FavoriteProject.query.count(), 1)
+            self.assertEqual(FavoriteProjectAssignment.query.count(), 1)
+
+    def test_resaving_from_another_tab_keeps_the_favorites_projects(self):
+        client = self._client_with_bearer()
+        project = client.post("/v1/me/favorite-projects", json={"name": "Review"}).get_json()["project"]
+        item = {"item_type": "agreement", "item_uuid": "11111111-1111-1111-1111-111111111111"}
+        first = client.post("/v1/me/favorites", json={**item, "project_id": project["id"], "note": "Review"})
+        self.assertEqual(first.status_code, 201)
+
+        saved = client.post("/v1/me/favorites", json=item)
+        self.assertEqual(saved.status_code, 200)
+        favorite = saved.get_json()["favorite"]
+        self.assertEqual(favorite["project_id"], project["id"])
+        self.assertEqual(favorite["project_ids"], [project["id"]])
+        self.assertEqual(favorite["note"], "Review")
+
+        # Explicitly resetting the primary project must also update membership.
+        reset = client.patch(f"/v1/me/favorites/{favorite['id']}", json={"project_id": None})
+        result = reset.get_json()["favorite"]
+        self.assertNotEqual(result["project_id"], project["id"])
+        self.assertEqual(set(result["project_ids"]), {project["id"], result["project_id"]})
+
+    def test_deleting_renamed_default_keeps_projects_and_saves_working(self):
+        client = self._client_with_bearer()
+        path = "/v1/me/favorite-projects"
+        default = client.get(path).get_json()["projects"][0]
+        project_path = f"{path}/{default['id']}"
+        self.assertEqual(client.patch(project_path, json={"name": "Personal"}).status_code, 200)
+        replacement = client.post(path, json={"name": default["name"]}).get_json()["project"]
+        self.assertEqual(client.delete(project_path).status_code, 200)
+        projects = client.get(path)
+        self.assertEqual(projects.status_code, 200)
+        self.assertEqual(projects.get_json()["projects"], [{**replacement, "is_default": True}])
+        saved = client.post("/v1/me/favorites", json={
+            "item_type": "section", "item_uuid": "11111111-1111-1111-1111-111111111111",
+        })
+        self.assertEqual(saved.status_code, 201)
+        self.assertEqual(saved.get_json()["favorite"]["project_id"], replacement["id"])
+
+    def test_existing_scratchpad_without_a_default_can_be_reused(self):
+        client = self._client_with_bearer()
+        path = "/v1/me/favorite-projects"
+        scratchpad = client.get(path).get_json()["projects"][0]
+        with self.app.app_context():
+            FavoriteProject.query.update({"is_default": False})
+            db.session.commit()
+        projects = client.get(path)
+        self.assertEqual(projects.status_code, 200)
+        self.assertEqual(projects.get_json()["projects"], [scratchpad])
 
     def test_create_minimal_response_skips_rich_fields(self):
         client = self._client_with_bearer()

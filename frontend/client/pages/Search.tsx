@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { ResultsToolbar, type ResultsDensity } from "@/components/search/ResultsToolbar";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { useAuth } from "@/hooks/use-auth";
 import { useFilterOptions, useFilterOptionSearch } from "@/hooks/use-filter-options";
 import { describeSearchError } from "@/hooks/use-search";
@@ -103,6 +104,7 @@ export default function Search() {
   const density = densityChoice ?? storedDensity;
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [barHeight, setBarHeight] = useState(0);
+  const shortViewport = useMediaQuery("(height < 32rem)");
   const barRef = useRef<HTMLDivElement | null>(null);
   // Sticky offsets below the query bar follow its real height.
   useEffect(() => {
@@ -368,7 +370,12 @@ export default function Search() {
     <SearchPaginationFallback />
   );
 
-  const style = { "--search-bar-h": `${barHeight}px` } as CSSProperties;
+  // On short screens the query and results controls can fill the viewport.
+  // Let them scroll away and keep the filter rail below just the site nav.
+  const style = {
+    "--search-bar-h": `${shortViewport ? 0 : barHeight}px`,
+    "--search-bar-position": shortViewport ? "static" : "sticky",
+  } as CSSProperties;
 
   return (
     // overflow-x-clip, not -hidden: "hidden" makes this a scroll container,

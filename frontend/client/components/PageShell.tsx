@@ -63,7 +63,7 @@ export function PageShell({
             {header}
             <div className="lg:grid lg:grid-cols-[240px_minmax(0,720px)] lg:gap-12 print:block">
               <aside className="mb-6 lg:mb-0 print:hidden">
-                <div className="lg:sticky lg:top-24">{toc}</div>
+                <div className="lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">{toc}</div>
               </aside>
               <div className={cn("min-w-0", contentClassName)}>{children}</div>
             </div>

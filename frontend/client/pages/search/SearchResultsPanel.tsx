@@ -173,7 +173,7 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
       ) : null}
       <div
         className={cn(
-          "z-10 border-b border-border bg-background px-4 py-2 sm:px-6 lg:sticky lg:top-[calc(4rem+var(--search-bar-h,0px))] lg:px-8",
+          "z-10 border-b border-border bg-background px-4 py-2 sm:px-6 lg:[position:var(--search-bar-position)] lg:top-[calc(4rem+var(--search-bar-h,0px))] lg:px-8",
           !hasSearched && !isSearching && !error && "lg:border-b-0 lg:py-0",
         )}
       >

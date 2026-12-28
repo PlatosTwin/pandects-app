@@ -26,7 +26,7 @@ function findStatusText(find: FindInDocumentState): string {
   return `${find.currentIndex + 1} of ${find.count}`;
 }
 
-const iconButton = "size-8 shrink-0 text-muted-foreground hover:text-foreground";
+const iconButton = "size-8 shrink-0 text-muted-foreground hover:text-foreground max-sm:max-w-[34px]";
 
 function ColorPicker({ find }: { find: FindInDocumentState }) {
   const { color } = find.activeTerm;

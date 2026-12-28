@@ -10,6 +10,7 @@ runs Python tests, and that job runs only when backend/** changes.
 
 from __future__ import annotations
 
+import gzip
 import importlib.util
 import json
 import re
@@ -76,7 +77,61 @@ def _run_bash_function(name: str, *args: str) -> subprocess.CompletedProcess[str
 
 
 class PushScriptFunctionTests(unittest.TestCase):
-    """Run single bash functions from push_to_r2.sh against fixtures."""
+    """Run dump and import commands against fixtures."""
+
+    def test_public_dump_omits_programs_in_both_passes(self) -> None:
+        script = (
+            "set -euo pipefail\n"
+            + _bash_function("row_filter_for")
+            + _bash_function("split_by_row_filter")
+            + _bash_function("run_public_sql_dump")
+            + """
+            DB_OPTION_DIR=unused MARIADB_HOST=unused MARIADB_USER=unused TARGET_DB=pdx
+            FILTERED_TABLES=(xml)
+            FILTERED_WHERES=('latest = 1')
+            mysqldump() { echo "$*"; }
+            run_public_sql_dump "$1" agreements xml
+            """
+        )
+        with TemporaryDirectory() as tmpdir:
+            archive = Path(tmpdir) / "public.sql.gz"
+            subprocess.run(["bash", "-c", script, "bash", str(archive)], check=True)
+            calls = gzip.decompress(archive.read_bytes()).decode().splitlines()
+        self.assertEqual(len(calls), 2)
+        self.assertIn("pdx agreements", calls[0])
+        self.assertIn("--where=latest = 1 pdx xml", calls[1])
+        for program in ("triggers", "routines", "events"):
+            for call in calls:
+                self.assertIn(f"--skip-{program}", call.split())
+                self.assertNotIn(f"--{program}", call.split())
+            self.assertIn(f"--{program}", _bash_function("run_logical_dump").split())
+
+    def test_guide_skips_legacy_triggers_and_preserves_public_rows(self) -> None:
+        guide = _REPO_ROOT / "docs" / "docs" / "guides" / "bulk-data-schema.md"
+        script = _SCHEMA_DOCS_MODULE.IMPORT_SCRIPT
+        self.assertIn(script, guide.read_text())
+        pipeline = script[script.index("gzip -dc") :].removesuffix("\nBASH")
+        command = 'set -euo pipefail\nfile="$1"\nmariadb() { cat; }\n' + pipeline
+        trigger = (
+            b"DELIMITER ;;\n"
+            b"/*!50003 CREATE*/ /*!50017 DEFINER=`writer`@`localhost`*/ "
+            b"/*!50003 TRIGGER pdx.updated_date\n"
+            b"BEFORE UPDATE ON pdx.agreements FOR EACH ROW SET NEW.updated_at = NOW() */;;\n"
+            b"DELIMITER ;\n"
+        )
+        first = b"INSERT INTO agreements VALUES ('DELIMITER ;;');\n"
+        last = b"INSERT INTO xml VALUES ('a\\0b');\n"
+        with TemporaryDirectory() as tmpdir:
+            for block in (trigger, b""):
+                archive = Path(tmpdir) / "public.sql.gz"
+                archive.write_bytes(gzip.compress(first + block + last))
+                result = subprocess.run(
+                    ["bash", "-c", command, "bash", str(archive)],
+                    env={"PATH": "/usr/bin:/bin"},
+                    capture_output=True,
+                    check=True,
+                )
+                self.assertEqual(result.stdout, first + last)
 
     def test_load_r2_env_exports_only_the_r2_keys(self) -> None:
         with TemporaryDirectory() as tmpdir:

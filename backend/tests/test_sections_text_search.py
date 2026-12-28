@@ -929,7 +929,33 @@ class PhrasePlanRaceTests(unittest.TestCase):
         )
         deps.db.session.rollback.assert_not_called()
 
-    def test_non_phrase_modes_do_not_race(self) -> None:
+    def test_clause_count_timeout_preserves_the_page_and_separate_count_fallback(self) -> None:
+        for mode in ("any_terms", "all_terms"):
+            with self.subTest(mode=mode):
+                reset_text_plan_cache()
+                query = _chained_query()
+                window = _chained_query()
+                query.add_columns.return_value = window
+                window.all.side_effect = _statement_timeout()
+                query.all.return_value = [{}] * 3
+                deps = _service_deps(query)
+                deps._cached_exact_query_count.side_effect = _statement_timeout()
+                args = _parsed_args(text_query="sample*", text_match_mode=mode, standard_id=["example"], page_size=2)
+                with (
+                    patch("backend.services.sections_service.expand_taxonomy_standard_ids_cached", return_value=("example",)),
+                    patch("backend.services.sections_service.standard_id_filter_expr", return_value=True),
+                    patch("backend.services.sections_service.estimated_query_row_count", return_value=57),
+                ):
+                    response = run_sections(deps, ctx=_CTX, parsed_args=args)
+                self.assertEqual(response["total_count"], 57)
+                self.assertTrue(response["has_next"])
+                self.assertTrue(response["total_count_is_approximate"])
+                self.assertEqual(deps.db.session.rollback.call_count, 2)
+                deps._cached_exact_query_count.assert_called_once()
+                window.all.assert_called_once()
+                query.all.assert_called_once()
+
+    def test_non_phrase_modes_without_a_clause_do_not_race(self) -> None:
         for mode in ("all_terms", "any_terms"):
             with self.subTest(mode=mode):
                 reset_text_plan_cache()

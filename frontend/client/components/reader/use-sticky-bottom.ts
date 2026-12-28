@@ -14,8 +14,9 @@ export function useStickyBottom(headerRef: RefObject<HTMLElement | null>, measur
   const measureBottom = useCallback(() => {
     const element = headerRef.current;
     if (!element) return SITE_NAV_HEIGHT + 48;
-    // top-16 is 4rem, which tracks the root font size.
-    const stickyTop = parseFloat(window.getComputedStyle(element).top) || SITE_NAV_HEIGHT;
+    // In landscape the site navigation scrolls away and the reader pins at 0.
+    const top = parseFloat(window.getComputedStyle(element).top);
+    const stickyTop = Number.isFinite(top) ? top : SITE_NAV_HEIGHT;
     return stickyTop + element.getBoundingClientRect().height;
   }, [headerRef]);
 
@@ -26,7 +27,11 @@ export function useStickyBottom(headerRef: RefObject<HTMLElement | null>, measur
     update();
     const observer = new ResizeObserver(update);
     observer.observe(element);
-    return () => observer.disconnect();
+    window.addEventListener("resize", update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", update);
+    };
   }, [headerRef, measureKey, measureBottom]);
 
   return { stickyBottom, measureBottom };

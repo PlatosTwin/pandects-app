@@ -45,6 +45,23 @@ afterEach(() => {
 });
 
 describe("Header first interaction", () => {
+  it("switches to the compact menu when enlarged text no longer fits the wide layout", async () => {
+    let resize!: (height: number) => void;
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback: ResizeObserverCallback) {
+        resize = (height) => callback([{ contentRect: new DOMRect(0, 0, 740, height) } as ResizeObserverEntry], this);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+    renderHeader(true);
+    act(() => resize(96));
+    expect(screen.queryByRole("button", { name: "Data" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    expect(await screen.findByRole("link", { name: "Sign in" })).toBeTruthy();
+  });
+
   it("keeps Tab focus on the same control when a slow menu finishes loading", async () => {
     let finish!: () => void;
     const ready = new Promise<void>((resolve) => { finish = resolve; });

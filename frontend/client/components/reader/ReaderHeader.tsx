@@ -115,14 +115,14 @@ export function ReaderHeader({
   const findOnly = findOpen && !isDesktopContents;
 
   const shortcutHint = isMacPlatform() ? "⌘F" : "Ctrl F";
-  const iconButtonClass = "h-10 w-10 shrink-0 text-muted-foreground hover:text-foreground";
+  const iconButtonClass = "size-10 max-w-[44px] shrink-0 text-muted-foreground hover:text-foreground";
   const labeledButtonClass =
     "h-10 shrink-0 gap-1.5 px-2.5 text-muted-foreground hover:text-foreground";
 
   return (
     <header
       ref={headerRef}
-      className="sticky top-16 z-30 border-b border-border bg-background print:hidden"
+      className="sticky top-16 z-30 border-b border-border bg-background print:hidden [@media(height<32rem)]:top-0"
     >
       <div className="app-frame">
         <div className={cn("flex items-center gap-1 sm:gap-2", findOpen ? "min-h-12 py-1 sm:min-h-14" : "h-12 sm:h-14")}>
@@ -217,7 +217,7 @@ export function ReaderHeader({
                 filing_date: agreement.filing_date,
               }}
               className="shrink-0"
-              buttonClassName="h-10 w-10"
+              buttonClassName="size-10 max-w-[44px]"
               showTagSwatches={false}
             />
 
@@ -233,7 +233,7 @@ export function ReaderHeader({
                   <MoreHorizontal aria-hidden="true" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-52">
+              <DropdownMenuContent align="end" className="w-52 max-w-[calc(100vw-1rem)]">
                 {isMobile ? (
                   <>
                     <DropdownMenuItem onSelect={onOpenDetailsSheet}>

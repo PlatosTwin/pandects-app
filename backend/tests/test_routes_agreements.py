@@ -1153,6 +1153,60 @@ class AgreementRoutesTests(MainRoutesTestCase):
 
         return active()
 
+    def test_filtered_terms_count_the_whole_set_once_and_release_slot_before_xml(self):
+        from contextlib import contextmanager
+
+        from backend.services import sections_service
+
+        self._seed_text_search_rows()
+        self.addCleanup(self._clear_text_search_rows)
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            # One section has both labels. The gated agreement also matches.
+            conn.execute(text(
+                "INSERT INTO latest_sections_search_standard_ids (standard_id, section_uuid, agreement_uuid) "
+                "VALUES ('s2', '00000000-0000-0000-0000-000000000011', 'a2')"
+            ))
+
+        calls = []
+
+        @contextmanager
+        def slot(_engine):
+            calls.append("lock")
+            try:
+                yield
+            finally:
+                calls.append("unlock")
+
+        hydrate = sections_service._hydrate_section_rows
+
+        def fetch_details(*args, **kwargs):
+            calls.append("xml")
+            return hydrate(*args, **kwargs)
+
+        with (
+            self._sqlite_text_search(),
+            patch.object(sections_service, "fulltext_slot", slot),
+            patch.object(sections_service, "_hydrate_section_rows", fetch_details),
+            patch.object(sections_service, "_count_with_timeout_fallback") as count,
+        ):
+            for mode in ("all_terms", "any_terms"):
+                path = f"/v1/sections?text_query=termination+fee&text_match_mode={mode}&standard_id=s1&standard_id=s2"
+                for page, expected in ((1, "a2"), (2, "a1")):
+                    calls.clear()
+                    response = self.client.get(f"{path}&page_size=1&page={page}&count_mode=exact")
+                    body = response.get_json()
+                    self.assertEqual(response.status_code, 200, body)
+                    self.assertEqual([r["agreement_uuid"] for r in body["results"]], [expected])
+                    self.assertEqual(body["total_count"], 2)
+                    self.assertEqual(body["total_agreement_count"], 2)
+                    self.assertFalse(body["total_count_is_approximate"])
+                    self.assertEqual(body["has_next"], page == 1)
+                    self.assertEqual(calls, ["lock", "unlock", "xml"])
+                scoped = self.client.get(f"{path}&year_min=2021").get_json()
+                self.assertEqual(scoped["total_count"], 1)
+                self.assertEqual(scoped["results"][0]["agreement_uuid"], "a2")
+            count.assert_not_called()
+
     def test_keyword_results_reject_matches_from_a_different_xml_version(self):
         self._seed_text_search_rows()
         self.addCleanup(self._clear_text_search_rows)

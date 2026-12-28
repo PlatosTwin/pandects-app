@@ -20,7 +20,7 @@ from datetime import datetime
 from typing import Any, cast
 
 from marshmallow import Schema
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from backend.services.filtering import agreement_is_public_eligible_expr
 from backend.models.main_db import year_from_filing_date_value
@@ -129,20 +129,30 @@ def serialize_tag(tag: Any) -> dict[str, object]:
 
 # ── Shared loaders ────────────────────────────────────────────────────────
 def ensure_default_project(deps: FavoritesDeps, *, user_id: str) -> Any:
-    project = cast(Any, deps.FavoriteProject).query.filter_by(
-        user_id=user_id, is_default=True
-    ).first()
+    projects = cast(Any, deps.FavoriteProject).query.filter_by(user_id=user_id)
+    project = projects.filter_by(is_default=True).first()
     if project is not None:
         return project
-    project = cast(Any, deps.FavoriteProject)()
-    project.id = str(uuid.uuid4())
-    project.user_id = user_id
-    project.name = DEFAULT_PROJECT_NAME
-    project.color = "slate"
+    # Older accounts can already have a Scratchpad after deleting a renamed default.
+    project = projects.filter_by(name=DEFAULT_PROJECT_NAME).first()
+    session = db_session(deps)
+    if project is None:
+        project = cast(Any, deps.FavoriteProject)()
+        project.id = str(uuid.uuid4())
+        project.user_id = user_id
+        project.name = DEFAULT_PROJECT_NAME
+        project.color = "slate"
+        project.sort_order = 0
+        session.add(project)
     project.is_default = True
-    project.sort_order = 0
-    db_session(deps).add(project)
-    db_session(deps).commit()
+    try:
+        session.commit()
+    except IntegrityError:
+        # Another tab can create the default while this request is starting.
+        session.rollback()
+        project = projects.filter_by(is_default=True).first()
+        if project is None:
+            raise
     return project
 
 
@@ -242,9 +252,20 @@ def ensure_favorite_project_assignment(
 
 
 def _backfill_favorite_project_assignments(deps: FavoritesDeps, *, user_id: str) -> None:
-    favorites = cast(list[Any], cast(Any, deps.Favorite).query.filter_by(user_id=user_id).all())
-    for fav in favorites:
-        ensure_favorite_project_assignment(deps, favorite_id=fav.id, project_id=fav.project_id)
+    session = db_session(deps)
+    favorite = cast(Any, deps.Favorite)
+    assignment = cast(Any, deps.FavoriteProjectAssignment)
+    missing = (
+        session.query(favorite.id, favorite.project_id)
+        .outerjoin(
+            assignment,
+            (assignment.favorite_id == favorite.id) & (assignment.project_id == favorite.project_id),
+        )
+        .filter(favorite.user_id == user_id, assignment.favorite_id.is_(None))
+        .all()
+    )
+    for favorite_id, project_id in missing:
+        session.add(assignment(favorite_id=favorite_id, project_id=project_id))
 
 
 def resolve_agreement_uuids(
@@ -414,8 +435,17 @@ def load_section_details(
 # ── Projects ──────────────────────────────────────────────────────────────
 def list_projects(deps: FavoritesDeps, *, user_id: str) -> list[dict[str, object]]:
     _ = ensure_default_project(deps, user_id=user_id)
-    _backfill_favorite_project_assignments(deps, user_id=user_id)
-    db_session(deps).commit()
+    session = db_session(deps)
+    for attempt in (0, 1):
+        try:
+            _backfill_favorite_project_assignments(deps, user_id=user_id)
+            session.commit()
+            break
+        except IntegrityError:
+            # Another request can repair the same rows. Recheck what is still missing.
+            session.rollback()
+            if attempt:
+                raise
     project_model = cast(Any, deps.FavoriteProject)
     projects = cast(
         list[Any],
@@ -516,6 +546,8 @@ def delete_project(
     )
     for favorite_id in affected_favorite_ids:
         ensure_favorite_project_assignment(deps, favorite_id=favorite_id, project_id=target.id)
+    if project.is_default:
+        target.is_default = True
     session.delete(project)
     session.commit()
     return {"deleted": True, "reassigned_to_project_id": target.id, "moved": moved}
@@ -582,42 +614,48 @@ def upsert_favorite(
 ) -> tuple[Any, bool]:
     """Create a favorite, or update the existing one for the same item.
 
-    Returns ``(favorite, created)``. With no ``project_id`` the favorite goes
-    to the user's default project.
+    Returns ``(favorite, created)``. Only new favorites use the default project
+    when the request omits a project.
     """
-    if project_id:
-        project = _owned_project(deps, user_id=user_id, project_id=project_id)
-        if project is None:
-            raise FavoritesError(404, "Project not found.")
-    else:
-        project = ensure_default_project(deps, user_id=user_id)
+    if project_id and _owned_project(deps, user_id=user_id, project_id=project_id) is None:
+        raise FavoritesError(404, "Project not found.")
 
-    existing = cast(Any, deps.Favorite).query.filter_by(
-        user_id=user_id, item_type=item_type, item_uuid=item_uuid
-    ).first()
-    if existing is not None:
+    session = db_session(deps)
+    favorite = cast(Any, deps.Favorite)
+    item = favorite.query.filter_by(user_id=user_id, item_type=item_type, item_uuid=item_uuid)
+    fav = item.first()
+    created = False
+    if fav is None:
+        fav = favorite(
+            id=str(uuid.uuid4()),
+            user_id=user_id,
+            project_id=project_id or ensure_default_project(deps, user_id=user_id).id,
+            item_type=item_type,
+            item_uuid=item_uuid,
+            note=note,
+            context=context,
+        )
+        session.add(fav)
+        try:
+            session.flush()
+            created = True
+        except IntegrityError:
+            # A concurrent save can win the unique (user, type, item) insert.
+            session.rollback()
+            fav = item.first()
+            if fav is None:
+                raise
+    if not created:
         if note is not None:
-            existing.note = note
+            fav.note = note
         if context is not None:
-            existing.context = context
-        existing.project_id = project.id
-        existing.updated_at = deps._utc_now()
-        ensure_favorite_project_assignment(deps, favorite_id=existing.id, project_id=project.id)
-        db_session(deps).commit()
-        return existing, False
-
-    fav = cast(Any, deps.Favorite)()
-    fav.id = str(uuid.uuid4())
-    fav.user_id = user_id
-    fav.project_id = project.id
-    fav.item_type = item_type
-    fav.item_uuid = item_uuid
-    fav.note = note
-    fav.context = context
-    db_session(deps).add(fav)
-    ensure_favorite_project_assignment(deps, favorite_id=fav.id, project_id=project.id)
-    db_session(deps).commit()
-    return fav, True
+            fav.context = context
+        if project_id:
+            fav.project_id = project_id
+        fav.updated_at = deps._utc_now()
+    ensure_favorite_project_assignment(deps, favorite_id=fav.id, project_id=fav.project_id)
+    session.commit()
+    return fav, created
 
 
 def update_favorite(
@@ -638,7 +676,7 @@ def update_favorite(
             if project is None:
                 raise FavoritesError(404, "Project not found.")
             fav.project_id = project.id
-            ensure_favorite_project_assignment(deps, favorite_id=fav.id, project_id=project.id)
+        ensure_favorite_project_assignment(deps, favorite_id=fav.id, project_id=fav.project_id)
     fav.updated_at = deps._utc_now()
     db_session(deps).commit()
     return fav

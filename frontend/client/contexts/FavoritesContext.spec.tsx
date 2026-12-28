@@ -10,6 +10,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Favorite, FavoriteTag } from "@/lib/favorites-api";
+import { ApiError } from "@/lib/api/client";
 
 vi.mock("@/lib/favorites-api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/favorites-api")>();
@@ -228,6 +229,57 @@ describe("FavoritesContext star flow", () => {
     await waitFor(() =>
       expect(result.current.isStarred("section", "uuid-1")).toBe(false),
     );
+  });
+
+  it("keeps late tag and project responses out of a different account", async () => {
+    const client = new QueryClient();
+    const { result, rerender } = renderHook(() => useFavorites(), { wrapper: createWrapper(client) });
+    let finish!: (tags: FavoriteTag[]) => void;
+    api.listTags.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    api.listFavoriteProjects.mockResolvedValue([{
+      id: "p", name: "Private", color: "blue", is_default: false, sort_order: 1, created_at: null,
+    }]);
+    await act(async () => { await result.current.reloadProjects(); });
+    await waitFor(() => expect(result.current.projects).toHaveLength(1));
+    let pending!: Promise<void>;
+    act(() => { pending = result.current.reloadTags(); });
+    mockUseAuth.mockReturnValue({ user: { id: "user-2" } });
+    rerender();
+    expect(result.current.projects).toEqual([]);
+    await act(async () => {
+      finish([makeTag()]);
+      await pending;
+    });
+    api.listTags.mockResolvedValue([]);
+    act(() => result.current.ensureTagsLoaded());
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(result.current.tags).toEqual([]);
+  });
+
+  it("does not restore the previous account's star or tags when deletion fails", async () => {
+    const { result, rerender } = renderHook(() => useFavorites(), { wrapper: createWrapper() });
+    act(() => result.current.cacheFavorite(makeFavorite({ tags: [makeTag()] })));
+    let reject!: (error: Error) => void;
+    api.deleteFavorite.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+    let pending!: Promise<void>;
+    act(() => { pending = result.current.deleteFavorite("section", "uuid-1", "fav-1"); });
+    mockUseAuth.mockReturnValue({ user: { id: "user-2" } });
+    rerender();
+    await act(async () => {
+      reject(new Error("offline"));
+      await expect(pending).rejects.toThrow("offline");
+    });
+    expect(result.current.favoriteIdFor("section", "uuid-1")).toBeUndefined();
+    expect(result.current.tagsForFavorite("fav-1")).toBeUndefined();
+  });
+
+  it("clears the star when another device has already removed the favorite", async () => {
+    const { result } = renderHook(() => useFavorites(), { wrapper: createWrapper() });
+    act(() => result.current.cacheFavorite(makeFavorite({ tags: [makeTag()] })));
+    api.deleteFavorite.mockRejectedValueOnce(new ApiError({ status: 404, message: "Favorite not found." }));
+    await act(async () => result.current.deleteFavorite("section", "uuid-1", "fav-1"));
+    expect(result.current.favoriteIdFor("section", "uuid-1")).toBeNull();
+    expect(result.current.tagsForFavorite("fav-1")).toBeUndefined();
   });
   it("drops the Favorites page's batched queries when the user changes", async () => {
     const queryClient = new QueryClient();
