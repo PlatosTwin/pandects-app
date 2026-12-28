@@ -50,9 +50,9 @@ export default function Feedback() {
           <FactCard
             icon={GitPullRequest}
             eyebrow="Contributions"
-            title="Open a PR"
+            title="Contribute code"
             description="Best when the fix or improvement is already in code."
-            href={`${GITHUB_URL}/compare`}
+            href={`${GITHUB_URL}/blob/main/CONTRIBUTING.md`}
           />
         </div>
       </section>

@@ -7,6 +7,7 @@ import type { DumpInfo } from "@shared/insights";
 
 const mocks = vi.hoisted(() => ({
   loading: false,
+  published: null as { count: number; version: string } | null,
   dumps: [] as DumpInfo[],
   toast: vi.fn(),
   trackEvent: vi.fn(),
@@ -24,6 +25,9 @@ vi.mock("@/hooks/use-insights", () => ({
   }),
 }));
 vi.mock("@/hooks/use-toast", () => ({ toast: mocks.toast }));
+vi.mock("@/lib/published-release", () => ({
+  get published() { return mocks.published; },
+}));
 vi.mock("@/lib/analytics", async (orig) => ({
   ...(await orig<object>()),
   trackEvent: mocks.trackEvent,
@@ -40,6 +44,7 @@ function renderPage() {
 describe("BulkData", () => {
   beforeEach(() => {
     mocks.loading = false;
+    mocks.published = null;
     mocks.toast.mockReset();
     mocks.trackEvent.mockReset();
   });
@@ -55,12 +60,42 @@ describe("BulkData", () => {
     renderPage();
     const latest = within(screen.getByRole("region", { name: "Latest version" }));
     const download = latest.getByRole("link", { name: /Download SQL/ });
+    expect(latest.queryByText(/, \d{4}$/)).toBeNull();
     expect(download.hasAttribute("href")).toBe(false);
     expect(download.getAttribute("aria-disabled")).toBe("true");
     for (const button of latest.getAllByRole("button")) {
       expect(button.hasAttribute("disabled")).toBe(true);
     }
     expect(mocks.trackEvent).not.toHaveBeenCalled();
+  });
+
+  it("uses the published date only until the live dump supplies its own version", () => {
+    mocks.published = { count: 12198, version: "2026-11-18" };
+    mocks.loading = true;
+    mocks.dumps = [];
+    const page = renderPage();
+    const latest = within(screen.getByRole("region", { name: "Latest version" }));
+    const date = latest.getByText("November 18, 2026");
+
+    mocks.loading = false;
+    mocks.dumps = [
+      { timestamp: "latest", sha256: SHA },
+      { timestamp: "public_2026-12-26_21-31-56", sha256: SHA },
+    ];
+    page.rerender(createElement(MemoryRouter, null, createElement(BulkData)));
+    expect(latest.getByText("December 26, 2026")).toBe(date);
+    expect(latest.queryByText("November 18, 2026")).toBeNull();
+  });
+
+  it("does not assign a published date to a live dump without a matching checksum", () => {
+    mocks.published = { count: 12198, version: "2026-11-18" };
+    mocks.dumps = [
+      { timestamp: "latest", sha256: SHA },
+      { timestamp: "public_2026-11-18_21-31-56", sha256: "b".repeat(64) },
+    ];
+    renderPage();
+    const latest = within(screen.getByRole("region", { name: "Latest version" }));
+    expect(latest.queryByText("November 18, 2026")).toBeNull();
   });
 
   it("shows the dated release while keeping the latest URL in the download and wget actions", async () => {
@@ -80,6 +115,11 @@ describe("BulkData", () => {
     const latest = within(screen.getByRole("region", { name: "Latest version" }));
     expect(latest.getByText("December 26, 2026")).toBeTruthy();
     expect(latest.getByText("3.84 GB")).toBeTruthy();
+    expect(latest.getByText("aaaaaaaa…aaaaaaaa")).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(latest.getByRole("button", { name: "Copy SHA256" }));
+    });
+    expect(writeText).toHaveBeenCalledWith(SHA);
     const link = latest.getByRole("link", { name: /Download SQL/ });
     expect(link.getAttribute("href")).toBe(sql);
     expect(link.getAttribute("target")).toBe("_blank");

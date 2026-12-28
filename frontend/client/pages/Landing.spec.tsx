@@ -53,7 +53,7 @@ describe("Daylight homepage", () => {
       years: [{ year: 2025, color: "green", count: 43 }],
     });
     const chart = await screen.findByRole("figure", { name: "Agreements by year", busy: false });
-    expect(within(chart).getByRole("slider").getAttribute("aria-valuetext")).toBe("2025, 43 agreements");
+    expect(within(chart).getByRole("slider").getAttribute("aria-valuetext")).toBe("2025, 43 agreements this year, 43 total");
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("43 M&A agreements");
     expect(screen.getByRole("region", { name: "Bulk releases", busy: true })).toBeTruthy();
     client.setQueryData(keys.changelog, { releases: [] });
@@ -74,13 +74,41 @@ describe("Daylight homepage", () => {
     client.setQueryData(keys.changelog, { releases: [] });
     renderPage();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("1,294");
-    expect(screen.getByText(/SEC filings, 2024–2025/)).toBeTruthy();
+    expect(screen.getByText("through 2025")).toBeTruthy();
+    const ruler = screen.getByRole("slider", { name: "Agreements filed through year" });
+    expect(ruler.getAttribute("aria-valuetext")).toBe("2025, 1,294 agreements since 2024");
     const slider = screen.getByRole("slider", { name: "Agreements by year" });
-    expect(slider.getAttribute("aria-valuetext")).toBe("2025, 274 agreements");
+    expect(slider.getAttribute("aria-valuetext")).toBe("2025, 274 agreements this year, 1,294 total");
     fireEvent.change(slider, { target: { value: "0" } });
-    expect(slider.getAttribute("aria-valuetext")).toBe("2024, 1,020 agreements");
+    expect(ruler.getAttribute("aria-valuetext")).toBe("2024, 1,020 agreements since 2024");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("1,020 M&A agreements");
+    expect(screen.getByText("through 2024")).toBeTruthy();
     expect(screen.getByRole("status").textContent).toContain("1,020");
     expect(screen.getByRole("status").getAttribute("aria-live")).toBe("off");
+    fireEvent.change(ruler, { target: { value: "1" } });
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("1,294 M&A agreements");
+    expect(screen.getByRole("status").textContent).toContain("274");
+  });
+
+  it("keeps the selected filing year through gaps and follows new data at the latest position", async () => {
+    const update = (years: number[]) => client.setQueryData(keys.agreements.statusSummary, {
+      years: years.map((year) => ({ year, color: "green", count: 20 })),
+    });
+    update([2020, 2023, 2025]);
+    client.setQueryData(keys.dumps, []);
+    client.setQueryData(keys.changelog, { releases: [] });
+    renderPage();
+    const ruler = screen.getByRole("slider", { name: "Agreements filed through year" });
+    fireEvent.change(ruler, { target: { value: "1" } });
+    expect(screen.getByText("through 2023")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("40 M&A agreements");
+    update([2019, 2020, 2023, 2025]);
+    expect(await screen.findByText("60")).toBeTruthy();
+    expect(screen.getByText("through 2023")).toBeTruthy();
+    fireEvent.change(ruler, { target: { value: "3" } });
+    update([2019, 2020, 2023, 2025, 2026]);
+    expect(await screen.findByText("through 2026")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("100 M&A agreements");
   });
 
   it("pairs the three newest versions with immutable manifests and tolerates missing counts", () => {

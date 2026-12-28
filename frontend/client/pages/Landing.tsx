@@ -1,5 +1,7 @@
 import { ArrowDownToLine, ArrowRight, ArrowUpRight, Braces, Plug } from "lucide-react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
+import { SplitIntro } from "@/components/SplitIntro";
 import { AgreementsByYear } from "@/components/landing/AgreementsByYear";
 import { BulkReleases } from "@/components/landing/BulkReleases";
 import { DOCS_HOME_URL, DOCS_MCP_SETUP_URL } from "@/components/navigation-links";
@@ -7,12 +9,9 @@ import { ExternalLink } from "@/components/ui/external-link";
 import { useAgreementStatusSummary, useDumps } from "@/hooks/use-insights";
 import { buildStagedChartData, sumStagedTotals } from "@/lib/agreement-index-overview";
 import { trackEvent } from "@/lib/analytics";
-import { API_BASE_URL } from "@/lib/api-config";
 import { formatDateValue, formatDumpSize, formatNumber } from "@/lib/format-utils";
-
-declare const __PUBLISHED_RELEASE__: { count: number; version: string };
-
-const published = API_BASE_URL === "https://api.pandects.org" ? __PUBLISHED_RELEASE__ : null;
+import { published } from "@/lib/published-release";
+import "./Landing.css";
 
 const integrations = [
   {
@@ -78,15 +77,20 @@ function DataAccess({ size, loading }: { size?: number | null; loading: boolean 
 export default function Landing() {
   const status = useAgreementStatusSummary();
   const { dumps, isLoading: loadingDumps } = useDumps();
+  // Store the filing year across refreshes. A null cutoff follows the newest year.
+  const [cutoff, setCutoff] = useState<number | null>(null);
   const years = buildStagedChartData(status.data?.years ?? []);
-  const count = years.length ? sumStagedTotals(years).processed : published?.count;
-  const first = years[0]?.year;
-  const last = years.at(-1)?.year;
+  const chosen = years.findIndex((row) => row.year === cutoff);
+  const index = chosen < 0 ? years.length - 1 : chosen;
+  const selected = years[index];
+  const total = sumStagedTotals(years.slice(0, index + 1)).processed;
+  const count = selected ? total : published?.count;
+  const selectYear = (i: number) => setCutoff(i === years.length - 1 ? null : years[i].year);
 
   return (
     <div className="landing">
-      <div className="app-frame landing-pair landing-overview">
-        <div>
+      <SplitIntro>
+        <div className="landing-overview">
           <h1>
             {count != null ? (
               <span className="landing-count">{formatNumber(count)} </span>
@@ -97,19 +101,49 @@ export default function Landing() {
           </h1>
           <p>
             Deal terms, counsel and full text from SEC filings
-            {first && last ? (
-              <>, {first === last ? first : `${first}–${last}`}.</>
+            {selected ? (
+              <> <span className="cutoff">through {selected.year}</span>.</>
             ) : status.isLoading ? (
               <> <span className="landing-placeholder date-range" aria-hidden="true" /></>
             ) : published ? `. ${formatDateValue(published.version)} release.` : "."}
           </p>
+          <div className="coverage-ruler">
+            {years.length > 1 ? (
+              <>
+                <span aria-hidden="true">{years[0].year}</span>
+                <div className="coverage-scale">
+                  <div className="coverage-ticks" aria-hidden="true">
+                    {years.map(({ year }, i) => (
+                      <span key={year} data-later={i > index} />
+                    ))}
+                    <span className="coverage-grip" style={{ left: `${100 * index / (years.length - 1)}%` }} />
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={years.length - 1}
+                    value={index}
+                    aria-label="Agreements filed through year"
+                    aria-valuetext={`${selected.year}, ${formatNumber(total)} agreements since ${years[0].year}`}
+                    onChange={(event) => selectYear(event.target.valueAsNumber)}
+                  />
+                </div>
+                <span aria-hidden="true">{years[years.length - 1].year}</span>
+              </>
+            ) : status.isLoading && (
+              <span className="landing-placeholder" aria-hidden="true" />
+            )}
+          </div>
         </div>
         <DataAccess size={dumps[0]?.size_bytes} loading={loadingDumps} />
-      </div>
+      </SplitIntro>
       <div className="landing-inventory">
-        <div className="app-frame landing-pair">
+        <div className="app-frame split-pair">
           <AgreementsByYear
             years={years}
+            index={index}
+            onSelect={selectYear}
+            total={total}
             loading={status.isLoading}
             retry={() => void status.refetch()}
           />

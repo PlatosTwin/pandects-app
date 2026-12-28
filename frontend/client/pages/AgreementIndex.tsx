@@ -68,12 +68,14 @@ export default function AgreementIndex() {
         </Button>
       }
     >
-      <section aria-label="Dataset totals" aria-busy={isLoading} className="mb-8">
-        <dl className="grid divide-y border-y sm:grid-cols-3 sm:gap-5 sm:divide-y-0">
+      <section aria-label="Dataset totals" aria-busy={isLoading}>
+        <dl className="grid divide-y border-t sm:grid-cols-3 sm:gap-5 sm:divide-y-0">
           <DatasetTotal
             label="Agreements"
             value={processed === null ? "—" : <span className="text-vermilion">{formatCount(processed)}</span>}
-            description="Processed and searchable"
+            description={processed !== null && ingested !== null
+              ? `Searchable · ${formatCount(ingested)} ingested`
+              : "Processed and searchable"}
             loading={isLoading}
           />
           <DatasetTotal
@@ -89,13 +91,11 @@ export default function AgreementIndex() {
             loading={isLoading}
           />
         </dl>
-        <p className="mt-3 min-h-10 text-sm text-muted-foreground min-[480px]:min-h-5" aria-live="polite">
-          {error
-            ? "Dataset totals are unavailable right now."
-            : processed !== null && ingested !== null
-              ? `${formatCountOrDash(processed)} agreements processed and searchable of ${formatCountOrDash(ingested)} ingested.`
-              : null}
-        </p>
+        {error && (
+          <p className="mb-4 text-sm text-muted-foreground" role="status">
+            Dataset totals are unavailable right now.
+          </p>
+        )}
       </section>
 
       <AgreementIndexOverview />

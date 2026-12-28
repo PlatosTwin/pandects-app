@@ -1,9 +1,12 @@
 import { ArrowDownToLine, ArrowUpRight, Check, Copy, FileJson, Terminal } from "lucide-react";
+import { PageHeader } from "@/components/PageHeader";
 import { SectionHeader } from "@/components/SectionHeader";
+import { SplitIntro } from "@/components/SplitIntro";
 import { formatDumpSize } from "@/lib/format-utils";
 import { API_BASE_URL } from "@/lib/api-config";
 import { getDocsUrl } from "@/lib/docs-url";
 import { formatDumpTimestamp } from "@/lib/dump-timestamp";
+import { published } from "@/lib/published-release";
 import { useDumps } from "@/hooks/use-insights";
 import type { DumpInfo } from "@shared/insights";
 import { trackEvent } from "@/lib/analytics";
@@ -86,7 +89,7 @@ function LatestActions({ dump, onCopied }: { dump: DumpInfo | null; onCopied: (o
   const feedback =
     state === "copied" ? "Copied to clipboard" : state === "failed" ? "Copy failed. Try again." : "";
   return (
-    <div>
+    <>
       <a
         className="data-access aria-disabled:opacity-50"
         href={dump?.sql ?? undefined}
@@ -137,7 +140,7 @@ function LatestActions({ dump, onCopied }: { dump: DumpInfo | null; onCopied: (o
         {state === "copied" ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
       </button>
       <span className="sr-only" role="status" aria-label="Copy wget">{feedback}</span>
-    </div>
+    </>
   );
 }
 
@@ -224,10 +227,10 @@ export default function BulkData() {
     refetch: refetchDumps,
   } = useDumps();
 
-  const formatSha256 = (sha256?: string | null) => {
+  const formatSha256 = (sha256?: string | null, digits = 12) => {
     if (!sha256) return "—";
-    if (sha256.length <= 24) return sha256;
-    return `${sha256.slice(0, 12)}…${sha256.slice(-12)}`;
+    if (sha256.length <= 2 * digits) return sha256;
+    return `${sha256.slice(0, digits)}…${sha256.slice(-digits)}`;
   };
 
   const latestDump = dumps.find((dump) => dump.timestamp === "latest") ?? null;
@@ -241,6 +244,8 @@ export default function BulkData() {
       ) ?? null
     : null;
   const historyDumps = dumps.filter((dump) => dump.timestamp !== "latest");
+  const showLatest = loading || (!error && latestDump !== null);
+  const version = loading ? published?.version : latestDatedTwin?.timestamp;
 
   const apiCommand = `curl ${API_BASE_URL}/v1/dumps`;
   const wgetCommand = latestSqlUrl
@@ -285,79 +290,72 @@ export default function BulkData() {
   };
 
   return (
-    <PageShell layout="data" title="Bulk Data">
-      <div className="space-y-10 sm:space-y-12">
-        <section aria-label="Latest version">
-          {loading ? (
-            <div
-              className="grid items-center gap-6 min-[821px]:grid-cols-2 min-[821px]:gap-[clamp(42px,7.3vw,116px)]"
-            >
-              <span className="sr-only" role="status">Loading latest version…</span>
-              <div aria-hidden="true" className="min-w-0">
-                <Skeleton className="h-6 w-28" />
-                <Skeleton className="mt-1 h-[1lh] w-80 max-w-full text-[clamp(1.6rem,3.3vw,2.8rem)] leading-tight" />
-                <Skeleton className="mt-5 h-5 w-44" />
-                <div className="mt-1 flex flex-wrap items-center gap-x-3">
-                  <Skeleton className="h-5 w-20" />
-                  <Skeleton className="h-8 w-56 max-w-full" />
-                </div>
-              </div>
-              <LatestActions dump={null} onCopied={trackCopy("wget_latest")} />
-            </div>
-          ) : error ? (
-            <ErrorState
-              variant="inline"
-              error={apiError ?? error}
-              body="Could not load the list of downloads. Check your connection and try again."
-              onRetry={() => void refetchDumps()}
-            />
-          ) : latestDump ? (
-            <div className="grid items-center gap-6 min-[821px]:grid-cols-2 min-[821px]:gap-[clamp(42px,7.3vw,116px)]">
-              <div className="min-w-0">
-                <h2 id="bulk-latest-heading">
-                  <span
-                    className={latestDatedTwin ? "block text-base font-medium text-muted-foreground" : undefined}
-                  >
-                    Latest version
-                  </span>
-                  {latestDatedTwin && (
-                    <span className="mt-1 block text-[clamp(1.6rem,3.3vw,2.8rem)] font-[550] leading-tight tracking-[-0.045em] text-vermilion">
-                      {formatDumpTimestamp(latestDatedTwin.timestamp)}
-                    </span>
-                  )}
+    <>
+      <section aria-label="Latest version">
+        <SplitIntro>
+          <div>
+            <PageHeader title="Bulk Data" />
+            {showLatest ? (
+              <>
+                {loading && <span className="sr-only" role="status">Loading latest version…</span>}
+                <h2 id="bulk-latest-heading" className="text-base font-medium text-muted-foreground">
+                  Latest version
                 </h2>
-                <dl>
-                  <div className="mt-5 flex flex-wrap items-baseline gap-x-3 text-sm">
-                    <dt className="text-muted-foreground">Download size</dt>
-                    <dd className="font-medium tabular-nums">{formatDumpSize(latestDump.size_bytes)}</dd>
-                  </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-x-3 text-sm">
-                    <dt className="text-muted-foreground">SHA256 hash</dt>
-                    <dd className="flex min-w-0 items-center gap-1">
-                      <span className="truncate font-mono text-[13px]" title={latestDump.sha256 ?? undefined}>
-                        {formatSha256(latestDump.sha256)}
-                      </span>
-                      <CopyButton
-                        value={latestDump.sha256 ?? ""}
-                        disabled={!latestDump.sha256}
-                        label="Copy SHA256"
-                      />
-                    </dd>
-                  </div>
+                <div className="mt-1 text-[clamp(1.5rem,2.5vw,2rem)] font-[550] leading-tight tracking-[-0.045em] text-vermilion">
+                  {version ? formatDumpTimestamp(version) : loading ? (
+                    <Skeleton className="h-[1lh] w-64 max-w-full" />
+                  ) : "—"}
+                </div>
+                <dl className="mt-5 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 text-sm" aria-busy={loading}>
+                  <dt className="text-muted-foreground">Download size</dt>
+                  <dd className="font-medium tabular-nums">
+                    {loading ? <Skeleton className="h-5 w-16" /> : formatDumpSize(latestDump?.size_bytes)}
+                  </dd>
+                  <dt className="text-muted-foreground">SHA256 hash</dt>
+                  <dd className="flex items-center gap-1">
+                    {loading ? (
+                      <Skeleton className="h-8 w-56" />
+                    ) : (
+                      <>
+                        <span className="truncate font-mono text-[13px]" title={latestDump?.sha256 ?? undefined}>
+                          {formatSha256(latestDump?.sha256, 8)}
+                        </span>
+                        <CopyButton
+                          className="shrink-0"
+                          value={latestDump?.sha256 ?? ""}
+                          disabled={!latestDump?.sha256}
+                          label="Copy SHA256"
+                        />
+                      </>
+                    )}
+                  </dd>
                 </dl>
-              </div>
-              <LatestActions dump={latestDump} onCopied={trackCopy("wget_latest")} />
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">No dumps found.</p>
-          )}
-        </section>
+              </>
+            ) : null}
+          </div>
+          <div>
+            {showLatest ? (
+              <LatestActions dump={loading ? null : latestDump} onCopied={trackCopy("wget_latest")} />
+            ) : error ? (
+              <ErrorState
+                variant="inline"
+                error={apiError ?? error}
+                body="Could not load the list of downloads. Check your connection and try again."
+                onRetry={() => void refetchDumps()}
+              />
+            ) : (
+              <p className="text-sm text-muted-foreground">No dumps found.</p>
+            )}
+          </div>
+        </SplitIntro>
+      </section>
 
+      <PageShell layout="data" contentClassName="space-y-10 sm:space-y-12">
         <section aria-labelledby="bulk-history-heading">
           <SectionHeader
             id="bulk-history-heading"
             title="Available Downloads"
-            description="Database dumps hosted on Cloudflare, sorted by date (newest first)"
+            description="Dated database dumps hosted on Cloudflare, newest first."
           />
 
           {loading ? (
@@ -523,25 +521,27 @@ export default function BulkData() {
 
           <section aria-labelledby="bulk-about-heading" className="min-w-0 lg:col-span-2">
             <SectionHeader id="bulk-about-heading" title="About the SQL Dump" />
-            <p className="mt-4 text-sm leading-relaxed prose-copy">
-              The database dumps are in MariaDB SQL format. For installation, setup,
-              and usage instructions, visit the{" "}
-              <ExternalLink href="https://mariadb.org/documentation/">
-                MariaDB Documentation
-              </ExternalLink>
-              . For a table-by-table reference of what the dump contains, see the{" "}
-              <ExternalLink href={`${docsUrl}/docs/guides/bulk-data-schema`}>
-                Bulk Data Schema guide
-              </ExternalLink>
-              ; column-level documentation and an interactive ER diagram are on{" "}
-              <ExternalLink href="https://dbdocs.io/nmbogdan/Pandects">dbdocs.io</ExternalLink>
-              . Schema and data changes between releases are listed in the{" "}
-              <ExternalLink href={`${docsUrl}/docs/guides/changelog`}>Changelog</ExternalLink>
-              , which records the SHA256 of the dump each change shipped in.
-            </p>
+            <ul className="mt-4 space-y-4 text-sm prose-copy">
+              <li>
+                <ExternalLink href="https://mariadb.org/documentation/">MariaDB Documentation</ExternalLink>
+                <p>Install and configure MariaDB to load the SQL dump.</p>
+              </li>
+              <li>
+                <ExternalLink href={`${docsUrl}/docs/guides/bulk-data-schema`}>Bulk Data Schema guide</ExternalLink>
+                <p>See what each table contains.</p>
+              </li>
+              <li>
+                <ExternalLink href="https://dbdocs.io/nmbogdan/Pandects">dbdocs.io</ExternalLink>
+                <p>Explore column definitions and an interactive relationship diagram.</p>
+              </li>
+              <li>
+                <ExternalLink href={`${docsUrl}/docs/guides/changelog`}>Changelog</ExternalLink>
+                <p>Review schema and data changes by release and SHA256 hash.</p>
+              </li>
+            </ul>
           </section>
         </div>
-      </div>
-    </PageShell>
+      </PageShell>
+    </>
   );
 }

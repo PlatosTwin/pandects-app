@@ -1,7 +1,4 @@
 @import 'tailwindcss' source(none);
-/* Include these in the initial stylesheet for the prerendered HTML. */
-@import './components/data-access.css';
-@import './pages/Landing.css';
 
 @config '../tailwind.config.ts';
 
