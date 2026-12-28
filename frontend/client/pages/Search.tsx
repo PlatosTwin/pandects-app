@@ -137,7 +137,7 @@ export default function Search() {
     active, mode, sectionSearch, dealSearch, taxSearch, filters, currentSort, sortDirection,
     editingQuery, setEditingQuery, recentSearches, taxTree, clauseTree, clauseTypeLabelById,
     isLoadingTaxonomy, taxTaxonomy, runSearch, patchFilters, onToggleFilterValue, clearAll, onModeChange,
-    onKeywordSubmit, goToPage, changePageSize, sortResults, toggleSortDirection, onTableSort,
+    onKeywordSubmit, goToPage, changePageSize, sortResults, toggleSortDirection, onTableSort, beyondGuestLimit,
   } = useSearchState(sectionTree, filterOptions.isLoading);
   const returnPoint = useSearchReturn();
   const pickerTree = useMemo(() => withoutNodes(clauseTree, UNLABELED_GROUP_IDS), [clauseTree]);
@@ -435,6 +435,7 @@ export default function Search() {
 
         <SearchResultsPanel
           mode={mode}
+          beyondGuestLimit={beyondGuestLimit}
           hasSearched={active.hasSearched}
           isSearching={active.isSearching}
           isPaused={active.isPaused}
