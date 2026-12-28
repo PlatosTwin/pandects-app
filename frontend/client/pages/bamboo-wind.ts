@@ -48,15 +48,16 @@ export function listenForWind(svg: SVGSVGElement) {
   }
 
   function blow(event: MouseEvent) {
-    if (!event.detail || event.button !== 0 || event.defaultPrevented) return;
+    const hover = event.type === "pointermove";
+    if (event.defaultPrevented || (!hover && (!event.detail || event.button !== 0))) return;
+    const { clientX: x, clientY: y } = event;
+    const box = svg.getBoundingClientRect();
+    const margin = hover ? 16 : 55;
+    if (!box.width || !box.height || x < box.left - margin || x > box.right + margin ||
+        y < box.top - margin || y > box.bottom + margin) return;
     if (window.getSelection()?.isCollapsed === false) return;
     const controls = "a,button,input,textarea,select,label,summary,[contenteditable],[role=button],[role=link]";
     if (event.target instanceof Element && event.target.closest(controls)) return;
-    const { clientX: x, clientY: y } = event;
-    const box = svg.getBoundingClientRect();
-    const margin = 55;
-    if (!box.width || !box.height || x < box.left - margin || x > box.right + margin ||
-        y < box.top - margin || y > box.bottom + margin) return;
 
     const blades = [];
     for (const leaf of leaves) {
@@ -70,24 +71,45 @@ export function listenForWind(svg: SVGSVGElement) {
 
     const now = performance.now();
     stretch = (box.height / 610) / (box.width / 240);
-    const wind = x < stalkX ? 1 : -1;
+    const wind = hover && event.movementX ? Math.sign(event.movementX) : x < stalkX ? 1 : -1;
     for (const { leaf, matrix, distance } of blades) {
       const { a, b } = matrix;
       // The gust pushes across the stalk and lifts even horizontal leaves.
       const direction = Math.sign(-wind * b - 0.4 * a) || 1;
-      const proximity = 1 / (1 + distance / 95);
+      const proximity = 1 / (1 + distance / (hover ? 55 : 95));
       leaf.gusts.push({
         arrival: now + distance * 0.8,
-        speed: 4.3 + 4.9 * proximity + 0.8 * (1 - Math.hypot(a, b)),
-        strength: direction * proximity,
+        speed: (hover ? 7 : 4.3) + 4.9 * proximity + 0.8 * (1 - Math.hypot(a, b)),
+        strength: direction * proximity * (hover ? 0.19 : 1),
       });
     }
     frame ??= requestAnimationFrame(sway);
+    return true;
+  }
+
+  // A sweep through the leaves should feel like a light brush, even on
+  // a high polling rate mouse. A resting pointer adds no more energy.
+  let lastBrush: { x: number; y: number } | undefined;
+  let nextBrush = 0;
+  function rustle(event: PointerEvent) {
+    if (event.pointerType !== "mouse" || event.buttons) return;
+    const { clientX: x, clientY: y } = event;
+    if (lastBrush && Math.hypot(x - lastBrush.x, y - lastBrush.y) < 22) return;
+    lastBrush = undefined;
+    const now = performance.now();
+    if (now < nextBrush) return;
+    const hit = blow(event);
+    // Sample misses at most once per 16 ms, so fast mice don't force
+    // repeated layout reads between frames.
+    nextBrush = now + (hit ? 150 : 16);
+    if (hit) lastBrush = { x, y };
   }
 
   window.addEventListener("click", blow, { passive: true });
+  window.addEventListener("pointermove", rustle, { passive: true });
   return () => {
     window.removeEventListener("click", blow);
+    window.removeEventListener("pointermove", rustle);
     if (frame !== undefined) cancelAnimationFrame(frame);
     for (const { node, rest } of leaves) node.setAttribute("transform", rest);
   };

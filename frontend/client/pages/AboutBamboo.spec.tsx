@@ -35,7 +35,9 @@ function windScene() {
   };
   const click = (clientX = 220, clientY = 250) =>
     fireEvent.click(document.body, { clientX, clientY, detail: 1 });
-  return { page, leaves, angle, click };
+  const hover = (options: PointerEventInit = {}) =>
+    fireEvent.pointerMove(document.body, { pointerType: "mouse", clientX: 220, clientY: 250, ...options });
+  return { page, leaves, angle, click, hover };
 }
 
 function queueBrowserLocks() {
@@ -62,6 +64,61 @@ afterEach(() => {
 });
 
 describe("About bamboo", () => {
+  it("rustles lightly on a mouse pass and settles under a resting pointer", () => {
+    const { angle, hover, click, page } = windScene();
+    hover();
+    for (let i = 0; i < 8; i++) {
+      hover({ clientX: 220 - i });
+      vi.advanceTimersByTime(16);
+    }
+    const flick = Math.abs(angle(0));
+    expect(flick).toBeGreaterThan(1);
+    expect(flick).toBeLessThan(6);
+    expect(angle(1)).toBe(0);
+    vi.advanceTimersByTime(2500);
+    hover({ clientX: 219 });
+    expect(vi.getTimerCount()).toBe(0);
+    hover({ clientX: 180 });
+    vi.advanceTimersByTime(128);
+    expect(angle(0)).not.toBe(0);
+    click();
+    vi.advanceTimersByTime(128);
+    expect(Math.abs(angle(0))).toBeGreaterThan(flick * 2);
+    page.unmount();
+    vi.advanceTimersByTime(250);
+    hover();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("ignores dragging, touch, pen and passes outside the leaves", () => {
+    const { hover, leaves } = windScene();
+    const measure = vi.spyOn(leaves[0], "getScreenCTM");
+    hover({ buttons: 1 });
+    hover({ pointerType: "touch" });
+    hover({ pointerType: "pen" });
+    hover({ clientX: 251 });
+    hover({ clientX: 252 });
+    expect(measure).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(32);
+    hover();
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+  });
+
+  it("bends an upright blade in the direction of each pass", () => {
+    const { leaves, angle, hover } = windScene();
+    Object.assign(leaves[0], { getScreenCTM: () => ({ a: 0, b: -1, e: 220, f: 350 }) });
+    hover({ movementX: 8 });
+    vi.advanceTimersByTime(128);
+    expect(angle(0)).toBeGreaterThan(0);
+    vi.advanceTimersByTime(2500);
+    hover({ clientX: 350 });
+    vi.advanceTimersByTime(32);
+    hover({ movementX: -8 });
+    vi.advanceTimersByTime(128);
+    expect(angle(0)).toBeLessThan(0);
+  });
+
   it("moves the closest leaf first, farther and faster, then restores the drawing", () => {
     const { leaves, angle, click } = windScene();
     const transforms = () => leaves.map((leaf) => leaf.getAttribute("transform"));
@@ -121,7 +178,7 @@ describe("About bamboo", () => {
   });
 
   it("ignores empty space, responds to the bare stalk and stops for reduced motion", () => {
-    const { page, angle, click } = windScene();
+    const { page, angle, click, hover } = windScene();
     click(230, 540);
     expect(vi.getTimerCount()).toBe(0);
     click(30, 540);
@@ -130,6 +187,7 @@ describe("About bamboo", () => {
     setDesktop(true, false);
     page.rerender(<StrictMode><AboutBamboo /></StrictMode>);
     expect(angle(0)).toBe(0);
+    hover();
     click();
     expect(vi.getTimerCount()).toBe(0);
   });
