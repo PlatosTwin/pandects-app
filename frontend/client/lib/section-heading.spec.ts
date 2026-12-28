@@ -26,6 +26,8 @@ describe("splitSearchHeading", () => {
     ["Section 1.01 Certain Definitions.", "§1.01", "Certain Definitions."],
     ["Article I.", "", "Article I."],
     ["Article 1.01 Scope", "", "Article 1.01 Scope"],
+    ["Article IV-A Scope", "", "Article IV-A Scope"],
+    ["Article Civil Matters", "", "Article Civil Matters"],
     ["Article Interpretation", "", "Article Interpretation"],
     ["Other definitions", "", "Other definitions"],
   ])("separates the margin label from %s", (source, number, title) => {
