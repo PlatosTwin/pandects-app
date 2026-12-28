@@ -308,14 +308,22 @@ describe("AgreementReader excerpts", () => {
     expect(mocks.upsertFavorite).not.toHaveBeenCalled();
   });
 
-  it("keeps separate pins for identical words at different positions in one paragraph", async () => {
+  it("distinguishes repeated words by position but ignores spaces at the selection edges", async () => {
     mocks.user = { id: "user1" };
     renderReader("/agreements/A");
     const paragraph = await screen.findByText("Notice to Buyer. Notice to Seller.");
-    for (const offset of [0, "Notice to Buyer. ".length]) {
+    const previous = screen.getByText("Access text.").firstChild as Text;
+    previous.appendData(" ");
+    const second = "Notice to Buyer. ".length;
+    for (const [node, start, end] of [
+      [paragraph.firstChild!, 0, 6],
+      [previous, "Access text.".length, 6],
+      [paragraph.firstChild!, second, second + 6],
+      [paragraph.firstChild!, second - 1, second + 7],
+    ] as const) {
       const range = document.createRange();
-      range.setStart(paragraph.firstChild!, offset);
-      range.setEnd(paragraph.firstChild!, offset + "Notice".length);
+      range.setStart(node, start);
+      range.setEnd(paragraph.firstChild!, end);
       fireEvent.pointerDown(paragraph, { button: 0 });
       window.getSelection()!.addRange(range);
       fireEvent.pointerUp(paragraph, { clientX: 200, clientY: 320 });

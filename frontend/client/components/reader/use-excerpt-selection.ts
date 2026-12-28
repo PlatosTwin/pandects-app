@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { locateExcerpt, type ExcerptLocation } from "./excerpt-location";
+import { firstSelectedText, locateExcerpt, type ExcerptLocation } from "./excerpt-location";
 
 export interface Passage {
   quote: string;
@@ -23,14 +23,15 @@ function readSelection(container: HTMLElement | null, touch: boolean, pointer?: 
   if (!container.contains(range.commonAncestorContainer)) return null;
   const quote = selection.toString().trim();
   if (!quote) return null;
-  const start = range.startContainer;
+  const selected = firstSelectedText(range);
+  const start = selected.startContainer;
   const element = start instanceof Element ? start : start.parentElement;
   if (!element || element.closest("button, [data-section-actions]")) return null;
   const section = element.closest<HTMLElement>("[data-section-uuid]");
   const region = element.closest<HTMLElement>("[data-reader-region]")?.dataset.readerRegion ?? "body";
   const heading = section?.querySelector("[data-section-heading] :is(h2,h3,h4,h5,h6)");
   // A range is always in document order. Its focus is where the gesture ended.
-  const backward = selection.focusNode === start && selection.focusOffset === range.startOffset;
+  const backward = selection.focusNode === range.startContainer && selection.focusOffset === range.startOffset;
   let x: number;
   let top: number;
   let bottom: number;
@@ -51,7 +52,7 @@ function readSelection(container: HTMLElement | null, touch: boolean, pointer?: 
   const above = top >= 56 && (backward || bottom + 56 > window.innerHeight);
   return {
     quote,
-    location: locateExcerpt(container, range, region),
+    location: locateExcerpt(container, selected, region),
     sectionUuid: section?.dataset.sectionUuid ?? null,
     sectionTitle: heading?.getAttribute("aria-label") || heading?.textContent?.trim() || null,
     x,

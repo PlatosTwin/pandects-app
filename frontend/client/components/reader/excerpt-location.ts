@@ -24,12 +24,29 @@ function textPoint(root: Element, node: Node, offset: number): TextPoint {
   };
 }
 
+/** A backward drag may end in the trailing space of the preceding paragraph. */
+export function firstSelectedText(range: Range) {
+  const start = range.startContainer;
+  if (!(start instanceof Text) || start === range.endContainer || start.data.slice(range.startOffset).trim()) return range;
+  const walker = document.createTreeWalker(range.commonAncestorContainer, NodeFilter.SHOW_TEXT);
+  walker.currentNode = start;
+  for (let node = walker.nextNode(); node && range.intersectsNode(node); node = walker.nextNode()) {
+    if (!node.textContent?.trim()) continue;
+    const selected = range.cloneRange();
+    selected.setStart(node, 0);
+    return selected;
+  }
+  return range;
+}
+
 export function locateExcerpt(root: Element, range: Range, region: string): ExcerptLocation {
-  return {
-    region,
-    start: textPoint(root, range.startContainer, range.startOffset),
-    end: textPoint(root, range.endContainer, range.endOffset),
-  };
+  const start = textPoint(root, range.startContainer, range.startOffset);
+  const end = textPoint(root, range.endContainer, range.endOffset);
+  // Match the trimmed quote even when the drag includes an adjacent space.
+  const selected = range.toString();
+  start.offset += selected.length - selected.trimStart().length;
+  end.offset = Math.max(0, end.offset - (selected.length - selected.trimEnd().length));
+  return { region, start, end };
 }
 
 function resolvePoint(block: Element, offset: number, end: boolean) {
