@@ -16,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAgreementSummary } from "@/hooks/use-agreement-summary";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { formatCount, formatDateValue } from "@/lib/format-utils";
+import { AboutBamboo } from "./AboutBamboo";
 
 const ssrnUrl = "https://papers.ssrn.com/sol3/papers.cfm?abstract_id=6653778";
 const pandectsBibtex = String.raw`@article{Bogdanov2026Pandects,
@@ -79,6 +80,7 @@ export default function About() {
 
   return (
     <>
+      <AboutBamboo />
       <SplitIntro>
         <div>
           <PageHeader

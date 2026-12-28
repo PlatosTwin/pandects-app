@@ -1,0 +1,79 @@
+.about-bamboo {
+  --jade: #56745a;
+  --leaf: url(#bamboo-leaf);
+  color: #1c392f;
+  fill: currentColor;
+  pointer-events: none;
+  user-select: none;
+  /* Stick to the viewport until the bottom of main meets the footer. */
+  position: sticky;
+  top: 100svh;
+  height: 0;
+
+  svg {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    /* Stay in the margin of the 1008px docs frame. On short screens
+       the crown must also clear the wider intro above it. */
+    --gutter: calc(6.15vw - 14px);
+    --docs: max(var(--gutter), 50% - 526px);
+    --intro: max(var(--gutter), 50% - 610px);
+    width: min(252px, var(--docs), max(var(--intro), 61svh - 275px));
+    min-height: min(144px, 44svh);
+    max-height: 56svh;
+  }
+
+  .trace {
+    fill: none;
+    stroke: currentColor;
+  }
+
+  .paper { fill: hsl(var(--background)); }
+  .shoot { color: #365836; --jade: #849b48; --leaf: url(#bamboo-shoot); }
+}
+
+.dark .about-bamboo {
+  color: #c7d7c7;
+  --jade: #84a988;
+
+  .shoot { color: #d6e7b6; --jade: #acbd79; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .about-bamboo {
+    .trace {
+      stroke-dasharray: 1;
+      animation: bamboo-trace var(--duration) ease-in-out var(--start) backwards;
+    }
+
+    .wash {
+      transform-box: fill-box;
+      animation: bamboo-wash var(--duration) ease-in-out calc(var(--start) + 78ms) backwards;
+    }
+
+    .joint {
+      transform-box: fill-box;
+      animation: bamboo-joint 120ms ease-out calc(var(--start) + 318ms) backwards;
+    }
+  }
+}
+
+@keyframes bamboo-trace {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes bamboo-wash {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0); }
+}
+
+@keyframes bamboo-joint {
+  from { clip-path: inset(0 0 100%); }
+  to { clip-path: inset(0); }
+}
+
+@media print {
+  .about-bamboo { display: none; }
+}
