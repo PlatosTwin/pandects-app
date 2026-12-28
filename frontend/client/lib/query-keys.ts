@@ -94,6 +94,7 @@ export const keys = {
     all: ["favorites"] as const,
     /** The user's whole favorites list (Favorites page). */
     list: (userId: string | null) => ["favorites", "list", userId] as const,
+    byType: (userId: string, itemType: string) => ["favorites", "list", userId, itemType] as const,
     excerpts: (userId: string | null) => ["favorites", "list", userId, "excerpt"] as const,
     tags: ["favorites", "tags"] as const,
     projects: ["favorites", "projects"] as const,

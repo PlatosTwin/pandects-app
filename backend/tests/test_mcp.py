@@ -2716,6 +2716,30 @@ class McpTests(McpFixtureCase):
         self.assertEqual(parsed_args["text_query"], "reasonable best efforts")
         self.assertEqual(parsed_args["text_match_mode"], "phrase")
 
+    def test_search_sections_snippet_respects_phrase_boundaries_prefixes_and_explicit_focus(self):
+        for overrides, expected in (
+            ({}, "Reverse-Termination Fee"),
+            ({"snippet_focus_terms": ["Recitals"]}, "Recitals"),
+        ):
+            with self.subTest(overrides=overrides):
+                response = self._text_search_service_response()
+                results = cast(list[dict[str, object]], response["results"])
+                results[0]["xml"] = (
+                    "<section><text>Recitals. " + "Background. " * 50
+                    + "Parent pays a Reverse-Termination Fee.</text></section>"
+                )
+                with patch("backend.mcp.tools.handlers.run_sections", return_value=response):
+                    res = self._call_tool("search_sections", {
+                        "text_query": "rev* termination fee",
+                        "include_snippet": True,
+                        "snippet_max_chars": 120,
+                        **overrides,
+                    })
+                row = res.get_json()["result"]["structuredContent"]["results"][0]
+                self.assertIn(expected, row["snippet"])
+                self.assertEqual(row["matched_terms"], [expected])
+                self.assertNotIn("xml", row)
+
     def test_search_sections_surfaces_text_search_service_errors_as_invalid_params(self):
         from marshmallow import ValidationError
 

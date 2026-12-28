@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Star } from "lucide-react";
 import { useLocation } from "react-router-dom";
 
@@ -23,7 +24,10 @@ import { TagEditor } from "@/components/favorites/TagEditor";
 import { TagPill, TagSwatch } from "@/components/favorites/TagPill";
 import { cn } from "@/lib/utils";
 import { useStarGestures } from "@/components/use-star-gestures";
-import type { FavoriteItemType } from "@/lib/favorites-api";
+import { listFavorites, type Favorite, type FavoriteItemType } from "@/lib/favorites-api";
+import { keys } from "@/lib/query-keys";
+
+type FavoriteDetails = Pick<Favorite, "id" | "note" | "tags" | "project_id">;
 
 interface StarButtonProps {
   itemType: FavoriteItemType;
@@ -38,9 +42,22 @@ interface StarButtonProps {
   buttonClassName?: string;
   /** Show the tag swatches under the star. Off in single-row toolbars. */
   showTagSwatches?: boolean;
+  onEditorOpenChange?: (open: boolean) => void;
 }
 
-export function StarButton({
+export function StarButton(props: StarButtonProps) {
+  const { user } = useAuth();
+  return (
+    <StarControl
+      key={JSON.stringify([user?.id, props.itemType, props.itemUuid])}
+      userId={user?.id}
+      {...props}
+    />
+  );
+}
+
+function StarControl({
+  userId,
   itemType,
   itemUuid,
   context,
@@ -49,13 +66,15 @@ export function StarButton({
   size = "sm",
   buttonClassName,
   showTagSwatches = true,
-}: StarButtonProps) {
-  const { user } = useAuth();
+  onEditorOpenChange,
+}: StarButtonProps & { userId: string | undefined }) {
+  const client = useQueryClient();
   const { toast } = useToast();
   const location = useLocation();
   const {
     isStarred,
     favoriteIdFor,
+    cacheFavorite,
     upsertFavorite,
     deleteFavorite,
     patchFavorite,
@@ -69,18 +88,16 @@ export function StarButton({
   } = useFavorites();
 
   const [popoverOpen, setPopoverOpen] = useState(false);
-  const [popoverFavoriteId, setPopoverFavoriteId] = useState<string | null>(
-    null,
-  );
+  const [original, setOriginal] = useState<FavoriteDetails | null>(null);
+  const openRequest = useRef(0);
   const [note, setNote] = useState("");
   const [savingNote, setSavingNote] = useState(false);
-  const [openingFavorite, setOpeningFavorite] = useState(false);
   const [draftTagIds, setDraftTagIds] = useState<string[]>([]);
   const [draftProjectId, setDraftProjectId] = useState<string | null>(null);
   const [optimisticStarred, setOptimisticStarred] = useState<boolean | null>(
     null,
   );
-  const starred = user ? isStarred(itemType, itemUuid) : false;
+  const starred = userId ? isStarred(itemType, itemUuid) : false;
   const favoriteId = favoriteIdFor(itemType, itemUuid);
   // The optimistic value is dropped once the server state agrees with it.
   if (optimisticStarred !== null && optimisticStarred === starred) {
@@ -88,16 +105,16 @@ export function StarButton({
   }
 
   useEffect(() => {
-    if (user && itemUuid) {
+    if (userId && itemUuid) {
       ensureLoaded(itemType, [itemUuid]);
     }
-  }, [user, itemType, itemUuid, ensureLoaded]);
+  }, [userId, itemType, itemUuid, ensureLoaded]);
 
   useEffect(() => {
-    if (popoverOpen && user) {
+    if (popoverOpen && userId) {
       ensureProjectsLoaded();
     }
-  }, [popoverOpen, user, ensureProjectsLoaded]);
+  }, [popoverOpen, userId, ensureProjectsLoaded]);
 
   const displayedStarred = optimisticStarred ?? starred;
   const displayTags = favoriteId ? (tagsForFavorite(favoriteId) ?? []) : [];
@@ -126,19 +143,37 @@ export function StarButton({
     });
   }, [toast]);
 
+  // The existence lookup may still be pending. Upserting an existing
+  // favorite would move it to the default project before the user saves.
+  const readDetails = useCallback(async (accountId: string, request: number) => {
+    const rows = await client.fetchQuery({
+      queryKey: keys.favorites.byType(accountId, itemType),
+      queryFn: () => listFavorites(itemType),
+      staleTime: 0,
+      gcTime: 0,
+      retry: false,
+    });
+    const favorite = rows.find((row) => row.item_uuid === itemUuid);
+    if (favorite && request === openRequest.current) cacheFavorite(favorite);
+    return favorite;
+  }, [client, itemType, itemUuid, cacheFavorite]);
+
   const performToggle = useCallback(async () => {
-    if (!user) {
+    if (!userId) {
       requireSignIn();
       return;
     }
     try {
-      if (displayedStarred) {
+      const id = favoriteIdFor(itemType, itemUuid);
+      if (id) {
         setOptimisticStarred(false);
-        const id = favoriteIdFor(itemType, itemUuid);
-        if (id) {
-          await deleteFavorite(itemType, itemUuid, id);
-        }
+        await deleteFavorite(itemType, itemUuid, id);
       } else {
+        if (id === undefined) {
+          const request = openRequest.current;
+          const existing = await readDetails(userId, request);
+          if (existing || request !== openRequest.current) return;
+        }
         setOptimisticStarred(true);
         await upsertFavorite({
           item_type: itemType,
@@ -147,7 +182,7 @@ export function StarButton({
         });
       }
     } catch {
-      setOptimisticStarred(starred);
+      setOptimisticStarred(null);
       toast({
         title: "Couldn't update favorite",
         description: "Please try again.",
@@ -155,9 +190,8 @@ export function StarButton({
       });
     }
   }, [
-    user,
-    starred,
-    displayedStarred,
+    userId,
+    readDetails,
     itemType,
     itemUuid,
     favoriteIdFor,
@@ -168,52 +202,65 @@ export function StarButton({
     toast,
   ]);
 
+  const closeEditor = useCallback(() => {
+    openRequest.current++;
+    setPopoverOpen(false);
+    onEditorOpenChange?.(false);
+  }, [onEditorOpenChange]);
+
+  useEffect(() => () => {
+    openRequest.current++;
+    onEditorOpenChange?.(false);
+  }, [onEditorOpenChange]);
+
   const openFavoriteEditor = useCallback(async () => {
-    if (!user) {
+    if (!userId) {
       requireSignIn();
       return;
     }
-
-    // Ensure favorited (idempotent on backend); preload existing note.
-    setNote("");
-    setDraftTagIds([]);
-    setDraftProjectId(null);
-    setPopoverFavoriteId(favoriteIdFor(itemType, itemUuid));
+    if (popoverOpen) return;
+    const request = ++openRequest.current;
+    setOriginal(null);
     setPopoverOpen(true);
+    onEditorOpenChange?.(true);
     try {
-      let id = favoriteIdFor(itemType, itemUuid);
-      if (!displayedStarred) {
-        setOptimisticStarred(true);
-        setOpeningFavorite(true);
+      let details: FavoriteDetails | undefined = await readDetails(userId, request);
+      if (request !== openRequest.current) return;
+      if (!details) {
         const result = await upsertFavorite({
           item_type: itemType,
           item_uuid: itemUuid,
           context: baseContext(),
         });
-        id = result.id;
-        setDraftProjectId(result.project_id);
+        if (request !== openRequest.current) return;
+        details = result.created
+          ? { ...result, note: null, tags: [] }
+          : await readDetails(userId, request);
       }
-      const existing = id ? tagsForFavorite(id) : undefined;
-      setPopoverFavoriteId(id);
-      setDraftTagIds(existing ? existing.map((t) => t.id) : []);
+      if (request !== openRequest.current) return;
+      if (!details) throw new Error("Favorite unavailable");
+      setOriginal(details);
+      setNote(details.note ?? "");
+      setDraftTagIds(details.tags.map((tag) => tag.id));
+      setDraftProjectId(details.project_id);
     } catch {
-      setPopoverOpen(false);
+      if (request !== openRequest.current) return;
+      closeEditor();
       toast({
         title: "Couldn't open favorite",
         description: "Please try again.",
         variant: "destructive",
       });
-    } finally {
-      setOpeningFavorite(false);
     }
   }, [
-    user,
-    displayedStarred,
+    userId,
+    readDetails,
+    popoverOpen,
+    onEditorOpenChange,
+    closeEditor,
     itemType,
     itemUuid,
     upsertFavorite,
-    favoriteIdFor,
-    tagsForFavorite,
     baseContext,
     requireSignIn,
     toast,
@@ -225,33 +272,33 @@ export function StarButton({
     [openFavoriteEditor],
   );
   const gestures = useStarGestures({
-    signedIn: !!user,
+    signedIn: !!userId,
     onToggle: toggleFromGesture,
     onOpenEditor: openEditorFromGesture,
     onSignInRequired: requireSignIn,
   });
 
   const handleSaveNote = useCallback(async () => {
-    if (!user) return;
-    const id = favoriteIdFor(itemType, itemUuid);
-    const favoriteId = popoverFavoriteId ?? id;
-    if (!favoriteId) return;
+    if (!original || savingNote) return;
     setSavingNote(true);
     try {
-      const existing = tagsForFavorite(favoriteId) ?? [];
-      const existingIds = existing.map((t) => t.id).sort();
+      const existingIds = original.tags.map((t) => t.id).sort();
       const draftSorted = [...draftTagIds].sort();
       const tagsChanged =
         existingIds.length !== draftSorted.length ||
         existingIds.some((v, i) => v !== draftSorted[i]);
-      await patchFavorite(favoriteId, {
-        note: note.trim() || null,
-        ...(draftProjectId ? { project_id: draftProjectId } : {}),
-      });
-      if (tagsChanged) {
-        await setFavoriteTags(favoriteId, draftTagIds);
+      const patch: Partial<Pick<Favorite, "note" | "project_id">> = {};
+      const nextNote = note.trim() || null;
+      if (note !== (original.note ?? "") && nextNote !== original.note) patch.note = nextNote;
+      if (draftProjectId && draftProjectId !== original.project_id) patch.project_id = draftProjectId;
+      if (Object.keys(patch).length) {
+        await patchFavorite(original.id, patch);
+        setOriginal({ ...original, ...patch });
       }
-      setPopoverOpen(false);
+      if (tagsChanged) {
+        await setFavoriteTags(original.id, draftTagIds);
+      }
+      closeEditor();
       toast({ title: "Saved" });
     } catch {
       toast({
@@ -263,14 +310,11 @@ export function StarButton({
       setSavingNote(false);
     }
   }, [
-    user,
-    favoriteIdFor,
-    popoverFavoriteId,
-    tagsForFavorite,
+    original,
+    savingNote,
+    closeEditor,
     draftTagIds,
     draftProjectId,
-    itemType,
-    itemUuid,
     patchFavorite,
     setFavoriteTags,
     note,
@@ -278,10 +322,7 @@ export function StarButton({
   ]);
 
   const draftTags = tags.filter((tag) => draftTagIds.includes(tag.id));
-  const canSaveNote =
-    !savingNote &&
-    !openingFavorite &&
-    Boolean(popoverFavoriteId ?? favoriteIdFor(itemType, itemUuid));
+  const canSaveNote = !savingNote && Boolean(original);
 
   const handleDraftTagsChange = useCallback((nextTagIds: string[]) => {
     setDraftTagIds(nextTagIds);
@@ -304,6 +345,7 @@ export function StarButton({
       )}
       aria-label={ariaLabel ?? defaultAriaLabel}
       aria-pressed={displayedStarred}
+      disabled={optimisticStarred !== null || savingNote}
       title={title}
       onClick={gestures.onClick}
       onDoubleClick={gestures.onDoubleClick}
@@ -324,7 +366,7 @@ export function StarButton({
 
   return (
     <div className={cn("inline-flex flex-col items-center", className)}>
-      <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
+      <Popover open={popoverOpen} onOpenChange={(open) => { if (!open && !savingNote) closeEditor(); }}>
         <PopoverTrigger asChild>{button}</PopoverTrigger>
         <PopoverContent
           align="end"
@@ -333,95 +375,101 @@ export function StarButton({
           className="max-h-[var(--radix-popover-content-available-height)] w-[min(22rem,calc(100vw-2rem))] space-y-2 overflow-y-auto overscroll-contain"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="text-sm font-medium">Add a note</div>
-          <Textarea
-            autoFocus
-            aria-label="Favorite note"
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                if (canSaveNote) void handleSaveNote();
-              }
-            }}
-            placeholder="Why is this interesting? Anything to remember… (Enter to save, Shift+Enter for newline)"
-            rows={4}
-          />
-          <div className="space-y-1">
-            <div className="text-xs font-medium text-muted-foreground">
-              Tags
-            </div>
-            <TagEditor
-              selectedTagIds={draftTagIds}
-              onChange={handleDraftTagsChange}
-              showSelectedTags={false}
-              triggerLabel={draftTagIds.length === 0 ? "Add tags" : "Edit tags"}
-              helperText="Select tags, then save."
-            />
-            <div className="flex min-h-7 flex-wrap items-center gap-1.5 pt-1">
-              {draftTags.length > 0 ? (
-                draftTags.map((tag) => (
-                  <TagPill
-                    key={tag.id}
-                    name={tag.name}
-                    color={tag.color}
-                    onRemove={() =>
-                      setDraftTagIds((prev) =>
-                        prev.filter((id) => id !== tag.id),
-                      )
-                    }
-                  />
-                ))
-              ) : (
-                <span className="text-xs text-muted-foreground">
-                  No tags selected.
-                </span>
-              )}
-            </div>
-          </div>
-          <div className="space-y-1">
-            <div className="text-xs font-medium text-muted-foreground">
-              Project
-            </div>
-            <Select
-              value={draftProjectId ?? ""}
-              onValueChange={(value) => setDraftProjectId(value || null)}
-            >
-              <SelectTrigger
-                className="h-11 text-sm"
-                aria-label="Favorite project"
-              >
-                <SelectValue placeholder="Leave unchanged" />
-              </SelectTrigger>
-              <SelectContent>
-                {projects.map((project) => (
-                  <SelectItem key={project.id} value={project.id}>
-                    {project.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setPopoverOpen(false)}
-              disabled={savingNote}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => void handleSaveNote()}
-              disabled={!canSaveNote}
-            >
-              {savingNote ? "Saving…" : openingFavorite ? "Opening…" : "Save"}
-            </Button>
-          </div>
+          {!original ? (
+            <p role="status" className="text-sm">Opening…</p>
+          ) : (
+            <fieldset disabled={savingNote} className="min-w-0 space-y-2">
+              <div className="text-sm font-medium">Add a note</div>
+              <Textarea
+                autoFocus
+                aria-label="Favorite note"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    if (canSaveNote) void handleSaveNote();
+                  }
+                }}
+                placeholder="Why is this interesting? Anything to remember… (Enter to save, Shift+Enter for newline)"
+                rows={4}
+              />
+              <div className="space-y-1">
+                <div className="text-xs font-medium text-muted-foreground">
+                  Tags
+                </div>
+                <TagEditor
+                  selectedTagIds={draftTagIds}
+                  onChange={handleDraftTagsChange}
+                  showSelectedTags={false}
+                  triggerLabel={draftTagIds.length === 0 ? "Add tags" : "Edit tags"}
+                  helperText="Select tags, then save."
+                />
+                <div className="flex min-h-7 flex-wrap items-center gap-1.5 pt-1">
+                  {draftTags.length > 0 ? (
+                    draftTags.map((tag) => (
+                      <TagPill
+                        key={tag.id}
+                        name={tag.name}
+                        color={tag.color}
+                        onRemove={() =>
+                          setDraftTagIds((prev) =>
+                            prev.filter((id) => id !== tag.id),
+                          )
+                        }
+                      />
+                    ))
+                  ) : (
+                    <span className="text-xs text-muted-foreground">
+                      No tags selected.
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="space-y-1">
+                <div className="text-xs font-medium text-muted-foreground">
+                  Project
+                </div>
+                <Select
+                  value={draftProjectId ?? ""}
+                  onValueChange={(value) => setDraftProjectId(value || null)}
+                >
+                  <SelectTrigger
+                    className="h-11 text-sm"
+                    aria-label="Favorite project"
+                  >
+                    <SelectValue placeholder="Leave unchanged" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {projects.map((project) => (
+                      <SelectItem key={project.id} value={project.id}>
+                        {project.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={closeEditor}
+                  disabled={savingNote}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => void handleSaveNote()}
+                  disabled={!canSaveNote}
+                >
+                  {savingNote ? "Saving…" : "Save"}
+                </Button>
+              </div>
+            </fieldset>
+          )}
         </PopoverContent>
       </Popover>
       {showTagSwatches && displayTags.length > 0 ? (

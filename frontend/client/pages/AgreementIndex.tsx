@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 
 import { AgreementIndexOverview } from "@/components/AgreementIndexOverview";
+import { BROWSE_DEALS_HREF } from "@/components/navigation-links";
 import { PageShell } from "@/components/PageShell";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -11,7 +12,6 @@ import { formatCount, formatDateValue } from "@/lib/format-utils";
 import { forPublishedRelease, published } from "@/lib/published-release";
 import figures from "@/data/agreement-index.json";
 
-const BROWSE_DEALS_HREF = "/search?mode=transactions";
 const release = forPublishedRelease(figures);
 const initialStatus = release && {
   ...release.status,

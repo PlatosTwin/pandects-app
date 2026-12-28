@@ -190,7 +190,8 @@ const ChartTooltipContent = React.forwardRef<
       return null;
     }
 
-    const nestLabel = payload.length === 1 && indicator !== "dot";
+    // A custom formatter replaces the row that normally holds the nested label.
+    const nestLabel = !formatter && payload.length === 1 && indicator !== "dot";
 
     return (
       <div

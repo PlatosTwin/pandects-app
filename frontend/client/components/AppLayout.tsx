@@ -62,8 +62,8 @@ function FallbackBody({ shell }: { shell: Exclude<RouteShell, "none"> }) {
             {shell === "landing" && <div className={`my-4 h-2 w-11/12 ${fallbackBar}`} />}
           </div>
           <div className="divide-y">
-            {[0, 1, 2].map((row) => (
-              <div key={row} className="grid h-[85px] content-center gap-2 max-[701px]:h-[72px]">
+            {(shell === "landing" ? [0, 1, 2, 3] : [0, 1, 2]).map((row) => (
+              <div key={row} className={`grid content-center gap-2 ${shell === "landing" ? "h-[72px]" : "h-[85px] max-[701px]:h-[72px]"}`}>
                 <div className="h-4 w-1/3 rounded bg-foreground/10" />
                 <div className="h-3 w-2/3 rounded bg-foreground/10" />
               </div>

@@ -34,3 +34,25 @@ Out of scope:
 - private infrastructure the reporter cannot actually verify
 - generic hardening advice without a concrete issue
 - reports that rely on guessed production configuration rather than tracked repo behavior
+
+## Verify post-quantum key exchange
+
+Run `python3 scripts/check_public_tls.py` with OpenSSL 3.5 or later on
+your path. It verifies the hostname and certificate and reports whether
+each public endpoint negotiated hybrid key exchange with this client.
+It does not measure other clients or connections behind a proxy.
+
+The site, API, and docs run on Fly. [Fly negotiates
+`X25519MLKEM768` by default](https://fly.io/changelog/post-quantum-cryptography-in-fly-proxy-and-6pn/)
+with compatible clients and allows classical fallback. This hybrid key exchange
+protects traffic in transit. Certificate signatures and OAuth token signatures
+are separate.
+
+For each hostname proxied by Cloudflare, check both connections in
+[Cloudflare's TLS analytics and logs](https://developers.cloudflare.com/use-cases/solutions/protect-traffic-post-quantum-encryption/).
+Check that TLS 1.3 is on for visitors and Automatic key exchange is on for
+origins. In an HTTP request log for a cache miss that reached Fly, look for
+`X25519MLKEM768` in both `ClientTLSKeyExchangeGroup` and
+`OriginTLSKeyExchangeGroup`. A cache hit cannot confirm the origin connection.
+Keep fallback available until every origin and external service called by
+Workers supports hybrid key exchange.

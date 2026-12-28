@@ -56,7 +56,7 @@ TEXT_PLAN_DATE_SCAN = "date_ordered_scan"
 # answers in well under a second, and when it does not it grinds. A tight first
 # budget therefore cuts a wrong guess short, while the FULLTEXT fallback still
 # gets the room it needs for the rare phrases it is good at.
-_TEXT_PLAN_FIRST_ATTEMPT_SECONDS = 2
+_TEXT_PLAN_SHORT_ATTEMPT_SECONDS = 2
 # A cold buffer pool (just after a database restart) can make the date-ordered
 # page of a common phrase miss that first budget while still being cheap in page
 # reads. When the FULLTEXT plan then overflows its result cache -- the sign of a
@@ -274,27 +274,29 @@ def fetch_with_text_plan_race(
         ordered_plans.reverse()
     (first_plan, first_query), (second_plan, second_query) = ordered_plans
 
-    if remembered is not None:
-        rows = cast(list[object], first_query.offset(offset).limit(limit).all())
-        return rows, first_query
-
+    # A different sort or a deeper page can exhaust the previous winner.
+    # Keep one full budget and one short budget across both attempts.
+    first_attempt = first_query
+    if remembered is None:
+        first_attempt = first_query.execution_options(max_statement_time=_TEXT_PLAN_SHORT_ATTEMPT_SECONDS)
     try:
-        budgeted = first_query.execution_options(
-            max_statement_time=_TEXT_PLAN_FIRST_ATTEMPT_SECONDS
-        )
-        rows = cast(list[object], budgeted.offset(offset).limit(limit).all())
+        rows = cast(list[object], first_attempt.offset(offset).limit(limit).all())
     except DatabaseError as exc:
         if not is_text_plan_exhausted_error(exc):
             raise
         # The abort leaves the session unusable; the fallback needs a clean one.
         db.session.rollback()
-        first_cut_short = is_statement_timeout_error(exc)
+        first_cut_short = remembered is None and is_statement_timeout_error(exc)
     else:
-        _remember_text_plan(cache_key, first_plan)
+        if remembered is None:
+            _remember_text_plan(cache_key, first_plan)
         return rows, first_query
 
+    second_attempt = second_query
+    if remembered is not None:
+        second_attempt = second_query.execution_options(max_statement_time=_TEXT_PLAN_SHORT_ATTEMPT_SECONDS)
     try:
-        rows = cast(list[object], second_query.offset(offset).limit(limit).all())
+        rows = cast(list[object], second_attempt.offset(offset).limit(limit).all())
     except DatabaseError as exc:
         # Only a cut-short date scan followed by a FULLTEXT result-cache
         # overflow earns a retry: the overflow says the phrase is common, so
