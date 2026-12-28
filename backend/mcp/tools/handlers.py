@@ -109,7 +109,6 @@ from backend.models.main_db import (
     parse_section_standard_ids,
     section_latest_xml_join_condition,
     standard_id_agreement_filter_expr,
-    standard_id_filter_expr,
     year_from_filing_date_value,
 )
 from backend.core.runtime_utils import pagination_metadata, row_mapping_as_dict, to_int
@@ -1003,10 +1002,6 @@ def _section_listing_query(
         .group_by(sections.agreement_uuid)
         .all()
     )
-    standard_ids = {value for value in cast(list[str], parsed_args["standard_id"]) if value}
-    if standard_ids:
-        expanded = list(expand_taxonomy_standard_ids_cached(tuple(sorted(standard_ids))))
-        query = query.filter(standard_id_filter_expr(expanded, section_uuid=sections.section_uuid))
 
     keys = {
         "document_order": (sections.article_order, sections.section_order),
@@ -1017,6 +1012,20 @@ def _section_listing_query(
     direction = desc if parsed_args["sort_direction"] == "desc" else asc
     order = [direction(column) for column in (*keys, sections.section_uuid)]
     return query.order_by(sections.agreement_uuid, *order), dict(counts)
+
+
+def _filtered_headings(query: Any, standard_ids: list[str]) -> list[object]:
+    rows = cast(list[object], query.all())
+    standard_ids = [value for value in standard_ids if value]
+    if not standard_ids:
+        return rows
+    # Only the requested agreements' headings are in scope. Their displayed
+    # labels can change before the separate search index is rebuilt.
+    labels = set(expand_taxonomy_standard_ids_cached(tuple(sorted(set(standard_ids)))))
+    return [
+        row for row in rows
+        if not labels.isdisjoint(parse_section_standard_ids(row_mapping_as_dict(row)["section_standard_ids"]))
+    ]
 
 
 def _section_listing_entry(row: object, *, include_standard_ids: bool) -> dict[str, object]:
@@ -1055,12 +1064,15 @@ def _list_agreement_sections(
     if not counts:
         abort(404)
     total_agreement_sections = next(iter(counts.values()))
-    total_count = (
-        to_int(cast(object, q.order_by(None).count()))
-        if parsed_args["standard_id"] else total_agreement_sections
-    )
     offset = (page - 1) * page_size
-    rows = cast(list[object], q.offset(offset).limit(page_size).all())
+    standard_ids = cast(list[str], parsed_args["standard_id"])
+    if standard_ids:
+        matched = _filtered_headings(q, standard_ids)
+        total_count = len(matched)
+        rows = matched[offset:offset + page_size]
+    else:
+        total_count = total_agreement_sections
+        rows = cast(list[object], q.offset(offset).limit(page_size).all())
     meta = pagination_metadata(total_count=total_count, page=page, page_size=page_size)
 
     results = [
@@ -1098,7 +1110,7 @@ def _list_agreement_sections_batch(
     include_standard_ids = cast(bool, parsed_args["include_standard_ids"])
     max_sections_per_agreement = cast(int, parsed_args["max_sections_per_agreement"])
     q, unfiltered_counts = _section_listing_query(deps, agreement_uuids, parsed_args)
-    rows = cast(list[object], q.all())
+    rows = _filtered_headings(q, cast(list[str], parsed_args["standard_id"]))
     resolved_uuids = [uuid for uuid in agreement_uuids if uuid in unfiltered_counts]
     unresolved_uuids = [uuid for uuid in agreement_uuids if uuid not in unfiltered_counts]
 

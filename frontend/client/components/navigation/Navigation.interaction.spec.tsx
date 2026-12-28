@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthContext } from "@/contexts/AuthContext";
 import { THEME_STORAGE_KEY } from "@/lib/theme";
+import { lazy } from "react";
+import { DeferredMenu, type MenuProps } from "./DeferredMenu";
 import Navigation from "./Navigation";
 
 function renderHeader(desktop: boolean) {
@@ -43,6 +45,23 @@ afterEach(() => {
 });
 
 describe("Header first interaction", () => {
+  it("keeps Tab focus on the same control when a slow menu finishes loading", async () => {
+    let finish!: () => void;
+    const ready = new Promise<void>((resolve) => { finish = resolve; });
+    const Menu = lazy(async () => {
+      await ready;
+      return { default: ({ trigger }: MenuProps) => trigger };
+    });
+    render(
+      <DeferredMenu trigger={<button>Data</button>}>
+        {(props) => <Menu {...props} />}
+      </DeferredMenu>,
+    );
+    screen.getByRole("button", { name: "Data" }).focus();
+    await act(async () => finish());
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Data" }));
+  });
+
   it("opens Data from the keyboard even while the menu loads and restores focus on Escape", async () => {
     renderHeader(true);
     const data = screen.getByRole("button", { name: "Data" });

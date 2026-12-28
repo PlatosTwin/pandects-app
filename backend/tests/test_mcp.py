@@ -1900,6 +1900,39 @@ class McpTests(McpFixtureCase):
                 }).get_json()["result"]["structuredContent"]
                 self.assertEqual(batch["results"][0]["sections"], single["results"])
 
+    def test_outline_filter_follows_current_labels_when_search_index_lags(self):
+        def relabel(label: str) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(text(
+                    "UPDATE sections SET section_standard_id = :labels "
+                    "WHERE section_uuid = '00000000-0000-0000-0000-000000000001'"
+                ), {"labels": json.dumps([label])})
+
+        self.addCleanup(relabel, "s1")
+        relabel("s2")
+        for standard_id, expected in (("s1", 0), ("s2", 2), ("", 3)):
+            args = {"standard_id": [standard_id], "include_standard_ids": False}
+            with self.subTest(standard_id=standard_id, tool="single"):
+                single = self._call_tool("list_agreement_sections", {
+                    **args, "agreement_uuid": "a1", "page": 2, "page_size": 1,
+                }).get_json()["result"]["structuredContent"]
+                self.assertEqual(single["total_count"], expected)
+                self.assertEqual(single["total_agreement_sections"], 3)
+                self.assertEqual(single["returned_count"], int(expected > 1))
+                if expected:
+                    self.assertTrue(single["results"][0]["section_uuid"].endswith("002"))
+                    self.assertNotIn("standard_id", single["results"][0])
+            with self.subTest(standard_id=standard_id, tool="batch"):
+                batch = self._call_tool("list_agreement_sections_batch", {
+                    **args, "agreement_uuids": ["a1"], "max_sections_per_agreement": 1,
+                }).get_json()["result"]["structuredContent"]["results"][0]
+                self.assertEqual(batch["matched_section_count"], expected)
+                self.assertEqual(batch["total_agreement_sections"], 3)
+                self.assertEqual(batch["sections_truncated"], expected > 1)
+                if expected:
+                    self.assertTrue(batch["sections"][0]["section_uuid"].endswith("001"))
+                    self.assertNotIn("standard_id", batch["sections"][0])
+
     def test_section_lists_and_counts_skip_stale_versions(self):
         def update_version(version: int) -> None:
             with self.app.app_context(), self.app_module.db.engine.begin() as conn:

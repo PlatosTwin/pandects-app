@@ -55,7 +55,7 @@ the MCP surface. Machine-readable version:
 
 - **MCP:** Section outlines and counts follow the XML available for retrieval.
 
-  Individual and batch outlines now break ties by section UUID so a truncated batch shows the same first headings as an individual request. Search notes clarify that unrecognized standard_id values stay in the filter.
+  Outline filters use the labels on the returned sections. Individual and batch outlines now break ties by section UUID so a truncated batch shows the same first headings as an individual request. Search notes clarify that unrecognized standard_id values stay in the filter.
 
 ### Minor (3)
 
