@@ -16,26 +16,38 @@ const indexHtmlPath = path.join(spaDir, "index.html");
 const indexHtml = fs.readFileSync(indexHtmlPath, "utf-8");
 const manifest = JSON.parse(fs.readFileSync(path.join(spaDir, ".vite/manifest.json"), "utf8"));
 
-// Start fetching the home route with the entry script, without making other
-// pages download it. Only walk static imports, never the other lazy routes.
-const homeChunks = new Set();
-function preloadHome(key) {
-  if (key === "index.html" || homeChunks.has(key)) return;
-  homeChunks.add(key);
-  for (const dependency of manifest[key].imports ?? []) preloadHome(dependency);
+// Include route styles in the first paint, including styles shared by the
+// split introductions. Only the homepage also preloads its JavaScript.
+const styledPages = { "/": "Landing", "/about": "About", "/bulk-data": "BulkData" };
+function pageTemplate(pathname) {
+  const page = styledPages[pathname];
+  if (!page) return indexHtml;
+
+  const chunks = new Set();
+  const styles = new Set();
+  function visit(key) {
+    if (key === "index.html" || chunks.has(key)) return;
+    chunks.add(key);
+    const chunk = manifest[key];
+    for (const dependency of chunk.imports ?? []) visit(dependency);
+    for (const file of chunk.css ?? []) styles.add(file);
+  }
+  visit(`client/pages/${page}.tsx`);
+  const hints = Array.from(styles, (file) => `<link rel="stylesheet" crossorigin href="/${file}">`);
+  if (pathname === "/") {
+    for (const key of chunks) {
+      hints.push(`<link rel="modulepreload" crossorigin href="/${manifest[key].file}">`);
+    }
+  }
+  return indexHtml.replace("</head>", `${hints.join("\n")}\n</head>`);
 }
-preloadHome("client/pages/Landing.tsx");
-const hints = Array.from(homeChunks, (key) =>
-  `<link rel="modulepreload" crossorigin href="/${manifest[key].file}">`,
-).join("\n");
-const homeHtml = indexHtml.replace("</head>", `${hints}\n</head>`);
 
 const outDir = path.join(spaDir, "prerender");
 fs.mkdirSync(outDir, { recursive: true });
 
 for (const route of PRERENDER_ROUTES) {
   const rendered = renderPage(route.pathname);
-  const template = route.pathname === "/" ? homeHtml : indexHtml;
+  const template = pageTemplate(route.pathname);
   const html = injectSeoDocument(injectRootHtml(template, rendered), buildSeoPage(route.pathname, "", PUBLIC_ORIGIN));
   fs.writeFileSync(path.join(outDir, route.prerenderFilename), html, "utf-8");
 }

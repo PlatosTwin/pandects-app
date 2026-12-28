@@ -9,17 +9,15 @@
   gap: 18px;
   min-height: 85px;
   padding-block: 14px;
-  border-bottom: 1px solid hsl(var(--border));
-
-  &:first-child { border-top: 1px solid hsl(var(--border)); }
+  & + .data-access { border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent); }
   svg { width: 23px; height: 23px; stroke-width: 1.7; }
   svg:last-of-type { justify-self: end; width: 19px; height: 19px; }
   strong { display: block; font-size: 18px; font-weight: 550; letter-spacing: -0.026em; }
   small { display: block; margin-top: 3px; font-size: 14px; text-wrap: balance; color: hsl(var(--muted-foreground)); }
 
   &:is(:hover, :focus-visible) {
-    background: hsl(var(--muted));
-    box-shadow: 8px 0 hsl(var(--muted)), -8px 0 hsl(var(--muted));
+    background: hsl(var(--background) / .6);
+    box-shadow: 8px 0 hsl(var(--background) / .6), -8px 0 hsl(var(--background) / .6);
     color: hsl(var(--primary));
   }
 }

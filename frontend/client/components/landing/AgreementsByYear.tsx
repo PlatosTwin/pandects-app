@@ -1,26 +1,30 @@
-import { useState } from "react";
+import { type CSSProperties, useState } from "react";
 import type { StagedYearRow } from "@/lib/agreement-index-overview";
 import { formatNumber } from "@/lib/format-utils";
 
 interface AgreementsByYearProps {
   years: StagedYearRow[];
+  index: number;
+  total: number;
+  onSelect: (index: number) => void;
   loading: boolean;
   retry: () => void;
 }
 
-export function AgreementsByYear({ years, loading, retry }: AgreementsByYearProps) {
-  const [selection, setSelection] = useState<number | null>(null);
-  const index = selection == null ? years.length - 1 : Math.min(selection, years.length - 1);
+export function AgreementsByYear({ years, index, total, onSelect, loading, retry }: AgreementsByYearProps) {
+  // Hover previews an annual count without changing the chosen coverage.
+  const [preview, setPreview] = useState<number | null>(null);
   const selected = years[index];
+  const annual = preview === null ? selected : years[preview] ?? selected;
   const peak = Math.max(1, ...years.map((row) => row.processed));
 
   return (
     <figure className="filings" aria-labelledby="filings-title" aria-busy={loading}>
       <figcaption>
         <span id="filings-title">Agreements by year</span>
-        {selected ? (
+        {annual ? (
           <output aria-live="off">
-            {selected.year} &nbsp;·&nbsp; {formatNumber(selected.processed)}
+            {annual.year} &nbsp;·&nbsp; {formatNumber(annual.processed)}
           </output>
         ) : loading && <span aria-hidden="true" className="landing-placeholder year-count" />}
       </figcaption>
@@ -44,22 +48,30 @@ export function AgreementsByYear({ years, loading, retry }: AgreementsByYearProp
                 key={year}
                 aria-hidden="true"
                 data-selected={i === index}
+                data-later={i > index}
+                data-preview={i === preview}
                 style={{ height: `${(processed * 100) / peak}%` }}
               />
             ))}
             <input
               type="range"
+              style={{ "--bar-count": years.length } as CSSProperties}
               min={0}
               max={years.length - 1}
               value={index}
               aria-label="Agreements by year"
-              aria-valuetext={`${selected.year}, ${formatNumber(selected.processed)} agreements`}
-              onChange={(event) => setSelection(event.target.valueAsNumber)}
+              aria-valuetext={`${selected.year}, ${formatNumber(selected.processed)} agreements this year, ${formatNumber(total)} total`}
+              onChange={(event) => {
+                setPreview(null);
+                onSelect(event.target.valueAsNumber);
+              }}
+              onPointerDown={() => setPreview(null)}
+              onPointerLeave={() => setPreview(null)}
               onPointerMove={(event) => {
                 if (event.pointerType !== "mouse" || event.buttons) return;
                 const { x, width } = event.currentTarget.getBoundingClientRect();
                 const position = Math.floor(((event.clientX - x) / width) * years.length);
-                setSelection(Math.max(0, Math.min(position, years.length - 1)));
+                setPreview(Math.max(0, Math.min(position, years.length - 1)));
               }}
             />
           </div>

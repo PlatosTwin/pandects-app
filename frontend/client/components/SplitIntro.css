@@ -1,0 +1,44 @@
+@import "./data-access.css";
+
+.split-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(42px, 7.3vw, 116px);
+}
+
+.split-intro {
+  --mist: #f1f4f8;
+  background: linear-gradient(to right, hsl(var(--background)) 50%, var(--mist) 50%);
+
+  .split-pair {
+    align-items: center;
+    padding-block: clamp(36px, 4.7vw, 72px);
+  }
+  .split-pair > * { min-width: 0; }
+}
+
+@media not print {
+  .dark .split-intro { --mist: #20262e; }
+}
+
+@media (max-width: 820px) {
+  .split-pair { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .split-intro {
+    background: hsl(var(--background));
+    overflow: clip;
+    .split-pair { padding-block: 0; }
+    .split-pair > :first-child { padding-block: 30px 24px; }
+    .split-pair > :last-child {
+      position: relative;
+      isolation: isolate;
+      padding-block: 10px;
+      &::before {
+        content: "";
+        position: absolute;
+        inset: 0 -100vw;
+        z-index: -1;
+        background: var(--mist);
+      }
+    }
+  }
+}
