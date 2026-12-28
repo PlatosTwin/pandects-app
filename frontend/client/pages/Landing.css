@@ -31,6 +31,7 @@
 }
 
 .landing-count {
+  position: relative;
   display: block;
   margin: 0 0 12px -0.04em;
   color: hsl(var(--vermilion));
@@ -38,6 +39,16 @@
   font-weight: 540;
   letter-spacing: -0.052em;
   line-height: 0.97;
+
+  &:not(.loading-count)::after {
+    content: "";
+    position: absolute;
+    left: 0.04em;
+    bottom: -0.022em;
+    width: min(40px, 0.44em);
+    height: 2px;
+    background: currentColor;
+  }
 }
 
 .loading-count {
