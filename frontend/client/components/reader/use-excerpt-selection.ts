@@ -12,7 +12,9 @@ interface SelectedPassage extends Passage {
   above: boolean;
 }
 
-function readSelection(container: HTMLElement | null, touch: boolean): SelectedPassage | null {
+type PointerEnd = Pick<PointerEvent, "clientX" | "clientY">;
+
+function readSelection(container: HTMLElement | null, touch: boolean, pointer?: PointerEnd): SelectedPassage | null {
   const selection = window.getSelection();
   if (!container || !selection || selection.isCollapsed || selection.rangeCount !== 1) return null;
   const range = selection.getRangeAt(0);
@@ -24,15 +26,32 @@ function readSelection(container: HTMLElement | null, touch: boolean): SelectedP
   if (!element || element.closest("button, [data-section-actions]")) return null;
   const section = element.closest<HTMLElement>("[data-section-uuid]");
   const heading = section?.querySelector("[data-section-heading] :is(h2,h3,h4,h5,h6)");
-  const rect = range.getBoundingClientRect();
-  if (rect.bottom < 0 || rect.top > window.innerHeight) return null;
-  const above = rect.top > 135 && (!touch || rect.bottom + 120 > window.innerHeight);
+  // A range is always in document order. Its focus is where the gesture ended.
+  const backward = selection.focusNode === start && selection.focusOffset === range.startOffset;
+  let x: number;
+  let top: number;
+  let bottom: number;
+  if (pointer) {
+    x = pointer.clientX;
+    top = pointer.clientY - 12;
+    bottom = pointer.clientY + 12;
+  } else {
+    // For keyboard selections and touch handles, use the line at the moving end.
+    const lines = range.getClientRects();
+    const end = lines[backward ? 0 : lines.length - 1] ?? range.getBoundingClientRect();
+    if (end.bottom < 0 || end.top > window.innerHeight) return null;
+    const gap = touch ? 24 : 8;
+    x = backward ? end.left : end.right;
+    top = end.top - gap;
+    bottom = end.bottom + gap;
+  }
+  const above = top >= 56 && (backward || bottom + 56 > window.innerHeight);
   return {
     quote,
     sectionUuid: section?.dataset.sectionUuid ?? null,
     sectionTitle: heading?.getAttribute("aria-label") || heading?.textContent?.trim() || null,
-    x: rect.left + rect.width / 2,
-    y: above ? rect.top - 8 : Math.min(rect.bottom + (touch ? 24 : 8), window.innerHeight - 64),
+    x,
+    y: above ? Math.min(top, window.innerHeight - 8) : Math.max(bottom, 8),
     above,
   };
 }
@@ -45,10 +64,12 @@ export function useExcerptSelection(contentRef: RefObject<HTMLElement | null>) {
   useEffect(() => {
     let dragging = false;
     let touch = false;
+    let released: Pick<Selection, "anchorNode" | "anchorOffset" | "focusNode" | "focusOffset"> | undefined;
     let timer: number | undefined;
     const dismiss = () => {
       window.clearTimeout(timer);
       timer = undefined;
+      released = undefined;
       setSelection(null);
     };
     const update = () => {
@@ -57,19 +78,39 @@ export function useExcerptSelection(contentRef: RefObject<HTMLElement | null>) {
       setSelection(readSelection(contentRef.current, touch));
     };
     const onChange = () => {
+      // Ignore a late selectionchange after pointerup, but a live Range can change in place.
+      const current = window.getSelection();
+      if (
+        released && current?.rangeCount === 1 &&
+        current.anchorNode === released.anchorNode && current.anchorOffset === released.anchorOffset &&
+        current.focusNode === released.focusNode && current.focusOffset === released.focusOffset
+      ) return;
+      released = undefined;
       window.clearTimeout(timer);
-      if (!dragging) timer = window.setTimeout(update, 120);
+      if (dragging) return;
+      if (actionsRef.current && !touch) update();
+      else timer = window.setTimeout(update, 120);
     };
     const onPointerDown = (event: PointerEvent) => {
       if (actionsRef.current?.contains(event.target as Node)) return;
       touch = event.pointerType === "touch";
       dismiss();
-      dragging = Boolean(contentRef.current?.contains(event.target as Node));
+      dragging = event.button === 0 && Boolean(contentRef.current?.contains(event.target as Node));
     };
-    const onPointerUp = () => {
+    const onPointerUp = (event: PointerEvent) => {
       if (!dragging) return;
       dragging = false;
-      onChange();
+      if (touch || event.type === "pointercancel") {
+        onChange();
+        return;
+      }
+      const passage = readSelection(contentRef.current, false, event);
+      const current = window.getSelection();
+      if (passage && current) {
+        const { anchorNode, anchorOffset, focusNode, focusOffset } = current;
+        released = { anchorNode, anchorOffset, focusNode, focusOffset };
+      }
+      setSelection(passage);
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") dismiss();
