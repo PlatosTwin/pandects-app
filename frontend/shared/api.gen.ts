@@ -206,7 +206,7 @@ export interface paths {
         };
         /**
          * Search agreements with matched section previews
-         * @description Searches agreements with the same structured filters as `/v1/sections`, including taxonomy IDs and `text_query`, and returns one row per agreement. With `standard_id`, `section_uuid`, or `text_query`, an agreement matches when at least one of its latest sections matches them all; `match_count` counts those sections and `matched_sections` previews the first three in document order (with `text_query`, each snippet is centered on the match and `matched_terms` lists the matched text). `metadata` is rejected: every row already carries the full agreement metadata.
+         * @description Searches agreements with the same structured filters as `/v1/sections`, including taxonomy IDs and `text_query`, and returns one row per agreement. With `standard_id`, `section_uuid`, or `text_query`, an agreement matches when at least one of its latest sections matches them all; `match_count` counts those sections and `matched_sections` previews the first three in document order (with `text_query`, each snippet is centered on the match and `matched_terms` lists the matched text). Every row includes the full agreement metadata.
          */
         get: operations["searchAgreements"];
         put?: never;
@@ -1367,11 +1367,11 @@ export interface components {
             section_uuid: string;
             standard_id: string[];
             xml?: string;
-            article_title: string;
-            section_title: string;
-            acquirer: string;
-            target: string;
-            year: number;
+            article_title: string | null;
+            section_title: string | null;
+            acquirer: string | null;
+            target: string | null;
+            year: number | null;
             verified: boolean;
             metadata?: (Record<string, never> | null) | components["schemas"]["SectionsResultMetadata"];
         };
@@ -1630,8 +1630,8 @@ export interface components {
             /** @description Deprecated alias of `standard_id`. */
             section_standard_id: string[];
             xml: string;
-            article_title: string;
-            section_title: string;
+            article_title: string | null;
+            section_title: string | null;
         };
         TaxClauseItem: {
             /** @description Tax-clause-taxonomy label for each id in `tax_standard_ids`, keyed by id. */
@@ -2480,7 +2480,9 @@ export interface operations {
                 year?: number[];
                 year_min?: number | null;
                 year_max?: number | null;
+                /** @description Only agreements filed on or after this date (YYYY-MM-DD). */
                 filed_after?: string | null;
+                /** @description Only agreements filed before this date (YYYY-MM-DD, exclusive). */
                 filed_before?: string | null;
                 /** @description Exact target company names to include. */
                 target?: string[];
@@ -2832,7 +2834,9 @@ export interface operations {
                 year?: number[];
                 year_min?: number | null;
                 year_max?: number | null;
+                /** @description Only agreements filed on or after this date (YYYY-MM-DD). */
                 filed_after?: string | null;
+                /** @description Only agreements filed before this date (YYYY-MM-DD, exclusive). */
                 filed_before?: string | null;
                 /** @description Exact target company names to include. */
                 target?: string[];
@@ -2859,8 +2863,6 @@ export interface operations {
                 purpose?: string[];
                 target_pe?: ("true" | "false")[];
                 acquirer_pe?: ("true" | "false")[];
-                /** @description Additional agreement metadata fields to include in each result under `results[].metadata`. Repeat query key for multiple values. */
-                metadata?: ("filing_date" | "prob_filing" | "filing_company_name" | "filing_company_cik" | "form_type" | "exhibit_type" | "transaction_price_total" | "transaction_price_stock" | "transaction_price_cash" | "transaction_price_assets" | "transaction_price_rollover" | "transaction_price_buyer_owned" | "transaction_consideration" | "target_type" | "acquirer_type" | "target_industry" | "acquirer_industry" | "announce_date" | "close_date" | "deal_status" | "attitude" | "deal_type" | "purpose" | "target_pe" | "acquirer_pe" | "url")[];
                 /** @description Filter to one agreement UUID. */
                 agreement_uuid?: string | null;
                 /** @description Filter to one section UUID. */
@@ -2881,8 +2883,6 @@ export interface operations {
                 page_size?: number;
                 /** @description When false, omit `dump_version` from the response body. The API still sends the `X-Pandects-Dump-Hash` header when the release manifest is available. */
                 include_dump?: boolean;
-                /** @description Deprecated compatibility parameter. Section search results include section XML for all callers. */
-                include_xml?: boolean;
             };
             header?: never;
             path?: never;

@@ -19,7 +19,7 @@ from backend.services.filtering import (
     has_agreement_filters,
     numeric_transaction_price,
 )
-from backend.schemas.sections import SectionsArgsPayload
+from backend.schemas.sections import SearchArgsPayload
 from backend.services.search_counts import build_search_count_cache_key
 from backend.services.sections_service import SectionIndexUnavailable, section_text_matches_source
 from backend.services.agreements.listing import args_mapping
@@ -83,17 +83,11 @@ def _count_metadata(*, approximate: bool, method: str, exact_requested: bool) ->
 # GET /v1/search/agreements
 # ---------------------------------------------------------------------------
 
-METADATA_NOT_SUPPORTED_MESSAGE = (
-    "metadata is not supported on /v1/search/agreements: every result already carries "
-    "the full agreement metadata row."
-)
-
-
 def search_agreements(
     deps: AgreementsDeps,
     *,
     ctx: AccessContextProtocol,
-    parsed_args: SectionsArgsPayload,
+    parsed_args: SearchArgsPayload,
 ) -> dict[str, object]:
     """One row per agreement, optionally scoped by section-level criteria.
 
@@ -105,9 +99,6 @@ def search_agreements(
     - ``text_query`` (alone or combined with the above): agreements with at least one
       latest section whose text matches, with previews focused on the match.
     """
-    if parsed_args["metadata"]:
-        raise ValidationError({"metadata": [METADATA_NOT_SUPPORTED_MESSAGE]})
-
     page = max(parsed_args["page"], 1)
     page_size = clamp_page_size(
         parsed_args["page_size"],
@@ -147,7 +138,7 @@ def _agreement_sort_column(agreements: Any, sort_by: str) -> Any:
 
 
 def _ordered(
-    query: Any, *, primary: Any, tiebreak: Any, parsed_args: SectionsArgsPayload
+    query: Any, *, primary: Any, tiebreak: Any, parsed_args: SearchArgsPayload
 ) -> Any:
     if parsed_args["sort_by"] == "value":
         query = query.order_by(primary.is_(None))
@@ -159,7 +150,7 @@ def _search_agreements_direct(
     deps: AgreementsDeps,
     *,
     ctx: AccessContextProtocol,
-    parsed_args: SectionsArgsPayload,
+    parsed_args: SearchArgsPayload,
     page: int,
     page_size: int,
 ) -> dict[str, object]:
@@ -229,7 +220,7 @@ def _expanded_standard_ids(standard_ids: list[str]) -> list[str]:
 def _build_agreement_search_match_query(
     deps: AgreementsDeps,
     *,
-    parsed_args: SectionsArgsPayload,
+    parsed_args: SearchArgsPayload,
 ) -> Any:
     """Latest sections that satisfy the section-level and agreement-level filters."""
     latest = deps.LatestSectionsSearch
@@ -259,7 +250,7 @@ def _build_agreement_search_match_query(
 
 
 def _taxonomy_only_aggregated_query(
-    deps: AgreementsDeps, *, parsed_args: SectionsArgsPayload
+    deps: AgreementsDeps, *, parsed_args: SearchArgsPayload
 ) -> Any | None:
     """Per-agreement matches read from the standard-id mapping alone, when it suffices.
 
@@ -303,7 +294,7 @@ def _search_agreements_by_clause(
     deps: AgreementsDeps,
     *,
     ctx: AccessContextProtocol,
-    parsed_args: SectionsArgsPayload,
+    parsed_args: SearchArgsPayload,
     page: int,
     page_size: int,
 ) -> dict[str, object]:
@@ -510,7 +501,7 @@ def _agreement_results_for_ids(
 
 
 def _section_level_predicates(
-    deps: AgreementsDeps, *, parsed_args: SectionsArgsPayload
+    deps: AgreementsDeps, *, parsed_args: SearchArgsPayload
 ) -> list[Any]:
     latest = deps.LatestSectionsSearch
     predicates: list[Any] = []
@@ -544,7 +535,7 @@ def _text_section_query(
 
 
 def _agreement_level_query(
-    deps: AgreementsDeps, *, columns: list[Any], parsed_args: SectionsArgsPayload
+    deps: AgreementsDeps, *, columns: list[Any], parsed_args: SearchArgsPayload
 ) -> Any:
     agreements = deps.Agreements
     query = deps.db.session.query(*columns).filter(agreement_is_public_eligible_expr(agreements))
@@ -561,7 +552,7 @@ def _search_agreements_by_text(
     deps: AgreementsDeps,
     *,
     ctx: AccessContextProtocol,
-    parsed_args: SectionsArgsPayload,
+    parsed_args: SearchArgsPayload,
     page: int,
     page_size: int,
 ) -> dict[str, object]:

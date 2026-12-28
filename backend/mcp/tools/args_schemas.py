@@ -22,7 +22,7 @@ from backend.schemas.public_api import (
     AgreementsBulkArgsSchema,
     AgreementsIndexArgsSchema,
 )
-from backend.schemas.sections import SectionsArgsSchema
+from backend.schemas.sections import SectionsArgsSchema, validate_filter_id
 
 
 class McpSectionsArgsSchema(SectionsArgsSchema):
@@ -68,7 +68,10 @@ class McpSectionsArgsSchema(SectionsArgsSchema):
 
 
 class McpAgreementArgsSchema(AgreementArgsSchema):
-    agreement_uuid = ma_fields.Str(required=True)
+    agreement_uuid = ma_fields.Str(
+        required=True,
+        validate=validate.Regexp(r"\s*\S", error="Provide a nonblank agreement_uuid."),
+    )
     include_xml = ma_fields.Bool(
         load_default=False,
         metadata={
@@ -142,21 +145,21 @@ _TAX_CLAUSE_STANDARD_ID_FIELD_KWARGS: dict[str, Any] = {
 
 class McpAgreementTaxClausesArgsSchema(Schema):
     agreement_uuid = ma_fields.Str(required=True)
-    tax_standard_id = ma_fields.List(ma_fields.Str(), **_TAX_CLAUSE_STANDARD_ID_FIELD_KWARGS)
+    tax_standard_id = ma_fields.List(ma_fields.Str(validate=validate_filter_id), **_TAX_CLAUSE_STANDARD_ID_FIELD_KWARGS)
     page = ma_fields.Int(load_default=1, validate=validate.Range(min=1))
     page_size = ma_fields.Int(load_default=25, validate=validate.Range(min=1, max=200))
 
 
 class McpSectionTaxClausesArgsSchema(Schema):
     section_uuid = ma_fields.Str(required=True)
-    tax_standard_id = ma_fields.List(ma_fields.Str(), **_TAX_CLAUSE_STANDARD_ID_FIELD_KWARGS)
+    tax_standard_id = ma_fields.List(ma_fields.Str(validate=validate_filter_id), **_TAX_CLAUSE_STANDARD_ID_FIELD_KWARGS)
     page = ma_fields.Int(load_default=1, validate=validate.Range(min=1))
     page_size = ma_fields.Int(load_default=25, validate=validate.Range(min=1, max=200))
 
 
 class McpListAgreementSectionsArgsSchema(Schema):
     agreement_uuid = ma_fields.Str(required=True)
-    standard_id = ma_fields.List(ma_fields.Str(), load_default=[])
+    standard_id = ma_fields.List(ma_fields.Str(validate=validate_filter_id), load_default=[])
     include_standard_ids = ma_fields.Bool(load_default=True)
     page = ma_fields.Int(load_default=1)
     page_size = ma_fields.Int(load_default=25)
@@ -173,7 +176,7 @@ class McpBatchAgreementSectionsArgsSchema(Schema):
         required=True,
         validate=validate.Length(min=1, max=20),
     )
-    standard_id = ma_fields.List(ma_fields.Str(), load_default=[])
+    standard_id = ma_fields.List(ma_fields.Str(validate=validate_filter_id), load_default=[])
     include_standard_ids = ma_fields.Bool(load_default=True)
     sort_by = ma_fields.Str(
         load_default="document_order",
@@ -188,10 +191,6 @@ class McpBatchAgreementSectionsArgsSchema(Schema):
 
 class McpSearchAgreementsExtraArgsSchema(Schema):
     any_counsel = ma_fields.List(ma_fields.Str(), load_default=[])
-    year_min = ma_fields.Int(load_default=None, allow_none=True, validate=validate.Range(min=1900, max=2100))
-    year_max = ma_fields.Int(load_default=None, allow_none=True, validate=validate.Range(min=1900, max=2100))
-    filed_after = ma_fields.Str(load_default=None, allow_none=True, validate=validate.Regexp(r'^\d{4}-\d{2}-\d{2}$'))
-    filed_before = ma_fields.Str(load_default=None, allow_none=True, validate=validate.Regexp(r'^\d{4}-\d{2}-\d{2}$'))
 
 
 _SEARCH_AGREEMENTS_FIELDS_KWARGS: dict[str, Any] = {
@@ -334,7 +333,7 @@ class McpFilterOptionsArgsSchema(Schema):
 class McpSuggestClauseFamiliesArgsSchema(Schema):
     concept = ma_fields.Str(
         required=True,
-        validate=validate.Length(min=1),
+        validate=validate.Regexp(r"\s*\S", error="Provide a nonblank clause concept."),
         metadata={"description": "Plain-English M&A legal concept or clause type, e.g. 'MAE carveouts', 'no-shop', 'reverse termination fee', 'tax-free reorganization'."},
     )
     taxonomy = ma_fields.Str(
@@ -393,7 +392,7 @@ def search_agreements_args_schema() -> Schema:
     """The merged schema search_agreements advertises and validates against."""
     return _merge_schema_instances(
         AgreementsIndexArgsSchema(),
-        AgreementsBulkArgsSchema(),
+        AgreementsBulkArgsSchema(exclude=("cursor", "include_xml")),
         McpSearchAgreementsExtraArgsSchema(),
         McpSearchAgreementsFieldsArgsSchema(),
     )

@@ -232,6 +232,7 @@
         "applies_to_tools": [
           "search_agreements",
           "list_agreements",
+          "get_agreement",
           "get_agreements_batch",
           "search_sections"
         ],
@@ -243,6 +244,7 @@
         "applies_to_tools": [
           "search_agreements",
           "list_agreements",
+          "get_agreement",
           "get_agreements_batch",
           "search_sections"
         ],
@@ -518,7 +520,7 @@
       "title": "Get section",
       "use_when": "Use when you already have a section UUID and want the exact section payload.",
       "required_scopes": [
-        "agreements:read"
+        "sections:search"
       ],
       "pagination": "none",
       "read_only": true
@@ -548,7 +550,7 @@
       "title": "List filter values",
       "use_when": "Use first when you need canonical filter values or need to translate plural catalog groups into retrieval parameter names.",
       "required_scopes": [
-        "agreements:search"
+        "sections:search"
       ],
       "pagination": "none",
       "read_only": true
@@ -3751,7 +3753,9 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "maxItems": 20,
+            "minItems": 1
           },
           "standard_id": {
             "type": "array",
@@ -4215,6 +4219,18 @@
           },
           "is_redacted": {
             "type": "boolean"
+          },
+          "acquirer_counsel": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "target_counsel": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "additionalProperties": true,
@@ -4275,7 +4291,9 @@
             "items": {
               "type": "string"
             },
-            "description": "Known agreement UUIDs to fetch metadata for (1-25 per call)."
+            "description": "Known agreement UUIDs to fetch metadata for (1-25 per call).",
+            "maxItems": 25,
+            "minItems": 1
           }
         },
         "additionalProperties": false,
@@ -4543,7 +4561,7 @@
     {
       "name": "get_section",
       "required_scopes": [
-        "agreements:read"
+        "sections:search"
       ],
       "pagination": "none",
       "selection_hint": "Use when you already have a section UUID and want the exact section payload.",
@@ -4664,7 +4682,7 @@
       "limits": {
         "mode": "page",
         "default_page_size": 25,
-        "max_page_size": 100
+        "max_page_size": 200
       },
       "input_schema": {
         "type": "object",
@@ -4901,7 +4919,7 @@
       "limits": {
         "mode": "page",
         "default_page_size": 25,
-        "max_page_size": 100
+        "max_page_size": 200
       },
       "input_schema": {
         "type": "object",
@@ -5103,7 +5121,7 @@
     {
       "name": "list_filter_options",
       "required_scopes": [
-        "agreements:search"
+        "sections:search"
       ],
       "pagination": "none",
       "selection_hint": "Use first when you need canonical filter values or need to translate plural catalog groups into retrieval parameter names.",
@@ -5764,7 +5782,9 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "maxItems": 20,
+            "minItems": 1
           },
           "focus_terms": {
             "type": "array",
@@ -5943,7 +5963,9 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "maxItems": 10,
+            "minItems": 1
           },
           "max_xml_chars": {
             "type": [

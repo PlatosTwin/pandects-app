@@ -41,17 +41,21 @@ paths:
         required: false
       - in: query
         name: filed_after
+        description: Only agreements filed on or after this date (YYYY-MM-DD).
         schema:
           type: string
           default: null
+          format: date
           pattern: ^\d{4}-\d{2}-\d{2}$
           nullable: true
         required: false
       - in: query
         name: filed_before
+        description: Only agreements filed before this date (YYYY-MM-DD, exclusive).
         schema:
           type: string
           default: null
+          format: date
           pattern: ^\d{4}-\d{2}-\d{2}$
           nullable: true
         required: false
@@ -371,7 +375,7 @@ paths:
         schema:
           type: array
           default: []
-          example: &id005
+          example:
           - deal_type
           - target_industry
           items:
@@ -595,6 +599,7 @@ paths:
         schema:
           type: string
           default: null
+          format: date
           pattern: ^\d{4}-\d{2}-\d{2}$
           nullable: true
         required: false
@@ -604,6 +609,7 @@ paths:
         schema:
           type: string
           default: null
+          format: date
           pattern: ^\d{4}-\d{2}-\d{2}$
           nullable: true
         required: false
@@ -1580,17 +1586,21 @@ paths:
         required: false
       - in: query
         name: filed_after
+        description: Only agreements filed on or after this date (YYYY-MM-DD).
         schema:
           type: string
           default: null
+          format: date
           pattern: ^\d{4}-\d{2}-\d{2}$
           nullable: true
         required: false
       - in: query
         name: filed_before
+        description: Only agreements filed before this date (YYYY-MM-DD, exclusive).
         schema:
           type: string
           default: null
+          format: date
           pattern: ^\d{4}-\d{2}-\d{2}$
           nullable: true
         required: false
@@ -1900,46 +1910,6 @@ paths:
         explode: true
         style: form
       - in: query
-        name: metadata
-        description: Additional agreement metadata fields to include in each result
-          under `results[].metadata`. Repeat query key for multiple values.
-        schema:
-          type: array
-          default: []
-          example: *id005
-          items:
-            type: string
-            enum:
-            - filing_date
-            - prob_filing
-            - filing_company_name
-            - filing_company_cik
-            - form_type
-            - exhibit_type
-            - transaction_price_total
-            - transaction_price_stock
-            - transaction_price_cash
-            - transaction_price_assets
-            - transaction_price_rollover
-            - transaction_price_buyer_owned
-            - transaction_consideration
-            - target_type
-            - acquirer_type
-            - target_industry
-            - acquirer_industry
-            - announce_date
-            - close_date
-            - deal_status
-            - attitude
-            - deal_type
-            - purpose
-            - target_pe
-            - acquirer_pe
-            - url
-        required: false
-        explode: true
-        style: form
-      - in: query
         name: agreement_uuid
         description: Filter to one agreement UUID.
         schema:
@@ -2043,14 +2013,6 @@ paths:
           type: boolean
           default: true
         required: false
-      - in: query
-        name: include_xml
-        description: Deprecated compatibility parameter. Section search results include
-          section XML for all callers.
-        schema:
-          type: boolean
-          default: false
-        required: false
       responses:
         '422':
           $ref: '#/components/responses/UNPROCESSABLE_ENTITY'
@@ -2066,14 +2028,13 @@ paths:
       - agreements_search
       operationId: searchAgreements
       summary: Search agreements with matched section previews
-      description: 'Searches agreements with the same structured filters as `/v1/sections`,
+      description: Searches agreements with the same structured filters as `/v1/sections`,
         including taxonomy IDs and `text_query`, and returns one row per agreement.
         With `standard_id`, `section_uuid`, or `text_query`, an agreement matches
         when at least one of its latest sections matches them all; `match_count` counts
         those sections and `matched_sections` previews the first three in document
         order (with `text_query`, each snippet is centered on the match and `matched_terms`
-        lists the matched text). `metadata` is rejected: every row already carries
-        the full agreement metadata.'
+        lists the matched text). Every row includes the full agreement metadata.
   /v1/taxonomy:
     get:
       responses:
@@ -2460,14 +2421,19 @@ components:
           type: string
         article_title:
           type: string
+          nullable: true
         section_title:
           type: string
+          nullable: true
         acquirer:
           type: string
+          nullable: true
         target:
           type: string
+          nullable: true
         year:
           type: integer
+          nullable: true
         verified:
           type: boolean
         metadata:
@@ -3214,8 +3180,10 @@ components:
           type: string
         article_title:
           type: string
+          nullable: true
         section_title:
           type: string
+          nullable: true
       required:
       - agreement_uuid
       - article_title
