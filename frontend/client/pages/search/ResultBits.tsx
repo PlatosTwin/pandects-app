@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { BadgeCheck } from "lucide-react";
+import { BadgeCheck, ChevronDown } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import type { SavedSpan } from "./saved-passages";
 import { Highlight } from "./Highlight";
 
 /** "Target ← Acquirer", with the relationship spelled out for screen readers. */
@@ -9,7 +10,7 @@ export function Parties({ target, acquirer }: { target?: string | null; acquirer
   const t = target?.trim() || "Unknown target";
   const a = acquirer?.trim() || "Unknown acquirer";
   return (
-    <span className="min-w-0 max-w-full truncate" title={`${t}, acquired by ${a}`}>
+    <span className="min-w-0 max-w-full wrap-anywhere" title={`${t}, acquired by ${a}`}>
       <span className="font-medium text-foreground">{t}</span>
       <span aria-hidden="true"> ← </span>
       <span className="sr-only">, acquired by </span>
@@ -71,18 +72,24 @@ export function previewStart(text: string, pattern: RegExp | null | undefined, l
 export function ClampedText({
   text,
   pattern,
+  saved,
+  expansionKey,
+  initialExpanded,
   lines = 6,
   moreLabel = "Show full section",
   className,
 }: {
   text: string;
   pattern?: RegExp | null;
+  saved?: readonly SavedSpan[];
+  expansionKey?: string;
+  initialExpanded?: boolean;
   lines?: 3 | 4 | 6;
   moreLabel?: string;
   className?: string;
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(initialExpanded ?? false);
   const [overflowing, setOverflowing] = useState(false);
 
   useEffect(() => {
@@ -104,11 +111,11 @@ export function ClampedText({
       observer.disconnect();
       node.style.webkitLineClamp = "";
     };
-  }, [text, pattern, lines, expanded]);
+  }, [text, pattern, lines, expanded, saved]);
 
   const clampClass = lines === 3 ? "line-clamp-3" : lines === 4 ? "line-clamp-4" : "line-clamp-6";
   const start = expanded ? 0 : previewStart(text, pattern, lines === 3 ? 36 : 72);
-  const shown = start > 0 ? `… ${text.slice(start).trimStart()}` : text;
+  const shown = start > 0 ? text.slice(start).trimStart() : text;
   return (
     <div className={className}>
       <div
@@ -118,16 +125,19 @@ export function ClampedText({
           !expanded && clampClass,
         )}
       >
-        <Highlight text={shown} pattern={pattern ?? null} />
+        {start > 0 && "… "}
+        <Highlight text={shown} pattern={pattern ?? null} saved={saved} offset={text.length - shown.length} />
       </div>
       {overflowing || expanded || start > 0 ? (
         <button
           type="button"
           onClick={() => setExpanded((prev) => !prev)}
           aria-expanded={expanded}
-          className="mt-1 text-sm font-medium text-primary hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+          data-expanded-result={expanded ? expansionKey : undefined}
+          className="mt-1 inline-flex min-h-8 items-center gap-1 text-sm font-medium text-primary hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         >
           {expanded ? "Show less" : moreLabel}
+          <ChevronDown className={cn("size-3.5", expanded && "rotate-180")} aria-hidden="true" />
         </button>
       ) : null}
     </div>

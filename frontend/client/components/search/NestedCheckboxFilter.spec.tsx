@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
-import { createElement, type ComponentProps } from "react";
+import { createElement, useState, type ComponentProps } from "react";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { MemoryRouter } from "react-router-dom";
+import { useIsMobile } from "@/hooks/use-mobile";
 import type { ClauseTypeTree } from "@/lib/clause-types";
 import { idsToToggle, leafIdsOf, NestedCheckboxFilter, NestedCheckboxTree } from "./NestedCheckboxFilter";
+
+vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: vi.fn(() => false) }));
 
 const TREE: ClauseTypeTree = {
   Termination: {
@@ -53,7 +57,10 @@ function categoryCheckbox(name: string) {
   return within(label!).getByRole("checkbox") as HTMLInputElement;
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.mocked(useIsMobile).mockReturnValue(false);
+});
 
 describe("leafIdsOf", () => {
   it("collects leaf ids at any depth, and a leaf is its own id", () => {
@@ -144,12 +151,12 @@ describe("NestedCheckboxTree", () => {
     const search = screen.getByLabelText("Search clause types");
     fireEvent.change(search, { target: { value: "financ" } });
     const list = screen.getByRole("list", { name: "Matching clause types" });
-    expect(within(list).getAllByRole("button").map((b) => b.textContent)).toEqual([
-      "Debt financingDeal › Financing",
-    ]);
+    expect(within(list).getByRole("button", { name: "Deal", expanded: true })).toBeTruthy();
+    expect(within(list).getByText("Financing")).toBeTruthy();
+    expect(within(list).getByRole("button", { name: "Debt financing" })).toBeTruthy();
 
     fireEvent.change(search, { target: { value: "termination" } });
-    expect(within(screen.getByRole("list")).getAllByRole("button")).toHaveLength(2);
+    expect(within(screen.getByRole("list")).getAllByRole("button", { pressed: false })).toHaveLength(2);
     const breach = screen.getByRole("button", { name: /Breach/ });
     const scroll = vi.fn();
     breach.scrollIntoView = scroll;
@@ -162,6 +169,29 @@ describe("NestedCheckboxTree", () => {
 
     fireEvent.keyDown(search, { key: "Escape" });
     expect((search as HTMLInputElement).value).toBe("");
+  });
+
+  it("shows each branch and group once, and skips folded matches when using the keyboard", () => {
+    const props = renderTree({
+      data: {
+        Termination: {
+          "Fee terms": { "Reverse fee": "a", "Target fee": "b" },
+          "Other fees": { "Filing fee": "c" },
+        },
+        Expenses: { "Legal fees": "d" },
+      },
+    });
+    const search = screen.getByLabelText("Search clause types");
+    fireEvent.change(search, { target: { value: "fee" } });
+    expect(screen.getAllByText("Fee terms")).toHaveLength(1);
+    expect(screen.getAllByText("Other fees")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Termination", expanded: true }));
+    expect(screen.queryByText("Reverse fee")).toBeNull();
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(props.onToggle).toHaveBeenLastCalledWith("d");
+    fireEvent.click(screen.getByRole("button", { name: "Clear clause type search" }));
+    expect(document.activeElement).toBe(search);
+    expect(screen.getByRole("button", { name: "Expand Termination" })).toBeTruthy();
   });
 
   it("says when nothing matches", () => {
@@ -186,14 +216,14 @@ describe("NestedCheckboxFilter trigger", () => {
     render(
       <NestedCheckboxFilter
         label="Clause type"
-        placeholder="All clause types"
+        placeholder="Choose clause types"
         data={TREE}
         selectedValues={[]}
         onToggle={vi.fn()}
         noun="clause types"
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: /^Clause type:/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Choose clause types" }));
     const input = screen.getByLabelText("Search clause types");
     fireEvent.change(input, { target: { value: "financ" } });
     fireEvent.keyDown(input, { key: "Escape" });
@@ -203,11 +233,45 @@ describe("NestedCheckboxFilter trigger", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("keeps the mobile sheet open for multiple choices and returns to the form on Done", async () => {
+    vi.mocked(useIsMobile).mockReturnValue(true);
+    function Picker() {
+      const [values, setValues] = useState<string[]>([]);
+      return (
+        <NestedCheckboxFilter
+          label="Tax clause type"
+          placeholder="Choose tax clause types"
+          taxonomyHref="/taxonomy?tab=tax"
+          data={TREE}
+          selectedValues={values}
+          onToggle={(id) => setValues((old) => [...old, id])}
+          noun="tax clause types"
+          labelById={LABELS}
+        />
+      );
+    }
+    render(<MemoryRouter><Picker /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "Choose tax clause types" }));
+    const dialog = screen.getByRole("dialog", { name: "Tax clause type" });
+    expect(within(dialog).getByRole("link", { name: /View taxonomy/ }).getAttribute("href"))
+      .toBe("/taxonomy?tab=tax");
+    fireEvent.change(screen.getByLabelText("Search tax clause types"), { target: { value: "termination" } });
+    fireEvent.click(screen.getByRole("button", { name: "Outside date" }));
+    fireEvent.click(screen.getByRole("button", { name: "Breach" }));
+    expect(screen.getByRole("button", { name: "Breach", pressed: true })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Remove Breach" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Search tax clause types"), { target: { value: "outside" } });
+    expect(screen.getByRole("button", { name: "Remove Breach" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Done (2)" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(await screen.findByRole("button", { name: "Tax clause type: Outside date +1" })).toBeTruthy();
+  });
+
   function trigger(selectedValues: string[], isLoading = false) {
     render(
       createElement(NestedCheckboxFilter, {
         label: "Clause type",
-        placeholder: "All clause types",
+        placeholder: "Choose clause types",
         data: TREE,
         selectedValues,
         onToggle: vi.fn(),
@@ -216,7 +280,7 @@ describe("NestedCheckboxFilter trigger", () => {
         isLoading,
       }),
     );
-    const button = screen.getByRole("button", { name: /^Clause type:/ });
+    const button = screen.getByRole("button", { name: /^(Choose clause types|Clause type:)/ });
     const text = { label: button.getAttribute("aria-label"), text: button.textContent };
     cleanup();
     return text;
@@ -224,8 +288,8 @@ describe("NestedCheckboxFilter trigger", () => {
 
   it("summarizes the selection", () => {
     expect(trigger([])).toEqual({
-      label: "Clause type: All clause types",
-      text: "All clause types",
+      label: "Choose clause types",
+      text: "Choose clause types",
     });
     expect(trigger([], true).text).toBe("Loading…");
     expect(trigger(["d-price"]).text).toBe("Purchase price");

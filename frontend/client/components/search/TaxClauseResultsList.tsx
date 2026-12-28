@@ -49,7 +49,7 @@ export function TaxClauseResultsList({
   preferredTypeIds = [],
 }: TaxClauseResultsListProps) {
   return (
-    <ul aria-label="Tax clause results" className="divide-y divide-border border-b border-border">
+    <ul aria-label="Tax clause results" className="@container/sections divide-y divide-border border-b border-border">
       {results.map((result) => {
         const href = getAgreementHref(result);
         const [primary, ...otherLabels] = clauseLabels(result, clauseTypeLabelById, preferredTypeIds);

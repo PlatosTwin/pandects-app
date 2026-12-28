@@ -1,3 +1,4 @@
+import type { SavedSpan } from "./saved-passages";
 import type { ReactNode } from "react";
 import type { TextMatchMode } from "@shared/search";
 import { escapeRegExp, splitFindSegments } from "@/lib/text-utils";
@@ -39,23 +40,33 @@ export function literalTermsPattern(terms: readonly string[] | undefined): RegEx
 }
 
 /** Renders `text` with every match of `pattern` wrapped in <mark>. */
-export function Highlight({ text, pattern }: { text: string; pattern: RegExp | null }) {
-  if (!pattern || !text) return <>{text}</>;
-  // A fresh RegExp per render: `g` patterns are stateful.
-  const re = new RegExp(pattern.source, pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`);
+export function Highlight({ text, pattern, saved = [], offset = 0 }: {
+  text: string;
+  pattern: RegExp | null;
+  saved?: readonly SavedSpan[];
+  offset?: number;
+}) {
+  if ((!pattern && !saved.length) || !text) return <>{text}</>;
   const parts: ReactNode[] = [];
-  let start = 0;
-  for (const segment of splitFindSegments(text, re)) {
-    parts.push(
-      segment.hit ? (
-        <mark key={start} className="search-hit font-medium">
-          {segment.text}
-        </mark>
-      ) : (
-        segment.text
-      ),
-    );
-    start += segment.text.length;
+  let start = offset;
+  for (const segment of splitFindSegments(text, pattern)) {
+    const end = start + segment.text.length;
+    if (segment.hit) {
+      parts.push(<mark key={start} className="search-hit font-medium">{segment.text}</mark>);
+    } else {
+      let pos = start;
+      for (const span of saved) {
+        if (span.start >= end) break;
+        if (span.end <= pos) continue;
+        const a = Math.max(pos, span.start);
+        const b = Math.min(end, span.end);
+        if (a > pos) parts.push(segment.text.slice(pos - start, a - start));
+        parts.push(<span key={a} className="bg-vermilion/12">{segment.text.slice(a - start, b - start)}</span>);
+        pos = b;
+      }
+      if (pos < end) parts.push(segment.text.slice(pos - start));
+    }
+    start = end;
   }
   return <>{parts}</>;
 }
