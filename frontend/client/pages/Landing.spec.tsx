@@ -28,12 +28,14 @@ afterEach(() => {
 });
 
 describe("Daylight homepage", () => {
-  it("offers all three access routes in order even before data loads", () => {
+  it("puts Deals after the three data links even before data loads", () => {
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
     renderPage();
     const nav = screen.getByRole("navigation", { name: "Get the data" });
     expect(within(nav).getAllByRole("link").map((a) => a.getAttribute("href")))
-      .toEqual([DOCS_MCP_SETUP_URL, DOCS_HOME_URL, "/bulk-data"]);
+      .toEqual([DOCS_MCP_SETUP_URL, DOCS_HOME_URL, "/bulk-data", "/search?mode=transactions"]);
+    const deals = within(nav).getByRole("link", { name: /^Browse deals/ });
+    expect(deals.getAttribute("target")).toBeNull();
     expect(screen.queryByRole("searchbox")).toBeNull();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("M&A agreements");
     const chart = screen.getByRole("figure", { name: "Agreements by year", busy: true });

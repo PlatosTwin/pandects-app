@@ -60,7 +60,12 @@ function ActionButtons({
   starContext,
   showStar,
   showFlag,
-}: Omit<SectionActionsProps, "isMobile"> & { showStar: boolean; showFlag: boolean }) {
+  onEditorOpenChange,
+}: Omit<SectionActionsProps, "isMobile"> & {
+  showStar: boolean;
+  showFlag: boolean;
+  onEditorOpenChange: (open: boolean) => void;
+}) {
   return (
     <>
       <CopyLinkButton
@@ -80,6 +85,7 @@ function ActionButtons({
           context={starContext}
           buttonClassName="h-8 w-8"
           showTagSwatches={false}
+          onEditorOpenChange={onEditorOpenChange}
         />
       ) : null}
       {showFlag ? (
@@ -108,7 +114,10 @@ export function SectionActions(props: SectionActionsProps) {
   const { sectionUuid, isMobile } = props;
   const { user } = useAuth();
   const { isStarred } = useFavorites();
-  const starred = Boolean(user) && isStarred("section", sectionUuid);
+  // Keep the initiating star mounted until its editor closes. Creating a
+  // favorite moves its star out of the action menu and onto the heading.
+  const [editingInActions, setEditingInActions] = useState(false);
+  const showHeadingStar = Boolean(user) && isStarred("section", sectionUuid) && !editingInActions;
   const [armed, setArmed] = useState(false);
   const rootRef = useRef<HTMLSpanElement>(null);
 
@@ -129,7 +138,7 @@ export function SectionActions(props: SectionActionsProps) {
   if (isMobile) {
     return (
       <span ref={rootRef} className="flex shrink-0 items-center print:hidden">
-        {starred ? (
+        {showHeadingStar ? (
           <StarButton
             itemType="section"
             itemUuid={sectionUuid}
@@ -151,7 +160,7 @@ export function SectionActions(props: SectionActionsProps) {
             </Button>
           </PopoverTrigger>
           <PopoverContent align="end" className="flex w-auto items-center gap-0.5 p-1">
-            <ActionButtons {...props} showStar={!starred} showFlag />
+            <ActionButtons {...props} showStar={!showHeadingStar} showFlag onEditorOpenChange={setEditingInActions} />
           </PopoverContent>
         </Popover>
       </span>
@@ -171,9 +180,9 @@ export function SectionActions(props: SectionActionsProps) {
           "has-data-[state=open]:opacity-100",
         )}
       >
-        <ActionButtons {...props} showStar={armed && !starred} showFlag={armed} />
+        <ActionButtons {...props} showStar={armed && !showHeadingStar} showFlag={armed} onEditorOpenChange={setEditingInActions} />
       </span>
-      {starred ? (
+      {showHeadingStar ? (
         <StarButton
           itemType="section"
           itemUuid={sectionUuid}

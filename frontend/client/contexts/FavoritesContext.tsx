@@ -27,6 +27,7 @@ import {
   patchTag as apiPatchTag,
   setFavoriteTags as apiSetFavoriteTags,
   upsertFavorite as apiUpsertFavorite,
+  type Favorite,
   type FavoriteProject,
   type FavoriteCreateInput,
   type FavoriteItemType,
@@ -34,7 +35,8 @@ import {
   type TagColor,
 } from "@/lib/favorites-api";
 
-type StarMap = Record<string, string>;
+// Undefined until a lookup succeeds. Null means the item is not starred.
+type StarMap = Partial<Record<string, string | null>>;
 
 const EMPTY_TAGS: FavoriteTag[] = [];
 const EMPTY_PROJECTS: FavoriteProject[] = [];
@@ -44,7 +46,8 @@ interface FavoritesContextValue {
   favoriteIdFor: (
     itemType: FavoriteItemType,
     itemUuid: string,
-  ) => string | null;
+  ) => string | null | undefined;
+  cacheFavorite: (favorite: Favorite) => void;
   ensureLoaded: (itemType: FavoriteItemType, itemUuids: string[]) => void;
   upsertFavorite: (
     input: FavoriteCreateInput,
@@ -186,10 +189,12 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
       missing.forEach((u) => requested.add(u));
       void favoritesExists(itemType, missing)
         .then((map) => {
-          if (Object.keys(map).length === 0) return;
+          if (lastUserRef.current !== userId) return;
+          // A newer edit or deletion takes precedence over a pending read.
+          const found = Object.fromEntries(missing.map((uuid) => [uuid, map[uuid] ?? null]));
           setByType((prev) => ({
             ...prev,
-            [itemType]: { ...prev[itemType], ...map },
+            [itemType]: { ...found, ...prev[itemType] },
           }));
         })
         .catch(() => {
@@ -207,14 +212,13 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
 
   const favoriteIdFor = useCallback(
     (itemType: FavoriteItemType, itemUuid: string) =>
-      byType[itemType][itemUuid] ?? null,
+      byType[itemType][itemUuid],
     [byType],
   );
 
-  // --- Favorite mutations ---
-  const upsertFavorite = useCallback(
-    async (input: FavoriteCreateInput) => {
-      const { favorite, created } = await apiUpsertFavorite(input);
+  const cacheFavorite = useCallback(
+    (favorite: Favorite) => {
+      if (lastUserRef.current !== userId) return;
       setByType((prev) => ({
         ...prev,
         [favorite.item_type]: {
@@ -226,9 +230,18 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
         ...prev,
         [favorite.id]: favorite.tags ?? [],
       }));
+    },
+    [userId],
+  );
+
+  // --- Favorite mutations ---
+  const upsertFavorite = useCallback(
+    async (input: FavoriteCreateInput) => {
+      const { favorite, created } = await apiUpsertFavorite(input);
+      cacheFavorite(favorite);
       return { id: favorite.id, project_id: favorite.project_id, created };
     },
-    [],
+    [cacheFavorite],
   );
 
   const deleteFavorite = useCallback(
@@ -238,11 +251,10 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
       favoriteId: string,
     ) => {
       const previousTags = favoriteTagsMap[favoriteId];
-      setByType((prev) => {
-        const next = { ...prev[itemType] };
-        delete next[itemUuid];
-        return { ...prev, [itemType]: next };
-      });
+      setByType((prev) => ({
+        ...prev,
+        [itemType]: { ...prev[itemType], [itemUuid]: null },
+      }));
       setFavoriteTagsMap((prev) => {
         const next = { ...prev };
         delete next[favoriteId];
@@ -440,6 +452,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     () => ({
       isStarred,
       favoriteIdFor,
+      cacheFavorite,
       ensureLoaded,
       upsertFavorite,
       deleteFavorite,
@@ -464,6 +477,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     [
       isStarred,
       favoriteIdFor,
+      cacheFavorite,
       ensureLoaded,
       upsertFavorite,
       deleteFavorite,

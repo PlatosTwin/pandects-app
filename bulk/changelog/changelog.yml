@@ -189,6 +189,13 @@ unreleased:
     the affected page returns HTTP 503. MCP reports a retryable error.
     Try the page again later. Bulk release checks also flag missing or stale
     index entries.
+- type: mcp
+  severity: notable
+  summary: 'MCP section search centers excerpts on the matched wording.'
+  details: >
+    Without explicit snippet_focus_terms, search_sections now uses the same
+    word boundaries, punctuation and prefix matching as REST. The matched_terms
+    field preserves the wording in the section, including completed prefixes.
 
 releases:
 - version: '2026-12-26'

@@ -33,6 +33,7 @@ export const DOCS_MCP_SETUP_URL = `${DOCS_BASE}/mcp/setup`;
 export const DOCS_CHANGELOG_URL = `${DOCS_BASE}/guides/changelog`;
 export const GITHUB_URL = "https://github.com/PlatosTwin/pandects-app";
 export const PUBLIC_MCP_URL = "https://api.pandects.org/mcp";
+export const BROWSE_DEALS_HREF = "/search?mode=transactions";
 
 export const SEARCH_LINK: InternalNavLink = {
   kind: "internal",

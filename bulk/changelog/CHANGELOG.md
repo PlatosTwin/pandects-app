@@ -11,16 +11,16 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-22 changes: 17 notable, 5 minor.
+23 changes: 18 notable, 5 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Data | – | 1 | – | 1 |
 | API | – | 8 | 2 | 10 |
-| MCP | – | 8 | 2 | 10 |
+| MCP | – | 9 | 2 | 11 |
 | Docs | – | – | 1 | 1 |
 
-### Notable (17)
+### Notable (18)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -93,6 +93,10 @@ the MCP surface. Machine-readable version:
 - **MCP:** MCP get_agreements_summary counts only sections visible to search.
 
   When an agreement becomes ineligible, section search and the summary now exclude its indexed sections together. Cached totals follow the same visibility changes even within a release.
+
+- **MCP:** MCP section search centers excerpts on the matched wording.
+
+  Without explicit snippet_focus_terms, search_sections now uses the same word boundaries, punctuation and prefix matching as REST. The matched_terms field preserves the wording in the section, including completed prefixes.
 
 ### Minor (5)
 

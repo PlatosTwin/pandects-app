@@ -13,10 +13,10 @@ import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
 import { TagPill } from "@/components/favorites/TagPill";
 import { useTaxonomy } from "@/hooks/use-taxonomy";
 import { useToast } from "@/hooks/use-toast";
+import { useFavorites } from "@/contexts/FavoritesContext";
 import { indexClauseTypeLabels } from "@/lib/clause-type-index";
 import { cn } from "@/lib/utils";
 import {
-  deleteFavorite as apiDeleteFavorite,
   patchFavorite as apiPatchFavorite,
   setFavoriteTags as apiSetFavoriteTags,
   type Favorite,
@@ -67,6 +67,7 @@ export function FavoriteRow({
   onTagDeleted: (tagId: string) => void;
 }) {
   const { toast } = useToast();
+  const { deleteFavorite } = useFavorites();
   const [editingNote, setEditingNote] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [noteDraft, setNoteDraft] = useState(fav.note ?? "");
@@ -94,14 +95,14 @@ export function FavoriteRow({
   const handleRemove = useCallback(async () => {
     setBusy(true);
     try {
-      await apiDeleteFavorite(fav.id);
+      await deleteFavorite(fav.item_type, fav.item_uuid, fav.id);
       onRemoved(fav.id);
     } catch {
       toast({ title: "Couldn't remove favorite", variant: "destructive" });
     } finally {
       setBusy(false);
     }
-  }, [fav.id, onRemoved, toast]);
+  }, [deleteFavorite, fav.id, fav.item_type, fav.item_uuid, onRemoved, toast]);
 
   const handleChangeTags = useCallback(
     async (nextTagIds: string[]) => {

@@ -175,15 +175,3 @@ def compile_phrase_text_pattern(text_query: str) -> str:
     # classes avoid suffix matches (for example, `no` inside `piano`) without the
     # severe scan penalty caused by boundary alternations around the expression.
     return f"[[:<:]]{phrase_body}[[:>:]]"
-
-
-def text_query_focus_terms(text_query: str, match_mode: str) -> list[str]:
-    """Return snippet terms that mirror the sanitized FULLTEXT query."""
-    if match_mode not in TEXT_SEARCH_MODES:
-        raise ValueError(
-            "text_match_mode must be one of: phrase, all_terms, any_terms."
-        )
-    stems = [term.removesuffix("*") for term in parse_text_search_terms(text_query)]
-    if match_mode == "phrase":
-        return [" ".join(stems)]
-    return list(dict.fromkeys(stems))

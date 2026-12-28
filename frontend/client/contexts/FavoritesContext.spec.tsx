@@ -158,6 +158,7 @@ describe("FavoritesContext star flow", () => {
       wrapper: createWrapper(),
     });
 
+    expect(result.current.favoriteIdFor("section", "uuid-2")).toBeUndefined();
     act(() => {
       result.current.ensureLoaded("section", ["uuid-1", "uuid-2"]);
     });
@@ -165,6 +166,7 @@ describe("FavoritesContext star flow", () => {
       expect(result.current.isStarred("section", "uuid-1")).toBe(true),
     );
     expect(api.favoritesExists).toHaveBeenCalledTimes(1);
+    expect(result.current.favoriteIdFor("section", "uuid-2")).toBeNull();
     expect(api.favoritesExists).toHaveBeenCalledWith("section", [
       "uuid-1",
       "uuid-2",
@@ -190,6 +192,19 @@ describe("FavoritesContext star flow", () => {
       expect(result.current.isStarred("section", "uuid-3")).toBe(true),
     );
     expect(api.favoritesExists).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not resurrect a removed favorite when a pending lookup finishes", async () => {
+    let finish!: (result: Record<string, string>) => void;
+    api.favoritesExists.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    api.deleteFavorite.mockResolvedValueOnce(undefined);
+    const { result } = renderHook(() => useFavorites(), { wrapper: createWrapper() });
+    await act(async () => {
+      result.current.ensureLoaded("section", ["uuid-1"]);
+      await result.current.deleteFavorite("section", "uuid-1", "fav-1");
+      finish({ "uuid-1": "fav-1" });
+    });
+    expect(result.current.favoriteIdFor("section", "uuid-1")).toBeNull();
   });
 
   it("resets star state when the user signs out", async () => {

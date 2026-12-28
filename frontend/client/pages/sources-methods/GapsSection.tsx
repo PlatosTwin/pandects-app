@@ -64,8 +64,8 @@ export function GapsSection() {
           <span className="font-mono text-sm text-foreground">
             Forum Selection; Submission to Jurisdiction
           </span>
-          . In the future, to complement section-level classification, we
-          plan to create a clause-level taxonomy as well.
+          . We also classify individual tax clauses and plan to extend
+          clause classification beyond tax provisions.
         </li>
         <li>
           Claude agents assign the taxonomy labels. They read the body text
