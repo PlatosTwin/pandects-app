@@ -24,9 +24,26 @@ TAG_COLORS = (
 )
 
 
+class ExcerptPointSchema(Schema):
+    kind = fields.Str(required=True, validate=validate.OneOf(("paragraph", "section", "region", "document")))
+    key = fields.Str(required=True, validate=[validate.Length(min=1, max=128), _TEXT])
+    # DOM Range offsets count UTF-16 code units, not Unicode code points.
+    offset = fields.Int(required=True, strict=True, validate=validate.Range(min=0, max=2_147_483_647))
+
+
+class ExcerptLocationSchema(Schema):
+    region = fields.Str(
+        required=True,
+        validate=validate.OneOf(("frontMatter", "tableOfContents", "body", "sigPages", "backMatter")),
+    )
+    start = fields.Nested(ExcerptPointSchema, required=True)
+    end = fields.Nested(ExcerptPointSchema, required=True)
+
+
 class ExcerptContextSchema(Schema):
     agreement_uuid = fields.Str(required=True, validate=_UUID)
     section_uuid = fields.Str(allow_none=True, validate=_UUID)
+    location = fields.Nested(ExcerptLocationSchema)
     quote = fields.Str(
         required=True,
         validate=[
@@ -57,7 +74,9 @@ class FavoriteCreateSchema(Schema):
             "description": (
                 "Excerpts require agreement_uuid and a nonblank quote "
                 f"(up to {MAX_EXCERPT_LENGTH:,} characters). "
-                "Optional fields include section_uuid, section_title, target and acquirer."
+                "Optional fields include section_uuid, section_title, target, acquirer and location. "
+                "A location contains a reader region and start and end points, each with a kind, "
+                "a stable block key and a zero-based UTF-16 offset. The end is exclusive."
             )
         },
     )
