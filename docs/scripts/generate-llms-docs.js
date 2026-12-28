@@ -25,7 +25,7 @@ const guideText = (text, sourceUrl) =>
   text
     .replace(/^\{\/\*[\s\S]*?\*\/\}[ \t]*\n+/gm, "")
     .replace(/[ \t]*\{\/\* #[^\s*]+ \*\/\}$/gm, "")
-    .replace(/^:::note\[([^\]\n]+)\][ \t]*$/gm, "**$1**\n")
+    .replace(/^:::(\w+)(?:\[([^\]\n]+)\])?[ \t]*$/gm, (_, type, label) => `**${label || type}**\n`)
     .replace(/^:::$/gm, "")
     .replace(/\]\(((?:\.{1,2}\/|pathname:\/\/\/|\/|#)[^\s)]*)\)/g, (_, href) => {
       const target = href.startsWith(".")
@@ -73,12 +73,15 @@ for (const g of GUIDES) {
 
 const METHODS = ["get", "post", "put", "patch", "delete", "options", "head", "trace"];
 
-const renderParamSchema = (schema) => {
-  if (!schema) return "";
+const renderParamSchema = (input) => {
+  if (!input) return "";
+  const schema = resolveComponent(input);
   const parts = [];
   if (schema.type === "array") {
-    parts.push(`array<${schema.items.type}>`);
-    if (schema.items.enum) parts.push(`allowed values: ${schema.items.enum.join(", ")}`);
+    const items = resolveComponent(schema.items);
+    if (!items.type) throw new Error("Missing OpenAPI array parameter item type");
+    parts.push(`array<${items.type}>`);
+    if (items.enum) parts.push(`allowed values: ${items.enum.join(", ")}`);
   } else if (schema.type) {
     parts.push(schema.type);
   }
