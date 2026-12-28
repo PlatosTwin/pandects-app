@@ -12,12 +12,12 @@ Use the REST API to search SEC-filed M&A agreements and read section text as JSO
 
 ## First request
 
-The public endpoints start with `https://api.pandects.org/v1`. Find two agreements filed in 2024 that mention “reasonable best efforts.” This [agreement search](../pandects/search-agreements.api.mdx) needs no API key.
+The public endpoints start with `https://api.pandects.org/v1`. Find two agreements where “ticking” and “fee” appear in the same section, in any order. This [agreement search](../pandects/search-agreements.api.mdx) needs no API key.
 
 ```bash
 curl -G "https://api.pandects.org/v1/search/agreements" \
-  -d year=2024 -d page_size=2 \
-  --data-urlencode "text_query=reasonable best efforts"
+  -d text_match_mode=all_terms -d page_size=2 \
+  --data-urlencode "text_query=ticking fee"
 ```
 
 Each item in `results` represents one agreement. Look for the parties in `target` and `acquirer`, the SEC exhibit in `url` and the first excerpts in `matched_sections`. The [Python example](./request-patterns.md#read-a-matching-section-in-python) uses the first match to fetch a complete section.

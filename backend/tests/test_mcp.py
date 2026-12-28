@@ -3602,6 +3602,35 @@ class McpTests(McpFixtureCase):
         # only served source. This pins that it reads summary_data and nothing else.
         self.assertEqual(summary_payload["pages"], 5)
 
+    def test_public_lookups_reuse_only_verified_release_results(self):
+        from backend.mcp.tools.shared import _visible_section_count
+        from backend.services.agreements.filter_options import _category_options
+
+        self.enterContext(patch.dict(self.app.config, TTL_CACHE_IN_TESTS=True))
+        marker = self.enterContext(patch("backend.services.dumps.fetch_latest_dump_version"))
+        for cache in (_category_options, _visible_section_count):
+            cache.cache_clear()
+            self.addCleanup(cache.cache_clear)
+        catalogs = self.enterContext(patch.object(_category_options, "__wrapped__", wraps=_category_options.__wrapped__))
+        counts = self.enterContext(patch.object(_visible_section_count, "__wrapped__", wraps=_visible_section_count.__wrapped__))
+        for version, field, expected in (
+            ("a", "deal_types", 1),
+            ("a", "target_industries", 1),
+            ("b", "deal_types", 2),
+            (None, "target_industries", 3),
+            (None, "deal_types", 4),
+        ):
+            with self.subTest(version=version, field=field):
+                marker.return_value = {"hash": version * 64, "dump_ts": version} if version else None
+                options = self._call_tool("list_filter_options", {"fields": [field]}).get_json()
+                payload = options["result"]["structuredContent"]
+                self.assertTrue(payload[field])
+                self.assertNotIn("acquirer_types", payload)
+                summary = self._call_tool("get_agreements_summary", {}).get_json()
+                self.assertEqual(summary["result"]["structuredContent"]["sections"], 4)
+                self.assertEqual(catalogs.call_count, expected)
+                self.assertEqual(counts.call_count, expected)
+
     def test_summary_and_search_apply_the_same_gate_to_indexed_sections(self):
         from backend.services.sections_service import _ineligible_section_agreement_uuids
 

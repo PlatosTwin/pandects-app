@@ -11,13 +11,13 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-26 changes: 2 breaking, 18 notable, 6 minor.
+28 changes: 2 breaking, 18 notable, 8 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Data | – | 1 | – | 1 |
 | API | 1 | 8 | 2 | 11 |
-| MCP | 1 | 9 | 3 | 13 |
+| MCP | 1 | 9 | 5 | 15 |
 | Docs | – | – | 1 | 1 |
 
 ### Breaking (2)
@@ -112,7 +112,7 @@ the MCP surface. Machine-readable version:
 
   Without explicit snippet_focus_terms, search_sections now uses the same word boundaries, punctuation and prefix matching as REST. The matched_terms field preserves the wording in the section, including completed prefixes.
 
-### Minor (6)
+### Minor (8)
 
 - **API:** Search marks a timed-out count with only a lower bound as low reliability.
 
@@ -131,6 +131,14 @@ the MCP surface. Machine-readable version:
 - **MCP:** Batch lookups accept mixed-case UUIDs and hexadecimal section IDs.
 
   Each ID counts once, in the order of its first appearance. A difference in letter case no longer marks a matching record as missing.
+
+- **MCP:** Search examples now demonstrate counts and prefix matches on unlabeled sections.
+
+  Compare section and agreement totals with the same two words in REST and MCP. The sandbagging example includes unlabeled sections from filings since 2020.
+
+- **MCP:** Repeat catalog and corpus lookups reuse results for up to one minute.
+
+  The cache covers categorical filter values and the indexed section total. A different or unverified release forces a fresh lookup. The section total also tracks changes to the set of excluded agreements.
 
 - **MCP:** submit_feedback is now user-initiated: the server asks the agent to send feedback only when the user asks or agrees; the tool's inputs and outputs are unchanged.
 

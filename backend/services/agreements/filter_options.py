@@ -7,6 +7,7 @@ from typing import Any, cast
 
 from sqlalchemy import bindparam, func, text
 
+from backend.core.caching import current_dump_version_token, ttl_cached
 from backend.core.deps import AgreementsDeps
 from backend.services.filtering import agreement_is_public_eligible_expr, escape_like_literal
 from backend.models.main_db import xml_latest_ok_filter
@@ -160,30 +161,38 @@ def _category_aggregate(column: Any, *, sqlite: bool) -> Any:
     return func.json_arrayagg(column.distinct()).aggregate_order_by(column)
 
 
+def _category_scope(deps: AgreementsDeps) -> tuple[object, str]:
+    return deps.db.engine, current_dump_version_token()
+
+
+@ttl_cached(60, key=_category_scope, max_keys=8, require_dump=True)
+def _category_options(deps: AgreementsDeps) -> dict[str, tuple[str, ...]]:
+    # Eligibility dominates the cost, so share one scan across different field selections.
+    session = deps.db.session
+    sqlite = session.get_bind(mapper=deps.Agreements).dialect.name == "sqlite"
+    aggregates = [
+        _category_aggregate(getattr(deps.Agreements, column), sqlite=sqlite)
+        for column in LIVE_CATEGORY_COLUMNS.values()
+    ]
+    row = session.query(*aggregates).filter(*_option_filters(deps)).one()
+    result: dict[str, tuple[str, ...]] = {}
+    for field, encoded in zip(LIVE_CATEGORY_COLUMNS, row, strict=True):
+        values = [value for value in json.loads(encoded) if value] if encoded is not None else []
+        result[field] = tuple(sorted(values) if sqlite else values)
+    return result
+
+
 def live_filter_options(deps: AgreementsDeps, fields: tuple[str, ...]) -> dict[str, list[str]]:
     """Scan eligibility once for the bounded enum and industry catalogs.
 
     Keep party and firm names as individual rows. Their lists can exceed
     MariaDB's group_concat_max_len limit for JSON_ARRAYAGG.
     """
-    result: dict[str, list[str]] = {}
-    categories = [field for field in LIVE_CATEGORY_COLUMNS if field in fields]
-    if categories:
-        session = deps.db.session
-        sqlite = session.get_bind(mapper=deps.Agreements).dialect.name == "sqlite"
-        aggregates = [
-            _category_aggregate(getattr(deps.Agreements, LIVE_CATEGORY_COLUMNS[field]), sqlite=sqlite)
-            for field in categories
-        ]
-        row = session.query(*aggregates).filter(*_option_filters(deps)).one()
-        for field, encoded in zip(categories, row, strict=True):
-            values = [value for value in json.loads(encoded) if value] if encoded is not None else []
-            result[field] = sorted(values) if sqlite else values
-
-    for field in fields:
-        if field not in LIVE_CATEGORY_COLUMNS:
-            result[field] = _name_options(deps, field)
-    return result
+    categories = _category_options(deps) if LIVE_CATEGORY_COLUMNS.keys() & fields else {}
+    return {
+        field: list(categories[field]) if field in categories else _name_options(deps, field)
+        for field in fields
+    }
 
 
 def _name_options(deps: AgreementsDeps, field_name: str) -> list[str]:
