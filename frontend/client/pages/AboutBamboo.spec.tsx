@@ -30,7 +30,7 @@ function windScene() {
     Object.assign(leaf, { getScreenCTM: () => ({ a: 1, b: 0, e: 120, f: i ? 50 : 250 }) });
   });
   const angle = (i: number) => {
-    const turn = leaves[i].getAttribute("transform")!.match(/^rotate\((\S+)/);
+    const turn = leaves[i].getAttribute("transform")!.match(/^scale\([^)]+\) rotate\((\S+)/);
     return turn ? Number(turn[1]) : 0;
   };
   const click = (clientX = 220, clientY = 250) =>
@@ -100,6 +100,24 @@ describe("About bamboo", () => {
     expect(vi.getTimerCount()).toBe(0);
     click();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("pushes an upright blade away from the click and ignores text selection", () => {
+    const { leaves, angle, click } = windScene();
+    Object.assign(leaves[0], { getScreenCTM: () => ({ a: 0, b: -1, e: 100, f: 350 }) });
+    const selection = window.getSelection()!;
+    const text = document.createElement("span");
+    text.textContent = "About";
+    document.body.append(text);
+    selection.selectAllChildren(text);
+    click(105, 255);
+    vi.advanceTimersByTime(160);
+    selection.removeAllRanges();
+    text.remove();
+    expect(angle(0)).toBe(0);
+    click(105, 255);
+    vi.advanceTimersByTime(160);
+    expect(angle(0)).toBeLessThan(-10);
   });
 
   it("ignores empty space, responds to the bare stalk and stops for reduced motion", () => {

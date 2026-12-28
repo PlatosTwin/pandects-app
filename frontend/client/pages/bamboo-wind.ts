@@ -11,10 +11,12 @@ function distanceToBlade(x: number, y: number, { a, b, e, f }: DOMMatrix) {
 export function listenForWind(svg: SVGSVGElement) {
   const leaves = Array.from(svg.querySelectorAll<SVGGElement>("[data-pivot]"), (node) => ({
     node,
+    pivot: node.dataset.pivot!.split(" ").map(Number),
     rest: node.getAttribute("transform")!,
     gusts: [] as Gust[],
   }));
   let frame: number | undefined;
+  let stretch = 1;
 
   function sway(now: number) {
     frame = undefined;
@@ -34,34 +36,40 @@ export function listenForWind(svg: SVGSVGElement) {
         bend += force * Math.sin(phase);
         curl += force * Math.sin(phase * 1.7) * Math.sin(phase);
       }
-      // Turn around the stem, then roll the blade along its own axis.
-      // Soft limits keep a flurry of clicks from folding it over.
-      const angle = 32 * Math.tanh(bend);
+      // Undo the narrow gutter's horizontal compression during rotation.
+      // Limit the arc to keep the tips in the margin even on repeated clicks.
+      const angle = 32 * Math.tanh(bend) / Math.max(1, stretch);
       const width = 1 - 0.34 * Math.tanh(curl);
+      const [x, y] = leaf.pivot;
       leaf.node.setAttribute("transform",
-        `rotate(${angle} ${leaf.node.dataset.pivot}) ${leaf.rest} scale(1 ${width})`);
+        `scale(${stretch} 1) rotate(${angle} ${x / stretch} ${y}) scale(${1 / stretch} 1) ${leaf.rest} scale(1 ${width})`);
       frame ??= requestAnimationFrame(sway);
     }
   }
 
   function blow(event: MouseEvent) {
     if (!event.detail || event.button !== 0 || event.defaultPrevented) return;
-    if (event.target instanceof Element && event.target.closest("a,button,input,textarea,select,[role=button]")) return;
+    if (window.getSelection()?.isCollapsed === false) return;
+    const controls = "a,button,input,textarea,select,label,summary,[contenteditable],[role=button],[role=link]";
+    if (event.target instanceof Element && event.target.closest(controls)) return;
     const { clientX: x, clientY: y } = event;
     const box = svg.getBoundingClientRect();
     const margin = 55;
     if (!box.width || !box.height || x < box.left - margin || x > box.right + margin ||
         y < box.top - margin || y > box.bottom + margin) return;
 
-    const blades = leaves.map((leaf) => {
-      const matrix = leaf.node.getScreenCTM()!;
-      return { leaf, matrix, distance: distanceToBlade(x, y, matrix) };
-    });
-    // A click on the bare stalk can still send a gentle gust to the crown.
+    const blades = [];
+    for (const leaf of leaves) {
+      const matrix = leaf.node.getScreenCTM();
+      if (!matrix) continue;
+      blades.push({ leaf, matrix, distance: distanceToBlade(x, y, matrix) });
+    }
+    // The bare stalk leans from 9% of the frame at its base to 29% at the top.
     const stalkX = box.left + box.width * (0.29 - 0.20 * (y - box.top) / box.height);
     if (Math.abs(x - stalkX) > margin && blades.every(({ distance }) => distance > margin)) return;
 
     const now = performance.now();
+    stretch = (box.height / 610) / (box.width / 240);
     const wind = x < stalkX ? 1 : -1;
     for (const { leaf, matrix, distance } of blades) {
       const { a, b } = matrix;
