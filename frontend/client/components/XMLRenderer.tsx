@@ -416,10 +416,17 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
         data-matched={isCurrentMatch ? "current" : isMatched ? "true" : undefined}
       >
         <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2">
-          <CollapseToggle
-            collapsed={isCollapsed}
-            onToggle={() => onToggleCollapse(tagId)}
-          />
+          {/* Center the full tap target on the first line, even when the number stacks above the title. */}
+          <div className={cn(
+            "flex items-center",
+            heading.number ? "h-5 @md:h-7" : "h-7",
+            isMatched && !heading.number && "mt-2.5",
+          )}>
+            <CollapseToggle
+              collapsed={isCollapsed}
+              onToggle={() => onToggleCollapse(tagId)}
+            />
+          </div>
           <div className="group/heading flex min-w-0 flex-1 items-start gap-2" data-section-heading="">
             <HeadingTag
               aria-label={heading.number ? title : undefined}
