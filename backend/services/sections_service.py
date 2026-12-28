@@ -518,12 +518,22 @@ def _section_total_count(
     return (page_end + 1 if has_next else 0), True, "filtered_lower_bound"
 
 
+def section_text_matches_source(sections: Any, text_index: Any) -> Any:
+    """Match the version that supplied a keyword hit to the section being returned."""
+    return (
+        (text_index.section_uuid == sections.section_uuid)
+        & (text_index.agreement_uuid == sections.agreement_uuid)
+        & (text_index.xml_version == sections.xml_version)
+    )
+
+
 def _hydrate_section_rows(
     deps: SectionsServiceDeps,
     *,
     section_uuids: list[str],
     requested_metadata_fields: list[str],
     include_xml: bool,
+    text_active: bool,
 ) -> list[dict[str, object]]:
     """The result payloads for the page's section ids, in page order."""
     db = deps.db
@@ -552,8 +562,7 @@ def _hydrate_section_rows(
             detail_columns.append(getattr(latest, field_name).label(field_name))
         # Check only this page against the reader's source of truth. Joining
         # XML during the count would defeat the covering indexes.
-        section_rows = cast(
-            list[object],
+        query = (
             db.session.query(*detail_columns)
             .select_from(sections)
             .join(
@@ -563,8 +572,10 @@ def _hydrate_section_rows(
             )
             .join(XML, section_latest_xml_join_condition())
             .filter(sections.section_uuid.in_(section_uuids))
-            .all(),
         )
+        if text_active:
+            query = query.join(deps.SectionTextSearch, section_text_matches_source(sections, deps.SectionTextSearch))
+        section_rows = cast(list[object], query.all())
         for row in section_rows:
             row_map = row_mapping_as_dict(row)
             row_section_uuid = row_map.get("section_uuid")
@@ -670,6 +681,7 @@ def _run_sections(
         section_uuids=section_uuids,
         requested_metadata_fields=dedupe_preserve_order(parsed_args["metadata"]),
         include_xml=hydrate_xml,
+        text_active=queries.text_active,
     )
 
     meta = pagination_metadata(
@@ -728,5 +740,6 @@ __all__ = [
     "SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE",
     "TEXT_QUERY_TOO_EXPENSIVE_MESSAGE",
     "apply_section_visibility",
+    "section_text_matches_source",
     "run_sections",
 ]

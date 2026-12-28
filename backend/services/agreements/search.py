@@ -21,7 +21,7 @@ from backend.services.filtering import (
 )
 from backend.schemas.sections import SectionsArgsPayload
 from backend.services.search_counts import build_search_count_cache_key
-from backend.services.sections_service import SectionIndexUnavailable
+from backend.services.sections_service import SectionIndexUnavailable, section_text_matches_source
 from backend.services.agreements.listing import args_mapping
 from backend.services.agreements.metadata import (
     agreement_metadata_columns,
@@ -750,6 +750,7 @@ def _text_matched_sections(
             columns=[
                 latest.agreement_uuid.label("agreement_uuid"),
                 latest.section_uuid.label("section_uuid"),
+                section_text_matches_source(sections, section_text_search).label("source_current"),
                 sections.article_order.label("article_order"),
                 sections.section_order.label("section_order"),
             ],
@@ -764,6 +765,8 @@ def _text_matched_sections(
     ordered_by_agreement: dict[str, list[tuple[int, int, str]]] = defaultdict(list)
     for row in rows:
         row_map = row_mapping_as_dict(row)
+        if not row_map["source_current"]:
+            raise SectionIndexUnavailable()
         agreement_id = row_map.get("agreement_uuid")
         section_uuid = row_map.get("section_uuid")
         if not isinstance(agreement_id, str) or not isinstance(section_uuid, str):
