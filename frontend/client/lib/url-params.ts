@@ -3,6 +3,7 @@ import {
   parseTextMatchMode,
   type SearchMode,
   type SearchQueryFilters,
+  type SortField,
 } from "@shared/search";
 import { DEFAULT_PAGE, DEFAULT_PAGE_SIZE } from "@/lib/constants";
 
@@ -208,7 +209,7 @@ export function buildSearchStateParams({
 }: {
   filters: SearchQueryFilters;
   mode: SearchMode;
-  sortBy: "year" | "target" | "acquirer" | null;
+  sortBy: SortField | null;
   sortDirection: "asc" | "desc";
   taxIncludeRepWarranty?: boolean;
 }): URLSearchParams {
