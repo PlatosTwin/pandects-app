@@ -13,7 +13,7 @@ export interface ResultRowProps {
   selectLabel: string;
   /** One line of context above the title (year, parties, value, badges). */
   meta: ReactNode;
-  sectionNumber?: string;
+  marginLabel?: string;
   title: ReactNode;
   /** Small line after the preview (e.g. taxonomy path). */
   subtitle?: ReactNode;
@@ -25,7 +25,7 @@ export interface ResultRowProps {
 }
 
 /**
- * The one result shell every search mode uses: selection checkbox, meta
+ * The result shell shared by sections and tax clauses: selection checkbox, meta
  * line, title, body, and a consistent trailing action cluster. On phones the
  * actions move under the body; the checkbox stays visible at every width.
  */
@@ -34,7 +34,7 @@ export function ResultRow({
   onToggleSelected,
   selectLabel,
   meta,
-  sectionNumber,
+  marginLabel,
   title,
   subtitle,
   actions,
@@ -59,26 +59,25 @@ export function ResultRow({
           className="h-5 w-5 sm:h-4 sm:w-4"
         />
       </div>
-      <div className="@container min-w-0 wrap-anywhere">
+      <div className="min-w-0 wrap-anywhere">
         <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-muted-foreground">
           {meta}
         </div>
         <div
           className={cn(
-            "grid min-w-0 max-w-[720px] items-baseline",
-            sectionNumber && "@md:grid-cols-[4.5rem_minmax(0,1fr)]",
+            "grid min-w-0 max-w-[720px] items-baseline @2xl/sections:grid-cols-[4.5rem_minmax(0,1fr)]",
             density === "compact" ? "mt-1.5" : "mt-3",
           )}
         >
-          {sectionNumber ? (
+          {marginLabel ? (
             <span
               aria-hidden="true"
-              className="mb-1.5 flex items-center gap-2 text-sm font-medium tabular-nums before:h-0.5 before:w-6 before:bg-vermilion @md:mb-0 @md:flex-col-reverse @md:items-start @md:gap-1 @md:pr-3"
+              className="mb-1.5 flex items-center gap-2 text-sm font-medium tabular-nums before:h-0.5 before:w-6 before:bg-vermilion @2xl/sections:mb-0 @2xl/sections:flex-col-reverse @2xl/sections:items-start @2xl/sections:gap-1 @2xl/sections:pr-3"
             >
-              {sectionNumber}
+              {marginLabel}
             </span>
           ) : null}
-          <div className="min-w-0">
+          <div className="min-w-0 @2xl/sections:col-start-2">
             {title}
             {children ? <div className={density === "compact" ? "mt-1.5" : "mt-2.5"}>{children}</div> : null}
             {subtitle ? <div className="mt-2 min-w-0 text-xs text-muted-foreground">{subtitle}</div> : null}

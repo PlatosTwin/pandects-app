@@ -14,7 +14,7 @@ import { StarButton } from "@/components/StarButton";
 import type { ResultsDensity } from "@/components/search/ResultsToolbar";
 import { useToast } from "@/hooks/use-toast";
 import { formatCompactCurrencyValue, formatEnumValue } from "@/lib/format-utils";
-import { splitSectionHeading } from "@/lib/section-heading";
+import { splitSearchHeading } from "@/lib/section-heading";
 import { cn } from "@/lib/utils";
 import type { SearchResult } from "@shared/sections";
 import type { TextMatchMode } from "@shared/search";
@@ -99,7 +99,7 @@ function SectionRow({ item, variant, props }: SectionRowProps) {
   const { density = "comfy", highlightPattern, clauseTypePathByStandardId } = props;
   const href = props.getAgreementHref(result);
   const title = sectionTitleOf(result);
-  const heading = splitSectionHeading(title);
+  const heading = splitSearchHeading(title);
   const deal = result.metadata ?? {};
   const preferred = props.preferredTypeIds ?? [];
   // The tree path is the richer display; the server's leaf label covers ids
@@ -139,7 +139,7 @@ function SectionRow({ item, variant, props }: SectionRowProps) {
       onToggleSelected={() => props.onToggleResultSelection(result.id)}
       selectLabel={`Select ${title} (${result.target || "unknown target"})`}
       meta={meta}
-      sectionNumber={heading.number}
+      marginLabel={heading.number}
       className={density === "compact" ? undefined : variant === "lead" ? "py-6" : "py-4"}
       title={
         <h3 className={cn("text-lg font-semibold leading-snug tracking-tight", density === "compact" && "text-base/5")}>
@@ -218,21 +218,23 @@ function SectionRow({ item, variant, props }: SectionRowProps) {
 
 function HeadingMatch({ item, props }: { item: SectionResultItem; props: SearchResultsTableProps }) {
   const { result, position } = item;
-  const heading = splitSectionHeading(sectionTitleOf(result));
+  const heading = splitSearchHeading(sectionTitleOf(result));
   return (
     <div className="ml-8 border-t border-border/60 pt-3 sm:ml-7">
       <div className="text-xs text-muted-foreground">Heading match in this agreement</div>
       <Link
-        className="group flex min-h-11 items-center gap-2 text-sm font-medium text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+        className="group grid min-h-11 items-center py-2 text-sm font-medium text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring @2xl/sections:grid-cols-[4.5rem_minmax(0,1fr)]"
         aria-label={sectionTitleOf(result)}
         to={props.getAgreementHref(result)}
         onClick={() => props.onOpenAgreement(result, position)}
       >
         {heading.number ? (
-          <span className="min-w-14 text-muted-foreground tabular-nums sm:min-w-16">{heading.number}</span>
+          <span className="wrap-anywhere text-muted-foreground tabular-nums @2xl/sections:pr-3">{heading.number}</span>
         ) : null}
-        <span className="wrap-anywhere">{heading.title}</span>
-        <ArrowRight className="ml-auto h-4 w-4 shrink-0 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5" aria-hidden="true" />
+        <span className="flex min-w-0 items-center gap-2 wrap-anywhere @2xl/sections:col-start-2">
+          {heading.title}
+          <ArrowRight className="ml-auto h-4 w-4 shrink-0 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5" aria-hidden="true" />
+        </span>
       </Link>
     </div>
   );
@@ -301,7 +303,7 @@ function SectionGroup({ group, props }: { group: SectionResultGroup; props: Sear
       {shortcut ? <HeadingMatch item={shortcut} props={props} /> : null}
       {moreCount > 0 || emptyCount > 0 ? toggles : null}
       {showMore || showEmpty ? (
-        <ul className="mb-3 divide-y divide-border border-l-2 border-border pl-3 sm:ml-4">
+        <ul className="mb-3 divide-y divide-border border-t border-border">
           {showMore
             ? group.more.map((item) => (
                 <li key={item.result.id}>
@@ -330,7 +332,7 @@ export function SearchResultsTable(props: SearchResultsTableProps) {
     [searchResults, startPosition],
   );
   return (
-    <ul aria-label="Section results" className="divide-y divide-border border-b border-border">
+    <ul aria-label="Section results" className="@container/sections divide-y divide-border border-b border-border">
       {groups.map((group) => (
         <SectionGroup key={group.key} group={group} props={props} />
       ))}

@@ -210,9 +210,11 @@ state and its error message so controls below it stay in place.
 
 ### Section margins
 
-In search results and the reader, reserve a 4.5rem margin for the section
-number. Align the caption with the text below it. In narrow columns, put
-the number above the caption. Keep the original heading for accessible
+In section search, keep every caption and excerpt on the same left edge,
+including expanded matches. Use a shared 4.5rem margin for article and
+section numbers (`Art. I`, `§1.01`). Leave it empty for unnumbered results.
+The reader keeps article headings whole and uses the margin for sections.
+In narrow columns, put the number above the caption. Keep the original heading for accessible
 names and copying. Use a short vermilion rule for the current match and
 the same warm `search-hit` highlight in previews and agreement text.
 While Find is active, show only its highlights.
