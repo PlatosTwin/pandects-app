@@ -332,6 +332,9 @@ def restore_backup():
     )
 
     manifest = get_restore_target_manifest(client, R2_BUCKET_NAME)
+    expected_sha = os.environ.get("EXPECTED_PUBLIC_SHA256")
+    if expected_sha and manifest.get("public_dump_sha256") != expected_sha:
+        raise ValueError("Promoted logical backup changed after restore preflight.")
     key = manifest["logical_key"]
     head = client.head_object(Bucket=R2_BUCKET_NAME, Key=key)
     archive_size_bytes = head["ContentLength"]

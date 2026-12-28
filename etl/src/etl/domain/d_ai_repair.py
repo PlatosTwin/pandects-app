@@ -4,7 +4,7 @@ Domain logic for AI repair of NER tags:
 - JSONL line builders for OpenAI Batch
 
 Every repair request sends the full page. The older excerpt mode is gone;
-defs/d_ai_repair_asset.py still parses excerpt results that old batches hold.
+d_ai_repair_output.py still parses excerpt results that old batches hold.
 """
 
 from __future__ import annotations

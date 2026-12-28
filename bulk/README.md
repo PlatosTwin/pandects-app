@@ -111,6 +111,21 @@ of it building the `section_text_search` FULLTEXT index during load,
 because the image's mydumper 0.10.0 cannot defer key creation.
 
 For a monthly release, run the restore in the same checkout as the publish.
+Keep the publisher's R2 credentials in `bulk/.env` or the shell on that machine.
+The production script checks the local download snapshot against the public
+and logical manifests. It marks `serving/active.json` as restoring and waits
+40 seconds for the API's 30-second version cache to expire before scaling.
+The restore machine checks the pinned public SHA-256 before downloading the
+archive. It still needs only read access to R2.
+
+The API omits the hash during restore. The script marks the release active
+only after the machine exits successfully and the database smoke test passes.
+If verification is inconclusive, inspect the machine logs before proceeding.
+Exit 4 means the restore passed but the marker update failed. Retry only the
+printed activation and capture commands with the verified hash. Never use
+the newest download as a substitute for the verified hash.
+
+
 After verification and machine cleanup, the script runs `npm run capture:insights`
 in `frontend/` for the production apps. Use Node.js 24 with npm. No frontend
 dependency install is necessary. With `--keep-scaled`, capture runs while the
@@ -291,7 +306,7 @@ wins over the same key in the shell.
 
 `restore_from_r2.py` reads its settings from the machine's environment.
 `restore_prod.sh` passes `MARIADB_HOST`, `MARIADB_PORT`, `MARIADB_USER`,
-`MARIADB_DATABASE` and `MYLOADER_THREADS` with `--env`. It does not pass
+`MARIADB_DATABASE`, `EXPECTED_PUBLIC_SHA256` and `MYLOADER_THREADS` with `--env`. It does not pass
 `MARIADB_PASSWORD` or the R2 keys, so they must already be secrets on the
 `pandects-bulk` app. `MYLOADER_THREADS` defaults to `2` in
 `restore_from_r2.py` and to `4` in `restore_prod.sh`. The other

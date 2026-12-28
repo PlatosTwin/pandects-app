@@ -20,7 +20,7 @@ from etl.agent.review import CONTRACTS
 from etl.agent.review import deal_details as D
 from etl.agent.review.base import ReviewDir, ReviewLog, SkipApply, run_judge, run_prepare, validate
 from etl.agent.state import AgreementState
-from etl.defs.i_tx_metadata_asset import NULL_REASONS_KEY
+from etl.utils.tx_metadata_sql import NULL_REASONS_KEY
 from etl.domain.i_tx_metadata_schema import TX_METADATA_INSTRUCTIONS_WEB_SEARCH
 from etl.utils import billed
 

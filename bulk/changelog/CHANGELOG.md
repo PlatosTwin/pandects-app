@@ -11,9 +11,9 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-6 changes: 4 notable, 2 minor.
+9 changes: 6 notable, 3 minor.
 
-### Notable (4)
+### Notable (6)
 
 - **API:** GET /v1/tax-clauses returns tax representations without a flag when tax_standard_id names them.
 
@@ -23,6 +23,10 @@ the MCP surface. Machine-readable version:
 
   Each count equals the total of GET /v1/tax-clauses with the same tax_standard_id and include_rep_warranty=true. Before, the counts left these clauses out.
 
+- **API:** The API identifies the verified database release when a new download becomes available.
+
+  During a restore or when the release cannot be verified, the API omits X-Pandects-Dump-Hash and dump_version. A download can become available before the matching database is ready.
+
 - **MCP:** MCP search_tax_clauses returns tax representations without a flag when tax_standard_id names them.
 
   The default is the same as in GET /v1/tax-clauses. When a value of tax_standard_id is tax.nav.reps or a type below it, the search includes clauses inside representations and warranties for the whole request. An explicit include_rep_warranty always applies.
@@ -31,7 +35,15 @@ the MCP surface. Machine-readable version:
 
   Before, interpretation was present only when an ID was not recognized. Now it is present whenever standard_id (list_agreements) or tax_standard_id (search_tax_clauses) is set, and its notes say that labels cover part of the agreements. The keys unrecognized_standard_ids and unrecognized_tax_standard_ids are present only when an ID was not recognized. A client that read the presence of interpretation as an error must check these keys instead.
 
-### Minor (2)
+- **MCP:** Tax clause counts and pages use the same verified XML as the returned clauses.
+
+  get_agreement_tax_clauses and get_section_tax_clauses exclude older revisions before counting and paging. An unknown tax_standard_id matches no clauses. When a filter mixes valid and unknown IDs, the valid IDs can still match.
+
+### Minor (3)
+
+- **API:** Search marks a timed-out count with only a lower bound as low reliability.
+
+  Check count_metadata.method before using total_count. For filtered_lower_bound, use has_next to continue paging.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 

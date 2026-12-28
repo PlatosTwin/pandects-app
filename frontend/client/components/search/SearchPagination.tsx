@@ -18,6 +18,8 @@ interface SearchPaginationProps {
   pageSize: number;
   totalCount: number;
   totalCountIsApproximate?: boolean;
+  totalUnavailable?: boolean;
+  rowCount?: number;
   hasNext: boolean;
   hasPrev: boolean;
   onPageChange: (page: number) => void;
@@ -44,6 +46,8 @@ export function SearchPagination({
   pageSize,
   totalCount,
   totalCountIsApproximate = false,
+  totalUnavailable = false,
+  rowCount,
   hasNext: rawHasNext,
   hasPrev,
   onPageChange,
@@ -117,12 +121,12 @@ export function SearchPagination({
 
   const visiblePages = getVisiblePages();
   const startResult = (currentPage - 1) * pageSize + 1;
-  const endResult = totalCountIsApproximate
-    ? (currentPage - 1) * pageSize +
-      (hasNext ? pageSize : Math.min(pageSize, totalCount))
-    : Math.min(currentPage * pageSize, totalCount);
+  const endResult = rowCount == null
+    ? Math.min(currentPage * pageSize, totalCount)
+    : startResult + rowCount - 1;
+  const canJump = !totalCountIsApproximate && !totalUnavailable;
 
-  if (totalCount === 0) {
+  if (rowCount === 0 || (!totalUnavailable && totalCount === 0)) {
     return null;
   }
 
@@ -156,14 +160,13 @@ export function SearchPagination({
         {/* Results info. Not a live region: the results header already
           announces counts. */}
         <div className="text-sm tabular-nums text-muted-foreground">
-          {formatNumber(startResult)}–{formatNumber(endResult)} of{" "}
-          {totalCountIsApproximate ? "about " : ""}
-          {formatNumber(totalCount)}
+          {formatNumber(startResult)}–{formatNumber(endResult)}
+          {!totalUnavailable && ` of ${totalCountIsApproximate ? "about " : ""}${formatNumber(totalCount)}`}
         </div>
 
         {/* Jump to page input (desktop only) */}
         <div className="hidden items-center gap-2 whitespace-nowrap text-sm sm:flex">
-          {!totalCountIsApproximate && (
+          {canJump && (
             <>
               <label htmlFor={jumpInputId} className="text-muted-foreground">
                 Go to:
@@ -187,7 +190,7 @@ export function SearchPagination({
               />
             </>
           )}
-          {totalCountIsApproximate && (
+          {!canJump && (
             <span className="text-muted-foreground">
               Page {formatNumber(currentPage)}
             </span>
@@ -238,7 +241,7 @@ export function SearchPagination({
 
             {/* Page numbers */}
             <div className="hidden items-center gap-1 sm:flex">
-              {!totalCountIsApproximate && (
+              {canJump && (
                 <>
                   {visiblePages.map((page, index) => {
                     if (page === "...") {

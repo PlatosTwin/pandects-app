@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { ReactNode } from "react";
-import { MemoryRouter } from "react-router-dom";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { Link, MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/components/StarButton", () => ({ StarButton: () => <span data-testid="star" /> }));
@@ -17,11 +17,18 @@ import {
   type TransactionResultsListProps,
 } from "@/components/search/TransactionResultsList";
 import { createEmptySearchFilters } from "@/lib/url-params";
+import { SearchReturn, useSearchReturn } from "./search-return";
+import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
+import { parseAgreementOrigin } from "@/lib/agreement-links";
 import { keywordHighlightPattern } from "./Highlight";
 import type { SearchResult } from "@shared/sections";
 import type { TransactionSearchResult } from "@shared/transactions";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 function wrap(children: ReactNode) {
   return render(
@@ -193,6 +200,16 @@ describe("SearchResultsTable (sections)", () => {
     expect(screen.queryByText(/Some preceding language/)).toBeNull();
   });
 
+  it("opens both groups when returning to a section inside an expanded result", () => {
+    renderSections([
+      section({ section_uuid: "lead" }),
+      section({ section_uuid: "follow", section_title: "Section 2" }),
+      section({ section_uuid: "empty", section_title: "Section 3", xml: "" }),
+    ], { initialExpanded: new Set(["more:lead", "empty:lead"]) });
+    expect(screen.getByRole("heading", { name: "Section 2" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Section 3" })).toBeTruthy();
+  });
+
   it("folds more hits from the same deal and hides empty sections behind toggles", () => {
     renderSections([
       section({ section_uuid: "1", section_title: "Section 1" }),
@@ -336,5 +353,67 @@ describe("TransactionResultsList (deals table)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show details for Target Co" }));
     const details = screen.getByText("Why this matched").closest("td");
     expect(details?.colSpan).toBe(4);
+  });
+});
+
+describe("returning from an agreement", () => {
+  const search = "/search?mode=transactions";
+  function Results() {
+    const point = useSearchReturn();
+    return (
+      <SearchReturn returnPoint={point}>
+        <TransactionResultsList
+          results={[deal({})]}
+          initialExpanded={point?.expanded}
+          getAgreementHref={() => "/agreements/A"}
+          showMatches={false}
+          selectedResults={new Set()}
+          onToggleResultSelection={vi.fn()}
+          onToggleSelectAll={vi.fn()}
+          sortBy="year"
+          sortDirection="desc"
+          onSort={vi.fn()}
+        />
+      </SearchReturn>
+    );
+  }
+
+  function Reader() {
+    const navigate = useNavigate();
+    return (
+      <>
+        <button onClick={() => navigate(-1)}>Browser back</button>
+        <ReaderBackLink origin={parseAgreementOrigin(search)} compact={false} />
+        <Link to={search}>New search</Link>
+      </>
+    );
+  }
+
+  it.each(["Browser back", "Back to Search", "New search"])("handles %s", async (action) => {
+    vi.stubGlobal("scrollTo", vi.fn());
+    const scrollBy = vi.fn();
+    vi.stubGlobal("scrollBy", scrollBy);
+    vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([new DOMRect()] as unknown as DOMRectList);
+    render(
+      <MemoryRouter initialEntries={[search]}>
+        <Routes>
+          <Route path="/search" element={<Results />} />
+          <Route path="/agreements/A" element={<Reader />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Show details for Target Co" }));
+    const link = screen.getByRole("link", { name: "Open agreement" });
+    vi.spyOn(link, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 240));
+    fireEvent.click(link);
+    fireEvent.click(await screen.findByText(action));
+    if (action === "New search") {
+      expect(await screen.findByRole("button", { name: "Show details for Target Co" })).toBeTruthy();
+      expect(scrollBy).not.toHaveBeenCalled();
+    } else {
+      const restored = await screen.findByRole("link", { name: "Open agreement" });
+      await waitFor(() => expect(document.activeElement).toBe(restored));
+      expect(scrollBy).toHaveBeenCalledWith({ top: -240, behavior: "instant" });
+    }
   });
 });

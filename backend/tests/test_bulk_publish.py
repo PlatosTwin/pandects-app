@@ -29,8 +29,63 @@ if str(_BULK_DIR) not in sys.path:
     sys.path.insert(0, str(_BULK_DIR))
 
 import bulk_common  # noqa: E402  # pyright: ignore[reportMissingImports]
+import serving_version  # noqa: E402  # pyright: ignore[reportMissingImports]
 import r2_publish  # noqa: E402  # pyright: ignore[reportMissingImports]
 import verify_public_dumps as checks  # noqa: E402  # pyright: ignore[reportMissingImports]
+
+class ServingVersionTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.client = Mock()
+        self.public = json.loads(_GOLDEN_DUMP_MANIFEST)
+        self.logical = json.loads(_GOLDEN_LOGICAL_MANIFEST)
+        self.sha = self.public["sha256"]
+        self.snapshot = {"timestamp": f"public_{_TS}", "sha256": self.sha}
+        self.state: dict[str, str] = {}
+        self.objects = {
+            "dumps/latest.json": self.public,
+            "logical_backups/latest.json": self.logical,
+            serving_version.KEY: self.state,
+        }
+        self.client.get_object.side_effect = lambda **kw: {
+            "Body": Mock(read=lambda: json.dumps(self.objects[kw["Key"]]).encode()), "ETag": '"v1"',
+        }
+        self.client.put_object.side_effect = self._put
+        self.sleep = self.enterContext(patch.object(serving_version.time, "sleep"))
+
+    def _put(self, **kwargs: Any) -> None:
+        self.assertEqual(kwargs["Key"], "serving/active.json")
+        self.assertEqual(kwargs["CacheControl"], "no-store")
+        self.state.clear()
+        self.state.update(json.loads(kwargs["Body"]))
+
+    def test_activation_uses_the_verified_release_even_after_a_new_promotion(self) -> None:
+        sha = serving_version.prepare(self.client, self.snapshot)
+        self.assertEqual(sha, self.sha)
+        self.assertNotIn("sha256", self.state)
+        self.assertEqual(self.state["state"], "restoring")
+        self.sleep.assert_called_once_with(40)
+        self.public.update(sha256="f" * 64, timestamp="later")
+        serving_version.activate(self.client, sha)
+        self.assertEqual(self.client.put_object.call_args.kwargs["IfMatch"], '"v1"')
+        self.assertEqual(self.state, {
+            "state": "active", "sha256": sha, "timestamp": "2026-12-14T15:00:00Z",
+        })
+        serving_version.activate(self.client, sha)
+        self.assertEqual(self.client.put_object.call_count, 2)
+
+    def test_mismatched_release_cannot_replace_the_serving_version(self) -> None:
+        self.logical["public_dump_sha256"] = "a" * 64
+        with self.assertRaisesRegex(ValueError, "disagree"):
+            serving_version.prepare(self.client, self.snapshot)
+        self.client.put_object.assert_not_called()
+        self.sleep.assert_not_called()
+
+    def test_retry_cannot_activate_a_different_pending_release(self) -> None:
+        self.state.update(state="restoring", target="f" * 64)
+        with self.assertRaisesRegex(ValueError, "pending restore changed"):
+            serving_version.activate(self.client, self.sha)
+        self.client.put_object.assert_not_called()
+
 
 _TS = "2026-12-14_15-00-00"
 _FIXED_GMTIME = time.struct_time((2026, 12, 14, 15, 0, 0, 0, 348, 0))

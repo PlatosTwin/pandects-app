@@ -31,6 +31,7 @@ export interface SearchResultsPanelProps {
   signInHref: string;
   totalCount: number;
   totalCountIsApproximate: boolean;
+  totalUnavailable?: boolean;
   resultsLength: number;
   /** Mobile "Filters (n)" button (opens the sheet). */
   mobileFilters: ReactNode;
@@ -131,6 +132,9 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
     selectedSize,
   } = props;
   const showRows = hasSearched && !error && !isFirstLoad && resultsLength > 0;
+  const count = props.totalUnavailable
+    ? `${countText(mode, resultsLength, false)} on this page`
+    : countText(mode, totalCount, totalCountIsApproximate);
   const status = error
     ? "The search failed."
     : isSearching
@@ -138,7 +142,7 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
         ? "Still searching…"
         : "Searching…"
       : hasSearched
-        ? `${countText(mode, totalCount, totalCountIsApproximate)} found.`
+        ? `${count} found.`
         : "";
 
   return (
@@ -191,7 +195,7 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
               {isSearching && (isFirstLoad || isSlow)
                 ? status
                 : hasSearched && !error
-                  ? countText(mode, totalCount, totalCountIsApproximate)
+                  ? count
                   : status}
             </span>
           </p>

@@ -1,5 +1,7 @@
+import type { TransactionSearchResult } from "@shared/transactions";
 import { describe, expect, it } from "vitest";
 import {
+  DEALS_SEARCH_CONFIG,
   SEARCH_CONFIGS,
   buildDealsApiParams,
   buildSectionsApiParams,
@@ -65,5 +67,19 @@ describe("search API params per mode", () => {
     for (const config of Object.values(SEARCH_CONFIGS)) {
       expect(config.telemetry.endpointLabel).toBe(config.endpoint);
     }
+  });
+});
+
+describe("Deals CSV", () => {
+  it.each([123456789, 123123456, 1000000.75, 0, null])("keeps the raw price %s and ISO dates", (amount) => {
+    const row = DEALS_SEARCH_CONFIG.csv.toRow({
+      transaction_price_total: amount,
+      filing_date: "2026-12-11",
+      announce_date: null,
+      close_date: "2026-12-27",
+    } as TransactionSearchResult);
+    expect(row.split(",").slice(8, 12)).toEqual([
+      amount == null ? "" : String(amount), '"2026-12-11"', "", '"2026-12-27"',
+    ]);
   });
 });

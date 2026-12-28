@@ -30,6 +30,7 @@ import { authFetch } from "@/lib/auth-fetch";
 import { trackEvent } from "@/lib/analytics";
 import { describeSearchError, useSearch } from "@/hooks/use-search";
 import { ApiError } from "@/lib/api/client";
+import * as csvExport from "@/lib/csv-export";
 import {
   DEALS_SEARCH_CONFIG,
   SECTIONS_SEARCH_CONFIG,
@@ -218,6 +219,23 @@ afterEach(() => {
 });
 
 describe("useSearch (sections)", () => {
+  it.each([
+    ["filtered_lower_bound", 2, true],
+    ["fulltext_candidate_count", 500, true],
+    ["table_estimate", 1, true],
+    ["table_estimate", 500, false],
+  ] as const)("checks whether %s with %i rows can be displayed", async (method, total, unavailable) => {
+    mockAuthFetch.mockResolvedValue(okResponse(sectionsResponse([sectionResult()], {
+      total_count: total, total_count_is_approximate: true, count_metadata: { method }, has_next: true,
+    })));
+    const { result } = renderHook(() => useSections(), { wrapper: createWrapper() });
+    await act(async () => {
+      await result.current.actions.performSearch({ resetPage: true });
+    });
+    await waitFor(() => expect(result.current.results).toHaveLength(1));
+    expect(result.current.totalUnavailable).toBe(unavailable);
+  });
+
   it("does not fetch until a search is committed; commit fetches and exposes results", async () => {
     mockAuthFetch.mockResolvedValue(
       okResponse(sectionsResponse([sectionResult()])),
@@ -663,6 +681,38 @@ describe("useSearch (tax clauses)", () => {
 });
 
 describe("useSearch (deals)", () => {
+  it("preserves distinct numeric values in both selected and full deal downloads", async () => {
+    const response = transactionsResponse(["a1", "a2"]);
+    response.results[0].transaction_price_total = 123456789;
+    response.results[1].transaction_price_total = 123123456;
+    mockAuthFetch.mockResolvedValue(okResponse(response));
+    const { result } = renderHook(useDeals, { wrapper: createWrapper() });
+    await act(async () => {
+      await result.current.actions.performSearch({
+        filters: { page: 1, page_size: 10 }, sortBy: "year", sortDirection: "desc",
+      });
+    });
+    await waitFor(() => expect(result.current.results).toHaveLength(2));
+    act(() => result.current.actions.toggleResultSelection("a2"));
+
+    const save = vi.spyOn(csvExport, "downloadCsvFile").mockImplementation(() => {});
+    try {
+      await act(() => result.current.actions.downloadCSV("selected"));
+      await act(() => result.current.actions.downloadCSV("all"));
+      const values = save.mock.calls.map(([stem, headers, lines]) => ({
+        stem,
+        prices: lines.map((line) => line.split(",")[headers.indexOf("Deal Value")]),
+      }));
+      expect(values).toEqual([
+        { stem: "ma_deals_selected", prices: ["123123456"] },
+        { stem: "ma_deals", prices: ["123456789", "123123456"] },
+      ]);
+    } finally {
+      save.mockRestore();
+    }
+  });
+
+
   it("commits caller-supplied filters, fetches deals, and supports selection + clear", async () => {
     mockAuthFetch.mockResolvedValue(
       okResponse(transactionsResponse(["a1", "a2"])),
