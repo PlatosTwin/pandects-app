@@ -227,15 +227,17 @@ class SectionRoutesTests(MainRoutesTestCase):
     def test_clause_only_section_count_reads_only_the_mapping(self):
         # Counting through latest_sections_search visits every one of its rows (a
         # correlated EXISTS per row, or a scan against a materialized IN list).
+        self.test_search_by_standard_id_matches_multi_label_sections()
         body, statements = self._capture_statements(
-            "/v1/sections?standard_id=s1&page=1&page_size=25"
+            "/v1/sections?standard_id=s1&standard_id=multi&page=1&page_size=1"
         )
         counts = [s for s in statements if "count(" in s.lower()]
         self.assertTrue(counts)
         for statement in counts:
             self.assertRegex(statement, r"FROM (\w+\.)?latest_sections_search_standard_ids ")
             self.assertNotIn("latest_sections_search.", statement)
-        self.assertEqual(body["total_count"], 1)
+        self.assertEqual(body["total_count"], 2)
+        self.assertTrue(body["has_next"])
 
     def test_clause_only_section_count_is_distinct_and_exact_mode_counts_agreements(self):
         self.test_search_by_standard_id_matches_multi_label_sections()
@@ -410,6 +412,21 @@ class SectionRoutesTests(MainRoutesTestCase):
                 has_filters=True,
             )
 
+        self.assertEqual(total_count, 163)
+        self.assertFalse(is_approximate)
+
+    def test_unfiltered_table_estimate_cannot_undercount_observed_matches(self):
+        query = MagicMock()
+        query.order_by.return_value.count.return_value = 163
+        with patch(f"{_COUNT_POLICY}.estimated_latest_sections_search_table_rows", return_value=120):
+            total_count, is_approximate = self._sections_total_count(
+                query=query,
+                page=6,
+                page_size=25,
+                item_count=25,
+                has_next=True,
+                has_filters=False,
+            )
         self.assertEqual(total_count, 163)
         self.assertFalse(is_approximate)
 

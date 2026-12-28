@@ -38,8 +38,7 @@ function useThemePreference() {
 function ThemeToggleComponent({ trigger, open, onOpenChange }: MenuProps) {
   const preference = useThemePreference();
 
-  // The pre-paint script only toggles the class; re-apply once on mount to
-  // sync the derived outputs it skips (meta theme-color).
+  // Catch changes to the system preference while the app was loading.
   useEffect(() => {
     applyTheme();
   }, []);

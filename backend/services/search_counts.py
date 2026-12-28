@@ -81,6 +81,11 @@ def build_search_count_cache_key(scope: str, parsed_args: Mapping[str, object]) 
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()
 
 
+def known_exact_count(cache_key: str) -> int | None:
+    """Read an exact total for this dump before asking the planner to estimate it."""
+    return search_count_store.get(f"{current_dump_version_token()}|{cache_key}")
+
+
 def cached_exact_query_count(query: object, *, cache_key: str | None) -> int:
     """Exact `COUNT(*)` for a search query, memoized per filter signature and dump.
 
@@ -107,5 +112,6 @@ __all__ = [
     "exact_query_count",
     "build_search_count_cache_key",
     "cached_exact_query_count",
+    "known_exact_count",
     "search_count_store",
 ]

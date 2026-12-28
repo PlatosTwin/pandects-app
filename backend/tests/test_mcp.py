@@ -1486,6 +1486,20 @@ class McpTests(McpFixtureCase):
         self.assertIn("2.1.1", [entry["standard_id"] for entry in taxonomy_filters])
         self.assertNotIn("unrecognized_standard_ids", structured["interpretation"])
 
+    def test_search_tools_stamp_the_serving_dump_by_default_and_honor_include_dump(self):
+        client = McpClientHarness(self)
+        client.list_tools()
+        dump = {"hash": "a" * 64, "dump_ts": "2026-12-26_21-31-56"}
+        for tool in ("search_sections", "search_agreements", "list_agreements"):
+            with self.subTest(tool=tool):
+                with patch("backend.services.dumps.fetch_latest_dump_version", return_value=dump):
+                    self.assertEqual(client.call_tool(tool, {}).get("dump_version"), dump)
+                    requested = client.call_tool(tool, {"include_dump": True})
+                    self.assertEqual(requested.get("dump_version"), dump)
+                    self.assertNotIn("dump_version", client.call_tool(tool, {"include_dump": False}))
+                with patch("backend.services.dumps.fetch_latest_dump_version", return_value=None):
+                    self.assertNotIn("dump_version", client.call_tool(tool, {"include_dump": True}))
+
     def test_unknown_standard_ids_do_not_disable_taxonomy_filters(self):
         for tool in ("search_sections", "search_agreements", "list_agreements"):
             for ids, expected in ((["invalid"], []), (["invalid", "2.1.1"], ["a1", "a2"])):
@@ -1498,6 +1512,33 @@ class McpTests(McpFixtureCase):
                     notes = " ".join(interpretation["notes"])
                     self.assertIn("unrecognized standard_id", notes)
                     self.assertNotIn("Ignored", notes)
+
+    def test_agreement_and_taxonomy_filters_must_match_the_requested_section(self):
+        for tool in ("search_sections", "search_agreements", "list_agreements"):
+            for agreement, section, expected in (
+                ("a1", "1", []),  # Only section 3 in a1 has this label.
+                ("a1", "3", ["a1"]),
+                ("a2", "3", []),  # Both agreements have this label.
+            ):
+                with self.subTest(tool=tool, agreement=agreement, section=section):
+                    arguments = {
+                        "agreement_uuid": agreement,
+                        "section_uuid": f"00000000-0000-0000-0000-00000000000{section}",
+                        "standard_id": ["2.1.1"],
+                    }
+                    body = self._call_tool(tool, arguments).get_json()["result"]["structuredContent"]
+                    self.assertEqual([row["agreement_uuid"] for row in body["results"]], expected)
+                    if tool != "list_agreements":
+                        self.assertEqual(body["total_count"], len(expected))
+
+    def test_blank_identifier_cannot_disable_a_filter(self):
+        for tool in ("search_sections", "search_agreements", "list_agreements", "search_tax_clauses"):
+            taxonomy = "tax_standard_id" if tool == "search_tax_clauses" else "standard_id"
+            for field, value in (("agreement_uuid", ""), ("section_uuid", " "), (taxonomy, [""])):
+                with self.subTest(tool=tool, field=field):
+                    error = self._call_tool(tool, {field: value}).get_json()["error"]
+                    self.assertEqual(error["code"], -32602)
+                    self.assertIn(field, error["message"])
 
     def test_search_agreements_echoes_taxonomy_filter_and_flags_unrecognized(self):
         valid = self._call_tool("search_agreements", {"standard_id": ["2.1.1"]})
@@ -3423,6 +3464,57 @@ class McpTests(McpFixtureCase):
         ).get_json()["result"]["structuredContent"]
         self.assertEqual(batch["returned_count"], 1)
 
+    def test_batch_tools_match_hex_ids_in_either_case_and_count_them_once(self):
+        agreement = "00000000-0000-0000-0000-00000000abcd"
+        short_id = "0123456789abcdef"
+        long_id = "00000000-0000-0000-0000-00000000ef01"
+        params = {"agreement": agreement, "short": short_id, "long": long_id}
+
+        def remove_fixture():
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(text("DELETE FROM sections WHERE agreement_uuid = :agreement"), params)
+                conn.execute(text("DELETE FROM xml WHERE agreement_uuid = :agreement"), params)
+                conn.execute(text("DELETE FROM agreements WHERE agreement_uuid = :agreement"), params)
+
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            conn.execute(text(
+                "INSERT INTO agreements (agreement_uuid, filing_date, target, acquirer, verified, url) "
+                "VALUES (:agreement, '2022-01-01', 'Target', 'Buyer', 1, 'https://example.com/abc')"
+            ), params)
+            conn.execute(text(
+                "INSERT INTO xml (agreement_uuid, xml, version, status, latest) "
+                "VALUES (:agreement, '<document/>', 1, 'verified', 1)"
+            ), params)
+            conn.execute(text(
+                "INSERT INTO sections (agreement_uuid, section_uuid, xml_content, xml_version) VALUES "
+                "(:agreement, :short, '<section>Short</section>', 1), "
+                "(:agreement, :long, '<section>Long</section>', 1)"
+            ), params)
+        self.addCleanup(remove_fixture)
+
+        for tool in ("get_sections_batch", "get_section_snippets_batch"):
+            with self.subTest(tool=tool):
+                result = self._call_tool(tool, {
+                    "section_uuids": [short_id.upper(), long_id.upper(), short_id],
+                }).get_json()["result"]["structuredContent"]
+                self.assertEqual([row["section_uuid"] for row in result["results"]], [short_id, long_id])
+                self.assertEqual(result["returned_count"], 2)
+                self.assertNotIn("unresolved_section_uuids", result)
+
+        for tool in ("get_agreements_batch", "list_agreement_sections_batch"):
+            with self.subTest(tool=tool):
+                result = self._call_tool(tool, {
+                    "agreement_uuids": [agreement.upper(), "a1", agreement, "A1"],
+                }).get_json()["result"]["structuredContent"]
+                self.assertEqual([row["agreement_uuid"] for row in result["results"]], [agreement, "a1"])
+                # Short opaque agreement keys are not UUIDs and remain case-sensitive.
+                self.assertEqual(result["unresolved_agreement_uuids"], ["A1"])
+                if tool == "get_agreements_batch":
+                    self.assertEqual(result["returned_count"], 2)
+                else:
+                    self.assertEqual(result["returned_agreement_count"], 2)
+                    self.assertEqual(result["total_section_count"], 5)
+
     def test_list_filter_options_rejects_unknown_fields(self):
         res = self._call_tool("list_filter_options", {"fields": ["nope"]})
         self.assertEqual(res.status_code, 200)
@@ -3559,6 +3651,55 @@ class McpTests(McpFixtureCase):
             payload["interpretation"]["taxonomy_filters"],
             [{"standard_id": "2.1", "match_mode": "expanded_descendants"}],
         )
+
+    def test_search_sections_complete_first_page_knows_both_totals_without_a_count_scan(self):
+        with patch("backend.services.sections_service.budgeted_exact_count", return_value=None) as count:
+            for filters, sections, agreements in (
+                ({}, 4, 2),
+                ({"agreement_uuid": "a1"}, 3, 1),
+                ({"year": [1999]}, 0, 0),
+            ):
+                with self.subTest(filters=filters):
+                    response = self._call_tool(
+                        "search_sections",
+                        {**filters, "count_mode": "exact", "page_size": 4},
+                        scope="sections:search",
+                    )
+                    payload = response.get_json()["result"]["structuredContent"]
+                    self.assertEqual(payload["total_count"], sections)
+                    self.assertFalse(payload["total_count_is_approximate"])
+                    self.assertEqual(payload["page_unique_agreement_count"], agreements)
+                    self.assertEqual(payload["total_agreement_count"], agreements)
+                    self.assertFalse(payload["has_next"])
+            count.assert_not_called()
+
+    def test_search_sections_keeps_page_and_corpus_agreement_counts_separate(self):
+        for page in (1, 2):
+            with self.subTest(page=page):
+                response = self._call_tool(
+                    "search_sections",
+                    {"standard_id": ["2.1"], "count_mode": "exact", "page_size": 1, "page": page},
+                    scope="sections:search",
+                )
+                payload = response.get_json()["result"]["structuredContent"]
+                self.assertEqual(payload["page_unique_agreement_count"], 1)
+                self.assertEqual(payload["total_agreement_count"], 2)
+                self.assertEqual(payload["total_count"], 2)
+
+    def test_search_sections_reuses_a_known_filtered_total_and_counts_the_last_page(self):
+        with patch("backend.services.search_count_policy.estimated_query_row_count", return_value=125):
+            for page in (3, 1, 2, 8):
+                with self.subTest(page=page):
+                    response = self._call_tool(
+                        "search_sections",
+                        {"target": ["Target A"], "page_size": 1, "page": page},
+                        scope="sections:search",
+                    )
+                    payload = response.get_json()["result"]["structuredContent"]
+                    self.assertEqual(payload["total_count"], 3)
+                    self.assertEqual(payload["total_pages"], 3)
+                    self.assertFalse(payload["total_count_is_approximate"])
+                    self.assertEqual(payload["has_next"], page < 3)
 
     def test_search_sections_default_count_mode_and_interpretation(self):
         res = self._call_tool(

@@ -117,31 +117,19 @@ def sections_total_count_metadata(
     `prefer_estimate` to avoid a first-page count scan. `count_cache_key=None`
     always counts fresh.
     """
-    if count_mode == "exact":
+    if count_mode == "exact" or not has_next or (has_filters and page <= 1 and not prefer_estimate):
         exact_total = deps._cached_exact_query_count(query, cache_key=count_cache_key)
         return exact_total, False, "query_count"
 
-    if has_filters:
-        if page <= 1 and not prefer_estimate:
-            exact_total = deps._cached_exact_query_count(query, cache_key=count_cache_key)
-            return exact_total, False, "query_count"
+    minimum_total = ((page - 1) * page_size) + item_count + 1
+    estimate = (
+        estimated_query_row_count(deps, query)
+        if has_filters
+        else estimated_latest_sections_search_table_rows(deps)
+    )
+    if estimate is not None and estimate >= minimum_total:
+        return estimate, True, "table_estimate"
 
-        observed_total = ((page - 1) * page_size) + item_count
-        minimum_total = observed_total + (1 if has_next else 0)
-        estimate = estimated_query_row_count(deps, query)
-        if estimate is not None and estimate >= minimum_total:
-            return estimate, True, "table_estimate"
-
-        # Never present a page-derived lower bound as an approximate corpus total.
-        # If the optimizer cannot supply a credible estimate, use the memoized exact
-        # count instead.
-        exact_total = deps._cached_exact_query_count(query, cache_key=count_cache_key)
-        return exact_total, False, "query_count"
-
-    table_rows = estimated_latest_sections_search_table_rows(deps)
-    if table_rows is None:
-        table_rows = deps._cached_exact_query_count(query, cache_key=count_cache_key)
-        total_count = max(item_count, table_rows)
-        return total_count, False, "query_count"
-    total_count = max(item_count, table_rows)
-    return total_count, True, "table_estimate"
+    # A table or planner estimate cannot be smaller than the observed matches.
+    exact_total = deps._cached_exact_query_count(query, cache_key=count_cache_key)
+    return exact_total, False, "query_count"

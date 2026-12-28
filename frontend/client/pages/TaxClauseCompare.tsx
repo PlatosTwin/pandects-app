@@ -64,8 +64,15 @@ export default function TaxClauseCompare() {
     );
   }, [filteredClauses, minN, maxN]);
 
+  if (selectedPhrase && !phrases.some((entry) => entry.phrase === selectedPhrase)) {
+    setSelectedPhrase(null);
+  }
+
   const removeClause = (id: string) => {
     const next = clauses.filter((c) => c.id !== id);
+    if (typeFilter !== "all" && !next.some((clause) => clause.tax_standard_ids.includes(typeFilter))) {
+      setTypeFilter("all");
+    }
     setClauses(next);
     stashCompareClauses(next);
   };

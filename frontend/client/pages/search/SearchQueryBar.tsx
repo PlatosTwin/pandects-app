@@ -249,7 +249,7 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
               <Tooltip>
                 <TooltipTrigger asChild>
                   <ReferenceLink
-                    to="/taxonomy"
+                    to={isTax ? "/taxonomy?tab=tax" : "/taxonomy"}
                     hideIcon
                     className="tooltip-help-trigger shrink-0"
                     aria-label="About the clause taxonomy (opens the Taxonomy page in a new tab)"

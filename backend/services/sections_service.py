@@ -16,7 +16,7 @@ from backend.services.filtering import (
     ineligible_agreement_uuids_query,
 )
 from backend.core.deps import AccessContextProtocol, SectionsServiceDeps
-from backend.services.search_counts import build_search_count_cache_key
+from backend.services.search_counts import build_search_count_cache_key, known_exact_count
 from backend.services.dumps import current_dump_version_token
 from backend.services.search_count_policy import (
     estimated_query_row_count,
@@ -450,89 +450,55 @@ def _section_total_count(
     item_count: int,
     has_next: bool,
     count_cache_key: str,
-) -> tuple[int, bool, str, int | None]:
-    """(total_count, is_approximate, count_method, total_agreement_count).
-
-    The total is exact or an honest estimate (see the "Search counts" rule in
-    backend/ARCHITECTURE.md); total_agreement_count is set only for an exact
-    count_mode=exact total.
-    """
-    standard_ids = parsed_args["standard_id"]
-    section_uuid = parsed_args["section_uuid"]
-    text_query = parsed_args["text_query"]
-    text_match_mode = parsed_args["text_match_mode"]
+) -> tuple[int, bool, str]:
+    """Return the section total, whether it is approximate, and its source."""
     count_mode = parsed_args["count_mode"]
+    page_end = ((page - 1) * page_size) + item_count
+    if not has_next and (page == 1 or item_count > 0):
+        return page_end, False, "query_count"
 
-    has_filters = bool(
-        has_agreement_filters(cast(dict[str, object], cast(object, parsed_args)))
-        or standard_ids
-        or (section_uuid and section_uuid.strip())
-        or (text_query and text_query.strip())
-    )
-    total_agreement_count: int | None = None
-    page_lower_bound = ((page - 1) * page_size) + item_count
-    # With only a lower bound, still report more rows than this page when another
-    # page exists, so total_pages cannot contradict has_next.
-    unknown_total_floor = page_lower_bound + 1 if has_next else page_lower_bound
-    if count_mode == "exact":
-        counted, counted_exactly = _count_with_timeout_fallback(
-            deps, query=queries.count_query, cache_key=count_cache_key
-        )
-        if counted_exactly:
-            total_count = cast(int, counted)
-            total_agreement_count = deps._cached_exact_query_count(
-                queries.agreement_count_query,
-                cache_key=f"{count_cache_key}:agreements",
+    if count_mode == "auto":
+        cached_total = known_exact_count(count_cache_key)
+        if cached_total is not None:
+            return cached_total, False, "query_count"
+        # A past-end offset gives no lower bound. Keep that potentially broad
+        # count inside the same time budget as explicit exact requests.
+        if not queries.text_active and has_next:
+            section_uuid = parsed_args["section_uuid"]
+            has_filters = bool(
+                has_agreement_filters(cast(dict[str, object], cast(object, parsed_args)))
+                or parsed_args["standard_id"]
+                or (section_uuid and section_uuid.strip())
             )
-            total_count_is_approximate = False
-            count_method = "query_count"
-        else:
-            # An exact total was requested but is not affordable for this phrase.
-            # EXPLAIN can report a single row for a FULLTEXT plan despite a full page.
-            if counted is not None and counted < unknown_total_floor:
-                counted = None
-            total_count = counted if counted is not None else unknown_total_floor
-            total_count_is_approximate = True
-            count_method = "table_estimate" if counted is not None else "filtered_lower_bound"
-    elif text_query is not None and text_query.strip():
-        if not has_next and (page == 1 or item_count > 0):
-            total_count = page_lower_bound
-            total_count_is_approximate = False
-            count_method = "query_count"
-        else:
-            counted, counted_exactly = _count_with_timeout_fallback(
+            return sections_total_count_metadata(
                 deps,
-                query=queries.text_count_query,
-                cache_key=f"{count_cache_key}:fulltext-candidates",
+                query=queries.count_query,
+                page=page,
+                page_size=page_size,
+                item_count=item_count,
+                has_next=has_next,
+                has_filters=has_filters,
+                count_mode=count_mode,
+                count_cache_key=count_cache_key,
             )
-            if counted is None or (not counted_exactly and counted < unknown_total_floor):
-                total_count = unknown_total_floor
-                total_count_is_approximate = True
-                count_method = "filtered_lower_bound"
-            else:
-                total_count = counted
-                total_count_is_approximate = (
-                    text_match_mode == "phrase" or not counted_exactly
-                )
-                if not counted_exactly:
-                    count_method = "table_estimate"
-                elif total_count_is_approximate:
-                    count_method = "fulltext_candidate_count"
-                else:
-                    count_method = "query_count"
-    else:
-        total_count, total_count_is_approximate, count_method = sections_total_count_metadata(
-            deps,
-            query=queries.count_query,
-            page=page,
-            page_size=page_size,
-            item_count=item_count,
-            has_next=has_next,
-            has_filters=has_filters,
-            count_mode=count_mode,
-            count_cache_key=count_cache_key,
-        )
-    return total_count, total_count_is_approximate, count_method, total_agreement_count
+
+    # For an empty page beyond the end, the offset is an upper bound. A count
+    # of broader phrase candidates can exceed it, so count actual matches.
+    use_candidates = count_mode == "auto" and has_next
+    counted, counted_exactly = _count_with_timeout_fallback(
+        deps,
+        query=queries.text_count_query if use_candidates else queries.count_query,
+        cache_key=f"{count_cache_key}:fulltext-candidates" if use_candidates else count_cache_key,
+    )
+    if counted_exactly:
+        if use_candidates and queries.phrase_mode:
+            return cast(int, counted), True, "fulltext_candidate_count"
+        return cast(int, counted), False, "query_count"
+
+    # EXPLAIN can report one row for a FULLTEXT plan despite a full page.
+    if counted is not None and (counted > page_end) == has_next:
+        return counted, True, "table_estimate"
+    return (page_end + 1 if has_next else 0), True, "filtered_lower_bound"
 
 
 def _hydrate_section_rows(
@@ -659,17 +625,15 @@ def _run_sections(
     has_next = len(page_rows) > page_size
     item_rows = page_rows[:page_size]
     item_count = len(item_rows)
-    total_count, total_count_is_approximate, count_method, total_agreement_count = (
-        _section_total_count(
-            deps,
-            queries=queries,
-            parsed_args=parsed_args,
-            page=page,
-            page_size=page_size,
-            item_count=item_count,
-            has_next=has_next,
-            count_cache_key=count_cache_key,
-        )
+    total_count, total_count_is_approximate, count_method = _section_total_count(
+        deps,
+        queries=queries,
+        parsed_args=parsed_args,
+        page=page,
+        page_size=page_size,
+        item_count=item_count,
+        has_next=has_next,
+        count_cache_key=count_cache_key,
     )
 
     section_uuids = [
@@ -720,8 +684,19 @@ def _run_sections(
         ),
         **meta,
     }
-    if total_agreement_count is not None:
-        response["total_agreement_count"] = total_agreement_count
+    if count_mode == "exact" and not total_count_is_approximate:
+        # Agreements can span pages. Only a complete first page proves both totals.
+        if page == 1 and not has_next:
+            response["total_agreement_count"] = unique_agreement_count
+        else:
+            total_agreement_count = budgeted_exact_count(
+                deps.db,
+                cached_exact_query_count=deps._cached_exact_query_count,
+                query=queries.agreement_count_query,
+                cache_key=f"{count_cache_key}:agreements",
+            )
+            if total_agreement_count is not None:
+                response["total_agreement_count"] = total_agreement_count
     return response
 
 

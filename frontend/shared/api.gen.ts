@@ -2517,7 +2517,7 @@ export interface operations {
                 text_query?: string | null;
                 /** @description Text matching behavior. `phrase` preserves term order; `all_terms` requires every term; `any_terms` requires at least one term. */
                 text_match_mode?: "phrase" | "all_terms" | "any_terms";
-                /** @description Count strategy for pagination planning. `auto` may return estimates for broad or paginated searches; `exact` forces an exact total count. */
+                /** @description `auto` may estimate totals for broad or paginated searches. `exact` requests a full count. If it times out, check count_metadata for an estimate. */
                 count_mode?: "auto" | "exact";
                 /** @description Sort key. One of: `year`, `target`, `acquirer`. */
                 sort_by?: "year" | "target" | "acquirer";
@@ -2869,7 +2869,7 @@ export interface operations {
                 text_query?: string | null;
                 /** @description Text matching behavior. `phrase` preserves term order; `all_terms` requires every term; `any_terms` requires at least one term. */
                 text_match_mode?: "phrase" | "all_terms" | "any_terms";
-                /** @description Count strategy for pagination planning. `auto` may return estimates for broad or paginated searches; `exact` forces an exact total count. */
+                /** @description `auto` may estimate totals for broad or paginated searches. `exact` requests a full count. If it times out, check count_metadata for an estimate. */
                 count_mode?: "auto" | "exact";
                 /** @description Sort key. One of: `year`, `target`, `acquirer`. */
                 sort_by?: "year" | "target" | "acquirer";

@@ -172,13 +172,13 @@ export function parseSearchFilters(
 
   const agreementUuid = params.get("agreement_uuid");
   const sectionUuid = params.get("section_uuid");
-  const page = params.get("page");
-  const pageSize = params.get("page_size");
+  const page = Number(params.get("page"));
+  const pageSize = Number(params.get("page_size"));
 
   if (agreementUuid) filters.agreement_uuid = agreementUuid;
   if (sectionUuid) filters.section_uuid = sectionUuid;
-  if (page) filters.page = Number(page);
-  if (pageSize) filters.page_size = Number(pageSize);
+  if (Number.isSafeInteger(page) && page > 0) filters.page = page;
+  if (Number.isSafeInteger(pageSize) && pageSize > 0) filters.page_size = pageSize;
   if (params.get("include_rep_warranty") === "true") {
     filters.include_rep_warranty = true;
   }

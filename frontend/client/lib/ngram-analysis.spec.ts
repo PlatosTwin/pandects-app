@@ -30,9 +30,28 @@ describe("extractNgrams", () => {
     expect(phrases).toContain("material adverse effect on the company");
     expect(phrases).not.toContain("material adverse effect");
   });
+
+  it("retains a phrase that only matches part of a word in a longer phrase", () => {
+    const phrases = extractNgrams([
+      "Prepaid taxes due today", "Prepaid taxes due today", "Paid taxes due", "Paid taxes due",
+    ]);
+    expect(phrases.map((p) => p.phrase)).toContain("paid taxes due");
+  });
 });
 
 describe("highlightPhrase", () => {
+  it("matches the same tokens as the phrase count, including punctuation and whole words", () => {
+    const texts = ["Transfer, stamp and similar taxes.", "TRANSFER / stamp and similar taxes.", "Retransfer stamp and similar taxes."];
+    const [common] = extractNgrams(texts, { minN: 5, maxN: 5 });
+    expect(common.clauseCount).toBe(2);
+    const highlights = texts.map((text) => highlightPhrase(text, common.phrase).filter((part) => part.hit));
+    expect(highlights).toEqual([
+      [{ text: "Transfer, stamp and similar taxes", hit: true }],
+      [{ text: "TRANSFER / stamp and similar taxes", hit: true }],
+      [],
+    ]);
+  });
+
   it("splits text into matching and non-matching parts", () => {
     const parts = highlightPhrase("This is a tax indemnity clause", "tax indemnity");
     expect(parts).toHaveLength(3);

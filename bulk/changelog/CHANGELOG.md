@@ -11,15 +11,15 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-12 changes: 9 notable, 3 minor.
+17 changes: 13 notable, 4 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
-| API | – | 4 | 1 | 5 |
-| MCP | – | 5 | 1 | 6 |
+| API | – | 6 | 1 | 7 |
+| MCP | – | 7 | 2 | 9 |
 | Docs | – | – | 1 | 1 |
 
-### Notable (9)
+### Notable (13)
 
 - **API:** GET /v1/tax-clauses returns tax representations without a flag when tax_standard_id names them.
 
@@ -36,6 +36,14 @@ the MCP surface. Machine-readable version:
 - **API:** REST and MCP reject invalid private equity filters instead of ignoring them.
 
   Use the strings "true" and "false" for target_pe and acquirer_pe. Omit a filter to include every value.
+
+- **API:** REST and MCP searches no longer count skipped rows as matches on an empty page.
+
+  A page beyond the last result no longer inflates the page count or the minimum number of matches after a timeout. On a complete first page, search_sections can give the exact section and agreement totals from the results. Check count_metadata before citing a total if a count times out.
+
+- **API:** REST and MCP searches reject blank identifier filters.
+
+  Omit unused IDs from a search. An empty or whitespace-only ID could previously return results without the intended constraint. Party name suggestions now treat percent signs and underscores as literal characters.
 
 - **MCP:** MCP search_tax_clauses returns tax representations without a flag when tax_standard_id names them.
 
@@ -57,7 +65,15 @@ the MCP surface. Machine-readable version:
 
   Outline filters use the labels on the returned sections. Individual and batch outlines now break ties by section UUID so a truncated batch shows the same first headings as an individual request. Search notes clarify that unrecognized standard_id values stay in the filter.
 
-### Minor (3)
+- **MCP:** Agreement searches check the taxonomy label on the specified section.
+
+  When you pass section_uuid and standard_id together to search_agreements or list_agreements, a label on another section no longer satisfies the filter.
+
+- **MCP:** Search results identify the serving release when available.
+
+  search_agreements, list_agreements and search_sections now honor include_dump. The default response includes dump_version when the serving manifest is available. Set include_dump to false to omit it.
+
+### Minor (4)
 
 - **API:** Search marks a timed-out count with only a lower bound as low reliability.
 
@@ -68,6 +84,10 @@ the MCP surface. Machine-readable version:
   suggest_clause_families lists canonical matches before all others, so a match can come before one with a higher score. It knows more common names, such as "choice of law", and it names the other taxonomy when only that one has a direct match. It no longer suggests ma.nav.covenants.tax (Tax Matters), which has no labels.
 
   In get_agreement_tax_clauses and get_section_tax_clauses, the extraction_status no_tax_clauses now means that the agreement or section has clause-family labels or non-tax clauses but no tax clauses. Before, only non-tax clauses counted.
+
+- **MCP:** Batch lookups accept mixed-case UUIDs and hexadecimal section IDs.
+
+  Each ID counts once, in the order of its first appearance. A difference in letter case no longer marks a matching record as missing.
 
 - **Docs:** Clarify when the API returns the release hash.
 

@@ -1037,17 +1037,18 @@ def tax_clause_standard_id_filter_expr(
 def standard_id_agreement_filter_expr(
     agreement_uuid_column: Any,
     expanded_standard_ids: list[str],
+    *,
+    section_uuid: str | None = None,
 ) -> ColumnElement[bool]:
-    """Match agreements that contain at least one section with any of the given taxonomy ids."""
-    return cast(
-        ColumnElement[bool],
-        db.session.query(LatestSectionsSearchStandardId.agreement_uuid)
-        .filter(
-            LatestSectionsSearchStandardId.agreement_uuid == agreement_uuid_column,
-            LatestSectionsSearchStandardId.standard_id.in_(expanded_standard_ids),
-        )
-        .exists(),
+    """If a section is specified, it must itself carry a matching taxonomy ID."""
+    labels = LatestSectionsSearchStandardId
+    matches = db.session.query(labels.agreement_uuid).filter(
+        labels.agreement_uuid == agreement_uuid_column,
+        labels.standard_id.in_(expanded_standard_ids),
     )
+    if section_uuid is not None:
+        matches = matches.filter(labels.section_uuid == section_uuid.strip())
+    return cast(ColumnElement[bool], matches.exists())
 
 
 __all__ = [

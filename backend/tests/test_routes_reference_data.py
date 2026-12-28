@@ -67,6 +67,23 @@ class ReferenceDataRoutesTests(MainRoutesTestCase):
         self.assertEqual(hidden_res.status_code, 200)
         self.assertEqual(hidden_res.get_json().get("options", []), [])
 
+    def test_company_picker_matches_literal_prefixes(self):
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            conn.execute(text(
+                "INSERT INTO agreement_filter_option_summary "
+                "(field_name, option_value, agreement_count) VALUES "
+                "('targets', 'T% Industries', 1), ('acquirers', 'A_! Holdings', 1)"
+            ))
+        for field, prefix, expected in (
+            ("target", "T%", ["T% Industries"]),
+            ("acquirer", "A_", ["A_! Holdings"]),
+            ("acquirer", "A_!", ["A_! Holdings"]),
+            ("target", "%", []),
+        ):
+            with self.subTest(field=field, prefix=prefix):
+                response = self.client.get(f"/v1/filter-options/{field}", query_string={"query": prefix})
+                self.assertEqual(response.get_json()["options"], expected)
+
     def test_agreements_deal_types_summary(self):
         client = self.app.test_client()
         res = client.get("/v1/agreements-deal-types-summary")
