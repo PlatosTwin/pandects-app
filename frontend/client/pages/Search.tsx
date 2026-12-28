@@ -134,7 +134,7 @@ export default function Search() {
   const {
     active, mode, sectionSearch, dealSearch, taxSearch, filters, currentSort, sortDirection,
     editingQuery, setEditingQuery, recentSearches, taxTree, clauseTree, clauseTypeLabelById,
-    isLoadingTaxonomy, runSearch, patchFilters, onToggleFilterValue, clearAll, onModeChange,
+    isLoadingTaxonomy, taxTaxonomy, runSearch, patchFilters, onToggleFilterValue, clearAll, onModeChange,
     onKeywordSubmit, goToPage, changePageSize, sortResults, toggleSortDirection, onTableSort,
   } = useSearchState(sectionTree, filterOptions.isLoading);
   const returnPoint = useSearchReturn();
@@ -392,6 +392,19 @@ export default function Search() {
         mobileSummary={active.hasSearched && !editingQuery ? describeSearch(mode, filters, clauseTypeLabelById) : null}
         onEditingChange={setEditingQuery}
       />
+      {mode === "tax" && taxTaxonomy.error ? (
+        <p role="alert" className="app-frame-bleed py-2 text-sm text-destructive">
+          Couldn't load tax clause types.{" "}
+          <button
+            type="button"
+            onClick={taxTaxonomy.retry}
+            disabled={taxTaxonomy.isRetrying}
+            className="font-medium underline underline-offset-2 hover:no-underline"
+          >
+            {taxTaxonomy.isRetrying ? "Retrying…" : "Retry tax clause types"}
+          </button>
+        </p>
+      ) : null}
 
       {/* The filter rail comes first in tab order on desktop; let keyboard
           users jump past its ~60 controls. */}
@@ -424,6 +437,7 @@ export default function Search() {
           errorTitle={isClientError ? "This search couldn't run" : undefined}
           errorBody={error ? (keywordProblem ?? describeSearchError(error)) : undefined}
           onRetry={isClientError ? undefined : () => runSearch(mode, filters)}
+          onFirstPage={(active.committed?.filters.page ?? 1) > 1 ? () => goToPage(1) : undefined}
           signInHref={signInHref}
           totalCount={active.totalCount}
           totalCountIsApproximate={active.totalCountIsApproximate}
@@ -443,6 +457,7 @@ export default function Search() {
           }
           chips={<SearchActiveFilters chips={chips} onRemove={patchFilters} onClearAll={clearAll} />}
           selectPage={pageSelection}
+          isAnonymous={isAnonymous}
           onDownloadAll={() => downloadCsv("all")}
           selectedSize={active.selectedResults.size}
           onDownloadSelected={() => downloadCsv("selected")}

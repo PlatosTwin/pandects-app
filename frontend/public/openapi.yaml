@@ -449,8 +449,9 @@ paths:
         required: false
       - in: query
         name: count_mode
-        description: Count strategy for pagination planning. `auto` may return estimates
-          for broad or paginated searches; `exact` forces an exact total count.
+        description: '`auto` may estimate totals for broad or paginated searches.
+          `exact` requests a full count. If it times out, check count_metadata for
+          an estimate.'
         schema:
           type: string
           default: auto
@@ -1981,8 +1982,9 @@ paths:
         required: false
       - in: query
         name: count_mode
-        description: Count strategy for pagination planning. `auto` may return estimates
-          for broad or paginated searches; `exact` forces an exact total count.
+        description: '`auto` may estimate totals for broad or paginated searches.
+          `exact` requests a full count. If it times out, check count_metadata for
+          an estimate.'
         schema:
           type: string
           default: auto

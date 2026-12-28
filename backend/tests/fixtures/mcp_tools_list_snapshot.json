@@ -298,7 +298,7 @@
         },
         "include_dump": {
           "type": "boolean",
-          "description": "Include dump_version in the body."
+          "description": "Include dump_version if known (default true)."
         },
         "standard_id": {
           "type": "array",
@@ -572,6 +572,22 @@
             "heuristics_used",
             "notes"
           ]
+        },
+        "dump_version": {
+          "additionalProperties": false,
+          "properties": {
+            "dump_ts": {
+              "type": "string"
+            },
+            "hash": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "hash",
+            "dump_ts"
+          ],
+          "type": "object"
         }
       },
       "additionalProperties": true,
@@ -593,7 +609,7 @@
   {
     "name": "search_sections",
     "title": "Search clause sections",
-    "description": "Search individual sections (clause-level text) across the corpus by literal text, clause-family taxonomy node (standard_id), and the same structured M&A filters as search_agreements. `text_query` supports phrase, all-terms, and any-terms matching; append `*` only to the end of a word for prefix matching. Combine text and taxonomy filters to narrow a concept to specific drafting language. Returns clause language and agreement context, not extracted document-level facts.\n\nUse for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.\n\nAvoid:\n- Do not use this tool as a source of normalized document-level facts; it returns clause text and metadata attached to matching sections.\n- Do not treat a missing taxonomy hit as proof that an agreement lacks the clause: labels cover part of the agreements. Check with text_query.\n- Do not assume taxonomy hits are always canonical for the user concept; inspect interpretation notes, and the concept_notes section of get_server_capabilities, first.\n- Do not treat literal text search as semantic search: use suggest_clause_families for concepts and text_query for words or phrases that should actually appear in the clause.\n- Do not pass raw boolean-search operators, leading wildcards, or infix wildcards. Choose text_match_mode and use only a trailing * for word-prefix matching.\n- Do not follow this tool with get_section_snippets_batch for sections it just returned; pass include_snippet=true instead and save the round-trip.\n- Do not read page_unique_agreement_count as a corpus-wide figure; it counts distinct agreements on the current page. Request count_mode=exact for corpus-wide total_agreement_count alongside the exact matching-section total_count.",
+    "description": "Search individual sections (clause-level text) across the corpus by literal text, clause-family taxonomy node (standard_id), and the same structured M&A filters as search_agreements. `text_query` supports phrase, all-terms, and any-terms matching; append `*` only to the end of a word for prefix matching. Combine text and taxonomy filters to narrow a concept to specific drafting language. Returns clause language and agreement context, not extracted document-level facts.\n\nUse for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.\n\nAvoid:\n- Do not use this tool as a source of normalized document-level facts; it returns clause text and metadata attached to matching sections.\n- Do not treat a missing taxonomy hit as proof that an agreement lacks the clause: labels cover part of the agreements. Check with text_query.\n- Do not assume taxonomy hits are always canonical for the user concept; inspect interpretation notes, and the concept_notes section of get_server_capabilities, first.\n- Do not treat literal text search as semantic search: use suggest_clause_families for concepts and text_query for words or phrases that should actually appear in the clause.\n- Do not pass raw boolean-search operators, leading wildcards, or infix wildcards. Choose text_match_mode and use only a trailing * for word-prefix matching.\n- Do not follow this tool with get_section_snippets_batch for sections it just returned; pass include_snippet=true instead and save the round-trip.\n- Do not read page_unique_agreement_count as a corpus-wide figure; it counts distinct agreements on the current page. Request count_mode=exact for the corpus-wide total_agreement_count. If the distinct count times out, this field can be absent even when total_count is exact.",
     "annotations": {
       "title": "Search clause sections",
       "readOnlyHint": true,
@@ -950,7 +966,7 @@
             "auto",
             "exact"
           ],
-          "description": "`exact` guarantees total_count; `auto` may estimate.",
+          "description": "`exact` can time out. Check count_metadata.",
           "example": "auto",
           "examples": [
             "auto",
@@ -983,7 +999,7 @@
         },
         "include_dump": {
           "type": "boolean",
-          "description": "Include dump_version in the body."
+          "description": "Include dump_version if known (default true)."
         },
         "include_xml": {
           "type": "boolean",
@@ -1304,6 +1320,22 @@
             "heuristics_used",
             "notes"
           ]
+        },
+        "dump_version": {
+          "additionalProperties": false,
+          "properties": {
+            "dump_ts": {
+              "type": "string"
+            },
+            "hash": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "hash",
+            "dump_ts"
+          ],
+          "type": "object"
         }
       },
       "additionalProperties": true,
@@ -1583,7 +1615,7 @@
             "auto",
             "exact"
           ],
-          "description": "`exact` guarantees total_count; `auto` may estimate.",
+          "description": "`exact` can time out. Check count_metadata.",
           "examples": [
             "auto",
             "exact"
@@ -2143,7 +2175,7 @@
         },
         "include_dump": {
           "type": "boolean",
-          "description": "Include dump_version in the body."
+          "description": "Include dump_version if known (default true)."
         },
         "standard_id": {
           "type": "array",
@@ -2509,6 +2541,22 @@
           "required": [
             "notes"
           ]
+        },
+        "dump_version": {
+          "additionalProperties": false,
+          "properties": {
+            "dump_ts": {
+              "type": "string"
+            },
+            "hash": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "hash",
+            "dump_ts"
+          ],
+          "type": "object"
         }
       },
       "additionalProperties": true,

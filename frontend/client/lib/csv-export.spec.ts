@@ -10,13 +10,30 @@ const {
   downloadBlob,
   exportAllPagesForCsv,
   fetchAllPagesForCsv,
+  notifyCsvFailed,
   notifyCsvTruncated,
 } = await import("./csv-export");
 
-function page(results: number[], totalCount: number, hasNext: boolean) {
+const source = { tier: "anonymous", getResultId: String } as const;
+
+function page(
+  pageNumber: number,
+  results: number[],
+  totalCount: number,
+  hasNext: boolean,
+  overrides = {},
+) {
   return {
     ok: true,
-    json: async () => ({ results, total_count: totalCount, has_next: hasNext }),
+    json: async () => ({
+      results,
+      page: pageNumber,
+      page_size: 2,
+      access: { tier: source.tier },
+      total_count: totalCount,
+      has_next: hasNext,
+      ...overrides,
+    }),
   };
 }
 
@@ -25,10 +42,10 @@ describe("fetchAllPagesForCsv", () => {
 
   it("pages through the submitted query until the last page", async () => {
     authFetch
-      .mockResolvedValueOnce(page([1, 2], 3, true))
-      .mockResolvedValueOnce(page([3], 3, false));
+      .mockResolvedValueOnce(page(1, [1, 2], 3, true))
+      .mockResolvedValueOnce(page(2, [3], 3, false));
 
-    const out = await fetchAllPagesForCsv<number>("v1/sections", "year=2024&page=7&page_size=25");
+    const out = await fetchAllPagesForCsv<number>("v1/sections", "year=2024&page=7&page_size=25", source);
 
     expect(out).toEqual({
       rows: [1, 2, 3],
@@ -42,25 +59,61 @@ describe("fetchAllPagesForCsv", () => {
     expect(urls.every((u) => u.searchParams.get("year") === "2024")).toBe(true);
   });
 
-  it("stops at the page cap and reports a partial export", async () => {
-    authFetch.mockImplementation(async () => page([1], 999, true));
+  it.each([
+    ["a repeated row", page(2, [2], 3, false)],
+    ["a missing page", page(3, [3], 3, false)],
+    ["a changed offset", page(2, [3], 3, false, { page_size: 10 })],
+    ["a changed release", page(2, [3], 3, false, { dump_version: { hash: "next" } })],
+    ["a changed exact count", page(2, [3, 4], 4, false)],
+    ["an empty page", page(2, [], 2, false)],
+    ["an incomplete final page", page(2, [3], 4, false)],
+  ])("rejects %s before saving a CSV", async (_, nextPage) => {
+    authFetch
+      .mockResolvedValueOnce(page(1, [1, 2], 3, true))
+      .mockResolvedValueOnce(nextPage);
+    const error = await fetchAllPagesForCsv<number>("v1/sections", "", source).catch((e) => e);
+    expect(error).toBeInstanceOf(Error);
+    notifyCsvFailed(error);
+    expect(toast).toHaveBeenLastCalledWith(expect.objectContaining({
+      title: "CSV export failed",
+      description: expect.stringContaining("Run the search again"),
+    }));
+  });
 
-    const out = await fetchAllPagesForCsv<number>("v1/sections", "");
+  it("accepts the final page when the estimate differs from the result count", async () => {
+    authFetch.mockResolvedValueOnce(page(1, [1], 17, false, { total_count_is_approximate: true }));
+    const out = await fetchAllPagesForCsv<number>("v1/sections", "", source);
+    expect(out.rows).toEqual([1]);
+    expect(out.truncated).toBe(false);
+  });
+
+  it.each([
+    ["anonymous", 10, 200],
+    ["user", 100, 2000],
+  ] as const)("caps a partial %s export at 20 pages", async (tier, size, count) => {
+    authFetch.mockImplementation(async (url: string) => {
+      const n = Number(new URL(url).searchParams.get("page"));
+      const rows = Array.from({ length: size }, (_, i) => (n - 1) * size + i);
+      return page(n, rows, 3000, true, { page_size: size, access: { tier } });
+    });
+    const out = await fetchAllPagesForCsv<number>("v1/sections", "", { ...source, tier });
 
     expect(authFetch).toHaveBeenCalledTimes(CSV_EXPORT_MAX_PAGES);
+    expect(out.rows).toEqual(Array.from({ length: count }, (_, i) => i));
     expect(out.truncated).toBe(true);
-    expect(out.totalCount).toBe(999);
+    expect(out.totalCount).toBe(3000);
   });
 
   it("never reports a page floor as the size of a partial export", async () => {
-    authFetch.mockImplementation(async () => ({
-      ok: true,
-      json: async () => ({
-        results: [1], total_count: 2, has_next: true, total_count_is_approximate: true,
+    authFetch.mockImplementation(async (url: string) => {
+      const n = Number(new URL(url).searchParams.get("page"));
+      return page(n, [n], n + 1, true, {
+        page_size: 1,
+        total_count_is_approximate: true,
         count_metadata: { method: "filtered_lower_bound" },
-      }),
-    }));
-    const out = await fetchAllPagesForCsv<number>("v1/sections", "");
+      });
+    });
+    const out = await fetchAllPagesForCsv<number>("v1/sections", "", source);
     expect(out.totalCount).toBeNull();
     expect(out.truncated).toBe(true);
     notifyCsvTruncated(out.rows.length, out.totalCount, out.totalCountIsApproximate, false);
@@ -73,21 +126,28 @@ describe("fetchAllPagesForCsv", () => {
   it("throws instead of silently exporting the current page", async () => {
     authFetch.mockResolvedValueOnce({ ok: false, status: 429, statusText: "Too Many" });
 
-    await expect(fetchAllPagesForCsv("v1/sections", "")).rejects.toThrow("HTTP 429");
+    await expect(fetchAllPagesForCsv("v1/sections", "", source)).rejects.toThrow("HTTP 429");
   });
 
-  it("ignores a second export while one is running", async () => {
+  it("keeps progress visible and explains why a second export did not start", async () => {
     let release: (value: unknown) => void = () => {};
     authFetch.mockImplementationOnce(
       () => new Promise((resolve) => (release = resolve)),
     );
 
-    const first = exportAllPagesForCsv<number>("v1/sections", "");
-    const second = await exportAllPagesForCsv<number>("v1/sections", "");
-    release(page([1], 1, false));
+    const first = exportAllPagesForCsv<number>("v1/sections", "year=2024", source);
+    const second = await exportAllPagesForCsv<number>("v1/sections", "year=2025", source);
+    release(page(1, [1], 1, false));
 
     expect(second).toBeNull();
     expect((await first)?.rows).toEqual([1]);
+    const calls = vi.mocked(toast).mock;
+    expect(calls.calls.at(-2)?.[0]).toMatchObject({ duration: Infinity });
+    expect(calls.calls.at(-1)?.[0]).toMatchObject({
+      title: "A CSV export is already running",
+      duration: Infinity,
+    });
+    expect(calls.results.at(-1)?.value.dismiss).toHaveBeenCalledOnce();
     expect(authFetch).toHaveBeenCalledTimes(1);
   });
 });

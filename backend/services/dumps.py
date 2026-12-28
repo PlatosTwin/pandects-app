@@ -23,7 +23,7 @@ from boto3.session import Session
 from botocore.config import Config as BotoConfig
 from flask import Response, g
 
-from backend.core.caching import ttl_cached
+from backend.core.caching import current_dump_version_token, ttl_cached
 from backend.core.deps import ReferenceDataDeps
 
 R2_BUCKET_NAME = "pandects-bulk"
@@ -304,23 +304,6 @@ def attach_dump_version_header(response: Response) -> Response:
         if isinstance(hash_value, str):
             response.headers["X-Pandects-Dump-Hash"] = hash_value
     return response
-
-
-def current_dump_version_token() -> str:
-    """Stable token for the active data dump, scoping cached counts to it.
-
-    Returns ``"none"`` outside a request context (e.g. direct unit calls) so the
-    cached-count helper stays usable without a live request.
-    """
-    try:
-        dump = cast(object, getattr(g, "dump_version", None))
-    except RuntimeError:
-        return "none"
-    if isinstance(dump, dict):
-        hash_value = cast(dict[str, object], dump).get("hash")
-        if isinstance(hash_value, str) and hash_value:
-            return hash_value
-    return "none"
 
 
 __all__ = [

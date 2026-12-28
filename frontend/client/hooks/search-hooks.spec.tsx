@@ -178,8 +178,8 @@ function errorResponse(
 }
 
 
-function createWrapper() {
-  const queryClient = new QueryClient({
+function createWrapper(
+  queryClient = new QueryClient({
     defaultOptions: {
       // The hooks set their own `retry` predicate; retryDelay: 0 keeps the
       // built-in single retry from stalling waitFor in the error tests.
@@ -190,7 +190,8 @@ function createWrapper() {
         staleTime: 0,
       },
     },
-  });
+  }),
+) {
   return function Wrapper({ children }: { children: ReactNode }) {
     return createElement(
       QueryClientProvider,
@@ -461,7 +462,20 @@ describe("useSearch (sections)", () => {
     expect(result.current.results).toEqual([]);
   });
 
-  it("paginates via goToPage and mirrors the fetched page into the draft", async () => {
+  it("reports the fetched page and total when a link opens past the last match", async () => {
+    mockAuthFetch.mockResolvedValue(okResponse(sectionsResponse([], {
+      page: 4, total_pages: 2, total_count: 17, has_prev: true,
+    })));
+    const { result } = renderHook(() => useSections(), { wrapper: createWrapper() });
+    await act(async () => {
+      await result.current.actions.performSearch({ filters: { page: 4 } });
+    });
+    await waitFor(() => expect(result.current.currentPage).toBe(4));
+    expect(result.current.totalUnavailable).toBe(false);
+    expect(result.current.totalCount).toBe(17);
+  });
+
+  it("paginates via goToPage and reports the fetched page", async () => {
     mockAuthFetch.mockResolvedValueOnce(
       okResponse(
         sectionsResponse([sectionResult()], {
@@ -681,6 +695,64 @@ describe("useSearch (tax clauses)", () => {
 });
 
 describe("useSearch (deals)", () => {
+  it.each([
+    ["user", "anonymous", 100, 10],
+    ["anonymous", "user", 10, 100],
+  ] as const)("rejects a CSV when %s access changes to %s", async (start, end, firstSize, secondSize) => {
+    const page = (number: number, pageSize: number, tier: string) => ({
+      ...transactionsResponse(Array.from(
+        { length: pageSize },
+        (_, i) => String((number - 1) * pageSize + i),
+      )),
+      page: number,
+      page_size: pageSize,
+      access: { tier },
+      total_count: 200,
+      has_next: number * pageSize < 200,
+    });
+    mockAuthFetch
+      .mockResolvedValueOnce(okResponse(page(1, firstSize, start)))
+      .mockResolvedValueOnce(okResponse(page(1, firstSize, start)))
+      .mockImplementation(async (url) => okResponse(page(
+        Number(new URL(String(url)).searchParams.get("page")), secondSize, end,
+      )));
+    const { result } = renderHook(useDeals, { wrapper: createWrapper() });
+    await act(() => result.current.actions.performSearch());
+    await waitFor(() => expect(result.current.results).toHaveLength(firstSize));
+
+    const save = vi.spyOn(csvExport, "downloadCsvFile").mockImplementation(() => {});
+    const notify = vi.spyOn(csvExport, "notifyCsvFailed");
+    try {
+      await act(() => result.current.actions.downloadCSV("all"));
+      expect(save).not.toHaveBeenCalled();
+      expect(notify).toHaveBeenCalledOnce();
+      expect(mockAuthFetch).toHaveBeenCalledTimes(3);
+    } finally {
+      save.mockRestore();
+      notify.mockRestore();
+    }
+  });
+
+  it("clears a selection that no longer fits the page after sign-out", async () => {
+    const client = new QueryClient();
+    const ids = Array.from({ length: 11 }, (_, i) => String(i));
+    mockAuthFetch
+      .mockResolvedValueOnce(okResponse({
+        ...transactionsResponse(ids), access: { tier: "user" }, page_size: 25,
+      }))
+      .mockResolvedValueOnce(okResponse({
+        ...transactionsResponse(ids.slice(0, 10)), total_count: 11, has_next: true,
+      }));
+    const { result } = renderHook(useDeals, { wrapper: createWrapper(client) });
+    await act(() => result.current.actions.performSearch());
+    await waitFor(() => expect(result.current.results).toHaveLength(11));
+    act(() => result.current.actions.toggleSelectAll());
+    expect(result.current.selectedResults.size).toBe(11);
+    await act(() => client.resetQueries({ predicate: (q) => q.meta?.dependsOnAccess === true }));
+    await waitFor(() => expect(result.current.results).toHaveLength(10));
+    expect(result.current.selectedResults.size).toBe(0);
+  });
+
   it("preserves distinct numeric values in both selected and full deal downloads", async () => {
     const response = transactionsResponse(["a1", "a2"]);
     response.results[0].transaction_price_total = 123456789;

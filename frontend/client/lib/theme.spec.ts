@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import fs from "node:fs";
 import path from "node:path";
+import { runInNewContext } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type MediaListener = (event: { matches: boolean }) => void;
@@ -53,6 +54,7 @@ describe("theme", () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
@@ -75,6 +77,37 @@ describe("theme", () => {
     theme.setThemePreference("system");
     expect(localStorage.getItem(theme.THEME_STORAGE_KEY)).toBeNull();
     expect(theme.getThemePreference()).toBe("system");
+  });
+
+  it("keeps the toggle usable if private browsing blocks storage", async () => {
+    const media = installMatchMedia(true);
+    const theme = await importTheme();
+    for (const method of ["getItem", "setItem", "removeItem"] as const) {
+      vi.spyOn(Storage.prototype, method).mockImplementation(() => {
+        throw new DOMException("Storage unavailable", "SecurityError");
+      });
+    }
+    theme.subscribeTheme(vi.fn());
+    theme.setThemePreference("light");
+    expect(theme.getThemePreference()).toBe("light");
+    expect(document.documentElement.style.colorScheme).toBe("light");
+    media.setSystemDark(false);
+    media.setSystemDark(true);
+    expect(theme.resolveTheme()).toBe("light");
+    theme.setThemePreference("system");
+    expect(theme.resolveTheme()).toBe("dark");
+  });
+
+  it("respects a switch to System if the old choice cannot be removed", async () => {
+    installMatchMedia(true);
+    const theme = await importTheme();
+    theme.setThemePreference("light");
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+      throw new DOMException("Read only", "SecurityError");
+    });
+    theme.setThemePreference("system");
+    expect(theme.getThemePreference()).toBe("system");
+    expect(document.documentElement.style.colorScheme).toBe("dark");
   });
 
   it("ignores unknown stored values", async () => {
@@ -125,16 +158,38 @@ describe("theme", () => {
     expect(document.documentElement.classList.contains("dark")).toBe(false);
   });
 
-  it("stays in sync with the pre-paint script in index.html", () => {
-    const indexHtml = fs.readFileSync(
-      path.resolve(process.cwd(), "index.html"),
-      "utf8",
-    );
+  it.each([
+    [false, null, "light"],
+    [true, null, "dark"],
+    [false, "dark", "dark"],
+    [true, "light", "light"],
+    [true, "blocked", "dark"],
+    [false, "blocked", "light"],
+    [true, "invalid", "dark"],
+  ] as const)("keeps the first paint through startup (system dark %s, storage %s)", async (dark, stored, expected) => {
+    installMatchMedia(dark);
+    if (stored === "blocked") {
+      vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+        throw new DOMException("Storage unavailable", "SecurityError");
+      });
+    } else if (stored) {
+      localStorage.setItem("pandects-theme", stored);
+    }
 
-    // The inline script must read the same storage key and apply the same
-    // class/color-scheme outputs as client/lib/theme.ts.
-    expect(indexHtml).toContain('localStorage.getItem("pandects-theme")');
-    expect(indexHtml).toContain('classList.toggle("dark", dark)');
-    expect(indexHtml).toContain("style.colorScheme");
+    const html = fs.readFileSync(path.resolve(process.cwd(), "index.html"), "utf8");
+    const script = html.match(/<script data-cfasync="false">([\s\S]*?)<\/script>/);
+    expect(script?.[1]).toBeTruthy();
+    expect(script!.index!).toBeLessThan(html.indexOf('rel="stylesheet"'));
+    runInNewContext(script![1], { localStorage, document, window });
+
+    const check = () => {
+      expect(document.documentElement.classList.contains("dark")).toBe(expected === "dark");
+      expect(document.documentElement.style.colorScheme).toBe(expected);
+      expect(document.querySelector('meta[name="theme-color"]')?.getAttribute("content"))
+        .toBe(expected === "dark" ? "#181817" : "#fdfdfb");
+    };
+    check();
+    (await importTheme()).applyTheme();
+    check();
   });
 });

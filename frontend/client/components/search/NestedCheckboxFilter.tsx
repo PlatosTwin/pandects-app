@@ -64,8 +64,7 @@ export function idsToToggle(chain: readonly TreeValue[], selected: ReadonlySet<s
     const id = nodeIdOf(value);
     return id !== null && selected.has(id);
   });
-  const leaves = leafIdsOf(target);
-  const isCovered = top >= 0 || (leaves.length > 0 && leaves.every((id) => selected.has(id)));
+  const isCovered = top >= 0 || fullySelected(target, selected);
 
   const next = new Set(selected);
   subtreeIds(target).forEach((id) => next.delete(id));
@@ -84,6 +83,13 @@ export function idsToToggle(chain: readonly TreeValue[], selected: ReadonlySet<s
     ...[...selected].filter((id) => !next.has(id)),
     ...[...next].filter((id) => !selected.has(id)),
   ];
+}
+
+function fullySelected(value: TreeValue, selected: ReadonlySet<string>): boolean {
+  const id = nodeIdOf(value);
+  if (id && selected.has(id)) return true;
+  const children = Object.values(childrenOf(value) ?? {});
+  return children.length > 0 && children.every((child) => fullySelected(child, selected));
 }
 
 interface LeafMatch {
@@ -162,7 +168,9 @@ export function NestedCheckboxTree({
     for (const id of idsToToggle(chain, selected)) onToggle(id);
   };
 
+  const matchId = (index: number) => `${listId}-match-${index}`;
   const onSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) return;
     if (event.key === "Escape" && searchTerm) {
       // Clear the query first; a second Escape closes the popover.
       event.stopPropagation();
@@ -170,12 +178,12 @@ export function NestedCheckboxTree({
       return;
     }
     if (matches.length === 0) return;
-    if (event.key === "ArrowDown") {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      setHighlighted((prev) => (prev + 1) % matches.length);
-    } else if (event.key === "ArrowUp") {
-      event.preventDefault();
-      setHighlighted((prev) => (prev - 1 + matches.length) % matches.length);
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      const next = (highlighted + step + matches.length) % matches.length;
+      setHighlighted(next);
+      document.getElementById(matchId(next))?.scrollIntoView({ block: "nearest" });
     } else if (event.key === "Enter") {
       event.preventDefault();
       const match = matches[Math.min(highlighted, matches.length - 1)];
@@ -273,6 +281,7 @@ export function NestedCheckboxTree({
           onKeyDown={onSearchKeyDown}
           aria-label={`Search ${noun}`}
           aria-controls={listId}
+          aria-activedescendant={matches[highlighted] ? matchId(highlighted) : undefined}
           placeholder={`Search ${noun}…`}
           className="block h-10 w-full rounded-md border border-input bg-background pl-9 pr-3 text-base placeholder:text-muted-foreground focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
         />
@@ -292,6 +301,7 @@ export function NestedCheckboxTree({
                   <li key={`${match.path.join(".")}.${match.key}`}>
                     <button
                       type="button"
+                      id={matchId(index)}
                       aria-pressed={isSelected}
                       onClick={() => toggle(match.chain)}
                       onMouseEnter={() => setHighlighted(index)}
@@ -417,6 +427,12 @@ export function NestedCheckboxFilter({
         <PopoverContent
           align="start"
           aria-label={label}
+          onEscapeKeyDown={(event) => {
+            // Radix handles Escape before the search input can clear its text.
+            if (event.target instanceof HTMLInputElement && event.target.type === "text" && event.target.value) {
+              event.preventDefault();
+            }
+          }}
           className="flex max-h-[min(32rem,var(--radix-popover-content-available-height))] w-[min(28rem,calc(100vw-2rem))] flex-col p-3"
         >
           <NestedCheckboxTree {...treeProps} className="min-h-0 flex-1" />

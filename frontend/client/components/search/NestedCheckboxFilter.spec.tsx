@@ -93,6 +93,10 @@ describe("idsToToggle", () => {
   it("selects a category without an id by its leaves", () => {
     expect(idsToToggle([TREE.Deal], new Set()).sort()).toEqual(["d-fin", "d-price"]);
   });
+
+  it("clears a checked category when all of its groups are selected", () => {
+    expect(idsToToggle([a], new Set(["b", "e"])).sort()).toEqual(["b", "e"]);
+  });
 });
 
 describe("NestedCheckboxTree", () => {
@@ -146,7 +150,12 @@ describe("NestedCheckboxTree", () => {
 
     fireEvent.change(search, { target: { value: "termination" } });
     expect(within(screen.getByRole("list")).getAllByRole("button")).toHaveLength(2);
+    const breach = screen.getByRole("button", { name: /Breach/ });
+    const scroll = vi.fn();
+    breach.scrollIntoView = scroll;
     fireEvent.keyDown(search, { key: "ArrowDown" });
+    expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+    expect(search.getAttribute("aria-activedescendant")).toBe(breach.id);
     fireEvent.keyDown(search, { key: "Enter" });
     // Matches keep the tree's order: Outside date, then Breach.
     expect(props.onToggle).toHaveBeenLastCalledWith("t-breach");
@@ -173,6 +182,27 @@ describe("NestedCheckboxTree", () => {
 });
 
 describe("NestedCheckboxFilter trigger", () => {
+  it("clears the query on Escape before closing the picker", () => {
+    render(
+      <NestedCheckboxFilter
+        label="Clause type"
+        placeholder="All clause types"
+        data={TREE}
+        selectedValues={[]}
+        onToggle={vi.fn()}
+        noun="clause types"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Clause type:/ }));
+    const input = screen.getByLabelText("Search clause types");
+    fireEvent.change(input, { target: { value: "financ" } });
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect((input as HTMLInputElement).value).toBe("");
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   function trigger(selectedValues: string[], isLoading = false) {
     render(
       createElement(NestedCheckboxFilter, {

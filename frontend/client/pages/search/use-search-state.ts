@@ -116,8 +116,7 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
 
   const activateMode = useCallback((next: SearchMode) => {
     const { sections } = searchesRef.current;
-    // A late Sections response mirrors its page into the shared draft. Drop
-    // the pending query before it can change another mode's URL or results.
+    // Cancel the pending request when leaving Sections.
     if (next !== "sections" && sections.isSearching) {
       sections.actions.clearResults();
       appliedKeyRef.current.sections = null;
@@ -206,17 +205,22 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
       skipUrlWriteRef.current = false;
       return;
     }
-    const next = buildSearchStateParams({
+    const params = buildSearchStateParams({
       filters,
       mode,
       sortBy: currentSort,
       sortDirection,
-    }).toString();
+    });
+    // An unfiltered first page is distinct from the Sections or Tax starter screen.
+    if (active.hasSearched && mode !== "transactions" && !hasAnySearchFilter(filters, mode)) {
+      params.set("page", String(filters.page));
+    }
+    const next = params.toString();
     if (next !== searchParams.toString()) {
       lastUrlRef.current = next;
       setSearchParams(next, { replace: true });
     }
-  }, [filters, mode, currentSort, sortDirection, searchParams, setSearchParams]);
+  }, [filters, mode, currentSort, sortDirection, active.hasSearched, searchParams, setSearchParams]);
 
   // Live apply: once the draft differs from what this mode last searched,
   // search it (or, with nothing selected in Sections/Tax, show the starters).
@@ -327,7 +331,7 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
   return {
     active, mode, sectionSearch, dealSearch, taxSearch, filters, currentSort, sortDirection,
     editingQuery, setEditingQuery, recentSearches, taxTree, clauseTree, clauseTypeLabelById,
-    isLoadingTaxonomy, runSearch, patchFilters, onToggleFilterValue, clearAll, onModeChange,
+    isLoadingTaxonomy, taxTaxonomy, runSearch, patchFilters, onToggleFilterValue, clearAll, onModeChange,
     onKeywordSubmit, goToPage, changePageSize, sortResults, toggleSortDirection, onTableSort,
   };
 }

@@ -40,6 +40,11 @@ SECTIONS_RESULT_METADATA_FIELDS = (
 MAX_TEXT_SEARCH_PAGE = 100
 
 
+def validate_filter_id(value: str) -> None:
+    if not value.strip():
+        raise ValidationError("Provide a nonblank ID or omit this filter.")
+
+
 def pe_filter_list_field() -> fields.List[str]:
     """Reject invalid PE flags before a search can silently drop a filter."""
     return fields.List(
@@ -149,7 +154,7 @@ class SectionsArgsSchema(Schema):
         },
     )
     standard_id = fields.List(
-        fields.Str(),
+        fields.Str(validate=validate_filter_id),
         load_default=[],
         metadata={
             "description": (
@@ -199,11 +204,13 @@ class SectionsArgsSchema(Schema):
     agreement_uuid = fields.Str(
         load_default=None,
         allow_none=True,
+        validate=validate_filter_id,
         metadata={"description": "Filter to one agreement UUID."},
     )
     section_uuid = fields.Str(
         load_default=None,
         allow_none=True,
+        validate=validate_filter_id,
         metadata={
             "description": "Filter to one section UUID.",
             "example": "5a1c8d11-2ff7-5724-8a7d-26ee05906467",
@@ -266,8 +273,8 @@ class SectionsArgsSchema(Schema):
         validate=validate.OneOf(["auto", "exact"]),
         metadata={
             "description": (
-                "Count strategy for pagination planning. `auto` may return estimates "
-                "for broad or paginated searches; `exact` forces an exact total count."
+                "`auto` may estimate totals for broad or paginated searches. "
+                "`exact` requests a full count. If it times out, check count_metadata for an estimate."
             ),
             "example": "auto",
         },

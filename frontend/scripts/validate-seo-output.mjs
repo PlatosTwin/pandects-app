@@ -26,10 +26,13 @@ assert(shellHtml.includes('name="robots" content="noindex,follow"') && !shellHtm
   "The runtime shell should be noindex without a shared canonical URL.");
 // The initial Latin face must be available in one blocking stylesheet, with
 // no follow-up font request or dependency on successful client hydration.
-const geist = shellHtml.match(/<link rel="stylesheet"[^>]*href="(\/assets\/css\/geist-[\w-]+\.css)"/)?.[1];
-const fontCss = geist ? fs.readFileSync(path.join(spaDir, geist), "utf8") : "";
+const brand = shellHtml.match(/<link rel="stylesheet"[^>]*href="(\/assets\/css\/brand-[\w-]+\.css)"/)?.[1];
+const brandCss = brand ? fs.readFileSync(path.join(spaDir, brand), "utf8") : "";
 const latin = fs.readFileSync("client/fonts/geist-latin.woff2").toString("base64");
-assert(fontCss.includes(`data:font/woff2;base64,${latin}`) && Buffer.byteLength(fontCss) < 42_000,
+const logo = fs.readFileSync("assets/logo-128.webp").toString("base64");
+assert(brandCss.includes(`data:image/webp;base64,${logo}`) && logo.length < 6_000,
+  "Missing or oversized first-paint navigation logo.");
+assert(brandCss.includes(`data:font/woff2;base64,${latin}`) && Buffer.byteLength(brandCss) - logo.length < 42_000,
   "Missing or oversized first-paint Geist stylesheet.");
 const sitemap = fs.readFileSync(path.join(spaDir, "sitemap.xml"), "utf-8");
 const locations = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map((match) => match[1]);
@@ -48,7 +51,7 @@ for (const route of PRERENDER_ROUTES) {
 
   const html = fs.readFileSync(filePath, "utf-8");
   const header = html.match(/<header\b[\s\S]*?<\/header>/)?.[0] ?? "";
-  assert(!header.includes("animate-pulse") && ["Data", "Explore", "Docs", "About", "Search", "Sign in"]
+  assert(header.includes("nav-logo") && !header.includes("animate-pulse") && ["Data", "Explore", "Docs", "About", "Search", "Sign in"]
     .every(label => header.includes(`>${label}<`)), `Incomplete initial navigation on ${route.pathname}.`);
   if (apiBase === "https://api.pandects.org") {
     const main = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/)?.[1] ?? "";

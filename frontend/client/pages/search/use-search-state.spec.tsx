@@ -42,6 +42,24 @@ function renderSearch(url: string) {
   }).result;
 }
 
+it.each(["sections", "tax"])("restores unfiltered %s results from a reader return link", async (mode) => {
+  const result = renderSearch("/search?mode=" + mode);
+  expect(result.current.active.hasSearched).toBe(false);
+  act(() => result.current.onKeywordSubmit("", "phrase"));
+  await waitFor(() => expect(result.current.active.results).toHaveLength(1));
+  const origin = result.current.url;
+  expect(new URLSearchParams(origin).get("page")).toBe("1");
+  const restored = renderSearch("/search" + origin);
+  await waitFor(() => expect(restored.current.active.results).toHaveLength(1));
+});
+
+it("normalizes invalid page values before submitting a shared search", async () => {
+  const result = renderSearch("/search?year=2025&page=-5&page_size=10.5");
+  await waitFor(() => expect(result.current.active.results).toHaveLength(1));
+  expect(result.current.active.committed?.filters).toMatchObject({ page: 1, page_size: 25 });
+  expect(result.current.url).toBe("?year=2025");
+});
+
 it("loads the first page when returning to Deals from another mode", async () => {
   const result = renderSearch("/search?page=2&mode=transactions");
   await waitFor(() => expect(result.current.active.currentPage).toBe(2));
@@ -61,6 +79,23 @@ it("drops an in-flight Sections request before it can change the Deals page", as
   expect(signal?.aborted).toBe(true);
   expect(result.current.url).toBe("?year=2024&mode=transactions");
   expect(result.current.sectionSearch.committed).toBeNull();
+});
+
+it("keeps a new filter on page one when the old page finishes during the debounce", async () => {
+  let resolvePage!: (response: Response) => void;
+  vi.mocked(authFetch).mockImplementationOnce(() => new Promise<Response>((resolve) => {
+    resolvePage = resolve;
+  }));
+  const result = renderSearch("/search?year=2024&page=3");
+  await waitFor(() => expect(result.current.active.isSearching).toBe(true));
+  act(() => result.current.patchFilters({ year: ["2023"] }));
+  resolvePage(Response.json({
+    results: [{ id: "old" }], page: 3, page_size: 25, access: { tier: "user" },
+    total_count: 80, total_pages: 4, has_next: true, has_prev: true,
+  }));
+  await waitFor(() => expect(result.current.active.committed?.filters.year).toEqual(["2023"]));
+  expect(result.current.active.committed?.filters.page).toBe(1);
+  expect(result.current.url).toBe("?year=2023");
 });
 
 it("uses the current sort and page size when returning to Deals", async () => {

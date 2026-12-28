@@ -16,6 +16,7 @@ from backend.schemas.sections import (
     SectionsArgsSchema,
     pe_filter_list_field,
     price_bucket_list_field,
+    validate_filter_id,
 )
 
 
@@ -103,8 +104,8 @@ class AgreementsBulkArgsSchema(Schema):
     purpose = fields.List(fields.Str(), load_default=[])
     target_pe = pe_filter_list_field()
     acquirer_pe = pe_filter_list_field()
-    agreement_uuid = fields.Str(load_default=None, allow_none=True)
-    section_uuid = fields.Str(load_default=None, allow_none=True)
+    agreement_uuid = fields.Str(load_default=None, allow_none=True, validate=validate_filter_id)
+    section_uuid = fields.Str(load_default=None, allow_none=True, validate=validate_filter_id)
     include_dump = fields.Bool(
         load_default=True,
         metadata={
@@ -115,7 +116,7 @@ class AgreementsBulkArgsSchema(Schema):
         },
     )
     standard_id = fields.List(
-        fields.Str(),
+        fields.Str(validate=validate_filter_id),
         load_default=[],
         metadata={
             "description": (

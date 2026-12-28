@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import { Link, MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 vi.mock("@/components/StarButton", () => ({ StarButton: () => <span data-testid="star" /> }));
 vi.mock("@/components/FlagAsInaccurateButton", () => ({
@@ -80,6 +80,26 @@ describe("SearchSidebar", () => {
     expect(screen.getByRole("button", { name: /^Counsel 2 active$/ }).getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByRole("button", { name: /^Parties$/ }).getAttribute("aria-expanded")).toBe("false");
     expect(screen.getByRole("checkbox", { name: /Include reps & warranties clauses/ })).toBeTruthy();
+  });
+
+  it("never toggles an old party when Enter arrives before new suggestions", async () => {
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
+    onTestFinished(() => { Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView"); });
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    const props = renderRail({
+      filters: { ...createEmptySearchFilters(), target: ["Alpha"] },
+      loadTargetOptions: async (query) => query ? ["Beta"] : ["Alpha", "Gamma"],
+    });
+    fireEvent.click(screen.getByRole("combobox", { name: "Target" }));
+    expect(await screen.findByRole("option", { name: "Gamma" })).toBeTruthy();
+    const input = screen.getByPlaceholderText("Search Targets...");
+    fireEvent.change(input, { target: { value: "Bet" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(props.onToggleFilterValue).not.toHaveBeenCalled();
+    expect(screen.queryByRole("option", { name: "Gamma" })).toBeNull();
+    expect(await screen.findByRole("option", { name: "Beta" })).toBeTruthy();
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(props.onToggleFilterValue).toHaveBeenCalledWith("target", "Beta");
   });
 
   it("toggles short enum values with visible checkboxes", () => {

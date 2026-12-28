@@ -94,12 +94,13 @@ Registration functions (called in `backend.app._register_blueprints`):
 
 ## Caching
 
-- `backend/core/caching.py` provides `ttl_cached(seconds, *, key=None, max_keys=None, retry_none_after=None)`. The decorated function is thread-safe, keyed by its arguments, bounded by `max_keys`, and has `.cache_clear()`, `.cache_set(value, *args)` and `.cache_len()`. `clear_all_ttl_caches()` clears every instance.
+- `backend/core/caching.py` provides `ttl_cached(seconds, *, key=None, max_keys=None, retry_none_after=None, require_dump=False)`. The decorated function is thread-safe, keyed by its arguments, bounded by `max_keys`, and has `.cache_clear()`, `.cache_set(value, *args)` and `.cache_len()`. `clear_all_ttl_caches()` clears every instance.
 - It is bypassed when the app has `testing = True`. A test of caching itself sets `app.config["TTL_CACHE_IN_TESTS"] = True`.
 - `retry_none_after` treats a `None` result as an upstream failure: the last good value keeps serving and the call is not retried for that many seconds.
 - Route payload caches are module-level `ttl_cached` functions in `routes/agreements`, `services/reference_data_service.py` and `services/dumps.py`. Each TTL constant also sets the response's `Cache-Control: max-age` (through `core/responses.public_cached_json`). The TTLs come from env vars (see `ENVIRONMENT.md`).
 - `TtlStore` in the same module holds values that the caller computes and stores itself: the exact search-count cache in `services/search_counts.py` and the text-plan caches in `services/text_search_plans.py`. It stays active under `testing`, and `clear_all_ttl_caches()` clears it too.
-- `services/taxonomy_service.py` and `mcp/tools/changelog_info.py` keep their own caches.
+- For database summaries, reference data and taxonomy expansions, include `database_cache_scope()` in the key and set `require_dump=True`. The key includes the database, schema and verified release hash. During a restore or a marker outage, reuse these values only within the request. While the release is unknown, exact search counts bypass the shared cache and `public_cached_json` sends `Cache-Control: no-store`.
+- `services/taxonomy_service.py` uses a bounded `TtlStore` for trees, labels and counts with the same database and release scope. `mcp/tools/changelog_info.py` keeps its own cache.
 - Use `ttl_cached` for a new cache, or `TtlStore` when the caller computes the value.
 
 ## Auth

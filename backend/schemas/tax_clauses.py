@@ -10,6 +10,7 @@ from backend.schemas.sections import (
     DumpVersionInfoSchema,
     pe_filter_list_field,
     price_bucket_list_field,
+    validate_filter_id,
 )
 
 
@@ -53,7 +54,7 @@ class TaxClausesArgsSchema(Schema):
     target = fields.List(fields.Str(), load_default=[])
     acquirer = fields.List(fields.Str(), load_default=[])
     tax_standard_id = fields.List(
-        fields.Str(),
+        fields.Str(validate=validate_filter_id),
         load_default=[],
         metadata={
             "description": (
@@ -84,9 +85,9 @@ class TaxClausesArgsSchema(Schema):
     purpose = fields.List(fields.Str(), load_default=[])
     target_pe = pe_filter_list_field()
     acquirer_pe = pe_filter_list_field()
-    agreement_uuid = fields.Str(load_default=None, allow_none=True)
-    section_uuid = fields.Str(load_default=None, allow_none=True)
-    clause_uuid = fields.Str(load_default=None, allow_none=True)
+    agreement_uuid = fields.Str(load_default=None, allow_none=True, validate=validate_filter_id)
+    section_uuid = fields.Str(load_default=None, allow_none=True, validate=validate_filter_id)
+    clause_uuid = fields.Str(load_default=None, allow_none=True, validate=validate_filter_id)
     include_rep_warranty = fields.Bool(
         load_default=None,
         allow_none=True,

@@ -43,6 +43,9 @@ class TaxClauseRoutesTests(MainRoutesTestCase):
         self.assertIn("clause-a1-1", clause_uuids)
         self.assertNotIn("clause-a1-2", clause_uuids)
         first = results[0]
+        self.assertEqual(body["access"]["tier"], "anonymous")
+        self.assertTrue(first["clause_text"])
+        self.assertNotIn("view clause text", body["access"]["message"])
         self.assertEqual(first["agreement_uuid"], "a1")
         self.assertEqual(first["target"], "Target A")
         self.assertEqual(first["acquirer"], "Acquirer A")

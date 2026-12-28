@@ -4,35 +4,65 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { authFetch } from "@/lib/auth-fetch";
 import { createQueryClient } from "@/lib/query-client";
 import Search from "../Search";
 
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: vi.fn() }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ status: "anonymous" }) }));
 vi.mock("@/lib/auth-fetch", () => ({
-  authFetch: async (url: string) => Response.json(
+  authFetch: vi.fn(async (url: string) => Response.json(
     /taxonomy|filter-options/.test(url)
       ? {}
       : { page: 1, total_count: 0, results: [], access: { tier: "anonymous" } },
-  ),
+  )),
 }));
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
 function showSearch(path: string, mobile = true) {
   vi.stubGlobal("scrollTo", vi.fn());
   vi.mocked(useIsMobile).mockReturnValue(mobile);
+  const client = createQueryClient();
+  client.setDefaultOptions({ queries: { retry: false } });
   render(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <Search />
       </MemoryRouter>
     </QueryClientProvider>,
   );
 }
+
+it("shows a failed tax taxonomy load and retries without losing the current filter", async () => {
+  const fetch = vi.mocked(authFetch);
+  const original = fetch.getMockImplementation()!;
+  let attempts = 0;
+  fetch.mockImplementation(async (input, init) => {
+    if (!String(input).includes("/taxonomy/tax-clauses")) return original(input, init);
+    attempts++;
+    if (attempts === 1) return new Response(null, { status: 503 });
+    return Response.json({ "Transfer taxes": "tax.transfer" });
+  });
+  try {
+    showSearch("/search?mode=tax&standard_id=tax.transfer", false);
+    fireEvent.click(await screen.findByRole("button", { name: "Retry tax clause types" }));
+    expect(await screen.findByRole("button", { name: "Tax clause type: Transfer taxes" })).toBeTruthy();
+    expect(screen.queryByText(/couldn't load tax clause types/i)).toBeNull();
+  } finally {
+    fetch.mockImplementation(original);
+  }
+});
+
+it("opens the Tax taxonomy from the Tax query bar", () => {
+  showSearch("/search?mode=tax", false);
+  const link = screen.getByRole("link", { name: /About the clause taxonomy/ });
+  expect(link.getAttribute("href")).toBe("/taxonomy?tab=tax");
+});
 
 it("summarizes a linked phone search, preserves the filters, and focuses the field on Edit", async () => {
   showSearch("/search?q=reverse+termination+fee&year=2024");

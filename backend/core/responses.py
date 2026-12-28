@@ -6,11 +6,13 @@ from collections.abc import Mapping
 
 from flask import Response, jsonify
 
+from backend.core.caching import unverified_dump_request
+
 
 def public_cached_json(payload: Mapping[str, object], *, max_age: int) -> Response:
-    """A JSON response that shared caches may keep for ``max_age`` seconds."""
+    """Only let clients cache a database response from a verified release."""
     resp = jsonify(payload)
-    resp.headers["Cache-Control"] = f"public, max-age={max_age}"
+    resp.headers["Cache-Control"] = "no-store" if unverified_dump_request() else f"public, max-age={max_age}"
     return resp
 
 

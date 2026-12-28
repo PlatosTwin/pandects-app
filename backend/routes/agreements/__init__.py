@@ -3,7 +3,7 @@
 Each view validates its request, delegates to ``backend.services.agreements``,
 and shapes the response (access checks, dump version, cache headers). The summary
 endpoints and the default filter-options payload keep an in-process
-``ttl_cached`` entry each (one slot per payload, see ``backend/core/caching.py``).
+``ttl_cached`` entry per database release (see ``backend/core/caching.py``).
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ from flask.views import MethodView
 from flask_smorest import Blueprint
 
 from backend.core.caching import ttl_cached
+from backend.models.main_db import database_cache_scope
 from backend.services.redaction import MAX_NEIGHBOR_SECTIONS, neighbor_sections_in_range
 from backend.core.deps import AgreementsDeps
 from backend.core.responses import public_cached_json
@@ -59,37 +60,36 @@ AGREEMENTS_SUMMARY_TTL_SECONDS = int(os.environ.get("AGREEMENTS_SUMMARY_TTL_SECO
 FILTER_OPTIONS_TTL_SECONDS = int(os.environ.get("FILTER_OPTIONS_TTL_SECONDS", "21600"))
 
 
-def _single_slot(_deps: AgreementsDeps, /) -> Hashable:
-    """Cache key for a payload that does not vary by argument (the deps handle)."""
-    return ()
+def _release_key(_deps: AgreementsDeps, /) -> Hashable:
+    return database_cache_scope()
 
 
-@ttl_cached(AGREEMENTS_SUMMARY_TTL_SECONDS, key=_single_slot)
+@ttl_cached(AGREEMENTS_SUMMARY_TTL_SECONDS, key=_release_key, max_keys=2, require_dump=True)
 def agreements_summary_cached(deps: AgreementsDeps) -> dict[str, object]:
     return summaries.agreements_corpus_summary_payload(deps)
 
 
-@ttl_cached(AGREEMENTS_SUMMARY_TTL_SECONDS, key=_single_slot)
+@ttl_cached(AGREEMENTS_SUMMARY_TTL_SECONDS, key=_release_key, max_keys=2, require_dump=True)
 def agreements_status_summary_cached(deps: AgreementsDeps) -> dict[str, object]:
     return summaries.agreements_status_summary_payload(deps)
 
 
-@ttl_cached(AGREEMENTS_SUMMARY_TTL_SECONDS, key=_single_slot)
+@ttl_cached(AGREEMENTS_SUMMARY_TTL_SECONDS, key=_release_key, max_keys=2, require_dump=True)
 def agreements_deal_types_summary_cached(deps: AgreementsDeps) -> dict[str, object]:
     return summaries.agreements_deal_types_summary_payload(deps)
 
 
-@ttl_cached(AGREEMENTS_SUMMARY_TTL_SECONDS, key=_single_slot)
+@ttl_cached(AGREEMENTS_SUMMARY_TTL_SECONDS, key=_release_key, max_keys=2, require_dump=True)
 def counsel_leaderboards_cached(deps: AgreementsDeps) -> dict[str, object]:
     return summaries.counsel_leaderboards_payload(deps)
 
 
-@ttl_cached(AGREEMENTS_SUMMARY_TTL_SECONDS, key=_single_slot)
+@ttl_cached(AGREEMENTS_SUMMARY_TTL_SECONDS, key=_release_key, max_keys=2, require_dump=True)
 def agreement_trends_cached(deps: AgreementsDeps) -> dict[str, object]:
     return trends.agreement_trends_payload(deps)
 
 
-@ttl_cached(FILTER_OPTIONS_TTL_SECONDS, key=_single_slot)
+@ttl_cached(FILTER_OPTIONS_TTL_SECONDS, key=_release_key, max_keys=2, require_dump=True)
 def default_filter_options_cached(deps: AgreementsDeps) -> dict[str, object]:
     """The full filter-options payload; a `fields=` subset is never cached."""
     return filter_options.filter_options_payload(deps, filter_options.FILTER_OPTION_FIELDS)

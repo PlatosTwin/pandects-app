@@ -1,12 +1,28 @@
 import unittest
 from unittest.mock import patch
 
-from flask import Flask
+from flask import Flask, g
 
-from backend.core.caching import TtlStore, clear_all_ttl_caches, ttl_cached
+from backend.core.caching import TtlStore, clear_all_ttl_caches, current_dump_version_token, ttl_cached
 
 
 class TtlCachedTests(unittest.TestCase):
+    def test_unverified_requests_reuse_only_their_own_results_and_preserve_a_warm_release(self):
+        app = Flask(__name__)
+        calls: list[str] = []
+
+        @ttl_cached(60, max_keys=1, require_dump=True)
+        def payload(version: str) -> int:
+            calls.append(version)
+            return len(calls)
+
+        for marker, expected in (("a", 1), (None, 2), (None, 3), ("a", 1), ("b", 4)):
+            with app.test_request_context():
+                g.dump_version = {"hash": marker} if marker else None
+                self.assertEqual(payload(current_dump_version_token()), expected)
+                self.assertEqual(payload(current_dump_version_token()), expected)
+        self.assertEqual(calls, ["a", "none", "none", "b"])
+
     def test_caches_until_ttl_expires(self) -> None:
         calls: list[int] = []
 
