@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** ARIA/DOM contract for the results-header sort and density controls. */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { ResultsToolbar, type ResultsToolbarProps } from "./ResultsToolbar";
 
@@ -34,7 +34,10 @@ describe("ResultsToolbar", () => {
   });
 
   it.each(["transactions", "sections", "tax"] as const)("offers Value only for deals in %s", (mode) => {
-    Element.prototype.scrollIntoView ??= () => {};
+    if (!("scrollIntoView" in Element.prototype)) {
+      Object.defineProperty(Element.prototype, "scrollIntoView", { value: vi.fn(), configurable: true });
+      onTestFinished(() => { Reflect.deleteProperty(Element.prototype, "scrollIntoView"); });
+    }
     const props = baseProps({ mode });
     render(<ResultsToolbar {...props} />);
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });

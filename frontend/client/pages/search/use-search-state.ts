@@ -59,7 +59,7 @@ function parseSort(
   mode: SearchMode, field: string | null, direction: string | null,
 ): { sortBy: SortField; sortDirection: SortDirection } {
   const sortBy = sortFieldsForMode(mode).find((candidate) => candidate === field);
-  if (field && !sortBy) return { sortBy: "year", sortDirection: "desc" };
+  if (field === "value" && !sortBy) return { sortBy: "year", sortDirection: "desc" };
   return {
     sortBy: sortBy ?? "year",
     sortDirection: direction === "asc" ? "asc" : "desc",

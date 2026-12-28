@@ -5,7 +5,7 @@
  * them. `api_error` endpoint labels match the request paths ("v1/...").
  */
 import type { SearchResult, SectionResultMetadata } from "@shared/sections";
-import type { SearchMode } from "@shared/search";
+import { sortFieldsForMode, type SearchMode } from "@shared/search";
 import type { TaxClauseSearchResult } from "@shared/tax-clauses";
 import type { TransactionSearchResult } from "@shared/transactions";
 import { csvEscape } from "@/lib/csv-export";
@@ -26,7 +26,7 @@ export const SECTION_RESULT_METADATA_FIELDS = [
  * Which modes send the keyword (`text_query` + `text_match_mode`) to the API.
  * The query bar disables the keyword input in the other modes.
  *
- * Sections and deals (`GET /v1/search/agreements`) take the same params.
+ * Sections and deals (`GET /v1/search/agreements`) take the same keyword params.
  * Tax clauses have no keyword support in the API; flip `tax` once it does.
  */
 export const KEYWORD_SEARCH_SUPPORT: Readonly<Record<SearchMode, boolean>> = {
@@ -38,12 +38,16 @@ export const KEYWORD_SEARCH_SUPPORT: Readonly<Record<SearchMode, boolean>> = {
 /** Backend limit: keyword searches can page up to this page number. */
 export const MAX_KEYWORD_SEARCH_PAGE = 100;
 
-/** Append the keyword params when this mode sends them and a keyword is set. */
-function appendKeyword(
+/** Only send sort and keyword options the selected endpoint supports. */
+function appendSearchOptions(
   params: URLSearchParams,
   mode: SearchMode,
-  { filters }: SearchSnapshot,
+  { filters, sortBy, sortDirection }: SearchSnapshot,
 ): URLSearchParams {
+  if (sortBy && sortFieldsForMode(mode).includes(sortBy)) {
+    params.set("sort_by", sortBy);
+    params.set("sort_direction", sortDirection);
+  }
   const keyword = filters.text_query?.trim();
   if (!KEYWORD_SEARCH_SUPPORT[mode] || !keyword) return params;
   params.set("text_query", keyword);
@@ -53,33 +57,18 @@ function appendKeyword(
   return params;
 }
 
-function appendSort(
-  params: URLSearchParams,
-  { sortBy, sortDirection }: SearchSnapshot,
-): URLSearchParams {
-  if (sortBy) {
-    params.set("sort_by", sortBy);
-    params.set("sort_direction", sortDirection);
-  }
-  return params;
-}
-
 export function buildSectionsApiParams(snapshot: SearchSnapshot): URLSearchParams {
   const params = buildSearchParams(snapshot.filters);
   SECTION_RESULT_METADATA_FIELDS.forEach((field) => params.append("metadata", field));
-  return appendKeyword(appendSort(params, snapshot), "sections", snapshot);
+  return appendSearchOptions(params, "sections", snapshot);
 }
 
 export function buildTaxClausesApiParams(snapshot: SearchSnapshot): URLSearchParams {
-  return appendKeyword(appendSort(buildTaxClauseParams(snapshot.filters), snapshot), "tax", snapshot);
+  return appendSearchOptions(buildTaxClauseParams(snapshot.filters), "tax", snapshot);
 }
 
 export function buildDealsApiParams(snapshot: SearchSnapshot): URLSearchParams {
-  return appendKeyword(
-    appendSort(buildSearchParams(snapshot.filters), snapshot),
-    "transactions",
-    snapshot,
-  );
+  return appendSearchOptions(buildSearchParams(snapshot.filters), "transactions", snapshot);
 }
 
 export const SECTIONS_SEARCH_CONFIG: SearchEndpointConfig<SearchResult> = {
