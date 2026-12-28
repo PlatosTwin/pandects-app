@@ -18,7 +18,12 @@ const manifest = JSON.parse(fs.readFileSync(path.join(spaDir, ".vite/manifest.js
 
 // Include route styles in the first paint, including styles shared by the
 // split introductions. Only the homepage also preloads its JavaScript.
-const styledPages = { "/": "Landing", "/about": "About", "/bulk-data": "BulkData" };
+const styledPages = {
+  "/": "Landing",
+  "/bulk-data": "BulkData",
+  "/feedback": "Feedback",
+  "/support": "Support",
+};
 function pageTemplate(pathname) {
   const page = styledPages[pathname];
   if (!page) return indexHtml;

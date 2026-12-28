@@ -1,5 +1,12 @@
+import { DocsTableOfContents } from "@/components/DocsTableOfContents";
 import { PageShell } from "@/components/PageShell";
 import { SectionHeader } from "@/components/SectionHeader";
+
+const contents = [
+  { id: "overview", label: "Overview" },
+  { id: "element-tree", label: "Element tree" },
+  { id: "element-notes", label: "Element notes" },
+];
 
 const XML_ELEMENT_TREE = String.raw`<document uuid="agreement-uuid">
   <metadata>
@@ -33,14 +40,16 @@ const noteText =
 
 export default function XmlSchema() {
   return (
-    <PageShell layout="docs" title="XML Schema">
-      <article className="grid grid-cols-1 gap-10">
+    <PageShell layout="docs" title="XML Schema" toc={<DocsTableOfContents items={contents} />}>
+      <article className="min-w-0 space-y-12 leading-relaxed wrap-anywhere">
         <section
+          id="overview"
+          className="scroll-mt-24"
           aria-labelledby="xml-schema-overview"
           aria-describedby="xml-schema-overview-desc"
         >
           <SectionHeader id="xml-schema-overview" title="Overview" />
-          <p id="xml-schema-overview-desc" className="mt-2 leading-relaxed prose-copy">
+          <p id="xml-schema-overview-desc" className="mt-4 prose-copy">
             The XML output is a single document tree per agreement. It
             contains metadata, optional page-type containers, and a
             structured body with articles and sections.
@@ -66,11 +75,13 @@ export default function XmlSchema() {
         </section>
 
         <section
+          id="element-tree"
+          className="scroll-mt-24"
           aria-labelledby="xml-schema-definition"
           aria-describedby="xml-schema-definition-desc"
         >
-          <SectionHeader id="xml-schema-definition" title="Element Tree" />
-          <p id="xml-schema-definition-desc" className="mt-2 leading-relaxed prose-copy">
+          <SectionHeader id="xml-schema-definition" title="Element tree" />
+          <p id="xml-schema-definition-desc" className="mt-4 prose-copy">
             The tree below mirrors the current generator behavior.
           </p>
           <div
@@ -86,11 +97,13 @@ export default function XmlSchema() {
         </section>
 
         <section
+          id="element-notes"
+          className="scroll-mt-24"
           aria-labelledby="xml-schema-elements"
           aria-describedby="xml-schema-elements-desc"
         >
-          <SectionHeader id="xml-schema-elements" title="Element Notes" />
-          <p id="xml-schema-elements-desc" className="mt-2 leading-relaxed prose-copy">
+          <SectionHeader id="xml-schema-elements" title="Element notes" />
+          <p id="xml-schema-elements-desc" className="mt-4 prose-copy">
             Textual content is normalized into a small set of node types.
           </p>
           <dl className="mt-5 divide-y divide-border border-y border-border">

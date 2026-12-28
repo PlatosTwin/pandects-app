@@ -3,7 +3,6 @@ import { useLocation } from "react-router-dom";
 import { PageShell } from "@/components/PageShell";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { apiUrl } from "@/lib/api-config";
 import { ApiError, errorMessage } from "@/lib/api/client";
 import { fetchOAuthConsentClient, grantOAuthConsent } from "@/lib/auth-api";
@@ -169,7 +168,7 @@ export default function OAuthConsent() {
       }
       layout="form"
     >
-      <Card className="w-full p-6 shadow-raised sm:p-8">
+      <div className="border-t pt-6">
         <div className="grid gap-6">
           {!paramsValid || client.status === "rejected" ? (
             <Alert variant="destructive">
@@ -214,7 +213,7 @@ export default function OAuthConsent() {
             />
           )}
         </div>
-      </Card>
+      </div>
     </PageShell>
   );
 }
