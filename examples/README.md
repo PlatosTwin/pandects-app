@@ -1,12 +1,14 @@
 # Examples
 
-Jupyter notebooks that call the public Pandects API at `https://api.pandects.org`. The complete API reference is on the [Docs](https://docs.pandects.org/) site.
+Try the [Python example](https://docs.pandects.org/docs/guides/request-patterns#read-a-matching-section-in-python) to find “reasonable best efforts” in SEC filings and read a matching section. It uses the Python 3 standard library and needs no API key.
+
+The Jupyter notebooks below use an API key to request larger pages or full agreement XML from `https://api.pandects.org`. See the [REST API guide](https://docs.pandects.org/docs/guides/getting-started) for access limits.
 
 | Notebook | What it calls | What it shows |
 | --- | --- | --- |
-| `pandects_api_quickstart.ipynb` | `GET /v1/taxonomy`, `GET /v1/sections`, `GET /v1/agreements/{uuid}` | Sample two pages of Governing Law sections, preview one section, then fetch its agreement. Set `max_pages = None` to fetch every match. Start here. |
-| `pandects_api_agreement_attributes.ipynb` | `GET /v1/taxonomy`, `GET /v1/agreements` (with `include_xml=true`) | A basic analysis of agreement length and readability. |
-| `pandects_api_governing_law.ipynb` | `GET /v1/taxonomy`, `GET /v1/sections`, `GET /v1/search/agreements` | A basic analysis of Governing Law clauses. |
+| [Python quickstart](pandects_api_quickstart.ipynb) | `GET /v1/taxonomy`, `GET /v1/sections`, `GET /v1/agreements/{uuid}` | Sample two pages of Governing Law sections, preview one section, then fetch its agreement. Set `max_pages = None` to fetch every match. |
+| [Agreement attributes](pandects_api_agreement_attributes.ipynb) | `GET /v1/taxonomy`, `GET /v1/agreements` (with `include_xml=true`) | Analyze agreement length and readability over time. |
+| [Governing law](pandects_api_governing_law.ipynb) | `GET /v1/taxonomy`, `GET /v1/sections`, `GET /v1/search/agreements` | Compare Governing Law and Forum Selection clauses in labeled agreements. |
 
 ## Run them
 

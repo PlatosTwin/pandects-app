@@ -14,6 +14,7 @@ from backend.schemas.sections import (
     AccessInfoSchema,
     DumpVersionInfoSchema,
     SectionsArgsSchema,
+    filing_date_field,
     pe_filter_list_field,
     price_bucket_list_field,
     validate_filter_id,
@@ -71,18 +72,8 @@ class AgreementsBulkArgsSchema(Schema):
         validate=validate.Range(min=1900, max=2100),
         metadata={"description": "Latest filing year to include (inclusive)."},
     )
-    filed_after = fields.Str(
-        load_default=None,
-        allow_none=True,
-        validate=validate.Regexp(r"^\d{4}-\d{2}-\d{2}$"),
-        metadata={"description": "Only agreements filed on or after this date (YYYY-MM-DD)."},
-    )
-    filed_before = fields.Str(
-        load_default=None,
-        allow_none=True,
-        validate=validate.Regexp(r"^\d{4}-\d{2}-\d{2}$"),
-        metadata={"description": "Only agreements filed before this date (YYYY-MM-DD, exclusive)."},
-    )
+    filed_after = filing_date_field(inclusive=True)
+    filed_before = filing_date_field(inclusive=False)
     target = fields.List(fields.Str(), load_default=[])
     acquirer = fields.List(fields.Str(), load_default=[])
     transaction_price_total = price_bucket_list_field()
@@ -304,6 +295,9 @@ class AgreementsListResponseSchema(Schema):
 
 
 class AgreementSearchArgsSchema(SectionsArgsSchema):
+    class Meta(SectionsArgsSchema.Meta):
+        exclude = ("metadata", "include_xml")
+
     sort_by = fields.Str(
         load_default="year",
         validate=validate.OneOf(["year", "target", "acquirer", "value"]),
@@ -414,8 +408,8 @@ class SectionResponseSchema(StandardIdLabelsSchema):
         metadata={"description": "Deprecated alias of `standard_id`."},
     )
     xml = fields.Str(required=True)
-    article_title = fields.Str(required=True)
-    section_title = fields.Str(required=True)
+    article_title = fields.Str(required=True, allow_none=True)
+    section_title = fields.Str(required=True, allow_none=True)
 
 
 class TaxClauseSchema(TaxClauseStandardIdLabelsSchema):

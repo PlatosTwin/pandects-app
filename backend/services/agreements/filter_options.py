@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from typing import cast
+import json
+from typing import Any, cast
 
-from sqlalchemy import bindparam, text
+from sqlalchemy import bindparam, func, text
 
 from backend.core.deps import AgreementsDeps
 from backend.services.filtering import agreement_is_public_eligible_expr, escape_like_literal
@@ -113,9 +114,7 @@ def filter_option_values(
 # ---------------------------------------------------------------------------
 
 # Option fields read from an agreements column, keyed by option field name.
-LIVE_AGREEMENT_OPTION_COLUMNS: dict[str, str] = {
-    "targets": "target",
-    "acquirers": "acquirer",
+LIVE_CATEGORY_COLUMNS: dict[str, str] = {
     "transaction_considerations": "transaction_consideration",
     "target_types": "target_type",
     "acquirer_types": "acquirer_type",
@@ -126,19 +125,68 @@ LIVE_AGREEMENT_OPTION_COLUMNS: dict[str, str] = {
     "deal_types": "deal_type",
     "purposes": "purpose",
 }
-# Option fields read from canonical counsel names, keyed by option field name.
+LIVE_AGREEMENT_OPTION_COLUMNS = {"targets": "target", "acquirers": "acquirer", **LIVE_CATEGORY_COLUMNS}
+
 LIVE_COUNSEL_OPTION_SIDES: dict[str, str] = {
     "target_counsels": "target",
     "acquirer_counsels": "acquirer",
 }
 
 
-def live_filter_option_values(deps: AgreementsDeps, field_name: str) -> list[str]:
-    """Distinct non-empty values of one option field over the served agreements.
+def _option_filters(deps: AgreementsDeps) -> tuple[Any, ...]:
+    """Only public agreements with sections and a latest verified XML contribute options."""
+    db = deps.db
+    agreements = deps.Agreements
+    sections = deps.Sections
+    xml = deps.XML
+    has_sections = (
+        db.session.query(sections.section_uuid)
+        .filter(sections.agreement_uuid == agreements.agreement_uuid)
+        .exists()
+    )
+    has_served_xml = (
+        db.session.query(xml.agreement_uuid)
+        .filter(xml.agreement_uuid == agreements.agreement_uuid, xml_latest_ok_filter())
+        .exists()
+    )
+    return agreement_is_public_eligible_expr(agreements), has_sections, has_served_xml
 
-    An agreement counts when it is public-eligible, has at least one section and
-    has a latest verified XML. Values are sorted ascending.
+
+def _category_aggregate(column: Any, *, sqlite: bool) -> Any:
+    if sqlite:
+        # Older SQLite versions cannot sort inside an aggregate. Their codes are plain text.
+        return func.json_group_array(column.distinct())
+    # MariaDB ENUM ordering differs from alphabetical order.
+    return func.json_arrayagg(column.distinct()).aggregate_order_by(column)
+
+
+def live_filter_options(deps: AgreementsDeps, fields: tuple[str, ...]) -> dict[str, list[str]]:
+    """Scan eligibility once for the bounded enum and industry catalogs.
+
+    Keep party and firm names as individual rows. Their lists can exceed
+    MariaDB's group_concat_max_len limit for JSON_ARRAYAGG.
     """
+    result: dict[str, list[str]] = {}
+    categories = [field for field in LIVE_CATEGORY_COLUMNS if field in fields]
+    if categories:
+        session = deps.db.session
+        sqlite = session.get_bind(mapper=deps.Agreements).dialect.name == "sqlite"
+        aggregates = [
+            _category_aggregate(getattr(deps.Agreements, LIVE_CATEGORY_COLUMNS[field]), sqlite=sqlite)
+            for field in categories
+        ]
+        row = session.query(*aggregates).filter(*_option_filters(deps)).one()
+        for field, encoded in zip(categories, row, strict=True):
+            values = [value for value in json.loads(encoded) if value] if encoded is not None else []
+            result[field] = sorted(values) if sqlite else values
+
+    for field in fields:
+        if field not in LIVE_CATEGORY_COLUMNS:
+            result[field] = _name_options(deps, field)
+    return result
+
+
+def _name_options(deps: AgreementsDeps, field_name: str) -> list[str]:
     db = deps.db
     agreements = deps.Agreements
     side = LIVE_COUNSEL_OPTION_SIDES.get(field_name)
@@ -156,25 +204,11 @@ def live_filter_option_values(deps: AgreementsDeps, field_name: str) -> list[str
     else:
         value_column = getattr(agreements, LIVE_AGREEMENT_OPTION_COLUMNS[field_name])
         query = db.session.query(value_column)
-    sections = deps.Sections
-    xml = deps.XML
-    has_sections = (
-        db.session.query(sections.section_uuid)
-        .filter(sections.agreement_uuid == agreements.agreement_uuid)
-        .exists()
-    )
-    has_served_xml = (
-        db.session.query(xml.agreement_uuid)
-        .filter(xml.agreement_uuid == agreements.agreement_uuid, xml_latest_ok_filter())
-        .exists()
-    )
     rows = (
         query.filter(
             value_column.isnot(None),
             value_column != "",
-            agreement_is_public_eligible_expr(agreements),
-            has_sections,
-            has_served_xml,
+            *_option_filters(deps),
         )
         .distinct()
         .order_by(value_column)

@@ -16,16 +16,18 @@ For a first search, [connect your client](./setup.md) and try an [example prompt
 | --- | --- | --- |
 | Find a party or deal | `search_agreements` | Use `query` for discovery. Narrow the results with filing dates, party names or counsel. |
 | Page through a filtered set | `list_agreements` | Pass `next_cursor` back as `cursor`. Keep the same filters and sort order. |
-| Read one agreement | `get_agreement` | Supply `agreement_uuid` for metadata. Add `include_xml: true` to request the document. |
-| Read several agreements | `get_agreements_batch` | Pass `agreement_uuids` for metadata only. |
-| Find valid filter values | `list_filter_options` | Request catalog groups such as `target_industries`. Use the returned codes in `target_industry`. |
+| Read one agreement | `get_agreement` | Supply `agreement_uuid` for metadata, including canonical counsel names by side. Add `include_xml: true` to request the document. |
+| Read several agreements | `get_agreements_batch` | Pass up to 25 IDs in `agreement_uuids` for the same metadata in one call. |
+| Find valid filter values | `list_filter_options` | Request just the groups you need, e.g. `{"fields":["target_industries"]}`. Use the returned codes in `target_industry`. |
 | Resolve a firm or industry | `get_counsel_catalog`, `get_naics_catalog` | Look up canonical counsel names and industry codes before filtering. |
 
 `year`, `year_min` and `year_max` refer to SEC filing years. To filter by deal value, pass an array of price buckets such as `["1B - 2B", "2B - 5B"]` to `transaction_price_total`. Private equity filters take strings, for example `"acquirer_pe": ["true"]`.
 
 In `search_agreements`, four digits select a filing year. Other queries match the start of a target or acquirer name. For example, `3` finds names starting with 3. Both this search and `get_counsel_catalog` treat `%` and `_` as literal characters.
 
-In `search_agreements` and `list_agreements`, setting both `section_uuid` and `standard_id` requires the named section to carry a matching label. Omit any unused ID filters. A blank ID returns a validation error.
+For the next page of `search_agreements`, pass `next_num` as `page` while `has_next` is true. The default sort uses the full filing date, newest first, then agreement UUID. Both agreement tools use `sort_dir`. The [REST search endpoints](../guides/request-patterns.md) use `sort_direction`.
+
+In `search_agreements` and `list_agreements`, setting both `section_uuid` and `standard_id` requires the named section to carry a matching label. Omit unused ID filters or pass `[]` for an empty list. A blank string inside a list returns a validation error.
 
 ## Search and read sections
 
@@ -44,11 +46,13 @@ Pass these arguments to `search_sections` to find a phrase and return excerpts w
 
 Look in `results` for `agreement_uuid`, `section_uuid`, `section_title`, `snippet` and `metadata.url`. Several sections can refer to the same agreement.
 
+With `text_query`, page 100 is the last page you can request. For larger searches, split the results by filing date. For example, `"filed_after": "2024-01-01"` and `"filed_before": "2024-04-01"` cover January through March. The first date is inclusive and the second is exclusive.
+
 - **Wording.** Choose `phrase`, `all_terms` or `any_terms`. A trailing asterisk matches a word prefix, as in `sandbag*`. By default, `search_sections` centers each excerpt on a match and returns the source wording in `matched_terms`. For example, `sandbag*` can return `sandbagging`. Set `snippet_focus_terms` to center excerpts on other terms without changing which sections match.
 - **Concepts.** Use `suggest_clause_families` to map a description to candidate IDs and `get_clause_taxonomy` to inspect the hierarchy. Check `coverage` and each match’s `fit` before passing a `standard_id` array to a search. Taxonomy filters only find labeled records. Check `interpretation.unrecognized_standard_ids` if an old query stops working. An unrecognized ID stays in the filter. If none of the supplied IDs match, the search returns no rows.
 - **Context.** Browse headings with `list_agreement_sections` or `list_agreement_sections_batch`. Both lists use the same current XML as section retrieval and break ties by section UUID. A `standard_id` filter matches the labels on those sections, even if the search index is still updating. Fetch one complete section with `get_section` or several with `get_sections_batch`. Check `sections_truncated` for outlines and `xml_truncated` for section text.
 - **Excerpts.** For known IDs use `get_section_snippet` or `get_section_snippets_batch`. During search, `include_snippet: true` already returns excerpts.
-- **Batch requests.** Batch tools count repeated IDs once, in request order. UUIDs and 16-digit hexadecimal section IDs ignore letter case.
+- **Batch requests.** Send up to 10 IDs for full sections or 20 for snippets or agreement outlines. Batch tools count repeated IDs once, in request order. UUIDs and 16-digit hexadecimal section IDs ignore letter case.
 - **Missing records.** Check batch responses for `unresolved_agreement_uuids` or `unresolved_section_uuids` before counting results.
 
 See the [worked covenant comparison](./examples/research-examples.mdx) for a taxonomy search with source checks.

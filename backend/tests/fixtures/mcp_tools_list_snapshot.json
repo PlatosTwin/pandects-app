@@ -609,7 +609,7 @@
   {
     "name": "search_sections",
     "title": "Search clause sections",
-    "description": "Search individual sections (clause-level text) across the corpus by literal text, clause-family taxonomy node (standard_id), and the same structured M&A filters as search_agreements. `text_query` supports phrase, all-terms, and any-terms matching; append `*` only to the end of a word for prefix matching. Combine text and taxonomy filters to narrow a concept to specific drafting language. Returns clause language and agreement context, not extracted document-level facts.\n\nUse for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.\n\nAvoid:\n- Do not use this tool as a source of normalized document-level facts; it returns clause text and metadata attached to matching sections.\n- Do not treat a missing taxonomy hit as proof that an agreement lacks the clause: labels cover part of the agreements. Check with text_query.\n- Do not assume taxonomy hits are always canonical for the user concept; inspect interpretation notes, and the concept_notes section of get_server_capabilities, first.\n- Do not treat literal text search as semantic search: use suggest_clause_families for concepts and text_query for words or phrases that should actually appear in the clause.\n- Do not pass raw boolean-search operators, leading wildcards, or infix wildcards. Choose text_match_mode and use only a trailing * for word-prefix matching.\n- Do not follow this tool with get_section_snippets_batch for sections it just returned; pass include_snippet=true instead and save the round-trip.\n- Do not read page_unique_agreement_count as a corpus-wide figure; it counts distinct agreements on the current page. Request count_mode=exact for the corpus-wide total_agreement_count. If the distinct count times out, this field can be absent even when total_count is exact.",
+    "description": "Search sections by literal text, clause-family taxonomy node (standard_id), or agreement filters. Combine text and taxonomy filters to find specific drafting language. `text_query` supports phrase, all-terms, and any-terms matching. Append `*` only to the end of a word for prefix matching. With `text_query`, the last supported page is 100. For more results, split the search into filing date ranges with filed_after (inclusive) and filed_before (exclusive).\n\nUse for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.\n\nAvoid:\n- Do not use this tool as a source of normalized document-level facts; it returns clause text and metadata attached to matching sections.\n- Do not treat a missing taxonomy hit as proof that an agreement lacks the clause: labels cover part of the agreements. Check with text_query.\n- Do not assume taxonomy hits are always canonical for the user concept; inspect interpretation notes, and the concept_notes section of get_server_capabilities, first.\n- Do not treat literal text search as semantic search: use suggest_clause_families for concepts and text_query for words or phrases that should actually appear in the clause.\n- Do not pass raw boolean-search operators, leading wildcards, or infix wildcards. Choose text_match_mode and use only a trailing * for word-prefix matching.\n- Do not follow this tool with get_section_snippets_batch for sections it just returned; pass include_snippet=true instead and save the round-trip.\n- Do not read page_unique_agreement_count as a corpus-wide figure; it counts distinct agreements on the current page. Request count_mode=exact for the corpus-wide total_agreement_count. If the distinct count times out, this field can be absent even when total_count is exact.",
     "annotations": {
       "title": "Search clause sections",
       "readOnlyHint": true,
@@ -2795,7 +2795,9 @@
           "type": "array",
           "items": {
             "type": "string"
-          }
+          },
+          "maxItems": 20,
+          "minItems": 1
         },
         "standard_id": {
           "type": "array",
@@ -3233,6 +3235,18 @@
         },
         "is_redacted": {
           "type": "boolean"
+        },
+        "acquirer_counsel": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "target_counsel": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         }
       },
       "additionalProperties": true,
@@ -3247,7 +3261,7 @@
   {
     "name": "get_agreements_batch",
     "title": "Get agreements in batch",
-    "description": "Fetch metadata for up to 25 known agreement UUIDs in a single call. Metadata only (no include_xml option) using the same column list as get_agreement, plus target_industry_label/acquirer_industry_label and the target_counsel/acquirer_counsel echo shared with search_agreements/list_agreements. Eliminates N sequential get_agreement calls when comparing or exporting a known set of agreements.\n\nUse when you already hold multiple agreement UUIDs and need their metadata rows at once; replaces N calls to get_agreement.\n\nAvoid:\n- Do not loop get_agreement for N uuids; use this tool instead.\n- Do not use for full-text retrieval; this tool has no include_xml option. Use get_agreement per UUID, or get_sections_batch for section-level XML, when text is needed.\n- Do not assume returned_count equals the number of agreement_uuids you passed: a uuid that matches no retrievable agreement is omitted and reported under unresolved_agreement_uuids, so check that block before reading the shorter list as the answer.\n- Do not use for more than 25 agreements in one call; issue multiple batch calls instead.",
+    "description": "Fetch metadata for up to 25 known agreement UUIDs in one call. Returns the same metadata as get_agreement, including industry labels and canonical counsel names by side. This tool does not accept include_xml.\n\nUse when you already hold multiple agreement UUIDs and need their metadata rows at once; replaces N calls to get_agreement.\n\nAvoid:\n- Do not loop get_agreement for N uuids; use this tool instead.\n- Do not use for full-text retrieval; this tool has no include_xml option. Use get_agreement per UUID, or get_sections_batch for section-level XML, when text is needed.\n- Do not assume returned_count equals the number of agreement_uuids you passed: a uuid that matches no retrievable agreement is omitted and reported under unresolved_agreement_uuids, so check that block before reading the shorter list as the answer.\n- Do not use for more than 25 agreements in one call; issue multiple batch calls instead.",
     "annotations": {
       "title": "Get agreements in batch",
       "readOnlyHint": true,
@@ -3277,7 +3291,9 @@
           "items": {
             "type": "string"
           },
-          "description": "Known agreement UUIDs to fetch metadata for (1-25 per call)."
+          "description": "Known agreement UUIDs to fetch metadata for (1-25 per call).",
+          "maxItems": 25,
+          "minItems": 1
         }
       },
       "additionalProperties": false,
@@ -3555,14 +3571,14 @@
     },
     "_meta": {
       "pandects/requiredScopes": [
-        "agreements:read"
+        "sections:search"
       ],
       "pandects/pagination": "none",
       "securitySchemes": [
         {
           "type": "oauth2",
           "scopes": [
-            "agreements:read"
+            "sections:search"
           ]
         }
       ]
@@ -4080,14 +4096,14 @@
     },
     "_meta": {
       "pandects/requiredScopes": [
-        "agreements:search"
+        "sections:search"
       ],
       "pandects/pagination": "none",
       "securitySchemes": [
         {
           "type": "oauth2",
           "scopes": [
-            "agreements:search"
+            "sections:search"
           ]
         }
       ]
@@ -4670,7 +4686,9 @@
           "type": "array",
           "items": {
             "type": "string"
-          }
+          },
+          "maxItems": 20,
+          "minItems": 1
         },
         "focus_terms": {
           "type": "array",
@@ -4831,7 +4849,9 @@
           "type": "array",
           "items": {
             "type": "string"
-          }
+          },
+          "maxItems": 10,
+          "minItems": 1
         },
         "max_xml_chars": {
           "type": [

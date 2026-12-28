@@ -8,6 +8,7 @@ from flask_smorest import Blueprint
 from flask.views import MethodView
 
 from backend.core.deps import AccessContextProtocol
+from backend.routes.query import reject_unsupported_params
 from backend.schemas.tax_clauses import (
     TaxClausesArgsPayload,
     TaxClausesQueryArgsSchema,
@@ -47,6 +48,17 @@ def register_tax_clauses_routes(*, deps: TaxClausesDeps) -> Blueprint:
         @tax_clauses_blp.arguments(TaxClausesQueryArgsSchema, location="query")
         @tax_clauses_blp.response(200, TaxClausesResponseSchema)
         def get(self, args: dict[str, object]) -> dict[str, object]:
+            reject_unsupported_params(
+                standard_id="Use tax_standard_id with a tax clause ID.",
+                query="Use target or acquirer for parties, or tax_standard_id for clauses.",
+                text_query="Use /v1/sections for full-text search.",
+                year_min="Repeat year for each filing year.",
+                year_max="Repeat year for each filing year.",
+                filed_after="Filter tax clauses by filing year with year.",
+                filed_before="Filter tax clauses by filing year with year.",
+                sort_dir="Use sort_direction.",
+                cursor="Use page and page_size.",
+            )
             ctx = deps._current_access_context()
             parsed_args = cast(TaxClausesArgsPayload, cast(object, args))
             result = run_tax_clauses(

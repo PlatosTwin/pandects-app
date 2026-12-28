@@ -107,14 +107,8 @@ from backend.mcp.tools.schema_utils import (
 )
 from backend.routes.deps import AgreementsDeps, ReferenceDataDeps, SectionsServiceDeps
 from backend.services.tax_clauses_service import TaxClausesServiceDeps
-from backend.schemas.sections import SECTIONS_RESULT_METADATA_FIELDS
+from backend.schemas.sections import MAX_TEXT_SEARCH_PAGE, SECTIONS_RESULT_METADATA_FIELDS
 from backend.schemas.tax_clauses import TaxClausesArgsSchema
-
-
-
-def _without_properties(input_schema: dict[str, object], names: tuple[str, ...]) -> dict[str, object]:
-    properties = cast(dict[str, object], input_schema.get("properties", {}))
-    return {**input_schema, "properties": {k: v for k, v in properties.items() if k not in names}}
 
 
 @lru_cache(maxsize=1)
@@ -218,12 +212,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
             name="search_agreements",
             title="Search agreements",
             description="Find merger agreements by target/acquirer name, year, counsel, industry, deal type, any of the standard M&A filters, or by clause taxonomy (standard_id). Passing standard_id filters to labeled agreements that contain at least one section tagged with that taxonomy node (labels cover part of the agreements) — this is the efficient way to find all deals with a specific clause type without paginating search_sections. Best for exploratory discovery where you may combine a free-text hint with structured filters. For deep pagination or bulk exports of a known filter set, use list_agreements instead. Rows are slim (agreement_uuid, year, target, acquirer, filing_date, url, verified, section_count, target_counsel, acquirer_counsel) — use list_agreements when you need full deal metadata. `verified` is a metadata human-verification flag, distinct from XML-structure verification during ingestion. Every row reports target_counsel/acquirer_counsel (canonical firm names by side) so a counsel filter's match is attributable to a side. Pass fields=[...] to project each row down to only the keys you need.",
-            input_schema=_without_properties(
-                _schema_input_schema(search_agreements_schema, field_overrides=search_agreements_overrides),
-                # Merged in from AgreementsBulkArgsSchema, but _search_agreements pages by
-                # `page` and never returns XML; advertising them invited silent no-ops.
-                ("cursor", "include_xml"),
-            ),
+            input_schema=_schema_input_schema(search_agreements_schema, field_overrides=search_agreements_overrides),
             output_schema=_search_agreements_output_schema(),
             examples=(
                 {"description": "Find agreements involving a target counsel.", "arguments": {"target_counsel": ["Wachtell, Lipton, Rosen & Katz"]}},
@@ -249,7 +238,13 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="search_sections",
             title="Search clause sections",
-            description="Search individual sections (clause-level text) across the corpus by literal text, clause-family taxonomy node (standard_id), and the same structured M&A filters as search_agreements. `text_query` supports phrase, all-terms, and any-terms matching; append `*` only to the end of a word for prefix matching. Combine text and taxonomy filters to narrow a concept to specific drafting language. Returns clause language and agreement context, not extracted document-level facts.",
+            description=(
+                "Search sections by literal text, clause-family taxonomy node (standard_id), or agreement filters. "
+                "Combine text and taxonomy filters to find specific drafting language. "
+                "`text_query` supports phrase, all-terms, and any-terms matching. Append `*` only to the end of a word for prefix matching. "
+                f"With `text_query`, the last supported page is {MAX_TEXT_SEARCH_PAGE}. For more results, split the search into "
+                "filing date ranges with filed_after (inclusive) and filed_before (exclusive)."
+            ),
             input_schema=_schema_input_schema(McpSectionsArgsSchema(), field_overrides=sections_search_overrides),
             output_schema=_search_sections_output_schema(),
             examples=(
@@ -417,7 +412,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="get_agreements_batch",
             title="Get agreements in batch",
-            description="Fetch metadata for up to 25 known agreement UUIDs in a single call. Metadata only (no include_xml option) using the same column list as get_agreement, plus target_industry_label/acquirer_industry_label and the target_counsel/acquirer_counsel echo shared with search_agreements/list_agreements. Eliminates N sequential get_agreement calls when comparing or exporting a known set of agreements.",
+            description="Fetch metadata for up to 25 known agreement UUIDs in one call. Returns the same metadata as get_agreement, including industry labels and canonical counsel names by side. This tool does not accept include_xml.",
             input_schema=_schema_input_schema(McpBatchAgreementsArgsSchema()),
             output_schema=_batch_agreements_output_schema(),
             examples=(
@@ -452,7 +447,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
             response_examples=(
                 {"description": "Exact section payload.", "content": {"section_uuid": "00000000-0000-0000-0000-000000000001", "agreement_uuid": "a1", "standard_id": ["ma.governing_law"]}},
             ),
-            scopes=("agreements:read",),
+            scopes=("sections:search",),
             selection_hint="Use when you already have a section UUID and want the exact section payload.",
             negative_guidance=(),
             pagination="none",
@@ -523,7 +518,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
             response_examples=(
                 {"description": "Filter catalog response with mapping metadata.", "content": {"fields": ["target_counsels"], "target_counsels": ["Wachtell, Lipton, Rosen & Katz"], "retrieval_parameter_map": {"target_counsels": "target_counsel"}}},
             ),
-            scopes=("agreements:search",),
+            scopes=("sections:search",),
             selection_hint="Use first when you need canonical filter values or need to translate plural catalog groups into retrieval parameter names.",
             negative_guidance=(
                 "Do not send the pluralized catalog keys directly to retrieval tools; use retrieval_parameter_map to translate them.",
@@ -977,6 +972,7 @@ def _field_inventory_payload() -> dict[str, object]:
                 "applies_to_tools": [
                     "search_agreements",
                     "list_agreements",
+                    "get_agreement",
                     "get_agreements_batch",
                     "search_sections",
                 ],
@@ -1272,7 +1268,7 @@ def _server_capabilities_payload(
                     "failure_status_code": 403,
                     "fulltext_scope": spec.fulltext_scope,
                 },
-                "limits": _tool_limits_for_pagination(spec.pagination),
+                "limits": _tool_limits_for_pagination(spec.pagination, spec.input_schema),
                 # The opt-in full record keeps the long argument descriptions that
                 # tools/list trims for Codex's schema budget (see arg_descriptions.py).
                 "input_schema": base_input_schemas[spec.name],

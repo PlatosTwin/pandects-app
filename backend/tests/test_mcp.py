@@ -888,6 +888,15 @@ class McpTests(McpFixtureCase):
         payload = res.get_json()["result"]["structuredContent"]
         self.assertEqual(payload["agreement_uuid"], "a1")
 
+    def test_single_agreement_matches_batch_metadata_including_counsel(self):
+        client = McpClientHarness(self, scope="agreements:read")
+        client.list_tools()
+        single = client.call_tool("get_agreement", {"agreement_uuid": "a1"})
+        batch = client.call_tool("get_agreements_batch", {"agreement_uuids": ["a1"]})
+        self.assertEqual(single["target_counsel"], ["Wachtell, Lipton, Rosen & Katz"])
+        self.assertEqual(single["acquirer_counsel"], ["Skadden, Arps, Slate, Meagher & Flom LLP"])
+        self.assertEqual(single, {**batch["results"][0], "xml_included": False})
+
     def test_single_reads_apply_public_eligibility(self):
         """a4 is gated and unverified: REST already 404s it, and MCP now matches."""
         gated_section_uuid = "00000000-0000-0000-0000-0000000000a4"
@@ -1584,6 +1593,42 @@ class McpTests(McpFixtureCase):
                     self.assertEqual(error["code"], -32602)
                     self.assertIn(field, error["message"])
 
+    def test_detail_tools_reject_blank_taxonomy_ids_including_mixed_lists(self):
+        for tool, args, field in (
+            ("list_agreement_sections", {"agreement_uuid": "a1"}, "standard_id"),
+            ("list_agreement_sections_batch", {"agreement_uuids": ["a1"]}, "standard_id"),
+            ("get_agreement_tax_clauses", {"agreement_uuid": "a1"}, "tax_standard_id"),
+            ("get_section_tax_clauses", {"section_uuid": "00000000-0000-0000-0000-000000000001"}, "tax_standard_id"),
+        ):
+            for values in ([""], ["   "], ["tax_transfer" if field == "tax_standard_id" else "2.1", ""]):
+                with self.subTest(tool=tool, values=values):
+                    error = self._call_tool(tool, {**args, field: values}).get_json()["error"]
+                    self.assertEqual(error["code"], -32602)
+                    self.assertIn(field, error["message"])
+
+    def test_blank_required_values_return_actionable_errors(self):
+        for tool, field in (("suggest_clause_families", "concept"), ("get_agreement", "agreement_uuid")):
+            with self.subTest(tool=tool):
+                error = self._call_tool(tool, {field: " \n "}).get_json()["error"]
+                self.assertEqual(error["code"], -32602)
+                self.assertIn(field, error["message"])
+
+    def test_search_agreements_rejects_listing_only_options(self):
+        for field, value in (("cursor", "some-cursor"), ("include_xml", True)):
+            with self.subTest(field=field):
+                error = self._call_tool("search_agreements", {field: value}).get_json()["error"]
+                self.assertEqual(error["code"], -32602)
+                self.assertIn(field, error["message"])
+
+    def test_filing_date_filters_require_real_dates(self):
+        for tool in ("search_agreements", "list_agreements", "search_sections"):
+            for field in ("filed_after", "filed_before"):
+                with self.subTest(tool=tool, field=field):
+                    error = self._call_tool(tool, {field: "2023-02-29"}).get_json()["error"]
+                    self.assertEqual(error["code"], -32602)
+                    self.assertIn(field, error["message"])
+                    self.assertIn("result", self._call_tool(tool, {field: "2024-02-29"}).get_json())
+
     def test_search_agreements_echoes_taxonomy_filter_and_flags_unrecognized(self):
         valid = self._call_tool("search_agreements", {"standard_id": ["2.1.1"]})
         self.assertEqual(valid.status_code, 200)
@@ -1886,6 +1931,29 @@ class McpTests(McpFixtureCase):
         agreement_body = agreement_res.get_json()["result"]["structuredContent"]
         self.assertEqual(agreement_body["target"], "Target A")
 
+    def test_search_agreements_matches_rest_within_year_and_on_tied_filing_dates(self):
+        def set_filing_date(value: str) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(
+                    text("UPDATE agreements SET filing_date = :value WHERE agreement_uuid = 'a1'"),
+                    {"value": value},
+                )
+
+        self.addCleanup(set_filing_date, "2020-01-01")
+        client = self.app.test_client()
+        for day in ("2021-02-01", "2021-06-15", "2021-12-31"):
+            set_filing_date(day)
+            for direction in ("asc", "desc"):
+                with self.subTest(day=day, direction=direction):
+                    params = {"year": 2021, "sort_direction": direction}
+                    rows = client.get("/v1/search/agreements", query_string=params).get_json()["results"]
+                    self.assertEqual(len(rows), 2)
+                    for page, row in enumerate(rows, 1):
+                        args = {"year": [2021], "sort_dir": direction, "page": page, "page_size": 1}
+                        body = self._call_tool("search_agreements", args).get_json()
+                        result = body["result"]["structuredContent"]
+                        self.assertEqual(result["results"][0]["agreement_uuid"], row["agreement_uuid"])
+
     def test_search_agreements_matches_literal_company_prefixes(self):
         def set_target(target: str) -> None:
             with self.app.app_context(), self.app_module.db.engine.begin() as conn:
@@ -1995,9 +2063,9 @@ class McpTests(McpFixtureCase):
 
         self.addCleanup(relabel, "s1")
         relabel("s2")
-        for standard_id, expected in (("s1", 0), ("s2", 2), ("", 3)):
-            args = {"standard_id": [standard_id], "include_standard_ids": False}
-            with self.subTest(standard_id=standard_id, tool="single"):
+        for standard_ids, expected in ((["s1"], 0), (["s2"], 2), ([], 3)):
+            args = {"standard_id": standard_ids, "include_standard_ids": False}
+            with self.subTest(standard_id=standard_ids, tool="single"):
                 single = self._call_tool("list_agreement_sections", {
                     **args, "agreement_uuid": "a1", "page": 2, "page_size": 1,
                 }).get_json()["result"]["structuredContent"]
@@ -2007,7 +2075,7 @@ class McpTests(McpFixtureCase):
                 if expected:
                     self.assertTrue(single["results"][0]["section_uuid"].endswith("002"))
                     self.assertNotIn("standard_id", single["results"][0])
-            with self.subTest(standard_id=standard_id, tool="batch"):
+            with self.subTest(standard_id=standard_ids, tool="batch"):
                 batch = self._call_tool("list_agreement_sections_batch", {
                     **args, "agreement_uuids": ["a1"], "max_sections_per_agreement": 1,
                 }).get_json()["result"]["structuredContent"]["results"][0]
@@ -3405,6 +3473,67 @@ class McpTests(McpFixtureCase):
         bad = self._call_tool("get_server_capabilities", {"tool_names": "search_sections"})
         self.assertEqual(bad.get_json()["error"]["code"], -32602)
 
+    def test_read_only_examples_work_with_advertised_scopes(self):
+        from backend.mcp.tools import _validate_output_against_schema
+
+        client = McpClientHarness(self)
+        tools = {tool["name"]: tool for tool in client.list_tools()}
+        capabilities = client.call_tool("get_server_capabilities", {"sections": ["tools"]})
+        for spec in cast(list[dict[str, object]], capabilities["tools"]):
+            name = cast(str, spec["name"])
+            tool = tools[name]
+            scopes = cast(list[str], spec["required_scopes"])
+            self.assertEqual(scopes, tool["_meta"]["pandects/requiredScopes"])
+            for example in cast(list[dict[str, object]], spec["examples"]):
+                args = cast(dict[str, object], example["arguments"])
+                with self.subTest(tool=name, args=args):
+                    self.assertEqual(_validate_output_against_schema(tool["inputSchema"], args), {})
+                    # SQLite cannot run MariaDB full-text searches. Never execute a write example.
+                    if "text_query" in args or not tool["annotations"]["readOnlyHint"]:
+                        continue
+                    result = self._call_tool(name, args, scope=" ".join(scopes)).get_json()
+                    self.assertIn("result", result, result.get("error"))
+
+    def test_capabilities_page_limits_match_tool_results(self):
+        client = McpClientHarness(self)
+        client.list_tools()
+        capabilities = client.call_tool("get_server_capabilities", {"sections": ["tools"]})
+        for spec in cast(list[dict[str, object]], capabilities["tools"]):
+            if spec["pagination"] == "none":
+                continue
+            with self.subTest(tool=spec["name"]):
+                args = spec["examples"][0]["arguments"].copy()
+                args.pop("page_size", None)
+                default = client.call_tool(spec["name"], args)
+                self.assertEqual(default["page_size"], spec["limits"]["default_page_size"])
+                maximum = spec["limits"]["max_page_size"]
+                at_limit = client.call_tool(spec["name"], {**args, "page_size": maximum})
+                self.assertEqual(at_limit["page_size"], maximum)
+                over = self._call_tool(spec["name"], {**args, "page_size": maximum + 1}).get_json()
+                if "error" in over:
+                    self.assertEqual(over["error"]["code"], -32602)
+                    self.assertIn("page_size", over["error"]["message"])
+                else:
+                    self.assertEqual(over["result"]["structuredContent"]["page_size"], maximum)
+
+    def test_batch_limits_match_advertised_array_bounds(self):
+        tools = {tool["name"]: tool for tool in McpClientHarness(self).list_tools()}
+        for tool, field, maximum in (
+            ("get_agreements_batch", "agreement_uuids", 25),
+            ("list_agreement_sections_batch", "agreement_uuids", 20),
+            ("get_sections_batch", "section_uuids", 10),
+            ("get_section_snippets_batch", "section_uuids", 20),
+        ):
+            with self.subTest(tool=tool):
+                field_schema = tools[tool]["inputSchema"]["properties"][field]
+                self.assertEqual((field_schema["minItems"], field_schema["maxItems"]), (1, maximum))
+                uuid = "a1" if field == "agreement_uuids" else "00000000-0000-0000-0000-000000000001"
+                self.assertIn("result", self._call_tool(tool, {field: [uuid] * maximum}).get_json())
+                for values in ([], [uuid] * (maximum + 1)):
+                    error = self._call_tool(tool, {field: values}).get_json()["error"]
+                    self.assertEqual(error["code"], -32602)
+                    self.assertIn(field, error["message"])
+
     def test_tools_list_contract_snapshot(self):
         client = self.app.test_client()
         res = client.post(
@@ -4356,49 +4485,17 @@ class McpTests(McpFixtureCase):
         payload = res.get_json()["result"]["structuredContent"]
         self.assertEqual(payload["results"], [])
 
-    # -- P0: advertised input schema must stay a subset of what validation accepts --
-
     def test_search_and_list_agreements_advertised_schema_matches_validated_fields(self):
-        """Guards the class of bug in test_list_agreements_filed_after_narrows_results:
-        filed_after/filed_before were accepted by validation and even documented in the
-        advertised schema (via a raw JSON-schema override), but list_agreements built
-        its advertised schema from a narrower base schema than the one it validated
-        against, and never read the values out of the parsed payload. Comparing the
-        advertised property names against the schema actually used for validation turns
-        that whole class of drift into a failing test instead of a silent no-op filter.
-        """
-        import backend.mcp.tools as tools_module
-        from backend.mcp.tools.args_schemas import (
-            McpListAgreementsExtraArgsSchema,
-            McpSearchAgreementsExtraArgsSchema,
-            McpSearchAgreementsFieldsArgsSchema,
-        )
-        from backend.mcp.tools.schema_utils import _merge_schema_instances
-        from backend.schemas.public_api import AgreementsBulkArgsSchema, AgreementsIndexArgsSchema
+        from backend.mcp.tools import _tool_spec_map
+        from backend.mcp.tools.args_schemas import list_agreements_args_schema, search_agreements_args_schema
 
-        specs = {spec.name: spec for spec in tools_module._tool_specs()}
-        validated_schemas = {
-            "search_agreements": _merge_schema_instances(
-                AgreementsIndexArgsSchema(),
-                AgreementsBulkArgsSchema(),
-                McpSearchAgreementsExtraArgsSchema(),
-                McpSearchAgreementsFieldsArgsSchema(),
-            ),
-            "list_agreements": _merge_schema_instances(
-                AgreementsBulkArgsSchema(),
-                McpSearchAgreementsExtraArgsSchema(),
-                McpListAgreementsExtraArgsSchema(),
-            ),
-        }
-        for tool_name, schema in validated_schemas.items():
-            advertised = set(cast(dict[str, object], specs[tool_name].input_schema["properties"]).keys())
-            validated = set(schema.fields.keys())
-            missing = advertised - validated
-            self.assertEqual(
-                missing,
-                set(),
-                f"{tool_name} advertises {missing} which payload validation does not accept.",
-            )
+        for name, schema in (
+            ("search_agreements", search_agreements_args_schema()),
+            ("list_agreements", list_agreements_args_schema()),
+        ):
+            with self.subTest(tool=name):
+                properties = _tool_spec_map()[name].input_schema["properties"]
+                self.assertEqual(set(cast(dict[str, object], properties)), set(schema.fields))
 
     # -- P0: industry labels are now always present (null rather than omitted) --
 

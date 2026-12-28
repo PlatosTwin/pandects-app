@@ -10,29 +10,25 @@ sidebar_position: 1
 
 Use the REST API to search SEC-filed M&A agreements and read section text as JSON. For a local copy of the dataset, [download the MariaDB dump](https://pandects.org/bulk-data). To work in an AI client, [connect via MCP](../mcp/setup.md).
 
-## Base URL
-
-```bash
-https://api.pandects.org
-```
-
-The public data endpoints use the `/v1` prefix.
-
 ## First request
 
-Try [section search](../pandects/list-sections.api.mdx) without an API key:
+The public endpoints start with `https://api.pandects.org/v1`. Find two agreements filed in 2024 that mention “reasonable best efforts.” This [agreement search](../pandects/search-agreements.api.mdx) needs no API key.
 
 ```bash
-curl "https://api.pandects.org/v1/sections?page=1&page_size=10"
+curl -G "https://api.pandects.org/v1/search/agreements" \
+  -d year=2024 -d page_size=2 \
+  --data-urlencode "text_query=reasonable best efforts"
 ```
 
-Each item in `results` has a `section_uuid` and an `agreement_uuid`. Use these IDs to [fetch the section or its agreement](./request-patterns.md). Check `has_next` before requesting another page. If `total_count_is_approximate` is true, the total is an estimate.
+Each item in `results` represents one agreement. Look for the parties in `target` and `acquirer`, the SEC exhibit in `url` and the first excerpts in `matched_sections`. The [Python example](./request-patterns.md#read-a-matching-section-in-python) uses the first match to fetch a complete section.
+
+For another page, check `has_next` and pass `next_num` as `page` with the same filters and page size. See [pagination and counts](./request-patterns.md#pagination-and-counts) for text search limits and estimates.
 
 ## API keys and access
 
-For `/v1/sections` and `/v1/search/agreements`, the maximum page size is 10 for anonymous requests and 100 for authenticated requests. The API reduces larger requests to the limit. Check `page_size` in the response for the size it used.
+For `/v1/sections`, `/v1/search/agreements` and `/v1/tax-clauses`, the maximum page size is 10 for anonymous requests and 100 for authenticated requests. The API reduces larger requests to the limit. Check `page_size` in the response for the size it used.
 
-To authenticate a script, sign in to [your account](https://pandects.org/account), then select **New key** under **API keys**. Copy the key while it is visible and keep it in the `PANDECTS_API_KEY` environment variable. Send it in the `X-API-Key` header:
+To authenticate a script, sign in to [your account](https://pandects.org/account), then select **New key** under **API keys**. Copy the key while it is visible and keep it in the `PANDECTS_API_KEY` environment variable. Send it in the `X-API-Key` header.
 
 ```bash
 curl -H "X-API-Key: $PANDECTS_API_KEY" \
