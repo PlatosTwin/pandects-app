@@ -103,7 +103,7 @@ export default function AgreementIndex() {
       </section>
 
       <AgreementIndexOverview />
-      <div className="prose-copy space-y-2 text-sm text-muted-foreground [&_a]:underline [&_a]:underline-offset-4">
+      <div className="prose-copy space-y-2 pt-6 text-sm text-muted-foreground sm:pt-8 [&_a]:underline [&_a]:underline-offset-4">
         {published && (
           <p>
             The <Link to="/bulk-data">{formatDateValue(published.version)} release</Link> contains{" "}

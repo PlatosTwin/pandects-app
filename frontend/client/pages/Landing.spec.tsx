@@ -119,7 +119,7 @@ describe("Daylight homepage", () => {
     ]);
     client.setQueryData(keys.changelog, {
       releases: [2026, 2025, 2024, 2023].map((year) => ({
-        version: `${year}-12-26`,
+        version: year === 2026 ? "2026-12-26.2" : `${year}-12-26`,
         dump_key: String(year),
         dump_sha256: year === 2026 ? "abc" : String(year),
         stats: year === 2026
@@ -133,6 +133,7 @@ describe("Daylight homepage", () => {
     const table = within(screen.getByRole("table", { name: "Bulk releases" }));
     expect(table.getAllByRole("row")).toHaveLength(4);
     expect(table.getByRole("link").getAttribute("href")).toBe("/dated");
+    expect(table.getByText("Dec 26, 2026 (v2)")).toBeTruthy();
     expect(table.getByText("13,001")).toBeTruthy();
     expect(table.getByText("245,990")).toBeTruthy();
     expect(table.queryByText(/2023/)).toBeNull();

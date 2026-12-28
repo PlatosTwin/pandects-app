@@ -25,7 +25,8 @@ The public download and private production restore use separate table sets:
 - `private_restore_tables.txt` — internal serving tables added only to the private logical backup used for production restore.
 - `dump_row_filters.txt` — tables dumped with a `WHERE` condition, in both dumps. `xml` is dumped with `latest = 1`: the local table keeps every superseded version, but the dumps hold only each agreement's latest version (verified or not). Every recorded row count (restore manifest, changelog stats) counts only the dumped rows.
 - `table_lists.py` — the one Python reader of the three files above. Everything after `#` on a line is a comment. `push_to_r2.sh` has bash readers with the same comment and blank-line rules, and a test checks that its bash table reader gives the same result. The bash row filter loop stops the push when a line names a table but no condition, while the Python reader skips that line. The bash table reader deletes all whitespace in a line (`foo bar` becomes `foobar`), while the Python reader keeps it.
-- `r2_publish.py` — the Python steps of `push_to_r2.sh`: `validate-private` (the private table gate and the restore row counts), `upload` (artifacts, manifests and the `latest.*` pointers) and `upload-changelog`. Run `bulk/.venv/bin/python3 bulk/r2_publish.py --help` for the arguments.
+- `r2_publish.py` — the Python steps of `push_to_r2.sh`. It checks the private tables, uploads the files, promotes the public release and uploads its changelog. Run `bulk/.venv/bin/python3 bulk/r2_publish.py --help` for the arguments.
+- `verify_public_dumps.py` — read-only checks for dated downloads and the latest release.
 - `bulk_common.py` — code that the push and `restore_from_r2.py` share: the R2 constants, the FULLTEXT settings and integrity queries, the upload and download progress line, and the database option file writers. The bulk image copies it next to `restore_from_r2.py`.
 - `schema_docs/table_docs.yml` — hand-written table/column descriptions.
 - `schema_docs/generate_schema_docs.py` — introspects the live MariaDB schema, merges the descriptions, and regenerates two checked-in artifacts: `schema_docs/pandects.dbml` (published to [dbdocs.io](https://dbdocs.io/nmbogdan/Pandects) by `.github/workflows/publish-dbdocs.yml`) and `docs/docs/guides/bulk-data-schema.md` (deployed with the docs site).
@@ -80,7 +81,7 @@ separate snapshots, which is one more reason to quiesce writes during the dump.
 
 A full push publishes to the public bucket, so it has two guards. First it
 fetches `origin/main` and stops unless `HEAD` is that commit and nothing under
-`bulk/`, `docs/docs/guides/bulk-data-schema.md` or
+`bulk/`, `frontend/scripts/published-dumps.json`, `docs/docs/guides/bulk-data-schema.md` or
 `docs/docs/guides/changelog.md` has local changes (untracked files count;
 ignored files such as `bulk/.env` and `bulk/.venv` do not). Then it prints the
 commit and asks you to type `publish`; any other answer stops the push before
@@ -171,19 +172,42 @@ and summarized in the MCP `get_server_capabilities` changelog section).
 Commit the rewritten changelog files after each push — the next push diffs
 against the committed state.
 
-Failure recovery:
+## Public download checks
 
-- Push fails **before** step 3b (dump or upload failed): the repo is
-  untouched; fix the cause and re-run the whole script.
+Before moving any pointers, the publisher reads back the dated manifest and
+checksum from `bulk.pandects.org` and checks the SQL response size against
+the local file. Both `download_url` and `checksum_url` use the public host.
+The older `_dev` fields remain aliases. Each checksum file names its matching
+download so `sha256sum -c` works in the download directory.
+
+After the changelog upload the publisher checks every dated SQL file in the
+bucket, including releases older than the changelog. It checks the public
+metadata, HTTP status and SQL sizes, compares recorded hashes, and verifies
+that the latest pointers agree with the newest release. It uses HEAD for
+SQL, so the check does not download or rehash the multi-gigabyte archives.
+After all checks pass, the push writes `frontend/scripts/published-dumps.json`
+for prerendering. Commit this snapshot with the generated changelog and docs.
+Run the same read-only check separately with the R2 credentials exported.
+
+```bash
+bulk/.venv/bin/python3 bulk/r2_publish.py verify-public
+```
+
+## Failure recovery
+
+- Push fails **before pointer promotion**. Check the dated files if uploads
+  already started. Fix the cause and rerun the script.
 - Push fails **while it updates the `latest.*` pointers** (end of step 3):
-  every artifact is already uploaded. The script copies the pointers in this
-  order and prints each copy (`↪ <pointer> <= <source key>`):
+  every dated artifact is already uploaded. The script promotes the pointers
+  in this order and prints each step:
   `logical_backups/latest.tar.gz`, `logical_backups/latest.tar.gz.sha256`,
   `logical_backups/latest.json`, `dumps/latest.sql.gz`,
   `dumps/latest.sql.gz.sha256`, then `dumps/latest.json`. The backend reads
   `dumps/latest.json`, so the public dump version changes only at the last
-  copy. Copy the remaining pointers by hand from the keys in the log
-  (`logical_backups/` pointers private, `dumps/` pointers public-read). Then
+  copy. Finish the remaining pointers by hand from the keys in the log
+  (`logical_backups/` pointers private, `dumps/` pointers public-read).
+  For `dumps/latest.sql.gz.sha256` write the same digest as the dated
+  checksum, two spaces, `latest.sql.gz` and a newline. Then
   roll the changelog release (step 3b) by hand. The failed push keeps its
   session folder `<BACKUP_ROOT>/<ts>/` (`/tmp/db_sync_artifacts/<ts>/` unless
   `BULK_ARTIFACT_ROOT` is set), which holds the precheck's `row_counts.json`
@@ -214,10 +238,16 @@ Failure recovery:
   bulk/.venv/bin/python3 bulk/changelog/render_changelog.py render --json-out /tmp/changelog.json
   bulk/.venv/bin/python3 bulk/r2_publish.py upload-changelog \
     --timestamp <ts> --changelog-json /tmp/changelog.json
+  bulk/.venv/bin/python3 bulk/r2_publish.py verify-public --changelog-json /tmp/changelog.json \
+    --snapshot-out frontend/scripts/published-dumps.json
   # <ts> is the dump timestamp (YYYY-MM-DD_HH-MM-SS). It is in the
   # "changelog_key" of dumps/latest.json.
   ```
 
+- If **verify-public** fails after step 3c, the release is already live.
+  Keep the stamped changelog. Correct the reported file or wait for a stale
+  response to expire, then repeat the `verify-public` command above with
+  `"$SESSION/changelog.json"` as the expected changelog. Commit the new snapshot.
 - A failed push keeps its local artifacts, often several GB, in
   `/tmp/db_sync_artifacts/<timestamp>/` (or under `$BULK_ARTIFACT_ROOT` when
   that is set). The script prints the path and size on failure. Delete the

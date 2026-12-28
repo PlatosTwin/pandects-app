@@ -9,7 +9,6 @@ const mocks = vi.hoisted(() => ({
   loading: false,
   published: null as { count: number; version: string } | null,
   dumps: [] as DumpInfo[],
-  toast: vi.fn(),
   trackEvent: vi.fn(),
 }));
 
@@ -24,7 +23,6 @@ vi.mock("@/hooks/use-insights", () => ({
     refetch: vi.fn(),
   }),
 }));
-vi.mock("@/hooks/use-toast", () => ({ toast: mocks.toast }));
 vi.mock("@/lib/published-release", () => ({
   get published() { return mocks.published; },
 }));
@@ -45,7 +43,6 @@ describe("BulkData", () => {
   beforeEach(() => {
     mocks.loading = false;
     mocks.published = null;
-    mocks.toast.mockReset();
     mocks.trackEvent.mockReset();
   });
 
@@ -161,44 +158,71 @@ describe("BulkData", () => {
     ];
     renderPage();
 
-    const manifestButtons = screen.getAllByRole("button", { name: "Manifest" });
-    expect(manifestButtons.length).toBeGreaterThan(0);
-    for (const button of manifestButtons) {
-      expect(button).toHaveProperty("disabled", true);
+    for (const link of screen.getAllByRole("link", { name: /Manifest/ })) {
+      expect(link.hasAttribute("href")).toBe(false);
+      expect(link.getAttribute("aria-disabled")).toBe("true");
     }
     for (const button of screen.getAllByRole("button", { name: "Copy SHA256" })) {
       expect(button).toHaveProperty("disabled", true);
     }
   });
 
-  it("shows a toast when the manifest download fails", async () => {
-    mocks.dumps = [
-      {
-        timestamp: "latest",
-        sql: "https://bulk.example/latest.sql.gz",
-        sha256: SHA,
-        manifest: "https://bulk.example/latest.sql.gz.manifest.json",
-        size_bytes: 1024 * 1024,
-      },
-    ];
-    const fetchMock = vi.fn(async () => new Response("", { status: 500 }));
+  const timestamp = "public_2026-12-26_21-31-56";
+  const base = "https://bulk.pandects.org/dumps";
+  const sql = `${base}/${timestamp}.sql.gz`;
+  const latest = { timestamp: "latest", sql: `${base}/latest.sql.gz`, sha256: SHA, manifest: `${base}/latest.json` };
+  const dated = { timestamp, sql, sha256: SHA, manifest: `${sql}.manifest.json` };
+
+  it("links to manifests directly on desktop and mobile and tracks both versions", () => {
+    mocks.dumps = [latest, dated];
+    const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     renderPage();
+    const links = screen.getAllByRole("link", { name: /Manifest/ });
+    expect(screen.getByRole("link", { name: /Manifest for latest release/ })).toBe(links[0]);
+    expect(screen.getAllByRole("link", { name: /Manifest for December 26, 2026/ })).toHaveLength(2);
+    expect(screen.getAllByRole("link", { name: /Download SQL for December 26, 2026/ })).toHaveLength(2);
+    expect(links.map(link => link.getAttribute("href"))).toEqual([latest.manifest, dated.manifest, dated.manifest]);
+    for (const link of links) {
+      expect(link.getAttribute("target")).toBe("_blank");
+      expect(link.getAttribute("rel")).toContain("noopener");
+      link.addEventListener("click", (event) => event.preventDefault());
+      fireEvent.click(link);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(mocks.trackEvent).toHaveBeenCalledWith("bulk_download_click", {
+      download_type: "manifest", dump_version: "latest", is_latest: true,
+    });
+    expect(mocks.trackEvent).toHaveBeenCalledWith("bulk_dated_download_click", {
+      download_type: "manifest", dump_version: timestamp,
+    });
+  });
 
-    const actions = screen.getAllByRole("button", { name: "Manifest" })[0];
-    await act(async () => {
-      fireEvent.click(actions);
-    });
+  it.each([["macOS", "shasum -a 256"], ["Linux", "sha256sum"]])(
+    "copies a single %s command pinned to the dated file and checksum",
+    async (platform, verifier) => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      vi.stubGlobal("navigator", { clipboard: { writeText } });
+      mocks.dumps = [latest, dated];
+      renderPage();
+      const cmd = `curl -fLO ${sql} && echo '${SHA}  ${timestamp}.sql.gz' | ${verifier} -c -`;
+      expect(screen.getByText(cmd, { collapseWhitespace: false })).toBeTruthy();
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: `Copy download and verification command for ${platform}` }));
+      });
+      expect(writeText).toHaveBeenCalledWith(cmd);
+    },
+  );
 
-    expect(fetchMock).toHaveBeenCalledWith("https://bulk.example/latest.sql.gz.manifest.json");
-    expect(mocks.trackEvent).toHaveBeenCalledWith("api_error", {
-      endpoint: "bulk/manifest",
-      status: 500,
-    });
-    expect(mocks.toast).toHaveBeenCalledWith({
-      title: "Download failed",
-      description: "Could not download the manifest. Try again.",
-      variant: "destructive",
-    });
+  it.each([
+    [latest, { ...dated, sha256: "b".repeat(64) }],
+    [latest, { ...dated, sql: sql + "; echo unexpected" }],
+    [{ ...latest, sha256: "bad" }, { ...dated, sha256: "bad" }],
+  ])("disables combined commands when the release metadata is inconsistent", (alias, version) => {
+    mocks.dumps = [alias, version];
+    renderPage();
+    for (const button of screen.getAllByRole("button", { name: /Copy download and verification/ })) {
+      expect(button).toHaveProperty("disabled", true);
+    }
   });
 });

@@ -14,6 +14,7 @@ on:
     paths:
       - "frontend/**"
       - "branding/**"
+      - "bulk/changelog/changelog.yml"
       - "LICENSE.md"
       - "backend/openapi/**"
       # Read by frontend tests.
