@@ -64,12 +64,12 @@ export function useExcerptSelection(contentRef: RefObject<HTMLElement | null>) {
   useEffect(() => {
     let dragging = false;
     let touch = false;
-    let releasedRange: Range | undefined;
+    let released: Pick<Selection, "anchorNode" | "anchorOffset" | "focusNode" | "focusOffset"> | undefined;
     let timer: number | undefined;
     const dismiss = () => {
       window.clearTimeout(timer);
       timer = undefined;
-      releasedRange = undefined;
+      released = undefined;
       setSelection(null);
     };
     const update = () => {
@@ -78,12 +78,18 @@ export function useExcerptSelection(contentRef: RefObject<HTMLElement | null>) {
       setSelection(readSelection(contentRef.current, touch));
     };
     const onChange = () => {
-      // Browsers may deliver the final selectionchange after pointerup.
+      // Ignore a late selectionchange after pointerup, but a live Range can change in place.
       const current = window.getSelection();
-      if (current?.rangeCount && releasedRange === current.getRangeAt(0)) return;
-      releasedRange = undefined;
+      if (
+        released && current?.rangeCount === 1 &&
+        current.anchorNode === released.anchorNode && current.anchorOffset === released.anchorOffset &&
+        current.focusNode === released.focusNode && current.focusOffset === released.focusOffset
+      ) return;
+      released = undefined;
       window.clearTimeout(timer);
-      if (!dragging) timer = window.setTimeout(update, 120);
+      if (dragging) return;
+      if (actionsRef.current && !touch) update();
+      else timer = window.setTimeout(update, 120);
     };
     const onPointerDown = (event: PointerEvent) => {
       if (actionsRef.current?.contains(event.target as Node)) return;
@@ -99,7 +105,11 @@ export function useExcerptSelection(contentRef: RefObject<HTMLElement | null>) {
         return;
       }
       const passage = readSelection(contentRef.current, false, event);
-      if (passage) releasedRange = window.getSelection()?.getRangeAt(0);
+      const current = window.getSelection();
+      if (passage && current) {
+        const { anchorNode, anchorOffset, focusNode, focusOffset } = current;
+        released = { anchorNode, anchorOffset, focusNode, focusOffset };
+      }
       setSelection(passage);
     };
     const onKey = (event: KeyboardEvent) => {

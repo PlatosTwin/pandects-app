@@ -229,6 +229,21 @@ describe("AgreementReader excerpts", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("pins the adjusted text when the browser updates a released range in place", async () => {
+    mocks.user = { id: "user1" };
+    renderReader("/agreements/A");
+    await documentRendered();
+    const text = screen.getByText("Access text.");
+    fireEvent.pointerDown(text, { pointerType: "mouse" });
+    selectReaderText();
+    fireEvent.pointerUp(text, { pointerType: "mouse", clientX: 262, clientY: 252 });
+    const range = window.getSelection()!.getRangeAt(0);
+    range.setEnd(text.firstChild!, "Access".length);
+    fireEvent(document, new Event("selectionchange"));
+    fireEvent.click(screen.getByRole("button", { name: "Pin to top" }));
+    expect(screen.getByRole("region", { name: "Pinned excerpts" }).textContent).toBe("Access");
+  });
+
   it("anchors keyboard selections to the end of the last line", async () => {
     mocks.user = { id: "user1" };
     renderReader("/agreements/A");
