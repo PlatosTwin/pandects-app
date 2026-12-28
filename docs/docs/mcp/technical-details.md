@@ -83,6 +83,8 @@ If the hash changes between pages, start the search over. For a complete analysi
 
 Call `get_agreements_summary` without arguments. Record the retrieval date alongside the totals.
 
+For a verified release, Pandects reuses section totals and lists of industry codes and deal categories for up to 60 seconds. A release change forces a fresh lookup. Party and counsel names are queried separately.
+
 | Field | Coverage |
 | --- | --- |
 | `agreements` | Publicly eligible agreements with a retrievable latest XML version. |
