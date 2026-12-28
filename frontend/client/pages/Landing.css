@@ -156,6 +156,7 @@
     letter-spacing: -0.035em;
   }
   a, button { color: var(--ice); }
+  figcaption a { color: inherit; }
   a:hover, button:hover { color: white; text-decoration: underline; text-underline-offset: 4px; }
   button { min-height: 44px; text-decoration: underline; }
   :is(a, button):focus-visible { outline: 2px solid white; outline-offset: 3px; }

@@ -14,10 +14,9 @@ sidebar_position: 5
 # Changelog
 
 Change history for the public Pandects database dumps, the REST API, and the
-MCP surface. Each release corresponds to one published bulk dump; the
-`SHA-256` line matches the `X-Pandects-Dump-Hash` header the API returns on
-every response, so you can tell exactly which changes the data you are
-querying includes.
+MCP server. Each release corresponds to one published bulk dump. Match its
+`SHA-256` to the API's `X-Pandects-Dump-Hash` response header to identify
+the release. The API can omit this header if the manifest is unavailable.
 
 Machine-readable formats:
 

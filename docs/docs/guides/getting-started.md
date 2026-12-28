@@ -1,13 +1,14 @@
 ---
 id: getting-started
-title: Getting Started
-description: Base URL, response format, and first API calls.
+title: Getting started with the Pandects REST API
+sidebar_label: Getting Started
+description: Search SEC-filed M&A agreements and sections with curl. Learn when to use an API key, how to page through results and how to identify a data release.
 sidebar_position: 1
 ---
 
-# Getting Started
+# Getting started with the Pandects REST API
 
-Pandects exposes a public, read-only REST API for searching agreements and reading full agreement or section text.
+Use the REST API to search SEC-filed M&A agreements and read section text as JSON. For a local copy of the dataset, [download the MariaDB dump](https://pandects.org/bulk-data). To work in an AI client, [connect via MCP](../mcp/setup.md).
 
 ## Base URL
 
@@ -15,47 +16,44 @@ Pandects exposes a public, read-only REST API for searching agreements and readi
 https://api.pandects.org
 ```
 
-All API routes are versioned under `/v1`.
+The public data endpoints use the `/v1` prefix.
 
 ## First request
+
+Try [section search](../pandects/list-sections.api.mdx) without an API key:
 
 ```bash
 curl "https://api.pandects.org/v1/sections?page=1&page_size=10"
 ```
 
-The API returns JSON and standard HTTP status codes.
+Each item in `results` has a `section_uuid` and an `agreement_uuid`. Use these IDs to [fetch the section or its agreement](./request-patterns.md). Check `has_next` before requesting another page. If `total_count_is_approximate` is true, the total is an estimate.
+
+## API keys and access
+
+For `/v1/sections` and `/v1/search/agreements`, the maximum page size is 10 for anonymous requests and 100 for authenticated requests. The API reduces larger requests to the limit. Check `page_size` in the response for the size it used.
+
+To authenticate a script, sign in to [your account](https://pandects.org/account), then select **New key** under **API keys**. Copy the key while it is visible and keep it in the `PANDECTS_API_KEY` environment variable. Send it in the `X-API-Key` header:
+
+```bash
+curl -H "X-API-Key: $PANDECTS_API_KEY" \
+  "https://api.pandects.org/v1/sections?page_size=25"
+```
+
+Check `access.tier` in this response. It should be `api_key`. Anonymous requests for a single agreement receive redacted XML. [Listing agreements](../pandects/list-agreements.api.mdx) with `include_xml=true` requires authentication.
 
 ## Response conventions
 
 - `200`: request succeeded
-- `422`: invalid request shape or unsupported parameters
-- any other non-`2xx`: an error envelope `{"error": "<code>", "message": "<text>"}`; see [Error Models](./error-model.md) for the codes
+- `422`: a query or path parameter failed validation
+- For errors, check the HTTP status and the `error` field. See [Error Models](./error-model.md) for codes and retry guidance.
 
 ## Data provenance
 
-Every response includes the sha256 hash of the public database dump the data was sourced from. This lets you record exactly which snapshot your queries came from.
+When the API can read the latest dump manifest, it returns the dump's SHA-256 hash in the `X-Pandects-Dump-Hash` header. Save the hash with your results to identify the release.
 
-**Response header** (always present):
+Four endpoints also include `dump_version.hash` and `dump_version.dump_ts` in the JSON response by default: `/v1/sections`, `/v1/agreements`, `/v1/search/agreements` and `/v1/tax-clauses`. Pass `include_dump=false` to omit the body field. This leaves the header unchanged.
 
-```
-X-Pandects-Dump-Hash: 3a7f9b2c...
-```
-
-**Response body** (present by default on `/v1/sections`, `/v1/agreements`, and `/v1/search/agreements`):
-
-```json
-{
-  "results": [...],
-  "dump_version": {
-    "hash": "3a7f9b2c...",
-    "dump_ts": "2025-03-01 04:00:00"
-  }
-}
-```
-
-To omit `dump_version` from the JSON body, pass `?include_dump=false`. The header is always set regardless.
-
-Dataset, schema, and API changes are documented per dump release in the [Changelog](./changelog.md). Match the dump hash from the header against a release's `dump_sha256` (`GET /v1/changelog?dump_sha256=<hash>`) to see exactly which changes the data you are querying includes.
+If the manifest is unavailable, both the header and the body field can be absent. A successful response alone does not identify the release. See [Request Patterns](./request-patterns.md#track-data-provenance-across-requests) for a command that prints the header.
 
 ## For LLMs and agents
 
@@ -68,4 +66,4 @@ Plaintext, machine-readable mirrors of these docs are published for use by codin
 
 ## Next step
 
-Continue with `Request Patterns` for common query combinations and endpoint workflows.
+Try the [API notebooks](https://github.com/PlatosTwin/pandects-app/tree/main/examples) for Python examples. For bulk analysis, the [schema guide](./bulk-data-schema.md) covers the tables and how to load the dump. The [changelog](./changelog.md) tracks changes by release.

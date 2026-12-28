@@ -23,15 +23,17 @@ export function applySeo(seo: SeoHtmlFields): void {
   document.title = seo.title || DEFAULT_TITLE;
 
   for (const { tag, keyAttribute, key, valueAttribute, value } of buildSeoHeadTags(seo)) {
-    document
-      .querySelector(`${tag}[${keyAttribute}="${key}"]`)
-      ?.setAttribute(valueAttribute, value);
+    const element = document.head.querySelector(`${tag}[${keyAttribute}="${key}"]`)
+      ?? document.createElement(tag);
+    element.setAttribute(keyAttribute, key);
+    element.setAttribute(valueAttribute, value);
+    if (!element.isConnected) document.head.append(element);
   }
 
-  const jsonLdScript = document.querySelector<HTMLScriptElement>(
+  const jsonLdScript = document.head.querySelector<HTMLScriptElement>(
     'script[type="application/ld+json"]',
-  );
-  if (jsonLdScript) {
-    jsonLdScript.textContent = seo.jsonLd;
-  }
+  ) ?? document.createElement("script");
+  jsonLdScript.type = "application/ld+json";
+  jsonLdScript.textContent = seo.jsonLd;
+  if (!jsonLdScript.isConnected) document.head.append(jsonLdScript);
 }

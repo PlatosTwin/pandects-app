@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAgreementSummary } from "@/hooks/use-agreement-summary";
 import { formatCount, formatDateValue } from "@/lib/format-utils";
+import { published } from "@/lib/published-release";
 
 const BROWSE_DEALS_HREF = "/search?mode=transactions";
 
@@ -57,7 +58,10 @@ export default function AgreementIndex() {
       layout="data"
       title="Agreement Index"
       description={
-        <span className="prose-copy">Explore our deal dataset.</span>
+        <span className="prose-copy">
+          Coverage of merger and acquisition agreements filed with the SEC since 2000.
+          The filing year can differ from the year a deal was announced or closed.
+        </span>
       }
       actions={
         <Button asChild>
@@ -99,6 +103,18 @@ export default function AgreementIndex() {
       </section>
 
       <AgreementIndexOverview />
+      <div className="prose-copy space-y-2 text-sm text-muted-foreground [&_a]:underline [&_a]:underline-offset-4">
+        {published && (
+          <p>
+            The <Link to="/bulk-data">{formatDateValue(published.version)} release</Link> contains{" "}
+            {formatCount(published.count)} searchable agreements and {formatCount(published.sections)} sections.
+          </p>
+        )}
+        <p>
+          Check <Link to="/sources-methods">sources and methods</Link> before comparing{" "}
+          <Link to="/trends-analyses">M&amp;A trends</Link> or <Link to="/leaderboards">law firm rankings</Link>.
+        </p>
+      </div>
     </PageShell>
   );
 }

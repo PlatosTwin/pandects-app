@@ -78,13 +78,13 @@ function buildJsonLd({ origin, canonical, pageType, pageName, pageDescription })
     url: siteUrl,
     logo: {
       "@type": "ImageObject",
-      url: `${origin}/og.jpg`,
-      width: OG_IMAGE_WIDTH,
-      height: OG_IMAGE_HEIGHT,
+      url: "https://docs.pandects.org/img/pandects-logo-256.png",
+      width: 256,
+      height: 256,
     },
     sameAs: ["https://github.com/PlatosTwin/pandects-app"],
     description:
-      "Open-source M&A research, data, API, taxonomy, and clause analysis platform",
+      "Pandects publishes an open database of merger and acquisition agreements from SEC filings.",
   };
 
   const website = {
@@ -93,6 +93,7 @@ function buildJsonLd({ origin, canonical, pageType, pageName, pageDescription })
     name: "Pandects",
     url: siteUrl,
     publisher: { "@id": organizationId },
+    description: ROUTE_DEFINITION_BY_PATH.get("/").description,
     potentialAction: {
       "@type": "SearchAction",
       target: {
@@ -103,63 +104,43 @@ function buildJsonLd({ origin, canonical, pageType, pageName, pageDescription })
     },
   };
 
-  const page =
-    pageType === "WebSite"
-      ? {
-          "@type": "WebSite",
-          "@id": `${siteUrl}#website-home`,
-          name: pageName,
-          url: siteUrl,
-          description: pageDescription,
-          publisher: { "@id": organizationId },
-        }
-      : {
-          "@type": pageType,
-          "@id": `${canonical}#webpage`,
-          name: pageName,
-          url: canonical,
-          description: pageDescription,
-          isPartOf: { "@id": websiteId },
-          about: { "@id": organizationId },
-          inLanguage: "en-US",
-        };
+  const graph = [organization, website];
+  const isDataset = canonical === `${origin}/bulk-data`;
+  if (pageType !== "WebSite") {
+    graph.push({
+      "@type": pageType,
+      "@id": `${canonical}#webpage`,
+      name: pageName,
+      url: canonical,
+      description: pageDescription,
+      isPartOf: { "@id": websiteId },
+      ...(isDataset && { mainEntity: { "@id": `${canonical}#dataset` } }),
+      inLanguage: "en-US",
+    });
+  }
 
-  const graph = [organization, website, page];
-
-  if (canonical.includes("/bulk-data")) {
+  if (isDataset) {
     graph.push({
       "@type": "Dataset",
       "@id": `${canonical}#dataset`,
       name: "Pandects M&A Agreement Dataset",
       description:
-        "Structured M&A agreement data from SEC EDGAR with tagged clauses, extracted terms, metadata, and taxonomy coverage for research and API workflows.",
+        "Merger and acquisition agreements filed as SEC EDGAR exhibits since 2000, with full text, deal terms, counsel, sections and partial clause labels.",
       url: canonical,
-      keywords: [
-        "open-source",
-        "data API",
-        "M&A",
-        "merger agreements",
-        "taxonomy",
-        "clauses",
-        "SEC EDGAR",
-        "definitive agreements",
-        "acquisition agreements",
-        "legal research",
-        "contract analysis",
-      ],
-      license: `${origin}/license`,
+      mainEntityOfPage: { "@id": `${canonical}#webpage` },
+      keywords: ["merger agreements", "acquisition agreements", "M&A", "SEC EDGAR"],
+      license: `${origin}/license/data`,
       creator: { "@id": organizationId },
       publisher: { "@id": organizationId },
-      isPartOf: { "@id": websiteId },
+      citation: "https://papers.ssrn.com/sol3/papers.cfm?abstract_id=6653778",
+      isBasedOn: "https://www.sec.gov/edgar/search/",
+      isAccessibleForFree: true,
+      temporalCoverage: "2000/..",
       distribution: {
         "@type": "DataDownload",
-        encodingFormat: "CSV",
-        contentUrl: canonical,
-      },
-      temporalCoverage: "2010/..",
-      spatialCoverage: {
-        "@type": "Country",
-        name: "United States",
+        name: "MariaDB SQL dump (gzip)",
+        encodingFormat: "application/gzip",
+        contentUrl: "https://bulk.pandects.org/dumps/latest.sql.gz",
       },
     });
   }
@@ -249,7 +230,6 @@ function buildSeoHeadTags(seo) {
     meta("name", "bingbot", seo.robots),
     meta("property", "og:type", "website"),
     meta("property", "og:locale", "en_US"),
-    meta("property", "og:locale:alternate", "en_US"),
     meta("property", "og:site_name", "Pandects"),
     meta("property", "og:title", seo.title),
     meta("property", "og:description", seo.description),

@@ -6,7 +6,7 @@ import { ROUTE_MANIFEST } from "../shared/route-manifest.mjs";
 
 // nginx.conf answers a path that ends in a slash with a 301 to the same path
 // without it. Without that, /about/ falls through to `location /` and serves
-// index.html with the home page's canonical link and index,follow.
+// the noindex shell instead of the prerendered About page.
 
 const frontendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const nginxConf = fs.readFileSync(path.join(frontendRoot, "nginx.conf"), "utf8");

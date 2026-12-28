@@ -128,7 +128,8 @@ describe("Daylight homepage", () => {
       })),
     });
     renderPage();
-    expect(screen.getByText("MariaDB · 3.84 GB compressed")).toBeTruthy();
+    expect(screen.getByText("Free · MariaDB · 3.84 GB compressed")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Agreements by year" }).getAttribute("href")).toBe("/agreement-index");
     const table = within(screen.getByRole("table", { name: "Bulk releases" }));
     expect(table.getAllByRole("row")).toHaveLength(4);
     expect(table.getByRole("link").getAttribute("href")).toBe("/dated");

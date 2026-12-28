@@ -1,8 +1,12 @@
 # Pandects
 
-Pandects is an open-source M&A agreement research platform. This repository contains the public web application, Flask API, documentation site, ETL pipelines, email templates, and deployment helpers that power [pandects.org](https://pandects.org).
+[Pandects](https://pandects.org) is an open dataset of M&A agreements from SEC filings. It includes the full text, deal terms, counsel and section labels.
 
-This repo is open to outside contributions, but not every subsystem is equally accessible. The intended contributor path is a public-safe local mode that does not require your own MariaDB snapshot or real credentials for Resend, Cloudflare R2, Zitadel, Fly, or other private infrastructure.
+- [Connect via MCP](https://docs.pandects.org/docs/mcp/setup) to use Pandects in Claude, ChatGPT or Codex.
+- [Use the REST API](https://docs.pandects.org/docs/guides/getting-started) to query deals and sections as JSON. See the [example notebooks](examples/README.md).
+- [Download the database](https://pandects.org/bulk-data) to work with a MariaDB snapshot. See the [table and column reference](https://docs.pandects.org/docs/guides/bulk-data-schema).
+
+To contribute, start with the [local setup](#public-safe-local-mode-quickstart). You can run the tests, web app and docs without a MariaDB snapshot or production credentials.
 
 ## Repo layout
 
@@ -15,7 +19,7 @@ This repo is open to outside contributions, but not every subsystem is equally a
 - `emails/`: existing React Email templates plus maintainer-only delivery tooling
 - `bulk/`: maintainer-only bulk export and R2 sync scripts
 - `db/`: maintainer-only Fly deployment config for the main MariaDB instance
-- `branding/`: Shared brand links, tokens, and logo assets
+- `branding/`: shared links, docs colors and master logos
 - `examples/`: public notebooks and API usage examples
 - `pg/`: maintainer notes for Fly Postgres auth DB access
 - `marketplace/`: listing material for MCP server directories
@@ -33,8 +37,8 @@ This repo is open to outside contributions, but not every subsystem is equally a
 
 ### Contributor-friendly in public-safe local mode
 
-- `backend/` when using `SKIP_MAIN_DB_REFLECTION=1`
-- auth-related backend work that can use the default local sqlite auth DB
+- `backend/` with the local settings below
+- auth-related backend work that can use SQLite
 - tests, type checks, docs, and UI work that do not need live private integrations
 
 ### Partially public, operationally maintainer-gated
@@ -54,6 +58,7 @@ For `etl/`, `bulk/`, `db/`, `pg/`, and credential-backed parts of `emails/`, con
 - Node.js 24.x
 - npm 10+ (for `frontend/` and `emails/`)
 - Yarn 1.22 for `docs/` (`corepack enable` provides it)
+- Make for the repository shortcuts
 - `caffeinate` if you want to use the repo's preferred long-running command style on macOS
 
 Optional maintainer tooling:
@@ -77,8 +82,8 @@ cd pandects-app
 Copy only the env files you actually need:
 
 ```bash
-cp backend/.env.example backend/.env
-cp frontend/.env.example frontend/.env.local
+cp -n backend/.env.example backend/.env
+cp -n frontend/.env.example frontend/.env.local
 ```
 
 You do not need real secrets for routine frontend, docs, or most backend test work.
@@ -91,23 +96,25 @@ backend/venv/bin/python -m pip install -r backend/requirements-dev.txt
 SKIP_MAIN_DB_REFLECTION=1 backend/venv/bin/python -m unittest discover -s backend/tests -t . -v
 ```
 
-For local API work that should not touch the main MariaDB schema:
+To run Flask from the repository root, use a local SQLite file for accounts and an empty in-memory database for the main connection. Initialize the account tables before starting Flask.
 
 ```bash
-SKIP_MAIN_DB_REFLECTION=1 FLASK_APP=backend.app backend/venv/bin/flask run --port 5113
+export AUTH_DATABASE_URI="sqlite:///$PWD/backend/auth_dev.sqlite"
+export MAIN_DATABASE_URI=sqlite://
+export SKIP_MAIN_DB_REFLECTION=1
+backend/venv/bin/python -m backend.init_auth_db
+make dev-backend-safe
 ```
 
-Notes:
-
-- The backend loads `backend/.env` automatically.
-- Auth data defaults to a local sqlite database unless you explicitly point it elsewhere.
-- Features that require the real main MariaDB schema or third-party auth/email services are maintainer-only.
+Check [the local health endpoint](http://localhost:5113/healthz). The backend loads `backend/.env` automatically. The exports above override its database settings in this shell. `SKIP_MAIN_DB_REFLECTION` skips loading the main table definitions. Endpoints that query agreements still need the dataset.
 
 ### 3. Frontend
 
+Start a new shell at the repository root.
+
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
@@ -149,7 +156,9 @@ A small contributor-focused `Makefile` is provided:
 - `make docs-build`
 - `make etl-typecheck`
 - `make backend-typecheck`
+- `make backend-lint`
 - `make api-check`
+- `make regen-api`
 - `make frontend-lint`
 - `make etl-test`
 - `make etl-lint`
@@ -205,4 +214,4 @@ When in doubt, prefer work that is fully reproducible in public-safe local mode 
 
 ## License
 
-This project is licensed under the GNU GPLv3. See [LICENSE.md](LICENSE.md).
+The [GPLv3](LICENSE.md) covers the software. See the [license overview](https://pandects.org/license) for the database license and the terms for third-party source materials.

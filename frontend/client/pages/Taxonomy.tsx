@@ -359,10 +359,11 @@ export default function Taxonomy() {
       title="Taxonomy"
       description={
         <>
-          Pull the latest taxonomy via the{" "}
-          <code className="wrap-anywhere font-mono text-sm text-foreground">{endpointPath}</code> API
-          route. See the <ExternalLink href={endpointDocsUrl} className="text-primary underline underline-offset-4">Docs</ExternalLink> for usage
-          details. Labels cover part of the agreements, and the counts include only labeled agreements.
+          Browse M&amp;A clause families and their standard IDs. Counts cover only labeled agreements.
+          Retrieve the taxonomy via{" "}
+          <ExternalLink href={endpointDocsUrl} className="text-primary underline underline-offset-4">
+            <code className="wrap-anywhere font-mono text-sm">{endpointPath}</code>
+          </ExternalLink>.
         </>
       }
       actions={
@@ -387,6 +388,7 @@ export default function Taxonomy() {
               />
               <Input
                 id="taxonomy-search-input"
+                disabled={!hydrated}
                 value={searchQuery}
                 onChange={(event) => {
                   setHasActivatedSearch(true);

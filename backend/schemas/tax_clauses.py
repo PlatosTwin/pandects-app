@@ -125,7 +125,7 @@ class TaxClausesQueryArgsSchema(TaxClausesArgsSchema):
         metadata={
             "description": (
                 "When false, omit `dump_version` from the response body. "
-                "The `X-Pandects-Dump-Hash` response header is always included."
+                "The API still sends the `X-Pandects-Dump-Hash` header when the release manifest is available."
             ),
         },
     )

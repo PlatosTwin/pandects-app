@@ -7,6 +7,7 @@ function defineRoute(route) {
   const robots = route.robots ?? INDEX_FOLLOW;
 
   return {
+    pageDescription: route.description,
     ...route,
     renderStrategy,
     robots,
@@ -19,13 +20,11 @@ function defineRoute(route) {
 const ROUTE_MANIFEST = [
   defineRoute({
     pathname: "/",
-    title: "Pandects - Open-Source M&A Data, Agreement Search, and SEC Dataset",
+    title: "Free M&A Database of SEC Merger Agreements | Pandects",
     description:
-      "Open-source M&A research platform with free access to structured SEC EDGAR merger agreement data, agreement search, clause taxonomy, API access, and downloadable datasets.",
+      "Explore merger and acquisition agreements filed with the SEC since 2000. Connect via MCP, query the REST API or download the full MariaDB database.",
     pageType: "WebSite",
     pageName: "Pandects",
-    pageDescription:
-      "Open-source M&A research platform with structured agreement data, clause taxonomy, API access, and downloadable SEC EDGAR merger agreement datasets.",
     sitemap: true,
     renderStrategy: "prerender",
     prerenderFilename: "index.html",
@@ -62,12 +61,11 @@ const ROUTE_MANIFEST = [
   }),
   defineRoute({
     pathname: "/bulk-data",
-    title: "Bulk M&A Data Downloads | Pandects",
+    title: "Download the M&A Agreement Dataset (SQL) | Pandects",
     description:
-      "Download bulk M&A data exports and SQL dumps from Pandects for research, analysis, and local replication.",
+      "Download free MariaDB dumps of SEC merger and acquisition agreements, deal terms, counsel and sections. Verify a release by checksum and import it locally.",
     pageType: "WebPage",
-    pageName: "Bulk Data",
-    pageDescription: "Download bulk datasets and exports from Pandects for research and analysis.",
+    pageName: "Download the M&A Agreement Dataset (SQL)",
     sitemap: true,
     renderStrategy: "prerender",
     prerenderFilename: "bulk-data.html",
@@ -76,13 +74,11 @@ const ROUTE_MANIFEST = [
   }),
   defineRoute({
     pathname: "/agreement-index",
-    title: "Open-Source M&A Data | Agreement Index | Pandects",
+    title: "SEC M&A Agreement Coverage by Filing Year | Pandects",
     description:
-      "Explore Pandects' open-source M&A dataset: SEC EDGAR merger agreement coverage, dataset totals, processing status, and deal types by filing year.",
+      "Check how many SEC-filed merger and acquisition agreements Pandects covers by year, which have searchable text and how many sections are indexed.",
     pageType: "CollectionPage",
-    pageName: "Open-Source M&A Data Agreement Index",
-    pageDescription:
-      "Explore Pandects' open-source M&A dataset: SEC EDGAR merger agreement coverage, dataset totals, processing status, and deal types by filing year.",
+    pageName: "SEC M&A Agreement Coverage by Filing Year",
     sitemap: true,
     renderStrategy: "prerender",
     prerenderFilename: "agreement-index.html",
@@ -91,13 +87,11 @@ const ROUTE_MANIFEST = [
   }),
   defineRoute({
     pathname: "/sources-methods",
-    title: "Sources & Methods | Pandects",
+    title: "How Pandects Builds Its M&A Database | Pandects",
     description:
-      "Learn where Pandects data comes from and how it is processed into structured datasets.",
+      "See how Pandects selects SEC EDGAR exhibits, extracts merger agreement text and classifies clauses. Check coverage limits before interpreting results.",
     pageType: "TechArticle",
-    pageName: "Sources & Methods",
-    pageDescription:
-      "Learn where Pandects data comes from and how it is processed into structured datasets.",
+    pageName: "How Pandects Builds Its M&A Database",
     sitemap: true,
     renderStrategy: "prerender",
     prerenderFilename: "sources-methods.html",
@@ -106,13 +100,11 @@ const ROUTE_MANIFEST = [
   }),
   defineRoute({
     pathname: "/xml-schema",
-    title: "XML Schema | Pandects",
+    title: "Merger Agreement XML Schema | Pandects",
     description:
-      "Reference the Pandects XML schema for agreement exports, including structure and element definitions.",
+      "Read the XML structure of SEC-filed M&A agreements in Pandects, including the elements that identify articles and sections.",
     pageType: "TechArticle",
-    pageName: "XML Schema",
-    pageDescription:
-      "Reference the Pandects XML schema for agreement exports, including structure and element definitions.",
+    pageName: "Merger Agreement XML Schema",
     sitemap: true,
     renderStrategy: "prerender",
     prerenderFilename: "xml-schema.html",
@@ -121,11 +113,11 @@ const ROUTE_MANIFEST = [
   }),
   defineRoute({
     pathname: "/taxonomy",
-    title: "Taxonomy | Pandects",
-    description: "Explore the Pandects clause taxonomy with standard IDs across three levels.",
+    title: "M&A Agreement Clause Taxonomy | Pandects",
+    description:
+      "Browse clause families and standard IDs for merger agreements. Check label coverage and use the taxonomy to filter section searches in the API.",
     pageType: "CollectionPage",
-    pageName: "Taxonomy",
-    pageDescription: "Explore the Pandects clause taxonomy with standard IDs across three levels.",
+    pageName: "M&A Agreement Clause Taxonomy",
     sitemap: true,
     renderStrategy: "prerender",
     prerenderFilename: "taxonomy.html",
@@ -134,13 +126,11 @@ const ROUTE_MANIFEST = [
   }),
   defineRoute({
     pathname: "/leaderboards",
-    title: "Leaderboards | Pandects",
+    title: "M&A Law Firm Rankings by Deal Count and Value | Pandects",
     description:
-      "Compare top buy-side and sell-side counsel by deal count or transaction value across the Pandects agreement dataset.",
+      "Compare law firms advising buyers and targets in SEC-filed M&A agreements. Rank counsel by number of agreements or total transaction value by filing year.",
     pageType: "CollectionPage",
-    pageName: "Leaderboards",
-    pageDescription:
-      "Compare top buy-side and sell-side counsel by deal count or transaction value across the Pandects agreement dataset.",
+    pageName: "M&A Law Firm Rankings by Deal Count and Value",
     sitemap: true,
     renderStrategy: "prerender",
     prerenderFilename: "leaderboards.html",
@@ -149,13 +139,11 @@ const ROUTE_MANIFEST = [
   }),
   defineRoute({
     pathname: "/trends-analyses",
-    title: "Trends & Analyses | Pandects",
+    title: "M&A Trends by Buyer, Target and Industry | Pandects",
     description:
-      "Explore ownership structure and industry trend visualizations across the Pandects M&A agreement dataset.",
+      "Explore SEC-filed M&A agreements by filing year. Compare public and private targets, buyer types and the industries of acquirers and targets.",
     pageType: "CollectionPage",
-    pageName: "Trends & Analyses",
-    pageDescription:
-      "Explore ownership structure and industry trend visualizations across the Pandects M&A agreement dataset.",
+    pageName: "M&A Trends by Buyer, Target and Industry",
     sitemap: true,
     renderStrategy: "prerender",
     prerenderFilename: "trends-analyses.html",
@@ -164,13 +152,11 @@ const ROUTE_MANIFEST = [
   }),
   defineRoute({
     pathname: "/about",
-    title: "About | Pandects",
+    title: "About the Pandects M&A Database | Pandects",
     description:
-      "Learn how Pandects builds open-source M&A research infrastructure around agreement data, API access, taxonomy design, and clause-level analysis.",
+      "Learn who builds Pandects, what the free M&A database covers, how to access SEC agreement data and how to cite it in research.",
     pageType: "AboutPage",
-    pageName: "About",
-    pageDescription:
-      "Learn how Pandects builds open-source M&A research infrastructure around agreement data, API access, taxonomy design, and clause-level analysis.",
+    pageName: "About the Pandects M&A Database",
     sitemap: true,
     renderStrategy: "prerender",
     prerenderFilename: "about.html",
