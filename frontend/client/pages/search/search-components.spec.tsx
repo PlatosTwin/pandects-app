@@ -21,6 +21,7 @@ import { createEmptySearchFilters } from "@/lib/url-params";
 import { SearchReturn, useSearchReturn } from "./search-return";
 import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
 import { parseAgreementOrigin } from "@/lib/agreement-links";
+import { ClampedText } from "./ResultBits";
 import { keywordHighlightPattern } from "./Highlight";
 import type { SearchResult } from "@shared/sections";
 import type { TransactionSearchResult } from "@shared/transactions";
@@ -209,6 +210,14 @@ describe("SearchResultsTable (sections)", () => {
       section({ section_uuid: "fee", agreement_uuid: "B", section_title: "9.5 Reverse Termination Fee" }),
     ], { highlightPattern: keywordHighlightPattern("termination fee", "all_terms"), matchMode: "all_terms" });
     expect(screen.queryByText("Heading match in this agreement")).toBeNull();
+  });
+
+  it("keeps the synthetic ellipsis out of saved highlights at the preview boundary", () => {
+    const prefix = "Opening words outside the preview. ".repeat(5);
+    const { container } = render(<ClampedText text={prefix + "Buyer pays the fee."}
+      pattern={keywordHighlightPattern("fee")} saved={[{ start: prefix.length - 5, end: prefix.length + 5 }]} />);
+    expect(container.querySelector("span")?.textContent).toBe("Buyer");
+    expect(container.textContent).toMatch(/^… Buyer pays the fee/);
   });
 
   it("keeps the entire hit near the start on compact rows and restores all text on expansion", () => {

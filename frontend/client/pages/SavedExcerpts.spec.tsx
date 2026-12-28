@@ -127,6 +127,30 @@ describe("Saved excerpts", () => {
     expect(fetchSectionDetailsBatch).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps a new section pending while the previous batch still supplies clause names", async () => {
+    const first = {
+      section_uuid: "s1", agreement_uuid: "a1", section_title: "Survival", article_title: null, xml: null,
+      section_standard_id: ["survival"], standard_id_labels: { survival: "Survival Period" },
+    };
+    let finish!: (value: { s1: typeof first; s2: typeof first }) => void;
+    vi.mocked(fetchSectionDetailsBatch)
+      .mockResolvedValueOnce({ s1: first })
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const { client } = renderPage();
+    const byType = await screen.findByRole("radio", { name: "By clause type" });
+    await waitFor(() => expect(byType).toHaveProperty("disabled", false));
+    fireEvent.click(byType);
+    expect(screen.getByRole("heading", { name: "Survival Period" })).toBeTruthy();
+    client.setQueryData(keys.favorites.excerpts("reader"), [excerpt,
+      { ...excerpt, id: "f2", context: { ...excerpt.context, section_uuid: "s2" } },
+    ]);
+    expect(await screen.findByRole("heading", { name: "Loading clause types…" })).toBeTruthy();
+    expect(screen.queryByText("Clause type unavailable")).toBeNull();
+    finish({ s1: first, s2: { ...first, section_uuid: "s2" } });
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Loading clause types…" })).toBeNull());
+    expect(screen.getAllByRole("blockquote")).toHaveLength(2);
+  });
+
   it("preserves excerpts from unavailable sections without treating them as unlabeled", async () => {
     vi.mocked(fetchSectionDetailsBatch).mockResolvedValueOnce({ s1: null });
     renderPage();

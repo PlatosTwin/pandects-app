@@ -79,9 +79,10 @@ function useExcerptIndex(favorites: Favorite[]) {
     placeholderData: keepPreviousData,
     staleTime: 5 * 60 * 1000,
   });
-  const index = useMemo(() => indexExcerpts(favorites, agreements.data ?? {}, sections.data ?? {}),
-    [favorites, agreements.data, sections.data]);
-  return { index, loading: sections.isLoading };
+  const loading = sectionIds.length > 0 && (sections.isPending || sections.isPlaceholderData);
+  const index = useMemo(() => indexExcerpts(favorites, agreements.data ?? {}, sections.data ?? {}, loading),
+    [favorites, agreements.data, sections.data, loading]);
+  return { index, loading };
 }
 
 function Collection({ favorites, userId }: { favorites: Favorite[]; userId: string }) {

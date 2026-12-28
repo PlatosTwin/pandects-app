@@ -115,7 +115,7 @@ export function ClampedText({
 
   const clampClass = lines === 3 ? "line-clamp-3" : lines === 4 ? "line-clamp-4" : "line-clamp-6";
   const start = expanded ? 0 : previewStart(text, pattern, lines === 3 ? 36 : 72);
-  const shown = start > 0 ? `… ${text.slice(start).trimStart()}` : text;
+  const shown = start > 0 ? text.slice(start).trimStart() : text;
   return (
     <div className={className}>
       <div
@@ -125,6 +125,7 @@ export function ClampedText({
           !expanded && clampClass,
         )}
       >
+        {start > 0 && "… "}
         <Highlight text={shown} pattern={pattern ?? null} saved={saved} offset={text.length - shown.length} />
       </div>
       {overflowing || expanded || start > 0 ? (

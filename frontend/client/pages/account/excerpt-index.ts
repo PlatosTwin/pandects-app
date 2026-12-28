@@ -10,6 +10,7 @@ export function indexExcerpts(
   favorites: Favorite[],
   agreements: Record<string, AgreementMetadata | null>,
   sections: Record<string, SectionDetails | null>,
+  loading: boolean,
 ) {
   const labels = new Map<string, string>();
   const rows = favorites.map((fav) => {
@@ -23,7 +24,10 @@ export function indexExcerpts(
     const types = [...new Set(section?.section_standard_id)];
     for (const id of types) labels.set(id, section?.standard_id_labels[id] || id);
     if (!types.length) {
-      if (sectionId && !section) {
+      if (sectionId && loading && !Object.hasOwn(sections, sectionId)) {
+        labels.set(":pending", "Loading clause types…");
+        types.push(":pending");
+      } else if (sectionId && !section) {
         labels.set(":missing", "Clause type unavailable");
         types.push(":missing");
       } else {
@@ -47,9 +51,17 @@ export function indexExcerpts(
   // Separate taxonomy branches can use the same label. Keep each ID selectable.
   const frequency = new Map<string, number>();
   for (const label of labels.values()) frequency.set(label, (frequency.get(label) ?? 0) + 1);
-  const choices = Array.from(labels, ([id, name]) => [
-    id, frequency.get(name) === 1 ? name : `${name} (${id})`,
-  ] as const);
+  const used = new Set(labels.values());
+  const choices = Array.from(labels, ([id, name]) => {
+    let label = name;
+    if (frequency.get(name) !== 1) {
+      const base = `${name} (${id})`;
+      label = base;
+      for (let n = 2; used.has(label); n++) label = `${base} (${n})`;
+      used.add(label);
+    }
+    return [id, label] as const;
+  });
   return {
     rows,
     labels: Object.fromEntries(choices),

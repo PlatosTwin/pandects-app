@@ -44,6 +44,17 @@ function renderSearch(url: string, tier: "user" | "anonymous" = "user") {
   }).result;
 }
 
+it("keeps every clause change in a single picker action", () => {
+  const state = renderSearch("/search");
+  act(() => {
+    state.current.onToggleFilterValue("clauseType", "parent");
+    state.current.onToggleFilterValue("clauseType", "parent");
+    state.current.onToggleFilterValue("clauseType", "child1");
+    state.current.onToggleFilterValue("clauseType", "child2");
+  });
+  expect(state.current.filters.clauseType).toEqual(["child1", "child2"]);
+});
+
 it("keeps an anonymous Deals page in the same place after signing in", async () => {
   const guest = renderSearch("/search?mode=transactions", "anonymous");
   await waitFor(() => expect(guest.current.active.pageSize).toBe(10));
