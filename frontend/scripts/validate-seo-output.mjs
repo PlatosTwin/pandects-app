@@ -69,8 +69,8 @@ for (const route of PRERENDER_ROUTES) {
         for (const [i, side] of [leaders.buy_side, leaders.sell_side].entries()) {
           const table = tables[i] ?? "";
           assert(rows(table) === side.top_by_count.length + 1 && side.top_by_count.every(row =>
-            table.includes(escapeRegExpText(row.counsel)) && table.includes(`>${count(row.deal_count)}</td>`)),
-          "Missing all-time counsel rankings.");
+            table.includes(escapeHtmlText(row.counsel)) && table.includes(`>${count(row.deal_count)}</td>`)),
+            "Missing all-time counsel rankings.");
         }
       }
     }
@@ -111,7 +111,7 @@ for (const route of PRERENDER_ROUTES) {
     countMatches(html, /<script type="application\/ld\+json">/g) === 1,
     `${route.pathname} should have exactly one JSON-LD script.`,
   );
-  assert(html.includes(`<title>${escapeRegExpText(route.title)}</title>`) || html.includes(`<title>${route.title}</title>`),
+  assert(html.includes(`<title>${escapeHtmlText(route.title)}</title>`) || html.includes(`<title>${route.title}</title>`),
     `${route.pathname} prerendered output is missing the route title.`);
 }
 
@@ -135,9 +135,11 @@ function countMatches(value, pattern) {
   return [...value.matchAll(pattern)].length;
 }
 
-function escapeRegExpText(value) {
+function escapeHtmlText(value) {
   return value
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#x27;");
 }

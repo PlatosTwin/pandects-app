@@ -10,10 +10,18 @@ import { useAgreementSummary } from "@/hooks/use-agreement-summary";
 import { formatCount, formatDateValue } from "@/lib/format-utils";
 import { forPublishedRelease, published } from "@/lib/published-release";
 import figures from "@/data/agreement-index.json";
-import type { AgreementStatusSummaryResponse } from "@shared/insights";
 
 const BROWSE_DEALS_HREF = "/search?mode=transactions";
-const snapshot = forPublishedRelease(figures);
+const release = forPublishedRelease(figures);
+const initialStatus = release && {
+  ...release.status,
+  years: release.status.years.map(({ color, ...row }) => {
+    if (color !== "green" && color !== "yellow" && color !== "red" && color !== "gray") {
+      throw new Error("Invalid status in published figures");
+    }
+    return { ...row, color } as const;
+  }),
+};
 
 // Unlike formatCount in format-utils, shows "—" (not "0") for a missing value.
 const formatCountOrDash = (value: number | null | undefined) =>
@@ -50,7 +58,12 @@ function DatasetTotal({
 
 export default function AgreementIndex() {
   const { summary: live, isLoading: pending, error } = useAgreementSummary();
-  const summary = live ?? (pending ? snapshot?.summary : undefined);
+  const summary = live ?? (pending ? release?.summary : undefined);
+  const coverageChanged = live && release && (
+    live.processed_agreements !== release.summary.processed_agreements ||
+    live.sections !== release.summary.sections ||
+    live.latest_filing_date !== release.summary.latest_filing_date
+  );
   const isLoading = pending && !summary;
   // Processed agreements are the ones users can browse and search.
   const processed = error ? null : (summary?.processed_agreements ?? null);
@@ -108,8 +121,8 @@ export default function AgreementIndex() {
       </section>
 
       <AgreementIndexOverview
-        initialStatus={snapshot?.status as AgreementStatusSummaryResponse | undefined}
-        initialDealTypes={snapshot?.dealTypes}
+        initialStatus={coverageChanged ? undefined : initialStatus}
+        initialDealTypes={coverageChanged ? undefined : release?.dealTypes}
       />
       <div className="prose-copy space-y-2 pt-6 text-sm text-muted-foreground sm:pt-8 [&_a]:underline [&_a]:underline-offset-4">
         {published && (

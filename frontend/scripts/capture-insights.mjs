@@ -1,6 +1,8 @@
 // Run explicitly after a public release. Builds only read the checked-in files.
 import assert from "node:assert/strict";
+import { realpathSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
 import { releaseDefines } from "./published-release.ts";
 
 const { count, sections, dumps } = JSON.parse(releaseDefines.__PUBLISHED_RELEASE__);
@@ -60,11 +62,12 @@ export async function capture(request = fetch) {
   };
 }
 
-if (import.meta.main) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const files = await capture();
   const dir = new URL("../client/data/", import.meta.url);
   await mkdir(dir, { recursive: true });
   for (const [name, data] of Object.entries(files)) {
     await writeFile(new URL(`${name}.json`, dir), JSON.stringify(data, null, 2) + "\n");
+    console.log(`Wrote client/data/${name}.json for ${dumps[0].timestamp}`);
   }
 }

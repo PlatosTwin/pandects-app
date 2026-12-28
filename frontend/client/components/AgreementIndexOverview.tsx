@@ -125,12 +125,6 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
   const statusSummaryTaxonomyCoveredSections =
     statusSummaryData?.taxonomy_covered_sections ?? null;
   const statusSummaryTaxonomyCoveragePct = statusSummaryData?.taxonomy_coverage_pct ?? null;
-  const dealTypeSummaryQuery = useAgreementDealTypesSummary({ enabled: dealTypesPanelNear });
-  const deals = dealTypeSummaryQuery.data ?? (dealTypeSummaryQuery.error ? undefined : initialDealTypes);
-  const dealTypeSummary = deals?.years ?? EMPTY_DEAL_TYPE_ROWS;
-  const dealTypeSummaryLoading = dealTypeSummaryQuery.isLoading && !deals;
-  const dealTypeSummaryLoaded = dealTypeSummaryQuery.isLoaded || !!deals;
-  const dealTypeSummaryError = dealTypeSummaryQuery.error;
 
   const stagedChartData = useMemo(
     () => buildStagedChartData(statusSummary),
@@ -140,6 +134,17 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
     () => sumStagedTotals(stagedChartData),
     [stagedChartData],
   );
+  // The public API can move to the next release while the static site is deploying.
+  const refreshDeals = !!(initialStatus && initialDealTypes && statusSummaryQuery.data && (
+    statusSummaryQuery.data.latest_filing_date !== initialStatus.latest_filing_date ||
+    stagedTotals.processed !== initialDealTypes.years.reduce((sum, row) => sum + row.count, 0)
+  ));
+  const dealTypeSummaryQuery = useAgreementDealTypesSummary({ enabled: dealTypesPanelNear || refreshDeals });
+  const dealTypeSummaryError = dealTypeSummaryQuery.error;
+  const deals = dealTypeSummaryQuery.data ?? (dealTypeSummaryError || refreshDeals ? undefined : initialDealTypes);
+  const dealTypeSummary = deals?.years ?? EMPTY_DEAL_TYPE_ROWS;
+  const dealTypeSummaryLoading = dealTypeSummaryQuery.isLoading && !deals;
+  const dealTypeSummaryLoaded = dealTypeSummaryQuery.isLoaded || !!deals;
   const stagedSummaryMetrics = useMemo(
     () =>
       buildStagedSummaryMetrics({

@@ -1,6 +1,8 @@
 // Run with node scripts/sample-agreements.mjs while the API serves this release.
 // Builds and tests use the checked-in CSV and never call the API.
+import { realpathSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
 import dumps from "./published-dumps.json" with { type: "json" };
 
 const edition = "public_2026-12-26_21-31-56";
@@ -52,9 +54,11 @@ export async function sampleCsv(request = fetch) {
   return lines.join("\n") + "\n";
 }
 
-if (import.meta.main) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const csv = await sampleCsv();
   const dir = new URL("../public/sample/", import.meta.url);
   await mkdir(dir, { recursive: true });
-  await writeFile(new URL(`pandects-agreements-${edition.slice(7, 17)}.csv`, dir), csv);
+  const file = `pandects-agreements-${edition.slice(7, 17)}.csv`;
+  await writeFile(new URL(file, dir), csv);
+  console.log(`Wrote public/sample/${file}`);
 }
