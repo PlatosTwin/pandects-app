@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useSavedExcerpts } from "@/hooks/use-saved-excerpts";
 import { cn } from "@/lib/utils";
-import { isExcerptLocation, type ExcerptLocation } from "./excerpt-location";
+import { isExcerptLocation, regionNames, type ExcerptLocation } from "./excerpt-location";
 import { source, useExcerptMarks, type SavedPassage } from "./use-excerpt-marks";
 import type { ExcerptPins } from "./use-excerpt-pins";
 
@@ -20,11 +20,6 @@ interface Props {
   onGoToSection: (uuid: string) => void;
   onGoToExcerpt: (location: ExcerptLocation, section: string | null, quote: string) => void;
 }
-
-const regionNames: Record<string, string> = {
-  frontMatter: "Front matter", tableOfContents: "Table of contents",
-  body: "Agreement text", sigPages: "Signature pages", backMatter: "Back matter",
-};
 
 const panel = "max-h-[min(65dvh,32rem)] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto overscroll-contain p-0 text-sm";
 
@@ -45,7 +40,9 @@ export function ReaderSavedExcerpts({ pins, userId, agreementUuid, requestedId, 
 
   const byId = useMemo(() => new Map(passages.map(p => [p.favorite.id, p])), [passages]);
   const openWord = useCallback((id: string) => setOpen({ id, single: true }), []);
-  const margin = useExcerptMarks(contentRef, passages, openWord);
+  const [hovered, setHovered] = useState<string | null>(null);
+  const [focused, setFocused] = useState<string | null>(null);
+  const margin = useExcerptMarks(contentRef, passages, openWord, hovered ?? focused);
   const jump = useCallback((passage: SavedPassage) => {
     const location = contentRef.current && source(contentRef.current, passage);
     if (location) onGoToExcerpt(location, passage.section, passage.quote);
@@ -151,6 +148,12 @@ export function ReaderSavedExcerpts({ pins, userId, agreementUuid, requestedId, 
                 onOpenChange={next => setOpen(next ? { id: ids[0], single: false } : null)}>
                 <PopoverTrigger asChild>
                   <button type="button" style={{ top }} title={label} aria-label={label}
+                    onMouseEnter={() => setHovered(ids[0])}
+                    onMouseLeave={() => setHovered(null)}
+                    onFocus={event => {
+                      if (event.currentTarget.matches(":focus-visible")) setFocused(ids[0]);
+                    }}
+                    onBlur={() => setFocused(null)}
                     className="absolute flex h-[26px] w-full -translate-y-1/2 items-center justify-center rounded text-vermilion hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
                     <Bookmark className="size-4 fill-current" aria-hidden="true" />
                     {group.length > 1 && <span className="absolute text-[10px] font-semibold text-white">{group.length}</span>}

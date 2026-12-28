@@ -69,6 +69,10 @@ describe("BulkData", () => {
     expect(link.hasAttribute("download")).toBe(true);
     expect(sample.textContent).toContain("December 26, 2026");
     expect(sample.textContent).toContain("First 10 agreements by UUID");
+    const usage = screen.getByRole("region", { name: "Usage" });
+    expect(within(usage).getByRole("link", { name: /import guide/ }).getAttribute("href"))
+      .toMatch(/\/docs\/guides\/bulk-data-schema#download-verify-and-import$/);
+    expect(usage.textContent).toContain("skip triggers");
   });
 
   it("keeps the latest actions visible but disabled while awaiting the dump", () => {

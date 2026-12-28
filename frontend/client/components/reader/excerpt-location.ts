@@ -4,6 +4,11 @@ const attributes = {
   region: "data-reader-region",
 } as const;
 
+export const regionNames: Record<string, string> = {
+  frontMatter: "Front matter", tableOfContents: "Table of contents",
+  body: "Agreement text", sigPages: "Signature pages", backMatter: "Back matter",
+};
+
 interface TextPoint {
   kind: keyof typeof attributes | "document";
   key: string;

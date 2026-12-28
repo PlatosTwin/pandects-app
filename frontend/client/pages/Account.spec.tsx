@@ -183,7 +183,7 @@ describe("Account page", () => {
   });
 
   it("creates a key with the trimmed name, shows it once, and reloads the data", async () => {
-    await renderAccount(signedIn());
+    const view = await renderAccount(signedIn());
     fireEvent.click(screen.getByRole("button", { name: "New key" }));
     await flush();
     fireEvent.change(screen.getByLabelText("Key name"), { target: { value: "  research  " } });
@@ -198,6 +198,15 @@ describe("Account page", () => {
     const reveal = screen.getByRole("alertdialog");
     expect(within(reveal).getByText("Your new API key")).toBeTruthy();
     expect(within(reveal).getByText("pdx_new_plaintext")).toBeTruthy();
+
+    mocks.auth = { ...signedIn(), user: { id: "u2", email: "other@example.com" } };
+    keysBody = { keys: [] };
+    view.rerender(accountTree());
+    expect(screen.queryByText("pdx_new_plaintext")).toBeNull();
+    expect(screen.queryByText("laptop")).toBeNull();
+    await flush();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.queryByText("old CI")).toBeNull();
   });
 
   it("keeps the create dialog open and shows a toast when creation fails", async () => {

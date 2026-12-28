@@ -71,11 +71,11 @@ export function MatchStrip({
       role="region"
       aria-label="Search matches in this agreement"
       className={cn(
-        "flex h-10 w-full min-w-0 items-center gap-1 rounded-lg border border-primary/20 bg-card pl-3 pr-1 text-sm shadow-raised md:w-[22rem]",
+        "flex h-11 w-full min-w-0 items-center gap-1 text-sm md:h-10 md:gap-0 md:text-[13px] md:max-w-[22rem] md:rounded-md md:border md:border-primary/20 md:bg-card md:pr-1 md:pl-2",
         className,
       )}
     >
-      <span className="flex min-w-0 flex-1 items-center gap-1.5" aria-live="polite" aria-atomic="true" aria-busy={jumping}>
+      <span className="flex min-w-0 flex-1 items-center gap-1.5 md:gap-1" aria-live="polite" aria-atomic="true" aria-busy={jumping}>
         <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-vermilion" aria-hidden="true" />
         <span className={cn("shrink-0 font-medium text-primary", hasMore ? "sr-only" : "max-[380px]:sr-only")}>
           Matched
@@ -94,7 +94,7 @@ export function MatchStrip({
           type="button"
           variant="ghost"
           size="icon"
-          className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
+          className="size-11 shrink-0 text-muted-foreground hover:text-foreground md:size-8"
           onClick={onPrevious}
           aria-label="Previous matched section"
         >
@@ -108,7 +108,7 @@ export function MatchStrip({
           type="button"
           variant="ghost"
           size="icon"
-          className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
+          className="size-11 shrink-0 text-muted-foreground hover:text-foreground md:size-8"
           onClick={onNext}
           aria-label="Next matched section"
         >
@@ -122,7 +122,7 @@ export function MatchStrip({
           type="button"
           variant="ghost"
           size="sm"
-          className="h-8 w-14 shrink-0 px-2 aria-disabled:cursor-wait"
+          className="h-11 w-14 shrink-0 px-2 aria-disabled:cursor-wait md:h-8"
           onClick={loadingMore ? undefined : onLoadMore}
           aria-disabled={loadingMore}
           aria-busy={loadingMore}
@@ -139,7 +139,7 @@ export function MatchStrip({
           asChild
           variant="ghost"
           size="sm"
-          className="h-8 shrink-0 px-2 text-muted-foreground hover:text-foreground"
+          className="h-11 shrink-0 px-2 text-muted-foreground hover:text-foreground md:h-8"
         >
           <Link to={backHref} state={{ fromReader: location.pathname + location.search }}>
             Back to matches
@@ -151,7 +151,7 @@ export function MatchStrip({
         type="button"
         variant="ghost"
         size="icon"
-        className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
+        className="size-11 shrink-0 text-muted-foreground hover:text-foreground md:size-8"
         onClick={onDismiss}
         aria-label="Dismiss match navigation"
       >

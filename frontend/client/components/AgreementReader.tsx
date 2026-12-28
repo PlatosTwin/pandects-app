@@ -55,6 +55,7 @@ import { useOutlineNav } from "@/components/reader/use-outline-nav";
 import { useExcerptPins } from "@/components/reader/use-excerpt-pins";
 import { useReaderFind } from "@/components/reader/use-reader-find";
 import { useReaderHistory } from "@/components/reader/use-reader-history";
+import { decodeXmlEntities } from "@/lib/text-utils";
 import { useReaderJump } from "@/components/reader/use-reader-jump";
 import { useSearchMatches } from "@/components/reader/use-search-matches";
 import { useSectionTypeFilter } from "@/components/reader/use-section-type-filter";
@@ -120,6 +121,7 @@ export function AgreementReader({
 
   const headerRef = useRef<HTMLElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const matchDockRef = useRef<HTMLDivElement>(null);
 
   const xml = agreement?.xml ?? null;
   const docReady = xml !== null && renderedXml === xml;
@@ -139,7 +141,7 @@ export function AgreementReader({
     writeContentsOpen(open);
   }, []);
 
-  const { stickyBottom, stickyBottomRef } = useStickyBottom(headerRef, agreement);
+  const { stickyBottom, measureBottom } = useStickyBottom(headerRef, agreement);
 
   const { activeId: spyActiveId, notifyJump } = useScrollSpy({
     containerRef: contentRef,
@@ -180,7 +182,8 @@ export function AgreementReader({
     scrollToAnchor,
   } = useReaderJump({
     contentRef,
-    stickyBottomRef,
+    measureBottom,
+    matchDockRef,
     overlay,
     notifyJump,
     onJump: closeTocSheet,
@@ -236,6 +239,7 @@ export function AgreementReader({
     findButtonRef,
   } = useReaderFind({
     containerRef: contentRef,
+    matchDockRef,
     topOffset: stickyBottom,
     contentKey: docReady ? renderedXml : null,
   });
@@ -340,12 +344,28 @@ export function AgreementReader({
     />
   ) : null;
 
+  // Reserve the trail while the richer index loads. The XML alone is
+  // enough to show the current heading and keep the jump offset stable.
+  const currentHeading = spyActiveId && docSections.get(spyActiveId)?.title;
+  const headingTrail = spyActiveId && currentHeading
+    ? [{ id: spyActiveId, text: decodeXmlEntities(currentHeading) }]
+    : [];
+
+  const goToExcerpt: typeof scrollToExcerpt = (location, section, quote) => {
+    if (section && matchedSet.has(section)) setCurrentMatchUuid(section);
+    if (location.region !== "body") setShowBodyOnly(false);
+    scrollToExcerpt(location, section, quote);
+  };
+
   const contents = (
     <ReaderContents
       xmlContent={agreement.xml}
       activeItemId={spyActiveId}
       targetSectionUuid={currentMatchUuid ?? undefined}
-      onSectionClick={(uuid) => scrollToSection(uuid)}
+      onSectionClick={(uuid) => {
+        if (matchedSet.has(uuid)) setCurrentMatchUuid(uuid);
+        scrollToSection(uuid);
+      }}
       onAnchorClick={scrollToAnchor}
       sectionTypeOptions={sectionTypeOptions}
       sectionType={sectionType}
@@ -378,7 +398,7 @@ export function AgreementReader({
 
   return (
     <div style={{ overflowX: "clip" }}>
-      {/* The one sticky row. Opaque so body text never shows through. */}
+      {/* Keep the header opaque so body text never shows through. */}
       <ReaderHeader
         headerRef={headerRef}
         agreementUuid={agreementUuid}
@@ -410,9 +430,10 @@ export function AgreementReader({
         hasOverlay={overlay !== null}
         termMode={termMode}
         onTermModeChange={setTermMode}
-        breadcrumb={breadcrumb}
-        onJumpToOutline={jumpToOutline}
-        matchStrip={matchStrip}
+        breadcrumb={breadcrumb ?? (docSections.size ? headingTrail : null)}
+        onJumpToOutline={breadcrumb ? jumpToOutline : scrollToSection}
+        matchStrip={!isMobile && matchStrip}
+        hasPins={pins.items.length > 0}
         savedExcerpts={user && (
           <ReaderSavedExcerpts
             key={JSON.stringify([user.id, agreementUuid])}
@@ -425,8 +446,7 @@ export function AgreementReader({
             onGoToExcerpt={(location, section, quote) => {
               // A cached excerpt may resolve before the queued section jump.
               restoredPositionRef.current = true;
-              if (location.region !== "body") setShowBodyOnly(false);
-              scrollToExcerpt(location, section, quote);
+              goToExcerpt(location, section, quote);
             }}
           />
         )}
@@ -440,10 +460,7 @@ export function AgreementReader({
             acquirer={acquirer}
             contentRef={contentRef}
             onGoToSection={scrollToSection}
-            onGoToExcerpt={({ location, sectionUuid, quote }) => {
-              if (location.region !== "body") setShowBodyOnly(false);
-              scrollToExcerpt(location, sectionUuid, quote);
-            }}
+            onGoToExcerpt={({ location, sectionUuid, quote }) => goToExcerpt(location, sectionUuid, quote)}
           />
         )}
       />
@@ -453,7 +470,7 @@ export function AgreementReader({
         className={cn(
           "app-frame pb-8",
           "print:block print:max-w-none print:px-0 print:py-0",
-          showContentsPanel && "grid grid-cols-[300px_minmax(0,1fr)] gap-8",
+          showContentsPanel && "reader-columns",
         )}
       >
         {showContentsPanel ? (
@@ -511,15 +528,36 @@ export function AgreementReader({
         </div>
       </section>
 
+      {isMobile && docReady && matchStrip && (
+        <div
+          ref={matchDockRef}
+          className="sticky bottom-0 z-30 border-t border-border bg-background px-3 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] print:hidden"
+        >
+          {matchStrip}
+        </div>
+      )}
+
       <Sheet open={tocSheetOpen} onOpenChange={setTocSheetOpen}>
-        <SheetContent side="left" className="w-[min(340px,100vw)] overflow-y-auto p-0">
-          <div className="sticky top-0 border-b border-border bg-background py-3 pl-4 pr-12">
+        <SheetContent
+          side="left"
+          className="flex w-[min(356px,100vw)] flex-col gap-0 overflow-hidden p-0"
+          onOpenAutoFocus={(event) => {
+            const current = (event.target as HTMLElement).querySelector<HTMLElement>('button[aria-current="true"]');
+            if (current) {
+              event.preventDefault();
+              current.focus({ preventScroll: true });
+            }
+          }}
+        >
+          <div className="shrink-0 border-b border-border bg-background py-3 pl-4 pr-12">
             <SheetTitle className="text-base">Contents</SheetTitle>
             <SheetDescription className="sr-only">
               Browse agreement sections and jump to one.
             </SheetDescription>
           </div>
-          <div className="py-2">{contents}</div>
+          <div data-toc-scroller="" className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-2">
+            {contents}
+          </div>
         </SheetContent>
       </Sheet>
 
@@ -541,7 +579,7 @@ export function AgreementReader({
           size="sm"
           className={cn(
             "fixed left-1/2 z-30 -translate-x-1/2 gap-1.5 rounded-full bg-background shadow-overlay print:hidden",
-            showMatchStrip ? "max-md:bottom-20 md:bottom-6" : "bottom-6",
+            showMatchStrip && isMobile ? "bottom-[calc(5rem+env(safe-area-inset-bottom))]" : "bottom-6",
           )}
           onClick={goBack}
         >

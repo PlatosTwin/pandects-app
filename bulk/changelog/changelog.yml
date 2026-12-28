@@ -23,6 +23,14 @@
 # minor = additive/cosmetic.
 
 unreleased:
+- type: pipeline
+  severity: notable
+  summary: 'Public SQL exports omit database triggers, routines and events.'
+  details: >
+    Some triggers referred to the original database or its users and could
+    stop an import into a new database. For earlier downloads, use the
+    import command in the Bulk Data Schema guide to skip these triggers.
+    The tables and their rows are unchanged.
 - type: docs
   severity: minor
   summary: 'Clarify when the API returns the release hash.'

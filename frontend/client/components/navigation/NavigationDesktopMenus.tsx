@@ -49,7 +49,7 @@ function NavigationDesktopMenusComponent({ desktop }: { desktop: boolean }) {
       className={cn(
         topLevelBase,
         isActive(link) && topLevelActive,
-        link === SEARCH_LINK && "justify-center gap-1.5 max-[510px]:size-11 max-[510px]:after:-bottom-2.5",
+        link === SEARCH_LINK && "justify-center gap-1.5 max-[510px]:size-[44px] max-[510px]:after:-bottom-2.5",
       )}
     >
       {link === SEARCH_LINK ? (
@@ -65,7 +65,7 @@ function NavigationDesktopMenusComponent({ desktop }: { desktop: boolean }) {
 
   return (
     <div className="flex flex-1 items-center justify-between gap-4 min-[821px]:ml-[clamp(20px,4vw,65px)]">
-      <div className="hidden items-center gap-4 min-[821px]:flex min-[971px]:gap-[min(2.6vw,38px)]">
+      <div className={cn("hidden items-center gap-4 min-[971px]:gap-[min(2.6vw,38px)]", desktop && "min-[821px]:flex")}>
         {desktop && NAV_GROUPS.map((group) => {
           const groupActive = isGroupActive(group, location.pathname);
           return (
@@ -98,7 +98,7 @@ function NavigationDesktopMenusComponent({ desktop }: { desktop: boolean }) {
             <Button
               variant="ghost"
               size="icon"
-              className="size-11 rounded-md text-muted-foreground hover:text-foreground min-[821px]:size-9 [&_svg]:size-[18px]"
+              className="size-[44px] rounded-md text-muted-foreground hover:text-foreground min-[821px]:size-9 [&_svg]:size-[18px]"
               aria-label="Theme: Light"
             >
               <Sun className="dark:hidden" aria-hidden="true" />

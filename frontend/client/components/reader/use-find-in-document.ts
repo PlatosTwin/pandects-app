@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { RefObject } from "react";
-import { prefersReducedMotion } from "@/lib/scroll";
+import { prefersReducedMotion, readerViewport } from "@/lib/scroll";
 import {
   FIND_CURRENT_ATTR,
   FIND_HIT_ATTR,
@@ -16,6 +16,7 @@ interface UseFindInDocumentOptions {
   containerRef: RefObject<HTMLElement | null>;
   /** Viewport px covered by sticky chrome; hits are scrolled below it. */
   topOffset: number;
+  matchDockRef?: RefObject<HTMLElement | null>;
   /** Identity of the rendered document; a change re-attaches the observer. */
   contentKey?: unknown;
   debounceMs?: number;
@@ -32,13 +33,13 @@ function isDuplicate(term: FindTerm, terms: FindTerm[]) {
   return !!query && terms.some((other) => other.id !== term.id && normalize(other.query) === query);
 }
 
-function scrollHitIntoView(element: HTMLElement, topOffset: number) {
+function scrollHitIntoView(element: HTMLElement, topOffset: number, bottomOffset: number) {
   const rect = element.getBoundingClientRect();
-  const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
-  const visible = rect.top >= topOffset + 8 && rect.bottom <= viewportHeight - 8;
+  const { top, bottom } = readerViewport(topOffset, bottomOffset);
+  const visible = rect.top >= top + 8 && rect.bottom <= bottom - 8;
   if (visible) return;
   // Put the hit a third of the way down the area below the sticky chrome.
-  const target = window.scrollY + rect.top - topOffset - (viewportHeight - topOffset) / 3;
+  const target = window.scrollY + rect.top - top - Math.max(0, bottom - top) / 3;
   window.scrollTo({
     top: Math.max(0, target),
     behavior: prefersReducedMotion() ? "auto" : "smooth",
@@ -49,6 +50,7 @@ function scrollHitIntoView(element: HTMLElement, topOffset: number) {
 export function useFindInDocument({
   containerRef,
   topOffset,
+  matchDockRef,
   contentKey,
   debounceMs = DEBOUNCE_MS,
 }: UseFindInDocumentOptions) {
@@ -140,8 +142,8 @@ export function useFindInDocument({
         ? old
         : { key, count: hits.length, index },
     );
-    if (scroll && hit) scrollHitIntoView(hit, topOffsetRef.current);
-  }, [key]);
+    if (scroll && hit) scrollHitIntoView(hit, topOffsetRef.current, matchDockRef?.current?.offsetHeight ?? 0);
+  }, [key, matchDockRef]);
 
   // Count the selected term in the rendered document. Observe expansion,
   // body-only view changes and term changes that reuse existing mark nodes.
@@ -157,7 +159,8 @@ export function useFindInDocument({
       let index = cursor.current.index;
       if (!hits.length) index = -1;
       else if (initial) {
-        const visible = hits.findIndex((hit) => hit.getBoundingClientRect().top >= topOffsetRef.current);
+        const { top } = readerViewport(topOffsetRef.current, 0);
+        const visible = hits.findIndex((hit) => hit.getBoundingClientRect().top >= top);
         index = Math.max(0, visible);
       } else if (index >= hits.length) index = 0;
       moveTo(hits, index, initial);

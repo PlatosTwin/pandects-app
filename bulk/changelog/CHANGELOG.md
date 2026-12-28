@@ -11,7 +11,7 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-28 changes: 2 breaking, 18 notable, 8 minor.
+29 changes: 2 breaking, 19 notable, 8 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
@@ -19,6 +19,7 @@ the MCP surface. Machine-readable version:
 | API | 1 | 8 | 2 | 11 |
 | MCP | 1 | 9 | 5 | 15 |
 | Docs | – | – | 1 | 1 |
+| Pipeline | – | 1 | – | 1 |
 
 ### Breaking (2)
 
@@ -34,7 +35,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (18)
+### Notable (19)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -111,6 +112,10 @@ the MCP surface. Machine-readable version:
 - **MCP:** MCP section search centers excerpts on the matched wording.
 
   Without explicit snippet_focus_terms, search_sections now uses the same word boundaries, punctuation and prefix matching as REST. The matched_terms field preserves the wording in the section, including completed prefixes.
+
+- **Pipeline:** Public SQL exports omit database triggers, routines and events.
+
+  Some triggers referred to the original database or its users and could stop an import into a new database. For earlier downloads, use the import command in the Bulk Data Schema guide to skip these triggers. The tables and their rows are unchanged.
 
 ### Minor (8)
 

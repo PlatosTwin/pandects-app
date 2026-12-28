@@ -1,7 +1,8 @@
-import { useState, useMemo, useEffect, useRef } from "react";
-import { ChevronDown, ChevronRight, FileText } from "lucide-react";
+import { useState, useMemo, useEffect, useId, useRef } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { decodeXmlEntities } from "@/lib/text-utils";
+import { splitSectionHeading } from "@/lib/section-heading";
 import { logger } from "@/lib/logger";
 import { prefersReducedMotion } from "@/lib/scroll";
 import { TOCItem } from "@shared/agreement";
@@ -66,6 +67,9 @@ const REGION_ITEMS: Array<{ tagName: string; title: string }> = [
   { tagName: "backMatter", title: "Back Matter" },
 ];
 
+const outlineRow =
+  "w-full scroll-mt-20 text-left tracking-[-0.011em] transition-colors hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring max-lg:min-h-11";
+
 export function TableOfContents({
   xmlContent,
   targetSectionUuid,
@@ -84,8 +88,11 @@ export function TableOfContents({
     () => new Set(["region-body"]),
   );
   const rootRef = useRef<HTMLDivElement>(null);
+  const matchNoteId = useId();
   const isPointerOverRef = useRef(false);
   const lastInteractionRef = useRef(0);
+  const positionedRef = useRef(false);
+  const currentId = activeItemId ?? targetSectionUuid;
 
   const allTocItems = useMemo(() => {
     return extractTOCFromXML(xmlContent);
@@ -145,33 +152,61 @@ export function TableOfContents({
   // Keep the active entry visible inside the TOC's scroll container, unless
   // the user is interacting with the TOC themselves.
   useEffect(() => {
-    if (!activeItemId) return;
+    if (!currentId) return;
     const root = rootRef.current;
     if (!root) return;
-    // Wait a frame so an entry revealed by ancestor auto-expand exists.
-    const frame = requestAnimationFrame(() => {
-      if (isPointerOverRef.current) return;
+    const button = root.querySelector<HTMLElement>('[aria-current="true"]');
+    if (!button) return;
+    const keepVisible = (scroller: HTMLElement, smooth: boolean) => {
+      // A drawer opens underneath the pointer. Place its current row once
+      // before letting a stationary pointer pause subsequent scroll-spy moves.
+      if (scroller.scrollHeight <= scroller.clientHeight) return;
+      if (positionedRef.current && isPointerOverRef.current) return;
       if (Date.now() - lastInteractionRef.current < 1000) return;
-      const button = root.querySelector<HTMLElement>('[aria-current="true"]');
-      if (!button) return;
-      const scroller = findScrollContainer(button);
-      if (!scroller) return;
       const scrollerRect = scroller.getBoundingClientRect();
       const buttonRect = button.getBoundingClientRect();
+      // The sticky article heading can wrap to several lines.
+      const heading = button.closest("[data-toc-article]")?.firstElementChild;
+      const inset = heading && heading !== button ? heading.getBoundingClientRect().height : 0;
+      const top = scrollerRect.top + inset + 8;
       let delta = 0;
-      if (buttonRect.top < scrollerRect.top + 8) {
-        delta = buttonRect.top - (scrollerRect.top + 8);
+      if (!positionedRef.current && button === document.activeElement && buttonRect.bottom > scrollerRect.bottom - 8) {
+        delta = buttonRect.top - (top + scrollerRect.bottom - buttonRect.height) / 2;
+      } else if (buttonRect.top < top) {
+        delta = buttonRect.top - top;
       } else if (buttonRect.bottom > scrollerRect.bottom - 8) {
         delta = buttonRect.bottom - (scrollerRect.bottom - 8);
       }
       if (delta === 0) return;
       scroller.scrollTo({
         top: scroller.scrollTop + delta,
-        behavior: prefersReducedMotion() ? "auto" : "smooth",
+        behavior: smooth && !prefersReducedMotion() ? "smooth" : "auto",
       });
+    };
+    let observer: ResizeObserver | undefined;
+    const frame = requestAnimationFrame(() => {
+      const scroller = button.closest<HTMLElement>("[data-toc-scroller]");
+      if (!scroller) return;
+      keepVisible(scroller, positionedRef.current);
+      positionedRef.current = true;
+      // Pinning a passage or loading the type filters can move the active row.
+      if (typeof ResizeObserver === "undefined") return;
+      let height = scroller.clientHeight;
+      let offset = root.offsetTop;
+      observer = new ResizeObserver(() => {
+        if (height === scroller.clientHeight && offset === root.offsetTop) return;
+        height = scroller.clientHeight;
+        offset = root.offsetTop;
+        keepVisible(scroller, false);
+      });
+      observer.observe(scroller);
+      if (root.parentElement) observer.observe(root.parentElement);
     });
-    return () => cancelAnimationFrame(frame);
-  }, [activeItemId, expandedItems]);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+    };
+  }, [currentId, expandedItems, tocItems]);
 
   const markInteraction = () => {
     lastInteractionRef.current = Date.now();
@@ -189,27 +224,35 @@ export function TableOfContents({
     });
   };
 
-  const renderTOCItem = (item: TOCItem, depth: number = 0): React.ReactNode => {
+  const renderTOCItem = (item: TOCItem): React.ReactNode => {
     const isExpanded = (filteredExpanded ?? expandedItems).has(item.id);
     const hasChildren = item.children && item.children.length > 0;
-    const isTarget =
-      item.sectionUuid != null && item.sectionUuid === targetSectionUuid;
-    const isActive =
-      activeItemId != null &&
-      (item.sectionUuid === activeItemId || item.anchorId === activeItemId);
+    const isArticle = item.id.startsWith("article-");
+    const isSection = !isArticle && !item.anchorId;
+    const heading = isSection ? splitSectionHeading(item.title) : null;
+    const isActive = currentId != null && (item.sectionUuid === currentId || item.anchorId === currentId);
     const isMatched =
       item.sectionUuid != null && matchedSectionUuids?.has(item.sectionUuid) === true;
 
     return (
-      <div key={item.id} className="select-none">
+      <div
+        key={item.id}
+        data-toc-article={isArticle ? "" : undefined}
+        className={cn("select-none", isArticle && isExpanded && "mb-1.5")}
+      >
         <button
           type="button"
           className={cn(
-            "flex w-full items-start gap-2 rounded-md px-2.5 py-1.5 text-left text-sm text-foreground transition-colors",
-            "hover:bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-            hasChildren && "font-medium",
-            (isActive || isTarget) && "bg-primary/10 font-medium text-primary hover:bg-primary/10",
-            depth > 0 && "ml-3 w-[calc(100%-0.75rem)]",
+            outlineRow,
+            "relative min-h-8 pr-2 text-sm leading-[1.42] text-foreground",
+            isSection
+              ? ["reader-outline-row", "py-1.5 font-[420] lg:text-[0.83rem]"]
+              : "flex items-start gap-1.5 py-2 pl-1 font-medium",
+            !hasChildren && !isSection && "pl-6",
+            hasChildren && "font-semibold",
+            isArticle && "sticky top-0 z-10 bg-[var(--toc-surface,hsl(var(--background)))] font-semibold",
+            isMatched && "pr-4",
+            isActive && "font-semibold text-primary",
           )}
           onClick={() => {
             if (hasChildren && !isFiltered) {
@@ -223,41 +266,36 @@ export function TableOfContents({
           }}
           aria-current={isActive ? "true" : undefined}
           aria-expanded={hasChildren ? isExpanded : undefined}
+          aria-describedby={isMatched ? matchNoteId : undefined}
           aria-label={
             item.sectionUuid || item.anchorId
               ? `Go to section: ${item.title}`
               : item.title
           }
         >
-          <div className="mt-[0.3em] flex h-3 w-4 shrink-0 items-center justify-center">
-            {hasChildren ? (
-              isExpanded ? (
-                <ChevronDown className="w-3 h-3 text-muted-foreground" aria-hidden="true" />
-              ) : (
-                <ChevronRight className="w-3 h-3 text-muted-foreground" aria-hidden="true" />
-              )
-            ) : (
-              <FileText className="w-3 h-3 text-muted-foreground" aria-hidden="true" />
-            )}
-          </div>
-          <span className="min-w-0 flex-1 wrap-break-word leading-snug wrap-anywhere">
-            {item.title}
+          {hasChildren && (isExpanded ? (
+            <ChevronDown className="mt-[0.2em] size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          ) : (
+            <ChevronRight className="mt-[0.2em] size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          ))}
+          {heading && (
+            <span className={cn("pl-1 text-right text-[0.94em] tabular-nums wrap-anywhere", !isActive && "text-muted-foreground")}>
+              {heading.number && `${heading.number.slice(1)} `}
+            </span>
+          )}
+          <span className="min-w-0 wrap-anywhere">
+            {heading?.title ?? item.title}
           </span>
           {isMatched ? (
             <span
-              className="mt-[0.45em] h-1.5 w-1.5 shrink-0 rounded-full bg-vermilion"
+              className="absolute top-1/2 right-1 size-1.5 -translate-y-1/2 rounded-full bg-vermilion"
               title="Matched"
-            >
-              <span className="sr-only">(matched)</span>
-            </span>
+              aria-hidden="true"
+            />
           ) : null}
         </button>
 
-        {hasChildren && isExpanded && (
-          <div className="ml-2">
-            {item.children!.map((child) => renderTOCItem(child, depth + 1))}
-          </div>
-        )}
+        {hasChildren && isExpanded && item.children!.map(renderTOCItem)}
         {isActive && !isFiltered && item.sectionUuid ? renderSubsections(item.sectionUuid) : null}
       </div>
     );
@@ -267,9 +305,10 @@ export function TableOfContents({
     const subs = subsectionsFor?.(sectionUuid);
     if (!subs || subs.length === 0) return null;
     return (
-      <ul className="ml-9 mt-0.5 space-y-px border-l border-border pl-2" aria-label="Subsections">
+      <ul aria-label="Subsections">
         {subs.map((sub) => {
           const title = decodeXmlEntities(sub.title);
+          const printed = title.match(/^(\([a-z0-9]+\)\s+)(.+)$/i);
           // With no printed words (anonymous mode) the number stands alone; one
           // the filing does not print is bracketed, as an editor's addition.
           const markInferred = !title && sub.inferred;
@@ -277,12 +316,19 @@ export function TableOfContents({
             <li key={sub.id}>
               <button
                 type="button"
-                className="w-full truncate rounded-md px-2 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                className={cn(
+                  outlineRow,
+                  "reader-outline-row",
+                  "min-h-6.5 py-1 pr-2 pl-3.5 text-sm text-muted-foreground lg:text-xs",
+                )}
                 onClick={() => onSubsectionClick?.(sub.id)}
                 title={markInferred ? inferredNumberNote(sub.label) : title}
-                aria-label={markInferred ? `${sub.label}, number not printed in the filing` : undefined}
+                aria-label={markInferred ? `${sub.label}, number not printed in the filing` : title || undefined}
               >
-                {title || (markInferred ? `[${sub.label}]` : sub.label)}
+                <span className="text-right tabular-nums">{printed?.[1]}</span>
+                <span className="truncate">
+                  {printed?.[2] ?? (title || (markInferred ? `[${sub.label}]` : sub.label))}
+                </span>
               </button>
             </li>
           );
@@ -297,6 +343,7 @@ export function TableOfContents({
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
       ref={rootRef}
+      data-toc-scroller={scrollable ? "" : undefined}
       className={cn(scrollable && "overflow-y-auto", className)}
       onPointerEnter={() => {
         isPointerOverRef.current = true;
@@ -309,22 +356,21 @@ export function TableOfContents({
       onTouchMove={markInteraction}
       onKeyDown={markInteraction}
     >
-      <div className={showTitle ? "p-4" : "p-2"}>
+      <div className={showTitle ? "p-4" : "px-2 pb-4"}>
         {showTitle ? (
           <h2 className="mb-3 text-sm font-medium text-foreground">
             Table of Contents
           </h2>
         ) : null}
-        <nav aria-label="Agreement table of contents">
-          <div className="space-y-0.5">
-            {tocItems.length === 0 && isFiltered ? (
-              <p className="px-2.5 py-2 text-sm text-muted-foreground">
-                No sections of this type.
-              </p>
-            ) : (
-              tocItems.map((item) => renderTOCItem(item))
-            )}
-          </div>
+        <nav className="reader-outline" aria-label="Agreement table of contents">
+          <span hidden id={matchNoteId}>Matched</span>
+          {tocItems.length === 0 && isFiltered ? (
+            <p className="px-2.5 py-2 text-sm text-muted-foreground">
+              No sections of this type.
+            </p>
+          ) : (
+            tocItems.map(renderTOCItem)
+          )}
         </nav>
       </div>
     </div>
@@ -354,20 +400,6 @@ function findAndExpandParents(
     }
   }
   return false;
-}
-
-// The TOC's scroll container differs by surface: the component root when
-// scrollable, otherwise an ancestor in the desktop sidebar.
-function findScrollContainer(element: HTMLElement): HTMLElement | null {
-  let node = element.parentElement;
-  while (node) {
-    if (node.scrollHeight > node.clientHeight) {
-      const overflowY = window.getComputedStyle(node).overflowY;
-      if (overflowY === "auto" || overflowY === "scroll") return node;
-    }
-    node = node.parentElement;
-  }
-  return null;
 }
 
 /**

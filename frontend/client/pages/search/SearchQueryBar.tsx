@@ -127,9 +127,9 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
   };
 
   const keywordInput = (
-    <div className={cn("relative min-w-0 flex-1", keywordSupported ? "basis-full sm:basis-0" : "hidden lg:block")}>
+    <div className={cn("@container relative min-w-0 flex-1", keywordSupported ? "basis-full sm:basis-0" : "hidden lg:block")}>
       <SearchIcon
-        className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+        className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground @max-[12rem]:hidden"
         aria-hidden="true"
       />
       <input
@@ -151,7 +151,7 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}
         className={cn(
-          "h-10 w-full rounded-lg border border-input bg-background pl-9 pr-8 text-base text-foreground placeholder:text-muted-foreground focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm [&::-webkit-search-cancel-button]:hidden",
+          "h-10 w-full rounded-lg border border-input bg-background pl-9 pr-8 text-base text-foreground placeholder:text-muted-foreground focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm @max-[12rem]:pl-3 [&::-webkit-search-cancel-button]:hidden",
           error && "border-destructive",
         )}
       />
@@ -176,7 +176,7 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
     <div
       ref={ref}
       className={cn(
-        "z-20 border-b border-border bg-background lg:sticky lg:top-16 lg:py-4",
+        "z-20 border-b border-border bg-background lg:[position:var(--search-bar-position)] lg:top-16 lg:py-4",
         compact ? "py-1" : "py-3",
       )}
     >
@@ -215,7 +215,7 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
           onFocusCapture={() => onEditingChange(true)}
           onPointerDownCapture={() => onEditingChange(true)}
           hidden={compact}
-          className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center lg:flex-nowrap"
+          className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center"
         >
           <SegmentedControl
             aria-label="Search mode"
@@ -263,7 +263,8 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
               </Tooltip>
             )}
           </div>
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-nowrap md:basis-full lg:basis-auto">
+          {/* Wrap before the keyword field shrinks to just its icons and padding. */}
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-nowrap md:basis-full lg:basis-[24rem]">
             {keywordInput}
             {keywordSupported ? (
               <Select

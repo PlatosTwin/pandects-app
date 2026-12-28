@@ -5,10 +5,13 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/hooks/use-toast";
+import { isApiError } from "@/lib/api/client";
+import { writeLocalStorage } from "@/lib/storage";
 import type { AuthUser } from "@/lib/auth-types";
 import { clearSessionToken, getSessionToken } from "@/lib/auth-session";
 import { fetchMe, logoutSession } from "@/lib/auth-api";
@@ -16,6 +19,9 @@ import { authSessionTransport } from "@/lib/auth-transport";
 import { isAuthWakeupError, withAuthWakeRetry } from "@/lib/auth-wake";
 
 type AuthStatus = "loading" | "anonymous" | "authenticated";
+
+// Only a change signal crosses tabs. Each tab checks the cookie with the server.
+const SESSION_CHANGE = "pandects:session-change";
 
 interface AuthContextValue {
   status: AuthStatus;
@@ -47,6 +53,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     initialToken,
   );
   const [wakePending, setWakePending] = useState(false);
+  const request = useRef<symbol | null>(null);
+
+  const clearSession = useCallback(() => {
+    request.current = null;
+    if (transport === "bearer") clearSessionToken();
+    setSessionTokenState(null);
+    setUser(null);
+    setStatus("anonymous");
+    setWakePending(false);
+  }, [transport]);
 
   // `apply` commits each state update. The mount-time check passes
   // startTransition: its answer can land while a prerendered page is still
@@ -55,9 +71,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // apply immediately, so the page they navigate to sees the new status.
   const load = useCallback(
     async (apply: (update: () => void) => void) => {
+      const current = Symbol();
+      request.current = current;
       const token = transport === "bearer" ? getSessionToken() : null;
       apply(() => {
         setSessionTokenState(token);
+        setUser(null);
         setStatus("loading");
         setWakePending(false);
       });
@@ -67,40 +86,100 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           try {
             return await fetchMe();
           } catch (error) {
-            if (isAuthWakeupError(error)) {
+            if (current === request.current && isAuthWakeupError(error)) {
               apply(() => setWakePending(true));
             }
             throw error;
           }
         });
+        if (current !== request.current) return;
         apply(() => {
           setUser(me.user);
           setStatus("authenticated");
           setWakePending(false);
         });
       } catch {
-        if (transport === "bearer") {
-          clearSessionToken();
-        }
-        apply(() => {
-          setSessionTokenState(null);
-          setUser(null);
-          setStatus("anonymous");
-          setWakePending(false);
-        });
+        if (current !== request.current) return;
+        apply(clearSession);
       }
     },
-    [transport],
+    [clearSession, transport],
   );
 
-  const refresh = useCallback(async () => {
+  const reload = useCallback(async () => {
     await load((update) => update());
     resetAccessQueries();
   }, [load, resetAccessQueries]);
 
+  const notifyTabs = useCallback((action: "login" | "logout") => {
+    if (transport === "cookie") writeLocalStorage(SESSION_CHANGE, `${action}:${Math.random()}`);
+  }, [transport]);
+
+  const refresh = useCallback(async () => {
+    notifyTabs("login");
+    await reload();
+  }, [notifyTabs, reload]);
+
+  // Background checks keep the current account mounted. A loading state here
+  // would discard unsaved notes and one-time key dialogs on browser Back.
+  const recheck = useCallback(async () => {
+    if (status === "loading") return reload();
+    const current = Symbol();
+    request.current = current;
+    try {
+      const me = await withAuthWakeRetry(fetchMe);
+      if (current !== request.current || me.user.id === user?.id) return;
+      setUser(me.user);
+      setStatus("authenticated");
+      resetAccessQueries();
+    } catch (error) {
+      if (current !== request.current || !isApiError(error) || error.status !== 401) return;
+      clearSession();
+      if (user) resetAccessQueries();
+    }
+  }, [clearSession, reload, resetAccessQueries, status, user]);
+
   useEffect(() => {
     void load(startTransition);
+    return () => { request.current = null; };
   }, [load]);
+
+  useEffect(() => {
+    if (transport !== "cookie") return;
+    const changed = (event: StorageEvent) => {
+      if (event.key !== SESSION_CHANGE) return;
+      if (event.newValue?.startsWith("logout:")) {
+        clearSession();
+        resetAccessQueries();
+      } else {
+        void recheck();
+      }
+    };
+    const restored = (event: PageTransitionEvent) => {
+      if (event.persisted) void recheck();
+    };
+    window.addEventListener("storage", changed);
+    window.addEventListener("pageshow", restored);
+    return () => {
+      window.removeEventListener("storage", changed);
+      window.removeEventListener("pageshow", restored);
+    };
+  }, [clearSession, recheck, resetAccessQueries, transport]);
+
+  useEffect(() => {
+    if (!user) return;
+    // A tab can stay open past session expiry. Confirm a private query's 401
+    // against the current session before clearing the page or any drafts.
+    let checking = false;
+    return queryClient.getQueryCache().subscribe((event) => {
+      if (checking || event.type !== "updated" || event.action.type !== "error") return;
+      const [scope] = event.query.queryKey;
+      const { error } = event.action;
+      if ((scope !== "account" && scope !== "favorites") || !isApiError(error) || error.status !== 401) return;
+      checking = true;
+      void recheck().finally(() => { checking = false; });
+    });
+  }, [queryClient, recheck, user]);
 
   const logout = useCallback(async (reason?: "account-deleted") => {
     // Account deletion already revoked the session and cleared both cookies.
@@ -112,15 +191,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         toast({ title: "Could not sign out. Please try again.", variant: "destructive" });
         return;
       }
-    } else if (transport === "bearer") {
-      clearSessionToken();
     }
-    setSessionTokenState(null);
-    setUser(null);
-    setStatus("anonymous");
-    setWakePending(false);
+    clearSession();
+    notifyTabs("logout");
     resetAccessQueries();
-  }, [transport, resetAccessQueries]);
+  }, [clearSession, transport, resetAccessQueries, notifyTabs]);
 
   const value = useMemo<AuthContextValue>(
     () => ({ status, user, session_token, wakePending, refresh, logout }),

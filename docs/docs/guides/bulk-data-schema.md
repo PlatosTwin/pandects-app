@@ -30,11 +30,14 @@ which requires MariaDB 11.7.1 or later.
 ### Download, verify and import
 
 Run this block in an empty folder on macOS or Linux. You need Bash, `curl`,
-`jq`, `gzip`, `sha256sum` or `shasum`, and the `mariadb` client. The client must
+`jq`, `gzip`, `sed`, `sha256sum` or `shasum`, and the `mariadb` client. The client must
 be able to connect through a local socket and create a database.
 
 The script verifies the dated download before it creates the `pandects`
 database. It stops if the checksum fails or the database already exists.
+Keep the `sed` step for existing downloads. It skips trigger definitions
+that refer to the original database (`pdx`) or its users. Those triggers
+are unnecessary for reading the data and can make the import fail.
 
 ```bash
 bash <<'BASH'
@@ -54,7 +57,9 @@ else
 fi
 
 mariadb --protocol=socket -e "CREATE DATABASE pandects"
-gzip -dc "$file" | mariadb --protocol=socket pandects
+gzip -dc "$file" |
+  LC_ALL=C sed '/^DELIMITER ;;$/,/^DELIMITER ;$/d' |
+  mariadb --protocol=socket pandects
 BASH
 ```
 

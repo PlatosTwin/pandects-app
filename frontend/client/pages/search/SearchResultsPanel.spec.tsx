@@ -54,6 +54,15 @@ function renderPanel(
   );
 }
 
+it("offers sign-in instead of showing unrelated deals beyond the guest keyword limit", () => {
+  renderPanel([], LABELS, false, {
+    mode: "transactions", beyondGuestLimit: true, resultsLength: 10, results: "Wrong page",
+    signInHref: "/login?returnTo=deals",
+  });
+  expect(screen.queryByText("Wrong page")).toBeNull();
+  expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe("/login?returnTo=deals");
+});
+
 it.each([
   [true, 200, false, "all results"],
   [true, 201, false, "up to 200 results"],

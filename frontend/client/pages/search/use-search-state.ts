@@ -9,6 +9,7 @@ import type { ClauseTypeTree } from "@/lib/clause-types";
 import { DEFAULT_PAGE_SIZE } from "@/lib/constants";
 import {
   DEALS_SEARCH_CONFIG,
+  MAX_KEYWORD_SEARCH_PAGE,
   SEARCH_CONFIGS,
   SECTIONS_SEARCH_CONFIG,
   TAX_CLAUSES_SEARCH_CONFIG,
@@ -222,12 +223,33 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
     }
   }, [filters, mode, currentSort, sortDirection, active.hasSearched, searchParams, setSearchParams]);
 
-  // Live apply: once the draft differs from what this mode last searched,
-  // search it (or, with nothing selected in Sections/Tax, show the starters).
   const applyKey = useMemo(
     () => applyKeyFor(mode, { filters, sortBy: currentSort, sortDirection }),
     [mode, filters, currentSort, sortDirection],
   );
+
+  // Guest pages can be shorter than the pages in a shared Deals link.
+  // Keep the first requested deal in view, even if it falls mid-page.
+  const requestedPage = filters.page ?? 1;
+  const requestedSize = filters.page_size ?? DEFAULT_PAGE_SIZE;
+  const offset = (requestedPage - 1) * requestedSize;
+  const guestPage =
+    mode === "transactions" && active.access.tier === "anonymous" &&
+    requestedPage > 1 && active.pageSize < requestedSize && active.currentPage === requestedPage &&
+    active.committed && !active.isSearching && !active.isPaused && !active.isPlaceholderData && !active.error &&
+    Number.isSafeInteger(offset)
+      ? Math.floor(offset / active.pageSize) + 1
+      : null;
+  const beyondGuestLimit = !!filters.text_query && guestPage !== null && guestPage > MAX_KEYWORD_SEARCH_PAGE;
+  useEffect(() => {
+    if (guestPage === null || beyondGuestLimit || appliedKeyRef.current[mode] !== applyKey) return;
+    const next = { ...filters, page: guestPage, page_size: active.pageSize };
+    hydrateFilters(next);
+    runSearch(mode, next);
+  }, [guestPage, beyondGuestLimit, active.pageSize, applyKey, filters, hydrateFilters, mode, runSearch]);
+
+  // Live apply: once the draft differs from what this mode last searched,
+  // search it (or, with nothing selected in Sections/Tax, show the starters).
   useEffect(() => {
     if (appliedKeyRef.current[mode] === applyKey) return;
     const timer = window.setTimeout(() => {
@@ -312,7 +334,8 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
     document.getElementById("search-results")?.scrollIntoView({ block: "start" });
   };
 
-  const goToPage = (page: number) => showPage({ page });
+  // Carry the server's actual page size into the link so signing in keeps the same rows.
+  const goToPage = (page: number) => showPage({ page, page_size: active.pageSize });
   const changePageSize = (pageSize: number) => showPage({ page: 1, page_size: pageSize });
 
   const sortResults = (field: SortField, direction: SortDirection = field === "value" ? "desc" : sortDirection) => {
@@ -328,7 +351,7 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
       : sortResults(field, field === "year" || field === "value" ? "desc" : "asc");
 
   return {
-    active, mode, sectionSearch, dealSearch, taxSearch, filters, currentSort, sortDirection,
+    active, mode, sectionSearch, dealSearch, taxSearch, filters, currentSort, sortDirection, beyondGuestLimit,
     editingQuery, setEditingQuery, recentSearches, taxTree, clauseTree, clauseTypeLabelById,
     isLoadingTaxonomy, taxTaxonomy, runSearch, patchFilters, onToggleFilterValue, clearAll, onModeChange,
     onKeywordSubmit, goToPage, changePageSize, sortResults, toggleSortDirection, onTableSort,
