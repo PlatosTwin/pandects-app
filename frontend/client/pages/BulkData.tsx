@@ -355,7 +355,7 @@ export default function BulkData() {
               </>
             }
             actions={
-              <Button asChild variant="outline">
+              <Button asChild variant="outline" className="h-auto min-h-10 whitespace-normal">
                 <a href="/sample/pandects-agreements-2026-12-26.csv" download>
                   <ArrowDownToLine aria-hidden="true" />
                   Download CSV (21 KB)
@@ -527,6 +527,11 @@ export default function BulkData() {
         <div className="grid gap-10 lg:grid-cols-5 lg:gap-12">
           <section aria-labelledby="bulk-usage-heading" className="min-w-0 lg:col-span-3">
             <SectionHeader id="bulk-usage-heading" title="Usage" />
+            <p className="mt-2 text-sm prose-copy">
+              Use the{" "}
+              <ExternalLink href={`${docsUrl}/docs/guides/bulk-data-schema#download-verify-and-import`}>import guide</ExternalLink>
+              {" "}to skip triggers in older downloads that refer to the original database.
+            </p>
             <ul className="mt-4 divide-y divide-border border-y border-border">
               {usageCommands.map((command) => (
                 <CommandRow

@@ -71,6 +71,10 @@ logical dump. The manifest records pre-dump counts and the restore rechecks them
 so an intervening write fails closed, but quiescing avoids publishing an unusable
 snapshot in the first place.
 
+Public exports omit triggers, routines and events. The private logical backup
+keeps them. For older public downloads, follow the [import guide](../docs/docs/guides/bulk-data-schema.md#download-verify-and-import)
+to skip triggers that reference the original database or its users.
+
 A filtered table is dumped in a second pass. The public SQL dump appends a
 `mysqldump --where` of the table to the same gzip stream, so the file stays one
 SQL script with one `CREATE TABLE` per table. The logical backup runs a second

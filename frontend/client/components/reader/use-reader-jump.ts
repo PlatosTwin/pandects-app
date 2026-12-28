@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { anchorKey, type ReaderOverlay } from "@/lib/reader-index";
-import { prefersReducedMotion, READER_JUMP_GAP } from "@/lib/scroll";
+import { prefersReducedMotion, readerViewport, READER_JUMP_GAP } from "@/lib/scroll";
 import { excerptRange, pointSelector, type ExcerptLocation } from "./excerpt-location";
 
 /** Containers that are regions, not sections; the scroll-spy ids them by element id. */
@@ -67,12 +67,13 @@ export function useReaderJump({
 
   const scrollToElement = useCallback(
     (element: Element, instant: boolean, preferHit = false, range?: Range | null) => {
-      const header = measureBottom() + READER_JUMP_GAP;
+      const viewport = readerViewport(measureBottom(), matchDockRef.current?.offsetHeight ?? 0);
+      const header = viewport.top + READER_JUMP_GAP;
       let target = range?.getClientRects()[0]?.top ?? element.getBoundingClientRect().top;
       // Keep the heading in view unless the hit would fall below the fold
       // or behind the mobile match controls. Leave a little context above.
       const hit = preferHit && element.querySelector("mark.search-hit")?.getBoundingClientRect();
-      const usableHeight = Math.max(0, window.innerHeight - (matchDockRef.current?.offsetHeight ?? 0) - header - 8);
+      const usableHeight = Math.max(0, viewport.bottom - header - 8);
       // Include the section caption when the saved words are near its start.
       const section = range && element.closest("[data-section-uuid]");
       if (section) {

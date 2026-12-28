@@ -7,10 +7,10 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import type { Favorite } from "@/lib/favorites-api";
 
-const mocks = vi.hoisted(() => ({ toast: vi.fn() }));
+const mocks = vi.hoisted(() => ({ toast: vi.fn(), userId: "u1" }));
 
 vi.mock("@/hooks/use-auth", () => ({
-  useAuth: () => ({ status: "authenticated", user: { id: "u1", email: "a@example.com" } }),
+  useAuth: () => ({ status: "authenticated", user: { id: mocks.userId, email: "a@example.com" } }),
 }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: mocks.toast }) }));
 vi.mock("@/lib/favorites-api", async (importOriginal) => ({
@@ -85,6 +85,7 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  mocks.userId = "u1";
   api.listFavorites.mockReset();
 });
 
@@ -94,6 +95,27 @@ afterEach(() => {
 });
 
 describe("Favorites page", () => {
+  it("starts with the new account's entire list and clears private filters after a switch", async () => {
+    const client = new QueryClient();
+    const page = () => (
+      <QueryClientProvider client={client}>
+        <MemoryRouter><FavoritesProvider><FavoritesPage /></FavoritesProvider></MemoryRouter>
+      </QueryClientProvider>
+    );
+    api.listFavorites.mockResolvedValueOnce([fav({ note: "Private note" })]);
+    const { rerender } = render(page());
+    expect(await screen.findByText("Private note")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Open filters" }));
+    fireEvent.change(screen.getByLabelText("Target filter"), { target: { value: "Private target" } });
+    api.listFavorites.mockResolvedValueOnce([fav({ id: "second", note: "New account" })]);
+    mocks.userId = "u2";
+    rerender(page());
+    expect(screen.queryByText("Private note")).toBeNull();
+    expect(await screen.findByText("New account")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Open filters" }));
+    expect(screen.getByLabelText("Target filter")).toHaveProperty("value", "");
+  });
+
   it("loads the list once and fills an empty project_ids from project_id", async () => {
     api.listFavorites.mockResolvedValue([
       fav({ id: "a", item_uuid: "s1" }),

@@ -257,14 +257,18 @@ def fetch_with_text_plan_race(
     cache_key: str | None,
     offset: int,
     limit: int,
+    filtered_terms: bool = False,
 ) -> tuple[list[object], Any]:
-    """Serve a phrase page under whichever plan can actually run it.
+    """Serve a text page under whichever plan can actually run it.
 
-    Shared by section and agreement text search: both have a FULLTEXT-candidate
-    plan and a sort-ordered scan plan selecting the same rows. Returns the rows
-    and the query that produced them, so the count path runs against the same
-    shape the page came from.
+    The alternate plan scans in sort order for phrases. For a term search
+    within a clause family, it probes the text of filtered sections instead.
+    Both plans select the same IDs in the same order.
     """
+    # Keep the window count under the count budget, even if it previously
+    # won. The original page-only FULLTEXT query always gets its full budget.
+    if filtered_terms:
+        date_scan_query = date_scan_query.execution_options(max_statement_time=_TEXT_COUNT_BUDGET_SECONDS)
     remembered = _remembered_text_plan(cache_key)
     ordered_plans: list[tuple[str, Any]] = [
         (TEXT_PLAN_DATE_SCAN, date_scan_query),
@@ -277,7 +281,7 @@ def fetch_with_text_plan_race(
     # A different sort or a deeper page can exhaust the previous winner.
     # Keep one full budget and one short budget across both attempts.
     first_attempt = first_query
-    if remembered is None:
+    if not filtered_terms and remembered is None:
         first_attempt = first_query.execution_options(max_statement_time=_TEXT_PLAN_SHORT_ATTEMPT_SECONDS)
     try:
         rows = cast(list[object], first_attempt.offset(offset).limit(limit).all())
@@ -286,14 +290,14 @@ def fetch_with_text_plan_race(
             raise
         # The abort leaves the session unusable; the fallback needs a clean one.
         db.session.rollback()
-        first_cut_short = remembered is None and is_statement_timeout_error(exc)
+        first_cut_short = not filtered_terms and remembered is None and is_statement_timeout_error(exc)
     else:
         if remembered is None:
             _remember_text_plan(cache_key, first_plan)
         return rows, first_query
 
     second_attempt = second_query
-    if remembered is not None:
+    if not filtered_terms and remembered is not None:
         second_attempt = second_query.execution_options(max_statement_time=_TEXT_PLAN_SHORT_ATTEMPT_SECONDS)
     try:
         rows = cast(list[object], second_attempt.offset(offset).limit(limit).all())

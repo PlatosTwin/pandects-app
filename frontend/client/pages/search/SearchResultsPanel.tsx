@@ -47,6 +47,7 @@ export interface SearchResultsPanelProps {
   /** Page-level select-all (sections and tax; the deals table has its own). */
   selectPage?: { checked: boolean | "indeterminate"; onToggle: () => void; label: string };
   isAnonymous: boolean;
+  beyondGuestLimit?: boolean;
   onDownloadAll: () => void;
   selectedSize: number;
   onDownloadSelected: () => void;
@@ -139,7 +140,7 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
     resultsLength,
     selectedSize,
   } = props;
-  const showRows = hasSearched && !error && !isPaused && !isFirstLoad && resultsLength > 0;
+  const showRows = hasSearched && !error && !isPaused && !isFirstLoad && !props.beyondGuestLimit && resultsLength > 0;
   const limit = csvExportLimit(props.isAnonymous);
   const csvScope = !props.totalUnavailable && !totalCountIsApproximate && totalCount <= limit
     ? "all results"
@@ -173,7 +174,7 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
       ) : null}
       <div
         className={cn(
-          "z-10 border-b border-border bg-background px-4 py-2 sm:px-6 lg:sticky lg:top-[calc(4rem+var(--search-bar-h,0px))] lg:px-8",
+          "z-10 border-b border-border bg-background px-4 py-2 sm:px-6 lg:[position:var(--search-bar-position)] lg:top-[calc(4rem+var(--search-bar-h,0px))] lg:px-8",
           !hasSearched && !isSearching && !error && "lg:border-b-0 lg:py-0",
         )}
       >
@@ -258,6 +259,12 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
             ) : null}
             {props.skeleton}
           </div>
+        ) : props.beyondGuestLimit ? (
+          <EmptyState
+            title="This page is beyond the guest search limit"
+            body="Sign in to open the linked page or narrow your search."
+            action={<Button asChild><a href={props.signInHref}>Sign in</a></Button>}
+          />
         ) : resultsLength === 0 && props.onFirstPage ? (
           <EmptyState
             title="No results on this page"

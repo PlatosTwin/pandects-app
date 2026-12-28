@@ -57,7 +57,7 @@ function MetricsSkeleton({
   return (
     <Card className={cn("border-border bg-card p-6", minHeightClass)}>
       <div className="space-y-4">
-        <Skeleton className="h-6 w-48" />
+        <Skeleton className="h-6 w-48 max-w-full" />
         <Skeleton className="h-64 w-full" />
         <div className={cn("grid gap-4", columns === 2 ? "grid-cols-2" : "grid-cols-3")}>
           {Array.from({ length: columns }, (_, index) => (

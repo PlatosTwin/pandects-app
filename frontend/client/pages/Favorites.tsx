@@ -61,6 +61,11 @@ const EMPTY_SECTIONS: Record<string, SectionDetails | null> = {};
 const EMPTY_FAVORITES: Favorite[] = [];
 
 export default function FavoritesPage() {
+  const { user } = useAuth();
+  return <AccountFavorites key={user?.id} />;
+}
+
+function AccountFavorites() {
   const { status, user } = useAuth();
   const { toast } = useToast();
   const {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { RefObject } from "react";
-import { prefersReducedMotion } from "@/lib/scroll";
+import { prefersReducedMotion, readerViewport } from "@/lib/scroll";
 import {
   FIND_CURRENT_ATTR,
   FIND_HIT_ATTR,
@@ -35,11 +35,11 @@ function isDuplicate(term: FindTerm, terms: FindTerm[]) {
 
 function scrollHitIntoView(element: HTMLElement, topOffset: number, bottomOffset: number) {
   const rect = element.getBoundingClientRect();
-  const viewportHeight = (window.innerHeight || document.documentElement.clientHeight) - bottomOffset;
-  const visible = rect.top >= topOffset + 8 && rect.bottom <= viewportHeight - 8;
+  const { top, bottom } = readerViewport(topOffset, bottomOffset);
+  const visible = rect.top >= top + 8 && rect.bottom <= bottom - 8;
   if (visible) return;
   // Put the hit a third of the way down the area below the sticky chrome.
-  const target = window.scrollY + rect.top - topOffset - (viewportHeight - topOffset) / 3;
+  const target = window.scrollY + rect.top - top - Math.max(0, bottom - top) / 3;
   window.scrollTo({
     top: Math.max(0, target),
     behavior: prefersReducedMotion() ? "auto" : "smooth",
@@ -159,7 +159,8 @@ export function useFindInDocument({
       let index = cursor.current.index;
       if (!hits.length) index = -1;
       else if (initial) {
-        const visible = hits.findIndex((hit) => hit.getBoundingClientRect().top >= topOffsetRef.current);
+        const { top } = readerViewport(topOffsetRef.current, 0);
+        const visible = hits.findIndex((hit) => hit.getBoundingClientRect().top >= top);
         index = Math.max(0, visible);
       } else if (index >= hits.length) index = 0;
       moveTo(hits, index, initial);

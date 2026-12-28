@@ -13,7 +13,7 @@ running a search after the browser gives up on it, so an in-process limit
 cannot bound them.
 
 ``fulltext_slot()`` takes one of ``FULLTEXT_SEARCH_SLOTS`` MariaDB named locks
-(``GET_LOCK``) on a dedicated connection and holds it for the whole text search.
+(``GET_LOCK``) on a dedicated connection and holds it through the last text query.
 A named lock belongs to its connection, so it is released when the block exits
 or, if the process dies, when the server drops the connection. Other databases
 (SQLite in tests) have no named locks and are not limited.
@@ -48,7 +48,7 @@ FULLTEXT_SEARCH_SLOTS = max(
     1, int(os.environ.get("FULLTEXT_SEARCH_SLOTS", str(DEFAULT_FULLTEXT_SEARCH_SLOTS)))
 )
 # How long a search waits for a slot before answering 503. A slot is held for the
-# whole request; its statements are each capped (2s, 4s, 8s and 20s budgets, so
+# text queries; the statements are each capped (2s, 4s, 8s and 20s budgets, so
 # up to about 54s for an agreement search whose first try hits a cold cache), so
 # this bounds the queue, not the search.
 FULLTEXT_SLOT_WAIT_SECONDS = max(0, int(os.environ.get("FULLTEXT_SLOT_WAIT_SECONDS", "8")))

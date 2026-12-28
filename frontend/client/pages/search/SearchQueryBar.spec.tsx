@@ -38,6 +38,18 @@ function showSearch(path: string, mobile = true) {
   );
 }
 
+it("lets the query and result bars scroll off a short landscape screen", () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(height < 32rem)",
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+  showSearch("/search?mode=transactions", false);
+  const workspace = screen.getByRole("searchbox").closest<HTMLElement>("[style*='--search-bar-h']");
+  expect(workspace?.style.getPropertyValue("--search-bar-position")).toEqual("static");
+  expect(workspace?.style.getPropertyValue("--search-bar-h")).toEqual("0px");
+});
+
 it("shows a failed tax taxonomy load and retries without losing the current filter", async () => {
   const fetch = vi.mocked(authFetch);
   const original = fetch.getMockImplementation()!;

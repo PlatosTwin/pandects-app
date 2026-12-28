@@ -17,19 +17,21 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function renderSearch(url: string) {
+function renderSearch(url: string, tier: "user" | "anonymous" = "user") {
   const client = new QueryClient();
   vi.mocked(authFetch).mockImplementation(async (input) => {
     const params = new URL(String(input), "http://localhost").searchParams;
     const page = Number(params.get("page"));
+    const pageSize = Math.min(Number(params.get("page_size")), tier === "anonymous" ? 10 : 100);
+    const first = (page - 1) * pageSize + 1;
     return Response.json({
-      results: [{ id: "s", agreement_uuid: "a" }],
+      results: first > 80 ? [] : [{ id: "s", agreement_uuid: String(first) }],
       page,
-      page_size: Number(params.get("page_size")),
-      access: { tier: "anonymous" },
+      page_size: pageSize,
+      access: { tier },
       total_count: 80,
-      total_pages: 4,
-      has_next: true,
+      total_pages: Math.ceil(80 / pageSize),
+      has_next: page * pageSize < 80,
       has_prev: page > 1,
     });
   });
@@ -41,6 +43,35 @@ function renderSearch(url: string) {
     ),
   }).result;
 }
+
+it("keeps an anonymous Deals page in the same place after signing in", async () => {
+  const guest = renderSearch("/search?mode=transactions", "anonymous");
+  await waitFor(() => expect(guest.current.active.pageSize).toBe(10));
+  act(() => guest.current.goToPage(8));
+  await waitFor(() => expect(guest.current.dealSearch.results[0]?.agreement_uuid).toBe("71"));
+  expect(guest.current.url).toBe("?page=8&page_size=10&mode=transactions");
+  const signedIn = renderSearch("/search" + guest.current.url);
+  await waitFor(() => expect(signedIn.current.dealSearch.results[0]?.agreement_uuid).toBe("71"));
+});
+
+it.each([
+  ["page=2", 3, "21"],
+  ["page=3", 6, "51"],
+  ["page=2&page_size=50", 6, "51"],
+] as const)("opens %s on the guest page containing its first deal", async (params, page, first) => {
+  const guest = renderSearch(`/search?year=2024&${params}&mode=transactions&sort_by=value`, "anonymous");
+  await waitFor(() => expect(guest.current.dealSearch.results[0]?.agreement_uuid).toBe(first));
+  expect(guest.current.url).toBe(`?year=2024&page=${page}&page_size=10&mode=transactions&sort_by=value`);
+  expect(authFetch).toHaveBeenCalledTimes(2);
+});
+
+it("does not request a guest keyword page past the API limit", async () => {
+  const guest = renderSearch("/search?page=42&mode=transactions&q=fee", "anonymous");
+  await waitFor(() => expect(guest.current.active.pageSize).toBe(10));
+  expect(guest.current.beyondGuestLimit).toBe(true);
+  expect(guest.current.url).toBe("?page=42&mode=transactions&q=fee");
+  expect(authFetch).toHaveBeenCalledOnce();
+});
 
 it.each(["sections", "tax"])("restores unfiltered %s results from a reader return link", async (mode) => {
   const result = renderSearch("/search?mode=" + mode);

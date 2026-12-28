@@ -408,6 +408,8 @@ run_public_sql_dump() {
   shift
   local table
   split_by_row_filter "$@"
+  # Source-qualified triggers can target pdx even when a reader imports
+  # into a different database. Keep server-side programs in the private backup.
   # --defaults-extra-file must come first for the MariaDB client programs.
   local mysqldump_args=(
     --defaults-extra-file="${DB_OPTION_DIR}/client.cnf"
@@ -417,10 +419,13 @@ run_public_sql_dump() {
     --single-transaction
     --quick
     --lock-tables=false
+    --skip-triggers
+    --skip-routines
+    --skip-events
   )
   {
     if [ "${#DUMP_UNFILTERED[@]}" -gt 0 ]; then
-      mysqldump "${mysqldump_args[@]}" --routines "${TARGET_DB}" "${DUMP_UNFILTERED[@]}"
+      mysqldump "${mysqldump_args[@]}" "${TARGET_DB}" "${DUMP_UNFILTERED[@]}"
     fi
     if [ "${#DUMP_FILTERED[@]}" -gt 0 ]; then
       for table in "${DUMP_FILTERED[@]}"; do

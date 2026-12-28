@@ -1,9 +1,10 @@
+import { favoriteKeys } from "./favorites-query-keys";
 import type { FilterOptionsResponse } from "@shared/sections";
 
 /**
  * Centralized React Query key factory.
  *
- * Every query key lives in this file. Keys are `[scope, ...args]`, so a
+ * This object collects the keys for every query. Keys are `[scope, ...args]`, so a
  * prefix such as `keys.favorites.all` matches every query under that scope
  * (`queryClient.removeQueries({ queryKey: keys.favorites.all })`).
  */
@@ -90,19 +91,5 @@ export const keys = {
     search: (params: Record<string, unknown>) =>
       ["transactions", "search", params] as const,
   },
-  favorites: {
-    all: ["favorites"] as const,
-    /** The user's whole favorites list (Favorites page). */
-    list: (userId: string | null) => ["favorites", "list", userId] as const,
-    byType: (userId: string, itemType: string) => ["favorites", "list", userId, itemType] as const,
-    excerpts: (userId: string | null) => ["favorites", "list", userId, "excerpt"] as const,
-    tags: ["favorites", "tags"] as const,
-    projects: ["favorites", "projects"] as const,
-    /** Batched agreement metadata for the Favorites page. */
-    agreementMetadata: (agreementUuids: readonly string[]) =>
-      ["favorites", "agreement-metadata", agreementUuids] as const,
-    /** Batched section details for the Favorites page. */
-    sectionDetails: (sectionUuids: readonly string[]) =>
-      ["favorites", "section-details", sectionUuids] as const,
-  },
+  favorites: favoriteKeys,
 } as const;

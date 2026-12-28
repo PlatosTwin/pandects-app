@@ -714,6 +714,29 @@ describe("AgreementReader definition previews", () => {
 });
 
 describe("AgreementReader deep links", () => {
+  it("does not reserve space for the site navigation when the reader pins at zero", async () => {
+    const css = document.createElement("style");
+    css.textContent = "header { top: 0px; }";
+    document.head.append(css);
+    try {
+      renderReader("/agreements/A", "s53");
+      await documentRendered();
+      await waitFor(() => expect(scrollTops()).toContain(TOPS.s53 - 48 - 28));
+    } finally {
+      css.remove();
+    }
+  });
+
+  it("lands a section inside the visible part of a zoomed page", async () => {
+    vi.stubGlobal("visualViewport", { offsetTop: 250, height: 300 });
+    renderReader("/agreements/A", "s53");
+    await documentRendered();
+    await waitFor(() => expect(scrollTops().length).toBeGreaterThan(0));
+    const landing = TOPS.s53 - scrollTops().at(-1)!;
+    expect(landing).toBeGreaterThan(250);
+    expect(landing).toBeLessThan(550);
+  });
+
   it("keeps a copied cross-reference ahead of the original search focus", async () => {
     renderReader("/agreements/A#s5.2(c)", "s53");
     await documentRendered();
@@ -968,6 +991,29 @@ describe("AgreementReader reading tools", () => {
 });
 
 describe("AgreementReader find shortcut", () => {
+  it("scrolls the next match above the keyboard without moving a visible match", async () => {
+    vi.stubGlobal("innerHeight", 844);
+    vi.stubGlobal("visualViewport", { offsetTop: 40, height: 410 });
+    renderReader("/agreements/A");
+    await documentRendered();
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    const input = await screen.findByRole("searchbox", { name: "Find in agreement" });
+    fireEvent.change(input, { target: { value: "Notice" } });
+    await screen.findByText("1 of 2");
+    const marks = document.querySelectorAll("mark[data-find-hit]");
+    marks[0].getBoundingClientRect = () => new DOMRect(0, 410, 30, 20);
+    marks[1].getBoundingClientRect = () => new DOMRect(0, 610, 30, 20);
+    scrollTo.mockClear();
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(scrollTo).toHaveBeenCalledOnce();
+    const landing = 610 - scrollTops()[0];
+    expect(landing).toBeGreaterThan(LANDING_OFFSET);
+    expect(landing + 20).toBeLessThan(450);
+    fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+    expect(scrollTo).toHaveBeenCalledOnce();
+  });
+
   it("keeps the heading but takes covered controls out of mobile Find", async () => {
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: query.includes("max-width"),
