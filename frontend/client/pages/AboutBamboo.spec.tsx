@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import { StrictMode } from "react";
 import { renderToString } from "react-dom/server";
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AboutBamboo } from "./AboutBamboo";
 
-function setDesktop(matches: boolean) {
-  vi.stubGlobal("matchMedia", () => ({
-    matches,
+function setDesktop(matches: boolean, allowMotion = true) {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("prefers-reduced-motion") ? allowMotion : matches,
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
   }));
@@ -17,6 +17,25 @@ function visit() {
   const page = render(<StrictMode><AboutBamboo /></StrictMode>);
   act(() => vi.advanceTimersToNextFrame());
   return page;
+}
+
+function windScene() {
+  const page = visit();
+  const svg = page.container.querySelector("svg")!;
+  vi.spyOn(svg, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 240, 610));
+  // jsdom has no SVG layout. Put a horizontal blade under the click and
+  // the other blades 200px above it, with equal lengths for comparison.
+  const leaves = [...svg.querySelectorAll<SVGGElement>("[data-pivot]")];
+  leaves.forEach((leaf, i) => {
+    Object.assign(leaf, { getScreenCTM: () => ({ a: 1, b: 0, e: 120, f: i ? 50 : 250 }) });
+  });
+  const angle = (i: number) => {
+    const turn = leaves[i].getAttribute("transform")!.match(/^rotate\((\S+)/);
+    return turn ? Number(turn[1]) : 0;
+  };
+  const click = (clientX = 220, clientY = 250) =>
+    fireEvent.click(document.body, { clientX, clientY, detail: 1 });
+  return { page, leaves, angle, click };
 }
 
 function queueBrowserLocks() {
@@ -43,6 +62,60 @@ afterEach(() => {
 });
 
 describe("About bamboo", () => {
+  it("moves the closest leaf first, farther and faster, then restores the drawing", () => {
+    const { leaves, angle, click } = windScene();
+    const transforms = () => leaves.map((leaf) => leaf.getAttribute("transform"));
+    const rest = transforms();
+    click();
+    vi.advanceTimersByTime(160);
+    const near = angle(0);
+    expect(near).toBeLessThan(-10);
+    expect(angle(1)).toBe(0);
+    vi.advanceTimersByTime(160);
+    expect(angle(1)).toBeGreaterThan(near);
+    expect(angle(1)).toBeLessThan(0);
+    // With the same elapsed time since each wave arrived, only the
+    // nearest blade has already swung back past its starting point.
+    vi.advanceTimersByTime(80);
+    expect(angle(0)).toBeGreaterThan(0);
+    vi.advanceTimersByTime(160);
+    expect(angle(1)).toBeLessThan(0);
+    vi.advanceTimersByTime(2200);
+    expect(transforms()).toEqual(rest);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("combines rapid clicks, including near misses, without restarting the sketch", () => {
+    const { page, angle, click } = windScene();
+    click(251);
+    vi.advanceTimersByTime(80);
+    const initial = angle(0);
+    expect(initial).toBeLessThan(0);
+    click();
+    expect(angle(0)).toBe(initial);
+    vi.advanceTimersByTime(96);
+    expect(angle(0)).toBeLessThan(-20);
+    expect(localStorage.getItem("pandects.about.bamboo")).toBe("1");
+    page.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+    click();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("ignores empty space, responds to the bare stalk and stops for reduced motion", () => {
+    const { page, angle, click } = windScene();
+    click(230, 540);
+    expect(vi.getTimerCount()).toBe(0);
+    click(30, 540);
+    vi.advanceTimersByTime(400);
+    expect(angle(0)).not.toBe(0);
+    setDesktop(true, false);
+    page.rerender(<StrictMode><AboutBamboo /></StrictMode>);
+    expect(angle(0)).toBe(0);
+    click();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("draws on the first desktop visit and every fifth visit after that per browser", () => {
     const shown: number[] = [];
     for (let n = 1; n <= 12; n++) {

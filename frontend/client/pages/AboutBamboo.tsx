@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { readLocalStorage, writeLocalStorage } from "@/lib/storage";
+import { listenForWind } from "./bamboo-wind";
 import "./AboutBamboo.css";
 
 const visitKey = "pandects.about.bamboo";
@@ -203,7 +204,7 @@ type LeafProps = Omit<Stroke, "d"> & {
 function Leaf({ from, to, width, sketch, start, duration, shape = "arch", tone = 1, reverse }: LeafProps) {
   const { edge, back, pencil, vein, wash, ridge } = blades[shape];
   return (
-    <g transform={brush(from, to, width)} opacity={tone}>
+    <g data-pivot={from.join(" ")} transform={brush(from, to, width)} opacity={tone}>
       <g className="pencil blade">
         <Line d={pencil} start={sketch} duration={Math.max(145, Math.hypot(to[0] - from[0], to[1] - from[1]) * 2.8)}
           width={1.14} />
@@ -399,9 +400,15 @@ function Crown() {
 }
 
 function Bamboo({ visible }: { visible: boolean }) {
+  const svg = useRef<SVGSVGElement>(null);
+  const allowMotion = useMediaQuery("(prefers-reduced-motion: no-preference)");
+  useEffect(() => {
+    if (visible && allowMotion && svg.current) return listenForWind(svg.current);
+  }, [visible, allowMotion]);
+
   return (
     <div className={visible ? "about-bamboo" : "about-bamboo invisible"} aria-hidden="true">
-      <svg viewBox="0 0 240 610" preserveAspectRatio="none" focusable="false">
+      <svg ref={svg} viewBox="0 0 240 610" preserveAspectRatio="none" focusable="false">
         <defs>
           <pattern id="bamboo-graphite" width="13" height="11" patternUnits="userSpaceOnUse">
             <rect width="13" height="11" fill="var(--graphite)" opacity=".6" />

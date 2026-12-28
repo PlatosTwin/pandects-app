@@ -13,6 +13,7 @@
 
   svg {
     position: absolute;
+    overflow: visible;
     bottom: 0;
     left: 0;
     /* Only the lower spray extends beyond the narrow intro margin.
