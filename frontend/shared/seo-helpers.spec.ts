@@ -4,6 +4,25 @@ import { buildSeoPage, injectSeoDocument } from "./seo-helpers.mjs";
 describe("SEO routing policy", () => {
   const origin = "https://pandects.org";
 
+  it("identifies one website on the home page", () => {
+    const graph = JSON.parse(buildSeoPage("/", "", origin).jsonLd)["@graph"];
+    expect(graph.filter((node: Record<string, string>) => node["@type"] === "WebSite")).toHaveLength(1);
+  });
+
+  it("describes the actual release format and coverage on the dataset page", () => {
+    const graph = JSON.parse(buildSeoPage("/bulk-data", "", origin).jsonLd)["@graph"];
+    expect(graph).toContainEqual(expect.objectContaining({
+      "@type": "Dataset",
+      license: `${origin}/license/data`,
+      temporalCoverage: "2000/..",
+      isAccessibleForFree: true,
+      distribution: expect.objectContaining({
+        encodingFormat: "application/gzip",
+        contentUrl: "https://bulk.pandects.org/dumps/latest.sql.gz",
+      }),
+    }));
+  });
+
   it("keeps the base search page indexable", () => {
     const seo = buildSeoPage("/search", "", origin);
     expect(seo.robots).toBe("index,follow,max-image-preview:large");
@@ -79,10 +98,10 @@ describe("SEO document injection", () => {
       seo,
     );
 
-    expect(html).toContain("<title>About | Pandects</title>");
+    expect(html).toContain("<title>About the Pandects M&amp;A Database | Pandects</title>");
     expect(html).toContain('rel="canonical" href="https://pandects.org/about"');
     expect(html).toContain(
-      'name="description" content="Learn how Pandects builds open-source M&amp;A research infrastructure around agreement data, API access, taxonomy design, and clause-level analysis."',
+      'name="description" content="Learn who builds Pandects, what the free M&amp;A database covers, how to access SEC agreement data and how to cite it in research."',
     );
   });
 });

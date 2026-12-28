@@ -41,7 +41,7 @@ Path aliases (`tsconfig.json`): `@/*` is `client/*` and `@shared/*` is `shared/*
 1. Put the component in `client/pages/`.
 2. Add a route to `ROUTES` in `client/lib/routes.tsx`. Set `protected: true` for a page that needs a signed-in user: `App.tsx` wraps it in `<ProtectedRoute>`. Do not add your own redirect guard in the page.
 3. A static path also needs a `defineRoute({...})` entry in `shared/route-manifest.mjs`. `client/lib/routes.spec.ts` fails when the two lists differ.
-4. A dynamic path (for example `/agreements/:uuid/...`) needs a regex branch in `getRouteDefinition` in `shared/seo-helpers.mjs`. Without it the page gets the "Not Found | Pandects" title. No test checks dynamic paths, so check the tab title in a local run.
+4. Add dynamic paths to `DYNAMIC_ROUTES` in the same manifest. Match the router's parameter names and supply a pattern. Update the nginx route and robots maps in `nginx.conf`. The route and nginx tests check path and policy parity.
 5. Keep API paths under the backend's `/v1` routes. The frontend has no server of its own: logic that must stay on a server goes in the backend.
 
 ## Contracts

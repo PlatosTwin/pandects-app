@@ -30,7 +30,7 @@ Use the repo root [README.md](README.md) for the main onboarding flow. The short
 2. Copy only the `.env.example` files you need.
 3. Prefer the public-safe local workflows:
    - `make backend-test`
-   - `make dev-backend-safe`
+   - `make dev-backend-safe` with the [local SQLite settings](backend/README.md#run-the-local-api)
    - `make frontend-test`
    - `make frontend-typecheck`
    - `make docs-build`
@@ -68,15 +68,15 @@ Useful PR content:
 
 Run the checks for the areas you touched:
 
-- Backend: `make backend-test`, `make backend-typecheck` and `make api-check`
+- Backend: `make backend-lint`, `make backend-test`, `make backend-typecheck` and `make api-check`
   - One file: `make backend-test-one T=backend.tests.test_x`
   - One test: `make backend-test-one T=backend.tests.test_x.SomeTests.test_name`
   - Always name a test by its dotted path (`backend.tests.test_x`), or run `discover` from the repository root with `-s backend/tests -t .`. Other forms can skip the guard that keeps tests away from `backend/.env` (see [backend/README.md](backend/README.md)).
-- Frontend: `npm test`, `npm run typecheck`, `npm run lint` and `npm run check:api` from `frontend/`
+- Frontend: `npm run check:api`, `npm test`, `npm run typecheck`, `npm run lint`, `npm run check:unused` and `npm run build` from `frontend/`
 - Docs: `yarn install --frozen-lockfile` and then `yarn build` from `docs/`
 - ETL: `make etl-lint`, `make etl-typecheck` and `make etl-test`
 
-`make ci-local` runs the main CI checks in order. It leaves out the frontend `build:client` validators and size budget, the emails checks, and the backend live MCP transport tests. "Checks" in [ARCHITECTURE.md](ARCHITECTURE.md) lists every command and which workflow runs it.
+`make ci-local` runs the main checks. Run the frontend unused-code check, frontend build and email checks separately. The backend tests include MCP transport tests. They can skip locally if the host blocks loopback sockets. CI requires them to run. See [Checks](ARCHITECTURE.md#checks) for the commands and workflows.
 
 If a workflow requires private data or credentials you do not have, say that explicitly in the PR rather than guessing.
 

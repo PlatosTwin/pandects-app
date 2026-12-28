@@ -6,8 +6,7 @@ import { ROUTES } from "../client/lib/routes.tsx";
 import { PRERENDER_ROUTES, ROUTE_MANIFEST } from "../shared/route-manifest.mjs";
 import { getSeoConfigForLocation } from "../shared/seo-helpers.mjs";
 
-// A client route with no prerendered page gets the plain index.html, whose
-// raw HTML says index,follow with the home page's canonical link. nginx sends
+// Runtime routes share the noindex shell. nginx sends
 // the route's robots value as an X-Robots-Tag header from a map on
 // $request_uri. This spec runs that map the way nginx does and compares it
 // with what the client sets after JavaScript runs.

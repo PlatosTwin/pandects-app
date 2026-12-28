@@ -300,8 +300,8 @@ export default function Leaderboards() {
       title="Leaderboards"
       description={
         <span className="prose-copy">
-          Law firms that advised acquirers and targets, ranked by number of agreements or by
-          total transaction value. Each ranking shows up to 15 firms.
+          Compare law firms advising buyers and targets in SEC-filed M&amp;A agreements.
+          Each table ranks up to 15 firms by agreement count or total transaction value.
         </span>
       }
     >

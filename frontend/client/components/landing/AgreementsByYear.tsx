@@ -1,4 +1,5 @@
 import { type CSSProperties, useState } from "react";
+import { Link } from "react-router-dom";
 import type { StagedYearRow } from "@/lib/agreement-index-overview";
 import { formatNumber } from "@/lib/format-utils";
 
@@ -21,7 +22,9 @@ export function AgreementsByYear({ years, index, total, onSelect, loading, retry
   return (
     <figure className="filings" aria-labelledby="filings-title" aria-busy={loading}>
       <figcaption>
-        <span id="filings-title">Agreements by year</span>
+        <span id="filings-title">
+          <Link to="/agreement-index">Agreements by year</Link>
+        </span>
         {annual ? (
           <output aria-live="off">
             {annual.year} &nbsp;·&nbsp; {formatNumber(annual.processed)}

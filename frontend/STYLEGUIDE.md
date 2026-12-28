@@ -203,6 +203,11 @@ in the first column. For other pages, pass `title`, `description` and any
 `actions` to `PageShell`. Use a single divider before sign-in and consent
 forms. Keep the controls and any warnings visible together.
 
+On phones, keep the main action and the data it affects together. Let a
+wide table scroll inside its own region. Check at 320px and 390px before
+and after data loads. Reserve the same space for a chart, its loading
+state and its error message so controls below it stay in place.
+
 ## Elevation and motion
 
 Depth comes from one scale, set per theme in `global.css` and exposed as

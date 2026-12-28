@@ -5,14 +5,16 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <header class="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
 <div class="min-w-0">
 <h1 class="text-[clamp(1.75rem,1.25rem+1.6vw,2.5rem)] font-[560] leading-[1.15] tracking-[-0.045em] text-foreground">Taxonomy</h1>
-<div class="mt-2.5 text-sm leading-relaxed tracking-[-0.01em] text-muted-foreground sm:text-base">Pull the latest taxonomy via the <code class="wrap-anywhere font-mono text-sm text-foreground">/v1/taxonomy</code> API route. See the <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-4" href="http://localhost:3001/docs/pandects/get-taxonomy">Docs<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<div class="mt-2.5 text-sm leading-relaxed tracking-[-0.01em] text-muted-foreground sm:text-base">Browse M&amp;A clause families and their standard IDs. Counts cover only labeled agreements. Retrieve the taxonomy via <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-4" href="http://localhost:3001/docs/pandects/get-taxonomy">
+<code class="wrap-anywhere font-mono text-sm">/v1/taxonomy</code>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
 <path d="M7 7h10v10">
 </path>
 <path d="M7 17 17 7">
 </path>
 </svg>
 <span class="sr-only"> (opens in a new tab)</span>
-</a> for usage details. Labels cover part of the agreements, and the counts include only labeled agreements.</div>
+</a>.</div>
 </div>
 <div class="flex shrink-0 flex-wrap items-center gap-2">
 <div dir="ltr" role="radiogroup" aria-label="Taxonomy mode" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
@@ -395,14 +397,16 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <header class="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
 <div class="min-w-0">
 <h1 class="text-[clamp(1.75rem,1.25rem+1.6vw,2.5rem)] font-[560] leading-[1.15] tracking-[-0.045em] text-foreground">Taxonomy</h1>
-<div class="mt-2.5 text-sm leading-relaxed tracking-[-0.01em] text-muted-foreground sm:text-base">Pull the latest taxonomy via the <code class="wrap-anywhere font-mono text-sm text-foreground">/v1/taxonomy</code> API route. See the <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-4" href="http://localhost:3001/docs/pandects/get-taxonomy">Docs<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<div class="mt-2.5 text-sm leading-relaxed tracking-[-0.01em] text-muted-foreground sm:text-base">Browse M&amp;A clause families and their standard IDs. Counts cover only labeled agreements. Retrieve the taxonomy via <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-4" href="http://localhost:3001/docs/pandects/get-taxonomy">
+<code class="wrap-anywhere font-mono text-sm">/v1/taxonomy</code>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
 <path d="M7 7h10v10">
 </path>
 <path d="M7 17 17 7">
 </path>
 </svg>
 <span class="sr-only"> (opens in a new tab)</span>
-</a> for usage details. Labels cover part of the agreements, and the counts include only labeled agreements.</div>
+</a>.</div>
 </div>
 <div class="flex shrink-0 flex-wrap items-center gap-2">
 <div dir="ltr" role="radiogroup" aria-label="Taxonomy mode" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
@@ -727,14 +731,16 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <header class="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
 <div class="min-w-0">
 <h1 class="text-[clamp(1.75rem,1.25rem+1.6vw,2.5rem)] font-[560] leading-[1.15] tracking-[-0.045em] text-foreground">Taxonomy</h1>
-<div class="mt-2.5 text-sm leading-relaxed tracking-[-0.01em] text-muted-foreground sm:text-base">Pull the latest taxonomy via the <code class="wrap-anywhere font-mono text-sm text-foreground">/v1/taxonomy</code> API route. See the <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-4" href="http://localhost:3001/docs/pandects/get-taxonomy">Docs<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
+<div class="mt-2.5 text-sm leading-relaxed tracking-[-0.01em] text-muted-foreground sm:text-base">Browse M&amp;A clause families and their standard IDs. Counts cover only labeled agreements. Retrieve the taxonomy via <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-4" href="http://localhost:3001/docs/pandects/get-taxonomy">
+<code class="wrap-anywhere font-mono text-sm">/v1/taxonomy</code>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
 <path d="M7 7h10v10">
 </path>
 <path d="M7 17 17 7">
 </path>
 </svg>
 <span class="sr-only"> (opens in a new tab)</span>
-</a> for usage details. Labels cover part of the agreements, and the counts include only labeled agreements.</div>
+</a>.</div>
 </div>
 <div class="flex shrink-0 flex-wrap items-center gap-2">
 <div dir="ltr" role="radiogroup" aria-label="Taxonomy mode" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">

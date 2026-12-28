@@ -31,21 +31,27 @@ yarn install --frozen-lockfile
 Run the local docs server:
 
 ```bash
-caffeinate -i yarn dev:clean
+yarn dev:clean
 ```
 
 Build the docs site:
 
 ```bash
-caffeinate -i yarn build
+yarn build
 ```
 
 Regenerate API docs when the backend OpenAPI changes:
 
 ```bash
-caffeinate -i yarn clean-api
-caffeinate -i yarn gen-api
+yarn clean-api
+yarn gen-api
 ```
+
+## Publishing guides and machine-readable docs
+
+Edit guides in `docs/guides/`, MCP instructions and examples in `docs/mcp/`, and the database overview in `docs/intro.md`. Check navigation in `sidebars.ts`. API pages come from `../frontend/public/openapi.yaml`.
+
+`yarn build` regenerates the API pages and runs `yarn gen-llms`. The latter copies the public OpenAPI spec and writes `llms.txt`, `llms-full.txt` and individual Markdown files under `static/llms/`. Add a new guide to the `GUIDES` list in `scripts/generate-llms-docs.js` to include it. Check the rendered guide and its Markdown counterpart for working links. Keep the list of MCP tools in sync with `backend/tests/test_mcp_docs.py` at the repository root.
 
 ## Environment variables
 

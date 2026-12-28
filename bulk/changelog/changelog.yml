@@ -23,6 +23,12 @@
 # minor = additive/cosmetic.
 
 unreleased:
+- type: docs
+  severity: minor
+  summary: 'Clarify when the API returns the release hash.'
+  details: >
+    The API can omit X-Pandects-Dump-Hash and dump_version if the release
+    manifest is unavailable. This corrects the documentation. API behavior is unchanged.
 - type: api
   severity: notable
   summary: 'GET /v1/tax-clauses returns tax representations without a flag when tax_standard_id names them.'

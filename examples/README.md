@@ -6,7 +6,7 @@ Jupyter notebooks that call the public Pandects API at `https://api.pandects.org
 | --- | --- | --- |
 | `pandects_api_quickstart.ipynb` | `GET /v1/taxonomy`, `GET /v1/sections`, `GET /v1/agreements/{uuid}` | Read the clause taxonomy, page through Governing Law sections, preview one section's XML, then fetch the full XML of its agreement. Start here. |
 | `pandects_api_agreement_attributes.ipynb` | `GET /v1/taxonomy`, `GET /v1/agreements` (with `include_xml=true`) | A basic analysis of agreement length and readability. |
-| `pandects_api_governing_law.ipynb` | `GET /v1/taxonomy`, `GET /v1/sections`, `GET /v1/agreements` | A basic analysis of Governing Law clauses. |
+| `pandects_api_governing_law.ipynb` | `GET /v1/taxonomy`, `GET /v1/sections`, `GET /v1/search/agreements` | A basic analysis of Governing Law clauses. |
 
 ## Run them
 

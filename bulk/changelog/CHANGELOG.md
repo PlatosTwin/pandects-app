@@ -11,7 +11,7 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-5 changes: 4 notable, 1 minor.
+6 changes: 4 notable, 2 minor.
 
 ### Notable (4)
 
@@ -31,13 +31,17 @@ the MCP surface. Machine-readable version:
 
   Before, interpretation was present only when an ID was not recognized. Now it is present whenever standard_id (list_agreements) or tax_standard_id (search_tax_clauses) is set, and its notes say that labels cover part of the agreements. The keys unrecognized_standard_ids and unrecognized_tax_standard_ids are present only when an ID was not recognized. A client that read the presence of interpretation as an error must check these keys instead.
 
-### Minor (1)
+### Minor (2)
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 
   suggest_clause_families lists canonical matches before all others, so a match can come before one with a higher score. It knows more common names, such as "choice of law", and it names the other taxonomy when only that one has a direct match. It no longer suggests ma.nav.covenants.tax (Tax Matters), which has no labels.
 
   In get_agreement_tax_clauses and get_section_tax_clauses, the extraction_status no_tax_clauses now means that the agreement or section has clause-family labels or non-tax clauses but no tax clauses. Before, only non-tax clauses counted.
+
+- **Docs:** Clarify when the API returns the release hash.
+
+  The API can omit X-Pandects-Dump-Hash and dump_version if the release manifest is unavailable. This corrects the documentation. API behavior is unchanged.
 
 ## 2026-12-26 — released 2026-12-27
 

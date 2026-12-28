@@ -1,4 +1,5 @@
 import { ArrowDownToLine, ArrowUpRight, Check, Copy, FileJson, Terminal } from "lucide-react";
+import { Link } from "react-router-dom";
 import { PageHeader } from "@/components/PageHeader";
 import { SectionHeader } from "@/components/SectionHeader";
 import { SplitIntro } from "@/components/SplitIntro";
@@ -356,7 +357,12 @@ export default function BulkData() {
           <SectionHeader
             id="bulk-history-heading"
             title="Available Downloads"
-            description="Dated database dumps hosted on Cloudflare, newest first."
+            description={
+              <>
+                Each free MariaDB dump includes SEC-filed M&amp;A agreements since 2000, full text, deal terms and counsel.{" "}
+                <Link className="underline underline-offset-4" to="/license/data">Data license</Link>
+              </>
+            }
           />
 
           {loading ? (
@@ -523,6 +529,10 @@ export default function BulkData() {
           <section aria-labelledby="bulk-about-heading" className="min-w-0 lg:col-span-2">
             <SectionHeader id="bulk-about-heading" title="About the SQL Dump" />
             <ul className="mt-4 space-y-4 text-sm prose-copy">
+              <li>
+                <ExternalLink href="https://bulk.pandects.org/dumps/latest.json">Latest release manifest</ExternalLink>
+                <p>Save the dated filename and SHA-256 checksum to reproduce a download.</p>
+              </li>
               <li>
                 <ExternalLink href="https://mariadb.org/documentation/">MariaDB Documentation</ExternalLink>
                 <p>Install and configure MariaDB to load the SQL dump.</p>

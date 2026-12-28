@@ -14,13 +14,14 @@
 
 - Python 3.11
 - a local virtualenv at `backend/venv`
+- Make for the repository shortcuts
 
 ## Local setup
 
 ```bash
 python3 -m venv backend/venv
 backend/venv/bin/python -m pip install -r backend/requirements-dev.txt
-cp backend/.env.example backend/.env
+cp -n backend/.env.example backend/.env
 ```
 
 `requirements.txt` lists the packages of the production image, and `requirements-dev.txt` adds development tools. Both are edited by hand; never write a `pip freeze` into them. To change a pin, edit the line in the right file, run `backend/venv/bin/python -m pip install -r backend/requirements-dev.txt`, then run the tests.
@@ -30,12 +31,12 @@ cp backend/.env.example backend/.env
 Run tests:
 
 ```bash
-caffeinate -i env SKIP_MAIN_DB_REFLECTION=1 backend/venv/bin/python -m unittest discover -s backend/tests -t . -v
+make backend-test
 ```
 
 `backend/tests/support/env.py` keeps the tests away from `backend/.env` and from every database except SQLite. It loads when Python imports the `backend.tests` package. These commands, run from the repository root, always load it:
 
-- `make backend-test` and the full-suite command above.
+- `make backend-test`.
 - `make backend-test-one T=...`, and any `python -m unittest backend.tests.<module>[.<Class>.<test>]`.
 - Any `discover` with `-s backend/tests -t .`, including one with `-p test_x.py`.
 
@@ -54,11 +55,21 @@ The MCP contract tests compare `tools/list` and `get_server_capabilities` with `
 UPDATE_MCP_SNAPSHOTS=1 make backend-test-one T=backend.tests.test_mcp
 ```
 
-Run the backend without touching the main MariaDB reflection path:
+### Run the local API
+
+From the repository root, set both connections in the shell that will run Flask. The app still requires a main database URI when it skips reflection. The in-memory SQLite connection below has no agreement data.
 
 ```bash
-caffeinate -i env SKIP_MAIN_DB_REFLECTION=1 FLASK_APP=backend.app backend/venv/bin/flask run --port 5113
+export AUTH_DATABASE_URI="sqlite:///$PWD/backend/auth_dev.sqlite"
+export MAIN_DATABASE_URI=sqlite://
+export SKIP_MAIN_DB_REFLECTION=1
+backend/venv/bin/python -m backend.init_auth_db
+make dev-backend-safe
 ```
+
+Check `http://localhost:5113/healthz`. The Flask app and Alembic load `backend/.env`. Set these variables again when you start a new shell.
+
+### OpenAPI
 
 Regenerate the OpenAPI specs after changing a route or response schema (no database needed; CI fails when they are stale):
 
@@ -76,14 +87,13 @@ See:
 - `backend/.env.example`
 - root `ENVIRONMENT.md`
 
-Most outside contributors only need:
+For local development, use the settings in [Run the local API](#run-the-local-api) and these values from `.env.example`.
 
-- `PUBLIC_API_BASE_URL`
-- `PUBLIC_FRONTEND_BASE_URL`
-- `SKIP_MAIN_DB_REFLECTION=1`
-- optionally `AUTH_SESSION_TRANSPORT=bearer`
+- `PUBLIC_API_BASE_URL=http://localhost:5113`
+- `PUBLIC_FRONTEND_BASE_URL=http://localhost:8080`
+- `AUTH_SESSION_TRANSPORT=bearer`
 
-The auth DB defaults to local sqlite when `AUTH_DATABASE_URI` is not set.
+The app uses the first nonempty value of `AUTH_DATABASE_URI` and `DATABASE_URL`. If both are empty, it uses `backend/auth_dev.sqlite`.
 
 ## Auth DB schema migrations (Alembic)
 
@@ -91,24 +101,24 @@ The auth database schema is managed by Alembic (`backend/alembic.ini`,
 `backend/migrations/`). The main MariaDB database is reflected, never
 migrated from here.
 
-- Apply migrations (also bootstraps a brand-new database):
+- Apply migrations to the local SQLite database, including a new database, from the repository root.
 
   ```bash
-  caffeinate -i backend/venv/bin/python -m backend.init_auth_db
+  AUTH_DATABASE_URI="sqlite:///$PWD/backend/auth_dev.sqlite" \
+    backend/venv/bin/python -m backend.init_auth_db
   ```
 
   In production this runs automatically as the Fly release command.
 
-- Create a new migration after changing auth models:
+- Create a new migration after changing auth models. Start with a local database at the current Alembic revision.
 
   ```bash
-  caffeinate -i backend/venv/bin/python -m alembic -c backend/alembic.ini revision --autogenerate -m "describe the change"
+  AUTH_DATABASE_URI="sqlite:///$PWD/backend/auth_dev.sqlite" \
+    backend/venv/bin/python -m alembic -c backend/alembic.ini \
+    revision --autogenerate -m "describe the change"
   ```
 
-- App startup only runs `create_all` for the implicit local dev/test sqlite
-  (no `AUTH_DATABASE_URI`). Configured databases are never altered at
-  startup — schema changes go through migrations. If your local sqlite
-  predates a migration, either delete it or run `backend.init_auth_db`.
+- Startup runs `create_all` only for the implicit SQLite database, when both URI variables are empty. Use `backend.init_auth_db` to apply migrations, including when you set the SQLite URI explicitly.
 
 ## Maintainer-only dependencies and quirks
 

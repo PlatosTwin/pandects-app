@@ -54,7 +54,7 @@ function DataAccess({ size, loading }: { size?: number | null; loading: boolean 
         <span>
           <strong>Download the database</strong>
           <small>
-            MariaDB · {size ? `${formatDumpSize(size)} compressed` : loading ? (
+            Free · MariaDB · {size ? `${formatDumpSize(size)} compressed` : loading ? (
               <>
                 <span className="landing-placeholder dump-size" aria-hidden="true" />
                 <span className="sr-only">Compressed SQL dump</span>

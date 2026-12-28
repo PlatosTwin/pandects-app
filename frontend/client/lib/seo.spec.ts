@@ -35,9 +35,19 @@ describe("client SEO update", () => {
     },
   );
 
-  it("writes the 23 meta tags and the canonical link", () => {
+  it("fills in the runtime shell once and updates it on navigation", () => {
+    document.head.innerHTML = '<title>Pandects</title><meta name="robots" content="noindex,follow">';
+    applySeo(getSeoForPath("/account", "", ORIGIN));
+    expect(document.head.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("noindex,nofollow");
+    applySeo(getSeoForPath("/bulk-data", "", ORIGIN));
+    expect(document.head.querySelectorAll('meta[name="robots"]')).toHaveLength(1);
+    expect(document.head.querySelectorAll('script[type="application/ld+json"]')).toHaveLength(1);
+    expect(document.head.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe(`${ORIGIN}/bulk-data`);
+  });
+
+  it("writes the 22 meta tags and the canonical link", () => {
     const head = headFor(buildSeoHtmlBlock(buildSeoPage("/", "", ORIGIN)));
-    expect(head.querySelectorAll("meta")).toHaveLength(23);
+    expect(head.querySelectorAll("meta")).toHaveLength(22);
     expect(head.querySelectorAll('link[rel="canonical"]')).toHaveLength(1);
   });
 });
