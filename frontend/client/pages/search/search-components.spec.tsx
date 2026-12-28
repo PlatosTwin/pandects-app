@@ -130,6 +130,29 @@ describe("SearchResultsTable (sections)", () => {
     expect(screen.getByText("(a) Upon the terms.")).toBeTruthy();
   });
 
+  it("keeps article, section and unnumbered captions in one column with their original link names", () => {
+    renderSections([
+      section({ section_uuid: "article", section_title: "", article_title: "ARTICLE I. DEFINITIONS" }),
+      section({ section_uuid: "num", agreement_uuid: "B", section_title: "Section 1.01 Certain Definitions." }),
+      section({ section_uuid: "plain", agreement_uuid: "C", section_title: "Interpretation" }),
+    ]);
+    const results = screen.getByRole("list", { name: "Section results" });
+    expect(results.classList.contains("@container/sections")).toBe(true);
+    expect(within(results).getByText("Art. I")).toBeTruthy();
+    expect(within(results).getByText("§1.01")).toBeTruthy();
+    for (const [name, caption] of [
+      ["ARTICLE I. DEFINITIONS", "DEFINITIONS"],
+      ["Section 1.01 Certain Definitions.", "Certain Definitions."],
+      ["Interpretation", "Interpretation"],
+    ]) {
+      const link = within(results).getByRole("link", { name });
+      expect(link.textContent).toBe(caption);
+      const column = link.closest("h3")!.parentElement!;
+      expect(column.classList.contains("@2xl/sections:col-start-2")).toBe(true);
+      expect(within(column).getByText("(a) Upon the terms.")).toBeTruthy();
+    }
+  });
+
   it("links to a folded heading without moving the lead or renumbering its matches", () => {
     const props = renderSections([
       section({ section_uuid: "lead", section_title: "12.19 Parent Guarantee" }),

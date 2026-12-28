@@ -14,3 +14,13 @@ export function splitSectionHeading(title: string) {
   if (!match || !caption) return { number: "", title };
   return { number: `§${match[1] ?? match[2]}`, title: caption };
 }
+
+// Articles and sections are peers in results. The reader keeps its article headings whole.
+const ARTICLE = /^(?:article|art\.)\s+([ivxlcdm]+|\d+)(?!\.\d)[\s.:–—-]+/i;
+
+export function splitSearchHeading(title: string) {
+  const article = ARTICLE.exec(title);
+  const caption = article && title.slice(article[0].length);
+  if (!article || !caption) return splitSectionHeading(title);
+  return { number: `Art. ${article[1].toUpperCase()}`, title: caption };
+}
