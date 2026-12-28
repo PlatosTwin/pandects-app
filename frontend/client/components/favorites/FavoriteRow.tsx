@@ -73,6 +73,7 @@ export function FavoriteRow({
   const [busy, setBusy] = useState(false);
 
   const href = favoriteHref(fav);
+  const excerptState = fav.item_type === "excerpt" ? { readerExcerpt: fav.id } : undefined;
   const heading = favoriteHeading(fav, agreement);
 
   const handleSaveNote = useCallback(async () => {
@@ -223,7 +224,11 @@ export function FavoriteRow({
                 <p className="text-sm leading-snug text-muted-foreground">{sectionTitle}</p>
               ) : null}
               <blockquote className="border-l-2 border-border pl-3 text-sm leading-relaxed whitespace-pre-wrap">
-                {contextString(fav, "quote")}
+                {href ? (
+                  <Link to={href} state={excerptState} className="block hover:text-primary" title="Go to saved passage">
+                    {contextString(fav, "quote")}
+                  </Link>
+                ) : contextString(fav, "quote")}
               </blockquote>
             </div>
           ) : null}
@@ -357,7 +362,7 @@ export function FavoriteRow({
         <div className="mt-3 flex shrink-0 gap-2 sm:absolute sm:right-4 sm:top-4 sm:mt-0">
           {href ? (
             <Button asChild variant="link" size="sm" className="gap-1.5 px-1">
-              <Link to={href}>
+              <Link to={href} state={excerptState}>
                 Open
                 <ArrowRight aria-hidden="true" />
               </Link>

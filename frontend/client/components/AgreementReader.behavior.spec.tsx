@@ -16,6 +16,8 @@ import type { ReaderIndex } from "@/lib/reader-index";
 const mocks = vi.hoisted(() => ({
   user: null as { id: string } | null,
   upsertFavorite: vi.fn(),
+  patchFavorite: vi.fn(),
+  deleteFavorite: vi.fn(),
   listFavorites: vi.fn(),
   matches: undefined as undefined | { sectionUuids: string[]; hasMore?: boolean },
   fetchNextPage: vi.fn(),
@@ -24,7 +26,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 const XML = [
-  "<document><body>",
+  "<document><frontMatter><text>NOW, THEREFORE,  in consideration of the parties</text></frontMatter><body>",
   '<article uuid="a1" title="ARTICLE I DEFINITIONS">',
   '<section uuid="s1" title="Section 1.1 Definitions"><text>As used in Section 5.2, terms have meanings.</text></section>',
   "</article>",
@@ -138,10 +140,14 @@ vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: mocks.user }) }));
 vi.mock("@/lib/favorites-api", async (original) => ({
   ...(await original<typeof import("@/lib/favorites-api")>()),
   listFavorites: mocks.listFavorites,
+  patchFavorite: mocks.patchFavorite,
 }));
 vi.mock("@/hooks/use-transaction-chart", () => ({ useTransactionChart: () => ({ data: undefined }) }));
 vi.mock("@/contexts/FavoritesContext", () => ({
-  useFavorites: () => ({ ensureLoaded: () => {}, isStarred: () => false, upsertFavorite: mocks.upsertFavorite }),
+  useFavorites: () => ({
+    ensureLoaded: () => {}, isStarred: () => false,
+    upsertFavorite: mocks.upsertFavorite, deleteFavorite: mocks.deleteFavorite,
+  }),
 }));
 vi.mock("@/components/StarButton", () => ({ StarButton: () => null }));
 vi.mock("@/components/FlagAsInaccurateButton", () => ({ FlagAsInaccurateButton: () => null }));
@@ -187,6 +193,8 @@ async function documentRendered() {
 beforeEach(() => {
   mocks.user = null;
   mocks.upsertFavorite.mockReset();
+  mocks.patchFavorite.mockReset();
+  mocks.deleteFavorite.mockReset();
   mocks.listFavorites.mockReset().mockResolvedValue([]);
   mocks.matches = undefined;
   mocks.fetchNextPage.mockReset();
@@ -237,13 +245,92 @@ function mockHighlights() {
   return highlights;
 }
 
+function storeNewExcerpts() {
+  mocks.upsertFavorite.mockImplementation(async input => {
+    mocks.listFavorites.mockResolvedValue([{ ...input, id: "fav", agreement_uuid: "A" }]);
+  });
+}
+
+function measureSavedLine() {
+  vi.spyOn(document, "createRange").mockImplementation(() => {
+    const range = new Range();
+    range.getClientRects = () => Object.assign([new DOMRect(40 + 10 * range.startOffset, 1700, 30, 24)], { item: () => null });
+    return range;
+  });
+}
+
 describe("AgreementReader excerpts", () => {
+  it("returns to a mid-word selection in front matter with collapsed spaces, and manages it in place", async () => {
+    mocks.user = { id: "reader" };
+    const highlights = mockHighlights();
+    measureSavedLine();
+    storeNewExcerpts();
+    const first = renderReader("/agreements/A");
+    const paragraph = await screen.findByText("NOW, THEREFORE, in consideration of the parties");
+    const node = paragraph.firstChild as Text;
+    const range = document.createRange();
+    range.setStart(node, "NOW, THEREFO".length);
+    range.setEnd(node, node.length - "rties".length);
+    fireEvent.pointerDown(paragraph, { button: 0 });
+    const selection = window.getSelection()!;
+    selection.addRange(range);
+    const asDisplayed = vi.spyOn(selection, "toString").mockReturnValue("RE, in consideration of the pa");
+    fireEvent.pointerUp(paragraph, { clientX: 200, clientY: 300 });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    asDisplayed.mockRestore();
+    fireEvent.click(screen.getByRole("button", { name: "Save excerpt" }));
+    await screen.findByRole("button", { name: "View saved passage" });
+    const input = mocks.upsertFavorite.mock.calls[0][0];
+    expect(input.context.quote).toBe("RE, in consideration of the pa");
+    first.unmount();
+    renderReader("/agreements/A");
+    fireEvent.click(await screen.findByRole("button", { name: "Saved excerpts (1)" }));
+    expect(highlights.get("reader-saved")![0].toString()).toBe("RE,  in consideration of the pa");
+    fireEvent.click(await screen.findByRole("button", { name: /Go to passage/ }));
+    await waitFor(() => expect(scrollTops()).toContain(1700 - LANDING_OFFSET));
+    fireEvent.click(screen.getByRole("button", { name: "View saved passage" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add note" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Note for Front matter" }), { target: { value: "Revised" } });
+    mocks.patchFavorite.mockResolvedValue({ favorite: { ...input, id: "fav", agreement_uuid: "A", note: "Revised" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save note" }));
+    await screen.findByText("Revised");
+    expect(mocks.patchFavorite).toHaveBeenCalledWith("fav", { note: "Revised" });
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(mocks.deleteFavorite).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "Delete excerpt" }));
+    await waitFor(() => expect(highlights.has("reader-saved")).toBe(false));
+    expect(mocks.deleteFavorite).toHaveBeenCalledWith("excerpt", input.item_uuid, "fav");
+    expect(screen.queryByRole("button", { name: "View saved passage" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Saved excerpts (1)" })).toBeNull();
+  });
+
+  it("groups bookmarks on one line and gives the Account excerpt priority over section focus", async () => {
+    mocks.user = { id: "reader" };
+    measureSavedLine();
+    const point = { kind: "paragraph", key: "s53/2" };
+    mocks.listFavorites.mockResolvedValue([4, 8].map(offset => ({
+      id: String(offset), agreement_uuid: "A", note: "At " + offset,
+      context: { section_uuid: "s53", quote: "the", location: {
+        region: "body", start: { ...point, offset }, end: { ...point, offset: offset + 3 },
+      } },
+    })));
+    renderReader({ pathname: "/agreements/A", state: { readerExcerpt: "8" } }, "s53");
+    const group = await screen.findByRole("button", { name: "View 2 saved excerpts" });
+    await waitFor(() => expect(scrollTops().at(-1)).toBe(1700 - LANDING_OFFSET));
+    fireEvent.click(group);
+    expect(await screen.findByText("At 4")).toBeTruthy();
+    expect(screen.getByText("At 8")).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    const paragraph = screen.getByText("the the the the the the the the the");
+    fireEvent.click(paragraph, { clientX: 130, clientY: 1710 });
+    expect(await screen.findByText("At 8")).toBeTruthy();
+    expect(screen.queryByText("At 4")).toBeNull();
+  });
+
   it("saves only the third of nine identical words and restores it on a fresh visit", async () => {
     const highlights = mockHighlights();
     mocks.user = { id: "reader" };
-    mocks.upsertFavorite.mockImplementation(async input => {
-      mocks.listFavorites.mockResolvedValue([{ ...input, id: "fav", agreement_uuid: "A" }]);
-    });
+    storeNewExcerpts();
     const first = renderReader("/agreements/A");
     const words = "the the the the the the the the the";
     const paragraph = await screen.findByText(words);
@@ -479,6 +566,7 @@ describe("AgreementReader excerpts", () => {
 
   it("saves a pin without a note once and can still open the full passage", async () => {
     mocks.user = { id: "user1" };
+    storeNewExcerpts();
     renderReader("/agreements/A");
     await documentRendered();
     selectReaderText();
@@ -486,7 +574,7 @@ describe("AgreementReader excerpts", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save pinned excerpt" }));
     fireEvent.click(screen.getByRole("button", { name: "Save excerpt" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    fireEvent.click(screen.getByRole("button", { name: "View saved excerpt" }));
+    fireEvent.click(await screen.findByRole("button", { name: "View saved excerpt" }));
     expect(await screen.findByRole("dialog", { name: "Saved excerpt" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Save excerpt" })).toBeNull();
     expect(mocks.upsertFavorite).toHaveBeenCalledTimes(1);
