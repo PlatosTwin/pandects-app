@@ -503,6 +503,7 @@ fi
 # to the files that shape the dump, and only after the user types "publish".
 PUBLISH_INPUT_PATHS=(
   "bulk"
+  "frontend/client/data"
   "frontend/scripts/published-dumps.json"
   "docs/docs/guides/bulk-data-schema.md"
   "docs/docs/guides/changelog.md"
@@ -544,6 +545,9 @@ confirm_publish() {
 }
 
 check_publish_preflight
+if ! command -v npm >/dev/null 2>&1 || ! command -v node >/dev/null 2>&1; then
+    echo "Install Node.js 24 with npm before the restore to refresh public figures automatically." >&2
+fi
 confirm_publish
 
 write_db_option_files
@@ -734,8 +738,8 @@ if [ "$SCHEMA_DOCS_DIRTY" -eq 1 ] \
    || ! git -C "$REPO_ROOT" diff --quiet -- "${COMMIT_PATHS[@]}" \
    || [ -n "$(git -C "$REPO_ROOT" ls-files --others --exclude-standard -- "${COMMIT_PATHS[@]}")" ]; then
     echo ""
-    echo "⚠️  Release snapshot, docs or changelog changed with this dump. Commit and"
-    echo "   push to main so the docs site, dbdocs.io, and the next push's"
-    echo "   changelog baseline get updated:"
+    echo "Run bulk/restore_prod.sh from this same checkout before opening the release PR."
+    echo "After verification it refreshes frontend/client/data/ automatically."
+    echo "Include those figures and the following files in one release PR:"
     printf '     %s\n' "${COMMIT_PATHS[@]}"
 fi
