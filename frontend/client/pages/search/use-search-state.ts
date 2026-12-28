@@ -228,25 +228,28 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
     [mode, filters, currentSort, sortDirection],
   );
 
-  // Guest pages can be shorter than the pages in a shared Deals link.
-  // Keep the first requested deal in view, even if it falls mid-page.
-  const requestedPage = filters.page ?? 1;
-  const requestedSize = filters.page_size ?? DEFAULT_PAGE_SIZE;
+  // A shorter guest page changes the first result on every page after the first.
+  // Compare the response to its request, even if the draft has since changed.
+  const requested = active.committed?.filters;
+  const requestedPage = requested?.page ?? 1;
+  const requestedSize = requested?.page_size ?? DEFAULT_PAGE_SIZE;
   const offset = (requestedPage - 1) * requestedSize;
   const guestPage =
-    mode === "transactions" && active.access.tier === "anonymous" &&
+    active.access.tier === "anonymous" &&
     requestedPage > 1 && active.pageSize < requestedSize && active.currentPage === requestedPage &&
-    active.committed && !active.isSearching && !active.isPaused && !active.isPlaceholderData && !active.error &&
+    !active.isPaused && !active.isPlaceholderData && !active.error &&
     Number.isSafeInteger(offset)
       ? Math.floor(offset / active.pageSize) + 1
       : null;
-  const beyondGuestLimit = !!filters.text_query && guestPage !== null && guestPage > MAX_KEYWORD_SEARCH_PAGE;
+  // Only Deals allows guest pagination. Keep other links intact for sign-in.
+  const beyondGuestLimit = guestPage !== null &&
+    (mode !== "transactions" || (!!requested?.text_query && guestPage > MAX_KEYWORD_SEARCH_PAGE));
   useEffect(() => {
-    if (guestPage === null || beyondGuestLimit || appliedKeyRef.current[mode] !== applyKey) return;
+    if (guestPage === null || beyondGuestLimit || active.isSearching || appliedKeyRef.current[mode] !== applyKey) return;
     const next = { ...filters, page: guestPage, page_size: active.pageSize };
     hydrateFilters(next);
     runSearch(mode, next);
-  }, [guestPage, beyondGuestLimit, active.pageSize, applyKey, filters, hydrateFilters, mode, runSearch]);
+  }, [guestPage, beyondGuestLimit, active.isSearching, active.pageSize, applyKey, filters, hydrateFilters, mode, runSearch]);
 
   // Live apply: once the draft differs from what this mode last searched,
   // search it (or, with nothing selected in Sections/Tax, show the starters).

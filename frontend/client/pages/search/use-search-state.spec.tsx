@@ -84,6 +84,28 @@ it("does not request a guest keyword page past the API limit", async () => {
   expect(authFetch).toHaveBeenCalledOnce();
 });
 
+it.each(["sections", "tax"])("preserves a shared %s page for sign-in when the guest offset changes", async (mode) => {
+  const url = `/search?mode=${mode}&year=2024&page=2&page_size=50`;
+  const guest = renderSearch(url, "anonymous");
+  await waitFor(() => expect(guest.current.active.pageSize).toBe(10));
+  expect(guest.current.beyondGuestLimit).toBe(true);
+  expect(authFetch).toHaveBeenCalledOnce();
+  const link = guest.current.url;
+  expect(new URLSearchParams(link).get("page_size")).toBe("50");
+  const signedIn = renderSearch("/search" + link);
+  await waitFor(() => expect(signedIn.current.active.results[0]?.agreement_uuid).toBe("51"));
+  expect(signedIn.current.mode).toBe(mode);
+  expect(signedIn.current.beyondGuestLimit).toBe(false);
+});
+
+it.each(["sections", "tax"])("keeps aligned guest %s links readable", async (mode) => {
+  for (const [page, size, first] of [[1, 50, "1"], [2, 10, "11"]] as const) {
+    const guest = renderSearch(`/search?mode=${mode}&year=2024&page=${page}&page_size=${size}`, "anonymous");
+    await waitFor(() => expect(guest.current.active.results[0]?.agreement_uuid).toBe(first));
+    expect(guest.current.beyondGuestLimit).toBe(false);
+  }
+});
+
 it.each(["sections", "tax"])("restores unfiltered %s results from a reader return link", async (mode) => {
   const result = renderSearch("/search?mode=" + mode);
   expect(result.current.active.hasSearched).toBe(false);
