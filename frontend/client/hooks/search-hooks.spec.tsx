@@ -30,6 +30,7 @@ import { authFetch } from "@/lib/auth-fetch";
 import { trackEvent } from "@/lib/analytics";
 import { describeSearchError, useSearch } from "@/hooks/use-search";
 import { ApiError } from "@/lib/api/client";
+import * as csvExport from "@/lib/csv-export";
 import {
   DEALS_SEARCH_CONFIG,
   SECTIONS_SEARCH_CONFIG,
@@ -680,6 +681,38 @@ describe("useSearch (tax clauses)", () => {
 });
 
 describe("useSearch (deals)", () => {
+  it("preserves distinct numeric values in both selected and full deal downloads", async () => {
+    const response = transactionsResponse(["a1", "a2"]);
+    response.results[0].transaction_price_total = 123456789;
+    response.results[1].transaction_price_total = 123123456;
+    mockAuthFetch.mockResolvedValue(okResponse(response));
+    const { result } = renderHook(useDeals, { wrapper: createWrapper() });
+    await act(async () => {
+      await result.current.actions.performSearch({
+        filters: { page: 1, page_size: 10 }, sortBy: "year", sortDirection: "desc",
+      });
+    });
+    await waitFor(() => expect(result.current.results).toHaveLength(2));
+    act(() => result.current.actions.toggleResultSelection("a2"));
+
+    const save = vi.spyOn(csvExport, "downloadCsvFile").mockImplementation(() => {});
+    try {
+      await act(() => result.current.actions.downloadCSV("selected"));
+      await act(() => result.current.actions.downloadCSV("all"));
+      const values = save.mock.calls.map(([stem, headers, lines]) => ({
+        stem,
+        prices: lines.map((line) => line.split(",")[headers.indexOf("Deal Value")]),
+      }));
+      expect(values).toEqual([
+        { stem: "ma_deals_selected", prices: ["123123456"] },
+        { stem: "ma_deals", prices: ["123456789", "123123456"] },
+      ]);
+    } finally {
+      save.mockRestore();
+    }
+  });
+
+
   it("commits caller-supplied filters, fetches deals, and supports selection + clear", async () => {
     mockAuthFetch.mockResolvedValue(
       okResponse(transactionsResponse(["a1", "a2"])),
