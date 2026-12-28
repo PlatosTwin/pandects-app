@@ -1,7 +1,7 @@
 # Graph Report - pandects-app  (2026-12-28)
 
 ## Corpus Check
-- 1292 files · ~1,401,489 words
+- 1292 files · ~1,401,509 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 47 file(s) not represented in the graph (top: (none) 14, .toml 7, .example 6)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `3ffe5a71`
+- Built from commit: `38923ca6`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -2313,13 +2313,13 @@ Nodes (12): UiOperation, _json_content(), main(), _merge_ui_spec(), _operation()
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `10.21 Enricher 0.10.0: blind body sample, body clause rules and the second review (2026-11-20)` connect `re` to `routes/agreements/__init__.py`, `vitest`, `Smart reader: live TOC, defined terms and cross-references`?**
-  _High betweenness centrality (0.216) - this node is a cross-community bridge._
+  _High betweenness centrality (0.199) - this node is a cross-community bridge._
 - **What connects `Public dump table allowlist`, `Bulk tooling dependencies (boto3, PyMySQL, PyYAML)`, `etl` to the rest of the system?**
   _44 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `d_ai_repair_asset.py` be split into smaller, more focused modules?**
   _Cohesion score 0.03996723996723997 - nodes in this community are weakly interconnected._
 - **Why does `ReaderOutlineNode` connect `vitest` to `re`?**
-  _High betweenness centrality (0.189) - this node is a cross-community bridge._
+  _High betweenness centrality (0.174) - this node is a cross-community bridge._
 - **Should `Taxonomy.tsx` be split into smaller, more focused modules?**
   _Cohesion score 0.02734901067025795 - nodes in this community are weakly interconnected._
 
