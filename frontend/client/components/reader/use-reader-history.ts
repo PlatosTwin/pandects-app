@@ -5,6 +5,8 @@ import type { ReaderOutlineNode, ReaderOverlay, ReaderXref } from "@/lib/reader-
 
 /** History state the smart reader puts on entries it creates or leaves. */
 interface ReaderHistoryState {
+  /** Private navigation from Account → Excerpts. Never put the quote in a URL. */
+  readerExcerpt?: string;
   /** Scroll position to restore when the user comes Back to this entry. */
   readerY?: number;
   /** Set on the entry a cross-reference pushed: the outline id it went to. */
@@ -33,7 +35,8 @@ function placeOfAnchor(overlay: ReaderOverlay, key: string): string | null {
  */
 export function readHistoryState(state: unknown): ReaderHistoryState | null {
   if (typeof state !== "object" || state === null) return null;
-  const { readerY, readerJump, readerBack } = state as Record<string, unknown>;
+  const { readerY, readerJump, readerBack, readerExcerpt } = state as Record<string, unknown>;
+  if (readerExcerpt !== undefined && typeof readerExcerpt !== "string") return null;
   if (readerY !== undefined && typeof readerY !== "number") return null;
   if (readerJump !== undefined && typeof readerJump !== "string") return null;
   if (readerBack !== undefined && typeof readerBack !== "string") return null;

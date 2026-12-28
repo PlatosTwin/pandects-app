@@ -84,6 +84,15 @@ function resolvePoint(block: Element, offset: number, end: boolean) {
   return null;
 }
 
+// A browser selection can collapse spaces, insert block breaks, or omit a soft
+// wrap. Check only the characters at the stored endpoints, never another match.
+function samePassage(text: string, quote: string, spansBlocks: boolean) {
+  if (text === quote) return true;
+  const spaces = (value: string) => value.replaceAll("\t", " ").replaceAll("\n", " ").split(" ").filter(Boolean).join(" ");
+  if (spaces(text) === spaces(quote)) return true;
+  return spansBlocks && spaces(text.replaceAll("\n", "")) === spaces(quote.replaceAll("\n", ""));
+}
+
 export function excerptRange(root: Element, block: Element, location: ExcerptLocation, quote?: string): Range | null {
   const start = resolvePoint(block, location.start.offset, false);
   if (!start) return null;
@@ -97,13 +106,7 @@ export function excerptRange(root: Element, block: Element, location: ExcerptLoc
   range.setStart(start.node, start.offset);
   if (end) range.setEnd(end.node, end.offset);
   if (range.collapsed) return null;
-  if (quote !== undefined) {
-    const text = range.toString();
-    // Selection.toString inserts newlines between blocks. Range.toString doesn't.
-    if (text !== quote && (block === endBlock || text.replaceAll("\n", "") !== quote.replaceAll("\n", ""))) {
-      return null;
-    }
-  }
+  if (quote !== undefined && !samePassage(range.toString(), quote, block !== endBlock)) return null;
   return range;
 }
 

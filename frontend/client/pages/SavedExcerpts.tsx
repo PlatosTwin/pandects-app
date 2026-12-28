@@ -1,20 +1,15 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 
+import { ExcerptActions } from "@/components/favorites/ExcerptActions";
 import { ErrorState } from "@/components/StateMessage";
-import { ConfirmDeleteDialog } from "@/components/favorites/ConfirmDeleteDialog";
 import { contextString, favoriteHeading, favoriteHref } from "@/components/favorites/helpers";
 import { Button } from "@/components/ui/button";
-import { CopyButton } from "@/components/ui/copy-button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { useFavorites } from "@/contexts/FavoritesContext";
 import { useAuth } from "@/hooks/use-auth";
 import { useSavedExcerpts } from "@/hooks/use-saved-excerpts";
-import { patchFavorite, type Favorite } from "@/lib/favorites-api";
+import type { Favorite } from "@/lib/favorites-api";
 import { formatDateValue } from "@/lib/format-utils";
-import { keys } from "@/lib/query-keys";
 import { AccountShell } from "./account/AccountShell";
 
 export default function SavedExcerpts() {
@@ -91,41 +86,16 @@ function ExcerptList({ userId }: { userId: string }) {
 }
 
 function Excerpt({ fav, userId }: { fav: Favorite; userId: string }) {
-  const client = useQueryClient();
-  const { deleteFavorite } = useFavorites();
-  const [draft, setDraft] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState(false);
   const source = favoriteHeading(fav, null);
   const section = contextString(fav, "section_title");
   const href = favoriteHref(fav, "/account/excerpts");
   const quote = contextString(fav, "quote") ?? "";
-  const change = useMutation({
-    gcTime: 0,
-    mutationFn: async (action: "save" | "remove") => {
-      if (action === "remove") {
-        await deleteFavorite("excerpt", fav.item_uuid, fav.id);
-        return null;
-      }
-      return (await patchFavorite(fav.id, { note: draft?.trim() || null })).favorite;
-    },
-    onSuccess: (updated) => {
-      // Both the full Favorites list and this account's excerpts share this prefix.
-      client.setQueriesData<Favorite[]>({ queryKey: keys.favorites.list(userId) }, (items) =>
-        updated
-          ? items?.map((item) => item.id === fav.id ? updated : item)
-          : items?.filter((item) => item.id !== fav.id),
-      );
-      setDraft(null);
-      setConfirming(false);
-    },
-  });
-
   return (
     <li className="min-w-0 space-y-3 py-6 wrap-anywhere">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="min-w-0 text-base font-semibold">
           {href ? (
-            <Link to={href} className="block text-primary underline-offset-4 hover:underline">
+            <Link to={href} state={{ readerExcerpt: fav.id }} className="block text-primary underline-offset-4 hover:underline">
               {source}{" "}
               {section && (
                 <span className="mt-1 block text-sm font-normal text-muted-foreground">{section}</span>
@@ -140,89 +110,13 @@ function Excerpt({ fav, userId }: { fav: Favorite; userId: string }) {
         )}
       </div>
       <blockquote className="border-l border-primary/35 pl-4 leading-relaxed whitespace-pre-wrap">
-        {quote}
+        {href ? (
+          <Link to={href} state={{ readerExcerpt: fav.id }} className="block hover:text-primary" title="Go to saved passage">
+            {quote}
+          </Link>
+        ) : quote}
       </blockquote>
-      {draft !== null ? (
-        <form
-          className="space-y-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            change.mutate("save");
-          }}
-        >
-          <Textarea
-            autoFocus
-            aria-label={`Note for ${source}`}
-            value={draft}
-            disabled={change.isPending}
-            onChange={(event) => setDraft(event.target.value)}
-          />
-          {change.isError && (
-            <p role="alert" className="text-sm text-destructive">Couldn’t save the note. Try again.</p>
-          )}
-          <div className="flex gap-2">
-            <Button size="sm" disabled={change.isPending}>{change.isPending ? "Saving…" : "Save note"}</Button>
-            <Button type="button" variant="ghost" size="sm" disabled={change.isPending} onClick={() => setDraft(null)}>
-              Cancel
-            </Button>
-          </div>
-        </form>
-      ) : (
-        <>
-          {fav.note && (
-            <p className="text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">
-              <span className="sr-only">Note. </span>{fav.note}
-            </p>
-          )}
-          <div className="-ml-2 flex flex-wrap items-center gap-x-1 text-muted-foreground">
-            <Button
-              size="sm"
-              variant="ghost"
-              className="px-2"
-              onClick={() => {
-                change.reset();
-                setDraft(fav.note ?? "");
-              }}
-            >
-              {fav.note ? "Edit note" : "Add note"}
-            </Button>
-            <CopyButton value={quote} showLabel label="Copy text" idleText="Copy text" className="h-9 px-2" />
-            <Button
-              size="sm"
-              variant="ghost"
-              className="px-2 hover:text-destructive"
-              onClick={() => {
-                change.reset();
-                setConfirming(true);
-              }}
-            >
-              Remove
-            </Button>
-          </div>
-        </>
-      )}
-      {confirming && (
-        <ConfirmDeleteDialog
-          open
-          onOpenChange={(open) => {
-            if (!change.isPending) setConfirming(open);
-          }}
-          title="Remove this excerpt?"
-          description={
-            <>
-              This also removes the excerpt and its note from Favorites.
-              {change.isError && (
-                <span role="alert" className="mt-2 block text-destructive">
-                  Couldn’t remove this excerpt. Try again.
-                </span>
-              )}
-            </>
-          }
-          confirmLabel={change.isPending ? "Removing…" : "Remove excerpt"}
-          pending={change.isPending}
-          onConfirm={() => change.mutate("remove")}
-        />
-      )}
+      <ExcerptActions fav={fav} userId={userId} source={source} quote={quote} />
     </li>
   );
 }
