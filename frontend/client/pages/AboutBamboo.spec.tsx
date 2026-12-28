@@ -55,6 +55,26 @@ describe("About bamboo", () => {
     expect(page.container.querySelector("svg")).toBe(sketch);
   });
 
+  it("finishes the pencil outline before adding any color", () => {
+    const { container } = visit();
+    let pencilEnd = 0;
+    let paintStart = Infinity;
+    for (const path of container.querySelectorAll<SVGPathElement>(".trace")) {
+      const start = parseFloat(path.style.getPropertyValue("--start"));
+      const duration = parseFloat(path.style.getPropertyValue("--duration"));
+      if (path.closest(".pencil")) {
+        // A dash starts afresh at every move, drawing disconnected tips at once.
+        expect(path.getAttribute("d")?.match(/m/gi)).toHaveLength(1);
+        pencilEnd = Math.max(pencilEnd, start + duration);
+      } else {
+        paintStart = Math.min(paintStart, start);
+      }
+    }
+    expect(pencilEnd).toBeGreaterThan(0);
+    expect(paintStart).toBeGreaterThan(pencilEnd);
+    expect(Number.isFinite(paintStart)).toBe(true);
+  });
+
   it("leaves the first visit available after prerender, mobile, and a canceled mount", () => {
     expect(renderToString(<AboutBamboo />)).toBe("");
     setDesktop(false);

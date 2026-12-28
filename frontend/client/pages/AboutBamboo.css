@@ -1,5 +1,6 @@
 .about-bamboo {
   --jade: #56745a;
+  --graphite: #4e4b40;
   --leaf: url(#bamboo-leaf);
   color: #1c392f;
   fill: currentColor;
@@ -26,6 +27,11 @@
   }
 
   .trace { stroke: currentColor; }
+  .pencil .trace {
+    stroke: url(#bamboo-graphite);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
   mask .trace { stroke: white; }
 
   .paper { fill: hsl(var(--background)); }
@@ -35,15 +41,19 @@
 .dark .about-bamboo {
   color: #c7d7c7;
   --jade: #84a988;
+  --graphite: #dad7c8;
 
   .shoot { color: #d6e7b6; --jade: #acbd79; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .about-bamboo {
-    /* Carry the movement through each change of pressure. Only the
-       outer tips of leaves slow down for the brush to turn. */
     --pace: cubic-bezier(.32, .24, .64, .85);
+    .pencil { --pace: cubic-bezier(.26, .14, .48, .96); }
+    /* The pencil checks the first joint midway up the stalk. At the
+       tips of the leaves it turns and comes back along the other edge. */
+    .climb { --pace: linear(0, .03, .12, .24, .36, .46, .5, .51, .56, .68, .83, .93, .98, 1); }
+    .blade { --pace: linear(0, .07, .24, .41, .46, .48, .59, .77, .89, 1); }
     .outward { --pace: cubic-bezier(.28, .34, .62, .94); }
     .inward { --pace: cubic-bezier(.24, .15, .62, .86); }
 
