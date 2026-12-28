@@ -91,12 +91,32 @@ describe("About bamboo", () => {
   });
 
   it("ignores dragging, touch, pen and passes outside the leaves", () => {
-    const { hover } = windScene();
+    const { hover, leaves } = windScene();
+    const measure = vi.spyOn(leaves[0], "getScreenCTM");
     hover({ buttons: 1 });
     hover({ pointerType: "touch" });
     hover({ pointerType: "pen" });
     hover({ clientX: 251 });
+    hover({ clientX: 252 });
+    expect(measure).toHaveBeenCalledTimes(1);
     expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(32);
+    hover();
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+  });
+
+  it("bends an upright blade in the direction of each pass", () => {
+    const { leaves, angle, hover } = windScene();
+    Object.assign(leaves[0], { getScreenCTM: () => ({ a: 0, b: -1, e: 220, f: 350 }) });
+    hover({ movementX: 8 });
+    vi.advanceTimersByTime(128);
+    expect(angle(0)).toBeGreaterThan(0);
+    vi.advanceTimersByTime(2500);
+    hover({ clientX: 350 });
+    vi.advanceTimersByTime(32);
+    hover({ movementX: -8 });
+    vi.advanceTimersByTime(128);
+    expect(angle(0)).toBeLessThan(0);
   });
 
   it("moves the closest leaf first, farther and faster, then restores the drawing", () => {

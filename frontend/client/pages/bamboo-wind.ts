@@ -96,11 +96,13 @@ export function listenForWind(svg: SVGSVGElement) {
     const { clientX: x, clientY: y } = event;
     if (lastBrush && Math.hypot(x - lastBrush.x, y - lastBrush.y) < 22) return;
     lastBrush = undefined;
-    if (performance.now() < nextBrush) return;
-    if (blow(event)) {
-      lastBrush = { x, y };
-      nextBrush = performance.now() + 150;
-    }
+    const now = performance.now();
+    if (now < nextBrush) return;
+    const hit = blow(event);
+    // Sample misses at most once per 16 ms, so fast mice don't force
+    // repeated layout reads between frames.
+    nextBrush = now + (hit ? 150 : 16);
+    if (hit) lastBrush = { x, y };
   }
 
   window.addEventListener("click", blow, { passive: true });
