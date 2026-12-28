@@ -9,11 +9,7 @@ import type { SearchMode } from "@shared/search";
 import type { TaxClauseSearchResult } from "@shared/tax-clauses";
 import type { TransactionSearchResult } from "@shared/transactions";
 import { csvEscape } from "@/lib/csv-export";
-import {
-  formatCompactCurrencyValue,
-  formatDateValue,
-  formatEnumValue,
-} from "@/lib/format-utils";
+import { formatEnumValue } from "@/lib/format-utils";
 import { keys } from "@/lib/query-keys";
 import { buildSearchParams, buildTaxClauseParams } from "@/lib/url-params";
 import type { SearchEndpointConfig, SearchSnapshot } from "@/hooks/use-search";
@@ -255,10 +251,10 @@ export const DEALS_SEARCH_CONFIG: SearchEndpointConfig<TransactionSearchResult> 
         csvEscape(formatEnumValue(r.attitude)),
         csvEscape(formatEnumValue(r.purpose)),
         csvEscape(formatEnumValue(r.transaction_consideration)),
-        csvEscape(formatCompactCurrencyValue(r.transaction_price_total)),
-        csvEscape(formatDateValue(r.filing_date)),
-        csvEscape(formatDateValue(r.announce_date)),
-        csvEscape(formatDateValue(r.close_date)),
+        r.transaction_price_total ?? "",
+        csvEscape(r.filing_date),
+        csvEscape(r.announce_date),
+        csvEscape(r.close_date),
         csvEscape(r.target_industry),
         csvEscape(r.acquirer_industry),
         csvEscape(r.url),

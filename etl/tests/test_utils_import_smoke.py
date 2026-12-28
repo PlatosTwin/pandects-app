@@ -23,6 +23,7 @@ _UTILS_MODULES = (
     "logical_job_runs",
     "notices_sections",
     "openai_batch",
+    "openai_responses",
     "pipeline_state_sql",
     "post_asset_refresh",
     "schema_guards",
@@ -33,6 +34,7 @@ _UTILS_MODULES = (
     "served_taxonomy",
     "sql_dialect",
     "summary_data",
+    "tx_metadata_sql",
 )
 
 _TOOLS_MODULES = (

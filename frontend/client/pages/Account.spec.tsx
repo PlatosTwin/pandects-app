@@ -27,6 +27,7 @@ vi.mock("@/lib/analytics", async (orig) => ({
 }));
 
 import Account from "./Account";
+import AccountSettings from "./AccountSettings";
 
 const KEYS = {
   keys: [
@@ -98,6 +99,7 @@ function accountTree() {
         Routes,
         null,
         createElement(Route, { path: "/account", element: createElement(Account) }),
+        createElement(Route, { path: "/account/settings", element: createElement(AccountSettings) }),
         createElement(Route, { path: "/", element: createElement("p", null, "home page") }),
       ),
     ),
@@ -155,14 +157,16 @@ describe("Account page", () => {
     expect(calls).toEqual([]);
   });
 
-  it("loads keys, then usage for the default range, and renders every card", async () => {
+  it("keeps API access and usage on the existing account URL", async () => {
     await renderAccount(signedIn());
     expect(calls).toEqual(["GET /v1/auth/api-keys", "GET /v1/auth/usage?period=1m"]);
-    expect(screen.getByText("person@example.com")).toBeTruthy();
-    for (const heading of ["Profile", "API keys", "MCP", "Usage"]) {
+    expect(screen.getByRole("link", { name: "API & usage" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: "Saved excerpts" }).getAttribute("href")).toBe("/account/excerpts");
+    expect(screen.getByRole("link", { name: "Favorites" }).getAttribute("href")).toBe("/favorites");
+    for (const heading of ["API keys", "MCP", "Usage"]) {
       expect(screen.getByRole("heading", { level: 2, name: heading })).toBeTruthy();
     }
-    expect(screen.getByRole("heading", { level: 2, name: "Delete account" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Delete account" })).toBeNull();
     expect(screen.getByRole("table", { name: "Active API keys" }).textContent).toContain("laptop");
     expect(screen.getByRole("table", { name: "Revoked API keys" }).textContent).toContain("old CI");
     expect(
@@ -235,8 +239,22 @@ describe("Account page", () => {
     });
   });
 
+  it("previews browser reading preferences in Settings", async () => {
+    await renderAccount(signedIn());
+    fireEvent.click(screen.getByRole("link", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Fade text" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Large red periods" }));
+    expect(document.querySelector(".reader-parenthetical-fade")?.textContent).toBe("(including accrued interest)");
+    expect(document.querySelector(".reader-period")?.textContent).toBe(".");
+    expect(localStorage.getItem("pandects.reader.largePeriods")).toBe("1");
+    localStorage.clear();
+  });
+
   it("deletes the account only after the user types Delete, then signs out and goes home", async () => {
     await renderAccount(signedIn());
+    fireEvent.click(screen.getByRole("link", { name: "Settings" }));
+    expect(screen.getByText("person@example.com")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: "Profile" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Delete account" }));
     await flush();
     const dialog = screen.getByRole("alertdialog");

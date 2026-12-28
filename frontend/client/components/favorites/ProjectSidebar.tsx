@@ -15,6 +15,7 @@ import { ConfirmDeleteDialog } from "@/components/favorites/ConfirmDeleteDialog"
 import { TagSwatch } from "@/components/favorites/TagPill";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { useToast } from "@/hooks/use-toast";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { type FavoriteProject, type TagColor } from "@/lib/favorites-api";
 
 function ProjectDropButton({
@@ -80,7 +81,9 @@ export function ProjectSidebar({
   const [draftName, setDraftName] = useState("");
   const [draftColor, setDraftColor] = useState<TagColor>("blue");
   const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState(true);
+  const stacked = useMediaQuery("(max-width: 1023px)");
+  const [expanded, setOpen] = useState<boolean>();
+  const open = expanded ?? !stacked;
   const [pendingDelete, setPendingDelete] = useState<{
     project: FavoriteProject;
     target: FavoriteProject;
@@ -170,7 +173,7 @@ export function ProjectSidebar({
   };
 
   return (
-    <aside className="min-w-0 self-start border-b border-border bg-muted/50 p-3 lg:sticky lg:top-16 lg:max-h-[calc(100dvh-4rem)] lg:overflow-y-auto lg:border-r lg:border-b-0">
+    <aside className="min-w-0 self-start border-b border-border bg-muted/50 p-3">
       <Collapsible open={open} onOpenChange={setOpen}>
         <div className="flex items-center justify-between gap-2">
           <h2 className="flex items-center gap-1.5 text-base font-semibold tracking-tight text-foreground">
@@ -315,7 +318,7 @@ export function ProjectSidebar({
               placeholder="Project name"
               className="h-11 text-sm sm:h-8"
             />
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-1.5 sm:justify-between sm:gap-0">
               <ColorPicker value={newColor} onChange={setNewColor} />
             </div>
             <Button

@@ -9,6 +9,9 @@
 #
 # Usage:
 #   bash bulk/restore_prod.sh [--keep-scaled]
+# After production verification and cleanup, refresh the three local frontend
+# snapshots. Exit 3 means the DB is restored but the figures need a retry.
+# Exit 4 means the DB is restored but the API release marker needs a retry.
 #
 # The restore machine reads the production `panda` password from the
 # MARIADB_PASSWORD secret of the bulk app; this script never handles it.
@@ -36,7 +39,7 @@ KEEP_SCALED=0
 for arg in "$@"; do
   case "$arg" in
     --keep-scaled) KEEP_SCALED=1 ;;
-    -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
     *) echo "Unknown argument: $arg" >&2; exit 2 ;;
   esac
 done
@@ -103,7 +106,9 @@ for m in machines:
     code = "-"
     for ev in m.get("events") or []:
         if ev.get("type") == "exit":
-            code = str(((ev.get("request") or {}).get("exit_event") or {}).get("exit_code", "-"))
+            value = ((ev.get("request") or {}).get("exit_event") or {}).get("exit_code")
+            if value is not None:
+                code = str(value)
             break
     print(m["state"], code)
     break
@@ -173,14 +178,60 @@ if ! git -C "$REPO_ROOT" diff --quiet "$IMAGE_COMMIT" "$EXPECTED_COMMIT" -- "${B
 fi
 log "Restore image matches origin/main ($EXPECTED_COMMIT) for every image file"
 
+serving_version() {
+  "$REPO_ROOT/bulk/.venv/bin/python3" "$REPO_ROOT/bulk/serving_version.py" "$@"
+}
+
+# Pin both the restore and activation to the release checked before downtime.
+EXPECTED_PUBLIC_SHA256=""
+if [[ "$DB_APP" == pandects-db && "$BULK_APP" == pandects-bulk ]]; then
+  EXPECTED_PUBLIC_SHA256=$(serving_version prepare) || die "could not prepare the API release marker"
+  [[ "$EXPECTED_PUBLIC_SHA256" =~ ^[0-9a-f]{64}$ ]] || die "prepare returned an invalid public release hash"
+fi
+
 # ---------------------------------------------------------------------------
 # Cleanup: runs on every exit path
 # ---------------------------------------------------------------------------
 RESTORE_MACHINE=""
 RESTORE_RUNNING=0
+RESTORE_EXIT_UNKNOWN=0
 LOGS_PID=""
 SCALED=0
 RESTORE_OK=0
+
+# Run only after the restore is verified and its machine cleanup is finished.
+# Aggregates expire after 60 seconds and the API release marker after at
+# most 30 seconds. Only a stale release header (exit 75) gets longer retries.
+refresh_insights() {
+  local attempt status dirty
+  if ! command -v npm >/dev/null 2>&1 || ! command -v node >/dev/null 2>&1; then
+    echo "Install Node.js 24 and npm to refresh the public figures." >&2
+    return 1
+  fi
+  for ((attempt = 1; attempt <= 15; attempt++)); do
+    dirty=$(git -C "$REPO_ROOT" status --porcelain --untracked-files=all -- frontend/client/data/) || return 1
+    if [[ -n "$dirty" ]]; then
+      echo "Review local changes in frontend/client/data/ before refreshing." >&2
+      return 1
+    fi
+    log "Refreshing public figures (attempt $attempt)"
+    if npm --prefix "$REPO_ROOT/frontend" run capture:insights; then
+      echo "Include frontend/client/data/ with the download snapshot, changelog and docs in the release PR."
+      return 0
+    else
+      status=$?
+    fi
+    if (( attempt < 3 )); then
+      log "Waiting 35 seconds for the public API before retrying the figures."
+      sleep 35 || return 1
+    elif (( status == 75 && attempt < 15 )); then
+      log "API release hash is stale. Retrying in five minutes. To resume later, run only: npm --prefix frontend run capture:insights"
+      sleep 300 || return 1
+    else
+      return 1
+    fi
+  done
+}
 
 cleanup() {
   local rc=$?
@@ -196,7 +247,10 @@ cleanup() {
     exit "$rc"
   fi
 
-  if [[ -n "$RESTORE_MACHINE" ]]; then
+  if [[ "$RESTORE_EXIT_UNKNOWN" == 1 ]]; then
+    echo "Leaving restore machine $RESTORE_MACHINE for inspection. Do not repeat the restore or upload." >&2
+    echo "Check the exit event and logs before taking further action: fly logs --app $BULK_APP --machine $RESTORE_MACHINE" >&2
+  elif [[ -n "$RESTORE_MACHINE" ]]; then
     log "Destroying restore machine $RESTORE_MACHINE"
     fly machine destroy "$RESTORE_MACHINE" --app "$BULK_APP" --force >/dev/null 2>&1
   fi
@@ -214,8 +268,25 @@ cleanup() {
   fi
   if [[ "$RESTORE_OK" == 1 && $rc -eq 0 ]]; then
     log "✅ Production restore complete."
-  else
-    log "❌ Restore did not complete (exit $rc). Production may be empty or partial — fix and rerun."
+    if [[ -n "$EXPECTED_PUBLIC_SHA256" ]]; then
+      if ! serving_version activate "$EXPECTED_PUBLIC_SHA256"; then
+        echo "Database restore succeeded. Do not repeat the restore or upload." >&2
+        echo "Fix the error above, then retry activation and the figures from the release checkout:" >&2
+        echo "  bulk/.venv/bin/python3 bulk/serving_version.py activate $EXPECTED_PUBLIC_SHA256 && npm --prefix frontend run capture:insights" >&2
+        exit 4
+      fi
+      if ! refresh_insights; then
+        echo "Database restore succeeded. Do not repeat the restore or upload." >&2
+        echo "Fix the error above, then retry only the figures from the release checkout:" >&2
+        echo "  npm --prefix frontend run capture:insights" >&2
+        exit 3
+      fi
+    fi
+  elif [[ "$RESTORE_EXIT_UNKNOWN" == 0 ]]; then
+    log "❌ Restore did not complete (exit $rc). Check the failure before retrying."
+    if [[ -n "$EXPECTED_PUBLIC_SHA256" ]]; then
+      log "Production may be empty or partial. The API will omit the release hash until verification succeeds."
+    fi
   fi
   exit "$rc"
 }
@@ -250,6 +321,7 @@ fly machine run "$BULK_IMAGE" \
   --env MARIADB_USER=panda \
   --env MARIADB_DATABASE=pdx \
   --env MYLOADER_THREADS="$MYLOADER_THREADS" \
+  --env EXPECTED_PUBLIC_SHA256="$EXPECTED_PUBLIC_SHA256" \
   python3 /app/restore_from_r2.py
 
 RESTORE_MACHINE=$(fly machine list --app "$BULK_APP" --json | python3 -c '
@@ -290,11 +362,16 @@ for _ in 1 2 3 4 5 6; do
   [[ "$EXIT_CODE" == "-" ]] || break
   sleep 5
   STATUS=$(restore_machine_status)
+  [[ -n "$STATUS" ]] || continue
   STATE=${STATUS%% *}
   EXIT_CODE=${STATUS#* }
 done
 
 RESTORE_RUNNING=0
+if [[ -n "$EXPECTED_PUBLIC_SHA256" && "$EXIT_CODE" == "-" ]]; then
+  RESTORE_EXIT_UNKNOWN=1
+  die "Fly reported no restore exit code (state $STATE). The API release marker remains in maintenance."
+fi
 case "$EXIT_CODE" in
   0) log "restore_from_r2.py exited 0" ;;
   -) log "⚠️  Fly reported no exit code (state $STATE); the checks below decide." ;;

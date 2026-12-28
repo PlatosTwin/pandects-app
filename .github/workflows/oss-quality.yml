@@ -80,3 +80,6 @@ jobs:
 
       - name: Check ENVIRONMENT.md against the code
         run: python3 scripts/check_env_docs.py
+
+      - name: Test notebook examples offline
+        run: python3 -m unittest discover -s examples -v

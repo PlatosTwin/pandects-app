@@ -71,6 +71,12 @@ export function AuthMenu() {
           <DropdownMenuItem asChild>
             <Link to="/favorites">Favorites</Link>
           </DropdownMenuItem>
+          <DropdownMenuItem asChild>
+            <Link to="/account/excerpts">Saved excerpts</Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild>
+            <Link to="/account/settings">Settings</Link>
+          </DropdownMenuItem>
           <DropdownMenuSeparator />
           {PROJECT_LINKS.map((link) => (
             <DropdownMenuItem key={link.to} asChild>

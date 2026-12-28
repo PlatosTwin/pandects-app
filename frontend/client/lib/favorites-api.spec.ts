@@ -69,6 +69,12 @@ interface Case {
 const CASES: Case[] = [
   { name: "listFavorites", call: (a) => a.listFavorites(), url: "v1/me/favorites", method: "GET" },
   {
+    name: "listFavorites filtered by excerpts",
+    call: (a) => a.listFavorites("excerpt"),
+    url: "v1/me/favorites?item_type=excerpt",
+    method: "GET",
+  },
+  {
     name: "listFavoriteProjects",
     call: (a) => a.listFavoriteProjects(),
     url: "v1/me/favorite-projects",

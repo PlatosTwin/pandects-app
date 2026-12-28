@@ -669,6 +669,17 @@ class StatementTimeoutTests(unittest.TestCase):
 
 
 class SectionExactCountCacheTests(unittest.TestCase):
+    def test_timeout_estimate_smaller_than_the_returned_page_is_only_a_bound(self) -> None:
+        for mode in ("exact", "auto"):
+            with self.subTest(mode=mode):
+                deps = _service_deps(_chained_query())
+                args = _parsed_args(text_query="sample", page=3, page_size=5, count_mode=mode)
+                with patch("backend.services.sections_service._count_with_timeout_fallback", return_value=(1, False)):
+                    response = run_sections(deps, ctx=_CTX, parsed_args=args)
+                self.assertEqual(response["count_metadata"]["method"], "filtered_lower_bound")
+                self.assertEqual(response["count_metadata"]["planning_reliability"], "low")
+                self.assertTrue(response["total_count_is_approximate"])
+
     def test_exact_count_mode_memoizes_section_and_agreement_counts(self) -> None:
         query = _chained_query()
         deps = _service_deps(query)

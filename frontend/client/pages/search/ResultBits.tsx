@@ -49,22 +49,19 @@ export function VerifiedBadge() {
   );
 }
 
-/**
- * Where to start a collapsed preview so the first keyword match is visible:
- * the paragraph holding the match, or a nearby sentence start when the match
- * sits deep in a long paragraph. 0 when the match is already near the top.
- */
-export function previewStart(text: string, pattern: RegExp | null | undefined, lead = 320): number {
+/** Keep a little context before the first hit without cutting through a word. */
+export function previewStart(text: string, pattern: RegExp | null | undefined, lead = 72): number {
   if (!pattern) return 0;
-  const re = new RegExp(pattern.source, pattern.flags.replace("g", ""));
-  const index = text.search(re);
-  if (index < lead) return 0;
-  const paragraph = text.lastIndexOf("\n", index);
-  const paragraphStart = paragraph < 0 ? 0 : paragraph + 1;
-  if (index - paragraphStart < lead) return paragraphStart;
-  const window = text.slice(index - 200, index);
-  const sentence = window.search(/[.;:]\s+[^.;:]*$/);
-  return sentence >= 0 ? index - 200 + sentence + 2 : index - 120;
+  const index = text.search(pattern);
+  if (index <= lead) return 0;
+  const start = index - lead;
+  const prefix = text.slice(start, index);
+  const paragraph = prefix.lastIndexOf("\n");
+  if (paragraph >= 0) return start + paragraph + 1;
+  const sentence = prefix.search(/[.;:]\s+[^.;:]*$/);
+  if (sentence >= 0) return start + sentence + 1;
+  const space = prefix.search(/\s/);
+  return space < 0 ? index : start + space + 1;
 }
 
 /**
@@ -90,24 +87,34 @@ export function ClampedText({
 
   useEffect(() => {
     const node = ref.current;
-    if (!node || typeof ResizeObserver === "undefined") return;
+    if (!node || typeof ResizeObserver === "undefined" || expanded) return;
+    const hit = node.querySelector("mark");
     const observer = new ResizeObserver(() => {
+      if (hit) {
+        // Keep the ellipsis off the last word, even in compact mode or at high zoom.
+        const bottom = hit.getBoundingClientRect().bottom - node.getBoundingClientRect().top;
+        const lineHeight = parseFloat(getComputedStyle(node).lineHeight);
+        const throughHit = Math.ceil(bottom / lineHeight) + 1;
+        node.style.webkitLineClamp = String(Math.max(lines, throughHit));
+      }
       setOverflowing(node.scrollHeight > node.clientHeight + 1);
     });
     observer.observe(node);
-    return () => observer.disconnect();
-  }, [text, lines]);
+    return () => {
+      observer.disconnect();
+      node.style.webkitLineClamp = "";
+    };
+  }, [text, pattern, lines, expanded]);
 
   const clampClass = lines === 3 ? "line-clamp-3" : lines === 4 ? "line-clamp-4" : "line-clamp-6";
-  // Collapsed, start at the first keyword match (with a leading ellipsis).
-  const start = expanded ? 0 : previewStart(text, pattern);
+  const start = expanded ? 0 : previewStart(text, pattern, lines === 3 ? 36 : 72);
   const shown = start > 0 ? `… ${text.slice(start).trimStart()}` : text;
   return (
     <div className={className}>
       <div
         ref={ref}
         className={cn(
-          "whitespace-pre-line wrap-anywhere text-sm leading-relaxed text-foreground/90",
+          "whitespace-pre-line wrap-anywhere text-sm leading-relaxed text-foreground",
           !expanded && clampClass,
         )}
       >

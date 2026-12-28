@@ -71,7 +71,7 @@ def _count_metadata(*, approximate: bool, method: str, exact_requested: bool) ->
     return {
         "mode": "estimated" if approximate else "exact",
         "method": method,
-        "planning_reliability": "medium" if approximate else "high",
+        "planning_reliability": "low" if method == "filtered_lower_bound" else ("medium" if approximate else "high"),
         "exact_count_requested": exact_requested,
     }
 

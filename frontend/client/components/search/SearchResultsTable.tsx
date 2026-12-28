@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ChevronDown, Copy } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { ArrowRight, ChevronDown, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -15,8 +14,10 @@ import { StarButton } from "@/components/StarButton";
 import type { ResultsDensity } from "@/components/search/ResultsToolbar";
 import { useToast } from "@/hooks/use-toast";
 import { formatCompactCurrencyValue, formatEnumValue } from "@/lib/format-utils";
+import { splitSearchHeading } from "@/lib/section-heading";
 import { cn } from "@/lib/utils";
 import type { SearchResult } from "@shared/sections";
+import type { TextMatchMode } from "@shared/search";
 import { ClampedText, MetaLine, Parties, VerifiedBadge } from "@/pages/search/ResultBits";
 import { ResultRow, RowActions } from "@/pages/search/ResultRow";
 import {
@@ -28,6 +29,7 @@ import {
 
 export interface SearchResultsTableProps {
   searchResults: SearchResult[];
+  initialExpanded?: ReadonlySet<string>;
   /** 1-based position of the first row (for telemetry and labels). */
   startPosition: number;
   selectedResults: Set<string>;
@@ -38,6 +40,7 @@ export interface SearchResultsTableProps {
   density?: ResultsDensity;
   /** Keyword matches to highlight in section text. */
   highlightPattern?: RegExp | null;
+  matchMode?: TextMatchMode;
   signInHref: string;
   /** Clause types searched for; a matching type's path is shown first. */
   preferredTypeIds?: readonly string[];
@@ -97,6 +100,7 @@ function SectionRow({ item, variant, props }: SectionRowProps) {
   const { density = "comfy", highlightPattern, clauseTypePathByStandardId } = props;
   const href = props.getAgreementHref(result);
   const title = sectionTitleOf(result);
+  const heading = splitSearchHeading(title);
   const deal = result.metadata ?? {};
   const preferred = props.preferredTypeIds ?? [];
   // The tree path is the richer display; the server's leaf label covers ids
@@ -120,12 +124,8 @@ function SectionRow({ item, variant, props }: SectionRowProps) {
           deal.transaction_price_total != null ? (
             <span className="tabular-nums">{formatCompactCurrencyValue(deal.transaction_price_total)}</span>
           ) : null,
-          deal.deal_status || deal.deal_type ? (
-            <span className="inline-flex flex-wrap gap-1">
-              {deal.deal_status ? <Badge variant="muted">{formatEnumValue(deal.deal_status)}</Badge> : null}
-              {deal.deal_type ? <Badge variant="muted">{formatEnumValue(deal.deal_type)}</Badge> : null}
-            </span>
-          ) : null,
+          deal.deal_status ? <span>{formatEnumValue(deal.deal_status)}</span> : null,
+          deal.deal_type ? <span>{formatEnumValue(deal.deal_type)}</span> : null,
           result.verified ? <VerifiedBadge /> : null,
         ]}
       />
@@ -140,14 +140,17 @@ function SectionRow({ item, variant, props }: SectionRowProps) {
       onToggleSelected={() => props.onToggleResultSelection(result.id)}
       selectLabel={`Select ${title} (${result.target || "unknown target"})`}
       meta={meta}
+      marginLabel={heading.number}
+      className={density === "compact" ? undefined : variant === "lead" ? "py-6" : "py-4"}
       title={
         <h3 className={cn("text-lg font-semibold leading-snug tracking-tight", density === "compact" && "text-base/5")}>
           <Link
             to={href}
+            aria-label={title}
             onClick={onOpen}
-            className="text-foreground hover:text-primary hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+            className="block w-fit max-w-full text-foreground hover:text-primary hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
           >
-            {title}
+            {heading.title}
           </Link>
         </h3>
       }
@@ -214,12 +217,43 @@ function SectionRow({ item, variant, props }: SectionRowProps) {
   );
 }
 
+function HeadingMatch({ item, props }: { item: SectionResultItem; props: SearchResultsTableProps }) {
+  const { result, position } = item;
+  const heading = splitSearchHeading(sectionTitleOf(result));
+  return (
+    <div className="ml-8 border-t border-border/60 pt-3 sm:ml-7">
+      <div className="text-xs text-muted-foreground">Heading match in this agreement</div>
+      <Link
+        className="group grid min-h-11 items-center py-2 text-sm font-medium text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring @2xl/sections:grid-cols-[4.5rem_minmax(0,1fr)]"
+        aria-label={sectionTitleOf(result)}
+        to={props.getAgreementHref(result)}
+        onClick={() => props.onOpenAgreement(result, position)}
+      >
+        {heading.number ? (
+          <span className="wrap-anywhere text-muted-foreground tabular-nums @2xl/sections:pr-3">{heading.number}</span>
+        ) : null}
+        <span className="flex min-w-0 items-center gap-2 wrap-anywhere @2xl/sections:col-start-2">
+          {heading.title}
+          <ArrowRight className="ml-auto h-4 w-4 shrink-0 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5" aria-hidden="true" />
+        </span>
+      </Link>
+    </div>
+  );
+}
+
 function SectionGroup({ group, props }: { group: SectionResultGroup; props: SearchResultsTableProps }) {
-  const [showMore, setShowMore] = useState(false);
-  const [showEmpty, setShowEmpty] = useState(false);
+  const [showMore, setShowMore] = useState(() => props.initialExpanded?.has(`more:${group.key}`) ?? false);
+  const [showEmpty, setShowEmpty] = useState(() => props.initialExpanded?.has(`empty:${group.key}`) ?? false);
   const first = group.lead?.result ?? group.empty[0]?.result;
   const moreCount = group.more.length;
   const emptyCount = group.empty.length;
+  // Link straight to a matching caption without changing result order or positions.
+  const { highlightPattern: pattern, matchMode = "phrase" } = props;
+  const matchesHeading = (item: SectionResultItem) =>
+    pattern && item.result.section_title && item.result.section_title.search(pattern) !== -1;
+  const shortcut = !showMore && matchMode === "phrase" && pattern && group.lead && !matchesHeading(group.lead)
+    ? group.more.find(matchesHeading)
+    : null;
 
   const toggles = (
     <div className="flex flex-wrap gap-x-4 gap-y-1 pb-3 pl-8 text-sm sm:pl-7">
@@ -228,12 +262,15 @@ function SectionGroup({ group, props }: { group: SectionResultGroup; props: Sear
           type="button"
           onClick={() => setShowMore((prev) => !prev)}
           aria-expanded={showMore}
+          data-expanded-result={showMore ? `more:${group.key}` : undefined}
           className="inline-flex items-center gap-1 font-medium text-primary hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ChevronDown className={cn("h-4 w-4 transition-transform", !showMore && "-rotate-90")} aria-hidden="true" />
           {showMore
             ? `Hide ${moreCount} more ${moreCount === 1 ? "section" : "sections"}`
-            : `+${moreCount} more ${moreCount === 1 ? "section" : "sections"} from this deal`}
+            : shortcut
+              ? `Show all ${moreCount + 1} matching sections`
+              : `+${moreCount} more ${moreCount === 1 ? "section" : "sections"} from this deal`}
         </button>
       ) : null}
       {emptyCount > 0 ? (
@@ -241,6 +278,7 @@ function SectionGroup({ group, props }: { group: SectionResultGroup; props: Sear
           type="button"
           onClick={() => setShowEmpty((prev) => !prev)}
           aria-expanded={showEmpty}
+          data-expanded-result={showEmpty ? `empty:${group.key}` : undefined}
           className="text-muted-foreground hover:text-foreground hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         >
           {showEmpty
@@ -265,9 +303,10 @@ function SectionGroup({ group, props }: { group: SectionResultGroup; props: Sear
           />
         </div>
       ) : null}
+      {shortcut ? <HeadingMatch item={shortcut} props={props} /> : null}
       {moreCount > 0 || emptyCount > 0 ? toggles : null}
       {showMore || showEmpty ? (
-        <ul className="mb-3 divide-y divide-border border-l-2 border-border pl-3 sm:ml-4">
+        <ul className="mb-3 divide-y divide-border border-t border-border">
           {showMore
             ? group.more.map((item) => (
                 <li key={item.result.id}>
@@ -296,7 +335,7 @@ export function SearchResultsTable(props: SearchResultsTableProps) {
     [searchResults, startPosition],
   );
   return (
-    <ul aria-label="Section results" className="divide-y divide-border border-b border-border">
+    <ul aria-label="Section results" className="@container/sections divide-y divide-border border-b border-border">
       {groups.map((group) => (
         <SectionGroup key={group.key} group={group} props={props} />
       ))}

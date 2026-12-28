@@ -86,8 +86,6 @@ from backend.services.agreements_service import (
     get_agreement_row,
     get_section,
     row_to_agreement_metadata,
-    tax_clause_count,
-    tax_clause_rows,
 )
 from backend.services.agreements.filter_options import live_filter_option_values
 from backend.services.reference_labels import industry_labels_from, naics_label_by_code
@@ -95,7 +93,13 @@ from backend.services.redaction import redact_agreement_xml
 from backend.services.sections_service import run_sections
 from backend.services.taxonomy_service import TAXONOMY_COVERAGE_NOTE
 from backend.core.text_search import text_query_focus_terms
-from backend.services.tax_clauses_service import TaxClausesServiceDeps, run_tax_clauses
+from backend.services.tax_clauses_service import (
+    TaxClausesServiceDeps,
+    record_has_clause_labels,
+    run_tax_clauses,
+    tax_clause_count,
+    tax_clause_rows,
+)
 from backend.models.main_db import (
     agreement_year_expr,
     coalesced_section_standard_ids,
@@ -149,9 +153,6 @@ def _partition_known_standard_ids(
     )
 
 
-_CLAUSE_FAMILY_ID_RE = re.compile(r"^ma\.")
-
-
 def _partition_known_tax_standard_ids(
     deps: AgreementsDeps | TaxClausesServiceDeps, tax_standard_ids: list[str]
 ) -> tuple[list[str], list[str]]:
@@ -169,25 +170,19 @@ def _partition_known_tax_standard_ids(
 
 
 def _tax_interpretation(unrecognized: list[str]) -> dict[str, object] | None:
-    """Build the interpretation block warning that tax_standard_id values were dropped."""
+    """Explain why a filter with no recognized tax IDs yields an empty result."""
     if not unrecognized:
         return None
-    looks_like_clause_family = [sid for sid in unrecognized if _CLAUSE_FAMILY_ID_RE.match(sid)]
+    clause_family_ids = [sid for sid in unrecognized if sid.startswith("ma.")]
     note = (
-        "Ignored unrecognized tax_standard_id(s): "
-        + ", ".join(unrecognized)
-        + ". Use get_tax_clause_taxonomy or suggest_clause_families(taxonomy='tax_clauses') "
-        "to obtain valid tax.* IDs."
+        f"Unrecognized tax_standard_id values match no clauses. Check {', '.join(unrecognized)}. "
+        + "Use get_tax_clause_taxonomy or suggest_clause_families(taxonomy='tax_clauses') to obtain tax.* IDs."
         + replaced_taxonomy_id_note(unrecognized)
     )
     notes = [note]
-    if looks_like_clause_family:
+    if clause_family_ids:
         notes.append(
-            "The ignored id(s) "
-            + ", ".join(looks_like_clause_family)
-            + " look like clause-family standard_id values (ma.*). Those belong to "
-            "the section taxonomy used by search_sections/search_agreements, not the tax "
-            "taxonomy. Results below are NOT filtered by the intended concept."
+            f"Use clause-family IDs ({', '.join(clause_family_ids)}) with search_sections or search_agreements."
         )
     return {"unrecognized_tax_standard_ids": unrecognized, "notes": notes}
 
@@ -1409,16 +1404,9 @@ def _tax_extraction_status(
     """
     if has_tax_clauses:
         return "found", _TAX_EXTRACTION_NOTES["found"]
-    labels = deps.LatestSectionsSearchStandardId
-    clause_query = deps.db.session.query(deps.Clauses.clause_uuid)
-    label_query = deps.db.session.query(labels.section_uuid).filter(labels.standard_id.like("ma.%"))
-    if agreement_uuid is not None:
-        clause_query = clause_query.filter(deps.Clauses.agreement_uuid == agreement_uuid)
-        label_query = label_query.filter(labels.agreement_uuid == agreement_uuid)
-    if section_uuid is not None:
-        clause_query = clause_query.filter(deps.Clauses.section_uuid == section_uuid)
-        label_query = label_query.filter(labels.section_uuid == section_uuid)
-    was_labeled = clause_query.first() is not None or label_query.first() is not None
+    was_labeled = record_has_clause_labels(
+        deps, agreement_uuid=agreement_uuid, section_uuid=section_uuid
+    )
     status = "no_tax_clauses" if was_labeled else "not_extracted"
     return status, _TAX_EXTRACTION_NOTES[status]
 
@@ -1434,43 +1422,7 @@ def _get_agreement_tax_clauses(
     agreement_uuid = cast(str, parsed_args["agreement_uuid"]).strip()
     if agreement_uuid == "":
         _abort_invalid_argument("Invalid agreement_uuid.")
-    tax_standard_id = cast(list[str], parsed_args["tax_standard_id"])
-    _, unrecognized_tax_standard_ids = _partition_known_tax_standard_ids(deps, tax_standard_id)
-    page = cast(int, parsed_args["page"])
-    page_size = cast(int, parsed_args["page_size"])
-    clauses = tax_clause_rows(
-        deps,
-        agreement_uuid=agreement_uuid,
-        tax_standard_id=tax_standard_id,
-        limit=page_size,
-        offset=(page - 1) * page_size,
-    )
-    total = tax_clause_count(
-        deps, agreement_uuid=agreement_uuid, tax_standard_id=tax_standard_id
-    )
-    # extraction_status describes the record, not the filter, so an empty filtered page
-    # must not be reported as "extraction never ran".
-    unfiltered_total = (
-        tax_clause_count(deps, agreement_uuid=agreement_uuid) if tax_standard_id else total
-    )
-    extraction_status, extraction_note = _tax_extraction_status(
-        deps, agreement_uuid=agreement_uuid, has_tax_clauses=unfiltered_total > 0
-    )
-    response = {
-        "agreement_uuid": agreement_uuid,
-        "clauses": clauses,
-        "returned_count": len(clauses),
-        "extraction_status": extraction_status,
-        "extraction_note": extraction_note,
-        **pagination_metadata(total_count=total, page=page, page_size=page_size),
-    }
-    interpretation = _tax_interpretation(unrecognized_tax_standard_ids)
-    if interpretation is not None:
-        response["interpretation"] = interpretation
-    return McpToolResult(
-        text=f"Returned {len(clauses)} of {total} tax clause(s) for agreement {agreement_uuid}.",
-        structured_content=response,
-    )
+    return _tax_clause_page(deps, parsed_args, agreement_uuid=agreement_uuid)
 
 
 def _get_section_tax_clauses(
@@ -1484,39 +1436,48 @@ def _get_section_tax_clauses(
     section_uuid = cast(str, parsed_args["section_uuid"]).strip()
     if not SECTION_ID_RE.match(section_uuid):
         _abort_invalid_argument("Invalid section_uuid.")
+    return _tax_clause_page(deps, parsed_args, section_uuid=section_uuid)
+
+
+def _tax_clause_page(
+    deps: AgreementsDeps,
+    parsed_args: dict[str, object],
+    *,
+    agreement_uuid: str | None = None,
+    section_uuid: str | None = None,
+) -> McpToolResult:
     tax_standard_id = cast(list[str], parsed_args["tax_standard_id"])
-    _, unrecognized_tax_standard_ids = _partition_known_tax_standard_ids(deps, tax_standard_id)
+    _, unrecognized = _partition_known_tax_standard_ids(deps, tax_standard_id)
     page = cast(int, parsed_args["page"])
     page_size = cast(int, parsed_args["page_size"])
+    record = {"agreement_uuid": agreement_uuid} if agreement_uuid else {"section_uuid": section_uuid}
     clauses = tax_clause_rows(
-        deps,
-        section_uuid=section_uuid,
-        tax_standard_id=tax_standard_id,
-        limit=page_size,
-        offset=(page - 1) * page_size,
+        deps, **record, tax_standard_id=tax_standard_id, limit=page_size, offset=(page - 1) * page_size
     )
-    total = tax_clause_count(
-        deps, section_uuid=section_uuid, tax_standard_id=tax_standard_id
-    )
-    unfiltered_total = (
-        tax_clause_count(deps, section_uuid=section_uuid) if tax_standard_id else total
-    )
+    total = tax_clause_count(deps, **record, tax_standard_id=tax_standard_id)
+    # Extraction describes the entire record, even for a filter that matches nothing.
+    has_tax_clauses = total > 0
+    if tax_standard_id and not has_tax_clauses:
+        has_tax_clauses = tax_clause_count(
+            deps, agreement_uuid=agreement_uuid, section_uuid=section_uuid
+        ) > 0
     extraction_status, extraction_note = _tax_extraction_status(
-        deps, section_uuid=section_uuid, has_tax_clauses=unfiltered_total > 0
+        deps, **record, has_tax_clauses=has_tax_clauses
     )
     response = {
-        "section_uuid": section_uuid,
+        **record,
         "clauses": clauses,
         "returned_count": len(clauses),
         "extraction_status": extraction_status,
         "extraction_note": extraction_note,
         **pagination_metadata(total_count=total, page=page, page_size=page_size),
     }
-    interpretation = _tax_interpretation(unrecognized_tax_standard_ids)
+    interpretation = _tax_interpretation(unrecognized)
     if interpretation is not None:
         response["interpretation"] = interpretation
+    label = f"agreement {agreement_uuid}" if agreement_uuid else f"section {section_uuid}"
     return McpToolResult(
-        text=f"Returned {len(clauses)} of {total} tax clause(s) for section {section_uuid}.",
+        text=f"Returned {len(clauses)} of {total} tax clause(s) for {label}.",
         structured_content=response,
     )
 

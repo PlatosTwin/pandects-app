@@ -83,11 +83,11 @@ describe("Daylight homepage", () => {
     expect(ruler.getAttribute("aria-valuetext")).toBe("2024, 1,020 agreements since 2024");
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("1,020 M&A agreements");
     expect(screen.getByText("through 2024")).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toContain("1,020");
+    expect(screen.getByRole("status").textContent).toBe("1,020 in 2024");
     expect(screen.getByRole("status").getAttribute("aria-live")).toBe("off");
     fireEvent.change(ruler, { target: { value: "1" } });
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("1,294 M&A agreements");
-    expect(screen.getByRole("status").textContent).toContain("274");
+    expect(screen.getByRole("status").textContent).toBe("274 in 2025");
   });
 
   it("keeps the selected filing year through gaps and follows new data at the latest position", async () => {
@@ -119,7 +119,7 @@ describe("Daylight homepage", () => {
     ]);
     client.setQueryData(keys.changelog, {
       releases: [2026, 2025, 2024, 2023].map((year) => ({
-        version: `${year}-12-26`,
+        version: year === 2026 ? "2026-12-26.2" : `${year}-12-26`,
         dump_key: String(year),
         dump_sha256: year === 2026 ? "abc" : String(year),
         stats: year === 2026
@@ -133,6 +133,7 @@ describe("Daylight homepage", () => {
     const table = within(screen.getByRole("table", { name: "Bulk releases" }));
     expect(table.getAllByRole("row")).toHaveLength(4);
     expect(table.getByRole("link").getAttribute("href")).toBe("/dated");
+    expect(table.getByText("Dec 26, 2026 (v2)")).toBeTruthy();
     expect(table.getByText("13,001")).toBeTruthy();
     expect(table.getByText("245,990")).toBeTruthy();
     expect(table.queryByText(/2023/)).toBeNull();

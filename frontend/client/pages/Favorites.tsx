@@ -11,7 +11,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Star } from "lucide-react";
 
-import { PageShell } from "@/components/PageShell";
+import { AccountShell } from "./account/AccountShell";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -165,6 +165,7 @@ export default function FavoritesPage() {
     const c: Record<Filter, number> = {
       all: favorites.length,
       section: 0,
+      excerpt: 0,
       agreement: 0,
       tax_clause: 0,
     };
@@ -203,9 +204,9 @@ export default function FavoritesPage() {
 
   if (status === "loading" || !user) {
     return (
-      <PageShell layout="data" title="Favorites">
+      <AccountShell title="Favorites">
         <div className="text-sm text-muted-foreground">Loading…</div>
-      </PageShell>
+      </AccountShell>
     );
   }
 
@@ -417,19 +418,29 @@ export default function FavoritesPage() {
   };
 
   return (
-    <PageShell
-      layout="data"
-      title="Favorites"
-      actions={
-        <span className="text-sm font-medium tabular-nums text-muted-foreground">
-          {visible.length} of {favorites.length} shown
-        </span>
-      }
-    >
-      <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+    <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+      <AccountShell
+        title="Favorites"
+        actions={
+          <span className="text-sm font-medium tabular-nums text-muted-foreground">
+            {visible.length} of {favorites.length} shown
+          </span>
+        }
+        projects={
+          <ProjectSidebar
+            projects={projects}
+            activeProjectId={activeProjectId}
+            projectCounts={projectCounts}
+            onSelectProject={setActiveProjectId}
+            onProjectCreated={handleProjectCreated}
+            onProjectUpdated={handleProjectUpdated}
+            onProjectDeleted={handleProjectDeleted}
+          />
+        }
+      >
         <div className="w-full min-w-0">
           <div className="border-y border-border">
-            <div className="grid min-w-0 grid-cols-1 divide-y divide-border sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-[17rem_minmax(0,1fr)]">
+            <div className="grid min-w-0 grid-cols-1 divide-y divide-border sm:grid-cols-2 sm:divide-x sm:divide-y-0">
               <TagsManager
                 onTagUpdated={handleTagUpdated}
                 onTagDeleted={handleTagDeleted}
@@ -442,18 +453,8 @@ export default function FavoritesPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-6">
-            <ProjectSidebar
-              projects={projects}
-              activeProjectId={activeProjectId}
-              projectCounts={projectCounts}
-              onSelectProject={setActiveProjectId}
-              onProjectCreated={handleProjectCreated}
-              onProjectUpdated={handleProjectUpdated}
-              onProjectDeleted={handleProjectDeleted}
-            />
-
-            <div className="min-w-0 space-y-4 lg:pt-4">
+          <div>
+            <div className="min-w-0 space-y-4 pt-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex min-w-0 flex-col gap-3 xl:flex-row xl:items-center">
                   <h2 className="shrink-0 text-base font-semibold tracking-tight text-foreground">
@@ -468,8 +469,8 @@ export default function FavoritesPage() {
                   >
                     <div className="max-w-full overflow-x-auto">
                       {/* aria-controls overrides Radix's generated content ids:
-                          all four tabs filter the one shared items panel. */}
-                      <TabsList className="min-h-9 min-w-max tabular-nums">
+                          all tabs filter the one shared items panel. */}
+                      <TabsList className="min-h-9 flex-wrap tabular-nums">
                         <TabsTrigger
                           className="px-3 text-sm"
                           value="all"
@@ -483,6 +484,13 @@ export default function FavoritesPage() {
                           aria-controls="favorites-items-panel"
                         >
                           Sections ({counts.section})
+                        </TabsTrigger>
+                        <TabsTrigger
+                          className="px-3 text-sm"
+                          value="excerpt"
+                          aria-controls="favorites-items-panel"
+                        >
+                          Excerpts ({counts.excerpt})
                         </TabsTrigger>
                         <TabsTrigger
                           className="px-3 text-sm"
@@ -638,7 +646,7 @@ export default function FavoritesPage() {
                   </div>
                   <div className="text-sm text-muted-foreground">
                     {favorites.length === 0
-                      ? "Click the star on any search result or agreement to save it here."
+                      ? "Star a search result or agreement, or select text in an agreement to save an excerpt."
                       : "Try clearing some filters."}
                   </div>
                 </div>
@@ -672,7 +680,7 @@ export default function FavoritesPage() {
             </div>
           </div>
         </div>
-      </DndContext>
-    </PageShell>
+      </AccountShell>
+    </DndContext>
   );
 }

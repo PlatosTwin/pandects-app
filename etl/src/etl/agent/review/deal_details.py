@@ -8,8 +8,8 @@ press releases, then news. This step is part of every ingest.
 Takes    an agreement whose latest XML is verified and that the web-search
          mode would select by default: `metadata = 0`, or `metadata = 1` with
          consideration, public status or price still open and no recorded
-         null reasons (`_web_search_candidate_sql`), and both party names or
-         the filing URL set (`_web_search_has_context_sql`).
+         null reasons (`web_search_candidate_sql`), and both party names or
+         the filing URL set (`web_search_has_context_sql`).
 Input    in/<uuid>.md      the known facts (parties, deal type, filing date,
                            filing URL, stored announce date, the fields set
                            and empty now), the first page, and the agreement
@@ -44,7 +44,7 @@ Apply    fills only empty fields. Stored values win: the judgment is merged
          are filled, and the agreement goes to `owner_actions.json`. Stored
          citations (both JSON shapes), notes and run stats are kept. The merged answer goes through the asset's
          `build_tx_metadata_update_params_web_search_only` and its UPDATE
-         (`_web_search_update_sql`, which also sets `metadata = 1`,
+         (`web_search_update_sql`, which also sets `metadata = 1`,
          `metadata_sources` and `metadata_uncited_fields`), then the asset's
          `latest_sections_search` refresh and failure-row cleanup. The null
          reasons go into the stored `metadata_sources` JSON under
@@ -105,6 +105,13 @@ from etl.domain.i_tx_metadata_update_params import (
     build_tx_metadata_update_params_web_search_only,
 )
 from etl.utils.latest_sections_search import refresh_latest_sections_search
+from etl.utils.tx_metadata_sql import (
+    NULL_REASONS_KEY,
+    null_reasons_recorded_sql,
+    web_search_candidate_sql,
+    web_search_has_context_sql,
+    web_search_update_sql,
+)
 
 # The answer fields, in the pipeline's order; price legs are written `purchase_price.<leg>`.
 FIELDS: tuple[str, ...] = WEB_SEARCH_CITABLE_FIELDS
@@ -409,15 +416,9 @@ def _same(stored: Any, new: Any) -> bool:
 
 def _flags_sql(schema: str, *, scoped: bool, backlog: bool) -> str:
     """One row per agreement with the conditions of the asset's web-search selection."""
-    from etl.defs.i_tx_metadata_asset import (
-        _null_reasons_recorded_sql,
-        _web_search_candidate_sql,
-        _web_search_has_context_sql,
-    )
-
-    candidate = _web_search_candidate_sql(alias="a")
-    context = _web_search_has_context_sql(alias="a")
-    recorded = _null_reasons_recorded_sql(alias="a")
+    candidate = web_search_candidate_sql(alias="a")
+    context = web_search_has_context_sql(alias="a")
+    recorded = null_reasons_recorded_sql(alias="a")
     where: list[str] = []
     if scoped:
         where.append("a.agreement_uuid IN :auuids")
@@ -597,8 +598,6 @@ def _stored_notes(blob: dict[str, Any]) -> list[str]:
 
 def _stored_null_reasons(blob: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """field -> {"reason", "recorded_on"} from the stored JSON."""
-    from etl.defs.i_tx_metadata_asset import NULL_REASONS_KEY
-
     raw = _inner(blob).get(NULL_REASONS_KEY)
     if not isinstance(raw, dict):
         return {}
@@ -1105,8 +1104,6 @@ class DealDetailsContract(Contract):
         lock: bool,
     ) -> dict[str, Any]:
         """What apply would write: params, before, after, owner lines and the final null reasons."""
-        from etl.defs.i_tx_metadata_asset import NULL_REASONS_KEY
-
         # Lock first, then check the selection, so the check holds until the write.
         current = self._current(conn, schema, agreement_uuid, lock=lock)
         row = flag_rows(conn, schema, [agreement_uuid]).get(agreement_uuid.lower())
@@ -1241,7 +1238,7 @@ class DealDetailsContract(Contract):
     ) -> str:
         """Write inside the open transaction; owner lines go to `owner_actions.json` in the folder."""
         from etl.agent.review.duplicates import record_owner_actions
-        from etl.defs.i_tx_metadata_asset import _clear_web_failure, _web_search_update_sql
+        from etl.defs.i_tx_metadata_asset import _clear_web_failure
 
         schema = runtime.db.database
         plan = self._plan(conn, schema, agreement_uuid, judgment, manifest, lock=True)
@@ -1254,7 +1251,7 @@ class DealDetailsContract(Contract):
             after=plan["after"],
         )
         # As `_persist_web_search_successes` does for one answer.
-        result = conn.execute(_web_search_update_sql(f"{schema}.agreements"), plan["params"])
+        result = conn.execute(web_search_update_sql(f"{schema}.agreements"), plan["params"])
         _clear_web_failure(conn, schema, agreement_uuid=agreement_uuid)
         if int(result.rowcount or 0) > 0:
             _ = refresh_latest_sections_search(conn, schema, [agreement_uuid])

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { ReactNode } from "react";
-import { MemoryRouter } from "react-router-dom";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { Link, MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/components/StarButton", () => ({ StarButton: () => <span data-testid="star" /> }));
@@ -17,10 +17,18 @@ import {
   type TransactionResultsListProps,
 } from "@/components/search/TransactionResultsList";
 import { createEmptySearchFilters } from "@/lib/url-params";
+import { SearchReturn, useSearchReturn } from "./search-return";
+import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
+import { parseAgreementOrigin } from "@/lib/agreement-links";
+import { keywordHighlightPattern } from "./Highlight";
 import type { SearchResult } from "@shared/sections";
 import type { TransactionSearchResult } from "@shared/transactions";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 function wrap(children: ReactNode) {
   return render(
@@ -101,7 +109,7 @@ function section(overrides: Partial<SearchResult>): SearchResult {
 }
 
 describe("SearchResultsTable (sections)", () => {
-  function renderSections(results: SearchResult[]) {
+  function renderSections(results: SearchResult[], options: Partial<SearchResultsTableProps> = {}) {
     const props: SearchResultsTableProps = {
       searchResults: results,
       startPosition: 1,
@@ -111,6 +119,7 @@ describe("SearchResultsTable (sections)", () => {
       getAgreementHref: (r) => `/agreements/${r.agreement_uuid}?focusSectionUuid=${r.section_uuid}`,
       onOpenAgreement: vi.fn(),
       signInHref: "/account",
+      ...options,
     };
     wrap(<SearchResultsTable {...props} />);
     return props;
@@ -119,12 +128,86 @@ describe("SearchResultsTable (sections)", () => {
   it("shows the section title as the headline with deal context on one meta line", () => {
     renderSections([section({ section_uuid: "1" })]);
     expect(screen.getByRole("heading", { name: "Section 7.08 Further Action" })).toBeTruthy();
+    expect(screen.getByText("§7.08")).toBeTruthy();
     expect(screen.getByText("$185M")).toBeTruthy();
     expect(screen.getByText("Cancelled")).toBeTruthy();
     // Repeated taxonomy segments appear once; no rank numbers.
     expect(screen.getByText("Other / Unclassified")).toBeTruthy();
     expect(screen.queryByText(/#1/)).toBeNull();
     expect(screen.getByText("(a) Upon the terms.")).toBeTruthy();
+  });
+
+  it("keeps article, section and unnumbered captions in one column with their original link names", () => {
+    renderSections([
+      section({ section_uuid: "article", section_title: "", article_title: "ARTICLE I. DEFINITIONS" }),
+      section({ section_uuid: "num", agreement_uuid: "B", section_title: "Section 1.01 Certain Definitions." }),
+      section({ section_uuid: "plain", agreement_uuid: "C", section_title: "Interpretation" }),
+    ]);
+    const results = screen.getByRole("list", { name: "Section results" });
+    expect(results.classList.contains("@container/sections")).toBe(true);
+    expect(within(results).getByText("Art. I")).toBeTruthy();
+    expect(within(results).getByText("§1.01")).toBeTruthy();
+    for (const [name, caption] of [
+      ["ARTICLE I. DEFINITIONS", "DEFINITIONS"],
+      ["Section 1.01 Certain Definitions.", "Certain Definitions."],
+      ["Interpretation", "Interpretation"],
+    ]) {
+      const link = within(results).getByRole("link", { name });
+      expect(link.textContent).toBe(caption);
+      const column = link.closest("h3")!.parentElement!;
+      expect(column.classList.contains("@2xl/sections:col-start-2")).toBe(true);
+      expect(within(column).getByText("(a) Upon the terms.")).toBeTruthy();
+    }
+  });
+
+  it("links to a folded heading without moving the lead or renumbering its matches", () => {
+    const props = renderSections([
+      section({ section_uuid: "lead", section_title: "12.19 Parent Guarantee" }),
+      section({ section_uuid: "def", section_title: "Section 1.1 Definitions" }),
+      section({ section_uuid: "fee", section_title: "Section 9.5 Reverse Termination Fee" }),
+    ], { highlightPattern: keywordHighlightPattern("reverse termination fee"), startPosition: 26 });
+    const shortcut = screen.getByRole("link", { name: "Section 9.5 Reverse Termination Fee" });
+    expect(shortcut.getAttribute("href")).toBe("/agreements/A?focusSectionUuid=fee");
+    expect(screen.getByRole("heading", { name: "12.19 Parent Guarantee" })).toBeTruthy();
+    fireEvent.click(shortcut);
+    expect(props.onOpenAgreement).toHaveBeenCalledWith(expect.objectContaining({ id: "fee" }), 28);
+    fireEvent.click(screen.getByRole("button", { name: "Show all 3 matching sections" }));
+    expect(screen.queryByText("Heading match in this agreement")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Section 9.5 Reverse Termination Fee" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Select Section 9.5/ }));
+    expect(props.onToggleResultSelection).toHaveBeenCalledWith("fee");
+  });
+
+  it("does not advertise a partial all-words match or reach into another deal", () => {
+    renderSections([
+      section({ section_uuid: "lead" }),
+      section({ section_uuid: "other", section_title: "Section 4.1 Termination" }),
+      section({ section_uuid: "fee", agreement_uuid: "B", section_title: "9.5 Reverse Termination Fee" }),
+    ], { highlightPattern: keywordHighlightPattern("termination fee", "all_terms"), matchMode: "all_terms" });
+    expect(screen.queryByText("Heading match in this agreement")).toBeNull();
+  });
+
+  it("keeps the entire hit near the start on compact rows and restores all text on expansion", () => {
+    const prefix = "Some preceding language from the agreement. ".repeat(5);
+    renderSections([
+      section({ xml: `<text>${prefix}Buyer shall pay the Reverse Termination Fee in cash.</text>` }),
+    ], { density: "compact", highlightPattern: keywordHighlightPattern("reverse termination fee") });
+    const hit = screen.getByText("Reverse Termination Fee", { selector: "mark" });
+    expect(hit.parentElement?.textContent).toBe("… Buyer shall pay the Reverse Termination Fee in cash.");
+    fireEvent.click(screen.getByRole("button", { name: "Show full section" }));
+    expect(screen.getByText(/Some preceding language/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show less" }));
+    expect(screen.queryByText(/Some preceding language/)).toBeNull();
+  });
+
+  it("opens both groups when returning to a section inside an expanded result", () => {
+    renderSections([
+      section({ section_uuid: "lead" }),
+      section({ section_uuid: "follow", section_title: "Section 2" }),
+      section({ section_uuid: "empty", section_title: "Section 3", xml: "" }),
+    ], { initialExpanded: new Set(["more:lead", "empty:lead"]) });
+    expect(screen.getByRole("heading", { name: "Section 2" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Section 3" })).toBeTruthy();
   });
 
   it("folds more hits from the same deal and hides empty sections behind toggles", () => {
@@ -270,5 +353,67 @@ describe("TransactionResultsList (deals table)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show details for Target Co" }));
     const details = screen.getByText("Why this matched").closest("td");
     expect(details?.colSpan).toBe(4);
+  });
+});
+
+describe("returning from an agreement", () => {
+  const search = "/search?mode=transactions";
+  function Results() {
+    const point = useSearchReturn();
+    return (
+      <SearchReturn returnPoint={point}>
+        <TransactionResultsList
+          results={[deal({})]}
+          initialExpanded={point?.expanded}
+          getAgreementHref={() => "/agreements/A"}
+          showMatches={false}
+          selectedResults={new Set()}
+          onToggleResultSelection={vi.fn()}
+          onToggleSelectAll={vi.fn()}
+          sortBy="year"
+          sortDirection="desc"
+          onSort={vi.fn()}
+        />
+      </SearchReturn>
+    );
+  }
+
+  function Reader() {
+    const navigate = useNavigate();
+    return (
+      <>
+        <button onClick={() => navigate(-1)}>Browser back</button>
+        <ReaderBackLink origin={parseAgreementOrigin(search)} compact={false} />
+        <Link to={search}>New search</Link>
+      </>
+    );
+  }
+
+  it.each(["Browser back", "Back to Search", "New search"])("handles %s", async (action) => {
+    vi.stubGlobal("scrollTo", vi.fn());
+    const scrollBy = vi.fn();
+    vi.stubGlobal("scrollBy", scrollBy);
+    vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([new DOMRect()] as unknown as DOMRectList);
+    render(
+      <MemoryRouter initialEntries={[search]}>
+        <Routes>
+          <Route path="/search" element={<Results />} />
+          <Route path="/agreements/A" element={<Reader />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Show details for Target Co" }));
+    const link = screen.getByRole("link", { name: "Open agreement" });
+    vi.spyOn(link, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 240));
+    fireEvent.click(link);
+    fireEvent.click(await screen.findByText(action));
+    if (action === "New search") {
+      expect(await screen.findByRole("button", { name: "Show details for Target Co" })).toBeTruthy();
+      expect(scrollBy).not.toHaveBeenCalled();
+    } else {
+      const restored = await screen.findByRole("link", { name: "Open agreement" });
+      await waitFor(() => expect(document.activeElement).toBe(restored));
+      expect(scrollBy).toHaveBeenCalledWith({ top: -240, behavior: "instant" });
+    }
   });
 });

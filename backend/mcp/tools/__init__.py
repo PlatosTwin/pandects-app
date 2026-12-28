@@ -295,7 +295,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
                 {"description": "Tax clause search result page.", "content": {"results": [{"clause_uuid": "clause-a1-1", "tax_standard_ids": ["tax.transfer.allocation"], "clause_text": "Parent shall bear all transfer taxes.", "target": "Target A", "acquirer": "Acquirer A"}], "access": {"tier": "mcp", "message": None}}},
             ),
             scopes=("agreements:read",),
-            selection_hint="Use for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values are ignored and reported under interpretation.unrecognized_tax_standard_ids — check for that block before reading an empty result as a real absence.",
+            selection_hint="Use for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values match no clauses. Check interpretation.unrecognized_tax_standard_ids before drawing conclusions from an empty result.",
             negative_guidance=(
                 "Do not pass a clause-family standard_id (ma.*) here; this tool filters on the tax taxonomy (tax.* ids) via tax_standard_id.",
                 "Do not use this tool as a source of normalized document-level facts; it returns extracted clause text and agreement metadata.",
@@ -464,7 +464,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="get_agreement_tax_clauses",
             title="Get an agreement's tax clauses",
-            description="Fetch tax clauses extracted from one agreement, with their tax-taxonomy assignments. Page-paginated (default 25 per page); filter with tax_standard_id to retrieve only clauses assigned to specific tax taxonomy nodes. Use for focused tax-structure research; use get_agreement when you need the full agreement body. An empty `clauses` list is disambiguated by `extraction_status`: `no_tax_clauses` means that the agreement was labeled and has none (a real absence), while `not_extracted` means that it was not labeled, so the empty result is uninformative. `extraction_status` always describes the record as a whole, never the tax_standard_id filter, so a `found` status alongside an empty page means the filter excluded everything. Unrecognized tax_standard_id values are ignored and reported under interpretation.unrecognized_tax_standard_ids; check for that block before concluding the agreement lacks the clause.",
+            description="Fetch tax clauses and taxonomy assignments from the latest verified XML of one agreement. The default page size is 25. Filter by tax_standard_id to see clauses for specific tax nodes. Unrecognized IDs match no clauses and appear in interpretation.unrecognized_tax_standard_ids. The extraction_status describes the whole agreement before filtering and pagination. A status of found means that it has extracted tax clauses, no_tax_clauses means it was labeled with none, and not_extracted means coverage is unknown.",
             input_schema=_schema_input_schema(McpAgreementTaxClausesArgsSchema()),
             output_schema=_get_agreement_tax_clauses_output_schema(),
             examples=(
@@ -472,7 +472,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
                 {"description": "Retrieve only Section 338/336 election clauses for one agreement.", "arguments": {"agreement_uuid": "a1", "tax_standard_id": ["tax.election.338h10"]}},
             ),
             response_examples=(
-                {"description": "Agreement tax clause list.", "content": {"agreement_uuid": "a1", "returned_count": 2, "extraction_status": "found", "extraction_note": "Tax-module clauses were extracted here.", "clauses": [{"clause_uuid": "clause-a1-1", "standard_ids": ["tax.transfer.allocation"]}]}},
+                {"description": "Agreement tax clause list.", "content": {"agreement_uuid": "a1", "returned_count": 1, "extraction_status": "found", "extraction_note": "Tax-module clauses were extracted here.", "clauses": [{"clause_uuid": "clause-a1-1", "standard_ids": ["tax.transfer.allocation"]}]}},
             ),
             scopes=("agreements:read",),
             selection_hint="Use for agreement-level tax clause extraction once you know the agreement UUID.",
@@ -489,7 +489,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="get_section_tax_clauses",
             title="Get a section's tax clauses",
-            description="Fetch tax clauses extracted from one section, with their tax-taxonomy assignments. Page-paginated (default 25 per page) and filterable by tax_standard_id, like get_agreement_tax_clauses. Use when you have already isolated the right section and want just the tax-relevant clauses inside it. Reports the same `extraction_status` signal as get_agreement_tax_clauses to distinguish a real absence of tax clauses from a section where clause extraction has not run.",
+            description="Fetch tax clauses and taxonomy assignments for one section in the latest verified XML. The default page size is 25. As in get_agreement_tax_clauses, extraction_status describes the entire section before filtering and pagination. Unrecognized tax_standard_id values match no clauses and appear in interpretation.unrecognized_tax_standard_ids.",
             input_schema=_schema_input_schema(McpSectionTaxClausesArgsSchema()),
             output_schema=_get_section_tax_clauses_output_schema(),
             examples=(
@@ -497,7 +497,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
                 {"description": "Retrieve only clauses assigned to a tax taxonomy node.", "arguments": {"section_uuid": "00000000-0000-0000-0000-000000000001", "tax_standard_id": ["tax.election.338h10"]}},
             ),
             response_examples=(
-                {"description": "Section tax clause list.", "content": {"section_uuid": "00000000-0000-0000-0000-000000000001", "returned_count": 2, "extraction_status": "found", "extraction_note": "Tax-module clauses were extracted here.", "clauses": [{"clause_uuid": "clause-a1-1", "standard_ids": ["tax.transfer.allocation"]}]}},
+                {"description": "Section tax clause list.", "content": {"section_uuid": "00000000-0000-0000-0000-000000000001", "returned_count": 1, "extraction_status": "found", "extraction_note": "Tax-module clauses were extracted here.", "clauses": [{"clause_uuid": "clause-a1-1", "standard_ids": ["tax.transfer.allocation"]}]}},
             ),
             scopes=("agreements:read",),
             selection_hint="Use for section-level tax clause extraction when you already have a section UUID.",

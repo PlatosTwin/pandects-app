@@ -18,6 +18,7 @@ import { cleanSnippet } from "@/pages/search/search-ui";
 
 export interface TransactionResultsListProps {
   results: TransactionSearchResult[];
+  initialExpanded?: ReadonlySet<string>;
   getAgreementHref: (result: TransactionSearchResult, focusSectionUuid?: string | null) => string;
   /** A clause type, section UUID or keyword is active, so matched sections mean something. */
   showMatches: boolean;
@@ -223,7 +224,7 @@ export function TransactionResultsList(props: TransactionResultsListProps) {
     density = "comfy",
     showMatches,
   } = props;
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(props.initialExpanded));
   const showCounsel = results.some((result) => result.target_counsel !== undefined);
   const allSelected = results.length > 0 && results.every((r) => selectedResults.has(r.agreement_uuid));
   const someSelected = !allSelected && results.some((r) => selectedResults.has(r.agreement_uuid));
@@ -345,6 +346,7 @@ export function TransactionResultsList(props: TransactionResultsListProps) {
                       type="button"
                       onClick={() => toggle(id)}
                       aria-expanded={isOpen}
+                      data-expanded-result={isOpen ? id : undefined}
                       aria-controls={detailsId}
                       aria-label={`${isOpen ? "Hide" : "Show"} details for ${target}`}
                       className="-mt-0.5 inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"

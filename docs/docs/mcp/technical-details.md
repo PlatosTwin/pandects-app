@@ -52,7 +52,9 @@ See the [worked covenant comparison](./examples/research-examples.mdx) for a tax
 
 Use `get_tax_clause_taxonomy` or call `suggest_clause_families` with `taxonomy: "tax_clauses"`. Pass the resulting `tax.*` IDs as `tax_standard_id` to `search_tax_clauses`. Set `include_rep_warranty: true` to include clauses inside representations and warranties.
 
-For a known record, use `get_agreement_tax_clauses` or `get_section_tax_clauses`. Check `extraction_status` and `extraction_note`. An empty list with `not_extracted` leaves coverage unknown. Inspect the source before concluding that a provision is absent.
+Check `interpretation.unrecognized_tax_standard_ids` when you filter by ID. An unknown ID matches no clauses. If you mix valid and unknown IDs, only the valid IDs can match.
+
+For a known record, use `get_agreement_tax_clauses` or `get_section_tax_clauses`. Both tools count and return clauses from the latest verified XML. The `extraction_status` and `extraction_note` describe the whole record before filtering or pagination. A record with `found` can have an empty page. With `not_extracted`, coverage is unknown. Inspect the source before concluding that a provision is absent.
 
 ## Counting search results
 

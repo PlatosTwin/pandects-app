@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -21,13 +21,12 @@ const XML =
 
 function Harness({ onClose = () => {} }: { onClose?: () => void }) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [query, setQuery] = useState("");
-  const find = useFindInDocument({ containerRef, query, topOffset: 0, debounceMs: 0 });
+  const find = useFindInDocument({ containerRef, topOffset: 0, debounceMs: 0 });
   return (
     <>
-      <FindBar query={query} onQueryChange={setQuery} onClose={onClose} find={find} />
+      <FindBar onClose={onClose} find={find} />
       <div ref={containerRef}>
-        <XMLRenderer xmlContent={XML} findQuery={find.appliedQuery} />
+        <XMLRenderer xmlContent={XML} findTerms={find.appliedTerms} />
       </div>
     </>
   );
@@ -87,6 +86,93 @@ describe("find in agreement", () => {
     await waitFor(() => expect(screen.getByText("No results")).toBeTruthy());
   });
 
+  it("keeps other terms highlighted and navigates only the selected term", async () => {
+    window.scrollTo = vi.fn();
+    const { container } = render(<Harness />);
+    const input = screen.getByRole("searchbox");
+    const marks = () => Array.from(container.querySelectorAll("mark[data-find-hit]"));
+    fireEvent.change(input, { target: { value: "party" } });
+    await screen.findByText("1 of 3");
+    fireEvent.click(screen.getByRole("button", { name: "Add term" }));
+    expect(document.activeElement).toBe(input);
+    expect(marks()).toHaveLength(3);
+    expect(currentHitText(container)).toBeNull();
+    fireEvent.change(input, { target: { value: "other" } });
+    await screen.findByText("1 of 1");
+    expect(currentHitText(container)).toBe("Other");
+    expect(marks()).toHaveLength(4);
+    expect(new Set(marks().map((mark) => mark.className)).size).toBe(2);
+    fireEvent.click(screen.getByRole("button", { name: "party" }));
+    await screen.findByText("1 of 3");
+    fireEvent.click(screen.getByRole("button", { name: "Previous match" }));
+    expect(screen.getByText("3 of 3")).toBeTruthy();
+    expect(currentHitText(container)).toBe("party");
+    fireEvent.click(screen.getByRole("button", { name: "Remove party" }));
+    await screen.findByText("1 of 1");
+    expect(currentHitText(container)).toBe("Other");
+    expect(marks()).toHaveLength(1);
+    expect(screen.queryByRole("group", { name: "Search terms" })).toBeNull();
+  });
+
+  it("changes only the selected term's color without moving the current match", async () => {
+    window.scrollTo = vi.fn();
+    const { container } = render(<Harness />);
+    const input = screen.getByRole("searchbox");
+    fireEvent.change(input, { target: { value: "other" } });
+    fireEvent.keyDown(input, { key: "Enter", metaKey: true });
+    fireEvent.change(input, { target: { value: "party" } });
+    await screen.findByText("1 of 3");
+    fireEvent.keyDown(input, { key: "Enter" });
+    const colors = () => Array.from(container.querySelectorAll("mark"), (mark) => mark.className);
+    const before = colors();
+    fireEvent.keyDown(screen.getByRole("button", { name: "Highlight color, Blue" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Violet" }));
+    await screen.findByRole("button", { name: "Highlight color, Violet" });
+    expect(screen.getByText("2 of 3")).toBeTruthy();
+    expect(colors()[0]).not.toBe(before[0]);
+    expect(colors()[2]).toBe(before[2]);
+    expect(container.querySelectorAll("[data-find-current]")).toHaveLength(1);
+  });
+
+  it("resolves overlapping phrases in favor of the selected term without duplicating text", async () => {
+    window.scrollTo = vi.fn();
+    const { container } = render(<Harness />);
+    const input = screen.getByRole("searchbox");
+    const text = () => container.querySelector('[data-section-uuid="s1"] .agreement-children')?.textContent;
+    const original = text();
+    expect(original).toBeTruthy();
+    fireEvent.change(input, { target: { value: "indemnified party" } });
+    fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
+    fireEvent.change(input, { target: { value: "party" } });
+    await screen.findByText("1 of 3");
+    expect(currentHitText(container)).toBe("Party");
+    expect(container.querySelectorAll("mark")).toHaveLength(3);
+    expect(text()).toBe(original);
+    fireEvent.click(screen.getByRole("button", { name: "indemnified party" }));
+    await screen.findByText("1 of 3");
+    expect(currentHitText(container)).toBe("Indemnified Party");
+    expect(container.querySelectorAll("mark")).toHaveLength(3);
+    expect(text()).toBe(original);
+  });
+
+  it("prevents duplicate or empty drafts from adding extra hits", async () => {
+    window.scrollTo = vi.fn();
+    const { container } = render(<Harness />);
+    const input = screen.getByRole("searchbox");
+    const add = screen.getByRole("button", { name: "Add term" }) as HTMLButtonElement;
+    expect(add.disabled).toBe(true);
+    fireEvent.change(input, { target: { value: "indemnified party" } });
+    fireEvent.click(add);
+    fireEvent.change(input, { target: { value: " Indemnified   PARTY " } });
+    await screen.findByText("Duplicate");
+    expect(add.disabled).toBe(true);
+    expect(container.querySelectorAll("mark")).toHaveLength(3);
+    expect(currentHitText(container)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "indemnified party" }));
+    await screen.findByText("1 of 3");
+    expect(screen.queryByRole("group", { name: "Search terms" })).toBeNull();
+  });
+
   it("closes on Escape and clears highlights when the query is cleared", async () => {
     window.scrollTo = vi.fn();
     const onClose = vi.fn();
@@ -114,6 +200,7 @@ describe("ReaderBackLink", () => {
   it.each([
     ["/search?standard_id=x", "Back to Search"],
     ["/favorites", "Back to Favorites"],
+    ["/account/excerpts", "Back to Saved excerpts"],
     ["/agreement-index", "Back to Index"],
     ["/compare/tax", "Back to comparison"],
   ])("labels the back link for %s", (from, label) => {

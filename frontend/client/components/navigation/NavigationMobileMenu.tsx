@@ -78,6 +78,8 @@ function NavigationMobileMenuComponent() {
   const accountLinks: InternalNavLink[] = [
     { kind: "internal", to: "/account", label: "Account" },
     { kind: "internal", to: "/favorites", label: "Favorites" },
+    { kind: "internal", to: "/account/excerpts", label: "Saved excerpts" },
+    { kind: "internal", to: "/account/settings", label: "Settings" },
   ];
 
   return (

@@ -63,9 +63,17 @@ export function useReaderJump({
   }, []);
 
   const scrollToElement = useCallback(
-    (element: Element, instant: boolean) => {
-      const rect = element.getBoundingClientRect();
-      const top = Math.max(0, window.scrollY + rect.top - stickyBottomRef.current - 16);
+    (element: Element, instant: boolean, preferHit = false) => {
+      const header = stickyBottomRef.current;
+      let target = element.getBoundingClientRect().top;
+      // Keep the heading in view unless the hit would fall below the fold
+      // or behind the floating match strip. Then leave a little context above.
+      const hit = preferHit && element.querySelector("mark.search-hit")?.getBoundingClientRect();
+      const usableHeight = Math.max(0, window.innerHeight - header - 80);
+      if (hit && hit.bottom - target > usableHeight) {
+        target = Math.max(target, hit.top - usableHeight / 3);
+      }
+      const top = Math.max(0, window.scrollY + target - header - 16);
       const distance = Math.abs(top - window.scrollY);
       // Smooth-scrolling across a long agreement takes seconds; jump instead.
       const smooth =
@@ -94,21 +102,24 @@ export function useReaderJump({
     (
       selector: string,
       container: string,
-      options?: { instant?: boolean; flash?: boolean },
+      options?: { instant?: boolean; flash?: boolean; preferHit?: boolean },
     ) => {
       // When the exact target never renders (redacted, or outside the
       // body-only view) land on its section or region instead.
       const fallback = REGION_CONTAINERS.has(container)
         ? `#agreement-region-${container}`
         : sectionSelector(container);
-      revealSeqRef.current += 1;
-      setRevealRequest({ uuid: container, seq: revealSeqRef.current });
+      const seq = ++revealSeqRef.current;
+      setRevealRequest({ uuid: container, seq });
       setJumpingUuid(container);
       notifyJump(spyIdFor(container));
       onJump();
       const attempt = (retriesLeft: number) => {
+        if (seq !== revealSeqRef.current) return;
         const element = contentRef.current?.querySelector(selector);
-        if (!element) {
+        const collapsed = options?.preferHit &&
+          element?.querySelector("[data-collapse-toggle]")?.getAttribute("aria-expanded") === "false";
+        if (!element || collapsed) {
           // The target may sit inside a collapsed article: the reveal request
           // expands it on the next render, so retry briefly.
           if (retriesLeft > 0) {
@@ -120,7 +131,7 @@ export function useReaderJump({
           else finishJump();
           return;
         }
-        scrollToElement(element, options?.instant ?? false);
+        scrollToElement(element, options?.instant ?? false, options?.preferHit);
         if (options?.flash) flashElement(element);
       };
       attempt(6);
@@ -129,7 +140,7 @@ export function useReaderJump({
   );
 
   const scrollToSection = useCallback(
-    (sectionUuid: string, options?: { instant?: boolean }) =>
+    (sectionUuid: string, options?: { instant?: boolean; preferHit?: boolean }) =>
       scrollToTarget(sectionSelector(sectionUuid), sectionUuid, options),
     [scrollToTarget],
   );

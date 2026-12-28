@@ -13,7 +13,8 @@ This folder holds the logic of each pipeline stage, apart from Dagster. The asse
 | `b_pre_processing.py` | domain: `a_staging`; defs: `b_pre_processing_asset`; models: `exhibit_classifier/create_agreement_data` | no: SEC requests through `etl.utils.sec_fetch`, page classifier (TypeSafe) | Pull agreement content, classify page types, build page rows |
 | `b_html_format.py` | domain: `b_pre_processing` | yes | Turn HTML and text into clean page text, collapse tables, split pages |
 | `c_tagging.py` | defs: `c_tagging_asset` | yes | NER tagging over pages through a model protocol |
-| `d_ai_repair.py` | defs: `d_ai_repair_asset` | yes | AI repair of NER tags: window choice, prompts, batch lines, strict output parsing |
+| `d_ai_repair.py` | defs: `d_ai_repair_asset` | yes | Build prompts and batch lines to repair NER tags |
+| `d_ai_repair_output.py` | defs: `d_ai_repair_asset` | yes | Parse repair responses, align spans with source pages and verify that inserting tags preserves the text |
 | `f_xml.py` | domain: `a_staging`, `staging_dedupe`, `xml_df_repairs`; defs: `f_xml_asset`, `f_xml_repair_cycle_asset`; tools: `xml_builder_change_report` | yes | Assemble agreement XML from tagged pages |
 | `g_sections.py` | domain: `f_xml`; defs: `g_sections_asset`; utils: `latest_sections_search`, `section_text_search` | yes | Extract sections and their search text from XML |
 | `i_tx_metadata.py` | defs: `i_tx_metadata_asset` | yes | Web-search transaction metadata: request bodies, retry context, response parsing and retry merge |

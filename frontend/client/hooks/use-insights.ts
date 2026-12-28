@@ -16,6 +16,7 @@ import { trackEvent } from "@/lib/analytics";
 import { apiGet, errorMessage, isApiError } from "@/lib/api/client";
 import { parseDumpTimestamp } from "@/lib/dump-timestamp";
 import { logger } from "@/lib/logger";
+import { publishedDumps } from "@/lib/published-release";
 import { IS_SERVER_RENDER } from "@/lib/query-client";
 import { keys } from "@/lib/query-keys";
 
@@ -147,6 +148,7 @@ export function useDumps() {
     queryKey: keys.dumps,
     queryFn: ({ signal }) => apiGet<DumpInfo[]>("v1/dumps", undefined, { signal }),
     enabled: !IS_SERVER_RENDER,
+    placeholderData: publishedDumps,
     select: organizeDumps,
   });
 

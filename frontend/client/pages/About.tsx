@@ -16,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAgreementSummary } from "@/hooks/use-agreement-summary";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { formatCount, formatDateValue } from "@/lib/format-utils";
+import { AboutBamboo } from "./AboutBamboo";
 
 const ssrnUrl = "https://papers.ssrn.com/sol3/papers.cfm?abstract_id=6653778";
 const pandectsBibtex = String.raw`@article{Bogdanov2026Pandects,
@@ -79,6 +80,7 @@ export default function About() {
 
   return (
     <>
+      <AboutBamboo />
       <SplitIntro>
         <div>
           <PageHeader
@@ -223,7 +225,17 @@ export default function About() {
           >
             <SectionHeader title="Contributing" id="contributing-heading" />
             <p className="prose-copy mt-4">
-              You can contribute on{" "}
+              <Link to="/feedback" className="underline underline-offset-2">
+                Send feedback
+              </Link>{" "}
+              to report a data error or suggest an improvement.{" "}
+              <Link to="/support" className="underline underline-offset-2">
+                Support Pandects
+              </Link>{" "}
+              to help cover hosting and data processing costs.
+            </p>
+            <p className="prose-copy mt-4">
+              You can also contribute on{" "}
               <ExternalLink
                 href={GITHUB_URL}
                 className="underline underline-offset-2"
@@ -243,10 +255,6 @@ export default function About() {
               </li>
               <li>
                 Make defined terms searchable, including those in appendices.
-              </li>
-              <li>
-                Build a tool to help practitioners assess whether a deal term
-                reflects market practice.
               </li>
             </ul>
           </section>

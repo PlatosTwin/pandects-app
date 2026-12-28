@@ -48,6 +48,17 @@
   }
 }
 
+/* Give the ink a little room on each line without moving the surrounding text. */
+.search-hit {
+  color: inherit;
+  background-color: hsl(var(--search-highlight));
+  border-radius: 0.12em;
+  padding-inline: 0.075em;
+  margin-inline: -0.075em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
 @utility prose-copy {
   color: hsl(var(--secondary-foreground) / 0.82);
 
@@ -146,7 +157,7 @@
 @utility reader-term {
   /* Smart reader overlay (design/smart-reader.md, Section 6.5). Thousands
      of these render per agreement, so they are classes, not utility strings. */
-  @apply cursor-pointer rounded-sm underline decoration-primary/70 decoration-dotted decoration-[1.5px] underline-offset-4 hover:bg-primary/10 hover:decoration-primary print:no-underline;
+  @apply cursor-pointer rounded-sm underline decoration-primary/40 decoration-dotted decoration-1 underline-offset-4 hover:bg-primary/10 hover:decoration-primary focus-visible:decoration-primary print:no-underline;
 
   &[data-active='true'] {
     @apply bg-primary/10 decoration-primary;
@@ -203,6 +214,7 @@
     --vermilion: 15.6 87.3% 43.1%;
     --primary: 214.4 88.7% 24.3%;
     --primary-foreground: 0 0% 100%;
+    --search-highlight: 47 100% 83%;
 
     --secondary: 60 11.1% 94.7%;
     --secondary-foreground: 60 2% 9.6%;
@@ -269,6 +281,7 @@
 
       --primary: 215 100% 77.8%;
       --primary-foreground: 216 52.2% 13.1%;
+      --search-highlight: 40 54% 21%;
 
       --secondary: 60 1.2% 15.9%;
       --secondary-foreground: 60 12.5% 96.9%;

@@ -72,6 +72,26 @@ unreleased:
     no_tax_clauses now means that the agreement or section has clause-family labels or non-tax
     clauses but no tax clauses. Before, only non-tax clauses counted.
 - type: mcp
+  severity: notable
+  summary: 'Tax clause counts and pages use the same verified XML as the returned clauses.'
+  details: >
+    get_agreement_tax_clauses and get_section_tax_clauses exclude older revisions before
+    counting and paging. An unknown tax_standard_id matches no clauses. When a filter
+    mixes valid and unknown IDs, the valid IDs can still match.
+- type: api
+  severity: notable
+  summary: 'The API identifies the verified database release when a new download becomes available.'
+  details: >
+    During a restore or when the release cannot be verified, the API omits
+    X-Pandects-Dump-Hash and dump_version. A download can become available before the
+    matching database is ready.
+- type: api
+  severity: minor
+  summary: 'Search marks a timed-out count with only a lower bound as low reliability.'
+  details: >
+    Check count_metadata.method before using total_count. For filtered_lower_bound,
+    use has_next to continue paging.
+- type: mcp
   severity: minor
   summary: "submit_feedback is now user-initiated: the server asks the agent to send feedback only when the user asks or agrees; the tool's inputs and outputs are unchanged."
   details: >

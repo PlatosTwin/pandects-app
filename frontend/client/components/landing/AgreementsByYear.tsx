@@ -27,7 +27,7 @@ export function AgreementsByYear({ years, index, total, onSelect, loading, retry
         </span>
         {annual ? (
           <output aria-live="off">
-            {annual.year} &nbsp;·&nbsp; {formatNumber(annual.processed)}
+            {formatNumber(annual.processed)} in {annual.year}
           </output>
         ) : loading && <span aria-hidden="true" className="landing-placeholder year-count" />}
       </figcaption>

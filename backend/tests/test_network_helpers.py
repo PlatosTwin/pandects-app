@@ -181,7 +181,7 @@ class FetchLatestDumpVersionTests(_NetworkCase):
         self.addCleanup(clear_all_ttl_caches)
         # The test env stubs the bulk host; these tests run the real reader.
         self.enterContext(
-            patch.object(dumps, "_read_latest_dump_manifest", env.real_read_latest_dump_manifest)
+            patch.object(dumps, "_read_serving_version", env.real_read_serving_version)
         )
 
     def _fetch(self, urlopen) -> object:
@@ -193,16 +193,47 @@ class FetchLatestDumpVersionTests(_NetworkCase):
 
         def _urlopen(req: Request, **_kwargs: object) -> _ManifestResponse:
             seen.append(req)
-            return _ManifestResponse(b'{"sha256": "abc123", "timestamp": "2026-12-01T00:00:00Z"}')
+            return _ManifestResponse(json.dumps({"state": "active", "sha256": "a" * 64, "timestamp": "2026-12-01T00:00:00Z"}).encode())
 
-        self.assertEqual(self._fetch(_urlopen), {"hash": "abc123", "dump_ts": "2026-12-01T00:00:00Z"})
-        self.assertEqual(seen[0].full_url, "https://bulk.pandects.org/dumps/latest.json")
+        self.assertEqual(self._fetch(_urlopen), {"hash": "a" * 64, "dump_ts": "2026-12-01T00:00:00Z"})
+        self.assertTrue(seen[0].full_url.startswith("https://bulk.pandects.org/serving/active.json?read="))
+
+    def test_first_rollover_never_labels_the_old_database_with_the_new_download(self) -> None:
+        latest = {"sha256": dumps._BOOTSTRAP_SHA256, "timestamp": "2026-12-27T05:46:32Z"}
+
+        def before_first_marker(req: Request, **_kwargs: object) -> _ManifestResponse:
+            if req.full_url.startswith(dumps.SERVING_VERSION_URL + "?read="):
+                raise _http_error(404, b"")
+            self.assertEqual(req.full_url, "https://bulk.pandects.org/dumps/latest.json")
+            return _ManifestResponse(json.dumps(latest).encode())
+
+        self.assertEqual(self._fetch(before_first_marker), {
+            "hash": latest["sha256"], "dump_ts": latest["timestamp"],
+        })
+        latest["sha256"] = "b" * 64
+        clear_all_ttl_caches()
+        self.assertIsNone(self._fetch(before_first_marker))
+
+    def test_cached_version_expires_before_restore_and_fails_closed(self) -> None:
+        active = {"state": "active", "sha256": "a" * 64, "timestamp": "old"}
+        responses = [
+            json.dumps(active).encode(), OSError("offline"), b'{"state":"restoring"}',
+            json.dumps({**active, "sha256": "b" * 64, "timestamp": "new"}).encode(),
+        ]
+        with patch.object(dumps, "_read_serving_version", side_effect=responses):
+            with patch("backend.core.caching.time.time", return_value=1000.0) as clock:
+                self.assertEqual(dumps.fetch_latest_dump_version(), {"hash": "a" * 64, "dump_ts": "old"})
+                for ts in (1040, 1080):
+                    clock.return_value = ts
+                    self.assertIsNone(dumps.fetch_latest_dump_version())
+                clock.return_value = 1120
+                self.assertEqual(dumps.fetch_latest_dump_version(), {"hash": "b" * 64, "dump_ts": "new"})
 
     def test_bad_manifests_and_errors_give_none(self) -> None:
         bodies = (
-            b'{"sha256": "abc123"}',
+            b'{"state": "active", "sha256": "a"}',
             b'{"sha256": 1, "timestamp": "t"}',
-            b'["abc123"]',
+            b'[1]',
             b"not json",
         )
         for body in bodies:
@@ -224,7 +255,7 @@ class FetchLatestDumpVersionTests(_NetworkCase):
             calls.append(1)
             return nested
 
-        with patch.object(dumps, "_read_latest_dump_manifest", _read):
+        with patch.object(dumps, "_read_serving_version", _read):
             with self.assertLogs("backend.services.dumps", level="ERROR"):
                 with patch("backend.core.caching.time.time", return_value=1000.0):
                     self.assertIsNone(dumps.fetch_latest_dump_version())
@@ -234,14 +265,14 @@ class FetchLatestDumpVersionTests(_NetworkCase):
         self.assertEqual(len(calls), 1)
 
     def test_hook_sets_dump_hash_header_outside_testing(self) -> None:
-        info: dumps.DumpVersionInfo = {"hash": "abc123", "dump_ts": "2026-12-01T00:00:00Z"}
+        info: dumps.DumpVersionInfo = {"hash": "a" * 64, "dump_ts": "2026-12-01T00:00:00Z"}
         self.assertFalse(self.app.testing)
         with self.app.test_request_context("/v1/agreements"):
             with patch.object(dumps, "fetch_latest_dump_version", return_value=info):
                 dumps.populate_dump_version()
             self.assertEqual(g.dump_version, info)
             response = dumps.attach_dump_version_header(Response("{}"))
-        self.assertEqual(response.headers.get("X-Pandects-Dump-Hash"), "abc123")
+        self.assertEqual(response.headers.get("X-Pandects-Dump-Hash"), "a" * 64)
 
     def test_no_header_when_version_is_unknown(self) -> None:
         with self.app.test_request_context("/v1/agreements"):

@@ -1,0 +1,322 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import type { ResultsSortField } from "@/components/search/ResultsToolbar";
+import { useHydrated } from "@/hooks/use-hydrated";
+import { useSearch, type SortDirection, type SortField, type SearchSnapshot } from "@/hooks/use-search";
+import { useTaxonomy } from "@/hooks/use-taxonomy";
+import { trackEvent } from "@/lib/analytics";
+import { indexClauseTypeLabels } from "@/lib/clause-type-index";
+import type { ClauseTypeTree } from "@/lib/clause-types";
+import { DEFAULT_PAGE_SIZE } from "@/lib/constants";
+import {
+  DEALS_SEARCH_CONFIG,
+  SEARCH_CONFIGS,
+  SECTIONS_SEARCH_CONFIG,
+  TAX_CLAUSES_SEARCH_CONFIG,
+} from "@/lib/search-configs";
+import { buildSearchStateParams, createEmptySearchFilters, parseSearchFilters } from "@/lib/url-params";
+import { parseSearchMode, type SearchMode, type SearchQueryFilters, type TextMatchMode } from "@shared/search";
+import type { SearchFilters } from "@shared/sections";
+import {
+  describeSearch,
+  filtersForModeSwitch,
+  hasAnySearchFilter,
+  loadRecentSearches,
+  saveRecentSearch,
+  type RecentSearch,
+} from "./search-ui";
+
+const EMPTY_TREE: ClauseTypeTree = {};
+/** Facet edits apply on their own after this pause (see the Search page notes). */
+const LIVE_APPLY_DELAY_MS = 350;
+/** Commits closer together than this replace the newest recent search instead of adding one. */
+const RECENT_REFINE_WINDOW_MS = 20_000;
+
+/** Every draft field, cleared (hydrate merges, so absent keys must be listed). */
+function blankFilters(): SearchQueryFilters {
+  return {
+    ...createEmptySearchFilters(),
+    agreement_uuid: undefined,
+    section_uuid: undefined,
+    text_query: undefined,
+    text_match_mode: undefined,
+    include_rep_warranty: undefined,
+  };
+}
+
+/** The same facets on different pages or in a different order are distinct requests. */
+function applyKeyFor(mode: SearchMode, snapshot: SearchSnapshot): string {
+  return SEARCH_CONFIGS[mode].buildApiParams(snapshot).toString();
+}
+
+function parseSort(params: URLSearchParams): { sortBy: SortField; sortDirection: SortDirection } {
+  const sortBy = params.get("sort_by");
+  const direction = params.get("sort_direction");
+  return {
+    sortBy: sortBy === "target" || sortBy === "acquirer" ? sortBy : "year",
+    sortDirection: direction === "asc" ? "asc" : "desc",
+  };
+}
+
+/** Coordinate the shared draft, per-mode queries, recent searches and URL. */
+export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: boolean) {
+  const hydrated = useHydrated();
+  const [searchParams, setSearchParams] = useSearchParams();
+  // The prerendered HTML is the bare page's, so hydration starts from its mode;
+  // the URL effect below then applies the real one.
+  const [mode, setMode] = useState<SearchMode>(() =>
+    parseSearchMode(hydrated ? searchParams.get("mode") : null),
+  );
+
+  // The sections search owns the draft (filters + sort) shared by every mode;
+  // the other modes search that draft via performSearch({ filters, ... }).
+  const sectionSearch = useSearch(SECTIONS_SEARCH_CONFIG);
+  const dealSearch = useSearch(DEALS_SEARCH_CONFIG);
+  const taxSearch = useSearch(TAX_CLAUSES_SEARCH_CONFIG);
+  const searches = useMemo(
+    () => ({ sections: sectionSearch, transactions: dealSearch, tax: taxSearch }) as const,
+    [sectionSearch, dealSearch, taxSearch],
+  );
+  // Effects and callbacks read the latest hook state through this ref.
+  const searchesRef = useRef(searches);
+  useEffect(() => {
+    searchesRef.current = searches;
+  });
+  const active = searches[mode];
+  const { filters, sortBy, sortDirection } = sectionSearch;
+  const { hydrateFilters, setSortBy, setSortDirection, toggleFilterValue } = sectionSearch.actions;
+  const currentSort: SortField = sortBy ?? "year";
+
+  const [editingQuery, setEditingQuery] = useState(false);
+  const [savedRecentSearches, setRecentSearches] = useState<RecentSearch[] | null>(null);
+  const storedRecentSearches = useMemo(() => (hydrated ? loadRecentSearches() : []), [hydrated]);
+  const recentSearches = savedRecentSearches ?? storedRecentSearches;
+  const lastRecordAtRef = useRef(0);
+
+  const taxTaxonomy = useTaxonomy({ kind: "tax", enabled: hydrated && mode === "tax" });
+  const taxTree = taxTaxonomy.taxonomyTree ?? EMPTY_TREE;
+  const clauseTree = mode === "tax" ? taxTree : sectionTree;
+  const isLoadingTaxonomy = mode === "tax" ? taxTaxonomy.isLoading : loadingSectionTree;
+  const clauseTypeLabelById = useMemo(() => indexClauseTypeLabels(clauseTree), [clauseTree]);
+
+  // --- Committing searches -----------------------------------------------------
+  const appliedKeyRef = useRef<Record<SearchMode, string | null>>({
+    sections: null,
+    transactions: null,
+    tax: null,
+  });
+
+  const activateMode = useCallback((next: SearchMode) => {
+    const { sections } = searchesRef.current;
+    // A late Sections response mirrors its page into the shared draft. Drop
+    // the pending query before it can change another mode's URL or results.
+    if (next !== "sections" && sections.isSearching) {
+      sections.actions.clearResults();
+      appliedKeyRef.current.sections = null;
+    }
+    Object.values(searchesRef.current).forEach((search) => search.actions.clearSelection());
+    setMode(next);
+  }, []);
+
+  const runSearch = useCallback(
+    (
+      targetMode: SearchMode,
+      nextFilters: SearchQueryFilters,
+      options: { markAsSearched?: boolean; sortBy?: SortField; sortDirection?: SortDirection } = {},
+    ) => {
+      const nextSortBy = options.sortBy ?? currentSort;
+      const nextDirection = options.sortDirection ?? sortDirection;
+      const snapshot = { filters: nextFilters, sortBy: nextSortBy, sortDirection: nextDirection };
+      appliedKeyRef.current[targetMode] = applyKeyFor(targetMode, snapshot);
+      void searchesRef.current[targetMode].actions.performSearch({
+        ...snapshot,
+        markAsSearched: options.markAsSearched ?? false,
+      });
+      if (options.markAsSearched && hasAnySearchFilter(nextFilters, targetMode)) {
+        const params = buildSearchStateParams({
+          filters: { ...nextFilters, page: 1 },
+          mode: targetMode,
+          sortBy: nextSortBy,
+          sortDirection: nextDirection,
+        });
+        const now = Date.now();
+        const refine = now - lastRecordAtRef.current < RECENT_REFINE_WINDOW_MS;
+        lastRecordAtRef.current = now;
+        const entry: RecentSearch = {
+          search: params.toString(),
+          label: describeSearch(targetMode, nextFilters, clauseTypeLabelById),
+          mode: targetMode,
+        };
+        setRecentSearches(saveRecentSearch(entry, { replaceNewest: refine }));
+      }
+    },
+    [currentSort, sortDirection, clauseTypeLabelById],
+  );
+
+  // --- URL <-> state -----------------------------------------------------------
+  const lastUrlRef = useRef<string | null>(null);
+  const skipUrlWriteRef = useRef(false);
+
+  // Hydrate from the URL when it changes from outside (not from our own write).
+  useEffect(() => {
+    const current = searchParams.toString();
+    if (current === lastUrlRef.current) return;
+    lastUrlRef.current = current;
+    skipUrlWriteRef.current = true;
+
+    const nextMode = parseSearchMode(searchParams.get("mode"));
+    const parsed = parseSearchFilters(searchParams);
+    const nextFilters: SearchQueryFilters = {
+      ...blankFilters(),
+      ...parsed,
+      page: parsed.page ?? 1,
+      page_size: parsed.page_size ?? DEFAULT_PAGE_SIZE,
+    };
+    const sort = parseSort(searchParams);
+    hydrateFilters(nextFilters);
+    setSortBy(sort.sortBy);
+    setSortDirection(sort.sortDirection);
+    activateMode(nextMode);
+    setEditingQuery(false);
+
+    const shouldSearch =
+      nextMode === "transactions" || searchParams.has("page") || hasAnySearchFilter(nextFilters, nextMode);
+    if (shouldSearch) {
+      runSearch(nextMode, nextFilters, { markAsSearched: true, ...sort });
+    } else {
+      appliedKeyRef.current[nextMode] = applyKeyFor(nextMode, { filters: nextFilters, ...sort });
+      searchesRef.current[nextMode].actions.clearResults();
+    }
+    // runSearch is read at URL-change time only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, hydrateFilters, setSortBy, setSortDirection, activateMode]);
+
+  // Write the draft back to the URL.
+  useEffect(() => {
+    if (skipUrlWriteRef.current) {
+      // The hydration pass still sees the previous draft; skip it once.
+      skipUrlWriteRef.current = false;
+      return;
+    }
+    const next = buildSearchStateParams({
+      filters,
+      mode,
+      sortBy: currentSort,
+      sortDirection,
+    }).toString();
+    if (next !== searchParams.toString()) {
+      lastUrlRef.current = next;
+      setSearchParams(next, { replace: true });
+    }
+  }, [filters, mode, currentSort, sortDirection, searchParams, setSearchParams]);
+
+  // Live apply: once the draft differs from what this mode last searched,
+  // search it (or, with nothing selected in Sections/Tax, show the starters).
+  const applyKey = useMemo(
+    () => applyKeyFor(mode, { filters, sortBy: currentSort, sortDirection }),
+    [mode, filters, currentSort, sortDirection],
+  );
+  useEffect(() => {
+    if (appliedKeyRef.current[mode] === applyKey) return;
+    const timer = window.setTimeout(() => {
+      if (mode !== "transactions" && !hasAnySearchFilter(filters, mode)) {
+        appliedKeyRef.current[mode] = applyKey;
+        searchesRef.current[mode].actions.clearResults();
+        return;
+      }
+      runSearch(mode, filters, { markAsSearched: true });
+    }, LIVE_APPLY_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [applyKey, mode, filters, runSearch]);
+
+  // --- Handlers ----------------------------------------------------------------
+  const patchFilters = useCallback(
+    (patch: Partial<SearchQueryFilters>) => {
+      Object.entries(patch).forEach(([field, value]) => {
+        trackEvent("sections_filter_change", {
+          filter_field: field,
+          filter_value: (Array.isArray(value) ? value.join(",") : String(value ?? "")).substring(0, 50),
+          current_filters: Object.keys(filters).length,
+        });
+      });
+      hydrateFilters({ ...patch, page: 1 });
+    },
+    [filters, hydrateFilters],
+  );
+
+  const onToggleFilterValue = useCallback(
+    (field: string, value: string) => {
+      trackEvent("sections_filter_change", {
+        filter_field: field,
+        filter_value: value.substring(0, 50),
+        current_filters: Object.keys(filters).length,
+      });
+      toggleFilterValue(field as keyof SearchFilters, value);
+      hydrateFilters({ page: 1 });
+    },
+    [filters, toggleFilterValue, hydrateFilters],
+  );
+
+  const clearAll = () => {
+    trackEvent("sections_filters_cleared", { filter_count: Object.values(filters).flat().length });
+    hydrateFilters({ ...blankFilters(), page_size: filters.page_size });
+  };
+
+  const onModeChange = (nextMode: SearchMode) => {
+    if (nextMode === mode) return;
+    const next = { ...filtersForModeSwitch(filters, mode, nextMode), page: 1 };
+    hydrateFilters(next);
+    // When revisiting a mode, refresh a stale page immediately instead of
+    // leaving its old rows interactive until the facet debounce expires.
+    const key = applyKeyFor(nextMode, { filters: next, sortBy: currentSort, sortDirection });
+    if (searches[nextMode].hasSearched && appliedKeyRef.current[nextMode] !== key) {
+      if (nextMode === "transactions" || hasAnySearchFilter(next, nextMode)) {
+        runSearch(nextMode, next, { markAsSearched: true });
+      } else {
+        appliedKeyRef.current[nextMode] = key;
+        searches[nextMode].actions.clearResults();
+      }
+    }
+    activateMode(nextMode);
+  };
+
+  const onKeywordSubmit = (keyword: string, matchMode: TextMatchMode) => {
+    const patch: Partial<SearchQueryFilters> = {
+      text_query: keyword || undefined,
+      text_match_mode: keyword && matchMode !== "phrase" ? matchMode : undefined,
+      page: 1,
+    };
+    hydrateFilters(patch);
+    runSearch(mode, { ...filters, ...patch }, { markAsSearched: true });
+  };
+
+  const goToPage = (page: number) => {
+    hydrateFilters({ page });
+    runSearch(mode, { ...filters, page });
+    document.getElementById("search-results-status")?.scrollIntoView({ block: "nearest" });
+  };
+
+  const changePageSize = (pageSize: number) => {
+    hydrateFilters({ page: 1, page_size: pageSize });
+    runSearch(mode, { ...filters, page: 1, page_size: pageSize });
+  };
+
+  const sortResults = (field: ResultsSortField, direction: SortDirection = sortDirection) => {
+    setSortBy(field);
+    setSortDirection(direction);
+    hydrateFilters({ page: 1 });
+    runSearch(mode, { ...filters, page: 1 }, { sortBy: field, sortDirection: direction });
+  };
+  const toggleSortDirection = () => sortResults(currentSort, sortDirection === "asc" ? "desc" : "asc");
+  const onTableSort = (field: ResultsSortField) =>
+    field === currentSort
+      ? toggleSortDirection()
+      : sortResults(field, field === "year" ? "desc" : "asc");
+
+  return {
+    active, mode, sectionSearch, dealSearch, taxSearch, filters, currentSort, sortDirection,
+    editingQuery, setEditingQuery, recentSearches, taxTree, clauseTree, clauseTypeLabelById,
+    isLoadingTaxonomy, runSearch, patchFilters, onToggleFilterValue, clearAll, onModeChange,
+    onKeywordSubmit, goToPage, changePageSize, sortResults, toggleSortDirection, onTableSort,
+  };
+}

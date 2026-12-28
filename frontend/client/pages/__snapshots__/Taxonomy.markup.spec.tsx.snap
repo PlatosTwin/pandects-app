@@ -49,7 +49,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <span class="rounded-sm bg-primary/10 font-semibold text-foreground">Cap</span>
 <span>ital &amp; Debt</span>
 </div>
-<div class="font-mono text-xs text-muted-foreground">
+<div class="text-balance font-mono text-xs text-muted-foreground">
 <span>L1-</span>
 <span class="rounded-sm bg-primary/10 font-semibold text-foreground">CAP</span>
 </div>
@@ -67,7 +67,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <span>ex Limits</span>
 </div>
 </div>
-<div class="font-mono text-xs text-muted-foreground">
+<div class="text-balance font-mono text-xs text-muted-foreground">
 <span>L2-</span>
 <span class="rounded-sm bg-primary/10 font-semibold text-foreground">CAP</span>
 <span>EX</span>
@@ -89,7 +89,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <span>ital Structure (Authorized)</span>
 </div>
 </div>
-<div class="font-mono text-xs text-muted-foreground">
+<div class="text-balance font-mono text-xs text-muted-foreground">
 <span>L2-</span>
 <span class="rounded-sm bg-primary/10 font-semibold text-foreground">CAP</span>
 <span>-STR</span>
@@ -108,7 +108,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <div class="ml-1 mt-0.5 border-l border-border pl-3">
 <div class="leading-snug">Indebtedness</div>
 </div>
-<div class="font-mono text-xs text-muted-foreground">L2-DEBT</div>
+<div class="text-balance font-mono text-xs text-muted-foreground">L2-DEBT</div>
 </div>
 </button>
 </li>
@@ -128,7 +128,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <span>-EX</span>
 </div>
 </div>
-<div class="font-mono text-xs text-muted-foreground">
+<div class="text-balance font-mono text-xs text-muted-foreground">
 <span>L3-</span>
 <span class="rounded-sm bg-primary/10 font-semibold text-foreground">CAP</span>
 <span>EX-ANNUAL</span>
@@ -155,7 +155,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <span>ital</span>
 </div>
 </div>
-<div class="font-mono text-xs text-muted-foreground">
+<div class="text-balance font-mono text-xs text-muted-foreground">
 <span>L3-AUTH-</span>
 <span class="rounded-sm bg-primary/10 font-semibold text-foreground">CAP</span>
 </div>
@@ -182,7 +182,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <span> Table</span>
 </div>
 </div>
-<div class="font-mono text-xs text-muted-foreground">
+<div class="text-balance font-mono text-xs text-muted-foreground">
 <span>L3-</span>
 <span class="rounded-sm bg-primary/10 font-semibold text-foreground">CAP</span>
 <span>-TABLE</span>
@@ -202,7 +202,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <div class="leading-snug">Indebtedness</div>
 <div class="ml-3 mt-0.5 border-l border-border pl-3 leading-snug">No Debt</div>
 </div>
-<div class="font-mono text-xs text-muted-foreground">L3-NO-DEBT</div>
+<div class="text-balance font-mono text-xs text-muted-foreground">L3-NO-DEBT</div>
 </div>
 </button>
 </li>
@@ -248,36 +248,36 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <div class="flex justify-end pb-1 pr-10" aria-hidden="true">
 <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Sections</p>
 </div>
-<ul class="divide-y divide-border">
+<ul class="@container divide-y divide-border">
 <li class="py-3 first:pt-0">
 <div id="taxonomy-l1-L1-CAP" class="group flex items-center gap-2 rounded-md pl-2 pr-1 motion-safe:transition-colors hover:bg-muted/60 ring-1 ring-transparent">
-<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<button type="button" aria-pressed="false" class="grid min-h-9 min-w-0 flex-1 content-center items-baseline gap-x-3 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring @min-[40rem]:grid-cols-[minmax(0,1fr)_15rem]">
 <span class="wrap-anywhere text-foreground text-lg font-semibold tracking-tight">Capital &amp; Debt</span>
-<span class="break-all font-mono text-[11px] text-muted-foreground">L1-CAP</span>
+<span class="wrap-anywhere text-balance font-mono text-[11px] text-muted-foreground">L1-CAP</span>
 </button>
-<span class="shrink-0 text-[13px] tabular-nums text-muted-foreground" aria-label="12,000 sections">12,000</span>
+<span class="shrink-0 text-right text-[13px] tabular-nums md:w-14 text-muted-foreground" aria-label="12,000 sections">12,000</span>
 <span class="w-8 shrink-0" aria-hidden="true">
 </span>
 </div>
 <ul class="ml-3 mt-1 space-y-1 border-l border-border pl-3">
 <li>
 <div id="taxonomy-l2-L2-CAP-STR" class="group flex items-center gap-2 rounded-md pl-2 pr-1 motion-safe:transition-colors hover:bg-muted/60 ring-1 ring-transparent">
-<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<button type="button" aria-pressed="false" class="grid min-h-9 min-w-0 flex-1 content-center items-baseline gap-x-3 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring @min-[40rem]:grid-cols-[minmax(0,1fr)_15rem]">
 <span class="wrap-anywhere text-foreground font-medium">Capital Structure (Authorized)</span>
-<span class="break-all font-mono text-[11px] text-muted-foreground">L2-CAP-STR</span>
+<span class="wrap-anywhere text-balance font-mono text-[11px] text-muted-foreground">L2-CAP-STR</span>
 </button>
-<span class="shrink-0 text-[13px] tabular-nums text-muted-foreground" aria-label="1,500 sections">1,500</span>
+<span class="shrink-0 text-right text-[13px] tabular-nums md:w-14 text-muted-foreground" aria-label="1,500 sections">1,500</span>
 <span class="w-8 shrink-0" aria-hidden="true">
 </span>
 </div>
 <ul class="ml-3 mt-0.5 space-y-0.5 border-l border-border pl-3">
 <li>
 <div id="taxonomy-l3-L3-AUTH-CAP" class="group flex items-center gap-2 rounded-md pl-2 pr-1 motion-safe:transition-colors hover:bg-muted/60 ring-1 ring-transparent">
-<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<button type="button" aria-pressed="false" class="grid min-h-9 min-w-0 flex-1 content-center items-baseline gap-x-3 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring @min-[40rem]:grid-cols-[minmax(0,1fr)_15rem]">
 <span class="wrap-anywhere text-foreground text-sm">Authorized Capital</span>
-<span class="break-all font-mono text-[11px] text-muted-foreground">L3-AUTH-CAP</span>
+<span class="wrap-anywhere text-balance font-mono text-[11px] text-muted-foreground">L3-AUTH-CAP</span>
 </button>
-<span class="shrink-0 text-[13px] tabular-nums text-muted-foreground" aria-label="1,234 sections">1,234</span>
+<span class="shrink-0 text-right text-[13px] tabular-nums md:w-14 text-muted-foreground" aria-label="1,234 sections">1,234</span>
 <a aria-label="Find Authorized Capital in search" title="Find in search" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" href="/search?standard_id=L3-AUTH-CAP" data-discover="true">
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search h-4 w-4" aria-hidden="true">
 <path d="m21 21-4.34-4.34">
@@ -290,11 +290,11 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 </li>
 <li>
 <div id="taxonomy-l3-L3-CAP-TABLE" class="group flex items-center gap-2 rounded-md pl-2 pr-1 motion-safe:transition-colors hover:bg-muted/60 ring-1 ring-transparent">
-<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<button type="button" aria-pressed="false" class="grid min-h-9 min-w-0 flex-1 content-center items-baseline gap-x-3 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring @min-[40rem]:grid-cols-[minmax(0,1fr)_15rem]">
 <span class="wrap-anywhere text-foreground text-sm">Capitalization; Cap Table</span>
-<span class="break-all font-mono text-[11px] text-muted-foreground">L3-CAP-TABLE</span>
+<span class="wrap-anywhere text-balance font-mono text-[11px] text-muted-foreground">L3-CAP-TABLE</span>
 </button>
-<span class="shrink-0 text-[13px] tabular-nums text-muted-foreground" aria-label="0 sections">0</span>
+<span class="shrink-0 text-right text-[13px] tabular-nums md:w-14 text-muted-foreground" aria-label="0 sections">0</span>
 <a aria-label="Find Capitalization; Cap Table in search" title="Find in search" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" href="/search?standard_id=L3-CAP-TABLE" data-discover="true">
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search h-4 w-4" aria-hidden="true">
 <path d="m21 21-4.34-4.34">
@@ -309,22 +309,22 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 </li>
 <li>
 <div id="taxonomy-l2-L2-DEBT" class="group flex items-center gap-2 rounded-md pl-2 pr-1 motion-safe:transition-colors hover:bg-muted/60 ring-1 ring-transparent">
-<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<button type="button" aria-pressed="false" class="grid min-h-9 min-w-0 flex-1 content-center items-baseline gap-x-3 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring @min-[40rem]:grid-cols-[minmax(0,1fr)_15rem]">
 <span class="wrap-anywhere text-foreground font-medium">Indebtedness</span>
-<span class="break-all font-mono text-[11px] text-muted-foreground">L2-DEBT</span>
+<span class="wrap-anywhere text-balance font-mono text-[11px] text-muted-foreground">L2-DEBT</span>
 </button>
-<span class="shrink-0 text-[13px] tabular-nums text-muted-foreground" aria-label="0 sections">0</span>
+<span class="shrink-0 text-right text-[13px] tabular-nums md:w-14 text-muted-foreground" aria-label="0 sections">0</span>
 <span class="w-8 shrink-0" aria-hidden="true">
 </span>
 </div>
 <ul class="ml-3 mt-0.5 space-y-0.5 border-l border-border pl-3">
 <li>
 <div id="taxonomy-l3-L3-NO-DEBT" class="group flex items-center gap-2 rounded-md pl-2 pr-1 motion-safe:transition-colors hover:bg-muted/60 ring-1 ring-transparent">
-<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<button type="button" aria-pressed="false" class="grid min-h-9 min-w-0 flex-1 content-center items-baseline gap-x-3 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring @min-[40rem]:grid-cols-[minmax(0,1fr)_15rem]">
 <span class="wrap-anywhere text-foreground text-sm">No Debt</span>
-<span class="break-all font-mono text-[11px] text-muted-foreground">L3-NO-DEBT</span>
+<span class="wrap-anywhere text-balance font-mono text-[11px] text-muted-foreground">L3-NO-DEBT</span>
 </button>
-<span class="shrink-0 text-[13px] tabular-nums text-muted-foreground" aria-label="0 sections">0</span>
+<span class="shrink-0 text-right text-[13px] tabular-nums md:w-14 text-muted-foreground" aria-label="0 sections">0</span>
 <a aria-label="Find No Debt in search" title="Find in search" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" href="/search?standard_id=L3-NO-DEBT" data-discover="true">
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search h-4 w-4" aria-hidden="true">
 <path d="m21 21-4.34-4.34">
@@ -341,33 +341,33 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 </li>
 <li class="py-3 first:pt-0">
 <div id="taxonomy-l1-L1-APEX" class="group flex items-center gap-2 rounded-md pl-2 pr-1 motion-safe:transition-colors hover:bg-muted/60 ring-1 ring-transparent">
-<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<button type="button" aria-pressed="false" class="grid min-h-9 min-w-0 flex-1 content-center items-baseline gap-x-3 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring @min-[40rem]:grid-cols-[minmax(0,1fr)_15rem]">
 <span class="wrap-anywhere text-foreground text-lg font-semibold tracking-tight">Apex Matters</span>
-<span class="break-all font-mono text-[11px] text-muted-foreground">L1-APEX</span>
+<span class="wrap-anywhere text-balance font-mono text-[11px] text-muted-foreground">L1-APEX</span>
 </button>
-<span class="shrink-0 text-[13px] tabular-nums text-muted-foreground" aria-label="0 sections">0</span>
+<span class="shrink-0 text-right text-[13px] tabular-nums md:w-14 text-muted-foreground" aria-label="0 sections">0</span>
 <span class="w-8 shrink-0" aria-hidden="true">
 </span>
 </div>
 <ul class="ml-3 mt-1 space-y-1 border-l border-border pl-3">
 <li>
 <div id="taxonomy-l2-L2-CAPEX" class="group flex items-center gap-2 rounded-md pl-2 pr-1 motion-safe:transition-colors hover:bg-muted/60 ring-1 ring-transparent">
-<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<button type="button" aria-pressed="false" class="grid min-h-9 min-w-0 flex-1 content-center items-baseline gap-x-3 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring @min-[40rem]:grid-cols-[minmax(0,1fr)_15rem]">
 <span class="wrap-anywhere text-foreground font-medium">Capex Limits</span>
-<span class="break-all font-mono text-[11px] text-muted-foreground">L2-CAPEX</span>
+<span class="wrap-anywhere text-balance font-mono text-[11px] text-muted-foreground">L2-CAPEX</span>
 </button>
-<span class="shrink-0 text-[13px] tabular-nums text-muted-foreground" aria-label="0 sections">0</span>
+<span class="shrink-0 text-right text-[13px] tabular-nums md:w-14 text-muted-foreground" aria-label="0 sections">0</span>
 <span class="w-8 shrink-0" aria-hidden="true">
 </span>
 </div>
 <ul class="ml-3 mt-0.5 space-y-0.5 border-l border-border pl-3">
 <li>
 <div id="taxonomy-l3-L3-CAPEX-ANNUAL" class="group flex items-center gap-2 rounded-md pl-2 pr-1 motion-safe:transition-colors hover:bg-muted/60 ring-1 ring-transparent">
-<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<button type="button" aria-pressed="false" class="grid min-h-9 min-w-0 flex-1 content-center items-baseline gap-x-3 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring @min-[40rem]:grid-cols-[minmax(0,1fr)_15rem]">
 <span class="wrap-anywhere text-foreground text-sm">Annual CAP-EX</span>
-<span class="break-all font-mono text-[11px] text-muted-foreground">L3-CAPEX-ANNUAL</span>
+<span class="wrap-anywhere text-balance font-mono text-[11px] text-muted-foreground">L3-CAPEX-ANNUAL</span>
 </button>
-<span class="shrink-0 text-[13px] tabular-nums text-muted-foreground" aria-label="1 section">1</span>
+<span class="shrink-0 text-right text-[13px] tabular-nums md:w-14 text-muted-foreground" aria-label="1 section">1</span>
 <a aria-label="Find Annual CAP-EX in search" title="Find in search" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" href="/search?standard_id=L3-CAPEX-ANNUAL" data-discover="true">
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search h-4 w-4" aria-hidden="true">
 <path d="m21 21-4.34-4.34">
@@ -441,7 +441,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <span>Capital &amp; </span>
 <span class="rounded-sm bg-primary/10 font-semibold text-foreground">Debt</span>
 </div>
-<div class="font-mono text-xs text-muted-foreground">L1-CAP</div>
+<div class="text-balance font-mono text-xs text-muted-foreground">L1-CAP</div>
 </div>
 </button>
 </li>
@@ -456,7 +456,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <div class="ml-1 mt-0.5 border-l border-border pl-3">
 <div class="leading-snug">Capital Structure (Authorized)</div>
 </div>
-<div class="font-mono text-xs text-muted-foreground">L2-CAP-STR</div>
+<div class="text-balance font-mono text-xs text-muted-foreground">L2-CAP-STR</div>
 </div>
 </button>
 </li>
@@ -475,7 +475,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <span>edness</span>
 </div>
 </div>
-<div class="font-mono text-xs text-muted-foreground">
+<div class="text-balance font-mono text-xs text-muted-foreground">
 <span>L2-</span>
 <span class="rounded-sm bg-primary/10 font-semibold text-foreground">DEBT</span>
 </div>
@@ -494,7 +494,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <div class="leading-snug">Capital Structure (Authorized)</div>
 <div class="ml-3 mt-0.5 border-l border-border pl-3 leading-snug">Authorized Capital</div>
 </div>
-<div class="font-mono text-xs text-muted-foreground">L3-AUTH-CAP</div>
+<div class="text-balance font-mono text-xs text-muted-foreground">L3-AUTH-CAP</div>
 </div>
 </button>
 </li>
@@ -510,7 +510,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <div class="leading-snug">Capital Structure (Authorized)</div>
 <div class="ml-3 mt-0.5 border-l border-border pl-3 leading-snug">Capitalization; Cap Table</div>
 </div>
-<div class="font-mono text-xs text-muted-foreground">L3-CAP-TABLE</div>
+<div class="text-balance font-mono text-xs text-muted-foreground">L3-CAP-TABLE</div>
 </div>
 </button>
 </li>
@@ -533,7 +533,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <span class="rounded-sm bg-primary/10 font-semibold text-foreground">Debt</span>
 </div>
 </div>
-<div class="font-mono text-xs text-muted-foreground">
+<div class="text-balance font-mono text-xs text-muted-foreground">
 <span>L3-NO-</span>
 <span class="rounded-sm bg-primary/10 font-semibold text-foreground">DEBT</span>
 </div>
@@ -582,36 +582,36 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <div class="flex justify-end pb-1 pr-10" aria-hidden="true">
 <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Sections</p>
 </div>
-<ul class="divide-y divide-border">
+<ul class="@container divide-y divide-border">
 <li class="py-3 first:pt-0">
 <div id="taxonomy-l1-L1-CAP" class="group flex items-center gap-2 rounded-md pl-2 pr-1 motion-safe:transition-colors hover:bg-muted/60 ring-1 ring-transparent">
-<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<button type="button" aria-pressed="false" class="grid min-h-9 min-w-0 flex-1 content-center items-baseline gap-x-3 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring @min-[40rem]:grid-cols-[minmax(0,1fr)_15rem]">
 <span class="wrap-anywhere text-foreground text-lg font-semibold tracking-tight">Capital &amp; Debt</span>
-<span class="break-all font-mono text-[11px] text-muted-foreground">L1-CAP</span>
+<span class="wrap-anywhere text-balance font-mono text-[11px] text-muted-foreground">L1-CAP</span>
 </button>
-<span class="shrink-0 text-[13px] tabular-nums text-muted-foreground" aria-label="12,000 sections">12,000</span>
+<span class="shrink-0 text-right text-[13px] tabular-nums md:w-14 text-muted-foreground" aria-label="12,000 sections">12,000</span>
 <span class="w-8 shrink-0" aria-hidden="true">
 </span>
 </div>
 <ul class="ml-3 mt-1 space-y-1 border-l border-border pl-3">
 <li>
 <div id="taxonomy-l2-L2-CAP-STR" class="group flex items-center gap-2 rounded-md pl-2 pr-1 motion-safe:transition-colors hover:bg-muted/60 ring-1 ring-transparent">
-<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<button type="button" aria-pressed="false" class="grid min-h-9 min-w-0 flex-1 content-center items-baseline gap-x-3 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring @min-[40rem]:grid-cols-[minmax(0,1fr)_15rem]">
 <span class="wrap-anywhere text-foreground font-medium">Capital Structure (Authorized)</span>
-<span class="break-all font-mono text-[11px] text-muted-foreground">L2-CAP-STR</span>
+<span class="wrap-anywhere text-balance font-mono text-[11px] text-muted-foreground">L2-CAP-STR</span>
 </button>
-<span class="shrink-0 text-[13px] tabular-nums text-muted-foreground" aria-label="1,500 sections">1,500</span>
+<span class="shrink-0 text-right text-[13px] tabular-nums md:w-14 text-muted-foreground" aria-label="1,500 sections">1,500</span>
 <span class="w-8 shrink-0" aria-hidden="true">
 </span>
 </div>
 <ul class="ml-3 mt-0.5 space-y-0.5 border-l border-border pl-3">
 <li>
 <div id="taxonomy-l3-L3-AUTH-CAP" class="group flex items-center gap-2 rounded-md pl-2 pr-1 motion-safe:transition-colors hover:bg-muted/60 ring-1 ring-transparent">
-<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<button type="button" aria-pressed="false" class="grid min-h-9 min-w-0 flex-1 content-center items-baseline gap-x-3 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring @min-[40rem]:grid-cols-[minmax(0,1fr)_15rem]">
 <span class="wrap-anywhere text-foreground text-sm">Authorized Capital</span>
-<span class="break-all font-mono text-[11px] text-muted-foreground">L3-AUTH-CAP</span>
+<span class="wrap-anywhere text-balance font-mono text-[11px] text-muted-foreground">L3-AUTH-CAP</span>
 </button>
-<span class="shrink-0 text-[13px] tabular-nums text-muted-foreground" aria-label="1,234 sections">1,234</span>
+<span class="shrink-0 text-right text-[13px] tabular-nums md:w-14 text-muted-foreground" aria-label="1,234 sections">1,234</span>
 <a aria-label="Find Authorized Capital in search" title="Find in search" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" href="/search?standard_id=L3-AUTH-CAP" data-discover="true">
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search h-4 w-4" aria-hidden="true">
 <path d="m21 21-4.34-4.34">
@@ -624,11 +624,11 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 </li>
 <li>
 <div id="taxonomy-l3-L3-CAP-TABLE" class="group flex items-center gap-2 rounded-md pl-2 pr-1 motion-safe:transition-colors hover:bg-muted/60 ring-1 ring-transparent">
-<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<button type="button" aria-pressed="false" class="grid min-h-9 min-w-0 flex-1 content-center items-baseline gap-x-3 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring @min-[40rem]:grid-cols-[minmax(0,1fr)_15rem]">
 <span class="wrap-anywhere text-foreground text-sm">Capitalization; Cap Table</span>
-<span class="break-all font-mono text-[11px] text-muted-foreground">L3-CAP-TABLE</span>
+<span class="wrap-anywhere text-balance font-mono text-[11px] text-muted-foreground">L3-CAP-TABLE</span>
 </button>
-<span class="shrink-0 text-[13px] tabular-nums text-muted-foreground" aria-label="0 sections">0</span>
+<span class="shrink-0 text-right text-[13px] tabular-nums md:w-14 text-muted-foreground" aria-label="0 sections">0</span>
 <a aria-label="Find Capitalization; Cap Table in search" title="Find in search" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" href="/search?standard_id=L3-CAP-TABLE" data-discover="true">
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search h-4 w-4" aria-hidden="true">
 <path d="m21 21-4.34-4.34">
@@ -643,22 +643,22 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 </li>
 <li>
 <div id="taxonomy-l2-L2-DEBT" class="group flex items-center gap-2 rounded-md pl-2 pr-1 motion-safe:transition-colors hover:bg-muted/60 ring-1 ring-transparent">
-<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<button type="button" aria-pressed="false" class="grid min-h-9 min-w-0 flex-1 content-center items-baseline gap-x-3 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring @min-[40rem]:grid-cols-[minmax(0,1fr)_15rem]">
 <span class="wrap-anywhere text-foreground font-medium">Indebtedness</span>
-<span class="break-all font-mono text-[11px] text-muted-foreground">L2-DEBT</span>
+<span class="wrap-anywhere text-balance font-mono text-[11px] text-muted-foreground">L2-DEBT</span>
 </button>
-<span class="shrink-0 text-[13px] tabular-nums text-muted-foreground" aria-label="0 sections">0</span>
+<span class="shrink-0 text-right text-[13px] tabular-nums md:w-14 text-muted-foreground" aria-label="0 sections">0</span>
 <span class="w-8 shrink-0" aria-hidden="true">
 </span>
 </div>
 <ul class="ml-3 mt-0.5 space-y-0.5 border-l border-border pl-3">
 <li>
 <div id="taxonomy-l3-L3-NO-DEBT" class="group flex items-center gap-2 rounded-md pl-2 pr-1 motion-safe:transition-colors hover:bg-muted/60 ring-1 ring-transparent">
-<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<button type="button" aria-pressed="false" class="grid min-h-9 min-w-0 flex-1 content-center items-baseline gap-x-3 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring @min-[40rem]:grid-cols-[minmax(0,1fr)_15rem]">
 <span class="wrap-anywhere text-foreground text-sm">No Debt</span>
-<span class="break-all font-mono text-[11px] text-muted-foreground">L3-NO-DEBT</span>
+<span class="wrap-anywhere text-balance font-mono text-[11px] text-muted-foreground">L3-NO-DEBT</span>
 </button>
-<span class="shrink-0 text-[13px] tabular-nums text-muted-foreground" aria-label="0 sections">0</span>
+<span class="shrink-0 text-right text-[13px] tabular-nums md:w-14 text-muted-foreground" aria-label="0 sections">0</span>
 <a aria-label="Find No Debt in search" title="Find in search" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" href="/search?standard_id=L3-NO-DEBT" data-discover="true">
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search h-4 w-4" aria-hidden="true">
 <path d="m21 21-4.34-4.34">
@@ -675,33 +675,33 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 </li>
 <li class="py-3 first:pt-0">
 <div id="taxonomy-l1-L1-APEX" class="group flex items-center gap-2 rounded-md pl-2 pr-1 motion-safe:transition-colors hover:bg-muted/60 ring-1 ring-transparent">
-<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<button type="button" aria-pressed="false" class="grid min-h-9 min-w-0 flex-1 content-center items-baseline gap-x-3 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring @min-[40rem]:grid-cols-[minmax(0,1fr)_15rem]">
 <span class="wrap-anywhere text-foreground text-lg font-semibold tracking-tight">Apex Matters</span>
-<span class="break-all font-mono text-[11px] text-muted-foreground">L1-APEX</span>
+<span class="wrap-anywhere text-balance font-mono text-[11px] text-muted-foreground">L1-APEX</span>
 </button>
-<span class="shrink-0 text-[13px] tabular-nums text-muted-foreground" aria-label="0 sections">0</span>
+<span class="shrink-0 text-right text-[13px] tabular-nums md:w-14 text-muted-foreground" aria-label="0 sections">0</span>
 <span class="w-8 shrink-0" aria-hidden="true">
 </span>
 </div>
 <ul class="ml-3 mt-1 space-y-1 border-l border-border pl-3">
 <li>
 <div id="taxonomy-l2-L2-CAPEX" class="group flex items-center gap-2 rounded-md pl-2 pr-1 motion-safe:transition-colors hover:bg-muted/60 ring-1 ring-transparent">
-<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<button type="button" aria-pressed="false" class="grid min-h-9 min-w-0 flex-1 content-center items-baseline gap-x-3 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring @min-[40rem]:grid-cols-[minmax(0,1fr)_15rem]">
 <span class="wrap-anywhere text-foreground font-medium">Capex Limits</span>
-<span class="break-all font-mono text-[11px] text-muted-foreground">L2-CAPEX</span>
+<span class="wrap-anywhere text-balance font-mono text-[11px] text-muted-foreground">L2-CAPEX</span>
 </button>
-<span class="shrink-0 text-[13px] tabular-nums text-muted-foreground" aria-label="0 sections">0</span>
+<span class="shrink-0 text-right text-[13px] tabular-nums md:w-14 text-muted-foreground" aria-label="0 sections">0</span>
 <span class="w-8 shrink-0" aria-hidden="true">
 </span>
 </div>
 <ul class="ml-3 mt-0.5 space-y-0.5 border-l border-border pl-3">
 <li>
 <div id="taxonomy-l3-L3-CAPEX-ANNUAL" class="group flex items-center gap-2 rounded-md pl-2 pr-1 motion-safe:transition-colors hover:bg-muted/60 ring-1 ring-transparent">
-<button type="button" aria-pressed="false" class="flex min-h-9 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+<button type="button" aria-pressed="false" class="grid min-h-9 min-w-0 flex-1 content-center items-baseline gap-x-3 rounded-md py-1.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring @min-[40rem]:grid-cols-[minmax(0,1fr)_15rem]">
 <span class="wrap-anywhere text-foreground text-sm">Annual CAP-EX</span>
-<span class="break-all font-mono text-[11px] text-muted-foreground">L3-CAPEX-ANNUAL</span>
+<span class="wrap-anywhere text-balance font-mono text-[11px] text-muted-foreground">L3-CAPEX-ANNUAL</span>
 </button>
-<span class="shrink-0 text-[13px] tabular-nums text-muted-foreground" aria-label="1 section">1</span>
+<span class="shrink-0 text-right text-[13px] tabular-nums md:w-14 text-muted-foreground" aria-label="1 section">1</span>
 <a aria-label="Find Annual CAP-EX in search" title="Find in search" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" href="/search?standard_id=L3-CAPEX-ANNUAL" data-discover="true">
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search h-4 w-4" aria-hidden="true">
 <path d="m21 21-4.34-4.34">
@@ -775,7 +775,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <span>Capital &amp; </span>
 <span class="rounded-sm bg-primary/10 font-semibold text-foreground">Debt</span>
 </div>
-<div class="font-mono text-xs text-muted-foreground">L1-CAP</div>
+<div class="text-balance font-mono text-xs text-muted-foreground">L1-CAP</div>
 </div>
 </button>
 </li>
@@ -790,7 +790,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <div class="ml-1 mt-0.5 border-l border-border pl-3">
 <div class="leading-snug">Capital Structure (Authorized)</div>
 </div>
-<div class="font-mono text-xs text-muted-foreground">L2-CAP-STR</div>
+<div class="text-balance font-mono text-xs text-muted-foreground">L2-CAP-STR</div>
 </div>
 </button>
 </li>
@@ -809,7 +809,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <span>edness</span>
 </div>
 </div>
-<div class="font-mono text-xs text-muted-foreground">
+<div class="text-balance font-mono text-xs text-muted-foreground">
 <span>L2-</span>
 <span class="rounded-sm bg-primary/10 font-semibold text-foreground">DEBT</span>
 </div>
@@ -828,7 +828,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <div class="leading-snug">Capital Structure (Authorized)</div>
 <div class="ml-3 mt-0.5 border-l border-border pl-3 leading-snug">Authorized Capital</div>
 </div>
-<div class="font-mono text-xs text-muted-foreground">L3-AUTH-CAP</div>
+<div class="text-balance font-mono text-xs text-muted-foreground">L3-AUTH-CAP</div>
 </div>
 </button>
 </li>
@@ -844,7 +844,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <div class="leading-snug">Capital Structure (Authorized)</div>
 <div class="ml-3 mt-0.5 border-l border-border pl-3 leading-snug">Capitalization; Cap Table</div>
 </div>
-<div class="font-mono text-xs text-muted-foreground">L3-CAP-TABLE</div>
+<div class="text-balance font-mono text-xs text-muted-foreground">L3-CAP-TABLE</div>
 </div>
 </button>
 </li>
@@ -867,7 +867,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <span class="rounded-sm bg-primary/10 font-semibold text-foreground">Debt</span>
 </div>
 </div>
-<div class="font-mono text-xs text-muted-foreground">
+<div class="text-balance font-mono text-xs text-muted-foreground">
 <span>L3-NO-</span>
 <span class="rounded-sm bg-primary/10 font-semibold text-foreground">DEBT</span>
 </div>
@@ -922,8 +922,8 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <div class="flex w-full flex-wrap items-center justify-between gap-2">
 <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
 <span class="wrap-anywhere text-lg font-semibold tracking-tight text-foreground">Capital &amp; Debt</span>
-<span class="inline-flex items-center gap-1">
-<span class="font-mono text-[13px] text-foreground/80">L1-CAP</span>
+<span class="inline-flex min-w-0 items-center gap-1">
+<span class="wrap-anywhere text-balance font-mono text-[13px] text-muted-foreground">L1-CAP</span>
 <button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium ring-offset-background transition-colors duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden hover:bg-accent/60 h-8 w-8 text-muted-foreground hover:text-foreground pointer-events-auto" type="button" aria-label="Copy level 1 ID" title="Copy level 1 ID">
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-copy" aria-hidden="true">
 <rect width="14" height="14" x="8" y="8" rx="2" ry="2">
@@ -960,8 +960,8 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <div class="flex w-full flex-wrap items-center justify-between gap-2">
 <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
 <span class="wrap-anywhere text-lg font-semibold tracking-tight text-foreground">Apex Matters</span>
-<span class="inline-flex items-center gap-1">
-<span class="font-mono text-[13px] text-foreground/80">L1-APEX</span>
+<span class="inline-flex min-w-0 items-center gap-1">
+<span class="wrap-anywhere text-balance font-mono text-[13px] text-muted-foreground">L1-APEX</span>
 <button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium ring-offset-background transition-colors duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden hover:bg-accent/60 h-8 w-8 text-muted-foreground hover:text-foreground pointer-events-auto" type="button" aria-label="Copy level 1 ID" title="Copy level 1 ID">
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-copy" aria-hidden="true">
 <rect width="14" height="14" x="8" y="8" rx="2" ry="2">

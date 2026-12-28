@@ -204,7 +204,7 @@ export function buildSearchStateParams({
   mode,
   sortBy,
   sortDirection,
-  taxIncludeRepWarranty,
+  taxIncludeRepWarranty = filters.include_rep_warranty,
 }: {
   filters: SearchQueryFilters;
   mode: SearchMode;

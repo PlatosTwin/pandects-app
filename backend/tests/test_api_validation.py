@@ -1,3 +1,4 @@
+import json
 import unittest
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -93,11 +94,11 @@ class ApiValidationTests(AuthDbTestCase):
 
     def test_requests_carry_the_dump_hash_from_the_bulk_host(self):
         client = self.app.test_client()
-        manifest = b'{"sha256": "abc123", "timestamp": "2026-12-01T00:00:00Z"}'
-        with patch.object(dumps, "_read_latest_dump_manifest", return_value=manifest):
+        manifest = json.dumps({"state": "active", "sha256": "a" * 64, "timestamp": "2026-12-01T00:00:00Z"}).encode()
+        with patch.object(dumps, "_read_serving_version", return_value=manifest):
             res = client.get("/v1/changelog")
         self.assertEqual(res.status_code, 200)
-        self.assertEqual(res.headers.get("X-Pandects-Dump-Hash"), "abc123")
+        self.assertEqual(res.headers.get("X-Pandects-Dump-Hash"), "a" * 64)
         # The test env never reaches the bulk host, so the version is unknown.
         self.assertNotIn("X-Pandects-Dump-Hash", client.get("/v1/changelog").headers)
 

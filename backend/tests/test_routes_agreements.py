@@ -1084,6 +1084,7 @@ class AgreementRoutesTests(MainRoutesTestCase):
             self.assertEqual(res.status_code, 200, body)
             self.assertTrue(body["total_count_is_approximate"])
             self.assertEqual(body["count_metadata"]["method"], "filtered_lower_bound")
+            self.assertEqual(body["count_metadata"]["planning_reliability"], "low")
             self.assertEqual(body["total_count"], 2)
             self.assertTrue(body["has_next"])
         finally:

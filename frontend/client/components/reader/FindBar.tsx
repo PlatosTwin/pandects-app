@@ -1,111 +1,220 @@
-import { forwardRef } from "react";
-import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
+import { forwardRef, useImperativeHandle, useLayoutEffect, useRef } from "react";
+import { ChevronDown, ChevronUp, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import type { FindInDocumentState } from "@/components/reader/use-find-in-document";
+import { findColorNames, findColors, type FindColor } from "./find-highlight";
+import type { FindInDocumentState } from "./use-find-in-document";
 
 interface FindBarProps {
-  query: string;
-  onQueryChange: (value: string) => void;
   onClose: () => void;
   find: FindInDocumentState;
   className?: string;
 }
 
-/** "3 of 17" while settled; nothing stale while the query is still applying. */
-export function findStatusText(query: string, find: FindInDocumentState): string {
-  if (!query.trim()) return "";
+function findStatusText(find: FindInDocumentState): string {
+  if (!find.activeTerm.query.trim()) return "";
+  if (find.duplicate) return "Duplicate";
   if (find.isPending) return "";
   if (find.count === 0) return "No results";
   return `${find.currentIndex + 1} of ${find.count}`;
 }
 
-/**
- * Find-in-agreement bar: input · "3 of 17" · previous · next · close.
- * Enter steps forward, Shift+Enter back, Escape closes.
- */
+const iconButton = "size-8 shrink-0 text-muted-foreground hover:text-foreground";
+
+function ColorPicker({ find }: { find: FindInDocumentState }) {
+  const { color } = find.activeTerm;
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className={cn(iconButton, "gap-0.5")}
+          aria-label={"Highlight color, " + color}
+          title="Change highlight color"
+        >
+          <span className={cn("size-3.5 rounded-full", findColors[color].dot)} />
+          <ChevronDown className="size-3!" aria-hidden="true" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" aria-label="Highlight color">
+        <DropdownMenuRadioGroup value={color} onValueChange={(value) => find.setColor(value as FindColor)}>
+          {findColorNames.map((name) => (
+            <DropdownMenuRadioItem key={name} value={name} className="gap-2">
+              <span className={cn("size-3 rounded-full", findColors[name].dot)} />
+              {name}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** One input edits the selected term. Keep the sticky header to two rows. */
 export const FindBar = forwardRef<HTMLInputElement, FindBarProps>(function FindBar(
-  { query, onQueryChange, onClose, find, className },
+  { onClose, find, className },
   inputRef,
 ) {
-  const status = findStatusText(query, find);
-  const canStep = !find.isPending && find.count > 0;
+  const { activeTerm, terms } = find;
+  const input = useRef<HTMLInputElement>(null);
+  const selected = useRef<HTMLDivElement>(null);
+  useImperativeHandle(inputRef, () => input.current!, []);
+
+  useLayoutEffect(() => {
+    selected.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [activeTerm.id, activeTerm.query]);
+
+  const add = () => {
+    if (!find.canAdd) return;
+    find.addTerm();
+    input.current?.focus();
+  };
 
   return (
     <div
       role="search"
       aria-label="Find in agreement"
       className={cn(
-        "flex h-10 min-w-0 items-center gap-0.5 rounded-lg border border-input bg-background pl-2.5 pr-0.5 focus-within:ring-2 focus-within:ring-ring",
+        "min-w-0 rounded-lg border border-input bg-background p-0.5 focus-within:ring-2 focus-within:ring-ring",
         className,
       )}
     >
-      <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-      <input
-        ref={inputRef}
-        type="search"
-        value={query}
-        onChange={(event) => onQueryChange(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
+      <div className="flex h-8.5 items-center">
+        <ColorPicker find={find} />
+        <input
+          ref={input}
+          type="search"
+          value={activeTerm.query}
+          onChange={(event) => find.setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return;
+            if (event.key === "Escape") {
+              event.preventDefault();
+              onClose();
+              return;
+            }
+            if (event.key !== "Enter") return;
             event.preventDefault();
-            if (event.shiftKey) find.previous();
+            if (event.metaKey || event.ctrlKey) add();
+            else if (event.shiftKey) find.previous();
             else find.next();
-          } else if (event.key === "Escape") {
-            event.preventDefault();
-            onClose();
-          }
-        }}
-        placeholder="Find in agreement"
-        aria-label="Find in agreement"
-        aria-describedby="reader-find-status"
-        autoComplete="off"
-        spellCheck={false}
-        className="h-full min-w-0 flex-1 bg-transparent px-2 text-base text-foreground outline-hidden placeholder:text-muted-foreground sm:text-sm [&::-webkit-search-cancel-button]:hidden"
-      />
-      <span
-        id="reader-find-status"
-        className="shrink-0 whitespace-nowrap px-1 text-xs tabular-nums text-muted-foreground"
-        aria-live="polite"
-      >
-        {status}
-        {query.trim() && find.isPending ? <span className="sr-only">Searching</span> : null}
-      </span>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
-        onClick={find.previous}
-        disabled={!canStep}
-        aria-label="Previous match"
-        title="Previous match (Shift+Enter)"
-      >
-        <ChevronUp aria-hidden="true" />
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
-        onClick={find.next}
-        disabled={!canStep}
-        aria-label="Next match"
-        title="Next match (Enter)"
-      >
-        <ChevronDown aria-hidden="true" />
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
-        onClick={onClose}
-        aria-label="Close find"
-        title="Close (Esc)"
-      >
-        <X aria-hidden="true" />
-      </Button>
+          }}
+          placeholder={terms.length > 1 ? "Find another term" : "Find in agreement"}
+          aria-label="Find in agreement"
+          aria-describedby="reader-find-status"
+          autoComplete="off"
+          spellCheck={false}
+          className="h-full min-w-0 flex-1 bg-transparent px-1 text-base text-foreground outline-hidden placeholder:text-muted-foreground sm:text-sm [&::-webkit-search-cancel-button]:hidden"
+        />
+        <span
+          id="reader-find-status"
+          className="shrink-0 whitespace-nowrap px-1 text-xs tabular-nums text-muted-foreground"
+          aria-live="polite"
+        >
+          {findStatusText(find)}
+          {activeTerm.query.trim() && find.isPending && !find.duplicate ? <span className="sr-only">Searching</span> : null}
+        </span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className={iconButton}
+          onClick={add}
+          disabled={!find.canAdd}
+          aria-label="Add term"
+          aria-keyshortcuts="Meta+Enter Control+Enter"
+          title="Add term"
+        >
+          <Plus aria-hidden="true" />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className={iconButton}
+          onClick={find.previous}
+          disabled={!find.count}
+          aria-label="Previous match"
+          title="Previous match (Shift+Enter)"
+        >
+          <ChevronUp aria-hidden="true" />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className={iconButton}
+          onClick={find.next}
+          disabled={!find.count}
+          aria-label="Next match"
+          title="Next match (Enter)"
+        >
+          <ChevronDown aria-hidden="true" />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className={iconButton}
+          onClick={onClose}
+          aria-label="Close find"
+          title="Close (Esc)"
+        >
+          <X aria-hidden="true" />
+        </Button>
+      </div>
+      {terms.length > 1 && (
+        <div role="group" aria-label="Search terms" className="flex gap-1 overflow-x-auto p-1">
+          {terms.map(({ id, color, query }) => {
+            const active = id === activeTerm.id;
+            const label = query.trim() || "New term";
+            return (
+              <div
+                key={id}
+                ref={active ? selected : undefined}
+                className={cn(
+                  "flex shrink-0 items-center rounded-md border text-xs",
+                  active ? "border-foreground/50 bg-muted font-medium" : "border-border",
+                )}
+              >
+                <button
+                  type="button"
+                  aria-pressed={active}
+                  title={label}
+                  className="flex h-7 items-center gap-1.5 rounded-sm pl-2 focus-visible:ring-2 focus-visible:ring-ring"
+                  onClick={() => {
+                    find.selectTerm(id);
+                    input.current?.focus();
+                  }}
+                >
+                  <span className={cn("size-2.5 rounded-full", findColors[color].dot)} />
+                  <span className="max-w-32 truncate">{label}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={"Remove " + label}
+                  className="grid size-7 place-items-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                  onClick={() => {
+                    find.removeTerm(id);
+                    input.current?.focus();
+                  }}
+                >
+                  <X className="size-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 });

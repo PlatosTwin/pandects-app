@@ -25,7 +25,8 @@ The public download and private production restore use separate table sets:
 - `private_restore_tables.txt` — internal serving tables added only to the private logical backup used for production restore.
 - `dump_row_filters.txt` — tables dumped with a `WHERE` condition, in both dumps. `xml` is dumped with `latest = 1`: the local table keeps every superseded version, but the dumps hold only each agreement's latest version (verified or not). Every recorded row count (restore manifest, changelog stats) counts only the dumped rows.
 - `table_lists.py` — the one Python reader of the three files above. Everything after `#` on a line is a comment. `push_to_r2.sh` has bash readers with the same comment and blank-line rules, and a test checks that its bash table reader gives the same result. The bash row filter loop stops the push when a line names a table but no condition, while the Python reader skips that line. The bash table reader deletes all whitespace in a line (`foo bar` becomes `foobar`), while the Python reader keeps it.
-- `r2_publish.py` — the Python steps of `push_to_r2.sh`: `validate-private` (the private table gate and the restore row counts), `upload` (artifacts, manifests and the `latest.*` pointers) and `upload-changelog`. Run `bulk/.venv/bin/python3 bulk/r2_publish.py --help` for the arguments.
+- `r2_publish.py` — the Python steps of `push_to_r2.sh`. It checks the private tables, uploads the files, promotes the public release and uploads its changelog. Run `bulk/.venv/bin/python3 bulk/r2_publish.py --help` for the arguments.
+- `verify_public_dumps.py` — read-only checks for dated downloads and the latest release.
 - `bulk_common.py` — code that the push and `restore_from_r2.py` share: the R2 constants, the FULLTEXT settings and integrity queries, the upload and download progress line, and the database option file writers. The bulk image copies it next to `restore_from_r2.py`.
 - `schema_docs/table_docs.yml` — hand-written table/column descriptions.
 - `schema_docs/generate_schema_docs.py` — introspects the live MariaDB schema, merges the descriptions, and regenerates two checked-in artifacts: `schema_docs/pandects.dbml` (published to [dbdocs.io](https://dbdocs.io/nmbogdan/Pandects) by `.github/workflows/publish-dbdocs.yml`) and `docs/docs/guides/bulk-data-schema.md` (deployed with the docs site).
@@ -80,7 +81,7 @@ separate snapshots, which is one more reason to quiesce writes during the dump.
 
 A full push publishes to the public bucket, so it has two guards. First it
 fetches `origin/main` and stops unless `HEAD` is that commit and nothing under
-`bulk/`, `docs/docs/guides/bulk-data-schema.md` or
+`bulk/`, `frontend/client/data/`, `frontend/scripts/published-dumps.json`, `docs/docs/guides/bulk-data-schema.md` or
 `docs/docs/guides/changelog.md` has local changes (untracked files count;
 ignored files such as `bulk/.env` and `bulk/.venv` do not). Then it prints the
 commit and asks you to type `publish`; any other answer stops the push before
@@ -108,6 +109,27 @@ leaves the restore machine and the scaled-up DB alone and prints how to finish
 by hand. Expect it to run for hours: the 2026-09 restore took 4h13m, most
 of it building the `section_text_search` FULLTEXT index during load,
 because the image's mydumper 0.10.0 cannot defer key creation.
+
+For a monthly release, run the restore in the same checkout as the publish.
+Keep the publisher's R2 credentials in `bulk/.env` or the shell on that machine.
+The production script checks the local download snapshot against the public
+and logical manifests. It marks `serving/active.json` as restoring and waits
+40 seconds for the API's 30-second version cache to expire before scaling.
+The restore machine checks the pinned public SHA-256 before downloading the
+archive. It still needs only read access to R2.
+
+The API omits the hash during restore. The script marks the release active
+only after the machine exits successfully and the database smoke test passes.
+If verification is inconclusive, inspect the machine logs before proceeding.
+Exit 4 means the restore passed but the marker update failed. Retry only the
+printed activation and capture commands with the verified hash. Never use
+the newest download as a substitute for the verified hash.
+
+
+After verification and machine cleanup, the script runs `npm run capture:insights`
+in `frontend/` for the production apps. Use Node.js 24 with npm. No frontend
+dependency install is necessary. With `--keep-scaled`, capture runs while the
+database remains at the larger size.
 
 `restore_prod.sh` stops before it changes anything unless both of these hold:
 
@@ -168,22 +190,56 @@ anomalously without a `data` entry. After the dump artifacts upload
 successfully it rolls `unreleased:` into a stamped release and publishes
 `dumps/changelog.json` next to the dump (also served by `GET /v1/changelog`
 and summarized in the MCP `get_server_capabilities` changelog section).
-Commit the rewritten changelog files after each push — the next push diffs
-against the committed state.
+Include the rewritten changelog files in the release PR after the restore.
+The next push compares the changelog against the committed state.
 
-Failure recovery:
+## Public download checks
 
-- Push fails **before** step 3b (dump or upload failed): the repo is
-  untouched; fix the cause and re-run the whole script.
+Before moving any pointers, the publisher reads back the dated manifest and
+checksum from `bulk.pandects.org` and checks the SQL response size against
+the local file. Both `download_url` and `checksum_url` use the public host.
+The older `_dev` fields remain aliases. Each checksum file names its matching
+download so `sha256sum -c` works in the download directory.
+
+After the changelog upload the publisher checks every dated SQL file in the
+bucket, including releases older than the changelog. It checks the public
+metadata, HTTP status and SQL sizes, compares recorded hashes, and verifies
+that the latest pointers agree with the newest release. It uses HEAD for
+SQL, so the check does not download or rehash the multi-gigabyte archives.
+After all checks pass, the push writes `frontend/scripts/published-dumps.json`
+for prerendering. The restore refreshes the three public data pages automatically.
+Commit the JSON files in `frontend/client/data/` together with
+`frontend/scripts/published-dumps.json`, the generated changelog and docs.
+The [frontend guide](../frontend/README.md#public-pages-and-search)
+describes the checks and the separate, dated CSV sample.
+Run the same read-only check separately with the R2 credentials exported.
+
+```bash
+bulk/.venv/bin/python3 bulk/r2_publish.py verify-public
+```
+
+## Failure recovery
+
+- **Restore succeeded but the figures failed (exit 3).** The script tries up to
+  three times, 35 seconds apart. If the API still reports a different release
+  hash, it retries every five minutes for up to an additional hour. Check
+  any local edits in `frontend/client/data/` before retrying. Once you resolve
+  the error, run only `npm --prefix frontend run capture:insights` from the
+  release checkout. Do not repeat the upload or database restore.
+
+- Push fails **before pointer promotion**. Check the dated files if uploads
+  already started. Fix the cause and rerun the script.
 - Push fails **while it updates the `latest.*` pointers** (end of step 3):
-  every artifact is already uploaded. The script copies the pointers in this
-  order and prints each copy (`↪ <pointer> <= <source key>`):
+  every dated artifact is already uploaded. The script promotes the pointers
+  in this order and prints each step:
   `logical_backups/latest.tar.gz`, `logical_backups/latest.tar.gz.sha256`,
   `logical_backups/latest.json`, `dumps/latest.sql.gz`,
   `dumps/latest.sql.gz.sha256`, then `dumps/latest.json`. The backend reads
   `dumps/latest.json`, so the public dump version changes only at the last
-  copy. Copy the remaining pointers by hand from the keys in the log
-  (`logical_backups/` pointers private, `dumps/` pointers public-read). Then
+  copy. Finish the remaining pointers by hand from the keys in the log
+  (`logical_backups/` pointers private, `dumps/` pointers public-read).
+  For `dumps/latest.sql.gz.sha256` write the same digest as the dated
+  checksum, two spaces, `latest.sql.gz` and a newline. Then
   roll the changelog release (step 3b) by hand. The failed push keeps its
   session folder `<BACKUP_ROOT>/<ts>/` (`/tmp/db_sync_artifacts/<ts>/` unless
   `BULK_ARTIFACT_ROOT` is set), which holds the precheck's `row_counts.json`
@@ -214,10 +270,16 @@ Failure recovery:
   bulk/.venv/bin/python3 bulk/changelog/render_changelog.py render --json-out /tmp/changelog.json
   bulk/.venv/bin/python3 bulk/r2_publish.py upload-changelog \
     --timestamp <ts> --changelog-json /tmp/changelog.json
+  bulk/.venv/bin/python3 bulk/r2_publish.py verify-public --changelog-json /tmp/changelog.json \
+    --snapshot-out frontend/scripts/published-dumps.json
   # <ts> is the dump timestamp (YYYY-MM-DD_HH-MM-SS). It is in the
   # "changelog_key" of dumps/latest.json.
   ```
 
+- If **verify-public** fails after step 3c, the release is already live.
+  Keep the stamped changelog. Correct the reported file or wait for a stale
+  response to expire, then repeat the `verify-public` command above with
+  `"$SESSION/changelog.json"` as the expected changelog. Commit the new snapshot.
 - A failed push keeps its local artifacts, often several GB, in
   `/tmp/db_sync_artifacts/<timestamp>/` (or under `$BULK_ARTIFACT_ROOT` when
   that is set). The script prints the path and size on failure. Delete the
@@ -244,7 +306,7 @@ wins over the same key in the shell.
 
 `restore_from_r2.py` reads its settings from the machine's environment.
 `restore_prod.sh` passes `MARIADB_HOST`, `MARIADB_PORT`, `MARIADB_USER`,
-`MARIADB_DATABASE` and `MYLOADER_THREADS` with `--env`. It does not pass
+`MARIADB_DATABASE`, `EXPECTED_PUBLIC_SHA256` and `MYLOADER_THREADS` with `--env`. It does not pass
 `MARIADB_PASSWORD` or the R2 keys, so they must already be secrets on the
 `pandects-bulk` app. `MYLOADER_THREADS` defaults to `2` in
 `restore_from_r2.py` and to `4` in `restore_prod.sh`. The other
