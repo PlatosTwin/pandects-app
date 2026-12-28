@@ -117,7 +117,7 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
   const activateMode = useCallback((next: SearchMode) => {
     const { sections } = searchesRef.current;
     // Cancel the pending request when leaving Sections.
-    if (next !== "sections" && sections.isSearching) {
+    if (next !== "sections" && (sections.isSearching || sections.isPaused)) {
       sections.actions.clearResults();
       appliedKeyRef.current.sections = null;
     }
@@ -305,16 +305,15 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
     runSearch(mode, { ...filters, ...patch }, { markAsSearched: true });
   };
 
-  const goToPage = (page: number) => {
-    hydrateFilters({ page });
-    runSearch(mode, { ...filters, page });
-    document.getElementById("search-results-status")?.scrollIntoView({ block: "nearest" });
+  const showPage = (patch: { page: number; page_size?: number }) => {
+    hydrateFilters(patch);
+    runSearch(mode, { ...filters, ...patch });
+    // The count stays in view in the sticky header even at the bottom of the list.
+    document.getElementById("search-results")?.scrollIntoView({ block: "start" });
   };
 
-  const changePageSize = (pageSize: number) => {
-    hydrateFilters({ page: 1, page_size: pageSize });
-    runSearch(mode, { ...filters, page: 1, page_size: pageSize });
-  };
+  const goToPage = (page: number) => showPage({ page });
+  const changePageSize = (pageSize: number) => showPage({ page: 1, page_size: pageSize });
 
   const sortResults = (field: SortField, direction: SortDirection = field === "value" ? "desc" : sortDirection) => {
     setSortBy(field);

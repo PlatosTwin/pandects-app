@@ -170,6 +170,22 @@ unreleased:
     alone. In the reviewed sections, a reference to a definition alone no
     longer supports a tag for a substantive tax provision.
   tables: [taxonomy_labeled_agreements, section_taxonomy_labels, sections, latest_sections_search, latest_sections_search_standard_ids, xml, clauses, tax_clause_assignments]
+
+- type: mcp
+  severity: notable
+  summary: 'MCP get_agreements_summary counts only sections visible to search.'
+  details: >
+    When an agreement becomes ineligible, section search and the summary now
+    exclude its indexed sections together. Cached totals follow the same
+    visibility changes even within a release.
+- type: api
+  severity: notable
+  summary: 'Section and agreement searches reject stale section previews.'
+  details: >
+    If the index points to a missing, unverified or superseded section,
+    the affected page returns HTTP 503. MCP reports a retryable error.
+    Try the page again later. Bulk release checks also flag missing or stale
+    index entries.
 - type: mcp
   severity: minor
   summary: "submit_feedback is now user-initiated: the server asks the agent to send feedback only when the user asks or agrees; the tool's inputs and outputs are unchanged."

@@ -11,16 +11,16 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-21 changes: 15 notable, 6 minor.
+23 changes: 17 notable, 6 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Data | – | 1 | – | 1 |
-| API | – | 7 | 2 | 9 |
-| MCP | – | 7 | 3 | 10 |
+| API | – | 8 | 2 | 10 |
+| MCP | – | 8 | 3 | 11 |
 | Docs | – | – | 1 | 1 |
 
-### Notable (15)
+### Notable (17)
 
 - **Data:** The next dataset restores missing board recommendation and tax tags.
 
@@ -56,6 +56,10 @@ the MCP surface. Machine-readable version:
 
   A search by parent label could still use the previous release's list of child labels. Server caches now distinguish verified releases. Requests without a verified release do not share these results.
 
+- **API:** Section and agreement searches reject stale section previews.
+
+  If the index points to a missing, unverified or superseded section, the affected page returns HTTP 503. MCP reports a retryable error. Try the page again later. Bulk release checks also flag missing or stale index entries.
+
 - **MCP:** MCP search_tax_clauses returns tax representations without a flag when tax_standard_id names them.
 
   The default is the same as in GET /v1/tax-clauses. When a value of tax_standard_id is tax.nav.reps or a type below it, the search includes clauses inside representations and warranties for the whole request. An explicit include_rep_warranty always applies.
@@ -83,6 +87,10 @@ the MCP surface. Machine-readable version:
 - **MCP:** Search results identify the serving release when available.
 
   search_agreements, list_agreements and search_sections now honor include_dump. The default response includes dump_version when the serving manifest is available. Set include_dump to false to omit it.
+
+- **MCP:** MCP get_agreements_summary counts only sections visible to search.
+
+  When an agreement becomes ineligible, section search and the summary now exclude its indexed sections together. Cached totals follow the same visibility changes even within a release.
 
 ### Minor (6)
 

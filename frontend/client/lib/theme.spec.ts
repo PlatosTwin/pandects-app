@@ -58,15 +58,15 @@ describe("theme", () => {
     vi.unstubAllGlobals();
   });
 
-  it("defaults to system and resolves via prefers-color-scheme", async () => {
+  it("keeps a first visit light even when the browser initially reports dark", async () => {
     installMatchMedia(true);
     const theme = await importTheme();
 
-    expect(theme.getThemePreference()).toBe("system");
-    expect(theme.resolveTheme()).toBe("dark");
+    expect(theme.getThemePreference()).toBe("light");
+    expect(theme.resolveTheme()).toBe("light");
   });
 
-  it("persists explicit choices and clears storage for system", async () => {
+  it("persists all explicit choices including system", async () => {
     installMatchMedia(false);
     const theme = await importTheme();
 
@@ -75,7 +75,7 @@ describe("theme", () => {
     expect(theme.getThemePreference()).toBe("dark");
 
     theme.setThemePreference("system");
-    expect(localStorage.getItem(theme.THEME_STORAGE_KEY)).toBeNull();
+    expect(localStorage.getItem(theme.THEME_STORAGE_KEY)).toBe("system");
     expect(theme.getThemePreference()).toBe("system");
   });
 
@@ -98,11 +98,11 @@ describe("theme", () => {
     expect(theme.resolveTheme()).toBe("dark");
   });
 
-  it("respects a switch to System if the old choice cannot be removed", async () => {
+  it("respects a switch to System if the old choice cannot be overwritten", async () => {
     installMatchMedia(true);
     const theme = await importTheme();
     theme.setThemePreference("light");
-    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new DOMException("Read only", "SecurityError");
     });
     theme.setThemePreference("system");
@@ -115,7 +115,7 @@ describe("theme", () => {
     const theme = await importTheme();
 
     localStorage.setItem(theme.THEME_STORAGE_KEY, "solarized");
-    expect(theme.getThemePreference()).toBe("system");
+    expect(theme.getThemePreference()).toBe("light");
   });
 
   it("applyTheme toggles the dark class, color-scheme, and theme-color", async () => {
@@ -160,14 +160,16 @@ describe("theme", () => {
 
   it.each([
     [false, null, "light"],
-    [true, null, "dark"],
+    [true, null, "light"],
+    [true, "system", "dark"],
+    [false, "system", "light"],
     [false, "dark", "dark"],
     [true, "light", "light"],
-    [true, "blocked", "dark"],
+    [true, "blocked", "light"],
     [false, "blocked", "light"],
-    [true, "invalid", "dark"],
+    [true, "invalid", "light"],
   ] as const)("keeps the first paint through startup (system dark %s, storage %s)", async (dark, stored, expected) => {
-    installMatchMedia(dark);
+    const media = installMatchMedia(dark);
     if (stored === "blocked") {
       vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
         throw new DOMException("Storage unavailable", "SecurityError");
@@ -189,7 +191,16 @@ describe("theme", () => {
         .toBe(expected === "dark" ? "#181817" : "#fdfdfb");
     };
     check();
-    (await importTheme()).applyTheme();
+    if (stored !== "system") expect(window.matchMedia).not.toHaveBeenCalled();
+    const theme = await importTheme();
+    const unsubscribe = theme.subscribeTheme(vi.fn());
+    expect(theme.resolveTheme()).toBe(expected);
     check();
+    if (stored !== "system") {
+      media.setSystemDark(!dark);
+      expect(theme.resolveTheme()).toBe(expected);
+      check();
+    }
+    unsubscribe();
   });
 });

@@ -21,6 +21,7 @@ export interface SearchResultsPanelProps {
   mode: SearchMode;
   hasSearched: boolean;
   isSearching: boolean;
+  isPaused: boolean;
   /** Another query's rows are still visible while its replacement loads. */
   isPlaceholderData: boolean;
   /** The search has been running for a while (shows "Still searching…"). */
@@ -128,6 +129,7 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
     mode,
     hasSearched,
     isSearching,
+    isPaused,
     isPlaceholderData,
     isSlow,
     isFirstLoad,
@@ -137,7 +139,7 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
     resultsLength,
     selectedSize,
   } = props;
-  const showRows = hasSearched && !error && !isFirstLoad && resultsLength > 0;
+  const showRows = hasSearched && !error && !isPaused && !isFirstLoad && resultsLength > 0;
   const limit = csvExportLimit(props.isAnonymous);
   const csvScope = !props.totalUnavailable && !totalCountIsApproximate && totalCount <= limit
     ? "all results"
@@ -147,21 +149,21 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
     : countText(mode, totalCount, totalCountIsApproximate);
   const status = error
     ? "The search failed."
-    : isSearching
-      ? isSlow
+    : isPaused
+      ? "Waiting for a connection"
+      : isSearching && isSlow
         ? "Still searching…"
-        : "Searching…"
-      : hasSearched
-        ? `${count} found.`
-        : "";
+        : isFirstLoad
+          ? "Searching…"
+          : hasSearched ? count : "";
 
   return (
     <section
       id="search-results"
       tabIndex={-1}
       aria-labelledby={hasSearched ? "search-results-heading" : "search-page-title"}
-      // The skip link scrolls here; keep the top clear of the sticky bars.
-      className="flex min-w-0 flex-1 flex-col outline-hidden lg:scroll-mt-[calc(4rem+var(--search-bar-h,0px))]"
+      // Both the skip link and pagination land below the sticky bars.
+      className="flex min-w-0 flex-1 scroll-mt-16 flex-col outline-hidden lg:scroll-mt-[calc(4rem+var(--search-bar-h,0px))]"
     >
       {/* Before a search the empty state brings its own h2. */}
       {hasSearched ? (
@@ -202,13 +204,7 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
                 aria-hidden="true"
               />
             ) : null}
-            <span>
-              {isSearching && (isFirstLoad || isSlow)
-                ? status
-                : hasSearched && !error
-                  ? count
-                  : status}
-            </span>
+            <span>{status}</span>
           </p>
           <div className="hidden min-w-0 flex-1 xl:block">{props.chips}</div>
           <div className={cn("ml-auto flex shrink-0 items-center gap-1", !hasSearched && "hidden")}>
@@ -249,6 +245,10 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
             onRetry={props.onRetry}
             signInHref={props.signInHref}
           />
+        ) : isPaused ? (
+          <p className="text-sm text-muted-foreground">
+            Your search will resume when you're back online.
+          </p>
         ) : isFirstLoad ? (
           <div aria-busy="true">
             {isSlow ? (

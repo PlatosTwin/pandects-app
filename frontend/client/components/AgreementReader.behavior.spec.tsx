@@ -289,7 +289,11 @@ describe("AgreementReader excerpts", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Go to passage/ }));
     await waitFor(() => expect(scrollTops()).toContain(1700 - LANDING_OFFSET));
     fireEvent.click(screen.getByRole("button", { name: "View saved passage" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Add note" }));
+    const bookmark = within(await screen.findByRole("dialog", { name: "Saved passage" }));
+    expect(bookmark.getByText("Front matter")).toBeTruthy();
+    expect(bookmark.getByText(input.context.quote).closest("button, a")).toBeNull();
+    expect(bookmark.queryByText("Go to passage")).toBeNull();
+    fireEvent.click(bookmark.getByRole("button", { name: "Add note" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Note for Front matter" }), { target: { value: "Revised" } });
     mocks.patchFavorite.mockResolvedValue({ favorite: { ...input, id: "fav", agreement_uuid: "A", note: "Revised" } });
     fireEvent.click(screen.getByRole("button", { name: "Save note" }));
@@ -320,11 +324,13 @@ describe("AgreementReader excerpts", () => {
     fireEvent.click(group);
     expect(await screen.findByText("At 4")).toBeTruthy();
     expect(screen.getByText("At 8")).toBeTruthy();
+    expect(screen.queryByText("Go to passage")).toBeNull();
     fireEvent.keyDown(document, { key: "Escape" });
     const paragraph = screen.getByText("the the the the the the the the the");
     fireEvent.click(paragraph, { clientX: 130, clientY: 1710 });
     expect(await screen.findByText("At 8")).toBeTruthy();
     expect(screen.queryByText("At 4")).toBeNull();
+    expect(screen.queryByText("Go to passage")).toBeNull();
   });
 
   it("saves only the third of nine identical words and restores it on a fresh visit", async () => {

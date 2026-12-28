@@ -6,6 +6,7 @@ import { contextString } from "@/components/favorites/helpers";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useSavedExcerpts } from "@/hooks/use-saved-excerpts";
+import { cn } from "@/lib/utils";
 import { isExcerptLocation, type ExcerptLocation } from "./excerpt-location";
 import { source, useExcerptMarks, type SavedPassage } from "./use-excerpt-marks";
 
@@ -63,14 +64,14 @@ export function ReaderSavedExcerpts({ userId, agreementUuid, requestedId, conten
   }, [requestedId, byId, jump]);
 
   if (!passages.length && !excerpts.isError) return null;
-  const cards = (items: SavedPassage[]) => (
+  const cards = (items: SavedPassage[], view: "list" | "margin") => (
     <ul className="divide-y">
       {items.map(passage => {
         const { favorite, quote, title } = passage;
         const canJump = passage.section || isExcerptLocation(favorite.context?.location);
         return (
           <li key={favorite.id} className="space-y-2 px-4 py-3 wrap-anywhere">
-            {canJump ? (
+            {view === "list" && canJump ? (
               <button type="button" onClick={() => jump(passage)}
                 className="group block w-full space-y-1.5 rounded-sm text-left focus-visible:ring-2 focus-visible:ring-ring">
                 <span className="flex items-center justify-between gap-3 text-xs font-medium text-primary">
@@ -83,8 +84,12 @@ export function ReaderSavedExcerpts({ userId, agreementUuid, requestedId, conten
               </button>
             ) : (
               <>
-                <p className="text-xs text-muted-foreground">Exact location unavailable</p>
-                <p className="whitespace-pre-wrap leading-relaxed">{quote}</p>
+                <p className="text-xs text-muted-foreground">
+                  {view === "margin" ? title : "Exact location unavailable"}
+                </p>
+                <p className={cn("whitespace-pre-wrap leading-relaxed", view === "margin" && "line-clamp-5")}>
+                  {quote}
+                </p>
               </>
             )}
             <ExcerptActions reader fav={favorite} userId={userId} quote={quote} source={title}
@@ -116,7 +121,7 @@ export function ReaderSavedExcerpts({ userId, agreementUuid, requestedId, conten
           {excerpts.isError && <p role="alert" className="p-4">
             Couldn’t load excerpts. <button className="text-primary underline" onClick={() => void excerpts.refetch()}>Retry</button>
           </p>}
-          {cards(passages)}
+          {cards(passages, "list")}
         </PopoverContent>
       </Popover>
       {margin && createPortal(
@@ -137,7 +142,7 @@ export function ReaderSavedExcerpts({ userId, agreementUuid, requestedId, conten
                   </button>
                 </PopoverTrigger>
                 <PopoverContent align="start" collisionPadding={12} aria-label="Saved passage" className={panel}>
-                  {cards(active?.single ? group.filter(p => p.favorite.id === active.id) : group)}
+                  {cards(active?.single ? group.filter(p => p.favorite.id === active.id) : group, "margin")}
                 </PopoverContent>
               </Popover>
             );

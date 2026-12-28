@@ -108,15 +108,16 @@ describe("BulkData", () => {
     expect(latest.queryByText("November 18, 2026")).toBeNull();
   });
 
-  it("shows the dated release while keeping the latest URL in the download and wget actions", async () => {
+  it("pins Download SQL and wget to the displayed checksum even after latest moves", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", { clipboard: { writeText } });
-    const sql = "https://bulk.example/latest.sql.gz";
+    const sql = "https://bulk.example/public_2026-12-26_21-31-56.sql.gz";
     mocks.dumps = [
-      { timestamp: "latest", sql, sha256: SHA, size_bytes: 3842424090 },
+      { timestamp: "latest", sql: "https://bulk.example/latest.sql.gz", sha256: SHA, size_bytes: 3842424090 },
+      { timestamp: "public_2027-01-10_00-00-00", sql: "https://bulk.example/next.sql.gz", sha256: "b".repeat(64) },
       {
         timestamp: "public_2026-12-26_21-31-56",
-        sql: "https://bulk.example/public_2026-12-26_21-31-56.sql.gz",
+        sql,
         sha256: SHA,
       },
     ];
@@ -133,6 +134,11 @@ describe("BulkData", () => {
     const link = latest.getByRole("link", { name: /Download SQL/ });
     expect(link.getAttribute("href")).toBe(sql);
     expect(link.getAttribute("target")).toBe("_blank");
+    link.addEventListener("click", (event) => event.preventDefault());
+    fireEvent.click(link);
+    expect(mocks.trackEvent).toHaveBeenCalledWith("bulk_download_click", {
+      download_type: "sql", dump_version: "latest", is_latest: true,
+    });
     await act(async () => {
       fireEvent.click(latest.getByRole("button", { name: "Copy wget command for latest SQL" }));
     });
@@ -195,7 +201,7 @@ describe("BulkData", () => {
     expect(screen.getByRole("link", { name: /Manifest for latest release/ })).toBe(links[0]);
     expect(screen.getAllByRole("link", { name: /Manifest for December 26, 2026/ })).toHaveLength(2);
     expect(screen.getAllByRole("link", { name: /Download SQL for December 26, 2026/ })).toHaveLength(2);
-    expect(links.map(link => link.getAttribute("href"))).toEqual([latest.manifest, dated.manifest, dated.manifest]);
+    expect(links.map(link => link.getAttribute("href"))).toEqual([dated.manifest, dated.manifest, dated.manifest]);
     for (const link of links) {
       expect(link.getAttribute("target")).toBe("_blank");
       expect(link.getAttribute("rel")).toContain("noopener");
@@ -209,6 +215,24 @@ describe("BulkData", () => {
     expect(mocks.trackEvent).toHaveBeenCalledWith("bulk_dated_download_click", {
       download_type: "manifest", dump_version: timestamp,
     });
+  });
+
+  it("keeps the rolling download available when there is no dated match", () => {
+    mocks.dumps = [{ ...latest, size_bytes: 3842424090 }, { ...dated, sha256: null, warning: "couldn't read manifest" }];
+    renderPage();
+    const actions = within(screen.getByRole("region", { name: "Latest version" }));
+    expect(actions.getByRole("link", { name: /Download SQL/ }).getAttribute("href")).toBe(latest.sql);
+    expect(actions.getByRole("link", { name: /Manifest/ }).getAttribute("href")).toBe(latest.manifest);
+    expect(actions.getByText(/always point to the latest release/)).toBeTruthy();
+    expect(actions.queryByRole("button", { name: "Copy SHA256" })).toBeNull();
+    expect(actions.queryByText("3.84 GB")).toBeNull();
+    expect(actions.queryByText("aaaaaaaa…aaaaaaaa")).toBeNull();
+  });
+
+  it("does not copy a shell command from a malformed dated URL", () => {
+    mocks.dumps = [latest, { ...dated, sql: sql + "; echo unexpected" }];
+    renderPage();
+    expect(screen.getByRole("button", { name: /Copy wget command/ })).toHaveProperty("disabled", true);
   });
 
   it.each([["macOS", "shasum -a 256"], ["Linux", "sha256sum"]])(

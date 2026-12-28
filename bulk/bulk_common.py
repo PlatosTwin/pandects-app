@@ -44,9 +44,9 @@ def fulltext_settings_ok(
     )
 
 
-# Checks that section_text_search holds exactly one current row for every row
-# of latest_sections_search. The push runs it before publishing and the
-# restore runs it after loading. The columns come back in this order.
+# Both indexes can agree on a superseded section. Check the source version
+# against the reader's latest verified XML as well, before publication and
+# after restore. The columns come back in this order.
 SECTION_TEXT_SEARCH_INTEGRITY_COLUMNS = (
     "source_count",
     "target_count",
@@ -60,6 +60,17 @@ SECTION_TEXT_SEARCH_INTEGRITY_SQL = """
         (SELECT COUNT(*) FROM latest_sections_search) AS source_count,
         (SELECT COUNT(*) FROM section_text_search) AS target_count,
         (
+            SELECT COUNT(*)
+            FROM sections s
+            JOIN agreements a ON a.agreement_uuid = s.agreement_uuid
+            JOIN xml x ON x.agreement_uuid = s.agreement_uuid
+                      AND x.version = s.xml_version
+                      AND x.latest = 1 AND x.status = 'verified'
+            LEFT JOIN latest_sections_search indexed_section
+              ON indexed_section.section_uuid = s.section_uuid
+            WHERE indexed_section.section_uuid IS NULL
+              AND (COALESCE(a.gated, 0) <> 1 OR a.verified = 1)
+        ) + (
             SELECT COUNT(*)
             FROM latest_sections_search source
             LEFT JOIN section_text_search target
@@ -76,11 +87,18 @@ SECTION_TEXT_SEARCH_INTEGRITY_SQL = """
         (
             SELECT COUNT(*)
             FROM latest_sections_search source
-            JOIN sections source_section
-              ON source_section.section_uuid = source.section_uuid
             JOIN section_text_search target
               ON target.section_uuid = source.section_uuid
-            WHERE NOT (target.agreement_uuid <=> source.agreement_uuid)
+            LEFT JOIN sections source_section
+              ON source_section.section_uuid = source.section_uuid
+             AND source_section.agreement_uuid = source.agreement_uuid
+            LEFT JOIN xml served_xml
+              ON served_xml.agreement_uuid = source_section.agreement_uuid
+             AND served_xml.version = source_section.xml_version
+             AND served_xml.latest = 1
+             AND served_xml.status = 'verified'
+            WHERE served_xml.agreement_uuid IS NULL
+               OR NOT (target.agreement_uuid <=> source.agreement_uuid)
                OR NOT (target.xml_version <=> source_section.xml_version)
         ) AS version_mismatch_count,
         (

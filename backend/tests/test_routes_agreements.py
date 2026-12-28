@@ -1076,9 +1076,9 @@ class AgreementRoutesTests(MainRoutesTestCase):
                 event.listen(engine, "connect", on_connect)
                 engine.dispose()
             try:
-                with patch(
-                    "backend.services.agreements.search.build_section_text_candidate_expression",
-                    fake_candidate,
+                with (
+                    patch("backend.services.agreements.search.build_section_text_candidate_expression", fake_candidate),
+                    patch("backend.services.sections_service.build_section_text_candidate_expression", fake_candidate),
                 ):
                     yield
             finally:
@@ -1089,6 +1089,51 @@ class AgreementRoutesTests(MainRoutesTestCase):
                 reset_text_plan_cache()
 
         return active()
+
+    def test_keyword_results_reject_matches_from_a_different_xml_version(self):
+        self._seed_text_search_rows()
+        self.addCleanup(self._clear_text_search_rows)
+        with self._sqlite_text_search():
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(text(
+                    "UPDATE section_text_search SET xml_version = 1, normalized_text = 'superseded clause' "
+                    "WHERE agreement_uuid = 'a1'"
+                ))
+            for endpoint in ("search/agreements", "sections"):
+                with self.subTest(endpoint=endpoint):
+                    path = f"/v1/{endpoint}?text_match_mode=all_terms&text_query="
+                    self.assertEqual(self.client.get(path + "termination").status_code, 200)
+                    stale = self.client.get(path + "superseded")
+                    assert_error(self, stale, 503, "service_unavailable")
+
+    def test_deal_previews_reject_unserved_xml_only_on_the_affected_page(self):
+        self._seed_text_search_rows()
+        self.addCleanup(self._clear_text_search_rows)
+        with self._sqlite_text_search():
+            for state in ("pending", "superseded", "missing"):
+                with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                    if state == "pending":
+                        conn.execute(text("UPDATE xml SET status = NULL WHERE agreement_uuid = 'a1' AND version = 2"))
+                    elif state == "superseded":
+                        conn.execute(text("UPDATE xml SET latest = 0, status = 'verified' WHERE agreement_uuid = 'a1'"))
+                        conn.execute(text(
+                            "INSERT INTO xml (agreement_uuid, xml, version, status, latest) "
+                            "VALUES ('a1', '<document/>', 3, 'verified', 1)"
+                        ))
+                    else:
+                        conn.execute(text("DELETE FROM sections WHERE agreement_uuid = 'a1'"))
+                for query in ("standard_id=s1", "text_query=termination+fee"):
+                    with self.subTest(state=state, query=query):
+                        path = f"/v1/search/agreements?{query}&page_size=1&sort_by=year&sort_direction=desc"
+                        first = self.client.get(f"{path}&page=1")
+                        self.assertEqual(first.status_code, 200, first.get_json())
+                        row = first.get_json()["results"][0]
+                        self.assertEqual(row["agreement_uuid"], "a2")
+                        self.assertIn("termination fee", row["matched_sections"][0]["snippet"].lower())
+                        second = self.client.get(f"{path}&page=2")
+                        body = assert_error(self, second, 503, "service_unavailable")
+                        self.assertIn("section index", str(body["message"]))
+                        self.assertNotIn("results", body)
 
     def test_search_agreements_sorts_clause_and_keyword_matches_by_deal_value(self):
         self._seed_text_search_rows()

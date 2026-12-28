@@ -99,7 +99,7 @@ function NavigationDesktopMenusComponent({ desktop }: { desktop: boolean }) {
               variant="ghost"
               size="icon"
               className="size-11 rounded-md text-muted-foreground hover:text-foreground min-[821px]:size-9 [&_svg]:size-[18px]"
-              aria-label="Theme: System"
+              aria-label="Theme: Light"
             >
               <Sun className="dark:hidden" aria-hidden="true" />
               <Moon className="hidden dark:block" aria-hidden="true" />

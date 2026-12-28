@@ -1,5 +1,5 @@
 import { Monitor, Moon, Sun } from "lucide-react";
-import { cloneElement, memo, useEffect, useSyncExternalStore } from "react";
+import { cloneElement, memo, useSyncExternalStore } from "react";
 import type { MenuProps } from "./DeferredMenu";
 import { cn } from "@/lib/utils";
 import {
@@ -10,7 +10,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-  applyTheme,
   getThemePreference,
   setThemePreference,
   subscribeTheme,
@@ -28,7 +27,7 @@ const THEME_OPTIONS = [
 }>;
 
 function getServerSnapshot(): ThemePreference {
-  return "system";
+  return "light";
 }
 
 function useThemePreference() {
@@ -38,14 +37,11 @@ function useThemePreference() {
 function ThemeToggleComponent({ trigger, open, onOpenChange }: MenuProps) {
   const preference = useThemePreference();
 
-  // Catch changes to the system preference while the app was loading.
-  useEffect(() => {
-    applyTheme();
-  }, []);
-
+  // The head script owns first paint. Reapplying the theme here can flip a
+  // fully rendered page if the browser changed its answer during navigation.
   const current =
     THEME_OPTIONS.find((option) => option.value === preference) ??
-    THEME_OPTIONS[2];
+    THEME_OPTIONS[0];
 
   return (
     <DropdownMenu modal={false} open={open} onOpenChange={onOpenChange}>
