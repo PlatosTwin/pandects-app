@@ -237,6 +237,39 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
         self.assertEqual(other_items["favorites"], [])
         assert_error(self, other_reader.patch(path, json={"note": "Changed"}), 404, "not_found")
 
+    def test_excerpt_retains_exact_word_offsets(self):
+        client = self._client_with_bearer()
+        point = {"kind": "paragraph", "key": "frontMatter/0", "offset": 8}
+        location = {"region": "frontMatter", "start": point, "end": {**point, "offset": 11}}
+        context = {
+            "agreement_uuid": "11111111-1111-1111-1111-111111111111",
+            "quote": "the",
+            "location": location,
+        }
+        payload = {
+            "item_type": "excerpt",
+            "item_uuid": "22222222-2222-2222-2222-222222222222",
+            "context": context,
+        }
+        for invalid in (
+            None, {**point, "offset": -1}, {**point, "offset": 1.5},
+            {**point, "kind": "selector"}, {**point, "key": "x" * 129},
+        ):
+            bad = {**context, "location": {**location, "start": invalid}}
+            res = client.post("/v1/me/favorites", json={**payload, "context": bad})
+            assert_error(self, res, 400, "validation_error")
+        self.assertEqual(client.post("/v1/me/favorites?view=minimal", json=payload).status_code, 201)
+        items = client.get("/v1/me/favorites?item_type=excerpt").get_json()["favorites"]
+        self.assertEqual(items[0]["context"], payload["context"])
+        other = {**context, "agreement_uuid": "44444444-4444-4444-4444-444444444444"}
+        other_payload = {**payload, "item_uuid": "33333333-3333-3333-3333-333333333333", "context": other}
+        self.assertEqual(client.post("/v1/me/favorites", json=other_payload).status_code, 201)
+        query = {"item_type": "excerpt", "excerpt_agreement_uuid": context["agreement_uuid"]}
+        scoped = client.get("/v1/me/favorites", query_string=query).get_json()["favorites"]
+        self.assertEqual(scoped, items)
+        self.assertEqual(len(client.get("/v1/me/favorites?item_type=excerpt").get_json()["favorites"]), 2)
+        self.assertEqual(client.get("/v1/me/favorites?excerpt_agreement_uuid=x").status_code, 400)
+
     def test_excerpt_requires_a_valid_source_and_bounded_quote(self):
         client = self._client_with_bearer()
         context = {"agreement_uuid": "11111111-1111-1111-1111-111111111111", "quote": "Text"}
