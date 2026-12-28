@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { TagEditor } from "@/components/favorites/TagEditor";
+import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
 import { TagPill } from "@/components/favorites/TagPill";
 import { useTaxonomy } from "@/hooks/use-taxonomy";
 import { useToast } from "@/hooks/use-toast";
@@ -67,6 +68,7 @@ export function FavoriteRow({
 }) {
   const { toast } = useToast();
   const [editingNote, setEditingNote] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [noteDraft, setNoteDraft] = useState(fav.note ?? "");
   const [busy, setBusy] = useState(false);
 
@@ -198,7 +200,7 @@ export function FavoriteRow({
               {TYPE_LABELS[fav.item_type]}
             </Badge>
             <span className="text-xs text-muted-foreground">
-              Starred {formatDateValue(fav.created_at)}
+              {fav.item_type === "excerpt" ? "Saved" : "Starred"} {formatDateValue(fav.created_at)}
             </span>
             {filingYear ? (
               <span className="text-xs text-muted-foreground">
@@ -214,6 +216,17 @@ export function FavoriteRow({
           <h3 className="wrap-anywhere text-lg font-semibold leading-snug tracking-tight text-foreground sm:pr-36">
             {heading}
           </h3>
+
+          {fav.item_type === "excerpt" ? (
+            <div className="space-y-2 wrap-anywhere py-1">
+              {sectionTitle ? (
+                <p className="text-sm leading-snug text-muted-foreground">{sectionTitle}</p>
+              ) : null}
+              <blockquote className="border-l-2 border-border pl-3 text-sm leading-relaxed whitespace-pre-wrap">
+                {contextString(fav, "quote")}
+              </blockquote>
+            </div>
+          ) : null}
 
           {fav.item_type === "section" ? (
             <div className="space-y-2 wrap-anywhere py-1">
@@ -355,11 +368,22 @@ export function FavoriteRow({
             size="icon"
             aria-label="Remove favorite"
             title="Remove favorite"
-            onClick={() => void handleRemove()}
+            onClick={() => fav.item_type === "excerpt" ? setConfirming(true) : void handleRemove()}
             disabled={busy}
           >
             <Trash2 className="h-4 w-4" />
           </Button>
+          {confirming && (
+            <ConfirmDeleteDialog
+              open
+              onOpenChange={open => { if (!busy) setConfirming(open); }}
+              title="Remove this excerpt?"
+              description="This also removes the passage and its note from Saved excerpts."
+              confirmLabel="Remove excerpt"
+              pending={busy}
+              onConfirm={() => void handleRemove()}
+            />
+          )}
         </div>
       </div>
     </div>

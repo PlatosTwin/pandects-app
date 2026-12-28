@@ -1,34 +1,35 @@
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { RefObject } from "react";
 import { prefersReducedMotion } from "@/lib/scroll";
-import { FIND_CURRENT_ATTR, FIND_HIT_ATTR } from "@/components/reader/find-highlight";
+import {
+  FIND_CURRENT_ATTR,
+  FIND_HIT_ATTR,
+  findColorNames,
+  type FindColor,
+  type FindTerm,
+} from "@/components/reader/find-highlight";
 
 const DEBOUNCE_MS = 200;
+const FIRST_TERM: FindTerm = { id: 1, query: "", color: "Gold" };
 
 interface UseFindInDocumentOptions {
-  /** Element that contains the highlighted document. */
   containerRef: RefObject<HTMLElement | null>;
-  /** Raw input value. */
-  query: string;
   /** Viewport px covered by sticky chrome; hits are scrolled below it. */
   topOffset: number;
   /** Identity of the rendered document; a change re-attaches the observer. */
   contentKey?: unknown;
-  /** Debounce delay; tests pass 0. */
   debounceMs?: number;
 }
 
-export interface FindInDocumentState {
-  /** Query the document is currently highlighted with (debounced, trimmed). */
-  appliedQuery: string;
-  /** True while typing has outpaced the applied query, or the highlight render is in flight. */
-  isPending: boolean;
-  /** Hits in the rendered document. */
-  count: number;
-  /** 0-based index of the current hit, or -1. */
-  currentIndex: number;
-  next: () => void;
-  previous: () => void;
+export type FindInDocumentState = ReturnType<typeof useFindInDocument>;
+
+function normalize(query: string) {
+  return query.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+function isDuplicate(term: FindTerm, terms: FindTerm[]) {
+  const query = normalize(term.query);
+  return !!query && terms.some((other) => other.id !== term.id && normalize(other.query) === query);
 }
 
 function scrollHitIntoView(element: HTMLElement, topOffset: number) {
@@ -44,124 +45,158 @@ function scrollHitIntoView(element: HTMLElement, topOffset: number) {
   });
 }
 
-function markCurrent(hits: HTMLElement[], index: number) {
-  hits.forEach((hit, hitIndex) => {
-    if (hitIndex === index) {
-      if (!hit.hasAttribute(FIND_CURRENT_ATTR)) hit.setAttribute(FIND_CURRENT_ATTR, "");
-    } else if (hit.hasAttribute(FIND_CURRENT_ATTR)) {
-      hit.removeAttribute(FIND_CURRENT_ATTR);
-    }
-  });
-}
-
-/**
- * Browser-style find over the reader's rendered text. The renderer wraps hits
- * in `<mark data-find-hit>`; this hook debounces the query, counts the marks
- * whenever the rendered document changes, tracks the current hit
- * (`data-find-current`) and scrolls to it on `next` / `previous`.
- */
+/** The input edits one term. The other terms stay highlighted while typing. */
 export function useFindInDocument({
   containerRef,
-  query,
   topOffset,
   contentKey,
   debounceMs = DEBOUNCE_MS,
-}: UseFindInDocumentOptions): FindInDocumentState {
-  const trimmed = query.trim();
-  const [debouncedQuery, setDebouncedQuery] = useState("");
+}: UseFindInDocumentOptions) {
+  const [terms, setTerms] = useState([FIRST_TERM]);
+  const [activeId, setActiveId] = useState(FIRST_TERM.id);
+  const [settled, setSettled] = useState(terms);
   const [isRendering, startTransition] = useTransition();
-  // The tally records which query it counted, so a count from the previous query
-  // is never shown as the new one's result.
-  const [tally, setTally] = useState({ query: "", count: 0, index: -1 });
-  const indexRef = useRef(-1);
-  const pickInitialRef = useRef(false);
+  const nextId = useRef(FIRST_TERM.id + 1);
+  const activeTerm = terms.find((term) => term.id === activeId)!;
+  const duplicate = isDuplicate(activeTerm, terms);
+  const canAdd = !!activeTerm.query.trim() && !duplicate;
+
+  const commit = useCallback((updated: FindTerm[], selected: number) => {
+    setActiveId(selected);
+    setTerms(updated);
+    setSettled(updated);
+  }, []);
+  const reset = useCallback(() => commit([FIRST_TERM], FIRST_TERM.id), [commit]);
+
+  const updateTerm = (patch: Partial<Pick<FindTerm, "query" | "color">>) => {
+    const updated = terms.map((term) => term.id === activeId ? { ...term, ...patch } : term);
+    if (patch.query?.trim()) setTerms(updated);
+    else commit(updated, activeId);
+  };
+
+  const addTerm = () => {
+    if (!canAdd) return;
+    const color = findColorNames.find((color) => !terms.some((term) => term.color === color))
+      ?? findColorNames[terms.length % findColorNames.length];
+    const id = nextId.current++;
+    commit([...terms, { id, query: "", color }], id);
+  };
+
+  const selectTerm = (id: number) => {
+    if (id === activeId) return;
+    // Discard an unfinished or duplicate draft when returning to another term.
+    commit(canAdd ? terms : terms.filter((term) => term.id !== activeId), id);
+  };
+
+  const removeTerm = (id: number) => {
+    const remaining = terms.filter((term) => term.id !== id);
+    if (!remaining.length) return reset();
+    const neighbor = remaining[terms.findIndex((term) => term.id === id)] ?? remaining.at(-1)!;
+    commit(remaining, id === activeId ? neighbor.id : activeId);
+  };
+
+  // Apply typed changes in a transition. Adding, switching, recoloring and
+  // clearing commit immediately, including any edits still in the debounce.
+  useEffect(() => {
+    if (terms === settled) return;
+    const timer = window.setTimeout(() => startTransition(() => setSettled(terms)), debounceMs);
+    return () => window.clearTimeout(timer);
+  }, [terms, settled, debounceMs]);
+
+  const appliedTerms = useMemo(() => {
+    const selected = settled.find((term) => term.id === activeId)!;
+    const others = settled.filter((term) => term.id !== activeId);
+    return selected.query.trim() && !isDuplicate(selected, settled) ? [selected, ...others] : others;
+  }, [activeId, settled]);
+
+  const applied = appliedTerms[0]?.id === activeId ? appliedTerms[0] : undefined;
+  const key = applied ? applied.id + ":" + normalize(applied.query) : "";
+  const [tally, setTally] = useState({ key: "", count: 0, index: -1 });
+  const current = useRef<HTMLElement | null>(null);
   const topOffsetRef = useRef(topOffset);
+  const cursor = useRef({ key: "", index: -1 });
 
   useEffect(() => {
     topOffsetRef.current = topOffset;
   }, [topOffset]);
 
-  // A cleared query applies immediately; a typed one after the debounce, in a
-  // transition so the input stays responsive while a long document re-renders.
-  const appliedQuery = trimmed ? debouncedQuery : "";
-
-  useEffect(() => {
-    if (!trimmed) return;
-    const apply = () =>
-      startTransition(() => {
-        pickInitialRef.current = true;
-        setDebouncedQuery(trimmed);
-      });
-    const timer = window.setTimeout(apply, Math.max(0, debounceMs));
-    return () => window.clearTimeout(timer);
-  }, [trimmed, debounceMs]);
-
   const getHits = useCallback((): HTMLElement[] => {
     const container = containerRef.current;
-    if (!container || !appliedQuery) return [];
-    return Array.from(container.querySelectorAll<HTMLElement>(`mark[${FIND_HIT_ATTR}]`));
-  }, [appliedQuery, containerRef]);
+    if (!container || !applied) return [];
+    const selector = `mark[${FIND_HIT_ATTR}="${applied.id}"]`;
+    return Array.from(container.querySelectorAll<HTMLElement>(selector));
+  }, [applied, containerRef]);
 
-  const sync = useCallback(() => {
-    const hits = getHits();
-    let index = indexRef.current;
-    if (hits.length === 0) {
-      index = -1;
-    } else if (pickInitialRef.current) {
-      pickInitialRef.current = false;
-      // Like a browser: start from the first hit below the sticky chrome.
-      const firstVisible = hits.findIndex(
-        (hit) => hit.getBoundingClientRect().top >= topOffsetRef.current,
-      );
-      index = firstVisible === -1 ? 0 : firstVisible;
-      scrollHitIntoView(hits[index], topOffsetRef.current);
-    } else if (index < 0 || index >= hits.length) {
-      index = 0;
+  const moveTo = useCallback((hits: HTMLElement[], index: number, scroll: boolean) => {
+    const hit = hits[index] ?? null;
+    if (hit !== current.current) {
+      current.current?.removeAttribute(FIND_CURRENT_ATTR);
+      hit?.setAttribute(FIND_CURRENT_ATTR, "");
+      current.current = hit;
     }
-    indexRef.current = index;
-    setTally({ query: appliedQuery, count: hits.length, index });
-    markCurrent(hits, index);
-  }, [appliedQuery, getHits]);
+    cursor.current = { key, index };
+    setTally((old) =>
+      old.key === key && old.count === hits.length && old.index === index
+        ? old
+        : { key, count: hits.length, index },
+    );
+    if (scroll && hit) scrollHitIntoView(hit, topOffsetRef.current);
+  }, [key]);
 
-  // The renderer re-renders marks on a new query, collapse toggles or the
-  // body-only view; recount from the DOM whenever its nodes change.
+  // Count the selected term in the rendered document. Observe expansion,
+  // body-only view changes and term changes that reuse existing mark nodes.
   useEffect(() => {
     const container = containerRef.current;
-    if (!container) return;
-    const observer = new MutationObserver(() => sync());
-    observer.observe(container, { childList: true, subtree: true, characterData: true });
-    // Marks committed together with this effect predate the observer.
-    const timer = window.setTimeout(sync, 0);
-    return () => {
-      observer.disconnect();
-      window.clearTimeout(timer);
-    };
-  }, [containerRef, contentKey, sync]);
-
-  const step = useCallback(
-    (delta: 1 | -1) => {
+    if (!container || !key) {
+      moveTo([], -1, false);
+      return;
+    }
+    const sync = () => {
       const hits = getHits();
-      if (hits.length === 0) return;
-      const current = indexRef.current;
-      const base = current < 0 ? (delta === 1 ? -1 : 0) : current;
-      const nextIndex = (base + delta + hits.length) % hits.length;
-      indexRef.current = nextIndex;
-      setTally((prev) => ({ ...prev, index: nextIndex }));
-      markCurrent(hits, nextIndex);
-      scrollHitIntoView(hits[nextIndex], topOffsetRef.current);
-    },
-    [getHits],
-  );
+      const initial = key !== cursor.current.key || cursor.current.index < 0;
+      let index = cursor.current.index;
+      if (!hits.length) index = -1;
+      else if (initial) {
+        const visible = hits.findIndex((hit) => hit.getBoundingClientRect().top >= topOffsetRef.current);
+        index = Math.max(0, visible);
+      } else if (index >= hits.length) index = 0;
+      moveTo(hits, index, initial);
+    };
+    const observer = new MutationObserver(sync);
+    observer.observe(container, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributeFilter: [FIND_HIT_ATTR],
+    });
+    sync();
+    return () => observer.disconnect();
+  }, [containerRef, contentKey, getHits, key, moveTo]);
 
-  const next = useCallback(() => step(1), [step]);
-  const previous = useCallback(() => step(-1), [step]);
+  const isPending = terms !== settled || isRendering || tally.key !== key;
+  const step = (delta: 1 | -1) => {
+    if (isPending) return;
+    const hits = getHits();
+    if (!hits.length) return;
+    moveTo(hits, (cursor.current.index + delta + hits.length) % hits.length, true);
+  };
 
   return {
-    appliedQuery,
-    isPending: trimmed !== appliedQuery || isRendering || tally.query !== appliedQuery,
-    count: appliedQuery && tally.query === appliedQuery ? tally.count : 0,
-    currentIndex: appliedQuery && tally.query === appliedQuery ? tally.index : -1,
-    next,
-    previous,
+    terms,
+    activeTerm,
+    appliedTerms,
+    duplicate,
+    canAdd,
+    isPending,
+    count: isPending ? 0 : tally.count,
+    currentIndex: isPending ? -1 : tally.index,
+    addTerm,
+    selectTerm,
+    removeTerm,
+    reset,
+    setQuery: (query: string) => updateTerm({ query }),
+    setColor: (color: FindColor) => updateTerm({ color }),
+    next: () => step(1),
+    previous: () => step(-1),
   };
 }

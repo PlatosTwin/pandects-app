@@ -183,6 +183,90 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
         self.assertNotIn("agreement_uuid", favorite)
         self.assertNotIn("tags", favorite)
 
+    def test_excerpts_are_independent_favorites_with_a_shared_source(self):
+        client = self._client_with_bearer()
+        context = {
+            "agreement_uuid": "11111111-1111-1111-1111-111111111111",
+            "section_uuid": "22222222-2222-2222-2222-222222222222",
+            "section_title": "Conditions",
+            "quote": "Clause (a)\n  shall survive.",
+            "target": "Acme",
+            "acquirer": None,
+        }
+        payload = {
+            "item_type": "excerpt",
+            "item_uuid": "33333333-3333-3333-3333-333333333333",
+            "context": context,
+            "note": "  Compare  ",
+        }
+        first = client.post("/v1/me/favorites?view=minimal", json=payload)
+        self.assertEqual(first.status_code, 201)
+        favorite = first.get_json()["favorite"]
+        self.assertEqual(favorite["note"], "Compare")
+        self.assertEqual(favorite["context"], context)
+        path = f"/v1/me/favorites/{favorite['id']}"
+        self.assertEqual(client.post("/v1/me/favorites", json=payload).status_code, 200)
+
+        second = client.post(
+            "/v1/me/favorites",
+            json={
+                "item_type": "excerpt",
+                "item_uuid": "44444444-4444-4444-4444-444444444444",
+                "context": {**context, "quote": "文" * 20_000},
+            },
+        )
+        self.assertEqual(second.status_code, 201)
+        self.assertIsNone(second.get_json()["favorite"]["note"])
+        client.patch(path, json={"note": "Reviewed"})
+        tag = client.post("/v1/me/tags", json={"name": "Review"}).get_json()["tag"]
+        client.put(f"{path}/tags", json={"tag_ids": [tag["id"]]})
+        items = client.get("/v1/me/favorites?item_type=excerpt").get_json()["favorites"]
+        self.assertEqual(len(items), 2)
+        saved = next(item for item in items if item["id"] == favorite["id"])
+        self.assertEqual(saved["agreement_uuid"], context["agreement_uuid"])
+        self.assertEqual(saved["context"], context)
+        self.assertEqual(saved["note"], "Reviewed")
+        self.assertEqual([t["name"] for t in saved["tags"]], ["Review"])
+        sections = client.get("/v1/me/favorites?item_type=section").get_json()["favorites"]
+        self.assertEqual(sections, [])
+
+        other_reader = self.app.test_client()
+        other_token = self._create_user_and_bearer(email="reader@example.com")
+        other_reader.environ_base["HTTP_AUTHORIZATION"] = f"Bearer {other_token}"
+        other_items = other_reader.get("/v1/me/favorites?item_type=excerpt").get_json()
+        self.assertEqual(other_items["favorites"], [])
+        assert_error(self, other_reader.patch(path, json={"note": "Changed"}), 404, "not_found")
+
+    def test_excerpt_requires_a_valid_source_and_bounded_quote(self):
+        client = self._client_with_bearer()
+        context = {"agreement_uuid": "11111111-1111-1111-1111-111111111111", "quote": "Text"}
+        payload = {
+            "item_type": "excerpt",
+            "item_uuid": "22222222-2222-2222-2222-222222222222",
+        }
+        for invalid in (
+            payload,
+            {**payload, "context": None},
+            {**payload, "context": context, "item_uuid": "bad-id"},
+            {**payload, "context": {"quote": "No source"}},
+            {**payload, "context": {**context, "agreement_uuid": "bad-source"}},
+            {**payload, "context": {**context, "section_uuid": "bad-section"}},
+            {**payload, "context": {**context, "target": ["not text"]}},
+            {**payload, "context": {**context, "section_title": "x" * 1001}},
+            {**payload, "context": {**context, "unknown": "unexpected"}},
+            *(
+                {**payload, "context": {**context, "quote": quote}}
+                for quote in (None, 42, "", " \n\t ", "\x00", "x" * 20_001)
+            ),
+        ):
+            res = client.post("/v1/me/favorites", json=invalid)
+            assert_error(self, res, 400, "validation_error")
+        self.assertEqual(client.get("/v1/me/favorites").get_json()["favorites"], [])
+        self.assertEqual(
+            client.post("/v1/me/favorites", json={**payload, "context": context}).status_code,
+            201,
+        )
+
     def test_exists_lookup(self):
         client = self._client_with_bearer()
         starred = "22222222-2222-2222-2222-222222222222"

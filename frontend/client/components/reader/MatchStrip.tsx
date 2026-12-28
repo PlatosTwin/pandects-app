@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { ChevronLeft, ChevronRight, Loader2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -46,22 +46,15 @@ export function MatchStrip({
       role="region"
       aria-label="Search matches in this agreement"
       className={cn(
-        "flex h-10 items-center gap-1 rounded-lg border border-primary/20 bg-card pl-3 pr-1 text-sm shadow-raised",
+        "flex h-10 w-full min-w-0 items-center gap-1 rounded-lg border border-primary/20 bg-card pl-3 pr-1 text-sm shadow-raised md:w-[22rem]",
         className,
       )}
     >
-      <span className="flex min-w-0 flex-1 items-center gap-1.5" aria-live="polite">
-        {jumping ? (
-          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-primary" aria-hidden="true" />
-        ) : (
-          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-vermilion" aria-hidden="true" />
-        )}
-        <span className="shrink-0 font-medium text-primary">
-          {jumping ? "Jumping to" : "Matched"}
-        </span>
-        <span className="min-w-0 truncate font-medium text-foreground" title={label}>
+      <span className="flex min-w-0 flex-1 items-center gap-1.5" aria-live="polite" aria-atomic="true" aria-busy={jumping}>
+        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-vermilion" aria-hidden="true" />
+        <span className="shrink-0 font-medium text-primary">Matched</span>
+        <span className="min-w-0 flex-1 truncate font-medium tabular-nums text-foreground" title={label}>
           {label}
-          {jumping ? "…" : ""}
         </span>
         {position ? (
           <span className="shrink-0 tabular-nums text-muted-foreground">· {position}</span>

@@ -11,20 +11,18 @@ interface UseReaderFindOptions {
 }
 
 /**
- * The reader's find bar: open state, query, the search over the rendered
+ * The reader's find bar: open state, terms, the search over the rendered
  * text, and focus moves between the Find button and the input. Cmd+F (Ctrl+F
  * elsewhere) opens it; a second press while the input has focus falls
  * through to the browser's own find.
  */
 export function useReaderFind({ containerRef, topOffset, contentKey }: UseReaderFindOptions) {
   const [findOpen, setFindOpen] = useState(false);
-  const [findQuery, setFindQuery] = useState("");
   const findInputRef = useRef<HTMLInputElement>(null);
   const findButtonRef = useRef<HTMLButtonElement>(null);
 
   const find = useFindInDocument({
     containerRef,
-    query: findOpen ? findQuery : "",
     topOffset,
     contentKey,
   });
@@ -37,11 +35,12 @@ export function useReaderFind({ containerRef, topOffset, contentKey }: UseReader
     });
   }, []);
 
+  const { reset } = find;
   const closeFind = useCallback(() => {
     setFindOpen(false);
-    setFindQuery("");
+    reset();
     window.requestAnimationFrame(() => findButtonRef.current?.focus());
-  }, []);
+  }, [reset]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -57,8 +56,6 @@ export function useReaderFind({ containerRef, topOffset, contentKey }: UseReader
 
   return {
     findOpen,
-    findQuery,
-    setFindQuery,
     find,
     openFind,
     closeFind,

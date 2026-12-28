@@ -1,8 +1,14 @@
 """Schemas for favorites/projects/tags."""
 
-from marshmallow import Schema, fields, validate
+from marshmallow import Schema, fields, validate, validates_schema
 
-ITEM_TYPES = ("section", "agreement", "tax_clause")
+ITEM_TYPES = ("section", "agreement", "tax_clause", "excerpt")
+MAX_EXCERPT_LENGTH = 20_000
+_UUID = validate.Regexp(
+    r"(?i)^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\Z", error="Not a valid UUID."
+)
+_TEXT = validate.Regexp(r"^[^\x00\ud800-\udfff]*\Z", error="Invalid text.")
+_EXCERPT_LABEL = (validate.Length(max=1000), _TEXT)
 
 # Fixed palette: keeps tag visuals coherent across the app and avoids a11y traps
 # from arbitrary user-picked hex colors.
@@ -18,12 +24,50 @@ TAG_COLORS = (
 )
 
 
+class ExcerptContextSchema(Schema):
+    agreement_uuid = fields.Str(required=True, validate=_UUID)
+    section_uuid = fields.Str(allow_none=True, validate=_UUID)
+    quote = fields.Str(
+        required=True,
+        validate=[
+            validate.Length(max=MAX_EXCERPT_LENGTH),
+            _TEXT,
+            validate.Regexp(r"^\s*\S", error="Select nonempty text."),
+        ],
+    )
+    section_title = fields.Str(allow_none=True, validate=_EXCERPT_LABEL)
+    target = fields.Str(allow_none=True, validate=_EXCERPT_LABEL)
+    acquirer = fields.Str(allow_none=True, validate=_EXCERPT_LABEL)
+
+
+class _ExcerptSchema(Schema):
+    item_uuid = fields.Str(required=True, validate=_UUID)
+    context = fields.Nested(ExcerptContextSchema, required=True)
+
+
 class FavoriteCreateSchema(Schema):
     item_type = fields.Str(required=True, validate=validate.OneOf(ITEM_TYPES))
     item_uuid = fields.Str(required=True)
     project_id = fields.Str(required=False, allow_none=True)
     note = fields.Str(required=False, allow_none=True)
-    context = fields.Dict(required=False, allow_none=True)
+    context = fields.Dict(
+        required=False,
+        allow_none=True,
+        metadata={
+            "description": (
+                "Excerpts require agreement_uuid and a nonblank quote "
+                f"(up to {MAX_EXCERPT_LENGTH:,} characters). "
+                "Optional fields include section_uuid, section_title, target and acquirer."
+            )
+        },
+    )
+
+    @validates_schema
+    def validate_excerpt(self, data: dict[str, object], **_kwargs: object) -> None:
+        if data["item_type"] == "excerpt":
+            _ = _ExcerptSchema().load(
+                {"item_uuid": data["item_uuid"], "context": data.get("context")}
+            )
 
 
 class FavoriteUpdateSchema(Schema):

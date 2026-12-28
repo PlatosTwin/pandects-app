@@ -26,6 +26,16 @@ describe("favoriteHref", () => {
     expect(href).toBe("/agreements/agr-1?from=%2Ffavorites");
   });
 
+  it("opens an excerpt without a section at the agreement, keeping its text out of the URL", () => {
+    const href = favoriteHref({
+      ...base,
+      item_type: "excerpt",
+      item_uuid: "excerpt-1",
+      context: { agreement_uuid: "agr-1", quote: "Saved words" },
+    });
+    expect(href).toBe("/agreements/agr-1?from=%2Ffavorites");
+  });
+
   it("returns null without an agreement", () => {
     expect(
       favoriteHref({ ...base, agreement_uuid: null, item_type: "section", item_uuid: "s" } as Favorite),
@@ -135,8 +145,8 @@ describe("filterFavorites", () => {
 });
 
 describe("isFilter", () => {
-  it("accepts the four tab values only", () => {
-    for (const value of ["all", "section", "agreement", "tax_clause"]) {
+  it("accepts the tab values only", () => {
+    for (const value of ["all", "section", "excerpt", "agreement", "tax_clause"]) {
       expect(isFilter(value)).toBe(true);
     }
     expect(isFilter("deal")).toBe(false);

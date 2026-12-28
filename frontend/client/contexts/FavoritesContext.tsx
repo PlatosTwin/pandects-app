@@ -109,11 +109,13 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   // requested uuids via a ref.
   const [byType, setByType] = useState<Record<FavoriteItemType, StarMap>>({
     section: {},
+    excerpt: {},
     agreement: {},
     tax_clause: {},
   });
   const requestedRef = useRef<Record<FavoriteItemType, Set<string>>>({
     section: new Set(),
+    excerpt: new Set(),
     agreement: new Set(),
     tax_clause: new Set(),
   });
@@ -133,7 +135,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   const [stateUserId, setStateUserId] = useState<string | null>(userId);
   if (stateUserId !== userId) {
     setStateUserId(userId);
-    setByType({ section: {}, agreement: {}, tax_clause: {} });
+    setByType({ section: {}, excerpt: {}, agreement: {}, tax_clause: {} });
     setFavoriteTagsMap({});
     setTagsEnabled(false);
     setProjectsEnabled(false);
@@ -144,6 +146,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     lastUserRef.current = userId;
     requestedRef.current = {
       section: new Set(),
+      excerpt: new Set(),
       agreement: new Set(),
       tax_clause: new Set(),
     };

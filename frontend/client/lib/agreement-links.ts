@@ -13,6 +13,7 @@
 export type AgreementOriginKind =
   | "search"
   | "favorites"
+  | "excerpts"
   | "index"
   | "comparison"
   | "other";
@@ -106,6 +107,7 @@ export function safeOriginPath(value: string | null | undefined): string | null 
 }
 
 const ORIGIN_RULES: Array<{ test: RegExp; kind: AgreementOriginKind; label: string }> = [
+  { test: /^\/account\/excerpts(?:[/?#]|$)/, kind: "excerpts", label: "Back to Saved excerpts" },
   { test: /^\/search(?:[/?#]|$)/, kind: "search", label: "Back to Search" },
   { test: /^\/favorites(?:[/?#]|$)/, kind: "favorites", label: "Back to Favorites" },
   { test: /^\/agreement-index(?:[/?#]|$)/, kind: "index", label: "Back to Index" },

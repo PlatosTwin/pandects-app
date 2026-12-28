@@ -6,6 +6,9 @@ type Schemas = components["schemas"];
 
 export type FavoriteItemType = Schemas["FavoriteCreate"]["item_type"];
 
+/** Unicode code points, matching the excerpt limit in backend/schemas/favorites.py. */
+export const MAX_EXCERPT_LENGTH = 20_000;
+
 export const TAG_COLORS = [
   "slate",
   "red",
@@ -39,8 +42,11 @@ export type FavoriteUpsertResponse = Omit<Schemas["FavoriteCreateResponse"], "fa
   favorite: Favorite;
 };
 
-export async function listFavorites(): Promise<Favorite[]> {
-  const res = await apiGet<FavoritesListResponse>("v1/me/favorites");
+export async function listFavorites(itemType?: FavoriteItemType): Promise<Favorite[]> {
+  const res = await apiGet<FavoritesListResponse>(
+    "v1/me/favorites",
+    itemType ? { item_type: itemType } : undefined,
+  );
   return res.favorites;
 }
 

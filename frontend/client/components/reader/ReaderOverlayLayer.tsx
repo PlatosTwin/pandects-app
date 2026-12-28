@@ -109,7 +109,7 @@ export function ReaderOverlayLayer({
     // Hover previews are for fine pointers; on phones a card opens on tap,
     // as a sheet whose backdrop would otherwise read as the pointer leaving.
     const onPointerOver = (event: PointerEvent) => {
-      if (isMobile || event.pointerType === "touch") return;
+      if (isMobile || event.pointerType === "touch" || event.buttons || selectingText()) return;
       const target = targetOf(event);
       if (!target) return;
       if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
@@ -128,7 +128,18 @@ export function ReaderOverlayLayer({
       scheduleClose();
     };
 
+    const selectingText = () => {
+      const selection = window.getSelection();
+      return selection && !selection.isCollapsed && container.contains(selection.anchorNode);
+    };
+    const onSelectionChange = () => {
+      if (selectingText() && (openTimer.current !== null || activeRef.current)) close();
+    };
     const onClick = (event: MouseEvent) => {
+      if (event.detail && selectingText()) {
+        event.preventDefault();
+        return;
+      }
       // Cmd/Ctrl/Shift-click keeps the browser's own link handling (new tab).
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
         return;
@@ -170,11 +181,13 @@ export function ReaderOverlayLayer({
     container.addEventListener("pointerout", onPointerOut);
     container.addEventListener("click", onClick);
     container.addEventListener("focusin", onFocusIn);
+    document.addEventListener("selectionchange", onSelectionChange);
     return () => {
       container.removeEventListener("pointerover", onPointerOver);
       container.removeEventListener("pointerout", onPointerOut);
       container.removeEventListener("click", onClick);
       container.removeEventListener("focusin", onFocusIn);
+      document.removeEventListener("selectionchange", onSelectionChange);
       clearTimers();
     };
   }, [

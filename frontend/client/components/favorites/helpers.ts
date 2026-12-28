@@ -3,7 +3,7 @@ import type { Favorite } from "@/lib/favorites-api";
 
 import type { AgreementMetadata, FavoriteFilters, Filter } from "./types";
 
-const FILTERS: readonly string[] = ["all", "section", "agreement", "tax_clause"] satisfies Filter[];
+const FILTERS: readonly string[] = ["all", "section", "excerpt", "agreement", "tax_clause"] satisfies Filter[];
 
 export function isFilter(value: string): value is Filter {
   return FILTERS.includes(value);
@@ -102,7 +102,12 @@ export function favoriteHref(fav: Favorite, from: string = "/favorites"): string
   if (!agreementUuid) return null;
   return buildAgreementHref({
     agreementUuid,
-    sectionUuid: fav.item_type === "section" ? fav.item_uuid : null,
+    sectionUuid:
+      fav.item_type === "section"
+        ? fav.item_uuid
+        : fav.item_type === "excerpt"
+          ? contextString(fav, "section_uuid")
+          : null,
     from,
   });
 }
@@ -123,6 +128,7 @@ export function favoriteHeading(
       : null);
   if (ctxTarget && ctxAcquirer) return `${ctxTarget} — ${ctxAcquirer}`;
   if (ctxTarget || ctxAcquirer) return ctxTarget ?? ctxAcquirer ?? "";
+  if (fav.item_type === "excerpt") return "Agreement excerpt";
   return fav.item_uuid;
 }
 

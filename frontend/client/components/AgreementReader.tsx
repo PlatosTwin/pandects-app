@@ -27,6 +27,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { FindBar } from "@/components/reader/FindBar";
 import { MatchStrip } from "@/components/reader/MatchStrip";
 import { ReaderContents } from "@/components/reader/ReaderContents";
+import { ReaderExcerpts } from "@/components/reader/ReaderExcerpts";
 import { ReaderHeader, type AgreementTextSize } from "@/components/reader/ReaderHeader";
 import { ReaderDetails } from "@/components/reader/ReaderDetails";
 import { ReaderContentsPanel } from "@/components/reader/ReaderContentsPanel";
@@ -38,10 +39,13 @@ import { isTransactionChartsEnabled, transactionStructureHref } from "@/lib/tran
 import { SectionActions } from "@/components/reader/SectionActions";
 import {
   readContentsOpen,
+  readReadingOptions,
   readTermHighlightMode,
   writeContentsOpen,
+  writeReadingOptions,
   writeTermHighlightMode,
   type TermHighlightMode,
+  type ReadingOptions,
 } from "@/components/reader/reader-preferences";
 import { ReaderOverlayLayer } from "@/components/reader/ReaderOverlayLayer";
 import type { ReaderOverlay } from "@/lib/reader-index";
@@ -95,6 +99,7 @@ export function AgreementReader({
   const [detailsSheetOpen, setDetailsSheetOpen] = useState(false);
   const [showBodyOnly, setShowBodyOnly] = useState(false);
   const [textSize, setTextSize] = useState<AgreementTextSize>("medium");
+  const [readingOptions, setReadingOptions] = useState<ReadingOptions>(readReadingOptions);
   const [currentMatchUuid, setCurrentMatchUuid] = useState<string | null>(
     focusSectionUuid ?? null,
   );
@@ -216,8 +221,6 @@ export function AgreementReader({
   // ---- Find in agreement ----------------------------------------------------
   const {
     findOpen,
-    findQuery,
-    setFindQuery,
     find,
     openFind,
     closeFind,
@@ -354,8 +357,6 @@ export function AgreementReader({
   const findBar = (
     <FindBar
       ref={findInputRef}
-      query={findQuery}
-      onQueryChange={setFindQuery}
       onClose={closeFind}
       find={find}
       className={isDesktopContents ? "w-[min(24rem,38vw)]" : "flex-1"}
@@ -388,12 +389,27 @@ export function AgreementReader({
         onShowBodyOnlyChange={setShowBodyOnly}
         textSize={textSize}
         onTextSizeChange={setTextSize}
+        readingOptions={readingOptions}
+        onReadingOptionsChange={(options) => {
+          setReadingOptions(options);
+          writeReadingOptions(options);
+        }}
         hasOverlay={overlay !== null}
         termMode={termMode}
         onTermModeChange={setTermMode}
         breadcrumb={breadcrumb}
         onJumpToOutline={jumpToOutline}
         matchStrip={matchStrip}
+        excerpts={user && (
+          <ReaderExcerpts
+            key={JSON.stringify([user.id, agreementUuid])}
+            agreementUuid={agreementUuid}
+            target={target}
+            acquirer={acquirer}
+            contentRef={contentRef}
+            onGoToSection={scrollToSection}
+          />
+        )}
       />
 
       <section
@@ -433,7 +449,8 @@ export function AgreementReader({
                     agreementTextSizeClass,
                   )}
                   showBodyOnly={showBodyOnly}
-                  findQuery={find.appliedQuery}
+                  findTerms={find.appliedTerms}
+                  readingOptions={readingOptions}
                   searchPattern={searchPattern}
                   matchedSectionUuids={matchedSet}
                   currentMatchUuid={currentMatchUuid}

@@ -4,6 +4,8 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { decodeXmlEntities } from "@/lib/text-utils";
 import { splitSectionHeading } from "@/lib/section-heading";
+import { decorateReadingText } from "@/components/reader/reading-text";
+import type { ReadingOptions } from "@/components/reader/reader-preferences";
 import {
   TOC_SUBENTRY_START_RE,
   extractAgreementTocTextChunks,
@@ -11,7 +13,9 @@ import {
 } from "@/lib/agreement-toc-text";
 import { createSectionMatcher, markedSlice, type Hit, type SectionHits } from "@/components/reader/search-highlights";
 import {
-  buildFindRegex,
+  buildFindPatterns,
+  type FindPattern,
+  type FindTerm,
   renderFindHighlights,
 } from "@/components/reader/find-highlight";
 import {
@@ -40,11 +44,11 @@ interface XMLRendererProps {
   isMobile?: boolean;
   showBodyOnly?: boolean;
   /**
-   * Find-in-document query. Every hit in rendered text and headings is
+   * Find-in-document terms, selected term first. Every hit in rendered text and headings is
    * wrapped in `<mark data-find-hit>`; collapsed sections render expanded
    * while a query is active so every hit is in the DOM.
    */
-  findQuery?: string;
+  findTerms?: readonly FindTerm[];
   /** Keyword search marks are distinct from the reader's own Find results. */
   searchPattern?: RegExp | null;
   /** Sections that matched the originating search. */
@@ -65,6 +69,7 @@ interface XMLRendererProps {
    */
   readerIndex?: ReaderIndex | null;
   termMode?: TermHighlightMode;
+  readingOptions?: ReadingOptions;
   /** Called with the overlay built from `readerIndex` (null without one). */
   onOverlayChange?: (overlay: ReaderOverlay | null) => void;
 }
@@ -87,11 +92,10 @@ interface SharedNodeProps {
   meta: Map<XMLNode, XmlNodeMeta>;
   collapsedTags: ReadonlySet<string>;
   onToggleCollapse: (tagId: string) => void;
-  findQuery: string;
-  findRegex: RegExp | null;
+  findPatterns: FindPattern[] | null;
   matchSection: ((section: XMLNode) => SectionHits) | null;
   hits?: SectionHits;
-  /** Nodes whose subtree contains a hit for `findRegex` (see collectFindHitNodes). */
+  /** Nodes whose subtree contains a hit for `findPatterns` (see collectFindHitNodes). */
   findHitNodes: ReadonlySet<XMLNode>;
   matchedSectionUuids: ReadonlySet<string>;
   currentMatchUuid: string | null;
@@ -100,6 +104,7 @@ interface SharedNodeProps {
   /** `<text>` tag node -> anchor key, only while there is an overlay. */
   anchorKeys: Map<XMLNode, string> | null;
   termMode: TermHighlightMode;
+  readingOptions?: ReadingOptions;
 }
 
 interface XMLNodeViewProps extends SharedNodeProps {
@@ -157,7 +162,7 @@ function renderAgreementTableOfContents(
               key={`toc-heading-${rowIndex}`}
               className="pt-4 text-center text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground first:pt-0"
             >
-              {renderFindHighlights(row.text, shared.findRegex)}
+              {renderFindHighlights(row.text, shared.findPatterns)}
             </div>
           );
         }
@@ -166,7 +171,7 @@ function renderAgreementTableOfContents(
         const isArticle = /^ARTICLE\b/i.test(row.text);
         // Smart reader: an entry that names an article or section links to it.
         const outlineId = shared.overlay ? tocEntryOutlineId(shared.overlay, row.text) : null;
-        const entryText = renderFindHighlights(row.text, shared.findRegex);
+        const entryText = renderFindHighlights(row.text, shared.findPatterns);
 
         return (
           <div
@@ -243,8 +248,7 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
     meta,
     collapsedTags,
     onToggleCollapse,
-    findQuery,
-    findRegex,
+    findPatterns,
     matchSection,
     hits,
     findHitNodes,
@@ -254,11 +258,13 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
     overlay,
     anchorKeys,
     termMode,
+    readingOptions,
   } = props;
 
   if (node.type === "text") {
     const marks = hits?.get(node);
     const text = anchorText(node.content);
+    const rendered = marks ? markedSlice(text, marks) : renderFindHighlights(text, findPatterns);
     return (
       <span
         className={cn(
@@ -267,7 +273,7 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
             : "whitespace-pre-wrap wrap-break-word wrap-anywhere",
         )}
       >
-        {marks ? markedSlice(text, marks) : renderFindHighlights(text, findRegex)}
+        {parentTagName === "text" ? decorateReadingText(text, rendered, readingOptions) : rendered}
       </span>
     );
   }
@@ -291,8 +297,7 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
     meta,
     collapsedTags,
     onToggleCollapse,
-    findQuery,
-    findRegex,
+    findPatterns,
     matchSection,
     hits,
     findHitNodes,
@@ -302,6 +307,7 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
     overlay,
     anchorKeys,
     termMode,
+    readingOptions,
   };
 
   if (node.tagName === "metadata") {
@@ -313,7 +319,7 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
     // gets its term and cross-reference spans, except while find is open
     // (find marks win).
     const anchor = anchorKeys?.get(node);
-    const ranges = anchor && !findRegex ? overlay?.rangesByKey.get(anchor) : undefined;
+    const ranges = anchor && !findPatterns ? overlay?.rangesByKey.get(anchor) : undefined;
     const [first, ...rest] = node.children ?? [];
     const paragraph = cn(
       "my-3 leading-relaxed last:mb-0",
@@ -321,6 +327,8 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
         "pl-[1.75em] -indent-[1.75em]",
     );
     if (ranges && first?.type === "text") {
+      const text = anchorText(first.content);
+      const rendered = renderOverlayText(text, ranges, overlay!, termMode, hits?.get(first));
       return (
         <div className={paragraph} data-anchor={anchor}>
           <span
@@ -330,7 +338,7 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
                 : "whitespace-pre-wrap wrap-break-word wrap-anywhere"
             }
           >
-            {renderOverlayText(anchorText(first.content), ranges, overlay!, termMode, hits?.get(first))}
+            {decorateReadingText(text, rendered, readingOptions)}
           </span>
           {renderNodeList(rest, depth + 1, node.tagName, shared)}
         </div>
@@ -393,7 +401,7 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
     const isCurrentMatch = sectionUuid != null && currentMatchUuid === sectionUuid;
     const isMatched = isCurrentMatch || (sectionUuid != null && matchedSectionUuids.has(sectionUuid));
     // When Find matches the printed prefix, show the full original heading.
-    const heading = isSection && !(findRegex && regexHits(findRegex, title))
+    const heading = isSection && !(findPatterns && hasFindHit(findPatterns, title))
       ? splitSectionHeading(title)
       : { number: "", title };
     if (isSection) {
@@ -435,7 +443,7 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
                   {heading.number}
                 </span>
               ) : null}
-              {renderFindHighlights(heading.title, findRegex)}
+              {renderFindHighlights(heading.title, findPatterns)}
             </HeadingTag>
             {isMatched ? (
               <span className="sr-only">{isCurrentMatch ? "Current match" : "Matched"}</span>
@@ -510,11 +518,11 @@ function renderOverlayText(
   return out;
 }
 
-function regexHits(regex: RegExp, text: string): boolean {
-  regex.lastIndex = 0;
-  const hit = regex.test(text);
-  regex.lastIndex = 0;
-  return hit;
+function hasFindHit(patterns: FindPattern[], text: string): boolean {
+  return patterns.some(({ regex }) => {
+    regex.lastIndex = 0;
+    return regex.test(text);
+  });
 }
 
 const EMPTY_NODE_SET: ReadonlySet<XMLNode> = new Set<XMLNode>();
@@ -522,16 +530,16 @@ const EMPTY_NODE_SET: ReadonlySet<XMLNode> = new Set<XMLNode>();
 /** Every node (text leaf or tag) whose rendered subtree contains a find hit. */
 function collectFindHitNodes(
   nodes: XMLNode[],
-  regex: RegExp | null,
+  patterns: FindPattern[] | null,
 ): ReadonlySet<XMLNode> {
-  if (!regex) return EMPTY_NODE_SET;
+  if (!patterns) return EMPTY_NODE_SET;
   const hits = new Set<XMLNode>();
   const visit = (node: XMLNode): boolean => {
     let hit = false;
     if (node.type === "text") {
-      hit = regexHits(regex, anchorText(node.content));
+      hit = hasFindHit(patterns, anchorText(node.content));
     } else {
-      if (node.title && regexHits(regex, decodeXmlEntities(node.title))) hit = true;
+      if (node.title && hasFindHit(patterns, decodeXmlEntities(node.title))) hit = true;
       for (const child of node.children ?? []) {
         if (visit(child)) hit = true;
       }
@@ -562,12 +570,13 @@ function xmlNodeViewPropsEqual(
     prev.overlay !== next.overlay ||
     prev.matchSection !== next.matchSection ||
     prev.hits !== next.hits ||
-    prev.termMode !== next.termMode
+    prev.termMode !== next.termMode ||
+    prev.readingOptions !== next.readingOptions
   ) {
     return false;
   }
 
-  if (prev.findQuery !== next.findQuery) {
+  if (prev.findPatterns !== next.findPatterns) {
     // Only subtrees holding a hit for the old or new query re-render, so a
     // query change on a long agreement touches a few paths, not every node.
     if (prev.findHitNodes.has(next.node) || next.findHitNodes.has(next.node)) {
@@ -607,7 +616,7 @@ export function XMLRenderer({
   className,
   isMobile = false,
   showBodyOnly = false,
-  findQuery = "",
+  findTerms,
   searchPattern = null,
   matchedSectionUuids,
   currentMatchUuid = null,
@@ -615,6 +624,7 @@ export function XMLRenderer({
   renderSectionActions,
   readerIndex = null,
   termMode = "distinctive",
+  readingOptions,
   onOverlayChange,
 }: XMLRendererProps) {
   const [collapsedTags, setCollapsedTags] = useState<Set<string>>(new Set());
@@ -683,18 +693,17 @@ export function XMLRenderer({
     }
   }
 
-  const normalizedFindQuery = findQuery.trim();
   const matchSection = useMemo(
     () => searchPattern ? createSectionMatcher(searchPattern) : null,
     [searchPattern],
   );
-  const findRegex = useMemo(
-    () => buildFindRegex(normalizedFindQuery),
-    [normalizedFindQuery],
+  const findPatterns = useMemo(
+    () => buildFindPatterns(findTerms),
+    [findTerms],
   );
   const findHitNodes = useMemo(
-    () => collectFindHitNodes(parsedXML, findRegex),
-    [findRegex, parsedXML],
+    () => collectFindHitNodes(parsedXML, findPatterns),
+    [findPatterns, parsedXML],
   );
 
   const toggleCollapse = useCallback((tagId: string) => {
@@ -729,11 +738,10 @@ export function XMLRenderer({
     meta,
     // While find is active every section renders expanded so every hit is in
     // the DOM; the user's collapse state comes back when find closes.
-    collapsedTags: findRegex ? EMPTY_SET : collapsedTags,
+    collapsedTags: findPatterns ? EMPTY_SET : collapsedTags,
     onToggleCollapse: toggleCollapse,
-    findQuery: normalizedFindQuery,
-    findRegex,
-    matchSection: findRegex ? null : matchSection,
+    findPatterns,
+    matchSection: findPatterns ? null : matchSection,
     findHitNodes,
     matchedSectionUuids: matchedSectionUuids ?? EMPTY_SET,
     currentMatchUuid,
@@ -741,6 +749,7 @@ export function XMLRenderer({
     overlay,
     anchorKeys,
     termMode,
+    readingOptions,
   };
 
   return (

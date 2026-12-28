@@ -16,6 +16,7 @@ vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: mocks.toast }) }
 vi.mock("@/lib/favorites-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/favorites-api")>()),
   listFavorites: vi.fn(),
+  patchFavorite: vi.fn(),
   listFavoriteProjects: vi.fn(async () => []),
 }));
 vi.mock("@/components/favorites/api", () => ({
@@ -123,6 +124,50 @@ describe("Favorites page", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(screen.getByText("1 of 2 shown")).toBeTruthy();
+  });
+
+  it("shows a complete excerpt, links to its source section and edits its separate note", async () => {
+    const quote = "The parties agree that\n" + "this clause shall survive. ".repeat(12) + "<end>";
+    const excerpt = fav({
+      id: "excerpt",
+      item_type: "excerpt",
+      item_uuid: "selection-id",
+      agreement_uuid: "agr-1",
+      context: {
+        agreement_uuid: "agr-1",
+        section_uuid: "sec-1",
+        section_title: "Survival",
+        target: "Acme",
+        quote,
+      },
+      note: "Compare",
+      tags: [{ id: "tag", name: "Review", color: "amber" }],
+    });
+    api.listFavorites.mockResolvedValue([fav({ id: "a" }), excerpt]);
+    api.patchFavorite.mockResolvedValueOnce({ favorite: { ...excerpt, note: "Reviewed" } });
+    await renderPage();
+    const tab = screen.getByRole("tab", { name: "Excerpts (1)" });
+    fireEvent.mouseDown(tab);
+    fireEvent.click(tab);
+    expect(await screen.findByText("1 of 2 shown")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Acme" })).toBeTruthy();
+    expect(screen.getByText("Survival")).toBeTruthy();
+    expect(screen.getByRole("blockquote").textContent).toBe(quote);
+    expect(screen.getByText("Review")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open" }).getAttribute("href")).toBe(
+      "/agreements/agr-1?from=%2Ffavorites&focusSectionUuid=sec-1",
+    );
+    fireEvent.click(screen.getByText("Compare"));
+    fireEvent.change(screen.getByRole("textbox", { name: "Note for Acme" }), {
+      target: { value: "Reviewed" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Reviewed")).toBeTruthy();
+    expect(api.patchFavorite).toHaveBeenCalledWith("excerpt", { note: "Reviewed" });
+    fireEvent.click(screen.getByRole("button", { name: "Remove favorite" }));
+    expect(screen.getByRole("alertdialog").textContent).toContain("Saved excerpts");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("blockquote").textContent).toBe(quote);
   });
 
   it("shows one toast and an empty list when loading fails", async () => {

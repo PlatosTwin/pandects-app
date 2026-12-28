@@ -4,6 +4,9 @@ import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { XMLRenderer } from "./XMLRenderer";
+import type { FindTerm } from "./reader/find-highlight";
+
+const findTerm = (query: string): FindTerm => ({ id: 1, query, color: "Gold" });
 
 describe("XMLRenderer table of contents rendering", () => {
   it("normalizes TOC rows from nested text tags", () => {
@@ -290,7 +293,7 @@ describe("XMLRenderer reader markers", () => {
   it("keeps the same spaces and line breaks while searching and using Find", () => {
     const xmlContent = '<document><body><section uuid="s1" title="1.1 Test">' +
       '<text>First\r\nSecond&#160;line.</text></section></body></document>';
-    for (const options of [{}, { searchPattern: /second line/gi }, { findQuery: "second line" }]) {
+    for (const options of [{}, { searchPattern: /second line/gi }, { findTerms: [findTerm("second line")] }]) {
       const html = renderToStaticMarkup(createElement(XMLRenderer, {
         xmlContent,
         matchedSectionUuids: new Set(["s1"]),
@@ -308,7 +311,7 @@ describe("XMLRenderer reader markers", () => {
         xmlContent: AGREEMENT_FIXTURE,
         matchedSectionUuids: new Set(["s-1"]),
         searchPattern: /merger/gi,
-        findQuery: "Section 1.1",
+        findTerms: [findTerm("Section 1.1")],
       }),
     );
     const doc = new DOMParser().parseFromString(html, "text/html");
@@ -332,7 +335,7 @@ describe("XMLRenderer reader markers", () => {
 
   it("highlights find hits only where the query occurs", () => {
     const html = renderToStaticMarkup(
-      createElement(XMLRenderer, { xmlContent: xml, findQuery: "beta" }),
+      createElement(XMLRenderer, { xmlContent: xml, findTerms: [findTerm("beta")] }),
     );
     expect(html.match(/<mark /g)).toHaveLength(1);
     expect(html).toContain(">Beta</mark>");

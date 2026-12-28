@@ -28,3 +28,24 @@ export function readTermHighlightMode(): TermHighlightMode {
 export function writeTermHighlightMode(mode: TermHighlightMode): void {
   writeLocalStorage(TERM_HIGHLIGHT_KEY, mode);
 }
+
+export interface ReadingOptions {
+  parentheticals: "normal" | "fade" | "accent";
+  largePeriods: boolean;
+}
+
+const PARENTHETICALS_KEY = "pandects.reader.parentheticals";
+const LARGE_PERIODS_KEY = "pandects.reader.largePeriods";
+
+export function readReadingOptions(): ReadingOptions {
+  const stored = readLocalStorage(PARENTHETICALS_KEY);
+  return {
+    parentheticals: stored === "fade" || stored === "accent" ? stored : "normal",
+    largePeriods: readLocalStorage(LARGE_PERIODS_KEY) === "1",
+  };
+}
+
+export function writeReadingOptions(options: ReadingOptions): void {
+  writeLocalStorage(PARENTHETICALS_KEY, options.parentheticals);
+  writeLocalStorage(LARGE_PERIODS_KEY, options.largePeriods ? "1" : "0");
+}
