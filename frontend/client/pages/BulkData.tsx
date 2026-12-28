@@ -12,11 +12,8 @@ import { published } from "@/lib/published-release";
 import { useDumps } from "@/hooks/use-insights";
 import type { DumpInfo } from "@shared/insights";
 import { trackEvent } from "@/lib/analytics";
-import { downloadBlob } from "@/lib/csv-export";
-import { logger } from "@/lib/logger";
-import { toast } from "@/hooks/use-toast";
 import { PageShell } from "@/components/PageShell";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ErrorState } from "@/components/StateMessage";
 import { CopyButton, useCopyToClipboard } from "@/components/ui/copy-button";
@@ -35,37 +32,6 @@ import {
 // Fill the first screen of history so Usage stays below it while the list loads.
 const historySkeletonRows = Array.from({ length: 8 }, (_, index) => index);
 
-const downloadManifest = async (url: string) => {
-  try {
-    const res = await fetch(url);
-    if (!res.ok) {
-      trackEvent("api_error", {
-        endpoint: "bulk/manifest",
-        status: res.status,
-      });
-      throw new Error(`HTTP ${res.status}`);
-    }
-    const blob = await res.blob();
-    downloadBlob(blob, url.split("/").pop()!);
-  } catch (e) {
-    if (import.meta.env.DEV) {
-      logger.error("Failed to download manifest", e);
-    }
-    trackEvent("api_error", {
-      endpoint: "bulk/manifest",
-      kind:
-        e instanceof TypeError && e.message.includes("fetch")
-          ? "network"
-          : "unknown",
-    });
-    toast({
-      title: "Download failed",
-      description: "Could not download the manifest. Try again.",
-      variant: "destructive",
-    });
-  }
-};
-
 function trackDownload(dump: DumpInfo, downloadType: "sql" | "manifest") {
   trackEvent("bulk_download_click", {
     download_type: downloadType,
@@ -80,10 +46,33 @@ function trackDownload(dump: DumpInfo, downloadType: "sql" | "manifest") {
   }
 }
 
-function saveManifest(dump: DumpInfo) {
-  if (!dump.manifest) return;
-  trackDownload(dump, "manifest");
-  void downloadManifest(dump.manifest);
+function ManifestLink({ dump, latest = false }: { dump: DumpInfo | null; latest?: boolean }) {
+  // The public bucket serves JSON for navigation, without cross-origin fetch access.
+  return (
+    <a
+      className={latest
+        ? "data-access aria-disabled:opacity-50"
+        : buttonVariants({ variant: "ghost", size: "sm", className: "aria-disabled:opacity-50" })}
+      href={dump?.manifest ?? undefined}
+      onClick={() => dump?.manifest && trackDownload(dump, "manifest")}
+      role={dump?.manifest ? undefined : "link"}
+      aria-disabled={!dump?.manifest}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label="Manifest (opens in a new tab)"
+    >
+      {latest ? (
+        <>
+          <FileJson aria-hidden="true" />
+          <span>
+            <strong>Manifest</strong>
+            <small>File details and checksum as JSON</small>
+          </span>
+        </>
+      ) : "Manifest"}
+      <ArrowUpRight aria-hidden="true" />
+    </a>
+  );
 }
 
 function LatestActions({ dump, onCopied }: { dump: DumpInfo | null; onCopied: (ok: boolean) => void }) {
@@ -109,20 +98,7 @@ function LatestActions({ dump, onCopied }: { dump: DumpInfo | null; onCopied: (o
         </span>
         <ArrowUpRight aria-hidden="true" />
       </a>
-      <button
-        type="button"
-        className="data-access disabled:opacity-50"
-        disabled={!dump?.manifest}
-        onClick={() => dump && saveManifest(dump)}
-        aria-label="Manifest"
-      >
-        <FileJson aria-hidden="true" />
-        <span>
-          <strong>Manifest</strong>
-          <small>File details and checksum as JSON</small>
-        </span>
-        <ArrowDownToLine aria-hidden="true" />
-      </button>
+      <ManifestLink dump={dump} latest />
       <button
         type="button"
         className="data-access disabled:opacity-50"
@@ -162,17 +138,20 @@ function DumpActions({ dump, className }: { dump: DumpInfo; className: string })
         </a>
       </Button>
 
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        disabled={!dump.manifest}
-        onClick={() => saveManifest(dump)}
-      >
-        Manifest
-      </Button>
+      <ManifestLink dump={dump} />
     </div>
   );
+}
+
+function downloadAndVerify(dump: DumpInfo | null, platform: "macOS" | "Linux") {
+  // Only interpolate a fixed public URL and a validated digest into shell input.
+  if (!dump?.sha256 || !/^[0-9a-f]{64}$/.test(dump.sha256)
+    || !/^public_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}$/.test(dump.timestamp)) return null;
+
+  const file = `${dump.timestamp}.sql.gz`;
+  if (dump.sql !== `https://bulk.pandects.org/dumps/${file}`) return null;
+  const check = platform === "macOS" ? "shasum -a 256" : "sha256sum";
+  return `curl -fLO ${dump.sql} && echo '${dump.sha256}  ${file}' | ${check} -c -`;
 }
 
 interface UsageCommand {
@@ -222,7 +201,6 @@ export default function BulkData() {
   const {
     dumps,
     latestSha256,
-    latestSqlUrl,
     isLoading: loading,
     error,
     apiError,
@@ -250,33 +228,18 @@ export default function BulkData() {
   const version = loading ? published?.version : latestDatedTwin?.timestamp;
 
   const apiCommand = `curl ${API_BASE_URL}/v1/dumps`;
-  const wgetCommand = latestSqlUrl
-    ? `wget ${latestSqlUrl}`
-    : loading
-      ? "Loading latest URL..."
-      : "wget <latest SQL URL>";
-  const checksumCommand = latestSha256
-    ? `echo "${latestSha256}  latest.sql.gz" | sha256sum -c -`
-    : loading
-      ? "Loading latest SHA256..."
-      : 'echo "<SHA256>  latest.sql.gz" | sha256sum -c -';
   const usageCommands: UsageCommand[] = [
-    {
-      id: "wget",
-      caption: "Download latest version with wget",
-      code: wgetCommand,
-      copyLabel: "Copy wget command for latest SQL",
-      ready: Boolean(latestSqlUrl),
-      copyTarget: "wget_latest",
-    },
-    {
-      id: "checksum",
-      caption: "Verify the checksum",
-      code: checksumCommand,
-      copyLabel: "Copy checksum verification command",
-      ready: Boolean(latestSha256),
-      copyTarget: "checksum_verify_latest",
-    },
+    ...(["macOS", "Linux"] as const).map((platform) => {
+      const command = downloadAndVerify(latestDatedTwin, platform);
+      return {
+        id: platform,
+        caption: `Download and verify on ${platform}`,
+        code: command ?? (loading ? "Loading release…" : "Verified download unavailable."),
+        copyLabel: `Copy download and verification command for ${platform}`,
+        ready: !!command,
+        copyTarget: "checksum_verify_latest",
+      };
+    }),
     {
       id: "api",
       caption: "Pull metadata for all dumps via API",
@@ -332,6 +295,9 @@ export default function BulkData() {
                     )}
                   </dd>
                 </dl>
+                <a className="mt-4 inline-block text-sm underline underline-offset-4" href="#bulk-usage-heading">
+                  Download and verify on macOS or Linux
+                </a>
               </>
             ) : null}
           </div>

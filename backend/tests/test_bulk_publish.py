@@ -2,9 +2,8 @@
 
 r2_publish.py holds the Python steps of bulk/push_to_r2.sh. A real push needs
 the local MariaDB and R2, so these tests drive it with a fake R2 client and a
-fake database cursor. The golden manifests below are the exact bytes that the
-shell heredocs wrote before the code moved into r2_publish.py, for the same
-inputs; the restore and the public site read these files.
+fake database cursor. The golden manifests below pin the public download
+format and the private restore format.
 """
 
 from __future__ import annotations
@@ -21,7 +20,7 @@ from argparse import Namespace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _BULK_DIR = _REPO_ROOT / "bulk"
@@ -31,6 +30,7 @@ if str(_BULK_DIR) not in sys.path:
 
 import bulk_common  # noqa: E402  # pyright: ignore[reportMissingImports]
 import r2_publish  # noqa: E402  # pyright: ignore[reportMissingImports]
+import verify_public_dumps as checks  # noqa: E402  # pyright: ignore[reportMissingImports]
 
 _TS = "2026-12-14_15-00-00"
 _FIXED_GMTIME = time.struct_time((2026, 12, 14, 15, 0, 0, 0, 348, 0))
@@ -40,8 +40,8 @@ _GOLDEN_DUMP_MANIFEST = """{
   "timestamp": "2026-12-14T15:00:00Z",
   "size_bytes": 18,
   "sha256": "0e819a857c4a687d1b02909be3e9bd0c8ef34fbce438da222110f024ee3dc26e",
-  "download_url": "https://7b5e7846d94ee35b35e21999fc4fad5b.r2.cloudflarestorage.com/pandects-bulk/dumps/public_2026-12-14_15-00-00.sql.gz",
-  "checksum_url": "https://7b5e7846d94ee35b35e21999fc4fad5b.r2.cloudflarestorage.com/pandects-bulk/dumps/public_2026-12-14_15-00-00.sql.gz.sha256",
+  "download_url": "https://bulk.pandects.org/dumps/public_2026-12-14_15-00-00.sql.gz",
+  "checksum_url": "https://bulk.pandects.org/dumps/public_2026-12-14_15-00-00.sql.gz.sha256",
   "download_url_dev": "https://bulk.pandects.org/dumps/public_2026-12-14_15-00-00.sql.gz",
   "checksum_url_dev": "https://bulk.pandects.org/dumps/public_2026-12-14_15-00-00.sql.gz.sha256",
   "changelog_key": "dumps/changelog_2026-12-14_15-00-00.json",
@@ -119,6 +119,7 @@ _GOLDEN_LOGICAL_MANIFEST_NO_PRIVATE = """{
 class _FakeR2Client:
     def __init__(self) -> None:
         self.calls: list[tuple[Any, ...]] = []
+        self.files: dict[str, bytes] = {}
 
     def upload_file(
         self,
@@ -129,11 +130,13 @@ class _FakeR2Client:
         Callback: Any = None,
     ) -> None:
         data = Path(Filename).read_bytes()
+        self.files[Key] = data
         self.calls.append(("upload", Bucket, Key, ExtraArgs, Callback is not None))
         if Callback is not None:
             Callback(len(data))
 
     def copy_object(self, **kwargs: Any) -> None:
+        self.files[kwargs["Key"]] = self.files[kwargs["CopySource"]["Key"]]
         self.calls.append(
             (
                 "copy",
@@ -144,6 +147,18 @@ class _FakeR2Client:
             )
         )
 
+    def put_object(self, **kwargs: Any) -> None:
+        self.files[kwargs["Key"]] = kwargs["Body"]
+        self.calls.append(("put", kwargs["Bucket"], kwargs["Key"], kwargs["ACL"]))
+
+    def read_public(self, name: str, *, expected_size: int | None = None) -> bytes:
+        body = self.files[f"dumps/{name}"]
+        if expected_size is not None:
+            if len(body) != expected_size:
+                raise ValueError(f"Wrong size for {name}")
+            return b""
+        return body
+
 
 def _write_artifacts(folder: Path, *, private: bool) -> Namespace:
     logical = folder / f"logical_backup_{_TS}.tar.gz"
@@ -153,7 +168,7 @@ def _write_artifacts(folder: Path, *, private: bool) -> Namespace:
     dump = folder / f"public_{_TS}.sql.gz"
     dump.write_bytes(b"public dump bytes\n")
     dump_checksum = folder / f"public_{_TS}.sql.gz.sha256"
-    dump_checksum.write_text("checksum of dump\n")
+    dump_checksum.write_text(f"{hashlib.sha256(dump.read_bytes()).hexdigest()}  {dump.name}\n")
     private_counts = folder / "private_counts.json"
     restore_counts = folder / "restore_counts.json"
     if private:
@@ -191,6 +206,7 @@ class UploadTests(unittest.TestCase):
         client = _FakeR2Client()
         with (
             patch.object(r2_publish.time, "gmtime", return_value=_FIXED_GMTIME),
+            patch.object(checks, "_read", side_effect=client.read_public),
             patch("sys.stdout"),
         ):
             r2_publish.upload(args, client=client)
@@ -249,10 +265,32 @@ class UploadTests(unittest.TestCase):
                 ),
                 copy(logical_manifest_key, "logical_backups/latest.json", "private"),
                 copy(dump_key, "dumps/latest.sql.gz", "public-read"),
-                copy(f"{dump_key}.sha256", "dumps/latest.sql.gz.sha256", "public-read"),
+                ("put", bucket, "dumps/latest.sql.gz.sha256", "public-read"),
                 copy(f"{dump_key}.manifest.json", "dumps/latest.json", "public-read"),
             ],
         )
+
+        digest = json.loads(_GOLDEN_DUMP_MANIFEST)["sha256"]
+        self.assertEqual(client.files[f"{dump_key}.sha256"], f"{digest}  public_{_TS}.sql.gz\n".encode())
+        self.assertEqual(client.files["dumps/latest.sql.gz.sha256"], f"{digest}  latest.sql.gz\n".encode())
+
+    def test_failed_dated_check_stops_before_any_pointer_moves(self) -> None:
+        with TemporaryDirectory() as tmpdir, patch("sys.stdout"):
+            args = _write_artifacts(Path(tmpdir), private=True)
+            client = _FakeR2Client()
+            with patch.object(checks, "_read", side_effect=ValueError("HTTP 403")):
+                with self.assertRaisesRegex(ValueError, "HTTP 403"):
+                    r2_publish.upload(args, client=client)
+            self.assertFalse(any("/latest." in key for key in client.files))
+
+    def test_path_in_checksum_never_reaches_public_bucket(self) -> None:
+        with TemporaryDirectory() as tmpdir, patch("sys.stdout"):
+            args = _write_artifacts(Path(tmpdir), private=True)
+            args.sql_checksum.write_text(args.sql_checksum.read_text().replace("  ", "  /tmp/"))
+            client = _FakeR2Client()
+            with self.assertRaisesRegex(ValueError, "filename"):
+                r2_publish.upload(args, client=client)
+            self.assertFalse(any(key.startswith("dumps/") for key in client.files))
 
     def test_upload_changelog_uploads_then_points_changelog_json(self) -> None:
         with TemporaryDirectory() as tmpdir:
@@ -639,6 +677,101 @@ class OptionFileTests(unittest.TestCase):
                 bulk_common.write_private_file(path, "y")
 
 
+class VerifyPublicTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.client = Mock()
+        self.files = _FakeR2Client()
+        self.manifest = json.loads(_GOLDEN_DUMP_MANIFEST)
+        digest = self.manifest["sha256"]
+        self.current = self.manifest["filename"]
+        self.older = self.current.replace("2026", "2025")
+        # The oldest dump predates the changelog.
+        self.files.files["dumps/changelog.json"] = json.dumps({
+            "releases": [{"dump_key": "dumps/" + self.current, "dump_sha256": digest}]
+        }).encode()
+        pages = []
+        for name in [self.older, self.current, "latest.sql.gz"]:
+            key = "dumps/" + name
+            pages.append({"Contents": [{"Key": key, "Size": 18}]})
+            self.files.files[key] = b"public dump bytes\n"
+            self.files.files[key + ".sha256"] = f"{digest}  {name}\n".encode()
+            if name != "latest.sql.gz":
+                self.files.files[key + ".manifest.json"] = (
+                    _GOLDEN_DUMP_MANIFEST.replace(self.current, name).encode()
+                )
+        self.files.files["dumps/latest.json"] = _GOLDEN_DUMP_MANIFEST.encode()
+        self.client.get_paginator.return_value.paginate.return_value = pages
+
+    def verify(self, snapshot: Path | None = None) -> None:
+        with patch.object(checks, "_read", side_effect=self.files.read_public), patch("sys.stdout"):
+            checks.verify_public_dumps(self.client, snapshot_out=snapshot)
+
+    def test_snapshot_is_newest_first_and_only_written_after_all_checks(self) -> None:
+        with TemporaryDirectory() as folder:
+            snapshot = Path(folder) / "snapshot.json"
+            self.verify(snapshot)
+            expected = [
+                {"timestamp": name.removesuffix(".sql.gz"), "sha256": self.manifest["sha256"], "size_bytes": 18}
+                for name in (self.current, self.older)
+            ]
+            self.assertEqual(snapshot.read_text(), json.dumps(expected, indent=2) + "\n")
+            snapshot.write_text("previous snapshot")
+            self.files.files["dumps/latest.sql.gz.sha256"] = b"bad checksum\n"
+            with self.assertRaisesRegex(ValueError, "latest.sql.gz"):
+                self.verify(snapshot)
+            self.assertEqual(snapshot.read_text(), "previous snapshot")
+
+    def test_all_pages_and_dumps_older_than_the_changelog_are_checked(self) -> None:
+        self.verify()
+        self.files.files[f"dumps/{self.older}.sha256"] = b"wrong\n"
+        with self.assertRaisesRegex(ValueError, "2025"):
+            self.verify()
+
+    def test_stale_alias_fails_even_with_a_matching_size(self) -> None:
+        self.files.files["dumps/latest.json"] = self.files.files[f"dumps/{self.older}.manifest.json"]
+        with self.assertRaisesRegex(ValueError, "Latest manifest"):
+            self.verify()
+
+    def test_metadata_without_a_sql_download_fails_even_before_changelog(self) -> None:
+        pages = self.client.get_paginator.return_value.paginate.return_value
+        pages[0]["Contents"][0]["Key"] += ".sha256"
+        with self.assertRaisesRegex(ValueError, "Missing SQL download"):
+            self.verify()
+
+    def test_r2_listing_and_release_hash_must_match_what_users_receive(self) -> None:
+        pages = self.client.get_paginator.return_value.paginate.return_value
+        pages[0]["Contents"][0]["Size"] = 17
+        with self.assertRaisesRegex(ValueError, "R2 size mismatch"):
+            self.verify()
+        pages[0]["Contents"][0]["Size"] = 18
+        body = self.files.files["dumps/changelog.json"]
+        self.files.files["dumps/changelog.json"] = body.replace(self.manifest["sha256"].encode(), b"0" * 64)
+        with self.assertRaisesRegex(ValueError, "No matching public dump"):
+            self.verify()
+
+    def test_off_host_and_wrong_paths_are_rejected(self) -> None:
+        for field in ["download_url", "checksum_url", "download_url_dev", "checksum_url_dev"]:
+            with self.subTest(field=field):
+                self.files.files[f"dumps/{self.current}.manifest.json"] = json.dumps(
+                    {**self.manifest, field: "https://example.org/incorrect"}
+                ).encode()
+                with self.assertRaisesRegex(ValueError, field):
+                    self.verify()
+
+    def test_public_status_and_sql_size_checked_without_redirects_or_sql_body(self) -> None:
+        with patch.object(checks, "HTTPSConnection") as conn:
+            response = conn.return_value.getresponse.return_value.__enter__.return_value
+            response.status = 302
+            with self.assertRaisesRegex(ValueError, "HTTP 302"):
+                checks._read("latest.json")
+            response.status = 200
+            response.getheader.return_value = "17"
+            with self.assertRaisesRegex(ValueError, "size"):
+                checks._read(self.current, expected_size=18)
+            self.assertEqual(conn.return_value.request.call_args.args[0], "HEAD")
+            response.read.assert_not_called()
+
+
 class CommandLineTests(unittest.TestCase):
     def _run(self, *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
@@ -651,7 +784,7 @@ class CommandLineTests(unittest.TestCase):
     def test_help_lists_the_subcommands(self) -> None:
         result = self._run("--help")
         self.assertEqual(result.returncode, 0, result.stderr)
-        for command in ("validate-private", "upload", "upload-changelog"):
+        for command in ("validate-private", "upload", "upload-changelog", "verify-public"):
             self.assertIn(command, result.stdout)
 
     def test_missing_arguments_exit_2(self) -> None:
