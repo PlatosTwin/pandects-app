@@ -1,7 +1,7 @@
 """Reference-data payloads: NAICS, counsel and the published changelog.
 
-Each read-mostly payload is memoized with ``ttl_cached`` (one slot per
-payload). Each TTL also sets the route's ``Cache-Control: max-age``. The dump
+Each read-mostly payload is memoized with ``ttl_cached`` per release for database
+rows or globally for R2. Each TTL also sets the route's ``Cache-Control: max-age``. The dump
 list is in ``services/dumps.py``; taxonomy trees and counts are cached per
 database by ``taxonomy_service``.
 """
@@ -15,6 +15,7 @@ from typing import cast
 
 from backend.core.caching import ttl_cached
 from backend.core.deps import ReferenceDataDeps
+from backend.models.main_db import database_cache_scope
 from backend.services.dumps import _single_slot
 
 COUNSEL_TTL_SECONDS = int(os.environ.get("COUNSEL_TTL_SECONDS", "21600"))
@@ -27,7 +28,11 @@ CHANGELOG_FAIL_TTL_SECONDS = 60
 logger = logging.getLogger(__name__)
 
 
-@ttl_cached(NAICS_TTL_SECONDS, key=_single_slot)
+def _release_key(_deps: ReferenceDataDeps, /) -> tuple[str, str, str]:
+    return database_cache_scope()
+
+
+@ttl_cached(NAICS_TTL_SECONDS, key=_release_key, max_keys=2, require_dump=True)
 def naics_payload_cached(deps: ReferenceDataDeps) -> dict[str, object]:
     db = deps.db
     naics_sector = deps.NaicsSector
@@ -100,7 +105,7 @@ def naics_payload_cached(deps: ReferenceDataDeps) -> dict[str, object]:
     return {"sectors": sectors}
 
 
-@ttl_cached(COUNSEL_TTL_SECONDS, key=_single_slot)
+@ttl_cached(COUNSEL_TTL_SECONDS, key=_release_key, max_keys=2, require_dump=True)
 def counsel_payload_cached(deps: ReferenceDataDeps) -> dict[str, object]:
     db = deps.db
     counsel = deps.Counsel

@@ -90,6 +90,7 @@ from backend.services.agreements_service import (
     row_to_agreement_metadata,
 )
 from backend.services.agreements.filter_options import live_filter_option_values
+from backend.services.dumps import with_dump_version
 from backend.services.reference_labels import industry_labels_from, naics_label_by_code
 from backend.services.redaction import redact_agreement_xml
 from backend.services.sections_service import run_sections
@@ -112,7 +113,7 @@ from backend.models.main_db import (
     year_from_filing_date_value,
 )
 from backend.core.runtime_utils import pagination_metadata, row_mapping_as_dict, to_int
-from backend.core.ids import SECTION_ID_RE
+from backend.core.ids import SECTION_ID_RE, UUID_RE
 
 
 def _partition_known_ids(db: Any, models: tuple[Any, ...], ids: list[str]) -> tuple[list[str], list[str]]:
@@ -267,7 +268,11 @@ def _list_agreements(
         standard_ids_key = tuple(sorted(set(standard_ids)))
         expanded = list(expand_taxonomy_standard_ids_cached(standard_ids_key))
         if expanded:
-            q = q.filter(standard_id_agreement_filter_expr(agreements.agreement_uuid, expanded))
+            q = q.filter(
+                standard_id_agreement_filter_expr(
+                    agreements.agreement_uuid, expanded, section_uuid=section_uuid
+                )
+            )
 
     sort_column_map = {
         "agreement_uuid": agreements.agreement_uuid,
@@ -339,7 +344,7 @@ def _list_agreements(
             notes.insert(0, unrecognized_standard_ids_note(unrecognized_standard_ids))
     return McpToolResult(
         text=f"Returned {len(results)} agreement(s).",
-        structured_content=response,
+        structured_content=with_dump_version(response, parsed_args_raw),
     )
 
 
@@ -460,7 +465,9 @@ def _search_agreements(
         expanded = list(expand_taxonomy_standard_ids_cached(standard_ids_key))
         standard_ids_expanded = set(expanded) != set(standard_ids_key)
         if expanded:
-            std_id_clause = standard_id_agreement_filter_expr(agreements.agreement_uuid, expanded)
+            std_id_clause = standard_id_agreement_filter_expr(
+                agreements.agreement_uuid, expanded, section_uuid=section_uuid
+            )
             q = q.filter(std_id_clause)
             count_q = count_q.filter(std_id_clause)
         seen_taxonomy: set[str] = set()
@@ -533,7 +540,7 @@ def _search_agreements(
     }
     return McpToolResult(
         text=f"Found {len(results)} agreement(s) on page {page}.",
-        structured_content=response,
+        structured_content=with_dump_version(response, parsed_args),
     )
 
 
@@ -587,6 +594,32 @@ def _get_agreement(
     )
 
 
+def _agreement_key(value: str) -> str:
+    return value.lower() if UUID_RE.fullmatch(value) else value
+
+
+def _batch_agreement_ids(values: list[str]) -> list[str]:
+    # Match the database keys before deduplicating in first-request order.
+    ids = list(dict.fromkeys(_agreement_key(value.strip()) for value in values if value.strip()))
+    if not ids:
+        _abort_invalid_argument("No valid agreement_uuids provided.")
+    return ids
+
+
+def _batch_section_ids(values: list[str]) -> list[str]:
+    ids: dict[str, None] = {}
+    for value in values:
+        section_id = value.strip()
+        if not section_id:
+            continue
+        if not SECTION_ID_RE.fullmatch(section_id):
+            _abort_invalid_argument(f"Invalid section_uuid: {section_id}")
+        ids[section_id.lower()] = None
+    if not ids:
+        _abort_invalid_argument("No valid section_uuids provided.")
+    return list(ids)
+
+
 def _get_agreements_batch(
     deps: AgreementsDeps,
     *,
@@ -595,13 +628,7 @@ def _get_agreements_batch(
 ) -> McpToolResult:
     _require_scope(principal, "agreements:read")
     parsed_args = _validate_payload(McpBatchAgreementsArgsSchema(), payload)
-    # Deduplicated in request order, as in the other batch tools: each uuid gives one
-    # result entry and counts once in returned_count.
-    agreement_uuids = list(
-        dict.fromkeys(u.strip() for u in cast(list[str], parsed_args["agreement_uuids"]) if u.strip())
-    )
-    if not agreement_uuids:
-        _abort_invalid_argument("No valid agreement_uuids provided.")
+    agreement_uuids = _batch_agreement_ids(cast(list[str], parsed_args["agreement_uuids"]))
 
     rows = cast(
         list[object],
@@ -614,7 +641,7 @@ def _get_agreements_batch(
         row_map = row_mapping_as_dict(cast(object, row))
         uuid = row_map.get("agreement_uuid")
         if isinstance(uuid, str):
-            row_by_uuid[uuid] = row_map
+            row_by_uuid[_agreement_key(uuid)] = row_map
 
     resolved_uuids = [uuid for uuid in agreement_uuids if uuid in row_by_uuid]
     unresolved_uuids = [uuid for uuid in agreement_uuids if uuid not in row_by_uuid]
@@ -778,14 +805,7 @@ def _get_section_snippets_batch(
 ) -> McpToolResult:
     _require_scope(principal, "sections:search")
     parsed_args = _validate_payload(McpBatchSectionSnippetsArgsSchema(), payload)
-    # Deduplicated in request order: each uuid gives one result entry and counts once
-    # in returned_count.
-    section_uuids = list(dict.fromkeys(s.strip() for s in cast(list[str], parsed_args["section_uuids"]) if s.strip()))
-    if not section_uuids:
-        _abort_invalid_argument("No valid section_uuids provided.")
-    for suuid in section_uuids:
-        if not SECTION_ID_RE.match(suuid):
-            _abort_invalid_argument(f"Invalid section_uuid: {suuid}")
+    section_uuids = _batch_section_ids(cast(list[str], parsed_args["section_uuids"]))
     focus_terms = [t for t in cast(list[str], parsed_args["focus_terms"]) if t.strip()]
     max_chars = cast(int, parsed_args["max_chars"])
 
@@ -812,7 +832,7 @@ def _get_section_snippets_batch(
         row_map = row_mapping_as_dict(cast(object, row))
         suuid = row_map.get("section_uuid")
         if isinstance(suuid, str):
-            row_by_uuid[suuid] = row_map
+            row_by_uuid[suuid.lower()] = row_map
 
     results: list[dict[str, object]] = []
     unresolved_section_uuids: list[str] = []
@@ -868,14 +888,7 @@ def _get_sections_batch(
 ) -> McpToolResult:
     _require_scope(principal, "sections:search")
     parsed_args = _validate_payload(McpBatchSectionsArgsSchema(), payload)
-    # Deduplicated in request order: each uuid gives one result entry and counts once
-    # in returned_count.
-    section_uuids = list(dict.fromkeys(s.strip() for s in cast(list[str], parsed_args["section_uuids"]) if s.strip()))
-    if not section_uuids:
-        _abort_invalid_argument("No valid section_uuids provided.")
-    for suuid in section_uuids:
-        if not SECTION_ID_RE.match(suuid):
-            _abort_invalid_argument(f"Invalid section_uuid: {suuid}")
+    section_uuids = _batch_section_ids(cast(list[str], parsed_args["section_uuids"]))
 
     sections = deps.Sections
     xml = deps.XML
@@ -914,7 +927,7 @@ def _get_sections_batch(
         row_map = row_mapping_as_dict(cast(object, row))
         suuid = row_map.get("section_uuid")
         if isinstance(suuid, str):
-            row_by_uuid[suuid] = row_map
+            row_by_uuid[suuid.lower()] = row_map
 
     results: list[dict[str, object]] = []
     unresolved_section_uuids: list[str] = []
@@ -1101,15 +1114,12 @@ def _list_agreement_sections_batch(
 ) -> McpToolResult:
     _require_scope(principal, "sections:search")
     parsed_args = _validate_payload(McpBatchAgreementSectionsArgsSchema(), payload)
-    # Deduplicated in request order: each uuid gives one result entry and counts once
-    # in total_section_count.
-    agreement_uuids = list(dict.fromkeys(u.strip() for u in cast(list[str], parsed_args["agreement_uuids"]) if u.strip()))
-    if not agreement_uuids:
-        _abort_invalid_argument("No valid agreement_uuids provided.")
+    agreement_uuids = _batch_agreement_ids(cast(list[str], parsed_args["agreement_uuids"]))
 
     include_standard_ids = cast(bool, parsed_args["include_standard_ids"])
     max_sections_per_agreement = cast(int, parsed_args["max_sections_per_agreement"])
-    q, unfiltered_counts = _section_listing_query(deps, agreement_uuids, parsed_args)
+    q, counts = _section_listing_query(deps, agreement_uuids, parsed_args)
+    unfiltered_counts = {_agreement_key(uuid): count for uuid, count in counts.items()}
     rows = _filtered_headings(q, cast(list[str], parsed_args["standard_id"]))
     resolved_uuids = [uuid for uuid in agreement_uuids if uuid in unfiltered_counts]
     unresolved_uuids = [uuid for uuid in agreement_uuids if uuid not in unfiltered_counts]
@@ -1118,8 +1128,10 @@ def _list_agreement_sections_batch(
     for row in rows:
         entry = _section_listing_entry(row, include_standard_ids=include_standard_ids)
         uuid = entry["agreement_uuid"]
-        if isinstance(uuid, str) and uuid in grouped:
-            grouped[uuid].append(entry)
+        if isinstance(uuid, str):
+            key = _agreement_key(uuid)
+            if key in grouped:
+                grouped[key].append(entry)
 
     per_agreement: list[dict[str, object]] = []
     for uuid in resolved_uuids:
@@ -1277,7 +1289,7 @@ def _search_sections(
     count = len(results)
     return McpToolResult(
         text=f"Returned {count} section(s).",
-        structured_content=response,
+        structured_content=with_dump_version(response, validated),
     )
 
 

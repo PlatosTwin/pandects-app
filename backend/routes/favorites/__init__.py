@@ -135,6 +135,9 @@ def register_favorites_routes(target_app: Flask, *, deps: FavoritesDeps) -> Blue
         item_type = request.args.get("item_type")
         if item_type is not None and item_type not in ITEM_TYPES:
             abort(400, description="Invalid item_type filter.")
+        excerpt_agreement_uuid = request.args.get("excerpt_agreement_uuid")
+        if excerpt_agreement_uuid is not None and (item_type != "excerpt" or not excerpt_agreement_uuid):
+            abort(400, description="An excerpt agreement filter requires item_type=excerpt and an agreement ID.")
         project_id = request.args.get("project_id")
         tag_ids = _csv_arg("tag_ids")
         favorites = _run(
@@ -142,6 +145,7 @@ def register_favorites_routes(target_app: Flask, *, deps: FavoritesDeps) -> Blue
                 deps,
                 user_id=user.id,
                 item_type=item_type,
+                excerpt_agreement_uuid=excerpt_agreement_uuid,
                 project_id=project_id,
                 tag_ids=tag_ids,
             )

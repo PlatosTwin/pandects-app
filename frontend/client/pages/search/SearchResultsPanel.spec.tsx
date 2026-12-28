@@ -38,6 +38,7 @@ function renderPanel(
       mobileFilters={null}
       sortControls={null}
       chips={null}
+      isAnonymous
       onDownloadAll={vi.fn()}
       selectedSize={0}
       onDownloadSelected={vi.fn()}
@@ -51,6 +52,21 @@ function renderPanel(
     />,
   );
 }
+
+it.each([
+  [true, 200, false, "all results"],
+  [true, 201, false, "up to 200 results"],
+  [false, 2001, false, "up to 2,000 results"],
+  [false, 51, true, "up to 2,000 results"],
+] as const)("states the CSV limit before download (anonymous %s, total %i, unknown %s)", async (
+  isAnonymous, totalCount, unknownTotal, scope,
+) => {
+  const onDownloadAll = vi.fn();
+  renderPanel([], LABELS, unknownTotal, { isAnonymous, totalCount, resultsLength: 10, onDownloadAll });
+  fireEvent.keyDown(screen.getByRole("button", { name: "More result actions" }), { key: "ArrowDown" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: `Download CSV (${scope})` }));
+  expect(onDownloadAll).toHaveBeenCalledOnce();
+});
 
 it.each([true, false])("only guards placeholder rows during a fetch (placeholder %s)", (isPlaceholderData) => {
   const onToggle = vi.fn();
@@ -114,4 +130,13 @@ it("does not call an id old while the tree is not loaded", () => {
 it("says nothing about labels without a clause-type filter", () => {
   renderPanel([]);
   expect(screen.getByText("Remove a filter or try a different keyword.")).toBeTruthy();
+});
+
+it("offers the first page instead of claiming there are no matches on an empty later page", () => {
+  const onFirstPage = vi.fn();
+  renderPanel(["ma.governing_law"], LABELS, false, { totalCount: 17, onFirstPage });
+  expect(screen.queryByText(/No sections match/)).toBeNull();
+  expect(screen.getByText("17 sections")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Go to first page" }));
+  expect(onFirstPage).toHaveBeenCalledOnce();
 });

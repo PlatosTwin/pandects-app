@@ -25,7 +25,7 @@ For a first search, [connect your client](./setup.md) and try an [example prompt
 
 In `search_agreements`, four digits select a filing year. Other queries match the start of a target or acquirer name. For example, `3` finds names starting with 3. Both this search and `get_counsel_catalog` treat `%` and `_` as literal characters.
 
-For private equity filters, use arrays of strings such as `"target_pe": ["true"]` or `"acquirer_pe": ["false"]`. Other values return a validation error.
+In `search_agreements` and `list_agreements`, setting both `section_uuid` and `standard_id` requires the named section to carry a matching label. Omit any unused ID filters. A blank ID returns a validation error.
 
 ## Search and read sections
 
@@ -48,6 +48,7 @@ Look in `results` for `agreement_uuid`, `section_uuid`, `section_title`, `snippe
 - **Concepts.** Use `suggest_clause_families` to map a description to candidate IDs and `get_clause_taxonomy` to inspect the hierarchy. Check `coverage` and each match’s `fit` before passing a `standard_id` array to a search. Taxonomy filters only find labeled records. Check `interpretation.unrecognized_standard_ids` if an old query stops working. An unrecognized ID stays in the filter. If none of the supplied IDs match, the search returns no rows.
 - **Context.** Browse headings with `list_agreement_sections` or `list_agreement_sections_batch`. Both lists use the same current XML as section retrieval and break ties by section UUID. A `standard_id` filter matches the labels on those sections, even if the search index is still updating. Fetch one complete section with `get_section` or several with `get_sections_batch`. Check `sections_truncated` for outlines and `xml_truncated` for section text.
 - **Excerpts.** For known IDs use `get_section_snippet` or `get_section_snippets_batch`. During search, `include_snippet: true` already returns excerpts.
+- **Batch requests.** Batch tools count repeated IDs once, in request order. UUIDs and 16-digit hexadecimal section IDs ignore letter case.
 - **Missing records.** Check batch responses for `unresolved_agreement_uuids` or `unresolved_section_uuids` before counting results.
 
 See the [worked covenant comparison](./examples/research-examples.mdx) for a taxonomy search with source checks.
@@ -62,9 +63,15 @@ For a known record, use `get_agreement_tax_clauses` or `get_section_tax_clauses`
 
 ## Counting search results
 
-`search_sections` counts matching **sections**. `page_unique_agreement_count` counts distinct agreements **on the current page**. For a distinct agreement total, collect `agreement_uuid` values across all matching pages and count each ID once. Adding the page counts can double-count agreements. Multiple agreements may describe one deal.
+`search_sections` counts matching **sections** in `total_count`. Before citing it, check `count_metadata.mode` and `total_count_is_approximate`. Even `count_mode: "exact"` can return an estimate after a timeout. Report `filtered_lower_bound` as a minimum. On an empty page past the end, a minimum of zero tells you nothing about earlier pages.
 
-Inspect `count_metadata.mode` and `total_count_is_approximate` before citing `total_count`. With `count_mode: "exact"`, check the response anyway. A request can still return an estimate. If the method is `filtered_lower_bound`, report the result as a lower bound. For a complete analysis across a fixed release, use the [bulk database](https://pandects.org/bulk-data).
+For **distinct agreements**, request `count_mode: "exact"` and read `total_agreement_count`. If that separate count times out, the field can be absent even when the section count is exact. In that case, count each `agreement_uuid` once across all matching pages. Adding `page_unique_agreement_count` values can double-count agreements that span pages. Multiple agreements can describe one deal.
+
+## Identify the release
+
+`search_agreements`, `list_agreements` and `search_sections` return `dump_version` by default when the server can verify its release. Match `dump_version.hash` to a published SHA-256 checksum. If the field is missing, the release is unknown. Pass `include_dump: false` to omit it.
+
+If the hash changes between pages, start the search over. For a complete analysis across a fixed release, use the [bulk database](https://pandects.org/bulk-data).
 
 ## Corpus counts
 

@@ -143,13 +143,13 @@ def pagination_metadata(
     total_count_is_approximate: bool = False,
 ) -> dict[str, object]:
     total_pages = math.ceil(total_count / page_size) if total_count else 0
-    if total_count and page > total_pages:
-        total_pages = page
     if has_next_override and total_pages <= page:
         total_pages = page + 1
-    has_prev = page > 1
     has_next = has_next_override if has_next_override is not None else page < total_pages
-    prev_num = page - 1 if has_prev else None
+    # An empty page beyond the end does not add pages to the result set.
+    previous = page - 1 if total_count_is_approximate else min(page - 1, total_pages)
+    has_prev = previous > 0
+    prev_num = previous if has_prev else None
     next_num = page + 1 if has_next else None
     return {
         "page": page,

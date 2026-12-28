@@ -663,8 +663,8 @@ def _search_agreements_by_text(
             approximate = False
             count_method = "query_count"
         else:
-            # Never show fewer pages than has_next implies.
-            total_count = page_lower_bound + 1 if has_next else page_lower_bound
+            # An empty page past the end proves nothing about earlier matches.
+            total_count = page_lower_bound + 1 if has_next else 0
             approximate = True
             count_method = "filtered_lower_bound"
 

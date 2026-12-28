@@ -1,5 +1,6 @@
 import { useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { Bookmark, Pin, PinOff, X } from "lucide-react";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { useToast } from "@/hooks/use-toast";
@@ -8,10 +9,12 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError } from "@/lib/api/client";
 import { MAX_EXCERPT_LENGTH } from "@/lib/favorites-api";
+import { keys } from "@/lib/query-keys";
 import { useExcerptSelection, type Passage } from "./use-excerpt-selection";
 import { sectionShortLabel } from "./section-text";
 
 interface ReaderExcerptsProps {
+  userId: string;
   contentRef: RefObject<HTMLElement | null>;
   agreementUuid: string;
   target: string | null;
@@ -37,8 +40,9 @@ function excerptLabel(label: string | null) {
 }
 
 /** Mounted only for signed-in readers and keyed by account and agreement. */
-export function ReaderExcerpts({ contentRef, agreementUuid, target, acquirer, onGoToSection, onGoToExcerpt }: ReaderExcerptsProps) {
+export function ReaderExcerpts({ userId, contentRef, agreementUuid, target, acquirer, onGoToSection, onGoToExcerpt }: ReaderExcerptsProps) {
   const { upsertFavorite } = useFavorites();
+  const client = useQueryClient();
   const { toast } = useToast();
   const { selection, actionsRef, clearSelection } = useExcerptSelection(contentRef);
   const [pins, setPins] = useState<Draft[]>([]);
@@ -50,7 +54,8 @@ export function ReaderExcerpts({ contentRef, agreementUuid, target, acquirer, on
   const tooLong = draft && draft.quote.length > MAX_EXCERPT_LENGTH && Array.from(draft.quote).length > MAX_EXCERPT_LENGTH;
   const findPin = (passage: Passage) => pins.find(p =>
     p.quote === passage.quote &&
-    p.location.start.selector === passage.location.start.selector &&
+    p.location.start.kind === passage.location.start.kind &&
+    p.location.start.key === passage.location.start.key &&
     p.location.start.offset === passage.location.start.offset,
   );
   const openDraft = (passage: Passage) => {
@@ -80,10 +85,14 @@ export function ReaderExcerpts({ contentRef, agreementUuid, target, acquirer, on
           section_uuid: draft.sectionUuid,
           section_title: excerptLabel(draft.sectionTitle),
           quote: draft.quote,
+          location: draft.location,
           target: excerptLabel(target),
           acquirer: excerptLabel(acquirer),
         },
       });
+      const queryKey = keys.favorites.excerpts(userId);
+      await client.cancelQueries({ queryKey });
+      void client.invalidateQueries({ queryKey });
       setPins(current => current.map(p => p.id === draft.id ? { ...p, saved: true } : p));
       setDraft(null);
       toast({ title: "Excerpt saved", description: savedLink });

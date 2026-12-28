@@ -108,6 +108,9 @@ class FavoriteProjectDeleteResponseSchema(Schema):
 # ── Favorites ─────────────────────────────────────────────────────────────
 class FavoritesListQuerySchema(Schema):
     item_type = fields.Str(validate=validate.OneOf(ITEM_TYPES))
+    excerpt_agreement_uuid = fields.Str(
+        metadata={"description": "Restrict item_type=excerpt to one agreement."}
+    )
     project_id = fields.Str()
     tag_ids = fields.Str(metadata={"description": "Comma-separated tag ids."})
 

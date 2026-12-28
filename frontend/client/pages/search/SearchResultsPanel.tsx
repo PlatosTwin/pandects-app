@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ErrorState, EmptyState } from "@/components/StateMessage";
+import { csvExportLimit } from "@/lib/csv-export";
 import { formatNumber } from "@/lib/format-utils";
 import { TAX_COMPARE_MAX, TAX_COMPARE_MIN } from "@/lib/tax-compare-handoff";
 import { cn } from "@/lib/utils";
@@ -30,6 +31,7 @@ export interface SearchResultsPanelProps {
   errorTitle?: string;
   errorBody?: string;
   onRetry?: () => void;
+  onFirstPage?: () => void;
   signInHref: string;
   totalCount: number;
   totalCountIsApproximate: boolean;
@@ -43,6 +45,7 @@ export interface SearchResultsPanelProps {
   chips: ReactNode;
   /** Page-level select-all (sections and tax; the deals table has its own). */
   selectPage?: { checked: boolean | "indeterminate"; onToggle: () => void; label: string };
+  isAnonymous: boolean;
   onDownloadAll: () => void;
   selectedSize: number;
   onDownloadSelected: () => void;
@@ -135,6 +138,10 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
     selectedSize,
   } = props;
   const showRows = hasSearched && !error && !isFirstLoad && resultsLength > 0;
+  const limit = csvExportLimit(props.isAnonymous);
+  const csvScope = !props.totalUnavailable && !totalCountIsApproximate && totalCount <= limit
+    ? "all results"
+    : `up to ${formatNumber(limit)} results`;
   const count = props.totalUnavailable
     ? `${countText(mode, resultsLength, false)} on this page`
     : countText(mode, totalCount, totalCountIsApproximate);
@@ -221,7 +228,7 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
               <DropdownMenuContent align="end">
                 <DropdownMenuItem disabled={!showRows || isPlaceholderData} onSelect={props.onDownloadAll}>
                   <Download className="mr-2 h-4 w-4" aria-hidden="true" />
-                  Download CSV (all results)
+                  Download CSV ({csvScope})
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -251,6 +258,12 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
             ) : null}
             {props.skeleton}
           </div>
+        ) : resultsLength === 0 && props.onFirstPage ? (
+          <EmptyState
+            title="No results on this page"
+            body="Check the first page with the same filters."
+            action={<Button type="button" onClick={props.onFirstPage}>Go to first page</Button>}
+          />
         ) : resultsLength === 0 ? (
           <EmptyState
             title={`No ${MODE_NOUNS[mode].many} match these filters`}

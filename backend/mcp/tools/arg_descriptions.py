@@ -46,8 +46,8 @@ _SHARED: dict[str, str] = {
     "purpose": "strategic or financial.",
     "target_pe": "Target is PE-owned or -backed.",
     "acquirer_pe": "Acquirer is PE-owned or -backed.",
-    "include_dump": "Include dump_version in the body.",
-    "count_mode": "`exact` guarantees total_count; `auto` may estimate.",
+    "include_dump": "Include dump_version if known (default true).",
+    "count_mode": "`exact` can time out. Check count_metadata.",
     "page": "1-based page number.",
     # An empty string drops the description: the name and enum already say it all.
     "agreement_uuid": "",

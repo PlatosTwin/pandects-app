@@ -2289,7 +2289,7 @@ export interface components {
             item_uuid: string;
             project_id?: string | null;
             note?: string | null;
-            /** @description Excerpts require agreement_uuid and a nonblank quote (up to 20,000 characters). Optional fields include section_uuid, section_title, target and acquirer. */
+            /** @description Excerpts require agreement_uuid and a nonblank quote (up to 20,000 characters). Optional fields include section_uuid, section_title, target, acquirer and location. A location contains a reader region and start and end points, each with a kind, a stable block key and a zero-based UTF-16 offset. The end is exclusive. */
             context?: {
                 [key: string]: unknown;
             } | null;
@@ -2517,7 +2517,7 @@ export interface operations {
                 text_query?: string | null;
                 /** @description Text matching behavior. `phrase` preserves term order; `all_terms` requires every term; `any_terms` requires at least one term. */
                 text_match_mode?: "phrase" | "all_terms" | "any_terms";
-                /** @description Count strategy for pagination planning. `auto` may return estimates for broad or paginated searches; `exact` forces an exact total count. */
+                /** @description `auto` may estimate totals for broad or paginated searches. `exact` requests a full count. If it times out, check count_metadata for an estimate. */
                 count_mode?: "auto" | "exact";
                 /** @description Sort key. One of: `year`, `target`, `acquirer`. */
                 sort_by?: "year" | "target" | "acquirer";
@@ -2869,7 +2869,7 @@ export interface operations {
                 text_query?: string | null;
                 /** @description Text matching behavior. `phrase` preserves term order; `all_terms` requires every term; `any_terms` requires at least one term. */
                 text_match_mode?: "phrase" | "all_terms" | "any_terms";
-                /** @description Count strategy for pagination planning. `auto` may return estimates for broad or paginated searches; `exact` forces an exact total count. */
+                /** @description `auto` may estimate totals for broad or paginated searches. `exact` requests a full count. If it times out, check count_metadata for an estimate. */
                 count_mode?: "auto" | "exact";
                 /** @description Sort key. One of: `year`, `target`, `acquirer`. */
                 sort_by?: "year" | "target" | "acquirer";
@@ -4177,6 +4177,8 @@ export interface operations {
         parameters: {
             query?: {
                 item_type?: "section" | "agreement" | "tax_clause" | "excerpt";
+                /** @description Restrict item_type=excerpt to one agreement. */
+                excerpt_agreement_uuid?: string;
                 project_id?: string;
                 /** @description Comma-separated tag ids. */
                 tag_ids?: string;

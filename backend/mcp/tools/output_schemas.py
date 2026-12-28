@@ -34,6 +34,14 @@ def _access_schema() -> dict[str, object]:
     )
 
 
+def _dump_version_schema() -> dict[str, object]:
+    return _object_schema(
+        {"hash": {"type": "string"}, "dump_ts": {"type": "string"}},
+        required=["hash", "dump_ts"],
+        additional_properties=False,
+    )
+
+
 def _agreement_search_result_schema() -> dict[str, object]:
     return _object_schema(
         {
@@ -241,6 +249,7 @@ def _search_agreements_output_schema() -> dict[str, object]:
         {
             "returned_count": {"type": "integer"},
             "results": _array_of(_agreement_search_result_schema()),
+            "dump_version": _dump_version_schema(),
             "count_metadata": _count_metadata_schema(),
             "interpretation": _interpretation_schema(),
         }
@@ -268,6 +277,7 @@ def _search_sections_output_schema() -> dict[str, object]:
     properties.update(
         {
             "results": _array_of(_section_result_schema()),
+            "dump_version": _dump_version_schema(),
             "page_unique_agreement_count": {
                 "type": "integer",
                 "description": "Distinct agreements represented on this result page only.",
@@ -309,6 +319,7 @@ def _list_agreements_output_schema() -> dict[str, object]:
     return _object_schema(
         {
             "results": _array_of(_agreement_list_result_schema()),
+            "dump_version": _dump_version_schema(),
             "access": _access_schema(),
             "page_size": {"type": "integer"},
             "returned_count": {"type": "integer"},

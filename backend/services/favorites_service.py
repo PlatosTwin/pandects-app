@@ -527,14 +527,17 @@ def list_favorites(
     *,
     user_id: str,
     item_type: str | None,
+    excerpt_agreement_uuid: str | None,
     project_id: str | None,
     tag_ids: list[str],
 ) -> list[Any]:
-    """Favorites newest first, filtered by type, project, and ALL of ``tag_ids``."""
+    """Favorites newest first, filtered by type, excerpt source, project, and ALL of ``tag_ids``."""
     favorite = cast(Any, deps.Favorite)
     q = favorite.query.filter_by(user_id=user_id)
     if item_type:
         q = q.filter_by(item_type=item_type)
+    if excerpt_agreement_uuid is not None:
+        q = q.filter(favorite.context["agreement_uuid"].as_string() == excerpt_agreement_uuid)
     if project_id:
         project_assignment = cast(Any, deps.FavoriteProjectAssignment)
         sub = (

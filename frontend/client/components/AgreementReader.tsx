@@ -28,6 +28,7 @@ import { FindBar } from "@/components/reader/FindBar";
 import { MatchStrip } from "@/components/reader/MatchStrip";
 import { ReaderContents } from "@/components/reader/ReaderContents";
 import { ReaderExcerpts } from "@/components/reader/ReaderExcerpts";
+import { ReaderSavedExcerpts } from "@/components/reader/ReaderSavedExcerpts";
 import { ReaderHeader, type AgreementTextSize } from "@/components/reader/ReaderHeader";
 import { ReaderDetails } from "@/components/reader/ReaderDetails";
 import { ReaderContentsPanel } from "@/components/reader/ReaderContentsPanel";
@@ -410,9 +411,23 @@ export function AgreementReader({
         breadcrumb={breadcrumb}
         onJumpToOutline={jumpToOutline}
         matchStrip={matchStrip}
+        savedExcerpts={user && (
+          <ReaderSavedExcerpts
+            key={JSON.stringify([user.id, agreementUuid])}
+            userId={user.id}
+            agreementUuid={agreementUuid}
+            contentRef={contentRef}
+            onGoToSection={scrollToSection}
+            onGoToExcerpt={(location, section, quote) => {
+              if (location.region !== "body") setShowBodyOnly(false);
+              scrollToExcerpt(location, section, quote);
+            }}
+          />
+        )}
         excerpts={user && (
           <ReaderExcerpts
             key={JSON.stringify([user.id, agreementUuid])}
+            userId={user.id}
             agreementUuid={agreementUuid}
             target={target}
             acquirer={acquirer}

@@ -28,6 +28,7 @@ export type SearchAccessTier = "anonymous" | "user" | "api_key";
 export interface SearchPageResponse<TResult> extends SearchCount {
   results: TResult[];
   access: { tier: SearchAccessTier; message?: string | null };
+  dump_version?: { hash: string } | null;
   page: number;
   page_size: number;
   total_pages: number;
@@ -262,6 +263,8 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
   const response = committed !== null ? query.data ?? null : null;
   const results = useMemo(() => response?.results ?? [], [response]);
   const access = response?.access ?? EMPTY_ACCESS;
+  const dumpHash = response?.dump_version?.hash;
+  const exactTotal = response?.total_count_is_approximate ? undefined : response?.total_count;
   const error =
     query.error && !(query.error instanceof SearchNotFoundError) ? query.error : null;
 
@@ -313,17 +316,6 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
       page_size: committed.filters.page_size,
     });
   }, [response, committed, config, query.isPlaceholderData]);
-
-  // Mirror the fetched page into the draft so pagination controls and URL
-  // sync follow what was actually fetched. The page size is not mirrored: the
-  // API clamps it to the caller's tier, and writing that clamp into the draft
-  // would put it in shareable URLs. The requested size stays in the draft
-  // (and URL); `pageSize` below reports the size the API actually used.
-  const [mirroredResponse, setMirroredResponse] = useState<typeof response>(null);
-  if (response && !query.isPlaceholderData && response !== mirroredResponse) {
-    setMirroredResponse(response);
-    setFilters((prev) => (prev.page === response.page ? prev : { ...prev, page: response.page }));
-  }
 
   // Every commit hides the error modal and clears the row selection.
   const commit = useCallback((next: SearchSnapshot) => {
@@ -445,6 +437,13 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
     setErrorMessage("");
   }, []);
 
+  // An access refresh can replace the current page without a new commit.
+  // Clear stale selections before a download or comparison loses rows.
+  if (selectedResults.size > 0) {
+    const pageIds = new Set(results.map(config.getResultId));
+    if ([...selectedResults].some((id) => !pageIds.has(id))) setSelectedResults(new Set());
+  }
+
   const toggleResultSelection = useCallback((resultId: string) => {
     setSelectedResults((prev) => {
       const next = new Set(prev);
@@ -490,6 +489,7 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
         const exported = await exportAllPagesForCsv<TResult>(
           config.endpoint,
           config.buildApiParams(loaded).toString(),
+          { tier: access.tier, dumpHash, exactTotal, getResultId: config.getResultId },
         );
         if (!exported) return;
         exportedFrom = exported;
@@ -500,7 +500,7 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
           endpoint: config.telemetry.endpointLabel,
           kind: failureKind(exportError),
         });
-        notifyCsvFailed();
+        notifyCsvFailed(exportError);
         return;
       }
     }
@@ -533,7 +533,7 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
         access.tier === "anonymous",
       );
     }
-  }, [selectedResults, results, config, getLoadedCommitted, filters, access.tier]);
+  }, [selectedResults, results, config, getLoadedCommitted, filters, access.tier, dumpHash, exactTotal]);
 
   return {
     mode: config.mode,
@@ -541,7 +541,9 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
     filters,
     sortBy,
     sortDirection,
-    currentPage: filters.page || DEFAULT_PAGE,
+    // An earlier page can finish after the draft has changed. Show the fetched
+    // page without writing it back over the user's newer filters.
+    currentPage: response?.page ?? filters.page ?? DEFAULT_PAGE,
     /** Rows per page as fetched (tier-clamped), else the requested size. */
     pageSize: response?.page_size || filters.page_size || DEFAULT_PAGE_SIZE,
     // Committed search + results
@@ -553,7 +555,7 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
     results,
     totalCount: response?.total_count ?? 0,
     totalUnavailable: !!response && displayableTotal(
-      response, (response.page - 1) * response.page_size + results.length,
+      response, results.length ? (response.page - 1) * response.page_size + results.length : 0,
     ) === null,
     totalCountIsApproximate: response?.total_count_is_approximate ?? false,
     totalPages: response?.total_pages ?? 0,

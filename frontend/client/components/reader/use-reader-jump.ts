@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { anchorKey, type ReaderOverlay } from "@/lib/reader-index";
 import { prefersReducedMotion } from "@/lib/scroll";
-import { excerptRange, type ExcerptLocation } from "./excerpt-location";
+import { excerptRange, pointSelector, type ExcerptLocation } from "./excerpt-location";
 
 /** Containers that are regions, not sections; the scroll-spy ids them by element id. */
 export const REGION_CONTAINERS = new Set([
@@ -115,7 +115,7 @@ export function useReaderJump({
     (
       selector: string,
       container: string,
-      options?: { instant?: boolean; flash?: boolean; preferHit?: boolean; excerpt?: ExcerptLocation },
+      options?: { instant?: boolean; flash?: boolean; preferHit?: boolean; excerpt?: ExcerptLocation; quote?: string },
     ) => {
       // When the exact target never renders (redacted, or outside the
       // body-only view) land on its section or region instead.
@@ -133,7 +133,10 @@ export function useReaderJump({
         const element = root?.querySelector(selector);
         const collapsed = options?.preferHit &&
           element?.querySelector("[data-collapse-toggle]")?.getAttribute("aria-expanded") === "false";
-        if (!element || collapsed) {
+        const range = options?.excerpt && root && element
+          ? excerptRange(root, element, options.excerpt, options.quote)
+          : null;
+        if (!element || collapsed || (options?.quote !== undefined && !range)) {
           // The target may sit inside a collapsed article: the reveal request
           // expands it on the next render, so retry briefly.
           if (retriesLeft > 0) {
@@ -145,7 +148,6 @@ export function useReaderJump({
           else finishJump();
           return;
         }
-        const range = options?.excerpt && root ? excerptRange(root, element, options.excerpt) : null;
         scrollToElement(element, options?.instant ?? false, options?.preferHit, range);
         if (options?.flash) flashElement(element, range);
       };
@@ -167,8 +169,8 @@ export function useReaderJump({
   );
 
   const scrollToExcerpt = useCallback(
-    (excerpt: ExcerptLocation, sectionUuid: string | null) =>
-      scrollToTarget(excerpt.start.selector, sectionUuid ?? excerpt.region, { excerpt, flash: true }),
+    (excerpt: ExcerptLocation, sectionUuid: string | null, quote?: string) =>
+      scrollToTarget(pointSelector(excerpt.start), sectionUuid ?? excerpt.region, { excerpt, quote, flash: true }),
     [scrollToTarget],
   );
 

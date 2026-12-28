@@ -43,6 +43,17 @@ class AgreementRoutesTests(MainRoutesTestCase):
         self.assertEqual(body.get("total_pages"), 1)
         self.assertEqual(len(body.get("results", [])), 2)
 
+    def test_empty_page_past_the_end_does_not_inflate_exact_pagination(self):
+        for path in ("/v1/sections", "/v1/search/agreements", "/v1/agreements-index"):
+            with self.subTest(path=path):
+                response = self.client.get(f"{path}?page=8&page_size=5")
+                body = response.get_json()
+                self.assertTrue(0 < body["total_count"] <= 5)
+                self.assertEqual(body["results"], [])
+                self.assertEqual(body["total_pages"], 1)
+                self.assertEqual(body["prev_num"], 1)
+                self.assertFalse(body["has_next"])
+
     def test_agreements_index_includes_deal_terms(self):
         client = self.app.test_client()
         res = client.get("/v1/agreements-index?page=1&page_size=10&sort_by=year&sort_dir=asc")
@@ -368,6 +379,10 @@ class AgreementRoutesTests(MainRoutesTestCase):
 
     def test_search_agreements_count_is_cached_across_pages(self):
         import backend.services.search_counts as search_counts
+
+        self.enterContext(patch("backend.services.dumps.fetch_latest_dump_version", return_value={
+            "hash": "a" * 64, "dump_ts": "release-a",
+        }))
 
         self._seed_industry_agreements(industry="zcache", count=6)
         client = self.app.test_client()
@@ -809,6 +824,19 @@ class AgreementRoutesTests(MainRoutesTestCase):
                 self.assertEqual(listed, searched)
                 self.assertTrue(listed, f"case {case!r} should match at least one agreement")
 
+    def test_blank_identifier_filters_do_not_return_unfiltered_results(self):
+        for path, extra_ids in (
+            ("/v1/sections", ("standard_id",)),
+            ("/v1/search/agreements", ("standard_id",)),
+            ("/v1/agreements", ()),
+            ("/v1/tax-clauses", ("clause_uuid", "tax_standard_id")),
+        ):
+            for field in ("agreement_uuid", "section_uuid", *extra_ids):
+                with self.subTest(path=path, field=field):
+                    response = self.client.get(path, query_string={field: " "})
+                    assert_error(self, response, 422, "validation_error")
+                    self.assertIn(field, response.get_json()["message"])
+
     def test_invalid_pe_filters_do_not_return_unfiltered_results(self):
         client = self.app.test_client()
         for path in ("/v1/sections", "/v1/search/agreements", "/v1/agreements", "/v1/tax-clauses"):
@@ -1116,6 +1144,25 @@ class AgreementRoutesTests(MainRoutesTestCase):
             self.assertEqual(body["count_metadata"]["planning_reliability"], "low")
             self.assertEqual(body["total_count"], 2)
             self.assertTrue(body["has_next"])
+        finally:
+            self._clear_text_search_rows()
+
+    def test_past_end_text_search_does_not_claim_the_offset_as_a_lower_bound(self):
+        self._seed_text_search_rows()
+        try:
+            with self._sqlite_text_search(), patch(
+                "backend.services.agreements.search.budgeted_exact_count", return_value=None
+            ):
+                response = self.client.get(
+                    "/v1/search/agreements?text_query=termination+fee&text_match_mode=all_terms"
+                    "&page=25&page_size=1"
+                )
+            body = response.get_json()
+            self.assertEqual(response.status_code, 200, body)
+            self.assertEqual(body["results"], [])
+            self.assertFalse(body["has_next"])
+            self.assertLessEqual(body["total_count"], 2)
+            self.assertTrue(body["total_count_is_approximate"])
         finally:
             self._clear_text_search_rows()
 

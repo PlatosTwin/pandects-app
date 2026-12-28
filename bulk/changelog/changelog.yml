@@ -112,6 +112,47 @@ unreleased:
     batch outlines now break ties by section UUID so a truncated
     batch shows the same first headings as an individual request. Search notes
     clarify that unrecognized standard_id values stay in the filter.
+- type: api
+  severity: notable
+  summary: 'REST and MCP searches no longer count skipped rows as matches on an empty page.'
+  details: >
+    A page beyond the last result no longer inflates the page count or the
+    minimum number of matches after a timeout. On a complete first page,
+    search_sections can give the exact section and agreement totals from the
+    results. Check count_metadata before citing a total if a count times out.
+- type: mcp
+  severity: notable
+  summary: 'Agreement searches check the taxonomy label on the specified section.'
+  details: >
+    When you pass section_uuid and standard_id together to search_agreements
+    or list_agreements, a label on another section no longer satisfies the filter.
+- type: api
+  severity: notable
+  summary: 'REST and MCP searches reject blank identifier filters.'
+  details: >
+    Omit unused IDs from a search. An empty or whitespace-only ID could
+    previously return results without the intended constraint. Party name
+    suggestions now treat percent signs and underscores as literal characters.
+- type: mcp
+  severity: notable
+  summary: 'Search results identify the serving release when available.'
+  details: >
+    search_agreements, list_agreements and search_sections now honor
+    include_dump. The default response includes dump_version when the
+    serving manifest is available. Set include_dump to false to omit it.
+- type: mcp
+  severity: minor
+  summary: 'Batch lookups accept mixed-case UUIDs and hexadecimal section IDs.'
+  details: >
+    Each ID counts once, in the order of its first appearance. A difference
+    in letter case no longer marks a matching record as missing.
+- type: api
+  severity: notable
+  summary: 'REST and MCP refresh cached taxonomy matches and summaries when the serving release changes.'
+  details: >
+    A search by parent label could still use the previous release's list
+    of child labels. Server caches now distinguish verified releases.
+    Requests without a verified release do not share these results.
 - type: mcp
   severity: minor
   summary: "submit_feedback is now user-initiated: the server asks the agent to send feedback only when the user asks or agrees; the tool's inputs and outputs are unchanged."
