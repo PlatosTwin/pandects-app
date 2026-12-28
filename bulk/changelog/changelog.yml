@@ -91,6 +91,27 @@ unreleased:
   details: >
     Check count_metadata.method before using total_count. For filtered_lower_bound,
     use has_next to continue paging.
+- type: api
+  severity: notable
+  summary: 'REST and MCP reject invalid private equity filters instead of ignoring them.'
+  details: >
+    Use the strings "true" and "false" for target_pe and acquirer_pe. Omit a filter to
+    include every value.
+- type: mcp
+  severity: notable
+  summary: 'Company prefix searches recognize four-digit years and treat other digits as part of a name.'
+  details: >
+    In GET /v1/agreements-index and search_agreements, a query like 3 now looks for
+    names beginning with 3. These searches and get_counsel_catalog treat percent signs
+    and underscores as literal characters.
+- type: mcp
+  severity: notable
+  summary: 'Section outlines and counts follow the XML available for retrieval.'
+  details: >
+    Outline filters use the labels on the returned sections. Individual and
+    batch outlines now break ties by section UUID so a truncated
+    batch shows the same first headings as an individual request. Search notes
+    clarify that unrecognized standard_id values stay in the filter.
 
 releases:
 - version: '2026-12-26'

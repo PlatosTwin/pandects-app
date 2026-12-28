@@ -33,6 +33,15 @@ function api({ stale, dealTypes = index.dealTypes, published = release } = {}) {
 }
 
 describe("release figures", () => {
+  it("ships every filing year with only the processed agreements counted", () => {
+    const { filingYears, count } = JSON.parse(releaseDefines.__PUBLISHED_RELEASE__);
+    const years = [...new Set(index.status.years.map(row => row.year))].sort((a, b) => a - b);
+    expect(filingYears).toEqual(years.map(year => [year,
+      index.dealTypes.years.filter(row => row.year === year).reduce((sum, row) => sum + row.count, 0),
+    ]));
+    expect(filingYears.reduce((sum, [, n]) => sum + n, 0)).toBe(count);
+  });
+
   it("reconciles all three pages and excludes the other tabs and chart series", async () => {
     expect(await capture(api())).toEqual({ "agreement-index": index, ownership: trends, leaderboards: leaders });
   });

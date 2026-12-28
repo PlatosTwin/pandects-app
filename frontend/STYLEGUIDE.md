@@ -27,6 +27,9 @@ control operable with a keyboard and touch.
 ## Typography
 
 Base font is Geist with an Inter Variable fallback (`body` in `global.css`).
+The self-hosted `client/fonts/geist.css` bundles the Latin face so the first
+paint uses the same digits as the interactive page. Other character sets
+load on demand. Keep the variable weights and license with any font update.
 `font-mono` is Tailwind's default mono stack — used for IDs, file formats, and
 pipeline/code identifiers. Root font size is 16.5px, so rem-based sizes render
 slightly larger than Tailwind's nominal px values; the arbitrary `text-[Npx]`

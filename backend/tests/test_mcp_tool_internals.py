@@ -7,15 +7,15 @@ from typing import cast
 
 import backend.tests.test_mcp as mcp_fixture
 
-# The routing call_tool used before it read handler signatures: which value each
-# tool's handler received. Every tool also received principal.
+# Check handler wiring independently of signatures. Outlines use the same
+# served XML as get_section, while full-text search uses the search index.
 _AGREEMENTS = {
     "search_agreements", "list_agreements", "get_agreement", "get_agreements_batch", "get_section",
     "get_section_snippet", "get_section_snippets_batch", "get_sections_batch",
     "get_agreement_tax_clauses", "get_section_tax_clauses", "list_filter_options",
-    "get_agreements_summary", "get_agreement_trends",
+    "get_agreements_summary", "get_agreement_trends", "list_agreement_sections", "list_agreement_sections_batch",
 }
-_SECTIONS = {"search_sections", "list_agreement_sections", "list_agreement_sections_batch"}
+_SECTIONS = {"search_sections"}
 _REFERENCE = {
     "get_clause_taxonomy", "get_tax_clause_taxonomy", "get_counsel_catalog", "get_naics_catalog",
     "suggest_clause_families",
@@ -30,7 +30,7 @@ _PAYLOAD = {
 }
 
 
-def _old_routing(name: str) -> dict[str, str]:
+def _expected_routing(name: str) -> dict[str, str]:
     routing = {"principal": "principal"}
     if name in _AGREEMENTS:
         routing["deps"] = "agreements_deps"
@@ -52,7 +52,7 @@ def _old_routing(name: str) -> dict[str, str]:
 
 
 class HandlerArgumentTests(unittest.TestCase):
-    def test_every_handler_gets_the_values_it_got_before(self):
+    def test_every_handler_receives_its_expected_dependencies(self):
         from backend.mcp.tools import _tool_specs
         from backend.mcp.tools.dispatch import handler_argument_sources
 
@@ -60,7 +60,7 @@ class HandlerArgumentTests(unittest.TestCase):
         self.assertEqual(len(specs), 25)
         for spec in specs:
             with self.subTest(tool=spec.name):
-                self.assertEqual(dict(handler_argument_sources(spec.handler)), _old_routing(spec.name))
+                self.assertEqual(dict(handler_argument_sources(spec.handler)), _expected_routing(spec.name))
 
     def test_unknown_parameter_is_reported(self):
         from backend.mcp.tools.dispatch import handler_argument_sources

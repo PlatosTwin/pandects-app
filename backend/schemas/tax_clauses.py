@@ -8,6 +8,7 @@ from backend.schemas.labels import TaxStandardIdLabelsSchema
 from backend.schemas.sections import (
     AccessInfoSchema,
     DumpVersionInfoSchema,
+    pe_filter_list_field,
     price_bucket_list_field,
 )
 
@@ -81,8 +82,8 @@ class TaxClausesArgsSchema(Schema):
     attitude = fields.List(fields.Str(), load_default=[])
     deal_type = fields.List(fields.Str(), load_default=[])
     purpose = fields.List(fields.Str(), load_default=[])
-    target_pe = fields.List(fields.Str(), load_default=[])
-    acquirer_pe = fields.List(fields.Str(), load_default=[])
+    target_pe = pe_filter_list_field()
+    acquirer_pe = pe_filter_list_field()
     agreement_uuid = fields.Str(load_default=None, allow_none=True)
     section_uuid = fields.Str(load_default=None, allow_none=True)
     clause_uuid = fields.Str(load_default=None, allow_none=True)

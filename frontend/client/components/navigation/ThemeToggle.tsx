@@ -1,6 +1,6 @@
 import { Monitor, Moon, Sun } from "lucide-react";
-import { memo, useEffect, useSyncExternalStore } from "react";
-import { Button } from "@/components/ui/button";
+import { cloneElement, memo, useEffect, useSyncExternalStore } from "react";
+import type { MenuProps } from "./DeferredMenu";
 import { cn } from "@/lib/utils";
 import {
   DropdownMenu,
@@ -12,10 +12,8 @@ import {
 import {
   applyTheme,
   getThemePreference,
-  resolveTheme,
   setThemePreference,
   subscribeTheme,
-  type ResolvedTheme,
   type ThemePreference,
 } from "@/lib/theme";
 
@@ -37,16 +35,7 @@ function useThemePreference() {
   return useSyncExternalStore(subscribeTheme, getThemePreference, getServerSnapshot);
 }
 
-function getResolvedServerSnapshot(): ResolvedTheme {
-  return "light";
-}
-
-/** The theme actually showing, so "System" still reads as light or dark. */
-function useResolvedTheme() {
-  return useSyncExternalStore(subscribeTheme, resolveTheme, getResolvedServerSnapshot);
-}
-
-function ThemeToggleComponent() {
+function ThemeToggleComponent({ trigger, open, onOpenChange }: MenuProps) {
   const preference = useThemePreference();
 
   // The pre-paint script only toggles the class; re-apply once on mount to
@@ -55,25 +44,14 @@ function ThemeToggleComponent() {
     applyTheme();
   }, []);
 
-  const resolved = useResolvedTheme();
   const current =
     THEME_OPTIONS.find((option) => option.value === preference) ??
     THEME_OPTIONS[2];
-  // The trigger shows the sun or moon for the theme on screen (the common
-  // pattern); "System" lives in the menu, where the monitor icon is labeled.
-  const CurrentIcon = resolved === "dark" ? Moon : Sun;
 
   return (
-    <DropdownMenu modal={false}>
+    <DropdownMenu modal={false} open={open} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-11 rounded-md text-muted-foreground hover:text-foreground min-[821px]:size-9 [&_svg]:size-[18px]"
-          aria-label={`Theme: ${current.label}`}
-        >
-          <CurrentIcon className="h-4 w-4" aria-hidden="true" />
-        </Button>
+        {cloneElement(trigger, { "aria-label": `Theme: ${current.label}` })}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-36">
         <DropdownMenuRadioGroup

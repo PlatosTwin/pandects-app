@@ -15,7 +15,9 @@ import type { ReaderIndex } from "@/lib/reader-index";
 const mocks = vi.hoisted(() => ({
   user: null as { id: string } | null,
   upsertFavorite: vi.fn(),
-  matches: undefined as undefined | { sectionUuids: string[]; totalCount: number },
+  matches: undefined as undefined | { sectionUuids: string[]; hasMore?: boolean },
+  fetchNextPage: vi.fn(),
+  isFetchingNextPage: false,
   useReaderIndex: vi.fn(),
 }));
 
@@ -122,7 +124,12 @@ vi.mock("@/hooks/use-agreement", () => ({
   },
 }));
 vi.mock("@/components/reader/use-reader-data", () => ({
-  useReaderMatches: () => ({ data: mocks.matches }),
+  useReaderMatches: () => ({
+    data: mocks.matches,
+    hasNextPage: mocks.matches?.hasMore,
+    fetchNextPage: mocks.fetchNextPage,
+    isFetchingNextPage: mocks.isFetchingNextPage,
+  }),
 }));
 vi.mock("@/hooks/use-taxonomy", () => ({ useTaxonomy: () => ({ taxonomyTree: null }) }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: mocks.user }) }));
@@ -172,6 +179,8 @@ beforeEach(() => {
   mocks.user = null;
   mocks.upsertFavorite.mockReset();
   mocks.matches = undefined;
+  mocks.fetchNextPage.mockReset();
+  mocks.isFetchingNextPage = false;
   mocks.useReaderIndex.mockClear();
   scrollTo = vi.fn();
   window.scrollTo = scrollTo as unknown as typeof window.scrollTo;
@@ -405,6 +414,28 @@ describe("AgreementReader excerpts", () => {
 });
 
 describe("AgreementReader deep links", () => {
+  it("keeps a copied cross-reference ahead of the original search focus", async () => {
+    renderReader("/agreements/A#s5.2(c)", "s53");
+    await documentRendered();
+    await waitFor(() => expect(scrollTops()).toContain(TOPS["s52/1"] - LANDING_OFFSET));
+    await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    expect(scrollTops().at(-1)).toBe(TOPS["s52/1"] - LANDING_OFFSET);
+  });
+
+  it("restores a saved position instead of resetting to the original search focus", async () => {
+    renderReader({ pathname: "/agreements/A", state: { readerY: 640 } }, "s53");
+    await documentRendered();
+    await waitFor(() => expect(scrollTops()).toContain(640));
+    await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    expect(scrollTops().at(-1)).toBe(640);
+  });
+
+  it("falls back to the search focus for an unknown fragment", async () => {
+    renderReader("/agreements/A#unknown", "s53");
+    await documentRendered();
+    await waitFor(() => expect(scrollTops()).toContain(TOPS.s53 - LANDING_OFFSET));
+  });
+
   it("opens at the outline id in the URL hash, instantly, and flashes the paragraph", async () => {
     renderReader("/agreements/A#s5.2(c)");
     await documentRendered();
@@ -504,8 +535,60 @@ describe("AgreementReader match stepping", () => {
     expect(document.querySelector("mark.search-hit")).toBeNull();
   });
 
+  it("can jump to a lone match when opening a whole agreement from search", async () => {
+    mocks.matches = { sectionUuids: ["s53"] };
+    renderReader("/agreements/A", undefined, "/search?standard_id=x");
+    await documentRendered();
+    const strip = screen.getByRole("region", { name: "Search matches in this agreement" });
+    expect(screen.getByText("1 section")).toBeTruthy();
+    const next = screen.getByRole("button", { name: "Next matched section" });
+    next.focus();
+    fireEvent.click(next);
+    expect(scrollTops()).toContain(TOPS.s53 - LANDING_OFFSET);
+    expect(strip.textContent).toContain("§5.3");
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "Back to matches" }));
+  });
+
+  it("loads another page on request without losing the focused section", async () => {
+    mocks.matches = { sectionUuids: ["s53"], hasMore: true };
+    const { rerenderWithFocus } = renderReader("/agreements/A", "s53", "/search?mode=tax");
+    await documentRendered();
+    const strip = screen.getByRole("region", { name: "Search matches in this agreement" });
+    expect(strip.textContent).toContain("1 of 1+");
+    const more = screen.getByRole("button", { name: "Load more matched sections" });
+    more.focus();
+    fireEvent.click(more);
+    mocks.isFetchingNextPage = true;
+    rerenderWithFocus("s53");
+    expect(document.activeElement).toBe(more);
+    expect(more.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(more);
+    expect(mocks.fetchNextPage).toHaveBeenCalledTimes(1);
+    mocks.isFetchingNextPage = false;
+    mocks.matches = { sectionUuids: ["s53", "s1"] };
+    rerenderWithFocus("s53");
+    expect(strip.textContent).toContain("2 of 2");
+    expect(strip.textContent).toContain("§5.3");
+    expect(screen.queryByRole("button", { name: "Load more matched sections" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Next matched section" }));
+  });
+
+  it("does not take focus back if the reader moved away while loading more", async () => {
+    mocks.matches = { sectionUuids: ["s53"], hasMore: true };
+    const { rerenderWithFocus } = renderReader("/agreements/A", "s53", "/search?mode=tax");
+    await documentRendered();
+    const more = screen.getByRole("button", { name: "Load more matched sections" });
+    more.focus();
+    fireEvent.click(more);
+    const dismiss = screen.getByRole("button", { name: "Dismiss match navigation" });
+    dismiss.focus();
+    mocks.matches = { sectionUuids: ["s53", "s1"] };
+    rerenderWithFocus("s53");
+    expect(document.activeElement).toBe(dismiss);
+  });
+
   it("steps through matches in document order and wraps at both ends", async () => {
-    mocks.matches = { sectionUuids: ["s53", "s1"], totalCount: 2 };
+    mocks.matches = { sectionUuids: ["s53", "s1"] };
     renderReader("/agreements/A");
     await documentRendered();
     const strip = screen.getByRole("region", { name: "Search matches in this agreement" });
@@ -528,7 +611,7 @@ describe("AgreementReader match stepping", () => {
   });
 
   it("makes a new focus section the current match and reopens a dismissed strip", async () => {
-    mocks.matches = { sectionUuids: ["s1", "s53"], totalCount: 2 };
+    mocks.matches = { sectionUuids: ["s1", "s53"] };
     const { rerenderWithFocus } = renderReader("/agreements/A", "s53");
     await documentRendered();
     fireEvent.click(screen.getByRole("button", { name: "Dismiss match navigation" }));

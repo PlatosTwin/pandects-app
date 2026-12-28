@@ -1,20 +1,32 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
-import { SearchResultsPanel } from "./SearchResultsPanel";
+import { SearchResultsPanel, type SearchResultsPanelProps } from "./SearchResultsPanel";
 import { describeEmptyClauseTypeSearch } from "./search-ui";
+import { SearchReturn } from "./search-return";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 const LABELS = { "ma.governing_law": "Governing Law" };
 const COVERAGE = "Labels cover part of the agreements, so a missing result does not mean that the clause is absent.";
 
-function renderPanel(selectedIds: string[], labels: Record<string, string> = LABELS, unknownTotal = false) {
+function renderPanel(
+  selectedIds: string[],
+  labels: Record<string, string> = LABELS,
+  unknownTotal = false,
+  overrides: Partial<SearchResultsPanelProps> = {},
+) {
   render(
     <SearchResultsPanel
       mode="sections"
       hasSearched
       isSearching={false}
+      isPlaceholderData={false}
       isSlow={false}
       isFirstLoad={false}
       error={null}
@@ -35,9 +47,49 @@ function renderPanel(selectedIds: string[], labels: Record<string, string> = LAB
       results={null}
       pagination={null}
       skeleton={null}
+      {...overrides}
     />,
   );
 }
+
+it.each([true, false])("only guards placeholder rows during a fetch (placeholder %s)", (isPlaceholderData) => {
+  const onToggle = vi.fn();
+  renderPanel([], LABELS, false, {
+    isSearching: true,
+    isPlaceholderData,
+    resultsLength: 1,
+    totalCount: 1,
+    results: <a href="/agreements/A">Read agreement</a>,
+    selectPage: { checked: false, onToggle, label: "Select all sections on this page" },
+  });
+  fireEvent.click(screen.getByRole("checkbox", { name: "Select all sections on this page" }));
+  expect(onToggle).toHaveBeenCalledTimes(isPlaceholderData ? 0 : 1);
+  expect(Boolean(screen.getByText("Read agreement").closest("[inert]"))).toBe(isPlaceholderData);
+});
+
+it("restores the reader link on Back while cached rows refresh in the background", async () => {
+  vi.stubGlobal("scrollBy", vi.fn());
+  vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([new DOMRect()] as unknown as DOMRectList);
+  const search = "?mode=sections";
+  const point = { key: "last", search, reader: "/agreements/A", index: 0, top: 200, expanded: new Set<string>() };
+  renderPanel([], LABELS, false, {
+    isSearching: true,
+    isPlaceholderData: false,
+    resultsLength: 1,
+    totalCount: 1,
+    results: (
+      <MemoryRouter initialEntries={[`/search${search}`]}>
+        <SearchReturn returnPoint={point}>
+          <a href={point.reader}>Read agreement</a>
+        </SearchReturn>
+      </MemoryRouter>
+    ),
+  });
+  const link = screen.getByRole("link", { name: "Read agreement" });
+  // jsdom allows focus on descendants of inert elements, unlike a browser.
+  expect(link.closest("[inert]")).toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(link));
+});
 
 it("announces page size without claiming an unknown total", () => {
   renderPanel([], LABELS, true);

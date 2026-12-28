@@ -20,6 +20,8 @@ export interface SearchResultsPanelProps {
   mode: SearchMode;
   hasSearched: boolean;
   isSearching: boolean;
+  /** Another query's rows are still visible while its replacement loads. */
+  isPlaceholderData: boolean;
   /** The search has been running for a while (shows "Still searching…"). */
   isSlow: boolean;
   /** A commit is in flight and no rows from any earlier commit are on screen. */
@@ -123,6 +125,7 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
     mode,
     hasSearched,
     isSearching,
+    isPlaceholderData,
     isSlow,
     isFirstLoad,
     error,
@@ -170,6 +173,7 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
           {props.selectPage && showRows ? (
             <Checkbox
               checked={props.selectPage.checked}
+              disabled={isPlaceholderData}
               onCheckedChange={props.selectPage.onToggle}
               aria-label={props.selectPage.label}
               className="hidden sm:inline-flex"
@@ -215,7 +219,7 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem disabled={!showRows} onSelect={props.onDownloadAll}>
+                <DropdownMenuItem disabled={!showRows || isPlaceholderData} onSelect={props.onDownloadAll}>
                   <Download className="mr-2 h-4 w-4" aria-hidden="true" />
                   Download CSV (all results)
                 </DropdownMenuItem>
@@ -256,7 +260,8 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
           <>
             <div
               aria-busy={isSearching}
-              className={cn("transition-opacity", isSearching && "pointer-events-none opacity-60")}
+              inert={isPlaceholderData}
+              className={cn("transition-opacity", isPlaceholderData && "opacity-60")}
             >
               {props.results}
             </div>

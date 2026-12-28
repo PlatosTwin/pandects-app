@@ -41,6 +41,8 @@ export default defineConfig(({ mode }) => {
       target: "esnext",
       // CSS is automatically minified when minify is set
       rollupOptions: {
+        // Cache the font independently of application stylesheet changes.
+        input: { index: "index.html", geist: "client/fonts/geist.css" },
         output: {
           // Optimize chunk file names for better caching
           chunkFileNames: "assets/js/[name]-[hash].js",

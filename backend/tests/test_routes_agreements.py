@@ -16,6 +16,24 @@ from backend.tests.support.assertions import assert_error
 
 
 class AgreementRoutesTests(MainRoutesTestCase):
+    def test_agreements_index_treats_company_prefixes_literally(self):
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            conn.execute(text(
+                "UPDATE agreement_index_summary SET target = '3% Corporation', "
+                "acquirer = 'A_B Holdings' WHERE agreement_uuid = 'a2'"
+            ))
+        client = self.app.test_client()
+        for query, expected in (
+            ("3", ["a2"]), ("3%", ["a2"]), ("A_", ["a2"]),
+            ("%", []), ("_", []), ("2022", ["a3"]),
+        ):
+            with self.subTest(query=query):
+                response = client.get("/v1/agreements-index", query_string={"query": query})
+                self.assertEqual(response.status_code, 200)
+                body = response.get_json()
+                self.assertEqual(body["total_count"], len(expected))
+                self.assertEqual([row["agreement_uuid"] for row in body["results"]], expected)
+
     def test_agreements_index_pagination(self):
         client = self.app.test_client()
         res = client.get("/v1/agreements-index?page=1&page_size=2")
@@ -790,6 +808,17 @@ class AgreementRoutesTests(MainRoutesTestCase):
                 searched = self._agreement_uuids(f"/v1/search/agreements?{case}&page_size=50")
                 self.assertEqual(listed, searched)
                 self.assertTrue(listed, f"case {case!r} should match at least one agreement")
+
+    def test_invalid_pe_filters_do_not_return_unfiltered_results(self):
+        client = self.app.test_client()
+        for path in ("/v1/sections", "/v1/search/agreements", "/v1/agreements", "/v1/tax-clauses"):
+            for field in ("target_pe", "acquirer_pe"):
+                with self.subTest(path=path, field=field):
+                    response = client.get(path, query_string={field: ["false", "yes"]})
+                    self.assertEqual(response.status_code, 422)
+                    message = response.get_json()["message"]
+                    self.assertIn(f"{field}[1]", message)
+                    self.assertIn("true, false", message)
 
     def test_unknown_price_bucket_is_rejected_with_valid_values(self):
         from backend.services.filtering import TRANSACTION_PRICE_BUCKETS
