@@ -77,7 +77,6 @@ export function ChartPanel({
             title={title}
             description={typeof description === "string" ? description : undefined}
           >
-            <h2 className="mb-4 text-lg font-[580] tracking-[-0.035em]">{title}</h2>
             {typeof mobileExpand === "function" ? mobileExpand() : children}
           </MobileChartModal>
         </div>

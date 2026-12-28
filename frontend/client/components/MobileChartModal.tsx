@@ -101,13 +101,23 @@ export function MobileChartModal({
         aria-modal="true"
         aria-label={title}
         aria-describedby={description ? descriptionId : undefined}
-        className="absolute inset-0 bg-background"
+        className="absolute inset-0 flex flex-col bg-background"
       >
         {description ? (
           <p id={descriptionId} className="sr-only">
             {description}
           </p>
         ) : null}
+        <h2
+          className="shrink-0 border-b py-4 text-lg font-[580] leading-tight tracking-[-0.035em]"
+          style={{
+            paddingTop: "calc(max(0.5rem, env(safe-area-inset-top)) + 0.5rem)",
+            paddingLeft: "max(1rem, env(safe-area-inset-left))",
+            paddingRight: "calc(max(1rem, env(safe-area-inset-right)) + 3.5rem)",
+          }}
+        >
+          {title}
+        </h2>
         <button
           ref={closeButtonRef}
           type="button"
@@ -122,13 +132,16 @@ export function MobileChartModal({
           <X className="size-5" aria-hidden="true" />
         </button>
         <div
-          className="flex h-full w-full items-start justify-center overflow-y-auto p-4 [-webkit-overflow-scrolling:touch]"
+          className="flex min-h-0 justify-center overflow-y-auto overscroll-contain p-4"
           style={{
-            paddingTop: "calc(max(0.5rem, env(safe-area-inset-top)) + 3.25rem)",
+            paddingLeft: "max(1rem, env(safe-area-inset-left))",
+            paddingRight: "max(1rem, env(safe-area-inset-right))",
             paddingBottom: "max(1rem, env(safe-area-inset-bottom))",
           }}
         >
-          <div className="w-full min-w-0 max-w-[980px]">{children}</div>
+          <div className="w-full min-w-0 max-w-[980px] [&_[data-chart]]:h-[clamp(240px,64dvh,600px)]">
+            {children}
+          </div>
         </div>
       </div>
     </div>,

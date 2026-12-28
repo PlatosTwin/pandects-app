@@ -1,4 +1,4 @@
-import { Fragment, useState, type MouseEvent, type ReactNode } from "react";
+import { Fragment, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -9,6 +9,7 @@ import { FlagAsInaccurateButton } from "@/components/FlagAsInaccurateButton";
 import { StarButton } from "@/components/StarButton";
 import type { ResultsDensity, ResultsSortField } from "@/components/search/ResultsToolbar";
 import { formatCompactCurrencyValue, formatDateValue, formatEnumValue } from "@/lib/format-utils";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { formatIndustry } from "@/lib/naics";
 import { cn } from "@/lib/utils";
 import type { TransactionSearchResult } from "@shared/transactions";
@@ -97,8 +98,29 @@ function DealDetails({
 }) {
   const pattern = (terms?: string[]) => literalTermsPattern(terms) ?? props.highlightPattern ?? null;
   const showPanel = props.showMatches;
+  const onPhone = useMediaQuery("(max-width: 639px)");
+  const actions = (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-border/60 sm:border-t sm:pt-3">
+      <Button asChild size="sm">
+        <Link to={props.getAgreementHref(result, showPanel ? result.matched_sections[0]?.section_uuid : null)}>
+          Open agreement
+        </Link>
+      </Button>
+      {result.url ? (
+        <ExternalLink href={result.url} className="text-sm font-medium text-primary hover:underline">
+          SEC filing
+        </ExternalLink>
+      ) : null}
+      {showPanel ? null : (
+        <p className="hidden text-sm text-muted-foreground sm:block">
+          Pick a clause type or keyword to see which sections match.
+        </p>
+      )}
+    </div>
+  );
   return (
-    <div className="px-3 py-4 motion-safe:animate-enter md:px-4">
+    <div className="flex flex-col gap-4 px-3 py-4 motion-safe:animate-enter md:px-4">
+      {onPhone && actions}
       {/* Facts flow into as many columns as the row is wide, so a wide screen
           fills across instead of leaving the right side empty. */}
       <div
@@ -177,23 +199,7 @@ function DealDetails({
           </div>
         ) : null}
       </div>
-      <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border/60 pt-3">
-        <Button asChild size="sm">
-          <Link to={props.getAgreementHref(result, showPanel ? result.matched_sections[0]?.section_uuid : null)}>
-            Open agreement
-          </Link>
-        </Button>
-        {result.url ? (
-          <ExternalLink href={result.url} className="text-sm font-medium text-primary hover:underline">
-            SEC filing
-          </ExternalLink>
-        ) : null}
-        {showPanel ? null : (
-          <p className="text-sm text-muted-foreground">
-            Pick a clause type or keyword to see which sections match.
-          </p>
-        )}
-      </div>
+      {!onPhone && actions}
     </div>
   );
 }
@@ -222,7 +228,24 @@ export function TransactionResultsList(props: TransactionResultsListProps) {
   const allSelected = results.length > 0 && results.every((r) => selectedResults.has(r.agreement_uuid));
   const someSelected = !allSelected && results.some((r) => selectedResults.has(r.agreement_uuid));
   const cellY = density === "compact" ? "py-1.5" : "py-2.5";
-  const columnCount = 8 + (showCounsel ? 1 : 0) + (showMatches ? 1 : 0) + 1;
+  const header = useRef<HTMLTableRowElement>(null);
+  const [columnCount, setColumnCount] = useState(1);
+  const hasDetails = expanded.size > 0;
+
+  // Spanning hidden cells creates extra columns in a fixed table and collapses
+  // the target names. Follow both viewport and container breakpoints in CSS.
+  useLayoutEffect(() => {
+    if (!hasDetails || !header.current) return;
+    const cells = Array.from(header.current.cells);
+    const measure = () => setColumnCount(
+      cells.filter((cell) => getComputedStyle(cell).display !== "none").length,
+    );
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    cells.forEach((cell) => observer.observe(cell));
+    return () => observer.disconnect();
+  }, [hasDetails, showCounsel, showMatches]);
 
   const toggle = (id: string) =>
     setExpanded((prev) => {
@@ -242,10 +265,10 @@ export function TransactionResultsList(props: TransactionResultsListProps) {
     <div className="@container -mx-2 border-b border-border">
       <table className="w-full table-fixed border-collapse text-sm">
         <caption className="sr-only">
-          Deals. Column headers for year, target and acquirer sort the table; the chevron in each row shows details.
+          Deals. Sort by year, target or acquirer using the controls above. Expand a row to see deal details.
         </caption>
         <thead className="border-b border-border text-xs text-muted-foreground">
-          <tr>
+          <tr ref={header}>
             <th scope="col" className="w-8 py-2 pl-2 pr-1">
               <Checkbox
                 checked={allSelected ? true : someSelected ? "indeterminate" : false}
@@ -256,7 +279,7 @@ export function TransactionResultsList(props: TransactionResultsListProps) {
             <th scope="col" className="w-7 px-0 sm:w-8">
               <span className="sr-only">Details</span>
             </th>
-            <SortHeader field="year" label="Year" {...{ sortBy, sortDirection, onSort }} className="w-14 px-1 sm:w-16" />
+            <SortHeader field="year" label="Year" {...{ sortBy, sortDirection, onSort }} className="hidden w-16 px-1 sm:table-cell" />
             <SortHeader field="target" label="Target" {...{ sortBy, sortDirection, onSort }} />
             <SortHeader
               field="acquirer"
@@ -264,8 +287,9 @@ export function TransactionResultsList(props: TransactionResultsListProps) {
               {...{ sortBy, sortDirection, onSort }}
               className="hidden md:table-cell"
             />
-            <th scope="col" className="w-20 py-2 pl-1 text-right font-medium sm:w-22 sm:px-2">
+            <th scope="col" className="w-18 py-2 pl-1 text-right font-medium sm:w-22 sm:px-2">
               Value
+              <span className="sm:hidden"> / Year</span>
             </th>
             <th scope="col" className="hidden w-28 px-2 py-2 text-left font-medium @min-[64rem]:table-cell">
               Consideration
@@ -328,19 +352,19 @@ export function TransactionResultsList(props: TransactionResultsListProps) {
                       <ChevronRight className={cn("h-4 w-4 transition-transform", isOpen && "rotate-90")} aria-hidden="true" />
                     </button>
                   </td>
-                  <td className={cn("px-1 tabular-nums text-muted-foreground", cellY)}>{result.year ?? DASH}</td>
+                  <td className={cn("hidden px-1 tabular-nums text-muted-foreground sm:table-cell", cellY)}>{result.year ?? DASH}</td>
                   <td className={cn("min-w-0 px-2", cellY)}>
-                    <div className="truncate font-medium text-foreground" title={target}>
+                    <div className={cn("wrap-anywhere font-medium text-foreground", !isOpen && "max-sm:line-clamp-2 sm:truncate")} title={target}>
                       {target}
                     </div>
-                    <div className="truncate text-xs text-muted-foreground md:hidden" title={acquirer}>
+                    <div className={cn("wrap-anywhere text-xs text-muted-foreground md:hidden", !isOpen && "truncate")} title={acquirer}>
                       <span aria-hidden="true">← </span>
                       <span className="sr-only">acquired by </span>
                       {acquirer}
                     </div>
                   </td>
                   <td className={cn("hidden min-w-0 px-2 md:table-cell", cellY)}>
-                    <div className="truncate text-foreground" title={acquirer}>
+                    <div className={cn("wrap-anywhere text-foreground", !isOpen && "truncate")} title={acquirer}>
                       {acquirer}
                     </div>
                   </td>
@@ -348,6 +372,7 @@ export function TransactionResultsList(props: TransactionResultsListProps) {
                     {result.transaction_price_total != null
                       ? formatCompactCurrencyValue(result.transaction_price_total)
                       : DASH}
+                    <div className="text-xs text-muted-foreground sm:hidden">{result.year ?? DASH}</div>
                   </td>
                   <td className={cn("hidden wrap-anywhere px-2 text-muted-foreground @min-[64rem]:table-cell", cellY)}>
                     {formatEnumValue(result.transaction_consideration)}

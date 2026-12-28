@@ -231,7 +231,11 @@ export function ProcessingStatusChart({
               />
             }
           />
-          <ChartLegend content={<ChartLegendContent />} />
+          <ChartLegend
+            content={
+              <ChartLegendContent className="flex-wrap justify-start gap-x-4 gap-y-1 sm:justify-center" />
+            }
+          />
           <Bar
             dataKey="processed"
             stackId="agreements"

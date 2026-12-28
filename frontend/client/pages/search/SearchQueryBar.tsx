@@ -100,9 +100,7 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
   };
 
   const keywordInput = (
-    // Its own row on phones (above the match select), so a long phrase stays
-    // readable. Without the select (tax mode) it shares the row with Search.
-    <div className={cn("relative min-w-0 flex-1", keywordSupported && "basis-full sm:basis-0")}>
+    <div className={cn("relative min-w-0 flex-1", keywordSupported ? "basis-full sm:basis-0" : "hidden lg:block")}>
       <SearchIcon
         className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
         aria-hidden="true"
@@ -110,7 +108,7 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
       <input
         id={inputId}
         type="search"
-        value={draft}
+        value={keywordSupported ? draft : ""}
         maxLength={MAX_KEYWORD_CHARS}
         onChange={(event) => {
           setDraft(event.target.value);
@@ -231,7 +229,12 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
                 </SelectContent>
               </Select>
             ) : null}
-            <Button type="submit" className="h-10 w-10 shrink-0 gap-2 px-0 sm:w-auto sm:px-4" aria-label="Search" aria-describedby="search-results-status">
+            <Button
+              type="submit"
+              className={cn("h-10 shrink-0 gap-2", keywordSupported ? "w-10 px-0 sm:w-auto sm:px-4" : "w-full lg:w-auto")}
+              aria-label="Search"
+              aria-describedby="search-results-status"
+            >
               {isSearching ? (
                 <span
                   className="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground border-t-transparent"
@@ -240,7 +243,7 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
               ) : (
                 <SearchIcon className="h-4 w-4 sm:hidden" aria-hidden="true" />
               )}
-              <span className="hidden sm:inline">Search</span>
+              <span className={keywordSupported ? "hidden sm:inline" : undefined}>Search</span>
             </Button>
           </div>
         </form>

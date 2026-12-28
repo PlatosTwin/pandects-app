@@ -197,7 +197,7 @@ function LeaderboardSection({ description, side, title }: CounselSectionProps) {
               options={yearOptions}
               aria-label={`${title} table year`}
               size="sm"
-              className="flex-wrap"
+              className="flex-wrap max-sm:w-full max-sm:*:h-9 max-sm:*:flex-1 max-sm:*:px-1 max-[380px]:grid max-[380px]:grid-cols-3"
             />
           </div>
         ) : null}

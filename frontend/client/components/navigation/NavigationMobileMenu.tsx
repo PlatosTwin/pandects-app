@@ -89,8 +89,8 @@ function NavigationMobileMenuComponent() {
           </Button>
         </SheetTrigger>
         <SheetContent side="right" className="w-[min(320px,100vw)] max-w-full p-0">
-          <div className="flex h-full flex-col">
-            <SheetHeader className="border-b p-4 text-left">
+          <div className="flex h-full flex-col overflow-y-auto overscroll-contain scroll-pt-20">
+            <SheetHeader className="sticky top-0 shrink-0 border-b bg-background p-4 text-left">
               <div className="flex items-center gap-3">
                 <SheetTitle className="flex items-center gap-3">
                   <NavLogo />
@@ -103,7 +103,7 @@ function NavigationMobileMenuComponent() {
               </SheetDescription>
             </SheetHeader>
 
-            <nav aria-label="Mobile" className="flex-1 overflow-auto px-2 py-3">
+            <nav aria-label="Mobile" className="grow px-2 py-3">
               {NAV_GROUPS.map((group) => (
                 <SheetSection key={group.id} heading={group.label}>
                   {group.links.map((link) => (
@@ -169,7 +169,7 @@ function NavigationMobileMenuComponent() {
               </SheetSection>
             </nav>
 
-            <div className="border-t border-border p-4">
+            <div className="border-t border-border p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
               <div className="flex items-center justify-between gap-3">
                 <span className="text-xs font-medium text-muted-foreground">Theme</span>
                 <ThemeToggleInline />

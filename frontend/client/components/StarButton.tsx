@@ -329,7 +329,8 @@ export function StarButton({
         <PopoverContent
           align="end"
           aria-label="Add a note"
-          className="w-[min(22rem,calc(100vw-2rem))] space-y-2"
+          collisionPadding={8}
+          className="max-h-[var(--radix-popover-content-available-height)] w-[min(22rem,calc(100vw-2rem))] space-y-2 overflow-y-auto overscroll-contain"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="text-sm font-medium">Add a note</div>

@@ -154,6 +154,8 @@ export function OwnershipStructurePanel({
       >
         <TrendsHeatmapTable
           caption="Target type by buyer type heatmap"
+          columnLabel="Buyer type"
+          rowLabel="Target type"
           columns={matrixRows.columns.map((item) => item.label)}
           formatterLabel={
             matrixMetric === "deal_count" ? "Deal count" : "Median value"
