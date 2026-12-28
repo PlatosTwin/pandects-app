@@ -75,6 +75,12 @@ const CASES: Case[] = [
     method: "GET",
   },
   {
+    name: "listFavorites filtered by excerpt source agreement",
+    call: (a) => a.listFavorites("excerpt", "A"),
+    url: "v1/me/favorites?item_type=excerpt&excerpt_agreement_uuid=A",
+    method: "GET",
+  },
+  {
     name: "listFavoriteProjects",
     call: (a) => a.listFavoriteProjects(),
     url: "v1/me/favorite-projects",

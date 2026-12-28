@@ -5,6 +5,7 @@
  * document, overlay and history run for real.
  */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, type ReactElement } from "react";
 import { MemoryRouter, useLocation, type InitialEntry, type Location } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,6 +16,7 @@ import type { ReaderIndex } from "@/lib/reader-index";
 const mocks = vi.hoisted(() => ({
   user: null as { id: string } | null,
   upsertFavorite: vi.fn(),
+  listFavorites: vi.fn(),
   matches: undefined as undefined | { sectionUuids: string[]; hasMore?: boolean },
   fetchNextPage: vi.fn(),
   isFetchingNextPage: false,
@@ -28,7 +30,7 @@ const XML = [
   "</article>",
   '<article uuid="a5" title="ARTICLE V COVENANTS">',
   '<section uuid="s52" title="Section 5.2 Conduct"><text>Section 5.2 Conduct.</text><text>(c) The Company shall not act.</text></section>',
-  '<section uuid="s53" title="Section 5.3 Access"><text>Access text.</text><text>Notice to Buyer. Notice to Seller.</text></section>',
+  '<section uuid="s53" title="Section 5.3 Access"><text>Access text.</text><text>Notice to Buyer. Notice to Seller.</text><text>the the the the the the the the the</text></section>',
   "</article>",
   "</body></document>",
 ].join("");
@@ -133,6 +135,10 @@ vi.mock("@/components/reader/use-reader-data", () => ({
 }));
 vi.mock("@/hooks/use-taxonomy", () => ({ useTaxonomy: () => ({ taxonomyTree: null }) }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: mocks.user }) }));
+vi.mock("@/lib/favorites-api", async (original) => ({
+  ...(await original<typeof import("@/lib/favorites-api")>()),
+  listFavorites: mocks.listFavorites,
+}));
 vi.mock("@/hooks/use-transaction-chart", () => ({ useTransactionChart: () => ({ data: undefined }) }));
 vi.mock("@/contexts/FavoritesContext", () => ({
   useFavorites: () => ({ ensureLoaded: () => {}, isStarred: () => false, upsertFavorite: mocks.upsertFavorite }),
@@ -155,10 +161,13 @@ function LocationProbe() {
 }
 
 function renderReader(entry: InitialEntry, focusSectionUuid?: string, backTo?: string) {
+  const client = new QueryClient();
   const ui = (focus?: string): ReactElement => (
     <MemoryRouter initialEntries={[entry]}>
       <LocationProbe />
-      <AgreementReader agreementUuid="A" focusSectionUuid={focus} backTo={backTo} />
+      <QueryClientProvider client={client}>
+        <AgreementReader agreementUuid="A" focusSectionUuid={focus} backTo={backTo} />
+      </QueryClientProvider>
     </MemoryRouter>
   );
   const result = render(ui(focusSectionUuid));
@@ -178,6 +187,7 @@ async function documentRendered() {
 beforeEach(() => {
   mocks.user = null;
   mocks.upsertFavorite.mockReset();
+  mocks.listFavorites.mockReset().mockResolvedValue([]);
   mocks.matches = undefined;
   mocks.fetchNextPage.mockReset();
   mocks.isFetchingNextPage = false;
@@ -220,7 +230,104 @@ function selectReaderText(text = "Access text.") {
   fireEvent(document, new Event("selectionchange"));
 }
 
+function mockHighlights() {
+  const highlights = new Map<string, Range[]>();
+  vi.stubGlobal("CSS", Object.assign(Object.create(CSS), { highlights }));
+  vi.stubGlobal("Highlight", class extends Array<Range> {});
+  return highlights;
+}
+
 describe("AgreementReader excerpts", () => {
+  it("saves only the third of nine identical words and restores it on a fresh visit", async () => {
+    const highlights = mockHighlights();
+    mocks.user = { id: "reader" };
+    mocks.upsertFavorite.mockImplementation(async input => {
+      mocks.listFavorites.mockResolvedValue([{ ...input, id: "fav", agreement_uuid: "A" }]);
+    });
+    const first = renderReader("/agreements/A");
+    const words = "the the the the the the the the the";
+    const paragraph = await screen.findByText(words);
+    const range = document.createRange();
+    range.setStart(paragraph.firstChild!, 8);
+    range.setEnd(paragraph.firstChild!, 11);
+    fireEvent.pointerDown(paragraph, { button: 0 });
+    window.getSelection()!.addRange(range);
+    fireEvent.pointerUp(paragraph, { clientX: 240, clientY: 300 });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Note (optional)" }), { target: { value: "Third word" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save excerpt" }));
+    await screen.findByRole("button", { name: "Saved excerpts (1)" });
+    first.unmount();
+    expect(highlights.has("reader-saved")).toBe(false);
+
+    const second = renderReader("/agreements/A");
+    const reopened = await screen.findByText(words);
+    const saved = await screen.findByRole("button", { name: "Saved excerpts (1)" });
+    expect(mocks.listFavorites).toHaveBeenLastCalledWith("excerpt", "A");
+    const marks = highlights.get("reader-saved")!;
+    expect(marks).toHaveLength(1);
+    expect(marks[0].startContainer).toBe(reopened.firstChild);
+    expect([marks[0].startOffset, marks[0].endOffset, marks[0].toString()]).toEqual([8, 11, "the"]);
+    fireEvent.click(saved);
+    expect(await screen.findByText("Third word")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Pinned excerpts" })).toBeNull();
+    fireEvent.keyDown(document, { key: "Escape" });
+    (reopened.firstChild as Text).splitText(8);
+    await waitFor(() => expect(highlights.get("reader-saved")![0].startContainer).toBe(reopened.lastChild));
+    expect(highlights.get("reader-saved")![0].toString()).toBe("the");
+    mocks.user = null;
+    second.rerenderWithFocus();
+    expect(highlights.has("reader-saved")).toBe(false);
+    expect(screen.queryByRole("button", { name: "Saved excerpts (1)" })).toBeNull();
+  });
+
+  it("requires both ends of a saved passage across paragraphs, including after collapsing and reopening", async () => {
+    const highlights = mockHighlights();
+    mocks.user = { id: "reader" };
+    const location = {
+      region: "body",
+      start: { kind: "paragraph", key: "s53/0", offset: 7 },
+      end: { kind: "paragraph", key: "s53/1", offset: 6 },
+    };
+    mocks.listFavorites.mockResolvedValue([
+      { id: "one", agreement_uuid: "A", context: { section_uuid: "s53", quote: "text.\n\nNotice", location } },
+      { id: "two", agreement_uuid: "A", context: {
+        section_uuid: "s53", quote: "text.", location: { ...location, end: { ...location.end, key: "missing" } },
+      } },
+    ]);
+    renderReader("/agreements/A");
+    await screen.findByRole("button", { name: "Saved excerpts (2)" });
+    const marked = () => Array.from(highlights.get("reader-saved") ?? [], range => range.toString());
+    await waitFor(() => expect(marked()).toEqual(["text.Notice"]));
+    const section = within(screen.getByText("Access text.").closest<HTMLElement>("[data-section-uuid]")!);
+    fireEvent.click(section.getByRole("button", { name: "Collapse section" }));
+    await waitFor(() => expect(marked()).toEqual([]));
+    fireEvent.click(section.getByRole("button", { name: "Expand section" }));
+    await waitFor(() => expect(marked()).toEqual(["text.Notice"]));
+  });
+
+  it("shows ambiguous and stale quotes without relocating them or showing another agreement’s saves", async () => {
+    const highlights = mockHighlights();
+    mocks.user = { id: "reader" };
+    const start = { kind: "paragraph", key: "s53/0", offset: 0 };
+    const location = { region: "body", start, end: { ...start, offset: 5 } };
+    mocks.listFavorites.mockResolvedValue([
+      { id: "one", agreement_uuid: "A", context: { section_uuid: "s53", quote: "Notice" } },
+      { id: "two", agreement_uuid: "A", context: { section_uuid: "s53", quote: "Buyer", location } },
+      { id: "three", agreement_uuid: "A", context: { section_uuid: "s53", quote: "Access text." } },
+      { id: "four", agreement_uuid: "B", context: { section_uuid: "s53", quote: "Seller" } },
+      { id: "five", agreement_uuid: "A", context: { section_uuid: "s53", quote: "Access" } },
+    ]);
+    renderReader("/agreements/A");
+    fireEvent.click(await screen.findByRole("button", { name: "Saved excerpts (4)" }));
+    const menu = within(await screen.findByRole("dialog", { name: "Saved in this agreement" }));
+    expect(menu.getByText("Notice")).toBeTruthy();
+    expect(menu.getByText("Access")).toBeTruthy();
+    expect(menu.getByText("Buyer")).toBeTruthy();
+    expect(menu.queryByText("Seller")).toBeNull();
+    expect(Array.from(highlights.get("reader-saved")!, range => range.toString())).toEqual(["Access text."]);
+  });
+
   it("uses the release point even when the selection spans lines and the browser reports a late change", async () => {
     mocks.user = { id: "user1" };
     renderReader("/agreements/A");
@@ -405,6 +512,11 @@ describe("AgreementReader excerpts", () => {
       context: {
         agreement_uuid: "A", section_uuid: "s53", section_title: "Section 5.3 Access",
         quote: "Access text.", target: "Acme Corp", acquirer: "Buyer Inc",
+        location: {
+          region: "body",
+          start: { kind: "paragraph", key: "s53/0", offset: 0 },
+          end: { kind: "paragraph", key: "s53/0", offset: 12 },
+        },
       },
     });
     fireEvent.click(save);
