@@ -398,7 +398,7 @@ export function AgreementReader({
 
   return (
     <div style={{ overflowX: "clip" }}>
-      {/* The one sticky row. Opaque so body text never shows through. */}
+      {/* Keep the header opaque so body text never shows through. */}
       <ReaderHeader
         headerRef={headerRef}
         agreementUuid={agreementUuid}
@@ -528,7 +528,7 @@ export function AgreementReader({
         </div>
       </section>
 
-      {isMobile && matchStrip && (
+      {isMobile && docReady && matchStrip && (
         <div
           ref={matchDockRef}
           className="sticky bottom-0 z-30 border-t border-border bg-background px-3 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] print:hidden"
