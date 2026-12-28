@@ -101,8 +101,8 @@ interface SharedNodeProps {
   currentMatchUuid: string | null;
   renderSectionActions?: (section: { uuid: string; title: string }) => ReactNode;
   overlay: ReaderOverlay | null;
-  /** `<text>` tag node -> anchor key, only while there is an overlay. */
-  anchorKeys: Map<XMLNode, string> | null;
+  /** Paragraph keys also locate pins before the reader index loads. */
+  anchorKeys: Map<XMLNode, string>;
   termMode: TermHighlightMode;
   readingOptions?: ReadingOptions;
 }
@@ -318,7 +318,7 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
     // Text renders without its tags. With a reader index the leading text
     // gets its term and cross-reference spans, except while find is open
     // (find marks win).
-    const anchor = anchorKeys?.get(node);
+    const anchor = anchorKeys.get(node);
     const ranges = anchor && !findPatterns ? overlay?.rangesByKey.get(anchor) : undefined;
     const [first, ...rest] = node.children ?? [];
     const paragraph = cn(
@@ -641,14 +641,11 @@ export function XMLRenderer({
   }, [parsedDocument, showBodyOnly]);
 
   // Anchors follow the whole document, so the body-only view keeps them.
-  const { overlay, anchorKeys } = useMemo(() => {
-    if (!readerIndex) return { overlay: null, anchorKeys: null };
-    const anchors = collectTextAnchors(parsedDocument);
-    return {
-      overlay: buildReaderOverlay(readerIndex, anchors),
-      anchorKeys: anchors.keyByNode,
-    };
-  }, [parsedDocument, readerIndex]);
+  const anchors = useMemo(() => collectTextAnchors(parsedDocument), [parsedDocument]);
+  const overlay = useMemo(
+    () => readerIndex ? buildReaderOverlay(readerIndex, anchors) : null,
+    [anchors, readerIndex],
+  );
 
   useEffect(() => {
     onOverlayChange?.(overlay);
@@ -747,7 +744,7 @@ export function XMLRenderer({
     currentMatchUuid,
     renderSectionActions,
     overlay,
-    anchorKeys,
+    anchorKeys: anchors.keyByNode,
     termMode,
     readingOptions,
   };

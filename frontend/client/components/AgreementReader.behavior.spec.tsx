@@ -26,7 +26,7 @@ const XML = [
   "</article>",
   '<article uuid="a5" title="ARTICLE V COVENANTS">',
   '<section uuid="s52" title="Section 5.2 Conduct"><text>Section 5.2 Conduct.</text><text>(c) The Company shall not act.</text></section>',
-  '<section uuid="s53" title="Section 5.3 Access"><text>Access text.</text></section>',
+  '<section uuid="s53" title="Section 5.3 Access"><text>Access text.</text><text>Notice to Buyer. Notice to Seller.</text></section>',
   "</article>",
   "</body></document>",
 ].join("");
@@ -254,7 +254,7 @@ describe("AgreementReader excerpts", () => {
     expect(actions.style.top).toBe("273px");
   });
 
-  it("stacks pins, reuses a repeated passage and lets each row open and unpin independently", async () => {
+  it("stacks pins, reuses a repeated passage and lets each row save and unpin independently", async () => {
     mocks.user = { id: "user1" };
     renderReader("/agreements/A");
     await documentRendered();
@@ -265,13 +265,64 @@ describe("AgreementReader excerpts", () => {
     const pins = within(screen.getByRole("region", { name: "Pinned excerpts" }));
     const rows = pins.getAllByRole("listitem");
     expect(rows.map(row => row.textContent)).toEqual(["Access text.", "Section 5.2 Conduct."]);
-    fireEvent.click(within(rows[1]).getByRole("button", { name: "Read or save pinned excerpt" }));
+    fireEvent.click(within(rows[1]).getByRole("button", { name: "Save pinned excerpt" }));
     const dialog = await screen.findByRole("dialog", { name: "Save excerpt" });
     expect(within(dialog).getByRole("blockquote").textContent).toBe("Section 5.2 Conduct.");
+    expect(within(dialog).getByRole("textbox", { name: "Note (optional)" })).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
     fireEvent.click(within(rows[0]).getByRole("button", { name: "Unpin excerpt" }));
     expect(pins.getByRole("listitem").textContent).toBe("Section 5.2 Conduct.");
     expect(mocks.upsertFavorite).not.toHaveBeenCalled();
+  });
+
+  it("jumps to the pinned words after their section unmounts without opening Save", async () => {
+    mocks.user = { id: "user1" };
+    renderReader("/agreements/A");
+    await documentRendered();
+    const paragraph = screen.getByText("Access text.");
+    const selection = document.createRange();
+    selection.setStart(paragraph.firstChild!, 7);
+    selection.setEnd(paragraph.firstChild!, 11);
+    fireEvent.pointerDown(paragraph, { button: 0 });
+    window.getSelection()!.addRange(selection);
+    fireEvent.pointerUp(paragraph, { clientX: 200, clientY: 320 });
+    fireEvent.click(screen.getByRole("button", { name: "Pin to top" }));
+    const section = paragraph.closest<HTMLElement>("[data-section-uuid]")!;
+    fireEvent.click(within(section).getByRole("button", { name: "Collapse section" }));
+    expect(paragraph.isConnected).toBe(false);
+
+    // The selected line is well below the section heading.
+    const measured: string[] = [];
+    vi.spyOn(document, "createRange").mockImplementation(() => {
+      const range = new Range();
+      range.getClientRects = () => {
+        measured.push(range.toString());
+        return Object.assign([new DOMRect(20, 1950, 65, 20)], { item: () => null });
+      };
+      return range;
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Jump to pinned excerpt" }));
+    await waitFor(() => expect(scrollTops()).toContain(1950 - LANDING_OFFSET));
+    expect(measured).toEqual(["text"]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(mocks.upsertFavorite).not.toHaveBeenCalled();
+  });
+
+  it("keeps separate pins for identical words at different positions in one paragraph", async () => {
+    mocks.user = { id: "user1" };
+    renderReader("/agreements/A");
+    const paragraph = await screen.findByText("Notice to Buyer. Notice to Seller.");
+    for (const offset of [0, "Notice to Buyer. ".length]) {
+      const range = document.createRange();
+      range.setStart(paragraph.firstChild!, offset);
+      range.setEnd(paragraph.firstChild!, offset + "Notice".length);
+      fireEvent.pointerDown(paragraph, { button: 0 });
+      window.getSelection()!.addRange(range);
+      fireEvent.pointerUp(paragraph, { clientX: 200, clientY: 320 });
+      fireEvent.click(screen.getByRole("button", { name: "Pin to top" }));
+    }
+    const pins = screen.getAllByRole("button", { name: "Jump to pinned excerpt" });
+    expect(pins.map(pin => pin.textContent)).toEqual(["Notice", "Notice"]);
   });
 
   it("leaves signed-out selections alone", async () => {
@@ -308,11 +359,10 @@ describe("AgreementReader excerpts", () => {
     await documentRendered();
     selectReaderText();
     fireEvent.click(await screen.findByRole("button", { name: "Pin to top" }));
-    const pin = screen.getByRole("button", { name: "Read or save pinned excerpt" });
-    fireEvent.click(pin);
+    fireEvent.click(screen.getByRole("button", { name: "Save pinned excerpt" }));
     fireEvent.click(screen.getByRole("button", { name: "Save excerpt" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    fireEvent.click(pin);
+    fireEvent.click(screen.getByRole("button", { name: "View saved excerpt" }));
     expect(await screen.findByRole("dialog", { name: "Saved excerpt" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Save excerpt" })).toBeNull();
     expect(mocks.upsertFavorite).toHaveBeenCalledTimes(1);
