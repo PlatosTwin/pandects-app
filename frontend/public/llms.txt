@@ -13,4 +13,5 @@
 - [Connect via MCP](https://docs.pandects.org/docs/mcp/setup) to use Pandects from a research assistant. The server requires browser sign-in.
 - [REST API](https://docs.pandects.org/docs/guides/getting-started) returns JSON. See the [OpenAPI specification](https://docs.pandects.org/openapi.yaml) for filters and response fields.
 - [Bulk downloads](https://pandects.org/bulk-data) provide compressed MariaDB SQL dumps. Record the dated filename and SHA-256 checksum from the [release manifest](https://bulk.pandects.org/dumps/latest.json) for reproducibility.
+- [Sample CSV](https://pandects.org/sample/pandects-agreements-2026-12-26.csv) contains 18 metadata fields for 60 agreements from the December 26, 2026 release. It takes the first ten by UUID for each of six filing years (2000, 2005, 2010, 2015, 2020, 2025). Blank values are missing. Use this subset for testing imports. The selection is not representative.
 - [Documentation index](https://docs.pandects.org/llms.txt) links to each guide and endpoint in Markdown. [Complete reference](https://docs.pandects.org/llms-full.txt) combines them in one file.

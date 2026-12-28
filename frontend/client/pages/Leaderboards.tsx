@@ -16,6 +16,8 @@ import {
 } from "@/components/ui/table";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useCounselLeaderboards } from "@/hooks/use-insights";
+import { forPublishedRelease } from "@/lib/published-release";
+import figures from "@/data/leaderboards.json";
 import {
   CHART_MAX_CATEGORICAL_SERIES,
   CHART_NEUTRAL_SERIES_COLOR,
@@ -36,7 +38,7 @@ type LeaderboardView = "table" | "chart";
 
 type CounselSectionProps = {
   description: string;
-  side: CounselLeaderboardSide;
+  side: CounselLeaderboardSide | typeof figures.buy_side;
   title: string;
 };
 
@@ -72,36 +74,34 @@ function LeaderboardSection({ description, side, title }: CounselSectionProps) {
   const [tableYear, setTableYear] = useState<string>("all");
   const descriptionId = useId();
   const tableId = useId();
+  // The release contains only the default table. Other views require the live series.
+  const live = "top_by_value" in side ? side : undefined;
 
   // Offer the five most recent years that actually appear in the response,
   // rather than the last five calendar years (which can have no data yet).
   const yearOptions = useMemo(
     () => [
-      ...side.annual
-        .map((entry) => entry.year)
+      ...("years" in side ? side.years.slice() : side.annual.map((entry) => entry.year))
         .sort((a, b) => b - a)
         .slice(0, 5)
         .map((year) => ({
           value: String(year),
           label: String(year),
+          disabled: !live,
         })),
       { value: "all", label: "All time" },
     ],
-    [side.annual],
+    [side, live],
   );
   const selectedAnnual = useMemo(
-    () => side.annual.find((entry) => String(entry.year) === tableYear) ?? null,
-    [side.annual, tableYear],
+    () => live?.annual.find((entry) => String(entry.year) === tableYear),
+    [live, tableYear],
   );
-  const tableRows =
-    tableYear === "all"
-      ? metric === "deal_count"
-        ? side.top_by_count
-        : side.top_by_value
-      : metric === "deal_count"
-        ? selectedAnnual?.top_by_count ?? []
-        : selectedAnnual?.top_by_value ?? [];
-  const chartRows = metric === "deal_count" ? side.top_by_count : side.top_by_value;
+  const ranking = metric === "deal_count" ? "top_by_count" : "top_by_value";
+  const tableRows = tableYear === "all"
+    ? live?.[ranking] ?? side.top_by_count
+    : selectedAnnual?.[ranking] ?? [];
+  const chartRows = useMemo(() => live?.[ranking] ?? [], [live, ranking]);
   const chartFirms = useMemo(() => splitChartFirms(chartRows), [chartRows]);
   const chartSeries = useMemo(() => {
     const series = chartFirms.named.map((row, index) => ({
@@ -146,15 +146,15 @@ function LeaderboardSection({ description, side, title }: CounselSectionProps) {
         return nextRow;
       });
   }, [chartRows, chartFirms, metric]);
-  const activeView: LeaderboardView = isMobile ? "table" : view;
+  const activeView: LeaderboardView = isMobile || !live ? "table" : view;
 
   const metricOptions = [
     { value: "deal_count", label: "Deal count" },
-    { value: "total_transaction_value", label: "Value" },
+    { value: "total_transaction_value", label: "Value", disabled: !live },
   ] as const;
   const viewOptions = [
     { value: "table", label: "Table" },
-    { value: "chart", label: "Chart" },
+    { value: "chart", label: "Chart", disabled: !live },
   ] as const;
 
   return (
@@ -292,7 +292,9 @@ function LeaderboardsSkeleton() {
 }
 
 export default function Leaderboards() {
-  const { data, isLoading: loading, error, apiError, refetch } = useCounselLeaderboards();
+  const { data: live, isLoading: pending, error, apiError, refetch } = useCounselLeaderboards();
+  const data = live ?? (pending ? forPublishedRelease(figures) : undefined);
+  const loading = pending && !data;
 
   return (
     <PageShell

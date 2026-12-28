@@ -1,0 +1,545 @@
+{
+  "sha256": "c6bb780060dce0ce4c6564ced53f1672fcd27480626c6b7276db1d1051f5088e",
+  "ownership": {
+    "buyer_type_matrix": [
+      {
+        "buyer_bucket": "public_buyer",
+        "deal_count": 3510,
+        "median_transaction_value": 870000000,
+        "target_bucket": "public"
+      },
+      {
+        "buyer_bucket": "private_strategic",
+        "deal_count": 481,
+        "median_transaction_value": 300524971.45,
+        "target_bucket": "public"
+      },
+      {
+        "buyer_bucket": "private_equity",
+        "deal_count": 757,
+        "median_transaction_value": 1200000000,
+        "target_bucket": "public"
+      },
+      {
+        "buyer_bucket": "other",
+        "deal_count": 0,
+        "median_transaction_value": null,
+        "target_bucket": "public"
+      },
+      {
+        "buyer_bucket": "public_buyer",
+        "deal_count": 6451,
+        "median_transaction_value": 260000000,
+        "target_bucket": "private"
+      },
+      {
+        "buyer_bucket": "private_strategic",
+        "deal_count": 768,
+        "median_transaction_value": 118000000,
+        "target_bucket": "private"
+      },
+      {
+        "buyer_bucket": "private_equity",
+        "deal_count": 365,
+        "median_transaction_value": 505000000,
+        "target_bucket": "private"
+      },
+      {
+        "buyer_bucket": "other",
+        "deal_count": 0,
+        "median_transaction_value": null,
+        "target_bucket": "private"
+      }
+    ],
+    "deal_size_by_year": [
+      {
+        "private_deal_count": 102,
+        "private_median_transaction_value": 205000000,
+        "private_p25_transaction_value": 127750000,
+        "private_p75_transaction_value": 533000000,
+        "public_deal_count": 141,
+        "public_median_transaction_value": 685000000,
+        "public_p25_transaction_value": 300000000,
+        "public_p75_transaction_value": 2300000000,
+        "year": 2000
+      },
+      {
+        "private_deal_count": 103,
+        "private_median_transaction_value": 191000000,
+        "private_p25_transaction_value": 136400000,
+        "private_p75_transaction_value": 430000000,
+        "public_deal_count": 140,
+        "public_median_transaction_value": 427000000,
+        "public_p25_transaction_value": 173450000,
+        "public_p75_transaction_value": 2100000000,
+        "year": 2001
+      },
+      {
+        "private_deal_count": 95,
+        "private_median_transaction_value": 267500000,
+        "private_p25_transaction_value": 122750000,
+        "private_p75_transaction_value": 511750000,
+        "public_deal_count": 75,
+        "public_median_transaction_value": 284000000,
+        "public_p25_transaction_value": 157000000,
+        "public_p75_transaction_value": 709300000,
+        "year": 2002
+      },
+      {
+        "private_deal_count": 82,
+        "private_median_transaction_value": 190350000,
+        "private_p25_transaction_value": 117500000,
+        "private_p75_transaction_value": 421850000,
+        "public_deal_count": 116,
+        "public_median_transaction_value": 423500000,
+        "public_p25_transaction_value": 189881105.25,
+        "public_p75_transaction_value": 1146750000,
+        "year": 2003
+      },
+      {
+        "private_deal_count": 158,
+        "private_median_transaction_value": 225000000,
+        "private_p25_transaction_value": 135000000,
+        "private_p75_transaction_value": 415000000,
+        "public_deal_count": 134,
+        "public_median_transaction_value": 634969692,
+        "public_p25_transaction_value": 254250000,
+        "public_p75_transaction_value": 1565000000,
+        "year": 2004
+      },
+      {
+        "private_deal_count": 180,
+        "private_median_transaction_value": 225357658,
+        "private_p25_transaction_value": 140250000,
+        "private_p75_transaction_value": 492500000,
+        "public_deal_count": 194,
+        "public_median_transaction_value": 792000000,
+        "public_p25_transaction_value": 295644966.5,
+        "public_p75_transaction_value": 2198750000,
+        "year": 2005
+      },
+      {
+        "private_deal_count": 192,
+        "private_median_transaction_value": 262500000,
+        "private_p25_transaction_value": 132032542.11,
+        "private_p75_transaction_value": 450000000,
+        "public_deal_count": 250,
+        "public_median_transaction_value": 794058500,
+        "public_p25_transaction_value": 332821350.75,
+        "public_p75_transaction_value": 2325000000,
+        "year": 2006
+      },
+      {
+        "private_deal_count": 218,
+        "private_median_transaction_value": 285000000,
+        "private_p25_transaction_value": 151200000,
+        "private_p75_transaction_value": 670000000,
+        "public_deal_count": 276,
+        "public_median_transaction_value": 1084424550,
+        "public_p25_transaction_value": 354700706.5,
+        "public_p75_transaction_value": 2723500000,
+        "year": 2007
+      },
+      {
+        "private_deal_count": 139,
+        "private_median_transaction_value": 225400000,
+        "private_p25_transaction_value": 141250000,
+        "private_p75_transaction_value": 401000000,
+        "public_deal_count": 135,
+        "public_median_transaction_value": 497932684,
+        "public_p25_transaction_value": 231857196.25,
+        "public_p75_transaction_value": 2412500000,
+        "year": 2008
+      },
+      {
+        "private_deal_count": 84,
+        "private_median_transaction_value": 230000000,
+        "private_p25_transaction_value": 165000000,
+        "private_p75_transaction_value": 412500000,
+        "public_deal_count": 104,
+        "public_median_transaction_value": 484000000,
+        "public_p25_transaction_value": 226749995.5,
+        "public_p75_transaction_value": 1697500000,
+        "year": 2009
+      },
+      {
+        "private_deal_count": 152,
+        "private_median_transaction_value": 276000000,
+        "private_p25_transaction_value": 145661250,
+        "private_p75_transaction_value": 856250000,
+        "public_deal_count": 170,
+        "public_median_transaction_value": 599350532,
+        "public_p25_transaction_value": 268000000,
+        "public_p75_transaction_value": 1788993194,
+        "year": 2010
+      },
+      {
+        "private_deal_count": 185,
+        "private_median_transaction_value": 263654000,
+        "private_p25_transaction_value": 150000000,
+        "private_p75_transaction_value": 476000000,
+        "public_deal_count": 160,
+        "public_median_transaction_value": 650000000,
+        "public_p25_transaction_value": 282200000,
+        "public_p75_transaction_value": 3200000000,
+        "year": 2011
+      },
+      {
+        "private_deal_count": 191,
+        "private_median_transaction_value": 335000000,
+        "private_p25_transaction_value": 159480000,
+        "private_p75_transaction_value": 650000000,
+        "public_deal_count": 149,
+        "public_median_transaction_value": 840000000,
+        "public_p25_transaction_value": 295000000,
+        "public_p75_transaction_value": 1927064224,
+        "year": 2012
+      },
+      {
+        "private_deal_count": 191,
+        "private_median_transaction_value": 265000000,
+        "private_p25_transaction_value": 149000000,
+        "private_p75_transaction_value": 696000000,
+        "public_deal_count": 150,
+        "public_median_transaction_value": 615006000,
+        "public_p25_transaction_value": 269333383.5,
+        "public_p75_transaction_value": 1917500000,
+        "year": 2013
+      },
+      {
+        "private_deal_count": 268,
+        "private_median_transaction_value": 313502500,
+        "private_p25_transaction_value": 161258001.25,
+        "private_p75_transaction_value": 821250000,
+        "public_deal_count": 161,
+        "public_median_transaction_value": 1300000000,
+        "public_p25_transaction_value": 335000000,
+        "public_p75_transaction_value": 4410000000,
+        "year": 2014
+      },
+      {
+        "private_deal_count": 235,
+        "private_median_transaction_value": 380000000,
+        "private_p25_transaction_value": 166500000,
+        "private_p75_transaction_value": 1043500000,
+        "public_deal_count": 194,
+        "public_median_transaction_value": 1600000000,
+        "public_p25_transaction_value": 394500000,
+        "public_p75_transaction_value": 5361928000,
+        "year": 2015
+      },
+      {
+        "private_deal_count": 225,
+        "private_median_transaction_value": 340000000,
+        "private_p25_transaction_value": 167550000,
+        "private_p75_transaction_value": 855500000,
+        "public_deal_count": 194,
+        "public_median_transaction_value": 1100000000,
+        "public_p25_transaction_value": 429000000,
+        "public_p75_transaction_value": 3350000000,
+        "year": 2016
+      },
+      {
+        "private_deal_count": 258,
+        "private_median_transaction_value": 440000000,
+        "private_p25_transaction_value": 205200000,
+        "private_p75_transaction_value": 1000000000,
+        "public_deal_count": 193,
+        "public_median_transaction_value": 863168203.84,
+        "public_p25_transaction_value": 283101540,
+        "public_p75_transaction_value": 2280000000,
+        "year": 2017
+      },
+      {
+        "private_deal_count": 264,
+        "private_median_transaction_value": 361000000,
+        "private_p25_transaction_value": 197349165,
+        "private_p75_transaction_value": 822500000,
+        "public_deal_count": 195,
+        "public_median_transaction_value": 1579185940,
+        "public_p25_transaction_value": 551000000,
+        "public_p75_transaction_value": 3988500000,
+        "year": 2018
+      },
+      {
+        "private_deal_count": 232,
+        "private_median_transaction_value": 390000000,
+        "private_p25_transaction_value": 185000000,
+        "private_p75_transaction_value": 750000000,
+        "public_deal_count": 166,
+        "public_median_transaction_value": 1659627031,
+        "public_p25_transaction_value": 468279924.5,
+        "public_p75_transaction_value": 4045877130.5,
+        "year": 2019
+      },
+      {
+        "private_deal_count": 243,
+        "private_median_transaction_value": 529000000,
+        "private_p25_transaction_value": 232500000,
+        "private_p75_transaction_value": 1298500000,
+        "public_deal_count": 100,
+        "public_median_transaction_value": 1370000000,
+        "public_p25_transaction_value": 500000000,
+        "public_p75_transaction_value": 4500000000,
+        "year": 2020
+      },
+      {
+        "private_deal_count": 949,
+        "private_median_transaction_value": 300000000,
+        "private_p25_transaction_value": 41000000,
+        "private_p75_transaction_value": 1050000000,
+        "public_deal_count": 220,
+        "public_median_transaction_value": 1289420909.75,
+        "public_p25_transaction_value": 312375000,
+        "public_p75_transaction_value": 4042503819,
+        "year": 2021
+      },
+      {
+        "private_deal_count": 614,
+        "private_median_transaction_value": 157450000,
+        "private_p25_transaction_value": 31500000,
+        "private_p75_transaction_value": 472500000,
+        "public_deal_count": 198,
+        "public_median_transaction_value": 429500000,
+        "public_p25_transaction_value": 144250000,
+        "public_p75_transaction_value": 3875000000,
+        "year": 2022
+      },
+      {
+        "private_deal_count": 568,
+        "private_median_transaction_value": 120000000,
+        "private_p25_transaction_value": 25059415,
+        "private_p75_transaction_value": 396250000,
+        "public_deal_count": 222,
+        "public_median_transaction_value": 525214072,
+        "public_p25_transaction_value": 100000000,
+        "public_p75_transaction_value": 2302762827.5,
+        "year": 2023
+      },
+      {
+        "private_deal_count": 522,
+        "private_median_transaction_value": 128750000,
+        "private_p25_transaction_value": 23750000,
+        "private_p75_transaction_value": 450000000,
+        "public_deal_count": 237,
+        "public_median_transaction_value": 472000000,
+        "public_p25_transaction_value": 110143026,
+        "public_p75_transaction_value": 2500000000,
+        "year": 2024
+      },
+      {
+        "private_deal_count": 515,
+        "private_median_transaction_value": 180000000,
+        "private_p25_transaction_value": 41125000,
+        "private_p75_transaction_value": 650000000,
+        "public_deal_count": 249,
+        "public_median_transaction_value": 1100000000,
+        "public_p25_transaction_value": 211800000,
+        "public_p75_transaction_value": 3409306010,
+        "year": 2025
+      },
+      {
+        "private_deal_count": 619,
+        "private_median_transaction_value": 178500000,
+        "private_p25_transaction_value": 30000000,
+        "private_p75_transaction_value": 600000000,
+        "public_deal_count": 225,
+        "public_median_transaction_value": 1157585947,
+        "public_p25_transaction_value": 203450000,
+        "public_p75_transaction_value": 5297864696.5,
+        "year": 2026
+      }
+    ],
+    "mix_by_year": [
+      {
+        "private_deal_count": 102,
+        "private_total_transaction_value": 53675535641.5,
+        "public_deal_count": 141,
+        "public_total_transaction_value": 461907101901.82,
+        "year": 2000
+      },
+      {
+        "private_deal_count": 103,
+        "private_total_transaction_value": 41192809256,
+        "public_deal_count": 140,
+        "public_total_transaction_value": 239132188002.73,
+        "year": 2001
+      },
+      {
+        "private_deal_count": 95,
+        "private_total_transaction_value": 36324172689.3,
+        "public_deal_count": 75,
+        "public_total_transaction_value": 102947215668.2,
+        "year": 2002
+      },
+      {
+        "private_deal_count": 82,
+        "private_total_transaction_value": 27604522993.5,
+        "public_deal_count": 116,
+        "public_total_transaction_value": 121426307313.25,
+        "year": 2003
+      },
+      {
+        "private_deal_count": 158,
+        "private_total_transaction_value": 76632089891,
+        "public_deal_count": 134,
+        "public_total_transaction_value": 308902190303.77,
+        "year": 2004
+      },
+      {
+        "private_deal_count": 180,
+        "private_total_transaction_value": 112723323256,
+        "public_deal_count": 194,
+        "public_total_transaction_value": 493078693228.53,
+        "year": 2005
+      },
+      {
+        "private_deal_count": 192,
+        "private_total_transaction_value": 96404835616.44,
+        "public_deal_count": 250,
+        "public_total_transaction_value": 736710207694.4,
+        "year": 2006
+      },
+      {
+        "private_deal_count": 218,
+        "private_total_transaction_value": 160767434552.28,
+        "public_deal_count": 276,
+        "public_total_transaction_value": 748960866249.77,
+        "year": 2007
+      },
+      {
+        "private_deal_count": 139,
+        "private_total_transaction_value": 87414698882,
+        "public_deal_count": 135,
+        "public_total_transaction_value": 375285651540.25,
+        "year": 2008
+      },
+      {
+        "private_deal_count": 84,
+        "private_total_transaction_value": 50443815173,
+        "public_deal_count": 104,
+        "public_total_transaction_value": 182375720087.9,
+        "year": 2009
+      },
+      {
+        "private_deal_count": 152,
+        "private_total_transaction_value": 148756488621.9,
+        "public_deal_count": 170,
+        "public_total_transaction_value": 273033218244.25,
+        "year": 2010
+      },
+      {
+        "private_deal_count": 185,
+        "private_total_transaction_value": 124377005343,
+        "public_deal_count": 160,
+        "public_total_transaction_value": 436075740720.52,
+        "year": 2011
+      },
+      {
+        "private_deal_count": 191,
+        "private_total_transaction_value": 128935915812,
+        "public_deal_count": 149,
+        "public_total_transaction_value": 226422854205.53,
+        "year": 2012
+      },
+      {
+        "private_deal_count": 191,
+        "private_total_transaction_value": 260762425265.35,
+        "public_deal_count": 150,
+        "public_total_transaction_value": 269760246498.15,
+        "year": 2013
+      },
+      {
+        "private_deal_count": 268,
+        "private_total_transaction_value": 194559400606,
+        "public_deal_count": 161,
+        "public_total_transaction_value": 713488143694.5,
+        "year": 2014
+      },
+      {
+        "private_deal_count": 235,
+        "private_total_transaction_value": 250482402318.29,
+        "public_deal_count": 194,
+        "public_total_transaction_value": 1127183870195,
+        "year": 2015
+      },
+      {
+        "private_deal_count": 225,
+        "private_total_transaction_value": 196961095571,
+        "public_deal_count": 194,
+        "public_total_transaction_value": 687697813852.24,
+        "year": 2016
+      },
+      {
+        "private_deal_count": 258,
+        "private_total_transaction_value": 214635686002.95,
+        "public_deal_count": 193,
+        "public_total_transaction_value": 500239705951.13,
+        "year": 2017
+      },
+      {
+        "private_deal_count": 264,
+        "private_total_transaction_value": 201744731274.27,
+        "public_deal_count": 195,
+        "public_total_transaction_value": 801645301720.4,
+        "year": 2018
+      },
+      {
+        "private_deal_count": 232,
+        "private_total_transaction_value": 232617000875.93,
+        "public_deal_count": 166,
+        "public_total_transaction_value": 816958847539.24,
+        "year": 2019
+      },
+      {
+        "private_deal_count": 243,
+        "private_total_transaction_value": 339049540870.67,
+        "public_deal_count": 100,
+        "public_total_transaction_value": 467386449351.57,
+        "year": 2020
+      },
+      {
+        "private_deal_count": 949,
+        "private_total_transaction_value": 862731419119.64,
+        "public_deal_count": 220,
+        "public_total_transaction_value": 693136718589.32,
+        "year": 2021
+      },
+      {
+        "private_deal_count": 614,
+        "private_total_transaction_value": 258777220888.77,
+        "public_deal_count": 198,
+        "public_total_transaction_value": 593200425999.93,
+        "year": 2022
+      },
+      {
+        "private_deal_count": 568,
+        "private_total_transaction_value": 282144769595.75,
+        "public_deal_count": 222,
+        "public_total_transaction_value": 538519870687.37,
+        "year": 2023
+      },
+      {
+        "private_deal_count": 522,
+        "private_total_transaction_value": 285962215616.73,
+        "public_deal_count": 237,
+        "public_total_transaction_value": 598368934136.87,
+        "year": 2024
+      },
+      {
+        "private_deal_count": 515,
+        "private_total_transaction_value": 416631037697.09,
+        "public_deal_count": 249,
+        "public_total_transaction_value": 833093837760.12,
+        "year": 2025
+      },
+      {
+        "private_deal_count": 619,
+        "private_total_transaction_value": 394307449978.41,
+        "public_deal_count": 225,
+        "public_total_transaction_value": 1108894250427.86,
+        "year": 2026
+      }
+    ]
+  }
+}

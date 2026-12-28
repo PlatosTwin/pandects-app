@@ -51,6 +51,19 @@ describe("BulkData", () => {
     vi.unstubAllGlobals();
   });
 
+  it("keeps the dated CSV available independently of the live dump listing", () => {
+    mocks.loading = true;
+    mocks.dumps = [];
+    renderPage();
+    const sample = screen.getByRole("region", { name: "Sample of 60 agreements" });
+    expect(sample.id).toBe("sample");
+    const link = within(sample).getByRole("link", { name: "Download CSV (21 KB)" });
+    expect(link.getAttribute("href")).toBe("/sample/pandects-agreements-2026-12-26.csv");
+    expect(link.hasAttribute("download")).toBe(true);
+    expect(sample.textContent).toContain("December 26, 2026");
+    expect(sample.textContent).toContain("First 10 agreements by UUID");
+  });
+
   it("keeps the latest actions visible but disabled while awaiting the dump", () => {
     mocks.loading = true;
     mocks.dumps = [];

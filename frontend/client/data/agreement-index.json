@@ -1,0 +1,1275 @@
+{
+  "sha256": "c6bb780060dce0ce4c6564ced53f1672fcd27480626c6b7276db1d1051f5088e",
+  "summary": {
+    "agreements": 12921,
+    "latest_filing_date": "2026-12-11",
+    "pages": 1125912,
+    "processed_agreements": 12332,
+    "sections": 1210993
+  },
+  "status": {
+    "latest_filing_date": "2026-12-11",
+    "metadata_coverage_pct": 100,
+    "metadata_covered_agreements": 12332,
+    "metadata_field_coverage": [
+      {
+        "field": "transaction_consideration",
+        "ingested_coverage_pct": 100,
+        "ingested_covered_agreements": 12915,
+        "ingested_eligible_agreements": 12921,
+        "label": "Consideration",
+        "note": "Expected for all eligible agreements.",
+        "processed_coverage_pct": 100,
+        "processed_covered_agreements": 12332,
+        "processed_eligible_agreements": 12332
+      },
+      {
+        "field": "transaction_price_total",
+        "ingested_coverage_pct": 91.9,
+        "ingested_covered_agreements": 11867,
+        "ingested_eligible_agreements": 12915,
+        "label": "Total price",
+        "note": "Derived from consideration and populated price components; some mixed deals legitimately have no total.",
+        "processed_coverage_pct": 92,
+        "processed_covered_agreements": 11342,
+        "processed_eligible_agreements": 12332
+      },
+      {
+        "field": "transaction_price_cash",
+        "ingested_coverage_pct": 92.2,
+        "ingested_covered_agreements": 9292,
+        "ingested_eligible_agreements": 10082,
+        "label": "Cash price",
+        "note": "Only applies to cash or mixed deals.",
+        "processed_coverage_pct": 92,
+        "processed_covered_agreements": 8830,
+        "processed_eligible_agreements": 9602
+      },
+      {
+        "field": "transaction_price_stock",
+        "ingested_coverage_pct": 74.2,
+        "ingested_covered_agreements": 4399,
+        "ingested_eligible_agreements": 5925,
+        "label": "Stock price",
+        "note": "Only applies to stock or mixed deals.",
+        "processed_coverage_pct": 74.1,
+        "processed_covered_agreements": 4197,
+        "processed_eligible_agreements": 5667
+      },
+      {
+        "field": "transaction_price_assets",
+        "ingested_coverage_pct": 17.2,
+        "ingested_covered_agreements": 540,
+        "ingested_eligible_agreements": 3144,
+        "label": "Asset price",
+        "note": "Shown only against mixed deals; null can still be valid when no asset component exists.",
+        "processed_coverage_pct": 17.2,
+        "processed_covered_agreements": 514,
+        "processed_eligible_agreements": 2989
+      },
+      {
+        "field": "target_type",
+        "ingested_coverage_pct": 100,
+        "ingested_covered_agreements": 12915,
+        "ingested_eligible_agreements": 12921,
+        "label": "Target type",
+        "note": "Expected for all eligible agreements.",
+        "processed_coverage_pct": 100,
+        "processed_covered_agreements": 12332,
+        "processed_eligible_agreements": 12332
+      },
+      {
+        "field": "acquirer_type",
+        "ingested_coverage_pct": 100,
+        "ingested_covered_agreements": 12916,
+        "ingested_eligible_agreements": 12921,
+        "label": "Acquirer type",
+        "note": "Expected for all eligible agreements.",
+        "processed_coverage_pct": 100,
+        "processed_covered_agreements": 12332,
+        "processed_eligible_agreements": 12332
+      },
+      {
+        "field": "target_counsel",
+        "ingested_coverage_pct": 89,
+        "ingested_covered_agreements": 11495,
+        "ingested_eligible_agreements": 12921,
+        "label": "Target counsel",
+        "note": "Optional in sourcing, but counted when present.",
+        "processed_coverage_pct": 93.1,
+        "processed_covered_agreements": 11487,
+        "processed_eligible_agreements": 12332
+      },
+      {
+        "field": "acquirer_counsel",
+        "ingested_coverage_pct": 88.6,
+        "ingested_covered_agreements": 11451,
+        "ingested_eligible_agreements": 12921,
+        "label": "Acquirer counsel",
+        "note": "Optional in sourcing, but counted when present.",
+        "processed_coverage_pct": 92.8,
+        "processed_covered_agreements": 11442,
+        "processed_eligible_agreements": 12332
+      },
+      {
+        "field": "target_pe",
+        "ingested_coverage_pct": 99.7,
+        "ingested_covered_agreements": 12888,
+        "ingested_eligible_agreements": 12921,
+        "label": "Target PE",
+        "note": "Optional in sourcing, but counted when present.",
+        "processed_coverage_pct": 100,
+        "processed_covered_agreements": 12332,
+        "processed_eligible_agreements": 12332
+      },
+      {
+        "field": "acquirer_pe",
+        "ingested_coverage_pct": 99.9,
+        "ingested_covered_agreements": 12914,
+        "ingested_eligible_agreements": 12921,
+        "label": "Acquirer PE",
+        "note": "Optional in sourcing, but counted when present.",
+        "processed_coverage_pct": 100,
+        "processed_covered_agreements": 12332,
+        "processed_eligible_agreements": 12332
+      },
+      {
+        "field": "target_industry",
+        "ingested_coverage_pct": 99.9,
+        "ingested_covered_agreements": 12910,
+        "ingested_eligible_agreements": 12921,
+        "label": "Target industry",
+        "note": "Optional in sourcing, but counted when present.",
+        "processed_coverage_pct": 100,
+        "processed_covered_agreements": 12331,
+        "processed_eligible_agreements": 12332
+      },
+      {
+        "field": "acquirer_industry",
+        "ingested_coverage_pct": 99.9,
+        "ingested_covered_agreements": 12904,
+        "ingested_eligible_agreements": 12921,
+        "label": "Acquirer industry",
+        "note": "Optional in sourcing, but counted when present.",
+        "processed_coverage_pct": 99.9,
+        "processed_covered_agreements": 12325,
+        "processed_eligible_agreements": 12332
+      },
+      {
+        "field": "announce_date",
+        "ingested_coverage_pct": 99.9,
+        "ingested_covered_agreements": 12914,
+        "ingested_eligible_agreements": 12921,
+        "label": "Announce date",
+        "note": "Optional in sourcing, but counted when present.",
+        "processed_coverage_pct": 100,
+        "processed_covered_agreements": 12332,
+        "processed_eligible_agreements": 12332
+      },
+      {
+        "field": "close_date",
+        "ingested_coverage_pct": 90.2,
+        "ingested_covered_agreements": 11656,
+        "ingested_eligible_agreements": 12921,
+        "label": "Close date",
+        "note": "Optional in sourcing, but counted when present.",
+        "processed_coverage_pct": 90.3,
+        "processed_covered_agreements": 11138,
+        "processed_eligible_agreements": 12332
+      },
+      {
+        "field": "deal_status",
+        "ingested_coverage_pct": 99.7,
+        "ingested_covered_agreements": 12881,
+        "ingested_eligible_agreements": 12921,
+        "label": "Deal status",
+        "note": "Optional in sourcing, but counted when present.",
+        "processed_coverage_pct": 100,
+        "processed_covered_agreements": 12326,
+        "processed_eligible_agreements": 12332
+      },
+      {
+        "field": "attitude",
+        "ingested_coverage_pct": 99.9,
+        "ingested_covered_agreements": 12909,
+        "ingested_eligible_agreements": 12921,
+        "label": "Attitude",
+        "note": "Optional in sourcing, but counted when present.",
+        "processed_coverage_pct": 100,
+        "processed_covered_agreements": 12328,
+        "processed_eligible_agreements": 12332
+      },
+      {
+        "field": "deal_type",
+        "ingested_coverage_pct": 95.5,
+        "ingested_covered_agreements": 12341,
+        "ingested_eligible_agreements": 12921,
+        "label": "Deal type",
+        "note": "Expected for all eligible agreements.",
+        "processed_coverage_pct": 100,
+        "processed_covered_agreements": 12332,
+        "processed_eligible_agreements": 12332
+      },
+      {
+        "field": "purpose",
+        "ingested_coverage_pct": 99.9,
+        "ingested_covered_agreements": 12912,
+        "ingested_eligible_agreements": 12921,
+        "label": "Purpose",
+        "note": "Optional in sourcing, but counted when present.",
+        "processed_coverage_pct": 100,
+        "processed_covered_agreements": 12328,
+        "processed_eligible_agreements": 12332
+      }
+    ],
+    "taxonomy_coverage_pct": 32.4,
+    "taxonomy_covered_sections": 392595,
+    "years": [
+      {
+        "color": "gray",
+        "count": 36,
+        "current_stage": "1_pre_processing",
+        "year": 2000
+      },
+      {
+        "color": "green",
+        "count": 243,
+        "current_stage": "processed",
+        "year": 2000
+      },
+      {
+        "color": "gray",
+        "count": 47,
+        "current_stage": "1_pre_processing",
+        "year": 2001
+      },
+      {
+        "color": "green",
+        "count": 243,
+        "current_stage": "processed",
+        "year": 2001
+      },
+      {
+        "color": "gray",
+        "count": 38,
+        "current_stage": "1_pre_processing",
+        "year": 2002
+      },
+      {
+        "color": "green",
+        "count": 170,
+        "current_stage": "processed",
+        "year": 2002
+      },
+      {
+        "color": "gray",
+        "count": 29,
+        "current_stage": "1_pre_processing",
+        "year": 2003
+      },
+      {
+        "color": "green",
+        "count": 198,
+        "current_stage": "processed",
+        "year": 2003
+      },
+      {
+        "color": "gray",
+        "count": 40,
+        "current_stage": "1_pre_processing",
+        "year": 2004
+      },
+      {
+        "color": "green",
+        "count": 292,
+        "current_stage": "processed",
+        "year": 2004
+      },
+      {
+        "color": "gray",
+        "count": 50,
+        "current_stage": "1_pre_processing",
+        "year": 2005
+      },
+      {
+        "color": "green",
+        "count": 374,
+        "current_stage": "processed",
+        "year": 2005
+      },
+      {
+        "color": "gray",
+        "count": 37,
+        "current_stage": "1_pre_processing",
+        "year": 2006
+      },
+      {
+        "color": "green",
+        "count": 442,
+        "current_stage": "processed",
+        "year": 2006
+      },
+      {
+        "color": "gray",
+        "count": 44,
+        "current_stage": "1_pre_processing",
+        "year": 2007
+      },
+      {
+        "color": "green",
+        "count": 494,
+        "current_stage": "processed",
+        "year": 2007
+      },
+      {
+        "color": "gray",
+        "count": 7,
+        "current_stage": "1_pre_processing",
+        "year": 2008
+      },
+      {
+        "color": "green",
+        "count": 274,
+        "current_stage": "processed",
+        "year": 2008
+      },
+      {
+        "color": "gray",
+        "count": 8,
+        "current_stage": "1_pre_processing",
+        "year": 2009
+      },
+      {
+        "color": "green",
+        "count": 188,
+        "current_stage": "processed",
+        "year": 2009
+      },
+      {
+        "color": "gray",
+        "count": 13,
+        "current_stage": "1_pre_processing",
+        "year": 2010
+      },
+      {
+        "color": "green",
+        "count": 322,
+        "current_stage": "processed",
+        "year": 2010
+      },
+      {
+        "color": "gray",
+        "count": 8,
+        "current_stage": "1_pre_processing",
+        "year": 2011
+      },
+      {
+        "color": "green",
+        "count": 345,
+        "current_stage": "processed",
+        "year": 2011
+      },
+      {
+        "color": "gray",
+        "count": 7,
+        "current_stage": "1_pre_processing",
+        "year": 2012
+      },
+      {
+        "color": "green",
+        "count": 340,
+        "current_stage": "processed",
+        "year": 2012
+      },
+      {
+        "color": "gray",
+        "count": 9,
+        "current_stage": "1_pre_processing",
+        "year": 2013
+      },
+      {
+        "color": "green",
+        "count": 341,
+        "current_stage": "processed",
+        "year": 2013
+      },
+      {
+        "color": "gray",
+        "count": 12,
+        "current_stage": "1_pre_processing",
+        "year": 2014
+      },
+      {
+        "color": "green",
+        "count": 429,
+        "current_stage": "processed",
+        "year": 2014
+      },
+      {
+        "color": "gray",
+        "count": 17,
+        "current_stage": "1_pre_processing",
+        "year": 2015
+      },
+      {
+        "color": "green",
+        "count": 429,
+        "current_stage": "processed",
+        "year": 2015
+      },
+      {
+        "color": "gray",
+        "count": 5,
+        "current_stage": "1_pre_processing",
+        "year": 2016
+      },
+      {
+        "color": "green",
+        "count": 419,
+        "current_stage": "processed",
+        "year": 2016
+      },
+      {
+        "color": "gray",
+        "count": 15,
+        "current_stage": "1_pre_processing",
+        "year": 2017
+      },
+      {
+        "color": "red",
+        "count": 1,
+        "current_stage": "3_xml",
+        "year": 2017
+      },
+      {
+        "color": "green",
+        "count": 451,
+        "current_stage": "processed",
+        "year": 2017
+      },
+      {
+        "color": "gray",
+        "count": 10,
+        "current_stage": "1_pre_processing",
+        "year": 2018
+      },
+      {
+        "color": "green",
+        "count": 459,
+        "current_stage": "processed",
+        "year": 2018
+      },
+      {
+        "color": "gray",
+        "count": 16,
+        "current_stage": "1_pre_processing",
+        "year": 2019
+      },
+      {
+        "color": "green",
+        "count": 398,
+        "current_stage": "processed",
+        "year": 2019
+      },
+      {
+        "color": "gray",
+        "count": 7,
+        "current_stage": "1_pre_processing",
+        "year": 2020
+      },
+      {
+        "color": "green",
+        "count": 343,
+        "current_stage": "processed",
+        "year": 2020
+      },
+      {
+        "color": "gray",
+        "count": 30,
+        "current_stage": "1_pre_processing",
+        "year": 2021
+      },
+      {
+        "color": "red",
+        "count": 2,
+        "current_stage": "3_xml",
+        "year": 2021
+      },
+      {
+        "color": "green",
+        "count": 1169,
+        "current_stage": "processed",
+        "year": 2021
+      },
+      {
+        "color": "gray",
+        "count": 15,
+        "current_stage": "1_pre_processing",
+        "year": 2022
+      },
+      {
+        "color": "red",
+        "count": 1,
+        "current_stage": "3_xml",
+        "year": 2022
+      },
+      {
+        "color": "green",
+        "count": 812,
+        "current_stage": "processed",
+        "year": 2022
+      },
+      {
+        "color": "gray",
+        "count": 24,
+        "current_stage": "1_pre_processing",
+        "year": 2023
+      },
+      {
+        "color": "red",
+        "count": 6,
+        "current_stage": "3_xml",
+        "year": 2023
+      },
+      {
+        "color": "green",
+        "count": 790,
+        "current_stage": "processed",
+        "year": 2023
+      },
+      {
+        "color": "gray",
+        "count": 18,
+        "current_stage": "1_pre_processing",
+        "year": 2024
+      },
+      {
+        "color": "red",
+        "count": 2,
+        "current_stage": "3_xml",
+        "year": 2024
+      },
+      {
+        "color": "green",
+        "count": 759,
+        "current_stage": "processed",
+        "year": 2024
+      },
+      {
+        "color": "gray",
+        "count": 16,
+        "current_stage": "1_pre_processing",
+        "year": 2025
+      },
+      {
+        "color": "red",
+        "count": 2,
+        "current_stage": "3_xml",
+        "year": 2025
+      },
+      {
+        "color": "green",
+        "count": 764,
+        "current_stage": "processed",
+        "year": 2025
+      },
+      {
+        "color": "gray",
+        "count": 16,
+        "current_stage": "1_pre_processing",
+        "year": 2026
+      },
+      {
+        "color": "red",
+        "count": 1,
+        "current_stage": "3_xml",
+        "year": 2026
+      },
+      {
+        "color": "green",
+        "count": 844,
+        "current_stage": "processed",
+        "year": 2026
+      }
+    ]
+  },
+  "dealTypes": {
+    "years": [
+      {
+        "count": 15,
+        "deal_type": "asset_acquisition",
+        "year": 2000
+      },
+      {
+        "count": 2,
+        "deal_type": "membership_interest_purchase",
+        "year": 2000
+      },
+      {
+        "count": 173,
+        "deal_type": "merger",
+        "year": 2000
+      },
+      {
+        "count": 26,
+        "deal_type": "stock_acquisition",
+        "year": 2000
+      },
+      {
+        "count": 27,
+        "deal_type": "tender_offer",
+        "year": 2000
+      },
+      {
+        "count": 34,
+        "deal_type": "asset_acquisition",
+        "year": 2001
+      },
+      {
+        "count": 8,
+        "deal_type": "membership_interest_purchase",
+        "year": 2001
+      },
+      {
+        "count": 144,
+        "deal_type": "merger",
+        "year": 2001
+      },
+      {
+        "count": 32,
+        "deal_type": "stock_acquisition",
+        "year": 2001
+      },
+      {
+        "count": 25,
+        "deal_type": "tender_offer",
+        "year": 2001
+      },
+      {
+        "count": 31,
+        "deal_type": "asset_acquisition",
+        "year": 2002
+      },
+      {
+        "count": 6,
+        "deal_type": "membership_interest_purchase",
+        "year": 2002
+      },
+      {
+        "count": 91,
+        "deal_type": "merger",
+        "year": 2002
+      },
+      {
+        "count": 32,
+        "deal_type": "stock_acquisition",
+        "year": 2002
+      },
+      {
+        "count": 10,
+        "deal_type": "tender_offer",
+        "year": 2002
+      },
+      {
+        "count": 31,
+        "deal_type": "asset_acquisition",
+        "year": 2003
+      },
+      {
+        "count": 3,
+        "deal_type": "membership_interest_purchase",
+        "year": 2003
+      },
+      {
+        "count": 123,
+        "deal_type": "merger",
+        "year": 2003
+      },
+      {
+        "count": 31,
+        "deal_type": "stock_acquisition",
+        "year": 2003
+      },
+      {
+        "count": 10,
+        "deal_type": "tender_offer",
+        "year": 2003
+      },
+      {
+        "count": 41,
+        "deal_type": "asset_acquisition",
+        "year": 2004
+      },
+      {
+        "count": 9,
+        "deal_type": "membership_interest_purchase",
+        "year": 2004
+      },
+      {
+        "count": 177,
+        "deal_type": "merger",
+        "year": 2004
+      },
+      {
+        "count": 54,
+        "deal_type": "stock_acquisition",
+        "year": 2004
+      },
+      {
+        "count": 11,
+        "deal_type": "tender_offer",
+        "year": 2004
+      },
+      {
+        "count": 39,
+        "deal_type": "asset_acquisition",
+        "year": 2005
+      },
+      {
+        "count": 25,
+        "deal_type": "membership_interest_purchase",
+        "year": 2005
+      },
+      {
+        "count": 219,
+        "deal_type": "merger",
+        "year": 2005
+      },
+      {
+        "count": 74,
+        "deal_type": "stock_acquisition",
+        "year": 2005
+      },
+      {
+        "count": 17,
+        "deal_type": "tender_offer",
+        "year": 2005
+      },
+      {
+        "count": 35,
+        "deal_type": "asset_acquisition",
+        "year": 2006
+      },
+      {
+        "count": 16,
+        "deal_type": "membership_interest_purchase",
+        "year": 2006
+      },
+      {
+        "count": 296,
+        "deal_type": "merger",
+        "year": 2006
+      },
+      {
+        "count": 76,
+        "deal_type": "stock_acquisition",
+        "year": 2006
+      },
+      {
+        "count": 19,
+        "deal_type": "tender_offer",
+        "year": 2006
+      },
+      {
+        "count": 39,
+        "deal_type": "asset_acquisition",
+        "year": 2007
+      },
+      {
+        "count": 29,
+        "deal_type": "membership_interest_purchase",
+        "year": 2007
+      },
+      {
+        "count": 288,
+        "deal_type": "merger",
+        "year": 2007
+      },
+      {
+        "count": 90,
+        "deal_type": "stock_acquisition",
+        "year": 2007
+      },
+      {
+        "count": 48,
+        "deal_type": "tender_offer",
+        "year": 2007
+      },
+      {
+        "count": 28,
+        "deal_type": "asset_acquisition",
+        "year": 2008
+      },
+      {
+        "count": 17,
+        "deal_type": "membership_interest_purchase",
+        "year": 2008
+      },
+      {
+        "count": 128,
+        "deal_type": "merger",
+        "year": 2008
+      },
+      {
+        "count": 64,
+        "deal_type": "stock_acquisition",
+        "year": 2008
+      },
+      {
+        "count": 37,
+        "deal_type": "tender_offer",
+        "year": 2008
+      },
+      {
+        "count": 22,
+        "deal_type": "asset_acquisition",
+        "year": 2009
+      },
+      {
+        "count": 11,
+        "deal_type": "membership_interest_purchase",
+        "year": 2009
+      },
+      {
+        "count": 91,
+        "deal_type": "merger",
+        "year": 2009
+      },
+      {
+        "count": 39,
+        "deal_type": "stock_acquisition",
+        "year": 2009
+      },
+      {
+        "count": 25,
+        "deal_type": "tender_offer",
+        "year": 2009
+      },
+      {
+        "count": 31,
+        "deal_type": "asset_acquisition",
+        "year": 2010
+      },
+      {
+        "count": 18,
+        "deal_type": "membership_interest_purchase",
+        "year": 2010
+      },
+      {
+        "count": 167,
+        "deal_type": "merger",
+        "year": 2010
+      },
+      {
+        "count": 64,
+        "deal_type": "stock_acquisition",
+        "year": 2010
+      },
+      {
+        "count": 42,
+        "deal_type": "tender_offer",
+        "year": 2010
+      },
+      {
+        "count": 32,
+        "deal_type": "asset_acquisition",
+        "year": 2011
+      },
+      {
+        "count": 22,
+        "deal_type": "membership_interest_purchase",
+        "year": 2011
+      },
+      {
+        "count": 177,
+        "deal_type": "merger",
+        "year": 2011
+      },
+      {
+        "count": 76,
+        "deal_type": "stock_acquisition",
+        "year": 2011
+      },
+      {
+        "count": 38,
+        "deal_type": "tender_offer",
+        "year": 2011
+      },
+      {
+        "count": 39,
+        "deal_type": "asset_acquisition",
+        "year": 2012
+      },
+      {
+        "count": 38,
+        "deal_type": "membership_interest_purchase",
+        "year": 2012
+      },
+      {
+        "count": 154,
+        "deal_type": "merger",
+        "year": 2012
+      },
+      {
+        "count": 74,
+        "deal_type": "stock_acquisition",
+        "year": 2012
+      },
+      {
+        "count": 35,
+        "deal_type": "tender_offer",
+        "year": 2012
+      },
+      {
+        "count": 38,
+        "deal_type": "asset_acquisition",
+        "year": 2013
+      },
+      {
+        "count": 29,
+        "deal_type": "membership_interest_purchase",
+        "year": 2013
+      },
+      {
+        "count": 159,
+        "deal_type": "merger",
+        "year": 2013
+      },
+      {
+        "count": 83,
+        "deal_type": "stock_acquisition",
+        "year": 2013
+      },
+      {
+        "count": 32,
+        "deal_type": "tender_offer",
+        "year": 2013
+      },
+      {
+        "count": 35,
+        "deal_type": "asset_acquisition",
+        "year": 2014
+      },
+      {
+        "count": 39,
+        "deal_type": "membership_interest_purchase",
+        "year": 2014
+      },
+      {
+        "count": 209,
+        "deal_type": "merger",
+        "year": 2014
+      },
+      {
+        "count": 113,
+        "deal_type": "stock_acquisition",
+        "year": 2014
+      },
+      {
+        "count": 33,
+        "deal_type": "tender_offer",
+        "year": 2014
+      },
+      {
+        "count": 30,
+        "deal_type": "asset_acquisition",
+        "year": 2015
+      },
+      {
+        "count": 49,
+        "deal_type": "membership_interest_purchase",
+        "year": 2015
+      },
+      {
+        "count": 231,
+        "deal_type": "merger",
+        "year": 2015
+      },
+      {
+        "count": 81,
+        "deal_type": "stock_acquisition",
+        "year": 2015
+      },
+      {
+        "count": 38,
+        "deal_type": "tender_offer",
+        "year": 2015
+      },
+      {
+        "count": 44,
+        "deal_type": "asset_acquisition",
+        "year": 2016
+      },
+      {
+        "count": 34,
+        "deal_type": "membership_interest_purchase",
+        "year": 2016
+      },
+      {
+        "count": 220,
+        "deal_type": "merger",
+        "year": 2016
+      },
+      {
+        "count": 81,
+        "deal_type": "stock_acquisition",
+        "year": 2016
+      },
+      {
+        "count": 40,
+        "deal_type": "tender_offer",
+        "year": 2016
+      },
+      {
+        "count": 46,
+        "deal_type": "asset_acquisition",
+        "year": 2017
+      },
+      {
+        "count": 50,
+        "deal_type": "membership_interest_purchase",
+        "year": 2017
+      },
+      {
+        "count": 235,
+        "deal_type": "merger",
+        "year": 2017
+      },
+      {
+        "count": 77,
+        "deal_type": "stock_acquisition",
+        "year": 2017
+      },
+      {
+        "count": 43,
+        "deal_type": "tender_offer",
+        "year": 2017
+      },
+      {
+        "count": 30,
+        "deal_type": "asset_acquisition",
+        "year": 2018
+      },
+      {
+        "count": 46,
+        "deal_type": "membership_interest_purchase",
+        "year": 2018
+      },
+      {
+        "count": 263,
+        "deal_type": "merger",
+        "year": 2018
+      },
+      {
+        "count": 95,
+        "deal_type": "stock_acquisition",
+        "year": 2018
+      },
+      {
+        "count": 25,
+        "deal_type": "tender_offer",
+        "year": 2018
+      },
+      {
+        "count": 36,
+        "deal_type": "asset_acquisition",
+        "year": 2019
+      },
+      {
+        "count": 44,
+        "deal_type": "membership_interest_purchase",
+        "year": 2019
+      },
+      {
+        "count": 215,
+        "deal_type": "merger",
+        "year": 2019
+      },
+      {
+        "count": 78,
+        "deal_type": "stock_acquisition",
+        "year": 2019
+      },
+      {
+        "count": 25,
+        "deal_type": "tender_offer",
+        "year": 2019
+      },
+      {
+        "count": 25,
+        "deal_type": "asset_acquisition",
+        "year": 2020
+      },
+      {
+        "count": 40,
+        "deal_type": "membership_interest_purchase",
+        "year": 2020
+      },
+      {
+        "count": 191,
+        "deal_type": "merger",
+        "year": 2020
+      },
+      {
+        "count": 63,
+        "deal_type": "stock_acquisition",
+        "year": 2020
+      },
+      {
+        "count": 24,
+        "deal_type": "tender_offer",
+        "year": 2020
+      },
+      {
+        "count": 142,
+        "deal_type": "asset_acquisition",
+        "year": 2021
+      },
+      {
+        "count": 140,
+        "deal_type": "membership_interest_purchase",
+        "year": 2021
+      },
+      {
+        "count": 593,
+        "deal_type": "merger",
+        "year": 2021
+      },
+      {
+        "count": 266,
+        "deal_type": "stock_acquisition",
+        "year": 2021
+      },
+      {
+        "count": 28,
+        "deal_type": "tender_offer",
+        "year": 2021
+      },
+      {
+        "count": 112,
+        "deal_type": "asset_acquisition",
+        "year": 2022
+      },
+      {
+        "count": 101,
+        "deal_type": "membership_interest_purchase",
+        "year": 2022
+      },
+      {
+        "count": 407,
+        "deal_type": "merger",
+        "year": 2022
+      },
+      {
+        "count": 163,
+        "deal_type": "stock_acquisition",
+        "year": 2022
+      },
+      {
+        "count": 29,
+        "deal_type": "tender_offer",
+        "year": 2022
+      },
+      {
+        "count": 132,
+        "deal_type": "asset_acquisition",
+        "year": 2023
+      },
+      {
+        "count": 82,
+        "deal_type": "membership_interest_purchase",
+        "year": 2023
+      },
+      {
+        "count": 387,
+        "deal_type": "merger",
+        "year": 2023
+      },
+      {
+        "count": 156,
+        "deal_type": "stock_acquisition",
+        "year": 2023
+      },
+      {
+        "count": 33,
+        "deal_type": "tender_offer",
+        "year": 2023
+      },
+      {
+        "count": 133,
+        "deal_type": "asset_acquisition",
+        "year": 2024
+      },
+      {
+        "count": 105,
+        "deal_type": "membership_interest_purchase",
+        "year": 2024
+      },
+      {
+        "count": 349,
+        "deal_type": "merger",
+        "year": 2024
+      },
+      {
+        "count": 151,
+        "deal_type": "stock_acquisition",
+        "year": 2024
+      },
+      {
+        "count": 21,
+        "deal_type": "tender_offer",
+        "year": 2024
+      },
+      {
+        "count": 88,
+        "deal_type": "asset_acquisition",
+        "year": 2025
+      },
+      {
+        "count": 107,
+        "deal_type": "membership_interest_purchase",
+        "year": 2025
+      },
+      {
+        "count": 372,
+        "deal_type": "merger",
+        "year": 2025
+      },
+      {
+        "count": 154,
+        "deal_type": "stock_acquisition",
+        "year": 2025
+      },
+      {
+        "count": 43,
+        "deal_type": "tender_offer",
+        "year": 2025
+      },
+      {
+        "count": 106,
+        "deal_type": "asset_acquisition",
+        "year": 2026
+      },
+      {
+        "count": 117,
+        "deal_type": "membership_interest_purchase",
+        "year": 2026
+      },
+      {
+        "count": 435,
+        "deal_type": "merger",
+        "year": 2026
+      },
+      {
+        "count": 161,
+        "deal_type": "stock_acquisition",
+        "year": 2026
+      },
+      {
+        "count": 25,
+        "deal_type": "tender_offer",
+        "year": 2026
+      }
+    ]
+  }
+}

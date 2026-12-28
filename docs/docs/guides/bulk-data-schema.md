@@ -1,7 +1,7 @@
 ---
 id: bulk-data-schema
 title: Bulk Data Schema
-description: Table-by-table reference for the Pandects public database dump.
+description: Download, verify and import SEC-filed M&A agreements into MariaDB. Explore the tables and their relationships.
 sidebar_position: 4
 ---
 
@@ -11,32 +11,56 @@ sidebar_position: 4
 
 # Bulk Data Schema
 
-Pandects publishes its full public dataset as a MariaDB dump on Cloudflare R2.
-This page documents every table in that dump. Schema and data changes between
-dumps are recorded in the [Changelog](./changelog.md).
+Pandects publishes SEC-filed M&A agreements as a compressed MariaDB dump.
+Try the [CSV sample](https://pandects.org/bulk-data#sample) to inspect the data
+without installing MariaDB.
+
+This guide covers every table in the dump. The [changelog](./changelog.md)
+tracks changes by release. The [interactive schema](https://dbdocs.io/nmbogdan/Pandects) shows
+the columns, indexes and relationships.
 
 ## Getting the dump
 
-- **Dump**: [https://bulk.pandects.org/dumps/latest.sql.gz](https://bulk.pandects.org/dumps/latest.sql.gz)
-- **Checksum**: [https://bulk.pandects.org/dumps/latest.sql.gz.sha256](https://bulk.pandects.org/dumps/latest.sql.gz.sha256)
-- **Manifest** (size, SHA-256, timestamp): [https://bulk.pandects.org/dumps/latest.json](https://bulk.pandects.org/dumps/latest.json)
+[Latest SQL dump](https://bulk.pandects.org/dumps/latest.sql.gz) · [SHA-256 checksum](https://bulk.pandects.org/dumps/latest.sql.gz.sha256) · [Release manifest](https://bulk.pandects.org/dumps/latest.json)
 
-Restore into a local MariaDB database:
+We recommend MariaDB 11.8. The `sections.embedding` column uses
+[`VECTOR`](https://mariadb.com/docs/server/reference/sql-structure/vectors/vector),
+which requires MariaDB 11.7.1 or later.
+
+### Download, verify and import
+
+Run this block in an empty folder on macOS or Linux. You need Bash, `curl`,
+`jq`, `gzip`, `sha256sum` or `shasum`, and the `mariadb` client. The client must
+be able to connect through a local socket and create a database.
+
+The script verifies the dated download before it creates the `pandects`
+database. It stops if the checksum fails or the database already exists.
 
 ```bash
-curl -LO https://bulk.pandects.org/dumps/latest.sql.gz
-gunzip latest.sql.gz
-mysql -e "CREATE DATABASE pandects"
-mysql pandects < latest.sql
+bash <<'BASH'
+set -euo pipefail
+base=https://bulk.pandects.org/dumps
+curl -fsSLo latest.json "$base/latest.json"
+file=$(jq -er '.filename' latest.json)
+sha=$(jq -er '.sha256' latest.json)
+[[ $file =~ ^public_[0-9_-]+\.sql\.gz$ ]]
+[[ $sha =~ ^[a-f0-9]{64}$ ]]
+curl -fLO "$base/$file"
+
+if command -v sha256sum >/dev/null; then
+  printf '%s  %s\n' "$sha" "$file" | sha256sum -c -
+else
+  printf '%s  %s\n' "$sha" "$file" | shasum -a 256 -c -
+fi
+
+mariadb --protocol=socket -e "CREATE DATABASE pandects"
+gzip -dc "$file" | mariadb --protocol=socket pandects
+BASH
 ```
 
-The dump targets MariaDB 11+. `sections.embedding` uses the MariaDB
-`VECTOR` type; on servers without vector support, load the dump with that
-column's DDL adjusted or skip the `sections` table.
-
-This page describes each table and how the tables relate.
-**Column-level documentation lives in the interactive schema at [dbdocs.io](https://dbdocs.io/nmbogdan/Pandects)**,
-along with an ER diagram and index definitions.
+Keep `latest.json` with the compressed file. It records the filename and
+checksum for the release you imported. If the import fails partway through,
+inspect the partial database before you retry.
 
 ## Conventions
 
