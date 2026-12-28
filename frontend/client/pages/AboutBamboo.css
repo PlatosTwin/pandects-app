@@ -13,6 +13,9 @@
 
   svg {
     position: absolute;
+    /* Give the crown room to lift, but keep the cut stem inside the page. */
+    overflow: visible;
+    clip-path: inset(-10% -6px 0 0);
     bottom: 0;
     left: 0;
     /* Only the lower spray extends beyond the narrow intro margin.
