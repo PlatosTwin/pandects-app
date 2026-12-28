@@ -77,7 +77,7 @@ describe("Header first interaction", () => {
 
   it("keeps the theme control in the compact bar and applies the selected theme", async () => {
     renderHeader(false);
-    const theme = screen.getByRole("button", { name: "Theme: System" });
+    const theme = screen.getByRole("button", { name: "Theme: Light" });
     fireEvent.keyDown(theme, { key: "ArrowDown" });
     fireEvent.click(await screen.findByRole("menuitemradio", { name: "Dark" }));
     expect(document.documentElement.classList.contains("dark")).toBe(true);

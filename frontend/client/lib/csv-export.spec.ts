@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const authFetch = vi.fn();
-vi.mock("@/lib/auth-fetch", () => ({ authFetch: (url: string) => authFetch(url) }));
+vi.mock("@/lib/auth-fetch", () => ({ authFetch: (url: string, init?: RequestInit) => authFetch(url, init) }));
 vi.mock("@/hooks/use-toast", () => ({ toast: vi.fn(() => ({ dismiss: vi.fn() })) }));
 
 const { toast } = await import("@/hooks/use-toast");
@@ -15,6 +15,7 @@ const {
 } = await import("./csv-export");
 
 const source = { tier: "anonymous", getResultId: String } as const;
+const publicSections = "https://api.pandects.org/v1/sections";
 
 function page(
   pageNumber: number,
@@ -38,7 +39,60 @@ function page(
 }
 
 describe("fetchAllPagesForCsv", () => {
-  afterEach(() => authFetch.mockReset());
+  afterEach(() => {
+    authFetch.mockReset();
+    vi.useRealTimers();
+  });
+
+  it.each(["anonymous", "user"] as const)("stops an unstamped %s public export before combining pages", async (tier) => {
+    // Two releases with the same total and no repeated IDs can still lose a row.
+    const access = { tier };
+    authFetch
+      .mockResolvedValueOnce(page(1, [1, 2], 4, true, { access }))
+      .mockResolvedValueOnce(page(2, [4, 5], 4, false, { access }));
+    const error = await fetchAllPagesForCsv(publicSections, "", { ...source, tier }).catch((e) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(authFetch).toHaveBeenCalledTimes(1);
+    notifyCsvFailed(error);
+    expect(toast).toHaveBeenLastCalledWith(expect.objectContaining({
+      description: expect.stringMatching(/release.*try again/i),
+    }));
+  });
+
+  it("allows a single public page without a release and multiple pages with the same release", async () => {
+    const dump = { dump_version: { hash: "a".repeat(64) } };
+    authFetch
+      .mockResolvedValueOnce(page(1, [1], 1, false))
+      .mockResolvedValueOnce(page(1, [1, 2], 3, true, dump))
+      .mockResolvedValueOnce(page(2, [3], 3, false, dump));
+    expect((await fetchAllPagesForCsv(publicSections, "", source)).rows).toEqual([1]);
+    expect((await fetchAllPagesForCsv(publicSections, "", { ...source, dumpHash: dump.dump_version.hash })).rows)
+      .toEqual([1, 2, 3]);
+  });
+
+  it("allows a custom API without release markers to serve multiple pages", async () => {
+    authFetch
+      .mockResolvedValueOnce(page(1, [1, 2], 3, true))
+      .mockResolvedValueOnce(page(2, [3], 3, false));
+    expect((await fetchAllPagesForCsv("https://custom.example/v1/sections", "", source)).rows).toEqual([1, 2, 3]);
+  });
+
+  it("aborts a stalled page, explains how to retry and releases the export lock", async () => {
+    vi.useFakeTimers();
+    authFetch.mockImplementationOnce(() => new Promise(() => {}));
+    const failed = exportAllPagesForCsv(publicSections, "", source).catch((error) => error);
+    const signal = authFetch.mock.calls[0][1]?.signal;
+    expect(signal?.aborted).toBe(false);
+    await vi.runOnlyPendingTimersAsync();
+    expect(signal.aborted).toBe(true);
+    notifyCsvFailed(await failed);
+    expect(toast).toHaveBeenLastCalledWith(expect.objectContaining({
+      description: expect.stringMatching(/timed out.*try again/i),
+    }));
+    authFetch.mockResolvedValueOnce(page(1, [7], 1, false));
+    expect((await exportAllPagesForCsv(publicSections, "", source))?.rows).toEqual([7]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
 
   it("pages through the submitted query until the last page", async () => {
     authFetch

@@ -26,6 +26,7 @@ function renderPanel(
       mode="sections"
       hasSearched
       isSearching={false}
+      isPaused={false}
       isPlaceholderData={false}
       isSlow={false}
       isFirstLoad={false}
@@ -105,6 +106,22 @@ it("restores the reader link on Back while cached rows refresh in the background
   // jsdom allows focus on descendants of inert elements, unlike a browser.
   expect(link.closest("[inert]")).toBeNull();
   await waitFor(() => expect(document.activeElement).toBe(link));
+});
+
+it.each([0, 10])("waits for a connection instead of reporting results from %i old rows", (resultsLength) => {
+  renderPanel([], LABELS, false, {
+    isPaused: true,
+    isPlaceholderData: resultsLength > 0,
+    resultsLength,
+    totalCount: resultsLength,
+    results: <a href="/agreements/A">Old agreement</a>,
+    pagination: <button>Next page</button>,
+  });
+  expect(screen.getByRole("status").textContent).toBe("Waiting for a connection");
+  expect(screen.getByText(/resume when you're back online/)).toBeTruthy();
+  expect(screen.queryByText(/No sections match/)).toBeNull();
+  expect(screen.queryByText("Old agreement")).toBeNull();
+  expect(screen.queryByText("Next page")).toBeNull();
 });
 
 it("announces page size without claiming an unknown total", () => {

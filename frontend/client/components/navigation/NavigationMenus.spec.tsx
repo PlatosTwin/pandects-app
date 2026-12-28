@@ -167,7 +167,7 @@ describe("Navigation menus", () => {
       expect(markup).toContain('href="/account"');
       expect(markup).toContain(">Sign in<");
       expect(markup).toContain('aria-label="Open menu"');
-      expect(markup).toContain('aria-label="Theme: System"');
+      expect(markup).toContain('aria-label="Theme: Light"');
       expect(markup).not.toContain("animate-pulse");
     },
   );
@@ -175,7 +175,7 @@ describe("Navigation menus", () => {
   it("keeps search and theme in the compact bar without mounting the lazy account menu", () => {
     const compact = render(createElement(NavigationDesktopMenus, { desktop: false }));
     expect(compact).toContain('href="/search"');
-    expect(compact).toContain('aria-label="Theme: System"');
+    expect(compact).toContain('aria-label="Theme: Light"');
     expect(compact).not.toContain("animate-pulse");
     expect(compact).not.toContain(">Sign in<");
   });

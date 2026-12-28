@@ -77,6 +77,7 @@ function ManifestLink({ dump, latest = false }: { dump: DumpInfo | null; latest?
 
 function LatestActions({ dump, onCopied }: { dump: DumpInfo | null; onCopied: (ok: boolean) => void }) {
   const { copy, state } = useCopyToClipboard();
+  const wgetUrl = dump?.sql && /^https?:\/\/[\w.:-]+\/[\w./-]+\.sql\.gz$/.test(dump.sql) ? dump.sql : null;
   const feedback =
     state === "copied" ? "Copied to clipboard" : state === "failed" ? "Copy failed. Try again." : "";
   return (
@@ -102,11 +103,11 @@ function LatestActions({ dump, onCopied }: { dump: DumpInfo | null; onCopied: (o
       <button
         type="button"
         className="data-access disabled:opacity-50"
-        disabled={!dump?.sql}
+        disabled={!wgetUrl}
         aria-label="Copy wget command for latest SQL"
         onClick={async () => {
-          if (!dump?.sql) return;
-          const ok = await copy(`wget ${dump.sql}`);
+          if (!wgetUrl) return;
+          const ok = await copy(`wget ${wgetUrl}`);
           onCopied(ok);
         }}
       >
@@ -226,6 +227,11 @@ export default function BulkData() {
   const historyDumps = dumps.filter((dump) => dump.timestamp !== "latest");
   const showLatest = loading || (!error && latestDump !== null);
   const version = loading ? published?.version : latestDatedTwin?.timestamp;
+  // The rolling alias can move while this page is open. Keep the latest
+  // action's identity for analytics, but pin its files to the displayed hash.
+  const latestActions = latestDump && latestDatedTwin
+    ? { ...latestDump, sql: latestDatedTwin.sql, manifest: latestDatedTwin.manifest }
+    : latestDump;
 
   const apiCommand = `curl ${API_BASE_URL}/v1/dumps`;
   const usageCommands: UsageCommand[] = [
@@ -269,41 +275,49 @@ export default function BulkData() {
                 <div className="mt-1 text-[clamp(1.5rem,2.5vw,2rem)] font-[550] leading-tight tracking-[-0.045em] text-vermilion">
                   {version ? formatDumpTimestamp(version) : loading ? (
                     <Skeleton className="h-[1lh] w-64 max-w-full" />
-                  ) : "—"}
+                  ) : "Rolling download"}
                 </div>
-                <dl className="mt-5 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 text-sm" aria-busy={loading}>
-                  <dt className="text-muted-foreground">Download size</dt>
-                  <dd className="font-medium tabular-nums">
-                    {loading ? <Skeleton className="h-5 w-16" /> : formatDumpSize(latestDump?.size_bytes)}
-                  </dd>
-                  <dt className="text-muted-foreground">SHA256 hash</dt>
-                  <dd className="flex items-center gap-1">
-                    {loading ? (
-                      <Skeleton className="h-8 w-56" />
-                    ) : (
-                      <>
-                        <span className="truncate font-mono text-[13px]" title={latestDump?.sha256 ?? undefined}>
-                          {formatSha256(latestDump?.sha256, 8)}
-                        </span>
-                        <CopyButton
-                          className="shrink-0"
-                          value={latestDump?.sha256 ?? ""}
-                          disabled={!latestDump?.sha256}
-                          label="Copy SHA256"
-                        />
-                      </>
-                    )}
-                  </dd>
-                </dl>
-                <a className="mt-4 inline-block text-sm underline underline-offset-4" href="#bulk-usage-heading">
-                  Download and verify on macOS or Linux
-                </a>
+                {!loading && !latestDatedTwin ? (
+                  <p className="mt-5 text-sm text-muted-foreground">
+                    These links always point to the latest release. Choose a dated download below to verify its checksum.
+                  </p>
+                ) : (
+                  <>
+                    <dl className="mt-5 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 text-sm" aria-busy={loading}>
+                      <dt className="text-muted-foreground">Download size</dt>
+                      <dd className="font-medium tabular-nums">
+                        {loading ? <Skeleton className="h-5 w-16" /> : formatDumpSize(latestDump?.size_bytes)}
+                      </dd>
+                      <dt className="text-muted-foreground">SHA256 hash</dt>
+                      <dd className="flex items-center gap-1">
+                        {loading ? (
+                          <Skeleton className="h-8 w-56" />
+                        ) : (
+                          <>
+                            <span className="truncate font-mono text-[13px]" title={latestDump?.sha256 ?? undefined}>
+                              {formatSha256(latestDump?.sha256, 8)}
+                            </span>
+                            <CopyButton
+                              className="shrink-0"
+                              value={latestDump?.sha256 ?? ""}
+                              disabled={!latestDump?.sha256}
+                              label="Copy SHA256"
+                            />
+                          </>
+                        )}
+                      </dd>
+                    </dl>
+                    <a className="mt-4 inline-block text-sm underline underline-offset-4" href="#bulk-usage-heading">
+                      Download and verify on macOS or Linux
+                    </a>
+                  </>
+                )}
               </>
             ) : null}
           </div>
           <div>
             {showLatest ? (
-              <LatestActions dump={loading ? null : latestDump} onCopied={trackCopy("wget_latest")} />
+              <LatestActions dump={loading ? null : latestActions} onCopied={trackCopy("wget_latest")} />
             ) : error ? (
               <ErrorState
                 variant="inline"

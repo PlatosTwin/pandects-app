@@ -609,7 +609,9 @@ class IntegritySqlTests(unittest.TestCase):
         self.db.executescript(
             """
             CREATE TABLE latest_sections_search (section_uuid TEXT, agreement_uuid TEXT);
-            CREATE TABLE sections (section_uuid TEXT, xml_version INT, xml_content TEXT);
+            CREATE TABLE sections (section_uuid TEXT, agreement_uuid TEXT, xml_version INT, xml_content TEXT);
+            CREATE TABLE xml (agreement_uuid TEXT, version INT, latest INT, status TEXT);
+            INSERT INTO xml VALUES ('a', 1, 1, 'verified');
             CREATE TABLE section_text_search (
                 section_uuid TEXT, agreement_uuid TEXT, xml_version INT, source_xml_sha256 BLOB
             );
@@ -618,7 +620,7 @@ class IntegritySqlTests(unittest.TestCase):
 
     def _add(self, uuid: str, xml: str | None, stored_hash: bytes | None) -> None:
         self.db.execute("INSERT INTO latest_sections_search VALUES (?, 'a')", (uuid,))
-        self.db.execute("INSERT INTO sections VALUES (?, 1, ?)", (uuid, xml))
+        self.db.execute("INSERT INTO sections VALUES (?, 'a', 1, ?)", (uuid, xml))
         self.db.execute(
             "INSERT INTO section_text_search VALUES (?, 'a', 1, ?)", (uuid, stored_hash)
         )
@@ -641,6 +643,22 @@ class IntegritySqlTests(unittest.TestCase):
                 "source_hash_mismatch_count": 0,
             },
         )
+
+    def test_unverified_xml_fails_even_when_both_indexes_agree(self) -> None:
+        self._add("s1", "<x/>", hashlib.sha256(b"<x/>").digest())
+        for status in (None, "invalid"):
+            with self.subTest(status=status):
+                self.db.execute("UPDATE xml SET status = ?", (status,))
+                self.assertEqual(self._counts()["version_mismatch_count"], 1)
+
+    def test_superseded_xml_fails_before_and_after_dump_filtering(self) -> None:
+        self._add("s1", "<x/>", hashlib.sha256(b"<x/>").digest())
+        self.db.execute("UPDATE xml SET latest = 0")
+        self.db.execute("INSERT INTO xml VALUES ('a', 2, 1, 'verified'), ('b', 1, 1, 'verified')")
+        self.assertEqual(self._counts()["version_mismatch_count"], 1)
+        # Restores only contain the latest version of each agreement.
+        self.db.execute("DELETE FROM xml WHERE latest = 0")
+        self.assertEqual(self._counts()["version_mismatch_count"], 1)
 
     def test_hash_mismatches_count_every_null_case(self) -> None:
         self._add("wrong", "<x/>", hashlib.sha256(b"other").digest())

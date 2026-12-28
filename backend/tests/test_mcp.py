@@ -3449,6 +3449,65 @@ class McpTests(McpFixtureCase):
         # only served source. This pins that it reads summary_data and nothing else.
         self.assertEqual(summary_payload["pages"], 5)
 
+    def test_summary_and_search_apply_the_same_gate_to_indexed_sections(self):
+        from backend.services.sections_service import _ineligible_section_agreement_uuids
+
+        _ineligible_section_agreement_uuids.cache_clear()
+        self.addCleanup(_ineligible_section_agreement_uuids.cache_clear)
+
+        # A change to an agreement's visibility can precede the next index rebuild.
+        def update_gate(gated: bool, verified: bool) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(text(
+                    "UPDATE agreements SET gated = :gated, verified = :verified WHERE agreement_uuid = 'a1'"
+                ), {"gated": gated, "verified": verified})
+
+        self.addCleanup(update_gate, False, True)
+        self.enterContext(patch.dict(self.app.config, TTL_CACHE_IN_TESTS=True))
+        marker = self.enterContext(patch("backend.services.dumps.fetch_latest_dump_version"))
+        for version, verified, expected in (("a", True, 4), ("a", False, 1), ("b", True, 4)):
+            with self.subTest(verified=verified):
+                update_gate(True, verified)
+                # Simulate expiry of the shorter visibility cache only.
+                if not verified:
+                    _ineligible_section_agreement_uuids.cache_clear()
+                marker.return_value = {"hash": version * 64, "dump_ts": version}
+                summary_response = self._call_tool("get_agreements_summary", {})
+                search_response = self._call_tool("search_sections", {"count_mode": "exact", "page_size": 1})
+                summary = summary_response.get_json()["result"]["structuredContent"]
+                search = search_response.get_json()["result"]["structuredContent"]
+                self.assertEqual(search["total_count"], expected)
+                self.assertEqual(summary["sections"], search["total_count"])
+                self.assertEqual(summary["agreements"], search["total_agreement_count"])
+                self.assertEqual(summary["pages"], 5)
+
+    def test_search_rejects_indexed_sections_from_an_unserved_xml_version(self):
+        def run(*statements: str) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                for sql in statements:
+                    conn.execute(text(sql))
+
+        self.addCleanup(
+            run,
+            "DELETE FROM xml WHERE agreement_uuid = 'a1' AND version = 2",
+            "UPDATE xml SET latest = 1, status = 'verified' WHERE agreement_uuid = 'a1' AND version = 1",
+        )
+        for state in ("pending", "superseded"):
+            with self.subTest(state=state):
+                if state == "pending":
+                    run("UPDATE xml SET status = NULL WHERE agreement_uuid = 'a1'")
+                else:
+                    run(
+                        "UPDATE xml SET latest = 0, status = 'verified' WHERE agreement_uuid = 'a1'",
+                        "INSERT INTO xml (agreement_uuid, xml, version, status, latest) "
+                        "VALUES ('a1', '<document/>', 2, 'verified', 1)",
+                    )
+                response = self._call_tool("search_sections", {"agreement_uuid": "a1"})
+                body = response.get_json()
+                self.assertNotIn("result", body)
+                self.assertEqual(body["error"]["data"]["status_code"], 503)
+                self.assertTrue(body["error"]["data"]["retryable"])
+
     def test_monetary_values_report_truncation(self):
         """A capped list that looks complete is the same defect as a silent drop."""
         from backend.mcp.tools.shared import _extract_monetary_values_with_truncation

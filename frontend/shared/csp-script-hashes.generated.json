@@ -1,10 +1,10 @@
 {
   "hashes": [
     "sha256-86dhVQgcPzhOLyX/PmFIsdaYvyl49EiQBKsxSBEMSAM=",
-    "sha256-LCmIut7HUn5Hlhms+QKY3jqIwzWkZSAI1Y6PJYROwJA="
+    "sha256-jMi4mUMmXOX7KtOpQT9zxnb97K9zoqTIEdDHFlYF6UQ="
   ],
   "byScript": {
-    "theme-init": "sha256-LCmIut7HUn5Hlhms+QKY3jqIwzWkZSAI1Y6PJYROwJA=",
+    "theme-init": "sha256-jMi4mUMmXOX7KtOpQT9zxnb97K9zoqTIEdDHFlYF6UQ=",
     "gtag-bootstrap": "sha256-86dhVQgcPzhOLyX/PmFIsdaYvyl49EiQBKsxSBEMSAM="
   }
 }

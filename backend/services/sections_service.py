@@ -6,6 +6,7 @@ from typing import Any, NamedTuple, cast
 from marshmallow import ValidationError
 from sqlalchemy import asc, desc
 from sqlalchemy.exc import DatabaseError
+from werkzeug.exceptions import ServiceUnavailable
 
 from backend.core.caching import ttl_cached
 from backend.core.fulltext_slots import fulltext_slot
@@ -15,7 +16,7 @@ from backend.services.filtering import (
     has_agreement_filters,
     ineligible_agreement_uuids_query,
 )
-from backend.core.deps import AccessContextProtocol, SectionsServiceDeps
+from backend.core.deps import AccessContextProtocol, AgreementsDeps, SectionsServiceDeps
 from backend.services.search_counts import build_search_count_cache_key, known_exact_count
 from backend.services.dumps import current_dump_version_token
 from backend.services.search_count_policy import (
@@ -34,8 +35,10 @@ from backend.services.text_search_plans import (
 from backend.schemas.sections import SectionsArgsPayload
 from backend.core.text_search import compile_phrase_text_pattern
 from backend.models.main_db import (
+    XML,
     expand_taxonomy_standard_ids_cached,
     parse_section_standard_ids,
+    section_latest_xml_join_condition,
     standard_id_filter_expr,
     year_from_filing_date_value,
 )
@@ -57,6 +60,11 @@ from backend.core.runtime_utils import (
 _INELIGIBLE_UUIDS_TTL_SECONDS = 60
 
 
+class SectionIndexUnavailable(ServiceUnavailable):
+    description = "The section index is out of sync. Please try again later."
+    retryable = True
+
+
 def _ineligible_cache_scope(db: Any) -> tuple[str, str]:
     return str(db.engine.url), current_dump_version_token()
 
@@ -74,6 +82,20 @@ def _ineligible_section_agreement_uuids(
     if ineligible_query is None:
         return ()
     return tuple(row[0] for row in db.session.execute(ineligible_query))
+
+
+def apply_section_visibility(
+    query: Any, deps: SectionsServiceDeps | AgreementsDeps
+) -> tuple[Any, tuple[str, ...]]:
+    """Keep search and summary counts aligned even before the index is rebuilt."""
+    latest = deps.LatestSectionsSearch
+    excluded = _ineligible_section_agreement_uuids(
+        _ineligible_cache_scope(deps.db), deps.db, deps.Agreements, latest
+    )
+    if excluded:
+        query = query.filter(latest.agreement_uuid.notin_(excluded))
+    # The clause-only count plan also needs these exclusions on the mapping table.
+    return query, excluded
 
 
 def _clause_only_count_query(
@@ -300,6 +322,7 @@ class _SectionQueries(NamedTuple):
     text_count_query: Any
     count_query: Any
     agreement_count_query: Any
+    ineligible_uuids: tuple[str, ...]
     standard_ids_expanded: bool
     text_active: bool
     phrase_mode: bool
@@ -344,15 +367,7 @@ def _section_id_query(
         section_text_search=section_text_search,
         text_query=text_query,
     )
-    # Defense in depth: latest_sections_search is built from eligible agreements, but
-    # the public gate is enforced here too, as every agreement-level surface does.
-    # The ineligible uuids are resolved first so the common case (none present) adds
-    # no per-row predicate; see ineligible_agreement_uuids_query.
-    ineligible_uuids = _ineligible_section_agreement_uuids(
-        _ineligible_cache_scope(db), db, deps.Agreements, latest
-    )
-    if ineligible_uuids:
-        q = q.filter(latest.agreement_uuid.notin_(list(ineligible_uuids)))
+    q, ineligible_uuids = apply_section_visibility(q, deps)
     q = apply_agreement_filters(
         q,
         latest,
@@ -435,6 +450,7 @@ def _section_id_query(
         text_count_query=text_count_query,
         count_query=count_query,
         agreement_count_query=agreement_count_query,
+        ineligible_uuids=ineligible_uuids,
         standard_ids_expanded=standard_ids_expanded,
         text_active=text_active,
         phrase_mode=phrase_mode,
@@ -534,14 +550,18 @@ def _hydrate_section_rows(
         # latest_sections_search column of the same name.
         for field_name in requested_metadata_fields:
             detail_columns.append(getattr(latest, field_name).label(field_name))
+        # Check only this page against the reader's source of truth. Joining
+        # XML during the count would defeat the covering indexes.
         section_rows = cast(
             list[object],
             db.session.query(*detail_columns)
             .select_from(sections)
             .join(
                 latest,
-                sections.section_uuid == latest.section_uuid,
+                (sections.section_uuid == latest.section_uuid)
+                & (sections.agreement_uuid == latest.agreement_uuid),
             )
+            .join(XML, section_latest_xml_join_condition())
             .filter(sections.section_uuid.in_(section_uuids))
             .all(),
         )
@@ -555,9 +575,7 @@ def _hydrate_section_rows(
     for section_uuid_value in section_uuids:
         detail_row = details_by_uuid.get(section_uuid_value)
         if detail_row is None:
-            raise RuntimeError(
-                f"Section UUID {section_uuid_value} missing from detail lookup."
-            )
+            raise SectionIndexUnavailable()
         result_payload = {
             "id": section_uuid_value,
             "agreement_uuid": detail_row.get("agreement_uuid"),
@@ -608,7 +626,11 @@ def _run_sections(
     )
 
     queries = _section_id_query(deps, parsed_args=parsed_args)
-    count_cache_key = build_search_count_cache_key("sections", parsed_args)
+    # Counts can outlive the cached visibility probe within one release.
+    count_cache_key = build_search_count_cache_key(
+        "sections",
+        {**parsed_args, "excluded_agreements": queries.ineligible_uuids} if queries.ineligible_uuids else parsed_args,
+    )
     offset = (page - 1) * page_size
     if queries.phrase_mode and queries.date_scan_query is not None:
         page_rows, _page_query = _fetch_phrase_page(
@@ -705,5 +727,6 @@ __all__ = [
     # The two messages stay only for the frozen MCP tests; drop them when the freeze ends.
     "SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE",
     "TEXT_QUERY_TOO_EXPENSIVE_MESSAGE",
+    "apply_section_visibility",
     "run_sections",
 ]

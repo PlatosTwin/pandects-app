@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import type { ReactNode } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { authFetch } from "@/lib/auth-fetch";
 import { useSearchState } from "./use-search-state";
 
@@ -51,6 +51,44 @@ it.each(["sections", "tax"])("restores unfiltered %s results from a reader retur
   expect(new URLSearchParams(origin).get("page")).toBe("1");
   const restored = renderSearch("/search" + origin);
   await waitFor(() => expect(restored.current.active.results).toHaveLength(1));
+});
+
+it.each([false, true])("resumes a paused search after reconnecting (prior results: %s)", async (prior) => {
+  const result = renderSearch(prior ? "/search?year=2024" : "/search");
+  if (prior) await waitFor(() => expect(result.current.active.results).toHaveLength(1));
+  vi.mocked(authFetch).mockClear();
+  onTestFinished(() => onlineManager.setOnline(true));
+  act(() => onlineManager.setOnline(false));
+  act(() => result.current.onKeywordSubmit("termination fee", "phrase"));
+  await waitFor(() => expect(result.current.active.isPaused).toBe(true));
+  expect(result.current.active.isPlaceholderData).toBe(prior);
+  expect(authFetch).not.toHaveBeenCalled();
+
+  act(() => onlineManager.setOnline(true));
+  await waitFor(() => expect(result.current.active.isPaused).toBe(false));
+  await waitFor(() => expect(result.current.active.isPlaceholderData).toBe(false));
+  expect(result.current.active.results).toHaveLength(1);
+  expect(authFetch).toHaveBeenCalledOnce();
+});
+
+it("scrolls the result list below the header on both page and page size changes", async () => {
+  const results = document.createElement("section");
+  results.id = "search-results";
+  const scroll = vi.fn();
+  results.scrollIntoView = scroll;
+  document.body.append(results);
+  onTestFinished(() => results.remove());
+
+  const result = renderSearch("/search?mode=transactions");
+  await waitFor(() => expect(result.current.active.results).toHaveLength(1));
+  expect(scroll).not.toHaveBeenCalled();
+  act(() => result.current.goToPage(2));
+  expect(scroll).toHaveBeenNthCalledWith(1, { block: "start" });
+  await waitFor(() => expect(result.current.active.currentPage).toBe(2));
+  act(() => result.current.changePageSize(50));
+  expect(scroll).toHaveBeenNthCalledWith(2, { block: "start" });
+  await waitFor(() => expect(result.current.active.pageSize).toBe(50));
+  expect(result.current.active.currentPage).toBe(1);
 });
 
 it("normalizes invalid page values before submitting a shared search", async () => {

@@ -1,4 +1,4 @@
-import { apiGet } from "@/lib/api/client";
+import { apiGet, buildApiUrl } from "@/lib/api/client";
 import { toast } from "@/hooks/use-toast";
 import type { SearchAccessTier, SearchPageResponse } from "@/hooks/use-search";
 import { displayableTotal } from "@/lib/search-count";
@@ -10,6 +10,7 @@ export const CSV_EXPORT_PAGE_SIZE = 100;
 export const CSV_EXPORT_MAX_ROWS = 2000;
 /** Upper bound on requests in one export (anonymous pages are only 10 rows). */
 export const CSV_EXPORT_MAX_PAGES = 20;
+const CSV_PAGE_TIMEOUT_MS = 90_000;
 
 export function csvExportLimit(isAnonymous: boolean): number {
   const pageSize = isAnonymous ? 10 : CSV_EXPORT_PAGE_SIZE;
@@ -23,7 +24,36 @@ interface CsvExportSource<TRow> {
   getResultId: (row: TRow) => string;
 }
 
-class CsvResultsChangedError extends Error {}
+class CsvExportError extends Error {
+  constructor(
+    reason: string,
+    readonly guidance = "Your access or search results changed. Run the search again and retry the download.",
+  ) {
+    super(reason);
+  }
+}
+
+async function fetchCsvPage<TRow>(endpoint: string, params: URLSearchParams): Promise<SearchPageResponse<TRow>> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new CsvExportError(
+        "CSV page timed out.",
+        "The download timed out. Check your connection and try again.",
+      ));
+      controller.abort();
+    }, CSV_PAGE_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([
+      apiGet<SearchPageResponse<TRow>>(endpoint, params, { signal: controller.signal }),
+      timeout,
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export interface CsvExportRows<TRow> {
   rows: TRow[];
@@ -55,7 +85,7 @@ export async function fetchAllPagesForCsv<TRow>(
     const params = new URLSearchParams(query);
     params.set("page", String(page));
     params.set("page_size", String(CSV_EXPORT_PAGE_SIZE));
-    const body = await apiGet<SearchPageResponse<TRow>>(endpoint, params);
+    const body = await fetchCsvPage<TRow>(endpoint, params);
     // A sign-in or sign-out changes the API's page size and therefore its offsets.
     // A release change can shift rows even when offsets stay the same.
     if (
@@ -66,11 +96,19 @@ export async function fetchAllPagesForCsv<TRow>(
       body.results.length === 0 ||
       (body.has_next && body.results.length !== body.page_size)
     ) {
-      throw new CsvResultsChangedError("Search pages changed during CSV export.");
+      throw new CsvExportError("Search pages changed during CSV export.");
+    }
+    // During a restore even two pages with identical totals can be from
+    // different releases. Self-hosted APIs may never publish a release hash.
+    if (body.has_next && !source.dumpHash && buildApiUrl(endpoint).startsWith("https://api.pandects.org/")) {
+      throw new CsvExportError(
+        "Public CSV pages have no release hash.",
+        "Pandects can't verify the data release. Try again in a few minutes with a fresh search.",
+      );
     }
     for (const row of body.results) {
       const id = source.getResultId(row);
-      if (seen.has(id)) throw new CsvResultsChangedError("Repeated result during CSV export.");
+      if (seen.has(id)) throw new CsvExportError("Repeated result during CSV export.");
       seen.add(id);
       rows.push(row);
     }
@@ -78,12 +116,12 @@ export async function fetchAllPagesForCsv<TRow>(
       estimate = displayableTotal(body, rows.length);
     } else {
       if (exactTotal !== undefined && body.total_count !== exactTotal) {
-        throw new CsvResultsChangedError("Result count changed during CSV export.");
+        throw new CsvExportError("Result count changed during CSV export.");
       }
       exactTotal = body.total_count;
     }
     if (exactTotal !== undefined && (body.has_next ? rows.length >= exactTotal : rows.length !== exactTotal)) {
-      throw new CsvResultsChangedError("Incomplete result set during CSV export.");
+      throw new CsvExportError("Incomplete result set during CSV export.");
     }
     hasNext = body.has_next;
     page += 1;
@@ -182,8 +220,8 @@ export function notifyCsvFailed(error: unknown): void {
   toast({
     variant: "destructive",
     title: "CSV export failed",
-    description: error instanceof CsvResultsChangedError
-      ? "Your access or search results changed. Run the search again and retry the download."
+    description: error instanceof CsvExportError
+      ? error.guidance
       : "The results couldn't be fetched. Try again in a moment.",
   });
 }

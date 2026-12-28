@@ -80,7 +80,7 @@ Call `get_agreements_summary` without arguments. Record the retrieval date along
 | Field | Coverage |
 | --- | --- |
 | `agreements` | Publicly eligible agreements with a retrievable latest XML version. |
-| `sections` | Rows in the section search index. |
+| `sections` | Indexed sections available through `search_sections`. |
 | `pages` | Pages across all ingested filings, including those outside the searchable set. |
 
 The page and agreement counts cover different populations. Dividing them would give a misleading average. The [Agreement Index](https://pandects.org/agreement-index) distinguishes searchable and ingested agreements. Use `get_agreement_trends` for aggregate analysis.

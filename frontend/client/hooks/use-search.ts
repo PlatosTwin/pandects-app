@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { SearchFilters } from "@shared/sections";
 import type { SearchMode, SearchQueryFilters, SortField } from "@shared/search";
-import { ApiError, apiGet, isApiError } from "@/lib/api/client";
+import { apiGet, isApiError } from "@/lib/api/client";
 import { trackEvent } from "@/lib/analytics";
 import { DEFAULT_PAGE, DEFAULT_PAGE_SIZE } from "@/lib/constants";
 import {
@@ -96,23 +96,12 @@ export interface SearchEndpointConfig<TResult> {
   /** API query params for a submitted search (filters, sort, mode extras). */
   buildApiParams: (snapshot: SearchSnapshot) => URLSearchParams;
   getResultId: (result: TResult) => string;
-  /**
-   * When true, a 404 means "no results": it is not retried and does not open
-   * the error modal.
-   */
-  silentNotFound: boolean;
+  /** Show a collection 404 inline only, without the modal or api_error events. */
+  inlineNotFound: boolean;
   /** Logger prefix when a search fetch fails. */
   logLabel: string;
   telemetry: SearchTelemetryConfig;
   csv: SearchCsvConfig<TResult>;
-}
-
-/** Thrown for 404 responses when the endpoint treats "no results" as silent. */
-export class SearchNotFoundError extends Error {
-  constructor() {
-    super("NOT_FOUND");
-    this.name = "SearchNotFoundError";
-  }
 }
 
 export const SEARCH_NETWORK_ERROR_MESSAGE =
@@ -222,6 +211,9 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
     [committed, config],
   );
 
+  const inlineOnly = (error: unknown) =>
+    config.inlineNotFound && isApiError(error) && error.status === 404;
+
   const query = useQuery<SearchPageResponse<TResult>>({
     queryKey: config.queryKey({ q: committedQueryString, n: committed?.nonce ?? 0 }),
     meta: { dependsOnAccess: true },
@@ -240,17 +232,12 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
           { signal },
         );
       } catch (error) {
-        if (error instanceof ApiError && !error.isNetworkError) {
-          if (config.silentNotFound && error.status === 404) {
-            throw new SearchNotFoundError();
-          }
-          if (config.telemetry.trackHttpErrors) {
-            trackEvent("api_error", {
-              endpoint: config.telemetry.endpointLabel,
-              status: error.status,
-              status_text: error.statusText,
-            });
-          }
+        if (config.telemetry.trackHttpErrors && isApiError(error) && !error.isNetworkError && !inlineOnly(error)) {
+          trackEvent("api_error", {
+            endpoint: config.telemetry.endpointLabel,
+            status: error.status,
+            status_text: error.statusText,
+          });
         }
         throw error;
       }
@@ -264,8 +251,7 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
   const access = response?.access ?? EMPTY_ACCESS;
   const dumpHash = response?.dump_version?.hash;
   const exactTotal = response?.total_count_is_approximate ? undefined : response?.total_count;
-  const error =
-    query.error && !(query.error instanceof SearchNotFoundError) ? query.error : null;
+  const reportableError = inlineOnly(query.error) ? null : query.error;
 
   // The last commit whose results actually loaded. While a newer fetch is in
   // flight or has failed, the screen still shows this one's results, so
@@ -282,20 +268,20 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
 
   // Surface terminal errors via the error modal.
   useEffect(() => {
-    if (!error) return;
-    logger.error(config.logLabel, error);
+    if (!reportableError) return;
+    logger.error(config.logLabel, reportableError);
     if (config.telemetry.trackQueryFailures) {
       trackEvent("api_error", {
         endpoint: config.telemetry.endpointLabel,
-        kind: failureKind(error),
+        kind: failureKind(reportableError),
       });
     }
-  }, [error, config]);
+  }, [reportableError, config]);
   const [shownError, setShownError] = useState<unknown>(null);
-  if (error !== shownError) {
-    setShownError(error);
-    if (error) {
-      setErrorMessage(describeSearchError(error));
+  if (reportableError !== shownError) {
+    setShownError(reportableError);
+    if (reportableError) {
+      setErrorMessage(describeSearchError(reportableError));
       setShowErrorModal(true);
     }
   }
@@ -549,8 +535,12 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
     committed,
     hasSearched: committed !== null,
     isSearching: query.isFetching,
+    // A paused refresh can still show this search's cached rows. A new
+    // search with no response (or another search's rows) must wait.
+    isPaused: committed !== null && query.isPaused && (!response || query.isPlaceholderData),
     isPlaceholderData: query.isPlaceholderData,
-    error,
+    // Empty collection searches return 200 with results: []. A 404 is a failed search.
+    error: query.error,
     results,
     totalCount: response?.total_count ?? 0,
     totalUnavailable: !!response && displayableTotal(

@@ -430,6 +430,7 @@ export default function Search() {
           mode={mode}
           hasSearched={active.hasSearched}
           isSearching={active.isSearching}
+          isPaused={active.isPaused}
           isPlaceholderData={active.isPlaceholderData}
           isSlow={isSlow}
           isFirstLoad={active.isSearching && active.results.length === 0}
@@ -518,7 +519,7 @@ export default function Search() {
           </div>
           <div className="border-t border-border p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
             <Button type="button" className="h-11 w-full" onClick={() => setMobileFiltersOpen(false)}>
-              {active.hasSearched && !active.isSearching && !active.totalUnavailable
+              {active.hasSearched && !active.isSearching && !active.isPaused && !error && !active.totalUnavailable
                 ? `Show ${active.totalCountIsApproximate ? "about " : ""}${formatCount(active.totalCount)} results`
                 : "Show results"}
             </Button>
