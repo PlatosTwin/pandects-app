@@ -171,6 +171,7 @@ export function AgreementReader({
     setJumpingUuid,
     revealRequest,
     scrollToSection,
+    scrollToExcerpt,
     scrollToTextAnchor,
     jumpToOutline,
     scrollToAnchor,
@@ -408,6 +409,10 @@ export function AgreementReader({
             acquirer={acquirer}
             contentRef={contentRef}
             onGoToSection={scrollToSection}
+            onGoToExcerpt={({ location, sectionUuid }) => {
+              if (location.region !== "body") setShowBodyOnly(false);
+              scrollToExcerpt(location, sectionUuid);
+            }}
           />
         )}
       />

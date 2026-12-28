@@ -17,6 +17,7 @@ interface ReaderExcerptsProps {
   target: string | null;
   acquirer: string | null;
   onGoToSection: (uuid: string) => void;
+  onGoToExcerpt: (passage: Passage) => void;
 }
 
 interface Draft extends Passage {
@@ -36,7 +37,7 @@ function excerptLabel(label: string | null) {
 }
 
 /** Mounted only for signed-in readers and keyed by account and agreement. */
-export function ReaderExcerpts({ contentRef, agreementUuid, target, acquirer, onGoToSection }: ReaderExcerptsProps) {
+export function ReaderExcerpts({ contentRef, agreementUuid, target, acquirer, onGoToSection, onGoToExcerpt }: ReaderExcerptsProps) {
   const { upsertFavorite } = useFavorites();
   const { toast } = useToast();
   const { selection, actionsRef, clearSelection } = useExcerptSelection(contentRef);
@@ -48,7 +49,9 @@ export function ReaderExcerpts({ contentRef, agreementUuid, target, acquirer, on
   const [error, setError] = useState("");
   const tooLong = draft && draft.quote.length > MAX_EXCERPT_LENGTH && Array.from(draft.quote).length > MAX_EXCERPT_LENGTH;
   const findPin = (passage: Passage) => pins.find(p =>
-    p.quote === passage.quote && p.sectionUuid === passage.sectionUuid,
+    p.quote === passage.quote &&
+    p.location.start.selector === passage.location.start.selector &&
+    p.location.start.offset === passage.location.start.offset,
   );
   const openDraft = (passage: Passage) => {
     clearSelection();
@@ -102,13 +105,25 @@ export function ReaderExcerpts({ contentRef, agreementUuid, target, acquirer, on
                 <Pin className="ml-1 size-4 shrink-0 text-vermilion" aria-hidden="true" />
                 <button
                   type="button"
-                  aria-label="Read or save pinned excerpt"
+                  aria-label="Jump to pinned excerpt"
                   aria-describedby={pin.id}
+                  title="Jump to pinned excerpt"
                   className="min-w-0 flex-1 rounded px-1 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                  onClick={() => openDraft(pin)}
+                  onClick={() => onGoToExcerpt(pin)}
                 >
                   <span id={pin.id} className="line-clamp-2 wrap-anywhere leading-snug">{pin.quote}</span>
                 </button>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="size-8 shrink-0"
+                  aria-label={pin.saved ? "View saved excerpt" : "Save pinned excerpt"}
+                  title={pin.saved ? "View saved excerpt" : "Save pinned excerpt"}
+                  aria-describedby={pin.id}
+                  onClick={() => openDraft(pin)}
+                >
+                  <Bookmark className={pin.saved ? "fill-current text-primary" : undefined} aria-hidden="true" />
+                </Button>
                 <Button
                   size="icon"
                   variant="ghost"

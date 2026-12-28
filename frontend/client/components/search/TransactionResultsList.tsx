@@ -228,7 +228,8 @@ export function TransactionResultsList(props: TransactionResultsListProps) {
   const showCounsel = results.some((result) => result.target_counsel !== undefined);
   const allSelected = results.length > 0 && results.every((r) => selectedResults.has(r.agreement_uuid));
   const someSelected = !allSelected && results.some((r) => selectedResults.has(r.agreement_uuid));
-  const cellY = density === "compact" ? "py-1.5" : "py-2.5";
+  // Center controls on the first text line. Leave room for Open at md and the larger star at xl.
+  const cellY = density === "compact" ? "py-1.5 md:py-2.5 xl:py-3.5" : "py-2.5 md:py-3.5 xl:py-4.5";
   const header = useRef<HTMLTableRowElement>(null);
   const [columnCount, setColumnCount] = useState(1);
   const hasDetails = expanded.size > 0;
@@ -338,7 +339,7 @@ export function TransactionResultsList(props: TransactionResultsListProps) {
                       checked={isSelected}
                       onCheckedChange={() => onToggleResultSelection(id)}
                       aria-label={`Select ${target} acquired by ${acquirer}`}
-                      className="mt-0.5"
+                      className="mt-0.5 block"
                     />
                   </td>
                   <td className={cn("px-0", cellY)}>
@@ -349,7 +350,7 @@ export function TransactionResultsList(props: TransactionResultsListProps) {
                       data-expanded-result={isOpen ? id : undefined}
                       aria-controls={detailsId}
                       aria-label={`${isOpen ? "Hide" : "Show"} details for ${target}`}
-                      className="-mt-0.5 inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                      className="-my-1 flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <ChevronRight className={cn("h-4 w-4 transition-transform", isOpen && "rotate-90")} aria-hidden="true" />
                     </button>
@@ -380,7 +381,7 @@ export function TransactionResultsList(props: TransactionResultsListProps) {
                     {formatEnumValue(result.transaction_consideration)}
                   </td>
                   <td className={cn("hidden px-2 lg:table-cell", cellY)}>
-                    {result.deal_status ? <Badge variant="muted" className="max-w-full wrap-anywhere">{formatEnumValue(result.deal_status)}</Badge> : DASH}
+                    {result.deal_status ? <Badge variant="muted" className="-my-px max-w-full align-top wrap-anywhere">{formatEnumValue(result.deal_status)}</Badge> : DASH}
                   </td>
                   {showCounsel ? (
                     <td className={cn("hidden min-w-0 px-2 text-muted-foreground xl:table-cell", cellY)}>
@@ -395,7 +396,7 @@ export function TransactionResultsList(props: TransactionResultsListProps) {
                     </td>
                   ) : null}
                   <td className={cn("hidden px-2 md:table-cell", cellY)}>
-                    <div className="-my-1 flex items-center justify-end gap-0.5" data-row-ignore>
+                    <div className="flex h-lh items-center justify-end gap-0.5" data-row-ignore>
                       <span className="hidden items-center gap-0.5 xl:flex">
                         <StarButton
                           itemType="agreement"

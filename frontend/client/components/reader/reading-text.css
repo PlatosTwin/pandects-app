@@ -1,4 +1,8 @@
 @media screen {
+  ::highlight(reader-excerpt) {
+    background-color: hsl(var(--vermilion) / 0.2);
+  }
+
   .reader-parenthetical-fade {
     color: hsl(var(--foreground) / 0.44);
   }

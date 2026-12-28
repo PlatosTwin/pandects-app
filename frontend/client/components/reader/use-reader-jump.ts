@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { anchorKey, type ReaderOverlay } from "@/lib/reader-index";
 import { prefersReducedMotion } from "@/lib/scroll";
+import { excerptRange, type ExcerptLocation } from "./excerpt-location";
 
 /** Containers that are regions, not sections; the scroll-spy ids them by element id. */
 export const REGION_CONTAINERS = new Set([
@@ -12,6 +13,7 @@ export const REGION_CONTAINERS = new Set([
   "backMatter",
 ]);
 const FLASH_MS = 1800;
+const EXCERPT_HIGHLIGHT = "reader-excerpt";
 
 function spyIdFor(container: string): string {
   return REGION_CONTAINERS.has(container) ? `agreement-region-${container}` : container;
@@ -54,7 +56,7 @@ export function useReaderJump({
   );
   const revealSeqRef = useRef(0);
   const jumpTimerRef = useRef<number | null>(null);
-  const flashTimerRef = useRef<number | null>(null);
+  const clearFlash = useRef<(() => void) | null>(null);
 
   const finishJump = useCallback(() => {
     if (jumpTimerRef.current !== null) window.clearTimeout(jumpTimerRef.current);
@@ -63,9 +65,9 @@ export function useReaderJump({
   }, []);
 
   const scrollToElement = useCallback(
-    (element: Element, instant: boolean, preferHit = false) => {
+    (element: Element, instant: boolean, preferHit = false, range?: Range | null) => {
       const header = stickyBottomRef.current;
-      let target = element.getBoundingClientRect().top;
+      let target = range?.getClientRects()[0]?.top ?? element.getBoundingClientRect().top;
       // Keep the heading in view unless the hit would fall below the fold
       // or behind the floating match strip. Then leave a little context above.
       const hit = preferHit && element.querySelector("mark.search-hit")?.getBoundingClientRect();
@@ -85,13 +87,24 @@ export function useReaderJump({
     [finishJump, stickyBottomRef],
   );
 
-  const flashElement = useCallback((element: Element) => {
-    if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
-    element.classList.remove("reader-flash");
-    // Restart the animation when the same target is flashed twice.
-    void (element as HTMLElement).offsetWidth;
-    element.classList.add("reader-flash");
-    flashTimerRef.current = window.setTimeout(() => element.classList.remove("reader-flash"), FLASH_MS);
+  const flashElement = useCallback((element: Element, range?: Range | null) => {
+    clearFlash.current?.();
+    let remove: () => void;
+    if (range && CSS.highlights && typeof Highlight !== "undefined") {
+      CSS.highlights.set(EXCERPT_HIGHLIGHT, new Highlight(range));
+      remove = () => CSS.highlights.delete(EXCERPT_HIGHLIGHT);
+    } else {
+      // Restart the animation when the same target is flashed twice.
+      void (element as HTMLElement).offsetWidth;
+      element.classList.add("reader-flash");
+      remove = () => element.classList.remove("reader-flash");
+    }
+    const timer = window.setTimeout(() => clearFlash.current?.(), FLASH_MS);
+    clearFlash.current = () => {
+      window.clearTimeout(timer);
+      remove();
+      clearFlash.current = null;
+    };
   }, []);
 
   /**
@@ -102,7 +115,7 @@ export function useReaderJump({
     (
       selector: string,
       container: string,
-      options?: { instant?: boolean; flash?: boolean; preferHit?: boolean },
+      options?: { instant?: boolean; flash?: boolean; preferHit?: boolean; excerpt?: ExcerptLocation },
     ) => {
       // When the exact target never renders (redacted, or outside the
       // body-only view) land on its section or region instead.
@@ -116,7 +129,8 @@ export function useReaderJump({
       onJump();
       const attempt = (retriesLeft: number) => {
         if (seq !== revealSeqRef.current) return;
-        const element = contentRef.current?.querySelector(selector);
+        const root = contentRef.current;
+        const element = root?.querySelector(selector);
         const collapsed = options?.preferHit &&
           element?.querySelector("[data-collapse-toggle]")?.getAttribute("aria-expanded") === "false";
         if (!element || collapsed) {
@@ -131,8 +145,9 @@ export function useReaderJump({
           else finishJump();
           return;
         }
-        scrollToElement(element, options?.instant ?? false, options?.preferHit);
-        if (options?.flash) flashElement(element);
+        const range = options?.excerpt && root ? excerptRange(root, element, options.excerpt) : null;
+        scrollToElement(element, options?.instant ?? false, options?.preferHit, range);
+        if (options?.flash) flashElement(element, range);
       };
       attempt(6);
     },
@@ -148,6 +163,12 @@ export function useReaderJump({
   const scrollToTextAnchor = useCallback(
     (key: string, container: string, options?: { instant?: boolean }) =>
       scrollToTarget(`[data-anchor="${CSS.escape(key)}"]`, container, { ...options, flash: true }),
+    [scrollToTarget],
+  );
+
+  const scrollToExcerpt = useCallback(
+    (excerpt: ExcerptLocation, sectionUuid: string | null) =>
+      scrollToTarget(excerpt.start.selector, sectionUuid ?? excerpt.region, { excerpt, flash: true }),
     [scrollToTarget],
   );
 
@@ -185,7 +206,7 @@ export function useReaderJump({
   useEffect(
     () => () => {
       if (jumpTimerRef.current !== null) window.clearTimeout(jumpTimerRef.current);
-      if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
+      clearFlash.current?.();
     },
     [],
   );
@@ -195,6 +216,7 @@ export function useReaderJump({
     setJumpingUuid,
     revealRequest,
     scrollToSection,
+    scrollToExcerpt,
     scrollToTextAnchor,
     jumpToOutline,
     scrollToAnchor,
