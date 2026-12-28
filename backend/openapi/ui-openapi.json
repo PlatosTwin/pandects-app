@@ -450,7 +450,11 @@
               "type": "array",
               "default": [],
               "items": {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "true",
+                  "false"
+                ]
               }
             },
             "required": false,
@@ -464,7 +468,11 @@
               "type": "array",
               "default": [],
               "items": {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "true",
+                  "false"
+                ]
               }
             },
             "required": false,
@@ -1126,7 +1134,11 @@
               "type": "array",
               "default": [],
               "items": {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "true",
+                  "false"
+                ]
               }
             },
             "required": false,
@@ -1140,7 +1152,11 @@
               "type": "array",
               "default": [],
               "items": {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "true",
+                  "false"
+                ]
               }
             },
             "required": false,
@@ -1872,7 +1888,11 @@
               "type": "array",
               "default": [],
               "items": {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "true",
+                  "false"
+                ]
               }
             },
             "required": false,
@@ -1886,7 +1906,11 @@
               "type": "array",
               "default": [],
               "items": {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "true",
+                  "false"
+                ]
               }
             },
             "required": false,
@@ -2469,7 +2493,11 @@
               "type": "array",
               "default": [],
               "items": {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "true",
+                  "false"
+                ]
               }
             },
             "required": false,
@@ -2483,7 +2511,11 @@
               "type": "array",
               "default": [],
               "items": {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "true",
+                  "false"
+                ]
               }
             },
             "required": false,

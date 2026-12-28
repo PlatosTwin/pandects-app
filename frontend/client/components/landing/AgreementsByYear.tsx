@@ -4,7 +4,7 @@ import type { StagedYearRow } from "@/lib/agreement-index-overview";
 import { formatNumber } from "@/lib/format-utils";
 
 interface AgreementsByYearProps {
-  years: StagedYearRow[];
+  years: Pick<StagedYearRow, "year" | "processed">[];
   index: number;
   total: number;
   onSelect: (index: number) => void;

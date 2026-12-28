@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import { AuthContext } from "@/contexts/AuthContext";
 import NavigationDesktopMenus from "./NavigationDesktopMenus";
-import NavigationMobileMenu from "./NavigationMobileMenu";
+import Navigation from "./Navigation";
 import Footer from "../Footer";
 import { AuthMenu } from "../auth/AuthMenu";
 import {
@@ -157,20 +157,27 @@ describe("Navigation menus", () => {
     expect(markup).not.toContain('href="/favorites"');
   });
 
-  it("keeps sign-in inside the mobile menu", () => {
-    const markup = render(createElement(NavigationMobileMenu));
-
-    expect(markup).toContain('aria-label="Open menu"');
-    expect(markup).not.toContain("Theme:");
-    expect(markup).not.toContain(">Sign in<");
-  });
+  it.each(["/", "/search", "/about", "/bulk-data", "/account", "/agreement-index"])(
+    "renders the real navigation before hydration on %s",
+    (path) => {
+      const markup = render(createElement(Navigation), { path, auth: "loading" });
+      expect(markup).toMatch(/>Data<svg.*>Explore<svg.*>Docs<.*>About<.*>Search</);
+      expect(markup).toContain('href="/search"');
+      expect(markup).toContain('href="/about"');
+      expect(markup).toContain('href="/account"');
+      expect(markup).toContain(">Sign in<");
+      expect(markup).toContain('aria-label="Open menu"');
+      expect(markup).toContain('aria-label="Theme: System"');
+      expect(markup).not.toContain("animate-pulse");
+    },
+  );
 
   it("keeps search and theme in the compact bar without mounting the lazy account menu", () => {
     const compact = render(createElement(NavigationDesktopMenus, { desktop: false }));
     expect(compact).toContain('href="/search"');
     expect(compact).toContain('aria-label="Theme: System"');
     expect(compact).not.toContain("animate-pulse");
-    expect(render(desktopMenus)).toContain("animate-pulse");
+    expect(compact).not.toContain(">Sign in<");
   });
 
   it("prerenders footer, project and legal links before navigation scripts load", () => {

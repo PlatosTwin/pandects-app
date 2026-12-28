@@ -11,9 +11,15 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-9 changes: 6 notable, 3 minor.
+12 changes: 9 notable, 3 minor.
 
-### Notable (6)
+| Area | Breaking | Notable | Minor | Total |
+| --- | ---: | ---: | ---: | ---: |
+| API | – | 4 | 1 | 5 |
+| MCP | – | 5 | 1 | 6 |
+| Docs | – | – | 1 | 1 |
+
+### Notable (9)
 
 - **API:** GET /v1/tax-clauses returns tax representations without a flag when tax_standard_id names them.
 
@@ -27,6 +33,10 @@ the MCP surface. Machine-readable version:
 
   During a restore or when the release cannot be verified, the API omits X-Pandects-Dump-Hash and dump_version. A download can become available before the matching database is ready.
 
+- **API:** REST and MCP reject invalid private equity filters instead of ignoring them.
+
+  Use the strings "true" and "false" for target_pe and acquirer_pe. Omit a filter to include every value.
+
 - **MCP:** MCP search_tax_clauses returns tax representations without a flag when tax_standard_id names them.
 
   The default is the same as in GET /v1/tax-clauses. When a value of tax_standard_id is tax.nav.reps or a type below it, the search includes clauses inside representations and warranties for the whole request. An explicit include_rep_warranty always applies.
@@ -38,6 +48,14 @@ the MCP surface. Machine-readable version:
 - **MCP:** Tax clause counts and pages use the same verified XML as the returned clauses.
 
   get_agreement_tax_clauses and get_section_tax_clauses exclude older revisions before counting and paging. An unknown tax_standard_id matches no clauses. When a filter mixes valid and unknown IDs, the valid IDs can still match.
+
+- **MCP:** Company prefix searches recognize four-digit years and treat other digits as part of a name.
+
+  In GET /v1/agreements-index and search_agreements, a query like 3 now looks for names beginning with 3. These searches and get_counsel_catalog treat percent signs and underscores as literal characters.
+
+- **MCP:** Section outlines and counts follow the XML available for retrieval.
+
+  Individual and batch outlines now break ties by section UUID so a truncated batch shows the same first headings as an individual request. Search notes clarify that unrecognized standard_id values stay in the filter.
 
 ### Minor (3)
 

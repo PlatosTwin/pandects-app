@@ -1046,7 +1046,7 @@
     "form_type": null,
     "prob_filing": null,
     "purpose": "financial",
-    "section_count": 0,
+    "section_count": 1,
     "target": "Farm Target",
     "target_counsel": [],
     "target_industry": "111",
@@ -1202,7 +1202,7 @@
     "form_type": null,
     "prob_filing": null,
     "purpose": "financial",
-    "section_count": 0,
+    "section_count": 1,
     "target": "Farm Target",
     "target_counsel": [],
     "target_industry": "111",
@@ -1271,7 +1271,7 @@
   "has_next": false,
   "interpretation": {
    "notes": [
-    "Ignored unrecognized standard_id(s): bogus-id. Use get_clause_taxonomy or suggest_clause_families to obtain valid taxonomy IDs.",
+    "The filter still includes unrecognized standard_id values (bogus-id). Use get_clause_taxonomy or suggest_clause_families to obtain valid taxonomy IDs.",
     "Taxonomy labels cover part of the agreements. A taxonomy filter returns only labeled agreements, so a missing result does not mean that the clause is absent."
    ],
    "unrecognized_standard_ids": [
@@ -1657,7 +1657,7 @@
     ],
     "agreement_uuid": "a5",
     "filing_date": "2022-09-09",
-    "section_count": 0,
+    "section_count": 1,
     "target": "Farm Target",
     "target_counsel": [],
     "url": "http://example.com/a5",
@@ -1936,7 +1936,7 @@
    "notes": [
     "Taxonomy filters reflect clause-family assignments and may act as proxies for broader legal concepts.",
     "Taxonomy labels cover part of the agreements. A taxonomy filter returns only labeled agreements, so a missing result does not mean that the clause is absent.",
-    "Ignored unrecognized standard_id(s): bogus-id. Use get_clause_taxonomy or suggest_clause_families to obtain valid taxonomy IDs."
+    "The filter still includes unrecognized standard_id values (bogus-id). Use get_clause_taxonomy or suggest_clause_families to obtain valid taxonomy IDs."
    ],
    "taxonomy_filters": [
     {

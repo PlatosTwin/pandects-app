@@ -548,6 +548,7 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
     committed,
     hasSearched: committed !== null,
     isSearching: query.isFetching,
+    isPlaceholderData: query.isPlaceholderData,
     error,
     results,
     totalCount: response?.total_count ?? 0,

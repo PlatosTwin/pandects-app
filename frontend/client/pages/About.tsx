@@ -14,7 +14,7 @@ import { CodeBlock } from "@/components/ui/code-block";
 import { ExternalLink } from "@/components/ui/external-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAgreementSummary } from "@/hooks/use-agreement-summary";
-import { useHydrated } from "@/hooks/use-hydrated";
+import { published } from "@/lib/published-release";
 import { formatCount, formatDateValue } from "@/lib/format-utils";
 import { AboutBamboo } from "./AboutBamboo";
 
@@ -54,15 +54,9 @@ const corpusMetrics = [
 ] as const;
 
 export default function About() {
-  // The summary query is disabled during prerender, so render the loading
-  // state on the server and on the first client paint.
-  const hydrated = useHydrated();
-  const {
-    summary,
-    isLoading: summaryQueryLoading,
-    error: summaryError,
-  } = useAgreementSummary();
-  const summaryLoading = !hydrated || summaryQueryLoading;
+  const { summary: live, isLoading: pending, error: summaryError } = useAgreementSummary();
+  const summary = live ?? (pending ? published?.summary : null);
+  const summaryLoading = pending && !summary;
   const latestFilingDate =
     !summaryLoading && !summaryError && summary?.latest_filing_date
       ? formatDateValue(summary.latest_filing_date)

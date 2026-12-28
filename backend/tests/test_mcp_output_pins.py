@@ -1,9 +1,7 @@
 """Pinned MCP and REST outputs for the queries the MCP handlers share with services.
 
-The expected values in ``fixtures/mcp_output_pins.json`` were recorded from the
-code before the MCP agreement queries, filter options and NAICS labels were
-moved into ``backend/services``. A refactor of those paths must leave every
-recorded output unchanged.
+Only update ``fixtures/mcp_output_pins.json`` for intentional changes to the
+public responses. Refactoring a shared query must preserve the other fields.
 """
 
 from __future__ import annotations
@@ -61,7 +59,7 @@ class McpOutputPinTests(mcp_fixture.McpFixtureCase):
     def setUpClass(cls) -> None:
         super().setUpClass()
         # a5 carries real NAICS codes (one a 4-digit code that rolls up to its sector)
-        # and a section, so filter options, industry labels and counsel all have data.
+        # and a served section without a search-index row. Its section count is one.
         app_module = cls.app_module
         with cls.app.app_context():
             with app_module.db.engine.begin() as conn:

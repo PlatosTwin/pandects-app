@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { parse } from "yaml";
 import type { ChangelogResponse } from "../shared/insights";
+import index from "../client/data/agreement-index.json" with { type: "json" };
 import dumps from "./published-dumps.json" with { type: "json" };
 
 // Both Vite builds use the same verified metadata without contacting the API.
@@ -27,7 +28,19 @@ const recent = releases.slice(0, 3).map(({ version, stats, dump_key, dump_sha256
   return { version, dump_key, dump_sha256, stats: { row_counts: { agreement_index_summary, sections } } };
 });
 const { agreement_index_summary: count, sections } = recent[0].stats.row_counts;
-const snapshot = { count, sections, version: recent[0].version.slice(0, 10), dumps, releases: recent };
+// Send only the chart points to the homepage. Keep the full index in its lazy route.
+const processed = new Map<number, number>();
+if (index.sha256 === dumps[0].sha256) {
+  for (const { year, color, count } of index.status.years) {
+    processed.set(year, (processed.get(year) ?? 0) + (color === "green" ? count : 0));
+  }
+}
+const filingYears = [...processed].sort(([a], [b]) => a - b);
+const snapshot = {
+  count, sections, filingYears,
+  summary: index.sha256 === dumps[0].sha256 ? index.summary : null,
+  version: recent[0].version.slice(0, 10), dumps, releases: recent,
+};
 export type PublishedRelease = typeof snapshot;
 
 export const releaseDefines = {

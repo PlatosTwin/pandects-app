@@ -184,6 +184,16 @@ def ineligible_agreement_uuids_query(
     )
 
 
+def is_filing_year_query(query: str) -> bool:
+    """Only four digits select a year. A shorter prefix can start a company name."""
+    return len(query) == 4 and query.isdecimal()
+
+
+def escape_like_literal(query: str) -> str:
+    """Escape a name for LIKE ... ESCAPE '!' before adding the search wildcards."""
+    return query.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+
+
 def pe_flag_values(values: Iterable[object]) -> list[int]:
     """Map the public ``"true"``/``"false"`` PE filter values to stored 1/0 flags."""
     mapped: list[int] = []
@@ -412,7 +422,9 @@ __all__ = [
     "build_any_counsel_agreement_uuid_subquery",
     "build_canonical_counsel_agreement_uuid_subquery",
     "build_transaction_price_bucket_filter",
+    "escape_like_literal",
     "has_agreement_filters",
     "ineligible_agreement_uuids_query",
+    "is_filing_year_query",
     "pe_flag_values",
 ]

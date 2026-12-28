@@ -1,5 +1,6 @@
+import { useCallback, useLayoutEffect, useRef } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, LoaderCircle, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -9,8 +10,10 @@ interface MatchStripProps {
   /** 0-based position of the current match in `total`, or -1 when unknown. */
   index: number;
   total: number;
-  /** More matches exist than were loaded (the search page size was capped). */
   hasMore?: boolean;
+  onLoadMore?: () => void;
+  loadingMore?: boolean;
+  loadMoreFailed?: boolean;
   onPrevious?: () => void;
   onNext?: () => void;
   onDismiss: () => void;
@@ -29,7 +32,10 @@ export function MatchStrip({
   label,
   index,
   total,
-  hasMore = false,
+  hasMore,
+  onLoadMore,
+  loadingMore,
+  loadMoreFailed,
   onPrevious,
   onNext,
   onDismiss,
@@ -38,12 +44,30 @@ export function MatchStrip({
   className,
 }: MatchStripProps) {
   const location = useLocation();
-  const canStep = total > 1 && Boolean(onPrevious && onNext);
-  const position =
-    total > 1 && index >= 0 ? `${index + 1} of ${total}${hasMore ? "+" : ""}` : null;
+  const canStep = total > 1 || (total === 1 && index < 0);
+  const position = (total > 1 || hasMore) && index >= 0
+    ? `${index + 1} of ${total}${hasMore ? "+" : ""}`
+    : null;
+  const moreLabel = loadMoreFailed ? "Retry loading more matched sections" : "Load more matched sections";
+  const stripRef = useRef<HTMLDivElement>(null);
+  const restoreFocus = useRef(false);
+  // Ref cleanup runs before removal. Only follow a control that still had
+  // focus when the action changed, even if the request took several seconds.
+  const watchAction = useCallback((button: HTMLButtonElement | null) => {
+    if (!button) return;
+    return () => {
+      if (button === document.activeElement) restoreFocus.current = true;
+    };
+  }, []);
+  useLayoutEffect(() => {
+    if (!restoreFocus.current) return;
+    restoreFocus.current = false;
+    stripRef.current?.querySelector<HTMLElement>("[data-match-action]")?.focus({ preventScroll: true });
+  });
 
   return (
     <div
+      ref={stripRef}
       role="region"
       aria-label="Search matches in this agreement"
       className={cn(
@@ -53,39 +77,65 @@ export function MatchStrip({
     >
       <span className="flex min-w-0 flex-1 items-center gap-1.5" aria-live="polite" aria-atomic="true" aria-busy={jumping}>
         <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-vermilion" aria-hidden="true" />
-        <span className="shrink-0 font-medium text-primary">Matched</span>
+        <span className={cn("shrink-0 font-medium text-primary", hasMore ? "sr-only" : "max-[380px]:sr-only")}>
+          Matched
+        </span>
         <span className="min-w-0 flex-1 truncate font-medium tabular-nums text-foreground" title={label}>
           {label}
         </span>
         {position ? (
-          <span className="shrink-0 tabular-nums text-muted-foreground">· {position}</span>
+          <span className={cn("shrink-0 tabular-nums text-muted-foreground", hasMore && "max-[380px]:sr-only")}>
+            · {position}
+          </span>
         ) : null}
       </span>
-      {canStep ? (
-        <>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
-            onClick={onPrevious}
-            aria-label="Previous matched section"
-          >
-            <ChevronLeft aria-hidden="true" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
-            onClick={onNext}
-            aria-label="Next matched section"
-          >
-            <ChevronRight aria-hidden="true" />
-          </Button>
-        </>
-      ) : backHref ? (
+      {total > 1 && onPrevious ? (
         <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
+          onClick={onPrevious}
+          aria-label="Previous matched section"
+        >
+          <ChevronLeft aria-hidden="true" />
+        </Button>
+      ) : null}
+      {canStep && onNext ? (
+        <Button
+          ref={watchAction}
+          data-match-action=""
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
+          onClick={onNext}
+          aria-label="Next matched section"
+        >
+          <ChevronRight aria-hidden="true" />
+        </Button>
+      ) : null}
+      {onLoadMore ? (
+        <Button
+          ref={watchAction}
+          data-match-action=""
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-8 w-14 shrink-0 px-2 aria-disabled:cursor-wait"
+          onClick={loadingMore ? undefined : onLoadMore}
+          aria-disabled={loadingMore}
+          aria-busy={loadingMore}
+          aria-label={moreLabel}
+          title={moreLabel}
+        >
+          {loadingMore ? (
+            <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" />
+          ) : loadMoreFailed ? "Retry" : "More"}
+        </Button>
+      ) : !canStep && backHref ? (
+        <Button
+          data-match-action=""
           asChild
           variant="ghost"
           size="sm"
@@ -97,6 +147,7 @@ export function MatchStrip({
         </Button>
       ) : null}
       <Button
+        data-match-action=""
         type="button"
         variant="ghost"
         size="icon"

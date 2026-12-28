@@ -12,7 +12,12 @@ from backend.core.pagination import (
     clamp_page_size,
     search_max_page_size,
 )
-from backend.services.filtering import agreement_is_public_eligible_expr, apply_agreement_filters
+from backend.services.filtering import (
+    agreement_is_public_eligible_expr,
+    apply_agreement_filters,
+    escape_like_literal,
+    is_filing_year_query,
+)
 from backend.schemas.public_api import AgreementsBulkArgsPayload
 from backend.services.agreements.metadata import (
     agreement_metadata_columns,
@@ -163,12 +168,14 @@ def agreements_index(
     where_clauses = ["1 = 1"]
     params: dict[str, object] = {}
     if query:
-        if query.isdigit():
+        if is_filing_year_query(query):
             where_clauses.append("year = :year_value")
             params["year_value"] = int(query)
         else:
-            where_clauses.append("(target LIKE :query_like OR acquirer LIKE :query_like)")
-            params["query_like"] = f"{query}%"
+            where_clauses.append(
+                "(target LIKE :query_like ESCAPE '!' OR acquirer LIKE :query_like ESCAPE '!')"
+            )
+            params["query_like"] = f"{escape_like_literal(query)}%"
     where_sql = " AND ".join(where_clauses)
     total_count = to_int(
         cast(

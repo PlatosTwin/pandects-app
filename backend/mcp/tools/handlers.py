@@ -15,6 +15,8 @@ from backend.extensions import db
 from backend.services.filtering import (
     agreement_filter_predicates,
     agreement_is_public_eligible_expr,
+    escape_like_literal,
+    is_filing_year_query,
 )
 from backend.mcp.tools.args_schemas import (
     McpAgreementArgsSchema,
@@ -200,12 +202,14 @@ def _tax_search_interpretation(
 
 def _section_count_column(deps: AgreementsDeps) -> Any:
     """The agreement's latest section count, as a labeled column for an agreements query."""
-    latest_sections = deps.LatestSectionsSearch
-    agreements = deps.Agreements
+    sections = deps.Sections
     return (
-        deps.db.session.query(func.count(latest_sections.section_uuid))
-        .filter(latest_sections.agreement_uuid == agreements.agreement_uuid)
-        .correlate(agreements)
+        deps.db.session.query(func.count(sections.section_uuid))
+        .filter(
+            sections.agreement_uuid == deps.Agreements.agreement_uuid,
+            sections.xml_version == deps.XML.version,
+        )
+        .correlate(deps.Agreements, deps.XML)
         .scalar_subquery()
     ).label("section_count")
 
@@ -473,13 +477,16 @@ def _search_agreements(
             )
 
     if query:
-        if query.isdigit():
+        if is_filing_year_query(query):
             year_value = int(query)
             q = q.filter(year_expr == year_value)
             count_q = count_q.filter(year_expr == year_value)
         else:
-            like = f"{query}%"
-            filters = or_(agreements.target.ilike(like), agreements.acquirer.ilike(like))
+            like = f"{escape_like_literal(query)}%"
+            filters = or_(
+                agreements.target.ilike(like, escape="!"),
+                agreements.acquirer.ilike(like, escape="!"),
+            )
             q = q.filter(filters)
             count_q = count_q.filter(filters)
 
@@ -966,8 +973,71 @@ def _get_sections_batch(
     )
 
 
+def _section_listing_query(
+    deps: AgreementsDeps, agreement_uuids: list[str], parsed_args: dict[str, object]
+) -> tuple[Any, dict[str, int]]:
+    """Ordered headings and unfiltered counts for the same XML served by get_section."""
+    sections, agreements = deps.Sections, deps.Agreements
+    query = (
+        deps.db.session.query(
+            sections.section_uuid,
+            sections.agreement_uuid,
+            coalesced_section_standard_ids().label("section_standard_ids"),
+            sections.article_title,
+            sections.section_title,
+            agreements.target,
+            agreements.acquirer,
+            agreements.filing_date,
+            agreements.verified,
+        )
+        .join(deps.XML, section_latest_xml_join_condition())
+        .join(agreements, agreements.agreement_uuid == sections.agreement_uuid)
+        .filter(
+            sections.agreement_uuid.in_(agreement_uuids),
+            agreement_is_public_eligible_expr(agreements),
+        )
+    )
+    # An agreement with no matching labels is distinct from an unavailable agreement.
+    counts = (
+        query.with_entities(sections.agreement_uuid, func.count(sections.section_uuid))
+        .group_by(sections.agreement_uuid)
+        .all()
+    )
+    standard_ids = {value for value in cast(list[str], parsed_args["standard_id"]) if value}
+    if standard_ids:
+        expanded = list(expand_taxonomy_standard_ids_cached(tuple(sorted(standard_ids))))
+        query = query.filter(standard_id_filter_expr(expanded, section_uuid=sections.section_uuid))
+
+    keys = {
+        "document_order": (sections.article_order, sections.section_order),
+        "article_title": (sections.article_title,),
+        "section_title": (sections.section_title,),
+        "section_uuid": (),
+    }[cast(str, parsed_args["sort_by"])]
+    direction = desc if parsed_args["sort_direction"] == "desc" else asc
+    order = [direction(column) for column in (*keys, sections.section_uuid)]
+    return query.order_by(sections.agreement_uuid, *order), dict(counts)
+
+
+def _section_listing_entry(row: object, *, include_standard_ids: bool) -> dict[str, object]:
+    data = row_mapping_as_dict(row)
+    entry = {
+        "agreement_uuid": data.get("agreement_uuid"),
+        "section_uuid": data.get("section_uuid"),
+        "article_title": data.get("article_title"),
+        "section_title": data.get("section_title"),
+        "target": data.get("target"),
+        "acquirer": data.get("acquirer"),
+        "year": year_from_filing_date_value(data.get("filing_date")),
+        "verified": bool(data.get("verified")),
+    }
+    if include_standard_ids:
+        entry["standard_id"] = parse_section_standard_ids(data.get("section_standard_ids"))
+    return entry
+
+
 def _list_agreement_sections(
-    deps: SectionsServiceDeps,
+    deps: AgreementsDeps,
     *,
     principal: McpPrincipal,
     payload: dict[str, object],
@@ -980,86 +1050,23 @@ def _list_agreement_sections(
 
     page = _normalized_page(cast(int, parsed_args["page"]))
     page_size = _normalized_page_size(cast(int, parsed_args["page_size"]))
-    standard_ids = [value for value in cast(list[str], parsed_args["standard_id"]) if value]
     include_standard_ids = cast(bool, parsed_args["include_standard_ids"])
-    sort_by = cast(str, parsed_args["sort_by"])
-    sort_direction = cast(str, parsed_args["sort_direction"])
-
-    latest = deps.LatestSectionsSearch
-    db = deps.db
-    q = db.session.query(
-        latest.section_uuid.label("section_uuid"),
-        latest.agreement_uuid.label("agreement_uuid"),
-        latest.section_standard_ids.label("section_standard_ids"),
-        latest.article_title.label("article_title"),
-        latest.section_title.label("section_title"),
-        latest.target.label("target"),
-        latest.acquirer.label("acquirer"),
-        latest.filing_date.label("filing_date"),
-        latest.verified.label("verified"),
-    ).filter(latest.agreement_uuid == agreement_uuid)
-
-    if standard_ids:
-        standard_ids_key = tuple(sorted(set(standard_ids)))
-        expanded_standard_ids = list(expand_taxonomy_standard_ids_cached(standard_ids_key))
-        if expanded_standard_ids:
-            q = q.filter(standard_id_filter_expr(expanded_standard_ids))
-
-    if sort_by == "document_order":
-        sections_model = deps.Sections
-        q = q.join(sections_model, sections_model.section_uuid == latest.section_uuid)
-        if sort_direction == "desc":
-            q = q.order_by(desc(sections_model.article_order), desc(sections_model.section_order), desc(latest.section_uuid))
-        else:
-            q = q.order_by(asc(sections_model.article_order), asc(sections_model.section_order), asc(latest.section_uuid))
-    else:
-        sort_column_map = {
-            "article_title": latest.article_title,
-            "section_title": latest.section_title,
-            "section_uuid": latest.section_uuid,
-        }
-        primary_sort = sort_column_map[sort_by]
-        if sort_direction == "desc":
-            q = q.order_by(desc(primary_sort), desc(latest.section_uuid))
-        else:
-            q = q.order_by(asc(primary_sort), asc(latest.section_uuid))
-
-    total_agreement_sections = to_int(
-        cast(
-            object,
-            deps.db.session.query(func.count(latest.section_uuid))
-            .filter(latest.agreement_uuid == agreement_uuid)
-            .scalar(),
-        )
-    )
-    # Every retrievable agreement has at least one section, so an unfiltered count of zero
-    # means the uuid is unknown or not retrievable. Returning an empty page for it claims
-    # the agreement exists and has no sections; 404 matches get_agreement, which is what a
-    # caller gets for the same uuid. The standard_id filter is applied to `q` only, so a
-    # legitimately empty filtered page still returns 200.
-    if total_agreement_sections == 0:
+    q, counts = _section_listing_query(deps, [agreement_uuid], parsed_args)
+    if not counts:
         abort(404)
-    total_count = to_int(cast(object, q.order_by(None).count()))
+    total_agreement_sections = next(iter(counts.values()))
+    total_count = (
+        to_int(cast(object, q.order_by(None).count()))
+        if parsed_args["standard_id"] else total_agreement_sections
+    )
     offset = (page - 1) * page_size
     rows = cast(list[object], q.offset(offset).limit(page_size).all())
     meta = pagination_metadata(total_count=total_count, page=page, page_size=page_size)
 
-    results: list[dict[str, object]] = []
-    for row in rows:
-        row_map = row_mapping_as_dict(cast(object, row))
-        entry: dict[str, object] = {
-            "agreement_uuid": row_map.get("agreement_uuid"),
-            "section_uuid": row_map.get("section_uuid"),
-            "article_title": row_map.get("article_title"),
-            "section_title": row_map.get("section_title"),
-            "target": row_map.get("target"),
-            "acquirer": row_map.get("acquirer"),
-            "year": year_from_filing_date_value(row_map.get("filing_date")),
-            "verified": bool(row_map.get("verified")) if row_map.get("verified") is not None else False,
-        }
-        if include_standard_ids:
-            entry["standard_id"] = parse_section_standard_ids(row_map.get("section_standard_ids"))
-        results.append(entry)
+    results = [
+        _section_listing_entry(row, include_standard_ids=include_standard_ids)
+        for row in rows
+    ]
 
     response = {
         "agreement_uuid": agreement_uuid,
@@ -1075,7 +1082,7 @@ def _list_agreement_sections(
 
 
 def _list_agreement_sections_batch(
-    deps: SectionsServiceDeps,
+    deps: AgreementsDeps,
     *,
     principal: McpPrincipal,
     payload: dict[str, object],
@@ -1088,100 +1095,20 @@ def _list_agreement_sections_batch(
     if not agreement_uuids:
         _abort_invalid_argument("No valid agreement_uuids provided.")
 
-    standard_ids = [value for value in cast(list[str], parsed_args["standard_id"]) if value]
     include_standard_ids = cast(bool, parsed_args["include_standard_ids"])
-    sort_by = cast(str, parsed_args["sort_by"])
-    sort_direction = cast(str, parsed_args["sort_direction"])
     max_sections_per_agreement = cast(int, parsed_args["max_sections_per_agreement"])
-
-    latest = deps.LatestSectionsSearch
-    db = deps.db
-    q = db.session.query(
-        latest.section_uuid.label("section_uuid"),
-        latest.agreement_uuid.label("agreement_uuid"),
-        latest.section_standard_ids.label("section_standard_ids"),
-        latest.article_title.label("article_title"),
-        latest.section_title.label("section_title"),
-        latest.target.label("target"),
-        latest.acquirer.label("acquirer"),
-        latest.filing_date.label("filing_date"),
-        latest.verified.label("verified"),
-    ).filter(latest.agreement_uuid.in_(agreement_uuids))
-
-    if standard_ids:
-        standard_ids_key = tuple(sorted(set(standard_ids)))
-        expanded_standard_ids = list(expand_taxonomy_standard_ids_cached(standard_ids_key))
-        if expanded_standard_ids:
-            q = q.filter(standard_id_filter_expr(expanded_standard_ids))
-
-    if sort_by == "document_order":
-        sections_model = deps.Sections
-        q = q.join(sections_model, sections_model.section_uuid == latest.section_uuid)
-        if sort_direction == "desc":
-            q = q.order_by(desc(latest.agreement_uuid), desc(sections_model.article_order), desc(sections_model.section_order))
-        else:
-            q = q.order_by(asc(latest.agreement_uuid), asc(sections_model.article_order), asc(sections_model.section_order))
-    else:
-        sort_column_map = {
-            "article_title": latest.article_title,
-            "section_title": latest.section_title,
-            "section_uuid": latest.section_uuid,
-        }
-        primary_sort = sort_column_map[sort_by]
-        if sort_direction == "desc":
-            q = q.order_by(desc(latest.agreement_uuid), desc(primary_sort), desc(latest.section_uuid))
-        else:
-            q = q.order_by(asc(latest.agreement_uuid), asc(primary_sort), asc(latest.section_uuid))
-
+    q, unfiltered_counts = _section_listing_query(deps, agreement_uuids, parsed_args)
     rows = cast(list[object], q.all())
-
-    # unfiltered total sections per agreement (independent of standard_id filter)
-    unfiltered_rows = cast(
-        list[object],
-        deps.db.session.query(
-            latest.agreement_uuid.label("agreement_uuid"),
-            func.count(latest.section_uuid).label("total_count"),
-        )
-        .filter(latest.agreement_uuid.in_(agreement_uuids))
-        .group_by(latest.agreement_uuid)
-        .all(),
-    )
-    unfiltered_counts: dict[str, int] = {
-        cast(str, row_mapping_as_dict(cast(object, r)).get("agreement_uuid")): to_int(
-            cast(object, row_mapping_as_dict(cast(object, r)).get("total_count"))
-        )
-        for r in unfiltered_rows
-    }
-
-    # latest_sections_search holds exactly the agreements the retrieval tools serve, and
-    # each has at least one section. Absence from the unfiltered count therefore means the
-    # uuid is unknown or not retrievable, and such a uuid is reported as unresolved, never
-    # as an agreement with zero sections.
     resolved_uuids = [uuid for uuid in agreement_uuids if uuid in unfiltered_counts]
     unresolved_uuids = [uuid for uuid in agreement_uuids if uuid not in unfiltered_counts]
 
     grouped: dict[str, list[dict[str, object]]] = {uuid: [] for uuid in resolved_uuids}
     for row in rows:
-        row_map = row_mapping_as_dict(cast(object, row))
-        uuid = row_map.get("agreement_uuid")
+        entry = _section_listing_entry(row, include_standard_ids=include_standard_ids)
+        uuid = entry["agreement_uuid"]
         if isinstance(uuid, str) and uuid in grouped:
-            entry: dict[str, object] = {
-                "section_uuid": row_map.get("section_uuid"),
-                "agreement_uuid": uuid,
-                "article_title": row_map.get("article_title"),
-                "section_title": row_map.get("section_title"),
-                "target": row_map.get("target"),
-                "acquirer": row_map.get("acquirer"),
-                "year": year_from_filing_date_value(row_map.get("filing_date")),
-                "verified": bool(row_map.get("verified")) if row_map.get("verified") is not None else False,
-            }
-            if include_standard_ids:
-                entry["standard_id"] = parse_section_standard_ids(row_map.get("section_standard_ids"))
             grouped[uuid].append(entry)
 
-    # 20 agreements x up to 530 sections each is about 6,400 rows uncapped, so sections
-    # are capped per agreement, as every batch tool bounds its payload.
-    # sections_truncated says when the cap applied.
     per_agreement: list[dict[str, object]] = []
     for uuid in resolved_uuids:
         entries = grouped[uuid]

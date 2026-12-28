@@ -24,6 +24,13 @@ assert(shellHtml.includes("<!-- SEO:BEGIN -->") && shellHtml.includes("<!-- SEO:
   "dist/spa/index.html is missing SEO block markers.");
 assert(shellHtml.includes('name="robots" content="noindex,follow"') && !shellHtml.includes('rel="canonical"'),
   "The runtime shell should be noindex without a shared canonical URL.");
+// The initial Latin face must be available in one blocking stylesheet, with
+// no follow-up font request or dependency on successful client hydration.
+const geist = shellHtml.match(/<link rel="stylesheet"[^>]*href="(\/assets\/css\/geist-[\w-]+\.css)"/)?.[1];
+const fontCss = geist ? fs.readFileSync(path.join(spaDir, geist), "utf8") : "";
+const latin = fs.readFileSync("client/fonts/geist-latin.woff2").toString("base64");
+assert(fontCss.includes(`data:font/woff2;base64,${latin}`) && Buffer.byteLength(fontCss) < 42_000,
+  "Missing or oversized first-paint Geist stylesheet.");
 const sitemap = fs.readFileSync(path.join(spaDir, "sitemap.xml"), "utf-8");
 const locations = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map((match) => match[1]);
 assert(locations.length === SITEMAP_ROUTES.length, "Unexpected number of URLs in the sitemap.");
@@ -40,6 +47,9 @@ for (const route of PRERENDER_ROUTES) {
   }
 
   const html = fs.readFileSync(filePath, "utf-8");
+  const header = html.match(/<header\b[\s\S]*?<\/header>/)?.[0] ?? "";
+  assert(!header.includes("animate-pulse") && ["Data", "Explore", "Docs", "About", "Search", "Sign in"]
+    .every(label => header.includes(`>${label}<`)), `Incomplete initial navigation on ${route.pathname}.`);
   if (apiBase === "https://api.pandects.org") {
     const main = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/)?.[1] ?? "";
     const snapshot = figures.get(route.pathname);
@@ -75,10 +85,23 @@ for (const route of PRERENDER_ROUTES) {
       }
     }
     if (route.pathname === "/") {
+      const total = releases[0].stats.row_counts.agreement_index_summary.toLocaleString("en-US");
+      const yearCount = new Set(index.status.years.map(row => row.year)).size;
+      assert(main.includes(`class="landing-count">${total}<`)
+        && !main.includes('aria-busy="true"') && !main.includes("landing-placeholder"),
+        "The homepage must render the published total and chart before JavaScript loads.");
+      assert(countMatches(main, /data-selected="/g) === yearCount
+        && countMatches(main, /type="range"/g) === 2,
+        "Missing filing years or coverage controls on the homepage.");
       for (const release of releases.slice(0, 3)) {
         const manifest = `https://bulk.pandects.org/${release.dump_key}.manifest.json`;
         assert(main.includes(`href="${manifest}"`), `Missing ${release.version} manifest on the homepage.`);
       }
+    }
+    if (route.pathname === "/about") {
+      const { processed_agreements, sections, pages } = index.summary;
+      assert(!main.includes("animate-pulse") && [processed_agreements, sections, pages]
+        .every(value => main.includes(value.toLocaleString("en-US"))), "Missing initial About figures.");
     }
     if (route.pathname === "/bulk-data") {
       const sample = main.match(/href="(\/sample\/[a-z0-9-]+\.csv)"/)?.[1];

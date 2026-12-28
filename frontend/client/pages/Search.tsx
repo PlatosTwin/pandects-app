@@ -417,6 +417,7 @@ export default function Search() {
           mode={mode}
           hasSearched={active.hasSearched}
           isSearching={active.isSearching}
+          isPlaceholderData={active.isPlaceholderData}
           isSlow={isSlow}
           isFirstLoad={active.isSearching && active.results.length === 0}
           error={error}

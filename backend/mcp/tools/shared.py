@@ -16,7 +16,11 @@ from werkzeug.exceptions import BadRequest
 from backend.core.pagination import AUTHENTICATED_MAX_PAGE_SIZE, clamp_page_size
 from backend.mcp.tools.constants import _STRUCTURED_FILTER_ARRAY_FIELDS
 from backend.mcp.tools.taxonomy_aliases import TAXONOMY_ALIASES, UNLABELED_GROUP_IDS
-from backend.services.filtering import agreement_is_public_eligible_expr
+from backend.services.filtering import (
+    agreement_is_public_eligible_expr,
+    escape_like_literal,
+    is_filing_year_query,
+)
 from backend.services.agreements_service import (
     industry_pairings,
     ownership_trends,
@@ -257,9 +261,8 @@ def replaced_taxonomy_id_note(unrecognized: list[str]) -> str:
 
 def unrecognized_standard_ids_note(unrecognized: list[str]) -> str:
     return (
-        "Ignored unrecognized standard_id(s): "
-        + ", ".join(unrecognized)
-        + ". Use get_clause_taxonomy or suggest_clause_families to obtain valid taxonomy IDs."
+        f"The filter still includes unrecognized standard_id values ({', '.join(unrecognized)}). "
+        + "Use get_clause_taxonomy or suggest_clause_families to obtain valid taxonomy IDs."
         + replaced_taxonomy_id_note(unrecognized)
     )
 
@@ -304,7 +307,7 @@ def _agreement_filter_interpretation(
     heuristics_used: list[str] = []
     notes: list[str] = []
     if query:
-        if query.isdigit():
+        if is_filing_year_query(query):
             applied_filters.append(
                 {
                     "field": "query",
@@ -851,7 +854,8 @@ def _counsel_payload(
         deps.Counsel.canonical_name,
     ).order_by(deps.Counsel.canonical_name.asc(), deps.Counsel.counsel_id.asc())
     if query:
-        q = q.filter(cast(Any, deps.Counsel.canonical_name).ilike(f"%{query}%"))
+        pattern = f"%{escape_like_literal(query)}%"
+        q = q.filter(deps.Counsel.canonical_name.ilike(pattern, escape="!"))
     if limit is not None:
         q = q.limit(limit)
     rows = cast(list[tuple[object, object]], q.all())

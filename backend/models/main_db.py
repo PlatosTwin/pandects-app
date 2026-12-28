@@ -929,13 +929,15 @@ def expand_taxonomy_standard_ids_cached(standard_ids_key: tuple[str, ...]) -> tu
     return tuple(expand_taxonomy_standard_ids(list(standard_ids_key)))
 
 
-def standard_id_filter_expr(expanded_standard_ids: list[str]) -> ColumnElement[bool]:
+def standard_id_filter_expr(
+    expanded_standard_ids: list[str], *, section_uuid: Any = LatestSectionsSearch.section_uuid
+) -> ColumnElement[bool]:
     """Match sections via the normalized latest-search standard-id mapping."""
     return cast(
         ColumnElement[bool],
         db.session.query(LatestSectionsSearchStandardId.section_uuid)
         .filter(
-            LatestSectionsSearchStandardId.section_uuid == LatestSectionsSearch.section_uuid,
+            LatestSectionsSearchStandardId.section_uuid == section_uuid,
             LatestSectionsSearchStandardId.standard_id.in_(expanded_standard_ids),
         )
         .exists(),

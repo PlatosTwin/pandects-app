@@ -1486,14 +1486,18 @@ class McpTests(McpFixtureCase):
         self.assertIn("2.1.1", [entry["standard_id"] for entry in taxonomy_filters])
         self.assertNotIn("unrecognized_standard_ids", structured["interpretation"])
 
-    def test_search_sections_reports_unrecognized_standard_id(self):
-        res = self._call_tool("search_sections", {"standard_id": ["not-a-real-node"]})
-        self.assertEqual(res.status_code, 200)
-        interpretation = res.get_json()["result"]["structuredContent"]["interpretation"]
-        self.assertEqual(interpretation["unrecognized_standard_ids"], ["not-a-real-node"])
-        self.assertTrue(
-            any("unrecognized standard_id" in note for note in interpretation["notes"])
-        )
+    def test_unknown_standard_ids_do_not_disable_taxonomy_filters(self):
+        for tool in ("search_sections", "search_agreements", "list_agreements"):
+            for ids, expected in ((["invalid"], []), (["invalid", "2.1.1"], ["a1", "a2"])):
+                with self.subTest(tool=tool, ids=ids):
+                    body = self._call_tool(tool, {"standard_id": ids}).get_json()
+                    payload = body["result"]["structuredContent"]
+                    self.assertEqual(sorted(row["agreement_uuid"] for row in payload["results"]), expected)
+                    interpretation = payload["interpretation"]
+                    self.assertEqual(interpretation["unrecognized_standard_ids"], ["invalid"])
+                    notes = " ".join(interpretation["notes"])
+                    self.assertIn("unrecognized standard_id", notes)
+                    self.assertNotIn("Ignored", notes)
 
     def test_search_agreements_echoes_taxonomy_filter_and_flags_unrecognized(self):
         valid = self._call_tool("search_agreements", {"standard_id": ["2.1.1"]})
@@ -1603,6 +1607,16 @@ class McpTests(McpFixtureCase):
         self.assertTrue(body["error"]["message"].startswith("Invalid tool arguments:"))
         self.assertIn("target_counsels", body["error"]["message"])
         self.assertIn("target_counsels", body["error"]["data"])
+
+    def test_invalid_pe_filters_are_rejected_on_every_filter_tool(self):
+        for tool in ("search_sections", "search_agreements", "list_agreements", "search_tax_clauses"):
+            for field in ("target_pe", "acquirer_pe"):
+                with self.subTest(tool=tool, field=field):
+                    body = self._call_tool(tool, {field: ["yes"]}).get_json()
+                    self.assertIn("error", body)
+                    self.assertEqual(body["error"]["code"], -32602)
+                    self.assertIn(field, body["error"]["message"])
+                    self.assertIn("true, false", body["error"]["message"])
 
     def test_unknown_price_bucket_is_an_invalid_argument_on_every_filter_tool(self):
         for tool_name in ("search_sections", "search_agreements", "list_agreements", "search_tax_clauses"):
@@ -1787,6 +1801,33 @@ class McpTests(McpFixtureCase):
         agreement_body = agreement_res.get_json()["result"]["structuredContent"]
         self.assertEqual(agreement_body["target"], "Target A")
 
+    def test_search_agreements_matches_literal_company_prefixes(self):
+        def set_target(target: str) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(
+                    text("UPDATE agreements SET target = :target WHERE agreement_uuid = 'a1'"),
+                    {"target": target},
+                )
+
+        self.addCleanup(set_target, "Target A")
+        set_target("3% Corporation")
+        for query, expected in (
+            ("3", ["a1"]), ("3%", ["a1"]), ("%", []), ("_", []), ("2021", ["a2"]),
+        ):
+            with self.subTest(query=query):
+                body = self._call_tool("search_agreements", {"query": query}).get_json()
+                result = body["result"]["structuredContent"]
+                self.assertEqual(result["total_count"], len(expected))
+                self.assertEqual([row["agreement_uuid"] for row in result["results"]], expected)
+                heuristics = result["interpretation"]["heuristics_used"]
+                self.assertEqual(heuristics, [] if query == "2021" else ["prefix_name_match"])
+
+    def test_counsel_query_is_a_literal_substring(self):
+        for query in ("%", "_"):
+            with self.subTest(query=query):
+                body = self._call_tool("get_counsel_catalog", {"query": query}).get_json()
+                self.assertEqual(body["result"]["structuredContent"]["counsel"], [])
+
     def test_search_agreements_tool(self):
         res = self._call_tool("search_agreements", {"query": "Target"})
         self.assertEqual(res.status_code, 200)
@@ -1845,6 +1886,75 @@ class McpTests(McpFixtureCase):
         # `id` duplicated section_uuid verbatim, as it did in search_sections and
         # search_tax_clauses before those were stripped.
         self.assertNotIn("id", payload["results"][0])
+
+    def test_batch_sections_match_document_order_when_positions_tie(self):
+        # All three fixture sections have the same article and section positions.
+        for direction in ("asc", "desc"):
+            with self.subTest(direction=direction):
+                single = self._call_tool("list_agreement_sections", {
+                    "agreement_uuid": "a1", "page_size": 2, "sort_direction": direction,
+                }).get_json()["result"]["structuredContent"]
+                batch = self._call_tool("list_agreement_sections_batch", {
+                    "agreement_uuids": ["a1", "a2"], "max_sections_per_agreement": 2,
+                    "sort_direction": direction,
+                }).get_json()["result"]["structuredContent"]
+                self.assertEqual(batch["results"][0]["sections"], single["results"])
+
+    def test_section_lists_and_counts_skip_stale_versions(self):
+        def update_version(version: int) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(text(
+                    "UPDATE sections SET xml_version = :version "
+                    "WHERE section_uuid = '00000000-0000-0000-0000-000000000003'"
+                ), {"version": version})
+
+        self.addCleanup(update_version, 1)
+        update_version(2)
+        for tool in ("list_agreements", "search_agreements"):
+            with self.subTest(tool=tool):
+                payload = self._call_tool(tool, {"agreement_uuid": "a1"}).get_json()["result"]["structuredContent"]
+                self.assertEqual(payload["results"][0]["section_count"], 2)
+
+        for sort_by in ("section_title", "document_order"):
+            options = {"standard_id": ["2.1"], "sort_by": sort_by}
+            with self.subTest(tool="single", sort_by=sort_by):
+                single = self._call_tool("list_agreement_sections", {
+                    **options, "agreement_uuid": "a1",
+                }).get_json()["result"]["structuredContent"]
+                self.assertEqual(single["total_agreement_sections"], 2)
+                self.assertEqual(single["total_count"], 0)
+                self.assertEqual(single["results"], [])
+            with self.subTest(tool="batch", sort_by=sort_by):
+                batch = self._call_tool("list_agreement_sections_batch", {
+                    **options, "agreement_uuids": ["a1", "a2"],
+                }).get_json()["result"]["structuredContent"]
+                self.assertEqual(batch["results"][0]["total_agreement_sections"], 2)
+                self.assertEqual(batch["results"][0]["sections"], [])
+                self.assertEqual(batch["results"][1]["matched_section_count"], 1)
+
+    def test_section_lists_skip_unavailable_agreements(self):
+        def update(sql: str) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(text(sql))
+
+        self.addCleanup(update, "UPDATE xml SET status = 'verified' WHERE agreement_uuid = 'a1'")
+        self.addCleanup(update, "UPDATE agreements SET gated = 0, verified = 1 WHERE agreement_uuid = 'a1'")
+        for state in ("pending", "gated"):
+            if state == "pending":
+                update("UPDATE xml SET status = NULL WHERE agreement_uuid = 'a1'")
+            else:
+                update("UPDATE xml SET status = 'verified' WHERE agreement_uuid = 'a1'")
+                update("UPDATE agreements SET gated = 1, verified = 0 WHERE agreement_uuid = 'a1'")
+            with self.subTest(tool="single", state=state):
+                body = self._call_tool("list_agreement_sections", {"agreement_uuid": "a1"}).get_json()
+                self.assertIn("error", body)
+                self.assertEqual(body["error"]["code"], -32002)
+            with self.subTest(tool="batch", state=state):
+                batch = self._call_tool("list_agreement_sections_batch", {
+                    "agreement_uuids": ["a1", "a2"],
+                }).get_json()["result"]["structuredContent"]
+                self.assertEqual([row["agreement_uuid"] for row in batch["results"]], ["a2"])
+                self.assertEqual(batch["unresolved_agreement_uuids"], ["a1"])
 
     def test_list_agreement_sections_unknown_agreement_is_not_found(self):
         """An unknown agreement must not read as an agreement with zero sections.

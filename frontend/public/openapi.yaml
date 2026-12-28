@@ -345,6 +345,9 @@ paths:
           default: []
           items:
             type: string
+            enum:
+            - 'true'
+            - 'false'
         required: false
         explode: true
         style: form
@@ -355,6 +358,9 @@ paths:
           default: []
           items:
             type: string
+            enum:
+            - 'true'
+            - 'false'
         required: false
         explode: true
         style: form
@@ -863,6 +869,9 @@ paths:
           default: []
           items:
             type: string
+            enum:
+            - 'true'
+            - 'false'
         required: false
         explode: true
         style: form
@@ -873,6 +882,9 @@ paths:
           default: []
           items:
             type: string
+            enum:
+            - 'true'
+            - 'false'
         required: false
         explode: true
         style: form
@@ -1414,6 +1426,9 @@ paths:
           default: []
           items:
             type: string
+            enum:
+            - 'true'
+            - 'false'
         required: false
         explode: true
         style: form
@@ -1424,6 +1439,9 @@ paths:
           default: []
           items:
             type: string
+            enum:
+            - 'true'
+            - 'false'
         required: false
         explode: true
         style: form
@@ -1861,6 +1879,9 @@ paths:
           default: []
           items:
             type: string
+            enum:
+            - 'true'
+            - 'false'
         required: false
         explode: true
         style: form
@@ -1871,6 +1892,9 @@ paths:
           default: []
           items:
             type: string
+            enum:
+            - 'true'
+            - 'false'
         required: false
         explode: true
         style: form

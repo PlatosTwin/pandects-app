@@ -56,6 +56,8 @@ export function useReaderHistory({ overlay, docReady, jumpToOutline }: UseReader
   const navigationType = useNavigationType();
   const historyState = readHistoryState(location.state);
   const handledLocationKeyRef = useRef<string | null>(null);
+  // A queued focus jump must yield to a position restored before the next frame.
+  const restoredPositionRef = useRef(false);
 
   // A cross-reference jump is a history entry: Back returns to the citing
   // text (the entry left behind keeps its scroll position), and the new
@@ -99,12 +101,15 @@ export function useReaderHistory({ overlay, docReady, jumpToOutline }: UseReader
   // cross-reference opens where it was copied; the focus still sets the
   // redaction window and the match marker.
   useEffect(() => {
-    if (!overlay || !docReady) return;
+    if (!docReady) return;
     if (handledLocationKeyRef.current === location.key) return;
+    restoredPositionRef.current = false;
+    if (location.hash && !overlay && historyState?.readerY == null) return;
     const isFirst = handledLocationKeyRef.current === null;
     handledLocationKeyRef.current = location.key;
     if (navigationType !== "POP") return;
     if (historyState?.readerY != null) {
+      restoredPositionRef.current = true;
       window.scrollTo({ top: historyState.readerY });
       return;
     }
@@ -116,7 +121,7 @@ export function useReaderHistory({ overlay, docReady, jumpToOutline }: UseReader
     } catch {
       // A malformed escape: try the raw hash.
     }
-    jumpToOutline(id, { instant: isFirst });
+    restoredPositionRef.current = jumpToOutline(id, { instant: isFirst });
   }, [
     docReady,
     historyState,
@@ -129,5 +134,5 @@ export function useReaderHistory({ overlay, docReady, jumpToOutline }: UseReader
 
   const goBack = useCallback(() => navigate(-1), [navigate]);
 
-  return { historyState, followOutline, followXref, goBack };
+  return { historyState, restoredPositionRef, followOutline, followXref, goBack };
 }
