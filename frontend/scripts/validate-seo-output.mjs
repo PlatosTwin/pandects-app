@@ -2,6 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { loadEnv } from "vite";
 import { parse } from "yaml";
+import index from "../client/data/agreement-index.json" with { type: "json" };
+import trends from "../client/data/ownership.json" with { type: "json" };
+import leaders from "../client/data/leaderboards.json" with { type: "json" };
 import { PRERENDER_ROUTES, SITEMAP_ROUTES } from "../shared/route-manifest.mjs";
 import { PUBLIC_ORIGIN } from "./public-origin.mjs";
 
@@ -13,6 +16,9 @@ const env = loadEnv("production", process.cwd(), "VITE_");
 const apiBase = env.VITE_API_BASE_URL?.trim().replace(/\/+$/, "") || "https://api.pandects.org";
 const dumps = JSON.parse(fs.readFileSync(new URL("./published-dumps.json", import.meta.url), "utf8"));
 const { releases } = parse(fs.readFileSync(new URL("../../bulk/changelog/changelog.yml", import.meta.url), "utf8"));
+const figures = new Map([
+  ["/agreement-index", index], ["/trends-analyses", trends], ["/leaderboards", leaders],
+]);
 
 assert(shellHtml.includes("<!-- SEO:BEGIN -->") && shellHtml.includes("<!-- SEO:END -->"),
   "dist/spa/index.html is missing SEO block markers.");
@@ -36,6 +42,38 @@ for (const route of PRERENDER_ROUTES) {
   const html = fs.readFileSync(filePath, "utf-8");
   if (apiBase === "https://api.pandects.org") {
     const main = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/)?.[1] ?? "";
+    const snapshot = figures.get(route.pathname);
+    if (snapshot) {
+      assert(snapshot.sha256 === dumps[0].sha256,
+        `Stale data for ${route.pathname}. Run npm run capture:insights against the new release.`);
+      const tables = main.match(/<table\b[\s\S]*?<\/table>/g) ?? [];
+      const rows = table => countMatches(table, /<tr\b/g);
+      const count = n => n.toLocaleString("en-US");
+      assert(!main.includes('aria-busy="true"'), `Unresolved data on ${route.pathname}.`);
+      if (route.pathname === "/agreement-index") {
+        const { agreement_index_summary, sections } = releases[0].stats.row_counts;
+        const totals = main.match(/<dl\b[\s\S]*?<\/dl>/)?.[0] ?? "";
+        assert(totals.includes(count(agreement_index_summary)) && totals.includes(count(sections)),
+          "Missing Agreement Index totals.");
+        const years = new Set(index.dealTypes.years.map(row => row.year));
+        assert(tables.filter(table => rows(table) >= years.size + 1).length >= 2,
+          "Missing annual Agreement Index tables.");
+      }
+      if (route.pathname === "/trends-analyses") {
+        const mix = trends.ownership.mix_by_year;
+        assert(tables.some(table => rows(table) === mix.length + 1 && mix.every(row =>
+          table.includes(`>${row.year}</td>`) && table.includes(`>${count(row.public_deal_count)}</td>`)
+            && table.includes(`>${count(row.private_deal_count)}</td>`))), "Missing annual target counts.");
+      }
+      if (route.pathname === "/leaderboards") {
+        for (const [i, side] of [leaders.buy_side, leaders.sell_side].entries()) {
+          const table = tables[i] ?? "";
+          assert(rows(table) === side.top_by_count.length + 1 && side.top_by_count.every(row =>
+            table.includes(escapeHtmlText(row.counsel)) && table.includes(`>${count(row.deal_count)}</td>`)),
+            "Missing all-time counsel rankings.");
+        }
+      }
+    }
     if (route.pathname === "/") {
       for (const release of releases.slice(0, 3)) {
         const manifest = `https://bulk.pandects.org/${release.dump_key}.manifest.json`;
@@ -43,6 +81,8 @@ for (const route of PRERENDER_ROUTES) {
       }
     }
     if (route.pathname === "/bulk-data") {
+      const sample = main.match(/href="(\/sample\/[a-z0-9-]+\.csv)"/)?.[1];
+      assert(sample && fs.existsSync(path.join(spaDir, sample)), "Missing Bulk Data sample download.");
       for (const dump of dumps) {
         const sql = `https://bulk.pandects.org/dumps/${dump.timestamp}.sql.gz`;
         assert(main.includes(`href="${sql}.manifest.json"`), `Missing ${dump.timestamp} manifest on Bulk Data.`);
@@ -71,7 +111,7 @@ for (const route of PRERENDER_ROUTES) {
     countMatches(html, /<script type="application\/ld\+json">/g) === 1,
     `${route.pathname} should have exactly one JSON-LD script.`,
   );
-  assert(html.includes(`<title>${escapeRegExpText(route.title)}</title>`) || html.includes(`<title>${route.title}</title>`),
+  assert(html.includes(`<title>${escapeHtmlText(route.title)}</title>`) || html.includes(`<title>${route.title}</title>`),
     `${route.pathname} prerendered output is missing the route title.`);
 }
 
@@ -95,9 +135,11 @@ function countMatches(value, pattern) {
   return [...value.matchAll(pattern)].length;
 }
 
-function escapeRegExpText(value) {
+function escapeHtmlText(value) {
   return value
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#x27;");
 }

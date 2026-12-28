@@ -38,9 +38,30 @@ MARKDOWN_OUT_PATH = REPO_ROOT / "docs" / "docs" / "guides" / "bulk-data-schema.m
 BACKEND_ENV_PATH = REPO_ROOT / "backend" / ".env"
 
 DBDOCS_URL = "https://dbdocs.io/nmbogdan/Pandects"
-DUMP_URL = "https://bulk.pandects.org/dumps/latest.sql.gz"
-CHECKSUM_URL = "https://bulk.pandects.org/dumps/latest.sql.gz.sha256"
-MANIFEST_URL = "https://bulk.pandects.org/dumps/latest.json"
+DUMP_BASE = "https://bulk.pandects.org/dumps"
+DUMP_URL = f"{DUMP_BASE}/latest.sql.gz"
+CHECKSUM_URL = f"{DUMP_URL}.sha256"
+MANIFEST_URL = f"{DUMP_BASE}/latest.json"
+
+IMPORT_SCRIPT = rf"""bash <<'BASH'
+set -euo pipefail
+base={DUMP_BASE}
+curl -fsSLo latest.json "$base/latest.json"
+file=$(jq -er '.filename' latest.json)
+sha=$(jq -er '.sha256' latest.json)
+[[ $file =~ ^public_[0-9_-]+\.sql\.gz$ ]]
+[[ $sha =~ ^[a-f0-9]{{64}}$ ]]
+curl -fLO "$base/$file"
+
+if command -v sha256sum >/dev/null; then
+  printf '%s  %s\n' "$sha" "$file" | sha256sum -c -
+else
+  printf '%s  %s\n' "$sha" "$file" | shasum -a 256 -c -
+fi
+
+mariadb --protocol=socket -e "CREATE DATABASE pandects"
+gzip -dc "$file" | mariadb --protocol=socket pandects
+BASH"""
 
 
 def load_allowlist() -> list[str]:
@@ -373,7 +394,7 @@ def render_markdown(
         "---",
         "id: bulk-data-schema",
         "title: Bulk Data Schema",
-        "description: Table-by-table reference for the Pandects public database dump.",
+        "description: Download, verify and import SEC-filed M&A agreements into MariaDB. Explore the tables and their relationships.",
         "sidebar_position: 4",
         "---",
         "",
@@ -383,32 +404,38 @@ def render_markdown(
         "",
         "# Bulk Data Schema",
         "",
-        "Pandects publishes its full public dataset as a MariaDB dump on Cloudflare R2.",
-        "This page documents every table in that dump. Schema and data changes between",
-        "dumps are recorded in the [Changelog](./changelog.md).",
+        "Pandects publishes SEC-filed M&A agreements as a compressed MariaDB dump.",
+        "Try the [CSV sample](https://pandects.org/bulk-data#sample) to inspect the data",
+        "without installing MariaDB.",
+        "",
+        "This guide covers every table in the dump. The [changelog](./changelog.md)",
+        f"tracks changes by release. The [interactive schema]({DBDOCS_URL}) shows",
+        "the columns, indexes and relationships.",
         "",
         "## Getting the dump",
         "",
-        f"- **Dump**: [{DUMP_URL}]({DUMP_URL})",
-        f"- **Checksum**: [{CHECKSUM_URL}]({CHECKSUM_URL})",
-        f"- **Manifest** (size, SHA-256, timestamp): [{MANIFEST_URL}]({MANIFEST_URL})",
+        f"[Latest SQL dump]({DUMP_URL}) · [SHA-256 checksum]({CHECKSUM_URL}) · [Release manifest]({MANIFEST_URL})",
         "",
-        "Restore into a local MariaDB database:",
+        "We recommend MariaDB 11.8. The `sections.embedding` column uses",
+        "[`VECTOR`](https://mariadb.com/docs/server/reference/sql-structure/vectors/vector),",
+        "which requires MariaDB 11.7.1 or later.",
+        "",
+        "### Download, verify and import",
+        "",
+        "Run this block in an empty folder on macOS or Linux. You need Bash, `curl`,",
+        "`jq`, `gzip`, `sha256sum` or `shasum`, and the `mariadb` client. The client must",
+        "be able to connect through a local socket and create a database.",
+        "",
+        "The script verifies the dated download before it creates the `pandects`",
+        "database. It stops if the checksum fails or the database already exists.",
         "",
         "```bash",
-        f"curl -LO {DUMP_URL}",
-        "gunzip latest.sql.gz",
-        'mysql -e "CREATE DATABASE pandects"',
-        "mysql pandects < latest.sql",
+        IMPORT_SCRIPT,
         "```",
         "",
-        "The dump targets MariaDB 11+. `sections.embedding` uses the MariaDB",
-        "`VECTOR` type; on servers without vector support, load the dump with that",
-        "column's DDL adjusted or skip the `sections` table.",
-        "",
-        "This page describes each table and how the tables relate.",
-        f"**Column-level documentation lives in the interactive schema at [dbdocs.io]({DBDOCS_URL})**,",
-        "along with an ER diagram and index definitions.",
+        "Keep `latest.json` with the compressed file. It records the filename and",
+        "checksum for the release you imported. If the import fails partway through,",
+        "inspect the partial database before you retry.",
         "",
         "## Conventions",
         "",

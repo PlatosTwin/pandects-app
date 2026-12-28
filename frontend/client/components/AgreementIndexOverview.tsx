@@ -16,7 +16,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import type {
+  AgreementDealTypeSummaryResponse,
   AgreementDealTypeYearRow,
+  AgreementStatusSummaryResponse,
   AgreementStatusYearRow,
   MetadataFieldCoverageRow,
 } from "@shared/insights";
@@ -35,6 +37,7 @@ import { spansSourceSplit } from "@/lib/chart-palette";
 import { formatCount, formatPercent } from "@/lib/format-utils";
 import { cn } from "@/lib/utils";
 import { buildYearAxisGuides } from "@/lib/year-axis";
+import { useHydrated } from "@/hooks/use-hydrated";
 import {
   useAgreementDealTypesSummary,
   useAgreementStatusSummary,
@@ -92,7 +95,11 @@ function useNearViewport<T extends Element>(rootMargin = "300px") {
   return [ref, near] as const;
 }
 
-export function AgreementIndexOverview() {
+export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
+  initialStatus?: AgreementStatusSummaryResponse;
+  initialDealTypes?: AgreementDealTypeSummaryResponse;
+}) {
+  const hydrated = useHydrated();
   const [dealTypeChartMode, setDealTypeChartMode] =
     useState<DealTypeChartMode>("count");
   const stagedChartDescriptionId = useId();
@@ -104,9 +111,9 @@ export function AgreementIndexOverview() {
   // The deal-types panel sits below the fold: fetch its data as it nears view.
   const [dealTypesPanelRef, dealTypesPanelNear] = useNearViewport<HTMLDivElement>();
   const statusSummaryQuery = useAgreementStatusSummary();
-  const statusSummaryData = statusSummaryQuery.data;
+  const statusSummaryData = statusSummaryQuery.data ?? (statusSummaryQuery.isLoading ? initialStatus : undefined);
   const statusSummary = statusSummaryData?.years ?? EMPTY_STATUS_ROWS;
-  const statusSummaryLoading = statusSummaryQuery.isLoading;
+  const statusSummaryLoading = statusSummaryQuery.isLoading && !statusSummaryData;
   const statusSummaryError = statusSummaryQuery.error;
   const statusSummaryMetadataCoveredAgreements =
     statusSummaryData?.metadata_covered_agreements ?? null;
@@ -116,11 +123,6 @@ export function AgreementIndexOverview() {
   const statusSummaryTaxonomyCoveredSections =
     statusSummaryData?.taxonomy_covered_sections ?? null;
   const statusSummaryTaxonomyCoveragePct = statusSummaryData?.taxonomy_coverage_pct ?? null;
-  const dealTypeSummaryQuery = useAgreementDealTypesSummary({ enabled: dealTypesPanelNear });
-  const dealTypeSummary = dealTypeSummaryQuery.data?.years ?? EMPTY_DEAL_TYPE_ROWS;
-  const dealTypeSummaryLoading = dealTypeSummaryQuery.isLoading;
-  const dealTypeSummaryLoaded = dealTypeSummaryQuery.isLoaded;
-  const dealTypeSummaryError = dealTypeSummaryQuery.error;
 
   const stagedChartData = useMemo(
     () => buildStagedChartData(statusSummary),
@@ -130,6 +132,17 @@ export function AgreementIndexOverview() {
     () => sumStagedTotals(stagedChartData),
     [stagedChartData],
   );
+  // The public API can move to the next release while the static site is deploying.
+  const refreshDeals = !!(initialStatus && initialDealTypes && statusSummaryQuery.data && (
+    statusSummaryQuery.data.latest_filing_date !== initialStatus.latest_filing_date ||
+    stagedTotals.processed !== initialDealTypes.years.reduce((sum, row) => sum + row.count, 0)
+  ));
+  const dealTypeSummaryQuery = useAgreementDealTypesSummary({ enabled: dealTypesPanelNear || refreshDeals });
+  const dealTypeSummaryError = dealTypeSummaryQuery.error;
+  const deals = dealTypeSummaryQuery.data ?? (dealTypeSummaryError || refreshDeals ? undefined : initialDealTypes);
+  const dealTypeSummary = deals?.years ?? EMPTY_DEAL_TYPE_ROWS;
+  const dealTypeSummaryLoading = dealTypeSummaryQuery.isLoading && !deals;
+  const dealTypeSummaryLoaded = dealTypeSummaryQuery.isLoaded || !!deals;
   const stagedSummaryMetrics = useMemo(
     () =>
       buildStagedSummaryMetrics({
@@ -203,7 +216,7 @@ export function AgreementIndexOverview() {
     />
   );
 
-  const renderStagedChart = (className?: string) => (
+  const renderStagedChart = (className?: string) => !hydrated ? <Skeleton className={CHART_HEIGHT_CLASS} /> : (
     <Suspense
       fallback={<Skeleton className={CHART_HEIGHT_CLASS} />}
     >
@@ -367,7 +380,7 @@ export function AgreementIndexOverview() {
     </div>
   );
 
-  const renderDealTypeChart = (className?: string) => (
+  const renderDealTypeChart = (className?: string) => !hydrated ? <Skeleton className={CHART_HEIGHT_CLASS} /> : (
     <Suspense
       fallback={<Skeleton className={CHART_HEIGHT_CLASS} />}
     >

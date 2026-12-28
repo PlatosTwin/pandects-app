@@ -319,6 +319,30 @@ export default function BulkData() {
       </section>
 
       <PageShell layout="data" contentClassName="space-y-10 sm:space-y-12">
+        <section id="sample" aria-labelledby="bulk-sample-heading" className="scroll-mt-24">
+          <SectionHeader
+            id="bulk-sample-heading"
+            title="Sample of 60 agreements"
+            description={
+              <>
+                18 columns including parties, filing dates, deal types, prices in USD and SEC links. Missing values are blank.
+                <span className="mt-1 block">
+                  December 26, 2026 release · First 10 agreements by UUID for each filing year listed
+                  (2000, 2005, 2010, 2015, 2020 and 2025).
+                </span>
+              </>
+            }
+            actions={
+              <Button asChild variant="outline">
+                <a href="/sample/pandects-agreements-2026-12-26.csv" download>
+                  <ArrowDownToLine aria-hidden="true" />
+                  Download CSV (21 KB)
+                </a>
+              </Button>
+            }
+          />
+        </section>
+
         <section aria-labelledby="bulk-history-heading">
           <SectionHeader
             id="bulk-history-heading"
