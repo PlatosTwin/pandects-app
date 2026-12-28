@@ -8,7 +8,7 @@ import { formatDumpSize } from "@/lib/format-utils";
 import { API_BASE_URL } from "@/lib/api-config";
 import { getDocsUrl } from "@/lib/docs-url";
 import { formatDumpTimestamp } from "@/lib/dump-timestamp";
-import { published } from "@/lib/published-release";
+import { published, publishedDumps } from "@/lib/published-release";
 import { useDumps } from "@/hooks/use-insights";
 import type { DumpInfo } from "@shared/insights";
 import { trackEvent } from "@/lib/analytics";
@@ -201,8 +201,7 @@ export default function BulkData() {
   const docsUrl = getDocsUrl();
   const {
     dumps,
-    latestSha256,
-    isLoading: loading,
+    isLoading,
     error,
     apiError,
     refetch: refetchDumps,
@@ -214,7 +213,12 @@ export default function BulkData() {
     return `${sha256.slice(0, digits)}…${sha256.slice(-digits)}`;
   };
 
-  const latestDump = dumps.find((dump) => dump.timestamp === "latest") ?? null;
+  // The publisher verifies dated downloads. A cached response cannot tell
+  // us where the rolling alias points after a failed refresh.
+  const savedDumps = error ? publishedDumps : undefined;
+  const loading = isLoading && !savedDumps;
+  const latestDump = error ? null : dumps.find((dump) => dump.timestamp === "latest") ?? null;
+  const latestSha256 = latestDump?.sha256;
   // The "latest" alias has no date of its own; its dated twin shares the hash.
   const latestDatedTwin = latestDump
     ? dumps.find(
@@ -224,8 +228,9 @@ export default function BulkData() {
           dump.sha256 === latestDump.sha256,
       ) ?? null
     : null;
-  const historyDumps = dumps.filter((dump) => dump.timestamp !== "latest");
-  const showLatest = loading || (!error && latestDump !== null);
+  const historyDumps = (savedDumps ?? dumps).filter((dump) => dump.timestamp !== "latest");
+  const savedVersion = savedDumps && historyDumps[0];
+  const showLatest = loading || latestDump !== null;
   const version = loading ? published?.version : latestDatedTwin?.timestamp;
   // The rolling alias can move while this page is open. Keep the latest
   // action's identity for analytics, but pin its files to the displayed hash.
@@ -234,12 +239,13 @@ export default function BulkData() {
     : latestDump;
 
   const apiCommand = `curl ${API_BASE_URL}/v1/dumps`;
+  const savedDate = savedVersion ? ` · ${formatDumpTimestamp(savedVersion.timestamp)}` : "";
   const usageCommands: UsageCommand[] = [
     ...(["macOS", "Linux"] as const).map((platform) => {
-      const command = downloadAndVerify(latestDatedTwin, platform);
+      const command = downloadAndVerify(savedVersion ?? latestDatedTwin, platform);
       return {
         id: platform,
-        caption: `Download and verify on ${platform}`,
+        caption: `Download and verify on ${platform}${savedDate}`,
         code: command ?? (loading ? "Loading release…" : "Verified download unavailable."),
         copyLabel: `Copy download and verification command for ${platform}`,
         ready: !!command,
@@ -322,7 +328,9 @@ export default function BulkData() {
               <ErrorState
                 variant="inline"
                 error={apiError ?? error}
-                body="Could not load the list of downloads. Check your connection and try again."
+                body={savedVersion
+                  ? "We couldn't check the latest version. Dated downloads and checksums are still listed below."
+                  : "Could not load the list of downloads. Check your connection and try again."}
                 onRetry={() => void refetchDumps()}
               />
             ) : (
@@ -416,7 +424,7 @@ export default function BulkData() {
                 ))}
               </ul>
             </div>
-          ) : error ? (
+          ) : error && !savedVersion ? (
             <ErrorState
               variant="inline"
               error={apiError ?? error}

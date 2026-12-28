@@ -161,11 +161,14 @@ unreleased:
     Set sort_direction=asc for the smallest first. Missing values come last in both directions.
 - type: data
   severity: notable
-  summary: 'The next dataset restores missing board recommendation and tax tags.'
+  summary: 'The next dataset corrects M&A and tax tags in reviewed sections.'
   details: >
-    We restored broader tags that stayed hidden after we removed duplicate
-    or narrower labels. We corrected which representations concern buyers,
-    merger subsidiaries or targets. We also corrected the evidence for tax
+    We added or corrected tags for secondary M&A concepts in these sections.
+    We removed broader tags when a narrower tag covered the same evidence.
+
+    We restored board recommendation and tax tags that stayed hidden after
+    we removed duplicate or narrower labels. We corrected which representations
+    concern buyers, merger subsidiaries or targets. We also corrected the evidence for tax
     tags and removed timing tags from statements about accounting methods
     alone. In the reviewed sections, a reference to a definition alone no
     longer supports a tag for a substantive tax provision.
@@ -186,6 +189,13 @@ unreleased:
     the affected page returns HTTP 503. MCP reports a retryable error.
     Try the page again later. Bulk release checks also flag missing or stale
     index entries.
+- type: mcp
+  severity: notable
+  summary: 'MCP section search centers excerpts on the matched wording.'
+  details: >
+    Without explicit snippet_focus_terms, search_sections now uses the same
+    word boundaries, punctuation and prefix matching as REST. The matched_terms
+    field preserves the wording in the section, including completed prefixes.
 - type: mcp
   severity: minor
   summary: "submit_feedback is now user-initiated: the server asks the agent to send feedback only when the user asks or agrees; the tool's inputs and outputs are unchanged."

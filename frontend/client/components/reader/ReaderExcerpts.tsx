@@ -1,4 +1,4 @@
-import { useRef, useState, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Bookmark, Pin, PinOff, X } from "lucide-react";
@@ -13,9 +13,11 @@ import { ApiError } from "@/lib/api/client";
 import { MAX_EXCERPT_LENGTH } from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
 import { useExcerptSelection, type Passage } from "./use-excerpt-selection";
+import { sameLocation, type ExcerptDraft, type ExcerptPins } from "./use-excerpt-pins";
 import { sectionShortLabel } from "./section-text";
 
 interface ReaderExcerptsProps {
+  pins: ExcerptPins;
   userId: string;
   contentRef: RefObject<HTMLElement | null>;
   agreementUuid: string;
@@ -23,10 +25,6 @@ interface ReaderExcerptsProps {
   acquirer: string | null;
   onGoToSection: (uuid: string) => void;
   onGoToExcerpt: (passage: Passage) => void;
-}
-
-interface Draft extends Passage {
-  id: string;
 }
 
 const savedLink = (
@@ -41,37 +39,39 @@ function excerptLabel(label: string | null) {
 }
 
 /** Mounted only for signed-in readers and keyed by account and agreement. */
-export function ReaderExcerpts({ userId, contentRef, agreementUuid, target, acquirer, onGoToSection, onGoToExcerpt }: ReaderExcerptsProps) {
+export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target, acquirer, onGoToSection, onGoToExcerpt }: ReaderExcerptsProps) {
   const { upsertFavorite } = useFavorites();
   const client = useQueryClient();
   const { toast } = useToast();
   const { selection, actionsRef, clearSelection } = useExcerptSelection(contentRef);
-  const [pins, setPins] = useState<Draft[]>([]);
   const pinList = useRef<HTMLUListElement>(null);
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const firstPin = pins.items[0];
+  useLayoutEffect(() => {
+    if (pinList.current) pinList.current.scrollTop = 0;
+  }, [firstPin]);
+  const [draft, setDraft] = useState<ExcerptDraft | null>(null);
   const { data: saved } = useSavedExcerpts(userId, agreementUuid);
   const savedDraft = draft && saved?.find(item => item.item_uuid === draft.id);
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const tooLong = draft && draft.quote.length > MAX_EXCERPT_LENGTH && Array.from(draft.quote).length > MAX_EXCERPT_LENGTH;
-  const findPin = (passage: Passage) => pins.find(p =>
-    p.quote === passage.quote &&
-    p.location.start.kind === passage.location.start.kind &&
-    p.location.start.key === passage.location.start.key &&
-    p.location.start.offset === passage.location.start.offset,
-  );
+  const draftFor = (passage: Passage): ExcerptDraft => {
+    const pinned = pins.find(passage.location);
+    if (pinned) return pinned;
+    const existing = saved?.find(item => item.agreement_uuid === agreementUuid &&
+      item.context?.quote === passage.quote && sameLocation(item.context.location, passage.location));
+    return { ...passage, id: existing?.item_uuid ?? crypto.randomUUID() };
+  };
   const openDraft = (passage: Passage) => {
     clearSelection();
-    setDraft(findPin(passage) ?? { ...passage, id: crypto.randomUUID() });
+    setDraft(draftFor(passage));
     setNote("");
     setError("");
   };
   const pinSelection = () => {
     if (!selection) return;
-    const pin = findPin(selection) ?? { ...selection, id: crypto.randomUUID() };
-    setPins([pin, ...pins.filter(p => p.id !== pin.id)]);
-    if (pinList.current) pinList.current.scrollTop = 0;
+    pins.pin(draftFor(selection));
     clearSelection();
   };
   const save = async () => {
@@ -108,10 +108,10 @@ export function ReaderExcerpts({ userId, contentRef, agreementUuid, target, acqu
   };
   return (
     <>
-      {pins.length > 0 && (
+      {pins.items.length > 0 && (
         <div role="region" aria-label="Pinned excerpts" className="mb-2 rounded-md border border-border bg-card text-sm shadow-raised">
           <ul ref={pinList} className="max-h-[30dvh] divide-y divide-border overflow-y-auto overscroll-contain">
-            {pins.map(pin => {
+            {pins.items.map(pin => {
               const isSaved = saved?.some(item => item.item_uuid === pin.id);
               return (
                 <li key={pin.id} className="flex min-w-0 items-center gap-1 px-1 py-1 sm:gap-2 sm:px-2">
@@ -143,7 +143,7 @@ export function ReaderExcerpts({ userId, contentRef, agreementUuid, target, acqu
                     className="size-8 shrink-0"
                     aria-label="Unpin excerpt"
                     aria-describedby={pin.id}
-                    onClick={() => setPins(current => current.filter(p => p.id !== pin.id))}
+                    onClick={() => pins.unpin(pin.id)}
                   >
                     <PinOff aria-hidden="true" />
                   </Button>

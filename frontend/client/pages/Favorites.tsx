@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Star } from "lucide-react";
 
 import { AccountShell } from "./account/AccountShell";
+import { ErrorState } from "@/components/StateMessage";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -119,14 +120,6 @@ export default function FavoritesPage() {
     [queryClient, listKey],
   );
 
-  useEffect(() => {
-    if (!favoritesQuery.error) return;
-    toast({
-      title: "Couldn't load favorites",
-      variant: "destructive",
-    });
-  }, [favoritesQuery.error, toast]);
-
   // One batched request for agreement metadata (filtering + richer display)
   // instead of one request per favorite.
   const agreementUuids = useMemo(() => {
@@ -208,6 +201,17 @@ export default function FavoritesPage() {
         <div className="text-sm text-muted-foreground">Loading…</div>
       </AccountShell>
     );
+  }
+  const loadError = favoritesQuery.isError && (
+    <ErrorState
+      variant="inline"
+      title={favoritesQuery.isRefetchError ? "Couldn't refresh favorites" : "Couldn't load favorites"}
+      error={favoritesQuery.error}
+      onRetry={() => void favoritesQuery.refetch()}
+    />
+  );
+  if (favoritesQuery.isLoadingError) {
+    return <AccountShell title="Favorites">{loadError}</AccountShell>;
   }
 
   const handleUpdated = (next: Favorite) =>
@@ -439,6 +443,7 @@ export default function FavoritesPage() {
         }
       >
         <div className="w-full min-w-0">
+          {loadError}
           <div className="border-y border-border">
             <div className="grid min-w-0 grid-cols-1 divide-y divide-border sm:grid-cols-2 sm:divide-x sm:divide-y-0">
               <TagsManager

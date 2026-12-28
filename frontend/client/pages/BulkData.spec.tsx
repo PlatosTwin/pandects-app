@@ -7,6 +7,9 @@ import type { DumpInfo } from "@shared/insights";
 
 const mocks = vi.hoisted(() => ({
   loading: false,
+  error: null as string | null,
+  publishedDumps: undefined as DumpInfo[] | undefined,
+  refetch: vi.fn(),
   published: null as { count: number; version: string } | null,
   dumps: [] as DumpInfo[],
   trackEvent: vi.fn(),
@@ -18,13 +21,14 @@ vi.mock("@/hooks/use-insights", () => ({
     latestSha256: mocks.dumps.find((dump) => dump.timestamp === "latest")?.sha256 ?? null,
     latestSqlUrl: mocks.dumps.find((dump) => dump.timestamp === "latest")?.sql ?? null,
     isLoading: mocks.loading,
-    error: null,
+    error: mocks.error,
     apiError: null,
-    refetch: vi.fn(),
+    refetch: mocks.refetch,
   }),
 }));
 vi.mock("@/lib/published-release", () => ({
   get published() { return mocks.published; },
+  get publishedDumps() { return mocks.publishedDumps; },
 }));
 vi.mock("@/lib/analytics", async (orig) => ({
   ...(await orig<object>()),
@@ -42,6 +46,9 @@ function renderPage() {
 describe("BulkData", () => {
   beforeEach(() => {
     mocks.loading = false;
+    mocks.error = null;
+    mocks.publishedDumps = undefined;
+    mocks.refetch.mockReset();
     mocks.published = null;
     mocks.trackEvent.mockReset();
   });
@@ -191,6 +198,48 @@ describe("BulkData", () => {
   const sql = `${base}/${timestamp}.sql.gz`;
   const latest = { timestamp: "latest", sql: `${base}/latest.sql.gz`, sha256: SHA, manifest: `${base}/latest.json` };
   const dated = { timestamp, sql, sha256: SHA, manifest: `${sql}.manifest.json` };
+
+  it("keeps verified dated downloads on a listing error without claiming they are current", () => {
+    mocks.error = "Failed to fetch";
+    mocks.publishedDumps = [{ ...dated, timestamp: "latest" }, dated];
+    mocks.dumps = [];
+    const page = renderPage();
+    expect(screen.getByRole("alert").textContent).toContain("Dated downloads");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(mocks.refetch).toHaveBeenCalledOnce();
+    const links = screen.getAllByRole("link", { name: /Download SQL for December 26, 2026/ });
+    expect(links.map(link => link.getAttribute("href"))).toEqual([sql, sql]);
+    const manifests = screen.getAllByRole("link", { name: /Manifest for December 26/ });
+    expect(manifests.map(link => link.getAttribute("href"))).toEqual([dated.manifest, dated.manifest]);
+    expect(screen.getByText(/Download and verify on Linux.*December 26, 2026/)).toBeTruthy();
+    const cmd = `curl -fLO ${sql} && echo '${SHA}  ${timestamp}.sql.gz' | sha256sum -c -`;
+    expect(screen.getByText(cmd, { collapseWhitespace: false })).toBeTruthy();
+    expect(screen.queryByText("Same as latest")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Copy wget/ })).toBeNull();
+
+    // A failed refresh can leave a previous alias and hash in the query cache.
+    mocks.dumps = [latest, dated];
+    mocks.loading = true;
+    page.rerender(createElement(MemoryRouter, null, createElement(BulkData)));
+    expect(screen.getByText(cmd, { collapseWhitespace: false })).toBeTruthy();
+    expect(screen.queryByText("Same as latest")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Copy wget/ })).toBeNull();
+
+    mocks.error = null;
+    mocks.loading = false;
+    page.rerender(createElement(MemoryRouter, null, createElement(BulkData)));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getAllByText("Same as latest")).toHaveLength(2);
+  });
+
+  it("does not supply public downloads on a custom API error", () => {
+    mocks.error = "Failed to fetch";
+    mocks.dumps = [];
+    renderPage();
+    expect(screen.queryByRole("link", { name: /Download SQL/ })).toBeNull();
+    const verify = screen.getByRole("button", { name: /Copy download and verification command for Linux/ });
+    expect(verify).toHaveProperty("disabled", true);
+  });
 
   it("links to manifests directly on desktop and mobile and tracks both versions", () => {
     mocks.dumps = [latest, dated];

@@ -94,8 +94,8 @@ from backend.services.dumps import with_dump_version
 from backend.services.reference_labels import industry_labels_from, naics_label_by_code
 from backend.services.redaction import redact_agreement_xml
 from backend.services.sections_service import run_sections
+from backend.services.snippets import text_match_patterns, text_match_snippet
 from backend.services.taxonomy_service import TAXONOMY_COVERAGE_NOTE
-from backend.core.text_search import text_query_focus_terms
 from backend.services.tax_clauses_service import (
     TaxClausesServiceDeps,
     record_has_clause_labels,
@@ -1190,9 +1190,6 @@ def _search_sections(
     snippet_focus_terms = [
         term for term in cast("list[str]", validated["snippet_focus_terms"]) if term.strip()
     ]
-    if include_snippet and not snippet_focus_terms and text_query:
-        text_match_mode = cast(str, validated.get("text_match_mode", "phrase"))
-        snippet_focus_terms = text_query_focus_terms(text_query, text_match_mode)
     snippet_max_chars = cast(int, validated["snippet_max_chars"])
     response = run_sections(
         deps,
@@ -1204,13 +1201,20 @@ def _search_sections(
 
     # Snippets require source XML; derive them before optional XML is dropped.
     if include_snippet:
+        patterns = (
+            text_match_patterns(text_query, parsed_args["text_match_mode"])
+            if text_query and not snippet_focus_terms else None
+        )
         for item in results:
             xml_text = _extract_text_from_xml(item.get("xml"))
-            snippet, matched_terms = _focused_snippet(
-                xml_text,
-                focus_terms=snippet_focus_terms,
-                max_chars=snippet_max_chars,
-            )
+            if patterns is not None:
+                snippet, matched_terms = text_match_snippet(
+                    xml_text, patterns=patterns, max_chars=snippet_max_chars
+                )
+            else:
+                snippet, matched_terms = _focused_snippet(
+                    xml_text, focus_terms=snippet_focus_terms, max_chars=snippet_max_chars
+                )
             item["snippet"] = snippet
             item["matched_terms"] = matched_terms
             item["source_length"] = len(xml_text)

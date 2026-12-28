@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { ArrowRight, Bookmark } from "lucide-react";
+import { ArrowRight, Bookmark, Pin, PinOff } from "lucide-react";
 import { ExcerptActions } from "@/components/favorites/ExcerptActions";
 import { contextString } from "@/components/favorites/helpers";
 import { Button } from "@/components/ui/button";
@@ -9,8 +9,10 @@ import { useSavedExcerpts } from "@/hooks/use-saved-excerpts";
 import { cn } from "@/lib/utils";
 import { isExcerptLocation, type ExcerptLocation } from "./excerpt-location";
 import { source, useExcerptMarks, type SavedPassage } from "./use-excerpt-marks";
+import type { ExcerptPins } from "./use-excerpt-pins";
 
 interface Props {
+  pins: ExcerptPins;
   userId: string;
   agreementUuid: string;
   requestedId?: string;
@@ -26,7 +28,7 @@ const regionNames: Record<string, string> = {
 
 const panel = "max-h-[min(65dvh,32rem)] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto overscroll-contain p-0 text-sm";
 
-export function ReaderSavedExcerpts({ userId, agreementUuid, requestedId, contentRef, onGoToSection, onGoToExcerpt }: Props) {
+export function ReaderSavedExcerpts({ pins, userId, agreementUuid, requestedId, contentRef, onGoToSection, onGoToExcerpt }: Props) {
   const [open, setOpen] = useState<"all" | { id: string; single: boolean } | null>(null);
   const excerpts = useSavedExcerpts(userId, agreementUuid);
   const passages = useMemo(() => (excerpts.data ?? []).flatMap(favorite => {
@@ -68,10 +70,13 @@ export function ReaderSavedExcerpts({ userId, agreementUuid, requestedId, conten
     <ul className="divide-y">
       {items.map(passage => {
         const { favorite, quote, title } = passage;
-        const canJump = passage.section || isExcerptLocation(favorite.context?.location);
+        const location = favorite.context?.location;
+        const canPin = isExcerptLocation(location);
+        const pinned = canPin && pins.find(location);
+        const pinLabel = pinned ? "Unpin from top" : "Pin to top";
         return (
           <li key={favorite.id} className="space-y-2 px-4 py-3 wrap-anywhere">
-            {view === "list" && canJump ? (
+            {view === "list" && (passage.section || canPin) ? (
               <button type="button" onClick={() => jump(passage)}
                 className="group block w-full space-y-1.5 rounded-sm text-left focus-visible:ring-2 focus-visible:ring-ring">
                 <span className="flex items-center justify-between gap-3 text-xs font-medium text-primary">
@@ -93,6 +98,16 @@ export function ReaderSavedExcerpts({ userId, agreementUuid, requestedId, conten
               </>
             )}
             <ExcerptActions reader fav={favorite} userId={userId} quote={quote} source={title}
+              pinAction={canPin && (
+                <Button size="sm" variant="ghost" className="gap-1 px-2" title={pinLabel} aria-label={pinLabel}
+                  onClick={() => {
+                    if (pinned) pins.unpin(pinned.id);
+                    else pins.pin({ id: favorite.item_uuid, quote, location, sectionUuid: passage.section, sectionTitle: title });
+                  }}>
+                  {pinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
+                  {pinned ? "Unpin" : "Pin"}
+                </Button>
+              )}
               onDeleted={() => {
                 if (open !== "all" || passages.length === 1) setOpen(null);
               }} />

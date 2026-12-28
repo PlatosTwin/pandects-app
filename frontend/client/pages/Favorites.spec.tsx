@@ -17,6 +17,10 @@ vi.mock("@/lib/favorites-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/favorites-api")>()),
   listFavorites: vi.fn(),
   patchFavorite: vi.fn(),
+  deleteFavorite: vi.fn(),
+  favoritesExists: vi.fn(),
+  getFavoriteTags: vi.fn(async () => []),
+  listTags: vi.fn(async () => []),
   listFavoriteProjects: vi.fn(async () => []),
 }));
 vi.mock("@/components/favorites/api", () => ({
@@ -25,6 +29,7 @@ vi.mock("@/components/favorites/api", () => ({
 }));
 
 import * as favoritesApi from "@/lib/favorites-api";
+import { StarButton } from "@/components/StarButton";
 import { FavoritesProvider } from "@/contexts/FavoritesContext";
 import FavoritesPage from "./Favorites";
 
@@ -47,7 +52,7 @@ function fav(overrides: Partial<Favorite>): Favorite {
   };
 }
 
-async function renderPage() {
+async function renderPage(withStar = false) {
   const client = new QueryClient();
   render(
     createElement(
@@ -56,7 +61,12 @@ async function renderPage() {
       createElement(
         MemoryRouter,
         null,
-        createElement(FavoritesProvider, null, createElement(FavoritesPage)),
+        createElement(
+          FavoritesProvider,
+          null,
+          createElement(FavoritesPage),
+          withStar && createElement(StarButton, { itemType: "section", itemUuid: "s1" }),
+        ),
       ),
     ),
   );
@@ -170,16 +180,36 @@ describe("Favorites page", () => {
     expect(screen.getByRole("blockquote").textContent).toBe(quote);
   });
 
-  it("shows one toast and an empty list when loading fails", async () => {
-    api.listFavorites.mockRejectedValue(new Error("down"));
+  it("clears the reader star when removing a favorite from this page", async () => {
+    api.listFavorites.mockResolvedValue([fav({ id: "a", item_uuid: "s1" })]);
+    api.favoritesExists.mockResolvedValue({ s1: "a" });
+    api.deleteFavorite.mockResolvedValue(undefined);
+    await renderPage(true);
+    const star = await screen.findByRole("button", { name: /^Remove from favorites/ });
+    fireEvent.click(screen.getByRole("button", { name: "Remove favorite" }));
+    expect(await screen.findByText("No favorites yet")).toBeTruthy();
+    expect(api.deleteFavorite).toHaveBeenCalledWith("a");
+    expect(star.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("keeps loaded favorites visible if a background refresh fails", async () => {
+    api.listFavorites.mockResolvedValueOnce([fav({})]).mockRejectedValueOnce(new Error("down"));
+    const client = await renderPage();
+    await act(() => client.refetchQueries({ queryKey: ["favorites", "list", "u1"] }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Couldn't refresh favorites");
+    expect(screen.getByText("1 of 1 shown")).toBeTruthy();
+  });
+
+  it("distinguishes an unavailable list from an empty list and retries in place", async () => {
+    api.listFavorites.mockRejectedValueOnce(new Error("down")).mockResolvedValue([fav({})]);
     await renderPage();
 
     expect(api.listFavorites).toHaveBeenCalledTimes(1);
-    expect(mocks.toast).toHaveBeenCalledTimes(1);
-    expect(mocks.toast).toHaveBeenCalledWith({
-      title: "Couldn't load favorites",
-      variant: "destructive",
-    });
-    expect(screen.getByText("0 of 0 shown")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("Couldn't load favorites");
+    expect(screen.queryByText("No favorites yet")).toBeNull();
+    expect(screen.queryByText("0 of 0 shown")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("1 of 1 shown")).toBeTruthy();
+    expect(api.listFavorites).toHaveBeenCalledTimes(2);
   });
 });

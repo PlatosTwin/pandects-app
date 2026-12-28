@@ -1,10 +1,10 @@
-import { ArrowDownToLine, ArrowRight, Braces, Plug } from "lucide-react";
+import { ArrowDownToLine, ArrowRight, Braces, Plug, Search } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { SplitIntro } from "@/components/SplitIntro";
 import { AgreementsByYear } from "@/components/landing/AgreementsByYear";
 import { BulkReleases } from "@/components/landing/BulkReleases";
-import { DOCS_HOME_URL, DOCS_MCP_SETUP_URL } from "@/components/navigation-links";
+import { BROWSE_DEALS_HREF, DOCS_HOME_URL, DOCS_MCP_SETUP_URL } from "@/components/navigation-links";
 import { ActionLink } from "@/components/ActionLink";
 import { useAgreementStatusSummary, useDumps } from "@/hooks/use-insights";
 import { buildStagedChartData } from "@/lib/agreement-index-overview";
@@ -63,6 +63,14 @@ function DataAccess({ size, loading }: { size?: number | null; loading: boolean 
               </>
             ) : "Compressed SQL dump"}
           </small>
+        </span>
+        <ArrowRight aria-hidden="true" />
+      </Link>
+      <Link to={BROWSE_DEALS_HREF} className="data-access">
+        <Search aria-hidden="true" />
+        <span>
+          <strong>Browse deals</strong>
+          <small>Filter by company, year or deal type</small>
         </span>
         <ArrowRight aria-hidden="true" />
       </Link>

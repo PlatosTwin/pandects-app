@@ -52,6 +52,7 @@ import { ReaderOverlayLayer } from "@/components/reader/ReaderOverlayLayer";
 import type { ReaderOverlay } from "@/lib/reader-index";
 import { extractSectionPlainText, sectionShortLabel } from "@/components/reader/section-text";
 import { useOutlineNav } from "@/components/reader/use-outline-nav";
+import { useExcerptPins } from "@/components/reader/use-excerpt-pins";
 import { useReaderFind } from "@/components/reader/use-reader-find";
 import { useReaderHistory } from "@/components/reader/use-reader-history";
 import { useReaderJump } from "@/components/reader/use-reader-jump";
@@ -93,6 +94,7 @@ export function AgreementReader({
   const isMobile = useIsMobile();
   const isDesktopContents = useMediaQuery(DESKTOP_CONTENTS_QUERY);
   const { user } = useAuth();
+  const pins = useExcerptPins(user?.id, agreementUuid);
   const { ensureLoaded } = useFavorites();
 
   const [contentsOpen, setContentsOpenState] = useState(readContentsOpen);
@@ -414,6 +416,7 @@ export function AgreementReader({
         savedExcerpts={user && (
           <ReaderSavedExcerpts
             key={JSON.stringify([user.id, agreementUuid])}
+            pins={pins}
             requestedId={docReady && historyState?.readerY == null ? historyState?.readerExcerpt : undefined}
             userId={user.id}
             agreementUuid={agreementUuid}
@@ -430,15 +433,16 @@ export function AgreementReader({
         excerpts={user && (
           <ReaderExcerpts
             key={JSON.stringify([user.id, agreementUuid])}
+            pins={pins}
             userId={user.id}
             agreementUuid={agreementUuid}
             target={target}
             acquirer={acquirer}
             contentRef={contentRef}
             onGoToSection={scrollToSection}
-            onGoToExcerpt={({ location, sectionUuid }) => {
+            onGoToExcerpt={({ location, sectionUuid, quote }) => {
               if (location.region !== "body") setShowBodyOnly(false);
-              scrollToExcerpt(location, sectionUuid);
+              scrollToExcerpt(location, sectionUuid, quote);
             }}
           />
         )}

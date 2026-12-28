@@ -5,9 +5,31 @@ import { Button } from "@/components/ui/button";
 import { trackEvent } from "@/lib/analytics";
 import { logger } from "@/lib/logger";
 
+// Vite rethrows the same error after dispatching this event. React.lazy
+// caches that rejection, so resetting the boundary cannot retry the import.
+const failedImports = new WeakSet<Error>();
+if (typeof window !== "undefined") {
+  window.addEventListener("vite:preloadError", ({ payload }) => {
+    if (payload instanceof Error) failedImports.add(payload);
+  });
+}
+
+interface RecoveryProps {
+  error: Error;
+  reset: () => void;
+}
+
+export function ErrorRecoveryButton({ error, reset }: RecoveryProps) {
+  return failedImports.has(error) ? (
+    <Button onClick={() => window.location.reload()}>Reload page</Button>
+  ) : (
+    <Button onClick={reset}>Try again</Button>
+  );
+}
+
 interface ErrorBoundaryProps {
   children: ReactNode;
-  fallback?: (args: { error: Error; reset: () => void }) => ReactNode;
+  fallback?: (args: RecoveryProps) => ReactNode;
   scope?: string;
 }
 
@@ -51,13 +73,7 @@ export class ErrorBoundary extends Component<
   }
 }
 
-function DefaultErrorFallback({
-  error,
-  reset,
-}: {
-  error: Error;
-  reset: () => void;
-}) {
+function DefaultErrorFallback({ error, reset }: RecoveryProps) {
   const isDev = import.meta.env.DEV;
   // The app-root boundary sits outside <BrowserRouter>, where <Link> would
   // throw while drawing this fallback; a plain link (full reload) is the
@@ -67,10 +83,12 @@ function DefaultErrorFallback({
     <StatusPage
       role="alert"
       title="Something went wrong"
-      description="An unexpected error interrupted this page. You can try again, or head back to the home page."
+      description={failedImports.has(error)
+        ? "Part of this page failed to load. Reload the page to try again."
+        : "An unexpected error interrupted this page. You can try again, or head back to the home page."}
       actions={
         <>
-          <Button onClick={reset}>Try again</Button>
+          <ErrorRecoveryButton error={error} reset={reset} />
           <Button asChild variant="outline">
             {inRouter ? <Link to="/">Go home</Link> : <a href="/">Go home</a>}
           </Button>

@@ -1,12 +1,16 @@
 import {
   cloneElement,
   Suspense,
+  useEffect,
   useMemo,
+  useRef,
   useState,
   type ComponentPropsWithRef,
   type ReactElement,
   type ReactNode,
 } from "react";
+import { ErrorBoundary, ErrorRecoveryButton } from "@/components/ErrorBoundary";
+import { Button } from "@/components/ui/button";
 import { useHydrated } from "@/hooks/use-hydrated";
 
 type Trigger = ReactElement<ComponentPropsWithRef<"button">>;
@@ -16,6 +20,37 @@ export type MenuProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 };
+
+// A menu can fail in the background. Keep the page usable and offer
+// recovery only when the visitor tries to open that particular menu.
+function UnavailableMenu({
+  trigger, open, onOpenChange, children,
+}: MenuProps & { children: ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (open) dialog.current?.showModal();
+  }, [open]);
+  return (
+    <>
+      {cloneElement(trigger, {
+        "aria-haspopup": "dialog",
+        onClick: () => onOpenChange(true),
+      })}
+      <dialog
+        ref={dialog}
+        aria-label="Menu unavailable"
+        className="m-auto rounded-lg border bg-popover p-4 text-sm text-popover-foreground shadow-overlay"
+        onClose={() => onOpenChange(false)}
+      >
+        <p>This menu could not load.</p>
+        <div className="mt-4 flex gap-2">
+          <Button variant="outline" onClick={() => dialog.current?.close()}>Close</Button>
+          {children}
+        </div>
+      </dialog>
+    </>
+  );
+}
 
 // Suspense replaces the trigger node when the popup code arrives. Preserve
 // keyboard focus only if it was still on that control at replacement.
@@ -62,9 +97,19 @@ export function DeferredMenu({
   });
 
   if (!hydrated) return button;
+  const props = { trigger: control, open, onOpenChange: setOpen };
   return (
-    <Suspense fallback={button}>
-      {children({ trigger: control, open, onOpenChange: setOpen })}
-    </Suspense>
+    <ErrorBoundary
+      scope="menu"
+      fallback={(recovery) => (
+        <UnavailableMenu {...props}>
+          <ErrorRecoveryButton {...recovery} />
+        </UnavailableMenu>
+      )}
+    >
+      <Suspense fallback={button}>
+        {children(props)}
+      </Suspense>
+    </ErrorBoundary>
   );
 }

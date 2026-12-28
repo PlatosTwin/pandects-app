@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ConfirmDeleteDialog } from "@/components/favorites/ConfirmDeleteDialog";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -7,13 +7,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { patchFavorite, type Favorite } from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
+import { cn } from "@/lib/utils";
 
-export function ExcerptActions({ fav, userId, source, quote, reader = false, onDeleted }: {
+export function ExcerptActions({ fav, userId, source, quote, reader = false, pinAction, onDeleted }: {
   fav: Favorite;
   userId: string;
   source: string;
   quote: string;
   reader?: boolean;
+  pinAction?: ReactNode;
   onDeleted?: () => void;
 }) {
   const client = useQueryClient();
@@ -78,7 +80,11 @@ export function ExcerptActions({ fav, userId, source, quote, reader = false, onD
               <span className="sr-only">Note. </span>{fav.note}
             </p>
           )}
-          <div className="-ml-2 flex flex-wrap items-center gap-x-1 text-sm text-muted-foreground">
+          <div className={cn(
+            "-ml-2 flex flex-wrap items-center text-sm text-muted-foreground",
+            pinAction ? "max-[360px]:grid max-[360px]:grid-cols-2 sm:gap-x-1" : "gap-x-1",
+          )}>
+            {pinAction}
             <Button
               size="sm"
               variant="ghost"
@@ -90,7 +96,8 @@ export function ExcerptActions({ fav, userId, source, quote, reader = false, onD
             >
               {fav.note ? "Edit note" : "Add note"}
             </Button>
-            <CopyButton value={quote} showLabel label="Copy text" idleText="Copy text" className="h-9 px-2" />
+            <CopyButton value={quote} showLabel label="Copy text" idleText={pinAction ? "Copy" : "Copy text"}
+              className={cn("h-9 px-2", pinAction && "gap-1")} />
             <Button
               size="sm"
               variant="ghost"

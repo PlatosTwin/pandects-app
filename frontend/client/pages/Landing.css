@@ -8,6 +8,11 @@
   letter-spacing: -0.01em;
 }
 
+.landing .data-access {
+  min-height: 72px;
+  padding-block: 10px;
+}
+
 .landing-overview {
   font-variant-numeric: tabular-nums;
 

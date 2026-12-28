@@ -260,6 +260,46 @@ function measureSavedLine() {
 }
 
 describe("AgreementReader excerpts", () => {
+  it("shares saved pins between the margin, Saved and pin strip without writing favorites", async () => {
+    mocks.user = { id: "reader" };
+    measureSavedLine();
+    const highlights = mockHighlights();
+    const point = { kind: "paragraph", key: "s53/2" };
+    mocks.listFavorites.mockResolvedValue([8, 16].map(offset => ({
+      id: "fav-" + offset, item_uuid: "item-" + offset, agreement_uuid: "A", note: "At " + offset,
+      context: { section_uuid: "s53", quote: "the", location: {
+        region: "body", start: { ...point, offset }, end: { ...point, offset: offset + 3 },
+      } },
+    })));
+    renderReader("/agreements/A");
+    fireEvent.click(await screen.findByRole("button", { name: "View 2 saved excerpts" }));
+    const action = (offset: number, name: string) =>
+      within(screen.getByText("At " + offset).closest("li")!).getByRole("button", { name });
+    fireEvent.click(action(8, "Pin to top"));
+    expect(action(8, "Unpin from top")).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "Saved excerpts (2)" }));
+    expect(action(8, "Unpin from top")).toBeTruthy();
+    fireEvent.click(action(16, "Pin to top"));
+    expect(action(16, "Unpin from top")).toBeTruthy();
+    const strip = within(screen.getByRole("region", { name: "Pinned excerpts" }));
+    expect(strip.getAllByRole("button", { name: "View saved excerpt" })).toHaveLength(2);
+    fireEvent.click(action(16, "Unpin from top"));
+    expect(strip.getAllByRole("listitem")).toHaveLength(1);
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(strip.getByRole("button", { name: "Jump to pinned excerpt" }));
+    expect(highlights.get("reader-excerpt")?.[0].startOffset).toBe(8);
+    fireEvent.click(strip.getByRole("button", { name: "View saved excerpt" }));
+    expect(await screen.findByText("At 8")).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(strip.getByRole("button", { name: "Unpin excerpt" }));
+    expect(screen.queryByRole("region", { name: "Pinned excerpts" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Saved excerpts (2)" })).toBeTruthy();
+    expect(mocks.upsertFavorite).not.toHaveBeenCalled();
+    expect(mocks.patchFavorite).not.toHaveBeenCalled();
+    expect(mocks.deleteFavorite).not.toHaveBeenCalled();
+  });
+
   it("returns to a mid-word selection in front matter with collapsed spaces, and manages it in place", async () => {
     mocks.user = { id: "reader" };
     const highlights = mockHighlights();
@@ -616,6 +656,35 @@ describe("AgreementReader excerpts", () => {
     fireEvent.click(save);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(mocks.upsertFavorite.mock.calls[1]).toEqual(mocks.upsertFavorite.mock.calls[0]);
+  });
+});
+
+describe("AgreementReader definition previews", () => {
+  it("ignores passing hovers, waits for a deliberate hover and responds to clicks immediately", async () => {
+    renderReader("/agreements/A");
+    const term = await screen.findByText("Company");
+    vi.useFakeTimers();
+    try {
+      const advance = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+      fireEvent.pointerOver(term, { pointerType: "mouse" });
+      advance(500);
+      expect(term.hasAttribute("data-active")).toBe(false);
+      fireEvent.pointerOut(term, { pointerType: "mouse" });
+      advance(800);
+      expect(term.hasAttribute("data-active")).toBe(false);
+      fireEvent.pointerOver(term, { pointerType: "mouse" });
+      advance(749);
+      expect(term.hasAttribute("data-active")).toBe(false);
+      advance(1);
+      expect(term.hasAttribute("data-active")).toBe(true);
+      fireEvent.pointerOut(term, { pointerType: "mouse" });
+      advance(200);
+      expect(term.hasAttribute("data-active")).toBe(false);
+      fireEvent.click(term);
+      expect(term.hasAttribute("data-active")).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

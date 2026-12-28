@@ -25,11 +25,14 @@ from backend.services.sections_service import run_sections
 from backend.services.text_search_plans import (
     SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE,
     TEXT_PLAN_DATE_SCAN,
+    TEXT_PLAN_FULLTEXT,
     TEXT_QUERY_TOO_EXPENSIVE_MESSAGE,
     _TEXT_PLAN_COLD_RETRY_SECONDS,
+    _TEXT_PLAN_SHORT_ATTEMPT_SECONDS,
     _remember_text_plan,
     _remembered_text_plan,
     apply_section_text_join,
+    fetch_with_text_plan_race,
     is_fts_result_cache_error,
     is_text_plan_exhausted_error,
     build_section_text_match_expression,
@@ -45,7 +48,6 @@ from backend.core.text_search import (
     TEXT_SEARCH_MAX_STATEMENT_SECONDS,
     compile_boolean_text_query,
     compile_phrase_text_pattern,
-    text_query_focus_terms,
 )
 
 
@@ -217,19 +219,22 @@ class CompileBooleanTextQueryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             compile_boolean_text_query("the agreement", "all_terms")
 
-    def test_snippet_terms_match_the_sanitized_fulltext_query(self) -> None:
-        self.assertEqual(
-            text_query_focus_terms(' +(Adverse)  EFFECT* ', "phrase"),
-            ["adverse effect"],
-        )
-        self.assertEqual(
-            text_query_focus_terms("effect* adverse effect*", "all_terms"),
-            ["effect", "adverse"],
-        )
-
 
 class TextMatchSnippetTests(unittest.TestCase):
-    """Snippets for /v1/search/agreements matched sections."""
+    """Text search snippets for agreement previews and MCP section results."""
+
+    def test_snippet_terms_match_the_sanitized_fulltext_query(self) -> None:
+        from backend.services.snippets import text_match_patterns, text_match_snippet
+
+        for query, mode, expected in (
+            (" +(Adverse)  EFFECT* ", "phrase", ["Adverse Effects"]),
+            ("effect* adverse effect*", "all_terms", ["Effects", "Adverse"]),
+        ):
+            with self.subTest(mode=mode):
+                _, matched = text_match_snippet(
+                    "Adverse Effects", patterns=text_match_patterns(query, mode), max_chars=120
+                )
+                self.assertEqual(matched, expected)
 
     def test_phrase_pattern_spans_punctuation_and_centers_the_window(self) -> None:
         from backend.services.snippets import text_match_patterns, text_match_snippet
@@ -943,6 +948,52 @@ class PhrasePlanRaceTests(unittest.TestCase):
                         ),
                     )
                 self.assertEqual(query.all.call_count, 1)
+
+    def test_exhausted_remembered_plan_tries_the_other_with_the_short_budget(self) -> None:
+        for remembered, alternate, error in (
+            (TEXT_PLAN_DATE_SCAN, TEXT_PLAN_FULLTEXT, _statement_timeout()),
+            (TEXT_PLAN_FULLTEXT, TEXT_PLAN_DATE_SCAN, _fts_out_of_memory()),
+        ):
+            with self.subTest(remembered=remembered):
+                _remember_text_plan("same-filter", remembered)
+                plans = {remembered: _chained_query(), alternate: _chained_query()}
+                plans[remembered].all.side_effect = error
+                plans[alternate].all.return_value = ["hit"]
+                db = MagicMock()
+                rows, _ = fetch_with_text_plan_race(
+                    db,
+                    fulltext_query=plans[TEXT_PLAN_FULLTEXT],
+                    date_scan_query=plans[TEXT_PLAN_DATE_SCAN],
+                    cache_key="same-filter",
+                    offset=50,
+                    limit=26,
+                )
+                self.assertEqual(rows, ["hit"])
+                db.session.rollback.assert_called_once()
+                plans[alternate].execution_options.assert_called_once_with(
+                    max_statement_time=_TEXT_PLAN_SHORT_ATTEMPT_SECONDS
+                )
+                plans[alternate].offset.assert_called_once_with(50)
+                plans[alternate].limit.assert_called_once_with(26)
+                self.assertEqual(_remembered_text_plan("same-filter"), alternate)
+
+    def test_remembered_plan_does_not_retry_unrelated_database_errors(self) -> None:
+        args = _parsed_args(text_query="material adverse effect")
+        _remember_text_plan(build_search_count_cache_key("sections", args), TEXT_PLAN_DATE_SCAN)
+        query = _chained_query()
+        query.all.side_effect = [OperationalError("SELECT 1", {}, Exception(2013, "gone")), []]
+        with self.assertRaises(OperationalError):
+            run_sections(_service_deps(query), ctx=cast(Any, _CTX), parsed_args=args)
+        self.assertEqual(query.all.call_count, 1)
+
+    def test_remembered_plan_never_gets_an_extra_cold_retry(self) -> None:
+        args = _parsed_args(text_query="material adverse effect")
+        _remember_text_plan(build_search_count_cache_key("sections", args), TEXT_PLAN_DATE_SCAN)
+        query = _chained_query()
+        query.all.side_effect = [_statement_timeout(), _fts_out_of_memory(), []]
+        with self.assertRaises(ValidationError):
+            run_sections(_service_deps(query), ctx=cast(Any, _CTX), parsed_args=args)
+        self.assertEqual(query.all.call_count, 2)
 
     def test_plan_choice_is_remembered_after_a_fallback(self) -> None:
         parsed_args = _parsed_args(
