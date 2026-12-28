@@ -1,7 +1,7 @@
 # Graph Report - pandects-app  (2026-12-28)
 
 ## Corpus Check
-- 1292 files · ~1,401,467 words
+- 1292 files · ~1,401,489 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 47 file(s) not represented in the graph (top: (none) 14, .toml 7, .example 6)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `16fb4519`
+- Built from commit: `3ffe5a71`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -576,14 +576,14 @@
 ## Surprising Connections (you probably didn't know these)
 - `basedpyright JSON Error Gate` --semantically_similar_to--> `Backend Testing Guardrails`  [INFERRED] [semantically similar]
   .github/workflows/backend-quality.yml → backend/ARCHITECTURE.md
-- `Test the connection` --references--> `get_agreements_summary()`  [INFERRED]
-  docs/docs/mcp/setup.md → backend/routes/agreements/__init__.py
+- `10.9 Phase 3: the reader (2026-10-30)` --references--> `_collect_texts()`  [INFERRED]
+  design/smart-reader.md → etl/src/etl/domain/reader_index/texts.py
+- `6.1 Enricher (ETL)` --references--> `text_hash()`  [INFERRED]
+  design/smart-reader.md → etl/src/etl/domain/reader_index/texts.py
 - `6.4 API` --references--> `get_section()`  [INFERRED]
   design/smart-reader.md → backend/services/agreements/reads.py
 - `3. Check the complete sections` --references--> `get_section()`  [INFERRED]
   docs/docs/mcp/examples/research-examples.mdx → backend/services/agreements/reads.py
-- `10.23 Enricher 0.10.0: run-on paragraph letters (2026-11-22)` --references--> `_runon_letters()`  [INFERRED]
-  design/smart-reader.md → etl/src/etl/domain/reader_index/outline.py
 
 ## Import Cycles
 - None detected.
@@ -2299,13 +2299,13 @@ Cohesion: 0.10
 Nodes (12): UiOperation, _json_content(), main(), _merge_ui_spec(), _operation(), render_specs(), _set_offline_env(), _ui_only_spec() (+4 more)
 
 ## Ambiguous Edges - Review These
-- `Passwords and API Keys Stored As Hashes` → `Fly Postgres Auth-DB Access Notes`  [AMBIGUOUS]
+- `Fly Postgres Auth-DB Access Notes` → `Passwords and API Keys Stored As Hashes`  [AMBIGUOUS]
   pg/README.md · relation: conceptually_related_to
 - `GET /v1/dumps — List available bulk dumps` → `ETL Dagster jobs, assets, and ML enrichment for M&A agreements`  [AMBIGUOUS]
   docs/docs/pandects/list-dumps.api.mdx · relation: conceptually_related_to
 
 ## Knowledge Gaps
-- **44 isolated node(s):** `etl`, `RFC-8252`, `RFC-6749`, `linkify`, `Public dump table allowlist` (+39 more)
+- **44 isolated node(s):** `Public dump table allowlist`, `Bulk tooling dependencies (boto3, PyMySQL, PyYAML)`, `etl`, `RFC-8252`, `linkify` (+39 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 5866 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **154 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
@@ -2313,20 +2313,20 @@ Nodes (12): UiOperation, _json_content(), main(), _merge_ui_spec(), _operation()
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `10.21 Enricher 0.10.0: blind body sample, body clause rules and the second review (2026-11-20)` connect `re` to `routes/agreements/__init__.py`, `vitest`, `Smart reader: live TOC, defined terms and cross-references`?**
-  _High betweenness centrality (0.151) - this node is a cross-community bridge._
-- **What connects `etl`, `RFC-8252`, `RFC-6749` to the rest of the system?**
+  _High betweenness centrality (0.216) - this node is a cross-community bridge._
+- **What connects `Public dump table allowlist`, `Bulk tooling dependencies (boto3, PyMySQL, PyYAML)`, `etl` to the rest of the system?**
   _44 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `d_ai_repair_asset.py` be split into smaller, more focused modules?**
   _Cohesion score 0.03996723996723997 - nodes in this community are weakly interconnected._
 - **Why does `ReaderOutlineNode` connect `vitest` to `re`?**
-  _High betweenness centrality (0.136) - this node is a cross-community bridge._
+  _High betweenness centrality (0.189) - this node is a cross-community bridge._
 - **Should `Taxonomy.tsx` be split into smaller, more focused modules?**
   _Cohesion score 0.02734901067025795 - nodes in this community are weakly interconnected._
 
 ### Low-confidence Hints
 _AMBIGUOUS edges — the extractor was unsure. Verify before acting on these._
 
-- **What is the exact relationship between `Passwords and API Keys Stored As Hashes` and `Fly Postgres Auth-DB Access Notes`?**
+- **What is the exact relationship between `Fly Postgres Auth-DB Access Notes` and `Passwords and API Keys Stored As Hashes`?**
   _Edge tagged AMBIGUOUS (relation: conceptually_related_to) - confidence is low._
 - **What is the exact relationship between `GET /v1/dumps — List available bulk dumps` and `ETL Dagster jobs, assets, and ML enrichment for M&A agreements`?**
   _Edge tagged AMBIGUOUS (relation: conceptually_related_to) - confidence is low._
