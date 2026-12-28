@@ -414,11 +414,14 @@ export function AgreementReader({
         savedExcerpts={user && (
           <ReaderSavedExcerpts
             key={JSON.stringify([user.id, agreementUuid])}
+            requestedId={docReady && historyState?.readerY == null ? historyState?.readerExcerpt : undefined}
             userId={user.id}
             agreementUuid={agreementUuid}
             contentRef={contentRef}
             onGoToSection={scrollToSection}
             onGoToExcerpt={(location, section, quote) => {
+              // A cached excerpt may resolve before the queued section jump.
+              restoredPositionRef.current = true;
               if (location.region !== "body") setShowBodyOnly(false);
               scrollToExcerpt(location, section, quote);
             }}
@@ -464,6 +467,7 @@ export function AgreementReader({
           />
 
           <article
+            className="relative"
             aria-labelledby="agreement-reader-title"
             aria-busy={!docReady}
           >

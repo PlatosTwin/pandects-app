@@ -3,6 +3,8 @@ import { createPortal } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Bookmark, Pin, PinOff, X } from "lucide-react";
 import { useFavorites } from "@/contexts/FavoritesContext";
+import { ExcerptActions } from "@/components/favorites/ExcerptActions";
+import { useSavedExcerpts } from "@/hooks/use-saved-excerpts";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -25,7 +27,6 @@ interface ReaderExcerptsProps {
 
 interface Draft extends Passage {
   id: string;
-  saved?: boolean;
 }
 
 const savedLink = (
@@ -48,6 +49,8 @@ export function ReaderExcerpts({ userId, contentRef, agreementUuid, target, acqu
   const [pins, setPins] = useState<Draft[]>([]);
   const pinList = useRef<HTMLUListElement>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const { data: saved } = useSavedExcerpts(userId, agreementUuid);
+  const savedDraft = draft && saved?.find(item => item.item_uuid === draft.id);
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -72,7 +75,7 @@ export function ReaderExcerpts({ userId, contentRef, agreementUuid, target, acqu
     clearSelection();
   };
   const save = async () => {
-    if (!draft || draft.saved || saving || tooLong) return;
+    if (!draft || savedDraft || saving || tooLong) return;
     setSaving(true);
     setError("");
     try {
@@ -93,9 +96,8 @@ export function ReaderExcerpts({ userId, contentRef, agreementUuid, target, acqu
       const queryKey = keys.favorites.excerpts(userId);
       await client.cancelQueries({ queryKey });
       void client.invalidateQueries({ queryKey });
-      setPins(current => current.map(p => p.id === draft.id ? { ...p, saved: true } : p));
       setDraft(null);
-      toast({ title: "Excerpt saved", description: savedLink });
+      toast({ title: "Excerpt saved", description: savedLink, className: "max-sm:fixed max-sm:inset-x-4 max-sm:bottom-4 max-sm:w-auto" });
     } catch (err) {
       setError(err instanceof ApiError && err.status === 401
         ? "Your session expired. Sign in again to save this excerpt."
@@ -109,42 +111,45 @@ export function ReaderExcerpts({ userId, contentRef, agreementUuid, target, acqu
       {pins.length > 0 && (
         <div role="region" aria-label="Pinned excerpts" className="mb-2 rounded-md border border-border bg-card text-sm shadow-raised">
           <ul ref={pinList} className="max-h-[30dvh] divide-y divide-border overflow-y-auto overscroll-contain">
-            {pins.map(pin => (
-              <li key={pin.id} className="flex min-w-0 items-center gap-1 px-1 py-1 sm:gap-2 sm:px-2">
-                <Pin className="ml-1 size-4 shrink-0 text-vermilion" aria-hidden="true" />
-                <button
-                  type="button"
-                  aria-label="Jump to pinned excerpt"
-                  aria-describedby={pin.id}
-                  title="Jump to pinned excerpt"
-                  className="min-w-0 flex-1 rounded px-1 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                  onClick={() => onGoToExcerpt(pin)}
-                >
-                  <span id={pin.id} className="line-clamp-2 wrap-anywhere leading-snug">{pin.quote}</span>
-                </button>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className="size-8 shrink-0"
-                  aria-label={pin.saved ? "View saved excerpt" : "Save pinned excerpt"}
-                  title={pin.saved ? "View saved excerpt" : "Save pinned excerpt"}
-                  aria-describedby={pin.id}
-                  onClick={() => openDraft(pin)}
-                >
-                  <Bookmark className={pin.saved ? "fill-current text-primary" : undefined} aria-hidden="true" />
-                </Button>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className="size-8 shrink-0"
-                  aria-label="Unpin excerpt"
-                  aria-describedby={pin.id}
-                  onClick={() => setPins(current => current.filter(p => p.id !== pin.id))}
-                >
-                  <PinOff aria-hidden="true" />
-                </Button>
-              </li>
-            ))}
+            {pins.map(pin => {
+              const isSaved = saved?.some(item => item.item_uuid === pin.id);
+              return (
+                <li key={pin.id} className="flex min-w-0 items-center gap-1 px-1 py-1 sm:gap-2 sm:px-2">
+                  <Pin className="ml-1 size-4 shrink-0 text-vermilion" aria-hidden="true" />
+                  <button
+                    type="button"
+                    aria-label="Jump to pinned excerpt"
+                    aria-describedby={pin.id}
+                    title="Jump to pinned excerpt"
+                    className="min-w-0 flex-1 rounded px-1 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    onClick={() => onGoToExcerpt(pin)}
+                  >
+                    <span id={pin.id} className="line-clamp-2 wrap-anywhere leading-snug">{pin.quote}</span>
+                  </button>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="size-8 shrink-0"
+                    aria-label={isSaved ? "View saved excerpt" : "Save pinned excerpt"}
+                    title={isSaved ? "View saved excerpt" : "Save pinned excerpt"}
+                    aria-describedby={pin.id}
+                    onClick={() => openDraft(pin)}
+                  >
+                    <Bookmark className={isSaved ? "fill-current text-primary" : undefined} aria-hidden="true" />
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="size-8 shrink-0"
+                    aria-label="Unpin excerpt"
+                    aria-describedby={pin.id}
+                    onClick={() => setPins(current => current.filter(p => p.id !== pin.id))}
+                  >
+                    <PinOff aria-hidden="true" />
+                  </Button>
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}
@@ -178,7 +183,7 @@ export function ReaderExcerpts({ userId, contentRef, agreementUuid, target, acqu
       <Dialog open={draft !== null} onOpenChange={(open) => { if (!open && !saving) setDraft(null); }}>
         <DialogContent className="max-h-[85dvh] w-[min(32rem,calc(100%-2rem))] gap-4 overflow-y-auto rounded-lg p-5">
           <DialogHeader>
-            <DialogTitle>{draft?.saved ? "Saved excerpt" : "Save excerpt"}</DialogTitle>
+            <DialogTitle>{savedDraft ? "Saved excerpt" : "Save excerpt"}</DialogTitle>
             <DialogDescription className="wrap-anywhere">
               {[target, draft?.sectionTitle].filter(Boolean).join(" · ") || "Agreement text"}
             </DialogDescription>
@@ -186,7 +191,10 @@ export function ReaderExcerpts({ userId, contentRef, agreementUuid, target, acqu
           <blockquote className="max-h-[28dvh] overflow-y-auto whitespace-pre-wrap wrap-anywhere border-l-2 border-vermilion pl-3 text-sm leading-relaxed">
             {draft?.quote}
           </blockquote>
-          {draft?.saved ? null : tooLong ? (
+          {savedDraft && draft ? (
+            <ExcerptActions reader fav={savedDraft} userId={userId} quote={draft.quote}
+              source={draft.sectionTitle ?? "Agreement text"} onDeleted={() => setDraft(null)} />
+          ) : tooLong ? (
             <p role="alert" className="text-sm text-destructive">Select up to {MAX_EXCERPT_LENGTH.toLocaleString("en-US")} characters to save.</p>
           ) : (
             <label className="grid gap-1.5 text-sm font-medium">
@@ -211,7 +219,7 @@ export function ReaderExcerpts({ userId, contentRef, agreementUuid, target, acqu
                 <span className="truncate">Go to {sectionShortLabel(draft.sectionTitle)}</span>
               </Button>
             )}
-            {draft?.saved ? savedLink : <Button disabled={saving || Boolean(tooLong)} onClick={() => void save()}>
+            {savedDraft ? savedLink : <Button disabled={saving || Boolean(tooLong)} onClick={() => void save()}>
               {saving ? "Saving…" : "Save excerpt"}
             </Button>}
           </div>

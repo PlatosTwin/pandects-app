@@ -1,114 +1,150 @@
-import { useEffect, useMemo, useState, type RefObject } from "react";
-import { Bookmark } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { createPortal } from "react-dom";
+import { ArrowRight, Bookmark } from "lucide-react";
+import { ExcerptActions } from "@/components/favorites/ExcerptActions";
 import { contextString } from "@/components/favorites/helpers";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useSavedExcerpts } from "@/hooks/use-saved-excerpts";
-import { excerptRange, isExcerptLocation, legacyLocation, pointSelector, type ExcerptLocation } from "./excerpt-location";
+import { isExcerptLocation, type ExcerptLocation } from "./excerpt-location";
+import { source, useExcerptMarks, type SavedPassage } from "./use-excerpt-marks";
 
 interface Props {
   userId: string;
   agreementUuid: string;
+  requestedId?: string;
   contentRef: RefObject<HTMLElement | null>;
   onGoToSection: (uuid: string) => void;
   onGoToExcerpt: (location: ExcerptLocation, section: string | null, quote: string) => void;
 }
 
-interface SavedPassage {
-  id: string;
-  quote: string;
-  section: string | null;
-  title: string | null;
-  note: string | null;
-  location: unknown;
-}
+const regionNames: Record<string, string> = {
+  frontMatter: "Front matter", tableOfContents: "Table of contents",
+  body: "Agreement text", sigPages: "Signature pages", backMatter: "Back matter",
+};
 
-function source(root: Element, passage: SavedPassage) {
-  if (passage.location === undefined) return legacyLocation(root, passage.section, passage.quote);
-  return isExcerptLocation(passage.location) ? passage.location : null;
-}
+const panel = "max-h-[min(65dvh,32rem)] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto overscroll-contain p-0 text-sm";
 
-const SAVED = "reader-saved";
-
-export function ReaderSavedExcerpts({ userId, agreementUuid, contentRef, onGoToSection, onGoToExcerpt }: Props) {
-  const [open, setOpen] = useState(false);
+export function ReaderSavedExcerpts({ userId, agreementUuid, requestedId, contentRef, onGoToSection, onGoToExcerpt }: Props) {
+  const [open, setOpen] = useState<"all" | { id: string; single: boolean } | null>(null);
   const excerpts = useSavedExcerpts(userId, agreementUuid);
-  const passages = useMemo(() => (excerpts.data ?? []).flatMap(fav => {
-    if (fav.agreement_uuid !== agreementUuid) return [];
-    const quote = contextString(fav, "quote");
+  const passages = useMemo(() => (excerpts.data ?? []).flatMap(favorite => {
+    if (favorite.agreement_uuid !== agreementUuid) return [];
+    const quote = contextString(favorite, "quote");
+    const location = favorite.context?.location;
+    const region = isExcerptLocation(location) ? regionNames[location.region] : null;
     return quote ? [{
-      id: fav.id, quote, note: fav.note,
-      section: contextString(fav, "section_uuid"),
-      title: contextString(fav, "section_title"),
-      location: fav.context?.location,
+      favorite, quote,
+      section: contextString(favorite, "section_uuid"),
+      title: contextString(favorite, "section_title") ?? region ?? "Agreement text",
     }] : [];
   }), [excerpts.data, agreementUuid]);
 
-  useEffect(() => {
-    const root = contentRef.current;
-    if (!root || !passages.length || !CSS.highlights || typeof Highlight === "undefined") return;
-    const mark = () => {
-      const ranges: Range[] = [];
-      for (const passage of passages) {
-        const location = source(root, passage);
-        if (!location) continue;
-        const block = root.querySelector(pointSelector(location.start));
-        const range = block && excerptRange(root, block, location, passage.quote);
-        if (range) ranges.push(range);
-      }
-      if (ranges.length) CSS.highlights.set(SAVED, new Highlight(...ranges));
-      else CSS.highlights.delete(SAVED);
-    };
-    mark();
-    // Find, reading options and section expansion replace the original nodes.
-    const observer = new MutationObserver(mark);
-    observer.observe(root, { childList: true, subtree: true, characterData: true });
-    return () => {
-      observer.disconnect();
-      CSS.highlights.delete(SAVED);
-    };
-  }, [contentRef, passages]);
-
-  if (!passages.length && !excerpts.isError) return null;
-  const jump = (passage: SavedPassage) => {
+  const byId = useMemo(() => new Map(passages.map(p => [p.favorite.id, p])), [passages]);
+  const openWord = useCallback((id: string) => setOpen({ id, single: true }), []);
+  const margin = useExcerptMarks(contentRef, passages, openWord);
+  const jump = useCallback((passage: SavedPassage) => {
     const location = contentRef.current && source(contentRef.current, passage);
     if (location) onGoToExcerpt(location, passage.section, passage.quote);
     else if (passage.section) onGoToSection(passage.section);
-    setOpen(false);
-  };
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button variant="ghost" size="sm" className="h-10 shrink-0 gap-1 px-1.5 text-primary"
-          aria-label={excerpts.isError ? "Couldn’t load saved excerpts" : `Saved excerpts (${passages.length})`}>
-          <Bookmark className="fill-current" aria-hidden="true" />
-          <span className="hidden lg:inline">Saved</span>
-          <span className="tabular-nums">{excerpts.isError ? "!" : passages.length}</span>
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" collisionPadding={12} aria-label="Saved in this agreement"
-        className="max-h-[min(65dvh,32rem)] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto overscroll-contain p-0 text-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
-          <h2 className="font-medium">Saved in this agreement</h2>
-          <a href="/account/excerpts" className="text-primary hover:underline">All excerpts</a>
-        </div>
-        {excerpts.isError && <p role="alert" className="p-4">
-          Couldn’t load excerpts. <button className="text-primary underline" onClick={() => void excerpts.refetch()}>Retry</button>
-        </p>}
-        <ul className="divide-y">
-          {passages.map(passage => (
-            <li key={passage.id}>
-              <button type="button" disabled={!passage.section && !isExcerptLocation(passage.location)}
-                onClick={() => jump(passage)}
-                className="block w-full space-y-1 px-4 py-3 text-left wrap-anywhere enabled:hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-                {passage.title && <span className="block text-xs font-medium text-primary">{passage.title}</span>}
-                <span className="block whitespace-pre-wrap leading-relaxed">{passage.quote}</span>
-                {passage.note && <span className="block whitespace-pre-wrap border-l-2 border-vermilion pl-2 text-muted-foreground">{passage.note}</span>}
+    setOpen(null);
+  }, [contentRef, onGoToExcerpt, onGoToSection]);
+
+  const visited = useRef<string | null>(null);
+  useEffect(() => {
+    if (!requestedId || requestedId === visited.current) return;
+    const passage = byId.get(requestedId);
+    if (!passage) return;
+    const frame = requestAnimationFrame(() => {
+      visited.current = requestedId;
+      jump(passage);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [requestedId, byId, jump]);
+
+  if (!passages.length && !excerpts.isError) return null;
+  const cards = (items: SavedPassage[]) => (
+    <ul className="divide-y">
+      {items.map(passage => {
+        const { favorite, quote, title } = passage;
+        const canJump = passage.section || isExcerptLocation(favorite.context?.location);
+        return (
+          <li key={favorite.id} className="space-y-2 px-4 py-3 wrap-anywhere">
+            {canJump ? (
+              <button type="button" onClick={() => jump(passage)}
+                className="group block w-full space-y-1.5 rounded-sm text-left focus-visible:ring-2 focus-visible:ring-ring">
+                <span className="flex items-center justify-between gap-3 text-xs font-medium text-primary">
+                  <span className="truncate">{title}</span>
+                  <span className="inline-flex shrink-0 items-center gap-1 group-hover:underline">
+                    Go to passage <ArrowRight className="size-3.5" aria-hidden="true" />
+                  </span>
+                </span>
+                <span className="line-clamp-5 whitespace-pre-wrap leading-relaxed group-hover:text-primary">{quote}</span>
               </button>
-            </li>
-          ))}
-        </ul>
-      </PopoverContent>
-    </Popover>
+            ) : (
+              <>
+                <p className="text-xs text-muted-foreground">Exact location unavailable</p>
+                <p className="whitespace-pre-wrap leading-relaxed">{quote}</p>
+              </>
+            )}
+            <ExcerptActions reader fav={favorite} userId={userId} quote={quote} source={title}
+              onDeleted={() => {
+                if (open !== "all" || passages.length === 1) setOpen(null);
+              }} />
+          </li>
+        );
+      })}
+    </ul>
+  );
+
+  return (
+    <>
+      <Popover open={open === "all"} onOpenChange={next => setOpen(next ? "all" : null)}>
+        <PopoverTrigger asChild>
+          <Button variant="ghost" size="sm" className="h-10 shrink-0 gap-1 px-1.5 text-primary"
+            aria-label={excerpts.isError ? "Couldn’t load saved excerpts" : `Saved excerpts (${passages.length})`}>
+            <Bookmark className="fill-current" aria-hidden="true" />
+            <span className="hidden lg:inline">Saved</span>
+            <span className="tabular-nums">{excerpts.isError ? "!" : passages.length}</span>
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="end" collisionPadding={12} aria-label="Saved in this agreement" className={panel}>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+            <h2 className="font-medium">Saved in this agreement</h2>
+            <a href="/account/excerpts" className="text-primary hover:underline">All excerpts</a>
+          </div>
+          {excerpts.isError && <p role="alert" className="p-4">
+            Couldn’t load excerpts. <button className="text-primary underline" onClick={() => void excerpts.refetch()}>Retry</button>
+          </p>}
+          {cards(passages)}
+        </PopoverContent>
+      </Popover>
+      {margin && createPortal(
+        <div className="absolute top-0 right-full print:hidden" style={{ width: margin.width }}>
+          {margin.lines.map(({ ids, top }) => {
+            const group = ids.map(id => byId.get(id)).filter((p): p is SavedPassage => !!p);
+            if (!group.length) return null;
+            const active = open && open !== "all" && ids.includes(open.id) ? open : null;
+            const label = group.length > 1 ? `View ${group.length} saved excerpts` : "View saved passage";
+            return (
+              <Popover key={ids[0]} open={!!active}
+                onOpenChange={next => setOpen(next ? { id: ids[0], single: false } : null)}>
+                <PopoverTrigger asChild>
+                  <button type="button" style={{ top }} title={label} aria-label={label}
+                    className="absolute flex h-[26px] w-full -translate-y-1/2 items-center justify-center rounded text-vermilion hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
+                    <Bookmark className="size-4 fill-current" aria-hidden="true" />
+                    {group.length > 1 && <span className="absolute text-[10px] font-semibold text-white">{group.length}</span>}
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent align="start" collisionPadding={12} aria-label="Saved passage" className={panel}>
+                  {cards(active?.single ? group.filter(p => p.favorite.id === active.id) : group)}
+                </PopoverContent>
+              </Popover>
+            );
+          })}
+        </div>,
+        margin.host,
+      )}
+    </>
   );
 }
