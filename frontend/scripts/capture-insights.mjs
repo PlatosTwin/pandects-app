@@ -1,12 +1,13 @@
-// Run explicitly after a public release. Builds only read the checked-in files.
+// Called by the production restore. Keep this runnable without node_modules.
 import assert from "node:assert/strict";
 import { realpathSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
-import { releaseDefines } from "./published-release.ts";
+import dumps from "./published-dumps.json" with { type: "json" };
 
-const { count, sections, dumps } = JSON.parse(releaseDefines.__PUBLISHED_RELEASE__);
-const { sha256 } = dumps[0];
+const { sha256, timestamp } = dumps[0];
+
+class StaleApiRelease extends Error {}
 
 function rankings({ annual, top_by_count }) {
   assert(top_by_count.length > 0 && annual.length > 0, "Missing counsel rankings");
@@ -28,12 +29,27 @@ function total(rows, field = "count") {
 }
 
 export async function capture(request = fetch) {
+  // The publisher verified this public changelog against the local YAML. Pin
+  // it to this checkout before trusting its totals, even on a manual retry.
+  const changelog = await request("https://bulk.pandects.org/dumps/changelog.json", {
+    signal: AbortSignal.timeout(20_000), redirect: "error",
+  });
+  assert(changelog.ok, `Public changelog returned HTTP ${changelog.status}`);
+  const [release] = (await changelog.json()).releases;
+  assert.match(sha256, /^[a-f0-9]{64}$/);
+  assert.equal(release.dump_key, `dumps/${timestamp}.sql.gz`, "Wrong dump in public changelog");
+  assert.equal(release.dump_sha256, sha256, "Wrong release in public changelog");
+  const { agreement_index_summary: count, sections } = release.stats.row_counts;
+  assert([count, sections].every(n => Number.isSafeInteger(n) && n >= 0), "Invalid release totals");
+
   async function read(endpoint) {
     const response = await request(`https://api.pandects.org/v1/${endpoint}`, {
-      signal: AbortSignal.timeout(45_000),
+      signal: AbortSignal.timeout(45_000), redirect: "error",
     });
     assert(response.ok, `${endpoint} returned HTTP ${response.status}`);
-    assert.equal(response.headers.get("X-Pandects-Dump-Hash"), sha256, `Wrong release at ${endpoint}`);
+    if (response.headers.get("X-Pandects-Dump-Hash") !== sha256) {
+      throw new StaleApiRelease(`Wrong release at ${endpoint}`);
+    }
     return response.json();
   }
   const [summary, status, dealTypes, { ownership }, counsel] = await Promise.all([
@@ -62,12 +78,22 @@ export async function capture(request = fetch) {
   };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
+async function writeFigures() {
   const files = await capture();
   const dir = new URL("../client/data/", import.meta.url);
   await mkdir(dir, { recursive: true });
   for (const [name, data] of Object.entries(files)) {
     await writeFile(new URL(`${name}.json`, dir), JSON.stringify(data, null, 2) + "\n");
     console.log(`Wrote client/data/${name}.json for ${dumps[0].timestamp}`);
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
+  try {
+    await writeFigures();
+  } catch (error) {
+    if (!(error instanceof StaleApiRelease)) throw error;
+    console.error(error.message);
+    process.exitCode = 75; // Ask the restore script to wait for the API version cache.
   }
 }

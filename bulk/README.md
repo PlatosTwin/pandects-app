@@ -81,7 +81,7 @@ separate snapshots, which is one more reason to quiesce writes during the dump.
 
 A full push publishes to the public bucket, so it has two guards. First it
 fetches `origin/main` and stops unless `HEAD` is that commit and nothing under
-`bulk/`, `frontend/scripts/published-dumps.json`, `docs/docs/guides/bulk-data-schema.md` or
+`bulk/`, `frontend/client/data/`, `frontend/scripts/published-dumps.json`, `docs/docs/guides/bulk-data-schema.md` or
 `docs/docs/guides/changelog.md` has local changes (untracked files count;
 ignored files such as `bulk/.env` and `bulk/.venv` do not). Then it prints the
 commit and asks you to type `publish`; any other answer stops the push before
@@ -109,6 +109,12 @@ leaves the restore machine and the scaled-up DB alone and prints how to finish
 by hand. Expect it to run for hours: the 2026-09 restore took 4h13m, most
 of it building the `section_text_search` FULLTEXT index during load,
 because the image's mydumper 0.10.0 cannot defer key creation.
+
+For a monthly release, run the restore in the same checkout as the publish.
+After verification and machine cleanup, the script runs `npm run capture:insights`
+in `frontend/` for the production apps. Use Node.js 24 with npm. No frontend
+dependency install is necessary. With `--keep-scaled`, capture runs while the
+database remains at the larger size.
 
 `restore_prod.sh` stops before it changes anything unless both of these hold:
 
@@ -169,8 +175,8 @@ anomalously without a `data` entry. After the dump artifacts upload
 successfully it rolls `unreleased:` into a stamped release and publishes
 `dumps/changelog.json` next to the dump (also served by `GET /v1/changelog`
 and summarized in the MCP `get_server_capabilities` changelog section).
-Commit the rewritten changelog files after each push — the next push diffs
-against the committed state.
+Include the rewritten changelog files in the release PR after the restore.
+The next push compares the changelog against the committed state.
 
 ## Public download checks
 
@@ -186,10 +192,10 @@ metadata, HTTP status and SQL sizes, compares recorded hashes, and verifies
 that the latest pointers agree with the newest release. It uses HEAD for
 SQL, so the check does not download or rehash the multi-gigabyte archives.
 After all checks pass, the push writes `frontend/scripts/published-dumps.json`
-for prerendering. Once the restored public API serves this release, run
-`npm run capture:insights` from `frontend/` to refresh the three public data pages.
-Commit the JSON files in `frontend/client/data/` together with the verified
-downloads, generated changelog and docs. The [frontend guide](../frontend/README.md#public-pages-and-search)
+for prerendering. The restore refreshes the three public data pages automatically.
+Commit the JSON files in `frontend/client/data/` together with
+`frontend/scripts/published-dumps.json`, the generated changelog and docs.
+The [frontend guide](../frontend/README.md#public-pages-and-search)
 describes the checks and the separate, dated CSV sample.
 Run the same read-only check separately with the R2 credentials exported.
 
@@ -198,6 +204,13 @@ bulk/.venv/bin/python3 bulk/r2_publish.py verify-public
 ```
 
 ## Failure recovery
+
+- **Restore succeeded but the figures failed (exit 3).** The script tries up to
+  three times, 35 seconds apart. If the API still reports a different release
+  hash, it retries every five minutes for up to an additional hour. Check
+  any local edits in `frontend/client/data/` before retrying. Once you resolve
+  the error, run only `npm --prefix frontend run capture:insights` from the
+  release checkout. Do not repeat the upload or database restore.
 
 - Push fails **before pointer promotion**. Check the dated files if uploads
   already started. Fix the cause and rerun the script.

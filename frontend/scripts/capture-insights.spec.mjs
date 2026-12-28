@@ -3,6 +3,9 @@ import index from "../client/data/agreement-index.json" with { type: "json" };
 import trends from "../client/data/ownership.json" with { type: "json" };
 import leaders from "../client/data/leaderboards.json" with { type: "json" };
 import { capture } from "./capture-insights.mjs";
+import { releaseDefines } from "./published-release.ts";
+
+const [release] = JSON.parse(releaseDefines.__PUBLISHED_RELEASE__).releases;
 
 function side({ top_by_count, years }) {
   return {
@@ -12,8 +15,9 @@ function side({ top_by_count, years }) {
   };
 }
 
-function api({ stale, dealTypes = index.dealTypes } = {}) {
+function api({ stale, dealTypes = index.dealTypes, published = release } = {}) {
   const responses = {
+    "changelog.json": { releases: [published] },
     "agreements-summary": index.summary,
     "agreements-status-summary": index.status,
     "agreements-deal-types-summary": dealTypes,
@@ -35,6 +39,13 @@ describe("release figures", () => {
 
   it("rejects a single stale response", async () => {
     await expect(capture(api({ stale: "agreement-trends" }))).rejects.toThrow("Wrong release");
+  });
+
+  it("rejects public metadata from a different upload, even with matching counts", async () => {
+    await expect(capture(api({ published: { ...release, dump_key: "dumps/other.sql.gz" } })))
+      .rejects.toThrow("Wrong dump in public changelog");
+    await expect(capture(api({ published: { ...release, dump_sha256: "0".repeat(64) } })))
+      .rejects.toThrow("Wrong release in public changelog");
   });
 
   it("catches misdated rows even when the headline total still matches", async () => {
