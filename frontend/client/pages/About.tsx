@@ -223,6 +223,16 @@ export default function About() {
           >
             <SectionHeader title="Contributing" id="contributing-heading" />
             <p className="prose-copy mt-4">
+              <Link to="/feedback" className="underline underline-offset-2">
+                Send feedback
+              </Link>{" "}
+              to report a data error or suggest an improvement.{" "}
+              <Link to="/support" className="underline underline-offset-2">
+                Support Pandects
+              </Link>{" "}
+              to help cover hosting and data processing costs.
+            </p>
+            <p className="prose-copy mt-4">
               You can contribute on{" "}
               <ExternalLink
                 href={GITHUB_URL}
@@ -243,10 +253,6 @@ export default function About() {
               </li>
               <li>
                 Make defined terms searchable, including those in appendices.
-              </li>
-              <li>
-                Build a tool to help practitioners assess whether a deal term
-                reflects market practice.
               </li>
             </ul>
           </section>
