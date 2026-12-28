@@ -5,6 +5,7 @@ import type { SearchResult } from "@shared/sections";
 import { createEmptySearchFilters } from "@/lib/url-params";
 import { keywordHighlightPattern, literalTermsPattern } from "./Highlight";
 import { validateKeywordQuery } from "./keyword-query";
+import { savedSpans } from "./saved-passages";
 import { previewStart } from "./ResultBits";
 import {
   FACET_GROUP_FIELDS,
@@ -92,6 +93,7 @@ describe("facet group counts and reset", () => {
     const keywordOnly = { ...createEmptySearchFilters(), text_query: "indemnification" };
     expect(hasAnySearchFilter(keywordOnly, "tax")).toBe(false);
     expect(hasAnySearchFilter(keywordOnly, "transactions")).toBe(true);
+    expect(describeSearch("transactions", createEmptySearchFilters(), {})).toBe("All deals");
     expect(describeSearch("tax", keywordOnly, {})).toBe("Tax · No filters");
     expect(useActiveChips(keywordOnly, "tax", {})).toEqual([]);
     expect(useActiveChips(keywordOnly, "sections", {}).map((chip) => chip.key)).toEqual(["q"]);
@@ -132,7 +134,7 @@ describe("section text and grouping", () => {
     expect(collapseTaxonomyPath(["Termination", "Termination Fee"])).toEqual(["Termination", "Termination Fee"]);
   });
 
-  it("groups consecutive hits from one deal and hides empty sections", () => {
+  it("groups hits by the first occurrence of each deal and hides empty sections", () => {
     const groups = groupSectionResults(
       [
         section({ section_uuid: "1", agreement_uuid: "A" }),
@@ -143,15 +145,15 @@ describe("section text and grouping", () => {
       ],
       11,
     );
-    expect(groups.map((g) => g.agreementUuid)).toEqual(["A", "B", "A"]);
+    expect(groups.map((g) => g.agreementUuid)).toEqual(["A", "B"]);
     expect(groups[0].lead?.result.section_uuid).toBe("1");
     expect(groups[0].lead?.position).toBe(11);
-    expect(groups[0].more.map((i) => i.result.section_uuid)).toEqual(["2"]);
+    expect(groups[0].more.map((i) => i.result.section_uuid)).toEqual(["2", "5"]);
     expect(groups[0].empty.map((i) => i.result.section_uuid)).toEqual(["3"]);
     // A run of only empty sections has no lead card.
     expect(groups[1].lead).toBeNull();
     expect(groups[1].empty).toHaveLength(1);
-    expect(groups[2].lead?.position).toBe(15);
+    expect(groups[0].more[1].position).toBe(15);
   });
 
   it("treats redacted sections as gated, not empty", () => {
@@ -166,6 +168,32 @@ describe("section text and grouping", () => {
     expect(cleanSnippet("...failure. 77 908fdb16-cc24-11f1-9296-be44a5e954c7 (c) Reverse Fee...")).toBe(
       "...failure. (c) Reverse Fee...",
     );
+  });
+});
+
+describe("saved passage offsets", () => {
+  const point = (offset: number, key = "s/1") => ({ kind: "paragraph", key, offset });
+  const passage = (quote: string, start = point(10), end = point(13)) => ({
+    context: { quote, location: { region: "body", start, end } },
+  });
+
+  it("places a bookmark on the third repeated word in the saved paragraph", () => {
+    const item = groupSectionResults([section({
+      xml: "<text>the the the the</text><text>the   the the the</text>",
+    })])[0].lead!;
+    expect(savedSpans(item, [passage("the")])).toEqual([{ start: 24, end: 27 }]);
+    expect(savedSpans(item, [passage("the", point(11), point(14))])).toEqual([]);
+    expect(savedSpans(item, [passage("the", point(0, "s/9"), point(3, "s/9"))])).toEqual([]);
+  });
+
+  it("decodes entities and validates both ends of a multi-paragraph quote", () => {
+    const item = groupSectionResults([section({
+      xml: "<text>A &amp; B</text><text>Buyer pays</text>",
+    })])[0].lead!;
+    const fav = passage("& B Buyer", point(2, "s/0"), point(5));
+    expect(savedSpans(item, [fav])).toEqual([{ start: 2, end: 11 }]);
+    expect(savedSpans({ ...item, redacted: true }, [fav])).toEqual([]);
+    expect(savedSpans({ ...item, text: "Changed" }, [fav])).toEqual([]);
   });
 });
 

@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Locks the rendered markup of the taxonomy page: search results (order,
- * level badges and match highlighting), the tree view and the tile view.
+ * Locks the grouped taxonomy matches, highlighting, tree and tile views.
  */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";

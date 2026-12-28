@@ -1,7 +1,11 @@
-import { useId, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Check, ChevronDown, ChevronRight, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ReferenceLink } from "@/components/ui/reference-link";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { withDescendantIds } from "@/lib/clause-type-index";
 import type { ClauseTypeNode, ClauseTypeTree } from "@/lib/clause-types";
 
@@ -111,7 +115,7 @@ function searchLeaves(
   for (const [key, value] of Object.entries(tree)) {
     if (isLeaf(value)) {
       const id = nodeIdOf(value);
-      if (id && (key.toLowerCase().includes(needle) || path.join(" ").toLowerCase().includes(needle))) {
+      if (id && ([...path, key].join(" ").toLowerCase().includes(needle) || id.toLowerCase().includes(needle))) {
         matches.push({ key, id, path, chain: [...chain, value] });
       }
     } else {
@@ -133,8 +137,12 @@ export interface NestedCheckboxTreeProps {
   noun: string;
   /** Clears the whole selection. */
   onClear?: () => void;
+  onDone?: () => void;
+  taxonomyHref?: string;
   className?: string;
 }
+
+const activeRule = "relative before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:bg-vermilion";
 
 /**
  * Searchable taxonomy tree: a type-ahead over leaf labels, a browsable tree
@@ -147,22 +155,40 @@ export function NestedCheckboxTree({
   labelById,
   noun,
   onClear,
+  onDone,
+  taxonomyHref,
   className,
 }: NestedCheckboxTreeProps) {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const [searchTerm, setSearchTerm] = useState("");
   const [highlighted, setHighlighted] = useState(0);
   const listId = useId();
+  const searchField = useRef<HTMLInputElement>(null);
   const selected = useMemo(() => new Set(selectedValues), [selectedValues]);
   // A selected parent covers its descendants, so their boxes show as checked.
   const covered = useMemo(
     () => new Set(withDescendantIds(data, selectedValues)),
     [data, selectedValues],
   );
-  const matches = useMemo(
+  const hits = useMemo(
     () => (searchTerm.trim() ? searchLeaves(data, searchTerm.trim()) : []),
     [data, searchTerm],
   );
+  const matches = hits.filter(({ path }) => !folded.has(path[0]));
+  const indexByHit = new Map(matches.map((match, index) => [match, index]));
+  // Keep earlier selections removable without repeating a visible checked row.
+  const chips = onDone
+    ? selectedValues.filter((id) => !matches.some((match) => match.id === id))
+    : selectedValues;
+
+  const changeSearch = (value: string) => {
+    setSearchTerm(value);
+    setFolded(new Set());
+    setHighlighted(0);
+    const list = document.getElementById(listId);
+    if (list) list.scrollTop = 0;
+  };
 
   const toggle = (chain: readonly TreeValue[]) => {
     for (const id of idsToToggle(chain, selected)) onToggle(id);
@@ -174,7 +200,7 @@ export function NestedCheckboxTree({
     if (event.key === "Escape" && searchTerm) {
       // Clear the query first; a second Escape closes the popover.
       event.stopPropagation();
-      setSearchTerm("");
+      changeSearch("");
       return;
     }
     if (matches.length === 0) return;
@@ -203,7 +229,7 @@ export function NestedCheckboxTree({
         const value = tree[key];
         const chain = [...parents, value];
         const expandKey = [...path, key].join(".");
-        const indent = level === 0 ? "" : "ml-5";
+        const indent = level === 0 ? "" : "ml-4 sm:ml-5";
         if (isLeaf(value)) {
           const id = nodeIdOf(value);
           if (!id) return null;
@@ -211,17 +237,18 @@ export function NestedCheckboxTree({
             <label
               key={expandKey}
               className={cn(
-                "flex cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent/60 focus-within:bg-accent/60",
+                "flex min-h-11 cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent/60 focus-within:bg-accent/60 md:min-h-9",
                 indent,
+                covered.has(id) && [activeRule, "font-semibold text-primary"],
               )}
             >
               <input
                 type="checkbox"
                 checked={covered.has(id)}
                 onChange={() => toggle(chain)}
-                className="mt-0.5 h-4 w-4 shrink-0 rounded border-input accent-primary"
+                className="size-4 shrink-0 rounded border-input accent-primary"
               />
-              <span className="text-foreground">{key}</span>
+              <span className="wrap-anywhere">{key}</span>
             </label>
           );
         }
@@ -232,11 +259,11 @@ export function NestedCheckboxTree({
         const children = childrenOf(value);
         return (
           <div key={expandKey} className={indent}>
-            <div className="flex items-center gap-1 rounded-md px-1 py-1 text-sm hover:bg-accent/50">
+            <div className={cn("flex items-center gap-1 rounded-sm px-1 text-sm hover:bg-accent/50", allSelected && activeRule)}>
               <button
                 type="button"
                 onClick={() => setExpanded((prev) => ({ ...prev, [expandKey]: !prev[expandKey] }))}
-                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring md:size-8"
                 aria-expanded={isOpen}
                 aria-label={isOpen ? `Collapse ${key}` : `Expand ${key}`}
               >
@@ -246,7 +273,7 @@ export function NestedCheckboxTree({
                   <ChevronRight className="h-4 w-4" aria-hidden="true" />
                 )}
               </button>
-              <label className="flex flex-1 cursor-pointer items-center gap-2">
+              <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 md:min-h-9">
                 <input
                   type="checkbox"
                   checked={allSelected}
@@ -256,7 +283,7 @@ export function NestedCheckboxTree({
                   onChange={() => toggle(chain)}
                   className="h-4 w-4 shrink-0 rounded border-input accent-primary"
                 />
-                <span className="font-medium text-foreground">{key}</span>
+                <span className={cn("wrap-anywhere", level === 0 ? "font-semibold" : "font-medium", allSelected && "text-primary")}>{key}</span>
               </label>
             </div>
             {isOpen && children ? <div>{renderTree(children, level + 1, [...path, key], chain)}</div> : null}
@@ -266,63 +293,104 @@ export function NestedCheckboxTree({
 
   return (
     <div className={cn("flex min-h-0 flex-col gap-3", className)}>
-      <div className="relative">
+      <div className="relative shrink-0">
         <Search
           className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
           aria-hidden="true"
         />
         <input
+          ref={searchField}
           type="text"
           value={searchTerm}
-          onChange={(event) => {
-            setSearchTerm(event.target.value);
-            setHighlighted(0);
-          }}
+          onChange={(event) => changeSearch(event.target.value)}
           onKeyDown={onSearchKeyDown}
           aria-label={`Search ${noun}`}
           aria-controls={listId}
           aria-activedescendant={matches[highlighted] ? matchId(highlighted) : undefined}
           placeholder={`Search ${noun}…`}
-          className="block h-10 w-full rounded-md border border-input bg-background pl-9 pr-3 text-base placeholder:text-muted-foreground focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
+          className="block h-11 w-full rounded-md border border-input bg-background pl-9 pr-10 text-base placeholder:text-muted-foreground focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring md:h-10 md:text-sm"
         />
+        {searchTerm ? (
+          <button
+            type="button"
+            aria-label="Clear clause type search"
+            className="absolute right-0 top-0 inline-flex size-11 items-center justify-center text-muted-foreground hover:text-foreground md:size-10"
+            onClick={() => {
+              changeSearch("");
+              searchField.current?.focus();
+            }}
+          >
+            <X className="size-4" aria-hidden="true" />
+          </button>
+        ) : null}
       </div>
 
       <div id={listId} className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
         {searchTerm.trim() ? (
-          matches.length === 0 ? (
+          hits.length === 0 ? (
             <p className="px-2 py-6 text-center text-sm text-muted-foreground">
               No {noun} match “{searchTerm.trim()}”.
             </p>
           ) : (
             <ul aria-label={`Matching ${noun}`}>
-              {matches.map((match, index) => {
+              {hits.map((match, i) => {
                 const isSelected = covered.has(match.id);
+                const index = indexByHit.get(match);
+                const previous = hits[i - 1]?.path;
+                const [family, ...groups] = match.path;
+                const isFirst = family && previous?.[0] !== family;
+                const isFolded = folded.has(family);
+                if (isFolded && !isFirst) return null;
                 return (
-                  <li key={`${match.path.join(".")}.${match.key}`}>
-                    <button
-                      type="button"
-                      id={matchId(index)}
-                      aria-pressed={isSelected}
-                      onClick={() => toggle(match.chain)}
-                      onMouseEnter={() => setHighlighted(index)}
-                      className={cn(
-                        "flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
-                        index === highlighted && "bg-accent",
-                      )}
-                    >
-                      <Check
-                        className={cn("mt-0.5 h-4 w-4 shrink-0 text-primary", !isSelected && "invisible")}
-                        aria-hidden="true"
-                      />
-                      <span className="flex min-w-0 flex-col">
-                        <span className="wrap-break-word text-foreground">{match.key}</span>
-                        {match.path.length > 0 ? (
-                          <span className="wrap-break-word text-xs text-muted-foreground">
-                            {match.path.join(" › ")}
-                          </span>
-                        ) : null}
-                      </span>
-                    </button>
+                  <li key={JSON.stringify([...match.path, match.key])}>
+                    {isFirst ? (
+                      <button
+                        type="button"
+                        className={cn(
+                          "flex min-h-11 w-full items-center gap-2 rounded-sm text-left text-sm font-semibold hover:bg-muted/60 md:min-h-9",
+                          i > 0 && "mt-3 border-t border-border pt-2",
+                        )}
+                        aria-expanded={!isFolded}
+                        onClick={() => {
+                          const next = new Set(folded);
+                          if (isFolded) next.delete(family);
+                          else next.add(family);
+                          setFolded(next);
+                          setHighlighted(0);
+                        }}
+                      >
+                        <ChevronRight className={cn("size-4 shrink-0", !isFolded && "rotate-90")} aria-hidden="true" />
+                        {family}
+                      </button>
+                    ) : null}
+                    {index !== undefined ? (
+                      <div className={family ? "ml-5" : undefined}>
+                        {groups.map((group, j) => {
+                          if (match.path.slice(0, j + 2).every((part, k) => previous?.[k] === part)) return null;
+                          return (
+                            <div key={j} className="py-2 pl-1 text-sm font-medium wrap-anywhere text-muted-foreground">
+                              {group}
+                            </div>
+                          );
+                        })}
+                        <button
+                          type="button"
+                          id={matchId(index)}
+                          aria-pressed={isSelected}
+                          onClick={() => toggle(match.chain)}
+                          onMouseEnter={() => setHighlighted(index)}
+                          className={cn(
+                            "flex min-h-11 items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:min-h-9",
+                            groups.length ? "ml-2 w-[calc(100%-0.5rem)]" : "w-full",
+                            index === highlighted && "bg-muted/60",
+                            isSelected && [activeRule, "font-semibold text-primary"],
+                          )}
+                        >
+                          <span className="min-w-0 flex-1 wrap-anywhere">{match.key}</span>
+                          {isSelected ? <Check className="size-4 shrink-0" aria-hidden="true" /> : null}
+                        </button>
+                      </div>
+                    ) : null}
                   </li>
                 );
               })}
@@ -333,24 +401,26 @@ export function NestedCheckboxTree({
         )}
       </div>
 
-      {selectedValues.length > 0 ? (
-        <div className="border-t border-border pt-3">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-muted-foreground">
-              Selected ({selectedValues.length})
-            </span>
-            {onClear ? (
-              <button
-                type="button"
-                onClick={onClear}
-                className="text-xs font-medium text-primary hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                Clear
-              </button>
-            ) : null}
-          </div>
-          <div className="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">
-            {selectedValues.map((value) => {
+      {chips.length > 0 ? (
+        <div className="shrink-0 border-t border-border pt-2">
+          {!onDone ? (
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-muted-foreground">
+                Selected ({selectedValues.length})
+              </span>
+              {onClear ? (
+                <button
+                  type="button"
+                  onClick={onClear}
+                  className="text-xs font-medium text-primary hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  Clear
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+          <div className="flex max-h-16 flex-wrap gap-1.5 overflow-y-auto">
+            {chips.map((value) => {
               const label = labelById?.[value] ?? "Unknown clause type";
               return (
                 <button
@@ -368,14 +438,31 @@ export function NestedCheckboxTree({
           </div>
         </div>
       ) : null}
+      {onDone ? (
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-2 text-sm">
+          {taxonomyHref ? (
+            <ReferenceLink to={taxonomyHref} className="py-2 text-xs font-medium text-primary hover:underline">
+              View taxonomy
+            </ReferenceLink>
+          ) : null}
+          <div className="ml-auto flex items-center gap-2">
+            {onClear && selectedValues.length ? (
+              <Button size="sm" variant="ghost" type="button" onClick={onClear} className="px-1.5 text-muted-foreground">Clear</Button>
+            ) : null}
+            <Button size="sm" type="button" onClick={onDone} className="h-11 md:h-9">
+              {selectedValues.length ? `Done (${selectedValues.length})` : "Done"}
+            </Button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
 
-export interface NestedCheckboxFilterProps extends Omit<NestedCheckboxTreeProps, "className"> {
-  /** Accessible name and visible label of the trigger. */
+export interface NestedCheckboxFilterProps extends Omit<NestedCheckboxTreeProps, "className" | "onDone"> {
+  /** Dialog title and accessible name for a selected filter. */
   label: string;
-  /** Text when nothing is selected, e.g. "All clause types". */
+  /** Text when nothing is selected, e.g. "Choose clause types". */
   placeholder: string;
   isLoading?: boolean;
   disabled?: boolean;
@@ -383,7 +470,7 @@ export interface NestedCheckboxFilterProps extends Omit<NestedCheckboxTreeProps,
   triggerClassName?: string;
 }
 
-/** Trigger button + popover around `NestedCheckboxTree`. */
+/** Show the same picker in a desktop popover and a bottom sheet on phones. */
 export function NestedCheckboxFilter({
   label,
   placeholder,
@@ -402,42 +489,69 @@ export function NestedCheckboxFilter({
         ? (labelById?.[selectedValues[0]] ?? "1 selected")
         : `${labelById?.[selectedValues[0]] ?? "1 type"} +${selectedValues.length - 1}`;
 
+  const isMobile = useIsMobile();
+  const sheetTitle = useRef<HTMLHeadingElement>(null);
+  const trigger = (
+    <button
+      type="button"
+      disabled={disabled}
+      aria-label={selectedValues.length ? `${label}: ${summary}` : placeholder}
+      className={cn(
+        "flex h-11 w-full min-w-0 items-center justify-between gap-2 rounded-lg border border-input bg-background px-3 text-left text-sm text-foreground transition-colors md:h-10",
+        "hover:bg-accent/40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50",
+        triggerClassName,
+      )}
+    >
+      <span className="truncate">{isLoading && selectedValues.length === 0 ? "Loading…" : summary}</span>
+      <ChevronDown
+        className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")}
+        aria-hidden="true"
+      />
+    </button>
+  );
+
+  const tree = <NestedCheckboxTree {...treeProps} onDone={() => setOpen(false)} className="min-h-0 flex-auto" />;
+  // Radix handles Escape before the search input can clear its text.
+  const onEscapeKeyDown = (event: globalThis.KeyboardEvent) => {
+    if (event.target instanceof HTMLInputElement && event.target.type === "text" && event.target.value) {
+      event.preventDefault();
+    }
+  };
   return (
     <div className={className}>
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            disabled={disabled}
-            aria-label={`${label}: ${summary}`}
-            className={cn(
-              "flex h-10 w-full min-w-0 items-center justify-between gap-2 rounded-lg border border-input bg-background px-3 text-left text-sm text-foreground transition-colors",
-              "hover:bg-accent/40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50",
-              selectedValues.length === 0 && "text-muted-foreground",
-              triggerClassName,
-            )}
-          >
-            <span className="truncate">{isLoading && selectedValues.length === 0 ? "Loading…" : summary}</span>
-            <ChevronDown
-              className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")}
-              aria-hidden="true"
-            />
-          </button>
-        </PopoverTrigger>
-        <PopoverContent
-          align="start"
-          aria-label={label}
-          onEscapeKeyDown={(event) => {
-            // Radix handles Escape before the search input can clear its text.
-            if (event.target instanceof HTMLInputElement && event.target.type === "text" && event.target.value) {
+      {isMobile ? (
+        <Sheet open={open} onOpenChange={setOpen}>
+          <SheetTrigger asChild>{trigger}</SheetTrigger>
+          <SheetContent
+            side="bottom"
+            aria-describedby={undefined}
+            onEscapeKeyDown={onEscapeKeyDown}
+            onOpenAutoFocus={(event) => {
+              // Keep the keyboard off the list until the user starts a search.
               event.preventDefault();
-            }
-          }}
-          className="flex max-h-[min(32rem,var(--radix-popover-content-available-height))] w-[min(28rem,calc(100vw-2rem))] flex-col p-3"
-        >
-          <NestedCheckboxTree {...treeProps} className="min-h-0 flex-1" />
-        </PopoverContent>
-      </Popover>
+              sheetTitle.current?.focus();
+            }}
+            className="flex h-[min(38rem,92dvh)] flex-col gap-3 overflow-hidden rounded-t-2xl px-4 pt-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+          >
+            <SheetTitle ref={sheetTitle} tabIndex={-1} className="-mx-4 shrink-0 border-b px-5 py-4 pr-14 text-base">
+              {label}
+            </SheetTitle>
+            {tree}
+          </SheetContent>
+        </Sheet>
+      ) : (
+        <Popover open={open} onOpenChange={setOpen}>
+          <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+          <PopoverContent
+            align="start"
+            aria-label={label}
+            onEscapeKeyDown={onEscapeKeyDown}
+            className="flex max-h-[min(35rem,var(--radix-popover-content-available-height))] w-[min(28rem,calc(100vw-2rem))] flex-col p-3"
+          >
+            {tree}
+          </PopoverContent>
+        </Popover>
+      )}
     </div>
   );
 }

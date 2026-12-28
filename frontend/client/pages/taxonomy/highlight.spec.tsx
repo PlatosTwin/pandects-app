@@ -15,15 +15,15 @@ describe("highlightTaxonomyLabel", () => {
 
   it("matches across punctuation and case and keeps the original text", () => {
     expect(html("Annual CAP-EX", "capex")).toBe(
-      '<span>Annual </span><span class="rounded-sm bg-primary/10 font-semibold text-foreground">CAP-EX</span>',
+      '<span>Annual </span><span class="search-hit font-medium">CAP-EX</span>',
     );
   });
 
   it("highlights every match and keeps the text between and after them", () => {
     expect(html("Cap; cap table", "cap")).toBe(
-      '<span class="rounded-sm bg-primary/10 font-semibold text-foreground">Cap</span>' +
+      '<span class="search-hit font-medium">Cap</span>' +
         "<span>; </span>" +
-        '<span class="rounded-sm bg-primary/10 font-semibold text-foreground">cap</span>' +
+        '<span class="search-hit font-medium">cap</span>' +
         "<span> table</span>",
     );
   });

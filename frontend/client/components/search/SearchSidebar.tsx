@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState, type ReactNode } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, PanelLeftClose } from "lucide-react";
 import {
   ACQUIRER_TYPE_OPTIONS,
   ATTITUDE_OPTIONS,
@@ -20,6 +20,7 @@ import { ValueRangeFilter, YearRangeFilter } from "@/pages/search/RangeFacets";
 import {
   FACET_GROUP_FIELDS,
   countActiveFilters,
+  countRailFilters,
   facetGroupsForMode,
   resetFieldsPatch,
   type FacetGroupId,
@@ -46,6 +47,7 @@ export interface SearchSidebarProps {
   loadAcquirerOptions?: (query: string) => Promise<string[]>;
   /** "rail": sticky desktop column with its own scroll; "sheet": inside the mobile sheet. */
   variant?: "rail" | "sheet";
+  onCollapse?: () => void;
   /** Shown above the groups (e.g. a filter-options load error). */
   notice?: ReactNode;
   className?: string;
@@ -87,17 +89,16 @@ function FacetGroup({
           className="flex min-h-10 flex-1 items-center gap-2 rounded-md px-1 text-left text-sm font-semibold tracking-tight text-foreground hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
           aria-controls={`facet-group-${id}`}
         >
-          <ChevronDown
-            className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", !open && "-rotate-90")}
-            aria-hidden="true"
-          />
           <span>{title}</span>{" "}
           {activeCount > 0 ? (
-            <span className="rounded-full bg-primary/10 px-1.5 text-xs font-medium tabular-nums text-primary">
-              {activeCount}
-              {" "}<span className="sr-only">active</span>
+            <span className="size-1.5 rounded-full bg-vermilion">
+              <span className="sr-only">{activeCount} active</span>
             </span>
           ) : null}
+          <ChevronDown
+            className={cn("ml-auto size-3.5 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")}
+            aria-hidden="true"
+          />
         </CollapsibleTrigger>
         {activeCount > 0 ? (
           <button
@@ -119,8 +120,7 @@ function FacetGroup({
 
 /**
  * Faceted filters, grouped (Deal · Parties · Counsel · Advanced; Tax mode
- * adds a Tax clauses group). Each group header shows how many of its
- * filters are active and resets just that group.
+ * adds a Tax clauses group). A dot marks groups with active filters.
  */
 export function SearchSidebar({
   mode,
@@ -137,6 +137,7 @@ export function SearchSidebar({
   loadTargetOptions,
   loadAcquirerOptions,
   variant = "rail",
+  onCollapse,
   notice,
   className,
 }: SearchSidebarProps) {
@@ -364,10 +365,26 @@ export function SearchSidebar({
     <aside
       aria-label="Filters"
       className={cn(
-        "sticky top-[calc(4rem+var(--search-bar-h,0px))] hidden h-[calc(100vh-4rem-var(--search-bar-h,0px))] w-64 shrink-0 self-start overflow-y-auto overscroll-contain border-r border-border bg-muted/50 pb-8 pt-1 lg:block xl:w-72 2xl:w-80",
+        "sticky top-[calc(4rem+var(--search-bar-h,0px))] hidden h-[calc(100vh-4rem-var(--search-bar-h,0px))] w-64 shrink-0 self-start overflow-y-auto overscroll-contain border-r border-border bg-muted/40 pb-8 lg:block xl:w-72 2xl:w-80",
         className,
       )}
     >
+      <div className="mx-4 flex min-h-14 items-center gap-3 border-b border-border pl-1">
+        <h2 className="text-sm font-semibold">Filters</h2>
+        {countRailFilters(filters, mode) > 0 && (
+          <button type="button" className="ml-auto text-xs font-medium text-primary hover:underline"
+            aria-label="Clear sidebar filters"
+            onClick={() => onPatchFilters(resetFieldsPatch(groups.flatMap(group => FACET_GROUP_FIELDS[group])))}>
+            Clear filters
+          </button>
+        )}
+        {onCollapse && (
+          <button type="button" aria-label="Collapse filters" title="Collapse filters"
+            onClick={onCollapse} className="ml-auto grid size-9 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground">
+            <PanelLeftClose className="size-4" aria-hidden="true" />
+          </button>
+        )}
+      </div>
       {body}
     </aside>
   );
