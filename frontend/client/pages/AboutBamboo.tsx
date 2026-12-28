@@ -46,61 +46,95 @@ function timing(start: number, duration: number) {
   return { "--start": `${start}ms`, "--duration": `${duration}ms` } as CSSProperties;
 }
 
-type Brushstroke = {
-  from: [number, number];
-  to: [number, number];
-  width: number;
-  start: number;
-};
+type Point = [number, number];
 
-// Draw in local coordinates so every wash follows its own brush direction.
-function brush({ from: [x, y], to: [u, v], width }: Brushstroke) {
+// Each brush mark has a 100-unit axis from its base to its tip.
+// Negative widths flip the curve of a leaf.
+function brush([x, y]: Point, [u, v]: Point, width: number) {
   const angle = Math.atan2(v - y, u - x) * 180 / Math.PI;
-  return `translate(${x} ${y}) rotate(${angle}) scale(${Math.hypot(u - x, v - y) / 100} ${width / 16})`;
+  return `translate(${x} ${y}) rotate(${angle}) scale(${Math.hypot(u - x, v - y) / 100} ${width / 20})`;
 }
 
-function Cane(props: Brushstroke) {
+type Mark = {
+  start: number;
+  duration: number;
+  width: number;
+};
+
+function Line({ d, start, duration, width }: Mark & { d: string }) {
   return (
-    <g transform={brush(props)} style={timing(props.start, 340)}>
-      <path className="trace" pathLength="1" strokeWidth="1.15"
-        d="M0-8.1 Q23-6.9 46-7.2 L82-7.7 Q95-8 97-9" />
-      <path className="trace" pathLength="1" strokeWidth=".8"
-        d="M2 8 Q24 6 77 6.8 L96 8" />
-      <g className="wash">
-        <path fill="url(#bamboo-cane)" d="M0-8 Q53-6 97-9 Q94-3 97 8 Q51 5 0 8 Q3 0 0-8" />
-        <path opacity=".46" d="M3-7.9L39-7 12-6 70-6.6 6-5ZM55-6L96-8.4 95-5 89-6ZM1 5Q25 4 59 5L8 6.8Z" />
-        <path className="paper" opacity=".52" d="M5-3L45-3.6 26-3 87-4 31-2.6ZM18 1.5L95 0 85 1 93 1.2 58 1.4 49 2ZM52 2L89 2.4 80 3Z" />
-        <path opacity=".36" d="M9-4L49-5 25-4ZM51 3L96 3 95 4ZM33 6L96 5.4 95 7Z" />
-      </g>
-      <g className="joint">
-        <path d="M96-8Q100-4 98 5L96 9 99 11Q102 6 101-4L100-9 97-10Z" />
-        <path d="M96-7Q99-11 106-13L100-9 104-8 98-7M98 7Q103 9 105 13L100 10 94 11Z" />
-        <path className="paper" opacity=".76" d="M97-7Q100-1 97 7Q98 1 97-7" />
+    <path className="trace" pathLength="1" strokeWidth={width}
+      style={timing(start, duration)} d={d} />
+  );
+}
+
+type Brushstroke = Mark & { from: Point; to: Point };
+
+function Wash({ from, to, width, start, duration, down }: Brushstroke & { down?: boolean }) {
+  return (
+    <g transform={brush(from, to, width)}>
+      <g className={down ? "wash return" : "wash"} style={timing(start, duration)}>
+        <path fill="url(#bamboo-cane)" d="M0-10Q34-8.2 66-8.9L97-10Q95-3 97 9.5L88 9 90 8.5 77 8.8Q38 7.5 0 10Q2 1 0-10" />
+        <path opacity=".56" d="M0-10L48-8.6 17-8 73-8.5 56-7.5 23-7.2 4-6.1ZM78-9L97-10 96-6 93-7 92-6.7Z" />
+        <path opacity=".21" d="M0-7.6L70-7 12-5.9 78-6.3 4-4.7 3-3.2ZM45 6.6L94 5.5 97 9.5 70 8Z" />
+        <path opacity=".38" d="M3 6L47 7 8 7.6 1 9ZM8-4L52-5 20-3.9ZM57-4.2L96-7 95-5.5ZM61 4L91 4.7 85 5.1Z" />
+        <path className="paper" opacity=".43" d="M5-3L26-3.6 19-3 80-4 22-2.4ZM7 2L42 .3 30 1.6 92 .5 45 2.4 41 2.2 43 1.8ZM55 2.6L84 2.2 88 3.2Z" />
+        <path className="paper" opacity=".32" d="M3 4L12 2.5 10 3.7 59 3.5 21 4.8ZM34-8L66-8.2 48-7.8ZM70 6L95 5.1 81 6.2Z" />
+        <path opacity=".27" d="M2-5Q24-2 31-4L37-3 49-4 60-3 94-6 79-3 96-3 93-1 61-2 50-1 46-1.5 13 0 24-1 4 0Z" />
+        <path opacity=".45" d="M86-5l2 1-2 .5ZM88-4l3 1.3-2 1ZM92-2l2 .4-1 1ZM8 3l1 .4-1 1ZM7-4l2 .7-3 .3Z" />
+        <path opacity=".4" d="M94-9L91-5 96-8 93 1 95-2 96 6 96-7ZM2-8L4-6 1 0 2 6 5 8 1 9Z" />
       </g>
     </g>
   );
 }
 
-function Twig({ d, start, width = 1.5 }: { d: string; start: number; width?: number }) {
-  return <path className="trace" pathLength="1" style={timing(start, 260)} d={d} strokeWidth={width} />;
+function Joint({ at, width, start, tilt }: { at: Point; width: number; start: number; tilt: number }) {
+  return (
+    <g transform={`translate(${at.join(" ")}) rotate(${tilt}) scale(${width / 20})`}>
+      <g className="wash" style={timing(start, 120)}>
+        <path d="M-13 1Q-10-3-7-2Q0 .2 8-1L12-3Q14 .5 10 1Q3 3-5 1.2L-10 1.5Z" />
+        <path opacity=".65" d="M-11 3Q-4 2 5 3L12 1 9 4 7 3Q0 5-8 3Z" />
+        <path d="M-10 2Q-12-5-16-7L-11-5-9-1-5-4-7 0M8 .4Q10-5 15-8L12-3 16-4 10 1M-11 0L-13 5-9 2Z" />
+        <path className="paper" opacity=".86" d="M-10 1Q2 2 10 0Q4 3-10 1Z" />
+      </g>
+    </g>
+  );
 }
 
-// A negative width turns the same brush over for the opposite curve.
-function Leaf(props: Brushstroke & { tone?: number; slender?: boolean }) {
-  const edge = props.slender
-    ? "M0 0C25-9 46-13 65-8L100 0"
-    : "M0 0Q24-17 41-15Q61-17 100 0";
-  const blade = props.slender
-    ? "Q74-2 57 1C26 6 20-1 0 0"
-    : "C76-5 66-2 48-1Q18 2 12-1Z";
+const blades = {
+  arch: {
+    edge: "M0 0Q12-9 21-13Q34-20 53-18L58-17.2 56-18Q79-13 100 0",
+    back: "Q82-5 69-4L74-5 51-2 48-2.3Q26 1 12-1Z",
+    vein: "M6-2Q33-14 50-12L38-10Q53-13 82-6Q47-12 27-6Z",
+  },
+  narrow: {
+    edge: "M0 0Q26-10 44-10.2L42-10.7Q56-11 68-8L100 0",
+    back: "Q75-2 58 2C36 7 17-2 0 0",
+    vein: "M9-1Q51-9 77-5L48-5 54-4Z",
+  },
+  curl: {
+    edge: "M0 0C14-3 18-16 45-16Q61-16 76-9L73-11 87-4 100 0",
+    back: "C76-3 62 2 52 3Q24 4 15-1Z",
+    vein: "M6-1Q46-12 82-4L56-6 59-5Q31-6 6-1",
+  },
+};
+
+function Leaf({ from, to, width, start, duration, shape = "arch", tone = 1, fillAt }: Brushstroke & {
+  shape?: keyof typeof blades;
+  tone?: number;
+  fillAt?: number;
+}) {
+  const { edge, back, vein } = blades[shape];
   return (
-    <g transform={brush(props)} style={timing(props.start, 210)} opacity={props.tone}>
-      <path className="trace" pathLength="1" strokeWidth=".9" d={edge} />
-      <g className="wash">
-        <path fill="var(--leaf)" d={edge + blade} />
-        <path opacity=".42" d="M2 0Q18-5 24-6L16-3Q44-12 69-6Q39-9 29-5L41-6Z" />
-        <path className="paper" opacity=".42" d="M9-2Q39-13 77-5Q45-10 17-3ZM28-2L63-5 41-2Z" />
-        <path opacity=".62" d="M30-1L71-4Q56-1 30-1M58-9Q78-8 100-.3L80-6Z" />
+    <g transform={brush(from, to, width)} opacity={tone}>
+      <Line d={edge} start={start} duration={duration} width={.88} />
+      <g className="wash" style={timing(fillAt ?? start + duration * .28, duration)}>
+        <path fill="var(--leaf)" d={edge + back} />
+        <path opacity=".36" d="M3 0Q19-5 27-7L16-3Q41-11 72-6Q44-9 29-5L41-6Z" />
+        <path className="paper" opacity=".43" d={vein} />
+        <path opacity=".64" d="M32-1L72-4Q59-.4 32-1M55-10Q77-8 100 0L87-4Z" />
+        <path opacity=".28" d="M5-1Q14-6 29-8L25-7 40-9 57-7 35-6 16-2ZM73-6L101 .7 97 .4Z" />
+        <path className="paper" opacity=".5" d="M23-2L61-5 45-3ZM39-1L57-2 52-1ZM60-8L79-6 71-6ZM76-4L92-2 83-2.5Z" />
       </g>
     </g>
   );
@@ -109,95 +143,81 @@ function Leaf(props: Brushstroke & { tone?: number; slender?: boolean }) {
 function Bamboo() {
   return (
     <div className="about-bamboo" aria-hidden="true">
-      <svg viewBox="0 0 244 400" preserveAspectRatio="none" focusable="false">
+      <svg viewBox="0 0 240 610" preserveAspectRatio="none" focusable="false">
         <defs>
-          <linearGradient id="bamboo-cane" x2="0" y2="1">
+          <linearGradient id="bamboo-cane" x2=".025" y2="1">
             <stop stopColor="currentColor" />
-            <stop offset=".26" stopColor="var(--jade)" />
-            <stop offset=".66" stopColor="var(--jade)" stopOpacity=".44" />
-            <stop offset=".9" stopColor="var(--jade)" stopOpacity=".65" />
-            <stop offset="1" stopColor="currentColor" stopOpacity=".8" />
+            <stop offset=".24" stopColor="var(--jade)" />
+            <stop offset=".45" stopColor="var(--jade)" stopOpacity=".69" />
+            <stop offset=".73" stopColor="var(--jade)" stopOpacity=".48" />
+            <stop offset=".92" stopColor="var(--jade)" stopOpacity=".6" />
+            <stop offset="1" stopColor="currentColor" stopOpacity=".85" />
           </linearGradient>
           <linearGradient id="bamboo-leaf" x2=".9" y2=".3">
             <stop stopColor="currentColor" />
-            <stop offset=".64" stopColor="var(--jade)" stopOpacity=".84" />
+            <stop offset=".64" stopColor="var(--jade)" stopOpacity=".81" />
             <stop offset="1" stopColor="currentColor" />
           </linearGradient>
           <linearGradient id="bamboo-shoot" className="shoot" x2=".8" y2=".4">
             <stop stopColor="currentColor" />
             <stop offset="1" stopColor="var(--jade)" />
           </linearGradient>
-          <filter id="bamboo-ink" colorInterpolationFilters="sRGB">
-            <feTurbulence type="fractalNoise" baseFrequency=".51" numOctaves="2" result="grain" />
-            <feDisplacementMap in="SourceGraphic" in2="grain" scale="1.65" xChannelSelector="R" yChannelSelector="G" />
-          </filter>
         </defs>
-        <g filter="url(#bamboo-ink)">
-          <g opacity=".32">
-            <Cane from={[-33, 393]} to={[18, 318]} width={10} start={360} />
-            <Cane from={[18, 318]} to={[66, 246]} width={9} start={720} />
-            <Cane from={[66, 246]} to={[105, 182]} width={7} start={1110} />
-            <Twig d="M104 182l17-17 18-4 19 3" start={1460} />
-            <Twig d="M105 181l6-23 9-10" start={1490} width={1} />
-            <Leaf from={[112, 158]} to={[118, 115]} width={7} start={1570} />
-            <Leaf from={[121, 165]} to={[153, 127]} width={-9} start={1650} slender />
-            <Leaf from={[129, 164]} to={[143, 230]} width={-12} start={1770} />
-            <Leaf from={[138, 162]} to={[200, 182]} width={11} start={1820} slender />
-            <Leaf from={[153, 164]} to={[192, 212]} width={14} start={1910} slender />
-          </g>
 
-          <Cane from={[21, 410]} to={[44, 309]} width={19} start={150} />
-          <Cane from={[44, 309]} to={[61, 216]} width={16} start={620} />
-          <Twig d="M43 309Q36 290 20 284L-3 277" start={630} width={2} />
-          <Leaf from={[23, 285]} to={[-8, 235]} width={-11} start={820} slender />
-          <Leaf from={[18, 284]} to={[-4, 343]} width={13} start={910} tone={.72} />
+        {/* The two edges cross several joints in a single pass. */}
+        <Line d="M8 621Q16 564 20 522L21 518 20.8 515 24 488M25 481Q31 443 33 418L35 402Q38 380 39 355" width={1.6} start={110} duration={630} />
+        <Line d="M60 354Q57 379 54 404L53 409 50 440 46 480M47 487Q42 531 40 543L38 568 31 621" width={1} start={790} duration={495} />
+        <Wash from={[20, 621]} to={[36, 482]} width={24} start={1310} duration={340} />
+        <Joint at={[36, 482]} width={24} tilt={6} start={1650} />
+        <Line d="M46 483l8-11 6-3M51 477l2-9M26 479l-8-6" width={1.3} start={1760} duration={84} />
+        <Wash from={[36, 482]} to={[50, 350]} width={21} start={1870} duration={285} />
+        <Joint at={[50, 350]} width={21} tilt={4} start={2160} />
 
-          <Twig d="M46 310L64 304 85 287 111 276" start={870} width={2.6} />
-          <Twig d="M81 291L97 276 102 261 119 239" start={990} />
-          <Twig d="M107 277L130 267 157 264 181 267 196 273" start={1090} />
-          <Twig d="M130 267L148 254 166 251" start={1170} width={1} />
-          <Twig d="M89 286L108 288 121 300 130 318" start={1210} width={1.2} />
-          <Twig d="M89 286l-4-11-8-9M65 303l2-8 4-6" start={1180} width={0.9} />
-          <Leaf from={[99, 270]} to={[90, 207]} width={14} start={1140} tone={.75} />
-          <Leaf from={[104, 257]} to={[128, 213]} width={-11} start={1280} />
-          <Leaf from={[110, 277]} to={[183, 231]} width={13} start={1360} slender tone={.68} />
-          <Leaf from={[147, 255]} to={[218, 253]} width={10} start={1480} />
-          <Leaf from={[173, 266]} to={[232, 299]} width={9} start={1600} slender tone={.7} />
-          <Leaf from={[151, 265]} to={[178, 348]} width={19} start={1710} />
-          <Leaf from={[155, 266]} to={[212, 328]} width={11} start={1820} slender tone={.82} />
-          <Leaf from={[121, 299]} to={[137, 385]} width={-14} start={1910} slender />
-          <Leaf from={[110, 289]} to={[83, 354]} width={14} start={2000} tone={.73} />
-          <Leaf from={[103, 287]} to={[54, 324]} width={-10} start={2100} />
+        {/* A few leaves now. Pick up the far end of the branch after the next wash. */}
+        <Line d="M57 351Q72 346 86 332L100 314 108 308 115 304" width={2.6} start={2300} duration={225} />
+        <Line d="M86 332L95 313 97 295 98 293" width={1.25} start={2530} duration={148} />
+        <Leaf from={[98, 294]} to={[90, 231]} width={14} start={2690} duration={162} shape="narrow" tone={.78} />
+        <Leaf from={[103, 311]} to={[140, 239]} width={-15} start={2910} duration={175} fillAt={4380} />
+        <Line d="M40 349Q46 296 48 270L51 236M68 236L63 308 60 348" width={1.25} start={3160} duration={464} />
+        <Joint at={[60, 232]} width={18} tilt={7} start={3640} />
+        <Wash from={[50, 350]} to={[60, 232]} width={18} down start={3770} duration={305} />
+        <Line d="M59 348L69 342 83 326M69 342L71 333 74 329M80 337L86 337" width={1.1} start={4110} duration={115} />
+        <Line d="M113 305L130 294Q145 289 158 289L174 291" width={1.6} start={4240} duration={153} />
+        <Leaf from={[131, 294]} to={[206, 248]} width={17} start={4560} duration={188} />
+        <Leaf from={[160, 289]} to={[234, 310]} width={17} shape="narrow" start={4790} duration={119} tone={.83} />
+        <Leaf from={[159, 289]} to={[217, 373]} width={21} start={4960} duration={216} />
+        <Line d="M156 289Q174 281 185 283M137 292L151 283 159 282" start={5190} duration={84} width={.75} />
+        <Leaf from={[128, 296]} to={[151, 393]} width={-17} shape="curl" start={5290} duration={156} />
 
-          <Cane from={[61, 216]} to={[75, 131]} width={14} start={1630} />
-          <Twig d="M61 216L52 196 29 176 20 151 4 134" start={2070} width={2.1} />
-          <Twig d="M32 179L14 169 -5 166M28 174L31 154 39 140" start={2220} width={1.15} />
-          <Leaf from={[23, 159]} to={[-8, 98]} width={-11} start={2340} />
-          <Leaf from={[32, 152]} to={[52, 87]} width={-13} start={2450} slender tone={.72} />
-          <Leaf from={[22, 172]} to={[-33, 162]} width={9} start={2540} />
-          <Leaf from={[28, 176]} to={[-10, 229]} width={-15} start={2650} />
-          <Leaf from={[42, 188]} to={[27, 255]} width={12} start={2740} slender tone={.76} />
+        <Line d="M50 354L47 366 47 377M41 356L38 365M57 353L55 370" start={5470} duration={105} width={.85} />
+        <Line d="M58 232L42 214 32 189 17 177" width={2.2} start={5580} duration={133} />
+        <Line d="M32 190L28 167 33 148M40 211L20 200 5 201M20 200L13 196" width={1.1} start={5700} duration={96} />
+        <Leaf from={[29, 172]} to={[44, 103]} width={-15} start={5810} duration={124} shape="curl" />
+        <Leaf from={[19, 179]} to={[-19, 121]} width={-17} start={5960} duration={123} tone={.73} />
+        <Leaf from={[23, 201]} to={[-10, 265]} width={-18} start={6110} duration={167} />
 
-          <Cane from={[75, 131]} to={[83, 68]} width={11} start={2410} />
-          <Twig d="M76 131L97 118 117 96 138 88" start={2730} width={2.4} />
-          <Twig d="M115 99L146 85 166 84 194 92" start={2920} />
-          <Twig d="M99 115L104 93 114 83M138 89L145 78 165 66" start={3010} width={1.1} />
-          <Twig d="M157 85l20-9 13-1M122 95l-1 7 2 9" start={3120} width={0.9} />
-          <Leaf from={[102, 103]} to={[126, 54]} width={-10} start={3150} slender />
-          <Leaf from={[116, 97]} to={[158, 39]} width={12} start={3260} tone={.74} />
-          <Leaf from={[145, 78]} to={[208, 40]} width={13} start={3390} />
-          <Leaf from={[165, 84]} to={[240, 80]} width={12} start={3490} slender tone={.65} />
-          <Leaf from={[173, 86]} to={[232, 124]} width={17} start={3590} />
-          <Leaf from={[146, 86]} to={[189, 150]} width={16} start={3720} slender />
-          <Leaf from={[137, 90]} to={[140, 138]} width={-10} start={3820} tone={.72} />
+        <Line d="M52 231L56 172 57 145M58 141Q62 106 61 79" width={1.3} start={6350} duration={295} />
+        <Line d="M71 79L70 138M71 145Q68 183 67 229" width={.95} start={6690} duration={237} />
+        <Wash from={[64, 141]} to={[66, 76]} width={11} down start={6950} duration={142} />
+        <Joint at={[64, 141]} width={14} tilt={1} start={7090} />
+        <Wash from={[60, 232]} to={[64, 141]} width={14} down start={7190} duration={182} />
+        <Leaf from={[40, 211]} to={[19, 288]} width={12} shape="narrow" start={7410} duration={142} tone={.66} />
 
-          <Twig d="M82 68L87 50 100 37M86 54L73 39" start={3890} width={1.7} />
-          <g className="shoot">
-            <Leaf from={[83, 51]} to={[20, 34]} width={-12} start={4020} />
-            <Leaf from={[78, 45]} to={[56, 6]} width={-11} start={4150} slender tone={.76} />
-            <Leaf from={[91, 46]} to={[104, 3]} width={10} start={4280} slender />
-            <Leaf from={[95, 42]} to={[155, 14]} width={14} start={4450} />
-          </g>
+        <Line d="M59 233L53 235 45 234M51 230L45 222 38 219M67 234L72 233 78 225" start={7575} duration={110} width={.9} />
+        <Line d="M68 142L83 133 99 116 111 109" width={1.9} start={7680} duration={177} />
+        <Line d="M97 119L109 122 115 126M90 126L94 106" width={1.15} start={7850} duration={137} />
+        <Leaf from={[95, 107]} to={[87, 63]} width={11} start={7990} duration={115} shape="narrow" fillAt={8530} />
+        <Leaf from={[111, 109]} to={[142, 49]} width={-13} start={8150} duration={147} tone={.72} />
+        <Leaf from={[111, 123]} to={[144, 192]} width={17} start={8340} duration={171} />
+        <Leaf from={[98, 118]} to={[93, 183]} width={-12} start={8640} duration={103} shape="curl" />
+
+        <Joint at={[66, 76]} width={11} tilt={5} start={8780} />
+        <Line d="M65 76L60 52 47 34M60 53L71 42 72 40" width={1.5} start={8910} duration={158} />
+        <g className="shoot">
+          <Leaf from={[56, 47]} to={[3, 46]} width={-12} start={9090} duration={144} fillAt={9360} />
+          <Leaf from={[51, 39]} to={[24, 4]} width={-11} start={9280} duration={94} shape="narrow" tone={.83} />
+          <Leaf from={[65, 48]} to={[81, 3]} width={12} start={9500} duration={98} />
+          <Leaf from={[72, 40]} to={[134, 14]} width={15} start={9635} duration={170} shape="curl" />
         </g>
       </svg>
     </div>

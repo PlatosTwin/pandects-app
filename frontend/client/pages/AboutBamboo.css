@@ -14,14 +14,15 @@
     position: absolute;
     bottom: 0;
     left: 0;
-    /* Stay in the margin of the 1008px docs frame. On short screens
-       the crown must also clear the wider intro above it. */
+    /* Only the lower spray extends beyond the narrow intro margin.
+       Keep it below the facts and inside the margin of the 1008px docs frame. */
     --gutter: calc(6.15vw - 14px);
-    --docs: max(var(--gutter), 50% - 526px);
-    --intro: max(var(--gutter), 50% - 610px);
-    width: min(252px, var(--docs), max(var(--intro), 61svh - 275px));
-    min-height: min(144px, 44svh);
-    max-height: 56svh;
+    --docs: max(var(--gutter), 50vw - 526px);
+    --intro: max(var(--gutter), 50vw - 612px);
+    --reach: max(var(--intro), (100svh - 680px) * 1.6);
+    --width: min(252px, 30svh, var(--docs), 1.6 * var(--intro), var(--reach));
+    width: var(--width);
+    height: min(660px, 76svh, max(245px, 4.15 * var(--width)), max(62svh, 155svh - 675px));
   }
 
   .trace {
@@ -44,34 +45,31 @@
   .about-bamboo {
     .trace {
       stroke-dasharray: 1;
-      animation: bamboo-trace var(--duration) ease-in-out var(--start) backwards;
+      animation: bamboo-trace var(--duration) cubic-bezier(.34, .04, .32, 1) var(--start) backwards;
     }
 
     .wash {
       transform-box: fill-box;
-      animation: bamboo-wash var(--duration) ease-in-out calc(var(--start) + 78ms) backwards;
+      animation: bamboo-wash var(--duration) cubic-bezier(.28, .04, .48, 1) var(--start) backwards;
     }
 
-    .joint {
-      transform-box: fill-box;
-      animation: bamboo-joint 120ms ease-out calc(var(--start) + 318ms) backwards;
-    }
+    .return { animation-name: bamboo-return; }
   }
 }
 
 @keyframes bamboo-trace {
-  from { stroke-dashoffset: 1; }
+  from { visibility: hidden; stroke-dashoffset: 1; }
   to { stroke-dashoffset: 0; }
 }
 
 @keyframes bamboo-wash {
-  from { clip-path: inset(0 100% 0 0); }
-  to { clip-path: inset(0); }
+  from { visibility: hidden; clip-path: polygon(0 0, -8% 0, 0 50%, -4% 100%, 0 100%); }
+  to { clip-path: polygon(0 0, 100% 0, 108% 50%, 104% 100%, 0 100%); }
 }
 
-@keyframes bamboo-joint {
-  from { clip-path: inset(0 0 100%); }
-  to { clip-path: inset(0); }
+@keyframes bamboo-return {
+  from { visibility: hidden; clip-path: polygon(100% 0, 108% 0, 100% 40%, 104% 100%, 100% 100%); }
+  to { clip-path: polygon(100% 0, 0 0, -8% 40%, -4% 100%, 100% 100%); }
 }
 
 @media print {
