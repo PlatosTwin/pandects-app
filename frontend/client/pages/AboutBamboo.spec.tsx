@@ -19,6 +19,16 @@ function visit() {
   return page;
 }
 
+function queueBrowserLocks() {
+  const callbacks: Array<() => void> = [];
+  vi.stubGlobal("navigator", {
+    locks: {
+      request: async (_key: string, callback: () => void) => { callbacks.push(callback); },
+    },
+  });
+  return callbacks;
+}
+
 beforeEach(() => {
   vi.useFakeTimers();
   setDesktop(true);
@@ -33,11 +43,14 @@ afterEach(() => {
 });
 
 describe("About bamboo", () => {
-  it("draws once per browser, including across route remounts", () => {
-    const first = visit();
-    expect(first.container.querySelector('[aria-hidden="true"] svg')).toBeTruthy();
-    first.unmount();
-    expect(visit().container.childElementCount).toBe(0);
+  it("draws on the first desktop visit and every fifth visit after that per browser", () => {
+    const shown: number[] = [];
+    for (let n = 1; n <= 12; n++) {
+      const page = visit();
+      if (page.container.querySelector('[aria-hidden="true"] svg')) shown.push(n);
+      page.unmount();
+    }
+    expect(shown).toEqual([1, 6, 11]);
     localStorage.clear();
     expect(visit().container.querySelector("svg")).toBeTruthy();
   });
@@ -51,8 +64,10 @@ describe("About bamboo", () => {
     expect(page.container.firstElementChild?.classList.contains("invisible")).toBe(true);
     setDesktop(true);
     page.rerender(<StrictMode><AboutBamboo /></StrictMode>);
+    act(() => vi.advanceTimersToNextFrame());
     expect(page.container.firstElementChild?.classList.contains("invisible")).toBe(false);
     expect(page.container.querySelector("svg")).toBe(sketch);
+    expect(localStorage.getItem("pandects.about.bamboo")).toBe("1");
   });
 
   it("finishes the pencil outline before adding any color", () => {
@@ -86,19 +101,25 @@ describe("About bamboo", () => {
     expect(visit().container.querySelector("svg")).toBeTruthy();
   });
 
-  it("checks storage again after waiting for another tab", () => {
-    const callbacks: Array<() => void> = [];
-    vi.stubGlobal("navigator", {
-      locks: {
-        request: async (_key: string, callback: () => void) => { callbacks.push(callback); },
-      },
-    });
+  it("counts concurrent tabs inside the lock, even at the end of a cycle", () => {
+    localStorage.setItem("pandects.about.bamboo", "4");
+    const callbacks = queueBrowserLocks();
     const first = visit();
     const second = visit();
     expect(callbacks).toHaveLength(2);
     act(() => callbacks.forEach((callback) => callback()));
-    expect(first.container.querySelector("svg")).toBeTruthy();
-    expect(second.container.childElementCount).toBe(0);
+    expect(first.container.childElementCount).toBe(0);
+    expect(second.container.querySelector("svg")).toBeTruthy();
+    expect(localStorage.getItem("pandects.about.bamboo")).toBe("1");
+  });
+
+  it("does not count a visit that ends before the browser lock is granted", () => {
+    const callbacks = queueBrowserLocks();
+    visit().unmount();
+    const active = visit();
+    act(() => callbacks.forEach((callback) => callback()));
+    expect(active.container.querySelector("svg")).toBeTruthy();
+    expect(localStorage.getItem("pandects.about.bamboo")).toBe("1");
   });
 
   it("skips the animation when storage is blocked", () => {
