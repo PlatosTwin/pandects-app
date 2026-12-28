@@ -17,6 +17,7 @@ import {
   type TransactionResultsListProps,
 } from "@/components/search/TransactionResultsList";
 import { createEmptySearchFilters } from "@/lib/url-params";
+import { keywordHighlightPattern } from "./Highlight";
 import type { SearchResult } from "@shared/sections";
 import type { TransactionSearchResult } from "@shared/transactions";
 
@@ -101,7 +102,7 @@ function section(overrides: Partial<SearchResult>): SearchResult {
 }
 
 describe("SearchResultsTable (sections)", () => {
-  function renderSections(results: SearchResult[]) {
+  function renderSections(results: SearchResult[], options: Partial<SearchResultsTableProps> = {}) {
     const props: SearchResultsTableProps = {
       searchResults: results,
       startPosition: 1,
@@ -111,6 +112,7 @@ describe("SearchResultsTable (sections)", () => {
       getAgreementHref: (r) => `/agreements/${r.agreement_uuid}?focusSectionUuid=${r.section_uuid}`,
       onOpenAgreement: vi.fn(),
       signInHref: "/account",
+      ...options,
     };
     wrap(<SearchResultsTable {...props} />);
     return props;
@@ -119,12 +121,53 @@ describe("SearchResultsTable (sections)", () => {
   it("shows the section title as the headline with deal context on one meta line", () => {
     renderSections([section({ section_uuid: "1" })]);
     expect(screen.getByRole("heading", { name: "Section 7.08 Further Action" })).toBeTruthy();
+    expect(screen.getByText("§7.08")).toBeTruthy();
     expect(screen.getByText("$185M")).toBeTruthy();
     expect(screen.getByText("Cancelled")).toBeTruthy();
     // Repeated taxonomy segments appear once; no rank numbers.
     expect(screen.getByText("Other / Unclassified")).toBeTruthy();
     expect(screen.queryByText(/#1/)).toBeNull();
     expect(screen.getByText("(a) Upon the terms.")).toBeTruthy();
+  });
+
+  it("links to a folded heading without moving the lead or renumbering its matches", () => {
+    const props = renderSections([
+      section({ section_uuid: "lead", section_title: "12.19 Parent Guarantee" }),
+      section({ section_uuid: "def", section_title: "Section 1.1 Definitions" }),
+      section({ section_uuid: "fee", section_title: "Section 9.5 Reverse Termination Fee" }),
+    ], { highlightPattern: keywordHighlightPattern("reverse termination fee"), startPosition: 26 });
+    const shortcut = screen.getByRole("link", { name: "Section 9.5 Reverse Termination Fee" });
+    expect(shortcut.getAttribute("href")).toBe("/agreements/A?focusSectionUuid=fee");
+    expect(screen.getByRole("heading", { name: "12.19 Parent Guarantee" })).toBeTruthy();
+    fireEvent.click(shortcut);
+    expect(props.onOpenAgreement).toHaveBeenCalledWith(expect.objectContaining({ id: "fee" }), 28);
+    fireEvent.click(screen.getByRole("button", { name: "Show all 3 matching sections" }));
+    expect(screen.queryByText("Heading match in this agreement")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Section 9.5 Reverse Termination Fee" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Select Section 9.5/ }));
+    expect(props.onToggleResultSelection).toHaveBeenCalledWith("fee");
+  });
+
+  it("does not advertise a partial all-words match or reach into another deal", () => {
+    renderSections([
+      section({ section_uuid: "lead" }),
+      section({ section_uuid: "other", section_title: "Section 4.1 Termination" }),
+      section({ section_uuid: "fee", agreement_uuid: "B", section_title: "9.5 Reverse Termination Fee" }),
+    ], { highlightPattern: keywordHighlightPattern("termination fee", "all_terms"), matchMode: "all_terms" });
+    expect(screen.queryByText("Heading match in this agreement")).toBeNull();
+  });
+
+  it("keeps the entire hit near the start on compact rows and restores all text on expansion", () => {
+    const prefix = "Some preceding language from the agreement. ".repeat(5);
+    renderSections([
+      section({ xml: `<text>${prefix}Buyer shall pay the Reverse Termination Fee in cash.</text>` }),
+    ], { density: "compact", highlightPattern: keywordHighlightPattern("reverse termination fee") });
+    const hit = screen.getByText("Reverse Termination Fee", { selector: "mark" });
+    expect(hit.parentElement?.textContent).toBe("… Buyer shall pay the Reverse Termination Fee in cash.");
+    fireEvent.click(screen.getByRole("button", { name: "Show full section" }));
+    expect(screen.getByText(/Some preceding language/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show less" }));
+    expect(screen.queryByText(/Some preceding language/)).toBeNull();
   });
 
   it("folds more hits from the same deal and hides empty sections behind toggles", () => {

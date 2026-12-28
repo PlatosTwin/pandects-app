@@ -8,6 +8,7 @@ Subcommands, in the order the push runs them:
   the latest.* pointers.
 - upload-changelog: upload the rolled changelog and point
   dumps/changelog.json at it.
+- verify-public: check every public download against the bucket listing.
 
 push_to_r2.sh passes every value as an argument. The MariaDB settings come
 from MARIADB_* and the R2 keys from R2_ACCESS_KEY_ID and
@@ -37,6 +38,7 @@ from bulk_common import (
     sha256_file,
 )
 from table_lists import read_row_filters, read_table_list
+from verify_public_dumps import checksum_line, verify_dated_dump, verify_public_dumps
 
 
 def table_names(qualified_csv: str) -> list[str]:
@@ -225,8 +227,8 @@ def build_dump_manifest(
         "timestamp": timestamp,
         "size_bytes": size_bytes,
         "sha256": sha256,
-        "download_url": f"{R2_ENDPOINT}/{R2_BUCKET_NAME}/{dump_key}",
-        "checksum_url": f"{R2_ENDPOINT}/{R2_BUCKET_NAME}/{checksum_key}",
+        "download_url": f"{PUBLIC_DEV_BASE}/{dump_key}",
+        "checksum_url": f"{PUBLIC_DEV_BASE}/{checksum_key}",
         "download_url_dev": f"{PUBLIC_DEV_BASE}/{dump_key}",
         "checksum_url_dev": f"{PUBLIC_DEV_BASE}/{checksum_key}",
         "changelog_key": changelog_key,
@@ -268,31 +270,6 @@ def build_logical_manifest(
         "private_table_row_counts": private_table_row_counts,
         "restore_table_row_counts": restore_table_row_counts,
     }
-
-
-def latest_pointer_moves(
-    *,
-    logical_key: str,
-    logical_checksum_key: str,
-    logical_manifest_key: str,
-    dump_key: str,
-    checksum_key: str,
-    manifest_key: str,
-) -> list[tuple[str, str, str]]:
-    """(source key, pointer key, ACL) in the order the pointers move.
-
-    Private pointers move first and dumps/latest.json last: the backend reads
-    it, so the public version changes only after every other pointer moved.
-    bulk/README.md ("Failure recovery") says how to finish by hand.
-    """
-    return [
-        (logical_key, "logical_backups/latest.tar.gz", "private"),
-        (logical_checksum_key, "logical_backups/latest.tar.gz.sha256", "private"),
-        (logical_manifest_key, "logical_backups/latest.json", "private"),
-        (dump_key, "dumps/latest.sql.gz", "public-read"),
-        (checksum_key, "dumps/latest.sql.gz.sha256", "public-read"),
-        (manifest_key, "dumps/latest.json", "public-read"),
-    ]
 
 
 def upload_with_progress(
@@ -345,6 +322,9 @@ def upload(args: argparse.Namespace, client: Any = None) -> None:
     checksum_path: Path = args.sql_checksum
     dump_key = f"dumps/{dump_path.name}"
     checksum_key = f"dumps/{checksum_path.name}"
+    dump_sha256 = sha256_file(dump_path)
+    if checksum_path.read_bytes() != checksum_line(dump_sha256, dump_path.name):
+        raise ValueError(f"Incorrect checksum or filename in {checksum_path.name}")
 
     upload_with_progress(client, dump_path, dump_key, "public-read", "dump")
     upload_with_progress(client, checksum_path, checksum_key, "public-read", "checksum")
@@ -354,7 +334,6 @@ def upload(args: argparse.Namespace, client: Any = None) -> None:
     changelog_key = f"dumps/changelog_{args.timestamp}.json"
 
     logical_sha256 = sha256_file(logical_path)
-    dump_sha256 = sha256_file(dump_path)
 
     manifest = build_dump_manifest(
         dump_name=dump_path.name,
@@ -402,16 +381,23 @@ def upload(args: argparse.Namespace, client: Any = None) -> None:
         "logical manifest",
     )
 
-    print("🔁 Updating latest.* symlinks...")
-    for src_key, dst_key, acl in latest_pointer_moves(
-        logical_key=logical_key,
-        logical_checksum_key=logical_checksum_key,
-        logical_manifest_key=logical_manifest_key,
-        dump_key=dump_key,
-        checksum_key=checksum_key,
-        manifest_key=manifest_key,
-    ):
-        update_latest_pointer(client, src_key, dst_key, acl)
+    verify_dated_dump(dump_path.name, manifest)
+
+    # The backend reads latest.json, so promote it only after the other pointers.
+    print("🔁 Updating latest.* pointers...")
+    update_latest_pointer(client, logical_key, "logical_backups/latest.tar.gz", "private")
+    update_latest_pointer(client, logical_checksum_key, "logical_backups/latest.tar.gz.sha256", "private")
+    update_latest_pointer(client, logical_manifest_key, "logical_backups/latest.json", "private")
+    update_latest_pointer(client, dump_key, "dumps/latest.sql.gz", "public-read")
+    print("   ↪ dumps/latest.sql.gz.sha256 for latest.sql.gz")
+    client.put_object(
+        Bucket=R2_BUCKET_NAME,
+        Key="dumps/latest.sql.gz.sha256",
+        Body=checksum_line(dump_sha256, "latest.sql.gz"),
+        ACL="public-read",
+        ContentType="text/plain",
+    )
+    update_latest_pointer(client, manifest_key, "dumps/latest.json", "public-read")
 
     print("✅ All uploads successful.")
 
@@ -479,6 +465,9 @@ def build_parser() -> argparse.ArgumentParser:
     changelog = sub.add_parser("upload-changelog")
     changelog.add_argument("--timestamp", required=True)
     changelog.add_argument("--changelog-json", type=Path, required=True)
+    verify = sub.add_parser("verify-public")
+    verify.add_argument("--changelog-json", type=Path, help="Expected changelog from this release")
+    verify.add_argument("--snapshot-out", type=Path, help="Write verified dated downloads as JSON")
     return parser
 
 
@@ -488,8 +477,10 @@ def main(argv: list[str] | None = None) -> None:
         validate_private(args)
     elif args.command == "upload":
         upload(args)
-    else:
+    elif args.command == "upload-changelog":
         upload_changelog(args)
+    else:
+        verify_public_dumps(make_r2_client(), args.changelog_json, args.snapshot_out)
 
 
 if __name__ == "__main__":

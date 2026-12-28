@@ -16,7 +16,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import type {
+  AgreementDealTypeSummaryResponse,
   AgreementDealTypeYearRow,
+  AgreementStatusSummaryResponse,
   AgreementStatusYearRow,
   MetadataFieldCoverageRow,
 } from "@shared/insights";
@@ -35,7 +37,7 @@ import { spansSourceSplit } from "@/lib/chart-palette";
 import { formatCount, formatPercent } from "@/lib/format-utils";
 import { cn } from "@/lib/utils";
 import { buildYearAxisGuides } from "@/lib/year-axis";
-import { useIsMobile } from "@/hooks/use-mobile";
+import { useHydrated } from "@/hooks/use-hydrated";
 import {
   useAgreementDealTypesSummary,
   useAgreementStatusSummary,
@@ -93,8 +95,11 @@ function useNearViewport<T extends Element>(rootMargin = "300px") {
   return [ref, near] as const;
 }
 
-export function AgreementIndexOverview() {
-  const isMobile = useIsMobile();
+export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
+  initialStatus?: AgreementStatusSummaryResponse;
+  initialDealTypes?: AgreementDealTypeSummaryResponse;
+}) {
+  const hydrated = useHydrated();
   const [dealTypeChartMode, setDealTypeChartMode] =
     useState<DealTypeChartMode>("count");
   const stagedChartDescriptionId = useId();
@@ -106,9 +111,9 @@ export function AgreementIndexOverview() {
   // The deal-types panel sits below the fold: fetch its data as it nears view.
   const [dealTypesPanelRef, dealTypesPanelNear] = useNearViewport<HTMLDivElement>();
   const statusSummaryQuery = useAgreementStatusSummary();
-  const statusSummaryData = statusSummaryQuery.data;
+  const statusSummaryData = statusSummaryQuery.data ?? (statusSummaryQuery.isLoading ? initialStatus : undefined);
   const statusSummary = statusSummaryData?.years ?? EMPTY_STATUS_ROWS;
-  const statusSummaryLoading = statusSummaryQuery.isLoading;
+  const statusSummaryLoading = statusSummaryQuery.isLoading && !statusSummaryData;
   const statusSummaryError = statusSummaryQuery.error;
   const statusSummaryMetadataCoveredAgreements =
     statusSummaryData?.metadata_covered_agreements ?? null;
@@ -118,11 +123,6 @@ export function AgreementIndexOverview() {
   const statusSummaryTaxonomyCoveredSections =
     statusSummaryData?.taxonomy_covered_sections ?? null;
   const statusSummaryTaxonomyCoveragePct = statusSummaryData?.taxonomy_coverage_pct ?? null;
-  const dealTypeSummaryQuery = useAgreementDealTypesSummary({ enabled: dealTypesPanelNear });
-  const dealTypeSummary = dealTypeSummaryQuery.data?.years ?? EMPTY_DEAL_TYPE_ROWS;
-  const dealTypeSummaryLoading = dealTypeSummaryQuery.isLoading;
-  const dealTypeSummaryLoaded = dealTypeSummaryQuery.isLoaded;
-  const dealTypeSummaryError = dealTypeSummaryQuery.error;
 
   const stagedChartData = useMemo(
     () => buildStagedChartData(statusSummary),
@@ -132,6 +132,17 @@ export function AgreementIndexOverview() {
     () => sumStagedTotals(stagedChartData),
     [stagedChartData],
   );
+  // The public API can move to the next release while the static site is deploying.
+  const refreshDeals = !!(initialStatus && initialDealTypes && statusSummaryQuery.data && (
+    statusSummaryQuery.data.latest_filing_date !== initialStatus.latest_filing_date ||
+    stagedTotals.processed !== initialDealTypes.years.reduce((sum, row) => sum + row.count, 0)
+  ));
+  const dealTypeSummaryQuery = useAgreementDealTypesSummary({ enabled: dealTypesPanelNear || refreshDeals });
+  const dealTypeSummaryError = dealTypeSummaryQuery.error;
+  const deals = dealTypeSummaryQuery.data ?? (dealTypeSummaryError || refreshDeals ? undefined : initialDealTypes);
+  const dealTypeSummary = deals?.years ?? EMPTY_DEAL_TYPE_ROWS;
+  const dealTypeSummaryLoading = dealTypeSummaryQuery.isLoading && !deals;
+  const dealTypeSummaryLoaded = dealTypeSummaryQuery.isLoaded || !!deals;
   const stagedSummaryMetrics = useMemo(
     () =>
       buildStagedSummaryMetrics({
@@ -205,7 +216,7 @@ export function AgreementIndexOverview() {
     />
   );
 
-  const renderStagedChart = (className?: string) => (
+  const renderStagedChart = (className?: string) => !hydrated ? <Skeleton className={CHART_HEIGHT_CLASS} /> : (
     <Suspense
       fallback={<Skeleton className={CHART_HEIGHT_CLASS} />}
     >
@@ -213,7 +224,6 @@ export function AgreementIndexOverview() {
         className={className}
         data={stagedChartData}
         describedBy={stagedChartDescriptionId}
-        isMobile={isMobile}
         showSourceSplit={showSourceSplit}
         tableId={stagedChartTableId}
         yearRange={stagedYearRange}
@@ -370,7 +380,7 @@ export function AgreementIndexOverview() {
     </div>
   );
 
-  const renderDealTypeChart = (className?: string) => (
+  const renderDealTypeChart = (className?: string) => !hydrated ? <Skeleton className={CHART_HEIGHT_CLASS} /> : (
     <Suspense
       fallback={<Skeleton className={CHART_HEIGHT_CLASS} />}
     >
@@ -378,7 +388,6 @@ export function AgreementIndexOverview() {
         className={className}
         data={dealTypeChartData}
         describedBy={dealTypeChartDescriptionId}
-        isMobile={isMobile}
         mode={dealTypeChartMode}
         series={dealTypeSeries}
         showSourceSplit={showDealTypeSourceSplit}
@@ -498,13 +507,9 @@ export function AgreementIndexOverview() {
         </div>
       )}
       <Skeleton className="h-9 w-24 sm:hidden" />
-      <Skeleton className="h-12 w-3/4 sm:h-4" />
     </div>
   );
 
-  // Footnotes and chart controls describe a drawn chart, so they wait for one.
-  const stagedChartShown =
-    !statusSummaryLoading && !statusSummaryError && stagedChartData.length > 0;
   const dealTypeChartShown =
     !dealTypeSummaryLoading &&
     dealTypeSummaryLoaded &&
@@ -528,11 +533,6 @@ export function AgreementIndexOverview() {
             routes include an agreement only when its latest XML has passed
             validation.
           </span>
-        }
-        footnote={
-          stagedChartShown
-            ? "The dashed divider marks the 2020/2021 boundary: from 2000 through 2020 the data comes from the DMA Corpus; from 2021 we source it from EDGAR."
-            : undefined
         }
         mobileExpand={stagedChartData.length > 0 ? () => renderStagedChart() : false}
       >
@@ -619,11 +619,6 @@ export function AgreementIndexOverview() {
               size="sm"
             />
             ) : undefined
-          }
-          footnote={
-            dealTypeChartShown
-              ? "The dashed divider marks the 2020/2021 boundary between DMA Corpus and EDGAR-sourced data."
-              : undefined
           }
           mobileExpand={
             dealTypeChartData.length > 0 && dealTypeSeries.length > 0

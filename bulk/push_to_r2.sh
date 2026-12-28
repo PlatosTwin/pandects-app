@@ -14,7 +14,7 @@ Usage: bulk/push_to_r2.sh
 With no arguments: regenerate schema docs, run the changelog prechecks, take
 the private logical backup and the public SQL dump, upload both to R2, and
 roll the changelog release. This full push runs only when HEAD is origin/main
-and the bulk/ files and the two generated docs guides have no local changes,
+and the bulk/ files, generated guides and frontend release snapshot are clean,
 and only after you type "publish" at the prompt.
 
 --dump-only OUTPUT_DIR   Only take the two dumps (OUTPUT_DIR/logical and
@@ -503,6 +503,8 @@ fi
 # to the files that shape the dump, and only after the user types "publish".
 PUBLISH_INPUT_PATHS=(
   "bulk"
+  "frontend/client/data"
+  "frontend/scripts/published-dumps.json"
   "docs/docs/guides/bulk-data-schema.md"
   "docs/docs/guides/changelog.md"
 )
@@ -543,6 +545,9 @@ confirm_publish() {
 }
 
 check_publish_preflight
+if ! command -v npm >/dev/null 2>&1 || ! command -v node >/dev/null 2>&1; then
+    echo "Install Node.js 24 with npm before the restore to refresh public figures automatically." >&2
+fi
 confirm_publish
 
 write_db_option_files
@@ -649,7 +654,7 @@ echo "✅ SQL Dump Ready: $(du -h "$SQL_DUMP_FILE" | cut -f1)"
 # ── 2b. Create Checksum ─────────────────────────────────────────
 echo "🔐 [2b/4] Generating checksum..."
 CHECKSUM_FILE="${SQL_DUMP_FILE}.sha256"
-sha256sum "$SQL_DUMP_FILE" > "$CHECKSUM_FILE"
+(cd "$SESSION_DIR" && sha256sum "${SQL_DUMP_FILE##*/}") > "$CHECKSUM_FILE"
 echo "✅ Checksum file created: $CHECKSUM_FILE"
 
 # ── 3. Upload to R2 ─────────────────────────────────────────────
@@ -698,6 +703,19 @@ echo "☁️  [3c/4] Uploading changelog to R2..."
   --timestamp "$TIMESTAMP" \
   --changelog-json "$CHANGELOG_JSON_FILE"
 
+echo "Checking public downloads against the published release..."
+VERIFY_PUBLIC=(
+  "$PYTHON_BIN" "${SCRIPT_DIR}/r2_publish.py" verify-public
+  --changelog-json "$CHANGELOG_JSON_FILE"
+  --snapshot-out "${REPO_ROOT}/frontend/scripts/published-dumps.json"
+)
+if ! "${VERIFY_PUBLIC[@]}"; then
+    echo "The release is live. Resolve the reported error, then retry only this check with R2 credentials exported." >&2
+    printf '%q ' "${VERIFY_PUBLIC[@]}" >&2
+    printf '\n' >&2
+    exit 1
+fi
+
 # ── Cleanup ─────────────────────────────────────────────────────
 echo "🧹 [4/4] Cleaning up local artifacts..."
 rm -rf "$SESSION_DIR"
@@ -711,6 +729,7 @@ echo "   - Public Dump:    s3://${R2_BUCKET_NAME}/dumps/latest.sql.gz"
 # land on main along with any schema-doc changes.
 COMMIT_PATHS=(
   "${SCHEMA_DOC_PATHS[@]}"
+  "frontend/scripts/published-dumps.json"
   "bulk/changelog/changelog.yml"
   "bulk/changelog/CHANGELOG.md"
   "docs/docs/guides/changelog.md"
@@ -719,8 +738,8 @@ if [ "$SCHEMA_DOCS_DIRTY" -eq 1 ] \
    || ! git -C "$REPO_ROOT" diff --quiet -- "${COMMIT_PATHS[@]}" \
    || [ -n "$(git -C "$REPO_ROOT" ls-files --others --exclude-standard -- "${COMMIT_PATHS[@]}")" ]; then
     echo ""
-    echo "⚠️  Generated docs/changelog files changed with this dump. Commit and"
-    echo "   push to main so the docs site, dbdocs.io, and the next push's"
-    echo "   changelog baseline get updated:"
+    echo "Run bulk/restore_prod.sh from this same checkout before opening the release PR."
+    echo "After verification it refreshes frontend/client/data/ automatically."
+    echo "Include those figures and the following files in one release PR:"
     printf '     %s\n' "${COMMIT_PATHS[@]}"
 fi

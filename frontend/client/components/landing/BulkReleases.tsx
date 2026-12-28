@@ -5,10 +5,12 @@ import { ExternalLink } from "@/components/ui/external-link";
 import { useChangelog } from "@/hooks/use-insights";
 import { trackEvent } from "@/lib/analytics";
 import { formatDateValue, formatNumberValue } from "@/lib/format-utils";
+import { published } from "@/lib/published-release";
 
 export function BulkReleases({ dumps }: { dumps: DumpInfo[] }) {
-  const { data, isPending, refetch } = useChangelog();
-  const releases = data?.releases.slice(0, 3);
+  const { data, isPending: pending, refetch } = useChangelog();
+  const releases = data?.releases.slice(0, 3) ?? (pending ? published?.releases : undefined);
+  const isPending = pending && !releases?.length;
 
   return (
     <section className="bulk-releases" aria-labelledby="bulk-releases-title" aria-busy={isPending}>
@@ -45,13 +47,16 @@ export function BulkReleases({ dumps }: { dumps: DumpInfo[] }) {
             ))}
             {releases?.map((release) => {
               const counts = release.stats?.row_counts;
+              const [date, revision] = release.version.split(".");
               // The "latest" alias changes at every release. Link to a fixed version.
               const manifest = dumps.find(
                 (dump) => dump.timestamp !== "latest" && dump.sha256 === release.dump_sha256,
               )?.manifest;
               return (
                 <tr key={release.dump_key}>
-                  <th scope="row">{formatDateValue(release.version)}</th>
+                  <th scope="row">
+                    {formatDateValue(date)}{revision && ` (v${revision})`}
+                  </th>
                   <td>{formatNumberValue(counts?.agreement_index_summary)}</td>
                   <td>{formatNumberValue(counts?.sections)}</td>
                   <td>

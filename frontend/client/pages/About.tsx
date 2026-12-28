@@ -235,7 +235,7 @@ export default function About() {
               to help cover hosting and data processing costs.
             </p>
             <p className="prose-copy mt-4">
-              You can contribute on{" "}
+              You can also contribute on{" "}
               <ExternalLink
                 href={GITHUB_URL}
                 className="underline underline-offset-2"

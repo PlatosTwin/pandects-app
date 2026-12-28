@@ -9,6 +9,8 @@
 #
 # Usage:
 #   bash bulk/restore_prod.sh [--keep-scaled]
+# After production verification and cleanup, refresh the three local frontend
+# snapshots. Exit 3 means the DB is restored but the figures need a retry.
 #
 # The restore machine reads the production `panda` password from the
 # MARIADB_PASSWORD secret of the bulk app; this script never handles it.
@@ -36,7 +38,7 @@ KEEP_SCALED=0
 for arg in "$@"; do
   case "$arg" in
     --keep-scaled) KEEP_SCALED=1 ;;
-    -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
     *) echo "Unknown argument: $arg" >&2; exit 2 ;;
   esac
 done
@@ -182,6 +184,40 @@ LOGS_PID=""
 SCALED=0
 RESTORE_OK=0
 
+# Run only after the restore is verified and its machine cleanup is finished.
+# Aggregates expire after 60 seconds. Only a stale API release header
+# (exit 75) warrants waiting for the separate hour-long dump version cache.
+refresh_insights() {
+  local attempt status dirty
+  if ! command -v npm >/dev/null 2>&1 || ! command -v node >/dev/null 2>&1; then
+    echo "Install Node.js 24 and npm to refresh the public figures." >&2
+    return 1
+  fi
+  for ((attempt = 1; attempt <= 15; attempt++)); do
+    dirty=$(git -C "$REPO_ROOT" status --porcelain --untracked-files=all -- frontend/client/data/) || return 1
+    if [[ -n "$dirty" ]]; then
+      echo "Review local changes in frontend/client/data/ before refreshing." >&2
+      return 1
+    fi
+    log "Refreshing public figures (attempt $attempt)"
+    if npm --prefix "$REPO_ROOT/frontend" run capture:insights; then
+      echo "Include frontend/client/data/ with the download snapshot, changelog and docs in the release PR."
+      return 0
+    else
+      status=$?
+    fi
+    if (( attempt < 3 )); then
+      log "Waiting 35 seconds for the public API before retrying the figures."
+      sleep 35 || return 1
+    elif (( status == 75 && attempt < 15 )); then
+      log "API release hash is stale. Retrying in five minutes. To resume later, run only: npm --prefix frontend run capture:insights"
+      sleep 300 || return 1
+    else
+      return 1
+    fi
+  done
+}
+
 cleanup() {
   local rc=$?
   trap - EXIT INT TERM
@@ -214,6 +250,14 @@ cleanup() {
   fi
   if [[ "$RESTORE_OK" == 1 && $rc -eq 0 ]]; then
     log "✅ Production restore complete."
+    if [[ "$DB_APP" == pandects-db && "$BULK_APP" == pandects-bulk ]]; then
+      if ! refresh_insights; then
+        echo "Database restore succeeded. Do not repeat the restore or upload." >&2
+        echo "Fix the error above, then retry only the figures from the release checkout:" >&2
+        echo "  npm --prefix frontend run capture:insights" >&2
+        exit 3
+      fi
+    fi
   else
     log "❌ Restore did not complete (exit $rc). Production may be empty or partial — fix and rerun."
   fi

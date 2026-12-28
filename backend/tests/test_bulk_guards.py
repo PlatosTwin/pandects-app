@@ -37,16 +37,41 @@ case "$1 $2" in
   "secrets list") printf '%s\\n' "$FAKE_SECRETS_JSON" ;;
   "releases --app") printf '[{"ImageRef": "%s"}]\\n' "$FAKE_IMAGE_REF" ;;
   "machine list")
-    if [ "$3 $4" = "--app pandects-db" ]; then
+    if [ "$3 $4" = "--app ${DB_APP:-pandects-db}" ]; then
       echo '[{"id": "db1", "region": "iad", "config": {"guest": {"cpu_kind": "shared", "cpus": 2, "memory_mb": 1024}}}]'
+    elif [ -s "$STUB_LOG.machine" ]; then
+      printf '[{"id":"restore1","name":"%s","state":"stopped","events":[{"type":"exit","request":{"exit_event":{"exit_code":0}}}]}]\\n' "$(cat "$STUB_LOG.machine")"
     else
       echo '[]'
     fi
     ;;
-  "machine exec") echo DB_READY ;;
-  "machine run") exit 9 ;;
+  "machine exec")
+    case "$*" in
+      *"mariadb-admin ping"*) echo DB_READY ;;
+      *"ticking"*) echo "${FAKE_SMOKE:-5}" ;;
+      *) echo 1 ;;
+    esac
+    ;;
+  "machine run")
+    [ "$FAKE_RESTORE" = yes ] || exit 9
+    while [ $# -gt 1 ]; do
+      if [ "$1" = --name ]; then echo "$2" > "$STUB_LOG.machine"; break; fi
+      shift
+    done
+    ;;
 esac
 exit 0
+"""
+
+_NPM_STUB = """#!/bin/bash
+printf 'npm %s\\n' "$*" >> "$STUB_LOG"
+if [ "$FAKE_CAPTURE" = retry ]; then
+  [ "$(grep -c '^npm ' "$STUB_LOG")" -gt 1 ]
+elif [ "$FAKE_CAPTURE" = stale ]; then
+  [ "$(grep -c '^npm ' "$STUB_LOG")" -gt 3 ] || exit 75
+else
+  exit "${FAKE_CAPTURE:-0}"
+fi
 """
 
 
@@ -193,6 +218,13 @@ class PushPublishGuardTests(unittest.TestCase):
         self._assert_stopped_before_any_work(s, result)
         self.assertIn("bulk/scratch.txt", result.stdout)
 
+    def test_uncommitted_figures_block_the_next_publish(self) -> None:
+        s = self._scratch()
+        s.write("frontend/client/data/ownership.json", "{}")
+        result = self._push(s, "publish\n")
+        self._assert_stopped_before_any_work(s, result)
+        self.assertIn("frontend/client/data/ownership.json", result.stdout)
+
     def test_wrong_typed_word_refuses(self) -> None:
         for typed in (
             "yes\n",
@@ -238,6 +270,9 @@ class RestoreProdGuardTests(unittest.TestCase):
         s.write("README.md", "unrelated change\n")
         s.commits["main"] = s.commit("unrelated change")
         _write_exe(s.bin / "fly", _FLY_STUB)
+        _write_exe(s.bin / "npm", _NPM_STUB)
+        _write_exe(s.bin / "node", _LOGGING_STUB)
+        _write_exe(s.bin / "sleep", _LOGGING_STUB)
         s.env.update(
             {
                 "FAKE_SECRETS_JSON": json.dumps(
@@ -249,11 +284,11 @@ class RestoreProdGuardTests(unittest.TestCase):
         return s
 
     def _restore(
-        self, s: _GitScratch, image_ref: str
+        self, s: _GitScratch, image_ref: str, *args: str
     ) -> subprocess.CompletedProcess[str]:
         env = dict(s.env, FAKE_IMAGE_REF=image_ref)
         return subprocess.run(
-            ["bash", "-x", str(s.repo / "bulk" / "restore_prod.sh")],
+            ["bash", "-x", str(s.repo / "bulk" / "restore_prod.sh"), *args],
             env=env,
             stdin=subprocess.DEVNULL,
             capture_output=True,
@@ -334,6 +369,64 @@ class RestoreProdGuardTests(unittest.TestCase):
         assert match is not None
         self.assertIn("MYSQL_PWD=", match.group(1))
         self.assertNotIn("-p", match.group(1).replace("-upanda", ""))
+
+    def test_capture_follows_verification_and_scale_down(self) -> None:
+        s = self._scratch()
+        # These are the files already changed by the publish in this checkout.
+        s.write("frontend/scripts/published-dumps.json", "[]")
+        s.write("bulk/changelog/changelog.yml", "releases: []")
+        s.env.update(FAKE_RESTORE="yes", FAKE_CAPTURE="retry")
+        result = self._restore(s, f"registry.fly.io/pandects-bulk:bulk-{s.commits['main']}")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        log = s.stub_log()
+        capture = f"npm --prefix {s.repo}/frontend run capture:insights"
+        self.assertEqual(log.count(capture), 2)
+        scale_down = log.index("fly scale vm shared-cpu-2x")
+        self.assertLess(log.index("ticking"), scale_down)
+        self.assertLess(scale_down, log.index(capture))
+        self.assertEqual(log.count("fly machine run"), 1)
+
+    def test_stale_release_header_gets_a_longer_retry(self) -> None:
+        s = self._scratch()
+        s.env.update(FAKE_RESTORE="yes", FAKE_CAPTURE="stale")
+        result = self._restore(s, f"registry.fly.io/pandects-bulk:bulk-{s.commits['main']}")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(s.stub_log().count("run capture:insights"), 4)
+        self.assertIn("300", s.stub_log().splitlines())
+        self.assertEqual(s.stub_log().count("fly machine run"), 1)
+
+    def test_failed_capture_reports_a_successful_restore_and_a_safe_retry(self) -> None:
+        s = self._scratch()
+        s.env.update(FAKE_RESTORE="yes", FAKE_CAPTURE="1")
+        result = self._restore(s, f"registry.fly.io/pandects-bulk:bulk-{s.commits['main']}", "--keep-scaled")
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertIn("Database restore succeeded", result.stderr)
+        self.assertIn("npm --prefix frontend run capture:insights", result.stderr)
+        self.assertNotIn("Restore did not complete", result.stdout)
+        self.assertEqual(s.stub_log().count("run capture:insights"), 3)
+        self.assertEqual(s.stub_log().count("fly machine run"), 1)
+        self.assertNotIn("fly scale vm shared-cpu-2x", s.stub_log())
+
+    def test_failed_verification_and_nonproduction_restore_skip_capture(self) -> None:
+        for overrides, expected in (({"FAKE_SMOKE": "0"}, 1), ({"DB_APP": "test-db"}, 0)):
+            with self.subTest(overrides=overrides):
+                s = self._scratch()
+                s.env["FAKE_RESTORE"] = "yes"
+                s.env.update(overrides)
+                result = self._restore(s, f"registry.fly.io/pandects-bulk:bulk-{s.commits['main']}")
+                self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+                self.assertNotIn("npm ", s.stub_log())
+
+    def test_capture_preserves_uncommitted_figures(self) -> None:
+        s = self._scratch()
+        s.write("frontend/client/data/ownership.json", "{}")
+        commit = s.commit("add snapshot")
+        s.write("frontend/client/data/ownership.json", "local work")
+        s.env["FAKE_RESTORE"] = "yes"
+        result = self._restore(s, f"registry.fly.io/pandects-bulk:bulk-{commit}")
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertIn("Review local changes", result.stderr)
+        self.assertNotIn("npm ", s.stub_log())
 
     def test_image_inputs_match_the_dockerfile(self) -> None:
         dockerfile = (_BULK / "Dockerfile").read_text()

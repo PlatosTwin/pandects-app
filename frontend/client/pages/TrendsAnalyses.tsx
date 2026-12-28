@@ -3,6 +3,8 @@ import { ErrorState } from "@/components/StateMessage";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAgreementTrends } from "@/hooks/use-insights";
+import { forPublishedRelease } from "@/lib/published-release";
+import figures from "@/data/ownership.json";
 import { IndustryDynamicsPanel } from "./trends/IndustryDynamicsPanel";
 import { OwnershipStructurePanel } from "./trends/OwnershipStructurePanel";
 
@@ -25,7 +27,9 @@ function TrendsSkeleton() {
 }
 
 export default function TrendsAnalyses() {
-  const { data, isLoading: loading, error, apiError, refetch } = useAgreementTrends();
+  const { data, isLoading: pending, error, apiError, refetch } = useAgreementTrends();
+  const ownership = data?.ownership ?? (pending ? forPublishedRelease(figures)?.ownership : undefined);
+  const loading = pending && !ownership;
 
   return (
     <PageShell
@@ -43,17 +47,17 @@ export default function TrendsAnalyses() {
 
         {!loading && error ? <ErrorState error={apiError ?? error} onRetry={() => void refetch()} /> : null}
 
-        {!loading && !error && data ? (
+        {!loading && !error && ownership ? (
           <Tabs defaultValue="ownership">
             <TabsList className="flex w-fit gap-4 rounded-none border-0 bg-transparent p-0 sm:gap-7">
               <TabsTrigger className={tabClassName} value="ownership">Ownership Structure</TabsTrigger>
-              <TabsTrigger className={tabClassName} value="industry">Industry Dynamics</TabsTrigger>
+              <TabsTrigger className={tabClassName} value="industry" disabled={!data}>Industry Dynamics</TabsTrigger>
             </TabsList>
             <TabsContent value="ownership" className="mt-0">
-              <OwnershipStructurePanel ownership={data.ownership} />
+              <OwnershipStructurePanel ownership={ownership} />
             </TabsContent>
             <TabsContent value="industry" className="mt-0">
-              <IndustryDynamicsPanel industries={data.industries} />
+              {data && <IndustryDynamicsPanel industries={data.industries} />}
             </TabsContent>
           </Tabs>
         ) : null}

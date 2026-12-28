@@ -1,4 +1,4 @@
-import { forwardRef, useId, useState, type FormEvent } from "react";
+import { forwardRef, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Search as SearchIcon, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ReferenceLink } from "@/components/ui/reference-link";
@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { NestedCheckboxFilter } from "@/components/search/NestedCheckboxFilter";
+import { useIsMobile } from "@/hooks/use-mobile";
 import type { ClauseTypeTree } from "@/lib/clause-types";
 import { cn } from "@/lib/utils";
 import type { SearchMode, TextMatchMode } from "@shared/search";
@@ -37,6 +38,8 @@ export interface SearchQueryBarProps {
   /** Apply the keyword and match mode and run the search. */
   onSubmit: (keyword: string, matchMode: TextMatchMode) => void;
   isSearching: boolean;
+  mobileSummary: string | null;
+  onEditingChange: (editing: boolean) => void;
 }
 
 /**
@@ -59,11 +62,19 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
     keywordSupported,
     onSubmit,
     isSearching,
+    mobileSummary,
+    onEditingChange,
   },
   ref,
 ) {
   const inputId = useId();
   const errorId = useId();
+  const formId = useId();
+  const isMobile = useIsMobile();
+  const compact = isMobile && mobileSummary !== null;
+  const summaryRef = useRef<HTMLButtonElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const moveFocus = useRef(false);
   const [draft, setDraft] = useState(keyword);
   const [draftMatch, setDraftMatch] = useState<TextMatchMode>(matchMode);
   const [error, setError] = useState<string | null>(null);
@@ -82,21 +93,37 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
   // The info panel describes the first selected clause type.
   const infoId = selectedClauseTypes[0] ?? null;
 
+  // Move focus only on Edit or an explicit submit, never on URL hydration or a resize.
+  useLayoutEffect(() => {
+    if (!moveFocus.current) return;
+    moveFocus.current = false;
+    if (compact) {
+      summaryRef.current?.focus();
+    } else {
+      const selector = keywordSupported && keyword ? 'input[type="search"]' : '[role="radio"][aria-checked="true"]';
+      formRef.current?.querySelector<HTMLElement>(selector)?.focus();
+    }
+  }, [compact, keyword, keywordSupported]);
+
   const submit = (nextMatch: TextMatchMode = draftMatch) => {
     const trimmed = draft.trim();
     if (keywordSupported && trimmed) {
       const problem = validateKeywordQuery(trimmed, nextMatch);
       setError(problem);
-      if (problem) return;
+      if (problem) return false;
     } else {
       setError(null);
     }
     onSubmit(keywordSupported ? trimmed : keyword, nextMatch);
+    return true;
   };
 
   const onFormSubmit = (event: FormEvent) => {
     event.preventDefault();
-    submit();
+    if (submit()) {
+      moveFocus.current = isMobile;
+      onEditingChange(false);
+    }
   };
 
   const keywordInput = (
@@ -148,16 +175,46 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
   return (
     <div
       ref={ref}
-      className="z-20 border-b border-border bg-background py-3 lg:sticky lg:top-16 lg:py-4"
+      className={cn(
+        "z-20 border-b border-border bg-background lg:sticky lg:top-16 lg:py-4",
+        compact ? "py-1" : "py-3",
+      )}
     >
-      <div className="app-frame-bleed">
+      <div
+        className="app-frame-bleed"
+        role={compact ? "search" : undefined}
+        aria-labelledby={compact ? "search-page-title" : undefined}
+      >
         <h1 className="sr-only" id="search-page-title">
           Search {MODE_NOUNS[mode].many}
         </h1>
+        {compact ? (
+          <button
+            ref={summaryRef}
+            type="button"
+            aria-expanded="false"
+            aria-controls={formId}
+            aria-label={`Edit search: ${mobileSummary}`}
+            onClick={() => {
+              moveFocus.current = true;
+              onEditingChange(true);
+            }}
+            className="flex min-h-11 w-full items-center gap-2.5 rounded-md text-left text-sm font-medium focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <SearchIcon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+            <span className="line-clamp-2 min-w-0 flex-1 wrap-anywhere">{mobileSummary}</span>
+            <span className="text-primary">Edit</span>
+          </button>
+        ) : null}
         <form
+          id={formId}
+          ref={formRef}
           role="search"
           aria-labelledby="search-page-title"
           onSubmit={onFormSubmit}
+          onFocusCapture={() => onEditingChange(true)}
+          onPointerDownCapture={() => onEditingChange(true)}
+          hidden={compact}
           className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center lg:flex-nowrap"
         >
           <SegmentedControl
@@ -247,7 +304,7 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
             </Button>
           </div>
         </form>
-        {error ? (
+        {error && !compact ? (
           <p id={errorId} role="alert" className="mt-1.5 text-sm text-destructive">
             {error}
           </p>

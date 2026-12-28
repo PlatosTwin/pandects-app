@@ -18,9 +18,8 @@ const statusSummary = vi.fn();
 const dealTypesSummary = vi.fn();
 vi.mock("@/hooks/use-insights", () => ({
   useAgreementStatusSummary: () => statusSummary(),
-  useAgreementDealTypesSummary: () => dealTypesSummary(),
+  useAgreementDealTypesSummary: (options: { enabled: boolean }) => dealTypesSummary(options),
 }));
-vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
 vi.mock("@/components/ui/adaptive-tooltip", () => ({
   AdaptiveTooltip: (props: {
     trigger: ReactNode;
@@ -131,6 +130,7 @@ function queryState<T>(data: T | null) {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   statusSummary.mockReset();
   dealTypesSummary.mockReset();
 });
@@ -169,6 +169,32 @@ describe("AgreementIndexOverview markup", () => {
     await screen.findAllByTestId("processing-status-chart");
     await screen.findAllByTestId("deal-types-chart");
     expect(markupLines(container)).toMatchSnapshot();
+  });
+
+  it("drops the old deal-type table when live coverage changes before scrolling", async () => {
+    vi.stubGlobal("IntersectionObserver", class {
+      observe() {}
+      disconnect() {}
+    });
+    const pending = { ...queryState(null), isLoading: true, isLoaded: false };
+    statusSummary.mockReturnValue(pending);
+    dealTypesSummary.mockReturnValue({ ...pending, isLoading: false });
+    const initialDealTypes = { years: [{ year: 2022, deal_type: "merger", count: 4722 }] };
+    const props = { initialStatus: statusData, initialDealTypes };
+    const { rerender } = render(<AgreementIndexOverview {...props} />);
+    await screen.findByTestId("deal-types-chart");
+    statusSummary.mockReturnValue(queryState(statusData));
+    rerender(<AgreementIndexOverview {...props} />);
+    expect(screen.getByTestId("deal-types-chart")).toBeTruthy();
+    expect(dealTypesSummary).toHaveBeenLastCalledWith({ enabled: false });
+    statusSummary.mockReturnValue(queryState({ ...statusData, latest_filing_date: "2023-01-01" }));
+    rerender(<AgreementIndexOverview {...props} />);
+    expect(dealTypesSummary).toHaveBeenLastCalledWith({ enabled: true });
+    expect(screen.queryByTestId("deal-types-chart")).toBeNull();
+    expect(screen.getByText("Loading deal types…")).toBeTruthy();
+    dealTypesSummary.mockReturnValue(queryState(dealTypeData));
+    rerender(<AgreementIndexOverview {...props} />);
+    await screen.findByTestId("deal-types-chart");
   });
 
   it("announces pending charts without reporting zero counts", () => {

@@ -1,0 +1,16 @@
+// Bare integers can be part of a title. Only separate them after "Section" or "§".
+const NUMBER = /^(?:(?:section|§)\s*(\d+(?:\.\d+)*[a-z]?)|(\d+(?:\.\d+)+[a-z]?))(?=$|\s|\(|[.:](?:\s|$))/i;
+
+export function sectionShortLabel(title: string | null | undefined): string {
+  const trimmed = title?.trim() || "Section";
+  const match = NUMBER.exec(trimmed);
+  return match ? `§${match[1] ?? match[2]}` : trimmed;
+}
+
+/** Keep the source title intact for links, copy and headings without a caption. */
+export function splitSectionHeading(title: string) {
+  const match = NUMBER.exec(title);
+  const caption = match && title.slice(match[0].length).replace(/^[.:]?\s*/, "");
+  if (!match || !caption) return { number: "", title };
+  return { number: `§${match[1] ?? match[2]}`, title: caption };
+}

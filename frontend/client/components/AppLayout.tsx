@@ -1,5 +1,5 @@
-import { Outlet, matchPath, useLocation } from "react-router-dom";
-import { Suspense, useEffect, useRef } from "react";
+import { Outlet, matchPath, useLocation, useNavigationType } from "react-router-dom";
+import { Suspense, useEffect, useLayoutEffect, useRef } from "react";
 import Navigation from "@/components/navigation/Navigation";
 import Footer from "@/components/Footer";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -156,8 +156,24 @@ function RouteFallback({ shell }: { shell: RouteShell }) {
 
 export function AppLayout() {
   const location = useLocation();
+  const navigationType = useNavigationType();
   const shell = routeShellFor(location.pathname);
+  const previousPath = useRef(location.pathname);
+  const mainRef = useRef<HTMLElement>(null);
   const routeTimerRef = useRef<{ path: string; start: number } | null>(null);
+
+  useLayoutEffect(() => {
+    if (previousPath.current === location.pathname) return;
+    previousPath.current = location.pathname;
+
+    // Leave history restoration, deep links, search and the reader in control.
+    if (navigationType === "POP" || location.hash || shell === "none") return;
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    const main = mainRef.current;
+    if (main && !main.contains(document.activeElement)) {
+      main.focus({ preventScroll: true });
+    }
+  }, [location.pathname, location.hash, navigationType, shell]);
 
   useEffect(() => {
     applySeoForLocation(location.pathname, location.search);
@@ -223,6 +239,7 @@ export function AppLayout() {
       </a>
       <Navigation />
       <main
+        ref={mainRef}
         id="main-content"
         role="main"
         tabIndex={-1}
