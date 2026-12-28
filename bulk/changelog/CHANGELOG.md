@@ -22,9 +22,11 @@ the MCP surface. Machine-readable version:
 
 ### Notable (15)
 
-- **Data:** The next dataset restores missing board recommendation and tax tags.
+- **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
-  We restored broader tags that stayed hidden after we removed duplicate or narrower labels. We corrected which representations concern buyers, merger subsidiaries or targets. We also corrected the evidence for tax tags and removed timing tags from statements about accounting methods alone. In the reviewed sections, a reference to a definition alone no longer supports a tag for a substantive tax provision.
+  We added or corrected tags for secondary M&A concepts in these sections. We removed broader tags when a narrower tag covered the same evidence.
+
+  We restored board recommendation and tax tags that stayed hidden after we removed duplicate or narrower labels. We corrected which representations concern buyers, merger subsidiaries or targets. We also corrected the evidence for tax tags and removed timing tags from statements about accounting methods alone. In the reviewed sections, a reference to a definition alone no longer supports a tag for a substantive tax provision.
 
   **Tables:** `taxonomy_labeled_agreements`, `section_taxonomy_labels`, `sections`, `latest_sections_search`, `latest_sections_search_standard_ids`, `xml`, `clauses`, `tax_clause_assignments`
 
