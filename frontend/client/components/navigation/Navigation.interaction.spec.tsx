@@ -1,0 +1,110 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { AuthContext } from "@/contexts/AuthContext";
+import { THEME_STORAGE_KEY } from "@/lib/theme";
+import { lazy } from "react";
+import { DeferredMenu, type MenuProps } from "./DeferredMenu";
+import Navigation from "./Navigation";
+
+function renderHeader(desktop: boolean) {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: desktop && query === "(min-width: 821px)",
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+
+  const logout = vi.fn();
+  const header = (authenticated: boolean) => (
+    <AuthContext.Provider
+      value={{
+        status: authenticated ? "authenticated" : "loading",
+        user: authenticated ? { id: "u1", email: "member@example.org" } : null,
+        session_token: null,
+        wakePending: false,
+        refresh: async () => undefined,
+        logout,
+      }}
+    >
+      <MemoryRouter initialEntries={["/search"]}>
+        <Navigation />
+      </MemoryRouter>
+    </AuthContext.Provider>
+  );
+  const { rerender } = render(header(false));
+  return { authenticate: () => rerender(header(true)), logout };
+}
+
+afterEach(() => {
+  cleanup();
+  localStorage.removeItem(THEME_STORAGE_KEY);
+  document.documentElement.classList.remove("dark");
+  document.documentElement.style.removeProperty("color-scheme");
+  vi.unstubAllGlobals();
+});
+
+describe("Header first interaction", () => {
+  it("keeps Tab focus on the same control when a slow menu finishes loading", async () => {
+    let finish!: () => void;
+    const ready = new Promise<void>((resolve) => { finish = resolve; });
+    const Menu = lazy(async () => {
+      await ready;
+      return { default: ({ trigger }: MenuProps) => trigger };
+    });
+    render(
+      <DeferredMenu trigger={<button>Data</button>}>
+        {(props) => <Menu {...props} />}
+      </DeferredMenu>,
+    );
+    screen.getByRole("button", { name: "Data" }).focus();
+    await act(async () => finish());
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Data" }));
+  });
+
+  it("opens Data from the keyboard even while the menu loads and restores focus on Escape", async () => {
+    renderHeader(true);
+    const data = screen.getByRole("button", { name: "Data" });
+    data.focus();
+    fireEvent.keyDown(data, { key: "ArrowDown" });
+    const bulk = await screen.findByRole("menuitem", { name: "Bulk Data" });
+    expect(bulk.getAttribute("href")).toBe("/bulk-data");
+    fireEvent.keyDown(bulk, { key: "Escape" });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Data" }));
+    });
+  });
+
+  it("keeps the theme control in the compact bar and applies the selected theme", async () => {
+    renderHeader(false);
+    const theme = screen.getByRole("button", { name: "Theme: System" });
+    fireEvent.keyDown(theme, { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Dark" }));
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+    expect(screen.getByRole("button", { name: "Theme: Dark" })).toBeTruthy();
+  });
+
+  it("shows account actions only after the session resolves and keeps sign out working", async () => {
+    const { authenticate, logout } = renderHeader(true);
+    const search = screen.getByRole("link", { name: "Search" });
+    expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe("/account");
+    authenticate();
+    expect(screen.getByRole("link", { name: "Search" })).toBe(search);
+    expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
+    const account = screen.getByRole("button", { name: /Account menu/ });
+    fireEvent.keyDown(account, { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Sign out" }));
+    expect(logout).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens the phone menu on the first tap and resolves account actions inside the sheet", async () => {
+    const { authenticate } = renderHeader(false);
+    expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    const link = await screen.findByRole("link", { name: "Sign in" });
+    expect(link.getAttribute("href")).toBe("/account");
+    authenticate();
+    expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Favorites" }).getAttribute("href")).toBe("/favorites");
+  });
+});

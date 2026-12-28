@@ -1,6 +1,6 @@
 import { useLocation } from "react-router-dom";
-import { ChevronDown, Search } from "lucide-react";
-import { Fragment, Suspense, lazy, memo } from "react";
+import { ChevronDown, Moon, Search, Sun } from "lucide-react";
+import { lazy, memo } from "react";
 import { cn } from "@/lib/utils";
 import { trackEvent } from "@/lib/analytics";
 import {
@@ -13,24 +13,14 @@ import {
   type NavLinkItem,
 } from "@/components/navigation-links";
 import { NavItemLink, NavLinkContent } from "@/components/NavLinkParts";
-import { ThemeToggle } from "@/components/navigation/ThemeToggle";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { Button } from "@/components/ui/button";
+import { AuthMenu } from "@/components/auth/AuthMenu";
+import { DeferredMenu } from "./DeferredMenu";
 
-const AuthMenu = lazy(() =>
-  import("@/components/auth/AuthMenu").then((mod) => ({ default: mod.AuthMenu })),
+const NavigationGroup = lazy(() => import("./NavigationGroup"));
+const ThemeToggle = lazy(() =>
+  import("./ThemeToggle").then((mod) => ({ default: mod.ThemeToggle })),
 );
-
-function AuthMenuFallback() {
-  return (
-    <div className="h-9 w-full animate-pulse rounded-md bg-muted/70" aria-hidden="true" />
-  );
-}
 
 // Horizontal bar: the active item gets a 2px primary indicator flush with the
 // header's bottom edge ((h-16 bar - h-9 item) / 2 = 0.875rem below the item).
@@ -43,8 +33,8 @@ function NavigationDesktopMenusComponent({ desktop }: { desktop: boolean }) {
   const isActive = (link: NavLinkItem) =>
     link.kind === "internal" && location.pathname === link.to;
 
-  const track = (event: string, link: NavLinkItem) => () =>
-    trackEvent(event, {
+  const trackPrimary = (link: NavLinkItem) => () =>
+    trackEvent("nav_primary_click", {
       nav_item: link.label,
       from_path: location.pathname,
       to_path: linkKey(link),
@@ -55,7 +45,7 @@ function NavigationDesktopMenusComponent({ desktop }: { desktop: boolean }) {
       key={linkKey(link)}
       link={link}
       active={isActive(link)}
-      onClick={track("nav_primary_click", link)}
+      onClick={trackPrimary(link)}
       className={cn(
         topLevelBase,
         isActive(link) && topLevelActive,
@@ -76,11 +66,12 @@ function NavigationDesktopMenusComponent({ desktop }: { desktop: boolean }) {
   return (
     <div className="flex flex-1 items-center justify-between gap-4 min-[821px]:ml-[clamp(20px,4vw,65px)]">
       <div className="hidden items-center gap-4 min-[821px]:flex min-[971px]:gap-[min(2.6vw,38px)]">
-        {NAV_GROUPS.map((group) => {
+        {desktop && NAV_GROUPS.map((group) => {
           const groupActive = isGroupActive(group, location.pathname);
           return (
-            <DropdownMenu key={group.id} modal={false}>
-              <DropdownMenuTrigger asChild>
+            <DeferredMenu
+              key={group.id}
+              trigger={
                 <button
                   type="button"
                   data-panda-target={group.pandaTarget}
@@ -90,28 +81,10 @@ function NavigationDesktopMenusComponent({ desktop }: { desktop: boolean }) {
                   {group.label}
                   <ChevronDown className="size-3.5" aria-hidden="true" />
                 </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-52 rounded-lg">
-                {group.links.map((link) => (
-                  <Fragment key={linkKey(link)}>
-                    <DropdownMenuItem asChild>
-                      <NavItemLink
-                        link={link}
-                        active={isActive(link)}
-                        onClick={track("nav_data_click", link)}
-                        className={cn(
-                          "min-h-9 cursor-pointer items-center gap-2 px-3",
-                          isActive(link)
-                            ? "bg-primary/10 font-medium text-primary"
-                            : "text-foreground",
-                        )}
-                      />
-                    </DropdownMenuItem>
-                    {link.dividerAfter && <DropdownMenuSeparator className="mx-2 my-1.5 bg-border" />}
-                  </Fragment>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
+              }
+            >
+              {(props) => <NavigationGroup group={group} {...props} />}
+            </DeferredMenu>
           );
         })}
         {renderTopLink(DOCS_LINK)}
@@ -120,12 +93,24 @@ function NavigationDesktopMenusComponent({ desktop }: { desktop: boolean }) {
 
       <div className="ml-auto flex items-center gap-1.5 min-[971px]:gap-3">
         {renderTopLink(SEARCH_LINK)}
-        <ThemeToggle />
+        <DeferredMenu
+          trigger={
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-11 rounded-md text-muted-foreground hover:text-foreground min-[821px]:size-9 [&_svg]:size-[18px]"
+              aria-label="Theme: System"
+            >
+              <Sun className="dark:hidden" aria-hidden="true" />
+              <Moon className="hidden dark:block" aria-hidden="true" />
+            </Button>
+          }
+        >
+          {(props) => <ThemeToggle {...props} />}
+        </DeferredMenu>
         {desktop && (
-          <div className="flex w-18 justify-end">
-            <Suspense fallback={<AuthMenuFallback />}>
-              <AuthMenu />
-            </Suspense>
+          <div className="hidden w-18 justify-end min-[821px]:flex">
+            <AuthMenu />
           </div>
         )}
       </div>

@@ -2505,8 +2505,8 @@ export interface operations {
                 attitude?: string[];
                 deal_type?: string[];
                 purpose?: string[];
-                target_pe?: string[];
-                acquirer_pe?: string[];
+                target_pe?: ("true" | "false")[];
+                acquirer_pe?: ("true" | "false")[];
                 /** @description Additional agreement metadata fields to include in each result under `results[].metadata`. Repeat query key for multiple values. */
                 metadata?: ("filing_date" | "prob_filing" | "filing_company_name" | "filing_company_cik" | "form_type" | "exhibit_type" | "transaction_price_total" | "transaction_price_stock" | "transaction_price_cash" | "transaction_price_assets" | "transaction_price_rollover" | "transaction_price_buyer_owned" | "transaction_consideration" | "target_type" | "acquirer_type" | "target_industry" | "acquirer_industry" | "announce_date" | "close_date" | "deal_status" | "attitude" | "deal_type" | "purpose" | "target_pe" | "acquirer_pe" | "url")[];
                 /** @description Filter to one agreement UUID. */
@@ -2588,8 +2588,8 @@ export interface operations {
                 attitude?: string[];
                 deal_type?: string[];
                 purpose?: string[];
-                target_pe?: string[];
-                acquirer_pe?: string[];
+                target_pe?: ("true" | "false")[];
+                acquirer_pe?: ("true" | "false")[];
                 agreement_uuid?: string | null;
                 section_uuid?: string | null;
                 /** @description When false, omit `dump_version` from the response body. The API still sends the `X-Pandects-Dump-Hash` header when the release manifest is available. */
@@ -2791,8 +2791,8 @@ export interface operations {
                 attitude?: string[];
                 deal_type?: string[];
                 purpose?: string[];
-                target_pe?: string[];
-                acquirer_pe?: string[];
+                target_pe?: ("true" | "false")[];
+                acquirer_pe?: ("true" | "false")[];
                 agreement_uuid?: string | null;
                 section_uuid?: string | null;
                 clause_uuid?: string | null;
@@ -2857,8 +2857,8 @@ export interface operations {
                 attitude?: string[];
                 deal_type?: string[];
                 purpose?: string[];
-                target_pe?: string[];
-                acquirer_pe?: string[];
+                target_pe?: ("true" | "false")[];
+                acquirer_pe?: ("true" | "false")[];
                 /** @description Additional agreement metadata fields to include in each result under `results[].metadata`. Repeat query key for multiple values. */
                 metadata?: ("filing_date" | "prob_filing" | "filing_company_name" | "filing_company_cik" | "form_type" | "exhibit_type" | "transaction_price_total" | "transaction_price_stock" | "transaction_price_cash" | "transaction_price_assets" | "transaction_price_rollover" | "transaction_price_buyer_owned" | "transaction_consideration" | "target_type" | "acquirer_type" | "target_industry" | "acquirer_industry" | "announce_date" | "close_date" | "deal_status" | "attitude" | "deal_type" | "purpose" | "target_pe" | "acquirer_pe" | "url")[];
                 /** @description Filter to one agreement UUID. */

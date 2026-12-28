@@ -43,7 +43,7 @@ function ReadingPreferences() {
       </fieldset>
       <label className="flex cursor-pointer items-center gap-2 text-sm">
         <Checkbox checked={options.largePeriods} onCheckedChange={value => update({ largePeriods: value === true })} />
-        Large red periods
+        Accent periods
       </label>
       <p className="border-l-2 border-border pl-4 leading-relaxed">
         {decorateReadingText(sample, sample, options)}

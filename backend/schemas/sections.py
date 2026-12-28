@@ -40,6 +40,19 @@ SECTIONS_RESULT_METADATA_FIELDS = (
 MAX_TEXT_SEARCH_PAGE = 100
 
 
+def pe_filter_list_field() -> fields.List[str]:
+    """Reject invalid PE flags before a search can silently drop a filter."""
+    return fields.List(
+        fields.Str(
+            validate=validate.OneOf(
+                ("true", "false"),
+                error="Unknown PE flag {input!r}. Valid values: {choices}.",
+            )
+        ),
+        load_default=[],
+    )
+
+
 def price_bucket_list_field() -> fields.List[str]:
     """A price-range filter: repeatable, each value one of `TRANSACTION_PRICE_BUCKETS`.
 
@@ -170,8 +183,8 @@ class SectionsArgsSchema(Schema):
     attitude = fields.List(fields.Str(), load_default=[])
     deal_type = fields.List(fields.Str(), load_default=[])
     purpose = fields.List(fields.Str(), load_default=[])
-    target_pe = fields.List(fields.Str(), load_default=[])
-    acquirer_pe = fields.List(fields.Str(), load_default=[])
+    target_pe = pe_filter_list_field()
+    acquirer_pe = pe_filter_list_field()
     metadata = fields.List(
         fields.Str(validate=validate.OneOf(SECTIONS_RESULT_METADATA_FIELDS)),
         load_default=[],

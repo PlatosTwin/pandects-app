@@ -26,6 +26,10 @@ import { cn } from "@/lib/utils";
 
 export type AgreementTextSize = "small" | "medium" | "large";
 
+function keepOptionsOpen(event: Event) {
+  event.preventDefault();
+}
+
 function isMacPlatform() {
   if (typeof navigator === "undefined") return false;
   return /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent);
@@ -237,7 +241,7 @@ export function ReaderHeader({
                 <DropdownMenuCheckboxItem
                   checked={showBodyOnly}
                   onCheckedChange={(checked) => onShowBodyOnlyChange(checked === true)}
-                  onSelect={(event) => event.preventDefault()}
+                  onSelect={keepOptionsOpen}
                 >
                   Show body only
                 </DropdownMenuCheckboxItem>
@@ -246,9 +250,9 @@ export function ReaderHeader({
                   onCheckedChange={(checked) =>
                     onReadingOptionsChange({ ...readingOptions, largePeriods: checked === true })
                   }
-                  onSelect={(event) => event.preventDefault()}
+                  onSelect={keepOptionsOpen}
                 >
-                  Large red periods
+                  Accent periods
                 </DropdownMenuCheckboxItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuLabel>Text size</DropdownMenuLabel>
@@ -256,9 +260,9 @@ export function ReaderHeader({
                   value={textSize}
                   onValueChange={(value) => onTextSizeChange(value as AgreementTextSize)}
                 >
-                  <DropdownMenuRadioItem value="small">Small</DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="medium">Medium</DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="large">Large</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem onSelect={keepOptionsOpen} value="small">Small</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem onSelect={keepOptionsOpen} value="medium">Medium</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem onSelect={keepOptionsOpen} value="large">Large</DropdownMenuRadioItem>
                 </DropdownMenuRadioGroup>
                 <DropdownMenuSeparator />
                 <DropdownMenuLabel>Parentheticals</DropdownMenuLabel>
@@ -272,9 +276,9 @@ export function ReaderHeader({
                     })
                   }
                 >
-                  <DropdownMenuRadioItem value="normal">Normal</DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="fade">Fade text</DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="accent">Accent background</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem onSelect={keepOptionsOpen} value="normal">Normal</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem onSelect={keepOptionsOpen} value="fade">Fade text</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem onSelect={keepOptionsOpen} value="accent">Accent background</DropdownMenuRadioItem>
                 </DropdownMenuRadioGroup>
                 <DropdownMenuSeparator />
                 {hasOverlay ? (
@@ -284,11 +288,11 @@ export function ReaderHeader({
                       value={termMode}
                       onValueChange={(value) => onTermModeChange(value as TermHighlightMode)}
                     >
-                      <DropdownMenuRadioItem value="distinctive">Underline</DropdownMenuRadioItem>
-                      <DropdownMenuRadioItem value="all">
+                      <DropdownMenuRadioItem onSelect={keepOptionsOpen} value="distinctive">Underline</DropdownMenuRadioItem>
+                      <DropdownMenuRadioItem onSelect={keepOptionsOpen} value="all">
                         Underline all, incl. common words
                       </DropdownMenuRadioItem>
-                      <DropdownMenuRadioItem value="off">Off</DropdownMenuRadioItem>
+                      <DropdownMenuRadioItem onSelect={keepOptionsOpen} value="off">Off</DropdownMenuRadioItem>
                     </DropdownMenuRadioGroup>
                     <DropdownMenuSeparator />
                   </>

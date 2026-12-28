@@ -29,12 +29,11 @@ function indexDocumentSections(xml: string): Map<string, DocSectionInfo> {
 
 /**
  * The originating search's matched sections that this document holds, plus
- * the focus section, in document order. `total` counts matches the search
- * found beyond the ones loaded (`hasMore`).
+ * the focus section, in document order.
  */
 export function useSearchMatches(
   xml: string | null,
-  searchMatches: { sectionUuids: string[]; totalCount: number } | undefined,
+  searchMatches: { sectionUuids: string[] } | undefined,
   focusSectionUuid: string | null | undefined,
   origin: AgreementOrigin | null,
 ) {
@@ -62,8 +61,5 @@ export function useSearchMatches(
     );
   }, [docSections, focusSectionUuid, searchMatches]);
   const matchedSet = useMemo(() => new Set(matchedUuids), [matchedUuids]);
-  const matchTotal = Math.max(matchedUuids.length, searchMatches?.totalCount ?? 0);
-  const matchHasMore = matchTotal > matchedUuids.length;
-
-  return { docSections, matchedUuids, matchedSet, matchTotal, matchHasMore, searchPattern };
+  return { docSections, matchedUuids, matchedSet, searchPattern };
 }

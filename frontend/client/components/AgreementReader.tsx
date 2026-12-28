@@ -160,7 +160,7 @@ export function AgreementReader({
   }, [ensureLoaded, sectionIndex, user]);
 
   // ---- Matches from the originating search ---------------------------------
-  const { docSections, matchedUuids, matchedSet, matchTotal, matchHasMore, searchPattern } =
+  const { docSections, matchedUuids, matchedSet, searchPattern } =
     useSearchMatches(xml, matchesQuery.data, focusSectionUuid, origin);
   const currentMatchIndex = currentMatchUuid ? matchedUuids.indexOf(currentMatchUuid) : -1;
 
@@ -171,6 +171,7 @@ export function AgreementReader({
     setJumpingUuid,
     revealRequest,
     scrollToSection,
+    scrollToExcerpt,
     scrollToTextAnchor,
     jumpToOutline,
     scrollToAnchor,
@@ -182,7 +183,7 @@ export function AgreementReader({
     onJump: closeTocSheet,
     initialJumpingUuid: focusSectionUuid ?? null,
   });
-  const { historyState, followOutline, followXref, goBack } = useReaderHistory({
+  const { historyState, restoredPositionRef, followOutline, followXref, goBack } = useReaderHistory({
     overlay,
     docReady,
     jumpToOutline,
@@ -201,11 +202,15 @@ export function AgreementReader({
   // Deep link / arrival from search: jump once the document has rendered.
   useEffect(() => {
     if (!focusSectionUuid || !docReady) return;
-    const frame = window.requestAnimationFrame(() =>
-      scrollToSection(focusSectionUuid, { instant: true, preferHit: true }),
-    );
+    const frame = window.requestAnimationFrame(() => {
+      if (restoredPositionRef.current) {
+        setJumpingUuid(null);
+        return;
+      }
+      scrollToSection(focusSectionUuid, { instant: true, preferHit: true });
+    });
     return () => window.cancelAnimationFrame(frame);
-  }, [docReady, focusSectionUuid, scrollToSection, searchPattern]);
+  }, [docReady, focusSectionUuid, restoredPositionRef, scrollToSection, searchPattern, setJumpingUuid]);
 
   const goToMatch = useCallback(
     (index: number) => {
@@ -304,17 +309,22 @@ export function AgreementReader({
   const currentMatchTitle = currentMatchUuid
     ? docSections.get(currentMatchUuid)?.title
     : undefined;
-  const showMatchStrip = matchStripOpen && matchedUuids.length > 0;
+  const matchTotal = matchedUuids.length;
+  const moreMatches = matchesQuery.data?.hasMore;
+  const showMatchStrip = matchStripOpen && (matchTotal > 0 || matchesQuery.hasNextPage);
   const matchStrip = showMatchStrip ? (
     <MatchStrip
       label={
-        currentMatchUuid
+        currentMatchIndex >= 0
           ? sectionShortLabel(currentMatchTitle)
-          : `${matchTotal}${matchHasMore ? "+" : ""} sections`
+          : `${matchTotal}${moreMatches ? "+" : ""} ${matchTotal === 1 && !moreMatches ? "section" : "sections"}`
       }
       index={currentMatchIndex}
-      total={matchedUuids.length}
-      hasMore={matchHasMore}
+      total={matchTotal}
+      hasMore={moreMatches}
+      onLoadMore={matchesQuery.hasNextPage ? () => void matchesQuery.fetchNextPage() : undefined}
+      loadingMore={matchesQuery.isFetchingNextPage}
+      loadMoreFailed={matchesQuery.isFetchNextPageError}
       onPrevious={() => goToMatch(currentMatchIndex <= 0 ? -1 : currentMatchIndex - 1)}
       onNext={() => goToMatch(currentMatchIndex + 1)}
       onDismiss={() => setMatchStripOpen(false)}
@@ -408,6 +418,10 @@ export function AgreementReader({
             acquirer={acquirer}
             contentRef={contentRef}
             onGoToSection={scrollToSection}
+            onGoToExcerpt={({ location, sectionUuid }) => {
+              if (location.region !== "body") setShowBodyOnly(false);
+              scrollToExcerpt(location, sectionUuid);
+            }}
           />
         )}
       />

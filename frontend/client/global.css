@@ -394,10 +394,25 @@
   }
 }
 
+/* Keep the layout and loading announcements from the first render. Paint
+   decorative placeholders only if the request outlasts a quick navigation. */
+@keyframes wait-for-content {
+  from { visibility: hidden; }
+}
+
+.animate-pulse, .landing-placeholder, .loading-count {
+  animation: wait-for-content 160ms step-end;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .animate-pulse {
+    animation: wait-for-content 160ms step-end, var(--animate-pulse) 160ms;
+  }
+}
+
 @layer utilities {
   @media (prefers-reduced-motion: reduce) {
-    .animate-spin,
-    .animate-pulse {
+    .animate-spin {
       animation: none !important;
     }
   }

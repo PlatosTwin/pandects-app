@@ -1,6 +1,6 @@
-import { useState, type RefObject } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { Bookmark, ChevronLeft, ChevronRight, Pin, PinOff, X } from "lucide-react";
+import { Bookmark, Pin, PinOff, X } from "lucide-react";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,7 @@ interface ReaderExcerptsProps {
   target: string | null;
   acquirer: string | null;
   onGoToSection: (uuid: string) => void;
+  onGoToExcerpt: (passage: Passage) => void;
 }
 
 interface Draft extends Passage {
@@ -36,32 +37,33 @@ function excerptLabel(label: string | null) {
 }
 
 /** Mounted only for signed-in readers and keyed by account and agreement. */
-export function ReaderExcerpts({ contentRef, agreementUuid, target, acquirer, onGoToSection }: ReaderExcerptsProps) {
+export function ReaderExcerpts({ contentRef, agreementUuid, target, acquirer, onGoToSection, onGoToExcerpt }: ReaderExcerptsProps) {
   const { upsertFavorite } = useFavorites();
   const { toast } = useToast();
   const { selection, actionsRef, clearSelection } = useExcerptSelection(contentRef);
   const [pins, setPins] = useState<Draft[]>([]);
-  const [index, setIndex] = useState(0);
+  const pinList = useRef<HTMLUListElement>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const pin = pins[index];
   const tooLong = draft && draft.quote.length > MAX_EXCERPT_LENGTH && Array.from(draft.quote).length > MAX_EXCERPT_LENGTH;
-  const findPin = (passage: Passage) => pins.findIndex(p =>
-    p.quote === passage.quote && p.sectionUuid === passage.sectionUuid,
+  const findPin = (passage: Passage) => pins.find(p =>
+    p.quote === passage.quote &&
+    p.location.start.selector === passage.location.start.selector &&
+    p.location.start.offset === passage.location.start.offset,
   );
   const openDraft = (passage: Passage) => {
     clearSelection();
-    setDraft(pins[findPin(passage)] ?? { ...passage, id: crypto.randomUUID() });
+    setDraft(findPin(passage) ?? { ...passage, id: crypto.randomUUID() });
     setNote("");
     setError("");
   };
   const pinSelection = () => {
     if (!selection) return;
-    const same = findPin(selection);
-    if (same < 0) setPins([...pins, { ...selection, id: crypto.randomUUID() }]);
-    setIndex(same < 0 ? pins.length : same);
+    const pin = findPin(selection) ?? { ...selection, id: crypto.randomUUID() };
+    setPins([pin, ...pins.filter(p => p.id !== pin.id)]);
+    if (pinList.current) pinList.current.scrollTop = 0;
     clearSelection();
   };
   const save = async () => {
@@ -95,40 +97,46 @@ export function ReaderExcerpts({ contentRef, agreementUuid, target, acquirer, on
   };
   return (
     <>
-      {pin && (
-        <div role="region" aria-label="Pinned excerpts" className="mb-2 flex min-w-0 items-center gap-1 rounded-md border border-border bg-card px-1 py-1 text-sm shadow-raised sm:gap-2 sm:px-2">
-          <Pin className="ml-1 size-4 shrink-0 text-vermilion" aria-hidden="true" />
-          <button
-            type="button"
-            aria-label="Read or save pinned excerpt"
-            className="min-w-0 flex-1 rounded px-1 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
-            onClick={() => openDraft(pin)}
-          >
-            <span className="line-clamp-2 wrap-anywhere leading-snug">{pin.quote}</span>
-          </button>
-          {pins.length > 1 && (
-            <div className="flex shrink-0 items-center">
-              <Button size="icon" variant="ghost" className="size-8" aria-label="Previous pin" onClick={() => setIndex((index + pins.length - 1) % pins.length)}>
-                <ChevronLeft aria-hidden="true" />
-              </Button>
-              <span aria-live="polite" className="text-xs tabular-nums text-muted-foreground">{index + 1}/{pins.length}</span>
-              <Button size="icon" variant="ghost" className="size-8" aria-label="Next pin" onClick={() => setIndex((index + 1) % pins.length)}>
-                <ChevronRight aria-hidden="true" />
-              </Button>
-            </div>
-          )}
-          <Button
-            size="icon"
-            variant="ghost"
-            className="size-8 shrink-0"
-            aria-label="Unpin excerpt"
-            onClick={() => {
-              setPins(pins.filter((_, i) => i !== index));
-              setIndex(Math.max(0, index - 1));
-            }}
-          >
-            <PinOff aria-hidden="true" />
-          </Button>
+      {pins.length > 0 && (
+        <div role="region" aria-label="Pinned excerpts" className="mb-2 rounded-md border border-border bg-card text-sm shadow-raised">
+          <ul ref={pinList} className="max-h-[30dvh] divide-y divide-border overflow-y-auto overscroll-contain">
+            {pins.map(pin => (
+              <li key={pin.id} className="flex min-w-0 items-center gap-1 px-1 py-1 sm:gap-2 sm:px-2">
+                <Pin className="ml-1 size-4 shrink-0 text-vermilion" aria-hidden="true" />
+                <button
+                  type="button"
+                  aria-label="Jump to pinned excerpt"
+                  aria-describedby={pin.id}
+                  title="Jump to pinned excerpt"
+                  className="min-w-0 flex-1 rounded px-1 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  onClick={() => onGoToExcerpt(pin)}
+                >
+                  <span id={pin.id} className="line-clamp-2 wrap-anywhere leading-snug">{pin.quote}</span>
+                </button>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="size-8 shrink-0"
+                  aria-label={pin.saved ? "View saved excerpt" : "Save pinned excerpt"}
+                  title={pin.saved ? "View saved excerpt" : "Save pinned excerpt"}
+                  aria-describedby={pin.id}
+                  onClick={() => openDraft(pin)}
+                >
+                  <Bookmark className={pin.saved ? "fill-current text-primary" : undefined} aria-hidden="true" />
+                </Button>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="size-8 shrink-0"
+                  aria-label="Unpin excerpt"
+                  aria-describedby={pin.id}
+                  onClick={() => setPins(current => current.filter(p => p.id !== pin.id))}
+                >
+                  <PinOff aria-hidden="true" />
+                </Button>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
       {selection && createPortal(

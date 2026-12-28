@@ -7,11 +7,13 @@ import { BulkReleases } from "@/components/landing/BulkReleases";
 import { DOCS_HOME_URL, DOCS_MCP_SETUP_URL } from "@/components/navigation-links";
 import { ActionLink } from "@/components/ActionLink";
 import { useAgreementStatusSummary, useDumps } from "@/hooks/use-insights";
-import { buildStagedChartData, sumStagedTotals } from "@/lib/agreement-index-overview";
+import { buildStagedChartData } from "@/lib/agreement-index-overview";
 import { trackEvent } from "@/lib/analytics";
 import { formatDateValue, formatDumpSize, formatNumber } from "@/lib/format-utils";
 import { published } from "@/lib/published-release";
 import "./Landing.css";
+
+const initialYears = published?.filingYears.map(([year, processed]) => ({ year, processed }));
 
 const integrations = [
   {
@@ -73,11 +75,14 @@ export default function Landing() {
   const { dumps, isLoading: loadingDumps } = useDumps();
   // Store the filing year across refreshes. A null cutoff follows the newest year.
   const [cutoff, setCutoff] = useState<number | null>(null);
-  const years = buildStagedChartData(status.data?.years ?? []);
+  const years = status.data
+    ? buildStagedChartData(status.data.years)
+    : status.isLoading && initialYears ? initialYears : [];
+  const loadingYears = status.isLoading && years.length === 0;
   const chosen = years.findIndex((row) => row.year === cutoff);
   const index = chosen < 0 ? years.length - 1 : chosen;
   const selected = years[index];
-  const total = sumStagedTotals(years.slice(0, index + 1)).processed;
+  const total = years.slice(0, index + 1).reduce((sum, row) => sum + row.processed, 0);
   const count = selected ? total : published?.count;
   const selectYear = (i: number) => setCutoff(i === years.length - 1 ? null : years[i].year);
 
@@ -88,7 +93,7 @@ export default function Landing() {
           <h1>
             {count != null ? (
               <span className="landing-count">{formatNumber(count)} </span>
-            ) : status.isLoading ? (
+            ) : loadingYears ? (
               <span className="landing-count loading-count" aria-hidden="true" />
             ) : null}
             M&amp;A agreements
@@ -97,7 +102,7 @@ export default function Landing() {
             Deal terms, counsel and full text from SEC filings
             {selected ? (
               <> <span className="cutoff">through {selected.year}</span>.</>
-            ) : status.isLoading ? (
+            ) : loadingYears ? (
               <> <span className="landing-placeholder date-range" aria-hidden="true" /></>
             ) : published ? `. ${formatDateValue(published.version)} release.` : "."}
           </p>
@@ -124,7 +129,7 @@ export default function Landing() {
                 </div>
                 <span aria-hidden="true">{years[years.length - 1].year}</span>
               </>
-            ) : status.isLoading && (
+            ) : loadingYears && (
               <span className="landing-placeholder" aria-hidden="true" />
             )}
           </div>
@@ -138,7 +143,7 @@ export default function Landing() {
             index={index}
             onSelect={selectYear}
             total={total}
-            loading={status.isLoading}
+            loading={loadingYears}
             retry={() => void status.refetch()}
           />
           <BulkReleases dumps={dumps} />
