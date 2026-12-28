@@ -609,6 +609,8 @@ class IntegritySqlTests(unittest.TestCase):
         self.db.executescript(
             """
             CREATE TABLE latest_sections_search (section_uuid TEXT, agreement_uuid TEXT);
+            CREATE TABLE agreements (agreement_uuid TEXT, gated INT, verified INT);
+            INSERT INTO agreements VALUES ('a', 0, 1);
             CREATE TABLE sections (section_uuid TEXT, agreement_uuid TEXT, xml_version INT, xml_content TEXT);
             CREATE TABLE xml (agreement_uuid TEXT, version INT, latest INT, status TEXT);
             INSERT INTO xml VALUES ('a', 1, 1, 'verified');
@@ -643,6 +645,17 @@ class IntegritySqlTests(unittest.TestCase):
                 "source_hash_mismatch_count": 0,
             },
         )
+
+    def test_both_indexes_missing_a_readable_section(self) -> None:
+        self._add("s1", "<x/>", hashlib.sha256(b"<x/>").digest())
+        self.db.execute("INSERT INTO sections VALUES ('s2', 'a', 1, '<y/>')")
+        self.assertEqual(self._counts()["missing_count"], 1)
+        self.db.execute("UPDATE agreements SET gated = 1, verified = 0")
+        self.assertEqual(self._counts()["missing_count"], 0)
+        self.db.execute("UPDATE agreements SET verified = 1")
+        self.assertEqual(self._counts()["missing_count"], 1)
+        self.db.execute("UPDATE xml SET latest = 0")
+        self.assertEqual(self._counts()["missing_count"], 0)
 
     def test_unverified_xml_fails_even_when_both_indexes_agree(self) -> None:
         self._add("s1", "<x/>", hashlib.sha256(b"<x/>").digest())

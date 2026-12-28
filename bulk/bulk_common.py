@@ -61,6 +61,17 @@ SECTION_TEXT_SEARCH_INTEGRITY_SQL = """
         (SELECT COUNT(*) FROM section_text_search) AS target_count,
         (
             SELECT COUNT(*)
+            FROM sections s
+            JOIN agreements a ON a.agreement_uuid = s.agreement_uuid
+            JOIN xml x ON x.agreement_uuid = s.agreement_uuid
+                      AND x.version = s.xml_version
+                      AND x.latest = 1 AND x.status = 'verified'
+            LEFT JOIN latest_sections_search indexed_section
+              ON indexed_section.section_uuid = s.section_uuid
+            WHERE indexed_section.section_uuid IS NULL
+              AND (COALESCE(a.gated, 0) <> 1 OR a.verified = 1)
+        ) + (
+            SELECT COUNT(*)
             FROM latest_sections_search source
             LEFT JOIN section_text_search target
               ON target.section_uuid = source.section_uuid

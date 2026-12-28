@@ -21,6 +21,7 @@ from backend.services.filtering import (
 )
 from backend.schemas.sections import SectionsArgsPayload
 from backend.services.search_counts import build_search_count_cache_key
+from backend.services.sections_service import SectionIndexUnavailable
 from backend.services.agreements.listing import args_mapping
 from backend.services.agreements.metadata import (
     agreement_metadata_columns,
@@ -45,6 +46,7 @@ from backend.models.main_db import (
     agreement_latest_xml_join_condition,
     expand_taxonomy_standard_ids_cached,
     parse_section_standard_ids,
+    section_latest_xml_join_condition,
     standard_id_filter_expr,
 )
 from backend.core.runtime_utils import pagination_metadata, row_mapping_as_dict, to_int
@@ -439,6 +441,24 @@ def _agreement_results_for_ids(
     """Hydrate a page of agreement ids into result rows, preserving page order."""
     if not agreement_ids:
         return []
+
+    # Both match plans use the search index. Check only the previews on this
+    # page against the reader's XML, keeping the join out of the count plans.
+    sections = deps.Sections
+    previews = {
+        (agreement_id, preview["section_uuid"])
+        for agreement_id in agreement_ids
+        for preview in matched_sections_by_agreement.get(agreement_id, [])
+    }
+    served = (
+        deps.db.session.query(sections.agreement_uuid, sections.section_uuid)
+        .join(deps.XML, section_latest_xml_join_condition())
+        .filter(sections.section_uuid.in_([section_id for _, section_id in previews]))
+        .all()
+    )
+    if set(served) != previews:
+        raise SectionIndexUnavailable()
+
     agreements = deps.Agreements
     detail_rows = cast(
         list[object],
@@ -459,10 +479,12 @@ def _agreement_results_for_ids(
         if detail_row is None:
             continue
         payload = row_to_agreement_metadata(detail_row)
-        payload["match_count"] = match_count_by_agreement.get(agreement_id, 0)
-        payload["matched_sections"] = list(
-            matched_sections_by_agreement.get(agreement_id, [])
-        )[:MATCHED_SECTION_PREVIEW_LIMIT]
+        count = match_count_by_agreement.get(agreement_id, 0)
+        matches = matched_sections_by_agreement.get(agreement_id, [])
+        if not count or len(matches) != min(count, MATCHED_SECTION_PREVIEW_LIMIT):
+            raise SectionIndexUnavailable()
+        payload["match_count"] = count
+        payload["matched_sections"] = matches
         results.append(payload)
     return results
 
