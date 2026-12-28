@@ -179,6 +179,9 @@ describe("BulkData", () => {
     vi.stubGlobal("fetch", fetchMock);
     renderPage();
     const links = screen.getAllByRole("link", { name: /Manifest/ });
+    expect(screen.getByRole("link", { name: /Manifest for latest release/ })).toBe(links[0]);
+    expect(screen.getAllByRole("link", { name: /Manifest for December 26, 2026/ })).toHaveLength(2);
+    expect(screen.getAllByRole("link", { name: /Download SQL for December 26, 2026/ })).toHaveLength(2);
     expect(links.map(link => link.getAttribute("href"))).toEqual([latest.manifest, dated.manifest, dated.manifest]);
     for (const link of links) {
       expect(link.getAttribute("target")).toBe("_blank");

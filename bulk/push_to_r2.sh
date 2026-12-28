@@ -700,9 +700,17 @@ echo "☁️  [3c/4] Uploading changelog to R2..."
   --changelog-json "$CHANGELOG_JSON_FILE"
 
 echo "Checking public downloads against the published release..."
-"$PYTHON_BIN" "${SCRIPT_DIR}/r2_publish.py" verify-public \
-  --changelog-json "$CHANGELOG_JSON_FILE" \
+VERIFY_PUBLIC=(
+  "$PYTHON_BIN" "${SCRIPT_DIR}/r2_publish.py" verify-public
+  --changelog-json "$CHANGELOG_JSON_FILE"
   --snapshot-out "${REPO_ROOT}/frontend/scripts/published-dumps.json"
+)
+if ! "${VERIFY_PUBLIC[@]}"; then
+    echo "The release is live. Resolve the reported error, then retry only this check with R2 credentials exported." >&2
+    printf '%q ' "${VERIFY_PUBLIC[@]}" >&2
+    printf '\n' >&2
+    exit 1
+fi
 
 # ── Cleanup ─────────────────────────────────────────────────────
 echo "🧹 [4/4] Cleaning up local artifacts..."

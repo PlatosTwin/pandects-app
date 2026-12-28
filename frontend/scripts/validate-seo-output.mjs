@@ -34,19 +34,21 @@ for (const route of PRERENDER_ROUTES) {
   }
 
   const html = fs.readFileSync(filePath, "utf-8");
-  if (apiBase === "https://api.pandects.org" && ["/", "/bulk-data"].includes(route.pathname)) {
+  if (apiBase === "https://api.pandects.org") {
     const main = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/)?.[1] ?? "";
-    const bulk = route.pathname === "/bulk-data";
-    const recent = releases.slice(0, 3).map(release => dumps.find(dump => dump.sha256 === release.dump_sha256));
-    for (const dump of bulk ? dumps : recent) {
-      const sql = `https://bulk.pandects.org/dumps/${dump.timestamp}.sql.gz`;
-      assert(main.includes(`href="${sql}.manifest.json"`), `Missing ${dump.timestamp} manifest on ${route.pathname}.`);
-      if (bulk) {
+    if (route.pathname === "/") {
+      for (const release of releases.slice(0, 3)) {
+        const manifest = `https://bulk.pandects.org/${release.dump_key}.manifest.json`;
+        assert(main.includes(`href="${manifest}"`), `Missing ${release.version} manifest on the homepage.`);
+      }
+    }
+    if (route.pathname === "/bulk-data") {
+      for (const dump of dumps) {
+        const sql = `https://bulk.pandects.org/dumps/${dump.timestamp}.sql.gz`;
+        assert(main.includes(`href="${sql}.manifest.json"`), `Missing ${dump.timestamp} manifest on Bulk Data.`);
         assert(main.includes(`href="${sql}"`) && main.includes(dump.sha256),
           `Missing SQL or checksum for ${dump.timestamp} on Bulk Data.`);
       }
-    }
-    if (bulk) {
       assert(main.includes(`curl -fLO https://bulk.pandects.org/dumps/${dumps[0].timestamp}.sql.gz`)
         && main.includes("shasum -a 256 -c -") && main.includes("sha256sum -c -"),
         "Missing platform download and verification commands on Bulk Data.");

@@ -59,7 +59,7 @@ function ManifestLink({ dump, latest = false }: { dump: DumpInfo | null; latest?
       aria-disabled={!dump?.manifest}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label="Manifest (opens in a new tab)"
+      aria-label={`Manifest for ${latest || !dump ? "latest release" : formatDumpTimestamp(dump.timestamp)} (opens in a new tab)`}
     >
       {latest ? (
         <>
@@ -132,7 +132,7 @@ function DumpActions({ dump, className }: { dump: DumpInfo; className: string })
           aria-disabled={!dump.sql}
           target="_blank"
           rel="noopener noreferrer"
-          aria-label="Download SQL (opens in a new tab)"
+          aria-label={`Download SQL for ${formatDumpTimestamp(dump.timestamp)} (opens in a new tab)`}
         >
           Download SQL
         </a>
