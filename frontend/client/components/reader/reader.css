@@ -1,0 +1,87 @@
+@reference "../../global.css";
+
+@layer utilities {
+  .reader-term {
+    /* Smart reader overlay (design/smart-reader.md, Section 6.5). Thousands
+       of these render per agreement, so they are classes, not utility strings. */
+    @apply cursor-pointer rounded-sm underline decoration-primary/40 decoration-dotted decoration-1 underline-offset-4 hover:bg-primary/10 hover:decoration-primary focus-visible:decoration-primary print:no-underline;
+
+    &[data-active='true'] {
+      @apply bg-primary/10 decoration-primary;
+    }
+  }
+
+  .reader-xref {
+    @apply rounded-sm text-primary underline decoration-primary/40 underline-offset-[3px] hover:decoration-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring print:text-inherit print:no-underline;
+  }
+
+  .reader-toc-link {
+    /* An entry of the printed table of contents that links to its section. */
+    @apply rounded-sm text-primary underline decoration-transparent underline-offset-[3px] transition-colors hover:decoration-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring print:text-inherit print:no-underline;
+  }
+
+  .reader-flash {
+    /* A cross-reference or "Go to definition" target, marked for a moment. */
+    animation: reader-flash 1.8s ease-out;
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+      outline: 2px solid hsl(var(--primary) / 0.4);
+      outline-offset: 2px;
+    }
+  }
+
+  @keyframes reader-flash {
+    0%,
+    35% {
+      background-color: hsl(var(--primary) / 0.14);
+      box-shadow: 0 0 0 4px hsl(var(--primary) / 0.14);
+    }
+    100% {
+      background-color: transparent;
+      box-shadow: 0 0 0 4px transparent;
+    }
+  }
+}
+
+@media screen {
+  /* Keep the pin list and the text column on the same grid as Contents. */
+  .reader-columns {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+    gap: 2rem;
+  }
+
+  .reader-pin {
+    grid-template-columns: 3.75rem minmax(0, 1fr);
+  }
+
+  @container (min-width: 28rem) {
+    .reader-pin {
+      grid-template-columns: 4.5rem minmax(0, 1fr);
+      padding-left: 2.5rem;
+    }
+
+    @media (min-width: 40rem) {
+      .reader-pin {
+        padding-left: 1.75rem;
+      }
+    }
+  }
+
+  .reader-outline-row {
+    display: grid;
+    grid-template-columns: 2.8rem minmax(0, 1fr);
+    align-items: baseline;
+    column-gap: 0.67rem;
+  }
+
+  .reader-outline [aria-current="true"]::before {
+    content: "";
+    position: absolute;
+    inset-block: 0.375rem;
+    left: 1px;
+    width: 2px;
+    background: hsl(var(--vermilion));
+  }
+}
