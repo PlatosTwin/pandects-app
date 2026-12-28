@@ -223,6 +223,21 @@ unreleased:
     Remove cursor and include_xml from search_agreements. Omit unused
     taxonomy filters or pass an empty list instead of a blank string.
 
+- type: mcp
+  severity: minor
+  summary: 'Search examples now demonstrate counts and prefix matches on unlabeled sections.'
+  details: >
+    Compare section and agreement totals with the same two words in REST and MCP.
+    The sandbagging example includes unlabeled sections from filings since 2020.
+
+- type: mcp
+  severity: minor
+  summary: 'Repeat catalog and corpus lookups reuse results for up to one minute.'
+  details: >
+    The cache covers categorical filter values and the indexed section total.
+    A different or unverified release forces a fresh lookup. The section
+    total also tracks changes to the set of excluded agreements.
+
 releases:
 - version: '2026-12-26'
   released: '2026-12-27T05:50:22Z'

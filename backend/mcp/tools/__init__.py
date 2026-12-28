@@ -250,10 +250,10 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
             examples=(
                 {"description": "Find sections by taxonomy id.", "arguments": {"standard_id": ["ma.governing_law"], "page_size": 10}},
                 {"description": "Search for a literal phrase across section text.", "arguments": {"text_query": "reasonable best efforts", "text_match_mode": "phrase", "include_snippet": True, "page_size": 10}},
-                {"description": "Combine a word-prefix query with taxonomy and deal filters.", "arguments": {"text_query": "sandbag*", "text_match_mode": "all_terms", "standard_id": ["ma.nav.indemnification.limits"], "year_min": 2020, "include_snippet": True}},
+                {"description": "Find sandbagging language in filings from 2020 onward, including sections without labels.", "arguments": {"text_query": "sandbag*", "text_match_mode": "all_terms", "year_min": 2020, "include_snippet": True}},
                 {"description": "Map a concept to taxonomy first, then search by the returned standard_id.", "arguments": {"standard_id": ["ma.nav.deal_protection.no_shop"], "metadata": ["deal_type"]}},
                 {"description": "Read clause language directly from the search result, with no follow-up snippet call.", "arguments": {"standard_id": ["ma.termination.fee.target"], "include_snippet": True, "snippet_focus_terms": ["termination fee"], "page_size": 10}},
-                {"description": "Request exact matching-section and distinct-agreement totals.", "arguments": {"text_query": "termination fee", "text_match_mode": "phrase", "count_mode": "exact", "page_size": 10}},
+                {"description": "Count sections and distinct agreements where ticking and fee occur in the same section.", "arguments": {"text_query": "ticking fee", "text_match_mode": "all_terms", "count_mode": "exact", "page_size": 10}},
             ),
             response_examples=(
                 {"description": "Section search result page.", "content": {"results": [{"section_uuid": "00000000-0000-0000-0000-000000000001", "agreement_uuid": "a1", "standard_id": ["ma.governing_law"]}], "access": {"tier": "mcp"}}},

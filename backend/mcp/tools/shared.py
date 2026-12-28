@@ -13,6 +13,7 @@ from typing import Any, NoReturn, cast
 from sqlalchemy import and_, func, or_, text
 from werkzeug.exceptions import BadRequest
 
+from backend.core.caching import current_dump_version_token, ttl_cached
 from backend.core.pagination import AUTHENTICATED_MAX_PAGE_SIZE, clamp_page_size
 from backend.mcp.tools.constants import _STRUCTURED_FILTER_ARRAY_FIELDS
 from backend.mcp.tools.taxonomy_aliases import TAXONOMY_ALIASES, UNLABELED_GROUP_IDS
@@ -872,6 +873,18 @@ def _counsel_payload(
     return {"counsel": payload_rows}
 
 
+def _section_count_scope(
+    deps: AgreementsDeps, _query: Any, excluded: tuple[str, ...], /
+) -> tuple[object, str, tuple[str, ...]]:
+    # The visibility probe can change before the next release. Its result is part of the key.
+    return deps.db.engine, current_dump_version_token(), excluded
+
+
+@ttl_cached(60, key=_section_count_scope, max_keys=8, require_dump=True)
+def _visible_section_count(_deps: AgreementsDeps, query: Any, _excluded: tuple[str, ...], /) -> int:
+    return to_int(cast(object, query.scalar()))
+
+
 def _agreements_summary_payload(deps: AgreementsDeps) -> dict[str, object]:
     # agreements and sections are scoped to what the tools can actually return; pages is
     # not, and cannot be, at runtime. The raw `pages` table holds full page content and is
@@ -890,10 +903,10 @@ def _agreements_summary_payload(deps: AgreementsDeps) -> dict[str, object]:
         .filter(agreement_is_public_eligible_expr(agreements))
         .scalar()
     )
-    section_count, _ = apply_section_visibility(
+    section_count, excluded = apply_section_visibility(
         deps.db.session.query(func.count(deps.LatestSectionsSearch.section_uuid)), deps
     )
-    sections = section_count.scalar()
+    sections = _visible_section_count(deps, section_count, excluded)
     # pages from the rollup: ingestion-wide, not retrievable-scoped (see above).
     pages = deps.db.session.execute(
         text(
@@ -905,7 +918,7 @@ def _agreements_summary_payload(deps: AgreementsDeps) -> dict[str, object]:
     ).scalar()
     return {
         "agreements": to_int(cast(object, retrievable)),
-        "sections": to_int(cast(object, sections)),
+        "sections": sections,
         "pages": to_int(cast(object, pages)),
     }
 
