@@ -7,7 +7,12 @@ import { ExternalLink } from "@/components/ui/external-link";
 import { useAgreementStatusSummary, useDumps } from "@/hooks/use-insights";
 import { buildStagedChartData, sumStagedTotals } from "@/lib/agreement-index-overview";
 import { trackEvent } from "@/lib/analytics";
-import { formatDumpSize, formatNumber } from "@/lib/format-utils";
+import { API_BASE_URL } from "@/lib/api-config";
+import { formatDateValue, formatDumpSize, formatNumber } from "@/lib/format-utils";
+
+declare const __PUBLISHED_RELEASE__: { count: number; version: string };
+
+const published = API_BASE_URL === "https://api.pandects.org" ? __PUBLISHED_RELEASE__ : null;
 
 const integrations = [
   {
@@ -26,7 +31,7 @@ const integrations = [
   },
 ];
 
-function DataAccess({ size }: { size?: number | null }) {
+function DataAccess({ size, loading }: { size?: number | null; loading: boolean }) {
   return (
     <nav aria-label="Get the data">
       {integrations.map(({ icon: Icon, title, description, href, cta }) => (
@@ -55,7 +60,14 @@ function DataAccess({ size }: { size?: number | null }) {
         <ArrowDownToLine aria-hidden="true" />
         <span>
           <strong>Download the database</strong>
-          <small>MariaDB · {size ? formatDumpSize(size) + " compressed" : "Compressed SQL dump"}</small>
+          <small>
+            MariaDB · {size ? `${formatDumpSize(size)} compressed` : loading ? (
+              <>
+                <span className="landing-placeholder dump-size" aria-hidden="true" />
+                <span className="sr-only">Compressed SQL dump</span>
+              </>
+            ) : "Compressed SQL dump"}
+          </small>
         </span>
         <ArrowRight aria-hidden="true" />
       </Link>
@@ -65,9 +77,9 @@ function DataAccess({ size }: { size?: number | null }) {
 
 export default function Landing() {
   const status = useAgreementStatusSummary();
-  const { dumps } = useDumps();
+  const { dumps, isLoading: loadingDumps } = useDumps();
   const years = buildStagedChartData(status.data?.years ?? []);
-  const count = sumStagedTotals(years).processed;
+  const count = years.length ? sumStagedTotals(years).processed : published?.count;
   const first = years[0]?.year;
   const last = years.at(-1)?.year;
 
@@ -76,7 +88,7 @@ export default function Landing() {
       <div className="app-frame landing-pair landing-overview">
         <div>
           <h1>
-            {years.length ? (
+            {count != null ? (
               <span className="landing-count">{formatNumber(count)} </span>
             ) : status.isLoading ? (
               <span className="landing-count loading-count" aria-hidden="true" />
@@ -85,10 +97,14 @@ export default function Landing() {
           </h1>
           <p>
             Deal terms, counsel and full text from SEC filings
-            {first && last ? `, ${first === last ? first : `${first}–${last}`}` : ""}.
+            {first && last ? (
+              <>, {first === last ? first : `${first}–${last}`}.</>
+            ) : status.isLoading ? (
+              <> <span className="landing-placeholder date-range" aria-hidden="true" /></>
+            ) : published ? `. ${formatDateValue(published.version)} release.` : "."}
           </p>
         </div>
-        <DataAccess size={dumps[0]?.size_bytes} />
+        <DataAccess size={dumps[0]?.size_bytes} loading={loadingDumps} />
       </div>
       <div className="landing-inventory">
         <div className="app-frame landing-pair">

@@ -2,6 +2,7 @@ import { defineConfig, loadEnv, Plugin } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import fs from "fs";
 import path from "path";
+import { releaseDefines } from "./scripts/published-release.ts";
 import { FRONTEND_SECURITY_HEADERS } from "./shared/security-headers";
 
 // https://vitejs.dev/config/
@@ -16,6 +17,7 @@ export default defineConfig(({ mode }) => {
       : undefined;
 
   return {
+    define: releaseDefines,
     server: {
       host,
       port: 8080,
@@ -31,6 +33,7 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       outDir: "dist/spa",
+      manifest: true,
       sourcemap: false,
       minify: "esbuild",
       // Target modern browsers to reduce legacy JavaScript
@@ -103,44 +106,15 @@ function criticalCssPlugin(): Plugin {
         );
       }
 
-      // Add DNS prefetch for analytics, which is loaded after initial paint.
-      const dnsPrefetch = `
-  <link rel="dns-prefetch" href="https://www.googletagmanager.com" />`;
-
-      nextHtml = nextHtml.replace("</head>", `${dnsPrefetch}</head>`);
-
-      // Add preload hints for LCP image only if not already present (index.html may have them)
-      const headLinks: string[] = nextHtml.match(/<link[^>]+>/g) ?? [];
-      const hasLogoPreload = headLinks.some(
-        (link) =>
-          link.includes("rel=\"preload\"") &&
-          link.includes("logo-128") &&
-          link.includes("as=\"image\""),
+      // Preload only the preferred format. <picture> still provides the PNG fallback.
+      const logo = Object.values(ctx.bundle ?? {}).find(
+        (chunk) => chunk.type === "asset" && /logo-128-.*\.webp$/.test(chunk.fileName),
       );
-      if (ctx?.bundle && !hasLogoPreload) {
-        const preloadHints: string[] = [];
-        for (const [, chunk] of Object.entries(ctx.bundle)) {
-          if (chunk.type === "asset") {
-            const assetFileName = chunk.fileName;
-            if (assetFileName.includes("logo-128")) {
-              if (assetFileName.endsWith(".webp")) {
-                preloadHints.push(
-                  `  <link rel="preload" href="/${assetFileName}" as="image" type="image/webp" />`,
-                );
-              } else if (assetFileName.endsWith(".png")) {
-                preloadHints.push(
-                  `  <link rel="preload" href="/${assetFileName}" as="image" type="image/png" />`,
-                );
-              }
-            }
-          }
-        }
-        if (preloadHints.length > 0) {
-          nextHtml = nextHtml.replace(
-            "</head>",
-            `\n${preloadHints.join("\n")}\n</head>`,
-          );
-        }
+      if (logo) {
+        nextHtml = nextHtml.replace(
+          "</head>",
+          `<link rel="preload" href="/${logo.fileName}" as="image" type="image/webp" /></head>`,
+        );
       }
 
       return nextHtml.replace(

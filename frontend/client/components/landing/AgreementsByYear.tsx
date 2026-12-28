@@ -15,16 +15,28 @@ export function AgreementsByYear({ years, loading, retry }: AgreementsByYearProp
   const peak = Math.max(1, ...years.map((row) => row.processed));
 
   return (
-    <figure className="filings" aria-busy={loading}>
+    <figure className="filings" aria-labelledby="filings-title" aria-busy={loading}>
       <figcaption>
-        <span>Agreements by year</span>
-        {selected && (
+        <span id="filings-title">Agreements by year</span>
+        {selected ? (
           <output aria-live="off">
             {selected.year} &nbsp;·&nbsp; {formatNumber(selected.processed)}
           </output>
-        )}
+        ) : loading && <span aria-hidden="true" className="landing-placeholder year-count" />}
       </figcaption>
-      {selected ? (
+      {loading && !selected ? (
+        <>
+          <div className="filing-bars" aria-hidden="true">
+            {Array.from({ length: 27 }, (_, i) => <span key={i} className="landing-placeholder" />)}
+          </div>
+          <div className="filing-years" aria-hidden="true">
+            <span className="landing-placeholder" />
+            <span className="landing-placeholder" />
+            <span className="landing-placeholder" />
+          </div>
+          <span className="sr-only">Loading agreements by year…</span>
+        </>
+      ) : selected ? (
         <>
           <div className="filing-bars">
             {years.map(({ year, processed }, i) => (
@@ -59,9 +71,7 @@ export function AgreementsByYear({ years, loading, retry }: AgreementsByYearProp
         </>
       ) : (
         <div className="landing-status">
-          {loading ? "Loading agreements…" : (
-            <p>Yearly counts are unavailable. <button onClick={retry}>Try again</button></p>
-          )}
+          <p>Yearly counts are unavailable. <button onClick={retry}>Try again</button></p>
         </div>
       )}
     </figure>

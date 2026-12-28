@@ -3,6 +3,7 @@ import { Suspense, lazy, memo, useRef } from "react";
 import { LazyPandaEasterEgg } from "@/components/navigation/LazyPandaEasterEgg";
 import { NavLogo } from "@/components/navigation/NavLogo";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { trackEvent } from "@/lib/analytics";
 
 const NavigationDesktopMenus = lazy(
@@ -15,16 +16,16 @@ const NavigationMobileMenu = lazy(
 function DesktopNavigationFallback() {
   return (
     <div className="flex flex-1 items-center justify-between" aria-hidden="true">
-      <div className="ml-[clamp(20px,4vw,65px)] hidden items-center gap-3 min-[821px]:flex">
+      <div className="ml-[clamp(20px,4vw,65px)] hidden items-center gap-4 min-[821px]:flex min-[971px]:gap-[min(2.6vw,38px)]">
+        <div className="h-9 w-12 animate-pulse rounded-md bg-muted/70" />
         <div className="h-9 w-16 animate-pulse rounded-md bg-muted/70" />
-        <div className="h-9 w-20 animate-pulse rounded-md bg-muted/70" />
-        <div className="h-9 w-20 animate-pulse rounded-md bg-muted/70" />
-        <div className="h-9 w-16 animate-pulse rounded-md bg-muted/70" />
+        <div className="h-9 w-12 animate-pulse rounded-md bg-muted/70" />
+        <div className="h-9 w-10 animate-pulse rounded-md bg-muted/70" />
       </div>
-      <div className="ml-auto flex items-center gap-3">
-        <div className="hidden h-9 w-16 min-[511px]:block animate-pulse rounded-md bg-muted/70" />
-        <div className="h-9 w-9 animate-pulse rounded-md bg-muted/70" />
-        <div className="hidden h-9 w-20 min-[821px]:block animate-pulse rounded-md bg-muted/70" />
+      <div className="ml-auto flex items-center gap-1.5 min-[971px]:gap-3">
+        <div className="h-9 w-16 max-[510px]:size-11 animate-pulse rounded-md bg-muted/70" />
+        <div className="size-11 min-[821px]:size-9 animate-pulse rounded-md bg-muted/70" />
+        <div className="hidden h-9 w-18 min-[821px]:block animate-pulse rounded-md bg-muted/70" />
       </div>
     </div>
   );
@@ -38,6 +39,7 @@ function NavigationComponent() {
   const location = useLocation();
   const navRef = useRef<HTMLElement | null>(null);
   const hasHydrated = useHydrated();
+  const desktop = useMediaQuery("(min-width: 821px)");
 
   return (
     <header className="sticky top-0 z-50 w-full print:hidden border-b border-border bg-background/95 backdrop-blur-sm supports-backdrop-filter:bg-background/90">
@@ -69,11 +71,13 @@ function NavigationComponent() {
         {hasHydrated ? (
           <>
             <Suspense fallback={<DesktopNavigationFallback />}>
-              <NavigationDesktopMenus />
+              <NavigationDesktopMenus desktop={desktop} />
             </Suspense>
-            <Suspense fallback={<MobileNavigationFallback />}>
-              <NavigationMobileMenu />
-            </Suspense>
+            {!desktop && (
+              <Suspense fallback={<MobileNavigationFallback />}>
+                <NavigationMobileMenu />
+              </Suspense>
+            )}
           </>
         ) : (
           <>

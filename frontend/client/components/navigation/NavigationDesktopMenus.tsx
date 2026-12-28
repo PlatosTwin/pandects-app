@@ -28,7 +28,7 @@ const AuthMenu = lazy(() =>
 
 function AuthMenuFallback() {
   return (
-    <div className="h-9 w-20 animate-pulse rounded-md bg-muted/70" aria-hidden="true" />
+    <div className="h-9 w-full animate-pulse rounded-md bg-muted/70" aria-hidden="true" />
   );
 }
 
@@ -38,7 +38,7 @@ const topLevelBase =
   "relative inline-flex h-9 items-center gap-1 rounded-sm text-sm font-medium text-foreground transition-colors hover:text-primary data-[state=open]:text-primary after:pointer-events-none after:absolute after:inset-x-0 after:-bottom-3.5 after:h-0.5 after:rounded-full focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 const topLevelActive = "after:bg-primary";
 
-function NavigationDesktopMenusComponent() {
+function NavigationDesktopMenusComponent({ desktop }: { desktop: boolean }) {
   const location = useLocation();
   const isActive = (link: NavLinkItem) =>
     link.kind === "internal" && location.pathname === link.to;
@@ -91,7 +91,7 @@ function NavigationDesktopMenusComponent() {
                   <ChevronDown className="size-3.5" aria-hidden="true" />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-52 overflow-y-auto rounded-lg">
+              <DropdownMenuContent align="start" className="w-52 rounded-lg">
                 {group.links.map((link) => (
                   <Fragment key={linkKey(link)}>
                     <DropdownMenuItem asChild>
@@ -121,11 +121,13 @@ function NavigationDesktopMenusComponent() {
       <div className="ml-auto flex items-center gap-1.5 min-[971px]:gap-3">
         {renderTopLink(SEARCH_LINK)}
         <ThemeToggle />
-        <div className="hidden min-[821px]:block">
-          <Suspense fallback={<AuthMenuFallback />}>
-            <AuthMenu />
-          </Suspense>
-        </div>
+        {desktop && (
+          <div className="flex w-18 justify-end">
+            <Suspense fallback={<AuthMenuFallback />}>
+              <AuthMenu />
+            </Suspense>
+          </div>
+        )}
       </div>
     </div>
   );

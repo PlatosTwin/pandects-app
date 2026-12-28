@@ -14,13 +14,29 @@ const { renderPage } = await import(pathToFileURL(prerenderBundlePath).href);
 const spaDir = path.resolve(__dirname, "../dist/spa");
 const indexHtmlPath = path.join(spaDir, "index.html");
 const indexHtml = fs.readFileSync(indexHtmlPath, "utf-8");
+const manifest = JSON.parse(fs.readFileSync(path.join(spaDir, ".vite/manifest.json"), "utf8"));
+
+// Start fetching the home route with the entry script, without making other
+// pages download it. Only walk static imports, never the other lazy routes.
+const homeChunks = new Set();
+function preloadHome(key) {
+  if (key === "index.html" || homeChunks.has(key)) return;
+  homeChunks.add(key);
+  for (const dependency of manifest[key].imports ?? []) preloadHome(dependency);
+}
+preloadHome("client/pages/Landing.tsx");
+const hints = Array.from(homeChunks, (key) =>
+  `<link rel="modulepreload" crossorigin href="/${manifest[key].file}">`,
+).join("\n");
+const homeHtml = indexHtml.replace("</head>", `${hints}\n</head>`);
 
 const outDir = path.join(spaDir, "prerender");
 fs.mkdirSync(outDir, { recursive: true });
 
 for (const route of PRERENDER_ROUTES) {
   const rendered = renderPage(route.pathname);
-  const html = injectSeoDocument(injectRootHtml(indexHtml, rendered), buildSeoPage(route.pathname, "", PUBLIC_ORIGIN));
+  const template = route.pathname === "/" ? homeHtml : indexHtml;
+  const html = injectSeoDocument(injectRootHtml(template, rendered), buildSeoPage(route.pathname, "", PUBLIC_ORIGIN));
   fs.writeFileSync(path.join(outDir, route.prerenderFilename), html, "utf-8");
 }
 
