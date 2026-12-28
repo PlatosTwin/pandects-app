@@ -26,6 +26,7 @@ from backend.schemas.public_api import (
     AgreementArgsPayload,
     AgreementArgsSchema,
     AgreementResponseSchema,
+    AgreementSearchArgsSchema,
     AgreementSearchResponseSchema,
     AgreementSectionIndexResponseSchema,
     AgreementsBulkArgsPayload,
@@ -36,7 +37,7 @@ from backend.schemas.public_api import (
     SectionResponseSchema,
     TaxClauseListResponseSchema,
 )
-from backend.schemas.sections import SectionsArgsPayload, SectionsArgsSchema
+from backend.schemas.sections import SectionsArgsPayload
 from backend.services import tax_clauses_service
 from backend.services.dumps import with_dump_version
 from backend.services.agreements import (
@@ -157,7 +158,7 @@ def register_agreements_routes(
                 "full agreement metadata."
             ),
         )
-        @agreement_search_blp.arguments(SectionsArgsSchema, location="query")
+        @agreement_search_blp.arguments(AgreementSearchArgsSchema, location="query")
         @agreement_search_blp.response(200, AgreementSearchResponseSchema)
         def get(self, args: dict[str, object]) -> dict[str, object]:
             ctx = deps._current_access_context()

@@ -919,6 +919,37 @@ class AgreementRoutesTests(MainRoutesTestCase):
 
     # -- /v1/search/agreements -----------------------------------------------------------
 
+    def test_search_agreements_sorts_numeric_values_before_paging_with_missing_last(self):
+        self._seed_industry_agreements(industry="prices", count=5)
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            conn.execute(
+                text("UPDATE agreements SET transaction_price_total = :price WHERE agreement_uuid = :id"),
+                [
+                    {"id": f"prices-{i:02d}", "price": price}
+                    for i, price in enumerate(["9000000", None, "100000000", "9000000", "9000000.01"])
+                ],
+            )
+        client = self.app.test_client()
+        for direction, expected in (("desc", [2, 4, 3, 0, 1]), ("asc", [0, 3, 4, 2, 1])):
+            with self.subTest(direction=direction):
+                ids = []
+                for page in (1, 2):
+                    res = client.get(
+                        "/v1/search/agreements?target_industry=prices&sort_by=value"
+                        f"&sort_direction={direction}&page_size=3&page={page}"
+                    )
+                    self.assertEqual(res.status_code, 200, res.get_json())
+                    self.assertEqual(res.get_json()["total_count"], 5)
+                    ids.extend(row["agreement_uuid"] for row in res.get_json()["results"])
+                self.assertEqual(ids, [f"prices-{i:02d}" for i in expected])
+
+    def test_value_sort_is_specific_to_deal_search(self):
+        for path in ("/v1/sections", "/v1/tax-clauses"):
+            with self.subTest(path=path):
+                res = self.app.test_client().get(f"{path}?sort_by=value")
+                self.assertEqual(res.status_code, 422)
+                self.assertIn("sort_by", json.dumps(res.get_json()))
+
     def test_search_agreements_rejects_metadata(self):
         res = self.app.test_client().get("/v1/search/agreements?metadata=deal_type")
         self.assertEqual(res.status_code, 422)
@@ -1058,6 +1089,26 @@ class AgreementRoutesTests(MainRoutesTestCase):
                 reset_text_plan_cache()
 
         return active()
+
+    def test_search_agreements_sorts_clause_and_keyword_matches_by_deal_value(self):
+        self._seed_text_search_rows()
+        self.addCleanup(self._clear_text_search_rows)
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            conn.execute(text("UPDATE agreements SET transaction_price_total = 2000000000 WHERE agreement_uuid = 'a1'"))
+        with self._sqlite_text_search():
+            client = self.app.test_client()
+            for query in (
+                "standard_id=s1",
+                "standard_id=s1&year=2020&year=2021",
+                "text_query=termination+fee",
+                "text_query=termination+fee&text_match_mode=all_terms",
+            ):
+                with self.subTest(query=query):
+                    res = client.get(f"/v1/search/agreements?sort_by=value&{query}")
+                    self.assertEqual(res.status_code, 200, res.get_json())
+                    rows = res.get_json()["results"]
+                    self.assertEqual([row["agreement_uuid"] for row in rows], ["a1", "a2"])
+                    self.assertEqual([row["match_count"] for row in rows], [1, 1])
 
     def test_search_agreements_applies_text_query(self):
         self._seed_text_search_rows()

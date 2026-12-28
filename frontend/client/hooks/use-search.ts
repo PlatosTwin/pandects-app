@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { SearchFilters } from "@shared/sections";
-import type { SearchMode, SearchQueryFilters } from "@shared/search";
+import type { SearchMode, SearchQueryFilters, SortField } from "@shared/search";
 import { ApiError, apiGet, isApiError } from "@/lib/api/client";
 import { trackEvent } from "@/lib/analytics";
 import { DEFAULT_PAGE, DEFAULT_PAGE_SIZE } from "@/lib/constants";
@@ -17,7 +17,6 @@ import { logger } from "@/lib/logger";
 import { IS_SERVER_RENDER } from "@/lib/query-client";
 import { createEmptySearchFilters } from "@/lib/url-params";
 
-export type SortField = "year" | "target" | "acquirer";
 export type SortDirection = "asc" | "desc";
 
 type AnalyticsParams = NonNullable<Parameters<typeof trackEvent>[1]>;

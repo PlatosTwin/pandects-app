@@ -11,11 +11,11 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-18 changes: 14 notable, 4 minor.
+19 changes: 14 notable, 5 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
-| API | – | 7 | 1 | 8 |
+| API | – | 7 | 2 | 9 |
 | MCP | – | 7 | 2 | 9 |
 | Docs | – | – | 1 | 1 |
 
@@ -77,11 +77,15 @@ the MCP surface. Machine-readable version:
 
   search_agreements, list_agreements and search_sections now honor include_dump. The default response includes dump_version when the serving manifest is available. Set include_dump to false to omit it.
 
-### Minor (4)
+### Minor (5)
 
 - **API:** Search marks a timed-out count with only a lower bound as low reliability.
 
   Check count_metadata.method before using total_count. For filtered_lower_bound, use has_next to continue paging.
+
+- **API:** GET /v1/search/agreements accepts sort_by=value to sort by total deal value.
+
+  Results sort by the numeric transaction_price_total, largest first by default. Set sort_direction=asc for the smallest first. Missing values come last in both directions.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 

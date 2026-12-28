@@ -86,6 +86,15 @@ describe("keyword API params per mode", () => {
     expect(buildDealsApiParams(snapshot).has("metadata")).toBe(false);
   });
 
+  it("only sends a Value sort to the deals endpoint", () => {
+    const sorted = { ...snapshot, sortBy: "value", sortDirection: "asc" } as const;
+    expect(buildDealsApiParams(sorted).get("sort_by")).toBe("value");
+    for (const params of [buildSectionsApiParams(sorted), buildTaxClausesApiParams(sorted)]) {
+      expect(params.has("sort_by")).toBe(false);
+      expect(params.has("sort_direction")).toBe(false);
+    }
+  });
+
   it("leaves phrase mode implicit and sends nothing for tax clauses", () => {
     const phrase = { ...snapshot, filters: { ...snapshot.filters, text_match_mode: "phrase" as const } };
     expect(buildSectionsApiParams(phrase).has("text_match_mode")).toBe(false);
