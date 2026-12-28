@@ -229,6 +229,11 @@ class VisibilityRoutesTests(MainRoutesTestCase):
                         {"a": agreement_uuid, "v": verified},
                     )
                     conn.execute(
+                        text("INSERT INTO xml (agreement_uuid, xml, version, status, latest) "
+                             "VALUES (:a, '<document/>', 1, 'verified', 1)"),
+                        {"a": agreement_uuid},
+                    )
+                    conn.execute(
                         text(
                             "INSERT INTO sections (agreement_uuid, section_uuid, article_title, section_title, "
                             "xml_content, section_standard_id, xml_version) VALUES "
@@ -294,6 +299,7 @@ class VisibilityRoutesTests(MainRoutesTestCase):
                         )
                         conn.execute(text("DELETE FROM latest_sections_search WHERE agreement_uuid = :a"), params)
                         conn.execute(text("DELETE FROM sections WHERE agreement_uuid = :a"), params)
+                        conn.execute(text("DELETE FROM xml WHERE agreement_uuid = :a"), params)
                         conn.execute(text("DELETE FROM agreements WHERE agreement_uuid = :a"), params)
 
     # -- Public eligibility on section reads ---------------------------------------------

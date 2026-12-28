@@ -737,6 +737,20 @@ class SectionExactCountCacheTests(unittest.TestCase):
         self.assertEqual(response["count_metadata"]["mode"], "exact")
         query.one.assert_not_called()
 
+    def test_visibility_changes_invalidate_both_cached_counts_within_a_release(self) -> None:
+        deps = _service_deps(_chained_query())
+        deps._cached_exact_query_count.side_effect = [7, 3, 6, 2]
+        args = _parsed_args(text_query="sample", count_mode="exact", page=2, page_size=5)
+        with patch("backend.services.sections_service._ineligible_section_agreement_uuids",
+                   side_effect=[(), ("a1",)]):
+            run_sections(deps, ctx=_CTX, parsed_args=args)
+            run_sections(deps, ctx=_CTX, parsed_args=args)
+        first, first_agreements, second, second_agreements = [
+            call.kwargs["cache_key"] for call in deps._cached_exact_query_count.call_args_list
+        ]
+        self.assertNotEqual(first, second)
+        self.assertNotEqual(first_agreements, second_agreements)
+
     def test_exact_count_metadata_uses_the_shared_cache_key(self) -> None:
         deps = _deps_mock()
         deps._cached_exact_query_count.return_value = 41

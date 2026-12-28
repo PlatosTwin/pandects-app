@@ -293,6 +293,10 @@ class SectionRoutesTests(MainRoutesTestCase):
                         "'cash', 'public', 'public', 'tech', 'tech', 'complete', 'friendly', 'strategic', 0, 0)"
                     )
                 )
+                conn.execute(text(
+                    "INSERT INTO xml (agreement_uuid, xml, version, status, latest) "
+                    "VALUES ('a5', '<document/>', 1, 'verified', 1)"
+                ))
                 for idx in range(10):
                     section_uuid = f"00000000-0000-0000-0000-0000000001{idx:02d}"
                     conn.execute(

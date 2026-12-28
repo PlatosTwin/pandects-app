@@ -7,12 +7,12 @@
  * shared/csp-script-hashes.generated.json and the nginx.conf CSP header).
  */
 
-import { readLocalStorage, removeLocalStorage, writeLocalStorage } from "@/lib/storage";
+import { readLocalStorage, writeLocalStorage } from "@/lib/storage";
 
 export type ThemePreference = "light" | "dark" | "system";
 export type ResolvedTheme = "light" | "dark";
 
-/** localStorage key; absence means "system". Mirrored by the inline script. */
+/** localStorage key; first visits use Light. Mirrored by the inline script. */
 export const THEME_STORAGE_KEY = "pandects-theme";
 
 /** Browser-chrome color per theme; dark approximates the dark --cream token. */
@@ -47,10 +47,8 @@ let inMemoryChoice: ThemePreference | undefined;
 
 function storedPreference(): ThemePreference {
   const stored = readLocalStorage(THEME_STORAGE_KEY);
-  if (stored === "light" || stored === "dark") {
-    return stored;
-  }
-  return "system";
+  // A fresh tab can report a different color scheme during navigation.
+  return stored === "dark" || stored === "system" ? stored : "light";
 }
 
 export function getThemePreference(): ThemePreference {
@@ -80,12 +78,8 @@ export function applyTheme(): void {
 }
 
 export function setThemePreference(preference: ThemePreference): void {
-  if (preference === "system") {
-    removeLocalStorage(THEME_STORAGE_KEY);
-  } else {
-    writeLocalStorage(THEME_STORAGE_KEY, preference);
-  }
-  // Private or read-only storage can reject both writes and removals.
+  writeLocalStorage(THEME_STORAGE_KEY, preference);
+  // Keep the choice for this tab if the browser rejects writes.
   inMemoryChoice = storedPreference() === preference ? undefined : preference;
   applyTheme();
   notifyListeners();

@@ -77,7 +77,7 @@ export const SECTIONS_SEARCH_CONFIG: SearchEndpointConfig<SearchResult> = {
   queryKey: (params) => keys.sections.search(params),
   buildApiParams: buildSectionsApiParams,
   getResultId: (result) => result.id,
-  silentNotFound: true,
+  inlineNotFound: true,
   logLabel: "Search failed:",
   telemetry: {
     endpointLabel: "v1/sections",
@@ -141,7 +141,7 @@ export const TAX_CLAUSES_SEARCH_CONFIG: SearchEndpointConfig<TaxClauseSearchResu
   queryKey: (params) => keys.taxClauses.search(params),
   buildApiParams: buildTaxClausesApiParams,
   getResultId: (result) => result.id,
-  silentNotFound: true,
+  inlineNotFound: true,
   logLabel: "Tax clause search failed:",
   telemetry: {
     endpointLabel: "v1/tax-clauses",
@@ -201,7 +201,7 @@ export const DEALS_SEARCH_CONFIG: SearchEndpointConfig<TransactionSearchResult> 
   queryKey: (params) => keys.transactions.search(params),
   buildApiParams: buildDealsApiParams,
   getResultId: (result) => result.agreement_uuid,
-  silentNotFound: false,
+  inlineNotFound: false,
   logLabel: "Agreement search failed:",
   telemetry: {
     endpointLabel: "v1/search/agreements",

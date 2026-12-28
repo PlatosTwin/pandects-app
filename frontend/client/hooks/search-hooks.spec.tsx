@@ -219,6 +219,46 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+describe.each([
+  { endpoint: "v1/sections", useMode: useSections, empty: sectionsResponse([]), loaded: "sections_results_loaded" },
+  { endpoint: "v1/tax-clauses", useMode: useTaxClauses, empty: taxClausesResponse([]), loaded: "tax_clauses_results_loaded" },
+])("$endpoint collection errors", ({ endpoint, useMode, empty, loaded }) => {
+  it("surfaces a 404 inline and recognizes a successful empty search on resubmission", async () => {
+    mockAuthFetch.mockResolvedValueOnce(errorResponse(404, "Not Found")).mockResolvedValueOnce(okResponse(empty));
+    const { result } = renderHook(() => useMode(), { wrapper: createWrapper() });
+    await act(async () => {
+      await result.current.actions.performSearch({ resetPage: true });
+    });
+    await waitFor(() => expect(result.current.error).toMatchObject({ status: 404 }));
+    expect(describeSearchError(result.current.error)).toMatch(/search service could not be found/i);
+    expect(result.current.showErrorModal).toBe(false);
+    expect(mockAuthFetch).toHaveBeenCalledTimes(1);
+    expect(eventsNamed("api_error")).toEqual([]);
+    expect(eventsNamed(loaded)).toEqual([]);
+
+    await act(async () => {
+      await result.current.actions.performSearch({ resetPage: true });
+    });
+    await waitFor(() => expect(eventsNamed(loaded)).toHaveLength(1));
+    expect(result.current.error).toBeNull();
+    expect(result.current.results).toEqual([]);
+    expect(result.current.totalCount).toBe(0);
+  });
+
+  it("still reports HTTP and terminal failure events for a server error", async () => {
+    mockAuthFetch.mockResolvedValue(errorResponse(500, "Internal Server Error"));
+    const { result } = renderHook(() => useMode(), { wrapper: createWrapper() });
+    await act(async () => {
+      await result.current.actions.performSearch({ resetPage: true });
+    });
+    await waitFor(() => expect(result.current.showErrorModal).toBe(true));
+    expect(eventsNamed("api_error")).toEqual([
+      ["api_error", { endpoint, status: 500, status_text: "Internal Server Error" }],
+      ["api_error", { endpoint, kind: "unknown" }],
+    ]);
+  });
+});
+
 describe("useSearch (sections)", () => {
   it.each([
     ["filtered_lower_bound", 2, true],
@@ -445,21 +485,6 @@ describe("useSearch (sections)", () => {
       "api_error",
       { endpoint: "v1/sections", status, status_text: statusText },
     ]);
-  });
-
-  it("keeps 404 responses silent (no error modal)", async () => {
-    mockAuthFetch.mockResolvedValue(errorResponse(404, "Not Found"));
-    const { result } = renderHook(() => useSections(), {
-      wrapper: createWrapper(),
-    });
-
-    await act(async () => {
-      await result.current.actions.performSearch({ resetPage: true });
-    });
-    await waitFor(() => expect(result.current.isSearching).toBe(false));
-    expect(result.current.showErrorModal).toBe(false);
-    expect(result.current.error).toBeNull();
-    expect(result.current.results).toEqual([]);
   });
 
   it("reports the fetched page and total when a link opens past the last match", async () => {
@@ -823,7 +848,7 @@ describe("useSearch (deals)", () => {
     expect(result.current.selectedResults).toEqual(new Set());
   });
 
-  it("opens the error modal when the fetch fails (404 is not silent here)", async () => {
+  it("opens the error modal on a Deals 404 without reporting telemetry", async () => {
     mockAuthFetch.mockResolvedValue(errorResponse(404, "Not Found"));
     const { result } = renderHook(() => useDeals(), {
       wrapper: createWrapper(),

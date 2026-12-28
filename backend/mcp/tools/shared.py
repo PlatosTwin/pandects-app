@@ -27,6 +27,7 @@ from backend.services.agreements_service import (
     target_industries_by_year,
 )
 from backend.services.reference_labels import naics_label_by_code, resolve_naics_label
+from backend.services.sections_service import apply_section_visibility
 from backend.services.snippets import extract_text_from_xml, focused_snippet
 from backend.services.taxonomy_service import TAXONOMY_FILTER_NOTES, build_taxonomy_tree
 from backend.routes.deps import AgreementsDeps, ReferenceDataDeps
@@ -889,11 +890,10 @@ def _agreements_summary_payload(deps: AgreementsDeps) -> dict[str, object]:
         .filter(agreement_is_public_eligible_expr(agreements))
         .scalar()
     )
-    # latest_sections_search is the table the section tools query, so counting it is the
-    # same measure search_sections paginates rather than a second opinion about it.
-    sections = deps.db.session.query(
-        func.count(deps.LatestSectionsSearch.section_uuid)
-    ).scalar()
+    section_count, _ = apply_section_visibility(
+        deps.db.session.query(func.count(deps.LatestSectionsSearch.section_uuid)), deps
+    )
+    sections = section_count.scalar()
     # pages from the rollup: ingestion-wide, not retrievable-scoped (see above).
     pages = deps.db.session.execute(
         text(
