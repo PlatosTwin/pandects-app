@@ -61,13 +61,14 @@ interface ReaderHeaderProps {
   onTextSizeChange: (value: AgreementTextSize) => void;
   readingOptions: ReadingOptions;
   onReadingOptionsChange: (options: ReadingOptions) => void;
-  /** Set when the smart-reader index loaded: shows the term menu and the breadcrumb row. */
+  /** Set when the smart-reader index loaded: shows the term menu. */
   hasOverlay: boolean;
   termMode: TermHighlightMode;
   onTermModeChange: (mode: TermHighlightMode) => void;
   breadcrumb: Array<{ id: string; text: string }> | null;
   onJumpToOutline: (id: string) => void;
   matchStrip: ReactNode;
+  hasPins: boolean;
   savedExcerpts: ReactNode;
   excerpts: ReactNode;
 }
@@ -104,6 +105,7 @@ export function ReaderHeader({
   breadcrumb,
   onJumpToOutline,
   matchStrip,
+  hasPins,
   savedExcerpts,
   excerpts,
 }: ReaderHeaderProps) {
@@ -326,42 +328,36 @@ export function ReaderHeader({
           </div>
         </div>
 
-        {/* The row is kept while there is an index, even outside any
-            section, so the sticky header doesn't change height mid-scroll. */}
-        {hasOverlay ? (
-          <nav
-            aria-label="Current section"
-            className="-mt-1 hidden h-6 min-w-0 text-xs text-muted-foreground md:block"
-          >
-            <ol className="flex min-w-0 items-center gap-1.5">
-              {(breadcrumb ?? []).map((item, index) => (
-                <li key={item.id} className="flex min-w-0 items-center gap-1.5">
-                  {index > 0 ? <span aria-hidden="true">›</span> : null}
-                  <button
-                    type="button"
-                    className="min-w-0 truncate rounded-sm hover:text-foreground hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-                    onClick={() => onJumpToOutline(item.id)}
-                    aria-current={
-                      index === (breadcrumb?.length ?? 0) - 1 ? "location" : undefined
-                    }
-                  >
-                    {item.text}
-                  </button>
-                </li>
-              ))}
-            </ol>
-          </nav>
-        ) : null}
-
-        {excerpts}
-
-        {/* Match strip: under the header on md+, a floating bar on phones so
-            the sticky chrome stays one row. */}
-        {matchStrip ? (
-          <div className="max-md:fixed max-md:inset-x-3 max-md:bottom-3 max-md:z-30 md:flex md:pb-2">
-            {matchStrip}
+        <div className={cn(showContentsPanel && hasPins && "reader-columns items-center")}>
+          <div className="min-w-0">
+            {hasOverlay || breadcrumb ? (
+              <nav
+                aria-label="Current section"
+                className="-mt-1 hidden h-6 min-w-0 text-xs text-muted-foreground md:block"
+              >
+                <ol className="flex min-w-0 items-center gap-1.5">
+                  {(breadcrumb ?? []).map((item, index) => (
+                    <li key={item.id} className="flex min-w-0 items-center gap-1.5">
+                      {index > 0 ? <span aria-hidden="true">›</span> : null}
+                      <button
+                        type="button"
+                        className="min-w-0 truncate rounded-sm hover:text-foreground hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                        onClick={() => onJumpToOutline(item.id)}
+                        aria-current={
+                          index === (breadcrumb?.length ?? 0) - 1 ? "location" : undefined
+                        }
+                      >
+                        {item.text}
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </nav>
+            ) : null}
+            {matchStrip && <div className="flex pb-2">{matchStrip}</div>}
           </div>
-        ) : null}
+          {excerpts}
+        </div>
       </div>
     </header>
   );

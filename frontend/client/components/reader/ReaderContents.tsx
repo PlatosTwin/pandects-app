@@ -115,7 +115,7 @@ export function ReaderContents({
   const chipClass = (active: boolean) =>
     cn(
       badgeVariants({ variant: active ? "count" : "chip" }),
-      "max-w-full cursor-pointer gap-1 rounded-md py-1 text-xs font-medium focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
+      "max-w-full cursor-pointer gap-1 rounded-md py-1 text-xs font-medium focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring max-lg:min-h-11",
       !active && "bg-background hover:border-primary/50",
     );
 
@@ -158,7 +158,7 @@ export function ReaderContents({
           {hiddenCount > 0 || showAllTypes ? (
             <button
               type="button"
-              className="rounded-full px-2 py-0.5 text-[11px] font-medium text-primary hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+              className="min-h-6 rounded-full px-2 py-0.5 text-[11px] font-medium text-primary hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring max-lg:min-h-11"
               onClick={() => setShowAllTypes((value) => !value)}
               aria-expanded={showAllTypes}
             >

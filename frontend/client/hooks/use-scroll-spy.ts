@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 
+import { READER_JUMP_GAP } from "@/lib/scroll";
+
 // DOM contract with XMLRenderer: article/section containers carry
 // data-section-uuid; region wrappers carry data-reader-region and an
 // id of `agreement-region-<region>`.
 const SPY_SELECTOR = "[data-section-uuid], [data-reader-region]";
 
-// The spy line sits just below where click-jumps land (sticky header bottom +
-// 16px padding), so a jumped-to section immediately spans it.
-const LINE_OFFSET_PX = 24;
+const LINE_OFFSET_PX = READER_JUMP_GAP + 8;
 // Initial grace covers scrollToSection's expand-retry loop (up to 5 x 80ms)
 // before the jump scroll even starts emitting scroll events.
 const JUMP_START_GRACE_MS = 600;

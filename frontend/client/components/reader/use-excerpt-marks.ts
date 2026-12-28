@@ -18,17 +18,28 @@ export function source(root: Element, passage: SavedPassage) {
 interface BookmarkLine {
   top: number;
   ids: string[];
+  ranges: Range[];
 }
 
 const SAVED = "reader-saved";
+const BOOKMARK = "reader-bookmark";
 
 /** Keep controls outside the text tree so they don't change offsets, Find or copying. */
 export function useExcerptMarks(
   contentRef: RefObject<HTMLElement | null>,
   passages: SavedPassage[],
   openBookmark: (id: string) => void,
+  activeId: string | null,
 ) {
   const [margin, setMargin] = useState<{ host: HTMLElement; width: number; lines: BookmarkLine[] } | null>(null);
+
+  useEffect(() => {
+    if (!activeId || !passages.length || !CSS.highlights || typeof Highlight === "undefined") return;
+    const line = margin?.lines.find(item => item.ids.includes(activeId));
+    if (!line) return;
+    CSS.highlights.set(BOOKMARK, new Highlight(...line.ranges));
+    return () => { CSS.highlights.delete(BOOKMARK); };
+  }, [activeId, margin, passages.length]);
 
   useEffect(() => {
     const root = contentRef.current;
@@ -37,16 +48,20 @@ export function useExcerptMarks(
     const ranges = new Map<string, Range>();
     const measure = () => {
       const rect = host.getBoundingClientRect();
-      const points: { top: number; id: string }[] = [];
+      const points: { top: number; id: string; range: Range }[] = [];
       for (const [id, range] of ranges) {
         const line = range.getClientRects?.()[0];
-        if (line) points.push({ top: line.top + line.height / 2 - rect.top, id });
+        if (line) points.push({ top: line.top + line.height / 2 - rect.top, id, range });
       }
       const lines: BookmarkLine[] = [];
       for (const point of points.sort((a, b) => a.top - b.top)) {
         const last = lines.at(-1);
-        if (last && point.top - last.top < 26) last.ids.push(point.id);
-        else lines.push({ top: point.top, ids: [point.id] });
+        if (last && point.top - last.top < 26) {
+          last.ids.push(point.id);
+          last.ranges.push(point.range);
+        } else {
+          lines.push({ top: point.top, ids: [point.id], ranges: [point.range] });
+        }
       }
       setMargin({ host, width: Math.min(32, rect.left), lines });
     };

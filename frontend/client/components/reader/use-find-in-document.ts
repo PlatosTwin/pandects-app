@@ -16,6 +16,7 @@ interface UseFindInDocumentOptions {
   containerRef: RefObject<HTMLElement | null>;
   /** Viewport px covered by sticky chrome; hits are scrolled below it. */
   topOffset: number;
+  matchDockRef?: RefObject<HTMLElement | null>;
   /** Identity of the rendered document; a change re-attaches the observer. */
   contentKey?: unknown;
   debounceMs?: number;
@@ -32,9 +33,9 @@ function isDuplicate(term: FindTerm, terms: FindTerm[]) {
   return !!query && terms.some((other) => other.id !== term.id && normalize(other.query) === query);
 }
 
-function scrollHitIntoView(element: HTMLElement, topOffset: number) {
+function scrollHitIntoView(element: HTMLElement, topOffset: number, bottomOffset: number) {
   const rect = element.getBoundingClientRect();
-  const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+  const viewportHeight = (window.innerHeight || document.documentElement.clientHeight) - bottomOffset;
   const visible = rect.top >= topOffset + 8 && rect.bottom <= viewportHeight - 8;
   if (visible) return;
   // Put the hit a third of the way down the area below the sticky chrome.
@@ -49,6 +50,7 @@ function scrollHitIntoView(element: HTMLElement, topOffset: number) {
 export function useFindInDocument({
   containerRef,
   topOffset,
+  matchDockRef,
   contentKey,
   debounceMs = DEBOUNCE_MS,
 }: UseFindInDocumentOptions) {
@@ -140,8 +142,8 @@ export function useFindInDocument({
         ? old
         : { key, count: hits.length, index },
     );
-    if (scroll && hit) scrollHitIntoView(hit, topOffsetRef.current);
-  }, [key]);
+    if (scroll && hit) scrollHitIntoView(hit, topOffsetRef.current, matchDockRef?.current?.offsetHeight ?? 0);
+  }, [key, matchDockRef]);
 
   // Count the selected term in the rendered document. Observe expansion,
   // body-only view changes and term changes that reuse existing mark nodes.

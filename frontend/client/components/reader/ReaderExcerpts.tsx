@@ -14,7 +14,8 @@ import { MAX_EXCERPT_LENGTH } from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
 import { useExcerptSelection, type Passage } from "./use-excerpt-selection";
 import { sameLocation, type ExcerptDraft, type ExcerptPins } from "./use-excerpt-pins";
-import { sectionShortLabel } from "./section-text";
+import { regionNames } from "./excerpt-location";
+import { sectionShortLabel, splitSearchHeading } from "@/lib/section-heading";
 
 interface ReaderExcerptsProps {
   pins: ExcerptPins;
@@ -109,27 +110,29 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
   return (
     <>
       {pins.items.length > 0 && (
-        <div role="region" aria-label="Pinned excerpts" className="mb-2 rounded-md border border-border bg-card text-sm shadow-raised">
+        <div role="region" aria-label="Pinned excerpts" className="@container mx-auto min-w-0 w-full max-w-[720px] text-sm max-md:border-t md:pb-1.5">
           <ul ref={pinList} className="max-h-[30dvh] divide-y divide-border overflow-y-auto overscroll-contain">
             {pins.items.map(pin => {
               const isSaved = saved?.some(item => item.item_uuid === pin.id);
+              const source = pin.sectionTitle?.trim() || regionNames[pin.location.region] || "Agreement text";
+              const label = splitSearchHeading(source).number || sectionShortLabel(source);
               return (
-                <li key={pin.id} className="flex min-w-0 items-center gap-1 px-1 py-1 sm:gap-2 sm:px-2">
-                  <Pin className="ml-1 size-4 shrink-0 text-vermilion" aria-hidden="true" />
+                <li key={pin.id} className="flex min-w-0 items-center">
                   <button
                     type="button"
                     aria-label="Jump to pinned excerpt"
                     aria-describedby={pin.id}
-                    title="Jump to pinned excerpt"
-                    className="min-w-0 flex-1 rounded px-1 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    title={source}
+                    className="grid min-h-11 min-w-0 flex-1 reader-pin items-center rounded pr-2 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:min-h-9"
                     onClick={() => onGoToExcerpt(pin)}
                   >
-                    <span id={pin.id} className="line-clamp-2 wrap-anywhere leading-snug">{pin.quote}</span>
+                    <span className="truncate pr-2 text-[13px] font-medium tabular-nums text-muted-foreground">{label}</span>
+                    <span id={pin.id} className="truncate">{pin.quote}</span>
                   </button>
                   <Button
                     size="icon"
                     variant="ghost"
-                    className="size-8 shrink-0"
+                    className="size-11 shrink-0 text-muted-foreground md:size-8"
                     aria-label={isSaved ? "View saved excerpt" : "Save pinned excerpt"}
                     title={isSaved ? "View saved excerpt" : "Save pinned excerpt"}
                     aria-describedby={pin.id}
@@ -140,7 +143,7 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
                   <Button
                     size="icon"
                     variant="ghost"
-                    className="size-8 shrink-0"
+                    className="size-11 shrink-0 text-muted-foreground md:size-8"
                     aria-label="Unpin excerpt"
                     aria-describedby={pin.id}
                     onClick={() => pins.unpin(pin.id)}

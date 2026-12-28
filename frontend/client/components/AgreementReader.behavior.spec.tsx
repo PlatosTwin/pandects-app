@@ -154,8 +154,8 @@ vi.mock("@/components/FlagAsInaccurateButton", () => ({ FlagAsInaccurateButton: 
 
 /** Viewport tops of rendered targets, keyed by section uuid or text anchor. */
 const TOPS: Record<string, number> = { a1: 200, s1: 220, a5: 900, s52: 920, "s52/1": 980, s53: 1500 };
-/** Site nav (64) + reader header (48) + the 16px landing gap. */
-const LANDING_OFFSET = 64 + 48 + 16;
+/** Site nav (64) + reader header (48) + the 28px landing gap. */
+const LANDING_OFFSET = 64 + 48 + 28;
 
 const seen: { location?: Location } = {};
 function LocationProbe() {
@@ -272,7 +272,17 @@ describe("AgreementReader excerpts", () => {
       } },
     })));
     renderReader("/agreements/A");
-    fireEvent.click(await screen.findByRole("button", { name: "View 2 saved excerpts" }));
+    const bookmark = await screen.findByRole("button", { name: "View 2 saved excerpts" });
+    fireEvent.mouseEnter(bookmark);
+    expect(highlights.get("reader-bookmark")?.map(r => r.startOffset)).toEqual([8, 16]);
+    fireEvent.mouseLeave(bookmark);
+    expect(highlights.has("reader-bookmark")).toBe(false);
+    fireEvent.focus(bookmark);
+    expect(highlights.get("reader-bookmark")).toHaveLength(2);
+    fireEvent.blur(bookmark);
+    expect(highlights.has("reader-bookmark")).toBe(false);
+    expect(highlights.get("reader-saved")).toHaveLength(2);
+    fireEvent.click(bookmark);
     const action = (offset: number, name: string) =>
       within(screen.getByText("At " + offset).closest("li")!).getByRole("button", { name });
     fireEvent.click(action(8, "Pin to top"));
@@ -333,6 +343,9 @@ describe("AgreementReader excerpts", () => {
     expect(bookmark.getByText("Front matter")).toBeTruthy();
     expect(bookmark.getByText(input.context.quote).closest("button, a")).toBeNull();
     expect(bookmark.queryByText("Go to passage")).toBeNull();
+    fireEvent.click(bookmark.getByRole("button", { name: "Pin to top" }));
+    expect(within(screen.getByRole("region", { name: "Pinned excerpts" })).getByText("Front matter")).toBeTruthy();
+    fireEvent.click(bookmark.getByRole("button", { name: "Unpin from top" }));
     fireEvent.click(bookmark.getByRole("button", { name: "Add note" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Note for Front matter" }), { target: { value: "Revised" } });
     mocks.patchFavorite.mockResolvedValue({ favorite: { ...input, id: "fav", agreement_uuid: "A", note: "Revised" } });
@@ -358,9 +371,12 @@ describe("AgreementReader excerpts", () => {
         region: "body", start: { ...point, offset }, end: { ...point, offset: offset + 3 },
       } },
     })));
-    renderReader({ pathname: "/agreements/A", state: { readerExcerpt: "8" } }, "s53");
+    const highlights = mockHighlights();
+    renderReader({ pathname: "/agreements/A", state: { readerExcerpt: "8" } }, "s52");
     const group = await screen.findByRole("button", { name: "View 2 saved excerpts" });
-    await waitFor(() => expect(scrollTops().at(-1)).toBe(1700 - LANDING_OFFSET));
+    // The excerpt is near the top, so keep its heading in view as well.
+    await waitFor(() => expect(scrollTops().at(-1)).toBe(TOPS.s53 - LANDING_OFFSET));
+    expect(highlights.get("reader-excerpt")?.[0].startOffset).toBe(8);
     fireEvent.click(group);
     expect(await screen.findByText("At 4")).toBeTruthy();
     expect(screen.getByText("At 8")).toBeTruthy();
@@ -490,7 +506,7 @@ describe("AgreementReader excerpts", () => {
     range.setEnd(text.firstChild!, "Access".length);
     fireEvent(document, new Event("selectionchange"));
     fireEvent.click(screen.getByRole("button", { name: "Pin to top" }));
-    expect(screen.getByRole("region", { name: "Pinned excerpts" }).textContent).toBe("Access");
+    expect(within(screen.getByRole("region", { name: "Pinned excerpts" })).getByText("Access")).toBeTruthy();
   });
 
   it("anchors keyboard selections to the end of the last line", async () => {
@@ -513,14 +529,18 @@ describe("AgreementReader excerpts", () => {
     }
     const pins = within(screen.getByRole("region", { name: "Pinned excerpts" }));
     const rows = pins.getAllByRole("listitem");
-    expect(rows.map(row => row.textContent)).toEqual(["Access text.", "Section 5.2 Conduct."]);
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0]).getByText("§5.3")).toBeTruthy();
+    expect(within(rows[0]).getByText("Access text.")).toBeTruthy();
+    expect(within(rows[1]).getByText("§5.2")).toBeTruthy();
+    expect(within(rows[1]).getByText("Section 5.2 Conduct.")).toBeTruthy();
     fireEvent.click(within(rows[1]).getByRole("button", { name: "Save pinned excerpt" }));
     const dialog = await screen.findByRole("dialog", { name: "Save excerpt" });
     expect(within(dialog).getByRole("blockquote").textContent).toBe("Section 5.2 Conduct.");
     expect(within(dialog).getByRole("textbox", { name: "Note (optional)" })).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
     fireEvent.click(within(rows[0]).getByRole("button", { name: "Unpin excerpt" }));
-    expect(pins.getByRole("listitem").textContent).toBe("Section 5.2 Conduct.");
+    expect(within(pins.getByRole("listitem")).getByText("Section 5.2 Conduct.")).toBeTruthy();
     expect(mocks.upsertFavorite).not.toHaveBeenCalled();
   });
 
@@ -579,7 +599,11 @@ describe("AgreementReader excerpts", () => {
       fireEvent.click(screen.getByRole("button", { name: "Pin to top" }));
     }
     const pins = screen.getAllByRole("button", { name: "Jump to pinned excerpt" });
-    expect(pins.map(pin => pin.textContent)).toEqual(["Notice", "Notice"]);
+    expect(pins).toHaveLength(2);
+    for (const pin of pins) {
+      expect(within(pin).getByText("§5.3")).toBeTruthy();
+      expect(within(pin).getByText("Notice")).toBeTruthy();
+    }
   });
 
   it("leaves signed-out selections alone", async () => {
@@ -601,7 +625,7 @@ describe("AgreementReader excerpts", () => {
       fireEvent.keyDown(document, { key: "Tab" });
       expect(document.activeElement).toBe(pin);
       fireEvent.click(pin);
-      expect(screen.getByRole("region", { name: "Pinned excerpts" }).textContent).toBe("Access text.");
+      expect(within(screen.getByRole("region", { name: "Pinned excerpts" })).getByText("Access text.")).toBeTruthy();
       if (attempt === 0) fireEvent.click(screen.getByRole("button", { name: "Unpin excerpt" }));
     }
     mocks.user = { id: "user2" };
@@ -788,6 +812,29 @@ describe("AgreementReader match stepping", () => {
     expect(document.querySelectorAll("mark[data-find-hit]")).toHaveLength(0);
     fireEvent.click(marks[1]);
     expect(seen.location?.hash).toBe("#s5.2(c)");
+  });
+
+  it("reserves the phone match bar below the document and accounts for it when jumping", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("max-width"),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    mocks.matches = { sectionUuids: ["s52", "s53"] };
+    vi.stubGlobal("innerHeight", 1480);
+    renderReader("/agreements/A", "s53", "/search?q=company+act&match=any_terms");
+    await documentRendered();
+    const strip = screen.getByRole("region", { name: "Search matches in this agreement" });
+    expect(strip.closest("header")).toBeNull();
+    expect(document.querySelector("article")!.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await waitFor(() => expect(scrollTops()).toContain(TOPS.s53 - LANDING_OFFSET));
+    scrollTo.mockClear();
+    Object.defineProperty(strip.parentElement!, "offsetHeight", { value: 64 });
+    fireEvent.click(within(strip).getByRole("button", { name: "Previous matched section" }));
+    await waitFor(() => expect(scrollTops().at(-1)).toBeGreaterThan(TOPS.s52));
+    expect(2200 - scrollTops().at(-1)!).toBeLessThan(window.innerHeight - 64);
+    fireEvent.click(within(strip).getByRole("button", { name: "Dismiss match navigation" }));
+    expect(strip.isConnected).toBe(false);
   });
 
   it("brings a deep hit on a defined term into view with a few lines of context", async () => {

@@ -323,6 +323,7 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
     const [first, ...rest] = node.children ?? [];
     const paragraph = cn(
       "my-3 leading-relaxed last:mb-0",
+      parentTagName === "section" && "first:mt-2",
       first?.type === "text" && /^\s*\((?:[a-z]|\d{1,3}|[ivx]{2,5})\)\s/i.test(first.content) &&
         "pl-[1.75em] -indent-[1.75em]",
     );
@@ -410,7 +411,7 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
 
     return (
       <div
-        className="@container relative my-6 scroll-mt-3"
+        className={cn("@container relative mb-6 scroll-mt-7", isSection ? "mt-6" : "mt-11")}
         {...dataAttributes}
         data-article-header={isSection ? undefined : "true"}
         data-matched={isCurrentMatch ? "current" : isMatched ? "true" : undefined}
