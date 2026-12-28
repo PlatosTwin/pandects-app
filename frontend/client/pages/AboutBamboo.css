@@ -25,10 +25,8 @@
     height: min(660px, 76svh, max(245px, 4.15 * var(--width)), max(62svh, 155svh - 675px));
   }
 
-  .trace {
-    fill: none;
-    stroke: currentColor;
-  }
+  .trace { stroke: currentColor; }
+  mask .trace { stroke: white; }
 
   .paper { fill: hsl(var(--background)); }
   .shoot { color: #365836; --jade: #849b48; --leaf: url(#bamboo-shoot); }
@@ -43,33 +41,25 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .about-bamboo {
+    /* Carry the movement through each change of pressure. Only the
+       outer tips of leaves slow down for the brush to turn. */
+    --pace: cubic-bezier(.32, .24, .64, .85);
+    .outward { --pace: cubic-bezier(.28, .34, .62, .94); }
+    .inward { --pace: cubic-bezier(.24, .15, .62, .86); }
+
     .trace {
       stroke-dasharray: 1;
-      animation: bamboo-trace var(--duration) cubic-bezier(.34, .04, .32, 1) var(--start) backwards;
+      animation: bamboo-trace var(--duration) var(--pace) var(--start) backwards;
     }
 
-    .wash {
-      transform-box: fill-box;
-      animation: bamboo-wash var(--duration) cubic-bezier(.28, .04, .48, 1) var(--start) backwards;
-    }
-
-    .return { animation-name: bamboo-return; }
+    &.invisible .trace { animation-play-state: paused; }
   }
 }
 
 @keyframes bamboo-trace {
-  from { visibility: hidden; stroke-dashoffset: 1; }
+  from { opacity: 0; stroke-dashoffset: var(--offset); }
+  14% { opacity: 1; }
   to { stroke-dashoffset: 0; }
-}
-
-@keyframes bamboo-wash {
-  from { visibility: hidden; clip-path: polygon(0 0, -8% 0, 0 50%, -4% 100%, 0 100%); }
-  to { clip-path: polygon(0 0, 100% 0, 108% 50%, 104% 100%, 0 100%); }
-}
-
-@keyframes bamboo-return {
-  from { visibility: hidden; clip-path: polygon(100% 0, 108% 0, 100% 40%, 104% 100%, 100% 100%); }
-  to { clip-path: polygon(100% 0, 0 0, -8% 40%, -4% 100%, 100% 100%); }
 }
 
 @media print {

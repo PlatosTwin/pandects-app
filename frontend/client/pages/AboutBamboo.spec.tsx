@@ -42,6 +42,19 @@ describe("About bamboo", () => {
     expect(visit().container.querySelector("svg")).toBeTruthy();
   });
 
+  it("keeps the same sketch through a temporary change in desktop eligibility", () => {
+    const page = visit();
+    const sketch = page.container.querySelector("svg");
+    expect(sketch).toBeTruthy();
+    setDesktop(false);
+    page.rerender(<StrictMode><AboutBamboo /></StrictMode>);
+    expect(page.container.firstElementChild?.classList.contains("invisible")).toBe(true);
+    setDesktop(true);
+    page.rerender(<StrictMode><AboutBamboo /></StrictMode>);
+    expect(page.container.firstElementChild?.classList.contains("invisible")).toBe(false);
+    expect(page.container.querySelector("svg")).toBe(sketch);
+  });
+
   it("leaves the first visit available after prerender, mobile, and a canceled mount", () => {
     expect(renderToString(<AboutBamboo />)).toBe("");
     setDesktop(false);
