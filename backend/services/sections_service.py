@@ -65,6 +65,7 @@ def _ineligible_cache_scope(db: Any) -> tuple[str, str]:
     _INELIGIBLE_UUIDS_TTL_SECONDS,
     key=lambda scope, db, agreements, latest: scope,
     max_keys=8,
+    require_dump=True,
 )
 def _ineligible_section_agreement_uuids(
     scope: tuple[str, str], db: Any, agreements: Any, latest: Any

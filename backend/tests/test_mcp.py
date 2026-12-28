@@ -1500,6 +1500,50 @@ class McpTests(McpFixtureCase):
                 with patch("backend.services.dumps.fetch_latest_dump_version", return_value=None):
                     self.assertNotIn("dump_version", client.call_tool(tool, {"include_dump": True}))
 
+    def test_taxonomy_searches_and_counts_follow_the_serving_release(self):
+        self.enterContext(patch.dict(self.app.config, TTL_CACHE_IN_TESTS=True))
+        marker = self.enterContext(patch("backend.services.dumps.fetch_latest_dump_version"))
+
+        def move_children(moved: bool) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(text(
+                    "UPDATE taxonomy_l2 SET parent_id = :parent WHERE standard_id = '2.1'"
+                ), {"parent": "1" if moved else "2"})
+                if moved:
+                    conn.execute(text(
+                        "INSERT INTO tax_clause_taxonomy_l2 (standard_id, label, parent_id) "
+                        "VALUES ('tax.moved', 'New group', 'tax')"
+                    ))
+                conn.execute(text(
+                    "UPDATE tax_clause_taxonomy_l3 SET parent_id = :parent WHERE standard_id = 'tax_transfer'"
+                ), {"parent": "tax.moved" if moved else "tax.1"})
+                if not moved:
+                    conn.execute(text("DELETE FROM tax_clause_taxonomy_l2 WHERE standard_id = 'tax.moved'"))
+
+        def check(moved: bool) -> None:
+            expected = 2 if moved else 0
+            for tool in ("search_sections", "search_agreements", "list_agreements"):
+                payload = self._call_tool(tool, {"standard_id": ["1"]}).get_json()["result"]["structuredContent"]
+                self.assertEqual(len(payload["results"]), expected, tool)
+            tax = self._call_tool("search_tax_clauses", {"tax_standard_id": ["tax.1"]})
+            self.assertEqual(len(tax.get_json()["result"]["structuredContent"]["results"]), 0 if moved else 1)
+            counts = self.client.get("/v1/taxonomy/counts").get_json()["counts"]
+            self.assertEqual(counts.get("1", 0), expected)
+            tree = self.client.get("/v1/taxonomy").get_json()
+            self.assertEqual("MAE Carveouts" in tree["Deal Protection"]["children"], moved)
+
+        marker.return_value = {"hash": "a" * 64, "dump_ts": "first"}
+        check(False)
+        move_children(True)
+        self.addCleanup(move_children, False)
+        marker.return_value = {"hash": "b" * 64, "dump_ts": "second"}
+        check(True)
+        # Two unstamped requests during a restore can see different data too.
+        marker.return_value = None
+        check(True)
+        move_children(False)
+        check(False)
+
     def test_unknown_standard_ids_do_not_disable_taxonomy_filters(self):
         for tool in ("search_sections", "search_agreements", "list_agreements"):
             for ids, expected in ((["invalid"], []), (["invalid", "2.1.1"], ["a1", "a2"])):

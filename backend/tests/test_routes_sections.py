@@ -190,10 +190,13 @@ class SectionRoutesTests(MainRoutesTestCase):
         return res.get_json(), statements
 
     def test_hot_search_paths_stay_within_statement_budget(self):
+        self.enterContext(patch("backend.services.dumps.fetch_latest_dump_version", return_value={
+            "hash": "a" * 64, "dump_ts": "release-a",
+        }))
+        self.enterContext(patch.dict(self.app.config, TTL_CACHE_IN_TESTS=True))
         # Every statement crosses regions on a machine away from the database
         # (~70ms each), so an added round trip on these paths is a regression.
-        # TTL caches are off in tests; with them on, the ineligible-agreement
-        # probe drops out too (see the next test).
+        # Warm the same taxonomy expansion caches used in production.
         budgets = {
             "/v1/sections?page=1&page_size=25": 4,
             "/v1/sections?standard_id=s1&page=1&page_size=25": 7,
@@ -212,6 +215,9 @@ class SectionRoutesTests(MainRoutesTestCase):
                 self.assertLessEqual(len(statements), budget, "\n".join(statements))
 
     def test_ineligible_agreement_probe_is_cached_between_section_searches(self):
+        self.enterContext(patch("backend.services.dumps.fetch_latest_dump_version", return_value={
+            "hash": "a" * 64, "dump_ts": "release-a",
+        }))
         self.app.config["TTL_CACHE_IN_TESTS"] = True
         clear_all_ttl_caches()
         try:

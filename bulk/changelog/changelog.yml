@@ -146,6 +146,13 @@ unreleased:
   details: >
     Each ID counts once, in the order of its first appearance. A difference
     in letter case no longer marks a matching record as missing.
+- type: api
+  severity: notable
+  summary: 'REST and MCP refresh cached taxonomy matches and summaries when the serving release changes.'
+  details: >
+    A search by parent label could still use the previous release's list
+    of child labels. Server caches now distinguish verified releases.
+    Requests without a verified release do not share these results.
 
 releases:
 - version: '2026-12-26'

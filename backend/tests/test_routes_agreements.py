@@ -380,6 +380,10 @@ class AgreementRoutesTests(MainRoutesTestCase):
     def test_search_agreements_count_is_cached_across_pages(self):
         import backend.services.search_counts as search_counts
 
+        self.enterContext(patch("backend.services.dumps.fetch_latest_dump_version", return_value={
+            "hash": "a" * 64, "dump_ts": "release-a",
+        }))
+
         self._seed_industry_agreements(industry="zcache", count=6)
         client = self.app.test_client()
 

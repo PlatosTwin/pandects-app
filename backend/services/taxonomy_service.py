@@ -12,19 +12,18 @@ setting the taxonomy routes use for ``Cache-Control``).
 
 from __future__ import annotations
 
-import os
 import threading
-import time
 from collections import defaultdict
 from collections.abc import Callable
 from typing import Any, Literal, TypeVar, cast
 
-from flask import current_app
 from sqlalchemy import Select, and_, distinct, func, not_, select, union_all
 
+from backend.core.caching import TtlStore, request_cached, unverified_dump_request
 from backend.extensions import db
 from backend.services.filtering import agreement_is_public_eligible_expr
 from backend.models.main_db import (
+    TAXONOMY_TTL_SECONDS,
     XML,
     Agreements,
     Clauses,
@@ -36,12 +35,11 @@ from backend.models.main_db import (
     TaxonomyL1,
     TaxonomyL2,
     TaxonomyL3,
+    database_cache_scope,
     xml_latest_ok_filter,
 )
 
 TaxonomyKind = Literal["clauses", "tax_clauses"]
-
-TAXONOMY_TTL_SECONDS = int(os.environ.get("TAXONOMY_TTL_SECONDS", "21600"))
 
 # The branch of the tax taxonomy that holds the tax representations.
 _TAX_REPRESENTATIONS_ID = "tax.nav.reps"
@@ -149,44 +147,38 @@ def iter_taxonomy_nodes(
 # ---------------------------------------------------------------------------
 
 _cache_lock = threading.Lock()
-_cache: dict[tuple[str, str, str], tuple[float, object]] = {}
-_build_locks: dict[tuple[str, str, str], threading.Lock] = {}
-
-
-def _cache_scope() -> tuple[str, str]:
-    # Keyed by database so two apps in one process (the test suite) never share
-    # entries.
-    schema = current_app.config.get("MAIN_DB_SCHEMA", "")
-    return str(db.engine.url), schema if isinstance(schema, str) else ""
+_cache: TtlStore[tuple[str, str, str, str], object] = TtlStore(
+    ttl_seconds=TAXONOMY_TTL_SECONDS, max_keys=64
+)
+# Lock only by fixed payload name so retired versions never accumulate locks.
+_build_locks: dict[str, threading.Lock] = {}
 
 
 def cached_reference_value(name: str, build: Callable[[], _T]) -> _T:
-    """Return ``build()``, cached for ``TAXONOMY_TTL_SECONDS`` per database.
+    """Return ``build()``, cached for ``TAXONOMY_TTL_SECONDS`` per database and release.
 
     Concurrent misses on one key wait for a single build rather than each
     running the (possibly expensive) query.
     """
-    key = (*_cache_scope(), name)
+    key = (*database_cache_scope(), name)
+    if unverified_dump_request():
+        return request_cached(key, build)
+    entry = _cache.get(key)
+    if entry is not None:
+        return cast(_T, entry)
     with _cache_lock:
-        entry = _cache.get(key)
-        build_lock = _build_locks.setdefault(key, threading.Lock())
-    if entry is not None and time.monotonic() - entry[0] < TAXONOMY_TTL_SECONDS:
-        return cast(_T, entry[1])
+        build_lock = _build_locks.setdefault(name, threading.Lock())
     with build_lock:
-        with _cache_lock:
-            entry = _cache.get(key)
-        if entry is not None and time.monotonic() - entry[0] < TAXONOMY_TTL_SECONDS:
-            return cast(_T, entry[1])
-        now = time.monotonic()
+        entry = _cache.get(key)
+        if entry is not None:
+            return cast(_T, entry)
         value = build()
-        with _cache_lock:
-            _cache[key] = (now, value)
+        _cache.set(key, value)
         return value
 
 
 def clear_reference_caches() -> None:
-    with _cache_lock:
-        _cache.clear()
+    _cache.clear()
 
 
 # ---------------------------------------------------------------------------

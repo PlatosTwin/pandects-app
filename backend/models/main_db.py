@@ -5,7 +5,6 @@ import logging
 import os
 import re
 from datetime import date, datetime
-from functools import lru_cache
 from typing import Any, ClassVar, cast
 from urllib.parse import unquote
 
@@ -36,6 +35,7 @@ from sqlalchemy.orm import Mapped, column_property
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.types import NullType
 
+from backend.core.caching import current_dump_version_token, ttl_cached
 from backend.extensions import db
 
 
@@ -922,7 +922,18 @@ def expand_taxonomy_standard_ids(standard_ids: list[str]) -> list[str]:
     )
 
 
-@lru_cache(maxsize=512)
+TAXONOMY_TTL_SECONDS = int(os.environ.get("TAXONOMY_TTL_SECONDS", "21600"))
+
+
+def database_cache_scope() -> tuple[str, str, str]:
+    return str(db.engine.url), schema_prefix(), current_dump_version_token()
+
+
+def _expansion_key(standard_ids_key: tuple[str, ...]) -> tuple[object, ...]:
+    return (*database_cache_scope(), standard_ids_key)
+
+
+@ttl_cached(TAXONOMY_TTL_SECONDS, key=_expansion_key, max_keys=512, require_dump=True)
 def expand_taxonomy_standard_ids_cached(standard_ids_key: tuple[str, ...]) -> tuple[str, ...]:
     if not standard_ids_key:
         return ()
@@ -1010,7 +1021,7 @@ def expand_tax_clause_taxonomy_standard_ids(standard_ids: list[str]) -> list[str
     )
 
 
-@lru_cache(maxsize=512)
+@ttl_cached(TAXONOMY_TTL_SECONDS, key=_expansion_key, max_keys=512, require_dump=True)
 def expand_tax_clause_taxonomy_standard_ids_cached(
     standard_ids_key: tuple[str, ...],
 ) -> tuple[str, ...]:
@@ -1052,6 +1063,8 @@ def standard_id_agreement_filter_expr(
 
 
 __all__ = [
+    "TAXONOMY_TTL_SECONDS",
+    "database_cache_scope",
     "MAIN_SCHEMA_TOKEN",
     "ENABLE_MAIN_DB_REFLECTION",
     "SECTION_TEXT_SEARCH_AVAILABLE",

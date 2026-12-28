@@ -11,15 +11,15 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-17 changes: 13 notable, 4 minor.
+18 changes: 14 notable, 4 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
-| API | – | 6 | 1 | 7 |
+| API | – | 7 | 1 | 8 |
 | MCP | – | 7 | 2 | 9 |
 | Docs | – | – | 1 | 1 |
 
-### Notable (13)
+### Notable (14)
 
 - **API:** GET /v1/tax-clauses returns tax representations without a flag when tax_standard_id names them.
 
@@ -44,6 +44,10 @@ the MCP surface. Machine-readable version:
 - **API:** REST and MCP searches reject blank identifier filters.
 
   Omit unused IDs from a search. An empty or whitespace-only ID could previously return results without the intended constraint. Party name suggestions now treat percent signs and underscores as literal characters.
+
+- **API:** REST and MCP refresh cached taxonomy matches and summaries when the serving release changes.
+
+  A search by parent label could still use the previous release's list of child labels. Server caches now distinguish verified releases. Requests without a verified release do not share these results.
 
 - **MCP:** MCP search_tax_clauses returns tax representations without a flag when tax_standard_id names them.
 

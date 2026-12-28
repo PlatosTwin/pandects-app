@@ -14,7 +14,7 @@ import os
 from collections.abc import Mapping
 from typing import Protocol, cast
 
-from backend.core.caching import TtlStore
+from backend.core.caching import TtlStore, unverified_dump_request
 from backend.core.deps import ToIntProtocol
 from backend.core.runtime_utils import to_int
 from backend.services.dumps import current_dump_version_token
@@ -83,6 +83,8 @@ def build_search_count_cache_key(scope: str, parsed_args: Mapping[str, object]) 
 
 def known_exact_count(cache_key: str) -> int | None:
     """Read an exact total for this dump before asking the planner to estimate it."""
+    if unverified_dump_request():
+        return None
     return search_count_store.get(f"{current_dump_version_token()}|{cache_key}")
 
 
@@ -92,7 +94,7 @@ def cached_exact_query_count(query: object, *, cache_key: str | None) -> int:
     `cache_key=None` bypasses the cache and always runs a fresh count (used when
     a caller explicitly requests an authoritative, uncached total).
     """
-    if cache_key is None:
+    if cache_key is None or unverified_dump_request():
         return exact_query_count(query, to_int)
     scoped_key = f"{current_dump_version_token()}|{cache_key}"
     cached = search_count_store.get(scoped_key)

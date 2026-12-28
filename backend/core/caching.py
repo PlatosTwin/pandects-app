@@ -42,7 +42,7 @@ from threading import Lock
 from typing import Any, Generic, ParamSpec, TypeVar, cast
 from weakref import WeakSet
 
-from flask import current_app, has_app_context
+from flask import current_app, g, has_app_context, has_request_context, request
 
 P = ParamSpec("P")
 R = TypeVar("R")
@@ -50,6 +50,29 @@ K = TypeVar("K", bound=Hashable)
 V = TypeVar("V")
 
 TESTING_OPT_IN_CONFIG_KEY = "TTL_CACHE_IN_TESTS"
+
+
+def current_dump_version_token() -> str:
+    """Share database results across requests only for a verified release."""
+    if has_app_context():
+        dump = cast(object, getattr(g, "dump_version", None))
+        if isinstance(dump, dict):
+            version = cast(dict[str, object], dump).get("hash")
+            if isinstance(version, str) and version:
+                return version
+    return "none"
+
+
+def unverified_dump_request() -> bool:
+    return has_request_context() and current_dump_version_token() == "none"
+
+
+def request_cached(key: Hashable, build: Callable[[], R]) -> R:
+    """Reuse a database lookup within a request while the serving release is unknown."""
+    entries = cast(dict[Hashable, object], request.environ.setdefault("pandects.request_cache", {}))
+    if key not in entries:
+        entries[key] = build()
+    return cast(R, entries[key])
 
 
 def ttl_caching_active() -> bool:
@@ -85,11 +108,13 @@ class TtlCachedFunction(Generic[P, R]):
         key: Callable[P, Hashable] | None,
         max_keys: int | None,
         retry_none_after: float | None,
+        require_dump: bool,
     ) -> None:
         self.__wrapped__: Callable[P, R] = func
         self.ttl_seconds: float = float(ttl_seconds)
         self.max_keys: int | None = max_keys
         self.retry_none_after: float | None = retry_none_after
+        self.require_dump = require_dump
         self._key: Callable[..., Hashable] = (
             cast(Callable[..., Hashable], key) if key is not None else _default_key
         )
@@ -102,6 +127,8 @@ class TtlCachedFunction(Generic[P, R]):
         if not ttl_caching_active():
             return self.__wrapped__(*args, **kwargs)
         cache_key = self._key(*args, **kwargs)
+        if self.require_dump and unverified_dump_request():
+            return request_cached((self, cache_key), lambda: self.__wrapped__(*args, **kwargs))
         now = time.time()
         with self._lock:
             entry = self._entries.get(cache_key)
@@ -217,6 +244,7 @@ def ttl_cached(
     key: Callable[P, Hashable] | None = None,
     max_keys: int | None = None,
     retry_none_after: float | None = None,
+    require_dump: bool = False,
 ) -> Callable[[Callable[P, R]], TtlCachedFunction[P, R]]:
     """Memoize a function's result per ``key(*args, **kwargs)`` for ``seconds``.
 
@@ -224,7 +252,8 @@ def ttl_cached(
     must then be hashable); a zero-argument function has a single slot.
     ``max_keys`` bounds a keyed cache: expired entries go first, then the
     oldest. See the module docstring for ``retry_none_after`` and the testing
-    bypass.
+    bypass. With ``require_dump``, requests without a verified release use
+    only the request's local cache.
     """
 
     def decorator(func: Callable[P, R]) -> TtlCachedFunction[P, R]:
@@ -234,6 +263,7 @@ def ttl_cached(
             key=key,
             max_keys=max_keys,
             retry_none_after=retry_none_after,
+            require_dump=require_dump,
         )
 
     return decorator
@@ -251,6 +281,9 @@ __all__ = [
     "TtlCachedFunction",
     "TtlStore",
     "clear_all_ttl_caches",
+    "current_dump_version_token",
+    "request_cached",
+    "unverified_dump_request",
     "ttl_cached",
     "ttl_caching_active",
 ]
