@@ -8,11 +8,68 @@ sidebar_position: 2
 
 # Search and retrieve agreements with the REST API
 
-Use [section search](../pandects/list-sections.api.mdx) for one result per matching section. Use [agreement search](../pandects/search-agreements.api.mdx) for one result per agreement with a preview of matching sections.
+Use [agreement search](../pandects/search-agreements.api.mdx) for one result per agreement. Use [section search](../pandects/list-sections.api.mdx) for one result per matching section. A single agreement can contain many matches.
+
+## Read a matching section in Python
+
+Run the [first request](./getting-started.md#first-request) with the Python 3 standard library. For each agreement, print the parties, SEC link and an excerpt, then fetch the first matching section in full. No API key is needed.
+
+```python
+import json
+from urllib.parse import urlencode
+from urllib.request import urlopen
+
+
+def get(path, **filters):
+    url = "https://api.pandects.org/v1/" + path
+    if filters:
+        url += "?" + urlencode(filters, doseq=True)
+    with urlopen(url, timeout=30) as response:
+        return json.load(response)
+
+
+page = get(
+    "search/agreements",
+    year=2024,
+    text_query="reasonable best efforts",
+    page_size=2,
+)
+for row in page["results"]:
+    match = row["matched_sections"][0]
+    print(row["target"], row["acquirer"], row["url"])
+    print(match["section_title"], match["snippet"])
+    section = get("sections/" + match["section_uuid"])
+    print(section["xml"])
+```
+
+With `text_query`, `standard_id` or `section_uuid`, each result gives a `match_count` and previews up to three matching sections in document order. For a year or party search alone, `match_count` is zero and `matched_sections` is empty.
+
+## Search for wording
+
+To get section XML directly, use the same phrase with `/v1/sections`. Repeat `metadata` to get both the SEC link and filing date.
+
+```bash
+curl -G "https://api.pandects.org/v1/sections" \
+  -d year=2024 -d page_size=2 \
+  --data-urlencode "text_query=reasonable best efforts" \
+  -d metadata=url -d metadata=filing_date
+```
+
+Read `xml`, `metadata.url` and `metadata.filing_date` on each result. Agreement search returns `url` and `filing_date` directly and rejects the `metadata` parameter.
+
+Both endpoints ignore case. Choose a `text_match_mode` for the words in `text_query`.
+
+- `phrase` (default) matches consecutive words in order. Use it for “change of control.”
+- `all_terms` requires every word in the same section, in any order.
+- `any_terms` requires at least one word. It accepts up to eight terms.
+
+The last two modes reject words shorter than three characters and common words such as “of.” For a prefix, type at least three characters before the final `*`, as in `sandbag*`.
+
+For a company, use the exact name in `target` or `acquirer`. The [MCP tool](../mcp/technical-details.md#find-agreements) `search_agreements` also accepts a name prefix in `query`. On these REST endpoints, `query` or `sort_dir` returns HTTP 422. Use `sort_direction=asc` or `sort_direction=desc` to control the order.
 
 ## Search by year and clause type
 
-Look up the `standard_id` in the [taxonomy](https://pandects.org/taxonomy) or call `/v1/taxonomy`. This request finds sections labeled Governing Law in 2023 filings:
+Look up the `standard_id` in the [taxonomy](https://pandects.org/taxonomy) or call `/v1/taxonomy`. This request finds sections labeled Governing Law in 2023 filings.
 
 ```bash
 curl -G "https://api.pandects.org/v1/sections" \
@@ -20,12 +77,22 @@ curl -G "https://api.pandects.org/v1/sections" \
   -d page=1 -d page_size=10
 ```
 
-Repeat `-d year=2024` to include a second year. An unknown ID matches nothing. Only some agreements have taxonomy labels, so an empty result does not rule out the clause. To search the text across labeled and unlabeled agreements, leave out `standard_id`:
+Add `-d year=2024` alongside `-d year=2023` to include both filing years. An unknown ID matches nothing. Only some agreements have taxonomy labels, so an empty result does not rule out the clause. To search the text across labeled and unlabeled agreements, leave out `standard_id`.
 
 ```bash
 curl -G "https://api.pandects.org/v1/sections" \
   --data-urlencode "text_query=governing law" -d year=2023
 ```
+
+## Pagination and counts
+
+Use `page` on both search endpoints. For a metadata export with cursor pagination, call `/v1/agreements` and send each `next_cursor` back as `cursor`. To search tax clauses, use `/v1/tax-clauses` with `tax_standard_id` and repeat `year` for each filing year.
+
+Keep the filters, sort order and page size fixed. While `has_next` is true, pass `next_num` as `page`. With `text_query`, page 100 is the last page you can request. If more results remain, split the search into filing date ranges or use the [bulk download](https://pandects.org/bulk-data). Each range includes `filed_after` and excludes `filed_before`.
+
+`total_count` counts agreements on `/v1/search/agreements` and sections on `/v1/sections`. Even with `count_mode=exact`, check `total_count_is_approximate`. If `count_metadata.method` is `filtered_lower_bound`, report the total as a minimum.
+
+For a [list of agreements](../pandects/list-agreements.api.mdx) without a clause or text search, use `/v1/agreements`. Pass `next_cursor` as `cursor` while `has_next` is true. This endpoint accepts up to 100 rows per page. Use `/v1/search/agreements` for `standard_id` or `text_query`.
 
 ## Drill into an agreement
 
@@ -38,7 +105,7 @@ curl -H "X-API-Key: $PANDECTS_API_KEY" \
 
 ## Fetch a specific section
 
-Use the same result's `section_uuid` to [read just that section](../pandects/get-section.api.mdx). Replace `<section_uuid>` below.
+Replace `<section_uuid>` with the ID from a section result or an agreement's `matched_sections` preview to [read just that section](../pandects/get-section.api.mdx).
 
 ```bash
 curl "https://api.pandects.org/v1/sections/<section_uuid>"

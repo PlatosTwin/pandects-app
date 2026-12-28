@@ -812,6 +812,9 @@
  },
  "get_agreement_a1": {
   "acquirer": "Acquirer A",
+  "acquirer_counsel": [
+   "Skadden, Arps, Slate, Meagher & Flom LLP"
+  ],
   "acquirer_industry": "tech",
   "acquirer_industry_label": null,
   "acquirer_pe": 0,
@@ -830,6 +833,9 @@
   "prob_filing": null,
   "purpose": "strategic",
   "target": "Target A",
+  "target_counsel": [
+   "Wachtell, Lipton, Rosen & Katz"
+  ],
   "target_industry": "tech",
   "target_industry_label": null,
   "target_pe": 0,
@@ -847,6 +853,9 @@
  },
  "get_agreement_a5": {
   "acquirer": "Grain Buyer",
+  "acquirer_counsel": [
+   "Skadden, Arps, Slate, Meagher & Flom LLP"
+  ],
   "acquirer_industry": "1112",
   "acquirer_industry_label": "Agriculture, Forestry, Fishing and Hunting",
   "acquirer_pe": 0,
@@ -865,6 +874,7 @@
   "prob_filing": null,
   "purpose": "financial",
   "target": "Farm Target",
+  "target_counsel": [],
   "target_industry": "111",
   "target_industry_label": "Crop Production",
   "target_pe": 1,

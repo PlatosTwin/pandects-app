@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from typing import cast
+
+from backend.core.pagination import AUTHENTICATED_MAX_PAGE_SIZE, DEFAULT_PAGE_SIZE
 from backend.mcp.tools.constants import (
     _CLAUSE_CONFIDENCE_VALUES,
     _CLAUSE_COVERAGE_VALUES,
@@ -71,8 +74,8 @@ def _agreement_search_result_schema() -> dict[str, object]:
     )
 
 
-def _agreement_list_result_schema(*, include_xml: bool = False) -> dict[str, object]:
-    properties: dict[str, object] = {
+def _agreement_metadata_properties() -> dict[str, object]:
+    return {
         "agreement_uuid": {"type": "string"},
         "year": {"type": ["integer", "null"]},
         "target": {"type": ["string", "null"]},
@@ -105,10 +108,14 @@ def _agreement_list_result_schema(*, include_xml: bool = False) -> dict[str, obj
         "target_pe": {"type": ["integer", "null"]},
         "acquirer_pe": {"type": ["integer", "null"]},
         "url": {"type": ["string", "null"]},
-        "section_count": {"type": ["integer", "null"]},
         "target_counsel": _array_of({"type": "string"}),
         "acquirer_counsel": _array_of({"type": "string"}),
     }
+
+
+def _agreement_list_result_schema(*, include_xml: bool = False) -> dict[str, object]:
+    properties = _agreement_metadata_properties()
+    properties["section_count"] = {"type": ["integer", "null"]}
     if include_xml:
         properties["xml"] = {"type": ["string", "null"]}
     # Only agreement_uuid is required: the `fields` projection parameter can trim a row
@@ -450,42 +457,7 @@ def _batch_sections_output_schema() -> dict[str, object]:
 
 def _batch_agreement_result_schema() -> dict[str, object]:
     return _object_schema(
-        {
-            "agreement_uuid": {"type": "string"},
-            "year": {"type": ["integer", "null"]},
-            "target": {"type": ["string", "null"]},
-            "acquirer": {"type": ["string", "null"]},
-            "filing_date": {"type": ["string", "null"]},
-            "prob_filing": {"type": ["number", "null"]},
-            "filing_company_name": {"type": ["string", "null"]},
-            "filing_company_cik": {"type": ["string", "null"]},
-            "form_type": {"type": ["string", "null"]},
-            "exhibit_type": {"type": ["string", "null"]},
-            "transaction_price_total": {"type": ["number", "null"]},
-            "transaction_price_stock": {"type": ["number", "null"]},
-            "transaction_price_cash": {"type": ["number", "null"]},
-            "transaction_price_assets": {"type": ["number", "null"]},
-            "transaction_price_rollover": {"type": ["number", "null"]},
-            "transaction_price_buyer_owned": {"type": ["number", "null"]},
-            "transaction_consideration": {"type": ["string", "null"]},
-            "target_type": {"type": ["string", "null"]},
-            "acquirer_type": {"type": ["string", "null"]},
-            "target_industry": {"type": ["string", "null"]},
-            "acquirer_industry": {"type": ["string", "null"]},
-            "target_industry_label": {"type": ["string", "null"]},
-            "acquirer_industry_label": {"type": ["string", "null"]},
-            "announce_date": {"type": ["string", "null"]},
-            "close_date": {"type": ["string", "null"]},
-            "deal_status": {"type": ["string", "null"]},
-            "attitude": {"type": ["string", "null"]},
-            "deal_type": {"type": ["string", "null"]},
-            "purpose": {"type": ["string", "null"]},
-            "target_pe": {"type": ["integer", "null"]},
-            "acquirer_pe": {"type": ["integer", "null"]},
-            "url": {"type": ["string", "null"]},
-            "target_counsel": _array_of({"type": "string"}),
-            "acquirer_counsel": _array_of({"type": "string"}),
-        },
+        _agreement_metadata_properties(),
         # get_agreements_batch has no field projection, so every metadata key on a
         # resolved row -- including the two industry labels -- is always present, null
         # when the underlying code is absent or undecodable.
@@ -511,38 +483,7 @@ def _batch_agreements_output_schema() -> dict[str, object]:
 def _get_agreement_output_schema() -> dict[str, object]:
     return _object_schema(
         {
-            "agreement_uuid": {"type": "string"},
-            "year": {"type": ["integer", "null"]},
-            "target": {"type": ["string", "null"]},
-            "acquirer": {"type": ["string", "null"]},
-            "filing_date": {"type": ["string", "null"]},
-            "prob_filing": {"type": ["number", "null"]},
-            "filing_company_name": {"type": ["string", "null"]},
-            "filing_company_cik": {"type": ["string", "null"]},
-            "form_type": {"type": ["string", "null"]},
-            "exhibit_type": {"type": ["string", "null"]},
-            "transaction_price_total": {"type": ["number", "null"]},
-            "transaction_price_stock": {"type": ["number", "null"]},
-            "transaction_price_cash": {"type": ["number", "null"]},
-            "transaction_price_assets": {"type": ["number", "null"]},
-            "transaction_price_rollover": {"type": ["number", "null"]},
-            "transaction_price_buyer_owned": {"type": ["number", "null"]},
-            "transaction_consideration": {"type": ["string", "null"]},
-            "target_type": {"type": ["string", "null"]},
-            "acquirer_type": {"type": ["string", "null"]},
-            "target_industry": {"type": ["string", "null"]},
-            "acquirer_industry": {"type": ["string", "null"]},
-            "target_industry_label": {"type": ["string", "null"]},
-            "acquirer_industry_label": {"type": ["string", "null"]},
-            "announce_date": {"type": ["string", "null"]},
-            "close_date": {"type": ["string", "null"]},
-            "deal_status": {"type": ["string", "null"]},
-            "attitude": {"type": ["string", "null"]},
-            "deal_type": {"type": ["string", "null"]},
-            "purpose": {"type": ["string", "null"]},
-            "target_pe": {"type": ["integer", "null"]},
-            "acquirer_pe": {"type": ["integer", "null"]},
-            "url": {"type": ["string", "null"]},
+            **_agreement_metadata_properties(),
             "xml_included": {"type": "boolean"},
             "xml": {"type": ["string", "null"]},
             "is_redacted": {"type": "boolean"},
@@ -1091,12 +1032,13 @@ def _submit_feedback_output_schema() -> dict[str, object]:
     )
 
 
-def _tool_limits_for_pagination(pagination: str) -> dict[str, object]:
+def _tool_limits_for_pagination(pagination: str, input_schema: dict[str, object]) -> dict[str, object]:
     if pagination in {"page", "cursor"}:
+        fields = cast(dict[str, dict[str, object]], input_schema["properties"])
         return {
             "mode": pagination,
-            "default_page_size": 25,
-            "max_page_size": 100,
+            "default_page_size": DEFAULT_PAGE_SIZE,
+            "max_page_size": fields["page_size"].get("maximum", AUTHENTICATED_MAX_PAGE_SIZE),
         }
     return {"mode": "none"}
 

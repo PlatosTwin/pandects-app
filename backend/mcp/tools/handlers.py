@@ -89,7 +89,7 @@ from backend.services.agreements_service import (
     get_section,
     row_to_agreement_metadata,
 )
-from backend.services.agreements.filter_options import live_filter_option_values
+from backend.services.agreements.filter_options import live_filter_options
 from backend.services.dumps import with_dump_version
 from backend.services.reference_labels import industry_labels_from, naics_label_by_code
 from backend.services.redaction import redact_agreement_xml
@@ -423,9 +423,9 @@ def _search_agreements(
 
     agreements = deps.Agreements
     year_expr = agreement_year_expr()
-    sort_map = {"year": year_expr, "target": agreements.target, "acquirer": agreements.acquirer}
-    sort_column = sort_map.get(sort_by, year_expr)
-    order_by = sort_column.desc() if sort_dir == "desc" else sort_column.asc()
+    # Match REST agreement search within a year, including ties on the same filing day.
+    sort_map = {"year": agreements.filing_date, "target": agreements.target, "acquirer": agreements.acquirer}
+    order = desc if sort_dir == "desc" else asc
 
     q = served_agreements_query(
         deps,
@@ -496,7 +496,7 @@ def _search_agreements(
             q = q.filter(filters)
             count_q = count_q.filter(filters)
 
-    q = q.order_by(order_by, agreements.agreement_uuid)
+    q = q.order_by(order(sort_map[sort_by]), order(agreements.agreement_uuid))
     total_count = to_int(cast(object, count_q.scalar()))
     offset = (page - 1) * page_size
     items = cast(list[object], q.offset(offset).limit(page_size).all())
@@ -571,6 +571,7 @@ def _get_agreement(
     response = row_to_agreement_metadata(row_map, convert=_json_compatible_value)
     response["xml_included"] = include_xml
     _decorate_industry_labels(response, label_by_code=naics_label_by_code())
+    _attach_counsel([response], deps=deps)
     if include_xml:
         xml_content_obj = row_map.get("xml")
         xml_content = xml_content_obj if isinstance(xml_content_obj, str) else ""
@@ -1029,7 +1030,6 @@ def _section_listing_query(
 
 def _filtered_headings(query: Any, standard_ids: list[str]) -> list[object]:
     rows = cast(list[object], query.all())
-    standard_ids = [value for value in standard_ids if value]
     if not standard_ids:
         return rows
     # Only the requested agreements' headings are in scope. Their displayed
@@ -1459,6 +1459,7 @@ def _list_filter_options(
     requested_fields = cast(list[str], _validate_payload(McpFilterOptionsArgsSchema(), payload)["fields"])
     selected_fields = tuple(requested_fields) if requested_fields else _FILTER_OPTIONS_FIELDS
     payload_out: dict[str, object] = {}
+    live_fields: list[str] = []
     for field_name in _FILTER_OPTIONS_FIELDS:
         if field_name not in selected_fields:
             continue
@@ -1467,7 +1468,8 @@ def _list_filter_options(
         elif field_name in ("target_pes", "acquirer_pes"):
             payload_out[field_name] = ["true", "false"]
         else:
-            payload_out[field_name] = live_filter_option_values(deps, field_name)
+            live_fields.append(field_name)
+    payload_out.update(live_filter_options(deps, tuple(live_fields)))
 
     industry_fields_present = {"target_industries", "acquirer_industries"} & set(selected_fields)
     if industry_fields_present:

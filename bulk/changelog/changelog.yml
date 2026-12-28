@@ -197,6 +197,32 @@ unreleased:
     word boundaries, punctuation and prefix matching as REST. The matched_terms
     field preserves the wording in the section, including completed prefixes.
 
+- type: api
+  severity: breaking
+  summary: 'REST search reports misplaced filters and invalid calendar dates.'
+  details: >
+    Common filters copied from a different endpoint now return HTTP 422
+    with a suggested correction. Use sort_direction and page on search
+    endpoints and tax_standard_id on /v1/tax-clauses.
+    The OpenAPI reference also identifies nullable section fields and removes
+    unsupported agreement search parameters.
+  migration: >
+    Remove page from /v1/agreements. It used to return the first page again.
+    Pass next_cursor from each response as cursor on the next request.
+- type: mcp
+  severity: breaking
+  summary: 'MCP agreement search follows the REST filing date and tie order.'
+  details: >
+    Restart paged searches to avoid skipping or repeating agreements within
+    a filing year. Use page for search_agreements, cursor for list_agreements
+    and include_xml on get_agreement. Misplaced search arguments, impossible
+    dates and blank label IDs now return validation errors. Single agreement
+    metadata includes the same canonical counsel names as batch results.
+    Tool discovery now reports the enforced scopes and batch limits.
+  migration: >
+    Remove cursor and include_xml from search_agreements. Omit unused
+    taxonomy filters or pass an empty list instead of a blank string.
+
 releases:
 - version: '2026-12-26'
   released: '2026-12-27T05:50:22Z'

@@ -804,6 +804,23 @@ class AgreementRoutesTests(MainRoutesTestCase):
         res = self.app.test_client().get("/v1/agreements?filed_after=2021/02/01")
         assert_error(self, res, 422, "validation_error")
 
+    def test_filing_dates_require_real_calendar_days_and_canonical_format(self):
+        for path in ("/v1/agreements", "/v1/search/agreements", "/v1/sections"):
+            for field in ("filed_after", "filed_before"):
+                for invalid in ("2021-02-29", "2020-04-31", "2020-13-01", "20200229", "2020-W09-6"):
+                    with self.subTest(path=path, field=field, invalid=invalid):
+                        response = self.client.get(path, query_string={field: invalid})
+                        assert_error(self, response, 422, "validation_error")
+                        message = response.get_json()["message"]
+                        self.assertIn(field, message)
+                        self.assertIn("YYYY-MM-DD", message)
+            with self.subTest(path=path):
+                self.assertEqual(
+                    self._agreement_uuids(f"{path}?filed_after=2020-01-01&filed_before=2020-02-29"),
+                    ["a1"],
+                )
+                self.assertEqual(self._agreement_uuids(f"{path}?filed_before=2020-01-01"), [])
+
     def test_agreement_filters_agree_across_list_and_search_routes(self):
         cases = [
             "year=2021",
@@ -950,10 +967,56 @@ class AgreementRoutesTests(MainRoutesTestCase):
                 self.assertEqual(res.status_code, 422)
                 self.assertIn("sort_by", json.dumps(res.get_json()))
 
-    def test_search_agreements_rejects_metadata(self):
-        res = self.app.test_client().get("/v1/search/agreements?metadata=deal_type")
-        self.assertEqual(res.status_code, 422)
-        self.assertIn("metadata", json.dumps(res.get_json()))
+    def test_filters_copied_to_other_endpoints_do_not_silently_broaden_results(self):
+        for path, fields in (
+            ("/v1/agreements", {
+                "query": "target", "text_query": "/v1/search/agreements", "page": "next_cursor",
+                "sort_by": "/v1/search/agreements", "sort_direction": "/v1/search/agreements",
+                "sort_dir": "sort_direction", "tax_standard_id": "/v1/tax-clauses",
+            }),
+            ("/v1/sections", {
+                "query": "text_query", "sort_dir": "sort_direction", "tax_standard_id": "standard_id",
+                "cursor": "page_size",
+            }),
+            ("/v1/tax-clauses", {
+                "query": "target", "text_query": "/v1/sections", "standard_id": "tax_standard_id",
+                "year_min": "Repeat year", "year_max": "Repeat year", "filed_after": "filing year",
+                "filed_before": "filing year", "sort_dir": "sort_direction", "cursor": "page_size",
+            }),
+        ):
+            with self.subTest(path=path, field="utm_source"):
+                self.assertEqual(self.client.get(path + "?utm_source=docs").status_code, 200)
+            for field, guidance in fields.items():
+                with self.subTest(path=path, field=field):
+                    response = self.client.get(path, query_string={field: "1"})
+                    assert_error(self, response, 422, "validation_error")
+                    message = response.get_json()["message"]
+                    self.assertIn(field, message)
+                    self.assertIn(guidance, message)
+
+    def test_agreement_search_explains_unsupported_parameters(self):
+        for field, value, guidance in (
+            ("metadata", "deal_type", "already includes"),
+            ("query", "Target Z", "text_query"),
+            ("sort_dir", "asc", "sort_direction"),
+            ("tax_standard_id", "tax_transfer", "/v1/tax-clauses"),
+            ("cursor", "next", "page_size"),
+        ):
+            with self.subTest(field=field):
+                response = self.client.get("/v1/search/agreements", query_string={field: value})
+                assert_error(self, response, 422, "validation_error")
+                message = response.get_json()["message"]
+                self.assertIn(field, message)
+                self.assertIn(guidance, message)
+
+    def test_agreement_search_tolerates_legacy_xml_flag_and_tracking_parameters(self):
+        response = self.client.get(
+            "/v1/search/agreements?include_xml=false&utm_source=docs&sort_direction=asc"
+        )
+        self.assertEqual(response.status_code, 200)
+        rows = response.get_json()["results"]
+        self.assertEqual([row["year"] for row in rows], [2020, 2021, 2022])
+        self.assertTrue(all("xml" not in row for row in rows))
 
     def test_search_agreements_direct_path_reports_dump_version(self):
         dump = {"hash": "abc123", "dump_ts": "2026-10-01T00:00:00Z"}

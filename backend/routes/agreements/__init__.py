@@ -37,7 +37,8 @@ from backend.schemas.public_api import (
     SectionResponseSchema,
     TaxClauseListResponseSchema,
 )
-from backend.schemas.sections import SectionsArgsPayload
+from backend.routes.query import reject_unsupported_params
+from backend.schemas.sections import SearchArgsPayload
 from backend.services import tax_clauses_service
 from backend.services.dumps import with_dump_version
 from backend.services.agreements import (
@@ -137,6 +138,15 @@ def register_agreements_routes(
             parsed_args = cast(AgreementsBulkArgsPayload, cast(object, args))
             if "standard_id" in request.args:
                 abort(400, description="The standard_id filter is not supported on /v1/agreements.")
+            reject_unsupported_params(
+                query="Use target or acquirer for parties.",
+                text_query="Use /v1/search/agreements for full-text search.",
+                page="Use the next_cursor from the previous response as cursor.",
+                sort_by="Use /v1/search/agreements for custom sorting.",
+                sort_dir="Use sort_direction on /v1/search/agreements.",
+                sort_direction="Use /v1/search/agreements for custom sorting.",
+                tax_standard_id="Use /v1/tax-clauses for tax labels.",
+            )
             if parsed_args["include_xml"] and not ctx.is_authenticated:
                 abort(403, description="Authentication required when include_xml=true.")
             payload = listing.list_agreements(deps, ctx=ctx, parsed_args=parsed_args)
@@ -154,15 +164,21 @@ def register_agreements_routes(
                 "at least one of its latest sections matches them all; `match_count` counts those "
                 "sections and `matched_sections` previews the first three in document order "
                 "(with `text_query`, each snippet is centered on the match and `matched_terms` "
-                "lists the matched text). `metadata` is rejected: every row already carries the "
-                "full agreement metadata."
+                "lists the matched text). Every row includes the full agreement metadata."
             ),
         )
         @agreement_search_blp.arguments(AgreementSearchArgsSchema, location="query")
         @agreement_search_blp.response(200, AgreementSearchResponseSchema)
         def get(self, args: dict[str, object]) -> dict[str, object]:
+            reject_unsupported_params(
+                metadata="Omit metadata. Each result already includes the full agreement metadata.",
+                query="Use target or acquirer for an exact company name, or text_query for section text.",
+                sort_dir="Use sort_direction=asc or sort_direction=desc.",
+                tax_standard_id="Use standard_id for sections or /v1/tax-clauses for tax labels.",
+                cursor="Use page and page_size.",
+            )
             ctx = deps._current_access_context()
-            parsed_args = cast(SectionsArgsPayload, cast(object, args))
+            parsed_args = cast(SearchArgsPayload, cast(object, args))
             payload = search.search_agreements(deps, ctx=ctx, parsed_args=parsed_args)
             return with_dump_version(payload, args)
 

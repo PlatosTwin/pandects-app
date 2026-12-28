@@ -11,14 +11,28 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-23 changes: 18 notable, 5 minor.
+25 changes: 2 breaking, 18 notable, 5 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Data | – | 1 | – | 1 |
-| API | – | 8 | 2 | 10 |
-| MCP | – | 9 | 2 | 11 |
+| API | 1 | 8 | 2 | 11 |
+| MCP | 1 | 9 | 2 | 12 |
 | Docs | – | – | 1 | 1 |
+
+### Breaking (2)
+
+- **API:** REST search reports misplaced filters and invalid calendar dates.
+
+  Common filters copied from a different endpoint now return HTTP 422 with a suggested correction. Use sort_direction and page on search endpoints and tax_standard_id on /v1/tax-clauses. The OpenAPI reference also identifies nullable section fields and removes unsupported agreement search parameters.
+
+  **Migration:** Remove page from /v1/agreements. It used to return the first page again. Pass next_cursor from each response as cursor on the next request.
+
+- **MCP:** MCP agreement search follows the REST filing date and tie order.
+
+  Restart paged searches to avoid skipping or repeating agreements within a filing year. Use page for search_agreements, cursor for list_agreements and include_xml on get_agreement. Misplaced search arguments, impossible dates and blank label IDs now return validation errors. Single agreement metadata includes the same canonical counsel names as batch results. Tool discovery now reports the enforced scopes and batch limits.
+
+  **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
 ### Notable (18)
 

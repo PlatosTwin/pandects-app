@@ -94,6 +94,34 @@ class OpenApiSpecCoverageTests(AuthDbTestCase):
         self.assertEqual(sorted(error["properties"]), ["error", "message"])
         self.assertEqual(sorted(error["required"]), ["error", "message"])
 
+    def test_agreement_search_omits_section_only_options(self) -> None:
+        def parameters(path: str) -> set[str]:
+            return {item["name"] for item in self.ui_spec["paths"][path]["get"]["parameters"]}
+
+        sections = parameters("/v1/sections")
+        agreements = parameters("/v1/search/agreements")
+        self.assertEqual(sections - agreements, {"metadata", "include_xml"})
+        self.assertTrue({"text_query", "standard_id", "sort_direction"} <= agreements)
+
+    def test_filing_date_filters_use_calendar_dates(self) -> None:
+        for path in ("/v1/sections", "/v1/search/agreements", "/v1/agreements"):
+            parameters = self.ui_spec["paths"][path]["get"]["parameters"]
+            schemas = {item["name"]: item["schema"] for item in parameters}
+            for field in ("filed_after", "filed_before"):
+                with self.subTest(path=path, field=field):
+                    self.assertEqual(schemas[field]["format"], "date")
+
+    def test_section_fields_with_missing_values_are_required_and_nullable(self) -> None:
+        titles = ("article_title", "section_title")
+        for name, fields in (
+            ("SectionItem", (*titles, "target", "acquirer", "year")),
+            ("SectionResponse", titles),
+        ):
+            schema = self.ui_spec["components"]["schemas"][name]
+            for field in fields:
+                with self.subTest(schema=name, field=field):
+                    self.assertIn(field, schema["required"])
+                    self.assertTrue(schema["properties"][field]["nullable"])
 
 
 if __name__ == "__main__":

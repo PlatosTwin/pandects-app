@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import date
 from typing import TypedDict, cast
 
 from marshmallow import Schema, ValidationError, fields, post_dump, validate, validates_schema
@@ -45,6 +46,33 @@ def validate_filter_id(value: str) -> None:
         raise ValidationError("Provide a nonblank ID or omit this filter.")
 
 
+def validate_filing_date(value: str) -> None:
+    # fromisoformat also accepts compact and week dates, which the SQL range filters cannot use.
+    try:
+        if date.fromisoformat(value).isoformat() == value:
+            return
+    except ValueError:
+        pass
+    raise ValidationError("Use a valid calendar date in YYYY-MM-DD format.")
+
+
+def filing_date_field(*, inclusive: bool) -> fields.Str:
+    return fields.Str(
+        load_default=None,
+        allow_none=True,
+        validate=validate_filing_date,
+        metadata={
+            "format": "date",
+            "pattern": r"^\d{4}-\d{2}-\d{2}$",
+            "description": (
+                "Only agreements filed on or after this date (YYYY-MM-DD)."
+                if inclusive
+                else "Only agreements filed before this date (YYYY-MM-DD, exclusive)."
+            ),
+        },
+    )
+
+
 def pe_filter_list_field() -> fields.List[str]:
     """Reject invalid PE flags before a search can silently drop a filter."""
     return fields.List(
@@ -82,7 +110,7 @@ def _validate_nonblank_text_query(value: str) -> None:
         raise ValidationError(str(exc)) from exc
 
 
-class SectionsArgsPayload(TypedDict):
+class SearchArgsPayload(TypedDict):
     year: list[int]
     year_min: int | None
     year_max: int | None
@@ -108,7 +136,6 @@ class SectionsArgsPayload(TypedDict):
     purpose: list[str]
     target_pe: list[str]
     acquirer_pe: list[str]
-    metadata: list[str]
     filed_after: str | None
     filed_before: str | None
     agreement_uuid: str | None
@@ -116,12 +143,16 @@ class SectionsArgsPayload(TypedDict):
     text_query: str | None
     text_match_mode: str
     include_dump: bool
-    include_xml: bool
     count_mode: str
     sort_by: str
     sort_direction: str
     page: int
     page_size: int
+
+
+class SectionsArgsPayload(SearchArgsPayload):
+    metadata: list[str]
+    include_xml: bool
 
 
 class SectionsArgsSchema(Schema):
@@ -135,8 +166,8 @@ class SectionsArgsSchema(Schema):
     )
     year_min = fields.Int(load_default=None, allow_none=True, validate=validate.Range(min=1900, max=2100))
     year_max = fields.Int(load_default=None, allow_none=True, validate=validate.Range(min=1900, max=2100))
-    filed_after = fields.Str(load_default=None, allow_none=True, validate=validate.Regexp(r'^\d{4}-\d{2}-\d{2}$'))
-    filed_before = fields.Str(load_default=None, allow_none=True, validate=validate.Regexp(r'^\d{4}-\d{2}-\d{2}$'))
+    filed_after = filing_date_field(inclusive=True)
+    filed_before = filing_date_field(inclusive=False)
     target = fields.List(
         fields.Str(),
         load_default=[],
@@ -355,11 +386,11 @@ class SectionItemSchema(StandardIdLabelsSchema):
     section_uuid = fields.Str(required=True)
     standard_id = fields.List(fields.Str(), required=True)
     xml = fields.Str()
-    article_title = fields.Str(required=True)
-    section_title = fields.Str(required=True)
-    acquirer = fields.Str(required=True)
-    target = fields.Str(required=True)
-    year = fields.Int(required=True)
+    article_title = fields.Str(required=True, allow_none=True)
+    section_title = fields.Str(required=True, allow_none=True)
+    acquirer = fields.Str(required=True, allow_none=True)
+    target = fields.Str(required=True, allow_none=True)
+    year = fields.Int(required=True, allow_none=True)
     verified = fields.Bool(required=True)
     metadata = fields.Nested(
         lambda: SectionsResultMetadataSchema(),
@@ -412,6 +443,7 @@ __all__ = [
     "AccessInfoSchema",
     "DumpVersionInfoSchema",
     "SECTIONS_RESULT_METADATA_FIELDS",
+    "SearchArgsPayload",
     "SectionsArgsPayload",
     "SectionsArgsSchema",
     "SectionsResponseSchema",

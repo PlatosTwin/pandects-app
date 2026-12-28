@@ -41,6 +41,25 @@ class SectionRoutesTests(MainRoutesTestCase):
             "<section>TEXT</section>",
         )
 
+    def test_missing_titles_and_agreement_fields_are_returned_as_null(self):
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            conn.execute(text(
+                "UPDATE latest_sections_search SET article_title = NULL, section_title = NULL, "
+                "target = NULL, acquirer = NULL, filing_date = NULL WHERE agreement_uuid = 'a1'"
+            ))
+            conn.execute(text(
+                "UPDATE sections SET article_title = NULL, section_title = NULL WHERE agreement_uuid = 'a1'"
+            ))
+        search = self.client.get("/v1/sections?agreement_uuid=a1")
+        self.assertEqual(search.status_code, 200)
+        section = search.get_json()["results"][0]
+        for key in ("article_title", "section_title", "target", "acquirer", "year"):
+            self.assertIsNone(section[key])
+        detail = self.client.get(f"/v1/sections/{section['section_uuid']}")
+        self.assertEqual(detail.status_code, 200)
+        for key in ("article_title", "section_title"):
+            self.assertIsNone(detail.get_json()[key])
+
     def test_sections_include_xml_allowed_for_anonymous(self):
         client = self.app.test_client()
         res = client.get("/v1/sections?include_xml=true")

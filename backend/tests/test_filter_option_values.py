@@ -1,4 +1,4 @@
-"""live_filter_option_values returns what the old raw-SQL list_filter_options returned.
+"""live_filter_options returns what the old raw-SQL list_filter_options returned.
 
 The reference query below is the SQL text MCP list_filter_options ran before the
 query moved into ``services/agreements/filter_options.py``. The fixture adds rows
@@ -12,13 +12,16 @@ from __future__ import annotations
 import unittest
 from typing import cast
 
-from sqlalchemy import text
+from sqlalchemy import column, event, select, text
+from sqlalchemy.dialects import mysql
 
 import backend.tests.test_mcp as mcp_fixture
 from backend.services.agreements.filter_options import (
     LIVE_AGREEMENT_OPTION_COLUMNS,
+    LIVE_CATEGORY_COLUMNS,
     LIVE_COUNSEL_OPTION_SIDES,
-    live_filter_option_values,
+    _category_aggregate,
+    live_filter_options,
 )
 
 _ELIGIBLE = "NOT (COALESCE(a.gated, 0) = 1 AND COALESCE(a.verified, 0) = 0)"
@@ -122,20 +125,47 @@ class LiveFilterOptionValuesTests(mcp_fixture.McpFixtureCase):
                     )
 
     def test_every_live_field_matches_the_reference_sql(self):
-        app_module = self.app_module  # pyright: ignore[reportAttributeAccessIssue]
+        app_module = self.app_module
         deps = app_module._build_route_deps()[1]
         fields = (*LIVE_AGREEMENT_OPTION_COLUMNS, *LIVE_COUNSEL_OPTION_SIDES)
         with self.app.app_context():
+            actual = live_filter_options(deps, fields)
+            self.assertEqual(set(actual), set(fields))
             for field_name in fields:
                 with self.subTest(field=field_name):
                     expected = [
                         cast(str, row[0])
                         for row in app_module.db.session.execute(text(_reference_sql(field_name))).fetchall()
                     ]
-                    self.assertEqual(live_filter_option_values(deps, field_name), expected)
+                    self.assertEqual(actual[field_name], expected)
+
+    def test_categories_share_one_query_and_do_not_fetch_names(self):
+        app_module = self.app_module
+        deps = app_module._build_route_deps()[1]
+        with self.app.app_context():
+            queries: list[str] = []
+
+            def record(_conn: object, _cursor: object, statement: str, *_args: object) -> None:
+                queries.append(statement)
+
+            engine = app_module.db.engine
+            event.listen(engine, "before_cursor_execute", record)
+            try:
+                self.assertEqual(live_filter_options(deps, ()), {})
+                actual = live_filter_options(deps, tuple(LIVE_CATEGORY_COLUMNS))
+            finally:
+                event.remove(engine, "before_cursor_execute", record)
+            self.assertEqual(set(actual), set(LIVE_CATEGORY_COLUMNS))
+            self.assertEqual(len(queries), 1)
+            self.assertNotIn("counsel", queries[0])
+
+    def test_mariadb_preserves_enum_order_inside_each_aggregate(self):
+        stmt = select(_category_aggregate(column("deal_type"), sqlite=False))
+        sql = str(stmt.compile(dialect=mysql.dialect()))
+        self.assertIn("json_arrayagg(DISTINCT deal_type ORDER BY deal_type)", sql)
 
     def test_fixture_reaches_each_rule(self):
-        app_module = self.app_module  # pyright: ignore[reportAttributeAccessIssue]
+        app_module = self.app_module
         with self.app.app_context():
             targets = [
                 cast(str, row[0])
