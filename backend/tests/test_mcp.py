@@ -3731,6 +3731,9 @@ class McpTests(McpFixtureCase):
                 self.assertEqual(payload["total_count"], 2)
 
     def test_search_sections_reuses_a_known_filtered_total_and_counts_the_last_page(self):
+        self.enterContext(patch("backend.services.dumps.fetch_latest_dump_version", return_value={
+            "hash": "a" * 64, "dump_ts": "release-a",
+        }))
         with patch("backend.services.search_count_policy.estimated_query_row_count", return_value=125):
             for page in (3, 1, 2, 8):
                 with self.subTest(page=page):

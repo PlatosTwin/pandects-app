@@ -576,12 +576,15 @@ class ReferenceDataRoutesTests(MainRoutesTestCase):
             "/v1/agreements-summary": "public, max-age=60",
             "/v1/agreements-deal-types-summary": "public, max-age=60",
         }
-        for path, cache_control in expected.items():
-            with self.subTest(path=path):
-                res = client.get(path)
-                self.assertEqual(res.status_code, 200)
-                self.assertEqual(res.headers.get("Cache-Control"), cache_control)
-                self.assertEqual(res.mimetype, "application/json")
+        version = {"hash": "a" * 64, "dump_ts": "release-a"}
+        for marker in (version, None):
+            with patch("backend.services.dumps.fetch_latest_dump_version", return_value=marker):
+                for path, cache_control in expected.items():
+                    with self.subTest(path=path, verified=bool(marker)):
+                        res = client.get(path)
+                        self.assertEqual(res.status_code, 200)
+                        self.assertEqual(res.headers.get("Cache-Control"), cache_control if marker else "no-store")
+                        self.assertEqual(res.mimetype, "application/json")
 
 
 if __name__ == "__main__":
