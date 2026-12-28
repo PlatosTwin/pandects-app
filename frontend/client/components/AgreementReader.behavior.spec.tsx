@@ -4,7 +4,7 @@
  * match stepping, and the find shortcut. The data hooks are mocked; the
  * document, overlay and history run for real.
  */
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useEffect, type ReactElement } from "react";
 import { MemoryRouter, useLocation, type InitialEntry, type Location } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -196,24 +196,88 @@ beforeEach(() => {
 afterEach(() => {
   window.getSelection()?.removeAllRanges();
   cleanup();
+  localStorage.clear();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
-function selectAccessText() {
+function selectReaderText(text = "Access text.") {
   const range = document.createRange();
-  range.selectNodeContents(screen.getByText("Access text."));
-  range.getBoundingClientRect = () => new DOMRect(40, 220, 90, 20);
+  range.selectNodeContents(within(document.querySelector<HTMLElement>(".agreement-reader-content")!).getByText(text));
+  const lines = [new DOMRect(450, 220, 320, 20), new DOMRect(40, 245, 210, 20)];
+  range.getClientRects = () => Object.assign(lines, { item: (i: number) => lines[i] ?? null });
   window.getSelection()?.removeAllRanges();
   window.getSelection()?.addRange(range);
   fireEvent(document, new Event("selectionchange"));
 }
 
 describe("AgreementReader excerpts", () => {
+  it("uses the release point even when the selection spans lines and the browser reports a late change", async () => {
+    mocks.user = { id: "user1" };
+    renderReader("/agreements/A");
+    await documentRendered();
+    const text = screen.getByText("Access text.");
+    fireEvent.pointerDown(text, { pointerType: "mouse" });
+    selectReaderText();
+    fireEvent.pointerUp(text, { pointerType: "mouse", clientX: 262, clientY: 252 });
+    fireEvent(document, new Event("selectionchange"));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 150)); });
+    const actions = screen.getByRole("dialog", { name: "Selected text" });
+    expect(actions.style.left).toContain("262px");
+    expect(actions.style.top).toBe("264px");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("pins the adjusted text when the browser updates a released range in place", async () => {
+    mocks.user = { id: "user1" };
+    renderReader("/agreements/A");
+    await documentRendered();
+    const text = screen.getByText("Access text.");
+    fireEvent.pointerDown(text, { pointerType: "mouse" });
+    selectReaderText();
+    fireEvent.pointerUp(text, { pointerType: "mouse", clientX: 262, clientY: 252 });
+    const range = window.getSelection()!.getRangeAt(0);
+    range.setEnd(text.firstChild!, "Access".length);
+    fireEvent(document, new Event("selectionchange"));
+    fireEvent.click(screen.getByRole("button", { name: "Pin to top" }));
+    expect(screen.getByRole("region", { name: "Pinned excerpts" }).textContent).toBe("Access");
+  });
+
+  it("anchors keyboard selections to the end of the last line", async () => {
+    mocks.user = { id: "user1" };
+    renderReader("/agreements/A");
+    await documentRendered();
+    selectReaderText();
+    const actions = await screen.findByRole("dialog", { name: "Selected text" });
+    expect(actions.style.left).toContain("250px");
+    expect(actions.style.top).toBe("273px");
+  });
+
+  it("stacks pins, reuses a repeated passage and lets each row open and unpin independently", async () => {
+    mocks.user = { id: "user1" };
+    renderReader("/agreements/A");
+    await documentRendered();
+    for (const passage of ["Access text.", "Section 5.2 Conduct.", "Access text."]) {
+      selectReaderText(passage);
+      fireEvent.click(await screen.findByRole("button", { name: "Pin to top" }));
+    }
+    const pins = within(screen.getByRole("region", { name: "Pinned excerpts" }));
+    const rows = pins.getAllByRole("listitem");
+    expect(rows.map(row => row.textContent)).toEqual(["Access text.", "Section 5.2 Conduct."]);
+    fireEvent.click(within(rows[1]).getByRole("button", { name: "Read or save pinned excerpt" }));
+    const dialog = await screen.findByRole("dialog", { name: "Save excerpt" });
+    expect(within(dialog).getByRole("blockquote").textContent).toBe("Section 5.2 Conduct.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    fireEvent.click(within(rows[0]).getByRole("button", { name: "Unpin excerpt" }));
+    expect(pins.getByRole("listitem").textContent).toBe("Section 5.2 Conduct.");
+    expect(mocks.upsertFavorite).not.toHaveBeenCalled();
+  });
+
   it("leaves signed-out selections alone", async () => {
     renderReader("/agreements/A");
     await documentRendered();
-    selectAccessText();
+    selectReaderText();
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 150)); });
     expect(window.getSelection()?.toString()).toBe("Access text.");
     expect(screen.queryByRole("dialog", { name: "Selected text" })).toBeNull();
@@ -224,7 +288,7 @@ describe("AgreementReader excerpts", () => {
     const { rerenderWithFocus } = renderReader("/agreements/A");
     await documentRendered();
     for (let attempt = 0; attempt < 2; attempt++) {
-      selectAccessText();
+      selectReaderText();
       const pin = await screen.findByRole("button", { name: "Pin to top" });
       fireEvent.keyDown(document, { key: "Tab" });
       expect(document.activeElement).toBe(pin);
@@ -242,7 +306,7 @@ describe("AgreementReader excerpts", () => {
     mocks.user = { id: "user1" };
     renderReader("/agreements/A");
     await documentRendered();
-    selectAccessText();
+    selectReaderText();
     fireEvent.click(await screen.findByRole("button", { name: "Pin to top" }));
     const pin = screen.getByRole("button", { name: "Read or save pinned excerpt" });
     fireEvent.click(pin);
@@ -260,7 +324,7 @@ describe("AgreementReader excerpts", () => {
     mocks.upsertFavorite.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({});
     renderReader("/agreements/A");
     await documentRendered();
-    selectAccessText();
+    selectReaderText();
     fireEvent.click(await screen.findByRole("button", { name: "Save" }));
     const note = screen.getByRole("textbox", { name: "Note (optional)" });
     fireEvent.change(note, { target: { value: "  Review this  " } });
@@ -418,6 +482,24 @@ describe("AgreementReader match stepping", () => {
     await waitFor(() =>
       expect(scrollTo).toHaveBeenCalledWith({ top: TOPS.s1 - LANDING_OFFSET, behavior: "auto" }),
     );
+  });
+});
+
+describe("AgreementReader reading tools", () => {
+  it("keeps the options menu open across preference changes until dismissed", async () => {
+    renderReader("/agreements/A");
+    await documentRendered();
+    fireEvent.pointerDown(screen.getByRole("button", { name: "More options" }), { button: 0 });
+    for (const name of ["Large", "Fade text", "Underline all, incl. common words"]) {
+      const item = await screen.findByRole("menuitemradio", { name });
+      fireEvent.click(item);
+      expect(item.getAttribute("aria-checked")).toBe("true");
+    }
+    const periods = screen.getByRole("menuitemcheckbox", { name: "Accent periods" });
+    fireEvent.click(periods);
+    expect(periods.getAttribute("aria-checked")).toBe("true");
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   });
 });
 

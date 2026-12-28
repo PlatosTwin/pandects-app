@@ -243,7 +243,7 @@ describe("Account page", () => {
     await renderAccount(signedIn());
     fireEvent.click(screen.getByRole("link", { name: "Settings" }));
     fireEvent.click(screen.getByRole("radio", { name: "Fade text" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Large red periods" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Accent periods" }));
     expect(document.querySelector(".reader-parenthetical-fade")?.textContent).toBe("(including accrued interest)");
     expect(document.querySelector(".reader-period")?.textContent).toBe(".");
     expect(localStorage.getItem("pandects.reader.largePeriods")).toBe("1");

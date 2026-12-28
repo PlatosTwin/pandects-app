@@ -1,6 +1,6 @@
 @media screen {
   .reader-parenthetical-fade {
-    color: hsl(var(--muted-foreground));
+    color: hsl(var(--foreground) / 0.44);
   }
 
   .reader-parenthetical-accent {
