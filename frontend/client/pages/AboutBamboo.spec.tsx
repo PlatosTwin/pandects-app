@@ -70,10 +70,11 @@ describe("About bamboo", () => {
     expect(localStorage.getItem("pandects.about.bamboo")).toBe("1");
   });
 
-  it("finishes the pencil outline before adding any color", () => {
+  it("finishes the pencil outline before adding color and ends near 13 seconds", () => {
     const { container } = visit();
     let pencilEnd = 0;
     let paintStart = Infinity;
+    let paintEnd = 0;
     for (const path of container.querySelectorAll<SVGPathElement>(".trace")) {
       const start = parseFloat(path.style.getPropertyValue("--start"));
       const duration = parseFloat(path.style.getPropertyValue("--duration"));
@@ -83,11 +84,13 @@ describe("About bamboo", () => {
         pencilEnd = Math.max(pencilEnd, start + duration);
       } else {
         paintStart = Math.min(paintStart, start);
+        paintEnd = Math.max(paintEnd, start + duration);
       }
     }
     expect(pencilEnd).toBeGreaterThan(0);
     expect(paintStart).toBeGreaterThan(pencilEnd);
-    expect(Number.isFinite(paintStart)).toBe(true);
+    expect(paintEnd).toBeGreaterThan(12_500);
+    expect(paintEnd).toBeLessThan(13_500);
   });
 
   it("leaves the first visit available after prerender, mobile, and a canceled mount", () => {
@@ -122,8 +125,8 @@ describe("About bamboo", () => {
     expect(localStorage.getItem("pandects.about.bamboo")).toBe("1");
   });
 
-  it("skips the animation when storage is blocked", () => {
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+  it.each(["getItem", "setItem"] as const)("skips the animation when storage blocks %s", (method) => {
+    vi.spyOn(Storage.prototype, method).mockImplementation(() => {
       throw new DOMException("denied", "SecurityError");
     });
     expect(visit().container.childElementCount).toBe(0);
