@@ -13,6 +13,8 @@ import { AgreementReader } from "./AgreementReader";
 import type { ReaderIndex } from "@/lib/reader-index";
 
 const mocks = vi.hoisted(() => ({
+  user: null as { id: string } | null,
+  upsertFavorite: vi.fn(),
   matches: undefined as undefined | { sectionUuids: string[]; totalCount: number },
   useReaderIndex: vi.fn(),
 }));
@@ -123,9 +125,11 @@ vi.mock("@/components/reader/use-reader-data", () => ({
   useReaderMatches: () => ({ data: mocks.matches }),
 }));
 vi.mock("@/hooks/use-taxonomy", () => ({ useTaxonomy: () => ({ taxonomyTree: null }) }));
-vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: null }) }));
+vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: mocks.user }) }));
 vi.mock("@/hooks/use-transaction-chart", () => ({ useTransactionChart: () => ({ data: undefined }) }));
-vi.mock("@/contexts/FavoritesContext", () => ({ useFavorites: () => ({ ensureLoaded: () => {} }) }));
+vi.mock("@/contexts/FavoritesContext", () => ({
+  useFavorites: () => ({ ensureLoaded: () => {}, isStarred: () => false, upsertFavorite: mocks.upsertFavorite }),
+}));
 vi.mock("@/components/StarButton", () => ({ StarButton: () => null }));
 vi.mock("@/components/FlagAsInaccurateButton", () => ({ FlagAsInaccurateButton: () => null }));
 
@@ -165,6 +169,8 @@ async function documentRendered() {
 }
 
 beforeEach(() => {
+  mocks.user = null;
+  mocks.upsertFavorite.mockReset();
   mocks.matches = undefined;
   mocks.useReaderIndex.mockClear();
   scrollTo = vi.fn();
@@ -188,9 +194,92 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  window.getSelection()?.removeAllRanges();
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+function selectAccessText() {
+  const range = document.createRange();
+  range.selectNodeContents(screen.getByText("Access text."));
+  range.getBoundingClientRect = () => new DOMRect(40, 220, 90, 20);
+  window.getSelection()?.removeAllRanges();
+  window.getSelection()?.addRange(range);
+  fireEvent(document, new Event("selectionchange"));
+}
+
+describe("AgreementReader excerpts", () => {
+  it("leaves signed-out selections alone", async () => {
+    renderReader("/agreements/A");
+    await documentRendered();
+    selectAccessText();
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 150)); });
+    expect(window.getSelection()?.toString()).toBe("Access text.");
+    expect(screen.queryByRole("dialog", { name: "Selected text" })).toBeNull();
+  });
+
+  it("pins without a write, allows unpinning and clears pins on account changes", async () => {
+    mocks.user = { id: "user1" };
+    const { rerenderWithFocus } = renderReader("/agreements/A");
+    await documentRendered();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      selectAccessText();
+      const pin = await screen.findByRole("button", { name: "Pin to top" });
+      fireEvent.keyDown(document, { key: "Tab" });
+      expect(document.activeElement).toBe(pin);
+      fireEvent.click(pin);
+      expect(screen.getByRole("region", { name: "Pinned excerpts" }).textContent).toBe("Access text.");
+      if (attempt === 0) fireEvent.click(screen.getByRole("button", { name: "Unpin excerpt" }));
+    }
+    mocks.user = { id: "user2" };
+    rerenderWithFocus();
+    expect(screen.queryByRole("region", { name: "Pinned excerpts" })).toBeNull();
+    expect(mocks.upsertFavorite).not.toHaveBeenCalled();
+  });
+
+  it("saves a pin without a note once and can still open the full passage", async () => {
+    mocks.user = { id: "user1" };
+    renderReader("/agreements/A");
+    await documentRendered();
+    selectAccessText();
+    fireEvent.click(await screen.findByRole("button", { name: "Pin to top" }));
+    const pin = screen.getByRole("button", { name: "Read or save pinned excerpt" });
+    fireEvent.click(pin);
+    fireEvent.click(screen.getByRole("button", { name: "Save excerpt" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(pin);
+    expect(await screen.findByRole("dialog", { name: "Saved excerpt" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Save excerpt" })).toBeNull();
+    expect(mocks.upsertFavorite).toHaveBeenCalledTimes(1);
+    expect(mocks.upsertFavorite.mock.calls[0][0].note).toBeNull();
+  });
+
+  it("keeps the source, note and selection ID when retrying a failed save", async () => {
+    mocks.user = { id: "user1" };
+    mocks.upsertFavorite.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({});
+    renderReader("/agreements/A");
+    await documentRendered();
+    selectAccessText();
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    const note = screen.getByRole("textbox", { name: "Note (optional)" });
+    fireEvent.change(note, { target: { value: "  Review this  " } });
+    const save = screen.getByRole("button", { name: "Save excerpt" });
+    fireEvent.click(save);
+    await screen.findByText(/Could not save this excerpt/);
+    expect(mocks.upsertFavorite).toHaveBeenCalledWith({
+      item_type: "excerpt",
+      item_uuid: expect.any(String),
+      note: "Review this",
+      context: {
+        agreement_uuid: "A", section_uuid: "s53", section_title: "Section 5.3 Access",
+        quote: "Access text.", target: "Acme Corp", acquirer: "Buyer Inc",
+      },
+    });
+    fireEvent.click(save);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(mocks.upsertFavorite.mock.calls[1]).toEqual(mocks.upsertFavorite.mock.calls[0]);
+  });
 });
 
 describe("AgreementReader deep links", () => {
@@ -304,6 +393,9 @@ describe("AgreementReader match stepping", () => {
     const previous = screen.getByRole("button", { name: "Previous matched section" });
     for (const button of [next, next, next, previous]) {
       fireEvent.click(button);
+      expect(strip.textContent).toContain("Matched");
+      expect(strip.textContent).not.toContain("Jumping");
+      expect(strip.textContent).not.toContain("…");
     }
     await waitFor(() => expect(scrollTops().length).toBeGreaterThanOrEqual(4));
     expect(scrollTops().slice(0, 4)).toEqual(

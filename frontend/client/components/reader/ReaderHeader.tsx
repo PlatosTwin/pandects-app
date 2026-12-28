@@ -4,7 +4,7 @@ import { Info, ListTree, MoreHorizontal, Search } from "lucide-react";
 import type { Agreement } from "@shared/agreement";
 import { StarButton } from "@/components/StarButton";
 import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
-import type { TermHighlightMode } from "@/components/reader/reader-preferences";
+import type { ReadingOptions, TermHighlightMode } from "@/components/reader/reader-preferences";
 import { Button } from "@/components/ui/button";
 import { useCopyToClipboard } from "@/components/ui/copy-button";
 import {
@@ -55,6 +55,8 @@ interface ReaderHeaderProps {
   onShowBodyOnlyChange: (value: boolean) => void;
   textSize: AgreementTextSize;
   onTextSizeChange: (value: AgreementTextSize) => void;
+  readingOptions: ReadingOptions;
+  onReadingOptionsChange: (options: ReadingOptions) => void;
   /** Set when the smart-reader index loaded: shows the term menu and the breadcrumb row. */
   hasOverlay: boolean;
   termMode: TermHighlightMode;
@@ -62,6 +64,7 @@ interface ReaderHeaderProps {
   breadcrumb: Array<{ id: string; text: string }> | null;
   onJumpToOutline: (id: string) => void;
   matchStrip: ReactNode;
+  excerpts: ReactNode;
 }
 
 /** The reader's one sticky row: title, find, contents, details, star and the options menu. */
@@ -88,12 +91,15 @@ export function ReaderHeader({
   onShowBodyOnlyChange,
   textSize,
   onTextSizeChange,
+  readingOptions,
+  onReadingOptionsChange,
   hasOverlay,
   termMode,
   onTermModeChange,
   breadcrumb,
   onJumpToOutline,
   matchStrip,
+  excerpts,
 }: ReaderHeaderProps) {
   const { toast } = useToast();
   const { copy } = useCopyToClipboard();
@@ -111,7 +117,7 @@ export function ReaderHeader({
       className="sticky top-16 z-30 border-b border-border bg-background print:hidden"
     >
       <div className="app-frame">
-        <div className="flex h-12 items-center gap-1 sm:h-14 sm:gap-2">
+        <div className={cn("flex items-center gap-1 sm:gap-2", findOpen ? "min-h-12 py-1 sm:min-h-14" : "h-12 sm:h-14")}>
           {!findOnly && <ReaderBackLink origin={origin} compact={isMobile} />}
           <div className={findOnly ? "sr-only" : "flex min-w-0 flex-1 items-baseline gap-1.5"}>
             <h1
@@ -235,6 +241,15 @@ export function ReaderHeader({
                 >
                   Show body only
                 </DropdownMenuCheckboxItem>
+                <DropdownMenuCheckboxItem
+                  checked={readingOptions.largePeriods}
+                  onCheckedChange={(checked) =>
+                    onReadingOptionsChange({ ...readingOptions, largePeriods: checked === true })
+                  }
+                  onSelect={(event) => event.preventDefault()}
+                >
+                  Large red periods
+                </DropdownMenuCheckboxItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuLabel>Text size</DropdownMenuLabel>
                 <DropdownMenuRadioGroup
@@ -244,6 +259,22 @@ export function ReaderHeader({
                   <DropdownMenuRadioItem value="small">Small</DropdownMenuRadioItem>
                   <DropdownMenuRadioItem value="medium">Medium</DropdownMenuRadioItem>
                   <DropdownMenuRadioItem value="large">Large</DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel>Parentheticals</DropdownMenuLabel>
+                <DropdownMenuRadioGroup
+                  aria-label="Parentheticals"
+                  value={readingOptions.parentheticals}
+                  onValueChange={(value) =>
+                    onReadingOptionsChange({
+                      ...readingOptions,
+                      parentheticals: value as ReadingOptions["parentheticals"],
+                    })
+                  }
+                >
+                  <DropdownMenuRadioItem value="normal">Normal</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="fade">Fade text</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="accent">Accent background</DropdownMenuRadioItem>
                 </DropdownMenuRadioGroup>
                 <DropdownMenuSeparator />
                 {hasOverlay ? (
@@ -314,6 +345,8 @@ export function ReaderHeader({
             </ol>
           </nav>
         ) : null}
+
+        {excerpts}
 
         {/* Match strip: under the header on md+, a floating bar on phones so
             the sticky chrome stays one row. */}

@@ -107,7 +107,7 @@ class FavoriteProjectDeleteResponseSchema(Schema):
 
 # ── Favorites ─────────────────────────────────────────────────────────────
 class FavoritesListQuerySchema(Schema):
-    item_type = fields.Str(metadata={"description": "`section`, `agreement`, or `tax_clause`."})
+    item_type = fields.Str(validate=validate.OneOf(ITEM_TYPES))
     project_id = fields.Str()
     tag_ids = fields.Str(metadata={"description": "Comma-separated tag ids."})
 

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { PageShell } from "@/components/PageShell";
+import { AccountShell } from "./account/AccountShell";
 import { useAccountData } from "@/hooks/use-account-data";
 import { useAuth } from "@/hooks/use-auth";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -17,9 +16,7 @@ import {
   RevokeApiKeyDialog,
 } from "./account/ApiKeyDialogs";
 import { ApiKeysCard } from "./account/ApiKeysCard";
-import { DeleteAccountCard, DeleteAccountDialog } from "./account/DeleteAccount";
 import { McpCard } from "./account/McpCard";
-import { ProfileCard } from "./account/ProfileCard";
 import { UsageCard } from "./account/UsageCard";
 import { buildUsageChartPoints } from "./account/usage-chart";
 
@@ -30,10 +27,8 @@ export default function Account() {
 }
 
 function AccountPage() {
-  const { status, user, logout, wakePending } = useAuth();
-  const navigate = useNavigate();
+  const { status, user, wakePending } = useAuth();
   const [apiKeysPending, setApiKeysPending] = useState(false);
-  const [deletePending, setDeletePending] = useState(false);
 
   const [usagePeriod, setUsagePeriod] = useState<UsagePeriod>("1m");
   const [selectedUsageKey, setUsageKeyFilter] = useState("all");
@@ -51,8 +46,6 @@ function AccountPage() {
   const [newKeyName, setNewKeyName] = useState("");
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
 
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [revokeDialogOpen, setRevokeDialogOpen] = useState(false);
   const [revokeTargetKey, setRevokeTargetKey] = useState<ApiKeySummary | null>(null);
   const [permanentDeleteDialogOpen, setPermanentDeleteDialogOpen] = useState(false);
@@ -171,8 +164,8 @@ function AccountPage() {
   }, [refreshAccountData, newKeyName]);
 
   return (
-    <PageShell
-      title="Account"
+    <AccountShell
+      title="API & usage"
       description={
         status === "anonymous" ? (
           <span className="text-sm prose-copy">
@@ -180,7 +173,6 @@ function AccountPage() {
           </span>
         ) : undefined
       }
-      layout="settings"
     >
       {status === "loading" ? (
         <div className="border-t border-border py-6 text-sm text-muted-foreground" role="status" aria-live="polite">
@@ -188,10 +180,6 @@ function AccountPage() {
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-8">
-          {user ? (
-            <ProfileCard user={user} logout={logout} />
-          ) : null}
-
           {redactedReminder ? (
             <Alert>
               <AlertTitle as="h2">API access</AlertTitle>
@@ -230,12 +218,6 @@ function AccountPage() {
             accountDataBootstrapping={accountDataBootstrapping}
             accountWakeLoading={accountWakeLoading}
           />
-
-          <DeleteAccountCard
-            deletePending={deletePending}
-            setDeleteConfirmText={setDeleteConfirmText}
-            setDeleteDialogOpen={setDeleteDialogOpen}
-          />
         </div>
       )}
 
@@ -267,17 +249,6 @@ function AccountPage() {
         confirmPermanentDeleteKey={confirmPermanentDeleteKey}
         apiKeysPending={apiKeysPending}
       />
-
-      <DeleteAccountDialog
-        deleteDialogOpen={deleteDialogOpen}
-        setDeleteDialogOpen={setDeleteDialogOpen}
-        deleteConfirmText={deleteConfirmText}
-        setDeleteConfirmText={setDeleteConfirmText}
-        deletePending={deletePending}
-        setDeletePending={setDeletePending}
-        logout={() => logout("account-deleted")}
-        navigate={navigate}
-      />
-    </PageShell>
+    </AccountShell>
   );
 }

@@ -141,6 +141,18 @@ export const ROUTES: ReadonlyArray<RouteEntry> = [
     shell: "settings",
   },
   {
+    path: "/account/settings",
+    component: lazyPage(() => import("@/pages/AccountSettings")),
+    protected: true,
+    shell: "settings",
+  },
+  {
+    path: "/account/excerpts",
+    component: lazyPage(() => import("@/pages/SavedExcerpts")),
+    protected: true,
+    shell: "settings",
+  },
+  {
     path: "/favorites",
     component: lazyPage(() => import("@/pages/Favorites")),
     protected: true,

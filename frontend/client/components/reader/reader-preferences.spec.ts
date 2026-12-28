@@ -2,8 +2,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   readContentsOpen,
+  readReadingOptions,
   readTermHighlightMode,
   writeContentsOpen,
+  writeReadingOptions,
   writeTermHighlightMode,
 } from "./reader-preferences";
 
@@ -40,10 +42,28 @@ describe("reader preferences", () => {
     expect(readTermHighlightMode()).toBe("distinctive");
   });
 
+  it("leaves the original text styling on by default and remembers both reading tools", () => {
+    expect(readReadingOptions()).toEqual({ parentheticals: "normal", largePeriods: false });
+    writeReadingOptions({ parentheticals: "fade", largePeriods: true });
+    expect(readReadingOptions()).toEqual({ parentheticals: "fade", largePeriods: true });
+    writeReadingOptions({ parentheticals: "accent", largePeriods: false });
+    expect(readReadingOptions()).toEqual({ parentheticals: "accent", largePeriods: false });
+  });
+
+  it("ignores unsupported reading preferences independently", () => {
+    writeReadingOptions({ parentheticals: "accent", largePeriods: true });
+    window.localStorage.setItem("pandects.reader.parentheticals", "unknown");
+    expect(readReadingOptions()).toEqual({ parentheticals: "normal", largePeriods: true });
+    window.localStorage.setItem("pandects.reader.largePeriods", "unknown");
+    expect(readReadingOptions()).toEqual({ parentheticals: "normal", largePeriods: false });
+  });
+
   it("falls back to the defaults and never throws when storage is blocked", () => {
     blockStorage();
     expect(readContentsOpen()).toBe(true);
     expect(readTermHighlightMode()).toBe("distinctive");
+    expect(readReadingOptions()).toEqual({ parentheticals: "normal", largePeriods: false });
+    expect(() => writeReadingOptions({ parentheticals: "fade", largePeriods: true })).not.toThrow();
     expect(() => writeContentsOpen(false)).not.toThrow();
     expect(() => writeTermHighlightMode("off")).not.toThrow();
   });

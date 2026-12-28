@@ -75,6 +75,9 @@ def serialize_favorite(
     tags: list[dict[str, object]] | None = None,
     project_ids: list[str] | None = None,
 ) -> dict[str, object]:
+    # An excerpt's own UUID identifies the selection, not a corpus row.
+    if fav.item_type == "excerpt":
+        agreement_uuid = fav.context["agreement_uuid"]
     return {
         "id": fav.id,
         "project_id": fav.project_id,

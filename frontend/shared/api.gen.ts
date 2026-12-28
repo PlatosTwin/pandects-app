@@ -2267,7 +2267,7 @@ export interface components {
             project_id: string;
             project_ids: string[];
             /** @enum {string} */
-            item_type: "section" | "agreement" | "tax_clause";
+            item_type: "section" | "agreement" | "tax_clause" | "excerpt";
             item_uuid: string;
             note: string | null;
             /** @description Client-supplied context stored with the favorite. */
@@ -2285,10 +2285,11 @@ export interface components {
         };
         FavoriteCreate: {
             /** @enum {string} */
-            item_type: "section" | "agreement" | "tax_clause";
+            item_type: "section" | "agreement" | "tax_clause" | "excerpt";
             item_uuid: string;
             project_id?: string | null;
             note?: string | null;
+            /** @description Excerpts require agreement_uuid and a nonblank quote (up to 20,000 characters). Optional fields include section_uuid, section_title, target and acquirer. */
             context?: {
                 [key: string]: unknown;
             } | null;
@@ -2298,7 +2299,7 @@ export interface components {
             project_id: string;
             project_ids: string[];
             /** @enum {string} */
-            item_type: "section" | "agreement" | "tax_clause";
+            item_type: "section" | "agreement" | "tax_clause" | "excerpt";
             item_uuid: string;
             note: string | null;
             /** @description Client-supplied context stored with the favorite. */
@@ -4175,8 +4176,7 @@ export interface operations {
     listFavorites: {
         parameters: {
             query?: {
-                /** @description `section`, `agreement`, or `tax_clause`. */
-                item_type?: string;
+                item_type?: "section" | "agreement" | "tax_clause" | "excerpt";
                 project_id?: string;
                 /** @description Comma-separated tag ids. */
                 tag_ids?: string;
@@ -4239,7 +4239,7 @@ export interface operations {
     getFavoritesExist: {
         parameters: {
             query: {
-                item_type: "section" | "agreement" | "tax_clause";
+                item_type: "section" | "agreement" | "tax_clause" | "excerpt";
                 item_uuids: string;
             };
             header?: never;

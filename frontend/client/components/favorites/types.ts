@@ -5,6 +5,7 @@ export type Filter = "all" | FavoriteItemType;
 
 export const TYPE_LABELS: Record<FavoriteItemType, string> = {
   section: "Section",
+  excerpt: "Excerpt",
   agreement: "Deal",
   tax_clause: "Tax clause",
 };
