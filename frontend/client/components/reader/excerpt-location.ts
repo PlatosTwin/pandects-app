@@ -1,5 +1,12 @@
+const attributes = {
+  paragraph: "data-anchor",
+  section: "data-section-uuid",
+  region: "data-reader-region",
+} as const;
+
 interface TextPoint {
-  selector: string;
+  kind: keyof typeof attributes | "document";
+  key: string;
   offset: number;
 }
 
@@ -9,17 +16,35 @@ export interface ExcerptLocation {
   end: TextPoint;
 }
 
+function isPoint(value: unknown): value is TextPoint {
+  if (!value || typeof value !== "object") return false;
+  const { kind, key, offset } = value as Partial<TextPoint>;
+  return typeof kind === "string" && (kind === "document" || Object.hasOwn(attributes, kind)) &&
+    typeof key === "string" && key.length > 0 && typeof offset === "number" && Number.isSafeInteger(offset) && offset >= 0;
+}
+
+export function isExcerptLocation(value: unknown): value is ExcerptLocation {
+  if (!value || typeof value !== "object") return false;
+  const { region, start, end } = value as Partial<ExcerptLocation>;
+  return typeof region === "string" && isPoint(start) && isPoint(end);
+}
+
+export function pointSelector({ kind, key }: TextPoint) {
+  return kind === "document" ? ".xml-renderer" : `[${attributes[kind]}="${CSS.escape(key)}"]`;
+}
+
 // Find, reading options and collapsing sections all replace text nodes. Keep
 // character offsets within the original paragraph instead of live DOM ranges.
 function textPoint(root: Element, node: Node, offset: number): TextPoint {
   const element = node instanceof Element ? node : node.parentElement;
   const block = element?.closest("[data-anchor], [data-section-uuid], [data-reader-region]") ?? root;
-  const attribute = ["data-anchor", "data-section-uuid", "data-reader-region"].find(name => block.hasAttribute(name));
+  const kind = (["paragraph", "section", "region"] as const).find(k => block.hasAttribute(attributes[k]));
   const prefix = document.createRange();
   prefix.selectNodeContents(block);
   prefix.setEnd(node, offset);
   return {
-    selector: attribute ? `[${attribute}="${CSS.escape(block.getAttribute(attribute)!)}"]` : ".xml-renderer",
+    kind: kind ?? "document",
+    key: kind ? block.getAttribute(attributes[kind])! : "document",
     offset: prefix.toString().length,
   };
 }
@@ -59,16 +84,44 @@ function resolvePoint(block: Element, offset: number, end: boolean) {
   return null;
 }
 
-export function excerptRange(root: Element, block: Element, location: ExcerptLocation): Range | null {
+export function excerptRange(root: Element, block: Element, location: ExcerptLocation, quote?: string): Range | null {
   const start = resolvePoint(block, location.start.offset, false);
   if (!start) return null;
-  const endBlock = location.start.selector === location.end.selector
+  const endBlock = location.start.kind === location.end.kind && location.start.key === location.end.key
     ? block
-    : root.querySelector(location.end.selector);
+    : root.querySelector(pointSelector(location.end));
   const end = endBlock && resolvePoint(endBlock, location.end.offset, true);
+  if (quote !== undefined && !end) return null;
   const range = document.createRange();
   range.selectNodeContents(block);
   range.setStart(start.node, start.offset);
   if (end) range.setEnd(end.node, end.offset);
-  return range.collapsed ? null : range;
+  if (range.collapsed) return null;
+  if (quote !== undefined) {
+    const text = range.toString();
+    // Selection.toString inserts newlines between blocks. Range.toString doesn't.
+    if (text !== quote && (block === endBlock || text.replaceAll("\n", "") !== quote.replaceAll("\n", ""))) {
+      return null;
+    }
+  }
+  return range;
+}
+
+/** Old saves have no endpoints. Only a unique literal in the original section is safe. */
+export function legacyLocation(root: Element, section: string | null, quote: string): ExcerptLocation | null {
+  if (!section || !quote) return null;
+  const scope = root.querySelector(`[data-section-uuid="${CSS.escape(section)}"]`);
+  if (!scope || scope.querySelector('[data-collapse-toggle][aria-expanded="false"]')) return null;
+  // A second occurrence in the heading is just as ambiguous as one in the body.
+  const all = scope.textContent ?? "";
+  const first = all.indexOf(quote);
+  if (first < 0 || first !== all.lastIndexOf(quote)) return null;
+  for (const block of scope.querySelectorAll<HTMLElement>("[data-anchor]")) {
+    const offset = (block.textContent ?? "").indexOf(quote);
+    if (offset < 0) continue;
+    const start = { kind: "paragraph" as const, key: block.dataset.anchor!, offset };
+    const region = block.closest<HTMLElement>("[data-reader-region]")?.dataset.readerRegion ?? "body";
+    return { region, start, end: { ...start, offset: offset + quote.length } };
+  }
+  return null;
 }

@@ -110,7 +110,8 @@ export function RowActions({
 }) {
   return (
     <>
-      {star}
+      {/* Center the 44px star target on the 36/32px actions, even with tags below it. */}
+      <div className="-my-1 flex shrink-0 sm:-my-1.5">{star}</div>
       {flag}
       {extra}
       <Button asChild size="sm" variant="link" className="ml-auto h-9 gap-1 px-1 sm:ml-1 sm:h-8">

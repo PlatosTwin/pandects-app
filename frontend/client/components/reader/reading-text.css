@@ -1,4 +1,9 @@
 @media screen {
+  ::highlight(reader-saved) {
+    background-color: hsl(var(--vermilion) / 0.14);
+    text-decoration: underline hsl(var(--vermilion) / 0.55);
+  }
+
   ::highlight(reader-excerpt) {
     background-color: hsl(var(--vermilion) / 0.2);
   }

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -11,9 +11,9 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { useAuth } from "@/hooks/use-auth";
-import { listFavorites, patchFavorite, type Favorite } from "@/lib/favorites-api";
+import { useSavedExcerpts } from "@/hooks/use-saved-excerpts";
+import { patchFavorite, type Favorite } from "@/lib/favorites-api";
 import { formatDateValue } from "@/lib/format-utils";
-import { IS_SERVER_RENDER } from "@/lib/query-client";
 import { keys } from "@/lib/query-keys";
 import { AccountShell } from "./account/AccountShell";
 
@@ -30,15 +30,7 @@ export default function SavedExcerpts() {
 
 function ExcerptList({ userId }: { userId: string }) {
   const [search, setSearch] = useState("");
-  const excerpts = useQuery({
-    queryKey: keys.favorites.excerpts(userId),
-    queryFn: () => listFavorites("excerpt"),
-    enabled: !IS_SERVER_RENDER,
-    staleTime: 0,
-    gcTime: 0,
-    retry: false,
-    refetchOnWindowFocus: false,
-  });
+  const excerpts = useSavedExcerpts(userId);
 
   if (excerpts.isPending) {
     return <p role="status" className="text-sm text-muted-foreground">Loading excerpts…</p>;
