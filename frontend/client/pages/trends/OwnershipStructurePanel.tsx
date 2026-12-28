@@ -2,6 +2,8 @@ import { Suspense, useId, useMemo, useState } from "react";
 
 import type { TrendsChartSeries } from "@/components/AgreementTrendsCharts";
 import { ChartPanel } from "@/components/ChartPanel";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { OWNERSHIP_SERIES_COLORS } from "@/lib/chart-palette";
 import { formatCount } from "@/lib/format-utils";
 import type { AgreementTrendsResponse } from "@shared/insights";
@@ -42,6 +44,8 @@ export function OwnershipStructurePanel({
   ownership: AgreementTrendsResponse["ownership"];
 }) {
   const [mixMetric, setMixMetric] = useState<OwnershipMetric>("deal_count");
+  const hydrated = useHydrated();
+  const formatMix = mixMetric === "deal_count" ? formatCount : formatMoney;
   const [matrixMetric, setMatrixMetric] = useState<HeatmapMetric>("deal_count");
   const mixDescriptionId = useId();
   const dealSizeDescriptionId = useId();
@@ -64,7 +68,7 @@ export function OwnershipStructurePanel({
     [matrixMetric, ownership],
   );
 
-  const mixChart = (inModal: boolean) => (
+  const mixChart = (inModal: boolean) => !hydrated ? <ChartSkeleton /> : (
     <Suspense fallback={<ChartSkeleton />}>
       <TrendsStackedShareAreaChart
         className={inModal ? "border-0 bg-background p-0" : undefined}
@@ -73,11 +77,11 @@ export function OwnershipStructurePanel({
         describedBy={mixDescriptionId}
         series={OWNERSHIP_SERIES}
         tableId={mixTableId}
-        valueFormatter={mixMetric === "deal_count" ? formatCount : formatMoney}
+        valueFormatter={formatMix}
       />
     </Suspense>
   );
-  const dealSizeChart = (inModal: boolean) => (
+  const dealSizeChart = (inModal: boolean) => !hydrated ? <ChartSkeleton /> : (
     <Suspense fallback={<ChartSkeleton />}>
       <TrendsMedianBandChart
         className={inModal ? "border-0 bg-background p-0" : undefined}
@@ -114,6 +118,32 @@ export function OwnershipStructurePanel({
           year.
         </p>
         {mixChart(false)}
+        <details className="text-sm">
+          <summary className="w-fit cursor-pointer py-2 font-medium text-primary">
+            View annual {mixMetric === "deal_count" ? "deal counts" : "transaction values"}
+          </summary>
+          <Table className="tabular-nums">
+            <caption className="sr-only">
+              {mixMetric === "deal_count" ? "Deal count" : "Total transaction value in USD"} by target type and filing year
+            </caption>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Filing year</TableHead>
+                <TableHead className="text-right">Public targets</TableHead>
+                <TableHead className="text-right">Private targets</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {mixChartData.map(row => (
+                <TableRow key={row.year}>
+                  <TableCell>{row.year}</TableCell>
+                  <TableCell className="text-right">{formatMix(row.public)}</TableCell>
+                  <TableCell className="text-right">{formatMix(row.private)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </details>
       </ChartPanel>
 
       <ChartPanel

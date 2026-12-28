@@ -68,6 +68,7 @@ etl/sql/migrations/20260409_tax_clause_taxonomy_seed.sql
 etl/sql/migrations/20260430_transaction_charts.sql
 etl/sql/migrations/20260430_transaction_charts_token_usage.sql
 *.csv
+!/frontend/public/sample/pandects-agreements-2026-12-26.csv
 !etl/src/etl/models/ner/configs/grid.csv
 *.parquet
 

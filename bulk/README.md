@@ -186,7 +186,11 @@ metadata, HTTP status and SQL sizes, compares recorded hashes, and verifies
 that the latest pointers agree with the newest release. It uses HEAD for
 SQL, so the check does not download or rehash the multi-gigabyte archives.
 After all checks pass, the push writes `frontend/scripts/published-dumps.json`
-for prerendering. Commit this snapshot with the generated changelog and docs.
+for prerendering. Once the restored public API serves this release, run
+`npm run capture:insights` from `frontend/` to refresh the three public data pages.
+Commit the JSON files in `frontend/client/data/` together with the verified
+downloads, generated changelog and docs. The [frontend guide](../frontend/README.md#public-pages-and-search)
+describes the checks and the separate, dated CSV sample.
 Run the same read-only check separately with the R2 credentials exported.
 
 ```bash
