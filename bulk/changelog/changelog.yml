@@ -112,6 +112,12 @@ unreleased:
     batch outlines now break ties by section UUID so a truncated
     batch shows the same first headings as an individual request. Search notes
     clarify that unrecognized standard_id values stay in the filter.
+- type: api
+  severity: minor
+  summary: 'GET /v1/search/agreements accepts sort_by=value to sort by total deal value.'
+  details: >
+    Results sort by the numeric transaction_price_total, largest first by default.
+    Set sort_direction=asc for the smallest first. Missing values come last in both directions.
 
 releases:
 - version: '2026-12-26'

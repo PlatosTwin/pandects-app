@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import type { ResultsSortField } from "@/components/search/ResultsToolbar";
 import { useHydrated } from "@/hooks/use-hydrated";
-import { useSearch, type SortDirection, type SortField, type SearchSnapshot } from "@/hooks/use-search";
+import { useSearch, type SortDirection, type SearchSnapshot } from "@/hooks/use-search";
 import { useTaxonomy } from "@/hooks/use-taxonomy";
 import { trackEvent } from "@/lib/analytics";
 import { indexClauseTypeLabels } from "@/lib/clause-type-index";
@@ -15,7 +14,14 @@ import {
   TAX_CLAUSES_SEARCH_CONFIG,
 } from "@/lib/search-configs";
 import { buildSearchStateParams, createEmptySearchFilters, parseSearchFilters } from "@/lib/url-params";
-import { parseSearchMode, type SearchMode, type SearchQueryFilters, type TextMatchMode } from "@shared/search";
+import {
+  parseSearchMode,
+  sortFieldsForMode,
+  type SearchMode,
+  type SearchQueryFilters,
+  type SortField,
+  type TextMatchMode,
+} from "@shared/search";
 import type { SearchFilters } from "@shared/sections";
 import {
   describeSearch,
@@ -49,11 +55,13 @@ function applyKeyFor(mode: SearchMode, snapshot: SearchSnapshot): string {
   return SEARCH_CONFIGS[mode].buildApiParams(snapshot).toString();
 }
 
-function parseSort(params: URLSearchParams): { sortBy: SortField; sortDirection: SortDirection } {
-  const sortBy = params.get("sort_by");
-  const direction = params.get("sort_direction");
+function parseSort(
+  mode: SearchMode, field: string | null, direction: string | null,
+): { sortBy: SortField; sortDirection: SortDirection } {
+  const sortBy = sortFieldsForMode(mode).find((candidate) => candidate === field);
+  if (field && !sortBy) return { sortBy: "year", sortDirection: "desc" };
   return {
-    sortBy: sortBy === "target" || sortBy === "acquirer" ? sortBy : "year",
+    sortBy: sortBy ?? "year",
     sortDirection: direction === "asc" ? "asc" : "desc",
   };
 }
@@ -172,7 +180,7 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
       page: parsed.page ?? 1,
       page_size: parsed.page_size ?? DEFAULT_PAGE_SIZE,
     };
-    const sort = parseSort(searchParams);
+    const sort = parseSort(nextMode, searchParams.get("sort_by"), searchParams.get("sort_direction"));
     hydrateFilters(nextFilters);
     setSortBy(sort.sortBy);
     setSortDirection(sort.sortDirection);
@@ -266,12 +274,15 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
     if (nextMode === mode) return;
     const next = { ...filtersForModeSwitch(filters, mode, nextMode), page: 1 };
     hydrateFilters(next);
+    const sort = parseSort(nextMode, currentSort, sortDirection);
+    setSortBy(sort.sortBy);
+    setSortDirection(sort.sortDirection);
     // When revisiting a mode, refresh a stale page immediately instead of
     // leaving its old rows interactive until the facet debounce expires.
-    const key = applyKeyFor(nextMode, { filters: next, sortBy: currentSort, sortDirection });
+    const key = applyKeyFor(nextMode, { filters: next, ...sort });
     if (searches[nextMode].hasSearched && appliedKeyRef.current[nextMode] !== key) {
       if (nextMode === "transactions" || hasAnySearchFilter(next, nextMode)) {
-        runSearch(nextMode, next, { markAsSearched: true });
+        runSearch(nextMode, next, { markAsSearched: true, ...sort });
       } else {
         appliedKeyRef.current[nextMode] = key;
         searches[nextMode].actions.clearResults();
@@ -301,17 +312,17 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
     runSearch(mode, { ...filters, page: 1, page_size: pageSize });
   };
 
-  const sortResults = (field: ResultsSortField, direction: SortDirection = sortDirection) => {
+  const sortResults = (field: SortField, direction: SortDirection = field === "value" ? "desc" : sortDirection) => {
     setSortBy(field);
     setSortDirection(direction);
     hydrateFilters({ page: 1 });
     runSearch(mode, { ...filters, page: 1 }, { sortBy: field, sortDirection: direction });
   };
   const toggleSortDirection = () => sortResults(currentSort, sortDirection === "asc" ? "desc" : "asc");
-  const onTableSort = (field: ResultsSortField) =>
+  const onTableSort = (field: SortField) =>
     field === currentSort
       ? toggleSortDirection()
-      : sortResults(field, field === "year" ? "desc" : "asc");
+      : sortResults(field, field === "year" || field === "value" ? "desc" : "asc");
 
   return {
     active, mode, sectionSearch, dealSearch, taxSearch, filters, currentSort, sortDirection,

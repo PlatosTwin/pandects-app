@@ -251,23 +251,25 @@ class SectionRoutesTests(MainRoutesTestCase):
         self.assertEqual(body["total_count"], 1)
         self.assertEqual(body["total_agreement_count"], 1)
 
-    def test_clause_deal_search_by_year_reads_only_the_mapping(self):
-        body, statements = self._capture_statements(
-            "/v1/search/agreements?standard_id=s1&page=1&page_size=25"
-        )
-        aggregate = [s for s in statements if "match_count" in s]
-        self.assertTrue(aggregate)
-        for statement in aggregate:
-            self.assertRegex(statement, r"FROM (\w+\.)?latest_sections_search_standard_ids ")
-            self.assertNotIn("latest_sections_search.", statement)
+    def test_clause_deal_search_by_year_or_value_reads_only_the_mapping(self):
         by_target = self.app.test_client().get(
             "/v1/search/agreements?standard_id=s1&sort_by=target&page=1&page_size=25"
         ).get_json()
-        self.assertEqual(body["total_count"], by_target["total_count"])
-        self.assertEqual(
-            {r["agreement_uuid"]: r["match_count"] for r in body["results"]},
-            {r["agreement_uuid"]: r["match_count"] for r in by_target["results"]},
-        )
+        for sort_by in ("year", "value"):
+            with self.subTest(sort_by=sort_by):
+                body, statements = self._capture_statements(
+                    f"/v1/search/agreements?standard_id=s1&sort_by={sort_by}&page=1&page_size=25"
+                )
+                aggregate = [s for s in statements if "match_count" in s]
+                self.assertTrue(aggregate)
+                for statement in aggregate:
+                    self.assertRegex(statement, r"FROM (\w+\.)?latest_sections_search_standard_ids ")
+                    self.assertNotIn("latest_sections_search.", statement)
+                self.assertEqual(body["total_count"], by_target["total_count"])
+                self.assertEqual(
+                    {r["agreement_uuid"]: r["match_count"] for r in body["results"]},
+                    {r["agreement_uuid"]: r["match_count"] for r in by_target["results"]},
+                )
 
     def test_search_returns_exact_total_count_for_filtered_first_page(self):
         with self.app.app_context():

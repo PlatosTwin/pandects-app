@@ -76,6 +76,52 @@ it("uses the current sort and page size when returning to Deals", async () => {
   expect(result.current.url).toContain("sort_by=acquirer&sort_direction=asc");
 });
 
+it.each(["sortResults", "onTableSort"] as const)("starts Value largest first from %s and reverses from the header", async (sort) => {
+  const result = renderSearch("/search?page=2&mode=transactions&sort_by=target&sort_direction=asc");
+  await waitFor(() => expect(result.current.active.currentPage).toBe(2));
+  act(() => result.current[sort]("value"));
+  expect(result.current.url).toBe("?mode=transactions&sort_by=value");
+  expect(result.current.active.committed).toMatchObject({
+    sortBy: "value", sortDirection: "desc", filters: { page: 1 },
+  });
+  act(() => result.current.onTableSort("value"));
+  expect(result.current.url).toBe("?mode=transactions&sort_by=value&sort_direction=asc");
+  expect(result.current.active.committed?.sortDirection).toBe("asc");
+});
+
+it("keeps a shared Value sort through paging, filters and keyword searches", async () => {
+  const result = renderSearch("/search?mode=transactions&sort_by=value&sort_direction=asc");
+  await waitFor(() => expect(result.current.active.results).toHaveLength(1));
+  act(() => result.current.goToPage(2));
+  await waitFor(() => expect(result.current.active.currentPage).toBe(2));
+  expect(result.current.url).toContain("page=2&mode=transactions&sort_by=value&sort_direction=asc");
+  act(() => result.current.patchFilters({ year: ["2024"] }));
+  await waitFor(() => expect(result.current.active.committed?.filters.year).toEqual(["2024"]));
+  act(() => result.current.onKeywordSubmit("merger", "phrase"));
+  await waitFor(() => {
+    const request = vi.mocked(authFetch).mock.calls.at(-1)![0];
+    const params = new URL(String(request), "http://localhost").searchParams;
+    expect(Object.fromEntries(params)).toMatchObject({
+      year: "2024", text_query: "merger", page: "1", sort_by: "value", sort_direction: "asc",
+    });
+  });
+  expect(result.current.recentSearches[0]?.search).toContain("sort_by=value&sort_direction=asc");
+});
+
+it.each(["sections", "tax"] as const)("resets unsupported Value links and mode switches for %s", async (mode) => {
+  const result = renderSearch(`/search?mode=${mode}&year=2024&sort_by=value&sort_direction=asc`);
+  await waitFor(() => expect(result.current.active.results).toHaveLength(1));
+  expect(result.current.active.committed).toMatchObject({ sortBy: "year", sortDirection: "desc" });
+  act(() => result.current.onModeChange("transactions"));
+  act(() => result.current.sortResults("value", "asc"));
+  act(() => result.current.patchFilters({ year: ["2023"] }));
+  act(() => result.current.onModeChange(mode));
+  expect(result.current.url).not.toContain("sort_by=value");
+  expect(result.current.active.committed).toMatchObject({
+    sortBy: "year", sortDirection: "desc", filters: { year: ["2023"] },
+  });
+});
+
 it.each(["", "year=2024&"])("keeps reps and warranties in the recent Tax search link with %s", async (prefix) => {
   const query = prefix + "mode=tax&include_rep_warranty=true";
   const result = renderSearch("/search?" + query);

@@ -2871,8 +2871,8 @@ export interface operations {
                 text_match_mode?: "phrase" | "all_terms" | "any_terms";
                 /** @description Count strategy for pagination planning. `auto` may return estimates for broad or paginated searches; `exact` forces an exact total count. */
                 count_mode?: "auto" | "exact";
-                /** @description Sort key. One of: `year`, `target`, `acquirer`. */
-                sort_by?: "year" | "target" | "acquirer";
+                /** @description Sort by `year`, `target`, `acquirer`, or `value`. Value sorts by the numeric `transaction_price_total`, with missing values last in either direction. */
+                sort_by?: "year" | "target" | "acquirer" | "value";
                 /** @description Sort direction. One of: `asc`, `desc`. */
                 sort_direction?: "asc" | "desc";
                 /** @description 1-based page number. */

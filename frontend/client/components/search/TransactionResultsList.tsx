@@ -7,7 +7,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { ExternalLink } from "@/components/ui/external-link";
 import { FlagAsInaccurateButton } from "@/components/FlagAsInaccurateButton";
 import { StarButton } from "@/components/StarButton";
-import type { ResultsDensity, ResultsSortField } from "@/components/search/ResultsToolbar";
+import type { ResultsDensity } from "@/components/search/ResultsToolbar";
+import type { SortField } from "@shared/search";
 import { formatCompactCurrencyValue, formatDateValue, formatEnumValue } from "@/lib/format-utils";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { formatIndustry } from "@/lib/naics";
@@ -29,10 +30,10 @@ export interface TransactionResultsListProps {
   selectedResults: Set<string>;
   onToggleResultSelection: (agreementUuid: string) => void;
   onToggleSelectAll: () => void;
-  sortBy: ResultsSortField;
+  sortBy: SortField;
   sortDirection: "asc" | "desc";
-  /** Header click: a new column sorts (keeping direction); the active column flips. */
-  onSort: (field: ResultsSortField) => void;
+  /** Clicking the active column reverses the sort. */
+  onSort: (field: SortField) => void;
   density?: ResultsDensity;
   /** Fallback highlight when a result carries no `matched_terms`. */
   highlightPattern?: RegExp | null;
@@ -48,11 +49,11 @@ function SortHeader({
   onSort,
   className,
 }: {
-  field: ResultsSortField;
+  field: SortField;
   label: string;
-  sortBy: ResultsSortField;
+  sortBy: SortField;
   sortDirection: "asc" | "desc";
-  onSort: (field: ResultsSortField) => void;
+  onSort: (field: SortField) => void;
   className?: string;
 }) {
   const active = sortBy === field;
@@ -67,13 +68,15 @@ function SortHeader({
         type="button"
         onClick={() => onSort(field)}
         className={cn(
-          "-ml-1 inline-flex items-center gap-1 rounded px-1 py-0.5 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
+          "inline-flex items-center gap-1 rounded px-1 py-0.5 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
+          field === "value" ? "-mr-1" : "-ml-1",
           active && "text-foreground",
         )}
       >
         {label}
         <Icon className={cn("h-3.5 w-3.5", !active && "opacity-50")} aria-hidden="true" />
       </button>
+      {field === "value" && <span className="sm:hidden"> / Year</span>}
     </th>
   );
 }
@@ -267,7 +270,7 @@ export function TransactionResultsList(props: TransactionResultsListProps) {
     <div className="@container -mx-2 border-b border-border">
       <table className="w-full table-fixed border-collapse text-sm">
         <caption className="sr-only">
-          Deals. Sort by year, target or acquirer using the controls above. Expand a row to see deal details.
+          Deals. Sort by year, target, acquirer, or value. Expand a row to see deal details.
         </caption>
         <thead className="border-b border-border text-xs text-muted-foreground">
           <tr ref={header}>
@@ -289,10 +292,12 @@ export function TransactionResultsList(props: TransactionResultsListProps) {
               {...{ sortBy, sortDirection, onSort }}
               className="hidden md:table-cell"
             />
-            <th scope="col" className="w-18 py-2 pl-1 text-right font-medium sm:w-22 sm:px-2">
-              Value
-              <span className="sm:hidden"> / Year</span>
-            </th>
+            <SortHeader
+              field="value"
+              label="Value"
+              {...{ sortBy, sortDirection, onSort }}
+              className="w-24 pl-1 pr-0 text-right whitespace-nowrap sm:w-22 sm:px-2"
+            />
             <th scope="col" className="hidden w-28 px-2 py-2 text-left font-medium @min-[64rem]:table-cell">
               Consideration
             </th>

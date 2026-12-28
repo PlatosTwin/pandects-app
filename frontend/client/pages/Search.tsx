@@ -432,11 +432,11 @@ export default function Search() {
           mobileFilters={mobileFilters}
           sortControls={
             <ResultsToolbar
+              mode={mode}
               sortBy={currentSort}
               sortDirection={sortDirection}
-              onSortResults={(field) => sortResults(field)}
+              onSortResults={sortResults}
               onToggleSortDirection={toggleSortDirection}
-              sortSelectLabel={`Sort ${mode === "transactions" ? "deals" : mode === "tax" ? "tax clauses" : "sections"} by`}
               density={density}
               onDensityChange={onDensityChange}
             />

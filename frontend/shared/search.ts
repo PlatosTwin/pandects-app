@@ -2,6 +2,14 @@ import type { SearchFilters } from "./sections";
 
 export type SearchMode = "sections" | "transactions" | "tax";
 
+const COMMON_SORT_FIELDS = ["year", "target", "acquirer"] as const;
+const DEAL_SORT_FIELDS = [...COMMON_SORT_FIELDS, "value"] as const;
+export type SortField = (typeof DEAL_SORT_FIELDS)[number];
+
+export function sortFieldsForMode(mode: SearchMode): readonly SortField[] {
+  return mode === "transactions" ? DEAL_SORT_FIELDS : COMMON_SORT_FIELDS;
+}
+
 export function parseSearchMode(value: string | null | undefined): SearchMode {
   if (value === "transactions") return "transactions";
   if (value === "tax") return "tax";

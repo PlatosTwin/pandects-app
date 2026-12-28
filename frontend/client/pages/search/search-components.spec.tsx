@@ -313,6 +313,14 @@ describe("TransactionResultsList (deals table)", () => {
     expect(props.onSort).toHaveBeenCalledWith("target");
   });
 
+  it("shows the active Value direction and sorts on the column button", () => {
+    const props = renderDeals({ sortBy: "value", sortDirection: "asc" });
+    const header = screen.getByRole("columnheader", { name: /Value/ });
+    expect(header.getAttribute("aria-sort")).toBe("ascending");
+    fireEvent.click(within(header).getByRole("button", { name: "Value" }));
+    expect(props.onSort).toHaveBeenCalledWith("value");
+  });
+
   it("uses an em dash for a missing value and expands a row to show why it matched", () => {
     renderDeals();
     const row = screen.getAllByRole("row")[1];

@@ -11,11 +11,11 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-12 changes: 9 notable, 3 minor.
+13 changes: 9 notable, 4 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
-| API | – | 4 | 1 | 5 |
+| API | – | 4 | 2 | 6 |
 | MCP | – | 5 | 1 | 6 |
 | Docs | – | – | 1 | 1 |
 
@@ -57,11 +57,15 @@ the MCP surface. Machine-readable version:
 
   Outline filters use the labels on the returned sections. Individual and batch outlines now break ties by section UUID so a truncated batch shows the same first headings as an individual request. Search notes clarify that unrecognized standard_id values stay in the filter.
 
-### Minor (3)
+### Minor (4)
 
 - **API:** Search marks a timed-out count with only a lower bound as low reliability.
 
   Check count_metadata.method before using total_count. For filtered_lower_bound, use has_next to continue paging.
+
+- **API:** GET /v1/search/agreements accepts sort_by=value to sort by total deal value.
+
+  Results sort by the numeric transaction_price_total, largest first by default. Set sort_direction=asc for the smallest first. Missing values come last in both directions.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 
