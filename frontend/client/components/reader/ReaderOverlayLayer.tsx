@@ -17,7 +17,8 @@ import {
 } from "@/lib/reader-index";
 
 /** Hover intent before a preview opens, and grace before it closes. */
-const OPEN_DELAY_MS = 300;
+const TERM_OPEN_DELAY_MS = 750;
+const XREF_OPEN_DELAY_MS = 300;
 const CLOSE_DELAY_MS = 200;
 const MAX_DECLS = 3;
 const REDACTED_TEXT = "[REDACTED]";
@@ -112,12 +113,18 @@ export function ReaderOverlayLayer({
       if (isMobile || event.pointerType === "touch" || event.buttons || selectingText()) return;
       const target = targetOf(event);
       if (!target) return;
-      if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
-      closeTimer.current = null;
       // A card opened by a click stays put until dismissed.
-      if (activeRef.current?.pinned || activeRef.current?.element === target.element) return;
+      if (activeRef.current?.pinned) return;
+      // Crossing a different term should let the old preview close during the delay.
+      if (activeRef.current?.element === target.element) {
+        clearTimers();
+        return;
+      }
       if (openTimer.current !== null) window.clearTimeout(openTimer.current);
-      openTimer.current = window.setTimeout(() => setActive(target), OPEN_DELAY_MS);
+      openTimer.current = window.setTimeout(() => {
+        openTimer.current = null;
+        setActive(target);
+      }, target.kind === "term" ? TERM_OPEN_DELAY_MS : XREF_OPEN_DELAY_MS);
     };
 
     const onPointerOut = (event: PointerEvent) => {
