@@ -216,10 +216,10 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </div>
 <div data-mock="tabs-content" data-value="industry" class="mt-0">
 <div class="space-y-8">
-<section aria-labelledby="_r_b_" class="min-w-0 border-t pt-5 sm:pt-6">
+<section aria-labelledby="_r_c_" class="min-w-0 border-t pt-5 sm:pt-6">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
-<h2 id="_r_b_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Industry Composition Over Time</h2>
+<h2 id="_r_c_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Industry Composition Over Time</h2>
 <div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
 <span class="prose-copy">Share of deals by target industry over time.</span>
 </div>
@@ -235,7 +235,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </div>
 </div>
 <div class="mt-5 min-w-0">
-<p id="_r_e_" class="sr-only">100 percent stacked area chart showing target-industry composition by filing year.</p>
+<p id="_r_f_" class="sr-only">100 percent stacked area chart showing target-industry composition by filing year.</p>
 <pre data-testid="stacked-share-chart">{
  "ariaLabel": "100 percent stacked area chart showing target-industry composition by filing year.",
  "data": [
@@ -268,7 +268,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
    "industry_5": 0
   }
  ],
- "describedBy": "_r_b_",
+ "describedBy": "_r_c_",
  "series": [
   {
    "key": "industry_0",
@@ -306,7 +306,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
    "color": "hsl(var(--chart-neutral))"
   }
  ],
- "tableId": "_r_e_",
+ "tableId": "_r_f_",
  "valueFormatter": [
   "0",
   "0",
@@ -331,10 +331,10 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </svg>Expand</button>
 </div>
 </section>
-<section aria-labelledby="_r_c_" class="min-w-0 border-t pt-5 sm:pt-6">
+<section aria-labelledby="_r_d_" class="min-w-0 border-t pt-5 sm:pt-6">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
-<h2 id="_r_c_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Top Industry Pairings</h2>
+<h2 id="_r_d_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Top Industry Pairings</h2>
 <div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
 <span class="prose-copy">Most common target and acquirer industry combinations.</span>
 </div>
@@ -460,10 +460,10 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </div>
 </div>
 </section>
-<section aria-labelledby="_r_d_" class="min-w-0 border-t pt-5 sm:pt-6">
+<section aria-labelledby="_r_e_" class="min-w-0 border-t pt-5 sm:pt-6">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
-<h2 id="_r_d_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Sector Concentration Trend</h2>
+<h2 id="_r_e_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Sector Concentration Trend</h2>
 <div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
 <span class="prose-copy">Share of annual activity accounted for by the five largest target industries.</span>
 </div>
@@ -480,7 +480,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </div>
 <div class="mt-5 min-w-0">
 <div class="space-y-4">
-<p id="_r_f_" class="sr-only">Line chart showing the share of annual activity accounted for by the top five target industries.</p>
+<p id="_r_g_" class="sr-only">Line chart showing the share of annual activity accounted for by the top five target industries.</p>
 <pre data-testid="percent-line-chart">{
  "ariaLabel": "Line chart showing the share of annual activity accounted for by the top five target industries.",
  "data": [
@@ -497,9 +497,9 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
    "share": 0
   }
  ],
- "describedBy": "_r_d_",
+ "describedBy": "_r_e_",
  "lineColor": "hsl(var(--chart-4))",
- "tableId": "_r_f_"
+ "tableId": "_r_g_"
 }</pre>
 <div class="flex flex-wrap gap-2">
 <span class="inline-flex items-center rounded-full border py-0.5 text-xs transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-transparent bg-background px-2 font-medium text-muted-foreground ring-1 ring-border">Technology</span>
@@ -750,10 +750,10 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </div>
 <div data-mock="tabs-content" data-value="industry" class="mt-0">
 <div class="space-y-8">
-<section aria-labelledby="_r_b_" class="min-w-0 border-t pt-5 sm:pt-6">
+<section aria-labelledby="_r_c_" class="min-w-0 border-t pt-5 sm:pt-6">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
-<h2 id="_r_b_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Industry Composition Over Time</h2>
+<h2 id="_r_c_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Industry Composition Over Time</h2>
 <div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
 <span class="prose-copy">Share of deals by target industry over time.</span>
 </div>
@@ -769,7 +769,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </div>
 </div>
 <div class="mt-5 min-w-0">
-<p id="_r_e_" class="sr-only">100 percent stacked area chart showing target-industry composition by filing year.</p>
+<p id="_r_f_" class="sr-only">100 percent stacked area chart showing target-industry composition by filing year.</p>
 <pre data-testid="stacked-share-chart">{
  "ariaLabel": "100 percent stacked area chart showing target-industry composition by filing year.",
  "data": [
@@ -802,7 +802,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
    "industry_5": 0
   }
  ],
- "describedBy": "_r_b_",
+ "describedBy": "_r_c_",
  "series": [
   {
    "key": "industry_0",
@@ -840,7 +840,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
    "color": "hsl(var(--chart-neutral))"
   }
  ],
- "tableId": "_r_e_",
+ "tableId": "_r_f_",
  "valueFormatter": [
   "$0",
   "$0",
@@ -865,10 +865,10 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </svg>Expand</button>
 </div>
 </section>
-<section aria-labelledby="_r_c_" class="min-w-0 border-t pt-5 sm:pt-6">
+<section aria-labelledby="_r_d_" class="min-w-0 border-t pt-5 sm:pt-6">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
-<h2 id="_r_c_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Top Industry Pairings</h2>
+<h2 id="_r_d_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Top Industry Pairings</h2>
 <div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
 <span class="prose-copy">Most common target and acquirer industry combinations.</span>
 </div>
@@ -994,10 +994,10 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </div>
 </div>
 </section>
-<section aria-labelledby="_r_d_" class="min-w-0 border-t pt-5 sm:pt-6">
+<section aria-labelledby="_r_e_" class="min-w-0 border-t pt-5 sm:pt-6">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
-<h2 id="_r_d_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Sector Concentration Trend</h2>
+<h2 id="_r_e_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Sector Concentration Trend</h2>
 <div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
 <span class="prose-copy">Share of annual activity accounted for by the five largest target industries.</span>
 </div>
@@ -1014,7 +1014,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </div>
 <div class="mt-5 min-w-0">
 <div class="space-y-4">
-<p id="_r_f_" class="sr-only">Line chart showing the share of annual activity accounted for by the top five target industries.</p>
+<p id="_r_g_" class="sr-only">Line chart showing the share of annual activity accounted for by the top five target industries.</p>
 <pre data-testid="percent-line-chart">{
  "ariaLabel": "Line chart showing the share of annual activity accounted for by the top five target industries.",
  "data": [
@@ -1031,9 +1031,9 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
    "share": 0
   }
  ],
- "describedBy": "_r_d_",
+ "describedBy": "_r_e_",
  "lineColor": "hsl(var(--chart-4))",
- "tableId": "_r_f_"
+ "tableId": "_r_g_"
 }</pre>
 <div class="flex flex-wrap gap-2">
 <span class="inline-flex items-center rounded-full border py-0.5 text-xs transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border-transparent bg-background px-2 font-medium text-muted-foreground ring-1 ring-border">Healthcare</span>

@@ -33,7 +33,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <circle cx="11" cy="11" r="8">
 </circle>
 </svg>
-<input class="flex w-full rounded-lg border border-input bg-background px-3 py-2 ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 h-11 pl-10 pr-4 text-base md:text-sm" id="taxonomy-search-input" placeholder="Search section types or taxonomy IDs" autocomplete="off" value="c-a-p">
+<input class="flex w-full rounded-lg border border-input bg-background px-3 py-2 ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 h-11 pl-10 pr-4 text-base md:text-sm" id="taxonomy-search-input" placeholder="Section type or ID" autocomplete="off" value="c-a-p">
 </div>
 <div class="mt-4" aria-live="polite" aria-atomic="true">
 <div class="space-y-2">
@@ -423,7 +423,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <circle cx="11" cy="11" r="8">
 </circle>
 </svg>
-<input class="flex w-full rounded-lg border border-input bg-background px-3 py-2 ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 h-11 pl-10 pr-4 text-base md:text-sm" id="taxonomy-search-input" placeholder="Search section types or taxonomy IDs" autocomplete="off" value="debt">
+<input class="flex w-full rounded-lg border border-input bg-background px-3 py-2 ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 h-11 pl-10 pr-4 text-base md:text-sm" id="taxonomy-search-input" placeholder="Section type or ID" autocomplete="off" value="debt">
 </div>
 <div class="mt-4" aria-live="polite" aria-atomic="true">
 <div class="space-y-2">
@@ -755,7 +755,7 @@ exports[`Taxonomy markup > renders the same search results, tree view and tile v
 <circle cx="11" cy="11" r="8">
 </circle>
 </svg>
-<input class="flex w-full rounded-lg border border-input bg-background px-3 py-2 ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 h-11 pl-10 pr-4 text-base md:text-sm" id="taxonomy-search-input" placeholder="Search section types or taxonomy IDs" autocomplete="off" value="debt">
+<input class="flex w-full rounded-lg border border-input bg-background px-3 py-2 ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 h-11 pl-10 pr-4 text-base md:text-sm" id="taxonomy-search-input" placeholder="Section type or ID" autocomplete="off" value="debt">
 </div>
 <div class="mt-4" aria-live="polite" aria-atomic="true">
 <div class="space-y-2">

@@ -125,6 +125,8 @@ export function IndustryDynamicsPanel({
       >
         <TrendsHeatmapTable
           caption="Target versus acquirer industry pairing heatmap"
+          columnLabel="Acquirer industry"
+          rowLabel="Target industry"
           columns={pairingsHeatmap.columns.map((item) => item.label)}
           formatterLabel={pairingsMetric === "deal_count" ? "Deal count" : "Value"}
           getCell={(rowLabel, columnLabel) => {

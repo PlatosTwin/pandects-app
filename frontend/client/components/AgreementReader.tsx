@@ -361,7 +361,7 @@ export function AgreementReader({
       onQueryChange={setFindQuery}
       onClose={closeFind}
       find={find}
-      className={isMobile ? "flex-1" : "w-[min(24rem,38vw)]"}
+      className={isDesktopContents ? "w-[min(24rem,38vw)]" : "flex-1"}
     />
   );
 

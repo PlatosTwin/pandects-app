@@ -6,7 +6,7 @@
  * band or label shows up here as a snapshot diff.
  */
 import type { ReactNode } from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -174,6 +174,7 @@ beforeAll(() => {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   trends.mockReset();
 });
 
@@ -201,5 +202,28 @@ describe("TrendsAnalyses markup", () => {
       }
     }
     expect(markupLines(container)).toMatchSnapshot("value metrics");
+  });
+
+  it("shows a single buyer column with each target on narrow screens", async () => {
+    const matchMedia = window.matchMedia;
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...matchMedia(query),
+      matches: query.includes("max-width"),
+    }));
+    trends.mockReturnValue({ data: trendsData, isLoading: false, error: null });
+    render(
+      <MemoryRouter initialEntries={["/trends-analyses"]}>
+        <TrendsAnalyses />
+      </MemoryRouter>,
+    );
+    for (const [name, label] of [
+      ["Target type by buyer type heatmap", "Buyer type"],
+      ["Target versus acquirer industry pairing heatmap", "Acquirer industry"],
+    ]) {
+      expect(await screen.findByRole("combobox", { name: label })).toBeTruthy();
+      const table = within(screen.getByRole("table", { name }));
+      expect(table.getAllByRole("columnheader")).toHaveLength(2);
+      expect(table.getAllByRole("cell")).toHaveLength(table.getAllByRole("rowheader").length);
+    }
   });
 });

@@ -223,7 +223,7 @@ describe("TransactionResultsList (deals table)", () => {
 
   it("sorts from the column headers and reports the active sort", () => {
     const props = renderDeals();
-    const yearHeader = screen.getByRole("columnheader", { name: /Year/ });
+    const yearHeader = screen.getByRole("columnheader", { name: "Year" });
     expect(yearHeader.getAttribute("aria-sort")).toBe("descending");
     expect(screen.getByRole("columnheader", { name: /Target/ }).getAttribute("aria-sort")).toBe("none");
     fireEvent.click(within(screen.getByRole("columnheader", { name: /Target/ })).getByRole("button"));
@@ -258,5 +258,17 @@ describe("TransactionResultsList (deals table)", () => {
   it("hides the Matches column when no clause type or keyword is applied", () => {
     renderDeals({ showMatches: false });
     expect(screen.queryByRole("columnheader", { name: "Matches" })).toBeNull();
+  });
+
+  it("only spans displayed columns when opening deal details", () => {
+    renderDeals();
+    // Simulate the responsive rules without loading the stylesheet in jsdom.
+    const header = screen.getAllByRole("row")[0] as HTMLTableRowElement;
+    for (const cell of Array.from(header.cells)) {
+      if (cell.classList.contains("hidden")) cell.style.display = "none";
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Show details for Target Co" }));
+    const details = screen.getByText("Why this matched").closest("td");
+    expect(details?.colSpan).toBe(4);
   });
 });

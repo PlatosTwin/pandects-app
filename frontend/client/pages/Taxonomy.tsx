@@ -93,6 +93,14 @@ export default function Taxonomy() {
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [shouldRenderTree, setShouldRenderTree] = useState(false);
   const highlightTimerRef = useRef<number | null>(null);
+  const sheetBody = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Following a parent or child replaces the focused link with a new node.
+    if (!selectedId || !sheetBody.current) return;
+    sheetBody.current.scrollTop = 0;
+    sheetBody.current.focus({ preventScroll: true });
+  }, [selectedId]);
+
   const endpointPath = currentTab === "tax" ? "/v1/taxonomy/tax-clauses" : "/v1/taxonomy";
   const endpointDocsUrl =
     currentTab === "tax"
@@ -101,10 +109,7 @@ export default function Taxonomy() {
   const treeTitle = currentTab === "tax" ? "Tax Taxonomy Tree" : "Taxonomy Tree";
   const taxonomySearchLabel =
     currentTab === "tax" ? "Find a clause class" : "Find a section class";
-  const taxonomySearchPlaceholder =
-    currentTab === "tax"
-      ? "Search clause types or taxonomy IDs"
-      : "Search section types or taxonomy IDs";
+  const taxonomySearchPlaceholder = currentTab === "tax" ? "Clause type or ID" : "Section type or ID";
   const emptySearchMessage =
     currentTab === "tax" ? "No matching tax clause types yet." : "No matching section types yet.";
   const taxonomyEntries = useMemo(
@@ -173,17 +178,20 @@ export default function Taxonomy() {
     items.includes(value) ? items : [...items, value];
 
   const handleResultClick = (result: TaxonomySearchEntry) => {
-    setShouldRenderTree(true);
     const level1Id = result.l1Id;
     const level2Id = result.l2Id;
     const level3Id = result.l3Id;
+    selectNode(level3Id ?? level2Id ?? level1Id);
+    // A sheet covers the tree. Keep the results in place for dismissal.
+    if (!isPanelDocked) return;
+
+    setShouldRenderTree(true);
     const targetId = level3Id
       ? `taxonomy-l3-${level3Id}`
       : level2Id
         ? `taxonomy-l2-${level2Id}`
         : `taxonomy-l1-${level1Id}`;
 
-    selectNode(level3Id ?? level2Id ?? level1Id);
     setOpenLevel1((prev) => addUnique(prev, level1Id));
     if (level2Id) {
       setOpenLevel2ByParent((prev) => ({
@@ -683,11 +691,19 @@ export default function Taxonomy() {
         >
           <SheetContent
             side="bottom"
-            className="max-h-[85vh] overflow-y-auto rounded-t-2xl"
+            className="flex max-h-[85dvh] flex-col gap-0 overflow-hidden rounded-t-2xl p-0"
             aria-describedby={undefined}
           >
-            <SheetTitle className="sr-only">Taxonomy node</SheetTitle>
-            {panel}
+            <SheetTitle className="shrink-0 border-b px-5 py-4 pr-14 text-base">Taxonomy</SheetTitle>
+            <div
+              ref={sheetBody}
+              role="region"
+              aria-labelledby="taxonomy-node-title"
+              tabIndex={-1}
+              className="overflow-y-auto overscroll-contain p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] focus-visible:-outline-offset-2"
+            >
+              {panel}
+            </div>
           </SheetContent>
         </Sheet>
       ) : null}

@@ -130,7 +130,8 @@ export function TagEditor({
         </PopoverTrigger>
         <PopoverContent
           aria-label="Edit tags"
-          className="w-[min(18rem,calc(100vw-2rem))] space-y-2"
+          collisionPadding={8}
+          className="max-h-[var(--radix-popover-content-available-height)] w-[min(18rem,calc(100vw-2rem))] space-y-2 overflow-y-auto overscroll-contain"
           onClick={(e) => e.stopPropagation()}
         >
           {tags.length > 0 ? (
