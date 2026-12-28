@@ -41,8 +41,8 @@ export default defineConfig(({ mode }) => {
       target: "esnext",
       // CSS is automatically minified when minify is set
       rollupOptions: {
-        // Cache the font independently of application stylesheet changes.
-        input: { index: "index.html", geist: "client/fonts/geist.css" },
+        // Cache the font and logo independently of application stylesheet changes.
+        input: { index: "index.html", brand: "client/brand.css" },
         output: {
           // Optimize chunk file names for better caching
           chunkFileNames: "assets/js/[name]-[hash].js",
@@ -98,24 +98,13 @@ function criticalCssPlugin(): Plugin {
   return {
     name: "critical-css",
     apply: "build",
-    transformIndexHtml(html, ctx) {
+    transformIndexHtml(html) {
       let nextHtml = html;
 
       if (criticalCss) {
         nextHtml = nextHtml.replace(
           "</head>",
           `<style>${criticalCss}</style></head>`,
-        );
-      }
-
-      // Preload only the preferred format. <picture> still provides the PNG fallback.
-      const logo = Object.values(ctx.bundle ?? {}).find(
-        (chunk) => chunk.type === "asset" && /logo-128-.*\.webp$/.test(chunk.fileName),
-      );
-      if (logo) {
-        nextHtml = nextHtml.replace(
-          "</head>",
-          `<link rel="preload" href="/${logo.fileName}" as="image" type="image/webp" /></head>`,
         );
       }
 

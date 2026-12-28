@@ -163,7 +163,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         "count_mode": {
             "type": "string",
             "enum": list(_COUNT_MODE_VALUES),
-            "description": "Count strategy for pagination planning. Use `exact` when planning depends on a guaranteed total count.",
+            "description": "Use `exact` to request a full count. If it times out, check count_metadata before planning pages.",
             "examples": ["auto", "exact"],
         },
     }
@@ -183,7 +183,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         "count_mode": {
             "type": "string",
             "enum": list(_COUNT_MODE_VALUES),
-            "description": "Count strategy for pagination planning. Use `exact` when planning depends on a guaranteed total count.",
+            "description": "Use `exact` to request a full count. If it times out, check count_metadata before planning pages.",
             "examples": ["auto", "exact"],
         },
         "metadata": _enum_array_schema(
@@ -258,7 +258,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
                 {"description": "Combine a word-prefix query with taxonomy and deal filters.", "arguments": {"text_query": "sandbag*", "text_match_mode": "all_terms", "standard_id": ["ma.nav.indemnification.limits"], "year_min": 2020, "include_snippet": True}},
                 {"description": "Map a concept to taxonomy first, then search by the returned standard_id.", "arguments": {"standard_id": ["ma.nav.deal_protection.no_shop"], "metadata": ["deal_type"]}},
                 {"description": "Read clause language directly from the search result, with no follow-up snippet call.", "arguments": {"standard_id": ["ma.termination.fee.target"], "include_snippet": True, "snippet_focus_terms": ["termination fee"], "page_size": 10}},
-                {"description": "Get exact matching-section and distinct-agreement totals.", "arguments": {"text_query": "termination fee", "text_match_mode": "phrase", "count_mode": "exact", "page_size": 10}},
+                {"description": "Request exact matching-section and distinct-agreement totals.", "arguments": {"text_query": "termination fee", "text_match_mode": "phrase", "count_mode": "exact", "page_size": 10}},
             ),
             response_examples=(
                 {"description": "Section search result page.", "content": {"results": [{"section_uuid": "00000000-0000-0000-0000-000000000001", "agreement_uuid": "a1", "standard_id": ["ma.governing_law"]}], "access": {"tier": "mcp"}}},
@@ -272,7 +272,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
                 "Do not treat literal text search as semantic search: use suggest_clause_families for concepts and text_query for words or phrases that should actually appear in the clause.",
                 "Do not pass raw boolean-search operators, leading wildcards, or infix wildcards. Choose text_match_mode and use only a trailing * for word-prefix matching.",
                 "Do not follow this tool with get_section_snippets_batch for sections it just returned; pass include_snippet=true instead and save the round-trip.",
-                "Do not read page_unique_agreement_count as a corpus-wide figure; it counts distinct agreements on the current page. Request count_mode=exact for corpus-wide total_agreement_count alongside the exact matching-section total_count.",
+                "Do not read page_unique_agreement_count as a corpus-wide figure; it counts distinct agreements on the current page. Request count_mode=exact for the corpus-wide total_agreement_count. If the distinct count times out, this field can be absent even when total_count is exact.",
             ),
             pagination="page",
             access_behavior="strict_scope_required",

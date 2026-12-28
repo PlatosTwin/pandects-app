@@ -268,7 +268,7 @@ def run_tax_clauses(
             "tier": ctx.tier,
             "message": None
             if ctx.is_authenticated
-            else "Limited mode: sign in to view clause text, unlock full pagination, and use the MCP server.",
+            else "Limited mode: sign in to unlock full pagination and use the MCP server.",
         },
         "count_metadata": {
             "mode": "estimated" if total_count_is_approximate else "exact",

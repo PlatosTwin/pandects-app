@@ -119,26 +119,28 @@ export function extractNgrams(
 
   const dedupedByLonger: PhraseFrequency[] = [];
   for (const candidate of frequencies) {
+    if (dedupedByLonger.length >= opts.topK) break;
     const containedInExisting = dedupedByLonger.some(
       (kept) =>
         kept.wordCount > candidate.wordCount &&
         kept.clauseCount === candidate.clauseCount &&
-        kept.phrase.includes(candidate.phrase),
+        ` ${kept.phrase} `.includes(` ${candidate.phrase} `),
     );
     if (!containedInExisting) dedupedByLonger.push(candidate);
   }
 
-  return dedupedByLonger.slice(0, opts.topK);
+  return dedupedByLonger;
 }
 
 /**
- * Case-insensitive hits of `phrase` in `text`; each whitespace run in the
- * phrase matches any whitespace run. Unlike the reader's find, the phrase is
- * not trimmed. Empty text gives no segments.
+ * Highlight the same whole tokens counted by extractNgrams, keeping each
+ * clause's original punctuation and spacing.
  */
 export function highlightPhrase(text: string, phrase: string): TextSegment[] {
   if (!phrase) return [{ text, hit: false }];
   if (!text) return [];
-  const pattern = escapeRegExp(phrase).replace(/\s+/g, "\\s+");
-  return splitFindSegments(text, new RegExp(pattern, "gi"));
+  const tokens = tokenize(phrase);
+  if (!tokens.length) return [{ text, hit: false }];
+  const pattern = tokens.map(escapeRegExp).join("[^a-z0-9-]+");
+  return splitFindSegments(text, new RegExp(`(?<![a-z0-9-])${pattern}(?![a-z0-9-])`, "gi"));
 }

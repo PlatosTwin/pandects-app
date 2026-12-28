@@ -672,13 +672,47 @@ class SectionExactCountCacheTests(unittest.TestCase):
     def test_timeout_estimate_smaller_than_the_returned_page_is_only_a_bound(self) -> None:
         for mode in ("exact", "auto"):
             with self.subTest(mode=mode):
-                deps = _service_deps(_chained_query())
+                query = _chained_query()
+                query.all.return_value = [{}] * 6
+                deps = _service_deps(query)
                 args = _parsed_args(text_query="sample", page=3, page_size=5, count_mode=mode)
                 with patch("backend.services.sections_service._count_with_timeout_fallback", return_value=(1, False)):
                     response = run_sections(deps, ctx=_CTX, parsed_args=args)
                 self.assertEqual(response["count_metadata"]["method"], "filtered_lower_bound")
                 self.assertEqual(response["count_metadata"]["planning_reliability"], "low")
                 self.assertTrue(response["total_count_is_approximate"])
+
+    def test_empty_page_offset_cannot_be_a_lower_bound_on_matches(self) -> None:
+        for mode in ("exact", "auto"):
+            with self.subTest(mode=mode):
+                deps = _service_deps(_chained_query())
+                args = _parsed_args(text_query="sample", page=3, page_size=5, count_mode=mode)
+                with patch("backend.services.sections_service._count_with_timeout_fallback", return_value=(100, False)):
+                    response = run_sections(deps, ctx=_CTX, parsed_args=args)
+                self.assertEqual(response["total_count"], 0)
+                self.assertTrue(response["total_count_is_approximate"])
+                self.assertFalse(response["has_next"])
+
+    def test_past_end_without_text_still_limits_count_duration(self) -> None:
+        deps = _service_deps(_chained_query())
+        args = _parsed_args(page=1000000, page_size=5, count_mode="auto")
+        with patch("backend.services.sections_service._count_with_timeout_fallback", return_value=(None, False)) as counted:
+            response = run_sections(deps, ctx=_CTX, parsed_args=args)
+        counted.assert_called_once()
+        self.assertEqual(response["count_metadata"]["method"], "filtered_lower_bound")
+        self.assertEqual(response["total_count"], 0)
+        self.assertFalse(response["has_next"])
+
+    def test_last_page_section_total_survives_distinct_agreement_count_timeout(self) -> None:
+        query = _chained_query()
+        query.all.return_value = [{}] * 2
+        deps = _service_deps(query)
+        args = _parsed_args(text_query="sample", page=2, page_size=5, count_mode="exact")
+        with patch("backend.services.sections_service.budgeted_exact_count", return_value=None):
+            response = run_sections(deps, ctx=_CTX, parsed_args=args)
+        self.assertEqual(response["total_count"], 7)
+        self.assertFalse(response["total_count_is_approximate"])
+        self.assertNotIn("total_agreement_count", response)
 
     def test_exact_count_mode_memoizes_section_and_agreement_counts(self) -> None:
         query = _chained_query()
@@ -1016,6 +1050,8 @@ class PhraseCountQueryShapeTests(unittest.TestCase):
             build_search_count_cache_key("sections", parsed_args), TEXT_PLAN_DATE_SCAN
         )
         query = _chained_query()
+        # The first page alone cannot tell us the total when there is another.
+        query.all.return_value = [{}] * (parsed_args["page_size"] + 1)
         deps = _service_deps(query)
         counted: list[object] = []
         deps._cached_exact_query_count.side_effect = lambda q, **_kw: (

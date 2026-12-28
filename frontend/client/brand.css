@@ -1,0 +1,7 @@
+@import "./fonts/geist.css";
+
+/* The 128px mark covers the 32px header at up to 4x density. Bundle it with
+   the first-paint font so the header needs no separate image request. */
+.nav-logo {
+  background: center / cover no-repeat url("../assets/logo-128.webp?inline");
+}

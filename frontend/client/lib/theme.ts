@@ -43,12 +43,18 @@ function notifyListeners(): void {
   }
 }
 
-export function getThemePreference(): ThemePreference {
+let inMemoryChoice: ThemePreference | undefined;
+
+function storedPreference(): ThemePreference {
   const stored = readLocalStorage(THEME_STORAGE_KEY);
   if (stored === "light" || stored === "dark") {
     return stored;
   }
   return "system";
+}
+
+export function getThemePreference(): ThemePreference {
+  return inMemoryChoice ?? storedPreference();
 }
 
 export function resolveTheme(
@@ -79,6 +85,8 @@ export function setThemePreference(preference: ThemePreference): void {
   } else {
     writeLocalStorage(THEME_STORAGE_KEY, preference);
   }
+  // Private or read-only storage can reject both writes and removals.
+  inMemoryChoice = storedPreference() === preference ? undefined : preference;
   applyTheme();
   notifyListeners();
 }

@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/command";
 import { errorMessage } from "@/lib/api/client";
 
-const ASYNC_OPTION_CACHE = new Map<string, string[]>();
+const NO_OPTIONS: string[] = [];
 
 interface CheckboxFilterProps {
   label: string;
@@ -44,41 +44,29 @@ export function CheckboxFilter({
   const listId = useId();
   const [open, setOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
-  const [asyncOptions, setAsyncOptions] = useState<string[]>([]);
-  const [asyncLoading, setAsyncLoading] = useState(false);
-  const [asyncError, setAsyncError] = useState<string | null>(null);
-  const asyncCacheKey = `${label.toLowerCase()}:${searchTerm.trim().toLowerCase()}`;
+  const query = searchTerm.trim();
+  const loadOptions = asyncSearch?.loadOptions;
+  const [suggestions, setSuggestions] = useState<{
+    query: string;
+    options: string[];
+    error?: string;
+  } | null>(null);
 
   useEffect(() => {
-    if (!asyncSearch || !open) return;
+    if (!loadOptions || !open) return;
 
     let cancelled = false;
     const timer = window.setTimeout(async () => {
       try {
-        const cached = ASYNC_OPTION_CACHE.get(asyncCacheKey);
-        if (cached) {
-          setAsyncOptions(cached);
-          setAsyncError(null);
-          setAsyncLoading(false);
-          return;
-        }
-        setAsyncLoading(true);
-        setAsyncError(null);
-        const nextOptions = await asyncSearch.loadOptions(searchTerm.trim());
-        if (!cancelled) {
-          ASYNC_OPTION_CACHE.set(asyncCacheKey, nextOptions);
-          setAsyncOptions(nextOptions);
-        }
+        const nextOptions = await loadOptions(query);
+        if (!cancelled) setSuggestions({ query, options: nextOptions });
       } catch (error) {
         if (!cancelled) {
-          setAsyncError(
-            errorMessage(error, `Unable to load ${label.toLowerCase()} options.`),
-          );
-          setAsyncOptions([]);
-        }
-      } finally {
-        if (!cancelled) {
-          setAsyncLoading(false);
+          setSuggestions({
+            query,
+            options: [],
+            error: errorMessage(error, `Unable to load ${label.toLowerCase()} options.`),
+          });
         }
       }
     }, 150);
@@ -87,16 +75,21 @@ export function CheckboxFilter({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [asyncCacheKey, asyncSearch, label, open, searchTerm]);
+  }, [query, loadOptions, label, open]);
 
-  const effectiveOptions = asyncSearch ? asyncOptions : options;
+  // Enter selects the first visible item. Never leave an older query's
+  // suggestions or unrelated selections active while new names load.
+  const current = suggestions?.query === query ? suggestions : null;
+  const asyncLoading = Boolean(loadOptions && !current);
+  const asyncError = current?.error;
+  const effectiveOptions = loadOptions ? current?.options ?? NO_OPTIONS : options;
 
   const selectedOptions = useMemo(
     () =>
-      asyncSearch
+      loadOptions && !query
         ? selectedValues
         : effectiveOptions.filter((option) => selectedValues.includes(option)),
-    [asyncSearch, effectiveOptions, selectedValues],
+    [loadOptions, query, effectiveOptions, selectedValues],
   );
   const unselectedOptions = useMemo(
     () => effectiveOptions.filter((option) => !selectedValues.includes(option)),
@@ -164,8 +157,8 @@ export function CheckboxFilter({
           // Radix popovers render role="dialog"; name it after the filter.
           aria-labelledby={labelId}
           className="w-(--radix-popover-trigger-width) p-0"
->
-          <Command shouldFilter={!hideSearch && !asyncSearch}>
+        >
+          <Command className="max-h-(--radix-popover-content-available-height)" shouldFilter={!hideSearch && !asyncSearch}>
             {!hideSearch && (
               <CommandInput
                 placeholder={`Search ${pluralize(formatFilterOption(label.toLowerCase()))}...`}

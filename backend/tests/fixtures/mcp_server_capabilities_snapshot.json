@@ -728,7 +728,7 @@
     {
       "tool": "search_sections",
       "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.",
-      "do_not_use_for": "Do not read page_unique_agreement_count as a corpus-wide figure; it counts distinct agreements on the current page. Request count_mode=exact for corpus-wide total_agreement_count alongside the exact matching-section total_count."
+      "do_not_use_for": "Do not read page_unique_agreement_count as a corpus-wide figure; it counts distinct agreements on the current page. Request count_mode=exact for the corpus-wide total_agreement_count. If the distinct count times out, this field can be absent even when total_count is exact."
     },
     {
       "tool": "search_tax_clauses",
@@ -1478,6 +1478,22 @@
               "heuristics_used",
               "notes"
             ]
+          },
+          "dump_version": {
+            "additionalProperties": false,
+            "properties": {
+              "dump_ts": {
+                "type": "string"
+              },
+              "hash": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "hash",
+              "dump_ts"
+            ],
+            "type": "object"
           }
         },
         "additionalProperties": true,
@@ -1510,7 +1526,7 @@
         "Do not treat literal text search as semantic search: use suggest_clause_families for concepts and text_query for words or phrases that should actually appear in the clause.",
         "Do not pass raw boolean-search operators, leading wildcards, or infix wildcards. Choose text_match_mode and use only a trailing * for word-prefix matching.",
         "Do not follow this tool with get_section_snippets_batch for sections it just returned; pass include_snippet=true instead and save the round-trip.",
-        "Do not read page_unique_agreement_count as a corpus-wide figure; it counts distinct agreements on the current page. Request count_mode=exact for corpus-wide total_agreement_count alongside the exact matching-section total_count."
+        "Do not read page_unique_agreement_count as a corpus-wide figure; it counts distinct agreements on the current page. Request count_mode=exact for the corpus-wide total_agreement_count. If the distinct count times out, this field can be absent even when total_count is exact."
       ],
       "response_examples": [
         {
@@ -1867,7 +1883,7 @@
               "auto",
               "exact"
             ],
-            "description": "Count strategy for pagination planning. Use `exact` when planning depends on a guaranteed total count.",
+            "description": "Use `exact` to request a full count. If it times out, check count_metadata before planning pages.",
             "example": "auto",
             "examples": [
               "auto",
@@ -2224,6 +2240,22 @@
               "heuristics_used",
               "notes"
             ]
+          },
+          "dump_version": {
+            "additionalProperties": false,
+            "properties": {
+              "dump_ts": {
+                "type": "string"
+              },
+              "hash": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "hash",
+              "dump_ts"
+            ],
+            "type": "object"
           }
         },
         "additionalProperties": true,
@@ -2509,7 +2541,7 @@
               "auto",
               "exact"
             ],
-            "description": "Count strategy for pagination planning. Use `exact` when planning depends on a guaranteed total count.",
+            "description": "Use `exact` to request a full count. If it times out, check count_metadata before planning pages.",
             "examples": [
               "auto",
               "exact"
@@ -3440,6 +3472,22 @@
             "required": [
               "notes"
             ]
+          },
+          "dump_version": {
+            "additionalProperties": false,
+            "properties": {
+              "dump_ts": {
+                "type": "string"
+              },
+              "hash": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "hash",
+              "dump_ts"
+            ],
+            "type": "object"
           }
         },
         "additionalProperties": true,
