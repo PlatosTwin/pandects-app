@@ -42,10 +42,10 @@ export type FavoriteUpsertResponse = Omit<Schemas["FavoriteCreateResponse"], "fa
   favorite: Favorite;
 };
 
-export async function listFavorites(itemType?: FavoriteItemType): Promise<Favorite[]> {
+export async function listFavorites(itemType?: FavoriteItemType, excerptAgreementUuid?: string): Promise<Favorite[]> {
   const res = await apiGet<FavoritesListResponse>(
     "v1/me/favorites",
-    itemType ? { item_type: itemType } : undefined,
+    itemType ? { item_type: itemType, excerpt_agreement_uuid: excerptAgreementUuid } : undefined,
   );
   return res.favorites;
 }

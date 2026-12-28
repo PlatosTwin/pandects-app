@@ -68,6 +68,7 @@ interface ReaderHeaderProps {
   breadcrumb: Array<{ id: string; text: string }> | null;
   onJumpToOutline: (id: string) => void;
   matchStrip: ReactNode;
+  savedExcerpts: ReactNode;
   excerpts: ReactNode;
 }
 
@@ -103,6 +104,7 @@ export function ReaderHeader({
   breadcrumb,
   onJumpToOutline,
   matchStrip,
+  savedExcerpts,
   excerpts,
 }: ReaderHeaderProps) {
   const { toast } = useToast();
@@ -203,6 +205,7 @@ export function ReaderHeader({
               </Popover>
             )}
 
+            {savedExcerpts}
             <StarButton
               itemType="agreement"
               itemUuid={agreementUuid}
