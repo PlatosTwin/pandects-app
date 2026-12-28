@@ -160,6 +160,7 @@ export function TableOfContents({
     const keepVisible = (scroller: HTMLElement, smooth: boolean) => {
       // A drawer opens underneath the pointer. Place its current row once
       // before letting a stationary pointer pause subsequent scroll-spy moves.
+      if (scroller.scrollHeight <= scroller.clientHeight) return;
       if (positionedRef.current && isPointerOverRef.current) return;
       if (Date.now() - lastInteractionRef.current < 1000) return;
       const scrollerRect = scroller.getBoundingClientRect();
@@ -184,7 +185,7 @@ export function TableOfContents({
     };
     let observer: ResizeObserver | undefined;
     const frame = requestAnimationFrame(() => {
-      const scroller = findScrollContainer(button);
+      const scroller = button.closest<HTMLElement>("[data-toc-scroller]");
       if (!scroller) return;
       keepVisible(scroller, positionedRef.current);
       positionedRef.current = true;
@@ -342,6 +343,7 @@ export function TableOfContents({
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
       ref={rootRef}
+      data-toc-scroller={scrollable ? "" : undefined}
       className={cn(scrollable && "overflow-y-auto", className)}
       onPointerEnter={() => {
         isPointerOverRef.current = true;
@@ -398,18 +400,6 @@ function findAndExpandParents(
     }
   }
   return false;
-}
-
-// The TOC's scroll container differs by surface: the component root when
-// scrollable, otherwise an ancestor in the desktop sidebar.
-function findScrollContainer(element: HTMLElement): HTMLElement | null {
-  let node = element.parentElement;
-  while (node) {
-    const overflowY = window.getComputedStyle(node).overflowY;
-    if (overflowY === "auto" || overflowY === "scroll") return node;
-    node = node.parentElement;
-  }
-  return null;
 }
 
 /**

@@ -116,17 +116,18 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
               const isSaved = saved?.some(item => item.item_uuid === pin.id);
               const source = pin.sectionTitle?.trim() || regionNames[pin.location.region] || "Agreement text";
               const label = splitSearchHeading(source).number || sectionShortLabel(source);
+              const description = `${pin.id}-source ${pin.id}`;
               return (
                 <li key={pin.id} className="flex min-w-0 items-center">
                   <button
                     type="button"
                     aria-label="Jump to pinned excerpt"
-                    aria-describedby={pin.id}
+                    aria-describedby={description}
                     title={source}
                     className="grid min-h-11 min-w-0 flex-1 reader-pin items-center rounded pr-2 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:min-h-9"
                     onClick={() => onGoToExcerpt(pin)}
                   >
-                    <span className="truncate pr-2 text-[13px] font-medium tabular-nums text-muted-foreground">{label}</span>
+                    <span id={`${pin.id}-source`} className="truncate pr-2 text-[13px] font-medium tabular-nums text-muted-foreground">{label}</span>
                     <span id={pin.id} className="truncate">{pin.quote}</span>
                   </button>
                   <Button
@@ -135,7 +136,7 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
                     className="size-11 shrink-0 text-muted-foreground md:size-8"
                     aria-label={isSaved ? "View saved excerpt" : "Save pinned excerpt"}
                     title={isSaved ? "View saved excerpt" : "Save pinned excerpt"}
-                    aria-describedby={pin.id}
+                    aria-describedby={description}
                     onClick={() => openDraft(pin)}
                   >
                     <Bookmark className={isSaved ? "fill-current text-primary" : undefined} aria-hidden="true" />
@@ -145,7 +146,7 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
                     variant="ghost"
                     className="size-11 shrink-0 text-muted-foreground md:size-8"
                     aria-label="Unpin excerpt"
-                    aria-describedby={pin.id}
+                    aria-describedby={description}
                     onClick={() => pins.unpin(pin.id)}
                   >
                     <PinOff aria-hidden="true" />

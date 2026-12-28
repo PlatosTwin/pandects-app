@@ -1,6 +1,6 @@
 @reference "../../global.css";
 
-@layer components {
+@layer utilities {
   .reader-term {
     /* Smart reader overlay (design/smart-reader.md, Section 6.5). Thousands
        of these render per agreement, so they are classes, not utility strings. */

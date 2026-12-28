@@ -36,7 +36,7 @@ export function ReaderContentsPanel({ stickyBottom, onHide, children }: ReaderCo
           <X aria-hidden="true" />
         </Button>
       </div>
-      <div className="min-h-0 overflow-y-auto overscroll-contain [overflow-anchor:none] [scrollbar-width:thin]">
+      <div data-toc-scroller="" className="min-h-0 overflow-y-auto overscroll-contain [overflow-anchor:none] [scrollbar-width:thin]">
         {children}
       </div>
     </aside>

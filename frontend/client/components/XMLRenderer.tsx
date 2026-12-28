@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { decodeXmlEntities } from "@/lib/text-utils";
 import { splitSectionHeading } from "@/lib/section-heading";
+import "./reader/reader.css";
 import { decorateReadingText } from "@/components/reader/reading-text";
 import type { ReadingOptions } from "@/components/reader/reader-preferences";
 import {

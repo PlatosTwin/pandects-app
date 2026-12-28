@@ -277,9 +277,9 @@ describe("AgreementReader excerpts", () => {
     expect(highlights.get("reader-bookmark")?.map(r => r.startOffset)).toEqual([8, 16]);
     fireEvent.mouseLeave(bookmark);
     expect(highlights.has("reader-bookmark")).toBe(false);
-    fireEvent.focus(bookmark);
+    act(() => bookmark.focus());
     expect(highlights.get("reader-bookmark")).toHaveLength(2);
-    fireEvent.blur(bookmark);
+    act(() => bookmark.blur());
     expect(highlights.has("reader-bookmark")).toBe(false);
     expect(highlights.get("reader-saved")).toHaveLength(2);
     fireEvent.click(bookmark);
@@ -598,7 +598,8 @@ describe("AgreementReader excerpts", () => {
       fireEvent.pointerUp(paragraph, { clientX: 200, clientY: 320 });
       fireEvent.click(screen.getByRole("button", { name: "Pin to top" }));
     }
-    const pins = screen.getAllByRole("button", { name: "Jump to pinned excerpt" });
+    const pins = screen.getAllByRole("button", { name: "Jump to pinned excerpt", description: "§5.3 Notice" });
+    expect(screen.getAllByRole("button", { name: "Unpin excerpt", description: "§5.3 Notice" })).toHaveLength(2);
     expect(pins).toHaveLength(2);
     for (const pin of pins) {
       expect(within(pin).getByText("§5.3")).toBeTruthy();

@@ -150,7 +150,9 @@ export function ReaderSavedExcerpts({ pins, userId, agreementUuid, requestedId, 
                   <button type="button" style={{ top }} title={label} aria-label={label}
                     onMouseEnter={() => setHovered(ids[0])}
                     onMouseLeave={() => setHovered(null)}
-                    onFocus={() => setFocused(ids[0])}
+                    onFocus={event => {
+                      if (event.currentTarget.matches(":focus-visible")) setFocused(ids[0]);
+                    }}
                     onBlur={() => setFocused(null)}
                     className="absolute flex h-[26px] w-full -translate-y-1/2 items-center justify-center rounded text-vermilion hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
                     <Bookmark className="size-4 fill-current" aria-hidden="true" />

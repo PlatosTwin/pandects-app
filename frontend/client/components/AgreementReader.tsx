@@ -55,7 +55,6 @@ import { useOutlineNav } from "@/components/reader/use-outline-nav";
 import { useExcerptPins } from "@/components/reader/use-excerpt-pins";
 import { useReaderFind } from "@/components/reader/use-reader-find";
 import { useReaderHistory } from "@/components/reader/use-reader-history";
-import "./reader/reader.css";
 import { decodeXmlEntities } from "@/lib/text-utils";
 import { useReaderJump } from "@/components/reader/use-reader-jump";
 import { useSearchMatches } from "@/components/reader/use-search-matches";
@@ -556,7 +555,9 @@ export function AgreementReader({
               Browse agreement sections and jump to one.
             </SheetDescription>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-2">{contents}</div>
+          <div data-toc-scroller="" className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-2">
+            {contents}
+          </div>
         </SheetContent>
       </Sheet>
 
