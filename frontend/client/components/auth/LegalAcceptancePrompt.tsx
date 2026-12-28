@@ -1,6 +1,5 @@
 import { Button } from "@/components/ui/button";
 import { ReferenceLink } from "@/components/ui/reference-link";
-import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 
@@ -20,7 +19,7 @@ export function LegalAcceptancePrompt({
   submitLabel: string;
 }) {
   return (
-    <Card className="p-6">
+    <div className="border-t pt-6">
       <div className="grid gap-4">
         <div>
           <h2 className="text-base font-medium">One more step</h2>
@@ -71,6 +70,6 @@ export function LegalAcceptancePrompt({
           {submitLabel}
         </Button>
       </div>
-    </Card>
+    </div>
   );
 }

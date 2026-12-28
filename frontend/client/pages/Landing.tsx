@@ -1,11 +1,11 @@
-import { ArrowDownToLine, ArrowRight, ArrowUpRight, Braces, Plug } from "lucide-react";
+import { ArrowDownToLine, ArrowRight, Braces, Plug } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { SplitIntro } from "@/components/SplitIntro";
 import { AgreementsByYear } from "@/components/landing/AgreementsByYear";
 import { BulkReleases } from "@/components/landing/BulkReleases";
 import { DOCS_HOME_URL, DOCS_MCP_SETUP_URL } from "@/components/navigation-links";
-import { ExternalLink } from "@/components/ui/external-link";
+import { ActionLink } from "@/components/ActionLink";
 import { useAgreementStatusSummary, useDumps } from "@/hooks/use-insights";
 import { buildStagedChartData, sumStagedTotals } from "@/lib/agreement-index-overview";
 import { trackEvent } from "@/lib/analytics";
@@ -33,21 +33,15 @@ const integrations = [
 function DataAccess({ size, loading }: { size?: number | null; loading: boolean }) {
   return (
     <nav aria-label="Get the data">
-      {integrations.map(({ icon: Icon, title, description, href, cta }) => (
-        <ExternalLink
+      {integrations.map(({ icon, title, description, href, cta }) => (
+        <ActionLink
           key={href}
+          icon={icon}
+          title={title}
+          description={description}
           href={href}
-          className="data-access"
-          hideIcon
           onClick={() => trackEvent("landing_cta_click", { cta, href })}
-        >
-          <Icon aria-hidden="true" />
-          <span>
-            <strong>{title}</strong>
-            <small>{description}</small>
-          </span>
-          <ArrowUpRight aria-hidden="true" />
-        </ExternalLink>
+        />
       ))}
       <Link
         to="/bulk-data"

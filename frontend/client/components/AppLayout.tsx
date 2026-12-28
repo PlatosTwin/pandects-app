@@ -4,6 +4,7 @@ import Navigation from "@/components/navigation/Navigation";
 import Footer from "@/components/Footer";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { STATUS_FRAME } from "@/components/StatusPage";
+import { SplitIntro } from "@/components/SplitIntro";
 import { ROUTES, type RouteShell } from "@/lib/routes";
 import { applySeoForLocation } from "@/lib/seo";
 import {
@@ -49,19 +50,26 @@ function FallbackLines() {
 function FallbackBody({ shell }: { shell: Exclude<RouteShell, "none"> }) {
   switch (shell) {
     case "landing":
+    case "split":
+    case "split-page":
       return (
-        <div className="app-frame grid gap-8 py-12 min-[701px]:grid-cols-2">
-          <div className="flex flex-col justify-center gap-5">
-            <div className={`h-24 w-3/4 ${fallbackBar}`} />
-            <div className={`h-10 w-4/5 ${fallbackBar}`} />
-            <div className={`h-10 w-full ${fallbackBar}`} />
+        <SplitIntro standalone={shell === "split-page"}>
+          <div className="grid gap-4">
+            {shell === "landing" && (
+              <div className={`h-[clamp(56px,6.2vw,89px)] w-1/2 ${fallbackBar}`} />
+            )}
+            <FallbackTitle />
+            {shell === "landing" && <div className={`my-4 h-2 w-11/12 ${fallbackBar}`} />}
           </div>
-          <div className="grid gap-3">
-            <div className={`h-18 ${fallbackBar}`} />
-            <div className={`h-18 ${fallbackBar}`} />
-            <div className={`h-18 ${fallbackBar}`} />
+          <div className="divide-y">
+            {[0, 1, 2].map((row) => (
+              <div key={row} className="grid h-[85px] content-center gap-2 max-[701px]:h-[72px]">
+                <div className="h-4 w-1/3 rounded bg-foreground/10" />
+                <div className="h-3 w-2/3 rounded bg-foreground/10" />
+              </div>
+            ))}
           </div>
-        </div>
+        </SplitIntro>
       );
     case "status":
       return (
@@ -132,13 +140,13 @@ function routeShellFor(pathname: string): RouteShell {
   return ROUTES.find((route) => route.catchAll)?.shell ?? "data";
 }
 
-function RouteFallback({ pathname }: { pathname: string }) {
-  const shell = routeShellFor(pathname);
+function RouteFallback({ shell }: { shell: RouteShell }) {
+  const fill = shell === "split-page" ? "flex flex-1 flex-col" : undefined;
   return (
-    <div role="status" aria-live="polite">
+    <div role="status" aria-live="polite" className={fill}>
       <span className="sr-only">Loading page</span>
       {shell === "none" ? null : (
-        <div aria-hidden="true">
+        <div aria-hidden="true" className={fill}>
           <FallbackBody shell={shell} />
         </div>
       )}
@@ -148,6 +156,7 @@ function RouteFallback({ pathname }: { pathname: string }) {
 
 export function AppLayout() {
   const location = useLocation();
+  const shell = routeShellFor(location.pathname);
   const routeTimerRef = useRef<{ path: string; start: number } | null>(null);
 
   useEffect(() => {
@@ -217,10 +226,10 @@ export function AppLayout() {
         id="main-content"
         role="main"
         tabIndex={-1}
-        // The landing band fills the space above the footer. On other routes
+        // Short pages fill the space above the footer. On other routes
         // keep the footer below the fold while lazy content loads.
         className={
-          location.pathname === "/"
+          shell === "landing" || shell === "split-page"
             ? "flex flex-1 flex-col outline-hidden"
             : "min-h-[calc(100svh-4rem)] flex-1 outline-hidden print:min-h-0"
         }
@@ -229,7 +238,7 @@ export function AppLayout() {
           key={location.pathname}
           scope={`route:${location.pathname}`}
         >
-          <Suspense fallback={<RouteFallback pathname={location.pathname} />}>
+          <Suspense fallback={<RouteFallback shell={shell} />}>
             <Outlet />
           </Suspense>
         </ErrorBoundary>

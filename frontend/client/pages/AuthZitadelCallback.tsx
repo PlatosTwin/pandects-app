@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { PageShell } from "@/components/PageShell";
-import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { LegalAcceptancePrompt } from "@/components/auth/LegalAcceptancePrompt";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
@@ -190,14 +189,14 @@ export default function AuthZitadelCallback() {
       description={state.kind === "working" ? "Completing your account sign-in." : undefined}
     >
       {state.kind === "working" ? (
-        <Card className="p-6">
+        <div className="border-t pt-6">
           <div className="flex items-center gap-3 text-sm text-muted-foreground" role="status" aria-live="polite">
             <LoadingSpinner size="md" aria-label="Signing in" />
             {wakePending ? AUTH_WAKEUP_MESSAGE : "Finishing sign-in…"}
           </div>
-        </Card>
+        </div>
       ) : state.kind === "error" ? (
-        <Card className="p-6">
+        <div className="border-t pt-6">
           <div className="grid gap-4" role="alert">
             <div className="text-sm text-muted-foreground">
               {shouldHandleAuthWakeupMessage(state.message) ? AUTH_WAKEUP_MESSAGE : state.message}
@@ -206,7 +205,7 @@ export default function AuthZitadelCallback() {
               Back to sign in
             </Button>
           </div>
-        </Card>
+        </div>
       ) : (
         <LegalAcceptancePrompt
           email={state.email}

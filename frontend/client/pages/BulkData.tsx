@@ -2,6 +2,7 @@ import { ArrowDownToLine, ArrowUpRight, Check, Copy, FileJson, Terminal } from "
 import { PageHeader } from "@/components/PageHeader";
 import { SectionHeader } from "@/components/SectionHeader";
 import { SplitIntro } from "@/components/SplitIntro";
+import "@/components/data-access.css";
 import { formatDumpSize } from "@/lib/format-utils";
 import { API_BASE_URL } from "@/lib/api-config";
 import { getDocsUrl } from "@/lib/docs-url";

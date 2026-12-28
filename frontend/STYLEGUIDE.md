@@ -12,10 +12,17 @@ the database download third. Search stays in the navigation. The deep blue
 band belongs to the yearly chart and release history. Other pages use quiet
 dividers, navy links and occasional vermilion figures on warm white.
 
-Use the shared `data-access` class for the home and download action lists.
-Each row has an icon, a label and detail, and one trailing arrow or action.
-Rows are at least 85px tall on desktop and 72px on phones. The home columns
-stack at 700px. Keep the year control operable with a keyboard and touch.
+Use `SplitIntro` when the page pairs a short introduction with actions or
+figures. Home, About, Bulk Data, Feedback and Support share the same frame.
+The right column has a quiet blue-gray tint. At 820px and below, it moves
+under the introduction. Keep the route's loading layout in sync with this
+frame through the `shell` property in `client/lib/routes.tsx`.
+
+Use `ActionLink` for external actions and `data-access` for other actions in
+the same list. Each row has an icon, a label, supporting text and one
+trailing arrow or action. Separate adjacent rows with a single line.
+Rows are at least 85px tall on desktop and 72px on phones. Keep the year
+control operable with a keyboard and touch.
 
 ## Typography
 
@@ -186,15 +193,15 @@ the same frame across routes. Keep each layout on a single reading measure.
 
 | `layout` | Content width | Use for |
 |----------|---------------|---------|
-| `docs` | 720px; with `toc`, a sticky 240px TOC column on the left (lg+) | About, legal, Sources & Methods, XML schema, support |
-| `data` | The full frame | Tables, charts, dashboards, account |
+| `docs` | 720px with an optional sticky 240px contents column on the left (lg+) | About, Sources & Methods and XML Schema use contents. Legal pages keep a single column. |
+| `data` | The full frame | Tables, charts, dashboards and operating costs |
+| `settings` | `max-w-4xl` | Account |
 | `form` | `max-w-md`, left-aligned under the h1 | Sign in, sign up, password reset, consent |
 
-Props: `layout`, `eyebrow?`, `title?`, `description?`, `actions?`, `toc?`
-(docs only), `className?`, `contentClassName?`. The `size` and `subtitle`
-props are deprecated; `size` without `layout` still renders the old centered
-frame for pages not migrated yet (Taxonomy, AgreementIndex, the Zitadel
-callback, the full-bleed Favorites view).
+Use `PageHeader` once at the top of the page. For split pages it belongs
+in the first column. For other pages, pass `title`, `description` and any
+`actions` to `PageShell`. Use a single divider before sign-in and consent
+forms. Keep the controls and any warnings visible together.
 
 ## Elevation and motion
 
@@ -247,7 +254,8 @@ on them, and on any bordered, rounded `bg-card` surface with no shadow.
 | `PageHeader` | `components/PageHeader.tsx` | `eyebrow?`, `title`, `description?`, `actions?`, `titleId?` |
 | `Eyebrow` | `components/ui/eyebrow.tsx` | `asChild?` + HTML attrs; also `eyebrowClassName` |
 | `SectionHeader` | `components/SectionHeader.tsx` | `title`, `id`, `description?`, `actions?`, `number?` (opt-in chip; avoid) |
-| `FactCard` | `components/FactCard.tsx` | `icon?`, `eyebrow?`, `title`, `description?`, `href?` (router path, `http(s)`, or `mailto:`), `titleAs?` |
+| `SplitIntro` | `components/SplitIntro.tsx` | Two children. Use `standalone` when the introduction fills the page. |
+| `ActionLink` | `components/ActionLink.tsx` | `icon`, `title`, `description`, `href`, `onClick?` |
 | `ChartPanel` | `components/ChartPanel.tsx` | `title`, `description?`, `controls?`, `children` (chart), `footnote?`, `mobileExpand?` (`true` or a render fn for the modal), `titleAs?`, `id?` |
 | `SegmentedControl` | `components/ui/segmented-control.tsx` | `value`, `onValueChange`, `options: {value, label, disabled?}[]`, `aria-label`, `size?: "sm" \| "default"` |
 | `Tabs` | `components/ui/tabs.tsx` | Radix tabs with the same pill look as `SegmentedControl`. The list is as wide as its labels; never stretch it across the page (`w-full`, `grid-cols-N`). Both lists scroll sideways and clip anything drawn outside them, so their items use an inset focus ring (`ring-inset`, no ring offset). |

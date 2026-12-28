@@ -5,6 +5,7 @@ import {
   ROUTE_DEFINITION_BY_PATH,
 } from "../../shared/route-manifest.mjs";
 import { PRERENDER_COMPONENTS } from "../../prerender/components";
+import { renderPage } from "../../prerender/entry";
 import { ROUTES, STATIC_ROUTE_PATHS } from "./routes";
 
 // The software license page imports the repo-root LICENSE.md, which the test
@@ -39,5 +40,18 @@ describe("routes ↔ manifest cross-check", () => {
     expect(Object.keys(PRERENDER_COMPONENTS).sort()).toEqual(
       PRERENDER_ROUTES.map((route) => route.pathname).sort(),
     );
+  });
+
+  it("keeps split and contents layouts aligned with their loading screens", () => {
+    for (const { pathname } of PRERENDER_ROUTES) {
+      const shell = ROUTES.find((route) => route.path === pathname)?.shell;
+      const html = renderPage(pathname);
+      const split = html.includes('class="split-intro');
+      expect(split, pathname).toBe(shell === "landing" || shell === "split" || shell === "split-page");
+      expect(html.includes("split-standalone"), pathname).toBe(shell === "split-page");
+      if (!split && html.includes('aria-label="On this page"')) {
+        expect(shell, pathname).toBe("docs-toc");
+      }
+    }
   });
 });

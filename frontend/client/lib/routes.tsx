@@ -31,6 +31,8 @@ export interface RouteEntry {
  */
 export type RouteShell =
   | "landing"
+  | "split"
+  | "split-page"
   | "data"
   | "docs"
   | "docs-toc"
@@ -68,7 +70,7 @@ export const ROUTES: ReadonlyArray<RouteEntry> = [
     component: lazyPage(() => import("@/pages/TransactionStructure")),
     shell: "docs",
   },
-  { path: "/bulk-data", component: lazyPage(() => import("@/pages/BulkData")) },
+  { path: "/bulk-data", component: lazyPage(() => import("@/pages/BulkData")), shell: "split" },
   {
     path: "/agreement-index",
     component: lazyPage(() => import("@/pages/AgreementIndex")),
@@ -81,7 +83,7 @@ export const ROUTES: ReadonlyArray<RouteEntry> = [
   {
     path: "/xml-schema",
     component: lazyPage(() => import("@/pages/XmlSchema")),
-    shell: "docs",
+    shell: "docs-toc",
   },
   { path: "/taxonomy", component: lazyPage(() => import("@/pages/Taxonomy")) },
   {
@@ -95,17 +97,17 @@ export const ROUTES: ReadonlyArray<RouteEntry> = [
   {
     path: "/about",
     component: lazyPage(() => import("@/pages/About")),
-    shell: "docs",
+    shell: "split",
   },
   {
     path: "/feedback",
     component: lazyPage(() => import("@/pages/Feedback")),
-    shell: "docs",
+    shell: "split-page",
   },
   {
     path: "/support",
     component: lazyPage(() => import("@/pages/Support")),
-    shell: "docs",
+    shell: "split",
   },
   {
     path: "/login",
