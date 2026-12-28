@@ -206,7 +206,9 @@ def _sections_interpretation_payload(
     if taxonomy_filters:
         notes.extend(TAXONOMY_FILTER_NOTES)
     if total_count_is_approximate:
-        if count_method == "fulltext_candidate_count":
+        if count_method == "filtered_lower_bound":
+            notes.append("The count timed out. The total is a lower bound. Follow has_next to page through matches.")
+        elif count_method == "fulltext_candidate_count":
             notes.append(
                 "The text count is a stable upper bound from indexed all-term candidates; "
                 "use count_mode=exact when phrase-filtered pagination certainty matters."
@@ -486,7 +488,9 @@ def _section_total_count(
             count_method = "query_count"
         else:
             # An exact total was requested but is not affordable for this phrase.
-            # Report the estimate honestly rather than failing the whole search.
+            # EXPLAIN can report a single row for a FULLTEXT plan despite a full page.
+            if counted is not None and counted < unknown_total_floor:
+                counted = None
             total_count = counted if counted is not None else unknown_total_floor
             total_count_is_approximate = True
             count_method = "table_estimate" if counted is not None else "filtered_lower_bound"
@@ -501,7 +505,7 @@ def _section_total_count(
                 query=queries.text_count_query,
                 cache_key=f"{count_cache_key}:fulltext-candidates",
             )
-            if counted is None:
+            if counted is None or (not counted_exactly and counted < unknown_total_floor):
                 total_count = unknown_total_floor
                 total_count_is_approximate = True
                 count_method = "filtered_lower_bound"

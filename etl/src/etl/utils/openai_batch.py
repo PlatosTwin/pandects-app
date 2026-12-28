@@ -17,6 +17,8 @@ from openai import (
     RateLimitError,
 )
 
+from etl.utils.openai_responses import extract_output_text_from_batch_body as extract_output_text_from_batch_body
+
 if TYPE_CHECKING:
     from openai import OpenAI
     from openai.types import Batch, FileObject
@@ -112,32 +114,6 @@ def submit_jsonl_batch(
         sleep=sleep,
     )
     return input_file, batch
-
-
-def extract_output_text_from_batch_body(body: dict[str, Any]) -> str:
-    """Pull assistant message text from a Responses API body payload."""
-    output = body.get("output")
-    if not isinstance(output, list):
-        raise ValueError(f"Expected body.output to be a list, got {type(output).__name__}")
-
-    msg_blocks = [o for o in output if o.get("type") == "message"]
-    if not msg_blocks:
-        raise ValueError("No assistant message block in output.")
-
-    contents = msg_blocks[0].get("content")
-    if not isinstance(contents, list):
-        raise ValueError(
-            f"Expected message content to be a list, got {type(contents).__name__}"
-        )
-
-    text_items = [c for c in contents if isinstance(c, dict) and "text" in c]
-    if not text_items:
-        raise ValueError("Assistant message has no text content.")
-
-    raw_text = text_items[0]["text"]
-    if not isinstance(raw_text, str):
-        raise ValueError(f"Expected text to be a string, got {type(raw_text).__name__}")
-    return raw_text
 
 
 def read_openai_file_text(resp: Any) -> str:

@@ -12,6 +12,7 @@ import {
   notifyCsvTruncated,
   type CsvExportRows,
 } from "@/lib/csv-export";
+import { displayableTotal, type SearchCount } from "@/lib/search-count";
 import { logger } from "@/lib/logger";
 import { IS_SERVER_RENDER } from "@/lib/query-client";
 import { createEmptySearchFilters } from "@/lib/url-params";
@@ -24,15 +25,12 @@ type AnalyticsParams = NonNullable<Parameters<typeof trackEvent>[1]>;
 export type SearchAccessTier = "anonymous" | "user" | "api_key";
 
 /** The paged response every search endpoint returns (server snake_case). */
-export interface SearchPageResponse<TResult> {
+export interface SearchPageResponse<TResult> extends SearchCount {
   results: TResult[];
   access: { tier: SearchAccessTier; message?: string | null };
-  total_count: number;
-  total_count_is_approximate?: boolean;
   page: number;
   page_size: number;
   total_pages: number;
-  has_next: boolean;
   has_prev: boolean;
 }
 
@@ -553,6 +551,9 @@ export function useSearch<TResult>(config: SearchEndpointConfig<TResult>) {
     error,
     results,
     totalCount: response?.total_count ?? 0,
+    totalUnavailable: !!response && displayableTotal(
+      response, (response.page - 1) * response.page_size + results.length,
+    ) === null,
     totalCountIsApproximate: response?.total_count_is_approximate ?? false,
     totalPages: response?.total_pages ?? 0,
     hasNext: response?.has_next ?? false,

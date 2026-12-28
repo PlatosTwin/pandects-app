@@ -52,6 +52,24 @@ describe("fetchAllPagesForCsv", () => {
     expect(out.totalCount).toBe(999);
   });
 
+  it("never reports a page floor as the size of a partial export", async () => {
+    authFetch.mockImplementation(async () => ({
+      ok: true,
+      json: async () => ({
+        results: [1], total_count: 2, has_next: true, total_count_is_approximate: true,
+        count_metadata: { method: "filtered_lower_bound" },
+      }),
+    }));
+    const out = await fetchAllPagesForCsv<number>("v1/sections", "");
+    expect(out.totalCount).toBeNull();
+    expect(out.truncated).toBe(true);
+    notifyCsvTruncated(out.rows.length, out.totalCount, out.totalCountIsApproximate, false);
+    expect(toast).toHaveBeenLastCalledWith({
+      title: "Partial CSV export",
+      description: "The file holds the first 20 results. Narrow the filters to export the rest.",
+    });
+  });
+
   it("throws instead of silently exporting the current page", async () => {
     authFetch.mockResolvedValueOnce({ ok: false, status: 429, statusText: "Too Many" });
 

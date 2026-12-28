@@ -2,7 +2,7 @@
 
 The R2 client backs ``/v1/dumps`` (``dump_list_cached``) and ``/v1/changelog``
 (wired through ``ReferenceDataDeps``). The dump version is read from the public
-bulk host's ``latest.json`` before every request and surfaced as
+bulk host's verified serving marker and surfaced as
 ``X-Pandects-Dump-Hash`` and in payloads that carry ``dump_version``.
 """
 
@@ -12,6 +12,9 @@ import http.client
 import json
 import logging
 import os
+import re
+import time
+import urllib.error
 import urllib.request
 from collections.abc import Hashable, Iterable, Mapping
 from typing import Any, Protocol, TypedDict, cast
@@ -27,17 +30,21 @@ R2_BUCKET_NAME = "pandects-bulk"
 R2_ENDPOINT = "https://7b5e7846d94ee35b35e21999fc4fad5b.r2.cloudflarestorage.com"
 PUBLIC_BULK_BASE_URL = "https://bulk.pandects.org"
 
-LATEST_DUMP_MANIFEST_URL = f"{PUBLIC_BULK_BASE_URL}/dumps/latest.json"
+SERVING_VERSION_URL = f"{PUBLIC_BULK_BASE_URL}/serving/active.json"
+# The last verified production release before the first marker. On a missing
+# marker, accept only this hash, never an unverified newly promoted download.
+_BOOTSTRAP_SHA256 = "c6bb780060dce0ce4c6564ced53f1672fcd27480626c6b7276db1d1051f5088e"
 
 DUMPS_CACHE_TTL_SECONDS = int(os.environ.get("DUMPS_CACHE_TTL_SECONDS", "300"))
 DUMPS_MANIFEST_CACHE_TTL_SECONDS = int(os.environ.get("DUMPS_MANIFEST_CACHE_TTL_SECONDS", "1800"))
 _DUMPS_MANIFEST_CACHE_MAX_KEYS = 256
-DUMP_VERSION_CACHE_TTL_SECONDS = int(os.environ.get("DUMP_VERSION_CACHE_TTL_SECONDS", "3600"))
+# The restore script drains this cache before changing the database.
+DUMP_VERSION_CACHE_TTL_SECONDS = min(30, int(os.environ.get("DUMP_VERSION_CACHE_TTL_SECONDS", "30")))
 # How long to back off after a failed fetch. Without this, an outage of the
 # bulk host would make every request re-attempt the fetch and block on its
 # timeout — this hook runs before every request.
 DUMP_VERSION_FAILURE_TTL_SECONDS = int(
-    os.environ.get("DUMP_VERSION_FAILURE_TTL_SECONDS", "120")
+    os.environ.get("DUMP_VERSION_FAILURE_TTL_SECONDS", "30")
 )
 
 # The role of each file under dumps/, by suffix. Longest suffix first, so a
@@ -224,38 +231,55 @@ def dump_list_cached(deps: ReferenceDataDeps) -> list[dict[str, object]]:
     return dump_list
 
 
-def _read_latest_dump_manifest() -> bytes:
-    """The bulk host's ``latest.json``. Tests replace this (backend/tests/support/env.py)."""
-    req = urllib.request.Request(LATEST_DUMP_MANIFEST_URL, headers={"User-Agent": "pandects-api/1.0"})
+def _read_version(url: str) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": "pandects-api/1.0"})
     with urllib.request.urlopen(req, timeout=5) as resp:
         return cast(bytes, resp.read())
 
 
-@ttl_cached(DUMP_VERSION_CACHE_TTL_SECONDS, retry_none_after=DUMP_VERSION_FAILURE_TTL_SECONDS)
-def fetch_latest_dump_version() -> DumpVersionInfo | None:
-    """The active dump's hash and timestamp, or None when the host is unreachable.
-
-    A failed fetch serves the last good value (or None) for
-    ``DUMP_VERSION_FAILURE_TTL_SECONDS`` instead of retrying on every request.
-    """
+def _read_serving_version() -> bytes:
     try:
-        manifest = cast(object, json.loads(_read_latest_dump_manifest()))
+        # Bypass cached 404s as well as old versions during the restore window.
+        return _read_version(f"{SERVING_VERSION_URL}?read={time.time_ns()}")
+    except urllib.error.HTTPError as exc:
+        exc.close()
+        if exc.code != 404:
+            raise
+    # A first deployment should keep reporting the verified version. If a
+    # download has since been promoted, omit the hash until restore verifies it.
+    data = cast(object, json.loads(_read_version(f"{PUBLIC_BULK_BASE_URL}/dumps/latest.json")))
+    if isinstance(data, dict) and cast(dict[str, object], data).get("sha256") == _BOOTSTRAP_SHA256:
+        return json.dumps({**cast(dict[str, object], data), "state": "active"}).encode()
+    return b"null"
+
+
+# Do not retain stale results on fetch failure. A restore may have started
+# during the outage, so even the last known good hash is unsafe.
+@ttl_cached(min(DUMP_VERSION_CACHE_TTL_SECONDS, DUMP_VERSION_FAILURE_TTL_SECONDS))
+def fetch_latest_dump_version() -> DumpVersionInfo | None:
+    """Return the verified serving version, or omit it during restore or outage."""
+    try:
+        manifest = cast(object, json.loads(_read_serving_version()))
     except (OSError, ValueError, http.client.HTTPException):
         # urllib errors and timeouts are OSError, a bad body is ValueError, and a
         # broken HTTP exchange can raise http.client errors that are neither.
-        logger.warning("dump_version_fetch_failed url=%s", LATEST_DUMP_MANIFEST_URL, exc_info=True)
+        logger.warning("dump_version_fetch_failed url=%s", SERVING_VERSION_URL, exc_info=True)
         return None
     except Exception:
         # This runs before every request: no bad body (a RecursionError from
         # deeply nested JSON, say) may turn it into a 500 on every route.
-        logger.exception("dump_version_fetch_unexpected url=%s", LATEST_DUMP_MANIFEST_URL)
+        logger.exception("dump_version_fetch_unexpected url=%s", SERVING_VERSION_URL)
         return None
     if not isinstance(manifest, dict):
         return None
     manifest_map = cast(dict[str, object], manifest)
+    if manifest_map.get("state") != "active":
+        return None
     sha256_val = manifest_map.get("sha256")
     dump_ts_val = manifest_map.get("timestamp")
-    if not isinstance(sha256_val, str) or not isinstance(dump_ts_val, str):
+    if not isinstance(sha256_val, str) or not re.fullmatch(r"[a-f0-9]{64}", sha256_val):
+        return None
+    if not isinstance(dump_ts_val, str) or not dump_ts_val:
         return None
     return {"hash": sha256_val, "dump_ts": dump_ts_val}
 
@@ -305,7 +329,7 @@ __all__ = [
     "DUMP_VERSION_CACHE_TTL_SECONDS",
     "DUMP_VERSION_FAILURE_TTL_SECONDS",
     "DumpVersionInfo",
-    "LATEST_DUMP_MANIFEST_URL",
+    "SERVING_VERSION_URL",
     "PUBLIC_BULK_BASE_URL",
     "R2_BUCKET_NAME",
     "R2_ENDPOINT",

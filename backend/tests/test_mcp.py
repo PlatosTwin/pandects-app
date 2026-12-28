@@ -1981,6 +1981,49 @@ class McpTests(McpFixtureCase):
         self.assertEqual(absent_payload["returned_count"], 0)
         self.assertEqual(absent_payload["extraction_status"], "not_extracted")
 
+    def test_tax_tools_count_only_clauses_from_the_served_version(self):
+        def run(*statements: str) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                for sql in statements:
+                    conn.execute(text(sql))
+
+        # Version 1 has two tax clauses. Neither they nor its section labels
+        # can establish coverage when that version is no longer served.
+        run(
+            "INSERT INTO latest_sections_search_standard_ids (standard_id, section_uuid, agreement_uuid) "
+            "VALUES ('ma.old', '00000000-0000-0000-0000-000000000001', 'a1')",
+            "UPDATE xml SET latest = 0 WHERE agreement_uuid = 'a1' AND version = 1",
+            "INSERT INTO xml (agreement_uuid, xml, version, status, latest) "
+            "VALUES ('a1', '<document/>', 2, 'verified', 1)",
+        )
+        self.addCleanup(
+            run,
+            "DELETE FROM latest_sections_search_standard_ids WHERE standard_id = 'ma.old'",
+            "DELETE FROM xml WHERE agreement_uuid = 'a1' AND version = 2",
+            "UPDATE xml SET latest = 1, status = 'verified' WHERE agreement_uuid = 'a1' AND version = 1",
+        )
+        for state in ("superseded", "unverified"):
+            if state == "unverified":
+                run(
+                    "UPDATE xml SET latest = 0 WHERE agreement_uuid = 'a1' AND version = 2",
+                    "UPDATE xml SET latest = 1, status = NULL WHERE agreement_uuid = 'a1' AND version = 1",
+                )
+            for tool, args in (
+                ("search_tax_clauses", {"agreement_uuid": "a1", "count_mode": "exact"}),
+                ("get_agreement_tax_clauses", {"agreement_uuid": "a1"}),
+                ("get_section_tax_clauses", {"section_uuid": "00000000-0000-0000-0000-000000000001"}),
+            ):
+                with self.subTest(state=state, tool=tool):
+                    res = self._call_tool(tool, {**args, "page_size": 1}, scope="agreements:read")
+                    payload = res.get_json()["result"]["structuredContent"]
+                    self.assertEqual(payload["total_count"], 0)
+                    self.assertFalse(payload["has_next"])
+                    if tool == "search_tax_clauses":
+                        self.assertEqual(payload["results"], [])
+                    else:
+                        self.assertEqual(payload["clauses"], [])
+                        self.assertEqual(payload["extraction_status"], "not_extracted")
+
     def test_a_clause_family_label_proves_that_labeling_ran(self):
         # One labeling pass assigns the ma.* and the tax.* labels, so an agreement with
         # ma.* labels and no tax clause has none. A label of another form proves nothing.
@@ -2069,6 +2112,34 @@ class McpTests(McpFixtureCase):
         payload = res.get_json()["result"]["structuredContent"]
         self.assertIn("taxonomy='tax_clauses'", payload["coverage_note"])
         self.assertIn("tax_transfer", payload["coverage_note"])
+
+    def test_multiple_matching_labels_do_not_split_a_clause_across_pages(self):
+        def run(sql: str) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(text(sql))
+
+        run(
+            "INSERT INTO tax_clause_assignments (clause_uuid, standard_id, is_gold_label) "
+            "VALUES ('clause-a1-1', 'tax_treatment', 1)"
+        )
+        self.addCleanup(
+            run,
+            "DELETE FROM tax_clause_assignments WHERE clause_uuid = 'clause-a1-1' "
+            "AND standard_id = 'tax_treatment'",
+        )
+        for page in (1, 2):
+            response = self._call_tool(
+                "get_agreement_tax_clauses",
+                {"agreement_uuid": "a1", "page_size": 1, "page": page,
+                 "tax_standard_id": ["tax_transfer", "tax_treatment"]},
+                scope="agreements:read",
+            )
+            result = response.get_json()["result"]["structuredContent"]
+            self.assertEqual(result["total_count"], 2)
+            self.assertEqual(result["returned_count"], 1)
+            self.assertEqual(result["clauses"][0]["clause_uuid"], f"clause-a1-{page}")
+            if page == 1:
+                self.assertEqual(result["clauses"][0]["standard_ids"], ["tax_transfer", "tax_treatment"])
 
     def test_agreement_tax_clauses_paginate_and_filter(self):
         first = self._call_tool(
@@ -2826,6 +2897,15 @@ class McpTests(McpFixtureCase):
                 self.assertEqual(
                     interpretation["unrecognized_tax_standard_ids"], [clause_family_id]
                 )
+                self.assertEqual(payload["total_count"], 0)
+                self.assertIn("match no clauses", interpretation["notes"][0])
+                mixed = self._call_tool(
+                    tool, {**args, "tax_standard_id": [clause_family_id, "tax_transfer"]},
+                    scope="agreements:read",
+                ).get_json()["result"]["structuredContent"]
+                self.assertEqual(mixed["total_count"], 1)
+                rows = mixed["results"] if tool == "search_tax_clauses" else mixed["clauses"]
+                self.assertEqual([row["clause_uuid"] for row in rows], ["clause-a1-1"])
                 # The ma. prefix is called out so the agent knows which namespace it used.
                 self.assertTrue(
                     any("clause-family" in note for note in interpretation["notes"])

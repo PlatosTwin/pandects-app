@@ -1,5 +1,6 @@
 import { apiGet } from "@/lib/api/client";
 import { toast } from "@/hooks/use-toast";
+import { displayableTotal, type SearchCount } from "@/lib/search-count";
 import { formatCount } from "@/lib/format-utils";
 
 /** Page size requested while exporting; the API clamps it to the caller's tier max. */
@@ -9,16 +10,13 @@ export const CSV_EXPORT_MAX_ROWS = 2000;
 /** Upper bound on requests in one export (anonymous pages are only 10 rows). */
 export const CSV_EXPORT_MAX_PAGES = 20;
 
-interface PagedResponse<TRow> {
+interface PagedResponse<TRow> extends SearchCount {
   results: TRow[];
-  total_count: number;
-  total_count_is_approximate?: boolean;
-  has_next: boolean;
 }
 
 export interface CsvExportRows<TRow> {
   rows: TRow[];
-  totalCount: number;
+  totalCount: number | null;
   totalCountIsApproximate: boolean;
   truncated: boolean;
 }
@@ -35,7 +33,7 @@ export async function fetchAllPagesForCsv<TRow>(
   query: string,
 ): Promise<CsvExportRows<TRow>> {
   const rows: TRow[] = [];
-  let totalCount = 0;
+  let totalCount: number | null = null;
   let totalCountIsApproximate = false;
   let hasNext = true;
   let page = 1;
@@ -45,11 +43,9 @@ export async function fetchAllPagesForCsv<TRow>(
     params.set("page", String(page));
     params.set("page_size", String(CSV_EXPORT_PAGE_SIZE));
     const body = await apiGet<PagedResponse<TRow>>(endpoint, params);
-    if (page === 1) {
-      totalCount = body.total_count;
-      totalCountIsApproximate = body.total_count_is_approximate ?? false;
-    }
     rows.push(...body.results);
+    totalCount = displayableTotal(body, rows.length);
+    totalCountIsApproximate = body.total_count_is_approximate ?? false;
     hasNext = body.has_next && body.results.length > 0;
     page += 1;
   }
@@ -115,17 +111,19 @@ export function downloadCsvFile(
 /** Tell the user when an export holds fewer rows than the search matched. */
 export function notifyCsvTruncated(
   exported: number,
-  total: number,
+  total: number | null,
   approximate: boolean,
   isAnonymous: boolean,
 ): void {
-  const totalLabel = `${approximate ? "about " : ""}${formatCount(total)}`;
+  const totalLabel = total === null || total <= exported
+    ? ""
+    : ` of ${approximate ? "about " : ""}${formatCount(total)}`;
   const nextStep = isAnonymous
     ? `Sign in to export up to ${formatCount(CSV_EXPORT_MAX_ROWS)} rows.`
     : "Narrow the filters to export the rest.";
   toast({
     title: "Partial CSV export",
-    description: `The file holds the first ${formatCount(exported)} of ${totalLabel} results. ${nextStep}`,
+    description: `The file holds the first ${formatCount(exported)}${totalLabel} results. ${nextStep}`,
   });
 }
 

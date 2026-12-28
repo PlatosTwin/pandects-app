@@ -218,6 +218,23 @@ afterEach(() => {
 });
 
 describe("useSearch (sections)", () => {
+  it.each([
+    ["filtered_lower_bound", 2, true],
+    ["fulltext_candidate_count", 500, true],
+    ["table_estimate", 1, true],
+    ["table_estimate", 500, false],
+  ] as const)("checks whether %s with %i rows can be displayed", async (method, total, unavailable) => {
+    mockAuthFetch.mockResolvedValue(okResponse(sectionsResponse([sectionResult()], {
+      total_count: total, total_count_is_approximate: true, count_metadata: { method }, has_next: true,
+    })));
+    const { result } = renderHook(() => useSections(), { wrapper: createWrapper() });
+    await act(async () => {
+      await result.current.actions.performSearch({ resetPage: true });
+    });
+    await waitFor(() => expect(result.current.results).toHaveLength(1));
+    expect(result.current.totalUnavailable).toBe(unavailable);
+  });
+
   it("does not fetch until a search is committed; commit fetches and exposes results", async () => {
     mockAuthFetch.mockResolvedValue(
       okResponse(sectionsResponse([sectionResult()])),

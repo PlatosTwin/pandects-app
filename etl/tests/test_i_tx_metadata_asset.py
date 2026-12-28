@@ -20,17 +20,16 @@ from etl.defs.i_tx_metadata_asset import (
     _apply_offline_batch_output,
     _build_offline_counsel_lines,
     _build_offline_metadata_lines,
-    _counsel_offline_update_sql,
     _create_offline_batch,
     _run_offline_mode,
     _run_web_search_mode,
     _select_recent_pending_agreement_uuids_for_web_search,
-    _web_search_missing_core_metadata_sql,
     ingestion_cleanup_a_tx_metadata_offline_asset,
     ingestion_cleanup_a_tx_metadata_web_search_asset,
     regular_ingest_tx_metadata_web_search_asset,
     tx_metadata_asset,
 )
+from etl.utils.tx_metadata_sql import counsel_offline_update_sql, web_search_missing_core_metadata_sql
 from etl.domain.i_tx_metadata_offline import (
     build_offline_counsel_update_params,
     parse_offline_counsel_response_text,
@@ -482,7 +481,7 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
         }
 
     def test_web_search_missing_core_metadata_sql_is_consideration_aware(self) -> None:
-        sql = _web_search_missing_core_metadata_sql(alias="a")
+        sql = web_search_missing_core_metadata_sql(alias="a")
 
         self.assertIn("COALESCE(a.transaction_consideration, '') = 'cash'", sql)
         self.assertIn("NOT (a.transaction_price_cash IS NOT NULL AND TRIM(a.transaction_price_cash) <> '')", sql)
@@ -610,7 +609,7 @@ class TxMetadataProjectionRefreshTests(unittest.TestCase):
                 schema="pdx",
                 agreements_table="pdx.agreements",
                 batch=SimpleNamespace(output_file_id="file-1"),
-                update_sql=_counsel_offline_update_sql("pdx.agreements"),
+                update_sql=counsel_offline_update_sql("pdx.agreements"),
                 parse_response_text=parse_offline_counsel_response_text,
                 build_update_params=build_offline_counsel_update_params,
                 log_prefix="tx_metadata_asset (offline counsel)",

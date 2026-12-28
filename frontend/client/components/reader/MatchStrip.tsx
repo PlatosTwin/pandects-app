@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -37,6 +37,7 @@ export function MatchStrip({
   jumping = false,
   className,
 }: MatchStripProps) {
+  const location = useLocation();
   const canStep = total > 1 && Boolean(onPrevious && onNext);
   const position =
     total > 1 && index >= 0 ? `${index + 1} of ${total}${hasMore ? "+" : ""}` : null;
@@ -90,7 +91,9 @@ export function MatchStrip({
           size="sm"
           className="h-8 shrink-0 px-2 text-muted-foreground hover:text-foreground"
         >
-          <Link to={backHref}>Back to matches</Link>
+          <Link to={backHref} state={{ fromReader: location.pathname + location.search }}>
+            Back to matches
+          </Link>
         </Button>
       ) : null}
       <Button

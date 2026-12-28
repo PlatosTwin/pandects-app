@@ -49,11 +49,11 @@ Check `access.tier` in this response. It should be `api_key`. Anonymous requests
 
 ## Data provenance
 
-When the API can read the latest dump manifest, it returns the dump's SHA-256 hash in the `X-Pandects-Dump-Hash` header. Save the hash with your results to identify the release.
+The `X-Pandects-Dump-Hash` header identifies the public dump that matches the verified API database. A newer download may be available while the database is being updated. Save the hash with your results to identify the release.
 
 Four endpoints also include `dump_version.hash` and `dump_version.dump_ts` in the JSON response by default: `/v1/sections`, `/v1/agreements`, `/v1/search/agreements` and `/v1/tax-clauses`. Pass `include_dump=false` to omit the body field. This leaves the header unchanged.
 
-If the manifest is unavailable, both the header and the body field can be absent. A successful response alone does not identify the release. See [Request Patterns](./request-patterns.md#track-data-provenance-across-requests) for a command that prints the header.
+During a restore or when the release cannot be verified, both the header and the body field can be absent. A successful response alone does not identify the release. See [Request Patterns](./request-patterns.md#track-data-provenance-across-requests) for a command that prints the header.
 
 ## For LLMs and agents
 

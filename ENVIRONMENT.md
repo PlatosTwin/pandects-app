@@ -61,8 +61,8 @@ All values are seconds unless the name says otherwise.
 | `NAICS_TTL_SECONDS` | NAICS list cache. | `21600` |
 | `DUMPS_CACHE_TTL_SECONDS` | Bulk dump list cache. | `300` |
 | `DUMPS_MANIFEST_CACHE_TTL_SECONDS` | Bulk dump manifest cache. | `1800` |
-| `DUMP_VERSION_CACHE_TTL_SECONDS` | Active dump version cache. | `3600` |
-| `DUMP_VERSION_FAILURE_TTL_SECONDS` | Back-off after a failed dump version fetch. | `120` |
+| `DUMP_VERSION_CACHE_TTL_SECONDS` | Verified API version cache, capped at 30 seconds before restores. | `30` |
+| `DUMP_VERSION_FAILURE_TTL_SECONDS` | Back-off limit for the version cache, including failed reads. | `30` |
 | `CHANGELOG_CACHE_TTL_SECONDS` | `/v1/changelog` cache. | `300` |
 | `CHANGELOG_JSON_URL` | Source of the changelog that the MCP capabilities tool reads. | the public `dumps/changelog.json` URL |
 | `MCP_CHANGELOG_FETCH` | `0` turns off that fetch. The tests set `0`. | `1` |
@@ -205,8 +205,9 @@ Test switch: `REGEN_READER_CONTRACT=1` rewrites the expected fixture of `etl/tes
 |---|---|---|---|
 | `MARIADB_HOST`, `MARIADB_PORT`, `MARIADB_USER`, `MARIADB_PASSWORD` | Source or target database. For `restore_prod.sh`, `MARIADB_PASSWORD` is a secret on the `pandects-bulk` app, not a shell value. | port `3306` | password: yes |
 | `MARIADB_DATABASE` | Database name. `push_to_r2.sh` requires it; its `pdx` fallback comes after that check. `restore_prod.sh` passes `pdx` to the restore machine. | none | no |
-| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Cloudflare R2 credentials. | none | yes |
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Cloudflare R2 credentials for publishing and updating the serving marker on the maintainer machine. The restore machine uses read access. | none | yes |
 | `MYDUMPER_THREADS`, `MYDUMPER_ROWS` | Dump tuning in `push_to_r2.sh`. | `6` and `100000` | no |
+| `EXPECTED_PUBLIC_SHA256` | Public dump hash pinned by the production restore preflight. | unset outside production restore | no |
 | `MYLOADER_THREADS` | Restore tuning. | `2` in `restore_from_r2.py`, `4` in `restore_prod.sh` | no |
 | `BULK_ARTIFACT_ROOT` | Folder for the dump files of `push_to_r2.sh` (several GB). | `/tmp/db_sync_artifacts` | no |
 | `DB_APP`, `BULK_APP` | Fly app names in `restore_prod.sh`. | `pandects-db`, `pandects-bulk` | no |

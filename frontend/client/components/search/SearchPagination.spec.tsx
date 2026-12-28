@@ -43,6 +43,15 @@ function jumpInput() {
 afterEach(cleanup);
 
 describe("SearchPagination", () => {
+  it("keeps Next and the actual range when the count is a lower bound", () => {
+    renderPagination({ currentPage: 2, pageSize: 25, rowCount: 25, totalCount: 51,
+      totalCountIsApproximate: true, totalUnavailable: true });
+    expect(screen.getByText("26–50")).toBeTruthy();
+    expect(screen.queryByText(/of about/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Page \d+$/ })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Next page" }).every(b => !b.hasAttribute("disabled"))).toBe(true);
+  });
+
   it("renders nothing without results", () => {
     renderPagination({ totalCount: 0 });
     expect(screen.queryByRole("navigation")).toBeNull();

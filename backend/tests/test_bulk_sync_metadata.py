@@ -532,6 +532,12 @@ class BulkSyncMetadataTests(unittest.TestCase):
             any("DROP DATABASE" in " ".join(call) for call in subprocess_calls)
         )
 
+    def test_promotion_race_is_rejected_before_downloading_or_resetting(self) -> None:
+        with patch.dict(_RESTORE_MODULE.os.environ, {"EXPECTED_PUBLIC_SHA256": "b" * 64}):
+            with self.assertRaisesRegex(ValueError, "changed after restore preflight"):
+                self._run_restore_backup(myloader_help="--directory dir\n--defaults-file path\n")
+        self.assertEqual(self._last_subprocess_calls, [["myloader", "--help"]])
+
     def test_restore_backup_aborts_before_drop_on_checksum_mismatch(self) -> None:
         help_text = "  --directory  Directory of the dump to import\n  --defaults-file  x\n"
         with self.assertRaisesRegex(Exception, "checksum mismatch"):
@@ -626,6 +632,7 @@ class BulkSyncMetadataTests(unittest.TestCase):
                 "manifest_version": _RESTORE_MODULE.MANIFEST_VERSION,
                 "logical_key": "logical_backups/backup_2026-04-10_12-00-00.tar.gz",
                 "logical_sha256": logical_sha256 or archive_sha256,
+                "public_dump_sha256": "a" * 64,
                 "public_tables": public_tables,
                 "private_restore_tables": private_tables,
                 "restore_tables": public_tables + private_tables,

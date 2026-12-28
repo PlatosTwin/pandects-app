@@ -456,7 +456,7 @@
     {
       "name": "search_tax_clauses",
       "title": "Search tax clauses",
-      "use_when": "Use for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values are ignored and reported under interpretation.unrecognized_tax_standard_ids — check for that block before reading an empty result as a real absence.",
+      "use_when": "Use for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values match no clauses. Check interpretation.unrecognized_tax_standard_ids before drawing conclusions from an empty result.",
       "required_scopes": [
         "agreements:read"
       ],
@@ -732,12 +732,12 @@
     },
     {
       "tool": "search_tax_clauses",
-      "use_when": "Use for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values are ignored and reported under interpretation.unrecognized_tax_standard_ids — check for that block before reading an empty result as a real absence.",
+      "use_when": "Use for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values match no clauses. Check interpretation.unrecognized_tax_standard_ids before drawing conclusions from an empty result.",
       "do_not_use_for": "Do not pass a clause-family standard_id (ma.*) here; this tool filters on the tax taxonomy (tax.* ids) via tax_standard_id."
     },
     {
       "tool": "search_tax_clauses",
-      "use_when": "Use for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values are ignored and reported under interpretation.unrecognized_tax_standard_ids — check for that block before reading an empty result as a real absence.",
+      "use_when": "Use for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values match no clauses. Check interpretation.unrecognized_tax_standard_ids before drawing conclusions from an empty result.",
       "do_not_use_for": "Do not use this tool as a source of normalized document-level facts; it returns extracted clause text and agreement metadata."
     },
     {
@@ -2248,7 +2248,7 @@
         "agreements:read"
       ],
       "pagination": "page",
-      "selection_hint": "Use for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values are ignored and reported under interpretation.unrecognized_tax_standard_ids — check for that block before reading an empty result as a real absence.",
+      "selection_hint": "Use for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values match no clauses. Check interpretation.unrecognized_tax_standard_ids before drawing conclusions from an empty result.",
       "negative_guidance": [
         "Do not pass a clause-family standard_id (ma.*) here; this tool filters on the tax taxonomy (tax.* ids) via tax_standard_id.",
         "Do not use this tool as a source of normalized document-level facts; it returns extracted clause text and agreement metadata."
@@ -4593,7 +4593,7 @@
           "description": "Agreement tax clause list.",
           "content": {
             "agreement_uuid": "a1",
-            "returned_count": 2,
+            "returned_count": 1,
             "extraction_status": "found",
             "extraction_note": "Tax-module clauses were extracted here.",
             "clauses": [
@@ -4830,7 +4830,7 @@
           "description": "Section tax clause list.",
           "content": {
             "section_uuid": "00000000-0000-0000-0000-000000000001",
-            "returned_count": 2,
+            "returned_count": 1,
             "extraction_status": "found",
             "extraction_note": "Tax-module clauses were extracted here.",
             "clauses": [

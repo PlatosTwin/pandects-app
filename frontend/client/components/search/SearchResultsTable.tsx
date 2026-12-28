@@ -29,6 +29,7 @@ import {
 
 export interface SearchResultsTableProps {
   searchResults: SearchResult[];
+  initialExpanded?: ReadonlySet<string>;
   /** 1-based position of the first row (for telemetry and labels). */
   startPosition: number;
   selectedResults: Set<string>;
@@ -241,8 +242,8 @@ function HeadingMatch({ item, props }: { item: SectionResultItem; props: SearchR
 }
 
 function SectionGroup({ group, props }: { group: SectionResultGroup; props: SearchResultsTableProps }) {
-  const [showMore, setShowMore] = useState(false);
-  const [showEmpty, setShowEmpty] = useState(false);
+  const [showMore, setShowMore] = useState(() => props.initialExpanded?.has(`more:${group.key}`) ?? false);
+  const [showEmpty, setShowEmpty] = useState(() => props.initialExpanded?.has(`empty:${group.key}`) ?? false);
   const first = group.lead?.result ?? group.empty[0]?.result;
   const moreCount = group.more.length;
   const emptyCount = group.empty.length;
@@ -261,6 +262,7 @@ function SectionGroup({ group, props }: { group: SectionResultGroup; props: Sear
           type="button"
           onClick={() => setShowMore((prev) => !prev)}
           aria-expanded={showMore}
+          data-expanded-result={showMore ? `more:${group.key}` : undefined}
           className="inline-flex items-center gap-1 font-medium text-primary hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ChevronDown className={cn("h-4 w-4 transition-transform", !showMore && "-rotate-90")} aria-hidden="true" />
@@ -276,6 +278,7 @@ function SectionGroup({ group, props }: { group: SectionResultGroup; props: Sear
           type="button"
           onClick={() => setShowEmpty((prev) => !prev)}
           aria-expanded={showEmpty}
+          data-expanded-result={showEmpty ? `empty:${group.key}` : undefined}
           className="text-muted-foreground hover:text-foreground hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         >
           {showEmpty

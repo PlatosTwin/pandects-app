@@ -11,7 +11,7 @@ Web-search mode: selects agreements with metadata=0 and target/acquirer set;
 uses Responses API with web_search; updates web-sourced fields only (not target,
 acquirer, deal_type) and sets metadata=1. An agreement searched before is selected
 again while consideration, public status or price is still empty, unless an agent's
-deal-details review recorded why those fields stay empty (`NULL_REASONS_KEY`).
+deal-details review recorded why those fields stay empty (`null_reasons`).
 
 Runs in batched mode only. Mode and batch size via PipelineConfig.
 """
@@ -75,10 +75,21 @@ from etl.utils.llm_models import (
 )
 from etl.utils.openai_batch import (
     COMPLETION_WINDOW,
-    extract_output_text_from_batch_body,
     poll_batch_until_terminal,
     read_openai_file_text,
     submit_jsonl_batch,
+)
+from etl.utils.openai_responses import (
+    extract_output_text_from_batch_body,
+    extract_response_usage,
+    extract_web_search_count,
+)
+from etl.utils.tx_metadata_sql import (
+    counsel_offline_update_sql,
+    metadata_offline_update_sql,
+    web_search_candidate_sql,
+    web_search_has_context_sql,
+    web_search_update_sql,
 )
 from etl.utils.batch_keys import agreement_batch_key
 from etl.utils.latest_sections_search import refresh_latest_sections_search
@@ -116,158 +127,6 @@ def _web_search_client() -> "OpenAI":
     The web-search loop does its own retries; SDK retries on top would multiply them.
     """
     return _oai_client().with_options(max_retries=0)
-
-
-def _has_text_sql(column_sql: str) -> str:
-    return f"{column_sql} IS NOT NULL AND TRIM({column_sql}) <> ''"
-
-
-def _web_search_missing_core_metadata_sql(*, alias: str = "a") -> str:
-    consideration_sql = f"{alias}.transaction_consideration"
-    price_total_sql = f"{alias}.transaction_price_total"
-    price_cash_sql = f"{alias}.transaction_price_cash"
-    price_stock_sql = f"{alias}.transaction_price_stock"
-    price_assets_sql = f"{alias}.transaction_price_assets"
-    target_type_sql = f"{alias}.target_type"
-    acquirer_type_sql = f"{alias}.acquirer_type"
-
-    has_consideration = _has_text_sql(consideration_sql)
-    has_total = _has_text_sql(price_total_sql)
-    has_cash = _has_text_sql(price_cash_sql)
-    has_stock = _has_text_sql(price_stock_sql)
-    has_assets = _has_text_sql(price_assets_sql)
-    has_target_type = _has_text_sql(target_type_sql)
-    has_acquirer_type = _has_text_sql(acquirer_type_sql)
-
-    mixed_component_count = (
-        f"(CASE WHEN {has_cash} THEN 1 ELSE 0 END + "
-        f"CASE WHEN {has_stock} THEN 1 ELSE 0 END + "
-        f"CASE WHEN {has_assets} THEN 1 ELSE 0 END)"
-    )
-
-    return (
-        f"NOT ({has_consideration})\n"
-        f"            OR NOT ({has_target_type})\n"
-        f"            OR NOT ({has_acquirer_type})\n"
-        f"            OR (\n"
-        f"                COALESCE({consideration_sql}, '') = 'cash'\n"
-        f"                AND (\n"
-        f"                    NOT ({has_cash})\n"
-        f"                    OR NOT ({has_total})\n"
-        f"                )\n"
-        f"            )\n"
-        f"            OR (\n"
-        f"                COALESCE({consideration_sql}, '') = 'stock'\n"
-        f"                AND (\n"
-        f"                    NOT ({has_stock})\n"
-        f"                    OR NOT ({has_total})\n"
-        f"                )\n"
-        f"            )\n"
-        f"            OR (\n"
-        f"                COALESCE({consideration_sql}, '') = 'mixed'\n"
-        f"                AND (\n"
-        f"                    {mixed_component_count} < 2\n"
-        f"                    OR NOT ({has_total})\n"
-        f"                )\n"
-        f"            )"
-    )
-
-
-# The key an agent's deal-details review (`python -m etl.agent review deal-details`) writes
-# into the stored `metadata_sources` JSON: field -> why it stays empty. Its presence means
-# the remaining empty fields were researched and have no public answer, so the web-search
-# step does not select the agreement again. It needs no column of its own.
-NULL_REASONS_KEY = "null_reasons"
-
-
-def _null_reasons_recorded_sql(*, alias: str = "a") -> str:
-    """True when an agent recorded why the agreement's remaining web-search fields are empty."""
-    return (
-        f"COALESCE(JSON_EXISTS({alias}.metadata_sources, '$.metadata_sources.{NULL_REASONS_KEY}'), 0) = 1"
-    )
-
-
-def _web_search_candidate_sql(*, alias: str = "a") -> str:
-    """The web-search step's default selection: never searched, or searched with core fields still open."""
-    return (
-        f"COALESCE({alias}.metadata, 0) = 0\n"
-        f"            OR (\n"
-        f"                COALESCE({alias}.metadata, 0) = 1\n"
-        f"                AND (\n"
-        f"                    {_web_search_missing_core_metadata_sql(alias=alias)}\n"
-        f"                )\n"
-        f"                AND NOT ({_null_reasons_recorded_sql(alias=alias)})\n"
-        f"            )"
-    )
-
-
-def _web_search_has_context_sql(*, alias: str = "a") -> str:
-    """The web-search step needs both party names, or the filing URL."""
-    return (
-        f"(\n"
-        f"              {alias}.target IS NOT NULL AND TRIM({alias}.target) <> ''\n"
-        f"              AND {alias}.acquirer IS NOT NULL AND TRIM({alias}.acquirer) <> ''\n"
-        f"            )\n"
-        f"            OR ({alias}.url IS NOT NULL AND TRIM({alias}.url) <> '')"
-    )
-
-
-def _web_search_update_sql(agreements_table: str) -> Any:
-    """The web-search write: every web-sourced column, the sources, and `metadata = 1`.
-
-    Writes only when a value differs, so a rerun with the same params changes no row.
-    """
-    return text(
-        f"""
-        UPDATE {agreements_table}
-        SET
-            transaction_consideration = :consideration,
-            transaction_price_cash = :price_cash,
-            transaction_price_stock = :price_stock,
-            transaction_price_assets = :price_assets,
-            transaction_price_rollover = :price_rollover,
-            transaction_price_buyer_owned = :price_buyer_owned,
-            transaction_price_total = :price_total,
-            target_type = :target_type,
-            acquirer_type = :acquirer_type,
-            target_pe = :target_pe,
-            acquirer_pe = :acquirer_pe,
-            target_industry = :target_industry,
-            acquirer_industry = :acquirer_industry,
-            announce_date = :announce_date,
-            close_date = :close_date,
-            deal_status = :deal_status,
-            attitude = :attitude,
-            purpose = :purpose,
-            metadata_sources = :metadata_sources,
-            metadata_uncited_fields = :metadata_uncited_fields,
-            metadata = 1
-        WHERE agreement_uuid = :uuid
-          AND (
-            NOT (transaction_consideration <=> :consideration)
-            OR NOT (transaction_price_cash <=> :price_cash)
-            OR NOT (transaction_price_stock <=> :price_stock)
-            OR NOT (transaction_price_assets <=> :price_assets)
-            OR NOT (transaction_price_rollover <=> :price_rollover)
-            OR NOT (transaction_price_buyer_owned <=> :price_buyer_owned)
-            OR NOT (transaction_price_total <=> :price_total)
-            OR NOT (target_type <=> :target_type)
-            OR NOT (acquirer_type <=> :acquirer_type)
-            OR NOT (target_pe <=> :target_pe)
-            OR NOT (acquirer_pe <=> :acquirer_pe)
-            OR NOT (target_industry <=> :target_industry)
-            OR NOT (acquirer_industry <=> :acquirer_industry)
-            OR NOT (announce_date <=> :announce_date)
-            OR NOT (close_date <=> :close_date)
-            OR NOT (deal_status <=> :deal_status)
-            OR NOT (attitude <=> :attitude)
-            OR NOT (purpose <=> :purpose)
-            OR NOT (metadata_sources <=> :metadata_sources)
-            OR NOT (metadata_uncited_fields <=> :metadata_uncited_fields)
-            OR NOT (metadata <=> 1)
-          )
-        """
-    )
 
 
 def _select_recent_pending_agreement_uuids_for_web_search(
@@ -567,44 +426,6 @@ def _persist_web_search_successes(
     return updated, validation_failures, refreshed
 
 
-def _extract_response_usage(resp: Any) -> Dict[str, int]:
-    usage = getattr(resp, "usage", None)
-    if usage is None:
-        raise ValueError("web-search response missing usage.")
-    if hasattr(usage, "model_dump"):
-        usage_obj = usage.model_dump()
-    elif isinstance(usage, dict):
-        usage_obj = usage
-    else:
-        raise TypeError("web-search response usage must be a dict-like object.")
-
-    extracted: Dict[str, int] = {}
-    for key in ("input_tokens", "output_tokens", "total_tokens"):
-        value = usage_obj.get(key)
-        if not isinstance(value, int):
-            raise TypeError(f"web-search response usage.{key} must be an integer.")
-        extracted[key] = value
-    return extracted
-
-
-def _extract_web_search_count(resp: Any) -> int:
-    output = getattr(resp, "output", None)
-    if output is None:
-        return 0
-    if not isinstance(output, list):
-        raise TypeError("web-search response output must be a list when present.")
-
-    search_count = 0
-    for item in output:
-        item_type = getattr(item, "type", None)
-        if item_type != "web_search_call":
-            continue
-        action = getattr(item, "action", None)
-        if getattr(action, "type", None) == "search":
-            search_count += 1
-    return search_count
-
-
 def _apply_offline_batch_output(
     context: AssetExecutionContext,
     engine: Any,
@@ -626,7 +447,7 @@ def _apply_offline_batch_output(
     out_content = client.files.content(ofid)
     out_text = read_openai_file_text(out_content)
     resolved_update_sql = (
-        _metadata_offline_update_sql(agreements_table)
+        metadata_offline_update_sql(agreements_table)
         if update_sql is None
         else update_sql
     )
@@ -678,40 +499,6 @@ def _apply_offline_batch_output(
                 refreshed_uuids.append(str(rid))
                 updated += 1
     return updated, parse_errors, refreshed_uuids, processed_uuids
-
-
-def _metadata_offline_update_sql(agreements_table: str) -> Any:
-    return text(
-        f"""
-        UPDATE {agreements_table}
-        SET
-            target = COALESCE(target, :target),
-            acquirer = COALESCE(acquirer, :acquirer),
-            deal_type = COALESCE(deal_type, :deal_type)
-        WHERE agreement_uuid = :uuid
-          AND (
-            NOT (target <=> COALESCE(target, :target))
-            OR NOT (acquirer <=> COALESCE(acquirer, :acquirer))
-            OR NOT (deal_type <=> COALESCE(deal_type, :deal_type))
-          )
-        """
-    )
-
-
-def _counsel_offline_update_sql(agreements_table: str) -> Any:
-    return text(
-        f"""
-        UPDATE {agreements_table}
-        SET
-            target_counsel = COALESCE(target_counsel, :target_counsel),
-            acquirer_counsel = COALESCE(acquirer_counsel, :acquirer_counsel)
-        WHERE agreement_uuid = :uuid
-          AND (
-            NOT (target_counsel <=> COALESCE(target_counsel, :target_counsel))
-            OR NOT (acquirer_counsel <=> COALESCE(acquirer_counsel, :acquirer_counsel))
-          )
-        """
-    )
 
 
 def _sync_counsel_mappings(
@@ -1545,7 +1332,7 @@ def _prepare_offline_metadata_batch(
         return {
             "batch_kind": OFFLINE_METADATA_BATCH_KIND,
             "batch_row": existing_batch,
-            "update_sql": _metadata_offline_update_sql(agreements_table),
+            "update_sql": metadata_offline_update_sql(agreements_table),
             "parse_response_text": parse_offline_tx_metadata_response_text,
             "build_update_params": build_offline_update_params,
             "log_prefix": log_prefix,
@@ -1578,7 +1365,7 @@ def _prepare_offline_metadata_batch(
     return {
         "batch_kind": OFFLINE_METADATA_BATCH_KIND,
         "batch_row": batch_row,
-        "update_sql": _metadata_offline_update_sql(agreements_table),
+        "update_sql": metadata_offline_update_sql(agreements_table),
         "parse_response_text": parse_offline_tx_metadata_response_text,
         "build_update_params": build_offline_update_params,
         "log_prefix": log_prefix,
@@ -1607,7 +1394,7 @@ def _prepare_offline_counsel_batch(
         return {
             "batch_kind": OFFLINE_COUNSEL_BATCH_KIND,
             "batch_row": existing_batch,
-            "update_sql": _counsel_offline_update_sql(agreements_table),
+            "update_sql": counsel_offline_update_sql(agreements_table),
             "parse_response_text": parse_offline_counsel_response_text,
             "build_update_params": build_offline_counsel_update_params,
             "log_prefix": log_prefix,
@@ -1641,7 +1428,7 @@ def _prepare_offline_counsel_batch(
     return {
         "batch_kind": OFFLINE_COUNSEL_BATCH_KIND,
         "batch_row": batch_row,
-        "update_sql": _counsel_offline_update_sql(agreements_table),
+        "update_sql": counsel_offline_update_sql(agreements_table),
         "parse_response_text": parse_offline_counsel_response_text,
         "build_update_params": build_offline_counsel_update_params,
         "log_prefix": log_prefix,
@@ -2065,7 +1852,7 @@ def _run_web_search_mode(
     candidate_filter_clause = (
         f"""
         (
-            {_web_search_candidate_sql(alias='a')}
+            {web_search_candidate_sql(alias='a')}
             {forced_candidate_clause}
         )
         """
@@ -2107,7 +1894,7 @@ def _run_web_search_mode(
           ON wf.agreement_uuid = a.agreement_uuid
         WHERE {candidate_filter_clause}
           AND (
-            {_web_search_has_context_sql(alias='a')}
+            {web_search_has_context_sql(alias='a')}
           )
           {scope_clause}
         ORDER BY
@@ -2203,8 +1990,8 @@ def _run_web_search_mode(
         if not isinstance(raw_text, str):
             raise _WebSearchRequestError("web-search output_text is not a string.", raw_payload=repr(raw_text))
         try:
-            usage = _extract_response_usage(resp)
-            search_count = _extract_web_search_count(resp)
+            usage = extract_response_usage(resp)
+            search_count = extract_web_search_count(resp)
             parsed_payload = parse_tx_metadata_response_text_web_search(raw_text)
         except Exception as exc:
             raise _WebSearchRequestError(
@@ -2220,7 +2007,7 @@ def _run_web_search_mode(
     token_totals = {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0}
     total_searches = 0
     searches_by_agreement: Dict[str, int] = {}
-    update_web_q = _web_search_update_sql(agreements_table)
+    update_web_q = web_search_update_sql(agreements_table)
     updated = 0
     skipped_due_to_error = 0
     refreshed_uuids: list[str] = []

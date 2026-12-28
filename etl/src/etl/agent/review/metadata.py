@@ -76,6 +76,7 @@ from etl.domain.i_tx_metadata_offline import (
 )
 from etl.domain.i_tx_metadata_schema import DEAL_TYPE_ALLOWED
 from etl.utils.latest_sections_search import refresh_latest_sections_search
+from etl.utils.tx_metadata_sql import counsel_offline_update_sql, metadata_offline_update_sql
 from etl.utils.notices_sections import (
     fetch_notices_sections,
     has_notices_section_sql,
@@ -632,11 +633,7 @@ class MetadataContract(Contract):
         manifest: dict[str, Any],
         log: ReviewLog,
     ) -> str:
-        from etl.defs.i_tx_metadata_asset import (
-            _counsel_offline_update_sql,
-            _metadata_offline_update_sql,
-            _sync_counsel_mappings,
-        )
+        from etl.defs.i_tx_metadata_asset import _sync_counsel_mappings
 
         schema = runtime.db.database
         agreements_table = f"{schema}.agreements"
@@ -654,12 +651,12 @@ class MetadataContract(Contract):
         changed = 0
         if metadata_allowed:
             meta = conn.execute(
-                _metadata_offline_update_sql(agreements_table), {"uuid": agreement_uuid, **judgment["metadata"]}
+                metadata_offline_update_sql(agreements_table), {"uuid": agreement_uuid, **judgment["metadata"]}
             )
             changed += int(meta.rowcount or 0)
         if counsel_allowed:
             counsel = conn.execute(
-                _counsel_offline_update_sql(agreements_table), {"uuid": agreement_uuid, **judgment["counsel"]}
+                counsel_offline_update_sql(agreements_table), {"uuid": agreement_uuid, **judgment["counsel"]}
             )
             changed += int(counsel.rowcount or 0)
         if "announce_date" in after:
