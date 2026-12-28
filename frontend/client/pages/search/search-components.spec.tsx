@@ -180,7 +180,7 @@ describe("SearchResultsTable (sections)", () => {
     }
   });
 
-  it("links to a folded heading without moving the lead or renumbering its matches", () => {
+  it("leads with the matching heading, keeps the first reference and retains original positions", () => {
     const props = renderSections([
       section({ section_uuid: "lead", section_title: "12.19 Parent Guarantee" }),
       section({ section_uuid: "def", section_title: "Section 1.1 Definitions" }),
@@ -191,7 +191,10 @@ describe("SearchResultsTable (sections)", () => {
     expect(screen.getByRole("heading", { name: "12.19 Parent Guarantee" })).toBeTruthy();
     fireEvent.click(shortcut);
     expect(props.onOpenAgreement).toHaveBeenCalledWith(expect.objectContaining({ id: "fee" }), 28);
-    fireEvent.click(screen.getByRole("button", { name: "Show all 3 matching sections" }));
+    expect(screen.getAllByRole("heading").map(h => h.textContent)).toEqual(["Reverse Termination Fee", "Parent Guarantee"]);
+    expect(screen.getAllByText("$185M")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: /Show 1 more section/ }));
+    expect(screen.getByRole("heading", { name: "Section 1.1 Definitions" })).toBeTruthy();
     expect(screen.queryByText("Heading match in this agreement")).toBeNull();
     expect(screen.getByRole("heading", { name: "Section 9.5 Reverse Termination Fee" })).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox", { name: /Select Section 9.5/ }));
@@ -237,7 +240,7 @@ describe("SearchResultsTable (sections)", () => {
       section({ section_uuid: "3", section_title: "Section 6.11 Intentionally Omitted", xml: "" }),
     ]);
     expect(screen.queryByRole("heading", { name: "Section 2" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "+1 more section from this deal" }));
+    fireEvent.click(screen.getByRole("button", { name: /Show 1 more section/ }));
     expect(screen.getByRole("heading", { name: "Section 2" })).toBeTruthy();
 
     expect(screen.queryByRole("heading", { name: /Intentionally Omitted/ })).toBeNull();
@@ -382,6 +385,44 @@ describe("TransactionResultsList (deals table)", () => {
     const details = screen.getByText("Why this matched").closest("td");
     expect(details?.colSpan).toBe(4);
   });
+
+  it("keeps the same party cells and wrapping when a deal opens", () => {
+    const target = "Alder Glass Holdings";
+    const acquirer = "Northline Group";
+    renderDeals({
+      results: [
+        deal({ target, acquirer, target_counsel: "Example Law" }),
+        deal({ agreement_uuid: "B" }),
+      ],
+    });
+    const [header, first, second] = screen.getAllByRole("row") as HTMLTableRowElement[];
+    expect(second.cells.length).toBe(header.cells.length);
+    const partyCells = () => [target, acquirer].map((name) =>
+      within(first).getByRole("cell", { name }).outerHTML,
+    );
+    const closed = partyCells();
+    fireEvent.click(within(first).getByRole("button", { name: `Show details for ${target}` }));
+    expect(partyCells()).toEqual(closed);
+    expect(screen.getByText("Why this matched").closest("td")?.colSpan).toBe(header.cells.length);
+  });
+
+  it("keeps phone selection and agreement actions separate from opening details", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    const props = renderDeals({ results: [deal({ transaction_price_total: 2_400_000_000 })] });
+    const list = screen.getByRole("list", { name: "Deals" });
+    expect(within(list).getByText("$2.4B")).toBeTruthy();
+    expect(within(list).getByText("Complete")).toBeTruthy();
+    expect(within(list).getByText("4 matches")).toBeTruthy();
+    expect(within(list).getByRole("link", { name: /Open agreement/ }).getAttribute("href")).toBe("/agreements/A#sec-1");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select all deals on this page" }));
+    fireEvent.click(within(list).getByRole("checkbox", { name: /Select Target Co/ }));
+    expect(props.onToggleSelectAll).toHaveBeenCalledOnce();
+    expect(props.onToggleResultSelection).toHaveBeenCalledWith("A");
+    expect(screen.queryByText("Why this matched")).toBeNull();
+    fireEvent.click(within(list).getByRole("button", { name: "Show details for Target Co" }));
+    expect(within(list).getByText("Why this matched")).toBeTruthy();
+    expect(within(list).getByRole("button", { name: "Hide details for Target Co" }).dataset.expandedResult).toBe("A");
+  });
 });
 
 describe("returning from an agreement", () => {
@@ -441,6 +482,8 @@ describe("returning from an agreement", () => {
     } else {
       const restored = await screen.findByRole("link", { name: "Open agreement" });
       await waitFor(() => expect(document.activeElement).toBe(restored));
+      expect(restored.closest("[data-returned]")).toBeTruthy();
+      expect(document.querySelectorAll("[data-returned]")).toHaveLength(1);
       expect(scrollBy).toHaveBeenCalledWith({ top: -240, behavior: "instant" });
     }
   });

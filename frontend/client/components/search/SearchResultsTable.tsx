@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, ChevronDown, Copy } from "lucide-react";
+import { ArrowRight, Bookmark, ChevronDown, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -12,6 +12,10 @@ import { useCopyToClipboard } from "@/components/ui/copy-button";
 import { FlagAsInaccurateButton } from "@/components/FlagAsInaccurateButton";
 import { StarButton } from "@/components/StarButton";
 import type { ResultsDensity } from "@/components/search/ResultsToolbar";
+import { useSavedExcerpts } from "@/hooks/use-saved-excerpts";
+import type { Favorite } from "@/lib/favorites-api";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { savedSpans } from "@/pages/search/saved-passages";
 import { useToast } from "@/hooks/use-toast";
 import { formatCompactCurrencyValue, formatEnumValue } from "@/lib/format-utils";
 import { splitSearchHeading } from "@/lib/section-heading";
@@ -29,6 +33,7 @@ import {
 
 export interface SearchResultsTableProps {
   searchResults: SearchResult[];
+  userId?: string;
   initialExpanded?: ReadonlySet<string>;
   /** 1-based position of the first row (for telemetry and labels). */
   startPosition: number;
@@ -90,18 +95,48 @@ function CopyMenu({ result, href, text }: { result: SearchResult; href: string; 
 
 interface SectionRowProps {
   item: SectionResultItem;
-  /** Lead rows show deal context; follow-on rows from the same deal skip it. */
-  variant: "lead" | "follow";
+  saved: readonly Favorite[];
   props: SearchResultsTableProps;
 }
 
-function SectionRow({ item, variant, props }: SectionRowProps) {
+function SavedLinks({ saved, href, onOpen }: {
+  saved: readonly Favorite[];
+  href: string;
+  onOpen: () => void;
+}) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button type="button" aria-label={`View saved excerpts in this section (${saved.length})`}
+          className="inline-flex min-h-7 items-center gap-1 rounded text-xs text-vermilion hover:text-primary">
+          <Bookmark className="size-4 fill-current" aria-hidden="true" />
+          {saved.length > 1 && saved.length}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" aria-label="Saved in this section" className="max-h-80 w-88 max-w-[90vw] overflow-y-auto p-0">
+        <h4 className="border-b px-4 py-3 font-semibold">Saved in this section</h4>
+        {saved.map(fav => (
+          <Link key={fav.id} to={href} state={{ readerExcerpt: fav.id }} onClick={onOpen}
+            className="block border-b px-4 py-3 text-sm wrap-anywhere last:border-b-0 hover:bg-muted">
+            <span className="line-clamp-4">{String(fav.context?.quote ?? "")}</span>
+            {fav.note && <span className="mt-1 line-clamp-2 text-muted-foreground">{fav.note}</span>}
+            <span className="mt-1 flex items-center gap-1 font-medium text-primary">
+              Open passage <ArrowRight className="size-4" aria-hidden="true" />
+            </span>
+          </Link>
+        ))}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function SectionRow({ item, saved, props }: SectionRowProps) {
   const { result, position, text, redacted, empty } = item;
   const { density = "comfy", highlightPattern, clauseTypePathByStandardId } = props;
   const href = props.getAgreementHref(result);
   const title = sectionTitleOf(result);
   const heading = splitSearchHeading(title);
-  const deal = result.metadata ?? {};
+  const spans = useMemo(() => savedSpans(item, saved), [item, saved]);
   const preferred = props.preferredTypeIds ?? [];
   // The tree path is the richer display; the server's leaf label covers ids
   // the tree doesn't have (or before it loads).
@@ -115,33 +150,15 @@ function SectionRow({ item, variant, props }: SectionRowProps) {
   const extraTypes = result.standard_id.filter((id) => pathFor(id)).length - 1;
   const onOpen = () => props.onOpenAgreement(result, position);
 
-  const meta =
-    variant === "lead" ? (
-      <MetaLine
-        items={[
-          result.year ? <span className="tabular-nums">{result.year}</span> : null,
-          <Parties target={result.target} acquirer={result.acquirer} />,
-          deal.transaction_price_total != null ? (
-            <span className="tabular-nums">{formatCompactCurrencyValue(deal.transaction_price_total)}</span>
-          ) : null,
-          deal.deal_status ? <span>{formatEnumValue(deal.deal_status)}</span> : null,
-          deal.deal_type ? <span>{formatEnumValue(deal.deal_type)}</span> : null,
-          result.verified ? <VerifiedBadge /> : null,
-        ]}
-      />
-    ) : (
-      <span className="text-xs">Same deal · {result.article_title?.trim() || "Section"}</span>
-    );
-
   return (
     <ResultRow
       density={density}
       selected={props.selectedResults.has(result.id)}
       onToggleSelected={() => props.onToggleResultSelection(result.id)}
       selectLabel={`Select ${title} (${result.target || "unknown target"})`}
-      meta={meta}
+      bookmark={saved.length ? <SavedLinks saved={saved} href={href} onOpen={onOpen} /> : null}
       marginLabel={heading.number}
-      className={density === "compact" ? undefined : variant === "lead" ? "py-6" : "py-4"}
+      className={density === "compact" ? "py-2" : "py-3"}
       title={
         <h3 className={cn("text-lg font-semibold leading-snug tracking-tight", density === "compact" && "text-base/5")}>
           <Link
@@ -210,135 +227,131 @@ function SectionRow({ item, variant, props }: SectionRowProps) {
         <ClampedText
           text={text}
           pattern={highlightPattern}
-          lines={variant === "lead" && density === "comfy" ? 6 : 3}
+          lines={density === "comfy" ? 4 : 3}
+          saved={spans}
+          expansionKey={`text:${result.id}`}
+          initialExpanded={props.initialExpanded?.has(`text:${result.id}`)}
         />
       )}
     </ResultRow>
   );
 }
 
-function HeadingMatch({ item, props }: { item: SectionResultItem; props: SearchResultsTableProps }) {
-  const { result, position } = item;
-  const heading = splitSearchHeading(sectionTitleOf(result));
+function DealLine({ result }: { result: SearchResult }) {
+  const deal = result.metadata ?? {};
   return (
-    <div className="ml-8 border-t border-border/60 pt-3 sm:ml-7">
-      <div className="text-xs text-muted-foreground">Heading match in this agreement</div>
-      <Link
-        className="group grid min-h-11 items-center py-2 text-sm font-medium text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring @2xl/sections:grid-cols-[4.5rem_minmax(0,1fr)]"
-        aria-label={sectionTitleOf(result)}
-        to={props.getAgreementHref(result)}
-        onClick={() => props.onOpenAgreement(result, position)}
-      >
-        {heading.number ? (
-          <span className="wrap-anywhere text-muted-foreground tabular-nums @2xl/sections:pr-3">{heading.number}</span>
-        ) : null}
-        <span className="flex min-w-0 items-center gap-2 wrap-anywhere @2xl/sections:col-start-2">
-          {heading.title}
-          <ArrowRight className="ml-auto h-4 w-4 shrink-0 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5" aria-hidden="true" />
-        </span>
-      </Link>
+    <div className="mb-1 ml-7 flex items-baseline gap-2 text-[13px] text-muted-foreground @2xl/sections:gap-0">
+      <span className="shrink-0 tabular-nums @2xl/sections:w-[4.5rem]">{result.year}</span>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+        <MetaLine items={[
+          <Parties target={result.target} acquirer={result.acquirer} />,
+          deal.transaction_price_total != null ? (
+            <span className="tabular-nums">{formatCompactCurrencyValue(deal.transaction_price_total)}</span>
+          ) : null,
+          deal.deal_status ? <span>{formatEnumValue(deal.deal_status)}</span> : null,
+          deal.deal_type ? <span>{formatEnumValue(deal.deal_type)}</span> : null,
+          result.verified ? <VerifiedBadge /> : null,
+        ]} />
+      </div>
     </div>
   );
 }
 
-function SectionGroup({ group, props }: { group: SectionResultGroup; props: SearchResultsTableProps }) {
+const NO_SAVES: readonly Favorite[] = [];
+
+function SectionGroup({ group, props, savedBySection }: {
+  group: SectionResultGroup;
+  props: SearchResultsTableProps;
+  savedBySection: Map<string, Favorite[]>;
+}) {
   const [showMore, setShowMore] = useState(() => props.initialExpanded?.has(`more:${group.key}`) ?? false);
   const [showEmpty, setShowEmpty] = useState(() => props.initialExpanded?.has(`empty:${group.key}`) ?? false);
   const first = group.lead?.result ?? group.empty[0]?.result;
-  const moreCount = group.more.length;
+  // A heading hit and its first reference make a useful pair at reading density.
+  const pair = props.density !== "compact" && props.highlightPattern && group.lead &&
+    (!props.matchMode || props.matchMode === "phrase") &&
+    sectionTitleOf(group.lead.result).search(props.highlightPattern) !== -1;
+  const shown = pair ? 1 : 0;
+  const moreCount = Math.max(0, group.more.length - shown);
   const emptyCount = group.empty.length;
-  // Link straight to a matching caption without changing result order or positions.
-  const { highlightPattern: pattern, matchMode = "phrase" } = props;
-  const matchesHeading = (item: SectionResultItem) =>
-    pattern && item.result.section_title && item.result.section_title.search(pattern) !== -1;
-  const shortcut = !showMore && matchMode === "phrase" && pattern && group.lead && !matchesHeading(group.lead)
-    ? group.more.find(matchesHeading)
-    : null;
-
-  const toggles = (
-    <div className="flex flex-wrap gap-x-4 gap-y-1 pb-3 pl-8 text-sm sm:pl-7">
-      {moreCount > 0 ? (
-        <button
-          type="button"
-          onClick={() => setShowMore((prev) => !prev)}
-          aria-expanded={showMore}
-          data-expanded-result={showMore ? `more:${group.key}` : undefined}
-          className="inline-flex items-center gap-1 font-medium text-primary hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <ChevronDown className={cn("h-4 w-4 transition-transform", !showMore && "-rotate-90")} aria-hidden="true" />
-          {showMore
-            ? `Hide ${moreCount} more ${moreCount === 1 ? "section" : "sections"}`
-            : shortcut
-              ? `Show all ${moreCount + 1} matching sections`
-              : `+${moreCount} more ${moreCount === 1 ? "section" : "sections"} from this deal`}
-        </button>
-      ) : null}
-      {emptyCount > 0 ? (
-        <button
-          type="button"
-          onClick={() => setShowEmpty((prev) => !prev)}
-          aria-expanded={showEmpty}
-          data-expanded-result={showEmpty ? `empty:${group.key}` : undefined}
-          className="text-muted-foreground hover:text-foreground hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {showEmpty
-            ? `Hide ${emptyCount === 1 ? "empty section" : "empty sections"}`
-            : `${emptyCount} empty ${emptyCount === 1 ? "section" : "sections"} hidden`}
-        </button>
-      ) : null}
-    </div>
+  const row = (item: SectionResultItem) => (
+    <SectionRow key={item.result.id} item={item} props={props}
+      saved={savedBySection.get(item.result.section_uuid) ?? NO_SAVES} />
   );
-
   return (
-    <li>
-      {group.lead ? (
-        <SectionRow item={group.lead} variant="lead" props={props} />
-      ) : first ? (
-        <div className="flex flex-wrap items-center gap-x-1.5 py-2.5 pl-8 text-sm text-muted-foreground sm:pl-7">
-          <MetaLine
-            items={[
-              first.year ? <span className="tabular-nums">{first.year}</span> : null,
-              <Parties target={first.target} acquirer={first.acquirer} />,
-            ]}
-          />
+    <li className={props.density === "compact" ? "py-3" : "py-4"}>
+      {first && <DealLine result={first} />}
+      {group.lead && row(group.lead)}
+      {group.more.slice(0, showMore ? undefined : shown).map(row)}
+      {showEmpty && group.empty.map(row)}
+      {(moreCount > 0 || emptyCount > 0) && (
+        <div className="ml-7 flex flex-wrap gap-x-4 gap-y-1 text-sm @2xl/sections:pl-[4.5rem]">
+          {moreCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowMore(prev => !prev)}
+              aria-expanded={showMore}
+              data-expanded-result={showMore ? `more:${group.key}` : undefined}
+              className="inline-flex min-h-9 items-center gap-1 font-medium text-primary hover:underline"
+            >
+              <ChevronDown className={cn("size-4", !showMore && "-rotate-90")} aria-hidden="true" />
+              {showMore ? "Hide" : "Show"} {moreCount} more {moreCount === 1 ? "section" : "sections"}
+              {!showMore && moreCount === 1 && (
+                <span className="line-clamp-1 min-w-0 text-left text-muted-foreground">
+                  · {sectionTitleOf(group.more[shown].result)}
+                </span>
+              )}
+            </button>
+          )}
+          {emptyCount > 0 && (
+            <button type="button" onClick={() => setShowEmpty(prev => !prev)}
+              aria-expanded={showEmpty}
+              data-expanded-result={showEmpty ? `empty:${group.key}` : undefined}
+              className="min-h-9 text-muted-foreground hover:text-foreground hover:underline">
+              {showEmpty
+                ? `Hide ${emptyCount === 1 ? "empty section" : "empty sections"}`
+                : `${emptyCount} empty ${emptyCount === 1 ? "section" : "sections"} hidden`}
+            </button>
+          )}
         </div>
-      ) : null}
-      {shortcut ? <HeadingMatch item={shortcut} props={props} /> : null}
-      {moreCount > 0 || emptyCount > 0 ? toggles : null}
-      {showMore || showEmpty ? (
-        <ul className="mb-3 divide-y divide-border border-t border-border">
-          {showMore
-            ? group.more.map((item) => (
-                <li key={item.result.id}>
-                  <SectionRow item={item} variant="follow" props={props} />
-                </li>
-              ))
-            : null}
-          {showEmpty
-            ? group.empty.map((item) => (
-                <li key={item.result.id}>
-                  <SectionRow item={item} variant="follow" props={props} />
-                </li>
-              ))
-            : null}
-        </ul>
-      ) : null}
+      )}
     </li>
   );
 }
 
-/** Section results: one group per run of hits from the same deal. */
-export function SearchResultsTable(props: SearchResultsTableProps) {
-  const { searchResults, startPosition } = props;
+function SectionResults({ props, saved = NO_SAVES }: { props: SearchResultsTableProps; saved?: readonly Favorite[] }) {
+  const { searchResults, startPosition, matchMode = "phrase", highlightPattern } = props;
   const groups = useMemo(
-    () => groupSectionResults(searchResults, startPosition),
-    [searchResults, startPosition],
+    () => groupSectionResults(searchResults, startPosition, matchMode === "phrase" ? highlightPattern : null),
+    [searchResults, startPosition, matchMode, highlightPattern],
   );
+  const savedBySection = useMemo(() => {
+    const map = new Map<string, Favorite[]>();
+    for (const fav of saved) {
+      const id = fav.context?.section_uuid;
+      if (typeof id !== "string" || typeof fav.context?.quote !== "string") continue;
+      const group = map.get(id) ?? [];
+      group.push(fav);
+      map.set(id, group);
+    }
+    return map;
+  }, [saved]);
   return (
     <ul aria-label="Section results" className="@container/sections divide-y divide-border border-b border-border">
-      {groups.map((group) => (
-        <SectionGroup key={group.key} group={group} props={props} />
+      {groups.map(group => (
+        <SectionGroup key={group.key} group={group} props={props} savedBySection={savedBySection} />
       ))}
     </ul>
   );
+}
+
+function PersonalResults({ userId, props }: { userId: string; props: SearchResultsTableProps }) {
+  const { data } = useSavedExcerpts(userId);
+  return <SectionResults props={props} saved={data} />;
+}
+
+export function SearchResultsTable(props: SearchResultsTableProps) {
+  return props.userId
+    ? <PersonalResults userId={props.userId} props={props} />
+    : <SectionResults props={props} />;
 }

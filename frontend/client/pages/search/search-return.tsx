@@ -65,16 +65,22 @@ export function SearchReturn({ returnPoint, children }: {
   useLayoutEffect(() => {
     if (!returnPoint) return;
     // Let the table measure visible columns and open its detail rows first.
+    let marked: HTMLElement | null = null;
     const frame = requestAnimationFrame(() => {
       if (!results.current) return;
       const links = readerLinks(results.current, returnPoint.reader);
       const original = links[returnPoint.index];
       const link = original?.getClientRects().length ? original : links.find((item) => item.getClientRects().length);
       if (!link) return;
+      marked = link.closest<HTMLElement>("[data-search-row]") ?? link.closest("tr");
+      marked?.setAttribute("data-returned", "");
       link.focus({ preventScroll: true });
       window.scrollBy({ top: link.getBoundingClientRect().top - returnPoint.top, behavior: "instant" });
     });
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      marked?.removeAttribute("data-returned");
+    };
   }, [returnPoint]);
 
   return <div ref={results} onClickCapture={remember}>{children}</div>;

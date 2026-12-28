@@ -4,12 +4,18 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { fetchAgreementMetadataBatch, fetchSectionDetailsBatch } from "@/components/favorites/api";
 import { FavoritesProvider } from "@/contexts/FavoritesContext";
 import * as api from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
 import SavedExcerpts from "./SavedExcerpts";
 
 const auth = vi.hoisted(() => ({ id: "reader" as string | null }));
+vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
+vi.mock("@/components/favorites/api", () => ({
+  fetchAgreementMetadataBatch: vi.fn(async () => ({})),
+  fetchSectionDetailsBatch: vi.fn(async () => ({})),
+}));
 vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => auth.id
     ? { status: "authenticated", user: { id: auth.id } }
@@ -66,6 +72,72 @@ afterEach(() => {
 });
 
 describe("Saved excerpts", () => {
+  it("groups by agreement, date and every assigned type without inflating the saved count", async () => {
+    vi.mocked(api.listFavorites).mockResolvedValueOnce([
+      { ...excerpt, context: { ...excerpt.context, section_title: "Section 9.5 Survival" } },
+      { ...excerpt, id: "f2", item_uuid: "selection-2", created_at: "2024-11-01",
+        context: { ...excerpt.context, quote: "Second passage" } },
+      { ...excerpt, id: "f3", item_uuid: "selection-3", created_at: "2024-11-01",
+        agreement_uuid: "a2", context: { agreement_uuid: "a2", target: "Alder", quote: "Front matter" } },
+    ]);
+    vi.mocked(fetchAgreementMetadataBatch).mockResolvedValueOnce({
+      a1: { agreement_uuid: "a1", year: 2021, target: "Acme", acquirer: "Buyer", transaction_price_total: null },
+    });
+    vi.mocked(fetchSectionDetailsBatch).mockResolvedValueOnce({
+      s1: {
+        section_uuid: "s1", agreement_uuid: "a1", section_title: "Survival", article_title: null, xml: null,
+        section_standard_id: ["survival", "remedies", "survival"],
+        standard_id_labels: { survival: "Survival Period", remedies: "Remedies" },
+      },
+    });
+    renderPage();
+    expect(await screen.findByText("2021")).toBeTruthy();
+    expect(screen.getByText("§9.5")).toBeTruthy();
+    expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(2);
+    expect(fetchAgreementMetadataBatch).toHaveBeenCalledExactlyOnceWith(["a1", "a2"]);
+    expect(fetchSectionDetailsBatch).toHaveBeenCalledExactlyOnceWith(["s1"]);
+
+    fireEvent.click(screen.getByRole("radio", { name: "By date" }));
+    const headings = () => screen.getAllByRole("heading", { level: 2 }).map((el) => el.textContent);
+    expect(headings()).toEqual(["Nov 02, 2024", "Nov 01, 2024"]);
+    fireEvent.click(screen.getByRole("radio", { name: "By clause type" }));
+    expect(headings()).toEqual(["No clause type", "Remedies", "Survival Period"]);
+    expect(screen.getAllByRole("blockquote")).toHaveLength(5);
+    expect(screen.getByText("3 saved")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Filter by clause type" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Remedies" }));
+    fireEvent.click(screen.getByRole("button", { name: "Done (1)" }));
+    expect(headings()).toEqual(["Remedies"]);
+    expect(screen.getByText("2 of 3 saved")).toBeTruthy();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "second" } });
+    expect(screen.getByRole("blockquote").textContent).toBe("Second passage");
+    fireEvent.click(screen.getByRole("radio", { name: "By agreement" }));
+    expect(screen.getByText("1 of 3 saved")).toBeTruthy();
+    expect(screen.getByRole("blockquote").textContent).toBe("Second passage");
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Front matter" } });
+    expect(screen.queryByRole("blockquote")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(screen.getAllByRole("blockquote")).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: "Filter by clause type" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Remedies" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Survival Period" }));
+    fireEvent.click(screen.getByRole("button", { name: "Done (2)" }));
+    expect(screen.getAllByRole("blockquote")).toHaveLength(2);
+    expect(fetchSectionDetailsBatch).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves excerpts from unavailable sections without treating them as unlabeled", async () => {
+    vi.mocked(fetchSectionDetailsBatch).mockResolvedValueOnce({ s1: null });
+    renderPage();
+    const byType = await screen.findByRole("radio", { name: "By clause type" });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Filter by clause type" })).toHaveProperty("disabled", false));
+    fireEvent.click(byType);
+    expect(screen.getByRole("heading", { name: "Clause type unavailable" })).toBeTruthy();
+    expect(screen.getByRole("blockquote").textContent).toBe(quote);
+    expect(screen.getByRole("link", { name: "Open passage" }).getAttribute("href")).toContain("focusSectionUuid=s1");
+  });
+
   it("keeps the full text out of the source URL, copies only the quote and searches locally", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", { clipboard: { writeText } });

@@ -9,10 +9,11 @@ import {
   type ReactElement,
 } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { SlidersHorizontal } from "lucide-react";
+import { PanelLeftOpen, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { ResultsToolbar, type ResultsDensity } from "@/components/search/ResultsToolbar";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useAuth } from "@/hooks/use-auth";
@@ -40,6 +41,7 @@ import type { SearchResult } from "@shared/sections";
 import type { TaxClauseSearchResult } from "@shared/tax-clauses";
 import type { TransactionSearchResult } from "@shared/transactions";
 
+import "./search/search.css";
 import { useSearchState } from "./search/use-search-state";
 import { SearchReturn, useSearchReturn } from "./search/search-return";
 import { keywordHighlightPattern } from "./search/Highlight";
@@ -93,7 +95,10 @@ function readDensity(): ResultsDensity {
  */
 export default function Search() {
   const hydrated = useHydrated();
-  const { status: authStatus } = useAuth();
+  const { status: authStatus, user } = useAuth();
+  const mobile = useIsMobile();
+  const [collapsed, setCollapsed] = useState(false);
+  const workspace = useRef<HTMLDivElement>(null);
   const location = useLocation();
   const navigate = useNavigate();
   // Stored preferences load after hydration: the prerendered HTML has the
@@ -140,6 +145,24 @@ export default function Search() {
     onKeywordSubmit, goToPage, changePageSize, sortResults, toggleSortDirection, onTableSort, beyondGuestLimit,
   } = useSearchState(sectionTree, filterOptions.isLoading);
   const returnPoint = useSearchReturn();
+  const compact = mobile && active.hasSearched && !editingQuery;
+  useEffect(() => {
+    const root = workspace.current;
+    if (!root || !compact || mobileFiltersOpen) return;
+    let last = window.scrollY;
+    const scroll = () => {
+      const top = Math.max(0, window.scrollY);
+      if (top > 64 && Math.abs(top - last) < 14) return;
+      root.toggleAttribute("data-receded", top > 120 && top > last);
+      last = top;
+    };
+    window.addEventListener("scroll", scroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", scroll);
+      root.removeAttribute("data-receded");
+    };
+  }, [compact, mobileFiltersOpen, location.search]);
+
   const pickerTree = useMemo(() => withoutNodes(clauseTree, UNLABELED_GROUP_IDS), [clauseTree]);
   const clauseTypePathById = useMemo(() => indexClauseTypePaths(sectionTree), [sectionTree]);
 
@@ -233,6 +256,7 @@ export default function Search() {
         <SearchResultsTable
           initialExpanded={returnPoint?.expanded}
           searchResults={sectionSearch.results}
+          userId={authStatus === "authenticated" ? user?.id : undefined}
           startPosition={startPosition}
           selectedResults={sectionSearch.selectedResults}
           onToggleResultSelection={sectionSearch.actions.toggleResultSelection}
@@ -330,18 +354,26 @@ export default function Search() {
 
   const mobileFiltersButtonRef = useRef<HTMLButtonElement>(null);
   const mobileFilters = (
+    <>
+    {collapsed && (
+      <Button type="button" variant="ghost" size="sm" className="hidden gap-2 lg:inline-flex"
+        onClick={() => setCollapsed(false)} aria-label="Expand filters">
+        <PanelLeftOpen aria-hidden="true" /> Filters{railCount ? ` (${railCount})` : ""}
+      </Button>
+    )}
     <Button
       ref={mobileFiltersButtonRef}
       type="button"
-      variant="outline"
+      variant={mobile ? "ghost" : "outline"}
       size="sm"
-      className="h-9 gap-2 lg:hidden"
+      className="h-11 gap-1.5 px-1 text-[13px] md:h-9 md:px-3 lg:hidden"
       onClick={() => setMobileFiltersOpen(true)}
       aria-haspopup="dialog"
     >
       <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
       Filters{railCount > 0 ? ` (${railCount})` : ""}
     </Button>
+    </>
   );
 
   const keywordCapped = keywordApplied ? MAX_KEYWORD_SEARCH_PAGE : undefined;
@@ -380,7 +412,7 @@ export default function Search() {
   return (
     // overflow-x-clip, not -hidden: "hidden" makes this a scroll container,
     // which stops the sticky query bar, filter rail and results header from sticking.
-    <div className="w-full overflow-x-clip" style={style}>
+    <div ref={workspace} className="search-workspace w-full overflow-x-clip" style={style}>
       <SearchQueryBar
         ref={barRef}
         mode={mode}
@@ -425,9 +457,9 @@ export default function Search() {
       {/* A full-bleed workspace, not the app frame: the filter rail sits flush
           against the screen edge and the results take the rest. */}
       <div className="flex min-h-[calc(100vh-4rem)]">
-        {hydrated ? (
+        {collapsed ? null : hydrated ? (
           <Suspense fallback={<SearchSidebarFallback />}>
-            <SearchSidebar {...sidebarProps} />
+            <SearchSidebar {...sidebarProps} onCollapse={() => setCollapsed(true)} />
           </Suspense>
         ) : (
           <SearchSidebarFallback />
@@ -464,7 +496,7 @@ export default function Search() {
               onDensityChange={onDensityChange}
             />
           }
-          chips={<SearchActiveFilters chips={chips} onRemove={patchFilters} onClearAll={clearAll} />}
+          chips={!mobile && <SearchActiveFilters chips={chips} onRemove={patchFilters} onClearAll={clearAll} />}
           selectPage={pageSelection}
           isAnonymous={isAnonymous}
           onDownloadAll={() => downloadCsv("all")}
@@ -508,7 +540,7 @@ export default function Search() {
           <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
             <SheetTitle className="text-base">Filters{railCount > 0 ? ` (${railCount})` : ""}</SheetTitle>
             <SheetDescription className="sr-only">Filters apply as you change them.</SheetDescription>
-            {chips.length > 0 ? (
+            {!mobile && chips.length > 0 ? (
               <button
                 type="button"
                 onClick={clearAll}
@@ -519,6 +551,11 @@ export default function Search() {
             ) : null}
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            {mobile && chips.length > 0 && (
+              <div className="border-b border-border px-4 py-3">
+                <SearchActiveFilters chips={chips} onRemove={patchFilters} onClearAll={clearAll} />
+              </div>
+            )}
             {hydrated && mobileFiltersOpen ? (
               <Suspense fallback={<SearchSidebarFallback variant="sheet" />}>
                 <SearchSidebar {...sidebarProps} variant="sheet" />

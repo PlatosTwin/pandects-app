@@ -98,7 +98,7 @@ describe("Taxonomy page", () => {
     expect(
       screen.getByRole("radio", { name: "Tile" }).getAttribute("data-state"),
     ).toBe("off");
-    expect(screen.getByRole("heading", { name: "Taxonomy Tree View" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Clause types" })).toBeTruthy();
   });
 
   it("enables the export controls once the taxonomy has loaded", () => {
@@ -156,6 +156,49 @@ describe("Taxonomy page", () => {
     expect(screen.getByLabelText("1,234 sections")).toBeTruthy();
   });
 
+  it("shows one hierarchy of matches and lets users collapse or clear it", async () => {
+    renderPage({
+      taxonomyTree: {
+        Corporate: {
+          id: "corporate",
+          children: {
+            Equity: {
+              id: "equity",
+              children: {
+                "Authorized shares": { id: "authorized" },
+                "Issued shares": { id: "issued" },
+                "Treasury stock": { id: "treasury" },
+              },
+            },
+          },
+        },
+      },
+      isLoading: false,
+    });
+    const query = screen.getByRole("textbox");
+    fireEvent.change(query, { target: { value: "shares" } });
+    expect(await screen.findByText("2 matches")).toBeTruthy();
+    expect(screen.getAllByText("Corporate")).toHaveLength(1);
+    expect(screen.getAllByText("Equity")).toHaveLength(1);
+    expect(screen.queryByText("Treasury stock")).toBeNull();
+    const link = "Find Issued shares in search";
+    expect(screen.getByRole("link", { name: link }).getAttribute("href")).toBe("/search?standard_id=issued");
+    fireEvent.click(screen.getByRole("button", { name: "Collapse Corporate" }));
+    expect(screen.queryByRole("link", { name: link })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Clear taxonomy search" }));
+    expect(document.activeElement).toBe(query);
+    expect(screen.getByText("Treasury stock")).toBeTruthy();
+  });
+
+  it("reveals ID matches and keeps the filtered tree in tile view", async () => {
+    renderPage();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "L3-AUTH" } });
+    expect(await screen.findByText("L3-AUTH")).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "Tile" }));
+    const result = screen.getByRole("button", { name: "View clause: Corporate > Capital Structure > Authorized Capital" });
+    fireEvent.click(result);
+    expect(screen.getByRole("dialog", { name: "Taxonomy" })).toBeTruthy();
+  });
   it("opens the node panel with path, count and an example", async () => {
     renderPage();
 
@@ -223,6 +266,8 @@ describe("a level 2 entry without children", () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     renderPage({ taxonomyTree: shallowTree, isLoading: false });
     const row = await screen.findByRole("button", { name: /Timely Payment/ });
+    expect(row.textContent).not.toContain(id);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Show IDs" }));
     expect(row.textContent).toContain(id);
     expect(row.querySelectorAll("wbr")).toHaveLength(3);
     fireEvent.click(row);

@@ -130,20 +130,23 @@ export const filterTaxonomySearchEntries = (
   );
 };
 
-/** L1 results first, then L2, then L3; each level by its path, ignoring case. */
-export const sortTaxonomyResults = (
-  searchResults: TaxonomySearchEntry[],
-): TaxonomySearchEntry[] => {
-  const results = [...searchResults];
-  const depthRank = (entry: TaxonomySearchEntry) => (entry.l3 ? 2 : entry.l2 ? 1 : 0);
-  results.sort((a, b) => {
-    const level = depthRank(a) - depthRank(b);
-    if (level !== 0) return level;
-    const l1 = a.l1.localeCompare(b.l1, "en", { sensitivity: "base" });
-    if (l1 !== 0) return l1;
-    const l2 = (a.l2 ?? "").localeCompare(b.l2 ?? "", "en", { sensitivity: "base" });
-    if (l2 !== 0) return l2;
-    return (a.l3 ?? "").localeCompare(b.l3 ?? "", "en", { sensitivity: "base" });
+/** Keep each match and its ancestors once, in the same order as the full tree. */
+export function groupTaxonomyResults(
+  entries: readonly TaxonomyLevel1[],
+  matches: readonly TaxonomySearchEntry[],
+): TaxonomyLevel1[] {
+  const visible = new Set<string>();
+  for (const match of matches) {
+    visible.add(match.l1Id);
+    if (match.l2Id) visible.add(match.l2Id);
+    if (match.l3Id) visible.add(match.l3Id);
+  }
+  const shown = ({ id }: { id: string }) => visible.has(id);
+  return entries.filter(shown).map((entry) => {
+    const children = entry.children.filter(shown).map((group) => ({
+      ...group,
+      children: group.children.filter(shown),
+    }));
+    return { ...entry, children };
   });
-  return results;
-};
+}

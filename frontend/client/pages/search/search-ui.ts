@@ -269,7 +269,7 @@ export interface SectionResultItem {
 export interface SectionResultGroup {
   key: string;
   agreementUuid: string;
-  /** First section with text; null when every section in the run is empty. */
+  /** First heading hit or first section with text. */
   lead: SectionResultItem | null;
   /** Further sections with text from the same agreement. */
   more: SectionResultItem[];
@@ -277,15 +277,13 @@ export interface SectionResultGroup {
   empty: SectionResultItem[];
 }
 
-/**
- * Groups consecutive hits from the same agreement into one card, and pulls
- * sections with no stored text out of the main flow.
- */
+/** Preserve API positions and the first occurrence of each agreement on this page. */
 export function groupSectionResults(
   results: readonly SearchResult[],
   startPosition = 1,
+  headingPattern?: RegExp | null,
 ): SectionResultGroup[] {
-  const groups: SectionResultGroup[] = [];
+  const groups = new Map<string, SectionResultGroup>();
   results.forEach((result, index) => {
     const redacted = isRedactedSectionXml(result.xml);
     const text = redacted ? "" : sectionXmlToPlainText(result.xml);
@@ -296,26 +294,23 @@ export function groupSectionResults(
       redacted,
       empty: !redacted && isEmptySectionText(text),
     };
-    const last = groups[groups.length - 1];
-    const group =
-      last && last.agreementUuid === result.agreement_uuid
-        ? last
-        : (() => {
-            const created: SectionResultGroup = {
-              key: result.id,
-              agreementUuid: result.agreement_uuid,
-              lead: null,
-              more: [],
-              empty: [],
-            };
-            groups.push(created);
-            return created;
-          })();
+    let group = groups.get(result.agreement_uuid);
+    if (!group) {
+      group = { key: result.id, agreementUuid: result.agreement_uuid, lead: null, more: [], empty: [] };
+      groups.set(result.agreement_uuid, group);
+    }
     if (item.empty) group.empty.push(item);
-    else if (!group.lead) group.lead = item;
     else group.more.push(item);
   });
-  return groups;
+  for (const group of groups.values()) {
+    if (headingPattern) {
+      const hit = ({ result }: SectionResultItem) =>
+        Number((result.section_title?.trim() || result.article_title || "").search(headingPattern) !== -1);
+      group.more.sort((a, b) => hit(b) - hit(a));
+    }
+    group.lead = group.more.shift() ?? null;
+  }
+  return [...groups.values()];
 }
 
 // ---------------------------------------------------------------------------

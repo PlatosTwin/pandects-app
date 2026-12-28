@@ -1,0 +1,44 @@
+.search-workspace [data-returned] {
+  position: relative;
+}
+
+.search-workspace [data-returned]:not(tr)::before,
+.search-workspace tr[data-returned] > td:first-child::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: 0.95rem;
+  height: 1.35rem;
+  width: 2px;
+  background: hsl(var(--vermilion));
+}
+
+.search-workspace tr[data-returned] > td:first-child {
+  position: relative;
+}
+
+.search-workspace tr[data-returned] > td:first-child::before {
+  top: calc(50% - .675rem);
+  inset-inline-start: -.5rem;
+}
+
+.search-summary,
+.search-workspace:has(> .search-summary) .search-controls {
+  position: var(--search-bar-position);
+}
+
+.search-workspace:has(> .search-summary) .search-controls {
+  top: calc(4rem + var(--search-bar-h));
+  padding-block: 0;
+}
+
+.search-workspace[data-receded]:not(:has(:is(.search-summary,.search-controls) :focus-visible)) :is(.search-summary,.search-controls) {
+  transform: translateY(calc(-100% - var(--search-bar-h) - 4rem));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .search-summary,
+  .search-workspace:has(> .search-summary) .search-controls {
+    transition: transform 180ms ease;
+  }
+}

@@ -1,4 +1,4 @@
-import { Check, Copy, Download } from "lucide-react";
+import { Check, CircleAlert, Copy, Download } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { useCopyToClipboard } from "@/components/ui/copy-button";
@@ -38,36 +38,37 @@ export function TaxonomyExportButtons({
         : "Copy";
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center">
       <Button
         type="button"
-        variant="outline"
+        variant="ghost"
         onClick={() => void handleCopy()}
         disabled={disabled}
-        className="h-10 px-3"
-        // Folds the transient state into the name so it never contradicts the
-        // visible label (WCAG 2.5.3).
+        className="size-11 px-0 text-muted-foreground md:size-9"
+        title={copyState === "idle" ? "Copy taxonomy tree as text" : copyLabel}
         aria-label={
           copyState === "idle" ? "Copy taxonomy tree as text" : copyLabel
         }
       >
         {copyState === "copied" ? (
           <Check className="h-4 w-4" aria-hidden="true" />
+        ) : copyState === "failed" ? (
+          <CircleAlert className="size-4 text-destructive" aria-hidden="true" />
         ) : (
           <Copy className="h-4 w-4" aria-hidden="true" />
         )}
-        {copyLabel}
+        <span className="sr-only">{copyLabel}</span>
       </Button>
       <Button
         type="button"
-        variant="outline"
+        variant="ghost"
         onClick={handleDownload}
         disabled={disabled}
-        className="h-10 px-3"
+        className="size-11 px-0 text-muted-foreground md:size-9"
+        title="Download taxonomy tree as a text file"
         aria-label="Download taxonomy tree as a text file"
       >
         <Download className="h-4 w-4" aria-hidden="true" />
-        Download
       </Button>
       <span className="sr-only" role="status" aria-live="polite">
         {copyState === "copied"

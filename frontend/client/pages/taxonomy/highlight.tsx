@@ -54,7 +54,7 @@ export function highlightTaxonomyLabel(
     parts.push(
       <span
         key={`highlight-${index}`}
-        className="rounded-sm bg-primary/10 font-semibold text-foreground"
+        className="search-hit font-medium"
       >
         {renderText(label.slice(range.start, range.end))}
       </span>,

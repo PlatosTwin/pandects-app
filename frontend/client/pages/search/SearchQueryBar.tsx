@@ -176,8 +176,8 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
     <div
       ref={ref}
       className={cn(
-        "z-20 border-b border-border bg-background lg:[position:var(--search-bar-position)] lg:top-16 lg:py-4",
-        compact ? "py-1" : "py-3",
+        "z-20 border-b border-border bg-background lg:[position:var(--search-bar-position)] lg:top-16 lg:py-3",
+        compact ? "search-summary top-16" : "py-3",
       )}
     >
       <div
@@ -202,7 +202,7 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
             className="flex min-h-11 w-full items-center gap-2.5 rounded-md text-left text-sm font-medium focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
           >
             <SearchIcon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-            <span className="line-clamp-2 min-w-0 flex-1 wrap-anywhere">{mobileSummary}</span>
+            <span className="min-w-0 flex-1 truncate">{mobileSummary}</span>
             <span className="text-primary">Edit</span>
           </button>
         ) : null}
@@ -227,7 +227,8 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
           <div className="flex min-w-0 items-center gap-1 md:w-64 lg:w-56 xl:w-72">
             <NestedCheckboxFilter
               label={clauseLabel}
-              placeholder={`All ${clauseNoun}`}
+              placeholder={`Choose ${clauseNoun}`}
+              taxonomyHref={isTax ? "/taxonomy?tab=tax" : "/taxonomy"}
               noun={clauseNoun}
               data={clauseTypes}
               selectedValues={selectedClauseTypes}
