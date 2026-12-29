@@ -5,9 +5,10 @@ const path = require("node:path");
 // A link to a different valid endpoint passes Docusaurus's broken link check.
 const entry = "/docs/pandects/list-agreements";
 const html = fs.readFileSync(path.join(__dirname, "..", "build", `${entry}.html`), "utf8");
-const links = Array.from(html.matchAll(/<a\b([^>]+)>(.*?)<\/a>/gs), ([, attrs, body]) => ({
+// Navbar labels are plain text. Sidebar links put the label in a span.
+const links = Array.from(html.matchAll(/<a\b([^>]+)>(?:<span\b[^>]*>)?([^<]+)</g), ([, attrs, label]) => ({
   href: attrs.match(/\bhref="([^"]+)"/)?.[1],
-  label: body.replace(/<[^>]+>/g, "").trim(),
+  label: label.trim(),
   sidebar: attrs.includes("menu__link"),
   navbar: attrs.includes("navbar__link"),
 }));
