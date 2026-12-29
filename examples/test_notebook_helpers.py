@@ -108,6 +108,25 @@ class NotebookExamples(unittest.TestCase):
                 self.assertEqual(labels, expected)
                 self.assertEqual(unlabeled, 2 if expected else 6)
 
+    @unittest.skipUnless(importlib.util.find_spec("pandas"), "requires the example's pandas dependency")
+    def test_agreement_composition_counts_words_even_when_most_deals_lack_back_matter(self):
+        import numpy as np
+        import pandas as pd
+
+        frame = pd.DataFrame({
+            "year": [2020, 2020, 2020, 2021],
+            "word_count_front_toc": [100, 100, 100, 0],
+            "word_count_body": [900, 900, 900, 500],
+            "word_count_back": [0, 0, 3000, 0],
+        })
+        ns = {"df": frame, "np": np}
+        cell = dict(code_cells("agreement_attributes"))["len-chart-3-code"]
+        exec(cell.split("plt.figure", 1)[0], ns)
+        composition = ns["component_by_year"].set_index("year")
+        self.assertEqual(composition.loc[2020, "back_pct"], 50)
+        self.assertEqual(composition.loc[2020, "front_toc_pct"], 5)
+        self.assertEqual(composition.loc[2021, "body_pct"], 100)
+
     def test_clause_shares_use_section_words_in_labeled_mergers(self):
         ns = load_helpers("agreement_attributes", {
             "WORD_RE", "local_name", "count_words", "count_words_in_element", "require_release",
