@@ -226,7 +226,7 @@ for (const [urlPath, item] of Object.entries(spec.paths || {})) {
 const endpointUrl = (opId) => `${SITE_URL}/llms/pandects/${opId}.md`;
 
 const overview = [
-  "> Pandects is an open database of merger and acquisition agreements filed with the SEC since 2000. It links agreement text and clauses to deal terms, parties and counsel.",
+  "> Pandects is an open database of merger and acquisition agreements filed with the SEC since 2000. It links agreement text and clauses to deal terms, parties, and counsel.",
   "",
   `[Coverage](${APP_URL}/agreement-index) and [sources and methods](${APP_URL}/sources-methods) explain which filings Pandects includes and how it processes them.`,
   "",

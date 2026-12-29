@@ -1,6 +1,6 @@
 # Pandects
 
-> Pandects is a free database of merger and acquisition agreements filed as SEC EDGAR exhibits since 2000. It connects full text and individual sections with deal terms, parties and counsel.
+> Pandects is a free database of merger and acquisition agreements filed as SEC EDGAR exhibits since 2000. It connects full text and individual sections with deal terms, parties, and counsel.
 
 ## Coverage and interpretation
 

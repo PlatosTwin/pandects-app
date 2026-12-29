@@ -21,7 +21,7 @@ export default function DataLicense() {
           {", "}
           <Link className="text-primary hover:underline" to="/terms">
             Terms of Service
-          </Link>{" "}
+          </Link>{", "}
           and{" "}
           <Link className="text-primary hover:underline" to="/privacy-policy">
             Privacy Policy

@@ -125,7 +125,7 @@ function buildJsonLd({ origin, canonical, pageType, pageName, pageDescription })
       "@id": `${canonical}#dataset`,
       name: "Pandects M&A Agreement Dataset",
       description:
-        "Merger and acquisition agreements filed as SEC EDGAR exhibits since 2000, with full text, deal terms, counsel, sections and partial clause labels.",
+        "Merger and acquisition agreements filed as SEC EDGAR exhibits since 2000, with full text, deal terms, counsel, sections, and partial clause labels.",
       url: canonical,
       mainEntityOfPage: { "@id": `${canonical}#webpage` },
       keywords: ["merger agreements", "acquisition agreements", "M&A", "SEC EDGAR"],

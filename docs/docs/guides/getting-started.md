@@ -2,7 +2,7 @@
 id: getting-started
 title: Getting started with the Pandects REST API
 sidebar_label: Getting Started
-description: Search SEC-filed M&A agreements and sections with curl. Learn when to use an API key, how to page through results and how to identify a data release.
+description: Search SEC-filed M&A agreements and sections with curl. Learn when to use an API key, how to page through results, and how to identify a data release.
 sidebar_position: 1
 ---
 
@@ -20,13 +20,13 @@ curl -G "https://api.pandects.org/v1/search/agreements" \
   --data-urlencode "text_query=ticking fee"
 ```
 
-Each item in `results` represents one agreement. Look for the parties in `target` and `acquirer`, the SEC exhibit in `url` and the first excerpts in `matched_sections`. The [Python example](./request-patterns.md#read-a-matching-section-in-python) uses the first match to fetch a complete section.
+Each item in `results` represents one agreement. Look for the parties in `target` and `acquirer`, the SEC exhibit in `url`, and the first excerpts in `matched_sections`. The [Python example](./request-patterns.md#read-a-matching-section-in-python) uses the first match to fetch a complete section.
 
 For another page, check `has_next` and pass `next_num` as `page` with the same filters and page size. See [pagination and counts](./request-patterns.md#pagination-and-counts) for text search limits and estimates.
 
 ## API keys and access
 
-For `/v1/sections`, `/v1/search/agreements` and `/v1/tax-clauses`, the maximum page size is 10 for anonymous requests and 100 for authenticated requests. The API reduces larger requests to the limit. Check `page_size` in the response for the size it used.
+For `/v1/sections`, `/v1/search/agreements`, and `/v1/tax-clauses`, the maximum page size is 10 for anonymous requests and 100 for authenticated requests. The API reduces larger requests to the limit. Check `page_size` in the response for the size it used.
 
 To authenticate a script, sign in to [your account](https://pandects.org/account), then select **New key** under **API keys**. Copy the key while it is visible and keep it in the `PANDECTS_API_KEY` environment variable. Send it in the `X-API-Key` header.
 
@@ -47,7 +47,7 @@ Check `access.tier` in this response. It should be `api_key`. Anonymous requests
 
 The `X-Pandects-Dump-Hash` header identifies the public dump that matches the verified API database. A newer download may be available while the database is being updated. Save the hash with your results to identify the release.
 
-Four endpoints also include `dump_version.hash` and `dump_version.dump_ts` in the JSON response by default: `/v1/sections`, `/v1/agreements`, `/v1/search/agreements` and `/v1/tax-clauses`. Pass `include_dump=false` to omit the body field. This leaves the header unchanged.
+Four endpoints also include `dump_version.hash` and `dump_version.dump_ts` in the JSON response by default: `/v1/sections`, `/v1/agreements`, `/v1/search/agreements`, and `/v1/tax-clauses`. Pass `include_dump=false` to omit the body field. This leaves the header unchanged.
 
 During a restore or when the release cannot be verified, both the header and the body field can be absent. A successful response alone does not identify the release. See [Request Patterns](./request-patterns.md#track-data-provenance-across-requests) for a command that prints the header.
 

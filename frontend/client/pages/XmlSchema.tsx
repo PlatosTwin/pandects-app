@@ -126,7 +126,7 @@ export default function XmlSchema() {
               <dd className={noteText}>
                 <p>
                   <code>text</code>, <code>definition</code> (optional),{" "}
-                  <code>pageUUID</code> and <code>page</code> (optional).
+                  <code>pageUUID</code>, and <code>page</code> (optional).
                 </p>
                 <p>
                   Definitions are detected from quoted terms. <code>pageUUID</code>{" "}

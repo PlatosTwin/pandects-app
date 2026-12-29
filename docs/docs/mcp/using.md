@@ -2,19 +2,19 @@
 id: using
 title: Research M&A agreements with Pandects MCP
 sidebar_label: Using MCP
-description: Search SEC-filed M&A agreements, compare contract language and cite the original filings from Claude, ChatGPT or Codex.
+description: Search SEC-filed M&A agreements, compare contract language, and cite the original filings from Claude, ChatGPT, or Codex.
 sidebar_position: 1
 ---
 
 # Research M&A agreements with Pandects MCP
 
-Ask your AI client to find a deal, compare clauses or check a filing. The Pandects Model Context Protocol (MCP) server gives it access to agreement text, deal terms and counsel data.
+Ask your AI client to find a deal, compare clauses, or check a filing. The Pandects Model Context Protocol (MCP) server gives it access to agreement text, deal terms, and counsel data.
 
-[Connect Claude, ChatGPT, Claude Code or Codex](./setup.md) to start.
+[Connect Claude, ChatGPT, Claude Code, or Codex](./setup.md) to start.
 
 ## Your first query
 
-> Use Pandects to find three different agreements filed in 2024 with the exact phrase “reasonable best efforts.” For each, give me the target, acquirer, section heading, a short excerpt and a link to the SEC exhibit.
+> Use Pandects to find three different agreements filed in 2024 with the exact phrase “reasonable best efforts.” For each, give me the target, acquirer, section heading, a short excerpt, and a link to the SEC exhibit.
 
 Check that the three links point to different agreements. A single filing can contain the phrase in several sections. Open the exhibit to see what the party agreed to do and which exceptions apply.
 
@@ -40,8 +40,8 @@ For a worked comparison, see how [Model N and Everbridge worded their ordinary c
 
 ## Check the evidence
 
-- Ask for filing dates, section headings and SEC links so you can reproduce the result.
+- Ask for filing dates, section headings, and SEC links so you can reproduce the result.
 - For wording, request a phrase search. For a concept, ask for the relevant taxonomy labels and a separate text search. Only some agreements have labels.
 - For a count, record the filters and the date. [Corpus counts](./technical-details.md#corpus-counts) explains what each total measures.
 
-Use the [tool reference](./technical-details.md) to build a repeatable query, the [REST API](../guides/getting-started.md) to run a script or a [bulk download](https://pandects.org/bulk-data) to analyze a complete release.
+Use the [tool reference](./technical-details.md) to build a repeatable query, the [REST API](../guides/getting-started.md) to run a script, or a [bulk download](https://pandects.org/bulk-data) to analyze a complete release.

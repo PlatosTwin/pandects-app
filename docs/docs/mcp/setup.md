@@ -1,12 +1,12 @@
 ---
 id: setup
-title: Connect Pandects MCP to Claude, ChatGPT or Codex
+title: Connect Pandects MCP to Claude, ChatGPT, or Codex
 sidebar_label: Setup
-description: Connect Claude, ChatGPT, Claude Code or Codex to Pandects. Sign in with OAuth and check that your client can query the agreement database.
+description: Connect Claude, ChatGPT, Claude Code, or Codex to Pandects. Sign in with OAuth and check that your client can query the agreement database.
 sidebar_position: 2
 ---
 
-# Connect Pandects MCP to Claude, ChatGPT or Codex
+# Connect Pandects MCP to Claude, ChatGPT, or Codex
 
 Choose your client and follow just that section. Then [test the connection](#test-the-connection).
 
@@ -21,7 +21,7 @@ Use a [Pandects account](https://pandects.org/login) with a verified email addre
 ## Claude
 
 1. In **Connectors**, choose **Add** and select **Custom → Web**.
-2. Name the connector `Pandects`, paste `https://api.pandects.org/mcp` into the server URL field and continue.
+2. Name the connector `Pandects`, paste `https://api.pandects.org/mcp` into the server URL field, and continue.
 3. Review the detected settings. Choose **Sign in now** and select **Register automatically** under **OAuth client**.
 4. Add the connector and complete the Pandects sign-in. If your organization already added Pandects, select **Connect** on the existing connector.
 
@@ -29,9 +29,9 @@ Use a [Pandects account](https://pandects.org/login) with a verified email addre
 
 ## ChatGPT
 
-1. On the web, open [Plugins](https://chatgpt.com/plugins), select **+** and choose **Add custom MCP server**.
+1. On the web, open [Plugins](https://chatgpt.com/plugins), select **+**, and choose **Add custom MCP server**.
 2. Name it `Pandects`. Under **Connection**, enter `https://api.pandects.org/mcp` as the server URL and choose **OAuth**.
-3. Review the permissions, create the plugin and sign in to Pandects when prompted. Enable Pandects in the chat where you want to use it.
+3. Review the permissions, create the plugin, and sign in to Pandects when prompted. Enable Pandects in the chat where you want to use it.
 
 [ChatGPT setup and workspace restrictions](https://developers.openai.com/api/docs/guides/custom-mcp-server)
 
@@ -43,7 +43,7 @@ Run this command in the project where you want to use Pandects.
 claude mcp add --transport http pandects https://api.pandects.org/mcp
 ```
 
-Open Claude Code in that project, enter `/mcp`, select `pandects` and authenticate in your browser.
+Open Claude Code in that project, enter `/mcp`, select `pandects`, and authenticate in your browser.
 
 ## Codex
 

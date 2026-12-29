@@ -198,8 +198,9 @@ const config: Config = {
             label: "Guides",
           },
           {
-            type: "doc",
-            docId: "pandects/list-sections",
+            type: "docSidebar",
+            sidebarId: "openApiSidebar",
+            className: "navbar-api-reference",
             position: "left",
             label: "API Reference",
           },
