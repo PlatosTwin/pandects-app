@@ -31,6 +31,8 @@
 
   &:is(:hover, :focus-visible):not(:disabled, [aria-disabled="true"]) {
     color: hsl(var(--vermilion));
+    /* Lets the card cover the line that the next row draws. */
+    z-index: 1;
     &::before { opacity: 1; }
   }
 }

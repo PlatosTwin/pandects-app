@@ -206,6 +206,7 @@
   h2 { margin-bottom: 12px; font-size: clamp(20px, 1.8vw, 24px); }
   .data-access { min-height: 76px; }
   .data-access[data-state="active"] {
+    z-index: 1;
     &::before { opacity: 1; }
     svg:first-of-type { color: hsl(var(--vermilion)); }
   }
