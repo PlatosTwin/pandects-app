@@ -133,17 +133,17 @@ export function ReaderHeader({
             <h1
               id="agreement-reader-title"
               className="min-w-0 truncate text-base font-semibold tracking-tight text-foreground sm:text-lg"
-              title={showAcquirer ? `${title}, acquired by ${acquirerName}` : title}
+              title={showAcquirer ? `${title}, Acquirer: ${acquirerName}` : title}
             >
               {title}
             </h1>
             {showAcquirer && !findOpen ? (
               <span
                 className="hidden min-w-0 shrink truncate text-sm text-muted-foreground lg:inline"
-                title={`Acquired by ${acquirerName}`}
+                title={`Acquirer: ${acquirerName}`}
               >
-                <span aria-hidden="true">← </span>
-                <span className="sr-only">acquired by </span>
+                <span aria-hidden="true">←</span>
+                <span className="sr-only">Acquirer:</span>{" "}
                 {acquirerName}
               </span>
             ) : null}

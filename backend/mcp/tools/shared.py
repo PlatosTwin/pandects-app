@@ -660,17 +660,17 @@ def _focused_snippet(text_content: str, *, focus_terms: list[str], max_chars: in
     return focused_snippet(text_content, focus_terms=focus_terms, max_chars=max_chars)
 
 
-# Keep currency prefixes case-sensitive so "pay us $5" stays "$5". The final
-# guard prevents an unknown suffix from leaving a partial amount, even when
-# the regex backtracks over a decimal point or thousands separator.
+# Keep currency prefixes case-sensitive so "pay us $5" stays "$5". Both
+# forms must keep the decimal point in amounts like "$.50 million dollars".
+_MONEY_NUMBER = r"(?:\d(?:[\d,]*\d)?(?:\.\d+)?|\.\d+)"
 _MONEY_RE = re.compile(
-    r"""
+    rf"""
     (?: \b (?: [ACRS] | (?: U\.S\. | USD? | CAD? | CDN | AUD? | NZD? | HKD? | SGD? | NT | MXN? ) \s* ) )?
-    \$ \s* \d(?:[\d,]*\d)? (?:\.\d+)?
+    \$ \s* {_MONEY_NUMBER}
     (?: \s* (?i:billion|million|trillion|thousand|bn|mn|tn|mm|bln|mln|trn|[bmtk]) \b )?
     (?!\w|[.,]\d)
     |
-    \d(?:[\d,]*\d)? (?:\.\d+)? \s+ (?i:(?:billion|million|trillion|thousand)\s+dollars?) \b
+    (?<![\w.,]) {_MONEY_NUMBER} \s+ (?i:(?:billion|million|trillion|thousand)\s+dollars?) \b
     """,
     re.VERBOSE,
 )

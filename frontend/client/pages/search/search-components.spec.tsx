@@ -6,9 +6,9 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 vi.mock("@/components/StarButton", () => ({ StarButton: () => <span data-testid="star" /> }));
-vi.mock("@/components/FlagAsInaccurateButton", () => ({
-  FlagAsInaccurateButton: () => <span data-testid="flag" />,
-}));
+const submitFlag = vi.hoisted(() => vi.fn());
+vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ status: "authenticated" }) }));
+vi.mock("@/lib/auth-api", () => ({ flagAsInaccurate: submitFlag }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 
 import { SearchResultsTable, type SearchResultsTableProps } from "@/components/search/SearchResultsTable";
@@ -30,6 +30,7 @@ import type { TransactionSearchResult } from "@shared/transactions";
 
 afterEach(() => {
   cleanup();
+  submitFlag.mockClear();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -276,6 +277,8 @@ describe("SearchResultsTable (sections)", () => {
     expect(screen.getByText("§7.08")).toBeTruthy();
     expect(screen.getByText("$185M")).toBeTruthy();
     expect(screen.getByText("Cancelled")).toBeTruthy();
+    const parties = screen.getByTitle("Custom Health, Inc., Acquirer: Berenson Acquisition Corp.");
+    expect(within(parties).getByText(", Acquirer:")).toBeTruthy();
     // Repeated taxonomy segments appear once; no rank numbers.
     expect(screen.getByText("Other / Unclassified")).toBeTruthy();
     expect(screen.queryByText(/#1/)).toBeNull();
@@ -459,6 +462,27 @@ describe("TransactionResultsList (deals table)", () => {
     wrap(<TransactionResultsList {...props} />);
     return props;
   }
+
+  it.each([true, false])("reports the entire agreement from Deals (phone=%s)", async (phone) => {
+    vi.stubGlobal("matchMedia", () => ({ matches: phone, addEventListener() {}, removeEventListener() {} }));
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    renderDeals({ results: [deal({ agreement_uuid: "deal-1", deal_status: "cancelled", acquirer: "Buyer Inc" })] });
+    expect(screen.getByRole("checkbox", { name: "Select Target Co, Acquirer: Buyer Inc" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open agreement: Target Co, Acquirer: Buyer Inc" })).toBeTruthy();
+    if (phone) {
+      expect(screen.getByRole("button", {
+        name: "Show details for Target Co", description: /Acquirer: Buyer Inc.*Cancelled/,
+      })).toBeTruthy();
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Report an issue" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Incorrect metadata" }));
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(submitFlag).toHaveBeenCalledExactlyOnceWith({
+      source: "agreement_view", agreement_uuid: "deal-1", issue_types: ["Incorrect metadata"],
+      request_follow_up: false, message: undefined,
+    });
+  });
 
   it("sorts from the column headers and reports the active sort", () => {
     const props = renderDeals();

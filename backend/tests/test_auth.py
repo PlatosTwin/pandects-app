@@ -15,7 +15,7 @@ from unittest.mock import patch
 from typing import cast
 from sqlalchemy import text
 
-from backend.tests.support.app_case import AuthDbTestCase
+from backend.tests.support.app_case import AuthDbTestCase, MainDbTestCase
 from backend.tests.support.assertions import assert_error
 from backend.app import create_test_app
 from backend.extensions import db
@@ -54,6 +54,51 @@ def _pkce_challenge(verifier: str) -> str:
 _FLAG_AGREEMENT_UUID = "11111111-1111-4111-8111-111111111111"
 _FLAG_OTHER_AGREEMENT_UUID = "22222222-2222-4222-8222-222222222222"
 _FLAG_SECTION_UUID = "33333333-3333-4333-8333-333333333333"
+
+
+class FlagEligibilityTests(MainDbTestCase):
+    def test_reports_follow_current_public_agreements_and_sections(self):
+        agreement = _FLAG_AGREEMENT_UUID
+        other = _FLAG_OTHER_AGREEMENT_UUID
+        legacy_section = "abcdef0123456789"
+        with self.app.app_context(), db.engine.begin() as conn:
+            for identifier in (agreement, other):
+                conn.execute(text(
+                    "INSERT INTO agreements (agreement_uuid, gated, verified) VALUES (:id, 1, 1)"
+                ), {"id": identifier})
+                conn.execute(text(
+                    "INSERT INTO xml (agreement_uuid, xml, version, latest, status) "
+                    "VALUES (:id, '<document/>', 2, 1, 'verified')"
+                ), {"id": identifier})
+            conn.execute(text(
+                "INSERT INTO sections (agreement_uuid, section_uuid, xml_content, xml_version) "
+                "VALUES (:id, :section, '<text>Fee</text>', 2)"
+            ), [{"id": agreement, "section": section} for section in (legacy_section, _FLAG_SECTION_UUID)])
+
+        eligible = notifications_module.is_agreement_section_eligible
+        with self.app.app_context():
+            self.assertTrue(eligible(other, None))  # Verified XML with no sections.
+            self.assertFalse(eligible(other, legacy_section))
+            self.assertTrue(eligible(agreement, legacy_section))
+            self.assertTrue(eligible(agreement, _FLAG_SECTION_UUID))
+            self.assertFalse(eligible(agreement, "invalid"))
+
+            for statement in (
+                "UPDATE agreements SET verified = 0",
+                "UPDATE agreements SET status = 'invalid'",
+                "UPDATE xml SET latest = 0",
+                "UPDATE xml SET status = NULL",
+            ):
+                with self.subTest(statement=statement):
+                    db.session.execute(text(statement))
+                    self.assertFalse(eligible(agreement, None))
+                    self.assertFalse(eligible(agreement, _FLAG_SECTION_UUID))
+                    db.session.rollback()
+
+            db.session.execute(text("UPDATE sections SET xml_version = 1"))
+            self.assertFalse(eligible(agreement, legacy_section))
+            self.assertTrue(eligible(agreement, None))
+
 
 class AuthFlowTests(AuthDbTestCase):
     @classmethod

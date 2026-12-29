@@ -379,6 +379,14 @@ unreleased:
   severity: minor
   summary: 'The tool catalog labels response examples as excerpts. Use output_schema for required fields.'
 
+- type: mcp
+  severity: notable
+  summary: 'Section tools preserve amounts that start with a decimal point, such as $.50 million.'
+- type: docs
+  severity: minor
+  summary: 'Explain how to match API eligibility and industry grouping when analyzing the bulk tables.'
+  tables: [xml, latest_sections_search, agreement_index_summary, agreement_target_industry_summary, agreement_industry_pairing_summary]
+
 releases:
 - version: '2026-12-26'
   released: '2026-12-27T05:50:22Z'

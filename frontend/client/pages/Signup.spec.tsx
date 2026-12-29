@@ -6,10 +6,12 @@ import { afterEach, expect, it, vi } from "vitest";
 import { AuthContext } from "@/contexts/AuthContext";
 import { buildLoginPathWithNext } from "@/lib/auth-next";
 import Login from "./Login";
+import ResetPassword from "./ResetPassword";
 import Signup from "./Signup";
 
 const api = vi.hoisted(() => ({
   fetchCaptchaSiteKey: vi.fn(),
+  requestPasswordReset: vi.fn(),
   signupWithPassword: vi.fn(),
   finalizeZitadelWebsiteAuth: vi.fn(),
   startZitadelGoogleWebsiteAuth: vi.fn(),
@@ -42,6 +44,7 @@ function renderPage(path: string) {
         <MemoryRouter initialEntries={[path]}>
           <Routes>
             <Route path="/signup" element={<Signup />} />
+            <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/login" element={<Login />} />
             <Route path="/favorites" element={<div>My favorites</div>} />
             <Route path="/search" element={<ReturnLocation />} />
@@ -56,6 +59,7 @@ function renderPage(path: string) {
 
 afterEach(() => {
   cleanup();
+  document.querySelector('script[data-turnstile="true"]')?.remove();
   vi.unstubAllGlobals();
   vi.resetAllMocks();
 });
@@ -135,7 +139,59 @@ it("requires a fresh CAPTCHA token after a failed signup", async () => {
   expect(submit.disabled).toBe(false);
 });
 
+it.each(["/signup", "/reset-password"])("keeps %s blocked until settings load, then retries without losing input", async (path) => {
+  api.fetchCaptchaSiteKey.mockRejectedValueOnce(new Error("Unavailable"))
+    .mockResolvedValueOnce({ enabled: false });
+  renderPage(path);
+  fireEvent.change(screen.getByLabelText("Email"), { target: { value: email } });
+  const button = screen.getByRole("button", {
+    name: path === "/signup" ? "Create account" : "Send reset link",
+  }) as HTMLButtonElement;
+  const retry = await screen.findByRole("button", { name: "Retry CAPTCHA" });
+  expect(button.disabled).toBe(true);
+  fireEvent.submit(button.form!);
+  expect(api.requestPasswordReset).not.toHaveBeenCalled();
+  expect(api.signupWithPassword).not.toHaveBeenCalled();
+  fireEvent.click(retry);
+  await waitFor(() => expect(button.disabled).toBe(false));
+  expect(screen.getByDisplayValue(email)).toBeTruthy();
+  expect(api.fetchCaptchaSiteKey).toHaveBeenCalledTimes(2);
+});
+
+it.each(["error", "load"])("replaces a failed CAPTCHA script after %s and ignores callbacks from a failed widget", async (event) => {
+  api.fetchCaptchaSiteKey.mockResolvedValue({ enabled: true, site_key: "test" });
+  renderPage("/reset-password");
+  fireEvent.change(screen.getByLabelText("Email"), { target: { value: email } });
+  const button = screen.getByRole("button", { name: "Send reset link" }) as HTMLButtonElement;
+  const script = () => document.querySelector<HTMLScriptElement>('script[data-turnstile="true"]');
+  await waitFor(() => expect(script()).toBeTruthy());
+  const first = script()!;
+  fireEvent(first, new Event(event));
+  fireEvent.click(await screen.findByRole("button", { name: "Retry CAPTCHA" }));
+  expect(first.isConnected).toBe(false);
+  expect(button.disabled).toBe(true);
+  const widget = vi.fn(() => "widget");
+  const reset = vi.fn();
+  vi.stubGlobal("turnstile", { render: widget, reset, remove: vi.fn() });
+  fireEvent.load(script()!);
+  await waitFor(() => expect(widget).toHaveBeenCalledOnce());
+  const calls = vi.mocked(window.turnstile!.render).mock.calls;
+  const failed = calls[0][1];
+  act(() => failed["error-callback"]?.());
+  fireEvent.click(screen.getByRole("button", { name: "Retry CAPTCHA" }));
+  await waitFor(() => expect(widget).toHaveBeenCalledTimes(2));
+  act(() => failed.callback?.("stale"));
+  expect(button.disabled).toBe(true);
+  act(() => calls[1][1].callback?.("fresh"));
+  fireEvent.click(button);
+  expect(await screen.findByText("Check your email")).toBeTruthy();
+  expect(api.requestPasswordReset).toHaveBeenCalledWith({ email, captcha_token: "fresh" });
+  expect(reset).toHaveBeenCalledWith("widget");
+  expect(button.disabled).toBe(true);
+});
+
 it("offers Google signup independently of CAPTCHA and rejects off-site return URLs", async () => {
+  vi.stubGlobal("turnstile", { render: vi.fn(() => "widget"), reset: vi.fn(), remove: vi.fn() });
   api.fetchCaptchaSiteKey.mockResolvedValue({ enabled: true, site_key: "test" });
   api.startZitadelGoogleWebsiteAuth.mockRejectedValue(new Error("Google unavailable."));
   renderPage("/signup?next=//other.example.com");

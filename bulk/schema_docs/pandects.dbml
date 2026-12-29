@@ -110,8 +110,8 @@ Table agreements {
   transaction_consideration transaction_consideration [note: 'Form of consideration paid to target holders.']
   target_type target_type [note: 'Whether the target is a public or private company.']
   acquirer_type acquirer_type [note: 'Whether the acquirer is a public or private company.']
-  target_industry varchar(128) [note: 'Industry label for the target.']
-  acquirer_industry varchar(128) [note: 'Industry label for the acquirer.']
+  target_industry varchar(128) [note: 'NAICS industry code for the target.']
+  acquirer_industry varchar(128) [note: 'NAICS industry code for the acquirer.']
   announce_date date [note: 'Date the deal was publicly announced.']
   close_date date [note: 'Date the deal closed, if it completed.']
   deal_status deal_status [note: 'Deal outcome to date.']
@@ -173,7 +173,7 @@ Table xml {
     (status, agreement_uuid) [name: 'idx_xml_status_agreement']
   }
 
-  Note: 'XML conversion of each agreement. The ETL pipeline converts the raw filing into structured XML (articles, sections, sub-clauses); re-runs produce new versions rather than overwriting. The bulk dump holds only each agreement\'s latest version (`latest = 1`), whether verified or not; superseded versions are not included. Filter on `status = \'verified\'` for the current public text of an agreement.'
+  Note: 'XML conversion of each agreement. The ETL pipeline converts the raw filing into structured XML (articles, sections, sub-clauses); re-runs produce new versions rather than overwriting. The bulk dump holds only each agreement\'s latest version (`latest = 1`), whether verified or not; superseded versions are not included. To select the text available through the API, join `xml` to `agreement_index_summary` on `agreement_uuid`. XML verification alone does not establish eligibility.'
 }
 
 Table sections {
@@ -465,7 +465,7 @@ Table latest_sections_search {
     transaction_price_total [name: 'idx_lss_txn_price_total']
   }
 
-  Note: 'Denormalized search index: one row per section of the latest verified XML of each public agreement, with the deal metadata from `agreements` copied onto every row so searches can filter without joins. Metadata columns have the same meaning as their `agreements` counterparts.'
+  Note: 'One row per section when the latest XML is verified, with deal metadata copied from `agreements`. Join to `agreement_index_summary` on `agreement_uuid` to apply the API\'s agreement eligibility rules.'
 }
 
 Table latest_sections_search_standard_ids {
@@ -581,7 +581,7 @@ Table agreement_index_summary {
     (year, agreement_uuid) [name: 'idx_agreement_index_year']
   }
 
-  Note: 'One row per public agreement, powering the agreement browse/index pages.'
+  Note: 'One row per searchable agreement. The latest XML must be verified. The index excludes invalid agreements and gated agreements that have not passed agreement verification.'
 }
 
 Table agreement_filter_option_summary {
@@ -637,7 +637,7 @@ Table agreement_deal_type_summary {
 
 Table agreement_target_industry_summary {
   year int(11) [not null, note: 'Filing year.']
-  industry varchar(255) [not null, note: 'Target industry label.']
+  industry varchar(255) [not null, note: 'Target NAICS code or Unspecified when missing.']
   deal_count bigint(20) [not null, note: 'Number of agreements.']
   total_transaction_value decimal(24,2) [not null, note: 'Sum of reported values in USD. Several agreements can report the same deal value.']
 
@@ -645,12 +645,12 @@ Table agreement_target_industry_summary {
     (year, industry) [pk]
   }
 
-  Note: 'Agreement count and total reported value by filing year and target industry.'
+  Note: 'Agreement counts and total reported values by filing year and target industry code. The trends API combines codes with the same display label within each year.'
 }
 
 Table agreement_industry_pairing_summary {
-  target_industry varchar(255) [not null, note: 'Target industry label.']
-  acquirer_industry varchar(255) [not null, note: 'Acquirer industry label.']
+  target_industry varchar(255) [not null, note: 'Target NAICS code or Unspecified when missing.']
+  acquirer_industry varchar(255) [not null, note: 'Acquirer NAICS code or Unspecified when missing.']
   deal_count bigint(20) [not null, note: 'Number of agreements.']
   total_transaction_value decimal(24,2) [not null, note: 'Sum of reported values in USD. Several agreements can report the same deal value.']
 
@@ -658,7 +658,7 @@ Table agreement_industry_pairing_summary {
     (target_industry, acquirer_industry) [pk]
   }
 
-  Note: 'Agreement count and total reported value for each (target industry, acquirer industry) pairing.'
+  Note: 'Agreement counts and total reported values by target and acquirer industry code. The trends API combines pairs with the same display labels.'
 }
 
 Table agreement_ownership_mix_summary {

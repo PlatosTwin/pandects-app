@@ -61,7 +61,7 @@ const AGREEMENT = {
   announce_date: null,
   close_date: null,
   deal_type: null,
-  deal_status: null,
+  deal_status: "cancelled",
   attitude: null,
   purpose: null,
   transaction_consideration: null,
@@ -1322,6 +1322,16 @@ describe("AgreementReader match stepping", () => {
 });
 
 describe("AgreementReader reading tools", () => {
+  it("labels the acquirer of a canceled deal without implying it closed", async () => {
+    renderReader("/agreements/A");
+    await documentRendered();
+    expect(screen.getByText("Cancelled")).toBeTruthy();
+    expect(screen.getByText("Acquirer: Buyer Inc")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1 }).title).toBe("Acme Corp, Acquirer: Buyer Inc");
+    const tooltip = screen.getByTitle("Acquirer: Buyer Inc");
+    expect(within(tooltip).getByText("Acquirer:")).toBeTruthy();
+  });
+
   async function toggleBodyOnly() {
     fireEvent.pointerDown(screen.getByRole("button", { name: "More options" }), { button: 0 });
     fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Show body only" }));

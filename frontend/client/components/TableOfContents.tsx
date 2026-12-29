@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { decodeXmlEntities } from "@/lib/text-utils";
 import { splitSectionHeading } from "@/lib/section-heading";
+import { findFirstTagNode, parseXMLContent, type XMLNode } from "@/lib/xml-parser";
 import { logger } from "@/lib/logger";
 import { prefersReducedMotion } from "@/lib/scroll";
 import { TOCItem } from "@shared/agreement";
@@ -406,112 +407,46 @@ function findAndExpandParents(
   return false;
 }
 
-/**
- * Attributes of every `<section>` tag that closes after the last
- * `</article>` (all of them when there is none), in document order. One
- * linear scan: a lookahead for `</article>` per tag cost sections x length.
- */
-export function standaloneSectionAttributes(content: string): string[] {
-  const lastArticleClose = content.lastIndexOf("</article>");
-  const attributes: string[] = [];
-  for (const match of content.matchAll(/<section([^>]*)>/g)) {
-    if (match.index + match[0].length > lastArticleClose) attributes.push(match[1]);
+// Use the reader's tree so empty headings never consume a neighboring section.
+function headings(nodes: XMLNode[], level = 1): TOCItem[] {
+  const items: TOCItem[] = [];
+  for (const node of nodes) {
+    if (node.tagName !== "article" && node.tagName !== "section") continue;
+    const article = node.tagName === "article";
+    const kind = article ? "article" : level === 1 ? "standalone-section" : "section";
+    const index = items.length;
+    items.push({
+      id: `${kind}-${node.uuid ?? index}`,
+      title: node.title === undefined
+        ? `${article ? "Article" : "Section"} ${index + 1}`
+        : decodeXmlEntities(node.title),
+      level,
+      sectionUuid: node.uuid,
+      children: article ? headings(node.children ?? [], level + 1) : undefined,
+    });
   }
-  return attributes;
+  return items;
 }
 
-function extractTOCFromXML(xmlContent: string): TOCItem[] {
-  const items: TOCItem[] = [];
-  let itemCounter = 0;
-
+export function extractTOCFromXML(xmlContent: string): TOCItem[] {
   try {
-    const bodyMatch = xmlContent.match(/<body[^>]*>(.*?)<\/body>/s);
-    const contentToScan = bodyMatch ? bodyMatch[1] : xmlContent;
-    const bodyChildren: TOCItem[] = [];
-
-    const articleMatches = contentToScan.matchAll(
-      /<article([^>]*)>(.*?)<\/article>/gs,
-    );
-
-    for (const articleMatch of articleMatches) {
-      const articleAttributes = articleMatch[1];
-      const articleContent = articleMatch[2];
-
-      const titleMatch = articleAttributes.match(/title="([^"]*)"/);
-      const articleTitle = titleMatch
-        ? decodeXmlEntities(titleMatch[1])
-        : `Article ${itemCounter + 1}`;
-
-      const uuidMatch = articleAttributes.match(/uuid="([^"]*)"/);
-      const articleUuid = uuidMatch ? uuidMatch[1] : undefined;
-
-      const articleItem: TOCItem = {
-        id: `article-${itemCounter++}`,
-        title: articleTitle,
-        level: 1,
-        sectionUuid: articleUuid,
-        children: [],
-      };
-
-      const sectionMatches = articleContent.matchAll(
-        /<section([^>]*)>(.*?)<\/section>/gs,
-      );
-
-      for (const sectionMatch of sectionMatches) {
-        const sectionAttributes = sectionMatch[1];
-
-        const sectionTitleMatch = sectionAttributes.match(/title="([^"]*)"/);
-        const sectionTitle = sectionTitleMatch
-          ? decodeXmlEntities(sectionTitleMatch[1])
-          : `Section ${articleItem.children!.length + 1}`;
-
-        const sectionUuidMatch = sectionAttributes.match(/uuid="([^"]*)"/);
-        const sectionUuid = sectionUuidMatch ? sectionUuidMatch[1] : undefined;
-
-        articleItem.children!.push({
-          id: `section-${itemCounter++}`,
-          title: sectionTitle,
-          level: 2,
-          sectionUuid: sectionUuid,
-        });
-      }
-
-      bodyChildren.push(articleItem);
-    }
-
-    for (const sectionAttributes of standaloneSectionAttributes(contentToScan)) {
-      const titleMatch = sectionAttributes.match(/title="([^"]*)"/);
-      const sectionTitle = titleMatch
-        ? decodeXmlEntities(titleMatch[1])
-        : `Section ${itemCounter + 1}`;
-
-      const uuidMatch = sectionAttributes.match(/uuid="([^"]*)"/);
-      const sectionUuid = uuidMatch ? uuidMatch[1] : undefined;
-
-      bodyChildren.push({
-        id: `standalone-section-${itemCounter++}`,
-        title: sectionTitle,
-        level: 1,
-        sectionUuid: sectionUuid,
-      });
-    }
-
+    const nodes = parseXMLContent(xmlContent);
+    const regions = findFirstTagNode(nodes, "document")?.children ?? nodes;
+    const items: TOCItem[] = [];
     for (const region of REGION_ITEMS) {
-      if (!xmlContent.includes(`<${region.tagName}`)) continue;
-
+      const node = regions.find(child => child.tagName === region.tagName);
+      if (!node) continue;
       items.push({
         id: `region-${region.tagName}`,
         title: region.title,
         level: 1,
         anchorId: `agreement-region-${region.tagName}`,
-        children: region.tagName === "body" ? bodyChildren : undefined,
+        children: region.tagName === "body" ? headings(node.children ?? []) : undefined,
       });
     }
-
-    if (items.length === 0) return bodyChildren;
+    return items.length ? items : headings(regions);
   } catch (error) {
     logger.error("Error parsing XML for TOC:", error);
-    // Return a basic structure if parsing fails
     return [
       {
         id: "error-item",
@@ -520,6 +455,4 @@ function extractTOCFromXML(xmlContent: string): TOCItem[] {
       },
     ];
   }
-
-  return items;
 }

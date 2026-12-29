@@ -97,7 +97,7 @@ One row per merger agreement. Rows are discovered from SEC EDGAR filings (or the
 
 ### `xml`
 
-XML conversion of each agreement. The ETL pipeline converts the raw filing into structured XML (articles, sections, sub-clauses); re-runs produce new versions rather than overwriting. The bulk dump holds only each agreement's latest version (`latest = 1`), whether verified or not; superseded versions are not included. Filter on `status = 'verified'` for the current public text of an agreement.
+XML conversion of each agreement. The ETL pipeline converts the raw filing into structured XML (articles, sections, sub-clauses); re-runs produce new versions rather than overwriting. The bulk dump holds only each agreement's latest version (`latest = 1`), whether verified or not; superseded versions are not included. To select the text available through the API, join `xml` to `agreement_index_summary` on `agreement_uuid`. XML verification alone does not establish eligibility.
 
 **Primary key**: `agreement_uuid`, `version`
 
@@ -251,11 +251,11 @@ Taxonomy ids of the tax clauses. A clause has one row for each `tax.*` concept w
 
 ## Search denormalizations
 
-Precomputed tables that power section search in the app and API. They duplicate agreement metadata per section so searches can filter without joins; if you are doing your own analysis, prefer joining the source tables directly.
+These tables power section search in the app and API. To count searchable sections, join `latest_sections_search` to `agreement_index_summary` on `agreement_uuid`. The index alone can include ineligible agreements.
 
 ### `latest_sections_search`
 
-Denormalized search index: one row per section of the latest verified XML of each public agreement, with the deal metadata from `agreements` copied onto every row so searches can filter without joins. Metadata columns have the same meaning as their `agreements` counterparts.
+One row per section when the latest XML is verified, with deal metadata copied from `agreements`. Join to `agreement_index_summary` on `agreement_uuid` to apply the API's agreement eligibility rules.
 
 **Primary key**: `section_uuid`
 
@@ -335,7 +335,7 @@ Single-row headline statistics for the data overview page.
 
 ### `agreement_index_summary`
 
-One row per public agreement, powering the agreement browse/index pages.
+One row per searchable agreement. The latest XML must be verified. The index excludes invalid agreements and gated agreements that have not passed agreement verification.
 
 **Primary key**: `agreement_uuid`
 
@@ -366,13 +366,13 @@ Agreement counts by filing year and transaction structure.
 
 ### `agreement_target_industry_summary`
 
-Agreement count and total reported value by filing year and target industry.
+Agreement counts and total reported values by filing year and target industry code. The trends API combines codes with the same display label within each year.
 
 **Primary key**: `year`, `industry`
 
 ### `agreement_industry_pairing_summary`
 
-Agreement count and total reported value for each (target industry, acquirer industry) pairing.
+Agreement counts and total reported values by target and acquirer industry code. The trends API combines pairs with the same display labels.
 
 **Primary key**: `target_industry`, `acquirer_industry`
 

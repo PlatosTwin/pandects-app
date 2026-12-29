@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-type TurnstileStatus = "idle" | "loading" | "ready" | "error";
+import { Button } from "@/components/ui/button";
 
 declare global {
   interface Window {
@@ -21,129 +21,124 @@ declare global {
   }
 }
 
+let loading: Promise<void> | undefined;
+
 function ensureTurnstileScript(): Promise<void> {
-  if (typeof window === "undefined") return Promise.resolve();
   if (typeof window.turnstile?.render === "function") return Promise.resolve();
+  if (loading) return loading;
 
-  const existing = document.querySelector<HTMLScriptElement>(
-    'script[data-turnstile="true"]',
-  );
-  if (existing) {
-    return new Promise((resolve, reject) => {
-      existing.addEventListener("load", () => resolve(), { once: true });
-      existing.addEventListener("error", () => reject(new Error("Turnstile load failed")), {
-        once: true,
-      });
-    });
-  }
-
-  return new Promise((resolve, reject) => {
+  // Strict Mode and route changes can mount a second widget during the same load.
+  loading = new Promise<void>((resolve, reject) => {
     const script = document.createElement("script");
     script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
     script.async = true;
-    script.defer = true;
     script.dataset.turnstile = "true";
-    script.addEventListener("load", () => resolve(), { once: true });
-    script.addEventListener(
-      "error",
-      () => reject(new Error("Turnstile load failed")),
-      { once: true },
-    );
+    const timeout = window.setTimeout(fail, 15000);
+    function fail() {
+      window.clearTimeout(timeout);
+      script.remove();
+      reject(new Error("Turnstile load failed"));
+    }
+    script.onerror = fail;
+    script.onload = () => {
+      if (typeof window.turnstile?.render !== "function") return fail();
+      window.clearTimeout(timeout);
+      resolve();
+    };
     document.head.appendChild(script);
+  }).finally(() => {
+    loading = undefined;
   });
+  return loading;
 }
 
-export function TurnstileWidget({
-  siteKey,
-  onToken,
-  onError,
-  resetSignal = 0,
-}: {
-  siteKey: string;
+type WidgetProps = {
+  siteKey?: string;
+  retrySettings?: () => void;
   onToken: (token: string | null) => void;
-  onError: (message: string) => void;
-  /** Increment to discard the consumed single-use token and request a fresh one. */
-  resetSignal?: number;
+  resetSignal: number;
+};
+
+export function TurnstileWidget({ siteKey, retrySettings, ...props }: WidgetProps) {
+  const [attempt, setAttempt] = useState(0);
+  if (retrySettings) return <CaptchaRetry retry={retrySettings} />;
+  if (!siteKey) return null;
+  return (
+    <Challenge
+      key={siteKey + ":" + attempt}
+      siteKey={siteKey}
+      retry={() => setAttempt((value) => value + 1)}
+      {...props}
+    />
+  );
+}
+
+function CaptchaRetry({ retry }: { retry: () => void }) {
+  return (
+    <div role="alert" className="text-sm text-destructive">
+      Could not load CAPTCHA.{" "}
+      <Button type="button" variant="link" onClick={retry}>Retry CAPTCHA</Button>
+    </div>
+  );
+}
+
+function Challenge({ siteKey, onToken, retry, resetSignal }: {
+  siteKey: string;
+  onToken: WidgetProps["onToken"];
+  retry: () => void;
+  resetSignal: number;
 }) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
   const widgetIdRef = useRef<string | null>(null);
-  const onTokenRef = useRef(onToken);
-  const onErrorRef = useRef(onError);
-  const [status, setStatus] = useState<TurnstileStatus>(siteKey ? "loading" : "idle");
-  // A new site key renders a new widget, which starts out loading.
-  const [statusSiteKey, setStatusSiteKey] = useState(siteKey);
-  if (statusSiteKey !== siteKey) {
-    setStatusSiteKey(siteKey);
-    if (siteKey) setStatus("loading");
-  }
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
 
   useEffect(() => {
-    onTokenRef.current = onToken;
-    onErrorRef.current = onError;
-  }, [onError, onToken]);
-
-  useEffect(() => {
-    if (resetSignal === 0) return;
-    const api = window.turnstile;
-    const widgetId = widgetIdRef.current;
-    if (!api?.reset || !widgetId) return;
-    onTokenRef.current(null);
-    api.reset(widgetId);
+    const id = widgetIdRef.current;
+    if (id && resetSignal) window.turnstile?.reset(id);
   }, [resetSignal]);
 
   useEffect(() => {
-    if (!siteKey) return;
-    onTokenRef.current(null);
-
-    let canceled = false;
+    let active = true;
+    onToken(null);
+    const fail = () => {
+      if (!active) return;
+      active = false;
+      onToken(null);
+      setStatus("error");
+    };
     void ensureTurnstileScript()
       .then(() => {
-        if (canceled) return;
-        if (!containerRef.current) throw new Error("Missing captcha container.");
+        if (!active) return;
+        const container = containerRef.current;
         const api = window.turnstile;
-        if (!api?.render) throw new Error("Captcha is unavailable.");
-        if (widgetIdRef.current) api.remove(widgetIdRef.current);
-
-        widgetIdRef.current = api.render(containerRef.current, {
+        if (!container || !api) return fail();
+        widgetIdRef.current = api.render(container, {
           sitekey: siteKey,
           theme: "auto",
-          callback: (token) => {
-            onTokenRef.current(token);
-          },
-          "expired-callback": () => {
-            onTokenRef.current(null);
-          },
-          "error-callback": () => {
-            onTokenRef.current(null);
-            onErrorRef.current("Captcha failed to load. Please retry.");
-          },
+          callback: (token) => { if (active) onToken(token); },
+          "expired-callback": () => { if (active) onToken(null); },
+          "error-callback": fail,
         });
-        setStatus("ready");
+        if (active) setStatus("ready");
       })
-      .catch((err) => {
-        if (canceled) return;
-        setStatus("error");
-        onTokenRef.current(null);
-        onErrorRef.current(String(err));
-      });
+      .catch(fail);
 
     return () => {
-      canceled = true;
-      const api = window.turnstile;
-      const widgetId = widgetIdRef.current;
-      if (api?.remove && widgetId) api.remove(widgetId);
+      active = false;
+      const id = widgetIdRef.current;
+      if (id) window.turnstile?.remove(id);
       widgetIdRef.current = null;
+      onToken(null);
     };
-  }, [siteKey]);
+  }, [siteKey, onToken]);
 
   return (
     <div className="grid gap-2">
-      <div ref={containerRef} />
-      {status === "loading" ? (
-        <div className="text-xs text-muted-foreground">Loading captcha…</div>
-      ) : status === "error" ? (
-        <div className="text-xs text-destructive">Captcha unavailable.</div>
-      ) : null}
+      <div ref={containerRef} hidden={status === "error"} />
+      {status === "loading" && (
+        <div className="text-xs text-muted-foreground">Loading CAPTCHA…</div>
+      )}
+      {status === "error" && <CaptchaRetry retry={retry} />}
     </div>
   );
 }

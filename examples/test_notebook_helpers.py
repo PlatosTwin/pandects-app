@@ -9,6 +9,7 @@ import time
 import unittest
 import xml.etree.ElementTree as ET
 from collections import Counter
+from math import comb
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock, patch
@@ -308,6 +309,52 @@ class NotebookExamples(unittest.TestCase):
         exec(posterior, ns)
         sample.groupby.assert_called_once_with("deal_type")
         ns["pd"].concat.assert_not_called()
+
+        # Check the three posterior parameters even in CI without NumPy or pandas.
+        group = MagicMock()
+        group.__len__.return_value = 10
+        group.__getitem__.side_effect = {"only_delaware": Mock(), "only_new_york": Mock()}.__getitem__
+        group["only_delaware"].sum.return_value = 7
+        group["only_new_york"].sum.return_value = 0
+        sample.groupby.return_value = [("Merger", group)]
+        exec(posterior.split("# Store summary metrics.", 1)[0], ns)
+        ns["rng"].dirichlet.assert_called_once_with([8, 1, 4], size=ns["draws"])
+
+    @unittest.skipUnless(importlib.util.find_spec("pandas"), "requires the example's pandas dependency")
+    def test_governing_law_posterior_pairs_draws_and_recomputes_sparse_samples(self):
+        import numpy as np
+        import pandas as pd
+
+        posterior = next(src for _, src in code_cells("governing_law") if "posterior_rows =" in src)
+        ns = dict(np=np, pd=pd, display=Mock(), print=Mock(), plt=Mock(), sns=MagicMock())
+        for de, ny, other in [(24, 16, 0), (0, 1, 5), (1, 0, 0), (0, 0, 3), (0, 0, 0)]:
+            with self.subTest(de=de, ny=ny, other=other):
+                n = de + ny + other
+                ns["df_gov_single"] = pd.DataFrame({
+                    "deal_type": ["Merger"] * n,
+                    "only_delaware": [True] * de + [False] * (ny + other),
+                    "only_new_york": [False] * de + [True] * ny + [False] * other,
+                })
+                ns["display"].reset_mock()
+                exec(posterior, ns)
+                if not n:
+                    ns["display"].assert_not_called()
+                    self.assertTrue(ns["bayes_df"].empty and ns["posterior_df"].empty)
+                    continue
+                row = ns["bayes_df"].iloc[0]
+                self.assertEqual(list(row[["n", "Delaware", "New York", "Other"]]), [n, de, ny, other])
+                plotted = ns["posterior_df"]
+                left, right = (plotted.loc[plotted.state == state, "p"].to_numpy()
+                               for state in ("Delaware", "New York"))
+                self.assertTrue(np.all(left + right <= 100))
+                probability = row["Pr(Delaware > New York)"] / 100
+                self.assertAlmostEqual(probability, (left > right).mean())
+                # Conditional on either state, Delaware's share is Beta(de+1, ny+1).
+                trials = de + ny + 1
+                expected = sum(comb(trials, i) for i in range(de + 1)) / 2**trials
+                self.assertAlmostEqual(probability, expected, delta=0.015)
+                self.assertAlmostEqual(left.mean() / 100, (de + 1) / (n + 3), delta=0.015)
+                self.assertAlmostEqual(right.mean() / 100, (ny + 1) / (n + 3), delta=0.015)
 
     def test_empty_label_search_keeps_the_release_for_other_analyses(self):
         ns = load_helpers("governing_law", {"download_sections_for_standard_id", "require_release"})

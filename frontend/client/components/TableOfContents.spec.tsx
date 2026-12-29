@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { TableOfContents, standaloneSectionAttributes } from "@/components/TableOfContents";
+import { TableOfContents, extractTOCFromXML } from "@/components/TableOfContents";
 import { ReaderContentsPanel } from "@/components/reader/ReaderContentsPanel";
 import type { ReaderOutlineNode } from "@/lib/reader-index";
 
@@ -34,6 +34,23 @@ function renderWith(subs: ReaderOutlineNode[]) {
 }
 
 describe("agreement contents", () => {
+  it("keeps the section after a self-closing reserved section reachable and filterable", () => {
+    const onSectionClick = vi.fn();
+    const xmlContent = '<document><body><article uuid="a1" title="Article I">' +
+      '<section title="1.1 Reserved" uuid="s1" />' +
+      '<section uuid="s2" title="1.2 Termination"><text>Termination fee is due.</text></section>' +
+      '<section uuid="s3" title="1.3 Reserved"></section></article></body></document>';
+    const props = { xmlContent, targetSectionUuid: "s2", onSectionClick };
+    const { rerender } = render(<TableOfContents {...props} />);
+    const termination = screen.getByRole("button", { name: "Go to section: 1.2 Termination" });
+    expect(termination.getAttribute("aria-current")).toBe("true");
+    fireEvent.click(termination);
+    expect(onSectionClick).toHaveBeenCalledWith("s2");
+    rerender(<TableOfContents {...props} visibleSectionUuids={new Set(["s2"])} />);
+    expect(screen.getByRole("button", { name: /Termination/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Reserved/ })).toBeNull();
+  });
+
   it("aligns section numbers, preserves full accessible titles and keeps matched status distinct", () => {
     const onSectionClick = vi.fn();
     const xml = XML.replace(
@@ -137,44 +154,39 @@ describe("subsections in the contents panel", () => {
   });
 });
 
-describe("standaloneSectionAttributes", () => {
-  // The regex the scan replaced. It is quadratic, so it only runs here.
-  const reference = (content: string) =>
-    [...content.matchAll(/<section([^>]*)>(?!.*<\/article>)/gs)].map((match) => match[1]);
-
-  const sections = (count: number, prefix: string) =>
-    Array.from(
-      { length: count },
-      (_, i) => `<section uuid="${prefix}-${i}" title="S ${i}">\n<text>t</text>\n</section>`,
-    ).join("\n");
-
-  const documents: Record<string, string> = {
-    "no </article>": sections(3, "a"),
-    "sections before and after the last </article>":
-      `${sections(2, "pre")}<article uuid="x"><section uuid="in"><text>in</text></section></article>` +
-      `${sections(2, "mid")}<article uuid="y"></article>\n${sections(2, "post")}`,
-    "nested tags and attributes": `<article><section a="1"><section b="2"><definition>d</definition></section></section></article><section c="<sectionx"><section d="</article>"><sections e="3">`,
-    "only articles": `<article><section uuid="1"></section></article>`,
-    empty: "",
-  };
-
-  for (const [name, content] of Object.entries(documents)) {
-    it(`matches the old regex: ${name}`, () => {
-      expect(standaloneSectionAttributes(content)).toEqual(reference(content));
-    });
-  }
-
-  it("keeps the sections after the last article, in order", () => {
-    expect(
-      standaloneSectionAttributes(documents["sections before and after the last </article>"]),
-    ).toEqual([' uuid="post-0" title="S 0"', ' uuid="post-1" title="S 1"']);
+describe("extractTOCFromXML", () => {
+  it("keeps standalone sections and self-closing articles in document order", () => {
+    const xml = '<document><frontMatter/><body>' +
+      '<section uuid="pre" title="Opening"/><article uuid="a" title="Reserved"/>' +
+      '<section uuid="mid" title="Recitals"/>' +
+      '<article uuid="b" title="Terms"><section uuid="in" title="Notices &amp; Consents"/></article>' +
+      '<section uuid="post" title="Closing"/></body><sigPages/></document>';
+    const items = extractTOCFromXML(xml);
+    expect(items.map(item => item.anchorId)).toEqual([
+      "agreement-region-frontMatter", "agreement-region-body", "agreement-region-sigPages",
+    ]);
+    const headings = items[1].children!;
+    expect(headings.map(item => item.sectionUuid)).toEqual(["pre", "a", "mid", "b", "post"]);
+    expect(headings[1].children).toEqual([]);
+    expect(headings[3].children).toMatchObject([{ sectionUuid: "in", title: "Notices & Consents" }]);
   });
 
-  it("matches the old regex on a large document", () => {
-    // Kept small because the old pattern is quadratic and slow at scale.
+  it("keeps standalone sections in a fragment without regions or articles", () => {
+    const xml = '<section uuid="s1" title="A"/><!-- <section uuid="ignored"/> --><section uuid="s2" title="B"/>';
+    expect(extractTOCFromXML(xml).map(item => item.sectionUuid)).toEqual(["s1", "s2"]);
+    expect(extractTOCFromXML("")).toEqual([]);
+  });
+
+  it("keeps large groups separate from their standalone siblings", () => {
+    const sections = (count: number, prefix: string) =>
+      Array.from({ length: count }, (_, i) =>
+        `<section uuid="${prefix}-${i}" title="S ${i}"><text>t</text></section>`,
+      ).join("\n");
     const content = `<article uuid="a">${sections(250, "in")}</article>${sections(500, "out")}`;
-    const result = standaloneSectionAttributes(content);
-    expect(result).toHaveLength(500);
-    expect(result).toEqual(reference(content));
+    const headings = extractTOCFromXML(content);
+    expect(headings).toHaveLength(501);
+    expect(headings[0].children).toHaveLength(250);
+    expect(headings[0].children?.at(-1)?.sectionUuid).toBe("in-249");
+    expect(headings.at(-1)?.sectionUuid).toBe("out-499");
   });
 });

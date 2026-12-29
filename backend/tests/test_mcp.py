@@ -2874,6 +2874,16 @@ class McpTests(McpFixtureCase):
             (["$4,000"], False),
         )
 
+    def test_monetary_extraction_preserves_decimals_without_a_leading_zero(self):
+        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation
+
+        values, truncated = _extract_monetary_values_with_truncation(
+            "Par value $.01 per share. US $.50 million dollars plus .25 million dollars. "
+            "A fee of $.5mn and a separate $5mn fee."
+        )
+        self.assertEqual(values, ["$.01", "US $.50 million", ".25 million dollars", "$.5mn", "$5mn"])
+        self.assertFalse(truncated)
+
     def test_search_sections_inline_snippet_avoids_second_round_trip(self):
         res = self._call_tool(
             "search_sections",

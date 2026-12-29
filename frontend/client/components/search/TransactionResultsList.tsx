@@ -256,6 +256,7 @@ function DealRow({
   const id = result.agreement_uuid;
   const target = result.target?.trim() || "Unknown target";
   const acquirer = result.acquirer?.trim() || "Unknown acquirer";
+  const parties = `${target}, Acquirer: ${acquirer}`;
   const isSelected = props.selectedResults.has(id);
   const value = formatCompactCurrencyValue(result.transaction_price_total);
   const detailsId = `deal-details-${id}`;
@@ -269,7 +270,7 @@ function DealRow({
     <Checkbox
       checked={isSelected}
       onCheckedChange={() => props.onToggleResultSelection(id)}
-      aria-label={`Select ${target} acquired by ${acquirer}`}
+      aria-label={`Select ${parties}`}
       className="block"
     />
   );
@@ -293,14 +294,14 @@ function DealRow({
         buttonClassName="md:size-8"
       />
       <FlagAsInaccurateButton
-        source="search_result"
+        source="agreement_view"
         agreement_uuid={id}
         className="size-11 sm:size-11 md:size-8 result-flag"
       />
       <Button asChild size="sm" variant="link" className="h-11 gap-1 px-2 md:h-8 md:w-8 md:px-1 deal-open">
         <Link
           to={props.getAgreementHref(result, showMatches ? result.matched_sections[0]?.section_uuid : null)}
-          aria-label={`Open agreement: ${target} acquired by ${acquirer}`}
+          aria-label={`Open agreement: ${parties}`}
         >
           <span className="md:hidden">Open</span>
           <ArrowRight aria-hidden="true" />
@@ -333,8 +334,8 @@ function DealRow({
             <span className="min-w-0 wrap-anywhere">
               <span className="font-semibold">{target}</span>
               <span id={`${detailsId}-summary`} className="mt-0.5 block text-sm text-muted-foreground">
-                <span aria-hidden="true">← </span>
-                <span className="sr-only">{result.year} acquired by </span>
+                <span aria-hidden="true">←</span>
+                <span className="sr-only">{result.year} Acquirer:</span>{" "}
                 {acquirer}
                 <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-foreground">
                   <span className="font-medium tabular-nums">{value}</span>

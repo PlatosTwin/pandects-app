@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-50 changes: 2 breaking, 27 notable, 21 minor.
+52 changes: 2 breaking, 28 notable, 22 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Data | – | 1 | – | 1 |
 | API | 1 | 13 | 9 | 23 |
-| MCP | 1 | 12 | 7 | 20 |
-| Docs | – | – | 3 | 3 |
+| MCP | 1 | 13 | 7 | 21 |
+| Docs | – | – | 4 | 4 |
 | Pipeline | – | 1 | 2 | 3 |
 
 ### Breaking (2)
@@ -35,7 +35,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (27)
+### Notable (28)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -145,11 +145,13 @@ the MCP surface. Machine-readable version:
 
   In list_agreements, selecting metadata fields no longer removes XML requested with include_xml. Full text still requires the same scope. Section tools distinguish amounts such as C$5 million and US$5 million and retain abbreviated units such as mn.
 
+- **MCP:** Section tools preserve amounts that start with a decimal point, such as $.50 million.
+
 - **Pipeline:** Public SQL exports omit database triggers, routines, and events.
 
   Some triggers referred to the original database or its users and could stop an import into a new database. For earlier downloads, use the import command in the Bulk Data Schema guide to skip these triggers. The tables and their rows are unchanged.
 
-### Minor (21)
+### Minor (22)
 
 - **API:** Search marks a timed-out count with only a lower bound as low reliability.
 
@@ -218,6 +220,10 @@ the MCP surface. Machine-readable version:
 - **Docs:** Trends and counsel rankings count agreements separately, including agreements for the same deal.
 
   The charts and bulk schema guide now explain that deal_count counts agreements. A transaction price can appear more than once. Column names and data are unchanged.
+
+- **Docs:** Explain how to match API eligibility and industry grouping when analyzing the bulk tables.
+
+  **Tables:** `xml`, `latest_sections_search`, `agreement_index_summary`, `agreement_target_industry_summary`, `agreement_industry_pairing_summary`
 
 - **Pipeline:** Release checks reject section labels without a matching section and agreement in the search index.
 
