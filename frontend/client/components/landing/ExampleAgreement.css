@@ -209,6 +209,10 @@
     &::before { opacity: 1; }
     svg:first-of-type { color: hsl(var(--vermilion)); }
   }
+  .data-access:focus-visible {
+    outline: none;
+    &::before { outline: 2px solid hsl(var(--ring)); }
+  }
   /* Only the chosen way is raised. A second card on hover would touch it. */
   .data-access[data-state="inactive"] {
     &::before { display: none; }
