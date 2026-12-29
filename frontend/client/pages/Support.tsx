@@ -28,7 +28,7 @@ const moneyItems = [
   {
     icon: Bot,
     title: "AI agents & models",
-    description: "Page classification, topic labels, deal details, and text repair.",
+    description: "Page classification, taxonomy labels, deal details, and text repair.",
   },
 ];
 
