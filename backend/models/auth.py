@@ -118,8 +118,8 @@ class ApiUsageHourly(db.Model):
     total_ms = db.Column(db.Integer, nullable=False, default=0)
     max_ms = db.Column(db.Integer, nullable=False, default=0)
     latency_buckets = db.Column(db.JSON, nullable=True)
-    request_bytes = db.Column(db.Integer, nullable=False, default=0)
-    response_bytes = db.Column(db.Integer, nullable=False, default=0)
+    request_bytes = db.Column(db.BigInteger, nullable=False, default=0)
+    response_bytes = db.Column(db.BigInteger, nullable=False, default=0)
 
     __table_args__ = (
         db.UniqueConstraint(
@@ -203,8 +203,8 @@ class McpUsageHourly(db.Model):
     total_ms = db.Column(db.Integer, nullable=False, default=0)
     max_ms = db.Column(db.Integer, nullable=False, default=0)
     latency_buckets = db.Column(db.JSON, nullable=True)
-    request_bytes = db.Column(db.Integer, nullable=False, default=0)
-    response_bytes = db.Column(db.Integer, nullable=False, default=0)
+    request_bytes = db.Column(db.BigInteger, nullable=False, default=0)
+    response_bytes = db.Column(db.BigInteger, nullable=False, default=0)
 
     __table_args__ = (
         db.UniqueConstraint("user_id", "client_id", "hour", "tool_name", "status"),
@@ -269,8 +269,8 @@ class WebUsageHourly(db.Model):
     total_ms = db.Column(db.Integer, nullable=False, default=0)
     max_ms = db.Column(db.Integer, nullable=False, default=0)
     latency_buckets = db.Column(db.JSON, nullable=True)
-    request_bytes = db.Column(db.Integer, nullable=False, default=0)
-    response_bytes = db.Column(db.Integer, nullable=False, default=0)
+    request_bytes = db.Column(db.BigInteger, nullable=False, default=0)
+    response_bytes = db.Column(db.BigInteger, nullable=False, default=0)
 
     __table_args__ = (
         db.UniqueConstraint("user_id", "hour", "route", "method", "status_class"),

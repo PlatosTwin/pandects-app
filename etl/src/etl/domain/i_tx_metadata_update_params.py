@@ -281,25 +281,16 @@ def _price_params(
             "consideration_type='all_stock' is inconsistent with non-zero cash/assets values."
         )
 
-    price_total = None
-    raw_components = {
-        "cash": price_cash,
-        "stock": price_stock,
-        "assets": price_assets,
-    }
-    if all(v is None for v in raw_components.values()):
-        price_total = None
-    elif consideration == "cash":
+    if consideration == "cash":
         price_total = price_cash
     elif consideration == "stock":
         price_total = price_stock
     else:
-        non_null_components = [value for value in raw_components.values() if value is not None]
-        if len(non_null_components) >= 2:
-            price_total = float(sum(non_null_components))
-        else:
-            # Mixed deals need at least two populated components before the total is reliable.
-            price_total = None
+        components = (price_cash, price_stock, price_assets)
+        known = [value for value in components if value is not None]
+        # Zero confirms an absent leg. With an unknown leg, require two positive amounts.
+        enough = len(known) == len(components) or sum(value > 0 for value in known) >= 2
+        price_total = sum(known) if enough else None
     if price_total is not None and price_total > 0.0 and price_rollover is not None:
         price_total = float(price_total + price_rollover)
     return (

@@ -243,6 +243,71 @@ class CompileBooleanTextQueryTests(unittest.TestCase):
 class TextMatchSnippetTests(unittest.TestCase):
     """Text search snippets for agreement previews and MCP section results."""
 
+    def test_index_normalization_preserves_original_excerpt_and_match_offsets(self) -> None:
+        from backend.services.snippets import text_match_patterns, text_match_snippet
+
+        for query, original in (
+            ("confidential information", "Conﬁdential Information"),
+            ("ARTICLE VIII", "Article Ⅷ"),
+            ("strasse", "Straße"),
+        ):
+            with self.subTest(query=query):
+                snippet, matches = text_match_snippet(
+                    "ﬂood " * 150 + original + " terms " * 40,
+                    patterns=text_match_patterns(query, "phrase"),
+                    max_chars=120,
+                )
+                self.assertEqual(matches, [original])
+                self.assertIn(original, snippet)
+
+    def test_equal_length_normalization_can_move_a_match_boundary(self) -> None:
+        from backend.services.snippets import text_match_patterns, text_match_snippet
+
+        # Each pair loses a character in the kana and gains one in the ligature.
+        for source in ("ｶﾞ ﬁnal", "ﬁnal ｶﾞ"):
+            snippet, terms = text_match_snippet(
+                source, patterns=text_match_patterns("final", "phrase"), max_chars=120
+            )
+            self.assertEqual(terms, ["ﬁnal"])
+            self.assertEqual(snippet, source)
+
+    def test_explicit_focus_terms_keep_callers_labels_and_find_printed_ligatures(self) -> None:
+        from backend.services.snippets import focused_snippet
+
+        snippet, matched = focused_snippet(
+            "ﬂood " * 150 + "Financing and ﬁnal price" + " later" * 50,
+            focus_terms=["final", "financing"], max_chars=120,
+        )
+        self.assertEqual(matched, ["final", "financing"])
+        self.assertIn("Financing and ﬁnal price", snippet)
+
+    def test_leading_snippet_decodes_entities_before_truncation(self) -> None:
+        from backend.services.snippets import strip_xml_snippet
+
+        xml = "<section>R&amp;D &#160; costs &lt; $100</section>"
+        expected = "R&D costs < $100"
+        self.assertEqual(strip_xml_snippet(xml, max_chars=len(expected)), expected)
+        self.assertEqual(strip_xml_snippet(xml, max_chars=12), "R&D costs <…")
+
+    def test_focused_snippet_counts_ellipses_toward_the_limit(self) -> None:
+        from backend.services.snippets import focused_snippet
+
+        text = "Opening " + "before " * 30 + "Payment " + "after " * 30 + "Closing"
+        for term, start, end in (
+            ("Opening", "Opening", "..."),
+            ("Payment", "...", "..."),
+            ("Closing", "...", "Closing"),
+            ("Missing", "Opening", "..."),
+        ):
+            with self.subTest(term=term):
+                snippet, matched = focused_snippet(text, focus_terms=[term], max_chars=120)
+                self.assertLessEqual(len(snippet), 120)
+                self.assertTrue(snippet.startswith(start))
+                self.assertTrue(snippet.endswith(end))
+                self.assertEqual(matched, [term] if term in text else [])
+                if matched:
+                    self.assertIn(term, snippet)
+
     def test_snippet_terms_match_the_sanitized_fulltext_query(self) -> None:
         from backend.services.snippets import text_match_patterns, text_match_snippet
 
@@ -267,7 +332,7 @@ class TextMatchSnippetTests(unittest.TestCase):
         )
         self.assertEqual(matched, ["Reverse-Termination Fee"])
         self.assertIn("Reverse-Termination Fee", snippet)
-        self.assertLessEqual(len(snippet), 80 + len("...") * 2)
+        self.assertLessEqual(len(snippet), 80)
         self.assertTrue(snippet.startswith("..."))
 
     def test_term_modes_report_each_distinct_matched_span(self) -> None:

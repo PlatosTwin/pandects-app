@@ -14,6 +14,7 @@ from sqlalchemy import tuple_
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.services.usage_events import (
+    _increment_daily_usage,
     _init_latency_buckets,
     _latency_bucket_index,
     _utc_now_naive,
@@ -192,34 +193,13 @@ class UsageBuffer:
             return
         with self._app.app_context():
             try:
-                daily_existing: dict[tuple[str, date], Any] = {}
-                daily_keys = list(daily.keys())
-                if daily_keys:
-                    existing_daily_rows = (
-                        self._ApiUsageDaily.query.filter(
-                            tuple_(
-                                self._ApiUsageDaily.api_key_id,
-                                self._ApiUsageDaily.day,
-                            ).in_(daily_keys)
-                        ).all()
-                    )
-                    daily_existing = {
-                        (row.api_key_id, row.day): row for row in existing_daily_rows
-                    }
-                for (api_key_id, day), count in daily.items():
-                    row = daily_existing.get((api_key_id, day))
-                    if row is None:
-                        self._db.session.add(
-                            self._ApiUsageDaily(api_key_id=api_key_id, day=day, count=count)
-                        )
-                    else:
-                        row.count = int(row.count) + int(count)
+                _increment_daily_usage(self._db, self._ApiUsageDaily, daily)
 
                 hourly_existing: dict[tuple[str, datetime, str, str, int], Any] = {}
                 hourly_keys = list(hourly.keys())
                 if hourly_keys:
                     existing_hourly_rows = (
-                        self._ApiUsageHourly.query.filter(
+                        self._ApiUsageHourly.query.populate_existing().filter(
                             tuple_(
                                 self._ApiUsageHourly.api_key_id,
                                 self._ApiUsageHourly.hour,

@@ -184,6 +184,7 @@ export function AgreementReader({
     scrollToExcerpt,
     scrollToTextAnchor,
     jumpToOutline,
+    restorePosition,
     scrollToAnchor,
   } = useReaderJump({
     contentRef,
@@ -199,6 +200,7 @@ export function AgreementReader({
     docReady,
     focusSectionUuid,
     jumpToOutline,
+    restorePosition,
   });
 
   // A new focus (e.g. a pasted section link within the same agreement)

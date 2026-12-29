@@ -1,7 +1,8 @@
 import type { SavedSpan } from "./saved-passages";
 import type { ReactNode } from "react";
 import type { TextMatchMode } from "@shared/search";
-import { escapeRegExp, splitFindSegments } from "@/lib/text-utils";
+import { escapeRegExp, splitTextMatches } from "@/lib/text-utils";
+import { expandLigatures, sourceMatches } from "@/lib/normalized-matches";
 
 const TERM_RE = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*\*?/gu;
 
@@ -31,7 +32,7 @@ export function keywordHighlightPattern(
 
 /** Pattern for literal spans the API reports (`matched_terms`). */
 export function literalTermsPattern(terms: readonly string[] | undefined): RegExp | null {
-  const cleaned = [...new Set((terms ?? []).map((term) => term.trim()).filter(Boolean))];
+  const cleaned = [...new Set((terms ?? []).map((term) => expandLigatures(term.trim())).filter(Boolean))];
   if (cleaned.length === 0) return null;
   return new RegExp(
     cleaned.sort((a, b) => b.length - a.length).map(escapeRegExp).join("|"),
@@ -49,7 +50,7 @@ export function Highlight({ text, pattern, saved = [], offset = 0 }: {
   if ((!pattern && !saved.length) || !text) return <>{text}</>;
   const parts: ReactNode[] = [];
   let start = offset;
-  for (const segment of splitFindSegments(text, pattern)) {
+  for (const segment of splitTextMatches(text, pattern ? sourceMatches(text, pattern) : [])) {
     const end = start + segment.text.length;
     if (segment.hit) {
       parts.push(<mark key={start} className="search-hit font-medium">{segment.text}</mark>);

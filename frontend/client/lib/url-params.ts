@@ -1,5 +1,7 @@
 import type { SearchFilters } from "@shared/sections";
 import {
+  KEYWORD_SEARCH_SUPPORT,
+  parseSearchMode,
   parseTextMatchMode,
   type SearchMode,
   type SearchQueryFilters,
@@ -185,14 +187,16 @@ export function parseSearchFilters(
   if (sectionUuid) filters.section_uuid = sectionUuid;
   if (Number.isSafeInteger(page) && page > 0) filters.page = page;
   if (Number.isSafeInteger(pageSize) && pageSize > 0) filters.page_size = pageSize;
+  // Older reader return links can carry inactive fields from a different account.
+  const mode = parseSearchMode(params.get("mode"));
   const includeReps = params.get("include_rep_warranty");
-  if (includeReps === "true" || includeReps === "false") {
+  if (mode === "tax" && (includeReps === "true" || includeReps === "false")) {
     filters.include_rep_warranty = includeReps === "true";
   }
   // Keyword search: `q` (for direct links such as /search?q=<text>) and
   // `match` (phrase is the default and is left out of the URL).
   const keyword = params.get("q")?.trim();
-  if (keyword) {
+  if (keyword && KEYWORD_SEARCH_SUPPORT[mode]) {
     filters.text_query = keyword;
     const match = params.get("match");
     if (match) filters.text_match_mode = parseTextMatchMode(match);
@@ -232,7 +236,7 @@ export function buildSearchStateParams({
   if (sortDirection !== "desc") params.set("sort_direction", sortDirection);
   // Appended last so URLs without a keyword keep their exact format.
   const keyword = filters.text_query?.trim();
-  if (keyword) {
+  if (keyword && KEYWORD_SEARCH_SUPPORT[mode]) {
     params.set(KEYWORD_URL_PARAM, keyword);
     const match = filters.text_match_mode;
     if (match && match !== "phrase") params.set(KEYWORD_MATCH_URL_PARAM, match);

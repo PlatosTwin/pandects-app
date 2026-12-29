@@ -9,6 +9,7 @@ import { AVAILABLE_YEARS, TRANSACTION_PRICE_OPTIONS } from "@/lib/constants";
 import { KEYWORD_SEARCH_SUPPORT } from "@/lib/search-configs";
 import { readSessionStorage, removeLocalStorage, writeSessionStorage } from "@/lib/storage";
 import { decodeXmlEntities } from "@/lib/text-utils";
+import { KEYWORD_MATCH_URL_PARAM, KEYWORD_URL_PARAM } from "@/lib/url-params";
 
 // ---------------------------------------------------------------------------
 // Facet groups
@@ -111,8 +112,7 @@ export function resetFieldsPatch(fields: readonly FacetField[]): Partial<SearchQ
 
 /**
  * The keyword this mode actually searches, or "". Modes without keyword
- * support keep it in the draft (and URL) so switching back restores it, but
- * it is not an active filter there.
+ * support keep it only in the current owner's draft so switching back restores it.
  */
 export function activeKeyword(filters: SearchQueryFilters, mode: SearchMode): string {
   return KEYWORD_SEARCH_SUPPORT[mode] ? (filters.text_query?.trim() ?? "") : "";
@@ -366,12 +366,21 @@ function isRecentSearch(value: unknown): value is RecentSearch {
   );
 }
 
+// Older clients stored inactive keywords in Tax links.
+function activeRecentSearch(entry: RecentSearch): RecentSearch {
+  if (KEYWORD_SEARCH_SUPPORT[entry.mode]) return entry;
+  const params = new URLSearchParams(entry.search);
+  params.delete(KEYWORD_URL_PARAM);
+  params.delete(KEYWORD_MATCH_URL_PARAM);
+  return { ...entry, search: params.toString() };
+}
+
 export function loadRecentSearches(userId: string | null): RecentSearch[] {
   const raw = readSessionStorage(historyKey(userId));
   if (!raw) return [];
   try {
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter(isRecentSearch).slice(0, MAX_RECENT_SEARCHES) : [];
+    return Array.isArray(parsed) ? parsed.filter(isRecentSearch).slice(0, MAX_RECENT_SEARCHES).map(activeRecentSearch) : [];
   } catch {
     return [];
   }
@@ -384,9 +393,10 @@ export function loadRecentSearches(userId: string | null): RecentSearch[] {
  */
 export function saveRecentSearch(
   userId: string | null,
-  entry: RecentSearch,
+  search: RecentSearch,
   { replaceNewest = false }: { replaceNewest?: boolean } = {},
 ): RecentSearch[] {
+  const entry = activeRecentSearch(search);
   const existing = loadRecentSearches(userId);
   const rest = (replaceNewest ? existing.slice(1) : existing).filter((item) => item.search !== entry.search);
   const next = [entry, ...rest].slice(0, MAX_RECENT_SEARCHES);

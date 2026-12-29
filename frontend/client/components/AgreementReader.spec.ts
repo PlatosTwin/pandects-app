@@ -32,6 +32,8 @@ describe("readHistoryState", () => {
     expect(readHistoryState(undefined)).toBeNull();
     expect(readHistoryState("state")).toBeNull();
     expect(readHistoryState({ readerY: "120" })).toBeNull();
+    expect(readHistoryState({ readerSource: { kind: "xref", id: "0", top: NaN } })).toBeNull();
+    expect(readHistoryState({ readerSource: { kind: "other", id: "0", top: 80 } })).toBeNull();
     expect(readHistoryState({ readerJump: 3 })).toBeNull();
     expect(readHistoryState({ readerBack: false })).toBeNull();
   });

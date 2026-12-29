@@ -372,6 +372,13 @@ class ValidateTests(_TempDir):
         self.assertIn("attitude: a value needs a citation", message)
         self.assertIn("purpose: a value needs a confidence", message)
 
+    def test_an_absent_mixed_price_leg_needs_a_citation_for_zero(self) -> None:
+        out = _output(consideration_type="mixed", purchase_price__stock=20_000_000, purchase_price__assets=0)
+        sources = out["metadata_sources"]
+        sources["citations"] = [c for c in sources["citations"] if c["field"] != "purchase_price.assets"]
+        with self.assertRaisesRegex(ValueError, "purchase_price.assets: a value needs a citation"):
+            _judgment(out)
+
     def test_enum_and_type_failures_are_rejected(self) -> None:
         cases = {
             "attitude": ("hostile-ish", "attitude must be one of"),
@@ -711,6 +718,61 @@ class ApplyTests(unittest.TestCase):
         self.assertEqual(params["price_total"], 125_000_000.0)
         # Null legs mean "not known": one leg alone makes no total.
         out = _output(consideration_type="mixed", purchase_price__cash=None, purchase_price__assets=125_000_000)
+        conn = self._conn(_current())
+        _ = self._apply(conn, _judgment(out))
+        self.assertIsNone(self._update(conn)["price_total"])
+
+    def test_a_zero_leg_does_not_complete_an_unknown_mixed_price(self) -> None:
+        for cash, stock, assets in (
+            (125_000_000, None, 0),
+            (0, 85_000_000, None),
+            (None, 0, 40_000_000),
+            (0, 0, None),
+        ):
+            with self.subTest(cash=cash, stock=stock, assets=assets):
+                out = _output(
+                    consideration_type="mixed",
+                    purchase_price__cash=cash,
+                    purchase_price__stock=stock,
+                    purchase_price__assets=assets,
+                )
+                conn = self._conn(_current())
+                _ = self._apply(conn, _judgment(out))
+                params = self._update(conn)
+                self.assertEqual(
+                    (params["price_cash"], params["price_stock"], params["price_assets"]), (cash, stock, assets)
+                )
+                self.assertIsNone(params["price_total"])
+
+    def test_two_known_mixed_legs_need_a_confirmed_third_leg_for_a_new_total(self) -> None:
+        for third in (None, 0):
+            for cash, stock, assets in (
+                (115_000_000, 20_000_000, third),
+                (115_000_000, third, 20_000_000),
+                (third, 115_000_000, 20_000_000),
+            ):
+                with self.subTest(cash=cash, stock=stock, assets=assets):
+                    out = _output(
+                        consideration_type="mixed",
+                        purchase_price__cash=cash,
+                        purchase_price__stock=stock,
+                        purchase_price__assets=assets,
+                    )
+                    conn = self._conn(_current())
+                    _ = self._apply(conn, _judgment(out))
+                    params = self._update(conn)
+                    self.assertEqual(
+                        (params["price_cash"], params["price_stock"], params["price_assets"]), (cash, stock, assets)
+                    )
+                    self.assertEqual(params["price_total"], 135_000_000 if third == 0 else None)
+
+    def test_missing_consideration_type_cannot_bypass_the_mixed_price_check(self) -> None:
+        out = _output(
+            consideration_type=None,
+            purchase_price__cash=115_000_000,
+            purchase_price__stock=20_000_000,
+            purchase_price__assets=None,
+        )
         conn = self._conn(_current())
         _ = self._apply(conn, _judgment(out))
         self.assertIsNone(self._update(conn)["price_total"])

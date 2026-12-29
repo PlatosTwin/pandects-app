@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { useFindInDocument } from "@/components/reader/use-find-in-document";
+import { useResetDraftOnOwnerChange } from "@/hooks/use-draft-owner";
 
 interface UseReaderFindOptions {
   containerRef: RefObject<HTMLElement | null>;
@@ -38,6 +39,11 @@ export function useReaderFind({ containerRef, topOffset, matchDockRef, contentKe
   }, []);
 
   const { reset } = find;
+  useResetDraftOnOwnerChange(() => {
+    setFindOpen(false);
+    reset();
+  });
+
   const closeFind = useCallback(() => {
     setFindOpen(false);
     reset();

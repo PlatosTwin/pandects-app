@@ -8,6 +8,19 @@ describe("tokenize", () => {
 });
 
 describe("extractNgrams", () => {
+  it("counts printed ligatures like ordinary letters and highlights the original spelling", () => {
+    const printed = "Conﬁdential tax information";
+    const [match] = extractNgrams([printed, "Confidential tax information"]);
+    expect(match).toEqual({
+      phrase: "confidential tax information", clauseCount: 2, totalOccurrences: 2, wordCount: 3,
+    });
+    expect(highlightPhrase(printed + ".", match.phrase)).toEqual([
+      { text: printed, hit: true },
+      { text: ".", hit: false },
+    ]);
+    expect(highlightPhrase("Confidential tax information", printed)[0].hit).toBe(true);
+  });
+
   it("returns phrases that appear in at least minClauseCount clauses", () => {
     const texts = [
       "The parties hereby agree to indemnify the seller for tax liabilities.",
