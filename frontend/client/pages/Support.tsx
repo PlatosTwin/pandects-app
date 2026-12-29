@@ -23,7 +23,7 @@ const moneyItems = [
   {
     icon: Archive,
     title: "Storage & backups",
-    description: "Daily snapshots, plus past releases on Cloudflare R2.",
+    description: "Daily database snapshots, plus every data release on Cloudflare R2.",
   },
   {
     icon: Bot,
