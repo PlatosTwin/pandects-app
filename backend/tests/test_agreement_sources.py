@@ -10,6 +10,7 @@ from backend.schemas.public_api import AgreementResponseSchema
 from backend.services.agreements.sources import _PAYLOAD_FIELDS, agreement_sources
 from backend.tests.support.main_dataset import MainRoutesTestCase
 
+_LEGS = ("total", "stock", "cash", "assets", "rollover", "buyer_owned")
 _PRICE = {
     "field": "purchase_price.cash",
     "url": "https://example.com/release",
@@ -50,9 +51,17 @@ class AgreementSourcesTests(unittest.TestCase):
         self.assertEqual(body["uncited_fields"], ["target_pe", "deal_type"])
 
     def test_every_field_name_is_a_response_field(self):
+        renamed = {f"purchase_price.{leg}": f"transaction_price_{leg}" for leg in _LEGS}
+        renamed |= {
+            "consideration_type": "transaction_consideration",
+            "target_public": "target_type",
+            "acquirer_public": "acquirer_type",
+        }
         known = AgreementResponseSchema().fields
         cited = _read([{**_PRICE, "field": name} for name in (*_PAYLOAD_FIELDS, "internal_name")])
-        self.assertEqual([source["field"] for source in cited["sources"]], list(_PAYLOAD_FIELDS.values()))
+        self.assertEqual(
+            [source["field"] for source in cited["sources"]], [renamed.get(name, name) for name in _PAYLOAD_FIELDS]
+        )
         self.assertEqual(set(_PAYLOAD_FIELDS.values()) - set(known), set())
 
     def test_reads_the_older_shapes(self):

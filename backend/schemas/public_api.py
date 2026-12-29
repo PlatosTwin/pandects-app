@@ -65,8 +65,8 @@ class AgreementSourceSchema(Schema):
         required=True,
         metadata={
             "description": (
-                "Name of the response field that the source is about. When that field is null, "
-                "the source shows why no value is recorded."
+                "Name of the response field that the source is about. That field can be null even "
+                "when it has a source."
             )
         },
     )
@@ -92,7 +92,7 @@ class AgreementSourceSchema(Schema):
         required=True,
         metadata={
             "description": (
-                "AI model that recorded the source. Null for sources recorded before models were tracked."
+                "AI model that recorded the source. Null when it was not recorded."
             )
         },
     )
@@ -310,7 +310,7 @@ class AgreementResponseSchema(IndustryLabelsSchema):
         metadata={
             "description": (
                 "Present when `include_sources` is true. Deal details that have a value but no source. "
-                "`deal_type` is always here when it has a value, and `transaction_price_total` can be "
+                "`deal_type` is usually here, and `transaction_price_total` can be "
                 "here when its parts have sources."
             )
         },

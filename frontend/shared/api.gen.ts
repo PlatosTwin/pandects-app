@@ -1460,7 +1460,7 @@ export interface components {
             dump_version?: (Record<string, never> | null) | components["schemas"]["DumpVersionInfo"];
         };
         AgreementSource: {
-            /** @description Name of the response field that the source is about. When that field is null, the source shows why no value is recorded. */
+            /** @description Name of the response field that the source is about. That field can be null even when it has a source. */
             field: string;
             url: string;
             published_at: string | null;
@@ -1468,7 +1468,7 @@ export interface components {
             locator: string | null;
             /** @description Supporting text, as recorded. It can be shortened or paraphrased, or be a comment, so check it against the link before you quote it. */
             quote: string | null;
-            /** @description AI model that recorded the source. Null for sources recorded before models were tracked. */
+            /** @description AI model that recorded the source. Null when it was not recorded. */
             model: string | null;
         };
         AgreementResponse: {
@@ -1518,7 +1518,7 @@ export interface components {
             is_redacted?: boolean;
             /** @description Present when `include_sources` is true. A field can have several sources. */
             sources?: components["schemas"]["AgreementSource"][];
-            /** @description Present when `include_sources` is true. Deal details that have a value but no source. `deal_type` is always here when it has a value, and `transaction_price_total` can be here when its parts have sources. */
+            /** @description Present when `include_sources` is true. Deal details that have a value but no source. `deal_type` is usually here, and `transaction_price_total` can be here when its parts have sources. */
             uncited_fields?: string[];
         };
         AgreementSectionIndexItem: {

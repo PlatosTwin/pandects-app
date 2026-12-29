@@ -4935,7 +4935,7 @@
               "properties": {
                 "field": {
                   "type": "string",
-                  "description": "Name of the response field that the source is about. When that field is null, the source shows why no value is recorded."
+                  "description": "Name of the response field that the source is about. That field can be null even when it has a source."
                 },
                 "locator": {
                   "type": [
@@ -4984,7 +4984,7 @@
               "type": "string"
             },
             "type": "array",
-            "description": "Deal details that have a value but no source. deal_type is always here when it has a value, and transaction_price_total can be here when its parts have sources."
+            "description": "Deal details that have a value but no source. deal_type is usually here, and transaction_price_total can be here when its parts have sources."
           }
         },
         "additionalProperties": true,
