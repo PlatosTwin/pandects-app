@@ -1,9 +1,5 @@
-/* A ground of its own sets the example apart from the overview above it. */
 .example {
-  margin-top: clamp(22px, 2.6vw, 38px);
   padding-block: clamp(34px, 4.4vw, 64px) clamp(44px, 5.4vw, 80px);
-  background: var(--surface-light), var(--surface-mist);
-  border-top: 1px solid hsl(var(--border));
   scroll-margin-top: 60px;
   /* Skip layout and paint until the section nears the screen. */
   content-visibility: auto;
@@ -215,6 +211,7 @@
   .data-access[data-state="active"] {
     z-index: 2;
     &::before { opacity: 1; }
+    &, & + .data-access { border-color: transparent; transition: none; }
     svg:first-of-type { color: hsl(var(--vermilion)); }
   }
   .data-access:focus-visible {
@@ -223,7 +220,7 @@
   }
   /* Only the chosen way is raised. A second card on hover would touch it. */
   .data-access[data-state="inactive"] {
-    &:hover { color: hsl(var(--vermilion)); border-color: hsl(var(--border)); }
+    &:hover { color: hsl(var(--vermilion)); border-color: hsl(var(--foreground) / .16); }
     &:not(:hover) svg:last-of-type { opacity: .35; }
   }
 }
