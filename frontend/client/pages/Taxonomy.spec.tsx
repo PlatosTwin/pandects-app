@@ -9,6 +9,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { ClauseTypeTree } from "@/lib/clause-types";
+import { DraftOwnerContext } from "@/hooks/use-draft-owner";
 
 const useTaxonomyMock = vi.fn();
 const useTaxonomyCountsMock = vi.fn();
@@ -82,14 +83,27 @@ function renderPage(
     isLoading: false,
     error: null,
   });
-  return render(
+  return render(taxonomyPage(path, 0));
+}
+
+function taxonomyPage(path: string, owner: number) {
+  return (
     <MemoryRouter initialEntries={[path]}>
-      <Taxonomy />
-    </MemoryRouter>,
+      <DraftOwnerContext.Provider value={owner}>
+        <Taxonomy />
+      </DraftOwnerContext.Provider>
+    </MemoryRouter>
   );
 }
 
 describe("Taxonomy page", () => {
+  it("forgets a local filter when another account takes over", () => {
+    const page = renderPage();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "private query" } });
+    page.rerender(taxonomyPage("/taxonomy", 1));
+    expect(screen.getByRole<HTMLInputElement>("textbox").value).toBe("");
+  });
+
   it("resolves a mixed-case taxonomy link to the published node", async () => {
     renderPage(undefined, "/taxonomy?node=L3-AUTH");
     expect(await screen.findByRole("region", { name: "Example section" })).toBeTruthy();

@@ -11,7 +11,7 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-76 changes: 2 breaking, 40 notable, 34 minor.
+77 changes: 2 breaking, 41 notable, 34 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
@@ -19,7 +19,7 @@ the MCP surface. Machine-readable version:
 | API | 1 | 15 | 11 | 27 |
 | MCP | 1 | 17 | 14 | 32 |
 | Docs | – | 1 | 5 | 6 |
-| Pipeline | – | 6 | 4 | 10 |
+| Pipeline | – | 7 | 4 | 11 |
 
 ### Breaking (2)
 
@@ -35,7 +35,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (40)
+### Notable (41)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -210,6 +210,12 @@ the MCP surface. Machine-readable version:
 - **Pipeline:** Keep numbers in company names when checking for duplicate agreements.
 
   When similar filings differ, the pipeline now requires evidence of two shared parties before it removes a copy automatically. It sends uncertain matches to review. Exact copies retain the existing checks.
+
+  **Tables:** `agreements`
+
+- **Pipeline:** New mixed-deal price calculations distinguish missing amounts from zero.
+
+  A zero means a payment type is absent. When another amount is unknown, the pipeline now requires two positive amounts to calculate a total. This change does not recalculate prices in earlier releases.
 
   **Tables:** `agreements`
 

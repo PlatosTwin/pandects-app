@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useDraftOwner } from "@/hooks/use-draft-owner";
 import { Link, useSearchParams } from "react-router-dom";
 import { ChevronRight, ListTree, Search, X } from "lucide-react";
 
@@ -63,6 +64,11 @@ function useDockedPanel(): boolean {
 }
 
 export default function Taxonomy() {
+  const owner = useDraftOwner();
+  return <TaxonomyBrowser key={owner} />;
+}
+
+function TaxonomyBrowser() {
   const docsUrl = getDocsUrl();
   const [searchParams, setSearchParams] = useSearchParams();
   // The prerendered HTML is the bare page's: hydrate without the URL's tab and

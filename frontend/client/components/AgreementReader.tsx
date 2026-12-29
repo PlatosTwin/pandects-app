@@ -54,6 +54,7 @@ import { extractSectionPlainText, sectionShortLabel } from "@/components/reader/
 import { useOutlineNav } from "@/components/reader/use-outline-nav";
 import { useExcerptPins } from "@/components/reader/use-excerpt-pins";
 import { useReaderFind } from "@/components/reader/use-reader-find";
+import { useDraftOwner } from "@/hooks/use-draft-owner";
 import { useReaderHistory } from "@/components/reader/use-reader-history";
 import { decodeXmlEntities } from "@/lib/text-utils";
 import { useReaderJump } from "@/components/reader/use-reader-jump";
@@ -74,7 +75,12 @@ interface AgreementReaderProps {
 
 const DESKTOP_CONTENTS_QUERY = "(min-width: 1024px)";
 
-export function AgreementReader({
+export function AgreementReader(props: AgreementReaderProps) {
+  const owner = useDraftOwner();
+  return <Reader key={owner} {...props} />;
+}
+
+function Reader({
   agreementUuid,
   focusSectionUuid: requestedFocus,
   backTo,

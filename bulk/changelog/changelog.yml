@@ -580,6 +580,14 @@ unreleased:
   details: >
     Existing connections, refresh tokens, and pending authorization codes
     stop working. The same access checks cover previously deleted accounts.
+- type: pipeline
+  severity: notable
+  summary: 'New mixed-deal price calculations distinguish missing amounts from zero.'
+  details: >
+    A zero means a payment type is absent. When another amount is unknown,
+    the pipeline now requires two positive amounts to calculate a total.
+    This change does not recalculate prices in earlier releases.
+  tables: [agreements]
 
 releases:
 - version: '2026-12-26'

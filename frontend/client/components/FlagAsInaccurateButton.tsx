@@ -20,6 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/hooks/use-auth";
+import { useDraftOwner } from "@/hooks/use-draft-owner";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { flagAsInaccurate, type FlagInaccurateSource } from "@/lib/auth-api";
 import { useToast } from "@/hooks/use-toast";
@@ -46,7 +47,12 @@ interface FlagAsInaccurateButtonProps {
   label?: string;
 }
 
-export function FlagAsInaccurateButton({
+export function FlagAsInaccurateButton(props: FlagAsInaccurateButtonProps) {
+  const owner = useDraftOwner();
+  return <IssueReport key={owner} {...props} />;
+}
+
+function IssueReport({
   source,
   agreement_uuid,
   section_uuid,

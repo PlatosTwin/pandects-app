@@ -715,6 +715,28 @@ class ApplyTests(unittest.TestCase):
         _ = self._apply(conn, _judgment(out))
         self.assertIsNone(self._update(conn)["price_total"])
 
+    def test_a_zero_leg_does_not_complete_an_unknown_mixed_price(self) -> None:
+        for cash, stock, assets in (
+            (125_000_000, None, 0),
+            (0, 85_000_000, None),
+            (None, 0, 40_000_000),
+            (0, 0, None),
+        ):
+            with self.subTest(cash=cash, stock=stock, assets=assets):
+                out = _output(
+                    consideration_type="mixed",
+                    purchase_price__cash=cash,
+                    purchase_price__stock=stock,
+                    purchase_price__assets=assets,
+                )
+                conn = self._conn(_current())
+                _ = self._apply(conn, _judgment(out))
+                params = self._update(conn)
+                self.assertEqual(
+                    (params["price_cash"], params["price_stock"], params["price_assets"]), (cash, stock, assets)
+                )
+                self.assertIsNone(params["price_total"])
+
     def test_a_judgment_that_would_change_a_stored_value_skips(self) -> None:
         stored_sources = json.dumps(
             {"metadata_sources": {"citations": [_cite("consideration_type")], "notes": None}, "metadata_run_stats": None}
