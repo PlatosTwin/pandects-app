@@ -10,6 +10,7 @@ from typing import Any, cast
 
 from flask import abort
 
+from backend.auth.email_runtime import is_deleted_account_email
 from backend.core.deps import AuthDeps
 
 
@@ -152,7 +153,7 @@ def resolve_user_from_external_identity(
     ).first()
     if existing_link is not None:
         user = deps.db.session.get(deps.AuthUser, existing_link.user_id)
-        if user is None:
+        if user is None or is_deleted_account_email(user.email):
             abort(401, description="Linked account no longer exists.")
         if user.email_verified_at is None:
             user.email_verified_at = deps._utc_now()

@@ -21,6 +21,7 @@ from backend.tests.support.app_case import AuthDbTestCase, MainDbTestCase
 from backend.tests.support.assertions import assert_error
 from backend.app import create_test_app
 from backend.extensions import db
+from backend.auth.access import user_id_is_verified
 from backend.models.auth import ApiKey, ApiUsageDaily, AuthExternalSubject, AuthOAuthAuthorizationCode, AuthOAuthClient, AuthOAuthRefreshToken, AuthOAuthUserGrant, AuthUser, LegalAcceptance
 import backend.app as backend_app
 from backend.auth import api_keys as api_keys_module
@@ -3130,7 +3131,7 @@ class AuthFlowTests(AuthDbTestCase):
         self.assertEqual(mcp.status_code, 200)
         self.assertEqual(mcp.get_json()["result"]["serverInfo"]["name"], "pandects-mcp")
 
-    def test_oauth_token_exchange_includes_refresh_token(self):
+    def _issue_mcp_token_pair(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "cookie"
         client = self.app.test_client()
         user_id = self._create_local_user(email="refresh-issue@example.com")
@@ -3165,7 +3166,7 @@ class AuthFlowTests(AuthDbTestCase):
         )
 
         good_challenge = _pkce_challenge("good-verifier")
-        authorize = client.get(
+        authorize_url = (
             "/v1/auth/oauth/authorize"
             f"?client_id={client_id}"
             "&redirect_uri=https://codex.example.com/callback"
@@ -3175,6 +3176,7 @@ class AuthFlowTests(AuthDbTestCase):
             f"&code_challenge={good_challenge}"
             "&code_challenge_method=S256"
         )
+        authorize = client.get(authorize_url)
         self.assertEqual(authorize.status_code, 302)
         auth_code = parse_qs(urlparse(authorize.headers["Location"]).query)["code"][0]
 
@@ -3189,11 +3191,95 @@ class AuthFlowTests(AuthDbTestCase):
             },
         )
         self.assertEqual(token.status_code, 200)
-        token_json = token.get_json()
+        return client, user_id, client_id, authorize_url, token.get_json()
+
+    def test_oauth_token_exchange_includes_refresh_token(self):
+        *_, token_json = self._issue_mcp_token_pair()
         self.assertIn("access_token", token_json)
         self.assertIn("refresh_token", token_json)
         self.assertEqual(token_json["token_type"], "Bearer")
         self.assertIsInstance(token_json["expires_in"], int)
+
+    def test_account_deletion_revokes_mcp_authorizations_for_only_that_user(self):
+        client, user_id, client_id, authorize_url, tokens = self._issue_mcp_token_pair()
+        self.assertEqual(client.get(authorize_url).status_code, 302)
+        other = "other-grant@example.com"
+        other_id = self._create_local_user(email=other)
+        self._grant_oauth_consent(email=other, client_id=client_id, scope="agreements:read")
+        with self.app.app_context():
+            other_refresh = AuthOAuthRefreshToken()
+            other_refresh.user_id = other_id
+            other_refresh.client_id = client_id
+            other_refresh.scope = "agreements:read"
+            other_refresh.token_hash = "f" * 64
+            other_refresh.family_id = str(uuid.uuid4())
+            other_refresh.expires_at = backend_app._utc_now() + timedelta(days=30)
+            db.session.add(other_refresh)
+            other_code = AuthOAuthAuthorizationCode()
+            other_code.user_id = other_id
+            other_code.client_id = client_id
+            other_code.scope = "agreements:read"
+            other_code.code_hash = "e" * 64
+            other_code.redirect_uri = "https://codex.example.com/callback"
+            other_code.code_challenge = _pkce_challenge("other-verifier")
+            other_code.code_challenge_method = "S256"
+            other_code.expires_at = backend_app._utc_now() + timedelta(minutes=3)
+            db.session.add(other_code)
+            db.session.commit()
+        client.get("/v1/auth/csrf")
+        with patch.object(auth_routes.WebsiteAuthService, "_delete_zitadel_subjects_best_effort"):
+            deleted = client.post(
+                "/v1/auth/account/delete", json={"confirm": "Delete"},
+                headers={"X-CSRF-Token": self._csrf_cookie_value(client)},
+            )
+        self.assertEqual(deleted.status_code, 200)
+        with self.app.app_context():
+            self.assertFalse(user_id_is_verified(user_id))
+            self.assertIsNone(AuthUser.query.filter_by(id=user_id).one().email_verified_at)
+            self.assertIsNotNone(AuthOAuthUserGrant.query.filter_by(user_id=user_id).one().revoked_at)
+            self.assertIsNotNone(AuthOAuthRefreshToken.query.filter_by(user_id=user_id).one().revoked_at)
+            self.assertEqual(AuthOAuthAuthorizationCode.query.filter_by(user_id=user_id, used_at=None).count(), 0)
+            self.assertIsNone(AuthOAuthUserGrant.query.filter_by(user_id=other_id).one().revoked_at)
+            self.assertIsNone(AuthOAuthRefreshToken.query.filter_by(user_id=other_id).one().revoked_at)
+            self.assertIsNone(AuthOAuthAuthorizationCode.query.filter_by(user_id=other_id).one().used_at)
+            self.assertTrue(user_id_is_verified(other_id))
+        self._assert_mcp_access_ended(client, client_id, tokens)
+
+    def _assert_mcp_access_ended(self, client, client_id, tokens):
+        mcp = client.post(
+            "/mcp", headers={"Authorization": f"Bearer {tokens['access_token']}"},
+            json={"jsonrpc": "2.0", "id": 1, "method": "initialize"},
+        )
+        self.assertEqual(mcp.status_code, 401)
+        refreshed = client.post("/v1/auth/oauth/token", data={
+            "grant_type": "refresh_token", "client_id": client_id, "refresh_token": tokens["refresh_token"],
+        })
+        self.assertEqual(refreshed.status_code, 400)
+        self.assertEqual(refreshed.get_json()["error"], "invalid_grant")
+
+    def test_deleted_account_address_is_reserved_for_tombstones(self):
+        self.assertFalse(email_runtime_module.is_email_like("deleted+legacy@deleted.invalid"))
+        self.assertTrue(email_runtime_module.is_email_like("deleted+research@example.com"))
+
+    def test_legacy_deleted_account_cannot_resume_mcp_with_old_verification(self):
+        client, user_id, client_id, authorize_url, tokens = self._issue_mcp_token_pair()
+        pending = client.get(authorize_url)
+        code = parse_qs(urlparse(pending.headers["Location"]).query)["code"][0]
+        with self.app.app_context():
+            user = AuthUser.query.filter_by(id=user_id).one()
+            # Earlier deletions left the verification date and OAuth records intact.
+            user.email = "deleted+legacy@deleted.invalid"
+            AuthExternalSubject.query.filter_by(user_id=user_id).delete()
+            db.session.commit()
+            self.assertIsNotNone(user.email_verified_at)
+            self.assertFalse(user_id_is_verified(user_id))
+        self._assert_mcp_access_ended(client, client_id, tokens)
+        exchange = client.post("/v1/auth/oauth/token", data={
+            "grant_type": "authorization_code", "client_id": client_id, "code": code,
+            "redirect_uri": "https://codex.example.com/callback", "code_verifier": "good-verifier",
+        })
+        self.assertEqual(exchange.status_code, 400)
+        self.assertEqual(exchange.get_json()["error"], "invalid_grant")
 
     def test_refresh_token_grant_issues_new_pair_and_rotates_old_token(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "cookie"

@@ -13,7 +13,9 @@ from flask import abort, g, request
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.auth.api_keys import lookup_api_key
+from backend.auth.email_runtime import is_deleted_account_email
 from backend.auth.session_runtime import (
+    _MockAuthUser,
     _SESSION_COOKIE_NAME,
     AccessContext,
     _mock_auth,
@@ -28,10 +30,15 @@ from backend.extensions import db
 from backend.models import AuthUser
 
 
+def is_verified_account(user: AuthUser | _MockAuthUser) -> bool:
+    # Earlier deletions anonymized the email but left the verification date.
+    return cast(object, user.email_verified_at) is not None and not is_deleted_account_email(user.email)
+
+
 def user_id_is_verified(user_id: str) -> bool:
     if auth_is_mocked():
         user = _mock_auth.get_user(user_id)
-        return user is not None and user.email_verified_at is not None
+        return user is not None and is_verified_account(user)
     if not auth_db_is_configured():
         return False
     try:
@@ -39,29 +46,14 @@ def user_id_is_verified(user_id: str) -> bool:
     except SQLAlchemyError:
         note_auth_lookup_failed()
         return False
-    if user is None:
-        return False
-    return cast(object, user.email_verified_at) is not None
+    return user is not None and is_verified_account(user)
 
 
 def _verified_session_user_context(token: str) -> AccessContext | None:
     user_id = load_session_token(token)
-    if not user_id:
+    if not user_id or not user_id_is_verified(user_id):
         return None
-    if auth_is_mocked():
-        mock_user = _mock_auth.get_user(user_id)
-        if mock_user is not None and mock_user.email_verified_at is not None:
-            return AccessContext(tier="user", user_id=user_id)
-        return None
-    if auth_db_is_configured():
-        try:
-            user = db.session.get(AuthUser, user_id)
-        except SQLAlchemyError:
-            note_auth_lookup_failed()
-            user = None
-        if user is not None and cast(object, user.email_verified_at) is not None:
-            return AccessContext(tier="user", user_id=user_id)
-    return None
+    return AccessContext(tier="user", user_id=user_id)
 
 
 def _api_key_context(api_key_raw: str) -> AccessContext | None:
@@ -134,14 +126,6 @@ def current_access_context() -> AccessContext:
     return AccessContext(tier="anonymous")
 
 
-def _is_deleted_account_email(email: object) -> bool:
-    return (
-        isinstance(email, str)
-        and email.startswith("deleted+")
-        and email.endswith("@deleted.invalid")
-    )
-
-
 def require_user() -> tuple[AuthUser, AccessContext]:
     ctx = current_access_context()
     if not ctx.user_id or ctx.tier == "api_key":
@@ -150,7 +134,7 @@ def require_user() -> tuple[AuthUser, AccessContext]:
         mock_user = _mock_auth.get_user(ctx.user_id)
         if mock_user is None:
             abort(401, description="Invalid session.")
-        if _is_deleted_account_email(mock_user.email):
+        if is_deleted_account_email(mock_user.email):
             abort(401, description="Account deleted.")
         auth_user = AuthUser()
         auth_user.id = mock_user.id
@@ -164,7 +148,7 @@ def require_user() -> tuple[AuthUser, AccessContext]:
         abort(503, description="Auth backend is unavailable right now.")
     if user is None:
         abort(401, description="Invalid session.")
-    if _is_deleted_account_email(cast(object, user.email)):
+    if is_deleted_account_email(user.email):
         abort(401, description="Account deleted.")
     return user, ctx
 
@@ -190,6 +174,7 @@ def check_data_api_auth_availability() -> None:
 __all__ = [
     "check_data_api_auth_availability",
     "current_access_context",
+    "is_verified_account",
     "require_user",
     "require_verified_user",
     "user_id_is_verified",
