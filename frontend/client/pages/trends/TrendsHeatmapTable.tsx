@@ -38,6 +38,7 @@ export function TrendsHeatmapTable({
   const compact = narrow && columns.length > 0;
   const hasSelector = compact && columns.length > 1;
   const visibleColumns = compact ? [current] : columns;
+  const showColumnGroup = !hasSelector && visibleColumns.length > 0;
 
   return (
     <>
@@ -64,12 +65,26 @@ export function TrendsHeatmapTable({
       <div className={cn("overflow-x-auto border-y", className)}>
         <table className="w-full table-fixed border-collapse text-sm">
           <caption className="sr-only">{caption}</caption>
+          {showColumnGroup && (
+            <>
+              <colgroup span={1} />
+              <colgroup span={visibleColumns.length} />
+            </>
+          )}
           <thead>
+            {showColumnGroup && (
+              <tr>
+                <th scope="col" rowSpan={2} className={cn(STICKY_SEGMENT_CELL, "py-2 font-medium")}>
+                  {rowLabel}
+                  <span className="block text-xs text-muted-foreground">{formatterLabel}</span>
+                </th>
+                <th scope="colgroup" colSpan={visibleColumns.length} className="border-b py-2 text-center font-medium">
+                  {columnLabel}
+                </th>
+              </tr>
+            )}
             <tr className="border-b border-border">
-              <th scope="col" className={cn(compact ? "text-left" : STICKY_SEGMENT_CELL, "py-2 font-medium")}>
-                {compact ? rowLabel : "Segment"}
-                {!hasSelector && <span className="block text-xs text-muted-foreground">{formatterLabel}</span>}
-              </th>
+              {!showColumnGroup && <th scope="col" className="py-2 text-left font-medium">{rowLabel}</th>}
               {visibleColumns.map((column) => (
                 <th
                   key={column}

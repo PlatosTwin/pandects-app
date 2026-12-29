@@ -5,8 +5,7 @@ import {
   buildTaxonomyEntries,
   buildTaxonomySearchEntries,
   filterTaxonomySearchEntries,
-  sortTaxonomyResults,
-  type TaxonomySearchEntry,
+  groupTaxonomyResults,
 } from "@/lib/taxonomy-search";
 
 describe("taxonomy search", () => {
@@ -86,30 +85,41 @@ describe("withDescendantIds", () => {
   });
 });
 
-describe("sortTaxonomyResults", () => {
-  const entry = (l1: string, l2?: string, l3?: string) =>
-    ({ id: [l1, l2, l3].filter(Boolean).join("/"), l1, l2, l3 }) as TaxonomySearchEntry;
+describe("groupTaxonomyResults", () => {
+  const tree = buildTaxonomyEntries({
+    Termination: {
+      id: "termination",
+      children: {
+        Fees: {
+          id: "fees",
+          children: {
+            "Reverse Fee": { id: "reverse" },
+            "Target Fee": { id: "target" },
+            Costs: { id: "costs" },
+          },
+        },
+        Notice: { id: "notice" },
+      },
+    },
+    Miscellaneous: { id: "misc" },
+  });
+  const entries = buildTaxonomySearchEntries(tree);
+  it("keeps ancestors once and leaves the original tree intact for export", () => {
+    const matches = entries.filter(({ id }) => ["reverse", "target"].includes(id));
+    const filtered = groupTaxonomyResults(tree, matches);
+    expect(filtered).toMatchObject([{
+      id: "termination",
+      children: [{ id: "fees", children: [{ id: "reverse" }, { id: "target" }] }],
+    }]);
+    expect(tree[0].children).toHaveLength(2);
+    expect(tree[0].children[0].children).toHaveLength(3);
+  });
 
-  it("orders by depth, then by each path level ignoring case, without mutating", () => {
-    const results = [
-      entry("b", "x", "leaf"),
-      entry("B"),
-      entry("a", "Y"),
-      entry("a"),
-      entry("a", "x", "Z"),
-      entry("a", "x", "y"),
-      entry("a", "x"),
-    ];
-    const before = results.map((result) => result.id);
-    expect(sortTaxonomyResults(results).map((result) => result.id)).toEqual([
-      "a",
-      "B",
-      "a/x",
-      "a/Y",
-      "a/x/y",
-      "a/x/Z",
-      "b/x/leaf",
+  it("keeps matching IDs on categories and shallow types even with no matching children", () => {
+    const matches = entries.filter(({ id }) => ["notice", "misc"].includes(id));
+    expect(groupTaxonomyResults(tree, matches)).toMatchObject([
+      { id: "termination", children: [{ id: "notice", children: [] }] },
+      { id: "misc", children: [] },
     ]);
-    expect(results.map((result) => result.id)).toEqual(before);
   });
 });

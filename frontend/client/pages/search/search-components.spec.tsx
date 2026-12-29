@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import type { ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Link, MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -20,6 +21,7 @@ import { createEmptySearchFilters } from "@/lib/url-params";
 import { SearchReturn, useSearchReturn } from "./search-return";
 import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
 import { parseAgreementOrigin } from "@/lib/agreement-links";
+import { ClampedText } from "./ResultBits";
 import { keywordHighlightPattern } from "./Highlight";
 import type { SearchResult } from "@shared/sections";
 import type { TransactionSearchResult } from "@shared/transactions";
@@ -73,6 +75,24 @@ describe("SearchSidebar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reset Counsel filters" }));
     expect(props.onPatchFilters).toHaveBeenCalledWith({ target_counsel: [], acquirer_counsel: [] });
     expect(screen.queryByRole("button", { name: "Reset Parties filters" })).toBeNull();
+  });
+
+  it.each([
+    ["to", "100M - 250M", "$100M", "$500M", ["100M - 250M", "250M - 500M"]],
+    ["from", "100M - 250M", "$250M", "$0", ["0 - 100M", "100M - 250M"]],
+    ["from", "20B+", null, "Min", []],
+  ] as const)("changes the %s bound for %s without widening across a conflict", async (bound, bucket, conflict, choice, expected) => {
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
+    onTestFinished(() => { Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView"); });
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    const props = renderRail({
+      filters: { ...createEmptySearchFilters(), transaction_price_total: [bucket] },
+    });
+    fireEvent.keyDown(screen.getByRole("combobox", { name: `Total value ${bound}` }), { key: "ArrowDown" });
+    const option = await screen.findByRole("option", { name: choice });
+    if (conflict) expect(screen.queryByRole("option", { name: conflict })).toBeNull();
+    fireEvent.click(option);
+    expect(props.onPatchFilters).toHaveBeenCalledWith({ transaction_price_total: expected });
   });
 
   it("opens groups that already hold a filter and adds the tax group in Tax mode", () => {
@@ -180,7 +200,7 @@ describe("SearchResultsTable (sections)", () => {
     }
   });
 
-  it("links to a folded heading without moving the lead or renumbering its matches", () => {
+  it("leads with the matching heading, keeps the first reference and retains original positions", () => {
     const props = renderSections([
       section({ section_uuid: "lead", section_title: "12.19 Parent Guarantee" }),
       section({ section_uuid: "def", section_title: "Section 1.1 Definitions" }),
@@ -191,7 +211,10 @@ describe("SearchResultsTable (sections)", () => {
     expect(screen.getByRole("heading", { name: "12.19 Parent Guarantee" })).toBeTruthy();
     fireEvent.click(shortcut);
     expect(props.onOpenAgreement).toHaveBeenCalledWith(expect.objectContaining({ id: "fee" }), 28);
-    fireEvent.click(screen.getByRole("button", { name: "Show all 3 matching sections" }));
+    expect(screen.getAllByRole("heading").map(h => h.textContent)).toEqual(["Reverse Termination Fee", "Parent Guarantee"]);
+    expect(screen.getAllByText("$185M")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: /Show 1 more section/ }));
+    expect(screen.getByRole("heading", { name: "Section 1.1 Definitions" })).toBeTruthy();
     expect(screen.queryByText("Heading match in this agreement")).toBeNull();
     expect(screen.getByRole("heading", { name: "Section 9.5 Reverse Termination Fee" })).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox", { name: /Select Section 9.5/ }));
@@ -205,6 +228,14 @@ describe("SearchResultsTable (sections)", () => {
       section({ section_uuid: "fee", agreement_uuid: "B", section_title: "9.5 Reverse Termination Fee" }),
     ], { highlightPattern: keywordHighlightPattern("termination fee", "all_terms"), matchMode: "all_terms" });
     expect(screen.queryByText("Heading match in this agreement")).toBeNull();
+  });
+
+  it("keeps the synthetic ellipsis out of saved highlights at the preview boundary", () => {
+    const prefix = "Opening words outside the preview. ".repeat(5);
+    const { container } = render(<ClampedText text={prefix + "Buyer pays the fee."}
+      pattern={keywordHighlightPattern("fee")} saved={[{ start: prefix.length - 5, end: prefix.length + 5 }]} />);
+    expect(container.querySelector("span")?.textContent).toBe("Buyer");
+    expect(container.textContent).toMatch(/^… Buyer pays the fee/);
   });
 
   it("keeps the entire hit near the start on compact rows and restores all text on expansion", () => {
@@ -237,7 +268,7 @@ describe("SearchResultsTable (sections)", () => {
       section({ section_uuid: "3", section_title: "Section 6.11 Intentionally Omitted", xml: "" }),
     ]);
     expect(screen.queryByRole("heading", { name: "Section 2" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "+1 more section from this deal" }));
+    fireEvent.click(screen.getByRole("button", { name: /Show 1 more section/ }));
     expect(screen.getByRole("heading", { name: "Section 2" })).toBeTruthy();
 
     expect(screen.queryByRole("heading", { name: /Intentionally Omitted/ })).toBeNull();
@@ -382,6 +413,44 @@ describe("TransactionResultsList (deals table)", () => {
     const details = screen.getByText("Why this matched").closest("td");
     expect(details?.colSpan).toBe(4);
   });
+
+  it("keeps the same party cells and wrapping when a deal opens", () => {
+    const target = "Alder Glass Holdings";
+    const acquirer = "Northline Group";
+    renderDeals({
+      results: [
+        deal({ target, acquirer, target_counsel: "Example Law" }),
+        deal({ agreement_uuid: "B" }),
+      ],
+    });
+    const [header, first, second] = screen.getAllByRole("row") as HTMLTableRowElement[];
+    expect(second.cells.length).toBe(header.cells.length);
+    const partyCells = () => [target, acquirer].map((name) =>
+      within(first).getByRole("cell", { name }).outerHTML,
+    );
+    const closed = partyCells();
+    fireEvent.click(within(first).getByRole("button", { name: `Show details for ${target}` }));
+    expect(partyCells()).toEqual(closed);
+    expect(screen.getByText("Why this matched").closest("td")?.colSpan).toBe(header.cells.length);
+  });
+
+  it("keeps phone selection and agreement actions separate from opening details", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    const props = renderDeals({ results: [deal({ transaction_price_total: 2_400_000_000 })] });
+    const list = screen.getByRole("list", { name: "Deals" });
+    expect(within(list).getByText("$2.4B")).toBeTruthy();
+    expect(within(list).getByText("Complete")).toBeTruthy();
+    expect(within(list).getByText("4 matches")).toBeTruthy();
+    expect(within(list).getByRole("link", { name: /Open agreement/ }).getAttribute("href")).toBe("/agreements/A#sec-1");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select all deals on this page" }));
+    fireEvent.click(within(list).getByRole("checkbox", { name: /Select Target Co/ }));
+    expect(props.onToggleSelectAll).toHaveBeenCalledOnce();
+    expect(props.onToggleResultSelection).toHaveBeenCalledWith("A");
+    expect(screen.queryByText("Why this matched")).toBeNull();
+    fireEvent.click(within(list).getByRole("button", { name: "Show details for Target Co" }));
+    expect(within(list).getByText("Why this matched")).toBeTruthy();
+    expect(within(list).getByRole("button", { name: "Hide details for Target Co" }).dataset.expandedResult).toBe("A");
+  });
 });
 
 describe("returning from an agreement", () => {
@@ -390,6 +459,7 @@ describe("returning from an agreement", () => {
     const point = useSearchReturn();
     return (
       <SearchReturn returnPoint={point}>
+        {createPortal(<Link to="/agreements/A">Saved passage</Link>, document.body)}
         <TransactionResultsList
           results={[deal({})]}
           initialExpanded={point?.expanded}
@@ -417,7 +487,7 @@ describe("returning from an agreement", () => {
     );
   }
 
-  it.each(["Browser back", "Back to Search", "New search"])("handles %s", async (action) => {
+  it.each(["Browser back", "Back to Search", "New search", "Saved passage"])("handles %s", async (action) => {
     vi.stubGlobal("scrollTo", vi.fn());
     const scrollBy = vi.fn();
     vi.stubGlobal("scrollBy", scrollBy);
@@ -431,16 +501,20 @@ describe("returning from an agreement", () => {
       </MemoryRouter>,
     );
     fireEvent.click(screen.getByRole("button", { name: "Show details for Target Co" }));
-    const link = screen.getByRole("link", { name: "Open agreement" });
+    const portal = action === "Saved passage";
+    const linkName = portal ? /Open agreement: Target Co/ : "Open agreement";
+    const link = screen.getByRole("link", { name: linkName });
     vi.spyOn(link, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 240));
-    fireEvent.click(link);
-    fireEvent.click(await screen.findByText(action));
+    fireEvent.click(portal ? screen.getByText(action) : link);
+    fireEvent.click(await screen.findByText(portal ? "Browser back" : action));
     if (action === "New search") {
       expect(await screen.findByRole("button", { name: "Show details for Target Co" })).toBeTruthy();
       expect(scrollBy).not.toHaveBeenCalled();
     } else {
-      const restored = await screen.findByRole("link", { name: "Open agreement" });
+      const restored = await screen.findByRole("link", { name: linkName });
       await waitFor(() => expect(document.activeElement).toBe(restored));
+      expect(restored.closest("[data-returned]")).toBeTruthy();
+      expect(document.querySelectorAll("[data-returned]")).toHaveLength(1);
       expect(scrollBy).toHaveBeenCalledWith({ top: -240, behavior: "instant" });
     }
   });

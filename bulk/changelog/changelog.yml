@@ -25,7 +25,7 @@
 unreleased:
 - type: pipeline
   severity: notable
-  summary: 'Public SQL exports omit database triggers, routines and events.'
+  summary: 'Public SQL exports omit database triggers, routines, and events.'
   details: >
     Some triggers referred to the original database or its users and could
     stop an import into a new database. For earlier downloads, use the
@@ -145,7 +145,7 @@ unreleased:
   severity: notable
   summary: 'Search results identify the serving release when available.'
   details: >
-    search_agreements, list_agreements and search_sections now honor
+    search_agreements, list_agreements, and search_sections now honor
     include_dump. The default response includes dump_version when the
     serving manifest is available. Set include_dump to false to omit it.
 - type: mcp
@@ -176,7 +176,7 @@ unreleased:
 
     We restored board recommendation and tax tags that stayed hidden after
     we removed duplicate or narrower labels. We corrected which representations
-    concern buyers, merger subsidiaries or targets. We also corrected the evidence for tax
+    concern buyers, merger subsidiaries, or targets. We also corrected the evidence for tax
     tags and removed timing tags from statements about accounting methods
     alone. In the reviewed sections, a reference to a definition alone no
     longer supports a tag for a substantive tax provision.
@@ -193,7 +193,7 @@ unreleased:
   severity: notable
   summary: 'Section and agreement searches reject stale section previews.'
   details: >
-    If the index points to a missing, unverified or superseded section,
+    If the index points to a missing, unverified, or superseded section,
     the affected page returns HTTP 503. MCP reports a retryable error.
     Try the page again later. Bulk release checks also flag missing or stale
     index entries.
@@ -202,7 +202,7 @@ unreleased:
   summary: 'MCP section search centers excerpts on the matched wording.'
   details: >
     Without explicit snippet_focus_terms, search_sections now uses the same
-    word boundaries, punctuation and prefix matching as REST. The matched_terms
+    word boundaries, punctuation, and prefix matching as REST. The matched_terms
     field preserves the wording in the section, including completed prefixes.
 
 - type: api
@@ -222,9 +222,9 @@ unreleased:
   summary: 'MCP agreement search follows the REST filing date and tie order.'
   details: >
     Restart paged searches to avoid skipping or repeating agreements within
-    a filing year. Use page for search_agreements, cursor for list_agreements
+    a filing year. Use page for search_agreements, cursor for list_agreements,
     and include_xml on get_agreement. Misplaced search arguments, impossible
-    dates and blank label IDs now return validation errors. Single agreement
+    dates, and blank label IDs now return validation errors. Single agreement
     metadata includes the same canonical counsel names as batch results.
     Tool discovery now reports the enforced scopes and batch limits.
   migration: >
@@ -245,6 +245,20 @@ unreleased:
     The cache covers categorical filter values and the indexed section total.
     A different or unverified release forces a fresh lookup. The section
     total also tracks changes to the set of excluded agreements.
+
+- type: api
+  severity: notable
+  summary: 'REST and MCP searches check the full spelling of words with internal apostrophes.'
+  details: >
+    In all_terms and any_terms, a base word alone no longer matches a requested
+    possessive. Each term needs an indexed part. Use phrase mode with an indexed
+    word to search for short contractions in context.
+- type: mcp
+  severity: minor
+  summary: 'Search tool descriptions now include assets and unknown as consideration filters.'
+- type: docs
+  severity: minor
+  summary: 'The API and bulk data references use consistent punctuation in lists.'
 - type: mcp
   severity: minor
   summary: "submit_feedback is now user-initiated: the server asks the agent to send feedback only when the user asks or agrees; the tool's inputs and outputs are unchanged."
@@ -258,6 +272,7 @@ unreleased:
     Thank you." The tool's arguments, output schema and scope are unchanged. MCP access
     also ends at once when a user deletes their Pandects account.
   refs: []
+
 releases:
 - version: '2026-12-26'
   released: '2026-12-27T05:50:22Z'

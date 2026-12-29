@@ -34,3 +34,5 @@ The Jupyter notebooks below use an API key to request larger pages or full agree
 `pandects_api_agreement_attributes.ipynb` also reads these optional variables: `PANDECTS_PAGE_SIZE` (default 25), `PANDECTS_REQUEST_PAUSE_S` (default 0.1), `PANDECTS_READ_TIMEOUT_S` (default 180) and `PANDECTS_RESET_AGREEMENT_CACHE` (set to `1` to download the agreements again instead of using its cache).
 
 The cache path in that notebook is `examples/.cache`, relative to the kernel's working folder. Jupyter starts the kernel in the notebook's folder, so the cache lands in `examples/examples/.cache/` in this repository.
+
+The analysis notebooks check the release hash on every data page. The agreement notebook also checks the current release before resuming or reusing a completed cache. A missing server hash means you should retry later. If the release changed or your cache predates these checks, set `PANDECTS_RESET_AGREEMENT_CACHE=1` before starting Jupyter to rebuild it. Unset that variable for later sessions. Both notebooks exclude page numbers and generated page IDs from word counts and readability scores.

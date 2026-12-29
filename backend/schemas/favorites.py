@@ -74,9 +74,9 @@ class FavoriteCreateSchema(Schema):
             "description": (
                 "Excerpts require agreement_uuid and a nonblank quote "
                 f"(up to {MAX_EXCERPT_LENGTH:,} characters). "
-                "Optional fields include section_uuid, section_title, target, acquirer and location. "
+                "Optional fields include section_uuid, section_title, target, acquirer, and location. "
                 "A location contains a reader region and start and end points, each with a kind, "
-                "a stable block key and a zero-based UTF-16 offset. The end is exclusive."
+                "a stable block key, and a zero-based UTF-16 offset. The end is exclusive."
             )
         },
     )

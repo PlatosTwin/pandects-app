@@ -3365,6 +3365,16 @@ class McpTests(McpFixtureCase):
                 self.assertEqual(tool["_meta"]["pandects/requiredScopes"], list(spec.scopes))
                 self.assertNotIn("examples", tool)
 
+    def test_search_tools_document_every_consideration_type(self):
+        from backend.mcp.tools import _tool_spec_map
+
+        for name in ("search_agreements", "list_agreements", "search_sections", "search_tax_clauses"):
+            with self.subTest(tool=name):
+                properties = _tool_spec_map()[name].input_schema["properties"]
+                fields = cast(dict[str, dict[str, str]], properties)
+                for value in ("cash", "stock", "mixed", "assets", "unknown"):
+                    self.assertIn(value, fields["transaction_consideration"]["description"])
+
     def test_tool_input_schemas_fit_codex_compaction_budget(self):
         # Codex re-serializes each MCP input schema into its own JsonSchema type
         # (codex-rs/tools/src/json_schema/types.rs keeps only the keys below) and, when

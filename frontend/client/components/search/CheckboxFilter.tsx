@@ -111,7 +111,7 @@ export function CheckboxFilter({
     <div className={cn("flex flex-col gap-2", className)}>
       <label
         id={labelId}
-        className="text-sm font-medium text-foreground"
+        className="text-[13px] font-medium text-muted-foreground"
       >
         {label}
       </label>
@@ -235,7 +235,7 @@ export function CheckboxList({
 }: CheckboxListProps) {
   return (
     <fieldset className={cn("min-w-0", className)}>
-      <legend className="mb-1.5 text-sm font-medium text-foreground">{label}</legend>
+      <legend className="mb-1.5 text-[13px] font-medium text-muted-foreground">{label}</legend>
       <div className="flex flex-wrap gap-x-4 gap-y-1">
         {options.map((option) => (
           <label

@@ -20,7 +20,7 @@ groups:
       A derived index of each agreement's XML that powers the smart reader:
       the outline, defined terms with their declarations and uses, and
       cross-references with their resolved targets. It is stand-off markup:
-      every item points into the XML by container uuid, text ordinal and
+      every item points into the XML by container uuid, text ordinal, and
       character span, and the XML itself is unchanged.
     tables: [reader_index]
 
@@ -30,7 +30,7 @@ groups:
       The taxonomy has two packs: `ma` (merger agreement provisions) and `tax`
       (tax provisions). A label points a concept at a section and quotes the
       words it rests on. These three tables are the source; the section
-      taxonomy, the clause taxonomy and the search tables below hold the same
+      taxonomy, the clause taxonomy, and the search tables below hold the same
       content in the form that the app and API read.
     tables: [taxonomy_nodes, section_taxonomy_labels, taxonomy_labeled_agreements]
 
@@ -125,7 +125,7 @@ tables:
       transaction_price_total: >-
         Total transaction value, in USD. On many public targets this is the value announced at
         signing, which may include assumed debt, so it need not equal the sum of
-        the cash, stock and asset legs.
+        the cash, stock, and asset legs.
       transaction_price_stock: Stock component of the transaction value, in USD.
       transaction_price_cash: Cash component of the transaction value, in USD.
       transaction_price_assets: Asset component of the transaction value, in USD.
@@ -142,8 +142,8 @@ tables:
       attitude: Deal attitude (friendly, hostile, or unsolicited).
       deal_type: Transaction structure.
       purpose: Whether the acquisition is strategic or financial.
-      target_pe: 1 if a named buyout-style private equity sponsor owns or controls the target. Venture-capital, hedge, distressed and credit funds do not count, though some unclear cases remain at 1 (see the changelog).
-      acquirer_pe: 1 if the stored acquirer is a private equity sponsor, its fund or its acquisition vehicle. A portfolio company buying in its own name is 0.
+      target_pe: 1 if a named buyout-style private equity sponsor owns or controls the target. Venture-capital, hedge, distressed, and credit funds do not count, though some unclear cases remain at 1 (see the changelog).
+      acquirer_pe: 1 if the stored acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name is 0.
       metadata_sources: >-
         JSON blob of per-field citations backing the extracted deal metadata
         (field, source URL, supporting quote).
@@ -200,8 +200,8 @@ tables:
         in place after the row was built.
       payload_gz: >-
         Gzip-compressed UTF-8 JSON: `outline` (articles, sections,
-        subsections and attachments with anchors), `terms` (each with its
-        declarations), `uses` (term uses grouped by text node) and `xrefs`
+        subsections, and attachments with anchors), `terms` (each with its
+        declarations), `uses` (term uses grouped by text node), and `xrefs`
         (each mention with a status such as `resolved`, `external` or
         `disclosure_schedule`, and a target outline id). Anchors are
         `{"s": container uuid or region, "t": text ordinal}`, and spans are
@@ -291,7 +291,7 @@ tables:
       `section_taxonomy_labels`. Only labeled agreements have clauses.
     columns:
       clause_uuid: >-
-        Primary key (UUID). It is derived from the section, the position and the
+        Primary key (UUID). It is derived from the section, the position, and the
         text, so it stays the same while those do.
       agreement_uuid: Agreement the clause belongs to.
       section_uuid: Section the clause was carved from.
@@ -325,17 +325,17 @@ tables:
       label: Human-readable name.
       kind: >-
         branch or group (places in the browse tree), or provision, component (a
-        part of a provision), definition or modifier (concepts).
+        part of a provision), definition, or modifier (concepts).
       description: What the node covers, in one or two sentences.
       nav_parent: The node above this one in the browse tree; NULL for a branch.
       concept_parent: The concept that a component or modifier is a part of; otherwise NULL.
       wave: >-
         Labeling pass of an `ma` concept: 1 for section-level topics, 2 for
         clause-level ones. NULL for browse-tree nodes and for the `tax` pack.
-      assignable: 1 if a label can point at the node. All concepts, all `tax` nodes and some `ma` groups.
+      assignable: 1 if a label can point at the node. All concepts, all `tax` nodes, and some `ma` groups.
       party_role: >-
         The role of the party that `section_taxonomy_labels.party` names for this
-        concept: maker, obligor, tested_party, holder, indemnitor or subject.
+        concept: maker, obligor, tested_party, holder, indemnitor, or subject.
       tier: value when a schema for extracting values was piloted for the concept, otherwise label.
       derived: 1 for a concept that is built from other concepts and has no labels of its own.
       sort_order: Position of the node among the nodes with the same nav_parent.
@@ -348,7 +348,7 @@ tables:
 
   section_taxonomy_labels:
     description: >-
-      One row per label: a taxonomy concept, a section and the words of the
+      One row per label: a taxonomy concept, a section, and the words of the
       section that support it. AI agents wrote the labels. A section can hold
       several rows for one concept, one per quote or party, so count with
       COUNT(DISTINCT ...). For the current labels, filter on
@@ -361,15 +361,15 @@ tables:
       concept_id: The `taxonomy_nodes.node_id` that applies.
       party: >-
         Party the label is about, in the role that `taxonomy_nodes.party_role`
-        gives: target, buyer, seller, merger_sub, sponsor or mutual. NULL when
+        gives: target, buyer, seller, merger_sub, sponsor, or mutual. NULL when
         no party is recorded.
       quote: Words of the section that the label rests on.
       quote_ok: 1 if the quote was found in the section's text by an automated check.
-      confidence: The agent's own rating. high, medium or low.
+      confidence: The agent's own rating. high, medium, or low.
       source: Labeling pass that produced the label (e.g. first_read, second_read, tax_pass, wave2_read).
       superseded_by: >-
         NULL for a current label. Otherwise the pass that replaced it with a
-        more specific one (wave2, tax_pass or tax_middle_read).
+        more specific one (wave2, tax_pass, or tax_middle_read).
 
   taxonomy_labeled_agreements:
     description: >-
@@ -407,7 +407,7 @@ tables:
   taxonomy_l3:
     description: >-
       Leaf level of the section taxonomy, the concepts of the `ma` pack:
-      provisions, their parts, definitions and modifiers (e.g.
+      provisions, their parts, definitions, and modifiers (e.g.
       `ma.governing_law`).
     columns:
       standard_id: Primary key; the `taxonomy_nodes.node_id` of the concept.

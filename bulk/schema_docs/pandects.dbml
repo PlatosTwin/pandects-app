@@ -101,7 +101,7 @@ Table agreements {
   filing_company_cik varchar(256) [note: 'SEC Central Index Key (CIK) of the filer.']
   form_type varchar(256) [note: 'SEC form type of the parent filing (e.g. 8-K, S-4, DEFM14A).']
   exhibit_type exhibit_type [note: 'Exhibit series the agreement appeared as: 2 (EX-2.x), 10 (EX-10.x), or 99 (EX-99.x).']
-  transaction_price_total decimal(18,2) [note: 'Total transaction value, in USD. On many public targets this is the value announced at signing, which may include assumed debt, so it need not equal the sum of the cash, stock and asset legs.']
+  transaction_price_total decimal(18,2) [note: 'Total transaction value, in USD. On many public targets this is the value announced at signing, which may include assumed debt, so it need not equal the sum of the cash, stock, and asset legs.']
   transaction_price_stock decimal(18,2) [note: 'Stock component of the transaction value, in USD.']
   transaction_price_cash decimal(18,2) [note: 'Cash component of the transaction value, in USD.']
   transaction_price_assets decimal(18,2) [note: 'Asset component of the transaction value, in USD.']
@@ -118,8 +118,8 @@ Table agreements {
   attitude attitude [note: 'Deal attitude (friendly, hostile, or unsolicited).']
   deal_type deal_type [note: 'Transaction structure.']
   purpose purpose [note: 'Whether the acquisition is strategic or financial.']
-  target_pe tinyint(1) [note: '1 if a named buyout-style private equity sponsor owns or controls the target. Venture-capital, hedge, distressed and credit funds do not count, though some unclear cases remain at 1 (see the changelog).']
-  acquirer_pe tinyint(1) [note: '1 if the stored acquirer is a private equity sponsor, its fund or its acquisition vehicle. A portfolio company buying in its own name is 0.']
+  target_pe tinyint(1) [note: '1 if a named buyout-style private equity sponsor owns or controls the target. Venture-capital, hedge, distressed, and credit funds do not count, though some unclear cases remain at 1 (see the changelog).']
+  acquirer_pe tinyint(1) [note: '1 if the stored acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name is 0.']
   metadata_sources mediumtext [note: 'JSON blob of per-field citations backing the extracted deal metadata (field, source URL, supporting quote).']
   metadata tinyint(1) [note: '1 once AI deal-metadata extraction has completed for this agreement.']
   verified tinyint(1) [note: '1 if the agreement has passed validation.']
@@ -210,7 +210,7 @@ Table sections {
 }
 
 Table clauses {
-  clause_uuid char(36) [pk, not null, note: 'Primary key (UUID). It is derived from the section, the position and the text, so it stays the same while those do.']
+  clause_uuid char(36) [pk, not null, note: 'Primary key (UUID). It is derived from the section, the position, and the text, so it stays the same while those do.']
   agreement_uuid char(36) [not null, note: 'Agreement the clause belongs to.']
   section_uuid char(36) [not null, note: 'Section the clause was carved from.']
   xml_version int(11) [note: 'XML version of the parent section.']
@@ -241,7 +241,7 @@ Table reader_index {
   xml_version int(11) [not null, note: 'The `xml.version` this index was computed from (composite PK with `agreement_uuid`).']
   enricher_version varchar(16) [not null, note: 'Version of the enricher that built the row; rows from older enrichers are rebuilt.']
   text_hash char(64) [not null, note: 'SHA-256 over the text of the XML the row was built from. Compare it with the current XML to tell whether that version\'s text was rewritten in place after the row was built.']
-  payload_gz longblob [not null, note: 'Gzip-compressed UTF-8 JSON: `outline` (articles, sections, subsections and attachments with anchors), `terms` (each with its declarations), `uses` (term uses grouped by text node) and `xrefs` (each mention with a status such as `resolved`, `external` or `disclosure_schedule`, and a target outline id). Anchors are `{"s": container uuid or region, "t": text ordinal}`, and spans are UTF-16 code-unit offsets into the entity-decoded text.']
+  payload_gz longblob [not null, note: 'Gzip-compressed UTF-8 JSON: `outline` (articles, sections, subsections, and attachments with anchors), `terms` (each with its declarations), `uses` (term uses grouped by text node), and `xrefs` (each mention with a status such as `resolved`, `external` or `disclosure_schedule`, and a target outline id). Anchors are `{"s": container uuid or region, "t": text ordinal}`, and spans are UTF-16 code-unit offsets into the entity-decoded text.']
   n_terms int(11) [not null, note: 'Number of defined terms in the payload.']
   n_term_uses int(11) [not null, note: 'Number of term uses in the payload.']
   n_xrefs int(11) [not null, note: 'Number of cross-reference mentions in the payload.']
@@ -263,13 +263,13 @@ Table taxonomy_nodes {
   node_id varchar(128) [pk, not null, note: 'Primary key; dotted identifier with the pack prefix (e.g. `ma.governing_law`).']
   pack varchar(8) [not null, note: 'The part of the taxonomy the node belongs to. ma or tax.']
   label varchar(255) [not null, note: 'Human-readable name.']
-  kind varchar(16) [not null, note: 'branch or group (places in the browse tree), or provision, component (a part of a provision), definition or modifier (concepts).']
+  kind varchar(16) [not null, note: 'branch or group (places in the browse tree), or provision, component (a part of a provision), definition, or modifier (concepts).']
   description text [note: 'What the node covers, in one or two sentences.']
   nav_parent varchar(128) [note: 'The node above this one in the browse tree; NULL for a branch.']
   concept_parent varchar(128) [note: 'The concept that a component or modifier is a part of; otherwise NULL.']
   wave tinyint(4) [note: 'Labeling pass of an `ma` concept: 1 for section-level topics, 2 for clause-level ones. NULL for browse-tree nodes and for the `tax` pack.']
-  assignable tinyint(1) [not null, note: '1 if a label can point at the node. All concepts, all `tax` nodes and some `ma` groups.']
-  party_role varchar(16) [note: 'The role of the party that `section_taxonomy_labels.party` names for this concept: maker, obligor, tested_party, holder, indemnitor or subject.']
+  assignable tinyint(1) [not null, note: '1 if a label can point at the node. All concepts, all `tax` nodes, and some `ma` groups.']
+  party_role varchar(16) [note: 'The role of the party that `section_taxonomy_labels.party` names for this concept: maker, obligor, tested_party, holder, indemnitor, or subject.']
   tier varchar(8) [note: 'value when a schema for extracting values was piloted for the concept, otherwise label.']
   derived tinyint(1) [not null, default: 0, note: '1 for a concept that is built from other concepts and has no labels of its own.']
   sort_order int(11) [not null, note: 'Position of the node among the nodes with the same nav_parent.']
@@ -295,12 +295,12 @@ Table section_taxonomy_labels {
   section_uuid char(36) [not null, note: 'The labeled section.']
   label_seq int(11) [not null, note: 'Position of the label in the agreement\'s label file (unique within the agreement).']
   concept_id varchar(128) [not null, note: 'The `taxonomy_nodes.node_id` that applies.']
-  party varchar(16) [note: 'Party the label is about, in the role that `taxonomy_nodes.party_role` gives: target, buyer, seller, merger_sub, sponsor or mutual. NULL when no party is recorded.']
+  party varchar(16) [note: 'Party the label is about, in the role that `taxonomy_nodes.party_role` gives: target, buyer, seller, merger_sub, sponsor, or mutual. NULL when no party is recorded.']
   quote text [note: 'Words of the section that the label rests on.']
   quote_ok tinyint(1) [note: '1 if the quote was found in the section\'s text by an automated check.']
-  confidence varchar(8) [note: 'The agent\'s own rating. high, medium or low.']
+  confidence varchar(8) [note: 'The agent\'s own rating. high, medium, or low.']
   source varchar(32) [not null, note: 'Labeling pass that produced the label (e.g. first_read, second_read, tax_pass, wave2_read).']
-  superseded_by varchar(32) [note: 'NULL for a current label. Otherwise the pass that replaced it with a more specific one (wave2, tax_pass or tax_middle_read).']
+  superseded_by varchar(32) [note: 'NULL for a current label. Otherwise the pass that replaced it with a more specific one (wave2, tax_pass, or tax_middle_read).']
 
   indexes {
     (concept_id, superseded_by, agreement_uuid, section_uuid) [name: 'idx_section_taxonomy_labels_concept']
@@ -308,7 +308,7 @@ Table section_taxonomy_labels {
     (agreement_uuid, label_seq) [unique, name: 'uq_section_taxonomy_labels_seq']
   }
 
-  Note: 'One row per label: a taxonomy concept, a section and the words of the section that support it. AI agents wrote the labels. A section can hold several rows for one concept, one per quote or party, so count with COUNT(DISTINCT ...). For the current labels, filter on `superseded_by IS NULL`.'
+  Note: 'One row per label: a taxonomy concept, a section, and the words of the section that support it. AI agents wrote the labels. A section can hold several rows for one concept, one per quote or party, so count with COUNT(DISTINCT ...). For the current labels, filter on `superseded_by IS NULL`.'
 }
 
 Table taxonomy_labeled_agreements {
@@ -352,7 +352,7 @@ Table taxonomy_l3 {
   label char(128) [note: 'Human-readable category name.']
   parent_id char(64) [note: 'The `taxonomy_l2.standard_id` this node belongs to.']
 
-  Note: 'Leaf level of the section taxonomy, the concepts of the `ma` pack: provisions, their parts, definitions and modifiers (e.g. `ma.governing_law`).'
+  Note: 'Leaf level of the section taxonomy, the concepts of the `ma` pack: provisions, their parts, definitions, and modifiers (e.g. `ma.governing_law`).'
 }
 
 Table tax_clause_taxonomy_l1 {

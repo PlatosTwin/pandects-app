@@ -46,6 +46,7 @@ interface ReaderHeaderProps {
   acquirerName: string;
   showAcquirer: boolean;
   findOpen: boolean;
+  multipleTerms: boolean;
   findBar: ReactNode;
   findButtonRef: Ref<HTMLButtonElement>;
   onOpenFind: () => void;
@@ -85,6 +86,7 @@ export function ReaderHeader({
   acquirerName,
   showAcquirer,
   findOpen,
+  multipleTerms,
   findBar,
   findButtonRef,
   onOpenFind,
@@ -126,8 +128,8 @@ export function ReaderHeader({
     >
       <div className="app-frame">
         <div className={cn("flex items-center gap-1 sm:gap-2", findOpen ? "min-h-12 py-1 sm:min-h-14" : "h-12 sm:h-14")}>
-          {!findOnly && <ReaderBackLink origin={origin} compact={isMobile} />}
-          <div className={findOnly ? "sr-only" : "flex min-w-0 flex-1 items-baseline gap-1.5"}>
+          {!findOnly && <ReaderBackLink origin={origin} compact={isMobile || findOpen} />}
+          <div className={findOnly || multipleTerms ? "sr-only" : "flex min-w-0 flex-1 items-baseline gap-1.5"}>
             <h1
               id="agreement-reader-title"
               className="min-w-0 truncate text-base font-semibold tracking-tight text-foreground sm:text-lg"
@@ -135,7 +137,7 @@ export function ReaderHeader({
             >
               {title}
             </h1>
-            {showAcquirer ? (
+            {showAcquirer && !findOpen ? (
               <span
                 className="hidden min-w-0 shrink truncate text-sm text-muted-foreground lg:inline"
                 title={`Acquired by ${acquirerName}`}
@@ -183,18 +185,18 @@ export function ReaderHeader({
               )}
               onClick={onToggleContents}
               aria-expanded={isDesktopContents ? contentsOpen : undefined}
-              aria-label={isMobile ? "Contents" : undefined}
+              aria-label="Contents"
             >
               <ListTree className="h-4 w-4" aria-hidden="true" />
-              {isMobile ? null : "Contents"}
+              {isMobile ? null : <span className={findOpen ? "reader-find-tool-label" : undefined}>Contents</span>}
             </Button>
 
             {isMobile ? null : (
               <Popover open={detailsOpen} onOpenChange={setDetailsOpen}>
                 <PopoverTrigger asChild>
-                  <Button type="button" variant="ghost" size="sm" className={labeledButtonClass}>
+                  <Button type="button" variant="ghost" size="sm" className={labeledButtonClass} aria-label="Details">
                     <Info className="h-4 w-4" aria-hidden="true" />
-                    Details
+                    <span className={findOpen ? "reader-find-tool-label" : undefined}>Details</span>
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent

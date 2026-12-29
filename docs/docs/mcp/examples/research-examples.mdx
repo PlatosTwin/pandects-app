@@ -22,7 +22,7 @@ Call `suggest_clause_families` with `{"concept":"interim operating covenants","t
 
 ### 2. Search the filings
 
-Pass these arguments to `search_sections`. The year is the SEC filing year. The industry code, private equity flag and price buckets are Pandects filters. The focus terms center each excerpt on the relevant words without narrowing the search further.
+Pass these arguments to `search_sections`. The year is the SEC filing year. The industry code, private equity flag, and price buckets are Pandects filters. The focus terms center each excerpt on the relevant words without narrowing the search further.
 
 ```json
 {
@@ -59,4 +59,4 @@ Here “reasonable best efforts” directly qualifies the duty to conduct busine
 
 Both sections mention efforts. Only Everbridge applies that wording to ordinary course operations. A keyword tally alone would miss the difference.
 
-These are two examples from a filtered, labeled subset. The industry code covers more than software, and Pandects has yet to label some agreements. To look for missed examples, remove `standard_id`, add `"text_query": "ordinary course"` and compare the agreement IDs. See [how to count results](../technical-details.md#counting-search-results) before reporting a percentage.
+These are two examples from a filtered, labeled subset. The industry code covers more than software, and Pandects has yet to label some agreements. To look for missed examples, remove `standard_id`, add `"text_query": "ordinary course"`, and compare the agreement IDs. See [how to count results](../technical-details.md#counting-search-results) before reporting a percentage.

@@ -7,7 +7,7 @@ import { ArrowRight, GripVertical, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Textarea } from "@/components/ui/textarea";
+import { NoteTextarea } from "@/components/favorites/NoteTextarea";
 import { TagEditor } from "@/components/favorites/TagEditor";
 import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
 import { TagPill } from "@/components/favorites/TagPill";
@@ -314,19 +314,15 @@ export function FavoriteRow({
 
           {editingNote ? (
             <div className="space-y-2">
-              <Textarea
+              <NoteTextarea
                 autoFocus
                 aria-label={`Note for ${heading}`}
                 value={noteDraft}
                 onChange={(e) => setNoteDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    if (!busy) void handleSaveNote();
-                  }
-                }}
+                onSave={handleSaveNote}
+                saving={busy}
                 rows={3}
-                placeholder="Add a note… (Enter to save, Shift+Enter for newline)"
+                placeholder="Add a note…"
               />
               <div className="flex gap-2">
                 <Button

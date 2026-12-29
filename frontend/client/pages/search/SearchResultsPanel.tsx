@@ -174,11 +174,11 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
       ) : null}
       <div
         className={cn(
-          "z-10 border-b border-border bg-background px-4 py-2 sm:px-6 lg:[position:var(--search-bar-position)] lg:top-[calc(4rem+var(--search-bar-h,0px))] lg:px-8",
+          "search-controls z-10 border-b border-border bg-background px-4 py-2 sm:px-6 lg:[position:var(--search-bar-position)] lg:top-[calc(4rem+var(--search-bar-h,0px))] lg:px-8",
           !hasSearched && !isSearching && !error && "lg:border-b-0 lg:py-0",
         )}
       >
-        <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-2", hasSearched && "min-h-10")}>
+        <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 max-md:justify-between max-md:gap-x-1", hasSearched && "min-h-10")}>
           {props.mobileFilters}
           {props.selectPage && showRows ? (
             <Checkbox
@@ -186,7 +186,7 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
               disabled={isPlaceholderData}
               onCheckedChange={props.selectPage.onToggle}
               aria-label={props.selectPage.label}
-              className="hidden sm:inline-flex"
+              className="hidden md:inline-flex"
             />
           ) : null}
           <p
@@ -195,7 +195,7 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
             aria-live="polite"
             className={cn(
               "flex min-w-0 items-center gap-2 text-sm font-medium leading-tight tabular-nums sm:text-base",
-              hasSearched && "max-sm:order-last max-sm:basis-full",
+              hasSearched && "max-md:-order-1 max-md:flex-1 max-md:text-[13px]",
               showRows ? "tracking-tight text-vermilion" : "text-foreground",
             )}
           >
@@ -232,7 +232,7 @@ export function SearchResultsPanel(props: SearchResultsPanelProps) {
           </div>
         </div>
         {/* Keep the chips clear of the sort controls on narrower screens. */}
-        <div className="mt-2 empty:hidden xl:hidden">{props.chips}</div>
+        <div className="mt-2 hidden empty:hidden md:block xl:hidden">{props.chips}</div>
       </div>
 
       <div className={cn("flex-1 px-4 pb-4 sm:px-6 lg:px-8", !showRows && !isFirstLoad && "pt-4")}>

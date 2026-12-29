@@ -6,7 +6,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <div class="min-w-0">
 <h1 class="text-[clamp(1.75rem,1.25rem+1.6vw,2.5rem)] font-[560] leading-[1.15] tracking-[-0.045em] text-foreground">Trends &amp; Analyses</h1>
 <div class="mt-2.5 text-sm leading-relaxed tracking-[-0.01em] text-muted-foreground sm:text-base">
-<span class="prose-copy">Compare public and private targets, buyer types and industry pairings in SEC-filed M&amp;A agreements. Most charts group deals by filing year.</span>
+<span class="prose-copy">Compare public and private targets, buyer types, and industry pairings in SEC-filed M&amp;A agreements. Most charts group deals by filing year.</span>
 </div>
 </div>
 </header>
@@ -199,10 +199,17 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <div class="overflow-x-auto border-y">
 <table class="w-full table-fixed border-collapse text-sm">
 <caption class="sr-only">Target type by buyer type heatmap</caption>
+<colgroup span="1">
+</colgroup>
+<colgroup span="3">
+</colgroup>
 <thead>
-<tr class="border-b border-border">
-<th scope="col" class="sticky left-0 z-10 w-24 bg-background pr-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--border))] sm:w-44 sm:pr-3 py-2 font-medium">Segment<span class="block text-xs text-muted-foreground">Deal count</span>
+<tr>
+<th scope="col" rowspan="2" class="sticky left-0 z-10 w-24 bg-background pr-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--border))] sm:w-44 sm:pr-3 py-2 font-medium">Target type<span class="block text-xs text-muted-foreground">Deal count</span>
 </th>
+<th scope="colgroup" colspan="3" class="border-b py-2 text-center font-medium">Buyer type</th>
+</tr>
+<tr class="border-b border-border">
 <th scope="col" class="w-32 px-2 py-2 text-center font-medium [overflow-wrap:anywhere]" title="Public buyer">Public buyer</th>
 <th scope="col" class="w-32 px-2 py-2 text-center font-medium [overflow-wrap:anywhere]" title="Private equity">Private equity</th>
 <th scope="col" class="w-32 px-2 py-2 text-center font-medium [overflow-wrap:anywhere]" title="Other">Other</th>
@@ -361,9 +368,9 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <section aria-labelledby="_r_d_" class="min-w-0 border-t pt-5 sm:pt-6">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
-<h2 id="_r_d_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Top Industry Pairings</h2>
+<h2 id="_r_d_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Target Industry by Acquirer Industry</h2>
 <div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-<span class="prose-copy">Most common target and acquirer industry combinations.</span>
+<span class="prose-copy">The top five target industries and top five acquirer industries are ranked separately by deal count across all years.</span>
 </div>
 </div>
 <div class="flex max-w-full flex-wrap items-center gap-2 md:shrink-0 md:justify-end">
@@ -380,10 +387,17 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <div class="overflow-x-auto border-y">
 <table class="w-full table-fixed border-collapse text-sm">
 <caption class="sr-only">Target versus acquirer industry pairing heatmap</caption>
+<colgroup span="1">
+</colgroup>
+<colgroup span="5">
+</colgroup>
 <thead>
-<tr class="border-b border-border">
-<th scope="col" class="sticky left-0 z-10 w-24 bg-background pr-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--border))] sm:w-44 sm:pr-3 py-2 font-medium">Segment<span class="block text-xs text-muted-foreground">Deal count</span>
+<tr>
+<th scope="col" rowspan="2" class="sticky left-0 z-10 w-24 bg-background pr-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--border))] sm:w-44 sm:pr-3 py-2 font-medium">Target industry<span class="block text-xs text-muted-foreground">Deal count</span>
 </th>
+<th scope="colgroup" colspan="5" class="border-b py-2 text-center font-medium">Acquirer industry</th>
+</tr>
+<tr class="border-b border-border">
 <th scope="col" class="w-32 px-2 py-2 text-center font-medium [overflow-wrap:anywhere]" title="Technology">Technology</th>
 <th scope="col" class="w-32 px-2 py-2 text-center font-medium [overflow-wrap:anywhere]" title="Healthcare">Healthcare</th>
 <th scope="col" class="w-32 px-2 py-2 text-center font-medium [overflow-wrap:anywhere]" title="Utilities">Utilities</th>
@@ -567,7 +581,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <div class="min-w-0">
 <h1 class="text-[clamp(1.75rem,1.25rem+1.6vw,2.5rem)] font-[560] leading-[1.15] tracking-[-0.045em] text-foreground">Trends &amp; Analyses</h1>
 <div class="mt-2.5 text-sm leading-relaxed tracking-[-0.01em] text-muted-foreground sm:text-base">
-<span class="prose-copy">Compare public and private targets, buyer types and industry pairings in SEC-filed M&amp;A agreements. Most charts group deals by filing year.</span>
+<span class="prose-copy">Compare public and private targets, buyer types, and industry pairings in SEC-filed M&amp;A agreements. Most charts group deals by filing year.</span>
 </div>
 </div>
 </header>
@@ -760,10 +774,17 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <div class="overflow-x-auto border-y">
 <table class="w-full table-fixed border-collapse text-sm">
 <caption class="sr-only">Target type by buyer type heatmap</caption>
+<colgroup span="1">
+</colgroup>
+<colgroup span="3">
+</colgroup>
 <thead>
-<tr class="border-b border-border">
-<th scope="col" class="sticky left-0 z-10 w-24 bg-background pr-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--border))] sm:w-44 sm:pr-3 py-2 font-medium">Segment<span class="block text-xs text-muted-foreground">Median value</span>
+<tr>
+<th scope="col" rowspan="2" class="sticky left-0 z-10 w-24 bg-background pr-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--border))] sm:w-44 sm:pr-3 py-2 font-medium">Target type<span class="block text-xs text-muted-foreground">Median value</span>
 </th>
+<th scope="colgroup" colspan="3" class="border-b py-2 text-center font-medium">Buyer type</th>
+</tr>
+<tr class="border-b border-border">
 <th scope="col" class="w-32 px-2 py-2 text-center font-medium [overflow-wrap:anywhere]" title="Public buyer">Public buyer</th>
 <th scope="col" class="w-32 px-2 py-2 text-center font-medium [overflow-wrap:anywhere]" title="Private equity">Private equity</th>
 <th scope="col" class="w-32 px-2 py-2 text-center font-medium [overflow-wrap:anywhere]" title="Other">Other</th>
@@ -922,9 +943,9 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <section aria-labelledby="_r_d_" class="min-w-0 border-t pt-5 sm:pt-6">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
-<h2 id="_r_d_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Top Industry Pairings</h2>
+<h2 id="_r_d_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Target Industry by Acquirer Industry</h2>
 <div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-<span class="prose-copy">Most common target and acquirer industry combinations.</span>
+<span class="prose-copy">The top five target industries and top five acquirer industries are ranked separately by total transaction value across all years.</span>
 </div>
 </div>
 <div class="flex max-w-full flex-wrap items-center gap-2 md:shrink-0 md:justify-end">
@@ -941,10 +962,17 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <div class="overflow-x-auto border-y">
 <table class="w-full table-fixed border-collapse text-sm">
 <caption class="sr-only">Target versus acquirer industry pairing heatmap</caption>
+<colgroup span="1">
+</colgroup>
+<colgroup span="5">
+</colgroup>
 <thead>
-<tr class="border-b border-border">
-<th scope="col" class="sticky left-0 z-10 w-24 bg-background pr-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--border))] sm:w-44 sm:pr-3 py-2 font-medium">Segment<span class="block text-xs text-muted-foreground">Value</span>
+<tr>
+<th scope="col" rowspan="2" class="sticky left-0 z-10 w-24 bg-background pr-2 text-left text-foreground shadow-[1px_0_0_hsl(var(--border))] sm:w-44 sm:pr-3 py-2 font-medium">Target industry<span class="block text-xs text-muted-foreground">Value</span>
 </th>
+<th scope="colgroup" colspan="5" class="border-b py-2 text-center font-medium">Acquirer industry</th>
+</tr>
+<tr class="border-b border-border">
 <th scope="col" class="w-32 px-2 py-2 text-center font-medium [overflow-wrap:anywhere]" title="Healthcare">Healthcare</th>
 <th scope="col" class="w-32 px-2 py-2 text-center font-medium [overflow-wrap:anywhere]" title="Financials">Financials</th>
 <th scope="col" class="w-32 px-2 py-2 text-center font-medium [overflow-wrap:anywhere]" title="Technology">Technology</th>

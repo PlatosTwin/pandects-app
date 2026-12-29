@@ -1,7 +1,7 @@
 ---
 id: bulk-data-schema
 title: Bulk Data Schema
-description: Download, verify and import SEC-filed M&A agreements into MariaDB. Explore the tables and their relationships.
+description: Download, verify, and import SEC-filed M&A agreements into MariaDB. Explore the tables and their relationships.
 sidebar_position: 4
 ---
 
@@ -17,7 +17,7 @@ without installing MariaDB.
 
 This guide covers every table in the dump. The [changelog](./changelog.md)
 tracks changes by release. The [interactive schema](https://dbdocs.io/nmbogdan/Pandects) shows
-the columns, indexes and relationships.
+the columns, indexes, and relationships.
 
 ## Getting the dump
 
@@ -27,7 +27,7 @@ We recommend MariaDB 11.8. The `sections.embedding` column uses
 [`VECTOR`](https://mariadb.com/docs/server/reference/sql-structure/vectors/vector),
 which requires MariaDB 11.7.1 or later.
 
-### Download, verify and import
+### Download, verify, and import
 
 Run this block in an empty folder on macOS or Linux. You need Bash, `curl`,
 `jq`, `gzip`, `sed`, `sha256sum` or `shasum`, and the `mariadb` client. The client must
@@ -129,7 +129,7 @@ Clause-level spans carved out of sections for clause-taxonomy modules. The only 
 
 ## Reader index
 
-A derived index of each agreement's XML that powers the smart reader: the outline, defined terms with their declarations and uses, and cross-references with their resolved targets. It is stand-off markup: every item points into the XML by container uuid, text ordinal and character span, and the XML itself is unchanged.
+A derived index of each agreement's XML that powers the smart reader: the outline, defined terms with their declarations and uses, and cross-references with their resolved targets. It is stand-off markup: every item points into the XML by container uuid, text ordinal, and character span, and the XML itself is unchanged.
 
 ### `reader_index`
 
@@ -142,7 +142,7 @@ One row per indexed XML version. The index is computed from the latest verified 
 
 ## Taxonomy labels
 
-The provision taxonomy and the labels that place it in the agreements. The taxonomy has two packs: `ma` (merger agreement provisions) and `tax` (tax provisions). A label points a concept at a section and quotes the words it rests on. These three tables are the source; the section taxonomy, the clause taxonomy and the search tables below hold the same content in the form that the app and API read.
+The provision taxonomy and the labels that place it in the agreements. The taxonomy has two packs: `ma` (merger agreement provisions) and `tax` (tax provisions). A label points a concept at a section and quotes the words it rests on. These three tables are the source; the section taxonomy, the clause taxonomy, and the search tables below hold the same content in the form that the app and API read.
 
 ### `taxonomy_nodes`
 
@@ -155,7 +155,7 @@ Every node of the provision taxonomy, both packs in one table. An id never chang
 
 ### `section_taxonomy_labels`
 
-One row per label: a taxonomy concept, a section and the words of the section that support it. AI agents wrote the labels. A section can hold several rows for one concept, one per quote or party, so count with COUNT(DISTINCT ...). For the current labels, filter on `superseded_by IS NULL`.
+One row per label: a taxonomy concept, a section, and the words of the section that support it. AI agents wrote the labels. A section can hold several rows for one concept, one per quote or party, so count with COUNT(DISTINCT ...). For the current labels, filter on `superseded_by IS NULL`.
 
 **Primary key**: `label_id`
 
@@ -198,7 +198,7 @@ Middle level of the section taxonomy, the groups of the `ma` pack.
 
 ### `taxonomy_l3`
 
-Leaf level of the section taxonomy, the concepts of the `ma` pack: provisions, their parts, definitions and modifiers (e.g. `ma.governing_law`).
+Leaf level of the section taxonomy, the concepts of the `ma` pack: provisions, their parts, definitions, and modifiers (e.g. `ma.governing_law`).
 
 **Primary key**: `standard_id`
 

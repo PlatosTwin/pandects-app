@@ -54,13 +54,13 @@ function renderPanel(
   );
 }
 
-it("offers sign-in instead of showing unrelated deals beyond the guest keyword limit", () => {
+it.each(["transactions", "sections", "tax"] as const)("offers sign-in instead of unrelated %s results past the guest limit", (mode) => {
+  const signInHref = `/account?next=${encodeURIComponent(`/search?mode=${mode}&page=2&page_size=50`)}`;
   renderPanel([], LABELS, false, {
-    mode: "transactions", beyondGuestLimit: true, resultsLength: 10, results: "Wrong page",
-    signInHref: "/login?returnTo=deals",
+    mode, beyondGuestLimit: true, resultsLength: 10, results: "Wrong page", signInHref,
   });
   expect(screen.queryByText("Wrong page")).toBeNull();
-  expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe("/login?returnTo=deals");
+  expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe(signInHref);
 });
 
 it.each([

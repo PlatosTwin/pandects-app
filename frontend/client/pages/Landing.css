@@ -25,7 +25,6 @@
   p {
     margin-top: 13px;
     min-height: 2lh;
-    max-width: 32ch;
     font-size: clamp(16px, 1.74vw, 21px);
     line-height: 1.48;
     letter-spacing: -0.016em;
@@ -33,6 +32,14 @@
     color: hsl(var(--muted-foreground));
   }
   .cutoff { color: hsl(var(--foreground)); font-weight: 500; white-space: nowrap; }
+  p a {
+    white-space: nowrap;
+    color: hsl(var(--foreground));
+    text-decoration: underline;
+    text-decoration-color: hsl(var(--muted-foreground) / .45);
+    text-underline-offset: .16em;
+    &:hover { text-decoration-color: currentColor; }
+  }
 }
 
 .landing-count {

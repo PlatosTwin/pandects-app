@@ -1,21 +1,23 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { ConfirmDeleteDialog } from "@/components/favorites/ConfirmDeleteDialog";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
-import { Textarea } from "@/components/ui/textarea";
+import { NoteTextarea } from "@/components/favorites/NoteTextarea";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { patchFavorite, type Favorite } from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 
-export function ExcerptActions({ fav, userId, source, quote, reader = false, pinAction, onDeleted }: {
+export function ExcerptActions({ fav, userId, source, quote, reader = false, pinAction, openAction, onDeleted }: {
   fav: Favorite;
   userId: string;
   source: string;
   quote: string;
   reader?: boolean;
   pinAction?: ReactNode;
+  openAction?: ReactNode;
   onDeleted?: () => void;
 }) {
   const client = useQueryClient();
@@ -44,6 +46,10 @@ export function ExcerptActions({ fav, userId, source, quote, reader = false, pin
     },
   });
 
+  const saveNote = () => {
+    if (!change.isPending) change.mutate("save");
+  };
+
   return (
     <>
       {draft !== null ? (
@@ -51,14 +57,15 @@ export function ExcerptActions({ fav, userId, source, quote, reader = false, pin
           className="space-y-2"
           onSubmit={(event) => {
             event.preventDefault();
-            change.mutate("save");
+            saveNote();
           }}
         >
-          <Textarea
+          <NoteTextarea
             autoFocus
             aria-label={`Note for ${source}`}
             value={draft}
-            disabled={change.isPending}
+            onSave={saveNote}
+            saving={change.isPending}
             onChange={(event) => setDraft(event.target.value)}
           />
           {change.isError && (
@@ -76,19 +83,24 @@ export function ExcerptActions({ fav, userId, source, quote, reader = false, pin
           {fav.note && (
             <p className={reader
               ? "whitespace-pre-wrap border-l-2 border-vermilion pl-2 text-sm leading-relaxed text-muted-foreground"
-              : "text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground"}>
-              <span className="sr-only">Note. </span>{fav.note}
+              : "border-l-2 border-border pl-2.5 text-sm leading-normal whitespace-pre-wrap text-muted-foreground"}>
+              {reader ? <span className="sr-only">Note. </span> : (
+                <span className="mr-2 text-xs font-medium text-foreground">Note</span>
+              )}
+              {fav.note}
             </p>
           )}
           <div className={cn(
             "-ml-2 flex flex-wrap items-center text-sm text-muted-foreground",
             pinAction ? "max-[360px]:grid max-[360px]:grid-cols-2 sm:gap-x-1" : "gap-x-1",
+            !reader && "-mr-2 -mb-1.5 max-sm:gap-x-0",
           )}>
+            {openAction}
             {pinAction}
             <Button
               size="sm"
               variant="ghost"
-              className="px-2"
+              className={cn("px-2", !reader && "max-sm:h-10")}
               onClick={() => {
                 change.reset();
                 setDraft(fav.note ?? "");
@@ -96,18 +108,20 @@ export function ExcerptActions({ fav, userId, source, quote, reader = false, pin
             >
               {fav.note ? "Edit note" : "Add note"}
             </Button>
-            <CopyButton value={quote} showLabel label="Copy text" idleText={pinAction ? "Copy" : "Copy text"}
-              className={cn("h-9 px-2", pinAction && "gap-1")} />
+            <CopyButton value={quote} showLabel={reader} label="Copy text" idleText={pinAction ? "Copy" : "Copy text"}
+              className={cn("h-9 px-2", pinAction && "gap-1", !reader && "w-9 max-sm:size-10")} />
             <Button
               size="sm"
               variant="ghost"
-              className="px-2 hover:text-destructive"
+              className={cn("px-2 hover:text-destructive", !reader && "w-9 max-sm:size-10")}
+              aria-label={reader ? "Delete" : "Remove"}
+              title={reader ? undefined : "Remove excerpt"}
               onClick={() => {
                 change.reset();
                 setConfirming(true);
               }}
             >
-              {reader ? "Delete" : "Remove"}
+              {reader ? "Delete" : <Trash2 aria-hidden="true" />}
             </Button>
           </div>
         </>

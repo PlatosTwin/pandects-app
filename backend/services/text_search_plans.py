@@ -20,6 +20,7 @@ from backend.core.text_search import (
     TEXT_SEARCH_MAX_STATEMENT_SECONDS,
     compile_boolean_text_query,
     compile_phrase_text_pattern,
+    compile_term_text_patterns,
 )
 
 
@@ -164,14 +165,8 @@ def build_section_text_match_expression(
     match_mode: str,
 ) -> ColumnElement[bool]:
     """Build a parameterized MariaDB FULLTEXT predicate for normalized section text."""
-    compiled_query = compile_boolean_text_query(text_query, match_mode)
-    candidate_match = cast(
-        ColumnElement[bool],
-        mysql_match(
-            cast(Any, normalized_text_column),
-            against=compiled_query,
-            in_boolean_mode=True,
-        ),
+    candidate_match = build_section_text_candidate_expression(
+        normalized_text_column, text_query=text_query, match_mode=match_mode
     )
     if match_mode != "phrase":
         return candidate_match
@@ -189,8 +184,8 @@ def build_section_text_candidate_expression(
     text_query: str,
     match_mode: str,
 ) -> ColumnElement[bool]:
-    """Build the indexed candidate predicate used for result and count planning."""
-    return cast(
+    """Build the shared result and count predicate. Only phrases need a further filter."""
+    candidate = cast(
         ColumnElement[bool],
         mysql_match(
             cast(Any, normalized_text_column),
@@ -198,6 +193,13 @@ def build_section_text_candidate_expression(
             in_boolean_mode=True,
         ),
     )
+    if match_mode == "phrase":
+        return candidate
+    patterns = compile_term_text_patterns(text_query, match_mode)
+    if not patterns:
+        return candidate
+    regexp = cast(Any, normalized_text_column).op("REGEXP")
+    return and_(candidate, *(regexp(pattern) for pattern in patterns))
 
 
 def apply_section_text_join(

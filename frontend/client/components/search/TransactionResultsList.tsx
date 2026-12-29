@@ -1,7 +1,6 @@
-import { Fragment, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, ChevronRight } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ExternalLink } from "@/components/ui/external-link";
@@ -10,7 +9,7 @@ import { StarButton } from "@/components/StarButton";
 import type { ResultsDensity } from "@/components/search/ResultsToolbar";
 import type { SortField } from "@shared/search";
 import { formatCompactCurrencyValue, formatDateValue, formatEnumValue } from "@/lib/format-utils";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { formatIndustry } from "@/lib/naics";
 import { cn } from "@/lib/utils";
 import type { TransactionSearchResult } from "@shared/transactions";
@@ -62,22 +61,44 @@ function SortHeader({
     <th
       scope="col"
       aria-sort={active ? (sortDirection === "asc" ? "ascending" : "descending") : "none"}
-      className={cn("px-2 py-2 text-left font-medium", className)}
+      className={cn(
+        "px-2 py-2 text-left font-medium",
+        active && "bg-muted/50 text-primary deal-sort-active",
+        className,
+      )}
     >
       <button
         type="button"
         onClick={() => onSort(field)}
         className={cn(
-          "inline-flex items-center gap-1 rounded px-1 py-0.5 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
-          field === "value" ? "-mr-1" : "-ml-1",
-          active && "text-foreground",
+          "inline-flex items-center gap-1 rounded px-1 py-0.5 whitespace-nowrap hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
+          field === "value" ? "-mr-1 flex-row-reverse" : "-ml-1",
         )}
       >
         {label}
-        <Icon className={cn("h-3.5 w-3.5", !active && "opacity-50")} aria-hidden="true" />
+        <Icon
+          className={cn("size-3.5", !active && "deal-sort-hint")}
+          aria-hidden="true"
+        />
       </button>
-      {field === "value" && <span className="sm:hidden"> / Year</span>}
     </th>
+  );
+}
+
+function DealStatus({ status }: { status: string | null }) {
+  if (!status) return DASH;
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+      <span
+        aria-hidden="true"
+        className={cn(
+          "size-1.5 shrink-0 rounded-full bg-current",
+          status === "pending" && "border border-current bg-transparent",
+          status === "cancelled" && "h-px w-2 rounded-none",
+        )}
+      />
+      {formatEnumValue(status)}
+    </span>
   );
 }
 
@@ -96,15 +117,16 @@ const yesNo = (value: boolean | number | null | undefined) =>
 function DealDetails({
   result,
   props,
+  onPhone,
 }: {
   result: TransactionSearchResult;
   props: TransactionResultsListProps;
+  onPhone: boolean;
 }) {
   const pattern = (terms?: string[]) => literalTermsPattern(terms) ?? props.highlightPattern ?? null;
   const showPanel = props.showMatches;
-  const onPhone = useMediaQuery("(max-width: 639px)");
   const actions = (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-border/60 sm:border-t sm:pt-3">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-border/60 md:border-t md:pt-3">
       <Button asChild size="sm">
         <Link to={props.getAgreementHref(result, showPanel ? result.matched_sections[0]?.section_uuid : null)}>
           Open agreement
@@ -116,7 +138,7 @@ function DealDetails({
         </ExternalLink>
       ) : null}
       {showPanel ? null : (
-        <p className="hidden text-sm text-muted-foreground sm:block">
+        <p className="hidden text-sm text-muted-foreground md:block">
           Pick a clause type or keyword to see which sections match.
         </p>
       )}
@@ -130,10 +152,10 @@ function DealDetails({
       <div
         className={cn(
           "grid gap-6",
-          showPanel && "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]",
+          showPanel && "deal-matches",
         )}
       >
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 self-start sm:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))]">
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 self-start deal-facts">
           <Fact label="Filed">{formatDateValue(result.filing_date)}</Fact>
           <Fact label="Announced">{formatDateValue(result.announce_date)}</Fact>
           <Fact label="Closed">{formatDateValue(result.close_date)}</Fact>
@@ -148,6 +170,7 @@ function DealDetails({
           <Fact label="Acquirer PE-backed">{yesNo(result.acquirer_pe)}</Fact>
           <Fact label="Cash">{formatCompactCurrencyValue(result.transaction_price_cash)}</Fact>
           <Fact label="Stock">{formatCompactCurrencyValue(result.transaction_price_stock)}</Fact>
+          {result.target_counsel && <Fact label="Target counsel">{result.target_counsel}</Fact>}
           <div className="col-span-2">
             <Fact label="Target industry">{formatIndustry(result.target_industry, result.target_industry_label) ?? DASH}</Fact>
           </div>
@@ -210,29 +233,200 @@ function DealDetails({
 
 const INTERACTIVE = "a,button,input,label,[role=checkbox],[role=menuitem],[data-row-ignore]";
 
-/**
- * Deals as a dense, sortable table. A row (or its chevron) expands in place
- * to show the deal facts and, with a clause type or keyword, the sections
- * that matched. Also serves as the "browse all deals" view with no filters.
- */
+function DealRow({
+  result,
+  props,
+  isOpen,
+  onToggle,
+  onPhone,
+  newYear,
+  columnCount,
+  showCounsel,
+}: {
+  result: TransactionSearchResult;
+  props: TransactionResultsListProps;
+  isOpen: boolean;
+  onToggle: () => void;
+  onPhone: boolean;
+  newYear: boolean;
+  columnCount: number;
+  showCounsel: boolean;
+}) {
+  const { sortBy, showMatches } = props;
+  const id = result.agreement_uuid;
+  const target = result.target?.trim() || "Unknown target";
+  const acquirer = result.acquirer?.trim() || "Unknown acquirer";
+  const isSelected = props.selectedResults.has(id);
+  const value = formatCompactCurrencyValue(result.transaction_price_total);
+  const detailsId = `deal-details-${id}`;
+  const onRowClick = (event: MouseEvent<HTMLElement>) => {
+    if ((event.target as HTMLElement).closest(INTERACTIVE)) return;
+    if (window.getSelection()?.toString()) return;
+    onToggle();
+  };
+
+  const select = (
+    <Checkbox
+      checked={isSelected}
+      onCheckedChange={() => props.onToggleResultSelection(id)}
+      aria-label={`Select ${target} acquired by ${acquirer}`}
+      className="block"
+    />
+  );
+  const disclosure = {
+    onClick: onToggle,
+    "aria-expanded": isOpen,
+    "data-expanded-result": isOpen ? id : undefined,
+    "aria-controls": isOpen ? detailsId : undefined,
+    "aria-label": `${isOpen ? "Hide" : "Show"} details for ${target}`,
+  };
+  const chevron = (
+    <ChevronRight className={cn("size-4 motion-safe:transition-transform", isOpen && "rotate-90")} aria-hidden="true" />
+  );
+  const actions = (
+    <div className="flex items-start justify-end gap-0.5" data-row-ignore>
+      <StarButton
+        itemType="agreement"
+        itemUuid={id}
+        context={{ target: result.target, acquirer: result.acquirer, filing_date: result.filing_date }}
+        className="w-11 shrink-0 md:w-8 [&>div]:max-w-full"
+        buttonClassName="md:size-8"
+      />
+      <FlagAsInaccurateButton
+        source="search_result"
+        agreement_uuid={id}
+        className="size-11 sm:size-11 md:size-8 result-flag"
+      />
+      <Button asChild size="sm" variant="link" className="h-11 gap-1 px-2 md:h-8 md:w-8 md:px-1 deal-open">
+        <Link
+          to={props.getAgreementHref(result, showMatches ? result.matched_sections[0]?.section_uuid : null)}
+          aria-label={`Open agreement: ${target} acquired by ${acquirer}`}
+        >
+          <span className="md:hidden">Open</span>
+          <ArrowRight aria-hidden="true" />
+        </Link>
+      </Button>
+    </div>
+  );
+  const rowClass = cn(
+    "cursor-pointer transition-colors duration-150 hover:bg-accent/40",
+    isSelected && "bg-primary/5",
+    isOpen && "bg-muted/30 shadow-[inset_3px_0_0_0_hsl(var(--primary))]",
+  );
+  const detailClass = "bg-muted/30 shadow-[inset_3px_0_0_0_hsl(var(--primary))]";
+  const details = isOpen ? <DealDetails result={result} props={props} onPhone={onPhone} /> : null;
+
+  if (onPhone) {
+    return (
+      <li data-search-row="" className={cn("border-b border-border", newYear && "mt-3 border-t")}>
+        <div className={cn(rowClass, "grid grid-cols-[2.75rem_minmax(0,1fr)] gap-x-2 gap-y-1 px-1 pt-4 pb-1")}>
+          <button
+            type="button"
+            {...disclosure}
+            aria-describedby={`${detailsId}-summary`}
+            className="col-span-2 grid grid-cols-subgrid text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <span className="flex flex-col items-center gap-2 text-sm tabular-nums text-muted-foreground">
+              {result.year ?? DASH}
+              {chevron}
+            </span>
+            <span className="min-w-0 wrap-anywhere">
+              <span className="font-semibold">{target}</span>
+              <span id={`${detailsId}-summary`} className="mt-0.5 block text-sm text-muted-foreground">
+                <span aria-hidden="true">← </span>
+                <span className="sr-only">{result.year} acquired by </span>
+                {acquirer}
+                <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-foreground">
+                  <span className="font-medium tabular-nums">{value}</span>
+                  {result.transaction_consideration && <span>· {formatEnumValue(result.transaction_consideration)}</span>}
+                  <span className="ml-auto"><DealStatus status={result.deal_status} /></span>
+                </span>
+              </span>
+            </span>
+          </button>
+          <label className="flex size-11 items-center justify-center">{select}</label>
+          <div className="flex flex-wrap items-center justify-between gap-x-1">
+            {showMatches && (
+              <span className="text-xs tabular-nums text-muted-foreground">
+                {result.match_count} {result.match_count === 1 ? "match" : "matches"}
+              </span>
+            )}
+            <div className="ml-auto">{actions}</div>
+          </div>
+        </div>
+        {isOpen && <div id={detailsId} className={detailClass}>{details}</div>}
+      </li>
+    );
+  }
+
+  const sorted = "bg-muted/50 font-medium text-foreground";
+  return (
+    <>
+      <tr
+        data-search-row=""
+        onClick={onRowClick}
+        className={cn(
+          rowClass,
+          "deal-row align-middle",
+          props.density === "compact" && "deal-compact",
+          newYear && "deal-new-year",
+        )}
+      >
+        <td className="pl-2 pr-1">{select}</td>
+        <td className="px-0">
+          <button
+            type="button"
+            {...disclosure}
+            className="flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {chevron}
+          </button>
+        </td>
+        <td className={cn("hidden px-1 text-muted-foreground sm:table-cell", sortBy === "year" && sorted)}>
+          {result.year ?? DASH}
+        </td>
+        <td className={cn("wrap-anywhere px-2 font-medium", sortBy === "target" && sorted)}>
+          {target}
+        </td>
+        <td className={cn("hidden wrap-anywhere px-2 md:table-cell", sortBy === "acquirer" && sorted)}>
+          {acquirer}
+        </td>
+        <td className={cn("px-2 text-right whitespace-nowrap", sortBy === "value" && sorted)}>{value}</td>
+        <td className="hidden wrap-anywhere px-2 text-muted-foreground deal-wide">
+          {formatEnumValue(result.transaction_consideration)}
+        </td>
+        <td className="hidden px-2 deal-status">
+          <DealStatus status={result.deal_status} />
+        </td>
+        {showCounsel && (
+          <td className="hidden wrap-anywhere px-2 text-muted-foreground deal-wide">
+            {result.target_counsel || DASH}
+          </td>
+        )}
+        {showMatches && (
+          <td className="hidden px-2 text-right sm:table-cell">
+            {result.match_count > 0 ? result.match_count : DASH}
+          </td>
+        )}
+        <td className="hidden pr-1 md:table-cell">{actions}</td>
+      </tr>
+      {isOpen && (
+        <tr id={detailsId} data-search-row="" className={detailClass}>
+          <td colSpan={columnCount} className="border-b border-border p-0">{details}</td>
+        </tr>
+      )}
+    </>
+  );
+}
+
+/** A row expands in place without changing the widths of the party columns. */
 export function TransactionResultsList(props: TransactionResultsListProps) {
-  const {
-    results,
-    selectedResults,
-    onToggleResultSelection,
-    onToggleSelectAll,
-    sortBy,
-    sortDirection,
-    onSort,
-    density = "comfy",
-    showMatches,
-  } = props;
+  const { results, selectedResults, sortBy, sortDirection, onSort, showMatches } = props;
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(props.initialExpanded));
+  const onPhone = useIsMobile();
   const showCounsel = results.some((result) => result.target_counsel !== undefined);
   const allSelected = results.length > 0 && results.every((r) => selectedResults.has(r.agreement_uuid));
   const someSelected = !allSelected && results.some((r) => selectedResults.has(r.agreement_uuid));
-  // Center controls on the first text line. Leave room for Open at md and the larger star at xl.
-  const cellY = density === "compact" ? "py-1.5 md:py-2.5 xl:py-3.5" : "py-2.5 md:py-3.5 xl:py-4.5";
   const header = useRef<HTMLTableRowElement>(null);
   const [columnCount, setColumnCount] = useState(1);
   const hasDetails = expanded.size > 0;
@@ -240,7 +434,7 @@ export function TransactionResultsList(props: TransactionResultsListProps) {
   // Spanning hidden cells creates extra columns in a fixed table and collapses
   // the target names. Follow both viewport and container breakpoints in CSS.
   useLayoutEffect(() => {
-    if (!hasDetails || !header.current) return;
+    if (onPhone || !hasDetails || !header.current) return;
     const cells = Array.from(header.current.cells);
     const measure = () => setColumnCount(
       cells.filter((cell) => getComputedStyle(cell).display !== "none").length,
@@ -250,7 +444,7 @@ export function TransactionResultsList(props: TransactionResultsListProps) {
     const observer = new ResizeObserver(measure);
     cells.forEach((cell) => observer.observe(cell));
     return () => observer.disconnect();
-  }, [hasDetails, showCounsel, showMatches]);
+  }, [onPhone, hasDetails, showCounsel, showMatches]);
 
   const toggle = (id: string) =>
     setExpanded((prev) => {
@@ -260,28 +454,49 @@ export function TransactionResultsList(props: TransactionResultsListProps) {
       return next;
     });
 
-  const onRowClick = (event: MouseEvent<HTMLTableRowElement>, id: string) => {
-    if ((event.target as HTMLElement).closest(INTERACTIVE)) return;
-    if (window.getSelection()?.toString()) return;
-    toggle(id);
-  };
+  const selectAll = (
+    <Checkbox
+      checked={allSelected ? true : someSelected ? "indeterminate" : false}
+      onCheckedChange={props.onToggleSelectAll}
+      aria-label="Select all deals on this page"
+      className="block"
+    />
+  );
+  const rows = results.map((result, index) => (
+    <DealRow
+      key={result.agreement_uuid}
+      result={result}
+      props={props}
+      isOpen={expanded.has(result.agreement_uuid)}
+      onToggle={() => toggle(result.agreement_uuid)}
+      onPhone={onPhone}
+      newYear={sortBy === "year" && index > 0 && results[index - 1].year !== result.year}
+      columnCount={columnCount}
+      showCounsel={showCounsel}
+    />
+  ));
+
+  if (onPhone) {
+    return (
+      <div className="-mx-2">
+        <label className="flex min-h-11 w-fit items-center gap-4 pl-4.5 text-xs text-muted-foreground">
+          {selectAll} Select all deals on this page
+        </label>
+        <ul aria-label="Deals" className="border-t border-border">{rows}</ul>
+      </div>
+    );
+  }
 
   return (
-    <div className="@container -mx-2 border-b border-border">
-      <table className="w-full table-fixed border-collapse text-sm">
+    <div className="@container -mx-2">
+      <table className="w-full table-fixed border-separate border-spacing-0 text-sm tabular-nums">
         <caption className="sr-only">
           Deals. Sort by year, target, acquirer, or value. Expand a row to see deal details.
         </caption>
-        <thead className="border-b border-border text-xs text-muted-foreground">
-          <tr ref={header}>
-            <th scope="col" className="w-8 py-2 pl-2 pr-1">
-              <Checkbox
-                checked={allSelected ? true : someSelected ? "indeterminate" : false}
-                onCheckedChange={onToggleSelectAll}
-                aria-label="Select all deals on this page"
-              />
-            </th>
-            <th scope="col" className="w-7 px-0 sm:w-8">
+        <thead className="text-xs text-muted-foreground">
+          <tr ref={header} className="deal-head">
+            <th scope="col" className="w-8 py-2 pl-2 pr-1">{selectAll}</th>
+            <th scope="col" className="w-8 px-0">
               <span className="sr-only">Details</span>
             </th>
             <SortHeader field="year" label="Year" {...{ sortBy, sortDirection, onSort }} className="hidden w-16 px-1 sm:table-cell" />
@@ -296,153 +511,30 @@ export function TransactionResultsList(props: TransactionResultsListProps) {
               field="value"
               label="Value"
               {...{ sortBy, sortDirection, onSort }}
-              className="w-24 pl-1 pr-0 text-right whitespace-nowrap sm:w-22 sm:px-2"
+              className="w-22 text-right"
             />
-            <th scope="col" className="hidden w-28 px-2 py-2 text-left font-medium @min-[64rem]:table-cell">
+            <th scope="col" className="hidden w-28 px-2 py-2 text-left font-medium deal-wide">
               Consideration
             </th>
-            <th scope="col" className="hidden w-24 px-2 py-2 text-left font-medium lg:table-cell">
+            <th scope="col" className="hidden w-24 px-2 py-2 text-left font-medium deal-status">
               Status
             </th>
-            {showCounsel ? (
-              <th scope="col" className="hidden px-2 py-2 text-left font-medium xl:table-cell">
+            {showCounsel && (
+              <th scope="col" className="hidden px-2 py-2 text-left font-medium deal-wide">
                 Target counsel
               </th>
-            ) : null}
-            {showMatches ? (
+            )}
+            {showMatches && (
               <th scope="col" className="hidden w-18 px-2 py-2 text-right font-medium sm:table-cell">
                 Matches
               </th>
-            ) : null}
-            <th scope="col" className="hidden w-20 px-2 py-2 text-right font-medium md:table-cell xl:w-38">
+            )}
+            <th scope="col" className="hidden w-26 pr-1 md:table-cell deal-actions">
               <span className="sr-only">Actions</span>
             </th>
           </tr>
         </thead>
-        <tbody>
-          {results.map((result) => {
-            const id = result.agreement_uuid;
-            const isOpen = expanded.has(id);
-            const isSelected = selectedResults.has(id);
-            const target = result.target?.trim() || "Unknown target";
-            const acquirer = result.acquirer?.trim() || "Unknown acquirer";
-            const detailsId = `deal-details-${id}`;
-            return (
-              <Fragment key={id}>
-                {/* Mouse convenience only: the chevron button is the keyboard path. */}
-                <tr
-                  onClick={(event) => onRowClick(event, id)}
-                  className={cn(
-                    "cursor-pointer border-b border-border align-top transition-colors duration-150 last:border-b-0 hover:bg-accent/40",
-                    isSelected && "bg-primary/5",
-                    // An open row and its details share a primary rail on the left.
-                    isOpen && "bg-muted/30 shadow-[inset_3px_0_0_0_hsl(var(--primary))]",
-                  )}
-                >
-                  <td className={cn("pl-2 pr-1", cellY)}>
-                    <Checkbox
-                      checked={isSelected}
-                      onCheckedChange={() => onToggleResultSelection(id)}
-                      aria-label={`Select ${target} acquired by ${acquirer}`}
-                      className="mt-0.5 block"
-                    />
-                  </td>
-                  <td className={cn("px-0", cellY)}>
-                    <button
-                      type="button"
-                      onClick={() => toggle(id)}
-                      aria-expanded={isOpen}
-                      data-expanded-result={isOpen ? id : undefined}
-                      aria-controls={detailsId}
-                      aria-label={`${isOpen ? "Hide" : "Show"} details for ${target}`}
-                      className="-my-1 flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <ChevronRight className={cn("h-4 w-4 transition-transform", isOpen && "rotate-90")} aria-hidden="true" />
-                    </button>
-                  </td>
-                  <td className={cn("hidden px-1 tabular-nums text-muted-foreground sm:table-cell", cellY)}>{result.year ?? DASH}</td>
-                  <td className={cn("min-w-0 px-2", cellY)}>
-                    <div className={cn("wrap-anywhere font-medium text-foreground", !isOpen && "max-sm:line-clamp-2 sm:truncate")} title={target}>
-                      {target}
-                    </div>
-                    <div className={cn("wrap-anywhere text-xs text-muted-foreground md:hidden", !isOpen && "truncate")} title={acquirer}>
-                      <span aria-hidden="true">← </span>
-                      <span className="sr-only">acquired by </span>
-                      {acquirer}
-                    </div>
-                  </td>
-                  <td className={cn("hidden min-w-0 px-2 md:table-cell", cellY)}>
-                    <div className={cn("wrap-anywhere text-foreground", !isOpen && "truncate")} title={acquirer}>
-                      {acquirer}
-                    </div>
-                  </td>
-                  <td className={cn("pl-1 text-right tabular-nums text-foreground sm:px-2", cellY)}>
-                    {result.transaction_price_total != null
-                      ? formatCompactCurrencyValue(result.transaction_price_total)
-                      : DASH}
-                    <div className="text-xs text-muted-foreground sm:hidden">{result.year ?? DASH}</div>
-                  </td>
-                  <td className={cn("hidden wrap-anywhere px-2 text-muted-foreground @min-[64rem]:table-cell", cellY)}>
-                    {formatEnumValue(result.transaction_consideration)}
-                  </td>
-                  <td className={cn("hidden px-2 lg:table-cell", cellY)}>
-                    {result.deal_status ? <Badge variant="muted" className="-my-px max-w-full align-top wrap-anywhere">{formatEnumValue(result.deal_status)}</Badge> : DASH}
-                  </td>
-                  {showCounsel ? (
-                    <td className={cn("hidden min-w-0 px-2 text-muted-foreground xl:table-cell", cellY)}>
-                      <div className="truncate" title={result.target_counsel ?? undefined}>
-                        {result.target_counsel || DASH}
-                      </div>
-                    </td>
-                  ) : null}
-                  {showMatches ? (
-                    <td className={cn("hidden px-2 text-right tabular-nums sm:table-cell", cellY)}>
-                      {result.match_count > 0 ? result.match_count : DASH}
-                    </td>
-                  ) : null}
-                  <td className={cn("hidden px-2 md:table-cell", cellY)}>
-                    <div className="flex h-lh items-center justify-end gap-0.5" data-row-ignore>
-                      <span className="hidden items-center gap-0.5 xl:flex">
-                        <StarButton
-                          itemType="agreement"
-                          itemUuid={id}
-                          context={{ target: result.target, acquirer: result.acquirer, filing_date: result.filing_date }}
-                          className="shrink-0"
-                        />
-                        <FlagAsInaccurateButton source="search_result" agreement_uuid={id} className="shrink-0" />
-                      </span>
-                      <Button asChild size="sm" variant="link" className="ml-1 h-8 gap-1 px-1">
-                        <Link
-                          to={props.getAgreementHref(result, showMatches ? result.matched_sections[0]?.section_uuid : null)}
-                          aria-label={`Open agreement: ${target} acquired by ${acquirer}`}
-                        >
-                          Open
-                          <ArrowRight aria-hidden="true" />
-                        </Link>
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-                {isOpen ? (
-                  <tr id={detailsId} className="border-b border-border bg-muted/20 last:border-b-0">
-                    <td colSpan={columnCount} className="p-0 shadow-[inset_3px_0_0_0_hsl(var(--primary))]">
-                      <div className="flex items-center gap-1 border-b border-border/60 px-3 py-2 xl:hidden">
-                        <StarButton
-                          itemType="agreement"
-                          itemUuid={id}
-                          context={{ target: result.target, acquirer: result.acquirer, filing_date: result.filing_date }}
-                          className="shrink-0"
-                        />
-                        <FlagAsInaccurateButton source="search_result" agreement_uuid={id} className="shrink-0" />
-                      </div>
-                      <DealDetails result={result} props={props} />
-                    </td>
-                  </tr>
-                ) : null}
-              </Fragment>
-            );
-          })}
-        </tbody>
+        <tbody>{rows}</tbody>
       </table>
     </div>
   );

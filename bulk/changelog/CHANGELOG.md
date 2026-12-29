@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-29 changes: 2 breaking, 19 notable, 8 minor.
+32 changes: 2 breaking, 20 notable, 10 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Data | – | 1 | – | 1 |
-| API | 1 | 8 | 2 | 11 |
-| MCP | 1 | 9 | 5 | 15 |
-| Docs | – | – | 1 | 1 |
+| API | 1 | 9 | 2 | 12 |
+| MCP | 1 | 9 | 6 | 16 |
+| Docs | – | – | 2 | 2 |
 | Pipeline | – | 1 | – | 1 |
 
 ### Breaking (2)
@@ -31,17 +31,17 @@ the MCP surface. Machine-readable version:
 
 - **MCP:** MCP agreement search follows the REST filing date and tie order.
 
-  Restart paged searches to avoid skipping or repeating agreements within a filing year. Use page for search_agreements, cursor for list_agreements and include_xml on get_agreement. Misplaced search arguments, impossible dates and blank label IDs now return validation errors. Single agreement metadata includes the same canonical counsel names as batch results. Tool discovery now reports the enforced scopes and batch limits.
+  Restart paged searches to avoid skipping or repeating agreements within a filing year. Use page for search_agreements, cursor for list_agreements, and include_xml on get_agreement. Misplaced search arguments, impossible dates, and blank label IDs now return validation errors. Single agreement metadata includes the same canonical counsel names as batch results. Tool discovery now reports the enforced scopes and batch limits.
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (19)
+### Notable (20)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
   We added or corrected tags for secondary M&A concepts in these sections. We removed broader tags when a narrower tag covered the same evidence.
 
-  We restored board recommendation and tax tags that stayed hidden after we removed duplicate or narrower labels. We corrected which representations concern buyers, merger subsidiaries or targets. We also corrected the evidence for tax tags and removed timing tags from statements about accounting methods alone. In the reviewed sections, a reference to a definition alone no longer supports a tag for a substantive tax provision.
+  We restored board recommendation and tax tags that stayed hidden after we removed duplicate or narrower labels. We corrected which representations concern buyers, merger subsidiaries, or targets. We also corrected the evidence for tax tags and removed timing tags from statements about accounting methods alone. In the reviewed sections, a reference to a definition alone no longer supports a tag for a substantive tax provision.
 
   **Tables:** `taxonomy_labeled_agreements`, `section_taxonomy_labels`, `sections`, `latest_sections_search`, `latest_sections_search_standard_ids`, `xml`, `clauses`, `tax_clause_assignments`
 
@@ -75,7 +75,11 @@ the MCP surface. Machine-readable version:
 
 - **API:** Section and agreement searches reject stale section previews.
 
-  If the index points to a missing, unverified or superseded section, the affected page returns HTTP 503. MCP reports a retryable error. Try the page again later. Bulk release checks also flag missing or stale index entries.
+  If the index points to a missing, unverified, or superseded section, the affected page returns HTTP 503. MCP reports a retryable error. Try the page again later. Bulk release checks also flag missing or stale index entries.
+
+- **API:** REST and MCP searches check the full spelling of words with internal apostrophes.
+
+  In all_terms and any_terms, a base word alone no longer matches a requested possessive. Each term needs an indexed part. Use phrase mode with an indexed word to search for short contractions in context.
 
 - **MCP:** MCP search_tax_clauses returns tax representations without a flag when tax_standard_id names them.
 
@@ -103,7 +107,7 @@ the MCP surface. Machine-readable version:
 
 - **MCP:** Search results identify the serving release when available.
 
-  search_agreements, list_agreements and search_sections now honor include_dump. The default response includes dump_version when the serving manifest is available. Set include_dump to false to omit it.
+  search_agreements, list_agreements, and search_sections now honor include_dump. The default response includes dump_version when the serving manifest is available. Set include_dump to false to omit it.
 
 - **MCP:** MCP get_agreements_summary counts only sections visible to search.
 
@@ -111,13 +115,13 @@ the MCP surface. Machine-readable version:
 
 - **MCP:** MCP section search centers excerpts on the matched wording.
 
-  Without explicit snippet_focus_terms, search_sections now uses the same word boundaries, punctuation and prefix matching as REST. The matched_terms field preserves the wording in the section, including completed prefixes.
+  Without explicit snippet_focus_terms, search_sections now uses the same word boundaries, punctuation, and prefix matching as REST. The matched_terms field preserves the wording in the section, including completed prefixes.
 
-- **Pipeline:** Public SQL exports omit database triggers, routines and events.
+- **Pipeline:** Public SQL exports omit database triggers, routines, and events.
 
   Some triggers referred to the original database or its users and could stop an import into a new database. For earlier downloads, use the import command in the Bulk Data Schema guide to skip these triggers. The tables and their rows are unchanged.
 
-### Minor (8)
+### Minor (10)
 
 - **API:** Search marks a timed-out count with only a lower bound as low reliability.
 
@@ -145,6 +149,8 @@ the MCP surface. Machine-readable version:
 
   The cache covers categorical filter values and the indexed section total. A different or unverified release forces a fresh lookup. The section total also tracks changes to the set of excluded agreements.
 
+- **MCP:** Search tool descriptions now include assets and unknown as consideration filters.
+
 - **MCP:** submit_feedback is now user-initiated: the server asks the agent to send feedback only when the user asks or agrees; the tool's inputs and outputs are unchanged.
 
   The server instructions, the submit_feedback description and selection hint, the feedback_note and feedback workflow in get_server_capabilities, and the result message no longer ask the agent to report friction as it happens or to file a session-end wrap-up. They now ask the agent to send a note when the user asks to report something, or after the user agrees to the agent's offer. The feedback workflow is renamed "report friction or gaps when the user asks", and the result message is now "Feedback recorded. Thank you." The tool's arguments, output schema and scope are unchanged. MCP access also ends at once when a user deletes their Pandects account.
@@ -152,6 +158,8 @@ the MCP surface. Machine-readable version:
 - **Docs:** Clarify when the API returns the release hash.
 
   The API can omit X-Pandects-Dump-Hash and dump_version if the release manifest is unavailable. This corrects the documentation. API behavior is unchanged.
+
+- **Docs:** The API and bulk data references use consistent punctuation in lists.
 
 ## 2026-12-26 — released 2026-12-27
 

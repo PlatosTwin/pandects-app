@@ -9,7 +9,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { Textarea } from "@/components/ui/textarea";
+import { NoteTextarea } from "@/components/favorites/NoteTextarea";
 import {
   Select,
   SelectContent,
@@ -378,97 +378,95 @@ function StarControl({
           {!original ? (
             <p role="status" className="text-sm">Opening…</p>
           ) : (
-            <fieldset disabled={savingNote} className="min-w-0 space-y-2">
+            <>
               <div className="text-sm font-medium">Add a note</div>
-              <Textarea
+              <NoteTextarea
                 autoFocus
                 aria-label="Favorite note"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    if (canSaveNote) void handleSaveNote();
-                  }
-                }}
-                placeholder="Why is this interesting? Anything to remember… (Enter to save, Shift+Enter for newline)"
+                onSave={handleSaveNote}
+                saving={savingNote}
+                placeholder="Why is this interesting? Anything to remember…"
                 rows={4}
               />
-              <div className="space-y-1">
-                <div className="text-xs font-medium text-muted-foreground">
-                  Tags
+              <fieldset disabled={savingNote} className="min-w-0 space-y-2">
+                <div className="space-y-1">
+                  <div className="text-xs font-medium text-muted-foreground">
+                    Tags
+                  </div>
+                  <TagEditor
+                    selectedTagIds={draftTagIds}
+                    onChange={handleDraftTagsChange}
+                    showSelectedTags={false}
+                    triggerLabel={draftTagIds.length === 0 ? "Add tags" : "Edit tags"}
+                    helperText="Select tags, then save."
+                  />
+                  <div className="flex min-h-7 flex-wrap items-center gap-1.5 pt-1">
+                    {draftTags.length > 0 ? (
+                      draftTags.map((tag) => (
+                        <TagPill
+                          key={tag.id}
+                          name={tag.name}
+                          color={tag.color}
+                          onRemove={() =>
+                            setDraftTagIds((prev) =>
+                              prev.filter((id) => id !== tag.id),
+                            )
+                          }
+                        />
+                      ))
+                    ) : (
+                      <span className="text-xs text-muted-foreground">
+                        No tags selected.
+                      </span>
+                    )}
+                  </div>
                 </div>
-                <TagEditor
-                  selectedTagIds={draftTagIds}
-                  onChange={handleDraftTagsChange}
-                  showSelectedTags={false}
-                  triggerLabel={draftTagIds.length === 0 ? "Add tags" : "Edit tags"}
-                  helperText="Select tags, then save."
-                />
-                <div className="flex min-h-7 flex-wrap items-center gap-1.5 pt-1">
-                  {draftTags.length > 0 ? (
-                    draftTags.map((tag) => (
-                      <TagPill
-                        key={tag.id}
-                        name={tag.name}
-                        color={tag.color}
-                        onRemove={() =>
-                          setDraftTagIds((prev) =>
-                            prev.filter((id) => id !== tag.id),
-                          )
-                        }
-                      />
-                    ))
-                  ) : (
-                    <span className="text-xs text-muted-foreground">
-                      No tags selected.
-                    </span>
-                  )}
-                </div>
-              </div>
-              <div className="space-y-1">
-                <div className="text-xs font-medium text-muted-foreground">
-                  Project
-                </div>
-                <Select
-                  value={draftProjectId ?? ""}
-                  onValueChange={(value) => setDraftProjectId(value || null)}
-                >
-                  <SelectTrigger
-                    className="h-11 text-sm"
-                    aria-label="Favorite project"
+                <div className="space-y-1">
+                  <div className="text-xs font-medium text-muted-foreground">
+                    Project
+                  </div>
+                  <Select
+                    value={draftProjectId ?? ""}
+                    onValueChange={(value) => setDraftProjectId(value || null)}
                   >
-                    <SelectValue placeholder="Leave unchanged" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {projects.map((project) => (
-                      <SelectItem key={project.id} value={project.id}>
-                        {project.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="flex justify-end gap-2">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={closeEditor}
-                  disabled={savingNote}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => void handleSaveNote()}
-                  disabled={!canSaveNote}
-                >
-                  {savingNote ? "Saving…" : "Save"}
-                </Button>
-              </div>
-            </fieldset>
+                    <SelectTrigger
+                      className="h-11 text-sm"
+                      aria-label="Favorite project"
+                    >
+                      <SelectValue placeholder="Leave unchanged" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {projects.map((project) => (
+                        <SelectItem key={project.id} value={project.id}>
+                          {project.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={closeEditor}
+                    disabled={savingNote}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => void handleSaveNote()}
+                    disabled={!canSaveNote}
+                  >
+                    {savingNote ? "Saving…" : "Save"}
+                  </Button>
+                </div>
+              </fieldset>
+            </>
           )}
         </PopoverContent>
       </Popover>

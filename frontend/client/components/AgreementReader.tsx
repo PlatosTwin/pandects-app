@@ -392,7 +392,7 @@ export function AgreementReader({
       ref={findInputRef}
       onClose={closeFind}
       find={find}
-      className={isDesktopContents ? "w-[min(24rem,38vw)]" : "flex-1"}
+      className={isDesktopContents && find.terms.length === 1 ? "reader-find-single" : "flex-1"}
     />
   );
 
@@ -410,6 +410,7 @@ export function AgreementReader({
         acquirerName={acquirerName}
         showAcquirer={showAcquirer}
         findOpen={findOpen}
+        multipleTerms={find.terms.length > 1}
         findBar={findBar}
         findButtonRef={findButtonRef}
         onOpenFind={openFind}

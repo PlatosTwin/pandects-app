@@ -101,7 +101,7 @@ describe("SEO document injection", () => {
     expect(html).toContain("<title>About the Pandects M&amp;A Database | Pandects</title>");
     expect(html).toContain('rel="canonical" href="https://pandects.org/about"');
     expect(html).toContain(
-      'name="description" content="Learn who builds Pandects, what the free M&amp;A database covers, how to access SEC agreement data and how to cite it in research."',
+      'name="description" content="Learn who builds Pandects, what the free M&amp;A database covers, how to access SEC agreement data, and how to cite it in research."',
     );
   });
 });

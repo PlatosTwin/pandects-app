@@ -2,7 +2,7 @@
 id: error-model
 title: REST API errors and retries
 sidebar_label: Error Models
-description: Interpret Pandects HTTP status codes, validation errors, rate limits and OAuth failures. Learn when to retry a request.
+description: Interpret Pandects HTTP status codes, validation errors, rate limits, and OAuth failures. Learn when to retry a request.
 sidebar_position: 3
 ---
 
@@ -41,7 +41,7 @@ Any other status uses the snake_case form of its HTTP reason phrase (for example
 Some endpoints return a more specific code for a condition the status alone does not describe:
 
 - Sign-in and account endpoints: `captcha_required`, `captcha_failed`, `legal_required`, `auth_failed`.
-- The OAuth authorization endpoint can redirect with an error such as `invalid_request`, `invalid_scope` or `unsupported_response_type`.
+- The OAuth authorization endpoint can redirect with an error such as `invalid_request`, `invalid_scope`, or `unsupported_response_type`.
 - The OAuth token and client-registration endpoints use OAuth error codes such as `invalid_grant` and `invalid_client_metadata`. They include `error_description` alongside `error` and `message`.
 
 For JSON-RPC errors from `/mcp`, see [MCP tool error codes](../mcp/technical-details.md#tool-error-codes).
@@ -49,7 +49,7 @@ For JSON-RPC errors from `/mcp`, see [MCP tool error codes](../mcp/technical-det
 ## Client recommendations
 
 - Validate parameter types before sending requests, and send repeated list parameters using repeated query keys (form style). Retry a `422` only after correcting input.
-- Retry `429`, `500` and `503` with bounded backoff and jitter. Honor `Retry-After` when present.
+- Retry `429`, `500`, and `503` with bounded backoff and jitter. Honor `Retry-After` when present.
 - Do not retry other `4xx` responses unchanged.
 - Log the endpoint, status, `error`, and `message`.
 - Fail closed for downstream writes if agreement or section payloads are incomplete.

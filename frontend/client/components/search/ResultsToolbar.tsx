@@ -53,7 +53,7 @@ export function ResultsToolbar({
         disabled={disabled}
       >
         <SelectTrigger
-          className="h-9 w-26 text-sm sm:h-8 sm:w-34"
+          className="h-11 w-auto gap-1 border-0 bg-transparent px-1 text-[13px] md:h-8 md:w-34 md:border md:px-3 md:text-sm"
           aria-label={`Sort ${mode === "transactions" ? "deals" : mode === "tax" ? "tax clauses" : "sections"} by`}
         >
           <SelectValue />
@@ -61,7 +61,7 @@ export function ResultsToolbar({
         <SelectContent>
           {sortFieldsForMode(mode).map((field) => (
             <SelectItem key={field} value={field}>
-              <span className="hidden sm:inline">Sort: </span>
+              <span className="hidden md:inline">Sort: </span>
               {SORT_FIELD_LABELS[field]}
             </SelectItem>
           ))}
@@ -73,7 +73,7 @@ export function ResultsToolbar({
         size="sm"
         onClick={onToggleSortDirection}
         disabled={disabled}
-        className="h-9 w-9 p-0 sm:h-8 sm:w-8"
+        className="h-11 w-9 p-0 md:h-8 md:w-8"
         title={`Sort ${sortDirection === "asc" ? "descending" : "ascending"}`}
         aria-label={`Sort ${sortDirection === "asc" ? "descending" : "ascending"}`}
       >
@@ -93,7 +93,7 @@ export function ResultsToolbar({
           }}
           variant="outline"
           size="xs"
-          className="hidden sm:flex"
+          className="hidden md:flex"
         >
           <ToggleGroupItem value="comfy" aria-label="Comfy density" title="Comfy density">
             <Rows2 className="h-3.5 w-3.5" aria-hidden="true" />

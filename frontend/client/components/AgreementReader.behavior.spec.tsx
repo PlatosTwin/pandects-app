@@ -349,7 +349,7 @@ describe("AgreementReader excerpts", () => {
     fireEvent.click(bookmark.getByRole("button", { name: "Add note" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Note for Front matter" }), { target: { value: "Revised" } });
     mocks.patchFavorite.mockResolvedValue({ favorite: { ...input, id: "fav", agreement_uuid: "A", note: "Revised" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save note" }));
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Note for Front matter" }), { key: "Enter" });
     await screen.findByText("Revised");
     expect(mocks.patchFavorite).toHaveBeenCalledWith("fav", { note: "Revised" });
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
@@ -643,13 +643,36 @@ describe("AgreementReader excerpts", () => {
     selectReaderText();
     fireEvent.click(await screen.findByRole("button", { name: "Pin to top" }));
     fireEvent.click(screen.getByRole("button", { name: "Save pinned excerpt" }));
-    fireEvent.click(screen.getByRole("button", { name: "Save excerpt" }));
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Note (optional)" }), { key: "Enter" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     fireEvent.click(await screen.findByRole("button", { name: "View saved excerpt" }));
     expect(await screen.findByRole("dialog", { name: "Saved excerpt" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Save excerpt" })).toBeNull();
     expect(mocks.upsertFavorite).toHaveBeenCalledTimes(1);
     expect(mocks.upsertFavorite.mock.calls[0][0].note).toBeNull();
+  });
+
+  it("saves from the note with Enter, leaving Shift+Enter and composition to the editor", async () => {
+    mocks.user = { id: "user1" };
+    mocks.upsertFavorite.mockResolvedValue({});
+    renderReader("/agreements/A");
+    await documentRendered();
+    selectReaderText();
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    const note = screen.getByRole("textbox", { name: "Note (optional)" });
+    await waitFor(() => expect(document.activeElement).toBe(note));
+    expect(note.getAttribute("aria-describedby")).toBe(screen.getByText("Enter to save · Shift+Enter for a new line").id);
+    fireEvent.change(note, { target: { value: "First" } });
+    expect(fireEvent.keyDown(note, { key: "Enter", shiftKey: true })).toBe(true);
+    expect(fireEvent.keyDown(note, { key: "Enter", isComposing: true })).toBe(true);
+    expect(fireEvent.keyDown(note, { key: "Enter", keyCode: 229 })).toBe(true);
+    expect(fireEvent.keyDown(note, { key: "Enter", repeat: true })).toBe(false);
+    expect(mocks.upsertFavorite).not.toHaveBeenCalled();
+    fireEvent.change(note, { target: { value: "First\nSecond" } });
+    expect(fireEvent.keyDown(note, { key: "Enter" })).toBe(false);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(mocks.upsertFavorite).toHaveBeenCalledTimes(1);
+    expect(mocks.upsertFavorite.mock.calls[0][0].note).toBe("First\nSecond");
   });
 
   it("keeps the source, note and selection ID when retrying a failed save", async () => {
@@ -662,8 +685,10 @@ describe("AgreementReader excerpts", () => {
     const note = screen.getByRole("textbox", { name: "Note (optional)" });
     fireEvent.change(note, { target: { value: "  Review this  " } });
     const save = screen.getByRole("button", { name: "Save excerpt" });
-    fireEvent.click(save);
+    fireEvent.keyDown(note, { key: "Enter" });
     await screen.findByText(/Could not save this excerpt/);
+    expect(document.activeElement).toBe(note);
+    expect(note).toHaveProperty("readOnly", false);
     expect(mocks.upsertFavorite).toHaveBeenCalledWith({
       item_type: "excerpt",
       item_uuid: expect.any(String),

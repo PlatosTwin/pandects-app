@@ -42,7 +42,7 @@ export default function Support() {
               title="Support"
               titleId="support-development-heading"
               className="mb-5 sm:mb-5"
-              description="Pandects is free to use. Contributions help pay for hosting, data processing and ongoing development."
+              description="Pandects is free to use. Contributions help pay for hosting, data processing, and ongoing development."
             />
             <p className="text-sm text-muted-foreground">
               Pandects is not a registered nonprofit, so contributions are not tax-deductible.

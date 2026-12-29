@@ -12,7 +12,7 @@ Use [agreement search](../pandects/search-agreements.api.mdx) for one result per
 
 ## Read a matching section in Python
 
-Run the [first request](./getting-started.md#first-request) with the Python 3 standard library. For each agreement, print the parties, SEC link and an excerpt, then fetch the first matching section in full. No API key is needed.
+Run the [first request](./getting-started.md#first-request) with the Python 3 standard library. For each agreement, print the parties, SEC link, and an excerpt, then fetch the first matching section in full. No API key is needed.
 
 ```python
 import json
@@ -42,7 +42,7 @@ for row in page["results"]:
     print(section["xml"])
 ```
 
-With `text_query`, `standard_id` or `section_uuid`, each result gives a `match_count` and previews up to three matching sections in document order. For a year or party search alone, `match_count` is zero and `matched_sections` is empty.
+With `text_query`, `standard_id`, or `section_uuid`, each result gives a `match_count` and previews up to three matching sections in document order. For a year or party search alone, `match_count` is zero and `matched_sections` is empty.
 
 ## Search for wording
 
@@ -55,7 +55,7 @@ curl -G "https://api.pandects.org/v1/sections" \
   -d metadata=url -d metadata=filing_date
 ```
 
-Read `xml`, `metadata.url` and `metadata.filing_date` on each result. Agreement search returns `url` and `filing_date` directly and rejects the `metadata` parameter.
+Read `xml`, `metadata.url`, and `metadata.filing_date` on each result. Agreement search returns `url` and `filing_date` directly and rejects the `metadata` parameter.
 
 Both endpoints ignore case. Choose a `text_match_mode` for the words in `text_query`.
 
@@ -63,7 +63,9 @@ Both endpoints ignore case. Choose a `text_match_mode` for the words in `text_qu
 - `all_terms` requires every word in the same section, in any order.
 - `any_terms` requires at least one word. It accepts up to eight terms.
 
-The last two modes reject words shorter than three characters and common words such as “of.” For a prefix, type at least three characters before the final `*`, as in `sandbag*`.
+In the last two modes, each word needs an indexed part of at least three characters. Common words such as “the” are excluded from the index. For a prefix, type at least three characters before the final `*`, as in `sandbag*`.
+
+An internal apostrophe is part of the spelling. For example, `borrower's` requires a straight apostrophe. Use `borrower’s` for the curly form. A contraction such as `it's` has no indexed part, so search for it in a phrase such as `it's due`.
 
 For a company, use the exact name in `target` or `acquirer`. The [MCP tool](../mcp/technical-details.md#find-agreements) `search_agreements` also accepts a name prefix in `query`. On these REST endpoints, `query` or `sort_dir` returns HTTP 422. Use `sort_direction=asc` or `sort_direction=desc` to control the order.
 
@@ -88,7 +90,7 @@ curl -G "https://api.pandects.org/v1/sections" \
 
 Use `page` on both search endpoints. To search tax clauses, use `/v1/tax-clauses` with `tax_standard_id` and repeat `year` for each filing year.
 
-Keep the filters, sort order and page size fixed. While `has_next` is true, pass `next_num` as `page`. With `text_query`, page 100 is the last page you can request. If more results remain, split the search into filing date ranges or use the [bulk download](https://pandects.org/bulk-data). Each range includes `filed_after` and excludes `filed_before`.
+Keep the filters, sort order, and page size fixed. While `has_next` is true, pass `next_num` as `page`. With `text_query`, page 100 is the last page you can request. If more results remain, split the search into filing date ranges or use the [bulk download](https://pandects.org/bulk-data). Each range includes `filed_after` and excludes `filed_before`.
 
 `total_count` counts agreements on `/v1/search/agreements` and sections on `/v1/sections`. Even with `count_mode=exact`, check `total_count_is_approximate`. If `count_metadata.method` is `filtered_lower_bound`, report the total as a minimum.
 

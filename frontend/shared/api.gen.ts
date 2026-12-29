@@ -100,7 +100,7 @@ export interface paths {
         };
         /**
          * Retrieve the reader index for an agreement
-         * @description Returns the outline, defined terms (declarations and uses) and cross-references of the XML version `/v1/agreements/{agreement_uuid}` serves, as stand-off anchors into that XML; no agreement text is included. For anonymous callers, items inside redacted text are dropped and declarations there are masked, following the same `focus_section_uuid` and `neighbor_sections` as the agreement endpoint. Returns 404 when no index has been built for the current XML version. Supports `If-None-Match`.
+         * @description Returns the outline, defined terms (declarations and uses), and cross-references of the XML version `/v1/agreements/{agreement_uuid}` serves, as stand-off anchors into that XML; no agreement text is included. For anonymous callers, items inside redacted text are dropped and declarations there are masked, following the same `focus_section_uuid` and `neighbor_sections` as the agreement endpoint. Returns 404 when no index has been built for the current XML version. Supports `If-None-Match`.
          */
         get: operations["getAgreementReaderIndex"];
         put?: never;
@@ -1530,7 +1530,7 @@ export interface components {
         ReaderOutlineNode: {
             /** @example s4.3(b) */
             id: string;
-            /** @description `article`, `section`, `sub` or `attachment`. */
+            /** @description `article`, `section`, `sub`, or `attachment`. */
             kind: string;
             /** @example 4.3(b) */
             label: string;
@@ -1544,7 +1544,7 @@ export interface components {
             anchor?: components["schemas"]["ReaderAnchor"];
             /** @description [start, end) in UTF-16 code units. */
             span?: number[];
-            /** @description `means`, `paren` or `pointer`. */
+            /** @description `means`, `paren`, or `pointer`. */
             kind?: string;
             /** @description Where the declaration sits, such as `Section 1.1`. */
             in?: string;
@@ -1569,7 +1569,7 @@ export interface components {
             span: number[];
             /** @example Section 7.2(b) */
             text: string;
-            /** @description `resolved`, `section_fallback`, `ambiguous`, `unlocated_attachment`, `disclosure_schedule`, `external` or `unresolved`. */
+            /** @description `resolved`, `section_fallback`, `ambiguous`, `unlocated_attachment`, `disclosure_schedule`, `external`, or `unresolved`. */
             status: string;
             /** @description Outline id of the target, when linked. */
             target?: string;
@@ -2289,7 +2289,7 @@ export interface components {
             item_uuid: string;
             project_id?: string | null;
             note?: string | null;
-            /** @description Excerpts require agreement_uuid and a nonblank quote (up to 20,000 characters). Optional fields include section_uuid, section_title, target, acquirer and location. A location contains a reader region and start and end points, each with a kind, a stable block key and a zero-based UTF-16 offset. The end is exclusive. */
+            /** @description Excerpts require agreement_uuid and a nonblank quote (up to 20,000 characters). Optional fields include section_uuid, section_title, target, acquirer, and location. A location contains a reader region and start and end points, each with a kind, a stable block key, and a zero-based UTF-16 offset. The end is exclusive. */
             context?: {
                 [key: string]: unknown;
             } | null;

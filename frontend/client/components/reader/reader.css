@@ -85,3 +85,111 @@
     background: hsl(var(--vermilion));
   }
 }
+
+/* Let Find use the title space for multiple terms. The match controls stay put. */
+.reader-find {
+  container: find / inline-size;
+}
+
+@media (max-width: 84rem) {
+  .reader-find-tool-label { display: none; }
+}
+
+.reader-find-single {
+  width: min(28rem, 44vw);
+  flex-shrink: 0;
+}
+
+.reader-find-bar,
+.reader-find-fields {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+}
+
+.reader-find-fields {
+  flex: 1;
+  min-width: 0;
+}
+
+.reader-find-editor {
+  min-width: min(100%, 8.75rem);
+  height: 2.375rem;
+  padding-inline: .125rem;
+}
+
+.reader-find-editor:focus-within {
+  border-color: hsl(var(--primary));
+  box-shadow: 0 0 0 1px hsl(var(--primary));
+}
+
+.reader-find-status {
+  min-width: 5.75rem;
+  text-align: center;
+}
+
+.reader-find-fields .reader-find-other {
+  display: none;
+}
+
+.reader-find-fields .reader-find-other > button:first-child {
+  height: 2.375rem;
+  font-size: 13px;
+}
+
+.reader-find-fields .reader-find-other > button > span:last-child {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.reader-find-list {
+  max-height: min(45dvh, var(--radix-popover-content-available-height));
+  overflow-wrap: anywhere;
+}
+
+.reader-find-list button {
+  min-height: 2.75rem;
+}
+
+.reader-find-list .reader-find-remove {
+  width: 2.75rem;
+}
+
+@container find (min-width: 35rem) {
+  .reader-find-bar[data-terms="2"]:not([data-list-open]) {
+    .reader-find-other { display: flex; }
+    .reader-find-more { display: none; }
+  }
+}
+
+@container find (min-width: 41rem) {
+  .reader-find-bar[data-terms="3"]:not([data-list-open]) {
+    .reader-find-other { display: flex; }
+    .reader-find-more { display: none; }
+  }
+}
+
+@container find (max-width: 27rem) {
+  .reader-find-bar { flex-wrap: wrap; gap: 0; }
+  .reader-find-fields { flex-basis: 100%; }
+  .reader-find-editor { height: 2.75rem; }
+  .reader-find-status { margin-left: auto; }
+  .reader-find-bar .reader-find-button,
+  .reader-find-bar .reader-find-remove {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+  .reader-find-more { padding-inline: .25rem; }
+}
+
+@container find (max-width: 22rem) {
+  .reader-find-more > span:not(:last-of-type) { display: none; }
+  .reader-find-bar .reader-find-button { width: 2.25rem; }
+}
+
+@container find (max-width: 19rem) {
+  .reader-find-more { font-size: .75rem; }
+  .reader-find-more > svg { display: none; }
+  .reader-find-bar .reader-find-button { width: 2rem; }
+}

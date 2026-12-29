@@ -194,6 +194,10 @@ describe("TrendsAnalyses markup", () => {
     );
     await screen.findAllByTestId("median-band-chart");
     await screen.findAllByTestId("percent-line-chart");
+    const heatmap = within(screen.getByRole("table", { name: /industry pairing heatmap/ }));
+    expect(heatmap.getByRole("columnheader", { name: /Target industry/ })).toBeTruthy();
+    expect(heatmap.getByRole("columnheader", { name: "Acquirer industry" }).getAttribute("colspan")).toBe("5");
+    expect(screen.getByText(/ranked separately by deal count/i)).toBeTruthy();
     expect(markupLines(container)).toMatchSnapshot("deal count metrics");
 
     for (const name of ["Value", "Median value"]) {
@@ -201,6 +205,7 @@ describe("TrendsAnalyses markup", () => {
         fireEvent.click(radio);
       }
     }
+    expect(screen.getByText(/ranked separately by total transaction value/i)).toBeTruthy();
     expect(markupLines(container)).toMatchSnapshot("value metrics");
   });
 

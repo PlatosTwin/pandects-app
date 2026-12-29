@@ -619,7 +619,7 @@ class ReaderAnchorSchema(Schema):
 
 class ReaderOutlineNodeSchema(Schema):
     id = fields.Str(required=True, metadata={"example": "s4.3(b)"})
-    kind = fields.Str(required=True, metadata={"description": "`article`, `section`, `sub` or `attachment`."})
+    kind = fields.Str(required=True, metadata={"description": "`article`, `section`, `sub`, or `attachment`."})
     label = fields.Str(required=True, metadata={"example": "4.3(b)"})
     title = fields.Str(required=True)
     anchor = fields.Nested(ReaderAnchorSchema, required=True)
@@ -637,7 +637,7 @@ class ReaderOutlineNodeSchema(Schema):
 class ReaderTermDeclSchema(Schema):
     anchor = fields.Nested(ReaderAnchorSchema)
     span = fields.List(fields.Int(), metadata={"description": "[start, end) in UTF-16 code units."})
-    kind = fields.Str(metadata={"description": "`means`, `paren` or `pointer`."})
+    kind = fields.Str(metadata={"description": "`means`, `paren`, or `pointer`."})
     in_ = fields.Str(data_key="in", metadata={"description": "Where the declaration sits, such as `Section 1.1`."})
     as_ = fields.Str(data_key="as", metadata={"description": "The printed spelling, when it differs from the term's."})
     pointer = fields.Str(metadata={"description": "Target of a `has the meaning set forth in` declaration."})
@@ -661,7 +661,7 @@ class ReaderXrefSchema(Schema):
         metadata={
             "description": (
                 "`resolved`, `section_fallback`, `ambiguous`, `unlocated_attachment`, "
-                "`disclosure_schedule`, `external` or `unresolved`."
+                "`disclosure_schedule`, `external`, or `unresolved`."
             )
         },
     )
