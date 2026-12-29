@@ -1359,6 +1359,20 @@ describe("AgreementReader reading tools", () => {
     await screen.findByText("1 of 1");
   });
 
+  it("exposes section actions without hover on a touch tablet", async () => {
+    vi.stubGlobal("innerWidth", 820);
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(hover: none)",
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    renderReader("/agreements/A");
+    await documentRendered();
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Section 1.1 Definitions" }));
+    expect(await screen.findByRole("button", { name: "Copy text of Section 1.1 Definitions" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copy link to Section 1.1 Definitions" })).toBeTruthy();
+  });
+
   it("lets mobile readers jump from the body-only Contents sheet", async () => {
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: query.includes("max-width"),

@@ -58,6 +58,8 @@ SECTION_TEXT_SEARCH_INTEGRITY_COLUMNS = (
     "source_hash_mismatch_count",
     "invalid_label_parent_count",
     "section_summary_mismatch",
+    "stale_label_count",
+    "label_count_mismatch",
 )
 SECTION_TEXT_SEARCH_INTEGRITY_SQL = """
     SELECT
@@ -133,7 +135,20 @@ SECTION_TEXT_SEARCH_INTEGRITY_SQL = """
             JOIN agreements a ON a.agreement_uuid = indexed_section.agreement_uuid
             WHERE COALESCE(LOWER(a.status), '') <> 'invalid'
               AND NOT (COALESCE(a.gated, 0) = 1 AND COALESCE(a.verified, 0) = 0)
-        ) <> (SELECT COALESCE(SUM(count_sections), 0) FROM summary_data) AS section_summary_mismatch
+        ) <> (SELECT COALESCE(SUM(count_sections), 0) FROM summary_data) AS section_summary_mismatch,
+        (
+            SELECT COUNT(*) FROM latest_sections_search indexed_section
+            JOIN sections s ON s.section_uuid = indexed_section.section_uuid
+            WHERE NOT (indexed_section.section_standard_ids <=>
+                       COALESCE(s.section_standard_id_gold_label, s.section_standard_id))
+        ) + (
+            SELECT COUNT(*) FROM latest_sections_search_standard_ids labels
+            JOIN latest_sections_search indexed_section ON indexed_section.section_uuid = labels.section_uuid
+            WHERE COALESCE(JSON_CONTAINS(indexed_section.section_standard_ids, JSON_QUOTE(labels.standard_id)), 0) <> 1
+        ) AS stale_label_count,
+        (SELECT COUNT(*) FROM latest_sections_search_standard_ids) <>
+        (SELECT COALESCE(SUM(JSON_LENGTH(section_standard_ids)), 0) FROM latest_sections_search)
+        AS label_count_mismatch
 """
 
 

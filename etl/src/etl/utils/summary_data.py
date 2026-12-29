@@ -1195,10 +1195,13 @@ def refresh_summary_data(
         conn.commit()
 
         if lock_result != 1:
-            if context is not None:
-                context.log.warning(
-                    f"Skipping summary_data refresh; lock busy ({lock_name})."
-                )
+            # A required CLI refresh must not report success with stale totals.
+            # A concurrent Dagster asset can still defer to the current writer.
+            if context is None or lock_result is None:
+                raise RuntimeError(f"Could not acquire {lock_name}. Retry the summary refresh.")
+            context.log.warning(
+                f"Skipping summary_data refresh; lock busy ({lock_name})."
+            )
             return
 
         try:

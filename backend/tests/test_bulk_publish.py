@@ -468,6 +468,8 @@ class _FakeCursor:
             "source_hash_mismatch_count": 0,
             "invalid_label_parent_count": 0,
             "section_summary_mismatch": 0,
+            "stale_label_count": 0,
+            "label_count_mismatch": 0,
         }
         self.settings_ok = settings_ok
         self._row: dict[str, Any] | None = None
@@ -610,6 +612,8 @@ class ValidatePrivateTests(unittest.TestCase):
             "source_hash_mismatch_count": 2,
             "invalid_label_parent_count": 0,
             "section_summary_mismatch": 0,
+            "stale_label_count": 0,
+            "label_count_mismatch": 0,
         }
         with self.assertRaisesRegex(
             RuntimeError,
@@ -651,9 +655,14 @@ class IntegritySqlTests(unittest.TestCase):
 
         self.db.create_function("SHA2", 2, sha2)
         self.db.create_function("UNHEX", 1, unhex)
+        self.db.create_function("JSON_LENGTH", 1, lambda raw: len(json.loads(raw)) if raw else None)
+        self.db.create_function("JSON_QUOTE", 1, json.dumps)
+        self.db.create_function(
+            "JSON_CONTAINS", 2, lambda raw, value: json.loads(value) in json.loads(raw) if raw else None,
+        )
         self.db.executescript(
             """
-            CREATE TABLE latest_sections_search (section_uuid TEXT, agreement_uuid TEXT);
+            CREATE TABLE latest_sections_search (section_uuid TEXT, agreement_uuid TEXT, section_standard_ids TEXT);
             CREATE TABLE latest_sections_search_standard_ids (
                 standard_id TEXT, section_uuid TEXT, agreement_uuid TEXT
             );
@@ -661,7 +670,8 @@ class IntegritySqlTests(unittest.TestCase):
             INSERT INTO agreements VALUES ('a', 0, 1, NULL);
             CREATE TABLE summary_data (count_sections INT);
             INSERT INTO summary_data VALUES (1);
-            CREATE TABLE sections (section_uuid TEXT, agreement_uuid TEXT, xml_version INT, xml_content TEXT);
+            CREATE TABLE sections (section_uuid TEXT, agreement_uuid TEXT, xml_version INT, xml_content TEXT,
+                                   section_standard_id TEXT, section_standard_id_gold_label TEXT);
             CREATE TABLE xml (agreement_uuid TEXT, version INT, latest INT, status TEXT);
             INSERT INTO xml VALUES ('a', 1, 1, 'verified');
             CREATE TABLE section_text_search (
@@ -671,8 +681,8 @@ class IntegritySqlTests(unittest.TestCase):
         )
 
     def _add(self, uuid: str, xml: str | None, stored_hash: bytes | None) -> None:
-        self.db.execute("INSERT INTO latest_sections_search VALUES (?, 'a')", (uuid,))
-        self.db.execute("INSERT INTO sections VALUES (?, 'a', 1, ?)", (uuid, xml))
+        self.db.execute("INSERT INTO latest_sections_search VALUES (?, 'a', NULL)", (uuid,))
+        self.db.execute("INSERT INTO sections VALUES (?, 'a', 1, ?, NULL, NULL)", (uuid, xml))
         self.db.execute(
             "INSERT INTO section_text_search VALUES (?, 'a', 1, ?)", (uuid, stored_hash)
         )
@@ -697,12 +707,14 @@ class IntegritySqlTests(unittest.TestCase):
                 "source_hash_mismatch_count": 0,
                 "invalid_label_parent_count": 0,
                 "section_summary_mismatch": 0,
+                "stale_label_count": 0,
+                "label_count_mismatch": 0,
             },
         )
 
     def test_summary_counts_eligible_indexed_rows_not_superseded_sections(self) -> None:
         self._add("s1", "<x/>", hashlib.sha256(b"<x/>").digest())
-        self.db.execute("INSERT INTO sections VALUES ('old', 'a', 0, '<old/>')")
+        self.db.execute("INSERT INTO sections VALUES ('old', 'a', 0, '<old/>', NULL, NULL)")
         self.assertEqual(bulk_common.section_search_integrity_failures(self._counts()), {})
         self.db.execute("UPDATE agreements SET gated = 1, verified = 0")
         self.assertEqual(bulk_common.section_search_integrity_failures(self._counts()), {"section_summary_mismatch": 1})
@@ -715,11 +727,14 @@ class IntegritySqlTests(unittest.TestCase):
 
     def test_each_label_needs_its_section_in_the_same_agreement(self) -> None:
         self._add("s1", "<x/>", hashlib.sha256(b"<x/>").digest())
+        ids = json.dumps(["ma.one", "ma.two"])
+        self.db.execute("UPDATE sections SET section_standard_id = ?", (ids,))
+        self.db.execute("UPDATE latest_sections_search SET section_standard_ids = ?", (ids,))
         self.db.execute(
             "INSERT INTO latest_sections_search_standard_ids VALUES "
             "('ma.one', 's1', 'a'), ('ma.two', 's1', 'a')"
         )
-        self.assertEqual(self._counts()["invalid_label_parent_count"], 0)
+        self.assertEqual(bulk_common.section_search_integrity_failures(self._counts()), {})
         for section, agreement in (("missing", "a"), ("s1", "b")):
             with self.subTest(section=section, agreement=agreement):
                 self.db.execute(
@@ -732,9 +747,21 @@ class IntegritySqlTests(unittest.TestCase):
                     {"invalid_label_parent_count": 1},
                 )
 
+    def test_mapping_must_match_the_current_labels_even_on_the_same_xml(self) -> None:
+        self._add("s1", "<x/>", hashlib.sha256(b"<x/>").digest())
+        ids = json.dumps(["ma.one"])
+        self.db.execute("UPDATE sections SET section_standard_id = ?", (ids,))
+        self.assertEqual(self._counts()["stale_label_count"], 1)
+        self.db.execute("UPDATE latest_sections_search SET section_standard_ids = ?", (ids,))
+        self.assertEqual(self._counts()["label_count_mismatch"], 1)
+        self.db.execute("INSERT INTO latest_sections_search_standard_ids VALUES ('ma.two', 's1', 'a')")
+        self.assertEqual(bulk_common.section_search_integrity_failures(self._counts()), {"stale_label_count": 1})
+        self.db.execute("UPDATE latest_sections_search_standard_ids SET standard_id = 'ma.one'")
+        self.assertEqual(bulk_common.section_search_integrity_failures(self._counts()), {})
+
     def test_both_indexes_missing_a_readable_section(self) -> None:
         self._add("s1", "<x/>", hashlib.sha256(b"<x/>").digest())
-        self.db.execute("INSERT INTO sections VALUES ('s2', 'a', 1, '<y/>')")
+        self.db.execute("INSERT INTO sections VALUES ('s2', 'a', 1, '<y/>', NULL, NULL)")
         self.assertEqual(self._counts()["missing_count"], 1)
         self.db.execute("UPDATE agreements SET gated = 1, verified = 0")
         self.assertEqual(self._counts()["missing_count"], 0)
@@ -773,7 +800,7 @@ class IntegritySqlTests(unittest.TestCase):
 
     def test_missing_extra_and_version_rows_are_counted(self) -> None:
         self._add("s1", "<x/>", hashlib.sha256(b"<x/>").digest())
-        self.db.execute("INSERT INTO latest_sections_search VALUES ('missing', 'a')")
+        self.db.execute("INSERT INTO latest_sections_search VALUES ('missing', 'a', NULL)")
         self.db.execute(
             "INSERT INTO section_text_search VALUES ('extra', 'a', 1, NULL)"
         )

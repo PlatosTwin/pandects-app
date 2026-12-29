@@ -487,6 +487,20 @@ class RefreshSummaryTablesTests(unittest.TestCase):
 
         self.assertFalse(any(sql.startswith(("DELETE", "INSERT", "CREATE")) for sql in conn.executed_sql))
 
+    def test_required_refresh_fails_when_the_lock_is_unavailable(self) -> None:
+        for result in (0, None):
+            with self.subTest(result=result):
+                conn = _TxnConnection(lambda _sql, _params: FakeResult([{"got_lock": result}]))
+                with self.assertRaisesRegex(RuntimeError, "Retry the summary refresh"):
+                    refresh_summary_data(None, cast(DBResource, cast(object, _TxnDB(conn))))
+                self.assertEqual(conn.executed_sql, ["SELECT GET_LOCK(:lock_name, :timeout_seconds) AS got_lock"])
+
+    def test_lock_error_is_not_a_concurrent_writer(self) -> None:
+        context = Mock()
+        with self.assertRaisesRegex(RuntimeError, "Retry the summary refresh"):
+            _run_refresh(lambda _sql, _params: FakeResult([{"got_lock": None}]), context=context)
+        context.log.info.assert_not_called()
+
     def test_busy_lock_skips_the_refresh(self) -> None:
         context = Mock()
 

@@ -94,6 +94,8 @@ export function AgreementReader({
   const origin = useMemo(() => parseAgreementOrigin(backTo), [backTo]);
   const matchesQuery = useReaderMatches(origin, agreementUuid);
   const isMobile = useIsMobile();
+  const noHover = useMediaQuery("(hover: none)");
+  const useActionMenu = isMobile || noHover;
   const isDesktopContents = useMediaQuery(DESKTOP_CONTENTS_QUERY);
   const { user } = useAuth();
   const pins = useExcerptPins(user?.id, agreementUuid);
@@ -263,10 +265,10 @@ export function AgreementReader({
           acquirer,
           section_title: section.title,
         }}
-        isMobile={isMobile}
+        isMobile={useActionMenu}
       />
     ),
-    [acquirer, agreementUuid, isMobile, target, xml],
+    [acquirer, agreementUuid, useActionMenu, target, xml],
   );
 
   // ---- Panels ----------------------------------------------------------------

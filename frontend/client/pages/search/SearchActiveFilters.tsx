@@ -283,8 +283,10 @@ export function SearchActiveFilters({
   useEffect(() => {
     const target = pendingFocus.current;
     if (!target) return;
-    pendingFocus.current = null;
     const frame = requestAnimationFrame(() => {
+      // Updating the search URL can cancel and reschedule this frame.
+      if (pendingFocus.current !== target) return;
+      pendingFocus.current = null;
       const pick = (nodes: NodeListOf<HTMLElement> | undefined, index: number) =>
         nodes && nodes.length > 0 ? nodes[Math.min(index, nodes.length - 1)] : null;
       const next =

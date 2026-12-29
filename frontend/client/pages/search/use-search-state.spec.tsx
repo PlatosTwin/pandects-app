@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import type { ReactNode } from "react";
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, waitFor } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { authFetch } from "@/lib/auth-fetch";
+import { SearchActiveFilters, useActiveChips } from "./SearchActiveFilters";
 import { loadRecentSearches, saveRecentSearch } from "./search-ui";
 import { useSearchState } from "./use-search-state";
 
@@ -25,7 +26,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function mountSearch(url: string, tier: "user" | "anonymous" = "user") {
+function searchWrapper(url: string, tier: "user" | "anonymous" = "user") {
   const client = new QueryClient();
   vi.mocked(authFetch).mockImplementation(async (input) => {
     const params = new URL(String(input), "http://localhost").searchParams;
@@ -43,18 +44,51 @@ function mountSearch(url: string, tier: "user" | "anonymous" = "user") {
       has_prev: page > 1,
     });
   });
-  return renderHook(() => ({ ...useSearchState({}, false), url: useLocation().search }), {
-    wrapper: ({ children }: { children: ReactNode }) => (
+  return function SearchWrapper({ children }: { children: ReactNode }) {
+    return (
       <QueryClientProvider client={client}>
         <MemoryRouter initialEntries={[url]}>{children}</MemoryRouter>
       </QueryClientProvider>
-    ),
+    );
+  };
+}
+
+function mountSearch(url: string, tier: "user" | "anonymous" = "user") {
+  return renderHook(() => ({ ...useSearchState({}, false), url: useLocation().search }), {
+    wrapper: searchWrapper(url, tier),
   });
 }
 
 function renderSearch(url: string, tier: "user" | "anonymous" = "user") {
   return mountSearch(url, tier).result;
 }
+
+it("keeps keyboard focus when removing one or all filters changes the URL", async () => {
+  function Filters() {
+    const { filters, mode, clauseTypeLabelById, patchFilters, clearAll } = useSearchState({}, false);
+    const chips = useActiveChips(filters, mode, clauseTypeLabelById);
+    const location = useLocation();
+    return (
+      <section id="search-results" tabIndex={-1} aria-label="Results">
+        <output>{location.search}</output>
+        <SearchActiveFilters chips={chips} onRemove={patchFilters} onClearAll={clearAll} />
+      </section>
+    );
+  }
+  const view = render(<Filters />, { wrapper: searchWrapper("/search?year=2024&target=Acme") });
+  const year = view.getByRole("button", { name: "Remove Year filter: 2024" });
+  year.focus();
+  fireEvent.click(year);
+  await view.findByText("?target=Acme");
+  const target = view.getByRole("button", { name: "Remove Target filter: Acme" });
+  await waitFor(() => expect(document.activeElement).toBe(target));
+
+  const clear = view.getByRole("button", { name: "Clear all" });
+  clear.focus();
+  fireEvent.click(clear);
+  const results = view.getByRole("region", { name: "Results" });
+  await waitFor(() => expect(document.activeElement).toBe(results));
+});
 
 it("hides recent searches until sign-in resolves and switches histories without replaying the URL", async () => {
   session.owner = undefined;
