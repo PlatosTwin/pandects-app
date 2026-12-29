@@ -1,7 +1,7 @@
 """Maintainer notification emails: new sign-ups and user issue reports.
 
-Both go to ``admin_notification_email()``. Delivery goes through Resend and is
-a logged no-op when ``RESEND_API_KEY`` / ``RESEND_FROM_EMAIL`` are unset.
+Both go to ``admin_notification_email()``. Sign-up notifications are best
+effort. For issue reports the email is the only copy, so check acceptance.
 """
 
 from __future__ import annotations
@@ -83,7 +83,7 @@ def send_flag_notification_email(
     message: str | None,
     request_follow_up: bool,
     issue_types: list[str],
-) -> None:
+) -> bool:
     lines = [
         "Pandects issue report",
         "",
@@ -101,7 +101,7 @@ def send_flag_notification_email(
     else:
         lines.extend(["", "Report details: (none provided)"])
     lines.append(f"Request follow-up: {'Yes' if request_follow_up else 'No'}")
-    email_runtime.send_resend_text_email(
+    return email_runtime.send_resend_text_email(
         to_email=admin_notification_email(),
         subject="Pandects: Issue report",
         text="\n".join(lines),

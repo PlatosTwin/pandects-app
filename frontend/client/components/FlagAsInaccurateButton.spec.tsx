@@ -74,6 +74,24 @@ describe.each([true, false])("report an issue (mobile=%s)", (mobile) => {
     });
   });
 
+  it("keeps the full report available for an explicit retry when delivery fails", async () => {
+    state.submit.mockRejectedValueOnce(new Error("Please try again.")).mockResolvedValueOnce({});
+    openReport("authenticated", mobile);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Incorrect metadata" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Request follow-up" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Wrong year" } });
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Please try again.");
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe("Wrong year");
+    expect(state.submit).toHaveBeenCalledTimes(1);
+    expect(state.toast).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(state.submit).toHaveBeenCalledTimes(2);
+    expect(state.submit.mock.calls[1]).toEqual(state.submit.mock.calls[0]);
+    expect(state.toast).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: "Flag submitted" }));
+  });
+
   it("clears a dismissed draft and restores focus to the report button", async () => {
     const trigger = openReport("authenticated", mobile);
     fireEvent.click(screen.getByRole("checkbox", { name: "Incorrect metadata" }));

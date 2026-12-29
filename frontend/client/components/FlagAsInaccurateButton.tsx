@@ -59,6 +59,7 @@ export function FlagAsInaccurateButton({
   const { toast } = useToast();
   const isMobile = useIsMobile();
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [request_follow_up, setRequestFollowUp] = useState(false);
@@ -72,6 +73,7 @@ export function FlagAsInaccurateButton({
   const handleOpenChange = (nextOpen: boolean) => {
     setIsOpen(nextOpen);
     if (!nextOpen) {
+      setSubmitError(null);
       setMessage("");
       setRequestFollowUp(false);
       setIssueSelections([]);
@@ -90,6 +92,7 @@ export function FlagAsInaccurateButton({
     event.preventDefault();
     if (!canSubmit) return;
     setSubmitting(true);
+    setSubmitError(null);
     try {
       await flagAsInaccurate({
         ...payload,
@@ -104,11 +107,7 @@ export function FlagAsInaccurateButton({
       });
       handleOpenChange(false);
     } catch (e) {
-      toast({
-        title: "Could not submit flag",
-        description: errorMessage(e, "Please try again later."),
-        variant: "destructive",
-      });
+      setSubmitError(errorMessage(e, "We couldn’t submit the report. Please try again later."));
     } finally {
       setSubmitting(false);
     }
@@ -190,6 +189,7 @@ export function FlagAsInaccurateButton({
                     <div key={option} className="flex items-center gap-2">
                       <Checkbox
                         id={optionId}
+                        disabled={submitting}
                         checked={isChecked}
                         onCheckedChange={(value) => {
                           setIssueSelections((prev) =>
@@ -219,6 +219,7 @@ export function FlagAsInaccurateButton({
               </Label>
               <Textarea
                 id={textareaId}
+                disabled={submitting}
                 placeholder="Describe the issue..."
                 value={message}
                 onChange={(event) => setMessage(event.target.value)}
@@ -227,6 +228,7 @@ export function FlagAsInaccurateButton({
             <div className="flex items-center gap-2">
               <Checkbox
                 id={`${textareaId}-followup`}
+                disabled={submitting}
                 checked={request_follow_up}
                 onCheckedChange={(value) => setRequestFollowUp(Boolean(value))}
               />
@@ -234,9 +236,10 @@ export function FlagAsInaccurateButton({
                 Request follow-up
               </Label>
             </div>
+            {submitError && <p role="alert" className="text-sm text-destructive">{submitError}</p>}
             <div className="flex justify-center">
               <Button type="submit" disabled={!canSubmit}>
-                Submit
+                {submitting ? "Submitting…" : submitError ? "Try again" : "Submit"}
               </Button>
             </div>
           </form>

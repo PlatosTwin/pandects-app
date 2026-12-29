@@ -10,7 +10,8 @@ import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from urllib.error import HTTPError, URLError
+from http.client import HTTPException
+from urllib.error import HTTPError
 from urllib.request import Request
 
 from flask import abort, current_app
@@ -236,14 +237,15 @@ def _send_resend_email(
     reply_to: str | None = None,
     scheduled_at: str | None = None,
     raise_on_error: bool,
-) -> None:
+) -> bool:
+    """Return whether the provider accepted the message. Background sends may ignore it."""
     api_key = resend_api_key()
     sender = resend_sender()
     if api_key is None or sender is None:
         current_app.logger.warning(
             "Email send skipped (missing RESEND_API_KEY/RESEND_FROM_EMAIL)."
         )
-        return
+        return False
 
     payload: dict[str, object] = {
         "from": sender,
@@ -274,6 +276,7 @@ def _send_resend_email(
     )
     try:
         _ = _urlopen_read_bytes(req, timeout=15)
+        return True
     except HTTPError as e:
         try:
             details = e.read().decode("utf-8", errors="replace")
@@ -284,14 +287,15 @@ def _send_resend_email(
         )
         if raise_on_error:
             raise
-    except URLError as e:
+    except (OSError, HTTPException) as e:
         current_app.logger.error("Resend email delivery failed (network error): %s", e)
         if raise_on_error:
             raise
+    return False
 
 
-def send_resend_text_email(*, to_email: str, subject: str, text: str) -> None:
-    _send_resend_email(to_email=to_email, subject=subject, text=text, raise_on_error=False)
+def send_resend_text_email(*, to_email: str, subject: str, text: str) -> bool:
+    return _send_resend_email(to_email=to_email, subject=subject, text=text, raise_on_error=False)
 
 
 def send_resend_html_email(

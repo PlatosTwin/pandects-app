@@ -10,6 +10,8 @@ from base64 import urlsafe_b64encode
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
+from email.message import Message
+from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlparse
 from unittest.mock import patch
 from typing import cast
@@ -308,6 +310,10 @@ class AuthFlowTests(AuthDbTestCase):
     def test_flag_inaccurate_requires_auth_and_validates(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
         client = self.app.test_client()
+        self.enterContext(patch.dict(os.environ, {
+            "RESEND_API_KEY": "test-key", "RESEND_FROM_EMAIL": "from@example.com",
+        }))
+        send = self.enterContext(patch.object(email_runtime_module, "_urlopen_read_bytes", return_value=b'{"id":"sent"}'))
 
         res = client.post(
             "/v1/auth/flag-inaccurate",
@@ -358,6 +364,7 @@ class AuthFlowTests(AuthDbTestCase):
             [c.args for c in eligible.call_args_list],
             [(_FLAG_AGREEMENT_UUID, _FLAG_SECTION_UUID), (_FLAG_OTHER_AGREEMENT_UUID, None)],
         )
+        self.assertEqual(send.call_count, 2)
 
         res = client.post(
             "/v1/auth/flag-inaccurate",
@@ -372,6 +379,31 @@ class AuthFlowTests(AuthDbTestCase):
             },
         )
         assert_error(self, res, 400, "bad_request")
+
+    def test_flag_inaccurate_reports_delivery_failures(self):
+        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
+        client = self.app.test_client()
+        self._create_local_user(email="report@example.com")
+        headers = {"Authorization": f"Bearer {self._issue_bearer_session(email='report@example.com')}"}
+        self.enterContext(patch.object(backend_app, "_is_agreement_section_eligible", return_value=True))
+        self.enterContext(patch.dict(os.environ, {"RESEND_FROM_EMAIL": "from@example.com"}))
+        for failure in (None, HTTPError("https://example.com", 429, "internal", Message(), None),
+                        URLError("internal"), TimeoutError("internal")):
+            with (
+                self.subTest(failure=type(failure).__name__),
+                patch.dict(os.environ, {"RESEND_API_KEY": "test-key" if failure else ""}),
+                patch.object(email_runtime_module, "_urlopen_read_bytes", side_effect=failure) as send,
+            ):
+                res = client.post("/v1/auth/flag-inaccurate", headers=headers, json={
+                    "source": "agreement_view",
+                    "agreement_uuid": _FLAG_AGREEMENT_UUID,
+                    "issue_types": ["Incorrect metadata"],
+                    "request_follow_up": False,
+                })
+                error = assert_error(self, res, 503, "service_unavailable")
+                self.assertIn("try again", str(error["message"]).lower())
+                self.assertNotIn("internal", str(error))
+                self.assertEqual(send.call_count, int(failure is not None))
 
     def test_flag_inaccurate_rejects_ineligible_agreement(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
@@ -909,8 +941,9 @@ class AuthFlowTests(AuthDbTestCase):
         original_async_enabled = side_effects_module.ASYNC_SIDE_EFFECTS_ENABLED
         sent_notifications: list[dict[str, str]] = []
 
-        def _fake_send_resend_text_email(*, to_email: str, subject: str, text: str) -> None:
+        def _fake_send_resend_text_email(*, to_email: str, subject: str, text: str) -> bool:
             sent_notifications.append({"to_email": to_email, "subject": subject, "text": text})
+            return True
 
         def _fake_oauth_fetch_json(
             url: str,
@@ -1629,8 +1662,9 @@ class AuthFlowTests(AuthDbTestCase):
         sent_notifications: list[dict[str, str]] = []
         created_signup_payloads: list[dict[str, object]] = []
 
-        def _fake_send_resend_text_email(*, to_email: str, subject: str, text: str) -> None:
+        def _fake_send_resend_text_email(*, to_email: str, subject: str, text: str) -> bool:
             sent_notifications.append({"to_email": to_email, "subject": subject, "text": text})
+            return True
 
         def _fake_oauth_fetch_json(
             url: str,
