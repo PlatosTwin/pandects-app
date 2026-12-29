@@ -41,7 +41,8 @@ export function readHistoryState(state: unknown): ReaderHistoryState | null {
   const { readerY, readerSource, readerJump, readerBack, readerExcerpt } = state as Record<string, unknown>;
   if (readerSource !== undefined) {
     if (!readerSource || typeof readerSource !== "object") return null;
-    const { kind, id, top } = readerSource as Record<string, unknown>;
+    const { kind, id, top, anchor } = readerSource as Record<string, unknown>;
+    if (anchor !== undefined && typeof anchor !== "string") return null;
     if ((kind !== "xref" && kind !== "outline") || typeof id !== "string" || !Number.isFinite(top)) return null;
   }
   if (readerExcerpt !== undefined && typeof readerExcerpt !== "string") return null;
@@ -102,6 +103,7 @@ export function useReaderHistory({ overlay, docReady, focusSectionUuid, jumpToOu
         kind: xrefIndex === undefined ? "outline" : "xref",
         id,
         top: source.getBoundingClientRect().top,
+        anchor: sourceKey ?? undefined,
       };
       const here = { pathname: window.location.pathname, search: window.location.search };
       navigate(

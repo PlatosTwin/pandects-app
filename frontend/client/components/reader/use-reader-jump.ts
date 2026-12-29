@@ -33,6 +33,7 @@ export interface ReaderSource {
   kind: "xref" | "outline";
   id: string;
   top: number;
+  anchor?: string;
 }
 
 interface UseReaderJumpOptions {
@@ -78,7 +79,7 @@ export function useReaderJump({
 
   const restorePosition = useCallback((savedY: number, source?: ReaderSource) => {
     // Back supersedes even a jump still waiting for a folded target to mount.
-    ++revealSeqRef.current;
+    const seq = ++revealSeqRef.current;
     finishJump();
     clearFlash.current?.();
     const link = source && contentRef.current?.querySelector<HTMLElement>(
@@ -86,12 +87,20 @@ export function useReaderJump({
         ? `[data-xref-index="${CSS.escape(source.id)}"]`
         : `[data-outline-id="${CSS.escape(source.id)}"]`,
     );
-    // Expanding content above the citation changes its absolute document position.
-    const rect = link?.getBoundingClientRect();
-    const top = source && rect?.height
-      ? Math.max(0, window.scrollY + rect.top - source.top)
-      : savedY;
-    window.scrollTo({ top });
+    // Native history can restore the old offset after popstate. Measure the
+    // expanded document after that restoration and before the next paint.
+    window.requestAnimationFrame(() => {
+      if (seq !== revealSeqRef.current || !contentRef.current) return;
+      // Find replaces inline references with highlighted text in matching paragraphs.
+      const origin = link?.isConnected ? link : source?.anchor
+        ? contentRef.current.querySelector(`[data-anchor="${CSS.escape(source.anchor)}"]`)
+        : null;
+      const rect = origin?.getBoundingClientRect();
+      const top = source && rect?.height
+        ? Math.max(0, window.scrollY + rect.top - source.top)
+        : savedY;
+      window.scrollTo({ top });
+    });
     return link ?? null;
   }, [contentRef, finishJump]);
 
@@ -239,6 +248,7 @@ export function useReaderJump({
     (anchorId: string) => {
       const element = document.getElementById(anchorId);
       if (!element) return;
+      ++revealSeqRef.current;
       notifyJump(anchorId);
       onJump();
       scrollToElement(element, false);

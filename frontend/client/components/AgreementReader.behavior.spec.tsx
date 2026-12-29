@@ -1334,8 +1334,19 @@ describe("AgreementReader cross-references", () => {
     fireEvent.click(link);
     await waitFor(() => expect(expanded()).toBe(true));
     window.scrollY = 100;
-    fireEvent.click(screen.getByRole("button", { name: "Back to Section 5.3" }));
-    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ top: 3900 }));
+    scrollTo.mockImplementation(({ top }: ScrollToOptions) => { window.scrollY = top ?? 0; });
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Back to Section 5.3" }));
+      await act(async () => {});
+      expect(seen.location?.hash).toBe("");
+      // Native history restores its old absolute offset after the POP handler.
+      window.scrollY = 700;
+      await act(async () => { await vi.advanceTimersByTimeAsync(32); });
+      expect(link.getBoundingClientRect().top).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("cancels a pending jump into a collapsed target when going Back immediately", async () => {
@@ -1356,6 +1367,21 @@ describe("AgreementReader cross-references", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("returns to the citing paragraph when active Find has replaced the inline links", async () => {
+    renderReader("/agreements/A");
+    await documentRendered();
+    window.scrollY = 300;
+    fireEvent.click(document.querySelector('[data-xref-index="0"]')!);
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    const input = await screen.findByRole("searchbox", { name: "Find in agreement" });
+    fireEvent.change(input, { target: { value: "meanings" } });
+    await waitFor(() => expect(document.querySelector('[data-xref-index="0"]')).toBeNull());
+    const paragraph = document.querySelector<HTMLElement>('[data-anchor="s1/0"]')!;
+    vi.spyOn(paragraph, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 1300, 100, 20));
+    fireEvent.click(screen.getByRole("button", { name: "Back to Section 1.1" }));
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ top: 1600 }));
   });
 
   it("moves keyboard focus to the linked subsection without adding a tab stop", async () => {
