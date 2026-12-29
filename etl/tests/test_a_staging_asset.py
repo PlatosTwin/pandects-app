@@ -761,7 +761,10 @@ class StagingAssetTests(unittest.TestCase):
         errors = [_http_error(404), _http_error(410), InvalidURL("bad link"), ValueError("bad document")]
         pending = [PendingSignature(str(i), f"https://example.com/{i}.htm", "missing", 0) for i in range(len(errors))]
         with (
-            patch("etl.defs.a_staging_asset._select_existing_agreement_uuids", return_value={e.agreement_uuid for e in pending}),
+            patch(
+                "etl.defs.a_staging_asset._select_existing_agreement_uuids",
+                return_value={e.agreement_uuid for e in pending},
+            ),
             patch("etl.defs.a_staging_asset.fetch_document_signature", side_effect=errors) as fetch,
             patch("etl.defs.a_staging_asset.record_pending") as record,
         ):

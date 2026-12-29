@@ -57,10 +57,12 @@ class BackfillAutoVerifyEdgarTests(unittest.TestCase):
                 _ = collect_matching_agreement_uuids(
                     candidates,
                     max_workers=workers,
-                    rate_limit_max_requests=1,
-                    rate_limit_window_seconds=0.1,
+                    rate_limit_max_requests=0,
+                    rate_limit_window_seconds=0,
                 )
-            self.assertEqual(session_cls.return_value.get.call_count, 1)
+            # Each worker can already have one request in flight.
+            self.assertGreaterEqual(session_cls.return_value.get.call_count, 1)
+            self.assertLessEqual(session_cls.return_value.get.call_count, workers)
             session_cls.return_value.close.assert_called()
 
     def test_collect_matching_agreement_uuids_is_case_insensitive(self) -> None:

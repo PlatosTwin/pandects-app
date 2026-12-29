@@ -845,7 +845,9 @@ class PreProcessingTests(unittest.TestCase):
             response.status_code = status
             with (
                 self.subTest(status=status),
-                patch.object(b_pre_processing, "pull_agreement_content", side_effect=requests.HTTPError(response=response)) as fetch,
+                patch.object(
+                    b_pre_processing, "pull_agreement_content", side_effect=requests.HTTPError(response=response)
+                ) as fetch,
                 self.assertRaises(SecRequestRefused) as caught,
             ):
                 _ = pre_process(None, rows, classifier_model=Mock(), review_model=Mock())
