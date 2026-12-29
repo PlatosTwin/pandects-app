@@ -131,8 +131,21 @@ export function useAccountData({
     });
   }, [keyFilter, loadKeys, loadUsage, period, queryClient, userId]);
 
-  /** Reload after a change; a failure shows in the card, not as a rejection. */
+  /** A failed refresh leaves the last successful response available. */
   const invalidate = useCallback(() => reload().catch(() => undefined), [reload]);
+
+  // A successful write invalidates even the last confirmed list. Reset cancels
+  // older reads and leaves the list unavailable if the new read fails.
+  const reloadAfterKeyChange = useCallback(async () => {
+    const queryKey = keys.account.apiKeys(userId);
+    await queryClient.resetQueries({ queryKey, exact: true });
+    const freshKeys = queryClient.getQueryData<ApiKeyList>(queryKey);
+    if (!freshKeys) return;
+    await queryClient.invalidateQueries(
+      { queryKey: keys.account.usage(userId, period, usableKeyFilter(keyFilter, freshKeys)) },
+      { cancelRefetch: false },
+    );
+  }, [keyFilter, period, queryClient, userId]);
 
   // Refresh when the user comes back to the tab or window, at most once per
   // throttle window; a request already in flight is reused.
@@ -168,5 +181,6 @@ export function useAccountData({
     wakePending,
     reload,
     invalidate,
+    reloadAfterKeyChange,
   };
 }

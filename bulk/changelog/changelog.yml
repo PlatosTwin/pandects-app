@@ -347,7 +347,15 @@ unreleased:
   details: >
     REST and MCP now add the agreement counts and transaction values for
     each industry name within a year or an industry pairing. For example,
-    codes 22 and 221 both contribute to Utilities.
+    codes 22 and 221 both contribute to Utilities. As in agreement search,
+    a code missing from the catalog uses its two-digit sector when available.
+- type: api
+  severity: minor
+  summary: 'The agreement detail schema allows missing years and party names.'
+  details: >
+    The OpenAPI specification for GET /v1/agreements/{agreement_uuid} now
+    accepts null for year, target, and acquirer. These fields remain required.
+    The API response is unchanged.
 
 releases:
 - version: '2026-12-26'

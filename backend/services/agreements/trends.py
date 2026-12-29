@@ -11,15 +11,13 @@ from sqlalchemy.engine import RowMapping
 
 from backend.core.deps import AgreementsDeps
 from backend.services.agreements.metadata import to_float_or_none
-from backend.services.reference_labels import naics_label_by_code
+from backend.services.reference_labels import naics_label_by_code, resolve_naics_label
 from backend.core.runtime_utils import to_int
 
 
 def normalize_industry_label(raw_value: object, *, label_by_code: dict[str, str]) -> str:
     raw_text = str(raw_value or "").strip()
-    if not raw_text:
-        return ""
-    return label_by_code.get(raw_text, raw_text)
+    return resolve_naics_label(raw_text, label_by_code) or raw_text
 
 
 # ---------------------------------------------------------------------------

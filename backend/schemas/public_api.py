@@ -213,9 +213,9 @@ class AgreementsBulkArgsPayload(TypedDict):
 
 class AgreementResponseSchema(IndustryLabelsSchema):
     agreement_uuid = fields.Str(required=True)
-    year = fields.Int(required=True)
-    target = fields.Str(required=True)
-    acquirer = fields.Str(required=True)
+    year = fields.Int(allow_none=True, required=True)
+    target = fields.Str(allow_none=True, required=True)
+    acquirer = fields.Str(allow_none=True, required=True)
     filing_date = fields.Str(allow_none=True, required=True)
     prob_filing = fields.Float(allow_none=True, required=True)
     filing_company_name = fields.Str(allow_none=True, required=True)

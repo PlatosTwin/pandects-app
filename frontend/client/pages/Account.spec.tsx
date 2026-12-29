@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -52,6 +52,7 @@ const KEYS = {
 const USAGE = { total: 1234, by_day: [{ day: "2026-12-13", count: 1234 }] };
 
 let calls: string[];
+let failKeys: boolean;
 let failCreate: boolean;
 let failUsage: boolean;
 let keysBody: typeof KEYS;
@@ -65,8 +66,10 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => 
   }
   let status = 200;
   let body: unknown = { status: "ok" };
-  if (url.endsWith("/v1/auth/api-keys") && method === "GET") body = keysBody;
-  else if (url.endsWith("/v1/auth/api-keys") && method === "POST") {
+  if (url.endsWith("/v1/auth/api-keys") && method === "GET") {
+    if (failKeys) status = 500;
+    body = failKeys ? { error: "keys_down", message: "Key list unavailable" } : keysBody;
+  } else if (url.endsWith("/v1/auth/api-keys") && method === "POST") {
     if (failCreate) status = 500;
     body = failCreate
       ? { error: "create failed" }
@@ -131,6 +134,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   calls = [];
+  failKeys = false;
   failCreate = false;
   failUsage = false;
   keysBody = KEYS;
@@ -221,12 +225,11 @@ describe("Account page", () => {
     await flush();
     fireEvent.change(screen.getByLabelText("Key name"), { target: { value: "  research  " } });
     fireEvent.click(screen.getByRole("button", { name: "Create key" }));
-    await flush();
-    expect(calls.slice(2)).toEqual([
+    await waitFor(() => expect(calls.slice(2)).toEqual([
       'POST /v1/auth/api-keys {"name":"research"}',
       "GET /v1/auth/api-keys",
       "GET /v1/auth/usage?period=1m",
-    ]);
+    ]));
     expect(mocks.trackEvent).toHaveBeenCalledWith("api_key_new_click", { from_path: "/account" });
     const reveal = screen.getByRole("alertdialog");
     expect(within(reveal).getByText("Your new API key")).toBeTruthy();
@@ -341,6 +344,13 @@ describe("Account page", () => {
 
   it("falls back to all keys when the chosen key is gone after a reload", async () => {
     await renderAccount(signedIn());
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
+    onTestFinished(() => { Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView"); });
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "API key" }), { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("option", { name: /laptop/ }));
+    await screen.findByText(/Total in selected 1 month period/);
+    expect(calls.at(-1)).toBe("GET /v1/auth/usage?period=1m&api_key_id=k1");
+    calls = [];
     keysBody = { keys: [KEYS.keys[1]!] };
     fireEvent.click(
       within(screen.getByRole("table", { name: "Active API keys" })).getByRole("button", {
@@ -349,12 +359,50 @@ describe("Account page", () => {
     );
     await flush();
     fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Revoke key" }));
-    await flush();
+    await screen.findByText("Showing: All keys");
+    await waitFor(() => expect(calls).toContain("GET /v1/auth/usage?period=1m"));
     expect(calls.filter((c) => c.includes("api_key_id"))).toEqual([]);
-    expect(screen.getByText("Showing: All keys")).toBeTruthy();
   });
 
-  it("shows a failed first load in the card and in one toast", async () => {
+  it("only reports an empty key list after a successful response", async () => {
+    failKeys = true;
+    mocks.auth = signedIn();
+    render(accountTree());
+    await screen.findByText("Account data unavailable");
+    expect(screen.queryAllByText("No active API keys.")).toHaveLength(0);
+    expect(screen.queryByText(/Create an API key to use/)).toBeNull();
+    expect(screen.queryByText(/Total in selected/)).toBeNull();
+
+    failKeys = false;
+    keysBody = { keys: [] };
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await screen.findByText(/Total in selected/);
+    expect(screen.queryByText("Account data unavailable")).toBeNull();
+    expect(screen.getAllByText("No active API keys.")).toHaveLength(2);
+  });
+
+  it("identifies the last known keys when a refresh fails", async () => {
+    await renderAccount(signedIn());
+    failKeys = true;
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await screen.findByText("Couldn’t refresh API keys");
+    expect(screen.getByRole("table", { name: "Active API keys" }).textContent).toContain("laptop");
+    expect(screen.getByRole("table", { name: "Revoked API keys" }).textContent).toContain("old CI");
+  });
+
+  it("does not show a revoked key as active if the next read fails", async () => {
+    await renderAccount(signedIn());
+    failKeys = true;
+    fireEvent.click(within(screen.getByRole("table", { name: "Active API keys" })).getByRole("button", { name: "Revoke" }));
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Revoke key" }));
+    await screen.findByText("Account data unavailable");
+    expect(screen.queryAllByText("laptop")).toHaveLength(0);
+    expect(screen.queryAllByText("No active API keys.")).toHaveLength(0);
+    expect(mocks.toast).toHaveBeenCalledWith({ title: "API key revoked" });
+  });
+
+  it("shows a failed first usage load in the card and in one toast", async () => {
     failUsage = true;
     await renderAccount(signedIn());
     expect(screen.getByText("Usage unavailable")).toBeTruthy();

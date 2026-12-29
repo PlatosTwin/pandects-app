@@ -100,7 +100,7 @@ For a verified release, Pandects reuses section totals and lists of industry cod
 
 The page and agreement counts cover different populations. Dividing them would give a misleading average. The [Agreement Index](https://pandects.org/agreement-index) distinguishes searchable and ingested agreements. Use `get_agreement_trends` for aggregate analysis.
 
-`get_agreement_trends` groups industries by name. For example, NAICS codes 22 and 221 both appear as Utilities. Their agreement counts and reported values add together within each year and each target and acquirer pairing.
+`get_agreement_trends` groups industries by name. For example, NAICS codes 22 and 221 both appear as Utilities. Their agreement counts and reported values add together within each year and each target and acquirer pairing. If a code has no entry in the catalog, Pandects uses its two-digit sector. If the sector is also missing, the report keeps the original code.
 
 ## Authentication
 

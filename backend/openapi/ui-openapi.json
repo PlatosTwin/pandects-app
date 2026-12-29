@@ -5905,13 +5905,16 @@
             "type": "string"
           },
           "year": {
-            "type": "integer"
+            "type": "integer",
+            "nullable": true
           },
           "target": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "acquirer": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "filing_date": {
             "type": "string",

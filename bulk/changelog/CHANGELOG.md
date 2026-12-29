@@ -11,12 +11,12 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-45 changes: 2 breaking, 26 notable, 17 minor.
+46 changes: 2 breaking, 26 notable, 18 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Data | – | 1 | – | 1 |
-| API | 1 | 13 | 6 | 20 |
+| API | 1 | 13 | 7 | 21 |
 | MCP | 1 | 11 | 6 | 18 |
 | Docs | – | – | 3 | 3 |
 | Pipeline | – | 1 | 2 | 3 |
@@ -95,7 +95,7 @@ the MCP surface. Machine-readable version:
 
 - **API:** Industry charts combine codes that share a label.
 
-  REST and MCP now add the agreement counts and transaction values for each industry name within a year or an industry pairing. For example, codes 22 and 221 both contribute to Utilities.
+  REST and MCP now add the agreement counts and transaction values for each industry name within a year or an industry pairing. For example, codes 22 and 221 both contribute to Utilities. As in agreement search, a code missing from the catalog uses its two-digit sector when available.
 
 - **MCP:** MCP search_tax_clauses returns tax representations without a flag when tax_standard_id names them.
 
@@ -145,7 +145,7 @@ the MCP surface. Machine-readable version:
 
   Some triggers referred to the original database or its users and could stop an import into a new database. For earlier downloads, use the import command in the Bulk Data Schema guide to skip these triggers. The tables and their rows are unchanged.
 
-### Minor (17)
+### Minor (18)
 
 - **API:** Search marks a timed-out count with only a lower bound as low reliability.
 
@@ -168,6 +168,10 @@ the MCP surface. Machine-readable version:
   GET /v1/tax-clauses, tax taxonomy counts, and MCP search_tax_clauses exclude clauses whose parent section belongs to another agreement or XML version, or is missing.
 
 - **API:** Section search and its exact totals require each label to match both the section and its agreement.
+
+- **API:** The agreement detail schema allows missing years and party names.
+
+  The OpenAPI specification for GET /v1/agreements/{agreement_uuid} now accepts null for year, target, and acquirer. These fields remain required. The API response is unchanged.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 

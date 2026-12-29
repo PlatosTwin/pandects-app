@@ -2742,10 +2742,13 @@ components:
           type: string
         year:
           type: integer
+          nullable: true
         target:
           type: string
+          nullable: true
         acquirer:
           type: string
+          nullable: true
         filing_date:
           type: string
           nullable: true

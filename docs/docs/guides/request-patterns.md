@@ -111,6 +111,8 @@ The section list for one agreement and the tax clause lists for one agreement or
 
 Replace `<agreement_uuid>` with the `agreement_uuid` from a result to [retrieve the agreement](../pandects/get-agreement.api.mdx). Use an [API key](./getting-started.md#api-keys-and-access) for the full XML.
 
+The response always includes `year`, `target`, and `acquirer`. Each can be `null` when the filing date or a party name is unknown. Use `agreement_uuid` to join records.
+
 ```bash
 curl -H "X-API-Key: $PANDECTS_API_KEY" \
   "https://api.pandects.org/v1/agreements/<agreement_uuid>"

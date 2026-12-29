@@ -2586,8 +2586,8 @@ class McpTests(McpFixtureCase):
 
         def remove_industry_rows() -> None:
             with self.app.app_context(), self.app_module.db.engine.begin() as conn:
-                conn.execute(text("DELETE FROM agreement_target_industry_summary WHERE industry IN ('22', '221')"))
-                conn.execute(text("DELETE FROM agreement_industry_pairing_summary WHERE target_industry IN ('22', '221')"))
+                conn.execute(text("DELETE FROM agreement_target_industry_summary WHERE industry IN ('22', '221', '229')"))
+                conn.execute(text("DELETE FROM agreement_industry_pairing_summary WHERE target_industry IN ('22', '221', '229')"))
                 conn.execute(text("DELETE FROM naics_sub_sectors WHERE sub_sector_code = 221"))
                 conn.execute(text("DELETE FROM naics_sectors WHERE sector_code = 22"))
 
@@ -2605,12 +2605,14 @@ class McpTests(McpFixtureCase):
             ))
             conn.execute(text(
                 "INSERT INTO agreement_target_industry_summary (year, industry, deal_count, total_transaction_value) "
-                "VALUES (2024, '22', 3, 600), (2025, '22', 7, 700.10), (2025, '221', 3, 300.20)"
+                "VALUES (2024, '22', 3, 600), (2025, '22', 7, 700.10), (2025, '221', 3, 300.20), "
+                "(2025, '229', 1, 50)"
             ))
             conn.execute(text(
                 "INSERT INTO agreement_industry_pairing_summary "
                 "(target_industry, acquirer_industry, deal_count, total_transaction_value) "
-                "VALUES ('22', '22', 4, 400.10), ('221', '221', 3, 300.20), ('22', '111', 6, 900)"
+                "VALUES ('22', '22', 4, 400.10), ('221', '221', 3, 300.20), ('22', '111', 6, 900), "
+                "('229', '229', 1, 50)"
             ))
 
         rest = self.client.get("/v1/agreement-trends").get_json()["industries"]
@@ -2619,14 +2621,15 @@ class McpTests(McpFixtureCase):
         }).get_json()["result"]["structuredContent"]["industries"]
         annual = [
             {"year": 2024, "industry": "Utilities", "deal_count": 3, "total_transaction_value": 600},
-            {"year": 2025, "industry": "Utilities", "deal_count": 10, "total_transaction_value": 1000.30},
+            # 229 has no catalog entry in this fixture. Like agreement rows, it uses sector 22.
+            {"year": 2025, "industry": "Utilities", "deal_count": 11, "total_transaction_value": 1050.30},
         ]
         self.assertEqual([r for r in rest["target_industries_by_year"] if r["industry"] == "Utilities"], annual)
         self.assertEqual(mcp["target_industries_by_year"], annual[1:])
         self.assertEqual(rest["pairings"], mcp["pairings"])
         self.assertEqual([r for r in rest["pairings"] if r["target_industry"] == "Utilities"], [
             {"target_industry": "Utilities", "acquirer_industry": "Utilities",
-             "deal_count": 7, "total_transaction_value": 700.30},
+             "deal_count": 8, "total_transaction_value": 750.30},
             {"target_industry": "Utilities", "acquirer_industry": "Crop Production",
              "deal_count": 6, "total_transaction_value": 900},
         ])

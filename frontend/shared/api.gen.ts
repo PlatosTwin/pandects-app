@@ -1465,9 +1465,9 @@ export interface components {
             /** @description NAICS description of `acquirer_industry`. A code with no catalog entry of its own rolls up to its 2-digit sector; null when the value cannot be resolved. */
             acquirer_industry_label?: string | null;
             agreement_uuid: string;
-            year: number;
-            target: string;
-            acquirer: string;
+            year: number | null;
+            target: string | null;
+            acquirer: string | null;
             filing_date: string | null;
             prob_filing: number | null;
             filing_company_name: string | null;

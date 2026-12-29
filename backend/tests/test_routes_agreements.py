@@ -10,6 +10,7 @@ from unittest.mock import patch
 from sqlalchemy import text
 
 from backend.core.caching import clear_all_ttl_caches
+from backend.schemas.public_api import AgreementResponseSchema
 
 from backend.tests.support.main_dataset import MainRoutesTestCase
 from backend.tests.support.assertions import assert_error
@@ -633,6 +634,23 @@ class AgreementRoutesTests(MainRoutesTestCase):
         client = self.app.test_client()
         res = client.get("/v1/agreements/a4")
         assert_error(self, res, 404, "not_found")
+
+    def test_agreement_detail_allows_missing_parties_and_filing_date(self):
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            conn.execute(text(
+                "UPDATE agreements SET target = NULL, acquirer = NULL, filing_date = NULL "
+                "WHERE agreement_uuid = 'a1'"
+            ))
+        for headers, expected_text in (({}, "[REDACTED]"), (self._api_key_headers(), "KEEP")):
+            with self.subTest(expected_text=expected_text):
+                response = self.client.get("/v1/agreements/a1", headers=headers)
+                self.assertEqual(response.status_code, 200)
+                body = response.get_json()
+                for field in ("target", "acquirer", "filing_date", "year"):
+                    self.assertIsNone(body[field])
+                self.assertEqual(body["url"], "http://example.com/a1")
+                self.assertIn(expected_text, body["xml"])
+                self.assertEqual(AgreementResponseSchema().validate(body), {})
 
     def test_agreement_redaction_for_anonymous(self):
         client = self.app.test_client()
