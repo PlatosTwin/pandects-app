@@ -22,7 +22,7 @@ const ROUTE_MANIFEST = [
     pathname: "/",
     title: "Free M&A Database of SEC Merger Agreements | Pandects",
     description:
-      "Explore merger and acquisition agreements filed with the SEC since 2000. Connect via MCP, query the REST API or download the full MariaDB database.",
+      "Explore merger and acquisition agreements filed with the SEC since 2000. Connect via MCP, query the REST API, or download the full MariaDB database.",
     pageType: "WebSite",
     pageName: "Pandects",
     sitemap: true,
@@ -63,7 +63,7 @@ const ROUTE_MANIFEST = [
     pathname: "/bulk-data",
     title: "Download the M&A Agreement Dataset (SQL) | Pandects",
     description:
-      "Download free MariaDB dumps of SEC merger and acquisition agreements, deal terms, counsel and sections. Verify a release by checksum and import it locally.",
+      "Download free MariaDB dumps of SEC merger and acquisition agreements, deal terms, counsel, and sections. Verify a release by checksum and import it locally.",
     pageType: "WebPage",
     pageName: "Download the M&A Agreement Dataset (SQL)",
     sitemap: true,
@@ -76,7 +76,7 @@ const ROUTE_MANIFEST = [
     pathname: "/agreement-index",
     title: "SEC M&A Agreement Coverage by Filing Year | Pandects",
     description:
-      "Check how many SEC-filed merger and acquisition agreements Pandects covers by year, which have searchable text and how many sections are indexed.",
+      "Check how many SEC-filed merger and acquisition agreements Pandects covers by year, which have searchable text, and how many sections are indexed.",
     pageType: "CollectionPage",
     pageName: "SEC M&A Agreement Coverage by Filing Year",
     sitemap: true,
@@ -89,7 +89,7 @@ const ROUTE_MANIFEST = [
     pathname: "/sources-methods",
     title: "How Pandects Builds Its M&A Database | Pandects",
     description:
-      "See how Pandects selects SEC EDGAR exhibits, extracts merger agreement text and classifies clauses. Check coverage limits before interpreting results.",
+      "See how Pandects selects SEC EDGAR exhibits, extracts merger agreement text, and classifies clauses. Check coverage limits before interpreting results.",
     pageType: "TechArticle",
     pageName: "How Pandects Builds Its M&A Database",
     sitemap: true,
@@ -139,11 +139,11 @@ const ROUTE_MANIFEST = [
   }),
   defineRoute({
     pathname: "/trends-analyses",
-    title: "M&A Trends by Buyer, Target and Industry | Pandects",
+    title: "M&A Trends by Buyer, Target, and Industry | Pandects",
     description:
-      "Explore SEC-filed M&A agreements by filing year. Compare public and private targets, buyer types and the industries of acquirers and targets.",
+      "Explore SEC-filed M&A agreements by filing year. Compare public and private targets, buyer types, and the industries of acquirers and targets.",
     pageType: "CollectionPage",
-    pageName: "M&A Trends by Buyer, Target and Industry",
+    pageName: "M&A Trends by Buyer, Target, and Industry",
     sitemap: true,
     renderStrategy: "prerender",
     prerenderFilename: "trends-analyses.html",
@@ -154,7 +154,7 @@ const ROUTE_MANIFEST = [
     pathname: "/about",
     title: "About the Pandects M&A Database | Pandects",
     description:
-      "Learn who builds Pandects, what the free M&A database covers, how to access SEC agreement data and how to cite it in research.",
+      "Learn who builds Pandects, what the free M&A database covers, how to access SEC agreement data, and how to cite it in research.",
     pageType: "AboutPage",
     pageName: "About the Pandects M&A Database",
     sitemap: true,
@@ -380,11 +380,11 @@ const DYNAMIC_ROUTES = [
       /^\/agreements\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/transaction-structure$/i,
     title: "Transaction Structure | Pandects",
     description:
-      "The structure chart of a merger agreement: entities, ownership, steps and consideration.",
+      "The structure chart of a merger agreement: entities, ownership, steps, and consideration.",
     pageType: "WebPage",
     pageName: "Transaction Structure",
     pageDescription:
-      "The structure chart of a merger agreement: entities, ownership, steps and consideration.",
+      "The structure chart of a merger agreement: entities, ownership, steps, and consideration.",
     robots: NOINDEX_FOLLOW,
   }),
 ];

@@ -347,10 +347,10 @@ export default function BulkData() {
             title="Sample of 60 agreements"
             description={
               <>
-                18 columns including parties, filing dates, deal types, prices in USD and SEC links. Missing values are blank.
+                18 columns including parties, filing dates, deal types, prices in USD, and SEC links. Missing values are blank.
                 <span className="mt-1 block">
                   December 26, 2026 release · First 10 agreements by UUID for each filing year listed
-                  (2000, 2005, 2010, 2015, 2020 and 2025).
+                  (2000, 2005, 2010, 2015, 2020, and 2025).
                 </span>
               </>
             }
@@ -371,7 +371,7 @@ export default function BulkData() {
             title="Available Downloads"
             description={
               <>
-                Each free MariaDB dump includes SEC-filed M&amp;A agreements since 2000, full text, deal terms and counsel.{" "}
+                Each free MariaDB dump includes SEC-filed M&amp;A agreements since 2000, full text, deal terms, and counsel.{" "}
                 <Link className="underline underline-offset-4" to="/license/data">Data license</Link>
               </>
             }

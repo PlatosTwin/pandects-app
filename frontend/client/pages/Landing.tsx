@@ -19,7 +19,7 @@ const integrations = [
   {
     icon: Plug,
     title: "Connect via MCP",
-    description: "Use Pandects in Claude, ChatGPT or Codex",
+    description: "Use Pandects in Claude, ChatGPT, or Codex",
     href: DOCS_MCP_SETUP_URL,
     cta: "Connect to MCP",
   },
@@ -70,7 +70,7 @@ function DataAccess({ size, loading }: { size?: number | null; loading: boolean 
         <Search aria-hidden="true" />
         <span>
           <strong>Browse deals</strong>
-          <small>Filter by company, year or deal type</small>
+          <small>Filter by company, year, or deal type</small>
         </span>
         <ArrowRight aria-hidden="true" />
       </Link>
@@ -107,12 +107,13 @@ export default function Landing() {
             M&amp;A agreements
           </h1>
           <p>
-            Deal terms, counsel and full text from SEC filings
+            Deal terms, counsel, and full text from SEC filings
             {selected ? (
               <> <span className="cutoff">through {selected.year}</span>.</>
             ) : loadingYears ? (
-              <> <span className="landing-placeholder date-range" aria-hidden="true" /></>
-            ) : published ? `. ${formatDateValue(published.version)} release.` : "."}
+              <> <span className="landing-placeholder date-range" aria-hidden="true" />.</>
+            ) : published ? `. ${formatDateValue(published.version)} release.` : "."}{" "}
+            <Link to="/license">Free and open source</Link>.
           </p>
           <div className="coverage-ruler">
             {years.length > 1 ? (

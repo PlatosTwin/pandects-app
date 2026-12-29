@@ -2,10 +2,10 @@
 id: intro
 title: The Pandects M&A database
 sidebar_label: Database overview
-description: Find SEC merger agreements, deal terms and counsel in Pandects. Choose between MCP, the REST API and a free MariaDB download for your research.
+description: Find SEC merger agreements, deal terms, and counsel in Pandects. Choose between MCP, the REST API, and a free MariaDB download for your research.
 ---
 
-[Pandects](https://pandects.org/) is a free database of merger and acquisition agreements filed as exhibits on SEC EDGAR since 2000. It connects the full text of each agreement to deal terms, parties, counsel and individual sections.
+[Pandects](https://pandects.org/) is a free database of merger and acquisition agreements filed as exhibits on SEC EDGAR since 2000. It connects the full text of each agreement to deal terms, parties, counsel, and individual sections.
 
 ## Which deals are included?
 
@@ -33,4 +33,4 @@ Use the [agreement search reference](./pandects/search-agreements.api.mdx) to re
 
 Save the dated filename and SHA-256 checksum from the [release manifest](https://bulk.pandects.org/dumps/latest.json) when you download a copy. The latest release changes over time. Include the release and your filters alongside the [Pandects citation](https://pandects.org/about#cite-pandects).
 
-The [Open Database License](https://pandects.org/license/data) applies to Pandects-owned database materials. See the [licensing overview](https://pandects.org/license) for the distinction between the database, underlying documents and software.
+The [Open Database License](https://pandects.org/license/data) applies to Pandects-owned database materials. See the [licensing overview](https://pandects.org/license) for the distinction between the database, underlying documents, and software.

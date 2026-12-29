@@ -79,7 +79,7 @@ export default function About() {
         <div>
           <PageHeader
             title="About"
-            description="Pandects is an open-source database of M&A agreements filed with the SEC. It brings together agreement text, deal terms and counsel."
+            description="Pandects is an open-source database of M&A agreements filed with the SEC. It brings together agreement text, deal terms, and counsel."
           />
           <dl className="grid gap-2 text-sm">
             {facts.map(([label, value]) => (
@@ -143,7 +143,7 @@ export default function About() {
                 Agreement Index
               </span>
               <span className="block text-sm text-muted-foreground">
-                Browse by filing year, deal type or processing status.
+                Browse by filing year, deal type, or processing status.
               </span>
             </span>
             <ArrowRight className="size-5 shrink-0" aria-hidden="true" />
@@ -201,7 +201,7 @@ export default function About() {
             </p>
             <p className="prose-copy mt-4">
               A free account gives you access to the MCP server, unredacted
-              XML and higher rate limits on public endpoints. Try our{" "}
+              XML, and higher rate limits on public endpoints. Try our{" "}
               <ExternalLink
                 href={`${GITHUB_URL}/tree/main/examples`}
                 className="underline underline-offset-2"
@@ -238,7 +238,7 @@ export default function About() {
               </ExternalLink>
               . We need help with security reviews, including our OAuth flows.
               We also welcome improvements to keyboard navigation, focus,
-              contrast and the speed and accuracy of our models.
+              contrast, and the speed and accuracy of our models.
             </p>
             <h3 className="mt-6 text-lg font-[550] tracking-tight">On the roadmap</h3>
             <ul className="prose-copy mt-3 list-disc space-y-2 pl-5">
@@ -264,7 +264,7 @@ export default function About() {
               <div className="grid gap-x-6 gap-y-1 sm:grid-cols-[160px_1fr]">
                 <dt className="font-medium text-muted-foreground">Advisors</dt>
                 <dd>
-                  Emiliano Catan (NYU Law), Alex Walker (NYU Law, tax taxonomy)
+                  Emiliano Catan (NYU Law), Alex Walker (NYU Law, tax taxonomy),
                   and Chris Sprigman (NYU Law).
                 </dd>
               </div>
@@ -306,7 +306,7 @@ export default function About() {
               <div className="grid gap-x-6 gap-y-1 sm:grid-cols-[160px_1fr]">
                 <dt className="font-medium text-muted-foreground">Prior work</dt>
                 <dd>
-                  Peter Adelson, Matthew Jennejohn, Julian Nyarko and Eric
+                  Peter Adelson, Matthew Jennejohn, Julian Nyarko, and Eric
                   Talley,{" "}
                   <ExternalLink
                     href="https://onlinelibrary.wiley.com/doi/abs/10.1111/jels.12410"

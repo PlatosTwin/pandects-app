@@ -20,7 +20,7 @@ export function ValidationsSection() {
             as confirmed, we review every agreement surfaced by the
             Exhibit Model against a written rubric, except that
             non-amended agreements titled "Agreement and Plan of Merger",
-            "Business Combination Agreement" or "Membership Interest
+            "Business Combination Agreement", or "Membership Interest
             Purchase Agreement" are assumed valid by default. The rubric
             admits executed, arm&apos;s-length, definitive agreements in
             which a buyer acquires a company or an operating business. It

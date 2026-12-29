@@ -37,7 +37,7 @@ export default function TrendsAnalyses() {
       title="Trends & Analyses"
       description={
         <span className="prose-copy">
-          Compare public and private targets, buyer types and industry pairings in
+          Compare public and private targets, buyer types, and industry pairings in
           SEC-filed M&amp;A agreements. Most charts group deals by filing year.
         </span>
       }
