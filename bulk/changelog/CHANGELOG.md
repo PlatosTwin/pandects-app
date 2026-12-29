@@ -279,7 +279,7 @@ the MCP surface. Machine-readable version:
 
 - **MCP:** Recognize separate equity quantities with descriptive wording in MCP excerpts.
 
-  For example, in “$1,000, 100 newly issued shares” the dollar amount is $1,000. Search, snippets, and full section batches use the same check.
+  For example, in “$1,000, 100 newly issued shares” the dollar amount is $1,000. The check also covers quoted share classes, cash-settled awards, and in-the-money options. Search, snippets, and full section batches use the same check.
 
 - **MCP:** Distinguish cash from other consideration without relying on a list of share classes.
 

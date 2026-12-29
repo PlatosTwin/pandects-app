@@ -665,19 +665,21 @@ _AMOUNT_SCALE = r"(?i:billion|million|trillion|thousand|bn|mn|tn|mm|bln|mln|trn|
 # nonzero three-digit group, look past its thousands, cents, and scale.
 # If the number introduces a noun phrase, treat it as a new quantity by
 # default. Enumerating every possible share class or asset is unreliable.
-_MONEY_CONTINUATION = r"""
+_HYPHEN = r"[-‐‑‒–]"
+_MONEY_CONTINUATION = rf"""
     (?i:
-        in | as | to | at | for | by | on | from | with | under | upon | plus | less | minus
+        (?:in|at)(?!\s+the\s+money\b) | as | to | for | by | on | from | with | under | upon | plus | less | minus
         | and | or | but | if | when | unless | which | that | each | per(?!\s+cent\b)
         | is | are | was | were | has | have | shall | will | may | must | would | can
-        | cash | payment | fee | price | value | paid | payable | received | due | deposited
+        | cash(?!\s+settled\b) | payment | fee | price | value | paid(?!\s+up\b) | payable | received | due | deposited
         | (?:U\.?S\.?\s+)?dollars? | USD | CAD | AUD
-    )\b
+    )\b(?!{_HYPHEN}[^\W\d_])
 """
 _OTHER_QUANTITY = rf"""
     [1-9]\d{{2}}(?:,\d{{3}}|[,\s]+0\d{{2}})*+(?:\.\d+)?+
     (?:\s*{_AMOUNT_SCALE})?+
-    (?:\s*%|\s+(?!{_MONEY_CONTINUATION})[^\W\d_])
+    # A quoted class or a hyphenated modifier starts a separate quantity.
+    (?:\s*% | {_HYPHEN}[^\W\d_] | \s+(?!{_MONEY_CONTINUATION})["'“‘]?[^\W\d_])
 """
 _MONEY_GROUP = rf"(?:,\d{{3}}|(?:\s*,\s+|\s+,?)(?!{_OTHER_QUANTITY})\d{{3}}(?!\d))"
 # A four-digit year cannot start a grouped number. Possessive repeats

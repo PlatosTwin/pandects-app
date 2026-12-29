@@ -2984,15 +2984,20 @@ class McpTests(McpFixtureCase):
                     "of Parent’s common shares", "Series 1 preferred shares", "Class 2 shares",
                     "limited partnership interests", "contingent value rights", "other assets",
                     "preferred interests of an acquired entity", "acres of land",
+                    "in-the-money options", "at‑the‑money options", "cash-settled awards",
+                    "paid-up shares", "cash settled restricted stock units", "“Class A” shares",
+                    '"Series A" shares', "‘Parent’ shares", "in the money options",
                 ):
                     with self.subTest(cash=cash, quantity=quantity, unit=unit):
                         actual = amounts(f"For each {cash}, {quantity} {unit} are issuable.")
                         self.assertEqual(actual, ([cash], False))
 
+        self.assertEqual(amounts("Pay $250,000, 180-day notes, and warrants."), (["$250,000"], False))
         for cash in ("$2, 125,000", "$1,234, 567.89", "$500 100", "$250,000,100"):
             for continuation in (
                 "as payment for shares", "in cash plus shares", "per 100 units", "for the shares",
                 "to be paid at closing", "payable to Buyer", "shall be deposited", "and warrants",
+                "in the aggregate", "paid in cash", "cash payment", "in the escrow account",
             ):
                 with self.subTest(cash=cash, continuation=continuation):
                     self.assertEqual(amounts(f"Pay {cash} {continuation}."), ([cash], False))
