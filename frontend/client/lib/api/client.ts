@@ -243,14 +243,6 @@ export function apiPost<T>(
   return apiRequest<T>(path, { ...init, method: "POST", json });
 }
 
-export function apiPut<T>(
-  path: string,
-  json?: unknown,
-  init: RequestOptions = {},
-): Promise<T> {
-  return apiRequest<T>(path, { ...init, method: "PUT", json });
-}
-
 export function apiPatch<T>(
   path: string,
   json?: unknown,

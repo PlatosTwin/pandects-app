@@ -17,11 +17,11 @@ from collections import defaultdict
 from collections.abc import Callable
 from typing import Any, Literal, TypeVar, cast
 
-from sqlalchemy import Select, and_, distinct, func, not_, select, union_all
+from sqlalchemy import Select, and_, distinct, func, select, union_all
 
 from backend.core.caching import TtlStore, request_cached, unverified_dump_request
 from backend.extensions import db
-from backend.services.filtering import agreement_is_public_eligible_expr
+from backend.services.filtering import agreement_is_public_eligible_expr, ineligible_agreement_uuids_query
 from backend.models.main_db import (
     TAXONOMY_TTL_SECONDS,
     XML,
@@ -262,15 +262,10 @@ def _section_counts_query(*, agreement_uuids: list[str] | None = None) -> Select
 
 def _ineligible_agreements_with_sections() -> list[str]:
     """Ineligible agreements that still have rows in the standard-id map."""
-    assignments = LatestSectionsSearchStandardId
-    ineligible = select(Agreements.agreement_uuid).where(
-        not_(agreement_is_public_eligible_expr(cast(Any, Agreements)))
+    ineligible = ineligible_agreement_uuids_query(
+        LatestSectionsSearchStandardId.agreement_uuid, cast(Any, Agreements)
     )
-    rows = db.session.execute(
-        select(assignments.agreement_uuid)
-        .where(assignments.agreement_uuid.in_(ineligible))
-        .distinct()
-    ).all()
+    rows = db.session.execute(ineligible).all()
     return [value for (value,) in rows if isinstance(value, str)]
 
 

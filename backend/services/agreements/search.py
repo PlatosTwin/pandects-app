@@ -13,15 +13,11 @@ from sqlalchemy.exc import DatabaseError
 from backend.core.deps import AccessContextProtocol, AgreementsDeps
 from backend.core.fulltext_slots import fulltext_slot
 from backend.core.pagination import clamp_page_size, search_max_page_size
-from backend.services.filtering import (
-    agreement_is_public_eligible_expr,
-    apply_agreement_filters,
-    numeric_transaction_price,
-)
+from backend.services.filtering import apply_agreement_filters, numeric_transaction_price
 from backend.schemas.sections import SearchArgsPayload
 from backend.services.search_counts import build_search_count_cache_key
 from backend.services.sections_service import SectionIndexUnavailable, section_text_matches_source
-from backend.services.agreements.listing import args_mapping
+from backend.services.agreements.listing import args_mapping, served_agreements_query
 from backend.services.agreements.metadata import (
     agreement_metadata_columns,
     row_to_agreement_metadata,
@@ -42,7 +38,6 @@ from backend.services.snippets import (
 )
 from backend.core.text_search import TEXT_SEARCH_MAX_STATEMENT_SECONDS, compile_phrase_text_pattern
 from backend.models.main_db import (
-    agreement_latest_xml_join_condition,
     expand_taxonomy_standard_ids_cached,
     parse_section_standard_ids,
     section_latest_xml_join_condition,
@@ -154,17 +149,8 @@ def _search_agreements_direct(
     page_size: int,
 ) -> dict[str, object]:
     agreements = deps.Agreements
-    direct_query = (
-        deps.db.session.query(*agreement_metadata_columns(deps))
-        .join(deps.XML, agreement_latest_xml_join_condition())
-        .filter(agreement_is_public_eligible_expr(agreements))
-    )
-    direct_query = apply_agreement_filters(
-        direct_query,
-        agreements,
-        args_mapping(parsed_args),
-        agreement_counsel=deps.AgreementCounsel,
-        counsel=deps.Counsel,
+    direct_query = _agreement_level_query(
+        deps, columns=agreement_metadata_columns(deps), parsed_args=parsed_args
     )
     direct_query = _ordered(
         direct_query,
@@ -219,11 +205,9 @@ def _expanded_standard_ids(standard_ids: list[str]) -> list[str]:
 def _agreement_level_query(
     deps: AgreementsDeps, *, columns: list[Any], parsed_args: SearchArgsPayload
 ) -> Any:
-    agreements = deps.Agreements
-    query = deps.db.session.query(*columns).filter(agreement_is_public_eligible_expr(agreements))
     return apply_agreement_filters(
-        query,
-        agreements,
+        served_agreements_query(deps, *columns),
+        deps.Agreements,
         args_mapping(parsed_args),
         agreement_counsel=deps.AgreementCounsel,
         counsel=deps.Counsel,

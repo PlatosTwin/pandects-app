@@ -13,7 +13,7 @@ from requests.exceptions import HTTPError, InvalidURL, MissingSchema, Timeout
 from requests.models import Response
 from sqlalchemy.exc import OperationalError
 
-from etl.defs.a_staging_asset import _latest_sec_index_date_available, staging_asset
+from etl.defs.a_staging_asset import _latest_sec_index_date_available, _run_staging, staging_asset
 from etl.defs.resources import DBResource, PipelineConfig
 from etl.domain.a_staging import (
     FilingMetadata,
@@ -29,6 +29,7 @@ from etl.utils.sec_fetch import (
     SecDailyIndexUnavailable,
     SecIndexListingUnavailable,
     SecIndexUnparseable,
+    SecRateLimiter,
     SecRequestFailed,
     SecRequestRefused,
     check_filing_for_keywords,
@@ -658,9 +659,10 @@ class StagingAssetTests(unittest.TestCase):
         )
 
         def _listing_factory(
-            staging_context: object, _config: object, user_agent: str
+            user_agent: str, staging_context: object, *, limiter: SecRateLimiter
         ) -> DailyIndexListing:
             self.assertEqual(user_agent, "Pandects sec-test@example.com")
+            self.assertIs(limiter, fetch_new_filings.call_args.kwargs["limiter"])
             if listing_get is None:
                 raise AssertionError("the quarter listing was not expected to be read")
             return DailyIndexListing(
@@ -684,7 +686,7 @@ class StagingAssetTests(unittest.TestCase):
                 side_effect=fetch_side_effect,
             ) as fetch_new_filings,
             patch(
-                "etl.defs.a_staging_asset._make_daily_index_listing",
+                "etl.defs.a_staging_asset.DailyIndexListing",
                 side_effect=_listing_factory,
             ),
             patch("etl.defs.a_staging_asset.assert_tables_exist", return_value=None),
@@ -708,6 +710,66 @@ class StagingAssetTests(unittest.TestCase):
     @staticmethod
     def _pulled_to(conn: _FakeConn) -> list[object]:
         return [update["pulled_to"] for update in conn.progress_updates]
+
+    def test_one_rate_window_spans_index_days_exhibits_and_pending_signatures(self) -> None:
+        # A missing day uses both index files and the quarter listing.
+        # The next day has one exhibit that needs a retry.
+        index = "---\n8-K COMPANY 1 20260312 edgar/data/1/0000000001-26-000001.txt"
+        links = (
+            '<table class="tableFile"><tr><th>Seq</th></tr>'
+            '<tr><td>1</td><td></td><td><a href="ex2.htm">doc</a></td><td>EX-2</td></tr></table>'
+        )
+        responses = iter([
+            _http_error(404), _http_error(404),
+            _ok_response(payload=_listing_payload("form.20260312.idx")),
+            _ok_response(text=index), _ok_response(text=links),
+            _http_error(503), _http_error(404), _http_error(404),
+        ])
+        now = 0.0
+        attempts: list[float] = []
+
+        def advance(seconds: float) -> None:
+            nonlocal now
+            now += seconds
+
+        def request(*_args: object, **_kwargs: object) -> Response:
+            attempts.append(now)
+            response = next(responses)
+            if isinstance(response, Exception):
+                raise response
+            return response
+
+        limiter = SecRateLimiter(2, 1.0, clock=lambda: now, sleep=advance)
+        conn = _FakeConn(datetime.datetime(2026, 3, 10))
+        pending = PendingSignature("p", "https://example.invalid/p.htm", "missing", 0)
+        with (
+            patch("requests.sessions.Session.request", side_effect=request),
+            patch("etl.utils.sec_fetch.time.sleep") as backoff,
+            patch("etl.domain.a_staging.SecRateLimiter", return_value=limiter) as create,
+            patch("etl.defs.a_staging_asset._today_eastern", return_value=datetime.date(2026, 3, 16)),
+            patch("etl.defs.a_staging_asset.assert_tables_exist"),
+            patch("etl.defs.a_staging_asset.ExhibitClassifier.load"),
+            patch("etl.defs.a_staging_asset.load_pending", return_value=[pending]),
+            patch("etl.defs.a_staging_asset._select_existing_agreement_uuids", return_value={"p"}),
+            patch("etl.defs.a_staging_asset.record_pending") as record,
+            patch("etl.defs.a_staging_asset._reconcile_corpus_duplicates", return_value=(0, set())),
+        ):
+            result = _run_staging(
+                cast(AssetExecutionContext, cast(object, _ParseContext())),
+                cast(DBResource, cast(object, FakeDB(conn))),
+                PipelineConfig(
+                    staging_target_date="2026-03-12",
+                    staging_rate_limit_max_requests=2,
+                    staging_rate_limit_window_seconds=1.0,
+                    staging_max_workers=1,
+                    staging_use_keyword_filter=False,
+                ),
+            )
+        self.assertEqual(result, (0, []))
+        create.assert_called_once_with(2, 1.0)
+        backoff.assert_called_once_with(2.0)
+        record.assert_called_once()
+        self.assertEqual(attempts, [0, 0, 1, 1, 2, 2, 3, 3])
 
     def test_staging_asset_raises_on_refusal_and_keeps_cursor_at_last_good_day(self) -> None:
         refused = SecRequestRefused(f"{_QTR1}/form.20260312.idx", 403)
@@ -744,11 +806,13 @@ class StagingAssetTests(unittest.TestCase):
                 patch("etl.defs.a_staging_asset.record_pending") as record,
                 patch("etl.defs.a_staging_asset.clear_pending") as clear,
             ):
-                outcome, conn, _, _ = self._run_asset(
+                outcome, conn, _, discover = self._run_asset(
                     target_date="2026-03-11", fetch_side_effect=[[]], pending=pending
                 )
                 self.assertIsInstance(outcome, expected)
-                fetch.assert_called_once_with(pending[0].url, user_agent="Pandects sec-test@example.com")
+                fetch.assert_called_once_with(
+                    pending[0].url, user_agent="Pandects sec-test@example.com", limiter=discover.call_args.kwargs["limiter"]
+                )
                 record.assert_called_once_with(
                     conn, "pdx", agreement_uuid="0", url=pending[0].url, reason="missing", error=str(outcome)
                 )

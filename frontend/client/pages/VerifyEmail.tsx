@@ -10,7 +10,6 @@ import {
 } from "@/lib/auth-api";
 import { navigateToNextPath, nextPathRequiresDocumentNavigation, safeNextPath } from "@/lib/auth-next";
 import { setSessionToken } from "@/lib/auth-session";
-import { takeVerificationReturn } from "@/lib/verification-return";
 import { authSessionTransport } from "@/lib/auth-transport";
 import { errorMessage } from "@/lib/api/client";
 
@@ -42,7 +41,6 @@ export default function VerifyEmail() {
   const finishSession = async (payload: {
     next_path: string;
     session_token?: string;
-    user: { id: string };
   }) => {
     if (authSessionTransport() === "bearer") {
       if (!payload.session_token) {
@@ -54,11 +52,7 @@ export default function VerifyEmail() {
     setFinishing(true);
     try {
       await refresh();
-      const saved = takeVerificationReturn(payload.user.id);
-      const destination = !params.has("next") && payload.next_path === "/account" && saved
-        ? saved
-        : payload.next_path;
-      navigateToNextPath(navigate, destination, { replace: true });
+      navigateToNextPath(navigate, payload.next_path, { replace: true });
     } catch (err) {
       setFinishing(false);
       throw err;

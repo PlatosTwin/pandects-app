@@ -11,12 +11,12 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-57 changes: 2 breaking, 33 notable, 22 minor.
+58 changes: 2 breaking, 34 notable, 22 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Data | – | 1 | – | 1 |
-| API | 1 | 14 | 9 | 24 |
+| API | 1 | 15 | 9 | 25 |
 | MCP | 1 | 14 | 7 | 22 |
 | Docs | – | 1 | 4 | 5 |
 | Pipeline | – | 3 | 2 | 5 |
@@ -35,7 +35,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (33)
+### Notable (34)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -103,6 +103,12 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreement_index_summary`, `agreements`, `xml`
 
+- **API:** Exclude agreements without current verified XML before counting search results.
+
+  REST and MCP searches check agreement eligibility before pagination. This keeps a pending document on a later page from inflating the exact total on the first page while the search index updates.
+
+  **Tables:** `agreements`, `xml`, `latest_sections_search`
+
 - **MCP:** MCP search_tax_clauses returns tax representations without a flag when tax_standard_id names them.
 
   The default is the same as in GET /v1/tax-clauses. When a value of tax_standard_id is tax.nav.reps or a type below it, the search includes clauses inside representations and warranties for the whole request. An explicit include_rep_warranty always applies.
@@ -155,7 +161,7 @@ the MCP surface. Machine-readable version:
 
 - **MCP:** Keep dollar amounts together across spaces and line breaks in section text.
 
-  The monetary_values field keeps groups of three digits when a line break interrupts an amount. It also recognizes Canadian dollar prefixes such as Cdn.$. Earlier versions could report only the leading digits or omit the currency prefix.
+  The monetary_values field keeps groups of three digits when a line break interrupts an amount. It also recognizes Canadian dollar prefixes such as Cdn.$. Earlier versions could report only the leading digits or omit the currency prefix. Dates and separate share counts no longer become part of the dollar amount.
 
 - **Docs:** Distinguish sponsor control of a target from the role of a private equity buyer.
 

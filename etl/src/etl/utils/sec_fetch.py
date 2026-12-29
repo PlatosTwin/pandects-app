@@ -250,6 +250,7 @@ def _fetch_exhibit_content(  # pyright: ignore[reportUnusedFunction]
     *,
     log: _Logger = _MODULE_LOG,
     get: Callable[..., Response] = requests_get,
+    limiter: "SecRateLimiter | None" = None,
 ) -> tuple[str, bool, bool] | None:
     """Fetch exhibit content from URL with retry on transient errors.
 
@@ -262,7 +263,12 @@ def _fetch_exhibit_content(  # pyright: ignore[reportUnusedFunction]
         return None
 
     response = sec_get(
-        get, exhibit_url, log=log, headers={"User-Agent": user_agent}, timeout=timeout
+        get,
+        exhibit_url,
+        log=log,
+        limiter=limiter if limiter is not None else _AGREEMENT_FETCH_LIMITER,
+        headers={"User-Agent": user_agent},
+        timeout=timeout,
     )
     content = response.text
     if suffix in {"htm", "html"}:
@@ -632,16 +638,15 @@ class DailyIndexListing:
         rate_limit_max_requests: int = 10,
         rate_limit_window_seconds: float = 1.025,
         rate_limited_get: Callable[..., Response] | None = None,
+        limiter: "SecRateLimiter | None" = None,
     ) -> None:
         self._user_agent = user_agent
         self._session: Session | None = None
         if rate_limited_get is None:
             self._session = Session()
-            rate_limited_get = make_rate_limited_get(
-                self._session,
-                context,
-                SecRateLimiter(rate_limit_max_requests, rate_limit_window_seconds),
-            )
+            if limiter is None:
+                limiter = SecRateLimiter(rate_limit_max_requests, rate_limit_window_seconds)
+            rate_limited_get = make_rate_limited_get(self._session, context, limiter)
         self._get = rate_limited_get
         self._dates_by_quarter: dict[str, frozenset[str]] = {}
 
@@ -883,6 +888,8 @@ def fetch_material_exhibit_links(
     rate_limit_window_seconds: float = 1.025,
     max_workers: int = 4,
     use_keyword_filter: bool = True,
+    *,
+    limiter: SecRateLimiter | None = None,
 ) -> list[ExhibitCandidate]:
     """Fetch exhibit links from filings likely to contain definitive agreements."""
     all_exhibit_candidates: list[ExhibitCandidate] = []
@@ -891,7 +898,8 @@ def fetch_material_exhibit_links(
         f"Generated {len(index_urls)} daily index URLs for {days} days after {start_date}"
     )
 
-    limiter = SecRateLimiter(rate_limit_max_requests, rate_limit_window_seconds)
+    if limiter is None:
+        limiter = SecRateLimiter(rate_limit_max_requests, rate_limit_window_seconds)
     thread_local = threading.local()
     sessions: list[Session] = []
     sessions_lock = threading.Lock()

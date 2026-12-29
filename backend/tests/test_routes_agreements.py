@@ -1523,15 +1523,39 @@ class AgreementRoutesTests(MainRoutesTestCase):
                     stale = self.client.get(path + "superseded")
                     assert_error(self, stale, 503, "service_unavailable")
 
-    def test_deal_previews_reject_unserved_xml_only_on_the_affected_page(self):
+    def test_search_excludes_pending_xml_before_counting_and_paging(self):
+        self._seed_text_search_rows()
+        self.addCleanup(self._clear_text_search_rows)
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            # The old version is verified, but the new one is still pending.
+            conn.execute(text("UPDATE xml SET status = NULL WHERE agreement_uuid = 'a1' AND version = 2"))
+        with self._sqlite_text_search():
+            for endpoint in ("search/agreements", "sections"):
+                for query in ("standard_id=s1", "text_query=termination+fee", "text_query=fee&text_match_mode=all_terms"):
+                    with self.subTest(endpoint=endpoint, query=query):
+                        path = f"/v1/{endpoint}?{query}&page_size=1&count_mode=exact"
+                        for direction in ("asc", "desc"):
+                            first = self.client.get(f"{path}&sort_direction={direction}")
+                            body = first.get_json()
+                            self.assertEqual(first.status_code, 200, body)
+                            self.assertEqual([row["agreement_uuid"] for row in body["results"]], ["a2"])
+                            self.assertEqual(body["total_count"], 1)
+                            self.assertFalse(body["has_next"])
+                        second = self.client.get(f"{path}&page=2")
+                        body = second.get_json()
+                        self.assertEqual(second.status_code, 200, body)
+                        self.assertEqual(body["results"], [])
+                        self.assertEqual(body["total_count"], 1)
+                        if endpoint == "sections":
+                            self.assertEqual(body["total_agreement_count"], 1)
+
+    def test_deal_previews_reject_stale_sections_only_on_the_affected_page(self):
         self._seed_text_search_rows()
         self.addCleanup(self._clear_text_search_rows)
         with self._sqlite_text_search():
-            for state in ("pending", "superseded", "missing"):
+            for state in ("superseded", "missing"):
                 with self.app.app_context(), self.app_module.db.engine.begin() as conn:
-                    if state == "pending":
-                        conn.execute(text("UPDATE xml SET status = NULL WHERE agreement_uuid = 'a1' AND version = 2"))
-                    elif state == "superseded":
+                    if state == "superseded":
                         conn.execute(text("UPDATE xml SET latest = 0, status = 'verified' WHERE agreement_uuid = 'a1'"))
                         conn.execute(text(
                             "INSERT INTO xml (agreement_uuid, xml, version, status, latest) "

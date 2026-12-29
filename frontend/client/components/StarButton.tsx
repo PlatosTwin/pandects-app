@@ -112,7 +112,7 @@ function StarControl({
     ensureProjectsLoaded,
     tags,
     tagCatalog,
-    setFavoriteTags,
+    updateFavoriteTags,
   } = useFavorites();
 
   const [confirming, setConfirming] = useState(false);
@@ -332,12 +332,11 @@ function StarControl({
       return;
     }
     setSavingNote(true);
+    let addedTags = false;
     try {
-      const existingIds = original.tags.map((t) => t.id).sort();
-      const draftSorted = [...draftTagIds].sort();
-      const tagsChanged =
-        existingIds.length !== draftSorted.length ||
-        existingIds.some((v, i) => v !== draftSorted[i]);
+      const existingIds = original.tags.map((tag) => tag.id);
+      const additions = draftTagIds.filter(id => !existingIds.includes(id));
+      const removals = existingIds.filter(id => !draftTagIds.includes(id));
       const patch: Partial<Pick<Favorite, "note" | "project_id">> = {};
       const nextNote = note.trim() || null;
       if (note !== (original.note ?? "") && nextNote !== original.note) patch.note = nextNote;
@@ -367,16 +366,25 @@ function StarControl({
         if (pending && noteDrafts.items.get(original.id) === pending) updateNoteDraft(noteDrafts, original.id);
         if (original.request === openRequest.current) setOriginal({ ...original, ...patch, draft: undefined });
       }
-      if (tagsChanged) {
-        await setFavoriteTags(original.id, draftTagIds);
+      // A Favorites edit can finish after this editor opens. Only apply
+      // changes made here so unrelated additions and removals survive.
+      if (additions.length) {
+        const fresh = await updateFavoriteTags(original.id, additions, "add");
+        addedTags = true;
+        if (removals.length && original.request === openRequest.current) {
+          // If removing tags fails, retry only the remaining edits.
+          setOriginal(current => current && { ...current, tags: fresh });
+          setDraftTagIds(fresh.map(tag => tag.id).filter(id => !removals.includes(id)));
+        }
       }
+      if (removals.length) await updateFavoriteTags(original.id, removals, "remove");
       if (original.request !== openRequest.current) return;
       closeEditor();
       toast({ title: "Saved" });
     } catch {
       if (original.request !== openRequest.current) return;
       toast({
-        title: "Couldn't save",
+        title: addedTags ? "Tags added, but removal failed" : "Couldn't save",
         description: "Please try again.",
         variant: "destructive",
       });
@@ -394,7 +402,7 @@ function StarControl({
     closeEditor,
     draftTagIds,
     draftProjectId,
-    setFavoriteTags,
+    updateFavoriteTags,
     note,
     toast,
   ]);
@@ -492,7 +500,12 @@ function StarControl({
                       if (selected) setDraftTagIds((ids) => ids.includes(id) ? ids : [...ids, id]);
                       else removeDraftTag(id);
                     }}
-                    onTagDeleted={removeDraftTag}
+                    onTagDeleted={(id) => {
+                      if (original.request !== openRequest.current) return;
+                      // Deleting a catalog tag already detached it from this favorite.
+                      setOriginal(current => current && { ...current, tags: current.tags.filter(tag => tag.id !== id) });
+                      removeDraftTag(id);
+                    }}
                     showSelectedTags={false}
                     triggerLabel={draftTagIds.length === 0 ? "Add tags" : "Edit tags"}
                     helperText="Select tags, then save."

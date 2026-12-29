@@ -63,7 +63,6 @@ function renderPage(path: string) {
 
 afterEach(() => {
   cleanup();
-  localStorage.clear();
   document.querySelector('script[data-turnstile="true"]')?.remove();
   vi.unstubAllGlobals();
   vi.resetAllMocks();
@@ -126,7 +125,7 @@ it.each([true, false])("returns from a new verification tab after closing signup
   const next = "/search?mode=deals&year=2024&page=2#results";
   const pending = { status: "verification_required", next_path: next, user };
   const legal = { status: "legal_required", next_path: "/account", user };
-  const verified = { status: "authenticated", next_path: "/account", user };
+  const verified = { status: "authenticated", next_path: next, user };
   api.fetchCaptchaSiteKey.mockResolvedValue({ enabled: false });
   api.signupWithPassword.mockResolvedValue(termsFirst ? legal : pending);
   api.finalizeZitadelWebsiteAuth.mockResolvedValue(termsFirst ? pending : verified);
@@ -149,7 +148,6 @@ it.each([true, false])("returns from a new verification tab after closing signup
   expect(api.completeEmailVerification).toHaveBeenCalledWith({
     user_id: "provider-123", code: "one-time-code", next: "/account",
   });
-  expect(localStorage.getItem("pandects.verificationReturn")).toBeNull();
 });
 
 it("requires a fresh CAPTCHA token after a failed signup", async () => {

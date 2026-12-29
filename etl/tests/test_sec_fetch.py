@@ -290,11 +290,19 @@ class ExhibitFetchTests(unittest.TestCase):
     def test_reads_html_and_text_and_logs_retries_to_the_given_log(self) -> None:
         log = _FakeLog()
         http = _FakeHttp(_response(503), _response(text="<p>x</p>"), _response(text="plain"))
+        staging = _CountingLimiter()
+        standalone = _CountingLimiter()
 
-        with patch.object(sec_fetch.time, "sleep") as sleep, patch("builtins.print") as printed:
-            html = _fetch_exhibit_content(_URL, "ua", log=log, get=http.get)
+        with (
+            patch.object(sec_fetch, "_AGREEMENT_FETCH_LIMITER", standalone),
+            patch.object(sec_fetch.time, "sleep") as sleep,
+            patch("builtins.print") as printed,
+        ):
+            html = _fetch_exhibit_content(_URL, "ua", log=log, get=http.get, limiter=staging)
             text = _fetch_exhibit_content("https://www.sec.gov/a/ex2.txt", "ua", log=log, get=http.get)
 
+        self.assertEqual(staging.acquired, 2)
+        self.assertEqual(standalone.acquired, 1)
         self.assertEqual(html, ("<p>x</p>", False, True))
         self.assertEqual(text, ("plain", True, False))
         self.assertEqual(http.calls[0][1], {"headers": {"User-Agent": "ua"}, "timeout": 25.0})

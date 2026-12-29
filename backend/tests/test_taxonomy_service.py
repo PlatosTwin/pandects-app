@@ -37,17 +37,22 @@ class TaxonomyServiceTests(MainDbTestCase):
                 "INSERT INTO agreements (agreement_uuid, filing_date, target, acquirer, verified, gated, url) VALUES "
                 "('a1', '2020-01-01', 'T1', 'A1', 1, 0, 'http://example.com/a1'), "
                 "('a2', '2021-01-01', 'T2', 'A2', 0, NULL, 'http://example.com/a2'), "
-                "('a3', '2022-01-01', 'T3', 'A3', 0, 1, 'http://example.com/a3')",
+                "('a3', '2022-01-01', 'T3', 'A3', 0, 1, 'http://example.com/a3'), "
+                "('a4', '2023-01-01', 'T4', 'A4', 1, 0, 'http://example.com/a4'), "
+                "('a5', '2024-01-01', 'T5', 'A5', 1, 0, 'http://example.com/a5')",
                 "INSERT INTO xml (agreement_uuid, xml, version, status, latest) VALUES "
                 "('a1', '<document/>', 1, 'verified', 1), ('a2', '<document/>', 1, 'verified', 1), "
-                "('a3', '<document/>', 1, 'verified', 1)",
+                "('a3', '<document/>', 1, 'verified', 1), "
+                "('a4', '<document/>', 1, 'verified', 0), ('a4', '<document/>', 2, NULL, 1)",
                 # s1 carries two leaves under one L2: the L2/L1 counts must not double it.
                 "INSERT INTO latest_sections_search_standard_ids (standard_id, section_uuid, agreement_uuid) VALUES "
                 "('t1.fees.co', 's1', 'a1'), ('t1.fees.rev', 's1', 'a1'), "
                 "('t1.fees.co', 's2', 'a2'), ('t1.fees', 's3', 'a2'), "
                 "('d1.ns.fo', 's4', 'a2'), "
                 # a3 is gated and unverified: search hides it, so counts must too.
-                "('t1.fees.co', 's5', 'a3'), ('d1.ns.fo', 's5', 'a3')",
+                "('t1.fees.co', 's5', 'a3'), ('d1.ns.fo', 's5', 'a3'), "
+                # a4 has pending XML and a5 has no XML. Both still have indexed labels.
+                "('t1.fees.rev', 's6', 'a4'), ('t1.fees.rev', 's7', 'a5')",
                 "INSERT INTO sections (agreement_uuid, section_uuid, xml_version, xml_content) VALUES "
                 "('a1', 's1', 1, '<section/>'), ('a2', 's2', 1, '<section/>'), "
                 "('a3', 's5', 1, '<section/>'), ('a2', 'old', 0, '<section/>')",
@@ -125,14 +130,14 @@ class TaxonomyServiceTests(MainDbTestCase):
             )
         self.assertEqual(mcp_tree, rest_tree)
 
-    def test_section_counts_roll_up_distinct_sections_and_skip_gated(self):
+    def test_section_counts_roll_up_distinct_sections_and_skip_unserved_agreements(self):
         res = self.app.test_client().get("/v1/taxonomy/counts")
         self.assertEqual(res.status_code, 200)
         self.assertEqual(
             res.get_json()["counts"],
             {
                 "t1.fees.co": 2,  # s1, s2 (s5 is gated)
-                "t1.fees.rev": 1,
+                "t1.fees.rev": 1,  # s1 (s6 and s7 have no verified current XML)
                 "t1.fees": 3,  # s1 once, s2, and s3 tagged on the L2 itself
                 "t1": 3,
                 "d1.ns.fo": 1,

@@ -22,7 +22,6 @@ import {
 } from "@/lib/auth-api";
 import { navigateToNextPath, nextPathRequiresDocumentNavigation, safeNextPath } from "@/lib/auth-next";
 import { setSessionToken } from "@/lib/auth-session";
-import { rememberVerificationReturn } from "@/lib/verification-return";
 import { authSessionTransport } from "@/lib/auth-transport";
 import { prewarmAuthBackend, withAuthWakeRetry } from "@/lib/auth-wake";
 import { errorMessage } from "@/lib/api/client";
@@ -153,7 +152,6 @@ export function AccountAccess({ signup }: { signup: boolean }) {
         return;
       }
       if (result.status === "verification_required") {
-        rememberVerificationReturn(result.user.id, nextPath);
         setState({
           kind: "verify",
           email: result.user.email,
@@ -193,7 +191,6 @@ export function AccountAccess({ signup }: { signup: boolean }) {
         docs: ["tos", "privacy", "license"],
       });
       if (result.status === "verification_required") {
-        rememberVerificationReturn(result.user.id, nextPath);
         setState({
           kind: "verify",
           email: state.email,

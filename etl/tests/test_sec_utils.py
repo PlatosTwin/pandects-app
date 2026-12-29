@@ -182,7 +182,7 @@ class ContactInRequestTests(unittest.TestCase):
             patch("etl.domain.a_staging._fetch_exhibit_content", return_value=None) as fetch,
         ):
             self.assertIsNone(fetch_document_signature(_URL))
-        fetch.assert_called_once_with(_URL, user_agent="Pandects sec-test@example.com")
+        fetch.assert_called_once_with(_URL, user_agent="Pandects sec-test@example.com", limiter=None)
 
     def test_training_data_fetch_sends_the_contact_user_agent(self) -> None:
         response = SimpleNamespace(

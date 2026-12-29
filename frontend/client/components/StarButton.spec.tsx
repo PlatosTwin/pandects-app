@@ -4,7 +4,7 @@ import { useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { FavoritesProvider } from "@/contexts/FavoritesContext";
+import { FavoritesProvider, useFavorites } from "@/contexts/FavoritesContext";
 import * as favoritesApi from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
 import { SectionActions } from "./reader/SectionActions";
@@ -26,8 +26,9 @@ vi.mock("@/lib/favorites-api", async (importOriginal) => ({
   listFavoriteProjects: vi.fn(async () => []),
   listTags: vi.fn(),
   createTag: vi.fn(),
+  deleteTag: vi.fn(),
   getFavoriteTags: vi.fn(),
-  setFavoriteTags: vi.fn(),
+  bulkUpdateFavoriteTags: vi.fn(),
   patchFavorite: vi.fn(),
   upsertFavorite: vi.fn(),
   deleteFavorite: vi.fn(),
@@ -62,7 +63,9 @@ beforeEach(() => {
   api.listFavorites.mockResolvedValue([existing]);
   api.listTags.mockResolvedValue(existing.tags);
   api.getFavoriteTags.mockResolvedValue(existing.tags);
-  api.setFavoriteTags.mockResolvedValue([]);
+  api.bulkUpdateFavoriteTags.mockImplementation(async (favorite_ids, tag_ids, action) => ({
+    favorite_ids, tag_ids, action, updated: 1, tags_by_favorite: { f: [] },
+  }));
   api.patchFavorite.mockResolvedValue({ favorite: existing });
 });
 afterEach(cleanup);
@@ -114,7 +117,7 @@ it("keeps a saved tag removal when a swatch read finishes late", async () => {
   editStar();
   fireEvent.click(await screen.findByLabelText("Remove tag Compare"));
   fireEvent.click(screen.getByText("Save"));
-  await waitFor(() => expect(api.setFavoriteTags).toHaveBeenCalledWith("f", []));
+  await waitFor(() => expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledWith(["f"], ["t"], "remove"));
   await act(async () => finish());
   expect(client.getQueryData([...keys.favorites.swatches("u1"), "f"])).toEqual([]);
   expect(screen.queryByLabelText("Tags: Compare")).toBeNull();
@@ -142,7 +145,7 @@ it("ignores a previous account's late swatches for the same star", async () => {
   expect(screen.queryByLabelText("Tags: Compare")).toBeNull();
 });
 
-function showBothEditors() {
+function showBothEditors(editNote = true) {
   let stored = existing;
   api.listFavorites.mockImplementation(async () => [stored]);
   api.patchFavorite.mockImplementation(async (_, patch) => {
@@ -151,13 +154,14 @@ function showBothEditors() {
   });
   function Editors() {
     const [reader, setReader] = useState(false);
+    const { setFavoriteTagsCache } = useFavorites();
     return (
       <>
         <button onClick={() => setReader(!reader)}>{reader ? "Favorites" : "Reader"}</button>
         {reader ? <StarButton itemType="section" itemUuid="s" /> : (
           <FavoriteRow
             userId={mocks.userId} fav={stored} agreement={null} sectionDetails={null}
-            selected={false} onSelectChange={vi.fn()} onTagDeleted={vi.fn()} onTagsChanged={vi.fn()}
+            selected={false} onSelectChange={vi.fn()} onTagDeleted={vi.fn()} onTagsChanged={setFavoriteTagsCache}
           />
         )}
       </>
@@ -170,10 +174,88 @@ function showBothEditors() {
     </QueryClientProvider>
   );
   const view = render(tree());
-  fireEvent.click(screen.getByLabelText("Edit note"));
-  fireEvent.change(screen.getByRole("textbox"), { target: { value: "Original draft" } });
+  if (editNote) {
+    fireEvent.click(screen.getByLabelText("Edit note"));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Original draft" } });
+  }
   return () => view.rerender(tree());
 }
+
+const review: favoritesApi.FavoriteTag = { id: "r", name: "Review", color: "amber" };
+
+it("preserves a Favorites tag added while the reader opens an older copy", async () => {
+  api.listTags.mockResolvedValue([...existing.tags, review]);
+  let finish!: () => void;
+  let stored = existing.tags;
+  api.bulkUpdateFavoriteTags.mockImplementationOnce((favorite_ids, tag_ids, action) => new Promise(resolve => {
+    finish = () => {
+      stored = [...stored, review];
+      resolve({ favorite_ids, tag_ids, action, updated: 1, tags_by_favorite: { f: stored } });
+    };
+  })).mockImplementationOnce(async (favorite_ids, tag_ids, action) => {
+    stored = stored.filter(tag => !tag_ids.includes(tag.id));
+    return { favorite_ids, tag_ids, action, updated: 1, tags_by_favorite: { f: stored } };
+  });
+  showBothEditors(false);
+  fireEvent.click(screen.getByText("Edit tags"));
+  fireEvent.click(await screen.findByRole("button", { name: "Review" }));
+  await waitFor(() => expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledOnce());
+  fireEvent.click(screen.getByText("Done"));
+  fireEvent.click(screen.getByText("Reader"));
+  editStar();
+  const remove = await screen.findByLabelText("Remove tag Compare");
+  await act(async () => finish());
+  await screen.findByLabelText("Tags: Compare, Review");
+  fireEvent.click(remove);
+  fireEvent.click(screen.getByText("Save"));
+  await screen.findByLabelText("Tags: Review");
+  expect(stored).toEqual([review]);
+  expect(api.bulkUpdateFavoriteTags.mock.calls).toEqual([
+    [["f"], ["r"], "add"],
+    [["f"], ["t"], "remove"],
+  ]);
+});
+
+it("retries just the removal after adding a tag and keeps other edits from the response", async () => {
+  const other: favoritesApi.FavoriteTag = { id: "o", name: "Other", color: "green" };
+  api.listTags.mockResolvedValue([...existing.tags, review, other]);
+  api.bulkUpdateFavoriteTags.mockResolvedValueOnce({
+    action: "add", favorite_ids: ["f"], tag_ids: ["r"], updated: 1,
+    tags_by_favorite: { f: [...existing.tags, review, other] },
+  }).mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({
+    action: "remove", favorite_ids: ["f"], tag_ids: ["t"], updated: 1,
+    tags_by_favorite: { f: [review, other] },
+  });
+  show();
+  editStar();
+  fireEvent.click(await screen.findByText("Edit tags"));
+  fireEvent.click(await screen.findByRole("button", { name: "Review" }));
+  fireEvent.click(screen.getByText("Done"));
+  fireEvent.click(screen.getByLabelText("Remove tag Compare"));
+  fireEvent.click(screen.getByText("Save"));
+  await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: "destructive" })));
+  expect(screen.getByLabelText("Remove tag Other")).toBeTruthy();
+  fireEvent.click(screen.getByText("Save"));
+  await screen.findByLabelText("Tags: Review, Other");
+  expect(api.bulkUpdateFavoriteTags.mock.calls).toEqual([
+    [["f"], ["r"], "add"],
+    [["f"], ["t"], "remove"],
+    [["f"], ["t"], "remove"],
+  ]);
+});
+
+it("does not detach a catalog tag again after deleting it from the editor", async () => {
+  api.deleteTag.mockResolvedValueOnce(undefined);
+  show();
+  editStar();
+  fireEvent.click(await screen.findByText("Edit tags"));
+  fireEvent.click(await screen.findByLabelText("Delete tag Compare"));
+  fireEvent.click(screen.getByRole("button", { name: "Delete tag" }));
+  await waitFor(() => expect(screen.queryByLabelText("Remove tag Compare")).toBeNull());
+  fireEvent.click(screen.getByText("Save"));
+  await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith({ title: "Saved" }));
+  expect(api.bulkUpdateFavoriteTags).not.toHaveBeenCalled();
+});
 
 it("keeps the Favorites draft on star cancel and retires it once the note saves even if tags fail", async () => {
   showBothEditors();
@@ -187,7 +269,7 @@ it("keeps the Favorites draft on star cancel and retires it once the note saves 
   fireEvent.click(screen.getByText("Reader"));
   editStar();
   fireEvent.change(await screen.findByDisplayValue("Original draft"), { target: { value: "Final note" } });
-  api.setFavoriteTags.mockRejectedValueOnce(new Error("offline"));
+  api.bulkUpdateFavoriteTags.mockRejectedValueOnce(new Error("offline"));
   fireEvent.click(screen.getByLabelText("Remove tag Compare"));
   fireEvent.click(screen.getByText("Save"));
   await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: "destructive" })));
@@ -278,7 +360,7 @@ it("preserves a saved note when editing tags before the star lookup finishes", a
   expect(api.upsertFavorite).not.toHaveBeenCalled();
   fireEvent.click(await screen.findByRole("button", { name: "Remove tag Compare" }));
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  await waitFor(() => expect(api.setFavoriteTags).toHaveBeenCalledWith("f", []));
+  await waitFor(() => expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledWith(["f"], ["t"], "remove"));
   expect(api.patchFavorite).not.toHaveBeenCalled();
 });
 
@@ -293,7 +375,7 @@ it("clears an existing note only on request and leaves the project and tags unto
   expect(api.patchFavorite).not.toHaveBeenCalled();
   fireEvent.keyDown(note, { key: "Enter" });
   await waitFor(() => expect(api.patchFavorite).toHaveBeenCalledWith("f", { note: null }));
-  expect(api.setFavoriteTags).not.toHaveBeenCalled();
+  expect(api.bulkUpdateFavoriteTags).not.toHaveBeenCalled();
 });
 
 async function startTag(name: string) {
@@ -323,12 +405,15 @@ it("waits for a new tag after Done before saving with the button or Enter", asyn
   expect(screen.getByRole("button", { name: "Save" })).toHaveProperty("disabled", true);
   fireEvent.keyDown(note, { key: "Enter" });
   expect(api.patchFavorite).not.toHaveBeenCalled();
-  expect(api.setFavoriteTags).not.toHaveBeenCalled();
+  expect(api.bulkUpdateFavoriteTags).not.toHaveBeenCalled();
   await act(async () => creation.finish("new"));
   expect(await screen.findByRole("button", { name: "Remove tag Review" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Remove tag Compare" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  await waitFor(() => expect(api.setFavoriteTags).toHaveBeenCalledExactlyOnceWith("f", ["new"]));
+  await waitFor(() => expect(api.bulkUpdateFavoriteTags.mock.calls).toEqual([
+    [["f"], ["new"], "add"],
+    [["f"], ["t"], "remove"],
+  ]));
   expect(api.patchFavorite).toHaveBeenCalledExactlyOnceWith("f", { note: "Updated note" });
 });
 
@@ -345,7 +430,7 @@ it("ignores a canceled editor's late tag without unlocking a newer draft", async
   expect(screen.getByRole("button", { name: "Save" })).toHaveProperty("disabled", true);
   await act(async () => current.finish("new"));
   fireEvent.keyDown(screen.getByRole("textbox", { name: "Favorite note" }), { key: "Enter" });
-  await waitFor(() => expect(api.setFavoriteTags).toHaveBeenCalledExactlyOnceWith("f", ["t", "new"]));
+  await waitFor(() => expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledExactlyOnceWith(["f"], ["new"], "add"));
 });
 
 it("can still save the note if tag creation fails", async () => {
@@ -357,7 +442,7 @@ it("can still save the note if tag creation fails", async () => {
   await act(async () => creation.fail());
   fireEvent.keyDown(note, { key: "Enter" });
   await waitFor(() => expect(api.patchFavorite).toHaveBeenCalledWith("f", { note: "Keep this draft" }));
-  expect(api.setFavoriteTags).not.toHaveBeenCalled();
+  expect(api.bulkUpdateFavoriteTags).not.toHaveBeenCalled();
 });
 
 it("does not create or overwrite a favorite if its details fail to load", async () => {
@@ -371,7 +456,7 @@ it("does not create or overwrite a favorite if its details fail to load", async 
 });
 
 it("keeps the draft on a failed tag save and retries only the unfinished edit", async () => {
-  api.setFavoriteTags.mockRejectedValueOnce(new Error("offline"));
+  api.bulkUpdateFavoriteTags.mockRejectedValueOnce(new Error("offline"));
   show();
   editStar();
   const note = await screen.findByDisplayValue(existing.note!);
@@ -382,7 +467,7 @@ it("keeps the draft on a failed tag save and retries only the unfinished edit", 
   expect(screen.getByDisplayValue("Recheck at signing.")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith({ title: "Saved" }));
-  expect(api.setFavoriteTags).toHaveBeenCalledTimes(2);
+  expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledTimes(2);
   expect(api.patchFavorite).toHaveBeenCalledExactlyOnceWith("f", { note: "Recheck at signing." });
 });
 

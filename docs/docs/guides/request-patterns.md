@@ -106,7 +106,7 @@ Use `page` on both search endpoints. To search tax clauses, use `/v1/tax-clauses
 
 Keep the filters, sort order, and page size fixed. While `has_next` is true, pass `next_num` as `page`. With `text_query`, page 100 is the last page you can request. If more results remain, split the search into filing date ranges or use the [bulk download](https://pandects.org/bulk-data). Each range includes `filed_after` and excludes `filed_before`.
 
-`total_count` counts agreements on `/v1/search/agreements` and sections on `/v1/sections`. Even with `count_mode=exact`, check `total_count_is_approximate`. If `count_metadata.method` is `filtered_lower_bound`, report the total as a minimum.
+`total_count` counts agreements on `/v1/search/agreements` and sections on `/v1/sections`. Both searches require the agreement's latest XML to be verified. Even with `count_mode=exact`, check `total_count_is_approximate`. If `count_metadata.method` is `filtered_lower_bound`, report the total as a minimum.
 
 For a [list of agreements](../pandects/list-agreements.api.mdx) without a clause or text search, use `/v1/agreements`. Pass `next_cursor` as `cursor` while `has_next` is true. This endpoint accepts up to 100 rows per page. Use `/v1/search/agreements` for `standard_id` or `text_query`.
 

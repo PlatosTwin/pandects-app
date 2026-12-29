@@ -20,9 +20,7 @@ from sqlalchemy import (
     Numeric,
     and_,
     cast as sql_cast,
-    exists,
     func,
-    literal,
     not_,
     or_,
     select,
@@ -154,26 +152,23 @@ def agreement_is_public_eligible_expr(
 def ineligible_agreement_uuids_query(
     agreement_uuid_column: Any,
     agreements: _PublicEligibleAgreementModel,
-) -> Any | None:
-    """Find ineligible agreements that still have rows in the section index.
+) -> Any:
+    """Probe for unserved agreements still present in the section or label index.
 
-    Do not inline it as an ``agreement_uuid NOT IN (subquery)`` predicate instead:
-    that forces a row lookup for ``agreement_uuid`` on every candidate row, which
-    turns covering-index counts (price buckets, deal-type filters) into full table
-    scans (on the local DB, ~0.05-0.3s became ~2s per uncached ``/v1/sections``
-    request). Probe once and pass the returned IDs to search as a literal NOT IN.
+    Keep the XML join out of section counts. Checking each candidate section
+    against a subquery prevents covering-index counts in MariaDB.
     """
-    columns = agreements.__table__.c
-    if columns.get("gated") is None and columns.get("status") is None:
-        return None
-    keyed_table = agreement_uuid_column.table
-    return select(agreements.agreement_uuid).where(
-        not_(agreement_is_public_eligible_expr(agreements)),
-        exists(
-            select(literal(1))
-            .select_from(keyed_table)
-            .where(agreement_uuid_column == agreements.agreement_uuid)
-        ),
+    # Request schemas also import the filter constants before database setup.
+    from backend.models.main_db import XML, agreement_latest_xml_join_condition
+
+    indexed = select(agreement_uuid_column).where(agreement_uuid_column == agreements.agreement_uuid)
+    return (
+        select(agreements.agreement_uuid)
+        .outerjoin(XML, agreement_latest_xml_join_condition())
+        .where(
+            or_(not_(agreement_is_public_eligible_expr(agreements)), XML.agreement_uuid.is_(None)),
+            indexed.exists(),
+        )
     )
 
 

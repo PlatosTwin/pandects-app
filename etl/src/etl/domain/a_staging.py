@@ -22,6 +22,7 @@ from etl.domain.staging_dedupe import (
 )
 from etl.utils.sec_fetch import (
     ExhibitCandidate,
+    SecRateLimiter,
     _Context,  # pyright: ignore[reportPrivateUsage]
     _fetch_exhibit_content,  # pyright: ignore[reportPrivateUsage]
     fetch_material_exhibit_links,
@@ -84,6 +85,9 @@ class StagingFetchSettings:
     max_workers: int
     use_keyword_filter: bool
 
+    def make_limiter(self) -> SecRateLimiter:
+        return SecRateLimiter(self.rate_limit_max_requests, self.rate_limit_window_seconds)
+
 
 @dataclass(frozen=True)
 class ExhibitSignature:
@@ -144,7 +148,7 @@ def _compute_content_fingerprint(rendered_text: str) -> str:
 
 
 def fetch_document_signature(
-    exhibit_url: str, *, user_agent: str | None = None
+    exhibit_url: str, *, user_agent: str | None = None, limiter: SecRateLimiter | None = None
 ) -> tuple[DocumentSignature, CoverIdentity] | None:
     """Fetch a document and compute its full-text signature and cover identity.
 
@@ -153,7 +157,7 @@ def fetch_document_signature(
     Without user_agent, it reads the SEC contact setting (sec_user_agent).
     """
     fetch_result = _fetch_exhibit_content(
-        exhibit_url, user_agent=sec_user_agent() if user_agent is None else user_agent
+        exhibit_url, user_agent=sec_user_agent() if user_agent is None else user_agent, limiter=limiter
     )
     if fetch_result is None:
         return None
@@ -209,6 +213,7 @@ def classify_exhibit_candidates(
     fetch_settings: StagingFetchSettings,
     *,
     days_override: int | None = None,
+    limiter: SecRateLimiter | None = None,
 ) -> list[AgreementCandidateResult]:
     """
     Fetch and classify all exhibit candidates from SEC indexes.
@@ -224,13 +229,14 @@ def classify_exhibit_candidates(
         raise ValueError("days_override is required for classify_exhibit_candidates.")
     days_to_fetch = days_override
     user_agent = sec_user_agent()
+    if limiter is None:
+        limiter = fetch_settings.make_limiter()
     exhibit_candidates = fetch_material_exhibit_links(
         start_date=start_date,
         days=days_to_fetch,
         user_agent=user_agent,
         context=context,
-        rate_limit_max_requests=fetch_settings.rate_limit_max_requests,
-        rate_limit_window_seconds=fetch_settings.rate_limit_window_seconds,
+        limiter=limiter,
         max_workers=fetch_settings.max_workers,
         use_keyword_filter=fetch_settings.use_keyword_filter,
     )
@@ -258,7 +264,7 @@ def classify_exhibit_candidates(
         if cached is None:
             try:
                 fetch_result = _fetch_exhibit_content(
-                    candidate.exhibit_url, user_agent=user_agent, log=context.log
+                    candidate.exhibit_url, user_agent=user_agent, log=context.log, limiter=limiter
                 )
             except Exception as e:
                 # A refusal or a failure after retries fails the day, so the
@@ -361,6 +367,7 @@ def fetch_new_filings_sec_index(
     *,
     days_override: int | None = None,
     defer_dedupe: bool = False,
+    limiter: SecRateLimiter | None = None,
 ) -> list[StagedFiling]:
     """
     Fetch agreement candidates from SEC indexes and filter using the exhibit classifier.
@@ -385,6 +392,7 @@ def fetch_new_filings_sec_index(
         start_date=start_date,
         fetch_settings=fetch_settings,
         days_override=days_override,
+        limiter=limiter,
     )
 
     # Filter to M&A candidates only

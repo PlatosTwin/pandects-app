@@ -70,6 +70,7 @@ from etl.utils.sec_fetch import (
     SecDailyIndexUnavailable,
     SecFetchError,
     SecIndexListingUnavailable,
+    SecRateLimiter,
     daily_index_listing_url,
     next_quarter_start,
     sec_fetch_error_for,
@@ -519,6 +520,7 @@ def _retry_pending_signatures(
     engine: Engine,
     schema: str,
     user_agent: str,
+    limiter: SecRateLimiter,
 ) -> None:
     """Retry signature computation for candidates recorded in pending state.
 
@@ -541,7 +543,7 @@ def _retry_pending_signatures(
                 clear_pending(conn, schema, [entry.agreement_uuid])
             continue
         try:
-            result = fetch_document_signature(entry.url, user_agent=user_agent)
+            result = fetch_document_signature(entry.url, user_agent=user_agent, limiter=limiter)
         except Exception as exc:
             error = sec_fetch_error_for(entry.url, exc)
             context.log.warning(
@@ -741,17 +743,6 @@ def _latest_sec_index_date_available(today: date | None = None) -> date:
     return reference_date - timedelta(days=1)
 
 
-def _make_daily_index_listing(
-    context: _DagsterContextAdapter, pipeline_config: PipelineConfig, user_agent: str
-) -> DailyIndexListing:
-    return DailyIndexListing(
-        user_agent,
-        context,
-        rate_limit_max_requests=pipeline_config.staging_rate_limit_max_requests,
-        rate_limit_window_seconds=pipeline_config.staging_rate_limit_window_seconds,
-    )
-
-
 def _decide_missing_index_day(
     listing: DailyIndexListing, index_date: date, latest_expected_index_date: date
 ) -> str | SecIndexListingUnavailable:
@@ -864,6 +855,8 @@ def _run_staging(
         max_workers=pipeline_config.staging_max_workers,
         use_keyword_filter=pipeline_config.staging_use_keyword_filter,
     )
+    # The SEC request window spans index days, exhibit downloads and retries.
+    limiter = fetch_settings.make_limiter()
 
     days_to_fetch = max(0, (target_date - last_run.date()).days)
     if days_to_fetch == 0:
@@ -921,6 +914,7 @@ def _run_staging(
                         context=staging_context,
                         start_date=start_date_for_fetch,
                         fetch_settings=fetch_settings,
+                        limiter=limiter,
                         days_override=1,
                         # A later day's filing may conflict with one member of a daily match.
                         # Keep each signature until the corpus comparison can check all pairs.
@@ -943,9 +937,7 @@ def _run_staging(
                         )
                         break
                     if daily_index_listing is None:
-                        daily_index_listing = _make_daily_index_listing(
-                            staging_context, pipeline_config, user_agent
-                        )
+                        daily_index_listing = DailyIndexListing(user_agent, staging_context, limiter=limiter)
                     decision = _decide_missing_index_day(
                         daily_index_listing, index_date, latest_expected_index_date
                     )
@@ -1036,7 +1028,7 @@ def _run_staging(
         # EDGAR retry fetches run outside any write transaction; the
         # reconciliation pass itself is one transaction and scopes itself from
         # the persisted reconciled_at flag (not the in-memory ingest list).
-        _retry_pending_signatures(context, engine, schema, user_agent)
+        _retry_pending_signatures(context, engine, schema, user_agent, limiter)
         with engine.begin() as conn:
             _, deleted_uuids = _reconcile_corpus_duplicates(context, conn, schema)
             if logical_run_id is None:

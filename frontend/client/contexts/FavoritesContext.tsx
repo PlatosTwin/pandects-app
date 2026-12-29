@@ -16,6 +16,7 @@ import { IS_SERVER_RENDER } from "@/lib/query-client";
 import { updateFavoriteList } from "@/lib/update-favorite-list";
 import { favoriteKeys } from "@/lib/favorites-query-keys";
 import {
+  bulkUpdateFavoriteTags,
   createProject as apiCreateProject,
   createTag as apiCreateTag,
   deleteFavorite as apiDeleteFavorite,
@@ -26,7 +27,6 @@ import {
   listTags as apiListTags,
   patchProject as apiPatchProject,
   patchTag as apiPatchTag,
-  setFavoriteTags as apiSetFavoriteTags,
   upsertFavorite as apiUpsertFavorite,
   type Favorite,
   type FavoriteProject,
@@ -101,9 +101,10 @@ interface FavoritesContextValue {
   removeTag: (id: string) => Promise<void>;
   // Per-favorite tag cache
   setFavoriteTagsCache: (favoriteId: string, tags: FavoriteTag[]) => void;
-  setFavoriteTags: (
+  updateFavoriteTags: (
     favoriteId: string,
     tagIds: string[],
+    action: "add" | "remove",
   ) => Promise<FavoriteTag[]>;
 }
 
@@ -407,10 +408,11 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   );
 
   // --- Per-favorite tags ---
-  const setFavoriteTags = useCallback(
-    async (favoriteId: string, tagIds: string[]) => {
+  const updateFavoriteTags = useCallback(
+    async (favoriteId: string, tagIds: string[], action: "add" | "remove") => {
       if (activeRequests.current !== requests) return [];
-      const fresh = await apiSetFavoriteTags(favoriteId, tagIds);
+      const { tags_by_favorite } = await bulkUpdateFavoriteTags([favoriteId], tagIds, action);
+      const fresh = tags_by_favorite[favoriteId];
       setFavoriteTagsCache(favoriteId, fresh);
       refreshList();
       return fresh;
@@ -440,7 +442,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
       updateTag,
       removeTag,
       setFavoriteTagsCache,
-      setFavoriteTags,
+      updateFavoriteTags,
     }),
     [
       requests,
@@ -463,7 +465,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
       updateTag,
       removeTag,
       setFavoriteTagsCache,
-      setFavoriteTags,
+      updateFavoriteTags,
     ],
   );
 

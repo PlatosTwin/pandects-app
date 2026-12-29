@@ -62,7 +62,7 @@ interface Case {
   name: string;
   call: (api: FavoritesApi) => Promise<unknown>;
   url: string;
-  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  method: "GET" | "POST" | "PATCH" | "DELETE";
   body?: unknown;
 }
 
@@ -186,13 +186,6 @@ const CASES: Case[] = [
     call: (a) => a.deleteTag("t1"),
     url: "v1/me/tags/t1",
     method: "DELETE",
-  },
-  {
-    name: "setFavoriteTags",
-    call: (a) => a.setFavoriteTags("f1", ["t1"]),
-    url: "v1/me/favorites/f1/tags",
-    method: "PUT",
-    body: { tag_ids: ["t1"] },
   },
   {
     name: "getFavoriteTags",

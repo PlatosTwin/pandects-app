@@ -433,7 +433,16 @@ unreleased:
     The monetary_values field keeps groups of three digits when a line
     break interrupts an amount. It also recognizes Canadian dollar prefixes
     such as Cdn.$. Earlier versions could report only the leading digits
-    or omit the currency prefix.
+    or omit the currency prefix. Dates and separate share counts no
+    longer become part of the dollar amount.
+- type: api
+  severity: notable
+  summary: 'Exclude agreements without current verified XML before counting search results.'
+  details: >
+    REST and MCP searches check agreement eligibility before pagination.
+    This keeps a pending document on a later page from inflating the exact
+    total on the first page while the search index updates.
+  tables: [agreements, xml, latest_sections_search]
 
 releases:
 - version: '2026-12-26'

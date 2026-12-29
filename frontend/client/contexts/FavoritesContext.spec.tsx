@@ -28,7 +28,7 @@ vi.mock("@/lib/favorites-api", async (importOriginal) => {
     createTag: vi.fn(),
     patchTag: vi.fn(),
     deleteTag: vi.fn(),
-    setFavoriteTags: vi.fn(),
+    bulkUpdateFavoriteTags: vi.fn(),
   };
 });
 
@@ -90,6 +90,27 @@ beforeEach(() => {
 });
 
 describe("FavoritesContext star flow", () => {
+  it("does not continue a split tag edit after switching accounts", async () => {
+    const client = new QueryClient();
+    const { result, rerender } = renderHook(() => useFavorites(), { wrapper: createWrapper(client) });
+    const { updateFavoriteTags } = result.current;
+    let finish!: () => void;
+    api.bulkUpdateFavoriteTags.mockReturnValueOnce(new Promise(resolve => {
+      finish = () => resolve({
+        action: "add", favorite_ids: ["fav-1"], tag_ids: ["tag-1"], updated: 1,
+        tags_by_favorite: { "fav-1": [makeTag()] },
+      });
+    }));
+    const adding = updateFavoriteTags("fav-1", ["tag-1"], "add");
+    mockUseAuth.mockReturnValue({ user: { id: "user-2" } });
+    rerender();
+    finish();
+    await adding;
+    await updateFavoriteTags("fav-1", ["old"], "remove");
+    expect(api.bulkUpdateFavoriteTags).toHaveBeenCalledExactlyOnceWith(["fav-1"], ["tag-1"], "add");
+    expect(client.getQueryData(swatchKey)).toBeUndefined();
+  });
+
   it.each(["list", "excerpts"] as const)("shows a new excerpt after navigation to %s during save", async (view) => {
     const client = new QueryClient();
     const { result } = renderHook(() => useFavorites(), { wrapper: createWrapper(client) });

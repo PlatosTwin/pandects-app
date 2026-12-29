@@ -2937,6 +2937,15 @@ class McpTests(McpFixtureCase):
             (["$1,000", "$5.50", "5 million dollars"], False),
         )
 
+    def test_monetary_extraction_separates_grouped_quantities_and_dates(self):
+        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation as amounts
+
+        for quantity in ("100,000 shares", "250,000,000 warrants", "125,000.50 units", "120 days"):
+            with self.subTest(quantity=quantity):
+                self.assertEqual(amounts(f"A fee of $2,000,000, {quantity} and 200 options."), (["$2,000,000"], False))
+        self.assertEqual(amounts("In 2020, 500 million dollars."), (["500 million dollars"], False))
+        self.assertEqual(amounts("Pay $1250 and $2, 345,678.90."), (["$1250", "$2, 345,678.90"], False))
+
     def test_search_sections_inline_snippet_avoids_second_round_trip(self):
         res = self._call_tool(
             "search_sections",
@@ -3939,7 +3948,29 @@ class McpTests(McpFixtureCase):
                 self.assertEqual(summary["agreements"], search["total_agreement_count"])
                 self.assertEqual(summary["pages"], 5)
 
-    def test_search_rejects_indexed_sections_from_an_unserved_xml_version(self):
+    def test_invalid_xml_is_excluded_from_summary_and_search_totals(self):
+        def set_status(status: str) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(text("UPDATE xml SET status = :status WHERE agreement_uuid = 'a1'"), {"status": status})
+
+        self.addCleanup(set_status, "verified")
+        set_status("invalid")
+        summary = self._call_tool("get_agreements_summary", {}).get_json()["result"]["structuredContent"]
+        self.assertEqual(summary["agreements"], 1)
+        self.assertEqual(summary["sections"], 1)
+        for tool in ("search_agreements", "search_sections"):
+            with self.subTest(tool=tool):
+                args: dict[str, object] = {"standard_id": ["2.1"], "page_size": 1}
+                if tool == "search_sections":
+                    args["count_mode"] = "exact"
+                body = self._call_tool(tool, args).get_json()["result"]["structuredContent"]
+                self.assertEqual(body["total_count"], 1)
+                self.assertFalse(body["has_next"])
+                self.assertEqual([row["agreement_uuid"] for row in body["results"]], ["a2"])
+                if tool == "search_sections":
+                    self.assertEqual(body["total_agreement_count"], summary["agreements"])
+
+    def test_search_rejects_indexed_sections_from_a_superseded_xml_version(self):
         def run(*statements: str) -> None:
             with self.app.app_context(), self.app_module.db.engine.begin() as conn:
                 for sql in statements:
@@ -3950,21 +3981,16 @@ class McpTests(McpFixtureCase):
             "DELETE FROM xml WHERE agreement_uuid = 'a1' AND version = 2",
             "UPDATE xml SET latest = 1, status = 'verified' WHERE agreement_uuid = 'a1' AND version = 1",
         )
-        for state in ("pending", "superseded"):
-            with self.subTest(state=state):
-                if state == "pending":
-                    run("UPDATE xml SET status = NULL WHERE agreement_uuid = 'a1'")
-                else:
-                    run(
-                        "UPDATE xml SET latest = 0, status = 'verified' WHERE agreement_uuid = 'a1'",
-                        "INSERT INTO xml (agreement_uuid, xml, version, status, latest) "
-                        "VALUES ('a1', '<document/>', 2, 'verified', 1)",
-                    )
-                response = self._call_tool("search_sections", {"agreement_uuid": "a1"})
-                body = response.get_json()
-                self.assertNotIn("result", body)
-                self.assertEqual(body["error"]["data"]["status_code"], 503)
-                self.assertTrue(body["error"]["data"]["retryable"])
+        run(
+            "UPDATE xml SET latest = 0 WHERE agreement_uuid = 'a1'",
+            "INSERT INTO xml (agreement_uuid, xml, version, status, latest) "
+            "VALUES ('a1', '<document/>', 2, 'verified', 1)",
+        )
+        response = self._call_tool("search_sections", {"agreement_uuid": "a1"})
+        body = response.get_json()
+        self.assertNotIn("result", body)
+        self.assertEqual(body["error"]["data"]["status_code"], 503)
+        self.assertTrue(body["error"]["data"]["retryable"])
 
     def test_monetary_values_report_truncation(self):
         """A capped list that looks complete is the same defect as a silent drop."""

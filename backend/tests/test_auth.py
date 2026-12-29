@@ -27,6 +27,7 @@ from backend.services import notifications as notifications_module
 from backend.services.async_tasks import AsyncTaskRunner
 from backend.services import side_effects as side_effects_module
 import backend.routes.auth as auth_routes
+from backend.routes.auth.cookies import set_verification_return, verification_return
 from werkzeug.exceptions import Conflict, NotFound, Unauthorized
 
 # On top of the shared test env. The session transport stays unset, so it is
@@ -1680,7 +1681,7 @@ class AuthFlowTests(AuthDbTestCase):
                     "password": "Secr3tP4ss!",
                     "first_name": "New",
                     "last_name": "User",
-                    "next": "/account",
+                    "next": "/search?year=2024&q=return-test#results",
                 },
             )
             self.assertEqual(res.status_code, 200)
@@ -1705,6 +1706,23 @@ class AuthFlowTests(AuthDbTestCase):
         finalize_payload = finalize.get_json()
         self.assertEqual(finalize_payload["status"], "verification_required")
         self.assertEqual(len(created_signup_payloads), 1)
+        endpoint = "/v1/auth/email/verify/confirm"
+        cookie = client.get_cookie("pdcts_verify_return", path=endpoint)
+        assert cookie is not None
+        self.assertTrue(cookie.http_only)
+        self.assertEqual(cookie.max_age, 900)
+        self.assertNotIn("return-test", cookie.value)
+        self.assertNotIn(finalize_payload["user"]["id"], cookie.value)
+        verify, _ = self._verify_confirm_fake_fetch(
+            subject="zitadel-new-user", email="new-password-user@example.com"
+        )
+        with patch.object(backend_app, "_oauth_fetch_json", verify):
+            confirmed = client.post(
+                endpoint, json={"user_id": "zitadel-new-user", "code": "123456", "next": "/account"}
+            )
+        self.assertEqual(confirmed.status_code, 200, confirmed.get_json())
+        self.assertEqual(confirmed.get_json()["next_path"], "/search?year=2024&q=return-test#results")
+        self.assertIsNone(client.get_cookie("pdcts_verify_return", path=endpoint))
         self.assertTrue(sent_verification["called"])
         self.assertEqual(len(sent_notifications), 1)
         self.assertEqual(sent_notifications[0]["to_email"], notifications_module.admin_notification_email())
@@ -2553,6 +2571,20 @@ class AuthFlowTests(AuthDbTestCase):
             self.fail(f"Unexpected URL: {url}")
 
         return _fake_oauth_fetch_json, calls
+
+    def test_verification_destination_is_short_lived_and_account_bound(self):
+        path = "/v1/auth/oauth/authorize?client_id=example&state=pending&code_challenge=challenge"
+        with self.app.test_request_context():
+            response = self.app.response_class()
+            set_verification_return(response, "owner", path)
+            cookie = response.headers["Set-Cookie"].split(";", 1)[0]
+        with self.app.test_request_context(headers={"Cookie": cookie}):
+            self.assertIsNone(verification_return("other"))
+            self.assertEqual(verification_return("owner"), path)
+            with patch("time.time", return_value=time.time() + 901):
+                self.assertIsNone(verification_return("owner"))
+        with self.app.test_request_context(headers={"Cookie": "pdcts_verify_return=invalid"}):
+            self.assertIsNone(verification_return("owner"))
 
     def test_email_verify_confirm_authenticates_linked_user(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"

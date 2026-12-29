@@ -259,7 +259,10 @@ class SectionRoutesTests(MainRoutesTestCase):
         finally:
             self.app.config.pop("TTL_CACHE_IN_TESTS", None)
             clear_all_ttl_caches()
-        self.assertTrue(any("gated" in s for s in first))
+        probe, = [s for s in first if "gated" in s]
+        self.assertIn("xml.latest", probe)
+        self.assertIn("xml.status", probe)
+        self.assertNotIn("xml.xml", probe)
         self.assertFalse(any("gated" in s for s in second), "\n".join(second))
 
     def test_clause_only_count_starts_from_labels_and_checks_section_ownership(self):
@@ -271,6 +274,8 @@ class SectionRoutesTests(MainRoutesTestCase):
         self.assertEqual(len(counts), 2, statements)
         for statement in counts:
             self.assertRegex(statement, r"FROM (\w+\.)?latest_sections_search_standard_ids JOIN (\w+\.)?latest_sections_search ")
+            self.assertNotIn("xml.", statement)
+            self.assertNotIn("agreements.", statement)
             for key in ("section_uuid", "agreement_uuid"):
                 self.assertRegex(statement, rf"latest_sections_search\.{key} = (\w+\.)?latest_sections_search_standard_ids\.{key}")
         self.assertEqual(body["total_count"], 2)

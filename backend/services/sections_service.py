@@ -75,8 +75,6 @@ def _ineligible_section_agreement_uuids(
     scope: tuple[str, str], db: Any, agreements: Any, latest: Any
 ) -> tuple[str, ...]:
     ineligible_query = ineligible_agreement_uuids_query(latest.agreement_uuid, agreements)
-    if ineligible_query is None:
-        return ()
     return tuple(row[0] for row in db.session.execute(ineligible_query))
 
 
