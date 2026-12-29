@@ -300,6 +300,9 @@ describe("find in agreement", () => {
     fireEvent.change(input, { target: { value: " Indemnified   PARTY " } });
     await screen.findByText("Duplicate");
     expect(add.disabled).toBe(true);
+    fireEvent.change(input, { target: { value: "indemniﬁed party" } });
+    expect(screen.getByText("Duplicate")).toBeTruthy();
+    expect(add.disabled).toBe(true);
     expect(container.querySelectorAll("mark")).toHaveLength(3);
     expect(currentHitText(container)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "indemnified party" }));

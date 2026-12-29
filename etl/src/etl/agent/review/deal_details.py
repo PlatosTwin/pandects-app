@@ -37,8 +37,9 @@ Apply    fills only empty fields. Stored values win: the judgment is merged
          date replaces it (a date after the closing date only for a private
          target). Any other differing date leaves the stand-in stored and
          goes to `owner_actions.json`.
-         A stored `transaction_price_total` always
-         stays: new price legs are written only when the total they make is
+         A new mixed price total requires a value for cash, stock, and assets.
+         A stored `transaction_price_total` always stays. New price legs are
+         written only when the total they make is
          within `PRICE_TOTAL_TOLERANCE` (1%, or $1) of it; legs that disagree
          are left empty, their reason records the conflict, the other fields
          are filled, and the agreement goes to `owner_actions.json`. Stored
@@ -304,9 +305,9 @@ Price:
   sources do not print is null. Stock valued at a price no party states: the stock leg is null.
   A per-share value that a party states as the value holders get (signing release, deck, or the
   agreement's own collar or reference price) times the printed share count makes the stock leg.
-- The pipeline computes the total from the legs (cash deal: the cash leg; stock deal: the stock
-  leg; mixed: the sum of two or more legs, plus rollover). It cannot store a total that differs
-  from the legs. Public target: when the parties announce a debt-inclusive or enterprise-value
+- The review computes a new total from cash for a cash deal, stock for a stock deal, or the
+  sum of cash, stock, and assets for a mixed deal. It adds any reported rollover to a positive
+  total. Public target: when the parties announce a debt-inclusive or enterprise-value
   headline that differs from the legs, keep the legs as the amounts holders receive and give the
   headline and its source in `metadata_sources.notes`.
 - Private target or carve-out: the price includes assumed or repaid debt. Use the printed base
@@ -314,11 +315,11 @@ Price:
   announce, and not the smaller amount that reaches the sellers. The stock leg is the printed
   stock amount and the cash leg is the rest of that price. Say in the notes what the sellers
   receive.
-- A mixed deal whose whole price is one leg (for example a price paid only in seller notes, which
-  is the assets leg): write 0 for the cash, stock or assets legs that the sources show do not
-  exist, each with high confidence and a citation of the price clause. The pipeline then stores
-  the one leg as the total. Write 0 only for a leg that does not exist. A leg that exists and has
-  no printed value is null, and the total stays empty.
+- For every mixed deal, account for cash, stock, and assets. Write 0 only when the price
+  clause rules out that leg. Cite the clause and give the zero high confidence. For example,
+  if the entire price is cash and stock, write 0 for assets. If sellers also receive notes
+  of undisclosed value, write null for assets and give the reason. A null in any of these
+  three fields leaves a new total empty, even when you know the other two amounts.
 - Public targets: the value the parties announced at signing beats per-share math or a
   closing-date value when they differ by more than 5%. A party release wins over the agreement's
   printed price when they differ. A combined-company or pro forma value never counts.
@@ -377,7 +378,7 @@ def _enum_lines() -> str:
         "- `target_industry`, `acquirer_industry`: a NAICS code as a string of 3 digits (2 when only the "
         + "sector is known), or null",
         "- `announce_date`, `close_date`: YYYY-MM-DD, or null",
-        "- `purchase_price.<leg>`: a number of USD of at least 1,000, or null",
+        "- `purchase_price.<leg>`: at least 1,000 USD, null, or 0 for a confirmed absent cash, stock, or assets leg",
     ]
     return "\n".join(lines)
 
@@ -1077,6 +1078,11 @@ class DealDetailsContract(Contract):
         if stored_total is not None:
             # A stored total always stays: the builder derives one from the legs.
             params["price_total"] = float(stored_total)
+        elif params["consideration"] == "mixed" and None in (
+            params["price_cash"], params["price_stock"], params["price_assets"]
+        ):
+            # Reviews use a cited zero for an absent leg. A null leaves the price incomplete.
+            params["price_total"] = None
         return dict(params), derived
 
     def _price_conflict(self, current: dict[str, Any], judgment: dict[str, Any], derived: Any) -> list[str]:

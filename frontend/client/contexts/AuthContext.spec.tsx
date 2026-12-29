@@ -358,6 +358,28 @@ it.each([
   expect(screen.getByRole<HTMLInputElement>("searchbox").value).toBe(next === "u1" ? "private acquisition" : committed);
 });
 
+it.each(["u1", "u2"])("restores a dormant keyword after Tax only for its owner (%s)", async (next) => {
+  api.fetchMe.mockResolvedValueOnce({ user }).mockResolvedValueOnce({ user: { ...user, id: next } });
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+    results: [], access: { tier: "user" }, page: 1, page_size: 25, total_count: 0, total_pages: 0,
+  })));
+  const { result } = renderHook(() => ({ auth: useAuth(), search: useSearchState({}, false) }), {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={new QueryClient()}>
+        <AuthProvider><MemoryRouter>{children}</MemoryRouter></AuthProvider>
+      </QueryClientProvider>
+    ),
+  });
+  await waitFor(() => expect(result.current.auth.user?.id).toBe(user.id));
+  act(() => result.current.search.onKeywordSubmit("private", "all_terms"));
+  act(() => result.current.search.onModeChange("tax"));
+  await act(async () => changeTab());
+  expect(result.current.auth.user?.id).toBe(next);
+  act(() => result.current.search.onModeChange("sections"));
+  expect(result.current.search.filters.text_query).toBe(next === "u1" ? "private" : undefined);
+  expect(result.current.search.filters.text_match_mode).toBe(next === "u1" ? "all_terms" : undefined);
+});
+
 it.each(["u2", "u1", "anonymous"])("keeps reader Find only for its owner after switching to %s", async (next) => {
   api.fetchMe.mockResolvedValueOnce({ user });
   if (next !== "anonymous") api.fetchMe.mockResolvedValueOnce({ user: { ...user, id: next } });
