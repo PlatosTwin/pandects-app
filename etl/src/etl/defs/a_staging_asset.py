@@ -113,6 +113,7 @@ class _CorpusAgreement:
     target: str | None
     acquirer: str | None
     secondary_filing_url: str | None = None
+    verified_or_processed: bool = False
 
 
 @dataclass(frozen=True)
@@ -180,14 +181,29 @@ def _select_existing_agreement_uuids(
 
 def _select_edgar_agreements(
     conn: Connection,
-    agreements_table: str,
+    schema: str,
 ) -> list[_CorpusAgreement]:
+    # A signature can be refreshed long after a validity or retirement decision.
+    # Rejected filings and manually retired versions cannot replace another copy.
     sql = text(
         f"""
-        SELECT agreement_uuid, url, secondary_filing_url, filing_date, ingested_date, target, acquirer
-        FROM {agreements_table}
-        WHERE source <=> 'edgar'
-          AND filing_date IS NOT NULL
+        SELECT a.agreement_uuid, a.url, a.secondary_filing_url, a.filing_date,
+               a.ingested_date, a.target, a.acquirer,
+               CASE WHEN a.status = 'verified' OR a.verified = 1 OR a.paginated = 1
+                      OR a.metadata = 1
+                      OR EXISTS (SELECT 1 FROM {schema}.pages p WHERE p.agreement_uuid = a.agreement_uuid)
+                      OR EXISTS (SELECT 1 FROM {schema}.xml x WHERE x.agreement_uuid = a.agreement_uuid)
+                      OR EXISTS (SELECT 1 FROM {schema}.sections s WHERE s.agreement_uuid = a.agreement_uuid)
+                    THEN 1 ELSE 0 END AS verified_or_processed
+        FROM {schema}.agreements a
+        WHERE a.source = 'edgar'
+          AND a.filing_date IS NOT NULL
+          AND COALESCE(LOWER(a.status), '') <> 'invalid'
+          AND NOT EXISTS (
+              SELECT 1 FROM {schema}.xml x
+              WHERE x.agreement_uuid = a.agreement_uuid AND x.latest = 1
+                AND x.status = 'invalid' AND x.status_source = 'manual'
+          )
         """
     )
     rows = conn.execute(sql).mappings().all()
@@ -200,6 +216,7 @@ def _select_edgar_agreements(
             ingested_date=_normalize_datetime(row["ingested_date"]),
             target=cast(str | None, row["target"]),
             acquirer=cast(str | None, row["acquirer"]),
+            verified_or_processed=bool(row["verified_or_processed"]),
         )
         for row in rows
     ]
@@ -354,6 +371,10 @@ def _plan_corpus_dedupe(
             continue
         if any(uuid != root and uuid in protected for uuid in group):
             conflicts[root] = "group_conflict:pending_review"
+            continue
+        # Hard deletion also removes all pages, XML versions and labels.
+        if any(uuid != root and items_by_uuid[uuid].agreement.verified_or_processed for uuid in group):
+            conflicts[root] = "group_conflict:verified_or_processed"
             continue
         survivor_item = items_by_uuid[root]
         for loser_uuid in sorted(uuid for uuid in group if uuid != root):
@@ -563,7 +584,7 @@ def _reconcile_corpus_duplicates(
 
     stored_signatures = load_all_signatures(conn, schema)
     stored_by_uuid = {stored.agreement_uuid: stored for stored in stored_signatures}
-    corpus_agreements = _select_edgar_agreements(conn, agreements_table)
+    corpus_agreements = _select_edgar_agreements(conn, schema)
 
     items: list[_CorpusItem] = []
     missing: list[_CorpusAgreement] = []

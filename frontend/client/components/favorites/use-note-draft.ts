@@ -1,8 +1,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useId, useSyncExternalStore } from "react";
-import { useFavorites, type NoteDraft } from "@/contexts/FavoritesContext";
+import { useFavorites, type NoteDraft, type NoteDraftStore } from "@/contexts/FavoritesContext";
 import { patchFavorite, type Favorite } from "@/lib/favorites-api";
 import { updateFavoriteInLists } from "./update-favorite-in-lists";
+
+export function updateNoteDraft(store: NoteDraftStore, id: string, next?: NoteDraft) {
+  if (next) store.items.set(id, next);
+  else store.items.delete(id);
+  store.listeners.forEach(notify => notify());
+}
 
 // A passage can have several editors (a pin, a bookmark and each clause group).
 // Keep one draft per favorite until save, cancel or an account change. Only
@@ -18,20 +24,18 @@ export function useNoteDraft(userId: string, fav: Favorite) {
   }, [noteDrafts]);
   const current = () => noteDrafts.items.get(favoriteId);
   const draft = useSyncExternalStore(subscribe, current, () => undefined);
-  const update = (next?: NoteDraft) => {
-    if (next) noteDrafts.items.set(favoriteId, next);
-    else noteDrafts.items.delete(favoriteId);
-    noteDrafts.listeners.forEach(notify => notify());
-  };
+  const update = (next?: NoteDraft) => updateNoteDraft(noteDrafts, favoriteId, next);
   const save = useMutation({
     gcTime: 0,
     networkMode: "always",
-    mutationFn: (text: string) => patchFavorite(favoriteId, { note: text.trim() || null }),
-    onSuccess: ({ favorite }) => {
+    mutationFn: ({ text }: NoteDraft) => patchFavorite(favoriteId, { note: text.trim() || null }),
+    onSuccess: ({ favorite }, pending) => {
       updateFavoriteInLists(client, userId, fav, { note: favorite.note, updated_at: favorite.updated_at });
-      update();
+      if (current() === pending) update();
     },
-    onError: (_error, text) => update({ text, editor, status: "failed" }),
+    onError: (_error, pending) => {
+      if (current() === pending) update({ ...pending, status: "failed" });
+    },
   });
 
   return {
@@ -41,9 +45,10 @@ export function useNoteDraft(userId: string, fav: Favorite) {
     edit: (text: string) => update({ text, editor, status: "editing" }),
     cancel: () => update(),
     save: () => {
-      if (!draft || current()?.status === "saving") return;
-      update({ ...draft, status: "saving" });
-      save.mutate(draft.text);
+      if (!draft || current() !== draft || draft.status === "saving") return;
+      const pending: NoteDraft = { ...draft, status: "saving" };
+      update(pending);
+      save.mutate(pending);
     },
   };
 }

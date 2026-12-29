@@ -153,7 +153,7 @@ the MCP surface. Machine-readable version:
 
 - **Pipeline:** Keep conflicting groups of similar filings for review during ingestion.
 
-  Every pair in a proposed group must qualify as duplicates. A match to a third filing no longer suffices to combine two distinct exhibits from one SEC filing. The rule applies within a batch and when comparing new filings with the existing corpus.
+  Every pair in a proposed group must qualify as duplicates. A match to a third filing no longer suffices to combine two distinct exhibits from one SEC filing. The rule applies within a batch and when comparing new filings with the existing corpus. The import excludes invalid filings and manually retired copies from automatic matching. It preserves both sides of open reviews and sends proposed removals of verified or processed agreements to review.
 
   **Tables:** `agreements`
 

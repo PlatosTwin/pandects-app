@@ -1,6 +1,7 @@
 # pyright: reportPrivateUsage=false
 """Tests for the corpus-wide duplicate reconciliation planner in the staging asset."""
 import itertools
+import sqlite3
 import string
 import unittest
 from datetime import date, datetime
@@ -11,6 +12,7 @@ from etl.defs.a_staging_asset import (
     _CorpusAgreement,
     _CorpusItem,
     _plan_corpus_dedupe,
+    _select_edgar_agreements,
 )
 from etl.domain.dedupe_signatures import (
     CoverIdentity,
@@ -40,6 +42,7 @@ def _item(
     ingested: datetime | None = None,
     url: str | None = None,
     secondary_filing_url: str | None = None,
+    verified_or_processed: bool = False,
 ) -> _CorpusItem:
     resolved_url = url or f"https://example.com/{uuid}-dir/{uuid}.htm"
     return _CorpusItem(
@@ -47,6 +50,7 @@ def _item(
             agreement_uuid=uuid,
             url=resolved_url,
             secondary_filing_url=secondary_filing_url,
+            verified_or_processed=verified_or_processed,
             filing_date=filing,
             ingested_date=ingested,
             target=target,
@@ -67,6 +71,66 @@ def _item(
 
 
 class PlanCorpusDedupeTests(unittest.TestCase):
+    def test_reconciliation_reads_validity_and_processing_state_even_on_signature_retry(self) -> None:
+        engine = create_engine("sqlite://", connect_args={"detect_types": sqlite3.PARSE_DECLTYPES})
+        with engine.connect() as conn:
+            _ = conn.execute(sql("""
+                CREATE TABLE agreements (
+                    agreement_uuid TEXT, url TEXT, secondary_filing_url TEXT,
+                    filing_date DATE, ingested_date DATETIME, target TEXT, acquirer TEXT,
+                    source TEXT, status TEXT, verified INTEGER, paginated INTEGER, metadata INTEGER
+                )
+            """))
+            _ = conn.execute(sql("CREATE TABLE pages (agreement_uuid TEXT)"))
+            _ = conn.execute(sql("CREATE TABLE sections (agreement_uuid TEXT)"))
+            _ = conn.execute(sql("""
+                CREATE TABLE xml (agreement_uuid TEXT, latest INTEGER, status TEXT, status_source TEXT)
+            """))
+            _ = conn.execute(sql("""
+                INSERT INTO agreements (agreement_uuid, status, verified, paginated, metadata) VALUES
+                    ('fresh', NULL, NULL, NULL, NULL), ('rejected', 'invalid', 0, NULL, NULL),
+                    ('accepted', 'verified', 0, NULL, NULL), ('verified', NULL, 1, NULL, NULL),
+                    ('paginated', NULL, 0, 1, NULL), ('metadata', NULL, 0, NULL, 1),
+                    ('pages', NULL, NULL, NULL, NULL), ('sections', NULL, NULL, NULL, NULL),
+                    ('active', NULL, NULL, NULL, NULL), ('retired', 'verified', 1, 1, 1)
+            """))
+            _ = conn.execute(sql("""
+                UPDATE agreements SET source = 'edgar', filing_date = '2021-01-01',
+                    url = 'https://example.com/' || agreement_uuid || '/ex2.htm'
+            """))
+            _ = conn.execute(sql("INSERT INTO pages VALUES ('pages')"))
+            _ = conn.execute(sql("INSERT INTO sections VALUES ('sections')"))
+            _ = conn.execute(sql("""
+                INSERT INTO xml VALUES ('active', 0, 'invalid', 'manual'),
+                    ('active', 1, 'verified', 'asset'), ('retired', 1, 'invalid', 'manual')
+            """))
+            rows = _select_edgar_agreements(conn, "main")
+        self.assertEqual(
+            {r.agreement_uuid for r in rows if r.verified_or_processed},
+            {"accepted", "verified", "paginated", "metadata", "pages", "sections", "active"},
+        )
+        self.assertEqual([r.agreement_uuid for r in rows if not r.verified_or_processed], ["fresh"])
+
+    def test_verified_or_processed_copy_cannot_be_deleted_even_in_a_larger_group(self) -> None:
+        text = _text(0, 2000)
+        old = _item("old", text, filing=date(2021, 1, 1), verified_or_processed=True)
+        middle = _item("middle", text, filing=date(2021, 1, 2))
+        new = _item("new", text, filing=date(2021, 1, 3))
+        for group in ([old, new], [old, middle, new]):
+            resolutions, reviews = _plan_corpus_dedupe({"new"}, group)
+            self.assertEqual(resolutions, [])
+            self.assertEqual(
+                {r.existing_agreement_uuid for r in reviews},
+                {i.agreement.agreement_uuid for i in group[:-1]},
+            )
+            self.assertTrue(all(r.reason == "group_conflict:verified_or_processed" for r in reviews))
+
+        # When the verified filing wins, a fresh copy may still be removed.
+        older = _item("older", text, filing=date(2020, 12, 1))
+        resolutions, reviews = _plan_corpus_dedupe({"older"}, [old, older])
+        self.assertEqual([r.loser_uuid for r in resolutions], ["older"])
+        self.assertEqual(reviews, [])
+
     def test_review_cannot_lose_either_document_to_another_automatic_match(self) -> None:
         text = _text(0, 2000)
         first = _item("a", text, filing=date(2021, 1, 1), target="North")

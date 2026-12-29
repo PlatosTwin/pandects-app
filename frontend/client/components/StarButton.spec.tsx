@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
@@ -7,13 +8,15 @@ import { FavoritesProvider } from "@/contexts/FavoritesContext";
 import * as favoritesApi from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
 import { SectionActions } from "./reader/SectionActions";
+import { FavoriteRow } from "./favorites/FavoriteRow";
 import { StarButton } from "./StarButton";
 import { DOUBLE_CLICK_MS } from "./use-star-gestures";
 
-const mocks = vi.hoisted(() => ({ toast: vi.fn() }));
+const mocks = vi.hoisted(() => ({ toast: vi.fn(), userId: "u1" }));
 vi.mock("@/hooks/use-auth", () => ({
-  useAuth: () => ({ status: "authenticated", user: { id: "u1" } }),
+  useAuth: () => ({ status: "authenticated", user: { id: mocks.userId } }),
 }));
+vi.mock("@/hooks/use-taxonomy", () => ({ useTaxonomy: () => ({}) }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: mocks.toast }) }));
 vi.mock("./FlagAsInaccurateButton", () => ({ FlagAsInaccurateButton: () => null }));
 vi.mock("@/lib/favorites-api", async (importOriginal) => ({
@@ -53,6 +56,7 @@ beforeAll(() => {
   } as unknown as typeof ResizeObserver;
 });
 beforeEach(() => {
+  mocks.userId = "u1";
   vi.clearAllMocks();
   api.favoritesExists.mockResolvedValue({ s: "f" });
   api.listFavorites.mockResolvedValue([existing]);
@@ -79,6 +83,97 @@ function editStar() {
     key: "Enter", shiftKey: true,
   });
 }
+
+function showBothEditors() {
+  let stored = existing;
+  api.listFavorites.mockImplementation(async () => [stored]);
+  api.patchFavorite.mockImplementation(async (_, patch) => {
+    stored = { ...stored, ...patch, project_id: patch.project_id ?? stored.project_id };
+    return { favorite: stored };
+  });
+  function Editors() {
+    const [reader, setReader] = useState(false);
+    return (
+      <>
+        <button onClick={() => setReader(!reader)}>{reader ? "Favorites" : "Reader"}</button>
+        {reader ? <StarButton itemType="section" itemUuid="s" /> : (
+          <FavoriteRow
+            userId={mocks.userId} fav={stored} agreement={null} sectionDetails={null}
+            selected={false} onSelectChange={vi.fn()} onTagDeleted={vi.fn()} onTagsChanged={vi.fn()}
+          />
+        )}
+      </>
+    );
+  }
+  const client = new QueryClient();
+  const tree = () => (
+    <QueryClientProvider client={client}>
+      <MemoryRouter><FavoritesProvider><Editors /></FavoritesProvider></MemoryRouter>
+    </QueryClientProvider>
+  );
+  const view = render(tree());
+  fireEvent.click(screen.getByLabelText("Edit note"));
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "Original draft" } });
+  return () => view.rerender(tree());
+}
+
+it("keeps the Favorites draft on star cancel and retires it once the note saves even if tags fail", async () => {
+  showBothEditors();
+  fireEvent.click(screen.getByText("Reader"));
+  editStar();
+  fireEvent.change(await screen.findByDisplayValue("Original draft"), { target: { value: "Discard" } });
+  fireEvent.click(screen.getByText("Cancel"));
+  expect(api.patchFavorite).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("Favorites"));
+  expect(screen.getByDisplayValue("Original draft")).toBeTruthy();
+  fireEvent.click(screen.getByText("Reader"));
+  editStar();
+  fireEvent.change(await screen.findByDisplayValue("Original draft"), { target: { value: "Final note" } });
+  api.setFavoriteTags.mockRejectedValueOnce(new Error("offline"));
+  fireEvent.click(screen.getByLabelText("Remove tag Compare"));
+  fireEvent.click(screen.getByText("Save"));
+  await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: "destructive" })));
+  fireEvent.click(screen.getByText("Cancel"));
+  fireEvent.click(screen.getByText("Favorites"));
+  expect(screen.getByText("Final note")).toBeTruthy();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(api.patchFavorite).toHaveBeenCalledExactlyOnceWith("f", { note: "Final note" });
+});
+
+it("does not open a stale star read when a pending Favorites note settles first", async () => {
+  showBothEditors();
+  let saved!: () => void;
+  let loaded!: () => void;
+  api.patchFavorite.mockReturnValueOnce(new Promise(resolve => {
+    saved = () => resolve({ favorite: { ...existing, note: "Original draft" } });
+  }));
+  api.listFavorites.mockReturnValueOnce(new Promise(resolve => { loaded = () => resolve([existing]); }));
+  fireEvent.click(screen.getByText("Save"));
+  await waitFor(() => expect(api.patchFavorite).toHaveBeenCalledOnce());
+  fireEvent.click(screen.getByText("Reader"));
+  editStar();
+  await waitFor(() => expect(api.listFavorites).toHaveBeenCalledOnce());
+  await act(async () => saved());
+  await act(async () => loaded());
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "This note is being updated" }));
+});
+
+it("locks Favorites during a star write and keeps a late failure out of the next account", async () => {
+  const rerender = showBothEditors();
+  let fail!: () => void;
+  api.patchFavorite.mockReturnValueOnce(new Promise((_, reject) => { fail = () => reject(new Error("offline")); }));
+  fireEvent.click(screen.getByText("Reader"));
+  editStar();
+  fireEvent.change(await screen.findByDisplayValue("Original draft"), { target: { value: "Pending note" } });
+  fireEvent.click(screen.getByText("Save"));
+  fireEvent.click(screen.getByText("Favorites"));
+  expect(screen.getByDisplayValue("Pending note")).toHaveProperty("readOnly", true);
+  mocks.userId = "u2";
+  rerender();
+  await act(async () => fail());
+  expect(screen.queryByRole("textbox")).toBeNull();
+});
 
 it("loads catalogs only on edit and keeps the saved tag and draft note through a retry", async () => {
   api.listTags.mockRejectedValueOnce(new Error("down"));

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Star } from "lucide-react";
 import { useLocation } from "react-router-dom";
@@ -12,6 +12,8 @@ import {
 import { ConfirmFavoriteRemoval } from "@/components/favorites/ConfirmDeleteDialog";
 import { CatalogStatus } from "@/components/favorites/CatalogStatus";
 import { NoteTextarea } from "@/components/favorites/NoteTextarea";
+import { updateFavoriteInLists } from "@/components/favorites/update-favorite-in-lists";
+import { updateNoteDraft } from "@/components/favorites/use-note-draft";
 import {
   Select,
   SelectContent,
@@ -21,12 +23,12 @@ import {
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
-import { useFavorites } from "@/contexts/FavoritesContext";
+import { useFavorites, type NoteDraft } from "@/contexts/FavoritesContext";
 import { TagEditor } from "@/components/favorites/TagEditor";
 import { TagPill, TagSwatch } from "@/components/favorites/TagPill";
 import { cn } from "@/lib/utils";
 import { useStarGestures } from "@/components/use-star-gestures";
-import { listFavorites, type Favorite, type FavoriteItemType } from "@/lib/favorites-api";
+import { listFavorites, patchFavorite, type Favorite, type FavoriteItemType } from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
 import { updateFavoriteList } from "@/lib/update-favorite-list";
 
@@ -80,7 +82,7 @@ function StarControl({
     cacheFavorite,
     upsertFavorite,
     deleteFavorite,
-    patchFavorite,
+    noteDrafts,
     ensureLoaded,
     projects,
     ensureProjectsLoaded,
@@ -94,7 +96,8 @@ function StarControl({
   const [confirming, setConfirming] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [popoverOpen, setPopoverOpen] = useState(false);
-  const [original, setOriginal] = useState<(FavoriteDetails & { request: number }) | null>(null);
+  const [original, setOriginal] = useState<(FavoriteDetails & { request: number; draft?: NoteDraft }) | null>(null);
+  const editor = useId();
   const openRequest = useRef(0);
   const [note, setNote] = useState("");
   const [savingNote, setSavingNote] = useState(false);
@@ -228,6 +231,8 @@ function StarControl({
     setPopoverOpen(true);
     onEditorOpenChange?.(true);
     try {
+      // A save from Favorites can finish while this request still holds the old note.
+      const draftsAtOpen = new Map(noteDrafts.items);
       let details: FavoriteDetails | undefined = await readDetails(userId, request);
       if (request !== openRequest.current) return;
       if (!details) {
@@ -243,8 +248,14 @@ function StarControl({
       }
       if (request !== openRequest.current) return;
       if (!details) throw new Error("Favorite unavailable");
-      setOriginal({ ...details, request });
-      setNote(details.note ?? "");
+      const draft = noteDrafts.items.get(details.id);
+      if (draft?.status === "saving" || draft !== draftsAtOpen.get(details.id)) {
+        closeEditor();
+        toast({ title: "This note is being updated", description: "Open the favorite again in a moment." });
+        return;
+      }
+      setOriginal({ ...details, request, draft });
+      setNote(draft?.text ?? details.note ?? "");
       setDraftTagIds(details.tags.map((tag) => tag.id));
       setDraftProjectId(details.project_id);
     } catch {
@@ -259,6 +270,7 @@ function StarControl({
   }, [
     userId,
     readDetails,
+    noteDrafts,
     popoverOpen,
     onEditorOpenChange,
     closeEditor,
@@ -301,7 +313,11 @@ function StarControl({
   });
 
   const handleSaveNote = useCallback(async () => {
-    if (!original || savingNote || creatingTag) return;
+    if (!userId || !original || savingNote || creatingTag) return;
+    if (original.draft !== noteDrafts.items.get(original.id)) {
+      toast({ title: "The note changed in Favorites", description: "Review the latest note before saving.", variant: "destructive" });
+      return;
+    }
     setSavingNote(true);
     try {
       const existingIds = original.tags.map((t) => t.id).sort();
@@ -313,16 +329,39 @@ function StarControl({
       const nextNote = note.trim() || null;
       if (note !== (original.note ?? "") && nextNote !== original.note) patch.note = nextNote;
       if (draftProjectId && draftProjectId !== original.project_id) patch.project_id = draftProjectId;
-      if (Object.keys(patch).length) {
-        await patchFavorite(original.id, patch);
-        setOriginal({ ...original, ...patch });
+      if (original.draft || Object.keys(patch).length) {
+        const pending: NoteDraft | undefined = "note" in patch
+          ? { text: note, editor, status: "saving" }
+          : original.draft;
+        if (pending && pending !== original.draft) updateNoteDraft(noteDrafts, original.id, pending);
+        try {
+          if (Object.keys(patch).length) {
+            const { favorite } = await patchFavorite(original.id, patch);
+            if ("note" in patch) {
+              updateFavoriteInLists(client, userId, favorite, { note: favorite.note, updated_at: favorite.updated_at });
+            }
+            void client.invalidateQueries({ queryKey: keys.favorites.list(userId), exact: true });
+          }
+        } catch (error) {
+          if (pending?.status === "saving" && noteDrafts.items.get(original.id) === pending) {
+            const failed: NoteDraft = { ...pending, status: "failed" };
+            updateNoteDraft(noteDrafts, original.id, failed);
+            if (original.request === openRequest.current) setOriginal({ ...original, draft: failed });
+          }
+          throw error;
+        }
+        // A tag failure must not bring a successfully saved note back as a draft.
+        if (pending && noteDrafts.items.get(original.id) === pending) updateNoteDraft(noteDrafts, original.id);
+        if (original.request === openRequest.current) setOriginal({ ...original, ...patch, draft: undefined });
       }
       if (tagsChanged) {
         await setFavoriteTags(original.id, draftTagIds);
       }
+      if (original.request !== openRequest.current) return;
       closeEditor();
       toast({ title: "Saved" });
     } catch {
+      if (original.request !== openRequest.current) return;
       toast({
         title: "Couldn't save",
         description: "Please try again.",
@@ -333,12 +372,15 @@ function StarControl({
     }
   }, [
     original,
+    userId,
+    client,
+    editor,
+    noteDrafts,
     savingNote,
     creatingTag,
     closeEditor,
     draftTagIds,
     draftProjectId,
-    patchFavorite,
     setFavoriteTags,
     note,
     toast,
@@ -406,6 +448,11 @@ function StarControl({
           ) : (
             <>
               <div className="text-sm font-medium">Add a note</div>
+              {original.draft && (
+                <p role="status" className="text-xs text-muted-foreground">
+                  This note has unsaved changes. Save will apply them to Favorites.
+                </p>
+              )}
               <NoteTextarea
                 autoFocus
                 aria-label="Favorite note"

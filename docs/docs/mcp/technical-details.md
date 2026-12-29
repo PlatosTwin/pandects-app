@@ -119,7 +119,9 @@ Start with the [protected resource metadata](https://api.pandects.org/.well-know
 
 ## Transport
 
-Send JSON-RPC requests to `POST https://api.pandects.org/mcp`. Initialize the connection, discover tools with `tools/list`, and invoke them with `tools/call`. Read the data from `result.structuredContent`. The text blocks include a summary and a JSON copy of the data.
+Send JSON-RPC requests to `POST https://api.pandects.org/mcp`. Initialize the connection, discover tools with `tools/list`, and invoke them with `tools/call`. Read the full result from `result.structuredContent`.
+
+The text blocks include a summary and a JSON copy of the data. If the JSON exceeds 250,000 characters, a notice replaces the copy. If your client only shows text, request a smaller page, select fewer fields, or omit the XML.
 
 The server uses the first supported media type in `Accept` to choose between JSON and server-sent events (SSE). Authenticated `GET /mcp` returns an SSE retry probe. Authenticated `DELETE /mcp` returns `204`.
 

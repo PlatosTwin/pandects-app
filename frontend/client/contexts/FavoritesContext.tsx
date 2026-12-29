@@ -25,7 +25,6 @@ import {
   getFavoriteTags as apiGetFavoriteTags,
   listFavoriteProjects as apiListFavoriteProjects,
   listTags as apiListTags,
-  patchFavorite as apiPatchFavorite,
   patchProject as apiPatchProject,
   patchTag as apiPatchTag,
   setFavoriteTags as apiSetFavoriteTags,
@@ -47,6 +46,11 @@ export interface NoteDraft {
   status: "editing" | "saving" | "failed";
 }
 
+export interface NoteDraftStore {
+  items: Map<string, NoteDraft>;
+  listeners: Set<() => void>;
+}
+
 const EMPTY_TAGS: FavoriteTag[] = [];
 const EMPTY_PROJECTS: FavoriteProject[] = [];
 
@@ -57,7 +61,7 @@ function useCatalogState({ status, fetchStatus, refetch }: UseQueryResult) {
 }
 
 interface FavoritesContextValue {
-  noteDrafts: { items: Map<string, NoteDraft>; listeners: Set<() => void> };
+  noteDrafts: NoteDraftStore;
   isStarred: (itemType: FavoriteItemType, itemUuid: string) => boolean;
   favoriteIdFor: (
     itemType: FavoriteItemType,
@@ -72,10 +76,6 @@ interface FavoritesContextValue {
     itemType: FavoriteItemType,
     itemUuid: string,
     favoriteId: string,
-  ) => Promise<void>;
-  patchFavorite: (
-    favoriteId: string,
-    patch: { note?: string | null; project_id?: string | null },
   ) => Promise<void>;
   // Project catalog
   projects: FavoriteProject[];
@@ -320,17 +320,6 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     [favoriteTagsMap, requests],
   );
 
-  const patchFavorite = useCallback(
-    async (
-      favoriteId: string,
-      patch: { note?: string | null; project_id?: string | null },
-    ) => {
-      await apiPatchFavorite(favoriteId, patch);
-      refreshList();
-    },
-    [refreshList],
-  );
-
   // --- Projects ---
   const ensureProjectsLoaded = useCallback(() => {
     if (!userId) return;
@@ -466,12 +455,13 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
 
   const setFavoriteTags = useCallback(
     async (favoriteId: string, tagIds: string[]) => {
+      if (activeRequests.current !== requests) return [];
       const fresh = await apiSetFavoriteTags(favoriteId, tagIds);
       setFavoriteTagsCache(favoriteId, fresh);
       refreshList();
       return fresh;
     },
-    [setFavoriteTagsCache, refreshList],
+    [setFavoriteTagsCache, refreshList, requests],
   );
 
   const value = useMemo<FavoritesContextValue>(
@@ -483,7 +473,6 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
       ensureLoaded,
       upsertFavorite,
       deleteFavorite,
-      patchFavorite,
       projects,
       projectCatalog,
       ensureProjectsLoaded,
@@ -509,7 +498,6 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
       ensureLoaded,
       upsertFavorite,
       deleteFavorite,
-      patchFavorite,
       projects,
       projectCatalog,
       ensureProjectsLoaded,
