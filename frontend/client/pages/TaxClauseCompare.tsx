@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Filter, X } from "lucide-react";
 import { MetaLine, Parties } from "@/pages/search/ResultBits";
@@ -41,8 +41,8 @@ export default function TaxClauseCompare() {
     const labels = new Map<string, string>();
     clauses.forEach((c) =>
       c.tax_standard_ids.forEach((id) => {
-        const label = c.tax_standard_id_labels?.[id];
-        if (label || !labels.has(id)) labels.set(id, label ?? id);
+        const label = c.tax_standard_id_labels?.[id]?.trim();
+        if (label || !labels.has(id)) labels.set(id, label || id);
       }),
     );
     return labels;
@@ -69,7 +69,25 @@ export default function TaxClauseCompare() {
     setSelectedPhrase(null);
   }
 
-  const removeClause = (id: string) => {
+  const backRef = useRef<HTMLAnchorElement>(null);
+  const removeRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const removedIndex = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (removedIndex.current === null) return;
+    const index = Math.min(removedIndex.current, filteredClauses.length - 1);
+    removedIndex.current = null;
+    (removeRefs.current[index] ?? backRef.current)?.focus();
+  }, [filteredClauses]);
+
+  const clearAll = () => {
+    removedIndex.current = 0;
+    clearCompareClauses();
+    setClauses([]);
+  };
+
+  const removeClause = (id: string, index: number) => {
+    if (clauses.length === 1) return clearAll();
+    removedIndex.current = index;
     const next = clauses.filter((c) => c.id !== id);
     if (typeFilter !== "all" && !next.some((clause) => clause.tax_standard_ids.includes(typeFilter))) {
       setTypeFilter("all");
@@ -87,7 +105,7 @@ export default function TaxClauseCompare() {
 
   const backLink = (
     <Button asChild variant="outline" size="sm">
-      <Link to={backHref}>
+      <Link ref={backRef} to={backHref}>
         <ArrowLeft className="mr-1.5 h-4 w-4" aria-hidden="true" />
         Back to tax search
       </Link>
@@ -182,17 +200,14 @@ export default function TaxClauseCompare() {
             variant="ghost"
             size="sm"
             className="px-1.5 text-primary"
-            onClick={() => {
-              clearCompareClauses();
-              setClauses([]);
-            }}
+            onClick={clearAll}
           >
             Clear all
           </Button>
         </div>
       </div>
 
-      {paired && (
+      {paired ? (
         <section className="py-5">
           <div className="mb-2 flex min-h-8 items-center justify-between gap-2">
             <h2 className="text-sm font-semibold tracking-tight text-foreground sm:text-base">
@@ -244,6 +259,14 @@ export default function TaxClauseCompare() {
             </div>
           )}
         </section>
+      ) : (
+        <p className="pt-4 text-sm text-muted-foreground">
+          {clauses.length > 1 ? (
+            <button className="text-primary hover:underline" onClick={() => setTypeFilter("all")}>
+              Show all {clauses.length} clauses to compare
+            </button>
+          ) : "Select at least two clauses in tax search to find shared phrases."}
+        </p>
       )}
 
       <section aria-label="Clauses">
@@ -252,7 +275,7 @@ export default function TaxClauseCompare() {
         </div>
         {/* Share each pair's heading row so wrapping metadata never offsets the first line of text. */}
         <ul className={cn("grid min-w-0 grid-cols-1", paired && "md:grid-cols-2")} role="list">
-          {filteredClauses.map((c) => {
+          {filteredClauses.map((c, index) => {
             const parts = highlightPhrase(c.clause_text ?? "", selectedPhrase ?? "");
             return (
               <li
@@ -272,7 +295,8 @@ export default function TaxClauseCompare() {
                       type="button"
                       variant="ghost"
                       size="icon"
-                      onClick={() => removeClause(c.id)}
+                      ref={button => { removeRefs.current[index] = button; }}
+                      onClick={() => removeClause(c.id, index)}
                       className="-mt-1.5 size-9 shrink-0 text-muted-foreground"
                       aria-label="Remove from compare"
                       aria-describedby={`tax-clause-${c.id}`}

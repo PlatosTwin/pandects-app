@@ -43,9 +43,11 @@ it("keeps both sources in order and highlights a shared phrase in each column", 
   expect(columns.every(column => !column.querySelector("mark"))).toBe(true);
   fireEvent.click(within(columns[1]).getByRole("button", { name: "Remove from compare" }));
   expect(loadCompareClauses().map(item => item.id)).toEqual(["A", "C"]);
+  expect(document.activeElement).toBe(within(columns[2]).getByRole("button", { name: "Remove from compare" }));
   expect(region.getAllByRole("listitem")).toHaveLength(2);
   fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
   expect(loadCompareClauses()).toEqual([]);
+  expect(document.activeElement).toBe(screen.getByRole("link", { name: "Back to tax search" }));
   expect(screen.getByRole("link", { name: "Back to tax search" }).getAttribute("href")).toBe("/search?mode=tax");
 });
 
@@ -62,6 +64,7 @@ it("keeps remaining clauses visible when the filtered type and shared phrase dis
   expect(screen.getByText(/highlighting/)).toBeTruthy();
   fireEvent.click(screen.getAllByRole("button", { name: "Remove from compare" })[0]);
   expect(screen.queryByText(/highlighting/)).toBeNull();
+  expect(screen.getByRole("button", { name: "Show all 2 clauses to compare" })).toBeTruthy();
   fireEvent.click(screen.getAllByRole("button", { name: "Remove from compare" })[0]);
   expect(screen.getByText("Buyer files returns.")).toBeTruthy();
   expect(loadCompareClauses().map((item) => item.id)).toEqual(["C"]);
