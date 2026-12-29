@@ -137,7 +137,7 @@ the MCP surface. Machine-readable version:
 
 - **API:** Agreement searches with both taxonomy and deal filters avoid a slow section scan.
 
-  When sorting by filing year or deal value, the search counts matching sections from the taxonomy mapping and loads previews for the requested page.
+  The search finds matching agreements first, then counts matching sections and loads previews only for agreements on the requested page.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 
