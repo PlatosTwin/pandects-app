@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight } from "lucide-react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigationType } from "react-router-dom";
 import { openingIndex, sample, sampleHref } from "@/lib/sample-agreement";
 import { SampleQueries } from "./SampleQueries";
 import { SampleViewer } from "./SampleViewer";
@@ -20,16 +20,20 @@ const facts = [
 /** One real agreement, so a new visitor can see what the dataset holds. */
 export default function SampleAgreement() {
   const [index, setIndex] = useState(openingIndex);
-  const { hash } = useLocation();
+  const { hash, key } = useLocation();
+  const navigationType = useNavigationType();
   const ref = useRef<HTMLElement>(null);
 
-  // The reader's back link returns here. The router does not scroll to anchors.
+  // The reader's link back to the sample is a router link, which does not scroll
+  // to anchors. The browser itself handles page loads, plain links and history.
   useEffect(() => {
-    if (hash === "#sample") ref.current?.scrollIntoView({ behavior: "instant" });
-  }, [hash]);
+    if (hash !== "#sample" || navigationType !== "PUSH") return;
+    ref.current?.scrollIntoView({ behavior: "instant" });
+    ref.current?.focus({ preventScroll: true });
+  }, [hash, key, navigationType]);
 
   return (
-    <section ref={ref} id="sample" className="sample" aria-labelledby="sample-title">
+    <section ref={ref} id="sample" tabIndex={-1} className="sample" aria-labelledby="sample-title">
       <div className="app-frame">
         <div className="sample-title">
           <h2 id="sample-title">Sample agreement: Cisco buys Splunk</h2>

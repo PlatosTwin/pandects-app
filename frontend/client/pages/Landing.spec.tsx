@@ -106,7 +106,12 @@ describe("Daylight homepage", () => {
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
     renderPage();
     expect(await screen.findByRole("heading", { name: "Sample agreement: Cisco buys Splunk" })).toBeTruthy();
-    expect(document.querySelector("#sample")).toBeTruthy();
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    // fireEvent returns false when the handler cancels the browser's own jump.
+    expect(fireEvent.click(screen.getByRole("link", { name: /^See a sample agreement/ }))).toBe(false);
+    expect(scrollIntoView).toHaveBeenCalledOnce();
+    expect(document.activeElement?.id).toBe("sample");
   });
 
   it("keeps the selected filing year through gaps and follows new data at the latest position", async () => {

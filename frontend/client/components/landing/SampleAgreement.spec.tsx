@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter } from "react-router-dom";
+import { Link, MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import textJson from "@/data/sample-agreement-text.json";
 import {
   parseFilingParagraph,
   quoteRanges,
   sample,
+  sampleMatches,
   type SectionText,
   splitAtRanges,
   splitReferences,
@@ -22,6 +23,7 @@ function renderSample() {
     <QueryClientProvider client={client}>
       <MemoryRouter>
         <SampleAgreement />
+        <Link to="/#sample">Back to the sample</Link>
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -147,6 +149,12 @@ describe("SampleAgreement", () => {
     expect(heading()).toContain("§1.8");
     fireEvent.keyDown(screen.getByRole("region", { name: "Section 1.8, Text" }), { key: "ArrowLeft" });
     expect(heading()).toContain("§8.9");
+    // A held key and a key pressed on a link in the text do nothing.
+    fireEvent.keyDown(next, { key: "ArrowRight", repeat: true });
+    fireEvent.click(screen.getByRole("button", { name: "Previous section" }));
+    fireEvent.keyDown(screen.getAllByRole("link", { name: "Section 7.3" })[0], { key: "ArrowRight" });
+    expect(heading()).toContain("§7.3");
+    fireEvent.click(next);
     // Arrow keys inside the format control move between formats, not sections.
     fireEvent.keyDown(screen.getByRole("radio", { name: "Text" }), { key: "ArrowRight" });
     expect(heading()).toContain("§8.9");
@@ -160,7 +168,22 @@ describe("SampleAgreement", () => {
     renderSample();
     fireEvent.click(screen.getByRole("button", { name: "Next section" }));
     fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Section 8.9, Text" }));
     await waitFor(() => expect(sheet()).toContain("laws of the State of Delaware"));
+  });
+
+  it("leaves the scroll positions alone until a visitor acts", () => {
+    vi.stubGlobal("fetch", respond());
+    const scrollIntoView = vi.fn();
+    const scrollTop = vi.spyOn(Element.prototype, "scrollTop", "set");
+    Element.prototype.scrollIntoView = scrollIntoView;
+    renderSample();
+    expect(scrollTop).not.toHaveBeenCalled();
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("link", { name: "Back to the sample" }));
+    expect(scrollIntoView).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(document.getElementById("sample"));
+    scrollTop.mockRestore();
   });
 
   it("switches the request and keeps the results in view", () => {
@@ -171,10 +194,9 @@ describe("SampleAgreement", () => {
     expect(screen.getByRole("tabpanel").textContent).toContain("ORDER BY transaction_price_total DESC");
     const table = within(screen.getByRole("table"));
     expect(table.getAllByRole("row")).toHaveLength(6);
-    expect(table.getByRole("rowheader", { name: "Splunk Inc." })).toBeTruthy();
-    expect(table.getAllByRole("cell").map((cell) => cell.textContent).filter((text) => text?.startsWith("§"))).toEqual([
-      "§11.04 Expenses", "§8.2 Effect of Termination", "§7.3 Expenses and Termination Fees",
-      "§7.4 Breakup Fee; Expenses", "§8.3 Termination Fee",
-    ]);
+    for (const match of sampleMatches) {
+      expect(table.getByRole("rowheader", { name: match.target })).toBeTruthy();
+      expect(table.getByRole("cell", { name: `§${match.section}` })).toBeTruthy();
+    }
   });
 });

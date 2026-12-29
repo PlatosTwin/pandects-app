@@ -28,7 +28,8 @@ export function SampleViewer({ index, onIndex }: { index: number; onIndex: (inde
   // The opening section ships with the page. Fetch the rest at the first sign of use.
   const [wanted, setWanted] = useState(false);
   const sheetRef = useRef<HTMLDivElement>(null);
-  const moved = useRef(false);
+  // Null until a visitor changes something, so that loading leaves the scroll position alone.
+  const seekQuote = useRef<boolean | null>(null);
 
   const text = useQuery({
     queryKey: keys.sampleAgreement,
@@ -47,27 +48,35 @@ export function SampleViewer({ index, onIndex }: { index: number; onIndex: (inde
 
   function step(by: number) {
     const next = (index + by + sections.length) % sections.length;
-    moved.current = false;
+    seekQuote.current = false;
     setWanted(true);
     onIndex(next);
     trackEvent("landing_sample_step", { section: sections[next].number });
   }
 
   function chooseFormat(next: Format) {
-    moved.current = true;
+    seekQuote.current = true;
     setWanted(true);
     setFormat(next);
     trackEvent("landing_sample_format", { format: next });
   }
 
   function chooseTopic(id: string) {
-    moved.current = true;
+    seekQuote.current = true;
     setTopicIds((current) => ({ ...current, [section.number]: id }));
     // The raw HTML splits quotes across tags, so show the page that marks them.
     if (format === "html") setFormat("page");
   }
 
+  function retry() {
+    // The button goes away while the text loads. Keep the keyboard's place.
+    sheetRef.current?.focus({ preventScroll: true });
+    void text.refetch();
+  }
+
   function onArrowKey(event: KeyboardEvent) {
+    // Keys pressed on a link inside the text belong to the link.
+    if (event.repeat || event.target !== event.currentTarget) return;
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     if (event.key === "ArrowLeft") step(-1);
     else if (event.key === "ArrowRight") step(1);
@@ -79,9 +88,9 @@ export function SampleViewer({ index, onIndex }: { index: number; onIndex: (inde
   // view inside the sheet, without scrolling the page.
   useEffect(() => {
     const sheet = sheetRef.current;
-    if (!sheet) return;
+    if (!sheet || seekQuote.current === null) return;
     sheet.scrollTop = 0;
-    const mark = moved.current ? sheet.querySelector(format === "xml" ? ".xml-child mark" : "mark") : null;
+    const mark = seekQuote.current ? sheet.querySelector(format === "xml" ? ".xml-child mark" : "mark") : null;
     if (!mark) return;
     const top = mark.getBoundingClientRect().top - sheet.getBoundingClientRect().top;
     if (top > sheet.clientHeight - 90) sheet.scrollTop = top - 90;
@@ -105,7 +114,7 @@ export function SampleViewer({ index, onIndex }: { index: number; onIndex: (inde
           </button>
         </div>
         <div className="sample-heading" aria-live="polite">
-          <h3 title={section.title}><span>§{section.number}</span> {section.title}</h3>
+          <h3><span>§{section.number}</span> {section.title}</h3>
           <p>Article {section.article} · {index + 1} of {sections.length} sample sections</p>
         </div>
         <SegmentedControl<Format>
@@ -152,7 +161,7 @@ export function SampleViewer({ index, onIndex }: { index: number; onIndex: (inde
           {loaded && format === "html" ? <FilingSource filing={loaded.filing} /> : null}
           {ready ? null : text.isError ? (
             <p className="sample-status font-sans" role="alert">
-              This section could not load. <button type="button" onClick={() => void text.refetch()}>Try again</button>
+              This section could not load. <button type="button" onClick={retry}>Try again</button>
             </p>
           ) : (
             <p className="sample-status font-sans" role="status">Loading section…</p>

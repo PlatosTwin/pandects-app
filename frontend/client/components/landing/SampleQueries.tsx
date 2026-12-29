@@ -7,7 +7,7 @@ import { CodeBlock } from "@/components/ui/code-block";
 import { CopyButton } from "@/components/ui/copy-button";
 import { ExternalLink } from "@/components/ui/external-link";
 import { trackEvent } from "@/lib/analytics";
-import { sample, sampleCounts, sampleHref } from "@/lib/sample-agreement";
+import { sampleCounts, sampleHref, sampleMatches } from "@/lib/sample-agreement";
 
 const PROMPT =
   "Use Pandects to find the five largest agreements filed in 2023 that have a target termination fee. Give me the parties, the price, and a link to the section.";
@@ -18,20 +18,22 @@ const CURL = String.raw`curl -G https://api.pandects.org/v1/search/agreements \
   -d sort_by=value \
   -d page_size=5`;
 
-const SQL = `SELECT target, acquirer, transaction_price_total, section_title
+const SQL = `SELECT target, acquirer, transaction_price_total,
+  MIN(section_title) AS section
 FROM latest_sections_search
 JOIN latest_sections_search_standard_ids USING (section_uuid)
 WHERE standard_id = 'ma.termination.fee.target'
   AND YEAR(filing_date) = 2023
+GROUP BY target, acquirer, transaction_price_total
 ORDER BY transaction_price_total DESC
 LIMIT 5;`;
 
-const KEYWORDS = /^(?:SELECT|FROM|JOIN|USING|WHERE|AND|YEAR|ORDER BY|DESC|LIMIT|curl)$/;
+const KEYWORDS = /^(?:SELECT|FROM|JOIN|USING|WHERE|AND|YEAR|GROUP BY|MIN|AS|ORDER BY|DESC|LIMIT|curl)$/;
 
 /** Colors keywords and the topic id. The words themselves are unchanged. */
 function highlight(code: string): ReactNode[] {
   return code
-    .split(/(\b(?:SELECT|FROM|JOIN|USING|WHERE|AND|YEAR|ORDER BY|DESC|LIMIT|curl)\b|'?ma\.termination\.fee\.target'?)/)
+    .split(/(\b(?:SELECT|FROM|JOIN|USING|WHERE|AND|YEAR|GROUP BY|MIN|AS|ORDER BY|DESC|LIMIT|curl)\b|'?ma\.termination\.fee\.target'?)/)
     .map((part, i) => {
       if (KEYWORDS.test(part)) return <span key={i} className="text-primary">{part}</span>;
       return part.includes("ma.termination") ? <span key={i} className="text-vermilion">{part}</span> : part;
@@ -112,7 +114,7 @@ export const SampleQueries = memo(function SampleQueries() {
         ))}
         <table>
           <caption>
-            {sampleCounts ? `5 of ${sampleCounts.matches} matches for 2023` : "The five largest matches for 2023"}
+            {sampleCounts ? `5 of ${sampleCounts.matches} matches for 2023` : "Matches for 2023"}
           </caption>
           <thead>
             <tr>
@@ -123,7 +125,7 @@ export const SampleQueries = memo(function SampleQueries() {
             </tr>
           </thead>
           <tbody>
-            {sample.matches.map((match) => (
+            {sampleMatches.map((match) => (
               <tr key={match.agreementUuid}>
                 <th scope="row">
                   <Link to={sampleHref(match.sectionUuid, match.agreementUuid)}>{match.target}</Link>

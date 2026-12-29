@@ -28,5 +28,47 @@
     "ma.termination.right.recommendation_change": 1899,
     "ma.termination.right.superior_proposal": 1486,
     "ma.termination.right.vote_failure": 2009
-  }
+  },
+  "largest": [
+    {
+      "target": "Pioneer Natural Resources Co.",
+      "acquirer": "Exxon Mobil Corp.",
+      "price": 64500000000,
+      "agreementUuid": "c010f1b8-fab6-53bf-8d75-2244c4d1c14a",
+      "section": "11.04 Expenses",
+      "sectionUuid": "e36e4cfb-75e8-54a0-9001-937080dd4a56"
+    },
+    {
+      "target": "Seagen Inc.",
+      "acquirer": "Pfizer Inc.",
+      "price": 42849009133,
+      "agreementUuid": "f85b4048-3920-5e34-9ddb-d06b954080d7",
+      "section": "8.2 Effect of Termination",
+      "sectionUuid": "94da02cc-3649-5e79-a0c7-caae83503499"
+    },
+    {
+      "target": "Splunk Inc.",
+      "acquirer": "Cisco Systems, Inc.",
+      "price": 28000000000,
+      "agreementUuid": "0fda38e0-7c88-50ad-ae06-b69ce29d868e",
+      "section": "7.3 Expenses and Termination Fees",
+      "sectionUuid": "062c57c1-f2aa-59d8-9e67-10211ffac76b"
+    },
+    {
+      "target": "Magellan Midstream Partners, L.P.",
+      "acquirer": "ONEOK, Inc.",
+      "price": 18800000000,
+      "agreementUuid": "36d23839-b739-5954-bcb4-c932dbef7ae3",
+      "section": "7.4 Breakup Fee; Expenses",
+      "sectionUuid": "274e5283-7227-5b17-be4e-67965795c3e3"
+    },
+    {
+      "target": "United States Steel Corp.",
+      "acquirer": "Nippon Steel Corp.",
+      "price": 14900000000,
+      "agreementUuid": "c970e35e-50ea-5fe2-8c65-01d83974aa0a",
+      "section": "8.3 Termination Fee",
+      "sectionUuid": "2b4839b8-e826-595b-85b9-c37e2a40c4e3"
+    }
+  ]
 }

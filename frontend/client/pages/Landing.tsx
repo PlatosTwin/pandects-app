@@ -6,6 +6,7 @@ import { AgreementsByYear } from "@/components/landing/AgreementsByYear";
 import { BulkReleases } from "@/components/landing/BulkReleases";
 import { BROWSE_DEALS_HREF, DOCS_HOME_URL, DOCS_MCP_SETUP_URL } from "@/components/navigation-links";
 import { ActionLink } from "@/components/ActionLink";
+import { ErrorBoundary, ErrorRecoveryButton } from "@/components/ErrorBoundary";
 import { useAgreementDealTypesSummary, useDumps } from "@/hooks/use-insights";
 import { filingYearTotals } from "@shared/filing-years";
 import { trackEvent } from "@/lib/analytics";
@@ -75,7 +76,16 @@ function DataAccess({ size, loading }: { size?: number | null; loading: boolean 
       <a
         href="#sample"
         className="data-access"
-        onClick={() => trackEvent("landing_cta_click", { cta: "Sample agreement", to_path: "/#sample" })}
+        onClick={(event) => {
+          trackEvent("landing_cta_click", { cta: "Sample agreement", to_path: "/#sample" });
+          const sample = document.getElementById("sample");
+          if (!sample || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          // With #sample in the address, Back from an agreement would return
+          // to the top of the sample instead of where the visitor left it.
+          event.preventDefault();
+          sample.scrollIntoView();
+          sample.focus({ preventScroll: true });
+        }}
       >
         <FileText aria-hidden="true" />
         <span>
@@ -90,10 +100,32 @@ function DataAccess({ size, loading }: { size?: number | null; loading: boolean 
 
 const LazySampleAgreement = lazy(() => import("@/components/landing/SampleAgreement"));
 
-// Memoized so that a moving year slider does not re-render the sample, and so
-// that React keeps the prerendered section on screen until its code arrives.
+// React drops the prerendered section if the address changes before the
+// section's code arrives, as it does when a visitor skips to the content.
+// Show the same HTML until then, or for good if the code cannot load.
+const prerendered = typeof document === "undefined" ? undefined : document.getElementById("sample")?.outerHTML;
+const standIn = prerendered
+  ? <div dangerouslySetInnerHTML={{ __html: prerendered }} />
+  : <div className="sample-loading" />;
+
+// Memoized so that a moving year slider does not re-render the sample.
 const SampleSlot = memo(function SampleSlot({ children }: { children: ReactElement }) {
-  return <Suspense fallback={<div className="sample-loading" />}>{children}</Suspense>;
+  return (
+    <ErrorBoundary
+      scope="sample"
+      fallback={(recovery) => (
+        <>
+          <div role="alert" className="app-frame flex flex-wrap items-center gap-4 pt-10">
+            <p>The sample agreement’s controls could not load.</p>
+            <ErrorRecoveryButton {...recovery} />
+          </div>
+          {prerendered ? standIn : null}
+        </>
+      )}
+    >
+      <Suspense fallback={standIn}>{children}</Suspense>
+    </ErrorBoundary>
+  );
 });
 
 const lazySample = <LazySampleAgreement />;

@@ -40,14 +40,6 @@ interface SampleAgreement {
   sections: SampleSection[];
   /** Section ids for the cross-references in the sample text. */
   references: Record<string, string>;
-  matches: {
-    target: string;
-    acquirer: string;
-    price: number;
-    agreementUuid: string;
-    section: string;
-    sectionUuid: string;
-  }[];
 }
 
 // JSON imports widen the attribute and child pairs to string[].
@@ -58,6 +50,9 @@ export const openingIndex = sample.sections.findIndex((section) => section.numbe
 /** Hidden while they belong to an older release than the site shows. */
 export const sampleCounts: { matches: number; topics: Record<string, number> } | undefined =
   forPublishedRelease(countsJson);
+
+/** The five largest 2023 agreements with a target termination fee. */
+export const sampleMatches = countsJson.largest;
 
 export function sampleHref(sectionUuid: string, agreementUuid = sample.agreementUuid): string {
   return buildAgreementHref({ agreementUuid, sectionUuid, from: "/#sample" });
