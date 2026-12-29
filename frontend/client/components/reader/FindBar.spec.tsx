@@ -9,6 +9,7 @@ import { FindBar } from "./FindBar";
 import { useFindInDocument } from "./use-find-in-document";
 import { ReaderBackLink } from "./ReaderBackLink";
 import { parseAgreementOrigin } from "@/lib/agreement-links";
+import { keywordHighlightPattern } from "@/pages/search/Highlight";
 
 afterEach(cleanup);
 
@@ -48,6 +49,29 @@ function currentHitText(container: HTMLElement) {
 }
 
 describe("find in agreement", () => {
+  it("keeps printed ligatures and source offsets from search through Find", async () => {
+    window.scrollTo = vi.fn();
+    const xml = '<document><body><section uuid="s1" title="1.1 Terms">' +
+      '<text>Oﬃce. Conﬁdential</text><page>42</page><text>Inﬂuence. Confidential Influence.</text>' +
+      '</section></body></document>';
+    const query = "confidential influence";
+    const { container } = render(<Harness xml={xml} searchPattern={keywordHighlightPattern(query)!} />);
+    const marked = (selector: string) => Array.from(container.querySelectorAll(selector), m => m.textContent);
+    const printed = ["Conﬁdential", "Inﬂuence", "Confidential Influence"];
+    expect(marked("mark.search-hit")).toEqual(printed);
+    const input = screen.getByRole("searchbox");
+    for (const value of [query, "Conﬁdential Inﬂuence"]) {
+      fireEvent.change(input, { target: { value } });
+      await screen.findByText("1 of 2");
+      expect(marked("mark[data-find-hit]")).toEqual(printed);
+    }
+    fireEvent.change(input, { target: { value: "f" } });
+    await screen.findByText("1 of 5");
+    expect(marked("mark[data-find-hit]")).toEqual(["ﬃ", "ﬁ", "ﬂ", "f", "f"]);
+    fireEvent.change(input, { target: { value: "" } });
+    expect(marked("mark.search-hit")).toEqual(printed);
+  });
+
   it("keeps the saved collapse state while Find holds every section open", async () => {
     render(<Harness />);
     const input = screen.getByRole("searchbox");

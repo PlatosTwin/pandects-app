@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from bisect import bisect_right
+from collections.abc import Iterable
 from html import unescape
 
 from backend.core.text_search import parse_text_search_terms
@@ -46,24 +48,11 @@ def focused_snippet(
 
     Falls back to the leading excerpt when no focus term occurs in the text.
     """
-    cleaned_text = _WHITESPACE_RE.sub(" ", text_content).strip()
-    if cleaned_text == "":
-        return "", []
-
-    lowered_text = cleaned_text.lower()
-    matched_terms: list[str] = []
-    best_index: int | None = None
-    for term in focus_terms:
-        normalized_term = term.strip().lower()
-        if normalized_term == "":
-            continue
-        index = lowered_text.find(normalized_term)
-        if index >= 0:
-            matched_terms.append(term)
-            if best_index is None or index < best_index:
-                best_index = index
-
-    return _snippet_window(cleaned_text, best_index, max_chars), matched_terms
+    patterns = (
+        (re.compile(re.escape(_index_form(term.strip())), re.IGNORECASE), term)
+        for term in focus_terms if term.strip()
+    )
+    return _matched_excerpt(text_content, patterns, max_chars)
 
 
 def _snippet_window(cleaned_text: str, focus_index: int | None, max_chars: int) -> str:
@@ -103,25 +92,21 @@ def text_match_patterns(text_query: str, match_mode: str) -> list[re.Pattern[str
     ]
 
 
-def _indexed_excerpt(text: str) -> tuple[str, list[int] | None]:
-    """Match the index's compatibility forms but keep offsets into the source."""
-    if text.isascii():
-        return text, None
-    indexed = unicodedata.normalize("NFKC", text).casefold()
-    if len(indexed) == len(text):
-        return indexed, None
+def _index_form(text: str) -> str:
+    return unicodedata.normalize("NFKC", text).casefold()
 
-    # A single source character such as ﬁ can occupy two index positions.
-    # Only allocate a position map for sections that need it.
-    offsets: list[int] = []
-    for index, char in enumerate(text):
-        length = 1 if char.isascii() else len(unicodedata.normalize("NFKC", char).casefold())
-        offsets.extend([index] * length)
-    if len(offsets) != len(indexed):
-        # Compatibility composition can also span multiple characters.
-        # Never apply offsets to a string of a different length.
-        return text, None
-    return indexed, offsets
+
+def _source_span(text: str, start: int, end: int) -> tuple[int, int]:
+    """Locate a normalized match in the original spelling, including expansions like ﬁ."""
+    def prefix_length(position: int) -> int:
+        return len(_index_form(text[:position]))
+
+    # The rightmost prefix includes any composing marks. A match ending
+    # partway through a ligature must include that entire source character.
+    positions = range(len(text) + 1)
+    left = bisect_right(positions, start, key=prefix_length) - 1
+    right = bisect_right(positions, end, lo=left, key=prefix_length) - 1
+    return left, right + int(prefix_length(right) < end)
 
 
 def text_match_snippet(
@@ -132,21 +117,31 @@ def text_match_snippet(
     ``matched_terms`` holds the distinct spans as they appear in the text (for example
     ``"Termination Fee"``), so a client can highlight them without re-tokenizing.
     """
+    return _matched_excerpt(text_content, ((pattern, None) for pattern in patterns), max_chars)
+
+
+def _matched_excerpt(
+    text_content: str, patterns: Iterable[tuple[re.Pattern[str], str | None]], max_chars: int
+) -> tuple[str, list[str]]:
     cleaned_text = unicodedata.normalize("NFC", _WHITESPACE_RE.sub(" ", text_content).strip())
     if cleaned_text == "":
         return "", []
-    indexed, offsets = _indexed_excerpt(cleaned_text)
+    indexed = cleaned_text if cleaned_text.isascii() else _index_form(cleaned_text)
+    # Equal total lengths alone do not imply equal offsets. A contraction
+    # elsewhere in the section can cancel an expansion in a matched word.
+    remap = len(indexed) != len(cleaned_text) or not unicodedata.is_normalized("NFKC", cleaned_text)
     best_index: int | None = None
     matched_terms: list[str] = []
-    for pattern in patterns:
+    for pattern, label in patterns:
         found = pattern.search(indexed)
         if found is None:
             continue
         start, end = found.span()
-        if offsets is not None:
-            start, end = offsets[start], offsets[end - 1] + 1
-        span = cleaned_text[start:end]
-        if span not in matched_terms:
+        if remap:
+            start, end = _source_span(cleaned_text, start, end)
+        # Focus terms echo the supplied labels. Text queries return the actual source spans.
+        span = label if label is not None else cleaned_text[start:end]
+        if label is not None or span not in matched_terms:
             matched_terms.append(span)
         if best_index is None or start < best_index:
             best_index = start

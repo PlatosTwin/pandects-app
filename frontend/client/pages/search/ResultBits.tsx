@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BadgeCheck, ChevronDown } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { sourceMatches } from "@/lib/normalized-matches";
 import type { SavedSpan } from "./saved-passages";
 import { Highlight } from "./Highlight";
 
@@ -53,7 +54,7 @@ export function VerifiedBadge() {
 /** Keep a little context before the first hit without cutting through a word. */
 export function previewStart(text: string, pattern: RegExp | null | undefined, lead = 72): number {
   if (!pattern) return 0;
-  const index = text.search(pattern);
+  const index = sourceMatches(text, pattern).next().value?.index ?? -1;
   if (index <= lead) return 0;
   const start = index - lead;
   const prefix = text.slice(start, index);

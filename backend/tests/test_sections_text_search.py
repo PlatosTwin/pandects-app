@@ -260,6 +260,27 @@ class TextMatchSnippetTests(unittest.TestCase):
                 self.assertEqual(matches, [original])
                 self.assertIn(original, snippet)
 
+    def test_equal_length_normalization_can_move_a_match_boundary(self) -> None:
+        from backend.services.snippets import text_match_patterns, text_match_snippet
+
+        # Each pair loses a character in the kana and gains one in the ligature.
+        for source in ("ｶﾞ ﬁnal", "ﬁnal ｶﾞ"):
+            snippet, terms = text_match_snippet(
+                source, patterns=text_match_patterns("final", "phrase"), max_chars=120
+            )
+            self.assertEqual(terms, ["ﬁnal"])
+            self.assertEqual(snippet, source)
+
+    def test_explicit_focus_terms_keep_callers_labels_and_find_printed_ligatures(self) -> None:
+        from backend.services.snippets import focused_snippet
+
+        snippet, matched = focused_snippet(
+            "ﬂood " * 150 + "Financing and ﬁnal price" + " later" * 50,
+            focus_terms=["final", "financing"], max_chars=120,
+        )
+        self.assertEqual(matched, ["final", "financing"])
+        self.assertIn("Financing and ﬁnal price", snippet)
+
     def test_leading_snippet_decodes_entities_before_truncation(self) -> None:
         from backend.services.snippets import strip_xml_snippet
 

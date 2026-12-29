@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { escapeRegExp } from "@/lib/text-utils";
+import { expandLigatures, sourceMatches } from "@/lib/normalized-matches";
 
 /** DOM contract between the highlighter and the find bar. */
 export const FIND_HIT_ATTR = "data-find-hit";
@@ -33,7 +34,7 @@ export type FindPattern = FindTerm & { regex: RegExp };
  * across a line break. Returns null for a blank query.
  */
 export function buildFindRegex(query: string): RegExp | null {
-  const trimmed = query.trim();
+  const trimmed = expandLigatures(query.trim());
   if (!trimmed) return null;
   const pattern = trimmed
     .split(/\s+/)
@@ -65,8 +66,7 @@ export function findRanges(text: string, patterns: FindPattern[]): FindHit[] {
     let cursor = 0;
     const searchGap = (end: number) => {
       if (end <= cursor) return;
-      regex.lastIndex = 0;
-      for (const match of text.slice(cursor, end).matchAll(regex)) {
+      for (const match of sourceMatches(text.slice(cursor, end), regex)) {
         const start = cursor + match.index;
         next.push({ start, end: start + match[0].length, id, color });
       }

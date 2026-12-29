@@ -118,11 +118,15 @@ export interface TextSegment {
  */
 export function splitFindSegments(text: string, regex: RegExp | null): TextSegment[] {
   if (!regex || !text) return [{ text, hit: false }];
+  regex.lastIndex = 0;
+  return splitTextMatches(text, text.matchAll(regex));
+}
+
+export function splitTextMatches(text: string, matches: Iterable<{ index: number; 0: string }>): TextSegment[] {
   const segments: TextSegment[] = [];
   let cursor = 0;
-  regex.lastIndex = 0;
-  for (const match of text.matchAll(regex)) {
-    const start = match.index ?? 0;
+  for (const match of matches) {
+    const start = match.index;
     const value = match[0];
     if (!value) continue;
     if (start > cursor) segments.push({ text: text.slice(cursor, start), hit: false });

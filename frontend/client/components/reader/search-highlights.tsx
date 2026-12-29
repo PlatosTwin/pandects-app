@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { anchorText } from "@/lib/reader-index";
+import { sourceMatches } from "@/lib/normalized-matches";
 import type { XMLNode } from "@/lib/xml-parser";
 
 export type Hit = { start: number; end: number };
@@ -12,7 +13,7 @@ export function createSectionMatcher(pattern: RegExp) {
     const existing = cache.get(section);
     if (existing) return existing;
     const hits = mapTextHits(section.children ?? [], text =>
-      Array.from(text.matchAll(pattern), match => ({ start: match.index, end: match.index + match[0].length })),
+      Array.from(sourceMatches(text, pattern), match => ({ start: match.index, end: match.index + match[0].length })),
     );
     cache.set(section, hits);
     return hits;
