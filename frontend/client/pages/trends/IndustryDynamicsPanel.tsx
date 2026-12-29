@@ -107,10 +107,11 @@ export function IndustryDynamicsPanel({
 
       <ChartPanel
         id={pairingsDescriptionId}
-        title="Top Industry Pairings"
+        title="Target Industry by Acquirer Industry"
         description={
           <span className="prose-copy">
-            Most common target and acquirer industry combinations.
+            The top five target industries and top five acquirer industries are ranked separately by{" "}
+            {pairingsMetric === "deal_count" ? "deal count" : "total transaction value"} across all years.
           </span>
         }
         controls={

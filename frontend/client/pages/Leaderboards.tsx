@@ -73,7 +73,7 @@ function LeaderboardSection({ description, side, title }: CounselSectionProps) {
   const [view, setView] = useState<LeaderboardView>("table");
   const [tableYear, setTableYear] = useState<string>("all");
   const descriptionId = useId();
-  const tableId = useId();
+  const basisId = useId();
   // The release contains only the default table. Other views require the live series.
   const live = "top_by_value" in side ? side : undefined;
 
@@ -147,6 +147,7 @@ function LeaderboardSection({ description, side, title }: CounselSectionProps) {
       });
   }, [chartRows, chartFirms, metric]);
   const activeView: LeaderboardView = isMobile || !live ? "table" : view;
+  const metricLabel = metric === "deal_count" ? "deal count" : "transaction value";
 
   const metricOptions = [
     { value: "deal_count", label: "Deal count" },
@@ -161,7 +162,19 @@ function LeaderboardSection({ description, side, title }: CounselSectionProps) {
     <ChartPanel
       id={descriptionId}
       title={title}
-      description={<span className="prose-copy">{description}</span>}
+      description={
+        <span id={basisId} className="prose-copy">
+          {activeView === "chart" && chartData.length > 0 ? (
+            <>
+              Shares use the combined annual total for the top {chartRows.length} firms by all-time {metricLabel}.
+              Each firm gets full credit for shared deals.
+              {chartFirms.other.length > 0 && (
+                <span className="sr-only"> Other combines ranks {chartFirms.named.length + 1} through {chartRows.length}.</span>
+              )}
+            </>
+          ) : description}
+        </span>
+      }
       controls={
         <div className="flex max-w-full flex-wrap items-end gap-4">
           <div className="flex min-w-0 flex-col gap-1">
@@ -244,32 +257,21 @@ function LeaderboardSection({ description, side, title }: CounselSectionProps) {
         ) : chartData.length === 0 ? (
           <EmptyState variant="inline" title="No counsel leaderboard data is available yet." />
         ) : (
-          <>
-            <p id={tableId} className="sr-only">
-              100 percent stacked area chart showing each firm&apos;s yearly share among the
-              top {chartRows.length} firms across all years.
-              {chartFirms.other.length > 0
-                ? ` The top ${chartFirms.named.length} are shown individually; the rest are combined as Other.`
-                : null}
-            </p>
-            <Suspense
-              fallback={
-                // Same height as the chart, so it swaps in without a shift.
-                <Skeleton className="h-[260px] w-full sm:h-[320px] lg:h-[380px]" />
-              }
-            >
-              <CounselLeaderboardChart
-                data={chartData}
-                describedBy={descriptionId}
-                metricLabel={metric === "deal_count" ? "deal count" : "transaction value"}
-                series={chartSeries}
-                tableId={tableId}
-                valueFormatter={
-                  metric === "deal_count" ? formatDealCount : formatTransactionValue
-                }
-              />
-            </Suspense>
-          </>
+          <Suspense
+            fallback={
+              // Same height as the chart, so it swaps in without a shift.
+              <Skeleton className="h-[260px] w-full sm:h-[320px] lg:h-[380px]" />
+            }
+          >
+            <CounselLeaderboardChart
+              data={chartData}
+              describedBy={`${descriptionId} ${basisId}`}
+              firmCount={chartRows.length}
+              metricLabel={metricLabel}
+              series={chartSeries}
+              valueFormatter={metric === "deal_count" ? formatDealCount : formatTransactionValue}
+            />
+          </Suspense>
         )}
       </div>
     </ChartPanel>
