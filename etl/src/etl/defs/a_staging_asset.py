@@ -6,7 +6,7 @@ Returns the number of new filings processed.
 """
 
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from typing import Callable, cast
 from zoneinfo import ZoneInfo
@@ -257,7 +257,7 @@ def _corpus_pair_decision(
     left_key = (a.filing_date, a.ingested_date or datetime.min, a.url)
     right_key = (b.filing_date, b.ingested_date or datetime.min, b.url)
     newer, older = (left, right) if left_key >= right_key else (right, left)
-    return decide_duplicate(
+    decision = decide_duplicate(
         newer.stored.signature,
         newer.stored.cover,
         older.stored.signature,
@@ -266,6 +266,15 @@ def _corpus_pair_decision(
         party_conflict=party_metadata_conflict(a.target, a.acquirer, b.target, b.acquirer),
         same_accession=siblings,
     )
+    # We no longer have the secondary filing's signature. A wrapper can
+    # contain two different agreements with the same cover date.
+    if (
+        decision.action is DuplicateAction.AUTO_DEDUPE
+        and not decision.fingerprint_match
+        and (a.secondary_filing_url or b.secondary_filing_url)
+    ):
+        return replace(decision, action=DuplicateAction.REVIEW, reason="unverified_secondary_filing")
+    return decision
 
 
 def _plan_corpus_dedupe(
@@ -368,6 +377,12 @@ def _plan_corpus_dedupe(
         )
         if conflict:
             conflicts[root] = "group_conflict:" + _corpus_pair_decision(*conflict).reason
+            continue
+        if len(group) > 2 and len({items_by_uuid[u].stored.signature.content_fingerprint for u in group}) > 1:
+            conflicts[root] = "group_conflict:mixed_fingerprints"
+            continue
+        if any(uuid != root and items_by_uuid[uuid].agreement.secondary_filing_url for uuid in group):
+            conflicts[root] = "group_conflict:secondary_filing"
             continue
         if any(uuid != root and uuid in protected for uuid in group):
             conflicts[root] = "group_conflict:pending_review"
@@ -895,6 +910,9 @@ def _run_staging(
                         start_date=start_date_for_fetch,
                         fetch_settings=fetch_settings,
                         days_override=1,
+                        # A later day's filing may conflict with one member of a daily match.
+                        # Keep each signature until the corpus comparison can check all pairs.
+                        defer_dedupe=True,
                     )
                 except SecFetchError as exc:
                     raise RuntimeError(

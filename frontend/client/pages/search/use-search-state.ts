@@ -239,6 +239,12 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
     () => applyKeyFor(mode, { filters, sortBy: currentSort, sortDirection }),
     [mode, filters, currentSort, sortDirection],
   );
+  // Facets change the URL before the debounce commits them. Guard old rows
+  // through that delay and the fetch. Unsubmitted keywords stay in the bar.
+  const resultsStale = useMemo(
+    () => active.isPlaceholderData || (active.committed !== null && applyKeyFor(mode, active.committed) !== applyKey),
+    [active.isPlaceholderData, active.committed, mode, applyKey],
+  );
 
   // A shorter guest page changes the first result on every page after the first.
   // Compare the response to its request, even if the draft has since changed.
@@ -370,7 +376,7 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
       : sortResults(field, field === "year" || field === "value" ? "desc" : "asc");
 
   return {
-    active, mode, sectionSearch, dealSearch, taxSearch, filters, currentSort, sortDirection, beyondGuestLimit,
+    active, mode, sectionSearch, dealSearch, taxSearch, filters, currentSort, sortDirection, beyondGuestLimit, resultsStale,
     editingQuery, setEditingQuery, draftRevision, recentSearches, taxTree, clauseTree, clauseTypeLabelById,
     isLoadingTaxonomy, taxTaxonomy, runSearch, patchFilters, onToggleFilterValue, clearAll, onModeChange,
     onKeywordSubmit, goToPage, changePageSize, sortResults, toggleSortDirection, onTableSort,

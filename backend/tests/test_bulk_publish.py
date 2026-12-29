@@ -470,6 +470,7 @@ class _FakeCursor:
             "section_summary_mismatch": 0,
             "stale_label_count": 0,
             "label_count_mismatch": 0,
+            "agreement_index_mismatch": 0,
         }
         self.settings_ok = settings_ok
         self._row: dict[str, Any] | None = None
@@ -614,6 +615,7 @@ class ValidatePrivateTests(unittest.TestCase):
             "section_summary_mismatch": 0,
             "stale_label_count": 0,
             "label_count_mismatch": 0,
+            "agreement_index_mismatch": 0,
         }
         with self.assertRaisesRegex(
             RuntimeError,
@@ -668,6 +670,8 @@ class IntegritySqlTests(unittest.TestCase):
             );
             CREATE TABLE agreements (agreement_uuid TEXT, gated INT, verified INT, status TEXT);
             INSERT INTO agreements VALUES ('a', 0, 1, NULL);
+            CREATE TABLE agreement_index_summary (agreement_uuid TEXT PRIMARY KEY);
+            INSERT INTO agreement_index_summary VALUES ('a');
             CREATE TABLE summary_data (count_sections INT);
             INSERT INTO summary_data VALUES (1);
             CREATE TABLE sections (section_uuid TEXT, agreement_uuid TEXT, xml_version INT, xml_content TEXT,
@@ -709,15 +713,34 @@ class IntegritySqlTests(unittest.TestCase):
                 "section_summary_mismatch": 0,
                 "stale_label_count": 0,
                 "label_count_mismatch": 0,
+                "agreement_index_mismatch": 0,
             },
         )
+
+    def test_index_membership_must_match_even_when_totals_agree(self) -> None:
+        self.db.execute("UPDATE agreement_index_summary SET agreement_uuid = 'b'")
+        self.assertEqual(self._counts()["agreement_index_mismatch"], 2)
+        self.db.execute("DELETE FROM agreement_index_summary")
+        self.assertEqual(self._counts()["agreement_index_mismatch"], 1)
+        self.db.execute("UPDATE agreements SET status = 'Invalid'")
+        self.assertEqual(self._counts()["agreement_index_mismatch"], 0)
+
+    def test_index_requires_current_verified_xml(self) -> None:
+        self.db.execute("UPDATE xml SET latest = 0")
+        self.db.execute("INSERT INTO xml VALUES ('a', 2, 1, 'pending')")
+        self.assertEqual(self._counts()["agreement_index_mismatch"], 1)
+        self.db.execute("UPDATE xml SET status = 'verified' WHERE latest = 1")
+        self.assertEqual(self._counts()["agreement_index_mismatch"], 0)
 
     def test_summary_counts_eligible_indexed_rows_not_superseded_sections(self) -> None:
         self._add("s1", "<x/>", hashlib.sha256(b"<x/>").digest())
         self.db.execute("INSERT INTO sections VALUES ('old', 'a', 0, '<old/>', NULL, NULL)")
         self.assertEqual(bulk_common.section_search_integrity_failures(self._counts()), {})
         self.db.execute("UPDATE agreements SET gated = 1, verified = 0")
-        self.assertEqual(bulk_common.section_search_integrity_failures(self._counts()), {"section_summary_mismatch": 1})
+        self.assertEqual(
+            bulk_common.section_search_integrity_failures(self._counts()),
+            {"section_summary_mismatch": 1, "agreement_index_mismatch": 1},
+        )
         self.db.execute("UPDATE summary_data SET count_sections = 0")
         self.assertEqual(self._counts()["section_summary_mismatch"], 0)
         self.db.execute("UPDATE agreements SET verified = 1")

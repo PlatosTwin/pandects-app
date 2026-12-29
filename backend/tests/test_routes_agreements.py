@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from unittest.mock import patch
 
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
 from backend.core.caching import clear_all_ttl_caches
 from backend.schemas.public_api import AgreementResponseSchema
@@ -43,6 +44,37 @@ class AgreementRoutesTests(MainRoutesTestCase):
         self.assertEqual(body.get("total_count"), 2)
         self.assertEqual(body.get("total_pages"), 1)
         self.assertEqual(len(body.get("results", [])), 2)
+
+    def test_agreements_index_rechecks_eligibility_before_counting_or_paging(self):
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            conn.execute(text("UPDATE agreements SET gated = 1 WHERE agreement_uuid IN ('a2', 'a3')"))
+            conn.execute(text("UPDATE agreement_index_summary SET verified = 1 - verified"))
+        # The unverified row sorts first and would displace the eligible verified row.
+        page = self.client.get("/v1/agreements-index?sort_direction=asc&page_size=1").get_json()
+        self.assertEqual(page["total_count"], 1)
+        self.assertFalse(page["has_next"])
+        self.assertEqual([row["agreement_uuid"] for row in page["results"]], ["a3"])
+        self.assertTrue(page["results"][0]["verified"])
+        self.assertEqual(page["results"][0]["consideration_type"], "assets")
+        for query in ("2021", "Target B", "Acquirer B"):
+            with self.subTest(query=query):
+                filtered = self.client.get("/v1/agreements-index", query_string={"query": query}).get_json()
+                self.assertEqual(filtered["total_count"], 0)
+                self.assertEqual(filtered["results"], [])
+        self.assertEqual(self.client.get("/v1/agreements-summary").get_json()["processed_agreements"], 1)
+
+    def test_agreements_index_excludes_invalid_or_superseded_records(self):
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            conn.execute(text("UPDATE agreements SET status = 'invalid' WHERE agreement_uuid = 'a2'"))
+            conn.execute(text("UPDATE xml SET latest = 0 WHERE agreement_uuid = 'a3'"))
+            conn.execute(text(
+                "INSERT INTO xml (agreement_uuid, xml, version, status, latest) "
+                "VALUES ('a3', '<document/>', 2, NULL, 1)"
+            ))
+        page = self.client.get("/v1/agreements-index").get_json()
+        self.assertEqual(page["total_count"], 0)
+        self.assertEqual(page["results"], [])
+        self.assertEqual(self.client.get("/v1/agreements-summary").get_json()["processed_agreements"], 0)
 
     def test_empty_page_past_the_end_does_not_inflate_exact_pagination(self):
         for path in ("/v1/sections", "/v1/search/agreements", "/v1/agreements-index"):
@@ -127,6 +159,16 @@ class AgreementRoutesTests(MainRoutesTestCase):
         # Every eligible agreement ingested vs. the browsable rows in agreement_index_summary.
         self.assertEqual(body.get("agreements"), 4)
         self.assertEqual(body.get("processed_agreements"), 2)
+
+    def test_agreements_summary_still_serves_ingested_totals_when_index_is_unavailable(self):
+        with (
+            patch("backend.services.agreements.summaries.indexed_agreements_query", side_effect=SQLAlchemyError),
+            self.assertLogs("backend.services.agreements.summaries", level="WARNING"),
+        ):
+            response = self.client.get("/v1/agreements-summary")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["agreements"], 4)
+        self.assertIsNone(response.get_json()["processed_agreements"])
 
     def test_agreements_bulk_cursor_pagination(self):
         client = self.app.test_client()

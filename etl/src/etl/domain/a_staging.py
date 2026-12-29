@@ -17,6 +17,7 @@ from etl.domain.dedupe_signatures import (
 )
 from etl.domain.staging_dedupe import (
     AgreementCandidateResult as AgreementCandidateResult,
+    BatchSurvivor,
     merge_batch_duplicates,
 )
 from etl.utils.sec_fetch import (
@@ -359,6 +360,7 @@ def fetch_new_filings_sec_index(
     fetch_settings: StagingFetchSettings,
     *,
     days_override: int | None = None,
+    defer_dedupe: bool = False,
 ) -> list[StagedFiling]:
     """
     Fetch agreement candidates from SEC indexes and filter using the exhibit classifier.
@@ -375,6 +377,7 @@ def fetch_new_filings_sec_index(
     Args:
         days_override: Number of days to fetch starting from start_date.
                        Useful for day-by-day processing with incremental commits.
+        defer_dedupe: Keep every candidate for comparison across index days.
     """
     all_candidates = classify_exhibit_candidates(
         exhibit_classifier=exhibit_classifier,
@@ -388,7 +391,12 @@ def fetch_new_filings_sec_index(
     ma_candidates = [c for c in all_candidates if c.is_ma_agreement]
 
     results: list[StagedFiling] = []
-    for survivor in merge_batch_duplicates(ma_candidates):
+    survivors = (
+        [BatchSurvivor(candidate=c, duplicate_urls=[], group_size=1) for c in ma_candidates]
+        if defer_dedupe
+        else merge_batch_duplicates(ma_candidates)
+    )
+    for survivor in survivors:
         primary = survivor.candidate
         secondary_url = survivor.duplicate_urls[0] if survivor.duplicate_urls else None
         if survivor.group_size > 1:

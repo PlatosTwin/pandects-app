@@ -142,7 +142,7 @@ export default function Search() {
     active, mode, sectionSearch, dealSearch, taxSearch, filters, currentSort, sortDirection,
     editingQuery, setEditingQuery, draftRevision, recentSearches, taxTree, clauseTree, clauseTypeLabelById,
     isLoadingTaxonomy, taxTaxonomy, runSearch, patchFilters, onToggleFilterValue, clearAll, onModeChange,
-    onKeywordSubmit, goToPage, changePageSize, sortResults, toggleSortDirection, onTableSort, beyondGuestLimit,
+    onKeywordSubmit, goToPage, changePageSize, sortResults, toggleSortDirection, onTableSort, beyondGuestLimit, resultsStale,
   } = useSearchState(sectionTree, filterOptions.isLoading);
   const returnPoint = useSearchReturn();
   const compact = mobile && active.hasSearched && !editingQuery;
@@ -473,7 +473,7 @@ export default function Search() {
           hasSearched={active.hasSearched}
           isSearching={active.isSearching}
           isPaused={active.isPaused}
-          isPlaceholderData={active.isPlaceholderData}
+          resultsStale={resultsStale}
           isSlow={isSlow}
           isFirstLoad={active.isSearching && active.results.length === 0}
           error={error}

@@ -734,6 +734,8 @@ class StagingAssetTests(unittest.TestCase):
 
         self.assertEqual(outcome, 0)
         self.assertEqual(fetch_new_filings.call_count, 4)
+        for call in fetch_new_filings.call_args_list:
+            self.assertIs(call.kwargs["defer_dedupe"], True)
         fetched_starts = [
             call.kwargs["start_date"] for call in fetch_new_filings.call_args_list
         ]

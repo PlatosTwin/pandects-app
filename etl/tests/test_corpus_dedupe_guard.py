@@ -174,6 +174,49 @@ class PlanCorpusDedupeTests(unittest.TestCase):
                     ([], []),
                 )
 
+    def test_previous_wrapper_merge_requires_review_in_either_direction(self) -> None:
+        dated = date(2021, 4, 8)
+        wrapper = _item(
+            "wrapper", _text(0, 4000), filing=dated, dated_as_of=dated, page_count=120,
+            secondary_filing_url="https://example.com/first/ex2.htm",
+        )
+        for day in (7, 9):
+            other = _item(
+                "other", _text(2000, 2000), filing=date(2021, 4, day), dated_as_of=dated, page_count=60,
+            )
+            for scope in ({"wrapper"}, {"other"}, {"wrapper", "other"}):
+                resolutions, reviews = _plan_corpus_dedupe(scope, [wrapper, other])
+                self.assertEqual(resolutions, [])
+                self.assertEqual([r.reason for r in reviews], ["unverified_secondary_filing"])
+
+    def test_exact_match_cannot_delete_a_previous_secondary_url(self) -> None:
+        text = _text(0, 2000)
+        old = _item(
+            "old", text, filing=date(2021, 1, 2), secondary_filing_url="https://example.com/first/ex2.htm",
+        )
+        newer = _item("newer", text, filing=date(2021, 1, 3))
+        resolutions, reviews = _plan_corpus_dedupe({"newer"}, [old, newer])
+        self.assertEqual(resolutions, [])
+        self.assertEqual([r.reason for r in reviews], ["group_conflict:secondary_filing"])
+
+        # A survivor's existing link is retained by the SQL update.
+        older = _item("older", text, filing=date(2021, 1, 1))
+        resolutions, reviews = _plan_corpus_dedupe({"older"}, [older, old])
+        self.assertEqual([r.loser_uuid for r in resolutions], ["older"])
+        self.assertEqual(reviews, [])
+
+    def test_three_matching_copies_with_distinct_signatures_require_review(self) -> None:
+        dated = date(2021, 4, 8)
+        group = [
+            _item(uid, _text(0, length), filing=dated, dated_as_of=dated)
+            for uid, length in [("a", 2000), ("b", 2001), ("c", 2002)]
+        ]
+        for scope in ({"a"}, {"a", "b", "c"}):
+            resolutions, reviews = _plan_corpus_dedupe(scope, group)
+            self.assertEqual(resolutions, [])
+            self.assertEqual(len(reviews), 2 if scope == {"a"} else 3)
+            self.assertTrue(all(r.reason == "group_conflict:mixed_fingerprints" for r in reviews))
+
     def test_refiling_cannot_join_sibling_exhibits_even_when_only_it_is_new(self) -> None:
         text = _text(0, 2000)
         filed = date(2021, 4, 8)

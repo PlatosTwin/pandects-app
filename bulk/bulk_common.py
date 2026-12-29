@@ -60,6 +60,7 @@ SECTION_TEXT_SEARCH_INTEGRITY_COLUMNS = (
     "section_summary_mismatch",
     "stale_label_count",
     "label_count_mismatch",
+    "agreement_index_mismatch",
 )
 SECTION_TEXT_SEARCH_INTEGRITY_SQL = """
     SELECT
@@ -148,7 +149,22 @@ SECTION_TEXT_SEARCH_INTEGRITY_SQL = """
         ) AS stale_label_count,
         (SELECT COUNT(*) FROM latest_sections_search_standard_ids) <>
         (SELECT COALESCE(SUM(JSON_LENGTH(section_standard_ids)), 0) FROM latest_sections_search)
-        AS label_count_mismatch
+        AS label_count_mismatch,
+        (
+            SELECT COUNT(*) FROM (
+                SELECT agreement_uuid FROM (
+                    SELECT agreement_uuid, 1 AS in_index, 0 AS in_corpus FROM agreement_index_summary
+                    UNION ALL
+                    SELECT a.agreement_uuid, 0, 1 FROM agreements a
+                    JOIN xml x ON x.agreement_uuid = a.agreement_uuid
+                              AND x.latest = 1 AND x.status = 'verified'
+                    WHERE COALESCE(LOWER(a.status), '') <> 'invalid'
+                      AND NOT (COALESCE(a.gated, 0) = 1 AND COALESCE(a.verified, 0) = 0)
+                ) AS memberships
+                GROUP BY agreement_uuid
+                HAVING SUM(in_index) <> 1 OR SUM(in_corpus) <> 1
+            ) AS mismatched_agreements
+        ) AS agreement_index_mismatch
 """
 
 

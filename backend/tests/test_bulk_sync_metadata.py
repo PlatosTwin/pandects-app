@@ -809,15 +809,16 @@ class BulkSyncMetadataTests(unittest.TestCase):
                     self.assertFalse(check)
                     return _FakeCompletedProcess(login_output)
                 self.assertTrue(check)
-                if " UNION ALL " in command:
-                    return _FakeCompletedProcess(
-                        "".join(f"{table}\t1\n" for table in restore_tables)
-                    )
                 if "(SELECT COUNT(*) FROM latest_sections_search)" in command:
                     self.assertIn("latest_sections_search_standard_ids", command)
                     self.assertIn("section_summary_mismatch", command)
                     self.assertIn("stale_label_count", command)
-                    return _FakeCompletedProcess(f"1\t1\t0\t0\t0\t0\t{invalid_label_parents}\t0\t0\t0\n")
+                    self.assertIn("agreement_index_mismatch", command)
+                    return _FakeCompletedProcess(f"1\t1\t0\t0\t0\t0\t{invalid_label_parents}\t0\t0\t0\t0\n")
+                if " UNION ALL " in command:
+                    return _FakeCompletedProcess(
+                        "".join(f"{table}\t1\n" for table in restore_tables)
+                    )
                 return _FakeCompletedProcess()
 
             class _FakeSession:

@@ -11,12 +11,12 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-53 changes: 2 breaking, 29 notable, 22 minor.
+54 changes: 2 breaking, 30 notable, 22 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Data | – | 1 | – | 1 |
-| API | 1 | 13 | 9 | 23 |
+| API | 1 | 14 | 9 | 24 |
 | MCP | 1 | 13 | 7 | 21 |
 | Docs | – | – | 4 | 4 |
 | Pipeline | – | 2 | 2 | 4 |
@@ -35,7 +35,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (29)
+### Notable (30)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -97,6 +97,12 @@ the MCP surface. Machine-readable version:
 
   REST and MCP now add the agreement counts and transaction values for each industry name within a year or an industry pairing. For example, codes 22 and 221 both contribute to Utilities. As in agreement search, a code missing from the catalog uses its two-digit sector when available.
 
+- **API:** The Agreement Index and its count check each filing against current eligibility.
+
+  A filing can become ineligible between index refreshes. The API excludes it immediately. Publication and restore checks now require the index to contain exactly the eligible agreements with current verified XML.
+
+  **Tables:** `agreement_index_summary`, `agreements`, `xml`
+
 - **MCP:** MCP search_tax_clauses returns tax representations without a flag when tax_standard_id names them.
 
   The default is the same as in GET /v1/tax-clauses. When a value of tax_standard_id is tax.nav.reps or a type below it, the search includes clauses inside representations and warranties for the whole request. An explicit include_rep_warranty always applies.
@@ -153,7 +159,7 @@ the MCP surface. Machine-readable version:
 
 - **Pipeline:** Keep conflicting groups of similar filings for review during ingestion.
 
-  Every pair in a proposed group must qualify as duplicates. A match to a third filing no longer suffices to combine two distinct exhibits from one SEC filing. The rule applies within a batch and when comparing new filings with the existing corpus. The import excludes invalid filings and manually retired copies from automatic matching. It preserves both sides of open reviews and sends proposed removals of verified or processed agreements to review.
+  Every pair in a proposed group must qualify as duplicates. A match to a third filing no longer suffices to combine two distinct exhibits from one SEC filing. The rule applies within a batch and when comparing new filings with the existing corpus. The import excludes invalid filings and manually retired copies from automatic matching. It preserves both sides of open reviews and sends proposed removals of verified or processed agreements to review. Daily staging keeps each candidate until the full comparison. Filings with existing secondary links also stay available for review.
 
   **Tables:** `agreements`
 

@@ -80,6 +80,35 @@ def _candidate(
 
 
 class StagingDedupTests(unittest.TestCase):
+    def test_batch_keeps_both_sides_of_a_review_even_when_one_matches_another_copy(self) -> None:
+        dated = date(2021, 4, 8)
+        candidates = [
+            _candidate(
+                f"https://example.com/{name}/ex2.htm", text,
+                filing_date="20210408", page_count=pages, dated_as_of=cover_date,
+            )
+            for name, text, pages, cover_date in [
+                ("wrapper", _text(0, 4000), 120, dated),
+                ("first", _text(0, 2000), 60, dated),
+                ("second", _text(2000, 2000), 60, date(2021, 4, 7)),
+            ]
+        ]
+        for order in itertools.permutations(candidates):
+            survivors = merge_batch_duplicates(order)
+            self.assertEqual([row.candidate for row in survivors], list(order))
+            self.assertFalse(any(row.duplicate_urls for row in survivors))
+
+    def test_larger_batch_keeps_different_signatures_even_when_all_pairs_match(self) -> None:
+        candidates = [
+            _candidate(
+                f"https://example.com/{n}/ex2.htm", _text(0, n),
+                filing_date="20210408", page_count=80, dated_as_of=date(2021, 4, 8),
+            )
+            for n in (2000, 2001, 2002)
+        ]
+        self.assertEqual(len(merge_batch_duplicates(candidates[:2])), 1)
+        self.assertEqual([row.candidate for row in merge_batch_duplicates(candidates)], candidates)
+
     def test_third_copy_cannot_merge_two_exhibits_from_one_filing(self) -> None:
         text = _text(0, 2000)
         candidates = [
@@ -225,6 +254,20 @@ class StagingDedupTests(unittest.TestCase):
             staged[0].metadata.secondary_filing_url,
             "https://example.com/plain.htm",
         )
+
+        with patch("etl.domain.a_staging.classify_exhibit_candidates", return_value=candidates):
+            deferred = fetch_new_filings_sec_index(
+                exhibit_classifier=classifier,
+                context=context,
+                start_date="2021-01-01",
+                fetch_settings=_FETCH_SETTINGS,
+                defer_dedupe=True,
+            )
+        self.assertEqual([row.metadata.url for row in deferred], [c.candidate_url for c in candidates])
+        for row, candidate in zip(deferred, candidates, strict=True):
+            self.assertIsNotNone(row.signature)
+            self.assertIs(row.signature, candidate.signature)
+            self.assertIsNone(row.metadata.secondary_filing_url)
 
     def test_fetch_new_filings_sec_index_keeps_both_when_dated_as_of_differs(self) -> None:
         # Near-identical content but different cover dates (e.g. original vs

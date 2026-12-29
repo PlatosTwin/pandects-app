@@ -397,7 +397,17 @@ unreleased:
     The import excludes invalid filings and manually retired copies from
     automatic matching. It preserves both sides of open reviews and sends
     proposed removals of verified or processed agreements to review.
+    Daily staging keeps each candidate until the full comparison. Filings
+    with existing secondary links also stay available for review.
   tables: [agreements]
+- type: api
+  severity: notable
+  summary: 'The Agreement Index and its count check each filing against current eligibility.'
+  details: >
+    A filing can become ineligible between index refreshes. The API excludes
+    it immediately. Publication and restore checks now require the index
+    to contain exactly the eligible agreements with current verified XML.
+  tables: [agreement_index_summary, agreements, xml]
 
 releases:
 - version: '2026-12-26'

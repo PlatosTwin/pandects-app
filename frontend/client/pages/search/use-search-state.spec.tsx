@@ -270,6 +270,33 @@ it("drops an in-flight Sections request before it can change the Deals page", as
   expect(result.current.sectionSearch.committed).toBeNull();
 });
 
+it.each(["sections", "transactions", "tax"])("guards %s results from the first facet edit until the new page arrives", async (mode) => {
+  const result = renderSearch(`/search?year=2024&mode=${mode}`);
+  await waitFor(() => expect(result.current.active.results).toHaveLength(1));
+  expect(result.current.resultsStale).toBe(false);
+  act(() => result.current.patchFilters({ year: ["2023"] }));
+  expect(result.current.resultsStale).toBe(true);
+  expect(result.current.active.isSearching).toBe(false);
+  act(() => result.current.patchFilters({ year: ["2024"] }));
+  expect(result.current.resultsStale).toBe(false);
+  expect(authFetch).toHaveBeenCalledOnce();
+
+  let finish!: (response: Response) => void;
+  vi.mocked(authFetch).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  act(() => result.current.onToggleFilterValue("deal_status", "pending"));
+  expect(result.current.resultsStale).toBe(true);
+  await waitFor(() => expect(result.current.active.isPlaceholderData).toBe(true));
+  expect(result.current.resultsStale).toBe(true);
+  finish(Response.json({
+    results: [{ id: "new", agreement_uuid: "new" }], page: 1, page_size: 25, access: { tier: "user" },
+    total_count: 1, total_pages: 1, has_next: false, has_prev: false,
+  }));
+  await waitFor(() => expect(result.current.resultsStale).toBe(false));
+  expect(result.current.active.results[0]?.agreement_uuid).toBe("new");
+  act(() => result.current.clearAll());
+  expect(result.current.resultsStale).toBe(true);
+});
+
 it("keeps a new filter on page one when the old page finishes during the debounce", async () => {
   let resolvePage!: (response: Response) => void;
   vi.mocked(authFetch).mockImplementationOnce(() => new Promise<Response>((resolve) => {
