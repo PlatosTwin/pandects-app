@@ -373,7 +373,7 @@ export function SearchSidebar({
     <aside
       aria-label="Filters"
       className={cn(
-        "sticky top-[calc(4rem+var(--search-bar-h,0px))] hidden h-[calc(100vh-4rem-var(--search-bar-h,0px))] w-64 shrink-0 self-start overflow-y-auto overscroll-contain border-r border-border bg-muted/40 pb-8 lg:block xl:w-72 2xl:w-80",
+        "search-rail hidden w-64 shrink-0 self-start overflow-y-auto overscroll-contain surface-mist pb-8 lg:block xl:w-72 2xl:w-80",
         className,
       )}
     >

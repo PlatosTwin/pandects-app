@@ -1,4 +1,6 @@
 .data-access {
+  position: relative;
+  isolation: isolate;
   width: 100%;
   text-align: left;
   line-height: 1.45;
@@ -15,10 +17,21 @@
   strong { display: block; font-size: 18px; font-weight: 550; letter-spacing: -0.026em; }
   small { display: block; margin-top: 3px; font-size: 14px; text-wrap: balance; color: hsl(var(--muted-foreground)); }
 
-  &:is(:hover, :focus-visible) {
-    background: hsl(var(--background) / .6);
-    box-shadow: 8px 0 hsl(var(--background) / .6), -8px 0 hsl(var(--background) / .6);
-    color: hsl(var(--primary));
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -1px clamp(-14px, -1vw, -6px);
+    border-radius: var(--radius-panel);
+    background: hsl(var(--card));
+    box-shadow: var(--elevation-raised);
+    opacity: 0;
+    @media (prefers-reduced-motion: no-preference) { transition: opacity 160ms ease; }
+  }
+
+  &:is(:hover, :focus-visible):not(:disabled, [aria-disabled="true"]) {
+    color: hsl(var(--vermilion));
+    &::before { opacity: 1; }
   }
 }
 

@@ -43,7 +43,7 @@ export function ChartPanel({
   return (
     <section
       aria-labelledby={id}
-      className={cn("min-w-0 border-t pt-5 sm:pt-6", className)}
+      className={cn("chart-panel", className)}
     >
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
         <div className="min-w-0">

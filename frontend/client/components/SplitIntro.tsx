@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import "./SplitIntro.css";
 
-/** The second column becomes a full-width tinted band on small screens. */
+/** The tinted panel moves below the introduction on small screens. */
 export function SplitIntro({ children, standalone = false }: {
   children: [ReactElement, ReactElement];
   standalone?: boolean;

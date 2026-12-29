@@ -91,7 +91,7 @@ export default function AgreementIndex() {
       }
     >
       <section aria-label="Dataset totals" aria-busy={isLoading}>
-        <dl className="grid divide-y border-t sm:grid-cols-3 sm:gap-5 sm:divide-y-0">
+        <dl className="surface-mist panel-gutter mb-8 grid divide-y sm:grid-cols-3 sm:gap-5 sm:divide-y-0">
           <DatasetTotal
             label="Agreements"
             value={processed === null ? "—" : <span className="text-vermilion">{formatCount(processed)}</span>}

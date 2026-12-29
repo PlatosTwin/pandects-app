@@ -178,7 +178,7 @@ export const SearchQueryBar = forwardRef<HTMLDivElement, SearchQueryBarProps>(fu
     <div
       ref={ref}
       className={cn(
-        "z-20 border-b border-border bg-background lg:[position:var(--search-bar-position)] lg:top-16 lg:py-3",
+        "z-20 border-b border-border bg-background shadow-raised lg:[position:var(--search-bar-position)] lg:top-16 lg:py-3",
         compact ? "search-summary top-16" : "py-3",
       )}
     >

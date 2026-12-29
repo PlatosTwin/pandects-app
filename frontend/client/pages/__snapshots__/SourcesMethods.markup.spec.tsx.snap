@@ -10,7 +10,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 </header>
 <div class="lg:grid lg:grid-cols-[240px_minmax(0,720px)] lg:gap-12 print:block">
 <aside class="mb-6 lg:mb-0 print:hidden">
-<div class="lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">
+<div class="lg:surface-mist lg:sticky lg:top-24 lg:p-4 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">
 <nav aria-label="On this page">
 <div class="hidden lg:block">
 <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground mb-3">On this page</p>
@@ -316,7 +316,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <li>
 <strong>Evaluation.</strong> Of 8,889 labeled exhibits, 23 positive examples fell below the length cutoff. We split the remaining 8,866 into 6,206 training, 886 validation, and 1,774 test exhibits. Precision, recall, and F1 in the summary refer to the M&amp;A class. Recall excludes the 23 short agreements. Precision can be lower in practice because agreements make up a smaller share of the exhibits we screen.</li>
 </ul>
-<div class="rounded-lg border text-card-foreground shadow-raised transition-shadow duration-200 border-border bg-card p-6 min-h-[820px] sm:min-h-[380px]">
+<div class="rounded-xl border text-card-foreground shadow-raised transition-shadow duration-200 border-border bg-card p-6 min-h-[820px] sm:min-h-[380px]">
 <div class="space-y-4">
 <div class="animate-pulse rounded-md bg-muted h-6 w-48 max-w-full">
 </div>
@@ -348,7 +348,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <strong>Evaluation.</strong> The labeled corpus contains 61,825 pages from 606 agreements. We kept each agreement in one split. The validation run used the training split alone. For the final test, we trained on 492 agreements across the training and validation splits and held out 114 agreements.</li>
 </ul>
 <p class="prose-copy">We give each page class equal weight in the summary precision, recall, and F1 scores. Macro F1 was <strong>97.18%</strong> on validation and <strong>99.04%</strong> on the final test. Most remaining errors confused body pages with back matter.</p>
-<div class="rounded-lg border text-card-foreground shadow-raised transition-shadow duration-200 border-border bg-card p-6 min-h-[1040px] sm:min-h-[560px]">
+<div class="rounded-xl border text-card-foreground shadow-raised transition-shadow duration-200 border-border bg-card p-6 min-h-[1040px] sm:min-h-[560px]">
 <div class="space-y-4">
 <div class="animate-pulse rounded-md bg-muted h-6 w-48 max-w-full">
 </div>
@@ -381,7 +381,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <li>
 <strong>Evaluation.</strong> The April 2026 results below predate an October 2026 change to how the tagger decodes words split into multiple tokens. Strict scoring requires the exact boundaries and entity type. Lenient scoring allows overlapping spans of the same type, with each prediction matched at most once.</li>
 </ul>
-<div class="rounded-lg border text-card-foreground shadow-raised transition-shadow duration-200 border-border bg-card p-6 min-h-[1270px] sm:min-h-[900px]">
+<div class="rounded-xl border text-card-foreground shadow-raised transition-shadow duration-200 border-border bg-card p-6 min-h-[1270px] sm:min-h-[900px]">
 <div class="space-y-4">
 <div class="animate-pulse rounded-md bg-muted h-6 w-48 max-w-full">
 </div>

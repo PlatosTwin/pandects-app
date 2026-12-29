@@ -16,7 +16,7 @@ function classStrings(source: string): string[] {
 
 describe("design system", () => {
   // Shadows come from one scale (tailwind.config.ts boxShadow, values per theme
-  // in global.css). Ad hoc shadow-sm/md/lg drifted until most of the app was
+  // in branding/surfaces.css). Ad hoc shadow-sm/md/lg drifted until most of the app was
   // flat; the scale keeps depth consistent in both themes.
   it("uses the elevation scale instead of raw shadow sizes", () => {
     const offenders = sources.flatMap(({ name, source }) =>
