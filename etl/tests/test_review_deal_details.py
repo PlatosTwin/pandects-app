@@ -766,6 +766,17 @@ class ApplyTests(unittest.TestCase):
                     )
                     self.assertEqual(params["price_total"], 135_000_000 if third == 0 else None)
 
+    def test_missing_consideration_type_cannot_bypass_the_mixed_price_check(self) -> None:
+        out = _output(
+            consideration_type=None,
+            purchase_price__cash=115_000_000,
+            purchase_price__stock=20_000_000,
+            purchase_price__assets=None,
+        )
+        conn = self._conn(_current())
+        _ = self._apply(conn, _judgment(out))
+        self.assertIsNone(self._update(conn)["price_total"])
+
     def test_a_judgment_that_would_change_a_stored_value_skips(self) -> None:
         stored_sources = json.dumps(
             {"metadata_sources": {"citations": [_cite("consideration_type")], "notes": None}, "metadata_run_stats": None}

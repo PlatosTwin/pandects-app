@@ -112,8 +112,7 @@ export function resetFieldsPatch(fields: readonly FacetField[]): Partial<SearchQ
 
 /**
  * The keyword this mode actually searches, or "". Modes without keyword
- * support keep it in the draft (and URL) so switching back restores it, but
- * it is not an active filter there.
+ * support keep it only in the current owner's draft so switching back restores it.
  */
 export function activeKeyword(filters: SearchQueryFilters, mode: SearchMode): string {
   return KEYWORD_SEARCH_SUPPORT[mode] ? (filters.text_query?.trim() ?? "") : "";
@@ -367,8 +366,7 @@ function isRecentSearch(value: unknown): value is RecentSearch {
   );
 }
 
-// The live URL can carry a keyword through Tax mode. A recent link should
-// restore only what was searched, including links stored by older clients.
+// Older clients stored inactive keywords in Tax links.
 function activeRecentSearch(entry: RecentSearch): RecentSearch {
   if (KEYWORD_SEARCH_SUPPORT[entry.mode]) return entry;
   const params = new URLSearchParams(entry.search);

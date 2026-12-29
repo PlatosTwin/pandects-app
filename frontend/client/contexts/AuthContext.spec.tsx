@@ -425,23 +425,28 @@ it.each(["u2", "u1", "anonymous"])("keeps reader Find only for its owner after s
 });
 
 it.each([
-  { back: "History", next: "u2" },
-  { back: "Back to Search", next: "u2" },
-  { back: "History", next: null },
-  { back: "Back to Search", next: null },
-])("restores a search via $back without recording it for $next", async ({ back, next }) => {
+  { back: "History", next: "u2", viaTax: false },
+  { back: "Back to Search", next: "u2", viaTax: false },
+  { back: "History", next: null, viaTax: false },
+  { back: "Back to Search", next: null, viaTax: false },
+  { back: "History", next: null, viaTax: true },
+  { back: "Back to Search", next: "u2", viaTax: true },
+])("keeps prior keywords out of history for $next via $back (Tax $viaTax)", async ({ back, next, viaTax }) => {
   api.fetchMe.mockResolvedValueOnce({ user });
   if (next) api.fetchMe.mockResolvedValueOnce({ user: { ...user, id: next } });
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({
     results: [], access: { tier: "user" }, page: 1, page_size: 25, total_count: 0, total_pages: 0,
   })));
   function Results() {
-    const { onKeywordSubmit, filters } = useSearchState({}, false);
+    const { onKeywordSubmit, filters, onModeChange, mode } = useSearchState({}, false);
     const location = useLocation();
     return (
       <>
         <button onClick={() => onKeywordSubmit("acquisition", "phrase")}>Submit</button>
-        <Link to={buildAgreementHref({ agreementUuid: "A", from: location })}>{filters.text_query}</Link>
+        <button onClick={() => onModeChange(mode === "tax" ? "sections" : "tax")}>
+          {mode === "tax" ? "Sections" : "Tax"}
+        </button>
+        <Link to={buildAgreementHref({ agreementUuid: "A", from: location })}>{filters.text_query ?? "Reader"}</Link>
       </>
     );
   }
@@ -462,7 +467,7 @@ it.each([
   render(
     <QueryClientProvider client={new QueryClient()}>
       <AuthProvider>
-        <MemoryRouter initialEntries={["/search"]}>
+        <MemoryRouter initialEntries={[viaTax ? "/search?year=2024" : "/search"]}>
           <Identity />
           <Routes>
             <Route path="/search" element={<Results />} />
@@ -475,14 +480,26 @@ it.each([
   await screen.findByText("u1");
   fireEvent.click(screen.getByText("Submit"));
   await waitFor(() => expect(screen.getByText("acquisition").getAttribute("href")).toContain("q%3Dacquisition"));
-  expect(loadRecentSearches("u1")[0].search).toBe("q=acquisition");
+  expect(loadRecentSearches("u1")[0].search).toContain("q=acquisition");
+  if (viaTax) {
+    fireEvent.click(screen.getByText("Tax"));
+    await waitFor(() => expect(screen.getByText("acquisition").getAttribute("href")).toContain("mode%3Dtax"));
+  }
   fireEvent.click(screen.getByText("acquisition"));
   await screen.findByText("History");
+  const prior = loadRecentSearches("u1");
   await act(async () => changeTab(next ? "login" : "logout"));
   await screen.findByText(next ?? "anonymous");
   expect(loadRecentSearches(next)).toEqual([]);
   fireEvent.click(screen.getByText(back));
-  await screen.findByText("acquisition");
-  expect(loadRecentSearches(next)).toEqual([]);
-  expect(loadRecentSearches("u1")[0].search).toBe("q=acquisition");
+  if (viaTax) {
+    fireEvent.click(await screen.findByText("Sections"));
+    await waitFor(() => expect(loadRecentSearches(next)).toHaveLength(1));
+    expect(loadRecentSearches(next)[0].search).toBe("year=2024");
+    expect(screen.getByText("Reader").getAttribute("href")).not.toContain("acquisition");
+  } else {
+    await screen.findByText("acquisition");
+    expect(loadRecentSearches(next)).toEqual([]);
+  }
+  expect(loadRecentSearches("u1")).toEqual(prior);
 });

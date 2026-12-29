@@ -1078,10 +1078,10 @@ class DealDetailsContract(Contract):
         if stored_total is not None:
             # A stored total always stays: the builder derives one from the legs.
             params["price_total"] = float(stored_total)
-        elif params["consideration"] == "mixed" and None in (
+        elif params["consideration"] not in ("cash", "stock") and None in (
             params["price_cash"], params["price_stock"], params["price_assets"]
         ):
-            # Reviews use a cited zero for an absent leg. A null leaves the price incomplete.
+            # Even without a classification, only a cited zero rules out a leg.
             params["price_total"] = None
         return dict(params), derived
 

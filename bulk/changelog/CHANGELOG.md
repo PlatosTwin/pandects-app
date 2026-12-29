@@ -215,7 +215,7 @@ the MCP surface. Machine-readable version:
 
 - **Pipeline:** New mixed-deal price calculations distinguish missing amounts from zero.
 
-  A zero means a payment type is absent. It cannot complete a price when another amount is unknown. New deal reviews require a value or a cited zero for cash, stock, and assets before calculating a mixed price. This change does not recalculate stored prices or earlier releases.
+  A zero means a payment type is absent. It cannot complete a price when another amount is unknown. New deal reviews require a value or a cited zero for cash, stock, and assets before calculating a mixed price, even if the reviewer leaves the payment type blank. This change does not recalculate stored prices or earlier releases.
 
   **Tables:** `agreements`
 
