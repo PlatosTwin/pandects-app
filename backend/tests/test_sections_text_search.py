@@ -187,6 +187,26 @@ class CompileBooleanTextQueryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             compile_boolean_text_query("material", "natural_language")
 
+    def test_apostrophes_use_one_indexed_part_per_term(self) -> None:
+        for mode in ("phrase", "all_terms", "any_terms"):
+            marker = "" if mode == "any_terms" else "+"
+            with self.subTest(mode=mode):
+                self.assertEqual(
+                    compile_boolean_text_query("borrower's O’Neil* lender’s*", mode),
+                    f"{marker}borrower {marker}neil* {marker}lender",
+                )
+                self.assertEqual(
+                    compile_boolean_text_query("sellers' ‘buyer’", mode),
+                    f"{marker}sellers {marker}buyer",
+                )
+        self.assertEqual(compile_boolean_text_query("it's due", "phrase"), "+due")
+        for mode in ("all_terms", "any_terms"):
+            for term in ("it's", "we’re", "the's", "O’n*"):
+                with self.subTest(mode=mode, term=term), self.assertRaises(ValidationError):
+                    _parsed_args(text_query=f"{term} due", text_match_mode=mode)
+        with self.assertRaises(ValueError):
+            compile_boolean_text_query("it’s", "phrase")
+
     def test_phrase_pattern_preserves_order_and_supports_prefixes(self) -> None:
         self.assertEqual(
             compile_phrase_text_pattern("material adverse eff*"),
@@ -348,6 +368,22 @@ class SnippetPageMarkerTests(unittest.TestCase):
 
 
 class SectionTextMatchExpressionTests(unittest.TestCase):
+    def test_term_modes_verify_apostrophes_without_interpolating_user_text(self) -> None:
+        column = Table("section_text_search", MetaData(), Column("normalized_text", Text)).c.normalized_text
+        for mode, params in (
+            ("all_terms", ["+borrower +cons*", "[[:<:]]borrower’s[[:>:]]"]),
+            ("any_terms", ["borrower cons*", "[[:<:]](?:borrower’s|cons[[:alnum:]_]*)[[:>:]]"]),
+        ):
+            with self.subTest(mode=mode):
+                predicate = build_section_text_match_expression(
+                    column, text_query="borrower’s cons*", match_mode=mode
+                )
+                statement = select(column).where(predicate).compile(dialect=mysql.dialect())
+                self.assertIn("AGAINST (%s IN BOOLEAN MODE)", str(statement))
+                self.assertIn("REGEXP %s", str(statement))
+                self.assertNotIn("borrower", str(statement))
+                self.assertEqual(list(statement.params.values()), params)
+
     def test_mysql_fulltext_query_is_parameterized(self) -> None:
         metadata = MetaData()
         text_search = Table(

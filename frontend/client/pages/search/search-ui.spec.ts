@@ -198,6 +198,17 @@ describe("saved passage offsets", () => {
 });
 
 describe("keyword helpers", () => {
+  it("requires an indexed part within each apostrophe term outside exact phrases", () => {
+    for (const mode of ["all_terms", "any_terms"] as const) {
+      expect(validateKeywordQuery("borrower’s consent", mode)).toBeNull();
+      expect(validateKeywordQuery("O'Brien", mode)).toBeNull();
+      expect(validateKeywordQuery("it's due", mode)).toMatch(/Exact phrase/);
+      expect(validateKeywordQuery("it’s", mode)).toMatch(/Exact phrase/);
+    }
+    expect(validateKeywordQuery("it's due", "phrase")).toBeNull();
+    expect(validateKeywordQuery("it's", "phrase")).toMatch(/longer word/);
+  });
+
   it("mirrors the API's keyword rules", () => {
     expect(validateKeywordQuery("reverse termination fee", "phrase")).toBeNull();
     expect(validateKeywordQuery("the", "phrase")).toMatch(/short, common words/);

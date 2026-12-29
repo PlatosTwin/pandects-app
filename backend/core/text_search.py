@@ -106,6 +106,22 @@ def validate_text_query_syntax(text_query: str) -> None:
     _ = parse_text_search_terms(text_query)
 
 
+def _indexed_part(term: str) -> str | None:
+    # InnoDB splits at apostrophes. Keep one indexed part per term so the
+    # candidate query stays bounded. REGEXP checks the complete spelling.
+    parts = term.replace("’", "'").split("'")
+    return max(
+        (
+            part
+            for part in parts
+            if len(part.removesuffix("*")) >= MIN_TEXT_PREFIX_CHARS
+            and part not in DEFAULT_INNODB_STOPWORDS
+        ),
+        key=len,
+        default=None,
+    )
+
+
 def compile_boolean_text_query(text_query: str, match_mode: str) -> str:
     """Compile user text into bounded MariaDB BOOLEAN MODE candidate syntax."""
     if match_mode not in TEXT_SEARCH_MODES:
@@ -117,60 +133,49 @@ def compile_boolean_text_query(text_query: str, match_mode: str) -> str:
         raise ValueError(
             f"any_terms queries may contain at most {MAX_ANY_TEXT_SEARCH_TERMS} terms."
         )
-    if match_mode == "phrase":
-        candidate_terms = [
-            term
-            for term in terms
-            if term.endswith("*")
-            or (
-                len(term) >= MIN_TEXT_PREFIX_CHARS
-                and term not in DEFAULT_INNODB_STOPWORDS
-            )
-        ]
-        if not candidate_terms:
+    candidates: list[str] = []
+    for term in terms:
+        part = _indexed_part(term)
+        if part is not None:
+            candidates.append(part)
+        elif match_mode != "phrase":
             raise ValueError(
-                "Phrase queries must contain at least one indexed word or word prefix."
+                "all_terms and any_terms require an indexed part in each term. Use phrase mode for short or stop words."
             )
-        # Native InnoDB phrase evaluation is pathologically slow for common legal
-        # phrases and silently mishandles prefix terms. Use FULLTEXT only to narrow
-        # candidates; build_section_text_match_expression applies the exact ordered
-        # token post-filter.
-        return " ".join(f"+{term}" for term in dict.fromkeys(candidate_terms))
-
-    unindexed_terms = [
-        term
-        for term in terms
-        if not term.endswith("*")
-        and (
-            len(term) < MIN_TEXT_PREFIX_CHARS
-            or term in DEFAULT_INNODB_STOPWORDS
-        )
-    ]
-    if unindexed_terms:
+    if not candidates:
         raise ValueError(
-            "all_terms and any_terms cannot independently match short or stop words; "
-            "use phrase mode when those words must be matched in context."
+            "Phrase queries must contain at least one indexed word or word prefix."
         )
+    # Native InnoDB phrase evaluation is slow for common legal phrases and
+    # mishandles prefix terms. The ordered REGEXP checks the candidates instead.
+    marker = "" if match_mode == "any_terms" else "+"
+    return " ".join(f"{marker}{part}" for part in dict.fromkeys(candidates))
 
-    # Duplicates do not change AND/OR semantics and only enlarge the FULLTEXT query.
-    distinct_terms = list(dict.fromkeys(terms))
-    if match_mode == "all_terms":
-        return " ".join(f"+{term}" for term in distinct_terms)
-    return " ".join(distinct_terms)
+
+def _term_pattern(term: str) -> str:
+    escaped = re.escape(term.removesuffix("*"))
+    return escaped + "[[:alnum:]_]*" if term.endswith("*") else escaped
+
+
+def compile_term_text_patterns(text_query: str, match_mode: str) -> list[str]:
+    """Literal checks required after MATCH for an unordered term query."""
+    terms = dict.fromkeys(parse_text_search_terms(text_query))
+    apostrophe_terms = [term for term in terms if "'" in term or "’" in term]
+    if not apostrophe_terms:
+        return []
+    if match_mode == "any_terms":
+        # MATCH does not say which candidate was found. A plain alternative
+        # can satisfy the query even if every apostrophe term is absent.
+        alternatives = "|".join(_term_pattern(term) for term in terms)
+        return [f"[[:<:]](?:{alternatives})[[:>:]]"]
+    return [f"[[:<:]]{_term_pattern(term)}[[:>:]]" for term in apostrophe_terms]
 
 
 def compile_phrase_text_pattern(text_query: str) -> str:
     """Compile a phrase into a parameterized MariaDB REGEXP token-order filter."""
     terms = parse_text_search_terms(text_query)
     _ = compile_boolean_text_query(text_query, "phrase")
-    pattern_terms: list[str] = []
-    for term in terms:
-        is_prefix = term.endswith("*")
-        escaped_term = re.escape(term.removesuffix("*"))
-        if is_prefix:
-            escaped_term += "[[:alnum:]_]*"
-        pattern_terms.append(escaped_term)
-    phrase_body = "[^[:alnum:]_]+".join(pattern_terms)
+    phrase_body = "[^[:alnum:]_]+".join(_term_pattern(term) for term in terms)
     # MariaDB REGEXP searches for a matching substring. Its native word-boundary
     # classes avoid suffix matches (for example, `no` inside `piano`) without the
     # severe scan penalty caused by boundary alternations around the expression.

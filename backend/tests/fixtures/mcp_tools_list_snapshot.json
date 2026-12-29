@@ -90,7 +90,7 @@
             "string",
             "null"
           ],
-          "description": "Only filings on or after this date (YYYY-MM-DD).",
+          "description": "Filed on or after YYYY-MM-DD.",
           "examples": [
             "2022-06-01"
           ]
@@ -100,7 +100,7 @@
             "string",
             "null"
           ],
-          "description": "Only filings before this date (YYYY-MM-DD).",
+          "description": "Filed before YYYY-MM-DD.",
           "examples": [
             "2024-01-01"
           ]
@@ -180,7 +180,7 @@
           "items": {
             "type": "string"
           },
-          "description": "cash, stock, or mixed."
+          "description": "cash, stock, mixed, assets, or unknown."
         },
         "target_type": {
           "type": "array",
@@ -668,7 +668,7 @@
             "string",
             "null"
           ],
-          "description": "Only filings on or after this date (YYYY-MM-DD).",
+          "description": "Filed on or after YYYY-MM-DD.",
           "examples": [
             "2022-06-01"
           ]
@@ -678,7 +678,7 @@
             "string",
             "null"
           ],
-          "description": "Only filings before this date (YYYY-MM-DD).",
+          "description": "Filed before YYYY-MM-DD.",
           "examples": [
             "2024-01-01"
           ]
@@ -775,7 +775,7 @@
           "items": {
             "type": "string"
           },
-          "description": "cash, stock, or mixed."
+          "description": "cash, stock, mixed, assets, or unknown."
         },
         "target_type": {
           "type": "array",
@@ -1479,7 +1479,7 @@
           "items": {
             "type": "string"
           },
-          "description": "cash, stock, or mixed."
+          "description": "cash, stock, mixed, assets, or unknown."
         },
         "target_type": {
           "type": "array",
@@ -1967,7 +1967,7 @@
             "string",
             "null"
           ],
-          "description": "Only filings on or after this date (YYYY-MM-DD).",
+          "description": "Filed on or after YYYY-MM-DD.",
           "examples": [
             "2022-06-01"
           ]
@@ -1977,7 +1977,7 @@
             "string",
             "null"
           ],
-          "description": "Only filings before this date (YYYY-MM-DD).",
+          "description": "Filed before YYYY-MM-DD.",
           "examples": [
             "2024-01-01"
           ]
@@ -2057,7 +2057,7 @@
           "items": {
             "type": "string"
           },
-          "description": "cash, stock, or mixed."
+          "description": "cash, stock, mixed, assets, or unknown."
         },
         "target_type": {
           "type": "array",

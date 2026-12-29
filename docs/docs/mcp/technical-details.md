@@ -23,6 +23,8 @@ For a first search, [connect your client](./setup.md) and try an [example prompt
 
 `year`, `year_min`, and `year_max` refer to SEC filing years. To filter by deal value, pass an array of price buckets such as `["1B - 2B", "2B - 5B"]` to `transaction_price_total`. Private equity filters take strings, for example `"acquirer_pe": ["true"]`.
 
+For `transaction_consideration`, pass an array with one or more of `cash`, `stock`, `mixed`, `assets`, and `unknown`.
+
 In `search_agreements`, four digits select a filing year. Other queries match the start of a target or acquirer name. For example, `3` finds names starting with 3. Both this search and `get_counsel_catalog` treat `%` and `_` as literal characters.
 
 For the next page of `search_agreements`, pass `next_num` as `page` while `has_next` is true. The default sort uses the full filing date, newest first, then agreement UUID. Both agreement tools use `sort_dir`. The [REST search endpoints](../guides/request-patterns.md) use `sort_direction`.
@@ -51,6 +53,7 @@ To find sandbagging language, try `{"text_query":"sandbag*","text_match_mode":"a
 With `text_query`, page 100 is the last page you can request. For larger searches, split the results by filing date. For example, `"filed_after": "2024-01-01"` and `"filed_before": "2024-04-01"` cover January through March. The first date is inclusive and the second is exclusive.
 
 - **Wording.** Choose `phrase`, `all_terms`, or `any_terms`. A trailing asterisk matches a word prefix, as in `sandbag*`. By default, `search_sections` centers each excerpt on a match and returns the source wording in `matched_terms`. For example, `sandbag*` can return `sandbagging`. Set `snippet_focus_terms` to center excerpts on other terms without changing which sections match.
+- **Apostrophes.** Straight and curly apostrophes match as written. In `all_terms` and `any_terms`, each word needs an indexed part. Use `phrase` with another indexed word for short contractions such as `it's`.
 - **Concepts.** Use `suggest_clause_families` to map a description to candidate IDs and `get_clause_taxonomy` to inspect the hierarchy. Check `coverage` and each match’s `fit` before passing a `standard_id` array to a search. Taxonomy filters only find labeled records. Check `interpretation.unrecognized_standard_ids` if an old query stops working. An unrecognized ID stays in the filter. If none of the supplied IDs match, the search returns no rows.
 - **Context.** Browse headings with `list_agreement_sections` or `list_agreement_sections_batch`. Both lists use the same current XML as section retrieval and break ties by section UUID. A `standard_id` filter matches the labels on those sections, even if the search index is still updating. Fetch one complete section with `get_section` or several with `get_sections_batch`. Check `sections_truncated` for outlines and `xml_truncated` for section text.
 - **Excerpts.** For known IDs use `get_section_snippet` or `get_section_snippets_batch`. During search, `include_snippet: true` already returns excerpts.

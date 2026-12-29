@@ -192,9 +192,9 @@ export default function Search() {
 
   const onTaxCompare = () => {
     const clauses = taxSearch.results.filter((r) => taxSearch.selectedResults.has(r.id));
-    stashCompareClauses(clauses);
+    const taxComparison = stashCompareClauses(clauses);
     trackEvent("tax_clauses_compare_click", { selected_count: clauses.length });
-    navigate(buildCompareHref(currentUrl));
+    navigate(buildCompareHref(currentUrl), { state: { taxComparison } });
   };
 
   // --- Derived view data -------------------------------------------------------

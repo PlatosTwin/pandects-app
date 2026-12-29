@@ -29,7 +29,9 @@ export const TEXT_MATCH_MODE_LABELS: Record<TextMatchMode, string> = {
 };
 
 function isIndexedTerm(term: string): boolean {
-  return term.endsWith("*") || (term.length >= MIN_PREFIX_CHARS && !STOPWORDS.has(term));
+  return term.split(/['’]/u).some(
+    (part) => Array.from(part.replace(/\*$/, "")).length >= MIN_PREFIX_CHARS && !STOPWORDS.has(part),
+  );
 }
 
 /** Returns a user-facing problem with the keyword, or null when it can be searched. */
