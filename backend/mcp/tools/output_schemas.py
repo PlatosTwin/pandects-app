@@ -529,7 +529,7 @@ def _get_agreement_output_schema() -> dict[str, object]:
                     {
                         "field": {
                             "type": "string",
-                            "description": "Name of the response field that the source is about. When that field is null, the source shows why no value is recorded.",
+                            "description": "Name of the response field that the source is about. That field can be null even when it has a source.",
                         },
                         "url": {"type": "string"},
                         "published_at": {"type": ["string", "null"]},
@@ -548,7 +548,7 @@ def _get_agreement_output_schema() -> dict[str, object]:
             ),
             "uncited_fields": {
                 **_array_of({"type": "string"}),
-                "description": "Deal details that have a value but no source. deal_type is always here when it has a value, and transaction_price_total can be here when its parts have sources.",
+                "description": "Deal details that have a value but no source. deal_type is usually here, and transaction_price_total can be here when its parts have sources.",
             },
         },
         # get_agreement has no field projection, so every metadata key -- including the
