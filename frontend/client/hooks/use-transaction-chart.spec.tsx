@@ -9,7 +9,7 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const auth = vi.hoisted(() => ({
-  status: "loading" as "loading" | "anonymous" | "authenticated",
+  status: "loading" as "loading" | "unavailable" | "anonymous" | "authenticated",
 }));
 vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => ({ status: auth.status }),
@@ -49,6 +49,9 @@ describe("useTransactionChart", () => {
     );
 
     // Nothing is asked while the sign-in state is not known.
+    expect(mockApiGet).not.toHaveBeenCalled();
+    auth.status = "unavailable";
+    rerender();
     expect(mockApiGet).not.toHaveBeenCalled();
 
     auth.status = "anonymous";

@@ -67,6 +67,7 @@ class DumpVersionInfo(TypedDict):
 class S3ListObject(TypedDict, total=False):
     Key: str
     ETag: str
+    Size: int
 
 
 class S3ListPage(TypedDict, total=False):
@@ -185,6 +186,11 @@ def dump_list_cached(deps: ReferenceDataDeps) -> list[dict[str, object]]:
             for suffix, role in _DUMP_FILE_ROLES:
                 if not filename.endswith(suffix):
                     continue
+                # Only the rolling alias and legacy dumps use plain JSON.
+                if filename.startswith("public_") and (
+                    suffix == ".json" or key != f"dumps/{filename}" or obj.get("Size") == 0
+                ):
+                    break
                 files = dumps_map.setdefault(filename[: -len(suffix)], {})
                 files[role] = key
                 # Only the listing's ETag of a .sql.gz.manifest.json keys the manifest cache.
@@ -193,7 +199,12 @@ def dump_list_cached(deps: ReferenceDataDeps) -> list[dict[str, object]]:
                 break
 
     dump_list: list[dict[str, object]] = []
+    rolling: tuple[str, dict[str, object]] | None = None
     for prefix, files in sorted(dumps_map.items(), reverse=True):
+        # The publisher uploads these files separately. Check after all pages
+        # so a page boundary cannot hide a complete dated download.
+        if prefix.startswith("public_") and not {"sql", "sha256", "manifest"}.issubset(files):
+            continue
         label = prefix.replace("db_dump_", "")
         entry: dict[str, object] = {"timestamp": label}
 
@@ -203,6 +214,7 @@ def dump_list_cached(deps: ReferenceDataDeps) -> list[dict[str, object]]:
         if "sha256" in files:
             entry["sha256_url"] = f"{deps.PUBLIC_BULK_BASE_URL}/{files['sha256']}"
 
+        data: dict[str, object] = {}
         if "manifest" in files:
             entry["manifest"] = f"{deps.PUBLIC_BULK_BASE_URL}/{files['manifest']}"
             manifest_key = files["manifest"]
@@ -218,7 +230,6 @@ def dump_list_cached(deps: ReferenceDataDeps) -> list[dict[str, object]]:
                 # The exception text can carry R2 endpoint and key details; keep it in the logs.
                 logger.exception("dump_manifest_read_failed key=%s", manifest_key)
                 entry["warning"] = "couldn't read manifest"
-                data = {}
             if "size_bytes" in data:
                 entry["size_bytes"] = data["size_bytes"]
             if "sha256" in data:
@@ -226,7 +237,24 @@ def dump_list_cached(deps: ReferenceDataDeps) -> list[dict[str, object]]:
             if "changelog_url" in data:
                 entry["changelog_url"] = data["changelog_url"]
 
+        if prefix == "latest":
+            if not entry.get("sha256"):
+                continue
+            filename = data.get("filename")
+            if isinstance(filename, str) and filename.startswith("public_"):
+                rolling = (filename, entry)
         dump_list.append(entry)
+
+    # The three rolling files change separately and this listing is cached.
+    # Use the dated release named by latest.json, even if a newer one exists.
+    if rolling:
+        latest_filename, latest = rolling
+        target = f"{deps.PUBLIC_BULK_BASE_URL}/dumps/{latest_filename}"
+        dated = next((row for row in dump_list if row.get("sql") == target), None)
+        if not dated or not dated.get("sha256") or dated["sha256"] != latest.get("sha256"):
+            dump_list.remove(latest)
+        else:
+            latest.update(dated, timestamp="latest")
 
     return dump_list
 

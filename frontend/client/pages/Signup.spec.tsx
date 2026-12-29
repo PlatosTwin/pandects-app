@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { BrowserRouter, Link, MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import { AuthContext, AuthProvider } from "@/contexts/AuthContext";
 import { useAuth } from "@/hooks/use-auth";
 import { ApiError } from "@/lib/api/client";
 import * as authNext from "@/lib/auth-next";
+import { prewarmAuthBackend } from "@/lib/auth-wake";
 import AuthZitadelCallback from "./AuthZitadelCallback";
 import Login from "./Login";
 import ResetPassword from "./ResetPassword";
@@ -157,6 +158,49 @@ it.each(["verify", "leave login", "leave verification"])(
     expect(api.fetchMe).toHaveBeenCalledTimes(2);
     expect(screen.getByText(email)).toBeTruthy();
     expect(screen.getByText(flow === "verify" ? "/favorites" : "/search")).toBeTruthy();
+  },
+);
+
+it.each(["health check", "token exchange", "stay"])(
+  "keeps the active history entry intact during the Google callback (%s)",
+  async (phase) => {
+    const destination = "/search?year=2021&q=merger#search-results";
+    const callback = "/auth/zitadel/callback";
+    window.history.replaceState({ idx: 4, key: "auth" }, "", callback + "?code=once&state=state");
+    let resume!: () => void;
+    const gate = new Promise<void>((resolve) => { resume = resolve; });
+    if (phase === "health check") vi.mocked(prewarmAuthBackend).mockReturnValueOnce(gate);
+    api.fetchMe.mockRejectedValue(new ApiError({ status: 401, message: "Sign in" }));
+    api.completeZitadelWebsiteAuth.mockImplementation(async () => {
+      if (phase === "health check") return { status: "authenticated", next_path: "/account", user };
+      await gate;
+      return { status: "mcp_token", next_path: "/account", access_token: "fixture" };
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AuthProvider>
+          <BrowserRouter>
+            <Link to={destination} state={{ source: "search" }}>Leave sign-in</Link>
+            <Routes>
+              <Route path={callback} element={<AuthZitadelCallback />} />
+              <Route path="*" element={<ReturnLocation />} />
+            </Routes>
+          </BrowserRouter>
+        </AuthProvider>
+      </QueryClientProvider>,
+    );
+    if (phase !== "health check") await waitFor(() => expect(api.completeZitadelWebsiteAuth).toHaveBeenCalledOnce());
+    if (phase !== "stay") fireEvent.click(screen.getByText("Leave sign-in"));
+    const before = window.history.state;
+    await act(async () => resume());
+    if (phase === "stay") {
+      expect(await screen.findByText("/account")).toBeTruthy();
+      expect(before).toEqual({ idx: 4, key: "auth" });
+    } else {
+      expect(window.location.pathname + window.location.search + window.location.hash).toBe(destination);
+      expect(window.history.state).toEqual(before);
+      expect(before.usr).toEqual({ source: "search" });
+    }
   },
 );
 
@@ -425,6 +469,31 @@ it.each(["error", "load"])("replaces a failed CAPTCHA script after %s and ignore
   expect(api.requestPasswordReset).toHaveBeenCalledWith({ email, captcha_token: "fresh" });
   await waitFor(() => expect(reset).toHaveBeenCalledWith("widget"));
   expect(button.disabled).toBe(true);
+});
+
+it.each([true, false])("only opens Google for the current form (leave=%s)", async (leave) => {
+  let resolve!: (value: { authorize_url: string }) => void;
+  const pending = new Promise<{ authorize_url: string }>((done) => { resolve = done; });
+  api.startZitadelGoogleWebsiteAuth.mockReturnValueOnce(pending);
+  api.fetchCaptchaSiteKey.mockResolvedValue({ enabled: false });
+  renderPage("/login?next=%2Ffavorites");
+  fireEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
+  expect(api.startZitadelGoogleWebsiteAuth).toHaveBeenCalledWith("/favorites");
+  if (leave) {
+    fireEvent.click(screen.getByRole("link", { name: "Forgot password?" }));
+    await screen.findByRole("heading", { name: /reset/i });
+  }
+  const assign = vi.fn();
+  const authorize_url = "https://example.invalid/authorize";
+  vi.stubGlobal("window", { location: { assign } });
+  try {
+    resolve({ authorize_url });
+    await pending;
+  } finally {
+    vi.unstubAllGlobals();
+  }
+  if (leave) expect(assign).not.toHaveBeenCalled();
+  else expect(assign).toHaveBeenCalledWith(authorize_url);
 });
 
 it("offers Google signup independently of CAPTCHA and rejects off-site return URLs", async () => {

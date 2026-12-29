@@ -25,18 +25,6 @@ export function useStarGestures({
   const longPressTimerRef = useRef<number | null>(null);
   const longPressFired = useRef(false);
 
-  useEffect(
-    () => () => {
-      if (clickTimerRef.current !== null) {
-        window.clearTimeout(clickTimerRef.current);
-      }
-      if (longPressTimerRef.current !== null) {
-        window.clearTimeout(longPressTimerRef.current);
-      }
-    },
-    [],
-  );
-
   const cancelPendingClick = useCallback(() => {
     if (clickTimerRef.current !== null) {
       window.clearTimeout(clickTimerRef.current);
@@ -50,6 +38,12 @@ export function useStarGestures({
       longPressTimerRef.current = null;
     }
   }, []);
+
+  useEffect(() => () => {
+    cancelPendingClick();
+    cancelLongPress();
+    longPressFired.current = false;
+  }, [cancelPendingClick, cancelLongPress]);
 
   const onClick = useCallback(
     (event: React.MouseEvent) => {

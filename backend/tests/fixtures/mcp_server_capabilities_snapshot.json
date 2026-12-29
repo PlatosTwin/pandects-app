@@ -22,291 +22,835 @@
         "name": "year",
         "applies_to_tools": [
           "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
           "list_agreements",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
           "get_agreement",
-          "search_sections"
+          "get_agreements_batch",
+          "get_sections_batch"
         ],
         "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
+          "get_agreement",
+          "get_agreements_batch",
+          "get_sections_batch"
+        ]
       },
       {
         "name": "target",
         "applies_to_tools": [
           "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
           "list_agreements",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
           "get_agreement",
-          "search_sections"
+          "get_agreements_batch",
+          "get_sections_batch"
         ],
         "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
+          "get_agreement",
+          "get_agreements_batch",
+          "get_sections_batch"
+        ]
       },
       {
         "name": "acquirer",
         "applies_to_tools": [
           "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
           "list_agreements",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
           "get_agreement",
-          "search_sections"
+          "get_agreements_batch",
+          "get_sections_batch"
         ],
         "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
+          "get_agreement",
+          "get_agreements_batch",
+          "get_sections_batch"
+        ]
+      },
+      {
+        "name": "transaction_price_total",
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch",
+          "get_sections_batch"
+        ],
+        "source_table_or_surface": "agreements",
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch",
+          "get_sections_batch"
+        ]
+      },
+      {
+        "name": "transaction_price_stock",
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "source_table_or_surface": "agreements",
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ]
+      },
+      {
+        "name": "transaction_price_cash",
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "source_table_or_surface": "agreements",
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ]
+      },
+      {
+        "name": "transaction_price_assets",
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "source_table_or_surface": "agreements",
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ]
+      },
+      {
+        "name": "transaction_price_rollover",
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "source_table_or_surface": "agreements",
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ]
+      },
+      {
+        "name": "transaction_price_buyer_owned",
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "source_table_or_surface": "agreements",
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ]
       },
       {
         "name": "transaction_consideration",
         "applies_to_tools": [
           "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
           "list_agreements",
           "get_agreement",
-          "search_sections"
+          "get_agreements_batch"
         ],
         "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ]
       },
       {
         "name": "target_type",
         "applies_to_tools": [
           "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
           "list_agreements",
           "get_agreement",
-          "search_sections"
+          "get_agreements_batch"
         ],
         "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ]
       },
       {
         "name": "acquirer_type",
         "applies_to_tools": [
           "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
           "list_agreements",
           "get_agreement",
-          "search_sections"
+          "get_agreements_batch"
         ],
         "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
-      },
-      {
-        "name": "target_industry",
-        "applies_to_tools": [
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
           "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_sections",
           "list_agreements",
           "get_agreement",
-          "search_sections"
-        ],
-        "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
-      },
-      {
-        "name": "acquirer_industry",
-        "applies_to_tools": [
-          "search_agreements",
-          "list_agreements",
-          "get_agreement",
-          "search_sections"
-        ],
-        "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
-      },
-      {
-        "name": "deal_status",
-        "applies_to_tools": [
-          "search_agreements",
-          "list_agreements",
-          "get_agreement",
-          "search_sections"
-        ],
-        "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
-      },
-      {
-        "name": "attitude",
-        "applies_to_tools": [
-          "search_agreements",
-          "list_agreements",
-          "get_agreement",
-          "search_sections"
-        ],
-        "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
-      },
-      {
-        "name": "deal_type",
-        "applies_to_tools": [
-          "search_agreements",
-          "list_agreements",
-          "get_agreement",
-          "search_sections"
-        ],
-        "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
-      },
-      {
-        "name": "purpose",
-        "applies_to_tools": [
-          "search_agreements",
-          "list_agreements",
-          "get_agreement",
-          "search_sections"
-        ],
-        "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
-      },
-      {
-        "name": "target_pe",
-        "applies_to_tools": [
-          "search_agreements",
-          "list_agreements",
-          "get_agreement",
-          "search_sections"
-        ],
-        "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
-      },
-      {
-        "name": "acquirer_pe",
-        "applies_to_tools": [
-          "search_agreements",
-          "list_agreements",
-          "get_agreement",
-          "search_sections"
-        ],
-        "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
-      },
-      {
-        "name": "agreement_uuid",
-        "applies_to_tools": [
-          "search_agreements",
-          "list_agreements",
-          "get_agreement",
-          "search_sections"
-        ],
-        "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
-      },
-      {
-        "name": "filing_date",
-        "applies_to_tools": [
-          "search_agreements",
-          "list_agreements",
-          "get_agreement",
-          "search_sections"
-        ],
-        "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
-      },
-      {
-        "name": "announce_date",
-        "applies_to_tools": [
-          "search_agreements",
-          "list_agreements",
-          "get_agreement",
-          "search_sections"
-        ],
-        "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
-      },
-      {
-        "name": "close_date",
-        "applies_to_tools": [
-          "search_agreements",
-          "list_agreements",
-          "get_agreement",
-          "search_sections"
-        ],
-        "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
-      },
-      {
-        "name": "url",
-        "applies_to_tools": [
-          "search_agreements",
-          "list_agreements",
-          "get_agreement",
-          "search_sections"
-        ],
-        "source_table_or_surface": "agreements",
-        "representation": "first_class_agreement_field"
+          "get_agreements_batch"
+        ]
       },
       {
         "name": "target_counsel",
         "applies_to_tools": [
           "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
           "list_agreements",
           "get_agreement",
-          "get_agreements_batch",
-          "search_sections",
-          "search_tax_clauses"
+          "get_agreements_batch"
         ],
         "source_table_or_surface": "agreement_counsel/counsel",
-        "representation": "first_class_agreement_field"
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_agreements",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ]
       },
       {
         "name": "acquirer_counsel",
         "applies_to_tools": [
           "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
           "list_agreements",
           "get_agreement",
-          "get_agreements_batch",
-          "search_sections",
-          "search_tax_clauses"
+          "get_agreements_batch"
         ],
         "source_table_or_surface": "agreement_counsel/counsel",
-        "representation": "first_class_agreement_field"
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_agreements",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ]
       },
       {
+        "name": "any_counsel",
         "applies_to_tools": [
           "search_agreements",
           "list_agreements"
         ],
-        "name": "any_counsel",
+        "source_table_or_surface": "agreement_counsel/counsel",
         "representation": "first_class_agreement_field",
-        "source_table_or_surface": "agreement_counsel/counsel"
+        "accepted_by_tools": [
+          "search_agreements",
+          "list_agreements"
+        ],
+        "returned_by_tools": []
+      },
+      {
+        "name": "target_industry",
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "source_table_or_surface": "agreements",
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ]
+      },
+      {
+        "name": "acquirer_industry",
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "source_table_or_surface": "agreements",
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ]
+      },
+      {
+        "name": "deal_status",
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "source_table_or_surface": "agreements",
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ]
+      },
+      {
+        "name": "attitude",
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "source_table_or_surface": "agreements",
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ]
+      },
+      {
+        "name": "deal_type",
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "source_table_or_surface": "agreements",
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ]
+      },
+      {
+        "name": "purpose",
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "source_table_or_surface": "agreements",
+        "representation": "first_class_agreement_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ]
+      },
+      {
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "name": "target_pe",
+        "representation": "first_class_agreement_field",
+        "source_table_or_surface": "agreements",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "returned_by_tools": [
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ]
+      },
+      {
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements"
+        ],
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "name": "acquirer_pe",
+        "representation": "first_class_agreement_field",
+        "returned_by_tools": [
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "source_table_or_surface": "agreements"
+      },
+      {
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "list_agreement_sections",
+          "get_agreement",
+          "get_agreement_tax_clauses"
+        ],
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
+          "get_agreement",
+          "get_agreements_batch",
+          "get_section",
+          "get_agreement_tax_clauses",
+          "get_section_tax_clauses",
+          "get_section_snippet",
+          "get_section_snippets_batch",
+          "get_sections_batch"
+        ],
+        "name": "agreement_uuid",
+        "representation": "first_class_agreement_field",
+        "returned_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
+          "get_agreement",
+          "get_agreements_batch",
+          "get_section",
+          "get_agreement_tax_clauses",
+          "get_section_tax_clauses",
+          "get_section_snippet",
+          "get_section_snippets_batch",
+          "get_sections_batch"
+        ],
+        "source_table_or_surface": "agreements"
+      },
+      {
+        "accepted_by_tools": [],
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch",
+          "get_sections_batch"
+        ],
+        "name": "filing_date",
+        "representation": "first_class_agreement_field",
+        "returned_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch",
+          "get_sections_batch"
+        ],
+        "source_table_or_surface": "agreements"
+      },
+      {
+        "accepted_by_tools": [],
+        "applies_to_tools": [
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "name": "announce_date",
+        "representation": "first_class_agreement_field",
+        "returned_by_tools": [
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "source_table_or_surface": "agreements"
+      },
+      {
+        "accepted_by_tools": [],
+        "applies_to_tools": [
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "name": "close_date",
+        "representation": "first_class_agreement_field",
+        "returned_by_tools": [
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "source_table_or_surface": "agreements"
+      },
+      {
+        "accepted_by_tools": [],
+        "applies_to_tools": [
+          "search_agreements",
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "name": "url",
+        "representation": "first_class_agreement_field",
+        "returned_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "list_agreements",
+          "get_agreement",
+          "get_agreements_batch"
+        ],
+        "source_table_or_surface": "agreements"
       }
     ],
     "section_fields": [
       {
         "name": "section_uuid",
         "applies_to_tools": [
+          "search_agreements",
           "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
           "get_section",
+          "get_agreement_tax_clauses",
+          "get_section_tax_clauses",
           "get_section_snippet",
-          "list_agreement_sections"
+          "get_section_snippets_batch",
+          "get_sections_batch"
         ],
         "source_table_or_surface": "sections/latest_sections_search",
-        "representation": "first_class_section_field"
+        "representation": "first_class_section_field",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreements",
+          "get_section",
+          "get_section_tax_clauses",
+          "get_section_snippet"
+        ],
+        "returned_by_tools": [
+          "search_sections",
+          "search_tax_clauses",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
+          "get_section",
+          "get_agreement_tax_clauses",
+          "get_section_tax_clauses",
+          "get_section_snippet",
+          "get_section_snippets_batch",
+          "get_sections_batch"
+        ]
       },
       {
         "name": "article_title",
         "applies_to_tools": [
           "search_sections",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
           "get_section",
+          "get_agreement_tax_clauses",
+          "get_section_tax_clauses",
           "get_section_snippet",
-          "list_agreement_sections"
+          "get_section_snippets_batch",
+          "get_sections_batch"
         ],
         "source_table_or_surface": "sections/latest_sections_search",
-        "representation": "first_class_section_field"
+        "representation": "first_class_section_field",
+        "accepted_by_tools": [],
+        "returned_by_tools": [
+          "search_sections",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
+          "get_section",
+          "get_agreement_tax_clauses",
+          "get_section_tax_clauses",
+          "get_section_snippet",
+          "get_section_snippets_batch",
+          "get_sections_batch"
+        ]
       },
       {
         "name": "section_title",
         "applies_to_tools": [
           "search_sections",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
           "get_section",
+          "get_agreement_tax_clauses",
+          "get_section_tax_clauses",
           "get_section_snippet",
-          "list_agreement_sections"
+          "get_section_snippets_batch",
+          "get_sections_batch"
         ],
         "source_table_or_surface": "sections/latest_sections_search",
-        "representation": "first_class_section_field"
+        "representation": "first_class_section_field",
+        "accepted_by_tools": [],
+        "returned_by_tools": [
+          "search_sections",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
+          "get_section",
+          "get_agreement_tax_clauses",
+          "get_section_tax_clauses",
+          "get_section_snippet",
+          "get_section_snippets_batch",
+          "get_sections_batch"
+        ]
       },
       {
         "name": "xml",
         "applies_to_tools": [
           "search_sections",
           "get_section",
-          "get_section_snippet",
-          "list_agreement_sections"
+          "get_sections_batch"
         ],
         "source_table_or_surface": "sections/latest_sections_search",
-        "representation": "first_class_section_field"
+        "representation": "first_class_section_field",
+        "accepted_by_tools": [],
+        "returned_by_tools": [
+          "search_sections",
+          "get_section",
+          "get_sections_batch"
+        ]
       },
       {
         "name": "text_query",
@@ -314,21 +858,49 @@
           "search_sections"
         ],
         "source_table_or_surface": "section_text_search",
-        "representation": "derived_from_text"
+        "representation": "derived_from_text",
+        "accepted_by_tools": [
+          "search_sections"
+        ],
+        "returned_by_tools": []
       }
     ],
     "taxonomy_assignment_fields": [
       {
         "name": "standard_id",
         "applies_to_tools": [
-          "search_sections",
           "search_agreements",
+          "search_sections",
+          "list_agreements",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
           "get_section",
           "suggest_clause_families",
+          "get_section_snippet",
+          "get_section_snippets_batch",
+          "get_sections_batch",
           "get_clause_taxonomy"
         ],
         "source_table_or_surface": "latest_sections_search_standard_ids",
-        "representation": "taxonomy_assignment"
+        "representation": "taxonomy_assignment",
+        "accepted_by_tools": [
+          "search_agreements",
+          "search_sections",
+          "list_agreements",
+          "list_agreement_sections",
+          "list_agreement_sections_batch"
+        ],
+        "returned_by_tools": [
+          "search_sections",
+          "list_agreement_sections",
+          "list_agreement_sections_batch",
+          "get_section",
+          "suggest_clause_families",
+          "get_section_snippet",
+          "get_section_snippets_batch",
+          "get_sections_batch",
+          "get_clause_taxonomy"
+        ]
       },
       {
         "name": "tax_standard_id",
@@ -340,7 +912,19 @@
           "get_tax_clause_taxonomy"
         ],
         "source_table_or_surface": "tax_clause_assignments",
-        "representation": "taxonomy_assignment"
+        "representation": "taxonomy_assignment",
+        "accepted_by_tools": [
+          "search_tax_clauses",
+          "get_agreement_tax_clauses",
+          "get_section_tax_clauses"
+        ],
+        "returned_by_tools": [
+          "search_tax_clauses",
+          "get_agreement_tax_clauses",
+          "get_section_tax_clauses",
+          "suggest_clause_families",
+          "get_tax_clause_taxonomy"
+        ]
       }
     ]
   },
@@ -6470,12 +7054,26 @@
                         "derived_from_text",
                         "not_represented"
                       ]
+                    },
+                    "accepted_by_tools": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "returned_by_tools": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
                     }
                   },
                   "additionalProperties": false,
                   "required": [
                     "name",
                     "applies_to_tools",
+                    "accepted_by_tools",
+                    "returned_by_tools",
                     "source_table_or_surface",
                     "representation"
                   ]
@@ -6507,12 +7105,26 @@
                         "derived_from_text",
                         "not_represented"
                       ]
+                    },
+                    "accepted_by_tools": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "returned_by_tools": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
                     }
                   },
                   "additionalProperties": false,
                   "required": [
                     "name",
                     "applies_to_tools",
+                    "accepted_by_tools",
+                    "returned_by_tools",
                     "source_table_or_surface",
                     "representation"
                   ]
@@ -6544,12 +7156,26 @@
                         "derived_from_text",
                         "not_represented"
                       ]
+                    },
+                    "accepted_by_tools": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "returned_by_tools": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
                     }
                   },
                   "additionalProperties": false,
                   "required": [
                     "name",
                     "applies_to_tools",
+                    "accepted_by_tools",
+                    "returned_by_tools",
                     "source_table_or_surface",
                     "representation"
                   ]

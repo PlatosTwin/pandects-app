@@ -127,8 +127,12 @@ function dumpRank(dump: DumpInfo): number {
 
 export function organizeDumps(data: DumpInfo[]): DumpsData {
   const latest = data.find((dump) => dump.timestamp === "latest");
+  // A cached listing can include dated SQL before the checksum and manifest arrive.
+  const downloads = data.filter((dump) =>
+    !dump.timestamp.startsWith("public_") || (dump.sql && dump.sha256_url && dump.manifest),
+  );
   // Array.prototype.sort is stable, so equal ranks keep API order.
-  const dumps = [...data].sort((a, b) => {
+  const dumps = downloads.sort((a, b) => {
     const ra = dumpRank(a);
     const rb = dumpRank(b);
     return ra === rb ? 0 : rb > ra ? 1 : -1;

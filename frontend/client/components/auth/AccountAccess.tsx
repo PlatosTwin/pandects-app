@@ -61,7 +61,7 @@ export function AccountAccess({ signup }: { signup: boolean }) {
 
 function AccessForm({ signup }: { signup: boolean }) {
   const { status, user } = useAuth();
-  const { finishSession, recovery } = useFinishSession();
+  const { finishSession, openProvider, recovery } = useFinishSession();
   const navigate = useNavigate();
   const location = useLocation();
   const nextPath = useMemo(
@@ -173,7 +173,7 @@ function AccessForm({ signup }: { signup: boolean }) {
       const { authorize_url } = await withAuthWakeRetry(() =>
         startZitadelGoogleWebsiteAuth(nextPath),
       );
-      window.location.assign(authorize_url);
+      openProvider(authorize_url);
     } catch (err) {
       setGoogleSubmitting(false);
       setError(errorMessage(err, String(err)));

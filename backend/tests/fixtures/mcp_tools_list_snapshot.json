@@ -5101,7 +5101,7 @@
   {
     "name": "get_server_capabilities",
     "title": "Server reference guide",
-    "description": "Reference guide to this server, served in sections so you load only what a task needs. The default call returns a compact index: server info, auth help, the changelog summary, a one-line tool_index (when to use each tool, scopes, pagination), research workflows, and sections_available describing every other section. Request field_inventory (which fields each tool accepts), concept_notes (how M&A concepts such as no-shop or MAE carveouts map onto tools, plus corpus caveats), tool_limitations, or tools (full per-tool schemas) by name in `sections`, and narrow the per-tool sections with `tool_names`. Not required before other tools: every tool's own description already says when to use it.\n\nUse when you need a machine-readable guide to tool choice, field coverage, concept mapping, scopes, or multi-step research workflows.\n\nAvoid:\n- Do not guess whether a concept is canonical or proxy-based when the concept_notes section can tell you directly.\n- Do not request every section by default; start from the compact index and fetch the sections a task needs.",
+    "description": "Reference guide to this server, served in sections so you load only what a task needs. The default call returns a compact index: server info, auth help, the changelog summary, a one-line tool_index (when to use each tool, scopes, pagination), research workflows, and sections_available describing every other section. Request field_inventory (which fields each tool accepts or returns), concept_notes (how M&A concepts such as no-shop or MAE carveouts map onto tools, plus corpus caveats), tool_limitations, or tools (full per-tool schemas) by name in `sections`, and narrow the per-tool sections with `tool_names`. Not required before other tools: every tool's own description already says when to use it.\n\nUse when you need a machine-readable guide to tool choice, field coverage, concept mapping, scopes, or multi-step research workflows.\n\nAvoid:\n- Do not guess whether a concept is canonical or proxy-based when the concept_notes section can tell you directly.\n- Do not request every section by default; start from the compact index and fetch the sections a task needs.",
     "annotations": {
       "title": "Server reference guide",
       "readOnlyHint": true,
@@ -5306,12 +5306,26 @@
                       "derived_from_text",
                       "not_represented"
                     ]
+                  },
+                  "accepted_by_tools": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "returned_by_tools": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
                   }
                 },
                 "additionalProperties": false,
                 "required": [
                   "name",
                   "applies_to_tools",
+                  "accepted_by_tools",
+                  "returned_by_tools",
                   "source_table_or_surface",
                   "representation"
                 ]
@@ -5343,12 +5357,26 @@
                       "derived_from_text",
                       "not_represented"
                     ]
+                  },
+                  "accepted_by_tools": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "returned_by_tools": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
                   }
                 },
                 "additionalProperties": false,
                 "required": [
                   "name",
                   "applies_to_tools",
+                  "accepted_by_tools",
+                  "returned_by_tools",
                   "source_table_or_surface",
                   "representation"
                 ]
@@ -5380,12 +5408,26 @@
                       "derived_from_text",
                       "not_represented"
                     ]
+                  },
+                  "accepted_by_tools": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "returned_by_tools": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
                   }
                 },
                 "additionalProperties": false,
                 "required": [
                   "name",
                   "applies_to_tools",
+                  "accepted_by_tools",
+                  "returned_by_tools",
                   "source_table_or_surface",
                   "representation"
                 ]

@@ -10,6 +10,8 @@ import { useAgreementQuery, useReaderIndex } from "@/hooks/use-agreement";
 import { useAuth } from "@/hooks/use-auth";
 import { ApiError } from "@/lib/api/client";
 import { keys } from "@/lib/query-keys";
+import { useSearchState } from "@/pages/search/use-search-state";
+import { loadRecentSearches } from "@/pages/search/search-ui";
 import { AuthProvider } from "./AuthContext";
 
 const api = vi.hoisted(() => ({ fetchMe: vi.fn(), logoutSession: vi.fn() }));
@@ -19,6 +21,7 @@ vi.mock("@/lib/auth-transport", () => ({ authSessionTransport: () => "cookie" })
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  sessionStorage.clear();
   vi.unstubAllGlobals();
   vi.resetAllMocks();
 });
@@ -37,6 +40,81 @@ function session() {
 
 const user = { id: "u1", email: "member@example.com" };
 const sessionKey = "pandects:session-change";
+
+function changeTab(action = "login") {
+  window.dispatchEvent(new StorageEvent("storage", { key: sessionKey, newValue: action + ":1" }));
+}
+
+it.each(["focus", "online", "manual"])("pauses private actions and restores the same draft after %s", async (trigger) => {
+  api.fetchMe.mockResolvedValueOnce({ user }).mockRejectedValueOnce(new TypeError("offline"));
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <AuthProvider><input aria-label="Draft" /></AuthProvider>
+    </QueryClientProvider>,
+  );
+  await waitFor(() => expect(api.fetchMe).toHaveBeenCalledOnce());
+  const draft = screen.getByRole("textbox");
+  fireEvent.change(draft, { target: { value: "unsaved" } });
+  await act(async () => changeTab());
+  expect(screen.queryByRole("textbox")).toBeNull();
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  api.fetchMe.mockResolvedValueOnce({ user });
+  await act(async () => {
+    if (trigger === "manual") fireEvent.click(retry);
+    else window.dispatchEvent(new Event(trigger));
+    window.dispatchEvent(new Event("focus"));
+  });
+  expect(screen.getByRole("textbox")).toBe(draft);
+  expect((draft as HTMLInputElement).value).toBe("unsaved");
+  expect(api.fetchMe).toHaveBeenCalledTimes(3);
+});
+
+it.each([null, "previous"])("isolates searches after a failed account switch from %s", async (previous) => {
+  if (previous) api.fetchMe.mockResolvedValueOnce({ user: { ...user, id: previous } });
+  else api.fetchMe.mockRejectedValueOnce(new ApiError({ status: 401, message: "Guest" }));
+  api.fetchMe.mockRejectedValueOnce(new TypeError("offline")).mockResolvedValueOnce({ user });
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+    results: [], access: { tier: "user" }, page: 1, page_size: 25, total_count: 0, total_pages: 0,
+  })));
+  const client = new QueryClient();
+  const { result } = renderHook(() => ({ auth: useAuth(), search: useSearchState({}, false) }), {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={client}>
+        <AuthProvider><MemoryRouter initialEntries={["/search"]}>{children}</MemoryRouter></AuthProvider>
+      </QueryClientProvider>
+    ),
+  });
+  await waitFor(() => expect(result.current.auth.status).toBe(previous ? "authenticated" : "anonymous"));
+  act(() => result.current.search.patchFilters({ target: ["Acme"] }));
+  await act(async () => changeTab());
+  if (!previous) expect(result.current.auth.status).toBe("unavailable");
+  await act(async () => { window.dispatchEvent(new Event("online")); });
+  expect(result.current.auth.user).toEqual(user);
+  await waitFor(() => expect(result.current.search.active.access.tier).toBe("user"));
+  expect(loadRecentSearches(previous)).toEqual([]);
+  expect(loadRecentSearches(user.id)).toEqual([]);
+  act(() => result.current.search.onKeywordSubmit("private deal", "phrase"));
+  expect(loadRecentSearches(user.id)[0]?.search).toContain("q=private+deal");
+  expect(loadRecentSearches(previous)).toEqual([]);
+});
+
+it("drops the old account's form if another user takes over the tab", async () => {
+  api.fetchMe.mockResolvedValueOnce({ user }).mockRejectedValueOnce(new TypeError("offline"))
+    .mockResolvedValueOnce({ user: { ...user, id: "u2" } });
+  function Draft() {
+    const { user: current } = useAuth();
+    return current && <input aria-label={current.id} />;
+  }
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <AuthProvider><MemoryRouter><ProtectedRoute><Draft /></ProtectedRoute></MemoryRouter></AuthProvider>
+    </QueryClientProvider>,
+  );
+  fireEvent.change(await screen.findByLabelText("u1"), { target: { value: "private" } });
+  await act(async () => changeTab());
+  await act(async () => { window.dispatchEvent(new Event("online")); });
+  expect((screen.getByLabelText("u2") as HTMLInputElement).value).toBe("");
+});
 
 it("keeps an unavailable session distinct from a guest and reports failed sign-in checks", async () => {
   const offline = new TypeError("offline");

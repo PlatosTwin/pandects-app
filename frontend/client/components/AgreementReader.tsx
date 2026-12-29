@@ -194,7 +194,7 @@ export function AgreementReader({
     onJump: closeTocSheet,
     initialJumpingUuid: focusSectionUuid ?? null,
   });
-  const { historyState, restoredPositionRef, followOutline, followXref, goBack } = useReaderHistory({
+  const { historyState, requestedExcerpt, restoredPositionRef, followOutline, followXref, goBack } = useReaderHistory({
     overlay,
     docReady,
     focusSectionUuid,
@@ -452,7 +452,7 @@ export function AgreementReader({
           <ReaderSavedExcerpts
             key={JSON.stringify([user.id, agreementUuid])}
             pins={pins}
-            requestedId={docReady && historyState?.readerY == null ? historyState?.readerExcerpt : undefined}
+            requestedId={docReady && historyState?.readerY == null ? requestedExcerpt : undefined}
             userId={user.id}
             agreementUuid={agreementUuid}
             contentRef={contentRef}

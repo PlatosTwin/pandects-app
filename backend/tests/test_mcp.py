@@ -1124,6 +1124,64 @@ class McpTests(McpFixtureCase):
         self.assertTrue(res.headers["Mcp-Session-Id"].strip())
         self.assertIn("MCP-Protocol-Version", res.headers)
 
+    def test_initialize_version_matches_header_for_json_and_sse(self):
+        client = self.app.test_client()
+        for accept in ("application/json", "text/event-stream"):
+            with self.subTest(accept=accept):
+                res = client.post(
+                    "/mcp", headers={"Authorization": self._bearer(), "Accept": accept},
+                    json={"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                          "params": {"protocolVersion": "2025-03-26"}},
+                )
+                self.assertEqual(res.headers["MCP-Protocol-Version"], "2025-03-26")
+                self.assertIn("2025-03-26", res.get_data(as_text=True))
+                for method in ("ping", "tools/list"):
+                    followup = client.post(
+                        "/mcp",
+                        headers={
+                            "Authorization": self._bearer(), "Accept": accept,
+                            "Mcp-Session-Id": res.headers["Mcp-Session-Id"],
+                            "MCP-Protocol-Version": res.headers["MCP-Protocol-Version"],
+                        },
+                        json={"jsonrpc": "2.0", "id": 2, "method": method},
+                    )
+                    self.assertEqual(followup.status_code, 200)
+                    self.assertEqual(followup.headers["MCP-Protocol-Version"], "2025-03-26")
+
+    def test_unknown_or_malformed_protocol_versions_use_the_server_version(self):
+        client = self.app.test_client()
+        with patch.dict(os.environ, {"MCP_PROTOCOL_VERSION": "2025-06-18"}):
+            for version in ("2099-01-01", "unknown", ["2025-03-26"]):
+                with self.subTest(version=version):
+                    res = client.post(
+                        "/mcp", headers={"Authorization": self._bearer()},
+                        json={"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                              "params": {"protocolVersion": version}},
+                    )
+                    self.assertEqual(res.get_json()["result"]["protocolVersion"], "2025-06-18")
+                    self.assertEqual(res.headers["MCP-Protocol-Version"], "2025-06-18")
+
+    def test_accept_quality_and_preference_order(self):
+        client = self.app.test_client()
+        for accept, expected in (
+            ("text/event-stream;q=0, application/json", "application/json"),
+            ("text/event-stream;q=0.3, */*", "application/json"),
+            ("*/*, text/event-stream", "application/json"),
+            ("*/*, application/json;q=0, text/event-stream", "text/event-stream"),
+            ("application/json;q=0, text/event-stream", "text/event-stream"),
+            ("text/event-stream;q=0.3, application/json;q=0.8", "application/json"),
+            ("application/json;q=0.1, text/event-stream", "text/event-stream"),
+            ("text/event-stream, application/json", "text/event-stream"),
+            ("application/json, text/event-stream", "application/json"),
+            ("*/*", "application/json"),
+        ):
+            with self.subTest(accept=accept):
+                res = client.post(
+                    "/mcp", headers={"Authorization": self._bearer(), "Accept": accept},
+                    json={"jsonrpc": "2.0", "id": 1, "method": "ping"},
+                )
+                self.assertEqual(res.mimetype, expected)
+
     def test_initialize_without_client_version_uses_default_protocol_version(self):
         client = self.app.test_client()
         with patch.dict(os.environ, {"MCP_PROTOCOL_VERSION": ""}):
@@ -1389,7 +1447,9 @@ class McpTests(McpFixtureCase):
         )
         self.assertEqual(res.status_code, 200)
         prompts = res.get_json()["result"]["prompts"]
-        self.assertTrue(any(prompt["name"] == "compare_agreements" for prompt in prompts))
+        comparison = next(prompt for prompt in prompts if prompt["name"] == "compare_agreements")
+        for argument in comparison["arguments"]:
+            self.assertNotIn("SEC URL", argument["description"])
 
         res = client.post(
             "/mcp",
@@ -1414,6 +1474,46 @@ class McpTests(McpFixtureCase):
         self.assertIn("deal-a", text)
         self.assertIn("deal-b", text)
         self.assertIn("MAE", text)
+
+    def test_research_prompts_follow_tool_contracts(self):
+        def prompt(name: str, **arguments: str) -> str:
+            response = self.client.post(
+                "/mcp",
+                headers={"Authorization": self._bearer()},
+                json={
+                    "jsonrpc": "2.0", "id": 1, "method": "prompts/get",
+                    "params": {"name": name, "arguments": arguments},
+                },
+            )
+            self.assertEqual(response.status_code, 200)
+            return response.get_json()["result"]["messages"][0]["content"]["text"]
+
+        with self.subTest(name="compare_agreements"):
+            comparison = prompt("compare_agreements", agreement_a="a1", agreement_b="Company B")
+            self.assertIn("party name prefix", comparison)
+            self.assertIn("verify the returned `url`", comparison)
+            self.assertIn("`get_agreement` with the confirmed `agreement_uuid`", comparison)
+            self.assertIn("`extraction_status`", comparison)
+
+        with self.subTest(name="clause_family_survey"):
+            survey = prompt("clause_family_survey", concept="disproportionate effects")
+            self.assertIn("every top-level", survey)
+            self.assertIn("examples only", survey)
+            self.assertIn("Exclude these hits from prevalence", survey)
+            self.assertIn("`count_metadata.mode`", survey)
+            self.assertIn("`total_count_is_approximate`", survey)
+            self.assertIn("`total_agreement_count`", survey)
+            self.assertIn("each `agreement_uuid` once per variant", survey)
+            self.assertIn("all pages", survey)
+            self.assertIn("withhold percentages", survey)
+
+        with self.subTest(name="deal_trend_brief"):
+            brief = prompt("deal_trend_brief", slice="2020 mergers")
+            self.assertIn("`search_agreements`", brief)
+            self.assertIn("`total_count`", brief)
+            self.assertIn("`next_cursor`", brief)
+            self.assertIn("sample size", brief)
+            self.assertIn("multiple agreements", brief)
 
     def test_resources_list_and_read(self):
         client = self.app.test_client()
@@ -2971,6 +3071,39 @@ class McpTests(McpFixtureCase):
             with self.subTest(cash=cash):
                 self.assertEqual(amounts(f"{cash} in cash and shares."), ([cash], False))
 
+    def test_money_groups_before_adverbs_and_separate_dollar_amounts(self):
+        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation as amounts
+
+        for text_value, expected in (
+            ("Pay $10, 500,000 immediately", ["$10, 500,000"]),
+            ("Pay $3, 125,000 promptly after closing.", ["$3, 125,000"]),
+            ("$3, 125,000 immediately payable", ["$3, 125,000"]),
+            ("$3,000, 125 immediately exercisable options", ["$3,000"]),
+            ("$250,000, 100 immediately or subsequently exercisable options", ["$250,000"]),
+            ("$250,000, 100 immediately in-the-money options", ["$250,000"]),
+            ("Pay $3, 125,000 immediately following Closing.", ["$3, 125,000"]),
+            ("Pay $1, 500,000 annually in arrears", ["$1, 500,000"]),
+            ("$2, 250,000 quarterly in advance", ["$2, 250,000"]),
+            ("$3, 125,000 monthly in installments", ["$3, 125,000"]),
+            ("$3, 125,000 annually and $50,000 thereafter", ["$3, 125,000", "$50,000"]),
+            ("$250,000, 100 immediately in the money options", ["$250,000"]),
+            ("$1,000, 100 Lilly and 200 Pfizer shares", ["$1,000"]),
+            ("$500,000, 100 million dollars in stock", ["$500,000", "100 million dollars"]),
+            ("A deposit of $500,000, 200 thousand US dollars.", ["$500,000", "200 thousand US dollars"]),
+            ("$3,000, 150 million U.S. dollars in escrow", ["$3,000", "150 million U.S. dollars"]),
+            ("$2,000,000, 150 million dollars in escrow", ["$2,000,000", "150 million dollars"]),
+            ("CAD $4,500, 125.5 thousand dollars", ["CAD $4,500", "125.5 thousand dollars"]),
+            ("$2, 000, 150 million dollars", ["$2, 000", "150 million dollars"]),
+            ("Pay $1, 250 million dollars.", ["$1, 250 million"]),
+            ("Pay $500,000, 100,000 $0.01 par value shares and warrants.", ["$500,000", "$0.01"]),
+            ("Pay $1,\n500,000 together with accrued interest.", ["$1,\n500,000"]),
+            ("Pay $2, 125,000 solely in cash.", ["$2, 125,000"]),
+            ("Pay $2, 125,000 exclusively by wire.", ["$2, 125,000"]),
+            ("$2,000, 125,000 fully vested shares.", ["$2,000"]),
+        ):
+            with self.subTest(source=text_value):
+                self.assertEqual(amounts(text_value), (expected, False))
+
     def test_cash_and_equity_lists_do_not_depend_on_exact_modifier_phrasing(self):
         from backend.mcp.tools.shared import _extract_monetary_values_with_truncation as amounts
 
@@ -2986,6 +3119,8 @@ class McpTests(McpFixtureCase):
                     "preferred interests of an acquired entity", "acres of land",
                     "in-the-money options", "at‑the‑money options", "cash-settled awards",
                     "paid-up shares", "cash settled restricted stock units", "“Class A” shares",
+                    "directly held shares", "within-the-money options", "within the money options",
+                    "at the money options", "after-tax shares", "immediately at-the-money options",
                     '"Series A" shares', "‘Parent’ shares", "in the money options",
                     "(vested) shares", "(non-voting) Class B shares", "shares as payment",
                 ):
@@ -3000,6 +3135,11 @@ class McpTests(McpFixtureCase):
                 "to be paid at closing", "payable to Buyer", "shall be deposited", "and warrants",
                 "in the aggregate", "paid in cash", "cash payment", "in the escrow account",
                 "termination fee", "reverse break-up fee", "purchase price", "escrow deposit",
+                "aggregate principal amount", "principal amount of outstanding notes",
+                "within ten business days", "directly to Parent", "into an escrow account",
+                "no later than April 1", "pursuant to Section 9.1", "during any fiscal year",
+                "prior to Closing", "after Closing", "before the Effective Time", "promptly upon receipt",
+                "subject to adjustment", "without interest", "net of expenses", "of the consideration",
             ):
                 with self.subTest(cash=cash, continuation=continuation):
                     self.assertEqual(amounts(f"Pay {cash} {continuation}."), ([cash], False))
@@ -3016,7 +3156,10 @@ class McpTests(McpFixtureCase):
             "<section>For each $1,000, 100 newly issued shares are issuable. "
             "Buyer shall deliver $250,000, 100,000 fully paid and nonassessable shares, and $15, 000,000. "
             "A $2,\n500,000 termination fee, a US$10-million cap, and US$10 per share. "
-            "Pay $500,000, 100,000 (one hundred thousand) shares.</section>"
+            "Pay $500,000, 100,000 (one hundred thousand) shares. "
+            "Pay $10,\n500,000 immediately. Deposit $2,000,000, 150 million dollars in escrow. "
+            "Pay $3,\n500,000 within ten days, then $1,\n250,000 directly to Parent. "
+            "A deposit of $500,000, 200 thousand US dollars.</section>"
         )
         calls: dict[str, dict[str, object]] = {
             "get_section_snippet": {"section_uuid": section},
@@ -3030,6 +3173,8 @@ class McpTests(McpFixtureCase):
                 row = data if tool == "get_section_snippet" else data["results"][0]
                 self.assertEqual(row["monetary_values"], [
                     "$1,000", "$250,000", "$15, 000,000", "$2, 500,000", "US$10-million", "US$10", "$500,000",
+                    "$10, 500,000", "$2,000,000", "150 million dollars",
+                    "$3, 500,000", "$1, 250,000", "200 thousand US dollars",
                 ])
                 self.assertFalse(row["monetary_values_truncated"])
 
@@ -3327,6 +3472,38 @@ class McpTests(McpFixtureCase):
         workflow_names = [workflow["name"] for workflow in payload["workflows"]]
         self.assertIn("discover agreements by counsel", workflow_names)
         self.assertIn("map a plain-English concept to clause samples", workflow_names)
+
+    def test_field_inventory_distinguishes_arguments_from_results(self):
+        payload = self._call_tool(
+            "get_server_capabilities", {"sections": ["field_inventory", "tools"]}
+        ).get_json()["result"]["structuredContent"]
+        fields = {
+            field["name"]: field
+            for group in payload["field_inventory"].values()
+            for field in group
+        }
+        tools = {tool["name"]: tool for tool in payload["tools"]}
+        for name, field in fields.items():
+            with self.subTest(field=name):
+                accepted = {tool for tool, spec in tools.items() if name in spec["input_schema"]["properties"]}
+                returned = set(field["returned_by_tools"])
+                self.assertCountEqual(field["accepted_by_tools"], accepted)
+                self.assertCountEqual(field["applies_to_tools"], accepted | returned)
+                self.assertTrue(returned.issubset(tools))
+
+        for name in ("year", "target_pe", "transaction_price_total"):
+            self.assertIn("search_tax_clauses", fields[name]["accepted_by_tools"])
+            self.assertIn("get_agreements_batch", fields[name]["returned_by_tools"])
+        self.assertIn("search_tax_clauses", fields["year"]["returned_by_tools"])
+        self.assertNotIn("search_tax_clauses", fields["target_pe"]["returned_by_tools"])
+        self.assertIn("search_sections", fields["target_pe"]["returned_by_tools"])
+        self.assertIn("list_agreement_sections_batch", fields["year"]["returned_by_tools"])
+        self.assertEqual(fields["filing_date"]["accepted_by_tools"], [])
+        self.assertEqual(fields["any_counsel"]["returned_by_tools"], [])
+        self.assertCountEqual(fields["xml"]["returned_by_tools"], ["search_sections", "get_section", "get_sections_batch"])
+        self.assertIn("get_section_tax_clauses", fields["tax_standard_id"]["returned_by_tools"])
+        self.assertIn("get_tax_clause_taxonomy", fields["tax_standard_id"]["returned_by_tools"])
+        self.assertNotIn("get_section_tax_clauses", fields["standard_id"]["returned_by_tools"])
 
     def test_server_metrics_tool(self):
         self._call_tool("search_agreements", {"query": "Target"})

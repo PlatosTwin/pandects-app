@@ -1,9 +1,15 @@
-import { buildAgreementHref } from "@/lib/agreement-links";
+import type { KeyboardEvent } from "react";
+import { buildAgreementHref, withExcerpt } from "@/lib/agreement-links";
 import type { Favorite } from "@/lib/favorites-api";
 
 import type { AgreementMetadata, FavoriteFilters, Filter } from "./types";
 
 const FILTERS: readonly string[] = ["all", "section", "excerpt", "agreement", "tax_clause"] satisfies Filter[];
+
+export function isNameSubmitKey(event: KeyboardEvent<HTMLInputElement>): boolean {
+  // Safari can clear isComposing before the final IME keydown.
+  return event.key === "Enter" && !event.nativeEvent.isComposing && event.keyCode !== 229;
+}
 
 export function isFilter(value: string): value is Filter {
   return FILTERS.includes(value);
@@ -98,7 +104,7 @@ export function hasActiveFilters(f: FavoriteFilters): boolean {
 export function favoriteHref(fav: Favorite, from: string = "/favorites"): string | null {
   const agreementUuid = fav.agreement_uuid;
   if (!agreementUuid) return null;
-  return buildAgreementHref({
+  const href = buildAgreementHref({
     agreementUuid,
     sectionUuid:
       fav.item_type === "section"
@@ -108,6 +114,7 @@ export function favoriteHref(fav: Favorite, from: string = "/favorites"): string
           : null,
     from,
   });
+  return fav.item_type === "excerpt" ? withExcerpt(href, fav.id) : href;
 }
 
 export function favoriteHeading(

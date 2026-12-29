@@ -132,8 +132,8 @@ Table agreements {
   gated tinyint(1) [note: '1 holds the agreement out of public app/API surfaces until it is verified. Gated, unverified agreements are excluded from API results.']
   validation_priority double [note: 'Score used to order agreements in the internal validation queue.']
   metadata_uncited_fields longtext [note: 'JSON list of extracted metadata fields that lack a supporting citation.']
-  target_counsel longtext [note: 'JSON array of law-firm names advising the target, as extracted from the agreement. Normalized form lives in `counsel` / `agreement_counsel`.']
-  acquirer_counsel longtext [note: 'JSON array of law-firm names advising the acquirer, as extracted from the agreement. Normalized form lives in `counsel` / `agreement_counsel`.']
+  target_counsel longtext [note: 'Raw text naming the target\'s counsel. Multiple firms can be separated by semicolons. For individual firms, join `agreement_counsel` to `counsel`.']
+  acquirer_counsel longtext [note: 'Raw text naming the acquirer\'s counsel. Multiple firms can be separated by semicolons. For individual firms, join `agreement_counsel` to `counsel`.']
   utils_abandoned tinyint(1) [not null, default: 0, note: 'Internal flag hiding the agreement from the maintainer review UI. No public meaning.']
 
   indexes {
@@ -513,7 +513,7 @@ Table agreement_counsel {
     (side, counsel_id) [name: 'idx_agreement_counsel_side_counsel_id']
   }
 
-  Note: 'Law firms advising each side of each agreement, in the order they were listed. Join through `counsel` for canonical firm names.'
+  Note: 'Law firms advising each side of each agreement, in the order they were listed. Join through `counsel` for canonical firm names. The original `agreements.target_counsel` and `agreements.acquirer_counsel` fields contain text and can list multiple firms separated by semicolons.'
 }
 
 Table naics_sectors {

@@ -8,6 +8,13 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 vi.mock("@/components/StarButton", () => ({ StarButton: () => <span data-testid="star" /> }));
 const submitFlag = vi.hoisted(() => vi.fn());
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ status: "authenticated" }) }));
+vi.mock("@/hooks/use-saved-excerpts", () => ({
+  useSavedExcerpts: () => ({
+    data: ["first", "second"].map(id => ({
+      id, agreement_uuid: "A", context: { section_uuid: "s", quote: "terms" }, note: "Private note",
+    })),
+  }),
+}));
 vi.mock("@/lib/auth-api", () => ({ flagAsInaccurate: submitFlag }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 
@@ -295,6 +302,16 @@ describe("SearchResultsTable (sections)", () => {
     wrap(<SearchResultsTable {...props} />);
     return props;
   }
+
+  it("links identical saved quotes to separate passages while preserving the section link", () => {
+    renderSections([section({ section_uuid: "s" })], { userId: "reader" });
+    fireEvent.click(screen.getByRole("button", { name: "View saved excerpts in this section (2)" }));
+    const links = screen.getAllByRole("link", { name: /Open passage/ });
+    expect(links.map(link => link.getAttribute("href"))).toEqual([
+      "/agreements/A?focusSectionUuid=s#excerpt=first",
+      "/agreements/A?focusSectionUuid=s#excerpt=second",
+    ]);
+  });
 
   it("shows the section title as the headline with deal context on one meta line", () => {
     renderSections([section({ section_uuid: "1" })]);

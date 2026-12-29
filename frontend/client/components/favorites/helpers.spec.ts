@@ -33,7 +33,7 @@ describe("favoriteHref", () => {
       item_uuid: "excerpt-1",
       context: { agreement_uuid: "agr-1", quote: "Saved words" },
     });
-    expect(href).toBe("/agreements/agr-1?from=%2Ffavorites");
+    expect(href).toBe("/agreements/agr-1?from=%2Ffavorites#excerpt=f-1");
   });
 
   it("returns null without an agreement", () => {

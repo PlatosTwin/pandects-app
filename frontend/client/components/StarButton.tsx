@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Star } from "lucide-react";
 import { useLocation } from "react-router-dom";
@@ -227,10 +227,20 @@ function StarControl({
     onEditorOpenChange?.(false);
   }, [onEditorOpenChange]);
 
-  useEffect(() => () => {
+  // A session recheck disconnects effects without discarding the draft.
+  // Cancel reads that could create a favorite, but keep a loaded editor
+  // paired with its save and retry callbacks for the same account.
+  const trigger = useRef<HTMLButtonElement>(null);
+  const disconnectEditor = useEffectEvent((button: HTMLButtonElement | null) => {
+    if (button?.isConnected && popoverOpen && original) return;
     openRequest.current++;
+    setPopoverOpen(false);
     onEditorOpenChange?.(false);
-  }, [onEditorOpenChange]);
+  });
+  useEffect(() => {
+    const button = trigger.current;
+    return () => disconnectEditor(button);
+  }, []);
 
   const openFavoriteEditor = useCallback(async () => {
     if (!userId) {
@@ -426,6 +436,7 @@ function StarControl({
     : "Add to favorites. Use Shift+Enter, Arrow Down, or touch and hold to add details.";
   const button = (
     <button
+      ref={trigger}
       type="button"
       className={cn(
         "inline-flex h-11 w-11 select-none items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50",

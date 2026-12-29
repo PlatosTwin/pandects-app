@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { PageShell } from "@/components/PageShell";
 import { Button } from "@/components/ui/button";
@@ -7,11 +7,9 @@ import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import {
   completeZitadelWebsiteAuth,
   finalizeZitadelWebsiteAuth,
-  type McpTokenResult,
 } from "@/lib/auth-api";
 import { useFinishSession } from "@/components/auth/SessionRecovery";
 import { safeNextPath } from "@/lib/auth-next";
-import { navigateToMcpTokenResult } from "@/lib/mcp-token-result";
 import {
   AUTH_WAKEUP_MESSAGE,
   isAuthWakeupError,
@@ -28,7 +26,7 @@ type CallbackState =
 
 export default function AuthZitadelCallback() {
   const navigate = useNavigate();
-  const { finishSession, recovery } = useFinishSession();
+  const { finishSession, finishMcpToken, recovery } = useFinishSession();
   const [state, setState] = useState<CallbackState>({ kind: "working" });
   const [legalAccepted, setLegalAccepted] = useState(false);
   const [legalCheckedAtMs, setLegalCheckedAtMs] = useState<number | null>(null);
@@ -36,22 +34,17 @@ export default function AuthZitadelCallback() {
   const [wakePending, setWakePending] = useState(false);
   const exchangeStartedRef = useRef(false);
 
-  const search = useMemo(() => window.location.search, []);
-
   useEffect(() => {
     // The OAuth code / intent token is single-use; guard against StrictMode's
     // double-invoked effects consuming it twice in dev.
     if (exchangeStartedRef.current) return;
     exchangeStartedRef.current = true;
 
-    const finishMcpToken = async (payload: McpTokenResult) => {
-      navigateToMcpTokenResult(navigate, payload);
-    };
-
     const handleCallback = async () => {
       try {
-        await prewarmAuthBackend();
-        const params = new URLSearchParams(search);
+        const params = new URLSearchParams(window.location.search);
+        // After the first await, this history entry could belong to another page.
+        window.history.replaceState(window.history.state, document.title, window.location.pathname);
         const oauthError = params.get("error");
         const oauthDescription = params.get("error_description");
         if (oauthError) {
@@ -73,12 +66,7 @@ export default function AuthZitadelCallback() {
           throw new Error("Missing auth provider authorization response.");
         }
 
-        window.history.replaceState(
-          null,
-          document.title,
-          window.location.pathname,
-        );
-
+        await prewarmAuthBackend();
         const result = await withAuthWakeRetry(async () => {
           try {
             return hasIntent
@@ -100,7 +88,7 @@ export default function AuthZitadelCallback() {
         });
         setWakePending(false);
         if (result.status === "mcp_token") {
-          await finishMcpToken(result);
+          finishMcpToken(result);
           return;
         }
         if (result.status === "legal_required") {
@@ -120,7 +108,7 @@ export default function AuthZitadelCallback() {
     };
 
     void handleCallback();
-  }, [finishSession, navigate, search]);
+  }, [finishSession, finishMcpToken]);
 
   const submitLegal = async () => {
     if (state.kind !== "legal" || !legalCheckedAtMs) return;
