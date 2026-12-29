@@ -42,7 +42,7 @@ describe("sources in the deal details", () => {
     expect([rows.Closed, rows.Value]).toEqual([[], []]);
   });
 
-  it("names the part that a source supports when the price is mixed", () => {
+  it("names the part that a source supports unless it is the whole price", () => {
     const sources = [
       source("transaction_price_cash", "$150 in cash"),
       source("transaction_price_stock", "$158 in stock"),
@@ -58,7 +58,9 @@ describe("sources in the deal details", () => {
       ["cash and stock", "Cash, Stock"],
       ["$158 in stock", "Stock"],
     ]);
-    expect(shown({ ...price, transaction_price_stock: 0 }).Value).toEqual([
+    const allCash = { ...price, transaction_price_total: 150, transaction_price_stock: 0 };
+    expect(shown({ ...price, transaction_price_stock: null }).Value).toContainEqual(["$150 in cash", "Cash"]);
+    expect(shown(allCash).Value).toEqual([
       ["$308 in all", undefined],
       ["$150 in cash", undefined],
       ["cash and stock", undefined],

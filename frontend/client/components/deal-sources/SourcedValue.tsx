@@ -38,7 +38,8 @@ export function SourcedValue({ label, sources, children }: SourcedValueProps) {
 
   // Moving from the value to its card crosses a gap, so closing waits a moment.
   const hover = (event: React.PointerEvent, inside: boolean) => {
-    if (event.pointerType !== "mouse") return;
+    // A held button means a drag, such as selecting a quote in the open card.
+    if (event.pointerType !== "mouse" || (inside && event.buttons)) return;
     window.clearTimeout(timer.current);
     if (inside) void loadCard().catch(() => {});
     timer.current = window.setTimeout(
@@ -70,7 +71,14 @@ export function SourcedValue({ label, sources, children }: SourcedValueProps) {
         <span className="sr-only select-none">, show sources</span>
       </button>
       {open ? (
-        <ErrorBoundary scope="deal sources" fallback={() => null}>
+        <ErrorBoundary
+          scope="deal sources"
+          fallback={() => (
+            <span role="alert" className="block text-xs text-muted-foreground">
+              The sources did not load. Reload the page to try again.
+            </span>
+          )}
+        >
           <Suspense fallback={null}>
             <SourceCard
               label={label}

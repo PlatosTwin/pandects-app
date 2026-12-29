@@ -19,12 +19,13 @@ const PRICE_PARTS = [
   ["transaction_price_buyer_owned", "Buyer-owned"],
 ] as const;
 
-/** Sources of the total and its parts. In a mixed price, a source of a part names it. */
+/** Sources of the total and its parts. A source of a part names it, unless the part is the whole price. */
 function priceSources(agreement: Agreement): DealSource[] {
   if (agreement.transaction_price_total == null) return [];
   const parts = PRICE_PARTS.filter(([field]) => agreement[field]);
   const found = sourcesFor(agreement.sources, ["transaction_price_total", ...parts.map(([field]) => field)]);
-  if (parts.length < 2) return found;
+  const [whole] = parts;
+  if (parts.length === 1 && Number(agreement[whole[0]]) >= agreement.transaction_price_total * 0.995) return found;
   return found.map((source) => {
     if (source.field === "transaction_price_total") return source;
     const same = (agreement.sources ?? []).filter(({ url, quote }) => url === source.url && quote === source.quote);

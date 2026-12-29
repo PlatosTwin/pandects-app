@@ -101,6 +101,15 @@ describe("deal sources", () => {
     expect(document.activeElement).toBe(value);
   });
 
+  it("does not open while a button is held, as when selecting text", async () => {
+    price();
+    const drag = new MouseEvent("pointerover", { bubbles: true, buttons: 1 });
+    Object.defineProperty(drag, "pointerType", { value: "mouse" });
+    fireEvent(screen.getByRole("button", { name: /28\.0 billion/ }), drag);
+    await act(() => new Promise((done) => setTimeout(done, 200)));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("names the part of a price that a source supports", async () => {
     render(<SourcedValue label="Value" sources={[{ ...release, part: "Cash" }]}>$28B</SourcedValue>);
     fireEvent.click(screen.getByRole("button", { name: /28B/ }));

@@ -93,7 +93,8 @@ counts from an older release. The API serves this agreement in full to everyone
 `client/data/example-agreement-sources.json` holds the sources behind the facts of
 the example deal: the `field`, `url`, `published_at`, and `quote` of the entries for
 those facts in `sources` from
-`GET /v1/agreements/{agreement_uuid}?include_sources=true`. Update it when a data release changes the example deal's facts or their sources.
+`GET /v1/agreements/{agreement_uuid}?include_sources=true`. Update it when a data
+release changes the example deal's facts or their sources.
 
 ## API types
 
