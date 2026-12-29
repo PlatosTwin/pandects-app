@@ -57,6 +57,7 @@ SECTION_TEXT_SEARCH_INTEGRITY_COLUMNS = (
     "version_mismatch_count",
     "source_hash_mismatch_count",
     "invalid_label_parent_count",
+    "section_summary_mismatch",
 )
 SECTION_TEXT_SEARCH_INTEGRITY_SQL = """
     SELECT
@@ -124,7 +125,14 @@ SECTION_TEXT_SEARCH_INTEGRITY_SQL = """
               ON indexed_section.section_uuid = labels.section_uuid
              AND indexed_section.agreement_uuid = labels.agreement_uuid
             WHERE indexed_section.section_uuid IS NULL
-        ) AS invalid_label_parent_count
+        ) AS invalid_label_parent_count,
+        (
+            SELECT COUNT(*)
+            FROM latest_sections_search indexed_section
+            JOIN agreements a ON a.agreement_uuid = indexed_section.agreement_uuid
+            WHERE COALESCE(LOWER(a.status), '') <> 'invalid'
+              AND NOT (COALESCE(a.gated, 0) = 1 AND COALESCE(a.verified, 0) = 0)
+        ) <> (SELECT COALESCE(SUM(count_sections), 0) FROM summary_data) AS section_summary_mismatch
 """
 
 

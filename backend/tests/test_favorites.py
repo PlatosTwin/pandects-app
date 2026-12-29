@@ -401,6 +401,22 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
         self.assertEqual(len(client.get("/v1/me/favorites?item_type=excerpt").get_json()["favorites"]), 2)
         self.assertEqual(client.get("/v1/me/favorites?excerpt_agreement_uuid=x").status_code, 400)
 
+    def test_excerpt_accepts_short_hex_only_for_the_section(self):
+        client = self._client_with_bearer()
+        context = {"agreement_uuid": "11111111-1111-1111-1111-111111111111", "quote": "Text"}
+        for i, short in enumerate(("0123456789abcdef", "0123456789ABCDEF")):
+            payload = {"item_type": "excerpt", "item_uuid": f"22222222-2222-2222-2222-22222222222{i}"}
+            for invalid in (
+                {**payload, "item_uuid": short, "context": context},
+                {**payload, "context": {**context, "agreement_uuid": short}},
+                {**payload, "context": {**context, "section_uuid": short + "\n"}},
+            ):
+                assert_error(self, client.post("/v1/me/favorites", json=invalid), 400, "validation_error")
+            result = client.post("/v1/me/favorites?view=minimal", json={
+                **payload, "context": {**context, "section_uuid": short},
+            })
+            self.assertEqual(result.status_code, 201)
+
     def test_excerpt_requires_a_valid_source_and_bounded_quote(self):
         client = self._client_with_bearer()
         context = {"agreement_uuid": "11111111-1111-1111-1111-111111111111", "quote": "Text"}

@@ -409,7 +409,7 @@ class RestoreProdGuardTests(unittest.TestCase):
         self.assertIn("is not used", result.stdout)
         self.assertIn("fly scale vm performance-2x", s.stub_log())
         self.assertNotIn("fly scale vm shared-cpu-2x", s.stub_log())
-        self.assertRegex(result.stderr, r"Look for restore-\d+-\d+ by name")
+        self.assertRegex(result.stderr, r"Look for restore-[a-f0-9]{32} by name")
         self.assertNotIn("serving activate", s.stub_log())
 
     def test_unconfirmed_restore_preserves_the_machine_and_db_size(self) -> None:
@@ -431,7 +431,7 @@ class RestoreProdGuardTests(unittest.TestCase):
                 self.assertNotIn("npm ", log)
                 self.assertIn("Do not repeat the restore or upload", result.stderr)
                 if "FAKE_MACHINE_STATES" in overrides:
-                    self.assertRegex(result.stderr, r"Look for restore-\d+-\d+ by name")
+                    self.assertRegex(result.stderr, r"Look for restore-[a-f0-9]{32} by name")
                     self.assertIn("fly machine list --app pandects-bulk", result.stderr)
                 else:
                     self.assertIn("fly logs --app pandects-bulk --machine restore1", result.stderr)
@@ -472,7 +472,10 @@ class RestoreProdGuardTests(unittest.TestCase):
         self.assertEqual(log.count("serving prepare"), 1)
         self.assertLess(log.index("serving prepare"), log.index("fly scale vm performance-2x"))
         self.assertIn(f"--env EXPECTED_PUBLIC_SHA256={_PUBLIC_SHA} ", self._run_lines(s)[0])
-        activation = f"serving activate {_PUBLIC_SHA}"
+        attempt = log.split("serving prepare ")[1].splitlines()[0]
+        self.assertRegex(attempt, r"^restore-[a-f0-9]{32}$")
+        self.assertIn(f"--name {attempt} ", self._run_lines(s)[0])
+        activation = f"serving activate {_PUBLIC_SHA} {attempt}"
         self.assertEqual(log.count(activation), 1)
         scale_down = log.index("fly scale vm shared-cpu-2x")
         self.assertLess(log.index("ticking"), scale_down)
@@ -487,8 +490,9 @@ class RestoreProdGuardTests(unittest.TestCase):
         self.assertEqual(result.returncode, 4, result.stdout + result.stderr)
         self.assertIn("Database restore succeeded", result.stderr)
         self.assertIn("Do not repeat the restore or upload", result.stderr)
+        attempt = s.stub_log().split("serving prepare ")[1].splitlines()[0]
         self.assertIn(
-            f"bulk/.venv/bin/python3 bulk/serving_version.py activate {_PUBLIC_SHA} "
+            f"bulk/.venv/bin/python3 bulk/serving_version.py activate {_PUBLIC_SHA} {attempt} "
             "&& npm --prefix frontend run capture:insights",
             result.stderr,
         )

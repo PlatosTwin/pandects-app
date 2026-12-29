@@ -73,6 +73,22 @@ describe("extractSectionPlainText", () => {
     expect(extractSectionPlainText(xml, "s2")).toBe("1.2 Other\n\nOther.");
   });
 
+  it("copies only the heading of an empty section without borrowing its neighbor's text", () => {
+    const adjacent = '<article><section title="1.1 Reserved" uuid="s1" />' +
+      '<section uuid="s2" title="1.2 Termination"><text>Termination fee is due.</text></section>' +
+      '<section uuid="s3" title="1.3 Reserved"></section></article>';
+    expect(extractSectionPlainText(adjacent, "s1")).toBe("1.1 Reserved");
+    expect(extractSectionPlainText(adjacent, "s2")).toBe("1.2 Termination\n\nTermination fee is due.");
+    expect(extractSectionPlainText(adjacent, "s3")).toBe("1.3 Reserved");
+  });
+
+  it.each(["page", "pageUUID"])("keeps text between self-closing and paired %s markers", (tag) => {
+    const section = '<section title="Definitions" uuid="s">' +
+      `<text>First.</text><${tag}/><definition><text>Buyer &amp; Seller.</text></definition>` +
+      `<${tag}>42</${tag}><text>Last.</text></section>`;
+    expect(extractSectionPlainText(section, "s")).toBe("Definitions\n\nFirst.\n\nBuyer & Seller.\n\nLast.");
+  });
+
   it("returns null for an unknown section", () => {
     expect(extractSectionPlainText(xml, "nope")).toBeNull();
   });

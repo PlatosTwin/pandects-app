@@ -124,8 +124,9 @@ combination. Only `pandects-bulk` can run a scripted restore to
 For a monthly release, run the restore in the same checkout as the publish.
 Keep the publisher's R2 credentials in `bulk/.env` or the shell on that machine.
 The production script checks the local download snapshot against the public
-and logical manifests. It marks `serving/active.json` as restoring and waits
-40 seconds for the API's 30-second version cache to expire before scaling.
+and logical manifests. It claims `serving/active.json` with the unique
+restore machine name and waits 40 seconds for the API's 30-second version
+cache to expire before scaling. A second restore cannot claim a pending run.
 The restore machine requires `EXPECTED_PUBLIC_SHA256` for the production
 host and checks it against the logical manifest before downloading the
 archive. It still needs only read access to R2.
@@ -134,9 +135,15 @@ The API omits the hash during restore. The script marks the release active
 only after the machine exits successfully and the database smoke test passes.
 If verification is inconclusive, inspect the machine logs before proceeding.
 Exit 4 means the restore passed but the marker update failed. Retry only the
-printed activation and capture commands with the verified hash. Never use
-the newest download as a substitute for the verified hash.
+printed activation and capture commands with the verified hash and the same
+restore ID. Never use the newest download as a substitute for the verified hash.
 
+If a run failed, check that the original script has exited and the named
+worker has stopped or never launched. Check its logs and the database size.
+Only after confirming the restore failed, release its claim with
+`bulk/.venv/bin/python3 bulk/serving_version.py abandon <restore-ID> --confirmed-stopped`.
+Use the exact `restore-…` name printed by the script. The API continues to
+omit the hash until a subsequent restore passes verification.
 
 After verification and machine cleanup, the script runs `npm run capture:insights`
 in `frontend/` for the production apps. Use Node.js 24 with npm. No frontend

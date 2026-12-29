@@ -57,6 +57,18 @@ describe("release figures", () => {
     expect(await capture(api())).toEqual({ "agreement-index": index, ownership: trends, leaderboards: leaders });
   });
 
+  it("distinguishes eligible sections, the latest index, and raw rows", async () => {
+    const published = structuredClone(release);
+    const counts = published.stats.row_counts;
+    counts.sections = index.summary.sections + 2;
+    counts.latest_sections_search = index.summary.sections + 1;
+    expect((await capture(api({ published })))["agreement-index"].summary).toEqual(index.summary);
+    for (const invalid of [index.summary.sections - 1, counts.sections + 1]) {
+      counts.latest_sections_search = invalid;
+      await expect(capture(api({ published }))).rejects.toThrow("Inconsistent section totals");
+    }
+  });
+
   it("rejects a single stale response", async () => {
     await expect(capture(api({ stale: "agreement-trends" }))).rejects.toThrow("Wrong release");
   });
@@ -77,7 +89,7 @@ describe("release figures", () => {
   it("allows undated agreements and targets with unknown ownership", async () => {
     const summary = { ...index.summary, agreements: 4, processed_agreements: 3 };
     const published = { ...release, stats: { row_counts: {
-      agreement_index_summary: 3, sections: summary.sections,
+      agreement_index_summary: 3, sections: summary.sections, latest_sections_search: summary.sections,
       agreement_status_summary: 1, agreement_deal_type_summary: 1,
       agreement_ownership_mix_summary: 1, agreement_ownership_deal_size_summary: 1,
       agreement_buyer_type_matrix_summary: 2,

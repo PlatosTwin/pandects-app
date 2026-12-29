@@ -64,9 +64,9 @@ for (const route of PRERENDER_ROUTES) {
       const count = n => n.toLocaleString("en-US");
       assert(!main.includes('aria-busy="true"'), `Unresolved data on ${route.pathname}.`);
       if (route.pathname === "/agreement-index") {
-        const { agreement_index_summary, sections } = releases[0].stats.row_counts;
+        const { agreement_index_summary } = releases[0].stats.row_counts;
         const totals = main.match(/<dl\b[\s\S]*?<\/dl>/)?.[0] ?? "";
-        assert(totals.includes(count(agreement_index_summary)) && totals.includes(count(sections)),
+        assert(totals.includes(count(agreement_index_summary)) && totals.includes(count(index.summary.sections)),
           "Missing Agreement Index totals.");
         const years = new Set(index.dealTypes.years.map(row => row.year));
         assert(tables.filter(table => rows(table) >= years.size + 1).length >= 2,

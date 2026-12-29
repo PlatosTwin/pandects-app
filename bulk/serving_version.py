@@ -35,7 +35,12 @@ def _read(client: Any, key: str) -> dict[str, Any]:
     return json.loads(client.get_object(Bucket=R2_BUCKET_NAME, Key=key)["Body"].read())
 
 
-def prepare(client: Any, snapshot: dict[str, Any]) -> str:
+def _marker(client: Any) -> tuple[dict[str, Any], str]:
+    response = client.get_object(Bucket=R2_BUCKET_NAME, Key=KEY)
+    return json.loads(response["Body"].read()), response["ETag"]
+
+
+def prepare(client: Any, snapshot: dict[str, Any], attempt: str) -> str:
     """Check both release pointers before invalidating the previous API version."""
     public = _read(client, "dumps/latest.json")
     logical = _read(client, "logical_backups/latest.json")
@@ -49,31 +54,59 @@ def prepare(client: Any, snapshot: dict[str, Any]) -> str:
         and isinstance(public["timestamp"], str) and public["timestamp"]
     ):
         raise ValueError("The download, logical backup and release checkout disagree.")
-    # Pin the public timestamp too. The logical archive has a different timestamp.
-    _write(client, {"state": "restoring", "target": sha, "timestamp": public["timestamp"]})
+    # The first restore creates the marker. Only the process that wins
+    # this conditional write can proceed to scale the database.
+    try:
+        previous, etag = _marker(client)
+    except client.exceptions.NoSuchKey:
+        conditions = {"IfNoneMatch": "*"}
+    else:
+        if previous.get("state") == "restoring":
+            raise ValueError(f"Restore {previous.get('attempt', '(unknown)')} is pending. Check its status before retrying.")
+        if previous.get("state") not in ("active", "failed"):
+            raise ValueError("Unrecognized serving marker. Check the last restore.")
+        conditions = {"IfMatch": etag}
+    _write(client, {
+        "state": "restoring", "target": sha, "timestamp": public["timestamp"], "attempt": attempt,
+    }, **conditions)
     time.sleep(DRAIN_SECONDS)
     return sha
 
 
-def activate(client: Any, sha: str) -> None:
+def activate(client: Any, sha: str, attempt: str) -> None:
     """Publish only the verified target, even if latest changed during the load."""
-    response = client.get_object(Bucket=R2_BUCKET_NAME, Key=KEY)
-    pending = json.loads(response["Body"].read())
+    pending, etag = _marker(client)
     if not re.fullmatch(r"[a-f0-9]{64}", sha):
         raise ValueError("Expected the verified public SHA-256.")
+    if pending.get("attempt") != attempt:
+        raise ValueError("The pending restore changed. Check the restore ID.")
     if pending.get("state") == "active" and pending.get("sha256") == sha:
         return  # A retry after an ambiguous upload response.
     if pending.get("state") != "restoring" or pending.get("target") != sha:
         raise ValueError("The pending restore changed. Check the verified hash.")
-    _write(client, {"state": "active", "sha256": sha, "timestamp": pending["timestamp"]},
-           IfMatch=response["ETag"])
+    _write(client, {
+        "state": "active", "sha256": sha, "timestamp": pending["timestamp"], "attempt": attempt,
+    }, IfMatch=etag)
+
+
+def abandon(client: Any, attempt: str) -> None:
+    """Allow a new restore after a confirmed failure. Keep the API hash absent."""
+    pending, etag = _marker(client)
+    if pending.get("state") != "restoring" or pending.get("attempt") != attempt:
+        raise ValueError("The pending restore changed. Check the restore ID.")
+    _write(client, {"state": "failed", "attempt": attempt}, IfMatch=etag)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(required=True, dest="action")
-    commands.add_parser("prepare")
-    commands.add_parser("activate").add_argument("sha")
+    commands.add_parser("prepare").add_argument("attempt")
+    activation = commands.add_parser("activate")
+    activation.add_argument("sha")
+    activation.add_argument("attempt")
+    recovery = commands.add_parser("abandon")
+    recovery.add_argument("attempt")
+    recovery.add_argument("--confirmed-stopped", action="store_true", required=True)
     args = parser.parse_args()
 
     env = HERE / ".env"
@@ -84,9 +117,11 @@ def main() -> None:
                 os.environ[key] = value
     client = make_r2_client()
     if args.action == "prepare":
-        print(prepare(client, json.loads(SNAPSHOT.read_text())[0]))
+        print(prepare(client, json.loads(SNAPSHOT.read_text())[0], args.attempt))
+    elif args.action == "abandon":
+        abandon(client, args.attempt)
     else:
-        activate(client, args.sha)
+        activate(client, args.sha, args.attempt)
 
 
 if __name__ == "__main__":

@@ -40,7 +40,7 @@ class ServingVersionTests(unittest.TestCase):
         self.logical = json.loads(_GOLDEN_LOGICAL_MANIFEST)
         self.sha = self.public["sha256"]
         self.snapshot = {"timestamp": f"public_{_TS}", "sha256": self.sha}
-        self.state: dict[str, str] = {}
+        self.state: dict[str, str] = {"state": "active"}
         self.objects = {
             "dumps/latest.json": self.public,
             "logical_backups/latest.json": self.logical,
@@ -59,31 +59,66 @@ class ServingVersionTests(unittest.TestCase):
         self.state.update(json.loads(kwargs["Body"]))
 
     def test_activation_uses_the_verified_release_even_after_a_new_promotion(self) -> None:
-        sha = serving_version.prepare(self.client, self.snapshot)
+        sha = serving_version.prepare(self.client, self.snapshot, "one")
+        self.assertEqual(self.client.put_object.call_args.kwargs["IfMatch"], '"v1"')
         self.assertEqual(sha, self.sha)
         self.assertNotIn("sha256", self.state)
         self.assertEqual(self.state["state"], "restoring")
         self.sleep.assert_called_once_with(40)
         self.public.update(sha256="f" * 64, timestamp="later")
-        serving_version.activate(self.client, sha)
+        serving_version.activate(self.client, sha, "one")
         self.assertEqual(self.client.put_object.call_args.kwargs["IfMatch"], '"v1"')
         self.assertEqual(self.state, {
-            "state": "active", "sha256": sha, "timestamp": "2026-12-14T15:00:00Z",
+            "state": "active", "sha256": sha, "timestamp": "2026-12-14T15:00:00Z", "attempt": "one",
         })
-        serving_version.activate(self.client, sha)
+        serving_version.activate(self.client, sha, "one")
         self.assertEqual(self.client.put_object.call_count, 2)
+
+    def test_first_restore_cannot_replace_a_concurrent_claim(self) -> None:
+        class MissingKey(Exception):
+            pass
+
+        self.client.exceptions.NoSuchKey = MissingKey
+        self.client.get_object.side_effect = [
+            {"Body": Mock(read=Mock(return_value=json.dumps(self.public).encode()))},
+            {"Body": Mock(read=Mock(return_value=json.dumps(self.logical).encode()))},
+            MissingKey(),
+        ]
+        self.client.put_object.side_effect = RuntimeError("precondition failed")
+        with self.assertRaisesRegex(RuntimeError, "precondition failed"):
+            serving_version.prepare(self.client, self.snapshot, "two")
+        self.assertEqual(self.client.put_object.call_args.kwargs["IfNoneMatch"], "*")
+        self.sleep.assert_not_called()
+
+    def test_pending_restore_excludes_competitors_and_stale_same_release_retries(self) -> None:
+        sha = serving_version.prepare(self.client, self.snapshot, "one")
+        with self.assertRaisesRegex(ValueError, "one is pending"):
+            serving_version.prepare(self.client, self.snapshot, "two")
+        self.assertEqual(self.client.put_object.call_count, 1)
+        serving_version.abandon(self.client, "one")
+        self.assertEqual(self.client.put_object.call_args.kwargs["IfMatch"], '"v1"')
+        self.assertNotIn("sha256", self.state)
+        serving_version.prepare(self.client, self.snapshot, "two")
+        with self.assertRaisesRegex(ValueError, "restore changed"):
+            serving_version.activate(self.client, sha, "one")
+        with self.assertRaisesRegex(ValueError, "restore changed"):
+            serving_version.abandon(self.client, "one")
+        self.assertEqual(self.state["state"], "restoring")
+        self.assertEqual(self.state["attempt"], "two")
+        serving_version.activate(self.client, sha, "two")
+        self.assertEqual(self.state["state"], "active")
 
     def test_mismatched_release_cannot_replace_the_serving_version(self) -> None:
         self.logical["public_dump_sha256"] = "a" * 64
         with self.assertRaisesRegex(ValueError, "disagree"):
-            serving_version.prepare(self.client, self.snapshot)
+            serving_version.prepare(self.client, self.snapshot, "one")
         self.client.put_object.assert_not_called()
         self.sleep.assert_not_called()
 
     def test_retry_cannot_activate_a_different_pending_release(self) -> None:
-        self.state.update(state="restoring", target="f" * 64)
+        self.state.update(state="restoring", attempt="one", target="f" * 64)
         with self.assertRaisesRegex(ValueError, "pending restore changed"):
-            serving_version.activate(self.client, self.sha)
+            serving_version.activate(self.client, self.sha, "one")
         self.client.put_object.assert_not_called()
 
 
@@ -432,6 +467,7 @@ class _FakeCursor:
             "version_mismatch_count": 0,
             "source_hash_mismatch_count": 0,
             "invalid_label_parent_count": 0,
+            "section_summary_mismatch": 0,
         }
         self.settings_ok = settings_ok
         self._row: dict[str, Any] | None = None
@@ -573,6 +609,7 @@ class ValidatePrivateTests(unittest.TestCase):
             "version_mismatch_count": 0,
             "source_hash_mismatch_count": 2,
             "invalid_label_parent_count": 0,
+            "section_summary_mismatch": 0,
         }
         with self.assertRaisesRegex(
             RuntimeError,
@@ -620,8 +657,10 @@ class IntegritySqlTests(unittest.TestCase):
             CREATE TABLE latest_sections_search_standard_ids (
                 standard_id TEXT, section_uuid TEXT, agreement_uuid TEXT
             );
-            CREATE TABLE agreements (agreement_uuid TEXT, gated INT, verified INT);
-            INSERT INTO agreements VALUES ('a', 0, 1);
+            CREATE TABLE agreements (agreement_uuid TEXT, gated INT, verified INT, status TEXT);
+            INSERT INTO agreements VALUES ('a', 0, 1, NULL);
+            CREATE TABLE summary_data (count_sections INT);
+            INSERT INTO summary_data VALUES (1);
             CREATE TABLE sections (section_uuid TEXT, agreement_uuid TEXT, xml_version INT, xml_content TEXT);
             CREATE TABLE xml (agreement_uuid TEXT, version INT, latest INT, status TEXT);
             INSERT INTO xml VALUES ('a', 1, 1, 'verified');
@@ -657,8 +696,22 @@ class IntegritySqlTests(unittest.TestCase):
                 "version_mismatch_count": 0,
                 "source_hash_mismatch_count": 0,
                 "invalid_label_parent_count": 0,
+                "section_summary_mismatch": 0,
             },
         )
+
+    def test_summary_counts_eligible_indexed_rows_not_superseded_sections(self) -> None:
+        self._add("s1", "<x/>", hashlib.sha256(b"<x/>").digest())
+        self.db.execute("INSERT INTO sections VALUES ('old', 'a', 0, '<old/>')")
+        self.assertEqual(bulk_common.section_search_integrity_failures(self._counts()), {})
+        self.db.execute("UPDATE agreements SET gated = 1, verified = 0")
+        self.assertEqual(bulk_common.section_search_integrity_failures(self._counts()), {"section_summary_mismatch": 1})
+        self.db.execute("UPDATE summary_data SET count_sections = 0")
+        self.assertEqual(self._counts()["section_summary_mismatch"], 0)
+        self.db.execute("UPDATE agreements SET verified = 1")
+        self.assertEqual(self._counts()["section_summary_mismatch"], 1)
+        self.db.execute("UPDATE agreements SET status = 'Invalid'")
+        self.assertEqual(self._counts()["section_summary_mismatch"], 0)
 
     def test_each_label_needs_its_section_in_the_same_agreement(self) -> None:
         self._add("s1", "<x/>", hashlib.sha256(b"<x/>").digest())

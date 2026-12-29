@@ -190,8 +190,10 @@ serving_version() {
 
 # Pin both the restore and activation to the release checked before downtime.
 EXPECTED_PUBLIC_SHA256=""
+RESTORE_NAME="restore-$(python3 -c 'from uuid import uuid4; print(uuid4().hex)')"
 if [[ "$DB_TARGET" == pandects-db ]]; then
-  EXPECTED_PUBLIC_SHA256=$(serving_version prepare) || die "could not prepare the API release marker"
+  log "Claiming production restore $RESTORE_NAME"
+  EXPECTED_PUBLIC_SHA256=$(serving_version prepare "$RESTORE_NAME") || die "could not prepare the API release marker"
   [[ "$EXPECTED_PUBLIC_SHA256" =~ ^[0-9a-f]{64}$ ]] || die "prepare returned an invalid public release hash"
 fi
 
@@ -279,10 +281,10 @@ cleanup() {
   if [[ "$RESTORE_OK" == 1 && $rc -eq 0 ]]; then
     log "✅ Production restore complete."
     if [[ -n "$EXPECTED_PUBLIC_SHA256" ]]; then
-      if ! serving_version activate "$EXPECTED_PUBLIC_SHA256"; then
+      if ! serving_version activate "$EXPECTED_PUBLIC_SHA256" "$RESTORE_NAME"; then
         echo "Database restore succeeded. Do not repeat the restore or upload." >&2
         echo "Fix the error above, then retry activation and the figures from the release checkout:" >&2
-        echo "  bulk/.venv/bin/python3 bulk/serving_version.py activate $EXPECTED_PUBLIC_SHA256 && npm --prefix frontend run capture:insights" >&2
+        echo "  bulk/.venv/bin/python3 bulk/serving_version.py activate $EXPECTED_PUBLIC_SHA256 $RESTORE_NAME && npm --prefix frontend run capture:insights" >&2
         exit 4
       fi
       if ! refresh_insights; then
@@ -316,7 +318,6 @@ wait_for_db || die "MariaDB did not become ready within ${DB_READY_TIMEOUT_SECS}
 # ---------------------------------------------------------------------------
 # 2. Run the restore on a temporary bulk machine
 # ---------------------------------------------------------------------------
-RESTORE_NAME="restore-$(date +%Y%m%d-%H%M%S)"
 log "Launching restore machine $RESTORE_NAME ($BULK_VM_SIZE, MYLOADER_THREADS=$MYLOADER_THREADS)"
 # Fly can accept the detached launch even if the client loses the response.
 # From here on, cleanup needs a confirmed stop before it can scale the DB down.

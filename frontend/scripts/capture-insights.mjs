@@ -42,7 +42,11 @@ function byYear(rows, field = "count") {
 function checkReports(counts, summary, status, dealTypes, { ownership, industries }) {
   const count = counts.agreement_index_summary;
   assert.equal(summary.processed_agreements, count);
-  assert.equal(summary.sections, counts.sections);
+  // The release includes raw rows, then a latest-XML index. The API counts
+  // only eligible agreements. Publish and restore check that exact subset.
+  const indexed = readCount(counts, "latest_sections_search");
+  assert(readCount(summary, "sections") <= indexed && indexed <= counts.sections,
+    "Inconsistent section totals");
   assert.equal(status.latest_filing_date, summary.latest_filing_date);
   assert(status.years.every(row => ["gray", "red", "yellow", "green"].includes(row.color)));
   assert.equal(status.years.length, counts.agreement_status_summary, "Missing status rows");
