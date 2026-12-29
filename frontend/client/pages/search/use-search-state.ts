@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/use-auth";
 import { useHydrated } from "@/hooks/use-hydrated";
@@ -111,7 +111,11 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
   const recentSearches = saved?.history === history ? saved.items : history?.items ?? [];
   const recording = useRef({ history, lastRecordAt: 0 });
   useEffect(clearUnscopedSearches, []);
-  useEffect(() => { recording.current = { history, lastRecordAt: 0 }; }, [history]);
+  useLayoutEffect(() => {
+    recording.current = { history, lastRecordAt: 0 };
+    // Invalidate callbacks from a hidden or replaced account immediately.
+    return () => { recording.current.history = null; };
+  }, [history]);
 
   const taxTaxonomy = useTaxonomy({ kind: "tax", enabled: hydrated && mode === "tax" });
   const taxTree = taxTaxonomy.taxonomyTree ?? EMPTY_TREE;
@@ -271,6 +275,10 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
 
   // Live apply: once the draft differs from what this mode last searched,
   // search it (or, with nothing selected in Sections/Tax, show the starters).
+  // Keep the draft's original owner even if an account check suspends the
+  // timer and React restarts its effect after a different user signs in.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const applyDraft = useMemo(() => runSearch, [applyKey, mode, filters]);
   useEffect(() => {
     if (appliedKeyRef.current[mode] === applyKey) return;
     const timer = window.setTimeout(() => {
@@ -279,13 +287,10 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
         searchesRef.current[mode].actions.clearResults();
         return;
       }
-      runSearch(mode, filters, { markAsSearched: true });
+      applyDraft(mode, filters, { markAsSearched: true });
     }, LIVE_APPLY_DELAY_MS);
     return () => window.clearTimeout(timer);
-    // Bind a pending facet edit to the account that made it. An account
-    // switch alone must not reschedule the edit under the next user.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [applyKey, mode, filters]);
+  }, [applyKey, mode, filters, applyDraft]);
 
   // --- Handlers ----------------------------------------------------------------
   const patchFilters = useCallback(

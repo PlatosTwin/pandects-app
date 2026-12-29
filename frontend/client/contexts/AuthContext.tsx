@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import {
+  Activity,
   createContext,
   startTransition,
   useCallback,
@@ -19,6 +20,7 @@ import { authSessionTransport } from "@/lib/auth-transport";
 import { isAuthWakeupError, withAuthWakeRetry } from "@/lib/auth-wake";
 
 type AuthStatus = "loading" | "unavailable" | "anonymous" | "authenticated";
+type TabCheck = "checking" | "failed" | null;
 
 // Only a change signal crosses tabs. Each tab checks the cookie with the server.
 const SESSION_CHANGE = "pandects:session-change";
@@ -55,15 +57,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
   const [wakePending, setWakePending] = useState(false);
   const request = useRef<symbol | null>(null);
+  const [tabCheck, setTabCheck] = useState<TabCheck>(null);
+  // Focus and reconnect can fire together before React commits either update.
+  const tabPhase = useRef<TabCheck>(null);
+  const markTab = useCallback((phase: TabCheck) => {
+    tabPhase.current = phase;
+    setTabCheck(phase);
+  }, []);
 
   const clearSession = useCallback(() => {
     request.current = null;
+    markTab(null);
     if (transport === "bearer") clearSessionToken();
     setSessionTokenState(null);
     setUser(null);
     setStatus("anonymous");
     setWakePending(false);
-  }, [transport]);
+  }, [markTab, transport]);
 
   // `apply` commits each state update. The mount-time check passes
   // startTransition: its answer can land while a prerendered page is still
@@ -74,6 +84,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (apply: (update: () => void) => void, afterLogin = false) => {
       const current = Symbol();
       request.current = current;
+      markTab(null);
       const token = transport === "bearer" ? getSessionToken() : null;
       apply(() => {
         setSessionTokenState(token);
@@ -115,7 +126,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (afterLogin) throw error;
       }
     },
-    [clearSession, transport],
+    [clearSession, markTab, transport],
   );
 
   const reload = useCallback(async () => {
@@ -139,22 +150,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Background checks keep the current account mounted. A loading state here
   // would discard unsaved notes and one-time key dialogs on browser Back.
-  const recheck = useCallback(async () => {
-    if (status === "loading" || status === "unavailable") return reload();
+  const recheck = useCallback(async (changedTab = false) => {
+    if (!changedTab && tabPhase.current) return;
+    if (changedTab) {
+      markTab("checking");
+      if (!user) setStatus("loading");
+      setWakePending(false);
+    } else if (status === "loading" || status === "unavailable") return reload();
     const current = Symbol();
     request.current = current;
     try {
       const me = await withAuthWakeRetry(fetchMe);
-      if (current !== request.current || me.user.id === user?.id) return;
+      if (current !== request.current) return;
+      markTab(null);
+      if (me.user.id === user?.id) return;
       setUser(me.user);
       setStatus("authenticated");
       resetAccessQueries();
     } catch (error) {
-      if (current !== request.current || !isApiError(error) || error.status !== 401) return;
+      if (current !== request.current) return;
+      if (!isApiError(error) || error.status !== 401) {
+        if (changedTab) {
+          markTab("failed");
+          if (!user) setStatus("unavailable");
+        }
+        return;
+      }
       clearSession();
       if (user) resetAccessQueries();
     }
-  }, [clearSession, reload, resetAccessQueries, status, user]);
+  }, [clearSession, markTab, reload, resetAccessQueries, status, user]);
+
+  const retryTab = useCallback(() => {
+    if (tabPhase.current === "failed") void recheck(true);
+  }, [recheck]);
 
   useEffect(() => {
     void load(startTransition);
@@ -169,7 +198,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         clearSession();
         resetAccessQueries();
       } else {
-        void recheck();
+        void recheck(true);
       }
     };
     const restored = (event: PageTransitionEvent) => {
@@ -177,11 +206,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
     window.addEventListener("storage", changed);
     window.addEventListener("pageshow", restored);
+    window.addEventListener("online", retryTab);
+    window.addEventListener("focus", retryTab);
     return () => {
       window.removeEventListener("storage", changed);
       window.removeEventListener("pageshow", restored);
+      window.removeEventListener("online", retryTab);
+      window.removeEventListener("focus", retryTab);
     };
-  }, [clearSession, recheck, resetAccessQueries, transport]);
+  }, [clearSession, recheck, resetAccessQueries, retryTab, transport]);
 
   useEffect(() => {
     if (!user) return;
@@ -219,5 +252,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [status, user, session_token, wakePending, refresh, reload, logout],
   );
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  // Keep drafts mounted but suspend their effects until we know the owner.
+  // Anonymous tabs can still read public pages without recording history.
+  const paused = Boolean(user && tabCheck);
+  return (
+    <AuthContext.Provider value={value}>
+      <Activity mode={paused ? "hidden" : "visible"}>{children}</Activity>
+      {paused && (
+        <div className="app-frame grid justify-items-start gap-4 py-10">
+          {tabCheck === "failed" ? (
+            <>
+              <p role="alert">Sign-in changed in another tab. We couldn’t check your session.</p>
+              <button className="underline" onClick={retryTab}>Try again</button>
+            </>
+          ) : <p role="status">Checking your session…</p>}
+        </div>
+      )}
+    </AuthContext.Provider>
+  );
 }
