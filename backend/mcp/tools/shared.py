@@ -4,6 +4,7 @@ import base64
 import binascii
 import json
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from difflib import SequenceMatcher
@@ -32,7 +33,6 @@ from backend.services.sections_service import apply_section_visibility
 from backend.services.snippets import extract_text_from_xml, focused_snippet
 from backend.services.taxonomy_service import TAXONOMY_FILTER_NOTES, build_taxonomy_tree
 from backend.routes.deps import AgreementsDeps, ReferenceDataDeps
-from backend.schemas.public_api import AgreementsBulkArgsPayload
 from backend.models.main_db import agreement_latest_xml_join_condition
 from backend.core.runtime_utils import to_int
 
@@ -270,7 +270,7 @@ def unrecognized_standard_ids_note(unrecognized: list[str]) -> str:
 
 
 def _agreement_filter_interpretation(
-    parsed_args: AgreementsBulkArgsPayload,
+    parsed_args: Mapping[str, object],
     *,
     query: str,
     taxonomy_filters: list[dict[str, str]] | None = None,
@@ -660,16 +660,59 @@ def _focused_snippet(text_content: str, *, focus_terms: list[str], max_chars: in
     return focused_snippet(text_content, focus_terms=focus_terms, max_chars=max_chars)
 
 
-# Two guards keep this from capturing sentence text as part of an amount:
-#   - the digit run must end in a digit, so "$1,000,000, but" does not swallow the comma;
-#   - the unit suffix needs a trailing word boundary, so the single letters do not match the
-#     first character of the next word ("$3,000,000 to" -> "$3,000,000 t", "$X by wire" -> "$X b").
-# Both were live defects: they corrupted ~11% of extracted values across the corpus.
+_AMOUNT_SCALE = r"(?i:billion|million|trillion|thousand|bn|mn|tn|mm|bln|mln|trn|[bmtk])\b"
+# XML wraps and list separators both become spaces. Before appending a
+# nonzero three-digit group, look past its thousands, cents, and scale.
+# If the number introduces a noun phrase, treat it as a new quantity by
+# default. Enumerating every possible share class or asset is unreliable.
+_HYPHEN = r"[-‐‑‒–]"
+_SCALE_SUFFIX = rf"(?:\s*{_AMOUNT_SCALE}|{_HYPHEN}(?i:thousand|million|billion|trillion)\b)"
+_MONEY_CONTINUATION = rf"""
+    (?i:
+        (?:in|at)(?!\s+the\s+money\b) | as | to | for | by | on | from | with | under | upon | plus | less | minus
+        | and | or | but | if | when | unless | which | that | each | per(?!\s+cent\b)
+        | is | are | was | were | has | have | shall | will | may | must | would | can
+        | cash(?!\s+settled\b) | value | paid(?!\s+up\b) | payable | received | due | deposited
+        # Keep a wrapped amount before "reverse break-up fee", but don't
+        # read across a preposition in a separate quantity like "shares as payment".
+        | (?:(?!(?:of|as|for|and|or|in|to|by|on|with|from)\b)[^\W\d_]++(?:{_HYPHEN}[^\W\d_]++)*+\s+){{0,3}}
+          (?:fees?|price|deposit|premium|deductible|threshold|balance|cap|fine|penalty|budget|limit|
+             consideration|reimbursement|bonus|allowance|installment|loan|payment)
+        | (?:U\.?S\.?\s+)?dollars? | USD | CAD | AUD
+    )\b(?!{_HYPHEN}[^\W\d_])
+"""
+_OTHER_QUANTITY = rf"""
+    [1-9]\d{{2}}(?:,\d{{3}}|[,\s]+0\d{{2}})*+(?:\.\d+)?+
+    {_SCALE_SUFFIX}?+
+    # A quoted class or a hyphenated modifier starts a separate quantity.
+    (?:\s*% | {_HYPHEN}[^\W\d_] | \s+(?:\([^()]{{1,160}}\)\s+)?(?!{_MONEY_CONTINUATION})["'“‘]?[^\W\d_])
+"""
+_MONEY_GROUP = rf"(?:,\d{{3}}|(?:\s*,\s+|\s+,?)(?!{_OTHER_QUANTITY})\d{{3}}(?!\d))"
+# A four-digit year cannot start a grouped number. Possessive repeats
+# prevent a bad suffix from turning "$1 500xyz" into "$1".
+_MONEY_NUMBER = rf"(?:(?:\d{{4,}}+|\d{{1,3}}+(?:{_MONEY_GROUP})*+)(?:\.\d+)?|\.\d+)"
 _MONEY_RE = re.compile(
-    r'\$\s*\d(?:[\d,]*\d)?(?:\.\d+)?'
-    r'(?:\s*(?:billion|million|trillion|thousand|bn|mm|[BMTK])\b)?'
-    r'|\d(?:[\d,]*\d)?(?:\.\d+)?\s+(?:billion|million|trillion|thousand)\s+dollars?',
-    re.IGNORECASE,
+    rf"""
+    # Keep "pay us $5" and "A $5 payment" distinct from US$5 and A$5.
+    (?: \b (?: [ARS] | (?: U\.S\. | USD? | C | CAD? | (?:CDN|Cdn)\.?
+                           | AUD? | NZD? | HKD? | SGD? | NT | MXN? ) \s* ) )?
+    \$ \s* {_MONEY_NUMBER}
+    {_SCALE_SUFFIX}?
+    (?!\w|[.,]\d)
+    |
+    # Consume a calendar day before looking for a bare amount. In
+    # "March 30, 150 million dollars" the number starts after the comma.
+    (?P<calendar_day>
+        \b (?i:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|
+              aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)
+        \.? \s+ (?:0?[1-9]|[12]\d|3[01]) \s* , \s+
+    )
+    |
+    # Do not retry long runs of grouped digits from every internal space.
+    (?<![\w.,]) (?! (?<=\d\s) \d{{3}} (?!\d) ) {_MONEY_NUMBER}
+    \s+ (?i:(?:billion|million|trillion|thousand)\s+dollars?) \b
+    """,
+    re.VERBOSE,
 )
 
 
@@ -688,6 +731,8 @@ def _extract_monetary_values_with_truncation(text: str) -> tuple[list[str], bool
     out: list[str] = []
     truncated = False
     for m in _MONEY_RE.finditer(text):
+        if m.lastgroup == "calendar_day":
+            continue
         val = m.group(0).strip()
         norm = val.lower()
         if norm in seen:

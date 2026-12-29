@@ -7,9 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/hooks/use-auth";
-import { fetchCaptchaSiteKey, requestPasswordReset } from "@/lib/auth-api";
+import { requestPasswordReset } from "@/lib/auth-api";
 import { navigateToNextPath, nextPathRequiresDocumentNavigation, safeNextPath } from "@/lib/auth-next";
-import { withAuthWakeRetry } from "@/lib/auth-wake";
+import { useCaptcha } from "@/hooks/use-captcha";
 import { errorMessage } from "@/lib/api/client";
 
 export default function ResetPassword() {
@@ -24,28 +24,7 @@ export default function ResetPassword() {
   const [submitting, setSubmitting] = useState(false);
   const [submittedEmail, setSubmittedEmail] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [captchaSiteKey, setCaptchaSiteKey] = useState<string | null>(null);
-  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
-  const [captchaError, setCaptchaError] = useState<string | null>(null);
-  const [captchaResolved, setCaptchaResolved] = useState(false);
-  const [captchaResetSignal, setCaptchaResetSignal] = useState(0);
-
-  useEffect(() => {
-    let canceled = false;
-    void withAuthWakeRetry(() => fetchCaptchaSiteKey())
-      .then((result) => {
-        if (canceled) return;
-        if (result.enabled) setCaptchaSiteKey(result.site_key);
-        setCaptchaResolved(true);
-      })
-      .catch(() => {
-        if (canceled) return;
-        setCaptchaResolved(true);
-      });
-    return () => {
-      canceled = true;
-    };
-  }, []);
+  const captcha = useCaptcha(status !== "authenticated");
 
   useEffect(() => {
     if (status !== "authenticated" || !nextPathRequiresDocumentNavigation(nextPath)) {
@@ -63,18 +42,16 @@ export default function ResetPassword() {
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (submitting || captcha.pending) return;
     setSubmitting(true);
     setError(null);
     try {
-      await requestPasswordReset({ email, captcha_token: captchaToken ?? undefined });
+      await requestPasswordReset({ email, captcha_token: captcha.token });
       setSubmittedEmail(email);
     } catch (err) {
       setError(errorMessage(err, String(err)));
     } finally {
-      // Turnstile tokens are single-use: drop the consumed token and ask the
-      // widget for a fresh one so a retry doesn't fail on a stale token.
-      setCaptchaToken(null);
-      setCaptchaResetSignal((signal) => signal + 1);
+      captcha.reset();
       setSubmitting(false);
     }
   };
@@ -103,13 +80,6 @@ export default function ResetPassword() {
             </Alert>
           ) : null}
 
-          {captchaError ? (
-            <Alert variant="destructive">
-              <AlertTitle as="h2">Captcha problem</AlertTitle>
-              <AlertDescription>{captchaError}</AlertDescription>
-            </Alert>
-          ) : null}
-
           <form className="grid gap-5" onSubmit={submit}>
             <div className="grid gap-2">
               <Label htmlFor="reset-email" className="text-sm/5 font-medium text-foreground/90">
@@ -125,25 +95,11 @@ export default function ResetPassword() {
                 className="h-11 bg-card"
               />
             </div>
-            {captchaSiteKey ? (
-              <TurnstileWidget
-                siteKey={captchaSiteKey}
-                onToken={(token) => {
-                  setCaptchaToken(token);
-                  if (token) setCaptchaError(null);
-                }}
-                onError={setCaptchaError}
-                resetSignal={captchaResetSignal}
-              />
-            ) : null}
+            <TurnstileWidget {...captcha.field} />
             <div className="pt-1">
               <Button
                 type="submit"
-                disabled={
-                  submitting ||
-                  !captchaResolved ||
-                  (captchaSiteKey !== null && !captchaToken)
-                }
+                disabled={submitting || captcha.pending}
                 className="min-w-40 px-6"
               >
                 {submitting ? "Sending reset link…" : "Send reset link"}

@@ -22,7 +22,7 @@ from backend.schemas.public_api import (
     AgreementsBulkArgsSchema,
     AgreementsIndexArgsSchema,
 )
-from backend.schemas.sections import SectionsArgsSchema, validate_filter_id
+from backend.schemas.sections import SectionsArgsSchema, counsel_list_field, taxonomy_id_field
 
 
 class McpSectionsArgsSchema(SectionsArgsSchema):
@@ -145,21 +145,21 @@ _TAX_CLAUSE_STANDARD_ID_FIELD_KWARGS: dict[str, Any] = {
 
 class McpAgreementTaxClausesArgsSchema(Schema):
     agreement_uuid = ma_fields.Str(required=True)
-    tax_standard_id = ma_fields.List(ma_fields.Str(validate=validate_filter_id), **_TAX_CLAUSE_STANDARD_ID_FIELD_KWARGS)
+    tax_standard_id = ma_fields.List(taxonomy_id_field(), **_TAX_CLAUSE_STANDARD_ID_FIELD_KWARGS)
     page = ma_fields.Int(load_default=1, validate=validate.Range(min=1))
     page_size = ma_fields.Int(load_default=25, validate=validate.Range(min=1, max=200))
 
 
 class McpSectionTaxClausesArgsSchema(Schema):
     section_uuid = ma_fields.Str(required=True)
-    tax_standard_id = ma_fields.List(ma_fields.Str(validate=validate_filter_id), **_TAX_CLAUSE_STANDARD_ID_FIELD_KWARGS)
+    tax_standard_id = ma_fields.List(taxonomy_id_field(), **_TAX_CLAUSE_STANDARD_ID_FIELD_KWARGS)
     page = ma_fields.Int(load_default=1, validate=validate.Range(min=1))
     page_size = ma_fields.Int(load_default=25, validate=validate.Range(min=1, max=200))
 
 
 class McpListAgreementSectionsArgsSchema(Schema):
     agreement_uuid = ma_fields.Str(required=True)
-    standard_id = ma_fields.List(ma_fields.Str(validate=validate_filter_id), load_default=[])
+    standard_id = ma_fields.List(taxonomy_id_field(), load_default=[])
     include_standard_ids = ma_fields.Bool(load_default=True)
     page = ma_fields.Int(load_default=1)
     page_size = ma_fields.Int(load_default=25)
@@ -176,7 +176,7 @@ class McpBatchAgreementSectionsArgsSchema(Schema):
         required=True,
         validate=validate.Length(min=1, max=20),
     )
-    standard_id = ma_fields.List(ma_fields.Str(validate=validate_filter_id), load_default=[])
+    standard_id = ma_fields.List(taxonomy_id_field(), load_default=[])
     include_standard_ids = ma_fields.Bool(load_default=True)
     sort_by = ma_fields.Str(
         load_default="document_order",
@@ -190,7 +190,7 @@ class McpBatchAgreementSectionsArgsSchema(Schema):
 
 
 class McpSearchAgreementsExtraArgsSchema(Schema):
-    any_counsel = ma_fields.List(ma_fields.Str(), load_default=[])
+    any_counsel = counsel_list_field()
 
 
 _SEARCH_AGREEMENTS_FIELDS_KWARGS: dict[str, Any] = {

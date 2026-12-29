@@ -10,6 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.core.deps import AgreementsDeps
+from backend.services.agreements.listing import indexed_agreements_query
 from backend.services.agreements.metadata import to_float_or_none
 from backend.services.counsel_leaderboards import build_counsel_leaderboards_from_summary_rows
 from backend.core.runtime_utils import row_mapping_as_dict, to_int
@@ -227,14 +228,7 @@ def agreements_corpus_summary_payload(deps: AgreementsDeps) -> dict[str, object]
     # Agreements a user can browse and search (eligible, latest XML verified);
     # `agreements` counts every eligible agreement ingested.
     try:
-        processed_agreements = to_int(
-            cast(
-                object,
-                db.session.execute(
-                    text(f"SELECT COUNT(*) FROM {deps._schema_prefix()}agreement_index_summary")
-                ).scalar(),
-            )
-        )
+        processed_agreements = to_int(indexed_agreements_query(deps).count())
     except SQLAlchemyError:
         logger.warning("agreement_index_summary_count_failed", exc_info=True)
         processed_agreements = None

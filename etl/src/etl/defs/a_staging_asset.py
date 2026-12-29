@@ -6,7 +6,7 @@ Returns the number of new filings processed.
 """
 
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from typing import Callable, cast
 from zoneinfo import ZoneInfo
@@ -29,6 +29,7 @@ from etl.domain.dedupe_signatures import (
     LSH_INDEX_THRESHOLD,
     MINHASH_NUM_PERM,
     DuplicateAction,
+    DuplicateDecision,
     SurvivorCandidate,
     decide_duplicate,
     normalize_party_name,
@@ -36,6 +37,7 @@ from etl.domain.dedupe_signatures import (
     pick_survivor,
     same_edgar_accession,
 )
+from etl.domain.staging_dedupe import first_unconfirmed_pair
 from etl.models.exhibit_classifier.exhibit_classifier import ExhibitClassifier
 from etl.models.exhibit_classifier.exhibit_classifier_constants import EXHIBIT_CLASSIFIER_PATH
 from etl.utils.agreement_signature_store import (
@@ -49,10 +51,13 @@ from etl.utils.agreement_signature_store import (
     mark_reconciled,
     record_pending,
     record_pending_if_absent,
+    select_pending_review_uuids,
     select_unreconciled_uuids,
     upsert_signatures,
 )
 from etl.utils.logical_job_runs import (
+    checkpoint_staging_scope,
+    load_logical_run_scope,
     mark_logical_run_stage_completed,
     should_skip_managed_stage,
     start_or_resume_logical_run,
@@ -65,8 +70,10 @@ from etl.utils.sec_fetch import (
     SecDailyIndexUnavailable,
     SecFetchError,
     SecIndexListingUnavailable,
+    SecRateLimiter,
     daily_index_listing_url,
     next_quarter_start,
+    sec_fetch_error_for,
 )
 from etl.utils.sec_utils import sec_user_agent
 
@@ -109,6 +116,8 @@ class _CorpusAgreement:
     ingested_date: datetime | None
     target: str | None
     acquirer: str | None
+    secondary_filing_url: str | None = None
+    verified_or_processed: bool = False
 
 
 @dataclass(frozen=True)
@@ -176,14 +185,29 @@ def _select_existing_agreement_uuids(
 
 def _select_edgar_agreements(
     conn: Connection,
-    agreements_table: str,
+    schema: str,
 ) -> list[_CorpusAgreement]:
+    # A signature can be refreshed long after a validity or retirement decision.
+    # Rejected filings and manually retired versions cannot replace another copy.
     sql = text(
         f"""
-        SELECT agreement_uuid, url, filing_date, ingested_date, target, acquirer
-        FROM {agreements_table}
-        WHERE source <=> 'edgar'
-          AND filing_date IS NOT NULL
+        SELECT a.agreement_uuid, a.url, a.secondary_filing_url, a.filing_date,
+               a.ingested_date, a.target, a.acquirer,
+               CASE WHEN a.status = 'verified' OR a.verified = 1 OR a.paginated = 1
+                      OR a.metadata = 1
+                      OR EXISTS (SELECT 1 FROM {schema}.pages p WHERE p.agreement_uuid = a.agreement_uuid)
+                      OR EXISTS (SELECT 1 FROM {schema}.xml x WHERE x.agreement_uuid = a.agreement_uuid)
+                      OR EXISTS (SELECT 1 FROM {schema}.sections s WHERE s.agreement_uuid = a.agreement_uuid)
+                    THEN 1 ELSE 0 END AS verified_or_processed
+        FROM {schema}.agreements a
+        WHERE a.source = 'edgar'
+          AND a.filing_date IS NOT NULL
+          AND COALESCE(LOWER(a.status), '') <> 'invalid'
+          AND NOT EXISTS (
+              SELECT 1 FROM {schema}.xml x
+              WHERE x.agreement_uuid = a.agreement_uuid AND x.latest = 1
+                AND x.status = 'invalid' AND x.status_source = 'manual'
+          )
         """
     )
     rows = conn.execute(sql).mappings().all()
@@ -191,10 +215,12 @@ def _select_edgar_agreements(
         _CorpusAgreement(
             agreement_uuid=str(row["agreement_uuid"]),
             url=str(row["url"]),
+            secondary_filing_url=cast(str | None, row["secondary_filing_url"]),
             filing_date=_normalize_date(row["filing_date"]),
             ingested_date=_normalize_datetime(row["ingested_date"]),
             target=cast(str | None, row["target"]),
             acquirer=cast(str | None, row["acquirer"]),
+            verified_or_processed=bool(row["verified_or_processed"]),
         )
         for row in rows
     ]
@@ -221,9 +247,45 @@ def _normalized_party_pair(agreement: _CorpusAgreement) -> tuple[str, str] | Non
     return target, acquirer
 
 
+def _corpus_pair_decision(
+    left: _CorpusItem, right: _CorpusItem, *, party_match: bool = False
+) -> DuplicateDecision:
+    a, b = left.agreement, right.agreement
+    # A batch may have kept another filer's copy as the primary URL.
+    siblings = any(
+        same_edgar_accession(first, second)
+        for first in (a.url, a.secondary_filing_url)
+        for second in (b.url, b.secondary_filing_url)
+        if first and second and first != second
+    )
+    left_key = (a.filing_date, a.ingested_date or datetime.min, a.url)
+    right_key = (b.filing_date, b.ingested_date or datetime.min, b.url)
+    newer, older = (left, right) if left_key >= right_key else (right, left)
+    decision = decide_duplicate(
+        newer.stored.signature,
+        newer.stored.cover,
+        older.stored.signature,
+        older.stored.cover,
+        party_match=party_match,
+        party_conflict=party_metadata_conflict(a.target, a.acquirer, b.target, b.acquirer),
+        same_accession=siblings,
+    )
+    # We no longer have the secondary filing's signature. A wrapper can
+    # contain two different agreements with the same cover date.
+    if (
+        decision.action is DuplicateAction.AUTO_DEDUPE
+        and not decision.fingerprint_match
+        and (a.secondary_filing_url or b.secondary_filing_url)
+    ):
+        return replace(decision, action=DuplicateAction.REVIEW, reason="unverified_secondary_filing")
+    return decision
+
+
 def _plan_corpus_dedupe(
     new_agreement_uuids: set[str],
     items: Sequence[_CorpusItem],
+    *,
+    pending_reviews: Iterable[str] = (),
 ) -> tuple[list[_DuplicateResolution], list[_ReviewFlag]]:
     """Plan duplicate resolutions for new agreements against the whole corpus.
 
@@ -263,7 +325,7 @@ def _plan_corpus_dedupe(
         )
         parent[loser.agreement_uuid] = survivor.agreement_uuid
 
-    reviews: list[_ReviewFlag] = []
+    matches: list[tuple[str, str, DuplicateDecision]] = []
     seen_pairs: set[frozenset[str]] = set()
 
     for new_uuid in sorted(new_agreement_uuids):
@@ -289,58 +351,49 @@ def _plan_corpus_dedupe(
             if pair in seen_pairs:
                 continue
             seen_pairs.add(pair)
-            other_item = items_by_uuid[other_uuid]
-            new_key = (
-                new_item.agreement.filing_date,
-                new_item.agreement.ingested_date or datetime.min,
+            decision = _corpus_pair_decision(
+                new_item, items_by_uuid[other_uuid], party_match=other_uuid in party_candidates
             )
-            other_key = (
-                other_item.agreement.filing_date,
-                other_item.agreement.ingested_date or datetime.min,
-            )
-            if new_key >= other_key:
-                newer_item, older_item = new_item, other_item
-            else:
-                newer_item, older_item = other_item, new_item
-            decision = decide_duplicate(
-                newer_item.stored.signature,
-                newer_item.stored.cover,
-                older_item.stored.signature,
-                older_item.stored.cover,
-                party_match=other_uuid in party_candidates,
-                party_conflict=party_metadata_conflict(
-                    new_item.agreement.target,
-                    new_item.agreement.acquirer,
-                    other_item.agreement.target,
-                    other_item.agreement.acquirer,
-                ),
-                same_accession=same_edgar_accession(
-                    new_item.agreement.url, other_item.agreement.url
-                ),
-            )
+            if decision.action is DuplicateAction.NONE:
+                continue
+            matches.append((new_uuid, other_uuid, decision))
             if decision.action is DuplicateAction.AUTO_DEDUPE:
                 union(new_uuid, other_uuid)
-            elif decision.action is DuplicateAction.REVIEW:
-                reviews.append(
-                    _ReviewFlag(
-                        new_agreement_uuid=new_uuid,
-                        new_url=new_item.agreement.url,
-                        existing_agreement_uuid=other_uuid,
-                        existing_url=other_item.agreement.url,
-                        jaccard=decision.scores.jaccard,
-                        containment=decision.scores.containment,
-                        fingerprint_match=decision.fingerprint_match,
-                        reason=decision.reason,
-                    )
-                )
 
     grouped: dict[str, list[str]] = {}
     for uuid in items_by_uuid:
         grouped.setdefault(find(uuid), []).append(uuid)
 
+    # A tentative duplicate can also be evidence in a different comparison.
+    # Preserve both sides of reviews opened in this scan and earlier scans.
+    protected = set(pending_reviews)
+    for left, right, decision in matches:
+        if decision.action is DuplicateAction.REVIEW:
+            protected.update((left, right))
     resolutions: list[_DuplicateResolution] = []
+    conflicts: dict[str, str] = {}
     for root, group in sorted(grouped.items()):
         if len(group) < 2:
+            continue
+        conflict = first_unconfirmed_pair(
+            [items_by_uuid[uuid] for uuid in sorted(group)],
+            lambda a, b: _corpus_pair_decision(a, b).action is DuplicateAction.AUTO_DEDUPE,
+        )
+        if conflict:
+            conflicts[root] = "group_conflict:" + _corpus_pair_decision(*conflict).reason
+            continue
+        if len(group) > 2 and len({items_by_uuid[u].stored.signature.content_fingerprint for u in group}) > 1:
+            conflicts[root] = "group_conflict:mixed_fingerprints"
+            continue
+        if any(uuid != root and items_by_uuid[uuid].agreement.secondary_filing_url for uuid in group):
+            conflicts[root] = "group_conflict:secondary_filing"
+            continue
+        if any(uuid != root and uuid in protected for uuid in group):
+            conflicts[root] = "group_conflict:pending_review"
+            continue
+        # Hard deletion also removes all pages, XML versions and labels.
+        if any(uuid != root and items_by_uuid[uuid].agreement.verified_or_processed for uuid in group):
+            conflicts[root] = "group_conflict:verified_or_processed"
             continue
         survivor_item = items_by_uuid[root]
         for loser_uuid in sorted(uuid for uuid in group if uuid != root):
@@ -350,6 +403,24 @@ def _plan_corpus_dedupe(
                     survivor_url=survivor_item.agreement.url,
                     loser_uuid=loser_uuid,
                     loser_url=items_by_uuid[loser_uuid].agreement.url,
+                )
+            )
+    # Review the original links to the new filing, even when the conflicting
+    # pair consists of two older filings outside this run's scan scope.
+    reviews: list[_ReviewFlag] = []
+    for new_uuid, other_uuid, decision in matches:
+        reason = decision.reason if decision.action is DuplicateAction.REVIEW else conflicts.get(find(new_uuid))
+        if reason is not None:
+            reviews.append(
+                _ReviewFlag(
+                    new_agreement_uuid=new_uuid,
+                    new_url=items_by_uuid[new_uuid].agreement.url,
+                    existing_agreement_uuid=other_uuid,
+                    existing_url=items_by_uuid[other_uuid].agreement.url,
+                    jaccard=decision.scores.jaccard,
+                    containment=decision.scores.containment,
+                    fingerprint_match=decision.fingerprint_match,
+                    reason=reason,
                 )
             )
     return resolutions, reviews
@@ -449,6 +520,7 @@ def _retry_pending_signatures(
     engine: Engine,
     schema: str,
     user_agent: str,
+    limiter: SecRateLimiter,
 ) -> None:
     """Retry signature computation for candidates recorded in pending state.
 
@@ -471,10 +543,11 @@ def _retry_pending_signatures(
                 clear_pending(conn, schema, [entry.agreement_uuid])
             continue
         try:
-            result = fetch_document_signature(entry.url, user_agent=user_agent)
+            result = fetch_document_signature(entry.url, user_agent=user_agent, limiter=limiter)
         except Exception as exc:
+            error = sec_fetch_error_for(entry.url, exc)
             context.log.warning(
-                f"Dedupe guard: pending signature retry failed for {entry.url}: {exc}"
+                f"Dedupe guard: pending signature retry failed for {entry.url}: {error or exc}"
             )
             with engine.begin() as conn:
                 record_pending(
@@ -483,8 +556,14 @@ def _retry_pending_signatures(
                     agreement_uuid=entry.agreement_uuid,
                     url=entry.url,
                     reason=entry.reason,
-                    error=str(exc),
+                    error=str(error or exc),
                 )
+            # Commit the failed attempt before stopping the run. A missing
+            # document or parse error affects only its own queue entry.
+            if error is exc:
+                raise
+            if error is not None:
+                raise error from exc
             continue
         with engine.begin() as conn:
             if result is None:
@@ -532,7 +611,7 @@ def _reconcile_corpus_duplicates(
 
     stored_signatures = load_all_signatures(conn, schema)
     stored_by_uuid = {stored.agreement_uuid: stored for stored in stored_signatures}
-    corpus_agreements = _select_edgar_agreements(conn, agreements_table)
+    corpus_agreements = _select_edgar_agreements(conn, schema)
 
     items: list[_CorpusItem] = []
     missing: list[_CorpusAgreement] = []
@@ -568,7 +647,9 @@ def _reconcile_corpus_duplicates(
         f"Dedupe guard: scanning {len(new_uuids)} unreconciled agreements against "
         f"{len(items)} persisted signatures (corpus-wide)."
     )
-    resolutions, reviews = _plan_corpus_dedupe(new_uuids, items)
+    resolutions, reviews = _plan_corpus_dedupe(
+        new_uuids, items, pending_reviews=select_pending_review_uuids(conn, schema)
+    )
 
     for review in reviews:
         context.log.warning(
@@ -662,17 +743,6 @@ def _latest_sec_index_date_available(today: date | None = None) -> date:
     return reference_date - timedelta(days=1)
 
 
-def _make_daily_index_listing(
-    context: _DagsterContextAdapter, pipeline_config: PipelineConfig, user_agent: str
-) -> DailyIndexListing:
-    return DailyIndexListing(
-        user_agent,
-        context,
-        rate_limit_max_requests=pipeline_config.staging_rate_limit_max_requests,
-        rate_limit_window_seconds=pipeline_config.staging_rate_limit_window_seconds,
-    )
-
-
 def _decide_missing_index_day(
     listing: DailyIndexListing, index_date: date, latest_expected_index_date: date
 ) -> str | SecIndexListingUnavailable:
@@ -748,6 +818,8 @@ def _run_staging(
     context: AssetExecutionContext,
     db: DBResource,
     pipeline_config: PipelineConfig,
+    *,
+    logical_run_id: str | None = None,
 ) -> tuple[int, list[str]]:
     target_date = _parse_staging_target_date(pipeline_config.staging_target_date)
     # Read the SEC contact before any database write or SEC request.
@@ -783,6 +855,8 @@ def _run_staging(
         max_workers=pipeline_config.staging_max_workers,
         use_keyword_filter=pipeline_config.staging_use_keyword_filter,
     )
+    # The SEC request window spans index days, exhibit downloads and retries.
+    limiter = fetch_settings.make_limiter()
 
     days_to_fetch = max(0, (target_date - last_run.date()).days)
     if days_to_fetch == 0:
@@ -840,7 +914,11 @@ def _run_staging(
                         context=staging_context,
                         start_date=start_date_for_fetch,
                         fetch_settings=fetch_settings,
+                        limiter=limiter,
                         days_override=1,
+                        # A later day's filing may conflict with one member of a daily match.
+                        # Keep each signature until the corpus comparison can check all pairs.
+                        defer_dedupe=True,
                     )
                 except SecFetchError as exc:
                     raise RuntimeError(
@@ -859,9 +937,7 @@ def _run_staging(
                         )
                         break
                     if daily_index_listing is None:
-                        daily_index_listing = _make_daily_index_listing(
-                            staging_context, pipeline_config, user_agent
-                        )
+                        daily_index_listing = DailyIndexListing(user_agent, staging_context, limiter=limiter)
                     decision = _decide_missing_index_day(
                         daily_index_listing, index_date, latest_expected_index_date
                     )
@@ -908,7 +984,8 @@ def _run_staging(
             day_count = len(filings)
             total_count += day_count
 
-            # Persist each day independently so retries resume from the last completed date.
+            # A retry skips this date. Commit its scope, filings and cursor together.
+            latest_pulled_to = datetime.combine(index_date, datetime.min.time())
             with engine.begin() as conn:
                 if filings:
                     try:
@@ -917,13 +994,19 @@ def _run_staging(
                             agreements_table,
                             [filing.agreement_uuid for filing in filings],
                         )
-                        inserted_agreement_uuids.update(
-                            filing.agreement_uuid
-                            for filing in filings
-                            if filing.agreement_uuid not in existing_uuids
-                        )
+                        new_uuids = {filing.agreement_uuid for filing in filings} - existing_uuids
                         upsert_agreements(filings, db.database, conn)
                         _persist_staged_signatures(context, conn, schema, staged_filings)
+                        if logical_run_id is None:
+                            inserted_agreement_uuids.update(new_uuids)
+                        elif new_uuids:
+                            checkpoint_staging_scope(
+                                conn,
+                                schema=schema,
+                                logical_run_id=logical_run_id,
+                                dagster_run_id=context.run_id,
+                                new_uuids=sorted(new_uuids),
+                            )
                         context.log.info(f"  Upserted {day_count} agreements for {index_date}")
                     except Exception:
                         context.log.exception("Error upserting agreements for %s", index_date)
@@ -931,8 +1014,6 @@ def _run_staging(
                 else:
                     context.log.info(f"  No M&A filings found for {index_date}")
 
-            latest_pulled_to = datetime.combine(index_date, datetime.min.time())
-            with engine.begin() as conn:
                 _update_pipeline_run_progress(
                     conn, pipeline_runs_table, run_id, latest_pulled_to, total_count
                 )
@@ -947,10 +1028,24 @@ def _run_staging(
         # EDGAR retry fetches run outside any write transaction; the
         # reconciliation pass itself is one transaction and scopes itself from
         # the persisted reconciled_at flag (not the in-memory ingest list).
-        _retry_pending_signatures(context, engine, schema, user_agent)
+        _retry_pending_signatures(context, engine, schema, user_agent, limiter)
         with engine.begin() as conn:
             _, deleted_uuids = _reconcile_corpus_duplicates(context, conn, schema)
-        scoped_agreement_uuids = sorted(inserted_agreement_uuids - deleted_uuids)
+            if logical_run_id is None:
+                scoped_agreement_uuids = sorted(inserted_agreement_uuids - deleted_uuids)
+            else:
+                # Reconciliation also removes the losers' logical scope rows.
+                # Read the survivors from all attempts, including on a zero-day retry.
+                checkpoint_staging_scope(
+                    conn,
+                    schema=schema,
+                    logical_run_id=logical_run_id,
+                    dagster_run_id=context.run_id,
+                    new_uuids=[],
+                )
+                scoped_agreement_uuids = load_logical_run_scope(
+                    conn, schema=schema, logical_run_id=logical_run_id
+                )
 
         with engine.begin() as conn:
             _ = conn.execute(
@@ -1009,8 +1104,9 @@ def regular_ingest_staging_asset(
         job_name="regular_ingest",
         initial_stage="regular_ingest_staging",
         selected_agreement_uuids=[],
+        allow_empty_scope=True,
     )
-    resumed_scope = logical_run.agreement_uuids if logical_run is not None else []
+    assert logical_run is not None
     should_skip, current_stage = should_skip_managed_stage(
         context=context,
         db=db,
@@ -1022,29 +1118,16 @@ def regular_ingest_staging_asset(
             "regular_ingest_staging_asset: skipping because logical run already reached %s.",
             current_stage,
         )
-        return resumed_scope
+        return logical_run.agreement_uuids
 
-    _, scoped_agreement_uuids = _run_staging(context, db, pipeline_config)
-    # Staging already committed these agreements, and a relaunch would not
-    # select them again, so they get their own logical run even if a
-    # concurrent run started one meanwhile.
-    logical_run = start_or_resume_logical_run(
-        context,
+    _, final_scope = _run_staging(context, db, pipeline_config, logical_run_id=logical_run.logical_run_id)
+    mark_logical_run_stage_completed(
+        context=context,
         db=db,
-        pipeline_config=pipeline_config,
         job_name="regular_ingest",
-        initial_stage="regular_ingest_staging",
-        selected_agreement_uuids=scoped_agreement_uuids,
-        start_beside_live_runs=True,
+        stage_name="regular_ingest_staging",
+        complete_run=not final_scope,
     )
-    final_scope = logical_run.agreement_uuids if logical_run is not None else sorted(set(scoped_agreement_uuids))
-    if final_scope:
-        mark_logical_run_stage_completed(
-            context=context,
-            db=db,
-            job_name="regular_ingest",
-            stage_name="regular_ingest_staging",
-        )
     context.log.info(
         "regular_ingest_staging_asset: scoped %s newly inserted non-deduped agreements.",
         len(final_scope),

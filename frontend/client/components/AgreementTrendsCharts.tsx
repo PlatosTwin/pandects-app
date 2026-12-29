@@ -12,6 +12,7 @@ import {
 import { formatPercent } from "@/lib/format-utils";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
+import { annualShares } from "@/lib/chart-shares";
 import {
   CHART_GRID_STROKE,
   OWNERSHIP_SERIES_COLORS,
@@ -179,21 +180,7 @@ export function TrendsStackedShareAreaChart({
     [data],
   );
 
-  const percentData = useMemo(() => {
-    return data.map((row) => {
-      const total = series.reduce(
-        (sum, item) => sum + Number(row[item.key] ?? 0),
-        0,
-      );
-      const nextRow: TrendsStackedRow = { year: row.year };
-      series.forEach((item) => {
-        const value = Number(row[item.key] ?? 0);
-        nextRow[item.key] =
-          total > 0 ? Math.round((value / total) * 1000) / 10 : 0;
-      });
-      return nextRow;
-    });
-  }, [data, series]);
+  const percentData = useMemo(() => data.map(row => annualShares(row, series)), [data, series]);
   const yearAxisGuides = useMemo(
     () => buildYearAxisGuides(percentData),
     [percentData],

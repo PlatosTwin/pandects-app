@@ -24,11 +24,11 @@ export const TrendsPercentLineChart = lazy(async () => {
 });
 
 export const VALUE_METRIC_OPTIONS: ReadonlyArray<SegmentedControlOption<OwnershipMetric>> = [
-  { value: "deal_count", label: "Deal count" },
+  { value: "deal_count", label: "Agreements" },
   { value: "total_transaction_value", label: "Value" },
 ];
 export const HEATMAP_METRIC_OPTIONS: ReadonlyArray<SegmentedControlOption<HeatmapMetric>> = [
-  { value: "deal_count", label: "Deal count" },
+  { value: "deal_count", label: "Agreements" },
   { value: "median_transaction_value", label: "Median value" },
 ];
 

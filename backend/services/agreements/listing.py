@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, cast
 
-from sqlalchemy import asc, text
+from sqlalchemy import Column, Integer, MetaData, String, Table, asc, desc, or_
 
 from backend.core.deps import AccessContextProtocol, AgreementsDeps
 from backend.core.pagination import (
@@ -24,7 +24,7 @@ from backend.services.agreements.metadata import (
     row_to_agreement_metadata,
     to_float_or_none,
 )
-from backend.models.main_db import agreement_latest_xml_join_condition
+from backend.models.main_db import MAIN_SCHEMA_TOKEN, agreement_latest_xml_join_condition
 from backend.core.runtime_utils import (
     decode_agreements_cursor,
     encode_agreements_cursor,
@@ -147,6 +147,25 @@ def list_agreements(
 # ---------------------------------------------------------------------------
 
 
+_AGREEMENT_INDEX = Table(
+    "agreement_index_summary",
+    MetaData(),
+    Column("agreement_uuid", String),
+    Column("year", Integer),
+    Column("target", String),
+    Column("acquirer", String),
+    schema=MAIN_SCHEMA_TOKEN,
+)
+
+
+def indexed_agreements_query(deps: AgreementsDeps) -> Any:
+    """Check current eligibility before counting or paging the last index refresh."""
+    return served_agreements_query(deps, _AGREEMENT_INDEX.c.agreement_uuid).join(
+        _AGREEMENT_INDEX,
+        _AGREEMENT_INDEX.c.agreement_uuid == deps.Agreements.agreement_uuid,
+    )
+
+
 def agreements_index(
     deps: AgreementsDeps,
     *,
@@ -162,91 +181,48 @@ def agreements_index(
         page_size,
         max_page_size=search_max_page_size(is_authenticated=ctx.is_authenticated),
     )
-    db = deps.db
-    sort_column = {"year": "year", "target": "target", "acquirer": "acquirer"}.get(sort_by, "year")
-    sort_direction_sql = "DESC" if sort_direction.lower() == "desc" else "ASC"
-    where_clauses = ["1 = 1"]
-    params: dict[str, object] = {}
+    index = _AGREEMENT_INDEX.c
+    agreements = deps.Agreements
+    matches = indexed_agreements_query(deps)
     if query:
         if is_filing_year_query(query):
-            where_clauses.append("year = :year_value")
-            params["year_value"] = int(query)
+            matches = matches.filter(index.year == int(query))
         else:
-            where_clauses.append(
-                "(target LIKE :query_like ESCAPE '!' OR acquirer LIKE :query_like ESCAPE '!')"
+            prefix = f"{escape_like_literal(query)}%"
+            matches = matches.filter(
+                or_(index.target.like(prefix, escape="!"), index.acquirer.like(prefix, escape="!"))
             )
-            params["query_like"] = f"{escape_like_literal(query)}%"
-    where_sql = " AND ".join(where_clauses)
-    total_count = to_int(
-        cast(
-            object,
-            db.session.execute(
-                text(
-                    f"""
-                    SELECT COUNT(agreement_uuid) AS total_count
-                    FROM {deps._schema_prefix()}agreement_index_summary
-                    WHERE {where_sql}
-                    """
-                ),
-                params,
-            ).scalar(),
-        )
-    )
+    total_count = to_int(matches.count())
+    sort_column = {"year": index.year, "target": index.target, "acquirer": index.acquirer}[sort_by]
+    order = desc if sort_direction.lower() == "desc" else asc
     items = (
-        db.session.execute(
-            text(
-                f"""
-                SELECT agreement_uuid, year, target, acquirer, verified
-                FROM {deps._schema_prefix()}agreement_index_summary
-                WHERE {where_sql}
-                ORDER BY {sort_column} {sort_direction_sql}, agreement_uuid ASC
-                LIMIT :limit_value OFFSET :offset_value
-                """
-            ),
-            {**params, "limit_value": page_size, "offset_value": (page - 1) * page_size},
+        matches.add_columns(
+            index.year,
+            index.target,
+            index.acquirer,
+            agreements.verified,
+            agreements.transaction_consideration,
+            agreements.transaction_price_total,
         )
-        .mappings()
+        .order_by(order(sort_column), asc(index.agreement_uuid))
+        .offset((page - 1) * page_size)
+        .limit(page_size)
         .all()
     )
     meta = pagination_metadata(total_count=total_count, page=page, page_size=page_size)
 
-    # The summary table carries only the sortable columns; deal terms for the
-    # visible page come from the agreements table by primary key.
-    page_uuids = [
-        str(uuid)
-        for uuid in (row_mapping_as_dict(cast(object, row)).get("agreement_uuid") for row in items)
-        if uuid
-    ]
-    deal_terms: dict[str, tuple[object, object]] = {}
-    if page_uuids:
-        agreements = deps.Agreements
-        for term_row in (
-            db.session.query(
-                agreements.agreement_uuid,
-                agreements.transaction_consideration,
-                agreements.transaction_price_total,
-            )
-            .filter(agreements.agreement_uuid.in_(page_uuids))
-            .all()
-        ):
-            deal_terms[str(term_row[0])] = (term_row[1], term_row[2])
-
     results: list[dict[str, object]] = []
     for row in items:
-        row_map = row_mapping_as_dict(cast(object, row))
-        verified_value = row_map.get("verified")
-        consideration_type, total_consideration = deal_terms.get(
-            str(row_map.get("agreement_uuid")), (None, None)
-        )
+        row_map = row_mapping_as_dict(row)
         results.append(
             {
-                "agreement_uuid": row_map.get("agreement_uuid"),
-                "year": row_map.get("year"),
-                "target": row_map.get("target"),
-                "acquirer": row_map.get("acquirer"),
-                "consideration_type": consideration_type,
-                "total_consideration": to_float_or_none(total_consideration),
-                "verified": bool(verified_value) if verified_value is not None else False,
+                "agreement_uuid": row_map["agreement_uuid"],
+                "year": row_map["year"],
+                "target": row_map["target"],
+                "acquirer": row_map["acquirer"],
+                "consideration_type": row_map["transaction_consideration"],
+                "total_consideration": to_float_or_none(row_map["transaction_price_total"]),
+                "verified": bool(row_map["verified"]),
             }
         )
     return {"results": results, **meta}

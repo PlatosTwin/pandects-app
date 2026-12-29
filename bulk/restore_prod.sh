@@ -3,9 +3,9 @@
 #
 # Scales the DB machine up for the load, runs restore_from_r2.py on a temporary
 # pandects-bulk machine, verifies the result, and scales the DB machine back to
-# its original size on exit. If the restore is still running when this script
-# is interrupted or times out, the restore machine and the scaled-up DB are
-# left alone (killing myloader mid-load would leave production partial).
+# its original size on exit. Once launch starts, cleanup leaves both machines
+# alone until Fly confirms that the restore has stopped. A database restart
+# during the load can leave production partially restored.
 #
 # Usage:
 #   bash bulk/restore_prod.sh [--keep-scaled]
@@ -23,7 +23,9 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-DB_APP=${DB_APP:-pandects-db}
+# The database hostname is case-insensitive. Use the same name for the
+# production checks and the restore destination, including on Bash 3.
+DB_TARGET=$(printf '%s' "${DB_APP:-pandects-db}" | LC_ALL=C tr '[:upper:]' '[:lower:]')
 BULK_APP=${BULK_APP:-pandects-bulk}
 RESTORE_VM_SIZE=${RESTORE_VM_SIZE:-performance-2x}
 RESTORE_VM_MEMORY=${RESTORE_VM_MEMORY:-4096}
@@ -47,6 +49,10 @@ done
 log() { printf '\n[%s] %s\n' "$(date +%H:%M:%S)" "$*"; }
 die() { echo "ERROR: $*" >&2; exit 1; }
 
+if [[ "$DB_TARGET" == pandects-db && "$BULK_APP" != pandects-bulk ]]; then
+  die "Production restores require BULK_APP=pandects-bulk. Set DB_APP to a separate database app for a test restore."
+fi
+
 command -v fly >/dev/null 2>&1 || die "fly is required"
 command -v python3 >/dev/null 2>&1 || die "python3 is required"
 command -v git >/dev/null 2>&1 || die "git is required"
@@ -55,7 +61,7 @@ command -v git >/dev/null 2>&1 || die "git is required"
 # Helpers
 # ---------------------------------------------------------------------------
 db_exec() {
-  fly machine exec "$DB_MACHINE" --app "$DB_APP" "$1" 2>&1 || true
+  fly machine exec "$DB_MACHINE" --app "$DB_TARGET" "$1" 2>&1 || true
 }
 
 wait_for_db() {
@@ -79,7 +85,7 @@ db_sql() {
 
 # Prints "<id> <size-name> <memory_mb> <region>" for the single DB machine.
 db_machine_info() {
-  fly machine list --app "$DB_APP" --json | python3 -c '
+  fly machine list --app "$DB_TARGET" --json | python3 -c '
 import json, sys
 machines = json.load(sys.stdin)
 if len(machines) != 1:
@@ -91,7 +97,7 @@ print(m["id"], "{}-{}x".format(kind, guest["cpus"]), guest["memory_mb"], m["regi
 '
 }
 
-# Prints "<state> <exit_code|->" for the restore machine; empty on API failure.
+# Prints "<state> <exit_code|->" for the restore machine.
 restore_machine_status() {
   fly machine list --app "$BULK_APP" --json 2>/dev/null | python3 -c '
 import json, sys
@@ -114,7 +120,7 @@ for m in machines:
     break
 else:
     print("missing -")
-' "$RESTORE_MACHINE" || true
+' "$RESTORE_MACHINE"
 }
 
 # ---------------------------------------------------------------------------
@@ -184,8 +190,10 @@ serving_version() {
 
 # Pin both the restore and activation to the release checked before downtime.
 EXPECTED_PUBLIC_SHA256=""
-if [[ "$DB_APP" == pandects-db && "$BULK_APP" == pandects-bulk ]]; then
-  EXPECTED_PUBLIC_SHA256=$(serving_version prepare) || die "could not prepare the API release marker"
+RESTORE_NAME="restore-$(python3 -c 'from uuid import uuid4; print(uuid4().hex)')"
+if [[ "$DB_TARGET" == pandects-db ]]; then
+  log "Claiming production restore $RESTORE_NAME"
+  EXPECTED_PUBLIC_SHA256=$(serving_version prepare "$RESTORE_NAME") || die "could not prepare the API release marker"
   [[ "$EXPECTED_PUBLIC_SHA256" =~ ^[0-9a-f]{64}$ ]] || die "prepare returned an invalid public release hash"
 fi
 
@@ -240,10 +248,14 @@ cleanup() {
   if [[ -n "$LOGS_PID" ]]; then kill "$LOGS_PID" 2>/dev/null; fi
 
   if [[ "$RESTORE_RUNNING" == 1 ]]; then
-    log "⚠️  Leaving restore machine $RESTORE_MACHINE running and $DB_APP scaled up."
-    echo "    Watch it:      fly logs --app $BULK_APP --machine $RESTORE_MACHINE"
-    echo "    When it stops: fly machine destroy $RESTORE_MACHINE --app $BULK_APP --force"
-    echo "    Then:          fly scale vm $ORIG_VM_SIZE --vm-memory $ORIG_VM_MEMORY --app $DB_APP"
+    echo "The restore may still be running. Leaving $DB_TARGET scaled up. Do not repeat the restore or upload." >&2
+    if [[ -n "$RESTORE_MACHINE" ]]; then
+      echo "Check restore machine $RESTORE_MACHINE and its logs: fly logs --app $BULK_APP --machine $RESTORE_MACHINE" >&2
+      echo "After it stops, verify the outcome before removing it: fly machine destroy $RESTORE_MACHINE --app $BULK_APP" >&2
+    else
+      echo "Look for $RESTORE_NAME by name and check its status: fly machine list --app $BULK_APP" >&2
+    fi
+    echo "Only after confirming no restore is running: fly scale vm $ORIG_VM_SIZE --vm-memory $ORIG_VM_MEMORY --app $DB_TARGET" >&2
     exit "$rc"
   fi
 
@@ -256,23 +268,23 @@ cleanup() {
   fi
   if [[ "$SCALED" == 1 ]]; then
     if [[ "$KEEP_SCALED" == 1 ]]; then
-      log "Leaving $DB_APP at $RESTORE_VM_SIZE / ${RESTORE_VM_MEMORY}MB (--keep-scaled)."
-      echo "    Scale back with: fly scale vm $ORIG_VM_SIZE --vm-memory $ORIG_VM_MEMORY --app $DB_APP"
+      log "Leaving $DB_TARGET at $RESTORE_VM_SIZE / ${RESTORE_VM_MEMORY}MB (--keep-scaled)."
+      echo "    Scale back with: fly scale vm $ORIG_VM_SIZE --vm-memory $ORIG_VM_MEMORY --app $DB_TARGET"
     else
-      log "Scaling $DB_APP back to $ORIG_VM_SIZE / ${ORIG_VM_MEMORY}MB"
-      fly scale vm "$ORIG_VM_SIZE" --vm-memory "$ORIG_VM_MEMORY" --app "$DB_APP" \
-        || echo "WARNING: scale-down failed; run: fly scale vm $ORIG_VM_SIZE --vm-memory $ORIG_VM_MEMORY --app $DB_APP" >&2
-      wait_for_db || echo "WARNING: DB not ready after scale-down; check: fly logs --app $DB_APP" >&2
+      log "Scaling $DB_TARGET back to $ORIG_VM_SIZE / ${ORIG_VM_MEMORY}MB"
+      fly scale vm "$ORIG_VM_SIZE" --vm-memory "$ORIG_VM_MEMORY" --app "$DB_TARGET" \
+        || echo "WARNING: scale-down failed; run: fly scale vm $ORIG_VM_SIZE --vm-memory $ORIG_VM_MEMORY --app $DB_TARGET" >&2
+      wait_for_db || echo "WARNING: DB not ready after scale-down; check: fly logs --app $DB_TARGET" >&2
     fi
-    fly scale show --app "$DB_APP"
+    fly scale show --app "$DB_TARGET"
   fi
   if [[ "$RESTORE_OK" == 1 && $rc -eq 0 ]]; then
     log "✅ Production restore complete."
     if [[ -n "$EXPECTED_PUBLIC_SHA256" ]]; then
-      if ! serving_version activate "$EXPECTED_PUBLIC_SHA256"; then
+      if ! serving_version activate "$EXPECTED_PUBLIC_SHA256" "$RESTORE_NAME"; then
         echo "Database restore succeeded. Do not repeat the restore or upload." >&2
         echo "Fix the error above, then retry activation and the figures from the release checkout:" >&2
-        echo "  bulk/.venv/bin/python3 bulk/serving_version.py activate $EXPECTED_PUBLIC_SHA256 && npm --prefix frontend run capture:insights" >&2
+        echo "  bulk/.venv/bin/python3 bulk/serving_version.py activate $EXPECTED_PUBLIC_SHA256 $RESTORE_NAME && npm --prefix frontend run capture:insights" >&2
         exit 4
       fi
       if ! refresh_insights; then
@@ -297,17 +309,19 @@ trap 'exit 143' TERM
 # ---------------------------------------------------------------------------
 # 1. Scale the DB machine up (downtime starts here)
 # ---------------------------------------------------------------------------
-log "Scaling $DB_APP to $RESTORE_VM_SIZE / ${RESTORE_VM_MEMORY}MB"
+log "Scaling $DB_TARGET to $RESTORE_VM_SIZE / ${RESTORE_VM_MEMORY}MB"
 SCALED=1
-fly scale vm "$RESTORE_VM_SIZE" --vm-memory "$RESTORE_VM_MEMORY" --app "$DB_APP"
+fly scale vm "$RESTORE_VM_SIZE" --vm-memory "$RESTORE_VM_MEMORY" --app "$DB_TARGET"
 log "Waiting for MariaDB to come back"
 wait_for_db || die "MariaDB did not become ready within ${DB_READY_TIMEOUT_SECS}s"
 
 # ---------------------------------------------------------------------------
 # 2. Run the restore on a temporary bulk machine
 # ---------------------------------------------------------------------------
-RESTORE_NAME="restore-$(date +%Y%m%d-%H%M%S)"
 log "Launching restore machine $RESTORE_NAME ($BULK_VM_SIZE, MYLOADER_THREADS=$MYLOADER_THREADS)"
+# Fly can accept the detached launch even if the client loses the response.
+# From here on, cleanup needs a confirmed stop before it can scale the DB down.
+RESTORE_RUNNING=1
 fly machine run "$BULK_IMAGE" \
   --app "$BULK_APP" \
   --name "$RESTORE_NAME" \
@@ -316,7 +330,7 @@ fly machine run "$BULK_IMAGE" \
   --restart no \
   --vm-size "$BULK_VM_SIZE" \
   --rootfs-size 40gb \
-  --env MARIADB_HOST="${DB_APP}.internal" \
+  --env MARIADB_HOST="${DB_TARGET}.internal" \
   --env MARIADB_PORT=3306 \
   --env MARIADB_USER=panda \
   --env MARIADB_DATABASE=pdx \
@@ -328,10 +342,10 @@ RESTORE_MACHINE=$(fly machine list --app "$BULK_APP" --json | python3 -c '
 import json, sys
 name = sys.argv[1]
 ids = [m["id"] for m in json.load(sys.stdin) if m.get("name") == name]
-print(ids[0] if ids else "")
+if len(ids) == 1 and isinstance(ids[0], str):
+    print(ids[0])
 ' "$RESTORE_NAME")
-[[ -n "$RESTORE_MACHINE" ]] || die "restore machine $RESTORE_NAME was not created"
-RESTORE_RUNNING=1
+[[ -n "$RESTORE_MACHINE" ]] || die "could not identify restore machine $RESTORE_NAME"
 log "Restore machine id: $RESTORE_MACHINE — streaming its logs"
 
 fly logs --app "$BULK_APP" --machine "$RESTORE_MACHINE" &
@@ -340,32 +354,28 @@ LOGS_PID=$!
 # Wall clock, not a sleep counter: each poll also spends seconds inside the Fly
 # API, so counting sleeps undercounts a long restore by more than an hour.
 RESTORE_DEADLINE=$(( $(date +%s) + RESTORE_TIMEOUT_SECS ))
-STATE=""
-EXIT_CODE="-"
-while (( $(date +%s) < RESTORE_DEADLINE )); do
-  STATUS=$(restore_machine_status)
+EXIT_POLLS=0
+while true; do
+  (( $(date +%s) < RESTORE_DEADLINE )) || die "could not confirm a stop within ${RESTORE_TIMEOUT_SECS}s"
+  STATUS=$(restore_machine_status) || STATUS=""
   STATE=${STATUS%% *}
   EXIT_CODE=${STATUS#* }
   case "$STATE" in
-    stopped|destroyed|failed|missing) break ;;
+    stopped|destroyed|failed)
+      # Fly can report a stop several seconds before it publishes the exit.
+      [[ "$EXIT_CODE" == "-" && "$EXIT_POLLS" -lt 6 ]] || break
+      EXIT_POLLS=$((EXIT_POLLS + 1))
+      sleep 5
+      ;;
+    *)
+      # A missing machine or a failed lookup does not establish a stop.
+      EXIT_POLLS=0
+      sleep "$POLL_SECS"
+      ;;
   esac
-  sleep "$POLL_SECS"
 done
 kill "$LOGS_PID" 2>/dev/null || true
 LOGS_PID=""
-
-(( $(date +%s) < RESTORE_DEADLINE )) || die "restore still running after ${RESTORE_TIMEOUT_SECS}s"
-
-# Fly publishes the exit event a few seconds after the machine reports
-# `stopped`; poll for it instead of reading the gap as a failure.
-for _ in 1 2 3 4 5 6; do
-  [[ "$EXIT_CODE" == "-" ]] || break
-  sleep 5
-  STATUS=$(restore_machine_status)
-  [[ -n "$STATUS" ]] || continue
-  STATE=${STATUS%% *}
-  EXIT_CODE=${STATUS#* }
-done
 
 RESTORE_RUNNING=0
 if [[ -n "$EXPECTED_PUBLIC_SHA256" && "$EXIT_CODE" == "-" ]]; then
@@ -410,6 +420,6 @@ SMOKE=$(tr -d '[:space:]' <<< "$SMOKE_RAW")
 echo "FULLTEXT smoke query: $SMOKE matches found for 'ticking'"
 
 echo "Recent MariaDB log lines:"
-fly logs --app "$DB_APP" --no-tail 2>/dev/null | tail -n 15 || true
+fly logs --app "$DB_TARGET" --no-tail 2>/dev/null | tail -n 15 || true
 
 RESTORE_OK=1

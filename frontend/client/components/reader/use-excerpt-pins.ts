@@ -1,13 +1,18 @@
 import { useState } from "react";
-import { isExcerptLocation, type ExcerptLocation } from "./excerpt-location";
+import { isExcerptLocation } from "./excerpt-location";
 import type { Passage } from "./use-excerpt-selection";
 
 export interface ExcerptDraft extends Passage {
   id: string;
 }
 
-export function sameLocation(a: unknown, b: ExcerptLocation) {
-  return isExcerptLocation(a) && a.region === b.region &&
+type PassageKey = Pick<Passage, "quote" | "location">;
+
+// The same offsets can hold different text after a filing is corrected.
+export function sameExcerpt(candidate: { quote?: unknown; location?: unknown } | null, passage: PassageKey) {
+  const a = candidate?.location;
+  const b = passage.location;
+  return candidate?.quote === passage.quote && isExcerptLocation(a) && a.region === b.region &&
     a.start.kind === b.start.kind && a.start.key === b.start.key && a.start.offset === b.start.offset &&
     a.end.kind === b.end.kind && a.end.key === b.end.key && a.end.offset === b.end.offset;
 }
@@ -23,9 +28,9 @@ export function useExcerptPins(userId: string | undefined, agreementUuid: string
 
   return {
     items,
-    find: (location: ExcerptLocation) => items.find(item => sameLocation(item.location, location)),
+    find: (passage: PassageKey) => items.find(item => sameExcerpt(item, passage)),
     pin: (item: ExcerptDraft) => {
-      setItems(current => [item, ...current.filter(p => !sameLocation(p.location, item.location))]);
+      setItems(current => [item, ...current.filter(p => !sameExcerpt(p, item))]);
     },
     unpin: (id: string) => setItems(current => current.filter(item => item.id !== id)),
   };

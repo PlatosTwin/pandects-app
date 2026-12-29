@@ -171,7 +171,9 @@ export async function exportAllPagesForCsv<TRow>(
 
 export const csvEscape = (value: string | number | null | undefined): string => {
   if (value === null || value === undefined || value === "") return "";
-  return `"${String(value).replace(/"/g, '""')}"`;
+  // CSV quoting alone lets spreadsheets interpret filing text as a formula.
+  const prefix = typeof value === "string" && /^[\s\p{Cc}\p{Cf}]*[=+@＝＋＠－-]/u.test(value) ? "'" : "";
+  return `"${prefix}${String(value).replace(/"/g, '""')}"`;
 };
 
 /** Save a blob as a file through a temporary link, then revoke its object URL. */

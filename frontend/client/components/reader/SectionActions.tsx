@@ -137,7 +137,7 @@ export function SectionActions(props: SectionActionsProps) {
 
   if (isMobile) {
     return (
-      <span ref={rootRef} className="flex shrink-0 items-center print:hidden">
+      <span ref={rootRef} data-section-actions="" className="flex shrink-0 items-center print:hidden">
         {showHeadingStar ? (
           <StarButton
             itemType="section"

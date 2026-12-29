@@ -1,5 +1,7 @@
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, PanelLeftClose } from "lucide-react";
+import { withDescendantIds } from "@/lib/clause-type-index";
+import type { ClauseTypeTree } from "@/lib/clause-types";
 import {
   ACQUIRER_TYPE_OPTIONS,
   ATTITUDE_OPTIONS,
@@ -15,6 +17,7 @@ import { CheckboxFilter, CheckboxList } from "@/components/search/CheckboxFilter
 import { TextFilter } from "@/components/search/TextFilter";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { formatIndustry } from "@/lib/naics";
+import { PE_LABELS } from "@/lib/private-equity";
 import type { SearchMode, SearchQueryFilters } from "@shared/search";
 import { ValueRangeFilter, YearRangeFilter } from "@/pages/search/RangeFacets";
 import {
@@ -30,6 +33,7 @@ import {
 export interface SearchSidebarProps {
   mode: SearchMode;
   filters: SearchQueryFilters;
+  taxTree: ClauseTypeTree;
   target_counsels: string[];
   acquirer_counsels: string[];
   target_industries: string[];
@@ -63,10 +67,9 @@ const GROUP_TITLES: Record<FacetGroupId, string> = {
   advanced: "Advanced",
 };
 
-const PE_LABELS: Record<string, string> = { true: "PE-backed", false: "Not PE-backed" };
+const PE_VALUES: Record<string, string> = { true: "Yes", false: "No" };
 
 function FacetGroup({
-  id,
   title,
   activeCount,
   open,
@@ -74,7 +77,6 @@ function FacetGroup({
   onReset,
   children,
 }: {
-  id: FacetGroupId;
   title: string;
   activeCount: number;
   open: boolean;
@@ -87,7 +89,6 @@ function FacetGroup({
       <div className="flex items-center gap-2 py-1">
         <CollapsibleTrigger
           className="flex min-h-10 flex-1 items-center gap-2 rounded-md px-1 text-left text-sm font-semibold tracking-tight text-foreground hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-          aria-controls={`facet-group-${id}`}
         >
           <span>{title}</span>{" "}
           {activeCount > 0 ? (
@@ -111,7 +112,7 @@ function FacetGroup({
           </button>
         ) : null}
       </div>
-      <CollapsibleContent id={`facet-group-${id}`} className="space-y-5 px-1 pb-5 pt-1">
+      <CollapsibleContent className="space-y-5 px-1 pb-5 pt-1">
         {children}
       </CollapsibleContent>
     </Collapsible>
@@ -125,6 +126,7 @@ function FacetGroup({
 export function SearchSidebar({
   mode,
   filters,
+  taxTree,
   target_counsels,
   acquirer_counsels,
   target_industries,
@@ -178,15 +180,22 @@ export function SearchSidebar({
 
   const toggle = (field: string) => (value: string) => onToggleFilterValue(field, value);
 
+  // Mirror the API default without turning a taxonomy selection into a permanent override.
+  const includesRepsByDefault = useMemo(() => {
+    if (mode !== "tax" || !filters.clauseType?.length) return false;
+    const reps = withDescendantIds(taxTree, ["tax.nav.reps"]);
+    return filters.clauseType.some((id) => reps.includes(id));
+  }, [mode, taxTree, filters.clauseType]);
+
   const groupContent: Record<FacetGroupId, ReactNode> = {
     tax: (
       <label className="flex cursor-pointer items-start gap-2 text-sm text-foreground">
         <input
           type="checkbox"
-          checked={Boolean(filters.include_rep_warranty)}
-          onChange={(event) =>
-            onPatchFilters({ include_rep_warranty: event.target.checked ? true : undefined })
-          }
+          checked={filters.include_rep_warranty ?? includesRepsByDefault}
+          onChange={({ target: { checked } }) => onPatchFilters({
+            include_rep_warranty: checked === includesRepsByDefault ? undefined : checked,
+          })}
           className="mt-0.5 h-4 w-4 rounded border-input accent-primary"
         />
         <span>
@@ -277,18 +286,18 @@ export function SearchSidebar({
           onToggle={toggle("acquirer_type")}
         />
         <CheckboxList
-          label="Target private equity"
+          label={PE_LABELS.target_pe}
           options={PE_OPTIONS}
           selectedValues={filters.target_pe ?? []}
           onToggle={toggle("target_pe")}
-          formatOption={(value) => PE_LABELS[value] ?? value}
+          formatOption={(value) => PE_VALUES[value] ?? value}
         />
         <CheckboxList
-          label="Acquirer private equity"
+          label={PE_LABELS.acquirer_pe}
           options={PE_OPTIONS}
           selectedValues={filters.acquirer_pe ?? []}
           onToggle={toggle("acquirer_pe")}
-          formatOption={(value) => PE_LABELS[value] ?? value}
+          formatOption={(value) => PE_VALUES[value] ?? value}
         />
       </>
     ),
@@ -341,7 +350,6 @@ export function SearchSidebar({
       {groups.map((group) => (
         <FacetGroup
           key={group}
-          id={group}
           title={GROUP_TITLES[group]}
           activeCount={counts[group]}
           open={openGroups[group]}

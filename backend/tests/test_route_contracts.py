@@ -21,6 +21,20 @@ def _operations(spec: dict[str, object]) -> set[tuple[str, str, str]]:
 
 
 class RouteContractTests(AuthDbTestCase):
+    def test_private_equity_filters_and_results_distinguish_the_two_roles(self) -> None:
+        public_yaml, _ = render_specs(self.app)
+        spec = yaml.safe_load(public_yaml)
+        for path in ("/v1/agreements", "/v1/search/agreements", "/v1/sections", "/v1/tax-clauses"):
+            with self.subTest(path=path):
+                params = {p["name"]: p for p in spec["paths"][path]["get"]["parameters"]}
+                self.assertIn("majority stake", params["target_pe"]["description"])
+                self.assertIn("portfolio company", params["acquirer_pe"]["description"])
+        for name in ("AgreementListItem", "AgreementResponse", "AgreementSearchResult", "SectionsResultMetadata"):
+            with self.subTest(schema=name):
+                fields = spec["components"]["schemas"][name]["properties"]
+                self.assertIn("controls", fields["target_pe"]["description"])
+                self.assertIn("acquisition vehicle", fields["acquirer_pe"]["description"])
+
     def test_operations_match_committed_specs(self) -> None:
         """Every (method, path, operationId) the app serves matches the committed
         specs, so a renamed operationId or a dropped route fails here before the

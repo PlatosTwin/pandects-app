@@ -313,6 +313,7 @@ else:
         Column("acquirer_pe", Integer, nullable=True),
         Column("verified", Integer, nullable=True),
         Column("gated", Integer, nullable=True),
+        Column("status", TEXT, nullable=True),
         Column("metadata", Integer, nullable=True),
         Column("transaction_size", Integer, nullable=True),
         Column("transaction_type", TEXT, nullable=True),
@@ -582,6 +583,7 @@ class Agreements(db.Model):
     acquirer_pe: ClassVar[Mapped[int | None]]
     verified: ClassVar[Mapped[int | None]]
     gated: ClassVar[Mapped[int | None]]
+    status: ClassVar[Mapped[str | None]]
     transaction_size: ClassVar[Mapped[int | None]]
     transaction_type: ClassVar[Mapped[str | None]]
     consideration_type: ClassVar[Mapped[str | None]]
@@ -820,6 +822,15 @@ def section_latest_xml_join_condition():
     )
 
 
+def clause_section_join_condition(clauses: Any, sections: Any):
+    """A clause must belong to this section of this exact document version."""
+    return and_(
+        clauses.section_uuid == sections.section_uuid,
+        clauses.agreement_uuid == sections.agreement_uuid,
+        clauses.xml_version == sections.xml_version,
+    )
+
+
 def parse_section_standard_ids(raw: object) -> list[str]:
     if raw is None:
         return []
@@ -947,6 +958,7 @@ def standard_id_filter_expr(expanded_standard_ids: list[str]) -> ColumnElement[b
         db.session.query(LatestSectionsSearchStandardId.section_uuid)
         .filter(
             LatestSectionsSearchStandardId.section_uuid == LatestSectionsSearch.section_uuid,
+            LatestSectionsSearchStandardId.agreement_uuid == LatestSectionsSearch.agreement_uuid,
             LatestSectionsSearchStandardId.standard_id.in_(expanded_standard_ids),
         )
         .exists(),
@@ -1050,8 +1062,9 @@ def standard_id_agreement_filter_expr(
     expanded_standard_ids: list[str],
     *,
     section_uuid: str | None = None,
+    xml_version_column: Any | None = None,
 ) -> ColumnElement[bool]:
-    """If a section is specified, it must itself carry a matching taxonomy ID."""
+    """Match a label, optionally checking the page against the index and served XML."""
     labels = LatestSectionsSearchStandardId
     matches = db.session.query(labels.agreement_uuid).filter(
         labels.agreement_uuid == agreement_uuid_column,
@@ -1059,6 +1072,20 @@ def standard_id_agreement_filter_expr(
     )
     if section_uuid is not None:
         matches = matches.filter(labels.section_uuid == section_uuid.strip())
+    if xml_version_column is not None:
+        matches = matches.join(
+            LatestSectionsSearch,
+            and_(
+                LatestSectionsSearch.section_uuid == labels.section_uuid,
+                LatestSectionsSearch.agreement_uuid == labels.agreement_uuid,
+            ),
+        ).join(
+            Sections,
+            and_(
+                Sections.section_uuid == labels.section_uuid,
+                Sections.agreement_uuid == labels.agreement_uuid,
+            ),
+        ).filter(Sections.xml_version == xml_version_column)
     return cast(ColumnElement[bool], matches.exists())
 
 
@@ -1105,6 +1132,7 @@ __all__ = [
     "parse_section_standard_ids",
     "schema_translate_map",
     "section_latest_xml_join_condition",
+    "clause_section_join_condition",
     "standard_id_filter_expr",
     "standard_id_agreement_filter_expr",
     "year_from_filing_date_value",

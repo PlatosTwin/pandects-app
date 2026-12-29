@@ -12,6 +12,7 @@ from etl.agent.runtime import Runtime, WriterBusyError
 from etl.agent.state import AgreementState
 from etl.agent.steps import STEPS, StepSpec, run_step
 from etl.utils import logical_job_runs
+from etl.utils.sec_fetch import SecRequestRefused
 
 
 class _Queue:
@@ -116,6 +117,23 @@ class RunStepTests(unittest.TestCase):
         self.assertEqual(result.done, ["a"])
         self.assertIn("still in the stage's queue", result.failed["b"])
         self.assertFalse(result.ok)
+
+    def test_sec_refusal_keeps_committed_work_and_aborts_remaining_chunks(self) -> None:
+        uuids = ["a", "b", "c", "d", "e"]
+        queue = _Queue(uuids)
+
+        def fetch(runtime: Runtime, chunk: list[str]) -> list[str]:
+            if "c" in chunk:
+                raise SecRequestRefused("https://example.com/c.htm", 403)
+            return queue.run(runtime, chunk)
+
+        result, _ = self._run(queue, uuids, dry_run=False, run=fetch)
+        self.assertIn("HTTP 403", result.aborted or "")
+        self.assertEqual(result.done, ["a", "b"])
+        self.assertEqual(queue.queued, {"c", "d", "e"})
+        self.assertEqual(sorted(result.failed), ["c", "d", "e"])
+        self.assertIn("HTTP 403", result.failed["c"])
+        self.assertTrue(result.failed["e"].startswith("not run: "))
 
     def test_a_failing_chunk_does_not_stop_the_next_one(self) -> None:
         queue = _Queue(["a", "b", "c"], raise_on=["a"])

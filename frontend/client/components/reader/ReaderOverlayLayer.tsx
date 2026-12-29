@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { buildAccountPathWithNext } from "@/lib/auth-next";
+import { buildLoginPathWithNext } from "@/lib/auth-next";
 import { decodeXmlEntities } from "@/lib/text-utils";
 import {
   anchorKey,
@@ -28,7 +28,18 @@ const REDACTED_TEXT = "[REDACTED]";
 type Active = (
   | { kind: "term"; termId: number; element: HTMLElement }
   | { kind: "xref"; index: number; element: HTMLElement }
-) & { pinned?: boolean };
+) & { pinned?: boolean; keyboard?: boolean };
+
+// One tab stop per agreement. Keep the instruction out of the text nodes
+// used to copy, find and save passages.
+function moveTermStop(previous: HTMLElement | null, next: HTMLElement) {
+  if (previous) {
+    previous.tabIndex = -1;
+    previous.removeAttribute("aria-description");
+  }
+  next.tabIndex = 0;
+  next.setAttribute("aria-description", "Arrow keys move between terms. Enter or Space opens the definition.");
+}
 
 interface ReaderOverlayLayerProps {
   overlay: ReaderOverlay;
@@ -65,9 +76,13 @@ export function ReaderOverlayLayer({
   const openTimer = useRef<number | null>(null);
   const closeTimer = useRef<number | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
+  const keyboardOrigin = useRef<HTMLElement | null>(null);
   const activeRef = useRef(active);
   useEffect(() => {
     activeRef.current = active;
+    // A hover can leave the card mounted before Enter. Radix only
+    // auto-focuses on mount, so move focus into that card here as well.
+    if (active?.keyboard) cardRef.current?.focus({ preventScroll: true });
   }, [active]);
 
   const clearTimers = useCallback(() => {
@@ -81,6 +96,57 @@ export function ReaderOverlayLayer({
     clearTimers();
     setActive(null);
   }, [clearTimers]);
+
+  const restoreFocus = (event: Event) => {
+    event.preventDefault();
+    const origin = keyboardOrigin.current;
+    keyboardOrigin.current = null;
+    if (origin?.isConnected && document.activeElement === document.body) origin.focus({ preventScroll: true });
+  };
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    let stop: HTMLElement | null = null;
+    // Find, collapse and reading preferences can replace the selected term.
+    const sync = () => {
+      if (stop && container.contains(stop)) return;
+      stop = container.querySelector<HTMLElement>("[data-term-id]");
+      if (stop) moveTermStop(null, stop);
+    };
+    const observer = new MutationObserver(sync);
+    observer.observe(container, { childList: true, subtree: true });
+    sync();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      const term = event.target;
+      if (!(term instanceof HTMLElement) || term.dataset.termId === undefined) return;
+      const forward = event.key === "ArrowRight" || event.key === "ArrowDown";
+      if (forward || event.key === "ArrowLeft" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const walker = document.createTreeWalker(container, NodeFilter.SHOW_ELEMENT, node =>
+          (node as Element).hasAttribute("data-term-id") ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
+        );
+        walker.currentNode = term;
+        const neighbor = forward ? walker.nextNode() : walker.previousNode();
+        if (neighbor instanceof HTMLElement) {
+          moveTermStop(stop, neighbor);
+          stop = neighbor;
+          neighbor.focus();
+        }
+      } else if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        clearTimers();
+        keyboardOrigin.current = term;
+        setActive({ kind: "term", termId: Number(term.dataset.termId), element: term, pinned: true, keyboard: true });
+      }
+    };
+    container.addEventListener("keydown", onKeyDown);
+    return () => {
+      observer.disconnect();
+      container.removeEventListener("keydown", onKeyDown);
+    };
+  }, [containerRef, clearTimers]);
 
   const scheduleClose = useCallback(() => {
     if (openTimer.current !== null) window.clearTimeout(openTimer.current);
@@ -251,7 +317,7 @@ export function ReaderOverlayLayer({
   if (isMobile) {
     return (
       <Sheet open={open} onOpenChange={(open) => (open ? null : close())}>
-        <SheetContent side="bottom" className="max-h-[70vh] overflow-y-auto">
+        <SheetContent side="bottom" className="max-h-[70vh] overflow-y-auto" onCloseAutoFocus={restoreFocus}>
           {body}
         </SheetContent>
       </Sheet>
@@ -263,18 +329,18 @@ export function ReaderOverlayLayer({
       <PopoverAnchor virtualRef={virtualRef as RefObject<HTMLElement>} />
       <PopoverContent
         ref={cardRef}
+        aria-label={active?.kind === "term" ? overlay.termsById.get(active.termId)?.term : undefined}
         side="bottom"
         align="start"
         collisionPadding={12}
         className="w-[min(26rem,calc(100vw-2rem))] p-4 text-sm"
         // A hover preview must not pull focus out of the text.
-        onOpenAutoFocus={(event) => event.preventDefault()}
-        // A click on the open card's own term toggles it closed in onClick;
-        // treating it as an outside click would close and then reopen it.
-        onPointerDownOutside={(event) => {
+        onOpenAutoFocus={(event) => { if (!active?.keyboard) event.preventDefault(); }}
+        // Focusing or pressing the open card's term must leave the toggle to onClick.
+        onInteractOutside={(event) => {
           if (active?.element.contains(event.target as Node)) event.preventDefault();
         }}
-        onCloseAutoFocus={(event) => event.preventDefault()}
+        onCloseAutoFocus={restoreFocus}
         onPointerEnter={() => {
           if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
           closeTimer.current = null;
@@ -288,10 +354,11 @@ export function ReaderOverlayLayer({
 }
 
 function SignInHint() {
+  const location = useLocation();
   return (
     <Link
-      to={buildAccountPathWithNext(
-        `${window.location.pathname}${window.location.search}${window.location.hash}`,
+      to={buildLoginPathWithNext(
+        `${location.pathname}${location.search}${location.hash}`,
       )}
       className="font-medium text-primary underline underline-offset-2"
     >

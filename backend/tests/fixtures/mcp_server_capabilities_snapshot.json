@@ -234,7 +234,8 @@
           "list_agreements",
           "get_agreement",
           "get_agreements_batch",
-          "search_sections"
+          "search_sections",
+          "search_tax_clauses"
         ],
         "source_table_or_surface": "agreement_counsel/counsel",
         "representation": "first_class_agreement_field"
@@ -246,10 +247,20 @@
           "list_agreements",
           "get_agreement",
           "get_agreements_batch",
-          "search_sections"
+          "search_sections",
+          "search_tax_clauses"
         ],
         "source_table_or_surface": "agreement_counsel/counsel",
         "representation": "first_class_agreement_field"
+      },
+      {
+        "applies_to_tools": [
+          "search_agreements",
+          "list_agreements"
+        ],
+        "name": "any_counsel",
+        "representation": "first_class_agreement_field",
+        "source_table_or_surface": "agreement_counsel/counsel"
       }
     ],
     "section_fields": [
@@ -917,7 +928,7 @@
       ],
       "response_examples": [
         {
-          "description": "Agreement discovery result page.",
+          "description": "Response excerpt. Agreement discovery result page.",
           "content": {
             "returned_count": 1,
             "results": [
@@ -1167,7 +1178,7 @@
                 "false"
               ]
             },
-            "description": "Boolean-like PE filter values encoded as strings.",
+            "description": "A named private equity buyout sponsor holds a majority stake in the target or controls it. Both \"true\" and \"false\" exclude unknown values.",
             "examples": [
               [
                 "true"
@@ -1183,7 +1194,7 @@
                 "false"
               ]
             },
-            "description": "Boolean-like PE filter values encoded as strings.",
+            "description": "The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Both \"true\" and \"false\" exclude unknown values.",
             "examples": [
               [
                 "true"
@@ -1532,7 +1543,7 @@
       ],
       "response_examples": [
         {
-          "description": "Section search result page.",
+          "description": "Response excerpt. Section search result page.",
           "content": {
             "results": [
               {
@@ -1773,7 +1784,7 @@
                 "false"
               ]
             },
-            "description": "Boolean-like PE filter values encoded as strings.",
+            "description": "A named private equity buyout sponsor holds a majority stake in the target or controls it. Both \"true\" and \"false\" exclude unknown values.",
             "examples": [
               [
                 "true"
@@ -1789,7 +1800,7 @@
                 "false"
               ]
             },
-            "description": "Boolean-like PE filter values encoded as strings.",
+            "description": "The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Both \"true\" and \"false\" exclude unknown values.",
             "examples": [
               [
                 "true"
@@ -2289,7 +2300,7 @@
       ],
       "response_examples": [
         {
-          "description": "Tax clause search result page.",
+          "description": "Response excerpt. Tax clause search result page.",
           "content": {
             "results": [
               {
@@ -2487,7 +2498,7 @@
                 "false"
               ]
             },
-            "description": "Boolean-like PE filter values encoded as strings.",
+            "description": "A named private equity buyout sponsor holds a majority stake in the target or controls it. Both \"true\" and \"false\" exclude unknown values.",
             "examples": [
               [
                 "true"
@@ -2503,7 +2514,7 @@
                 "false"
               ]
             },
-            "description": "Boolean-like PE filter values encoded as strings.",
+            "description": "The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Both \"true\" and \"false\" exclude unknown values.",
             "examples": [
               [
                 "true"
@@ -2835,7 +2846,7 @@
       ],
       "response_examples": [
         {
-          "description": "Cursor-based agreement page.",
+          "description": "Response excerpt. Cursor-based agreement page.",
           "content": {
             "returned_count": 1,
             "has_next": false,
@@ -3068,7 +3079,7 @@
                 "false"
               ]
             },
-            "description": "Boolean-like PE filter values encoded as strings.",
+            "description": "A named private equity buyout sponsor holds a majority stake in the target or controls it. Both \"true\" and \"false\" exclude unknown values.",
             "examples": [
               [
                 "true"
@@ -3084,7 +3095,7 @@
                 "false"
               ]
             },
-            "description": "Boolean-like PE filter values encoded as strings.",
+            "description": "The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Both \"true\" and \"false\" exclude unknown values.",
             "examples": [
               [
                 "true"
@@ -3381,13 +3392,15 @@
                   "type": [
                     "integer",
                     "null"
-                  ]
+                  ],
+                  "description": "A named private equity buyout sponsor holds a majority stake in the target or controls it. Values are 1 for yes, 0 for no, and null for unknown."
                 },
                 "acquirer_pe": {
                   "type": [
                     "integer",
                     "null"
-                  ]
+                  ],
+                  "description": "The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Values are 1 for yes, 0 for no, and null for unknown."
                 },
                 "url": {
                   "type": [
@@ -3515,7 +3528,7 @@
       ],
       "response_examples": [
         {
-          "description": "Section listing for an agreement.",
+          "description": "Response excerpt. Section listing for an agreement.",
           "content": {
             "agreement_uuid": "a1",
             "returned_count": 2,
@@ -3720,7 +3733,7 @@
       ],
       "response_examples": [
         {
-          "description": "Batch section listing.",
+          "description": "Response excerpt. Batch section listing.",
           "content": {
             "returned_agreement_count": 2,
             "total_section_count": 80,
@@ -3950,7 +3963,7 @@
       ],
       "response_examples": [
         {
-          "description": "Metadata-only response (default).",
+          "description": "Response excerpt. Metadata-only response (default).",
           "content": {
             "target": "Target A",
             "acquirer": "Acquirer A",
@@ -3958,7 +3971,7 @@
           }
         },
         {
-          "description": "Redacted agreement response with include_xml=true and no fulltext scope.",
+          "description": "Response excerpt. Redacted agreement response with include_xml=true and no fulltext scope.",
           "content": {
             "target": "Target A",
             "acquirer": "Acquirer A",
@@ -3968,7 +3981,7 @@
           }
         },
         {
-          "description": "Full agreement response with include_xml=true and fulltext scope.",
+          "description": "Response excerpt. Full agreement response with include_xml=true and fulltext scope.",
           "content": {
             "target": "Target A",
             "acquirer": "Acquirer A",
@@ -4194,13 +4207,15 @@
             "type": [
               "integer",
               "null"
-            ]
+            ],
+            "description": "A named private equity buyout sponsor holds a majority stake in the target or controls it. Values are 1 for yes, 0 for no, and null for unknown."
           },
           "acquirer_pe": {
             "type": [
               "integer",
               "null"
-            ]
+            ],
+            "description": "The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Values are 1 for yes, 0 for no, and null for unknown."
           },
           "url": {
             "type": [
@@ -4257,7 +4272,7 @@
       ],
       "response_examples": [
         {
-          "description": "Batch agreement metadata result.",
+          "description": "Response excerpt. Batch agreement metadata result.",
           "content": {
             "returned_count": 2,
             "results": [
@@ -4484,13 +4499,15 @@
                   "type": [
                     "integer",
                     "null"
-                  ]
+                  ],
+                  "description": "A named private equity buyout sponsor holds a majority stake in the target or controls it. Values are 1 for yes, 0 for no, and null for unknown."
                 },
                 "acquirer_pe": {
                   "type": [
                     "integer",
                     "null"
-                  ]
+                  ],
+                  "description": "The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Values are 1 for yes, 0 for no, and null for unknown."
                 },
                 "url": {
                   "type": [
@@ -4568,7 +4585,7 @@
       "negative_guidance": [],
       "response_examples": [
         {
-          "description": "Exact section payload.",
+          "description": "Response excerpt. Exact section payload.",
           "content": {
             "section_uuid": "00000000-0000-0000-0000-000000000001",
             "agreement_uuid": "a1",
@@ -4656,7 +4673,7 @@
       ],
       "response_examples": [
         {
-          "description": "Agreement tax clause list.",
+          "description": "Response excerpt. Agreement tax clause list.",
           "content": {
             "agreement_uuid": "a1",
             "returned_count": 1,
@@ -4893,7 +4910,7 @@
       ],
       "response_examples": [
         {
-          "description": "Section tax clause list.",
+          "description": "Response excerpt. Section tax clause list.",
           "content": {
             "section_uuid": "00000000-0000-0000-0000-000000000001",
             "returned_count": 1,
@@ -5130,7 +5147,7 @@
       ],
       "response_examples": [
         {
-          "description": "Filter catalog response with mapping metadata.",
+          "description": "Response excerpt. Filter catalog response with mapping metadata.",
           "content": {
             "fields": [
               "target_counsels"
@@ -5433,7 +5450,7 @@
       ],
       "response_examples": [
         {
-          "description": "Ranked taxonomy suggestions for a concept.",
+          "description": "Response excerpt. Ranked taxonomy suggestions for a concept.",
           "content": {
             "concept": "MAE carveouts",
             "taxonomy": "clauses",
@@ -5623,7 +5640,7 @@
       ],
       "response_examples": [
         {
-          "description": "Focused section snippet.",
+          "description": "Response excerpt. Focused section snippet.",
           "content": {
             "agreement_uuid": "a1",
             "section_uuid": "00000000-0000-0000-0000-000000000001",
@@ -5751,7 +5768,7 @@
       ],
       "response_examples": [
         {
-          "description": "Batch snippet result.",
+          "description": "Response excerpt. Batch snippet result.",
           "content": {
             "returned_count": 2,
             "results": [
@@ -5927,7 +5944,7 @@
       ],
       "response_examples": [
         {
-          "description": "Batch full-section result.",
+          "description": "Response excerpt. Batch full-section result.",
           "content": {
             "returned_count": 2,
             "results": [
@@ -6123,7 +6140,7 @@
       "negative_guidance": [],
       "response_examples": [
         {
-          "description": "Metrics snapshot with one recorded tool.",
+          "description": "Response excerpt. Metrics snapshot with one recorded tool.",
           "content": {
             "latency_bucket_bounds_ms": [
               50,
@@ -6232,7 +6249,7 @@
       ],
       "response_examples": [
         {
-          "description": "Capabilities payload with default sections.",
+          "description": "Response excerpt. Capabilities payload with default sections.",
           "content": {
             "server": {
               "name": "pandects-mcp",
@@ -6874,7 +6891,7 @@
       "negative_guidance": [],
       "response_examples": [
         {
-          "description": "Clause taxonomy tree.",
+          "description": "Response excerpt. Clause taxonomy tree.",
           "content": {
             "Termination": {
               "children": {},
@@ -6955,7 +6972,7 @@
       "negative_guidance": [],
       "response_examples": [
         {
-          "description": "Tax clause taxonomy tree.",
+          "description": "Response excerpt. Tax clause taxonomy tree.",
           "content": {
             "Tax Representations": {
               "children": {},
@@ -7036,7 +7053,7 @@
       "negative_guidance": [],
       "response_examples": [
         {
-          "description": "Filtered result for query='Kirkland'.",
+          "description": "Response excerpt. Filtered result for query='Kirkland'.",
           "content": {
             "counsel": [
               {
@@ -7109,7 +7126,7 @@
       "negative_guidance": [],
       "response_examples": [
         {
-          "description": "NAICS sector catalog.",
+          "description": "Response excerpt. NAICS sector catalog.",
           "content": {
             "sectors": [
               {
@@ -7205,7 +7222,7 @@
       "negative_guidance": [],
       "response_examples": [
         {
-          "description": "Corpus count summary.",
+          "description": "Response excerpt. Corpus count summary.",
           "content": {
             "agreements": 9902,
             "sections": 967121,
@@ -7258,7 +7275,7 @@
       "negative_guidance": [],
       "response_examples": [
         {
-          "description": "Aggregated trend payload.",
+          "description": "Response excerpt. Aggregated trend payload.",
           "content": {
             "ownership": {
               "mix_by_year": [
@@ -7657,7 +7674,7 @@
       ],
       "response_examples": [
         {
-          "description": "Acknowledgment with the stored feedback id.",
+          "description": "Response excerpt. Acknowledgment with the stored feedback id.",
           "content": {
             "feedback_id": "0d9c1f7e-0000-0000-0000-000000000000",
             "recorded_at": "2026-08-04T12:00:00",

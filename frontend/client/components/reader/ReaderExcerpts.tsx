@@ -10,10 +10,10 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { NoteTextarea } from "@/components/favorites/NoteTextarea";
 import { ApiError } from "@/lib/api/client";
-import { MAX_EXCERPT_LENGTH } from "@/lib/favorites-api";
+import { MAX_EXCERPT_LENGTH, type Favorite } from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
 import { useExcerptSelection, type Passage } from "./use-excerpt-selection";
-import { sameLocation, type ExcerptDraft, type ExcerptPins } from "./use-excerpt-pins";
+import { sameExcerpt, type ExcerptDraft, type ExcerptPins } from "./use-excerpt-pins";
 import { regionNames } from "./excerpt-location";
 import { sectionShortLabel, splitSearchHeading } from "@/lib/section-heading";
 
@@ -51,20 +51,27 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
     if (pinList.current) pinList.current.scrollTop = 0;
   }, [firstPin]);
   const [draft, setDraft] = useState<ExcerptDraft | null>(null);
-  const { data: saved } = useSavedExcerpts(userId, agreementUuid);
-  const savedDraft = draft && saved?.find(item => item.item_uuid === draft.id);
+  const excerpts = useSavedExcerpts(userId, agreementUuid);
+  // When the first read fails, keep successful saves until the list recovers.
+  const [confirmed, setConfirmed] = useState<Favorite[]>([]);
+  if (excerpts.data && confirmed.length) setConfirmed([]);
+  const saved = excerpts.data ?? confirmed;
+  // A pin made before the first read has a local ID. Prefer the original
+  // favorite when several notes already exist at the same passage.
+  const savedFor = (passage: Passage & { id?: string }) => {
+    const matches = (item: Favorite) =>
+      item.agreement_uuid === agreementUuid && sameExcerpt(item.context, passage);
+    const original = passage.id && saved.find(item => item.item_uuid === passage.id && matches(item));
+    return original || saved.find(matches);
+  };
+  const savedDraft = draft && savedFor(draft);
   const noteId = useId();
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const tooLong = draft && draft.quote.length > MAX_EXCERPT_LENGTH && Array.from(draft.quote).length > MAX_EXCERPT_LENGTH;
-  const draftFor = (passage: Passage): ExcerptDraft => {
-    const pinned = pins.find(passage.location);
-    if (pinned) return pinned;
-    const existing = saved?.find(item => item.agreement_uuid === agreementUuid &&
-      item.context?.quote === passage.quote && sameLocation(item.context.location, passage.location));
-    return { ...passage, id: existing?.item_uuid ?? crypto.randomUUID() };
-  };
+  const draftFor = (passage: Passage): ExcerptDraft =>
+    pins.find(passage) ?? { ...passage, id: savedFor(passage)?.item_uuid ?? crypto.randomUUID() };
   const openDraft = (passage: Passage) => {
     clearSelection();
     setDraft(draftFor(passage));
@@ -77,11 +84,11 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
     clearSelection();
   };
   const save = async () => {
-    if (!draft || savedDraft || saving || tooLong) return;
+    if (!draft || savedDraft || saving || tooLong || excerpts.isLoading) return;
     setSaving(true);
     setError("");
     try {
-      await upsertFavorite({
+      const { created: _created, ...favorite } = await upsertFavorite({
         item_type: "excerpt",
         item_uuid: draft.id,
         note: note.trim() || null,
@@ -95,9 +102,19 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
           acquirer: excerptLabel(acquirer),
         },
       });
-      const queryKey = keys.favorites.excerpts(userId);
-      await client.cancelQueries({ queryKey });
-      void client.invalidateQueries({ queryKey });
+      const allExcerpts = keys.favorites.excerpts(userId);
+      const queryKey = [...allExcerpts, agreementUuid];
+      // The minimal save response omits the agreement UUID. A stale list
+      // request must not replace the saved note or a subsequent edit.
+      const row = { ...favorite, agreement_uuid: agreementUuid };
+      await client.cancelQueries({ queryKey, exact: true });
+      const updated = client.setQueryData<Favorite[]>(queryKey, items =>
+        items && [row, ...items.filter(item => item.item_uuid !== row.item_uuid)],
+      );
+      if (!updated) {
+        setConfirmed(items => [row, ...items]);
+        void client.invalidateQueries({ queryKey, exact: true });
+      }
       setDraft(null);
       toast({ title: "Excerpt saved", description: savedLink, className: "max-sm:fixed max-sm:inset-x-4 max-sm:bottom-4 max-sm:w-auto" });
     } catch (err) {
@@ -114,7 +131,7 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
         <div role="region" aria-label="Pinned excerpts" className="@container mx-auto min-w-0 w-full max-w-[720px] text-sm max-md:border-t md:pb-1.5">
           <ul ref={pinList} className="max-h-[30dvh] divide-y divide-border overflow-y-auto overscroll-contain">
             {pins.items.map(pin => {
-              const isSaved = saved?.some(item => item.item_uuid === pin.id);
+              const isSaved = Boolean(savedFor(pin));
               const source = pin.sectionTitle?.trim() || regionNames[pin.location.region] || "Agreement text";
               const label = splitSearchHeading(source).number || sectionShortLabel(source);
               const description = `${pin.id}-source ${pin.id}`;
@@ -196,8 +213,19 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
           <blockquote className="max-h-[28dvh] overflow-y-auto whitespace-pre-wrap wrap-anywhere border-l-2 border-vermilion pl-3 text-sm leading-relaxed">
             {draft?.quote}
           </blockquote>
-          {savedDraft && draft ? (
+          {savedDraft && !excerpts.data ? (
+            <>
+              {savedDraft.note && <p className="whitespace-pre-wrap wrap-anywhere text-sm">{savedDraft.note}</p>}
+              {excerpts.isError ? (
+                <p role="alert" className="text-sm">
+                  Couldn’t load saved excerpts.{" "}
+                  <button type="button" className="underline" onClick={() => void excerpts.refetch()}>Retry</button>
+                </p>
+              ) : <p role="status" className="text-sm">Loading saved excerpts…</p>}
+            </>
+          ) : savedDraft && draft ? (
             <ExcerptActions reader fav={savedDraft} userId={userId} quote={draft.quote}
+              pendingNote={savedDraft.item_uuid === draft.id ? undefined : note}
               source={draft.sectionTitle ?? "Agreement text"} onDeleted={() => setDraft(null)} />
           ) : tooLong ? (
             <p role="alert" className="text-sm text-destructive">Select up to {MAX_EXCERPT_LENGTH.toLocaleString("en-US")} characters to save.</p>
@@ -219,7 +247,7 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
               <Button
                 variant="link"
                 size="sm"
-                disabled={saving || Boolean(note.trim())}
+                disabled={saving || (!savedDraft && Boolean(note.trim()))}
                 className="mr-auto min-w-0 max-w-full px-0"
                 onClick={() => {
                   if (!draft.sectionUuid) return;
@@ -230,8 +258,8 @@ export function ReaderExcerpts({ pins, userId, contentRef, agreementUuid, target
                 <span className="truncate">Go to {sectionShortLabel(draft.sectionTitle)}</span>
               </Button>
             )}
-            {savedDraft ? savedLink : <Button disabled={saving || Boolean(tooLong)} onClick={() => void save()}>
-              {saving ? "Saving…" : "Save excerpt"}
+            {savedDraft ? savedLink : <Button disabled={saving || Boolean(tooLong) || excerpts.isLoading} onClick={() => void save()}>
+              {saving ? "Saving…" : excerpts.isLoading ? "Checking saved excerpts…" : "Save excerpt"}
             </Button>}
           </div>
         </DialogContent>

@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { decodeXmlEntities } from "@/lib/text-utils";
 import { splitSectionHeading } from "@/lib/section-heading";
+import { findFirstTagNode, parseXMLContent, type XMLNode } from "@/lib/xml-parser";
 import { logger } from "@/lib/logger";
 import { prefersReducedMotion } from "@/lib/scroll";
 import { TOCItem } from "@shared/agreement";
@@ -10,6 +11,7 @@ import { inferredNumberNote, type ReaderOutlineNode } from "@/lib/reader-index";
 
 interface TableOfContentsProps {
   xmlContent: string;
+  showBodyOnly?: boolean;
   targetSectionUuid?: string;
   /** Scroll-spy id (section uuid or region anchor id) of the current section. */
   activeItemId?: string | null;
@@ -72,6 +74,7 @@ const outlineRow =
 
 export function TableOfContents({
   xmlContent,
+  showBodyOnly = false,
   targetSectionUuid,
   activeItemId,
   onSectionClick,
@@ -99,11 +102,13 @@ export function TableOfContents({
   }, [xmlContent]);
 
   const isFiltered = visibleSectionUuids != null;
-  const tocItems = useMemo(
-    () =>
-      visibleSectionUuids ? filterTocItems(allTocItems, visibleSectionUuids) : allTocItems,
-    [allTocItems, visibleSectionUuids],
-  );
+  const tocItems = useMemo(() => {
+    // Body-only rendering removes every region wrapper, including Body itself.
+    const items = showBodyOnly
+      ? allTocItems.find((item) => item.id === "region-body")?.children ?? allTocItems
+      : allTocItems;
+    return visibleSectionUuids ? filterTocItems(items, visibleSectionUuids) : items;
+  }, [allTocItems, showBodyOnly, visibleSectionUuids]);
   // A filtered list is short, so show it fully expanded.
   const filteredExpanded = useMemo(
     () => (isFiltered ? collectExpandableIds(tocItems, new Set()) : null),
@@ -167,7 +172,7 @@ export function TableOfContents({
       const buttonRect = button.getBoundingClientRect();
       // The sticky article heading can wrap to several lines.
       const heading = button.closest("[data-toc-article]")?.firstElementChild;
-      const inset = heading && heading !== button ? heading.getBoundingClientRect().height : 0;
+      const inset = heading && !heading.contains(button) ? heading.getBoundingClientRect().height : 0;
       const top = scrollerRect.top + inset + 8;
       let delta = 0;
       if (!positionedRef.current && button === document.activeElement && buttonRect.bottom > scrollerRect.bottom - 8) {
@@ -227,6 +232,9 @@ export function TableOfContents({
   const renderTOCItem = (item: TOCItem): React.ReactNode => {
     const isExpanded = (filteredExpanded ?? expandedItems).has(item.id);
     const hasChildren = item.children && item.children.length > 0;
+    const canExpand = hasChildren && !isFiltered;
+    const canJump = !!(item.sectionUuid || item.anchorId);
+    const Chevron = isExpanded ? ChevronDown : ChevronRight;
     const isArticle = item.id.startsWith("article-");
     const isSection = !isArticle && !item.anchorId;
     const heading = isSection ? splitSectionHeading(item.title) : null;
@@ -240,60 +248,67 @@ export function TableOfContents({
         data-toc-article={isArticle ? "" : undefined}
         className={cn("select-none", isArticle && isExpanded && "mb-1.5")}
       >
-        <button
-          type="button"
-          className={cn(
-            outlineRow,
-            "relative min-h-8 pr-2 text-sm leading-[1.42] text-foreground",
-            isSection
-              ? ["reader-outline-row", "py-1.5 font-[420] lg:text-[0.83rem]"]
-              : "flex items-start gap-1.5 py-2 pl-1 font-medium",
-            !hasChildren && !isSection && "pl-6",
-            hasChildren && "font-semibold",
-            isArticle && "sticky top-0 z-10 bg-[var(--toc-surface,hsl(var(--background)))] font-semibold",
-            isMatched && "pr-4",
-            isActive && "font-semibold text-primary",
+        <div className={cn(
+          "flex",
+          isArticle && "sticky top-0 z-10 bg-[var(--toc-surface,hsl(var(--background)))]",
+        )}>
+          {canExpand && (
+            <button
+              type="button"
+              className={cn(
+                outlineRow,
+                "flex shrink-0 items-start justify-center pt-3.5 text-muted-foreground lg:pt-2.5",
+                canJump ? "w-11 lg:w-6" : "justify-start gap-1.5 py-2 text-sm font-semibold wrap-anywhere",
+              )}
+              aria-label={`${isExpanded ? "Collapse" : "Expand"} ${item.title}`}
+              aria-expanded={isExpanded}
+              onClick={() => toggleExpanded(item.id)}
+            >
+              <Chevron className="size-3.5 shrink-0" aria-hidden="true" />
+              {!canJump && item.title}
+            </button>
           )}
-          onClick={() => {
-            if (hasChildren && !isFiltered) {
-              toggleExpanded(item.id);
-            }
-            if (item.sectionUuid) {
-              onSectionClick(item.sectionUuid);
-            } else if (item.anchorId) {
-              onAnchorClick?.(item.anchorId);
-            }
-          }}
-          aria-current={isActive ? "true" : undefined}
-          aria-expanded={hasChildren ? isExpanded : undefined}
-          aria-describedby={isMatched ? matchNoteId : undefined}
-          aria-label={
-            item.sectionUuid || item.anchorId
-              ? `Go to section: ${item.title}`
-              : item.title
-          }
-        >
-          {hasChildren && (isExpanded ? (
-            <ChevronDown className="mt-[0.2em] size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-          ) : (
-            <ChevronRight className="mt-[0.2em] size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-          ))}
-          {heading && (
-            <span className={cn("pl-1 text-right text-[0.94em] tabular-nums wrap-anywhere", !isActive && "text-muted-foreground")}>
-              {heading.number && `${heading.number.slice(1)} `}
-            </span>
-          )}
-          <span className="min-w-0 wrap-anywhere">
-            {heading?.title ?? item.title}
-          </span>
-          {isMatched ? (
-            <span
-              className="absolute top-1/2 right-1 size-1.5 -translate-y-1/2 rounded-full bg-vermilion"
-              title="Matched"
-              aria-hidden="true"
-            />
-          ) : null}
-        </button>
+          {canJump ? (
+            <button
+              type="button"
+              className={cn(
+                outlineRow,
+                "relative min-h-8 min-w-0 pr-2 text-sm leading-[1.42] text-foreground",
+                isSection
+                  ? "reader-outline-row py-1.5 font-[420] lg:text-[0.83rem]"
+                  : "py-2 font-medium",
+                !canExpand && !isSection && "pl-6",
+                canExpand && "pl-1.5",
+                (hasChildren || isArticle) && "font-semibold",
+                isMatched && "pr-4",
+                isActive && "font-semibold text-primary",
+              )}
+              onClick={() => {
+                if (item.sectionUuid) onSectionClick(item.sectionUuid);
+                else if (item.anchorId) onAnchorClick?.(item.anchorId);
+              }}
+              aria-current={isActive ? "true" : undefined}
+              aria-describedby={isMatched ? matchNoteId : undefined}
+              aria-label={`Go to section: ${item.title}`}
+            >
+              {heading && (
+                <span className={cn("pl-1 text-right text-[0.94em] tabular-nums wrap-anywhere", !isActive && "text-muted-foreground")}>
+                  {heading.number && `${heading.number.slice(1)} `}
+                </span>
+              )}
+              <span className="min-w-0 wrap-anywhere">
+                {heading?.title ?? item.title}
+              </span>
+              {isMatched ? (
+                <span
+                  className="absolute top-1/2 right-1 size-1.5 -translate-y-1/2 rounded-full bg-vermilion"
+                  title="Matched"
+                  aria-hidden="true"
+                />
+              ) : null}
+            </button>
+          ) : !canExpand && <span className="py-2 pl-6 text-sm wrap-anywhere">{item.title}</span>}
+        </div>
 
         {hasChildren && isExpanded && item.children!.map(renderTOCItem)}
         {isActive && !isFiltered && item.sectionUuid ? renderSubsections(item.sectionUuid) : null}
@@ -402,112 +417,46 @@ function findAndExpandParents(
   return false;
 }
 
-/**
- * Attributes of every `<section>` tag that closes after the last
- * `</article>` (all of them when there is none), in document order. One
- * linear scan: a lookahead for `</article>` per tag cost sections x length.
- */
-export function standaloneSectionAttributes(content: string): string[] {
-  const lastArticleClose = content.lastIndexOf("</article>");
-  const attributes: string[] = [];
-  for (const match of content.matchAll(/<section([^>]*)>/g)) {
-    if (match.index + match[0].length > lastArticleClose) attributes.push(match[1]);
+// Use the reader's tree so empty headings never consume a neighboring section.
+function headings(nodes: XMLNode[], level = 1): TOCItem[] {
+  const items: TOCItem[] = [];
+  for (const node of nodes) {
+    if (node.tagName !== "article" && node.tagName !== "section") continue;
+    const article = node.tagName === "article";
+    const kind = article ? "article" : level === 1 ? "standalone-section" : "section";
+    const index = items.length;
+    items.push({
+      id: `${kind}-${node.uuid ?? index}`,
+      title: node.title === undefined
+        ? `${article ? "Article" : "Section"} ${index + 1}`
+        : decodeXmlEntities(node.title),
+      level,
+      sectionUuid: node.uuid,
+      children: article ? headings(node.children ?? [], level + 1) : undefined,
+    });
   }
-  return attributes;
+  return items;
 }
 
-function extractTOCFromXML(xmlContent: string): TOCItem[] {
-  const items: TOCItem[] = [];
-  let itemCounter = 0;
-
+export function extractTOCFromXML(xmlContent: string): TOCItem[] {
   try {
-    const bodyMatch = xmlContent.match(/<body[^>]*>(.*?)<\/body>/s);
-    const contentToScan = bodyMatch ? bodyMatch[1] : xmlContent;
-    const bodyChildren: TOCItem[] = [];
-
-    const articleMatches = contentToScan.matchAll(
-      /<article([^>]*)>(.*?)<\/article>/gs,
-    );
-
-    for (const articleMatch of articleMatches) {
-      const articleAttributes = articleMatch[1];
-      const articleContent = articleMatch[2];
-
-      const titleMatch = articleAttributes.match(/title="([^"]*)"/);
-      const articleTitle = titleMatch
-        ? decodeXmlEntities(titleMatch[1])
-        : `Article ${itemCounter + 1}`;
-
-      const uuidMatch = articleAttributes.match(/uuid="([^"]*)"/);
-      const articleUuid = uuidMatch ? uuidMatch[1] : undefined;
-
-      const articleItem: TOCItem = {
-        id: `article-${itemCounter++}`,
-        title: articleTitle,
-        level: 1,
-        sectionUuid: articleUuid,
-        children: [],
-      };
-
-      const sectionMatches = articleContent.matchAll(
-        /<section([^>]*)>(.*?)<\/section>/gs,
-      );
-
-      for (const sectionMatch of sectionMatches) {
-        const sectionAttributes = sectionMatch[1];
-
-        const sectionTitleMatch = sectionAttributes.match(/title="([^"]*)"/);
-        const sectionTitle = sectionTitleMatch
-          ? decodeXmlEntities(sectionTitleMatch[1])
-          : `Section ${articleItem.children!.length + 1}`;
-
-        const sectionUuidMatch = sectionAttributes.match(/uuid="([^"]*)"/);
-        const sectionUuid = sectionUuidMatch ? sectionUuidMatch[1] : undefined;
-
-        articleItem.children!.push({
-          id: `section-${itemCounter++}`,
-          title: sectionTitle,
-          level: 2,
-          sectionUuid: sectionUuid,
-        });
-      }
-
-      bodyChildren.push(articleItem);
-    }
-
-    for (const sectionAttributes of standaloneSectionAttributes(contentToScan)) {
-      const titleMatch = sectionAttributes.match(/title="([^"]*)"/);
-      const sectionTitle = titleMatch
-        ? decodeXmlEntities(titleMatch[1])
-        : `Section ${itemCounter + 1}`;
-
-      const uuidMatch = sectionAttributes.match(/uuid="([^"]*)"/);
-      const sectionUuid = uuidMatch ? uuidMatch[1] : undefined;
-
-      bodyChildren.push({
-        id: `standalone-section-${itemCounter++}`,
-        title: sectionTitle,
-        level: 1,
-        sectionUuid: sectionUuid,
-      });
-    }
-
+    const nodes = parseXMLContent(xmlContent);
+    const regions = findFirstTagNode(nodes, "document")?.children ?? nodes;
+    const items: TOCItem[] = [];
     for (const region of REGION_ITEMS) {
-      if (!xmlContent.includes(`<${region.tagName}`)) continue;
-
+      const node = regions.find(child => child.tagName === region.tagName);
+      if (!node) continue;
       items.push({
         id: `region-${region.tagName}`,
         title: region.title,
         level: 1,
         anchorId: `agreement-region-${region.tagName}`,
-        children: region.tagName === "body" ? bodyChildren : undefined,
+        children: region.tagName === "body" ? headings(node.children ?? []) : undefined,
       });
     }
-
-    if (items.length === 0) return bodyChildren;
+    return items.length ? items : headings(regions);
   } catch (error) {
     logger.error("Error parsing XML for TOC:", error);
-    // Return a basic structure if parsing fails
     return [
       {
         id: "error-item",
@@ -516,6 +465,4 @@ function extractTOCFromXML(xmlContent: string): TOCItem[] {
       },
     ];
   }
-
-  return items;
 }

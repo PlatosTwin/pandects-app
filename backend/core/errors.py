@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import cast
+from typing import TypedDict, cast
 
 from flask import Flask, Response, current_app, jsonify, make_response, request
 from marshmallow import ValidationError
@@ -130,6 +130,19 @@ def handle_internal_server_error(err: InternalServerError):
     return err
 
 
+class _McpError(TypedDict):
+    code: int
+    message: str
+    data: dict[str, object]
+
+
+MCP_DATABASE_ERROR: _McpError = {
+    "code": -32004,
+    "message": "Database is unavailable.",
+    "data": {"category": "database", "status_code": 503},
+}
+
+
 def handle_sqlalchemy_error(err: SQLAlchemyError):
     db.session.rollback()
     if request.path.startswith("/v1/"):
@@ -147,17 +160,7 @@ def handle_sqlalchemy_error(err: SQLAlchemyError):
             if isinstance(raw_payload, dict)
             else None
         )
-        resp = jsonify(
-            {
-                "jsonrpc": "2.0",
-                "id": request_id,
-                "error": {
-                    "code": -32004,
-                    "message": "Database is unavailable.",
-                    "data": {"category": "database", "status_code": 503},
-                },
-            }
-        )
+        resp = jsonify({"jsonrpc": "2.0", "id": request_id, "error": MCP_DATABASE_ERROR})
         resp.status_code = 503
         return resp
     raise err

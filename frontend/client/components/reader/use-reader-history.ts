@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { outlineNodeName } from "@/components/reader/ReaderOverlayLayer";
 import type { ReaderOutlineNode, ReaderOverlay, ReaderXref } from "@/lib/reader-index";
@@ -46,6 +46,7 @@ export function readHistoryState(state: unknown): ReaderHistoryState | null {
 interface UseReaderHistoryOptions {
   overlay: ReaderOverlay | null;
   docReady: boolean;
+  focusSectionUuid?: string;
   jumpToOutline: (id: string, options?: { instant?: boolean }) => boolean;
 }
 
@@ -53,7 +54,7 @@ interface UseReaderHistoryOptions {
  * Cross-references as browser history, and Back/Forward and deep links
  * resolved through the outline.
  */
-export function useReaderHistory({ overlay, docReady, jumpToOutline }: UseReaderHistoryOptions) {
+export function useReaderHistory({ overlay, docReady, focusSectionUuid, jumpToOutline }: UseReaderHistoryOptions) {
   const navigate = useNavigate();
   const location = useLocation();
   const navigationType = useNavigationType();
@@ -61,6 +62,18 @@ export function useReaderHistory({ overlay, docReady, jumpToOutline }: UseReader
   const handledLocationKeyRef = useRef<string | null>(null);
   // A queued focus jump must yield to a position restored before the next frame.
   const restoredPositionRef = useRef(false);
+
+  // The reader remounts per agreement. Reset a plain arrival before the
+  // document loads, leaving history, targeted links and later jumps alone.
+  const entered = useRef(false);
+  useLayoutEffect(() => {
+    if (entered.current) return;
+    entered.current = true;
+    if (navigationType === "POP" || location.hash || focusSectionUuid || historyState?.readerExcerpt) return;
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    const main = document.getElementById("main-content");
+    if (main && !main.contains(document.activeElement)) main.focus({ preventScroll: true });
+  }, [navigationType, location.hash, focusSectionUuid, historyState?.readerExcerpt]);
 
   // A cross-reference jump is a history entry: Back returns to the citing
   // text (the entry left behind keeps its scroll position), and the new
@@ -107,13 +120,16 @@ export function useReaderHistory({ overlay, docReady, jumpToOutline }: UseReader
     if (!docReady) return;
     if (handledLocationKeyRef.current === location.key) return;
     restoredPositionRef.current = false;
-    if (location.hash && !overlay && historyState?.readerY == null) return;
+    const savedY = navigationType === "POP" ? historyState?.readerY : undefined;
+    if (location.hash && !overlay && savedY == null) return;
     const isFirst = handledLocationKeyRef.current === null;
     handledLocationKeyRef.current = location.key;
-    if (navigationType !== "POP") return;
-    if (historyState?.readerY != null) {
+    // An incoming link can be a PUSH or REPLACE, including a sign-in return.
+    // Later non-POP entries are handled directly by followOutline.
+    if (!isFirst && navigationType !== "POP") return;
+    if (savedY != null) {
       restoredPositionRef.current = true;
-      window.scrollTo({ top: historyState.readerY });
+      window.scrollTo({ top: savedY });
       return;
     }
     const hash = location.hash.slice(1);

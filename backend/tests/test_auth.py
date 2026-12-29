@@ -10,12 +10,14 @@ from base64 import urlsafe_b64encode
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
+from email.message import Message
+from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlparse
 from unittest.mock import patch
 from typing import cast
 from sqlalchemy import text
 
-from backend.tests.support.app_case import AuthDbTestCase
+from backend.tests.support.app_case import AuthDbTestCase, MainDbTestCase
 from backend.tests.support.assertions import assert_error
 from backend.app import create_test_app
 from backend.extensions import db
@@ -27,6 +29,7 @@ from backend.services import notifications as notifications_module
 from backend.services.async_tasks import AsyncTaskRunner
 from backend.services import side_effects as side_effects_module
 import backend.routes.auth as auth_routes
+from backend.routes.auth.cookies import set_verification_return, verification_return
 from werkzeug.exceptions import Conflict, NotFound, Unauthorized
 
 # On top of the shared test env. The session transport stays unset, so it is
@@ -54,6 +57,51 @@ def _pkce_challenge(verifier: str) -> str:
 _FLAG_AGREEMENT_UUID = "11111111-1111-4111-8111-111111111111"
 _FLAG_OTHER_AGREEMENT_UUID = "22222222-2222-4222-8222-222222222222"
 _FLAG_SECTION_UUID = "33333333-3333-4333-8333-333333333333"
+
+
+class FlagEligibilityTests(MainDbTestCase):
+    def test_reports_follow_current_public_agreements_and_sections(self):
+        agreement = _FLAG_AGREEMENT_UUID
+        other = _FLAG_OTHER_AGREEMENT_UUID
+        legacy_section = "abcdef0123456789"
+        with self.app.app_context(), db.engine.begin() as conn:
+            for identifier in (agreement, other):
+                conn.execute(text(
+                    "INSERT INTO agreements (agreement_uuid, gated, verified) VALUES (:id, 1, 1)"
+                ), {"id": identifier})
+                conn.execute(text(
+                    "INSERT INTO xml (agreement_uuid, xml, version, latest, status) "
+                    "VALUES (:id, '<document/>', 2, 1, 'verified')"
+                ), {"id": identifier})
+            conn.execute(text(
+                "INSERT INTO sections (agreement_uuid, section_uuid, xml_content, xml_version) "
+                "VALUES (:id, :section, '<text>Fee</text>', 2)"
+            ), [{"id": agreement, "section": section} for section in (legacy_section, _FLAG_SECTION_UUID)])
+
+        eligible = notifications_module.is_agreement_section_eligible
+        with self.app.app_context():
+            self.assertTrue(eligible(other, None))  # Verified XML with no sections.
+            self.assertFalse(eligible(other, legacy_section))
+            self.assertTrue(eligible(agreement, legacy_section))
+            self.assertTrue(eligible(agreement, _FLAG_SECTION_UUID))
+            self.assertFalse(eligible(agreement, "invalid"))
+
+            for statement in (
+                "UPDATE agreements SET verified = 0",
+                "UPDATE agreements SET status = 'invalid'",
+                "UPDATE xml SET latest = 0",
+                "UPDATE xml SET status = NULL",
+            ):
+                with self.subTest(statement=statement):
+                    db.session.execute(text(statement))
+                    self.assertFalse(eligible(agreement, None))
+                    self.assertFalse(eligible(agreement, _FLAG_SECTION_UUID))
+                    db.session.rollback()
+
+            db.session.execute(text("UPDATE sections SET xml_version = 1"))
+            self.assertFalse(eligible(agreement, legacy_section))
+            self.assertTrue(eligible(agreement, None))
+
 
 class AuthFlowTests(AuthDbTestCase):
     @classmethod
@@ -262,6 +310,10 @@ class AuthFlowTests(AuthDbTestCase):
     def test_flag_inaccurate_requires_auth_and_validates(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
         client = self.app.test_client()
+        self.enterContext(patch.dict(os.environ, {
+            "RESEND_API_KEY": "test-key", "RESEND_FROM_EMAIL": "from@example.com",
+        }))
+        send = self.enterContext(patch.object(email_runtime_module, "_urlopen_read_bytes", return_value=b'{"id":"sent"}'))
 
         res = client.post(
             "/v1/auth/flag-inaccurate",
@@ -312,6 +364,7 @@ class AuthFlowTests(AuthDbTestCase):
             [c.args for c in eligible.call_args_list],
             [(_FLAG_AGREEMENT_UUID, _FLAG_SECTION_UUID), (_FLAG_OTHER_AGREEMENT_UUID, None)],
         )
+        self.assertEqual(send.call_count, 2)
 
         res = client.post(
             "/v1/auth/flag-inaccurate",
@@ -326,6 +379,89 @@ class AuthFlowTests(AuthDbTestCase):
             },
         )
         assert_error(self, res, 400, "bad_request")
+
+        res = client.post(
+            "/v1/auth/flag-inaccurate",
+            headers=headers,
+            json={
+                "source": "search_result",
+                "agreement_uuid": _FLAG_AGREEMENT_UUID,
+                "issue_types": ["Corrupted formatting"],
+            },
+        )
+        assert_error(self, res, 400, "bad_request")
+
+        res = client.post(
+            "/v1/auth/flag-inaccurate",
+            headers=headers,
+            json={
+                "source": "agreement_view",
+                "agreement_uuid": _FLAG_AGREEMENT_UUID,
+                "issue_types": ["Incorrect tagging (Article/Section)"],
+            },
+        )
+        self.assertEqual(res.status_code, 200)
+
+        res = client.post(
+            "/v1/auth/flag-inaccurate",
+            headers=headers,
+            json={
+                "source": "agreement_view",
+                "agreement_uuid": _FLAG_AGREEMENT_UUID,
+                "message": "Invalid issue type.",
+                "issue_types": ["Not a real option"],
+            },
+        )
+        assert_error(self, res, 400, "bad_request")
+
+        res = client.post(
+            "/v1/auth/flag-inaccurate",
+            headers=headers,
+            json={
+                "source": "agreement_view",
+                "agreement_uuid": _FLAG_AGREEMENT_UUID,
+                "message": "Missing issue types.",
+            },
+        )
+        assert_error(self, res, 400, "validation_error")
+
+        res = client.post(
+            "/v1/auth/flag-inaccurate",
+            headers=headers,
+            json={
+                "source": "agreement_view",
+                "agreement_uuid": _FLAG_AGREEMENT_UUID,
+                "issue_types": [],
+            },
+        )
+        assert_error(self, res, 400, "bad_request")
+
+        self.assertEqual(send.call_count, 3)
+
+    def test_flag_inaccurate_reports_delivery_failures(self):
+        os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
+        client = self.app.test_client()
+        self._create_local_user(email="report@example.com")
+        headers = {"Authorization": f"Bearer {self._issue_bearer_session(email='report@example.com')}"}
+        self.enterContext(patch.object(backend_app, "_is_agreement_section_eligible", return_value=True))
+        self.enterContext(patch.dict(os.environ, {"RESEND_FROM_EMAIL": "from@example.com"}))
+        for failure in (None, HTTPError("https://example.com", 429, "internal", Message(), None),
+                        URLError("internal"), TimeoutError("internal")):
+            with (
+                self.subTest(failure=type(failure).__name__),
+                patch.dict(os.environ, {"RESEND_API_KEY": "test-key" if failure else ""}),
+                patch.object(email_runtime_module, "_urlopen_read_bytes", side_effect=failure) as send,
+            ):
+                res = client.post("/v1/auth/flag-inaccurate", headers=headers, json={
+                    "source": "agreement_view",
+                    "agreement_uuid": _FLAG_AGREEMENT_UUID,
+                    "issue_types": ["Incorrect metadata"],
+                    "request_follow_up": False,
+                })
+                error = assert_error(self, res, 503, "service_unavailable")
+                self.assertIn("try again", str(error["message"]).lower())
+                self.assertNotIn("internal", str(error))
+                self.assertEqual(send.call_count, int(failure is not None))
 
     def test_flag_inaccurate_rejects_ineligible_agreement(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
@@ -476,41 +612,6 @@ class AuthFlowTests(AuthDbTestCase):
 
         assert_error(self, res, 409, "conflict")
 
-        res = client.post(
-            "/v1/auth/flag-inaccurate",
-            headers=headers,
-            json={
-                "source": "search_result",
-                "agreement_uuid": _FLAG_AGREEMENT_UUID,
-                "issue_types": ["Corrupted formatting"],
-            },
-        )
-        assert_error(self, res, 400, "bad_request")
-
-        with patch.object(backend_app, "_is_agreement_section_eligible", return_value=True):
-            res = client.post(
-                "/v1/auth/flag-inaccurate",
-                headers=headers,
-                json={
-                    "source": "agreement_view",
-                    "agreement_uuid": _FLAG_AGREEMENT_UUID,
-                    "issue_types": ["Incorrect tagging (Article/Section)"],
-                },
-            )
-        self.assertEqual(res.status_code, 200)
-
-        res = client.post(
-            "/v1/auth/flag-inaccurate",
-            headers=headers,
-            json={
-                "source": "agreement_view",
-                "agreement_uuid": _FLAG_AGREEMENT_UUID,
-                "message": "Invalid issue type.",
-                "issue_types": ["Not a real option"],
-            },
-        )
-        assert_error(self, res, 400, "bad_request")
-
     def test_zitadel_oauth_start_and_complete_links_identity(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
         os.environ["MCP_IDENTITY_PROVIDER"] = "zitadel"
@@ -607,28 +708,6 @@ class AuthFlowTests(AuthDbTestCase):
             self.assertEqual(rows[0].issuer, "https://pandects-test-zitadel.example.com")
             self.assertEqual(rows[0].subject, "zitadel-user-456")
 
-        res = client.post(
-            "/v1/auth/flag-inaccurate",
-            headers=headers,
-            json={
-                "source": "agreement_view",
-                "agreement_uuid": _FLAG_AGREEMENT_UUID,
-                "message": "Missing issue types.",
-            },
-        )
-        assert_error(self, res, 400, "validation_error")
-
-        res = client.post(
-            "/v1/auth/flag-inaccurate",
-            headers=headers,
-            json={
-                "source": "agreement_view",
-                "agreement_uuid": _FLAG_AGREEMENT_UUID,
-                "issue_types": [],
-            },
-        )
-        assert_error(self, res, 400, "bad_request")
-
     def test_zitadel_website_auth_auto_links_existing_verified_user(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
         os.environ["MCP_IDENTITY_PROVIDER"] = "zitadel"
@@ -695,8 +774,10 @@ class AuthFlowTests(AuthDbTestCase):
 
         _ = self.enterContext(patch.object(backend_app, "_oauth_fetch_json", _fake_oauth_fetch_json))
         _ = self.enterContext(patch.object(backend_app, "_authenticate_external_identity", _fake_authenticate_external_identity))
+        destination = "/agreements/e6ef8e96-61a9-57cf-b90f-0f57cf7e7d12?from=%2Fsearch#s5.2(c)"
         res = client.get(
-            "/v1/auth/zitadel/start?next=/search&provider=google&prompt=select_account"
+            "/v1/auth/zitadel/start",
+            query_string={"next": destination, "provider": "google", "prompt": "select_account"},
         )
         self.assertEqual(res.status_code, 200)
         start_payload = res.get_json()
@@ -717,7 +798,7 @@ class AuthFlowTests(AuthDbTestCase):
         self.assertEqual(res.status_code, 200)
         payload = res.get_json()
         self.assertEqual(payload["status"], "authenticated")
-        self.assertEqual(payload["next_path"], "/search")
+        self.assertEqual(payload["next_path"], destination)
         session_token = payload.get("session_token")
         self.assertIsInstance(session_token, str)
         me = client.get(
@@ -861,8 +942,9 @@ class AuthFlowTests(AuthDbTestCase):
         original_async_enabled = side_effects_module.ASYNC_SIDE_EFFECTS_ENABLED
         sent_notifications: list[dict[str, str]] = []
 
-        def _fake_send_resend_text_email(*, to_email: str, subject: str, text: str) -> None:
+        def _fake_send_resend_text_email(*, to_email: str, subject: str, text: str) -> bool:
             sent_notifications.append({"to_email": to_email, "subject": subject, "text": text})
+            return True
 
         def _fake_oauth_fetch_json(
             url: str,
@@ -1581,8 +1663,9 @@ class AuthFlowTests(AuthDbTestCase):
         sent_notifications: list[dict[str, str]] = []
         created_signup_payloads: list[dict[str, object]] = []
 
-        def _fake_send_resend_text_email(*, to_email: str, subject: str, text: str) -> None:
+        def _fake_send_resend_text_email(*, to_email: str, subject: str, text: str) -> bool:
             sent_notifications.append({"to_email": to_email, "subject": subject, "text": text})
+            return True
 
         def _fake_oauth_fetch_json(
             url: str,
@@ -1633,7 +1716,7 @@ class AuthFlowTests(AuthDbTestCase):
                     "password": "Secr3tP4ss!",
                     "first_name": "New",
                     "last_name": "User",
-                    "next": "/account",
+                    "next": "/search?year=2024&q=return-test#results",
                 },
             )
             self.assertEqual(res.status_code, 200)
@@ -1658,6 +1741,23 @@ class AuthFlowTests(AuthDbTestCase):
         finalize_payload = finalize.get_json()
         self.assertEqual(finalize_payload["status"], "verification_required")
         self.assertEqual(len(created_signup_payloads), 1)
+        endpoint = "/v1/auth/email/verify/confirm"
+        cookie = client.get_cookie("pdcts_verify_return", path=endpoint)
+        assert cookie is not None
+        self.assertTrue(cookie.http_only)
+        self.assertEqual(cookie.max_age, 900)
+        self.assertNotIn("return-test", cookie.value)
+        self.assertNotIn(finalize_payload["user"]["id"], cookie.value)
+        verify, _ = self._verify_confirm_fake_fetch(
+            subject="zitadel-new-user", email="new-password-user@example.com"
+        )
+        with patch.object(backend_app, "_oauth_fetch_json", verify):
+            confirmed = client.post(
+                endpoint, json={"user_id": "zitadel-new-user", "code": "123456", "next": "/account"}
+            )
+        self.assertEqual(confirmed.status_code, 200, confirmed.get_json())
+        self.assertEqual(confirmed.get_json()["next_path"], "/search?year=2024&q=return-test#results")
+        self.assertIsNone(client.get_cookie("pdcts_verify_return", path=endpoint))
         self.assertTrue(sent_verification["called"])
         self.assertEqual(len(sent_notifications), 1)
         self.assertEqual(sent_notifications[0]["to_email"], notifications_module.admin_notification_email())
@@ -2506,6 +2606,20 @@ class AuthFlowTests(AuthDbTestCase):
             self.fail(f"Unexpected URL: {url}")
 
         return _fake_oauth_fetch_json, calls
+
+    def test_verification_destination_is_short_lived_and_account_bound(self):
+        path = "/v1/auth/oauth/authorize?client_id=example&state=pending&code_challenge=challenge"
+        with self.app.test_request_context():
+            response = self.app.response_class()
+            set_verification_return(response, "owner", path)
+            cookie = response.headers["Set-Cookie"].split(";", 1)[0]
+        with self.app.test_request_context(headers={"Cookie": cookie}):
+            self.assertIsNone(verification_return("other"))
+            self.assertEqual(verification_return("owner"), path)
+            with patch("time.time", return_value=time.time() + 901):
+                self.assertIsNone(verification_return("owner"))
+        with self.app.test_request_context(headers={"Cookie": "pdcts_verify_return=invalid"}):
+            self.assertIsNone(verification_return("owner"))
 
     def test_email_verify_confirm_authenticates_linked_user(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"

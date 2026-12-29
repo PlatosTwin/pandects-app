@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildSearchParams,
   buildSearchStateParams,
+  buildTaxClauseParams,
   createEmptySearchFilters,
   parseSearchFilters,
 } from "./url-params";
@@ -135,6 +136,24 @@ describe("search URL format", () => {
     void _page;
     void _pageSize;
     expect(parsed).toEqual(emptyArrays);
+  });
+
+  it.each(["MA.Governing_Law", "Tax.Nav.Reps"])("normalizes %s once without changing party names", (id) => {
+    const params = new URLSearchParams({ standard_id: id, target: "Acme Corp." });
+    params.append("standard_id", id.toLowerCase());
+    const parsed = parseSearchFilters(params);
+    expect(parsed.clauseType).toEqual([id.toLowerCase()]);
+    expect(parsed.target).toEqual(["Acme Corp."]);
+  });
+
+  it.each([true, false, undefined])("preserves the tax representation setting %s in links and requests", (flag) => {
+    const filters = { clauseType: ["tax.nav.reps"], include_rep_warranty: flag };
+    const state = { filters, sortBy: null, sortDirection: "desc" } as const;
+    const link = buildSearchStateParams({ ...state, mode: "tax" });
+    const restored = parseSearchFilters(link);
+    expect(restored.include_rep_warranty).toBe(flag);
+    expect(buildTaxClauseParams(restored).get("include_rep_warranty")).toBe(flag === undefined ? null : String(flag));
+    expect(buildSearchStateParams({ ...state, mode: "transactions" }).has("include_rep_warranty")).toBe(false);
   });
 
   it("buildSearchParams can leave out paging", () => {

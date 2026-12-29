@@ -38,9 +38,11 @@ import {
   type ReaderOverlay,
 } from "@/lib/reader-index";
 import type { TermHighlightMode } from "@/components/reader/reader-preferences";
+import type { DefinitionBlock } from "@/components/reader/use-search-matches";
 
 interface XMLRendererProps {
   xmlContent: string;
+  definitions?: DefinitionBlock | null;
   className?: string;
   isMobile?: boolean;
   showBodyOnly?: boolean;
@@ -362,7 +364,7 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
           data-reader-region={node.tagName}
           className="scroll-mt-3"
         >
-          <div className="my-8 flex items-center gap-4" aria-hidden="true">
+          <div className="my-8 flex items-center gap-4" aria-hidden="true" data-reader-ui="">
             <div className="h-px flex-1 bg-border" />
             <div className="text-sm font-medium text-muted-foreground">
               {regionLabel}
@@ -392,6 +394,17 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
     );
   }
 
+  if (node.tagName === "readerDefinitions" && node.uuid) {
+    const current = node.uuid === currentMatchUuid;
+    const matched = current || matchedSectionUuids.has(node.uuid);
+    shared.hits = matched ? matchSection?.(node) : undefined;
+    return (
+      <div data-section-uuid={node.uuid} data-matched={current ? "current" : matched ? "true" : undefined}>
+        {renderNodeList(node.children, depth + 1, node.tagName, shared)}
+      </div>
+    );
+  }
+
   if (node.tagName === "article" || node.tagName === "section") {
     const title =
       node.title !== undefined
@@ -402,18 +415,23 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
     const HeadingTag = isSection ? "h3" : "h2";
     const isCurrentMatch = sectionUuid != null && currentMatchUuid === sectionUuid;
     const isMatched = isCurrentMatch || (sectionUuid != null && matchedSectionUuids.has(sectionUuid));
-    // When Find matches the printed prefix, show the full original heading.
-    const heading = isSection && !(findPatterns && hasFindHit(findPatterns, title))
-      ? splitSectionHeading(title)
-      : { number: "", title };
-    if (isSection) {
-      shared.hits = isMatched ? matchSection?.(node) : undefined;
-    }
+    const split = isSection ? splitSectionHeading(title) : { number: "", title };
+    const prefixLength = title.length - split.title.length;
+    // Only expand the printed prefix when a Find hit starts inside it.
+    const showPrefix = prefixLength > 0 && findPatterns?.some(({ regex }) => {
+      regex.lastIndex = 0;
+      return (regex.exec(title)?.index ?? title.length) < prefixLength;
+    });
+    const heading = showPrefix ? { number: "", title } : split;
+    shared.hits = isMatched ? matchSection?.(node) : undefined;
 
     return (
       <div
         className={cn("@container relative mb-6 scroll-mt-7", isSection ? "mt-6" : "mt-11")}
         {...dataAttributes}
+        data-printed-prefix={prefixLength ? title.slice(0, prefixLength) : undefined}
+        data-compact-prefix={split.number || undefined}
+        data-prefix-expanded={showPrefix ? "" : undefined}
         data-article-header={isSection ? undefined : "true"}
         data-matched={isCurrentMatch ? "current" : isMatched ? "true" : undefined}
       >
@@ -452,10 +470,12 @@ function XMLNodeViewInner(props: XMLNodeViewProps): ReactNode {
                   {heading.number}
                 </span>
               ) : null}
-              {renderFindHighlights(heading.title, findPatterns)}
+              {heading.number
+                ? <span>{renderFindHighlights(heading.title, findPatterns)}</span>
+                : renderFindHighlights(heading.title, findPatterns)}
             </HeadingTag>
             {isMatched ? (
-              <span className="sr-only">{isCurrentMatch ? "Current match" : "Matched"}</span>
+              <span className="sr-only" data-reader-ui="">{isCurrentMatch ? "Current match" : "Matched"}</span>
             ) : null}
             {isSection && sectionUuid && renderSectionActions
               ? renderSectionActions({ uuid: sectionUuid, title })
@@ -512,7 +532,8 @@ function renderOverlayText(
       const term = overlay.termsById.get(range.termId);
       if (term && (termMode === "all" || term.confidence !== "low")) {
         element = (
-          <span key={range.start} className="reader-term" data-term-id={range.termId}>
+          <span key={range.start} className="reader-term" data-term-id={range.termId}
+            role="button" aria-haspopup="dialog" tabIndex={-1}>
             {markedSlice(text, hits, range.start, range.end)}
           </span>
         );
@@ -622,6 +643,7 @@ const XMLNodeView = memo(XMLNodeViewInner, xmlNodeViewPropsEqual);
 
 export function XMLRenderer({
   xmlContent,
+  definitions,
   className,
   isMobile = false,
   showBodyOnly = false,
@@ -637,7 +659,23 @@ export function XMLRenderer({
   onOverlayChange,
 }: XMLRendererProps) {
   const [collapsedTags, setCollapsedTags] = useState<Set<string>>(new Set());
-  const parsedDocument = useMemo(() => parseXMLContent(xmlContent), [xmlContent]);
+  const parsedDocument = useMemo(() => {
+    const document = parseXMLContent(xmlContent);
+    if (definitions) {
+      // A display group, not a section. Paragraphs keep their body/<n> anchors.
+      const children = findFirstTagNode(document, "body")?.children;
+      if (children) {
+        const { start, length, uuid, lastChildCount } = definitions;
+        const block = children.slice(start, start + length);
+        const trailing = lastChildCount === undefined ? [] : block.at(-1)?.children?.splice(lastChildCount) ?? [];
+        children.splice(start, length, {
+          type: "tag", tagName: "readerDefinitions", content: "", uuid,
+          children: block,
+        }, ...trailing);
+      }
+    }
+    return document;
+  }, [xmlContent, definitions]);
   const {
     nodes: parsedXML,
     meta,

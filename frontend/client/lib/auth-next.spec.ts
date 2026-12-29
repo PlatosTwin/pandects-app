@@ -5,7 +5,7 @@ vi.mock("@/lib/api-config", () => ({
 }));
 
 import {
-  buildAccountPathWithNext,
+  buildLoginPathWithNext,
   nextPathHref,
   nextPathRequiresDocumentNavigation,
   safeNextPath,
@@ -33,14 +33,17 @@ describe("safeNextPath", () => {
   });
 });
 
-describe("buildAccountPathWithNext", () => {
-  it("omits next when destination is /account", () => {
-    expect(buildAccountPathWithNext("/account")).toBe("/account");
-  });
+describe("buildLoginPathWithNext", () => {
+  it.each(["/account", "//evil.example/path", "https://evil.example"])(
+    "uses the login page's default account destination for %s",
+    (destination) => {
+      expect(buildLoginPathWithNext(destination)).toBe("/login");
+    },
+  );
 
-  it("encodes next path for account route", () => {
-    expect(buildAccountPathWithNext("/search?query=test")).toBe(
-      "/account?next=%2Fsearch%3Fquery%3Dtest",
+  it("encodes the search and fragment inside a single login destination", () => {
+    expect(buildLoginPathWithNext("/search?q=ticking+fee&year=2024#results")).toBe(
+      "/login?next=%2Fsearch%3Fq%3Dticking%2Bfee%26year%3D2024%23results",
     );
   });
 });

@@ -10,18 +10,24 @@ sidebar_position: 3
 
 For a first search, [connect your client](./setup.md) and try an [example prompt](./using.md#example-prompts). For a programmatic integration, use `tools/list` for current parameter names, types, and limits. Call `get_server_capabilities` with `{"sections":["tool_index"]}` for each tool’s scope and pagination method.
 
+For the full response contract, request `{"sections":["tools"]}` from `get_server_capabilities` and use each tool’s `output_schema`. The `response_examples` show excerpts and can omit required fields.
+
 ## Find agreements
 
 | Task | Tool | How to use it |
 | --- | --- | --- |
 | Find a party or deal | `search_agreements` | Use `query` for discovery. Narrow the results with filing dates, party names, or counsel. |
 | Page through a filtered set | `list_agreements` | Pass `next_cursor` back as `cursor`. Keep the same filters and sort order. |
-| Read one agreement | `get_agreement` | Supply `agreement_uuid` for metadata, including canonical counsel names by side. Add `include_xml: true` to request the document. |
+| Read one agreement | `get_agreement` | Supply `agreement_uuid` for metadata, including canonical counsel names by side. Add `include_xml: true` to request the document. For a redacted document, pass the section ID from search as `focus_section_uuid`. This also works for text indexed under an article ID. |
 | Read several agreements | `get_agreements_batch` | Pass up to 25 IDs in `agreement_uuids` for the same metadata in one call. |
 | Find valid filter values | `list_filter_options` | Request just the groups you need, e.g. `{"fields":["target_industries"]}`. Use the returned codes in `target_industry`. |
 | Resolve a firm or industry | `get_counsel_catalog`, `get_naics_catalog` | Look up canonical counsel names and industry codes before filtering. |
 
-`year`, `year_min`, and `year_max` refer to SEC filing years. To filter by deal value, pass an array of price buckets such as `["1B - 2B", "2B - 5B"]` to `transaction_price_total`. Private equity filters take strings, for example `"acquirer_pe": ["true"]`.
+`year`, `year_min`, and `year_max` refer to SEC filing years. To filter by deal value, pass an array of price buckets such as `["1B - 2B", "2B - 5B"]` to `transaction_price_total`.
+
+Private equity filters take strings. Use `"target_pe": ["true"]` for targets under a buyout sponsor's majority ownership or control. Use `"acquirer_pe": ["true"]` for purchases by a sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name falls under `"acquirer_pe": ["false"]`. See [private equity filters](../guides/request-patterns.md#filter-by-private-equity-involvement).
+
+Use `target_counsel` or `acquirer_counsel` for a particular side. In `search_agreements` and `list_agreements`, use `any_counsel` to find a firm on either side. Supply canonical names from `get_counsel_catalog`. Omit unused filters or pass `[]`. A blank firm name returns a validation error. In `search_agreements`, check `interpretation.applied_filters` to see which filters ran.
 
 For `transaction_consideration`, pass an array with one or more of `cash`, `stock`, `mixed`, `assets`, and `unknown`.
 
@@ -29,7 +35,11 @@ In `search_agreements`, four digits select a filing year. Other queries match th
 
 For the next page of `search_agreements`, pass `next_num` as `page` while `has_next` is true. The default sort uses the full filing date, newest first, then agreement UUID. Both agreement tools use `sort_dir`. The [REST search endpoints](../guides/request-patterns.md) use `sort_direction`.
 
-In `search_agreements` and `list_agreements`, setting both `section_uuid` and `standard_id` requires the named section to carry a matching label. Omit unused ID filters or pass `[]` for an empty list. A blank string inside a list returns a validation error.
+In `list_agreements`, use `fields` to select metadata. Each result keeps `agreement_uuid`. To include the document alongside those fields, set `include_xml: true` with the `agreements:read_fulltext` scope. Leave `xml` out of the `fields` list.
+
+In `search_agreements` and `list_agreements`, setting both `section_uuid` and `standard_id` requires the named section to carry a matching label. Searches normalize `standard_id` and `tax_standard_id` to lowercase. Omit unused ID filters or pass `[]` for an empty list. A blank string inside a list returns a validation error.
+
+Agreement and section searches exclude agreements without current verified XML before counting and paging. A taxonomy match must refer to the same agreement and section in both the search index and the current XML. If an agreement on the requested page has no current match for its indexed labels, both agreement tools return a retryable `-32004` error. Retry that page with the same filters after the index updates.
 
 ## Search and read sections
 
@@ -48,6 +58,8 @@ Pass these arguments to `search_sections` to find sections containing both “ti
 
 Look in `results` for `agreement_uuid`, `section_uuid`, `section_title`, `snippet`, and `metadata.url`. Several sections can refer to the same agreement. For the exact wording “ticking fee”, switch `text_match_mode` to `phrase`. Read [Counting search results](#counting-search-results) before reporting either total.
 
+Read the transaction price from `results[].transaction_price_total`. Even if you request this field in `metadata`, the tool returns it only once, directly on the result.
+
 To find sandbagging language, try `{"text_query":"sandbag*","text_match_mode":"all_terms","year_min":2020}`. Leave out `standard_id` to include sections without taxonomy labels.
 
 With `text_query`, page 100 is the last page you can request. For larger searches, split the results by filing date. For example, `"filed_after": "2024-01-01"` and `"filed_before": "2024-04-01"` cover January through March. The first date is inclusive and the second is exclusive.
@@ -57,16 +69,31 @@ With `text_query`, page 100 is the last page you can request. For larger searche
 - **Concepts.** Use `suggest_clause_families` to map a description to candidate IDs and `get_clause_taxonomy` to inspect the hierarchy. Check `coverage` and each match’s `fit` before passing a `standard_id` array to a search. Taxonomy filters only find labeled records. Check `interpretation.unrecognized_standard_ids` if an old query stops working. An unrecognized ID stays in the filter. If none of the supplied IDs match, the search returns no rows.
 - **Context.** Browse headings with `list_agreement_sections` or `list_agreement_sections_batch`. Both lists use the same current XML as section retrieval and break ties by section UUID. A `standard_id` filter matches the labels on those sections, even if the search index is still updating. Fetch one complete section with `get_section` or several with `get_sections_batch`. Check `sections_truncated` for outlines and `xml_truncated` for section text.
 - **Excerpts.** For known IDs use `get_section_snippet` or `get_section_snippets_batch`. During search, `include_snippet: true` already returns excerpts.
+- **Amounts.** `monetary_values` lists up to 20 distinct dollar expressions detected in the section. It preserves currency prefixes, scale markers, and leading decimals, including `C$5 million`, `US$5 million`, `Cdn.$1.25 million`, `$1.25mn`, and `$.50 million`. In `$500,000, 100,000 cash-settled awards`, only `$500,000` is a dollar amount. The flag `monetary_values_truncated` tells you whether the cap omitted matches. Check each amount against the section, especially where a line break might look like a list separator.
 - **Batch requests.** Send up to 10 IDs for full sections or 20 for snippets or agreement outlines. Batch tools count repeated IDs once, in request order. UUIDs and 16-digit hexadecimal section IDs ignore letter case.
-- **Missing records.** Check batch responses for `unresolved_agreement_uuids` or `unresolved_section_uuids` before counting results.
+- **Missing records.** Check batch responses for `unresolved_agreement_uuids` or `unresolved_section_uuids` before counting results. An available agreement can have an empty outline. Check `total_agreement_sections` to distinguish it from a filter that matched no headings.
+
+The section tools and search excerpts use the same rules for amounts. A comma and space can mark either a line break or a new quantity. The parser uses the words that follow the digits to distinguish them. Unusual spacing or wording can still produce a partial match.
+
+| Section text | Extracted amount |
+| --- | --- |
+| `$15, 000,000` | `$15, 000,000` |
+| `$2, 500,000 termination fee` | `$2, 500,000` |
+| `US$10-million cap` | `US$10-million` |
+| `March 30, 150 million dollars` | `150 million dollars` |
+| `$1,000, 100 newly issued shares` | `$1,000` |
+| `$250,000, 100,000 of Parent’s common shares` | `$250,000` |
+| `above $250,000, 100 percent` | `$250,000` |
 
 See the [worked covenant comparison](./examples/research-examples.mdx) for a taxonomy search with source checks.
 
 ## Tax clauses
 
-Use `get_tax_clause_taxonomy` or call `suggest_clause_families` with `taxonomy: "tax_clauses"`. Pass the resulting `tax.*` IDs as `tax_standard_id` to `search_tax_clauses`. Set `include_rep_warranty: true` to include clauses inside representations and warranties.
+Use `get_tax_clause_taxonomy` or call `suggest_clause_families` with `taxonomy: "tax_clauses"`. Pass the resulting `tax.*` IDs as `tax_standard_id` to `search_tax_clauses`. Selecting the tax representations branch or one of its descendants includes representations and warranties automatically. Set `include_rep_warranty: false` to exclude them or `true` to include them with other filters.
 
-Check `interpretation.unrecognized_tax_standard_ids` when you filter by ID. An unknown ID matches no clauses. If you mix valid and unknown IDs, only the valid IDs can match.
+To filter `search_tax_clauses` by filing date, pass a list of years in `year`. This tool does not accept date ranges. Search counts and returns a clause only if its parent section belongs to the same agreement and the same verified XML version. Check `interpretation.unrecognized_tax_standard_ids` when you filter by ID. An unknown ID matches no clauses. If you mix valid and unknown IDs, only the valid IDs can match.
+
+Counsel filters match canonical firm names. Tax search results show the extracted counsel text, which can be blank even for a matching firm. Use `get_agreement` for canonical names by side.
 
 For a known record, use `get_agreement_tax_clauses` or `get_section_tax_clauses`. Both tools count and return clauses from the latest verified XML. The `extraction_status` and `extraction_note` describe the whole record before filtering or pagination. A record with `found` can have an empty page. With `not_extracted`, coverage is unknown. Inspect the source before concluding that a provision is absent.
 
@@ -90,11 +117,13 @@ For a verified release, Pandects reuses section totals and lists of industry cod
 
 | Field | Coverage |
 | --- | --- |
-| `agreements` | Publicly eligible agreements with a retrievable latest XML version. |
+| `agreements` | Agreements with verified current XML. Searches and counts exclude agreements marked invalid and gated agreements awaiting verification. |
 | `sections` | Indexed sections available through `search_sections`. |
-| `pages` | Pages across all ingested filings, including those outside the searchable set. |
+| `pages` | Pages across eligible ingested filings, including those without verified current XML. Invalid filings and unverified gated agreements are excluded. |
 
 The page and agreement counts cover different populations. Dividing them would give a misleading average. The [Agreement Index](https://pandects.org/agreement-index) distinguishes searchable and ingested agreements. Use `get_agreement_trends` for aggregate analysis.
+
+`get_agreement_trends` groups industries by name. For example, NAICS codes 22 and 221 both appear as Utilities. Their agreement counts and reported values add together within each year and each target and acquirer pairing. If a code has no entry in the catalog, Pandects uses its two-digit sector. If the sector is also missing, the report keeps the original code.
 
 ## Authentication
 
@@ -106,13 +135,17 @@ Start with the [protected resource metadata](https://api.pandects.org/.well-know
 
 ## Transport
 
-Send JSON-RPC requests to `POST https://api.pandects.org/mcp`. Initialize the connection, discover tools with `tools/list`, and invoke them with `tools/call`. Read the data from `result.structuredContent`. The text blocks include a summary and a JSON copy of the data.
+Send JSON-RPC requests to `POST https://api.pandects.org/mcp`. Initialize the connection, discover tools with `tools/list`, and invoke them with `tools/call`. Read the full result from `result.structuredContent`.
+
+The text blocks include a summary and a JSON copy of the data. If the JSON exceeds 250,000 characters, a notice replaces the copy. If your client only shows text, request a smaller page, select fewer fields, or omit the XML.
 
 The server uses the first supported media type in `Accept` to choose between JSON and server-sent events (SSE). Authenticated `GET /mcp` returns an SSE retry probe. Authenticated `DELETE /mcp` returns `204`.
 
 ### Progress notifications
 
 For progress events, put `text/event-stream` before `application/json` in `Accept` and supply `params._meta.progressToken`. A successful tool call emits start and completion notifications followed by the result. A failed call can end with an error instead of a completion event.
+
+Read the final JSON-RPC message even when the stream opens with HTTP 200. If the database becomes unavailable after the first event, the stream ends with error `-32004` and `data.category` set to `database`. The same failure in a JSON response returns HTTP 503.
 
 ### Tool error codes
 
@@ -123,6 +156,6 @@ For progress events, put `text/event-stream` before `application/json` in `Accep
 | `-32003` | Check the account’s authorization and the tool’s required scopes. |
 | `-32002` | Look up the missing agreement or section ID again. |
 | `-32004` | Retry a temporary server failure when `data.retryable` is true. |
-| `-32603` | The result failed schema validation. Record the tool and error for a bug report. |
+| `-32603` | The tool failed internally or returned a result that failed schema validation. Record the tool and error for a bug report. |
 
 Use `get_server_metrics` for operational counters. Research tools are read-only. Only `submit_feedback` writes data. It sends feedback to the maintainer, so omit credentials and confidential material.

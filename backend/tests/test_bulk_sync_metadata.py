@@ -587,10 +587,32 @@ class BulkSyncMetadataTests(unittest.TestCase):
             any("DROP DATABASE" in " ".join(call) for call in subprocess_calls)
         )
 
+    def test_production_restore_requires_a_valid_pin_before_any_commands(self) -> None:
+        for host, pin in (
+            ("pandects-db.internal", None),
+            ("pandects-db", ""),
+            ("Pandects-DB.INTERNAL.", ""),
+            ("iad.pandects-db.internal", "a" * 63),
+            ("pandects-db.internal", "x" * 64),
+        ):
+            with self.subTest(host=host, pin=pin):
+                with self.assertRaisesRegex(ValueError, "EXPECTED_PUBLIC_SHA256"):
+                    self._run_restore_backup(myloader_help=None, db_host=host, expected_sha=pin)
+                self.assertEqual(self._last_subprocess_calls, [])
+
+    def test_nonproduction_worker_can_restore_without_a_pin(self) -> None:
+        self._run_restore_backup(
+            myloader_help="--directory dir\n--defaults-file path\n",
+            db_host="test-pandects-db.internal",
+            expected_sha="",
+        )
+
     def test_promotion_race_is_rejected_before_downloading_or_resetting(self) -> None:
-        with patch.dict(_RESTORE_MODULE.os.environ, {"EXPECTED_PUBLIC_SHA256": "b" * 64}):
-            with self.assertRaisesRegex(ValueError, "changed after restore preflight"):
-                self._run_restore_backup(myloader_help="--directory dir\n--defaults-file path\n")
+        with self.assertRaisesRegex(ValueError, "changed after restore preflight"):
+            self._run_restore_backup(
+                myloader_help="--directory dir\n--defaults-file path\n",
+                expected_sha="b" * 64,
+            )
         self.assertEqual(self._last_subprocess_calls, [["myloader", "--help"]])
 
     def test_restore_backup_aborts_before_drop_on_checksum_mismatch(self) -> None:
@@ -626,13 +648,21 @@ class BulkSyncMetadataTests(unittest.TestCase):
         self.assertEqual(len(calls), 2)
         self.assertFalse(any("DROP DATABASE" in " ".join(call) for call in calls))
 
+    def test_restore_rejects_labels_with_invalid_parent_sections(self) -> None:
+        help_text = "  --directory  Directory of the dump to import\n  --defaults-file  x\n"
+        with self.assertRaisesRegex(Exception, '"invalid_label_parent_count": 1'):
+            self._run_restore_backup(myloader_help=help_text, invalid_label_parents=1)
+
     def _run_restore_backup(  # type: ignore[no-untyped-def]
         self,
         *,
         myloader_help: str | None,
+        db_host: str = "pandects-db.internal",
+        expected_sha: str | None = "a" * 64,
         logical_sha256: str | None = None,
         fail_call: int | None = None,
         login_output: str = "1\n",
+        invalid_label_parents: int = 0,
     ):
         """Drive restore_backup() against fakes.
 
@@ -779,12 +809,16 @@ class BulkSyncMetadataTests(unittest.TestCase):
                     self.assertFalse(check)
                     return _FakeCompletedProcess(login_output)
                 self.assertTrue(check)
+                if "(SELECT COUNT(*) FROM latest_sections_search)" in command:
+                    self.assertIn("latest_sections_search_standard_ids", command)
+                    self.assertIn("section_summary_mismatch", command)
+                    self.assertIn("stale_label_count", command)
+                    self.assertIn("agreement_index_mismatch", command)
+                    return _FakeCompletedProcess(f"1\t1\t0\t0\t0\t0\t{invalid_label_parents}\t0\t0\t0\t0\n")
                 if " UNION ALL " in command:
                     return _FakeCompletedProcess(
                         "".join(f"{table}\t1\n" for table in restore_tables)
                     )
-                if "(SELECT COUNT(*) FROM latest_sections_search)" in command:
-                    return _FakeCompletedProcess("1\t1\t0\t0\t0\t0\n")
                 return _FakeCompletedProcess()
 
             class _FakeSession:
@@ -801,14 +835,15 @@ class BulkSyncMetadataTests(unittest.TestCase):
                 patch.dict(
                     _RESTORE_MODULE.os.environ,
                     {
-                        "MARIADB_HOST": "pandects-db.internal",
+                        "MARIADB_HOST": db_host,
+                        **({"EXPECTED_PUBLIC_SHA256": expected_sha} if expected_sha is not None else {}),
                         "MARIADB_PORT": "3306",
                         "MARIADB_USER": "panda",
                         "MARIADB_PASSWORD": _DB_PASSWORD,
                         "MARIADB_DATABASE": "pdx",
                         "MYLOADER_THREADS": "6",
                     },
-                    clear=False,
+                    clear=True,
                 ),
             ):
                 _RESTORE_MODULE.restore_backup()

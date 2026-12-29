@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Star } from "lucide-react";
 import { useLocation } from "react-router-dom";
 
@@ -9,7 +9,11 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { ConfirmFavoriteRemoval } from "@/components/favorites/ConfirmDeleteDialog";
+import { CatalogStatus } from "@/components/favorites/CatalogStatus";
 import { NoteTextarea } from "@/components/favorites/NoteTextarea";
+import { updateFavoriteInLists } from "@/components/favorites/update-favorite-in-lists";
+import { updateNoteDraft } from "@/components/favorites/use-note-draft";
 import {
   Select,
   SelectContent,
@@ -19,13 +23,15 @@ import {
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
-import { useFavorites } from "@/contexts/FavoritesContext";
+import { useFavorites, type NoteDraft } from "@/contexts/FavoritesContext";
 import { TagEditor } from "@/components/favorites/TagEditor";
 import { TagPill, TagSwatch } from "@/components/favorites/TagPill";
 import { cn } from "@/lib/utils";
 import { useStarGestures } from "@/components/use-star-gestures";
-import { listFavorites, type Favorite, type FavoriteItemType } from "@/lib/favorites-api";
+import { getFavoriteTags, listFavorites, patchFavorite, type Favorite, type FavoriteItemType } from "@/lib/favorites-api";
+import { IS_SERVER_RENDER } from "@/lib/query-client";
 import { keys } from "@/lib/query-keys";
+import { updateFavoriteList } from "@/lib/update-favorite-list";
 
 type FavoriteDetails = Pick<Favorite, "id" | "note" | "tags" | "project_id">;
 
@@ -56,6 +62,29 @@ export function StarButton(props: StarButtonProps) {
   );
 }
 
+function TagSwatches({ userId, favoriteId }: { userId: string; favoriteId: string }) {
+  const { data: tags } = useQuery({
+    queryKey: [...keys.favorites.swatches(userId), favoriteId],
+    queryFn: () => getFavoriteTags(favoriteId),
+    enabled: !IS_SERVER_RENDER,
+    staleTime: Infinity,
+    retry: false,
+  });
+  if (!tags?.length) return null;
+  return (
+    <div
+      className="mt-0.5 flex max-w-12 flex-wrap justify-center gap-0.5"
+      aria-label={`Tags: ${tags.map((tag) => tag.name).join(", ")}`}
+    >
+      {tags.slice(0, 6).map((tag) => (
+        <span key={tag.id} title={tag.name}>
+          <TagSwatch color={tag.color} className="h-2.5 w-2.5" />
+        </span>
+      ))}
+    </div>
+  );
+}
+
 function StarControl({
   userId,
   itemType,
@@ -77,21 +106,24 @@ function StarControl({
     cacheFavorite,
     upsertFavorite,
     deleteFavorite,
-    patchFavorite,
+    noteDrafts,
     ensureLoaded,
     projects,
     ensureProjectsLoaded,
     tags,
-    tagsForFavorite,
-    loadTagsForFavorite,
-    setFavoriteTags,
+    tagCatalog,
+    updateFavoriteTags,
   } = useFavorites();
 
+  const [confirming, setConfirming] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const [popoverOpen, setPopoverOpen] = useState(false);
-  const [original, setOriginal] = useState<FavoriteDetails | null>(null);
+  const [original, setOriginal] = useState<(FavoriteDetails & { request: number; draft?: NoteDraft }) | null>(null);
+  const editor = useId();
   const openRequest = useRef(0);
   const [note, setNote] = useState("");
   const [savingNote, setSavingNote] = useState(false);
+  const [creatingTag, setCreatingTag] = useState(false);
   const [draftTagIds, setDraftTagIds] = useState<string[]>([]);
   const [draftProjectId, setDraftProjectId] = useState<string | null>(null);
   const [optimisticStarred, setOptimisticStarred] = useState<boolean | null>(
@@ -117,15 +149,6 @@ function StarControl({
   }, [popoverOpen, userId, ensureProjectsLoaded]);
 
   const displayedStarred = optimisticStarred ?? starred;
-  const displayTags = favoriteId ? (tagsForFavorite(favoriteId) ?? []) : [];
-
-  useEffect(() => {
-    if (!displayedStarred || !favoriteId || tagsForFavorite(favoriteId)) return;
-    void loadTagsForFavorite(favoriteId).catch(() => {
-      // Tags are decorative in the star affordance; the editor can retry.
-    });
-  }, [displayedStarred, favoriteId, tagsForFavorite, loadTagsForFavorite]);
-
 
   const baseContext = useCallback(
     () => ({
@@ -158,29 +181,25 @@ function StarControl({
     return favorite;
   }, [client, itemType, itemUuid, cacheFavorite]);
 
-  const performToggle = useCallback(async () => {
+  const addFavorite = useCallback(async () => {
     if (!userId) {
       requireSignIn();
       return;
     }
     try {
       const id = favoriteIdFor(itemType, itemUuid);
-      if (id) {
-        setOptimisticStarred(false);
-        await deleteFavorite(itemType, itemUuid, id);
-      } else {
-        if (id === undefined) {
-          const request = openRequest.current;
-          const existing = await readDetails(userId, request);
-          if (existing || request !== openRequest.current) return;
-        }
-        setOptimisticStarred(true);
-        await upsertFavorite({
-          item_type: itemType,
-          item_uuid: itemUuid,
-          context: baseContext(),
-        });
+      if (id) return;
+      if (id === undefined) {
+        const request = openRequest.current;
+        const existing = await readDetails(userId, request);
+        if (existing || request !== openRequest.current) return;
       }
+      setOptimisticStarred(true);
+      await upsertFavorite({
+        item_type: itemType,
+        item_uuid: itemUuid,
+        context: baseContext(),
+      });
     } catch {
       setOptimisticStarred(null);
       toast({
@@ -195,7 +214,6 @@ function StarControl({
     itemType,
     itemUuid,
     favoriteIdFor,
-    deleteFavorite,
     upsertFavorite,
     baseContext,
     requireSignIn,
@@ -204,6 +222,7 @@ function StarControl({
 
   const closeEditor = useCallback(() => {
     openRequest.current++;
+    setConfirming(false);
     setPopoverOpen(false);
     onEditorOpenChange?.(false);
   }, [onEditorOpenChange]);
@@ -221,9 +240,12 @@ function StarControl({
     if (popoverOpen) return;
     const request = ++openRequest.current;
     setOriginal(null);
+    setCreatingTag(false);
     setPopoverOpen(true);
     onEditorOpenChange?.(true);
     try {
+      // A save from Favorites can finish while this request still holds the old note.
+      const draftsAtOpen = new Map(noteDrafts.items);
       let details: FavoriteDetails | undefined = await readDetails(userId, request);
       if (request !== openRequest.current) return;
       if (!details) {
@@ -239,8 +261,14 @@ function StarControl({
       }
       if (request !== openRequest.current) return;
       if (!details) throw new Error("Favorite unavailable");
-      setOriginal(details);
-      setNote(details.note ?? "");
+      const draft = noteDrafts.items.get(details.id);
+      if (draft?.status === "saving" || draft !== draftsAtOpen.get(details.id)) {
+        closeEditor();
+        toast({ title: "This note is being updated", description: "Open the favorite again in a moment." });
+        return;
+      }
+      setOriginal({ ...details, request, draft });
+      setNote(draft?.text ?? details.note ?? "");
       setDraftTagIds(details.tags.map((tag) => tag.id));
       setDraftProjectId(details.project_id);
     } catch {
@@ -255,6 +283,7 @@ function StarControl({
   }, [
     userId,
     readDetails,
+    noteDrafts,
     popoverOpen,
     onEditorOpenChange,
     closeEditor,
@@ -266,43 +295,96 @@ function StarControl({
     toast,
   ]);
 
-  const toggleFromGesture = useCallback(() => void performToggle(), [performToggle]);
+  async function removeFavorite() {
+    if (!userId || !original || removing || savingNote) return;
+    setRemoving(true);
+    try {
+      await deleteFavorite(itemType, itemUuid, original.id);
+      updateFavoriteList<Favorite>(client, keys.favorites.list(userId), items =>
+        items.filter(item => item.id !== original.id),
+      );
+      closeEditor();
+    } catch {
+      toast({ title: "Couldn't remove favorite", variant: "destructive" });
+    } finally {
+      setRemoving(false);
+    }
+  }
+
+  // A browser can recognize a double-click after the single-click delay.
+  // Neither gesture may delete a favorite or its annotations.
+
   const openEditorFromGesture = useCallback(
     () => void openFavoriteEditor(),
     [openFavoriteEditor],
   );
   const gestures = useStarGestures({
     signedIn: !!userId,
-    onToggle: toggleFromGesture,
+    onSingleClick: starred ? openEditorFromGesture : addFavorite,
     onOpenEditor: openEditorFromGesture,
     onSignInRequired: requireSignIn,
   });
 
   const handleSaveNote = useCallback(async () => {
-    if (!original || savingNote) return;
+    if (!userId || !original || savingNote || creatingTag) return;
+    if (original.draft !== noteDrafts.items.get(original.id)) {
+      toast({ title: "The note changed in Favorites", description: "Review the latest note before saving.", variant: "destructive" });
+      return;
+    }
     setSavingNote(true);
+    let addedTags = false;
     try {
-      const existingIds = original.tags.map((t) => t.id).sort();
-      const draftSorted = [...draftTagIds].sort();
-      const tagsChanged =
-        existingIds.length !== draftSorted.length ||
-        existingIds.some((v, i) => v !== draftSorted[i]);
+      const existingIds = original.tags.map((tag) => tag.id);
+      const additions = draftTagIds.filter(id => !existingIds.includes(id));
+      const removals = existingIds.filter(id => !draftTagIds.includes(id));
       const patch: Partial<Pick<Favorite, "note" | "project_id">> = {};
       const nextNote = note.trim() || null;
       if (note !== (original.note ?? "") && nextNote !== original.note) patch.note = nextNote;
       if (draftProjectId && draftProjectId !== original.project_id) patch.project_id = draftProjectId;
-      if (Object.keys(patch).length) {
-        await patchFavorite(original.id, patch);
-        setOriginal({ ...original, ...patch });
+      if (original.draft || Object.keys(patch).length) {
+        const pending: NoteDraft | undefined = "note" in patch
+          ? { text: note, editor, status: "saving" }
+          : original.draft;
+        if (pending && pending !== original.draft) updateNoteDraft(noteDrafts, original.id, pending);
+        try {
+          if (Object.keys(patch).length) {
+            const { favorite } = await patchFavorite(original.id, patch);
+            if ("note" in patch) {
+              updateFavoriteInLists(client, userId, favorite, { note: favorite.note, updated_at: favorite.updated_at });
+            }
+            void client.invalidateQueries({ queryKey: keys.favorites.list(userId), exact: true });
+          }
+        } catch (error) {
+          if (pending?.status === "saving" && noteDrafts.items.get(original.id) === pending) {
+            const failed: NoteDraft = { ...pending, status: "failed" };
+            updateNoteDraft(noteDrafts, original.id, failed);
+            if (original.request === openRequest.current) setOriginal({ ...original, draft: failed });
+          }
+          throw error;
+        }
+        // A tag failure must not bring a successfully saved note back as a draft.
+        if (pending && noteDrafts.items.get(original.id) === pending) updateNoteDraft(noteDrafts, original.id);
+        if (original.request === openRequest.current) setOriginal({ ...original, ...patch, draft: undefined });
       }
-      if (tagsChanged) {
-        await setFavoriteTags(original.id, draftTagIds);
+      // A Favorites edit can finish after this editor opens. Only apply
+      // changes made here so unrelated additions and removals survive.
+      if (additions.length) {
+        const fresh = await updateFavoriteTags(original.id, additions, "add");
+        addedTags = true;
+        if (removals.length && original.request === openRequest.current) {
+          // If removing tags fails, retry only the remaining edits.
+          setOriginal(current => current && { ...current, tags: fresh });
+          setDraftTagIds(fresh.map(tag => tag.id).filter(id => !removals.includes(id)));
+        }
       }
+      if (removals.length) await updateFavoriteTags(original.id, removals, "remove");
+      if (original.request !== openRequest.current) return;
       closeEditor();
       toast({ title: "Saved" });
     } catch {
+      if (original.request !== openRequest.current) return;
       toast({
-        title: "Couldn't save",
+        title: addedTags ? "Tags added, but removal failed" : "Couldn't save",
         description: "Please try again.",
         variant: "destructive",
       });
@@ -311,30 +393,37 @@ function StarControl({
     }
   }, [
     original,
+    userId,
+    client,
+    editor,
+    noteDrafts,
     savingNote,
+    creatingTag,
     closeEditor,
     draftTagIds,
     draftProjectId,
-    patchFavorite,
-    setFavoriteTags,
+    updateFavoriteTags,
     note,
     toast,
   ]);
 
   const draftTags = tags.filter((tag) => draftTagIds.includes(tag.id));
-  const canSaveNote = !savingNote && Boolean(original);
+  if (tagCatalog.status !== "success") {
+    for (const tag of original?.tags ?? []) {
+      if (draftTagIds.includes(tag.id) && !draftTags.some(t => t.id === tag.id)) draftTags.push(tag);
+    }
+  }
+  const canSaveNote = !savingNote && !creatingTag && Boolean(original);
 
-  const handleDraftTagsChange = useCallback((nextTagIds: string[]) => {
-    setDraftTagIds(nextTagIds);
-  }, []);
+  const removeDraftTag = (id: string) => setDraftTagIds((ids) => ids.filter((value) => value !== id));
 
   const iconSize = size === "md" ? 20 : 18;
   const defaultAriaLabel = displayedStarred
-    ? "Remove from favorites. Press Shift Enter, Arrow Down, or touch and hold to edit favorite details."
+    ? "Edit favorite"
     : "Add to favorites. Press Shift Enter, Arrow Down, or touch and hold to add favorite details.";
   const title = displayedStarred
-    ? "Remove from favorites; Shift+Enter, Arrow Down, or touch and hold to edit details"
-    : "Add to favorites; Shift+Enter, Arrow Down, or touch and hold to add details";
+    ? "Edit or remove favorite"
+    : "Add to favorites. Use Shift+Enter, Arrow Down, or touch and hold to add details.";
   const button = (
     <button
       type="button"
@@ -366,11 +455,11 @@ function StarControl({
 
   return (
     <div className={cn("inline-flex flex-col items-center", className)}>
-      <Popover open={popoverOpen} onOpenChange={(open) => { if (!open && !savingNote) closeEditor(); }}>
+      <Popover open={popoverOpen} onOpenChange={(open) => { if (!open && !savingNote && !confirming) closeEditor(); }}>
         <PopoverTrigger asChild>{button}</PopoverTrigger>
         <PopoverContent
           align="end"
-          aria-label="Add a note"
+          aria-label="Edit favorite"
           collisionPadding={8}
           className="max-h-[var(--radix-popover-content-available-height)] w-[min(22rem,calc(100vw-2rem))] space-y-2 overflow-y-auto overscroll-contain"
           onClick={(e) => e.stopPropagation()}
@@ -380,6 +469,11 @@ function StarControl({
           ) : (
             <>
               <div className="text-sm font-medium">Add a note</div>
+              {original.draft && (
+                <p role="status" className="text-xs text-muted-foreground">
+                  This note has unsaved changes. Save will apply them to Favorites.
+                </p>
+              )}
               <NoteTextarea
                 autoFocus
                 aria-label="Favorite note"
@@ -390,18 +484,34 @@ function StarControl({
                 placeholder="Why is this interesting? Anything to remember…"
                 rows={4}
               />
-              <fieldset disabled={savingNote} className="min-w-0 space-y-2">
+              <fieldset disabled={savingNote || removing} className="min-w-0 space-y-2">
                 <div className="space-y-1">
                   <div className="text-xs font-medium text-muted-foreground">
                     Tags
                   </div>
                   <TagEditor
                     selectedTagIds={draftTagIds}
-                    onChange={handleDraftTagsChange}
+                    onCreatingChange={(creating) => {
+                      if (original.request === openRequest.current) setCreatingTag(creating);
+                    }}
+                    onTagChange={({ id }, selected) => {
+                      // A tag created in a canceled editor belongs only to the catalog.
+                      if (original.request !== openRequest.current) return;
+                      if (selected) setDraftTagIds((ids) => ids.includes(id) ? ids : [...ids, id]);
+                      else removeDraftTag(id);
+                    }}
+                    onTagDeleted={(id) => {
+                      if (original.request !== openRequest.current) return;
+                      // Deleting a catalog tag already detached it from this favorite.
+                      setOriginal(current => current && { ...current, tags: current.tags.filter(tag => tag.id !== id) });
+                      removeDraftTag(id);
+                    }}
                     showSelectedTags={false}
                     triggerLabel={draftTagIds.length === 0 ? "Add tags" : "Edit tags"}
                     helperText="Select tags, then save."
                   />
+                  {creatingTag && <p role="status" className="text-xs text-muted-foreground">Creating tag…</p>}
+                  <CatalogStatus name="tags" />
                   <div className="flex min-h-7 flex-wrap items-center gap-1.5 pt-1">
                     {draftTags.length > 0 ? (
                       draftTags.map((tag) => (
@@ -409,18 +519,14 @@ function StarControl({
                           key={tag.id}
                           name={tag.name}
                           color={tag.color}
-                          onRemove={() =>
-                            setDraftTagIds((prev) =>
-                              prev.filter((id) => id !== tag.id),
-                            )
-                          }
+                          onRemove={() => removeDraftTag(tag.id)}
                         />
                       ))
-                    ) : (
+                    ) : draftTagIds.length === 0 ? (
                       <span className="text-xs text-muted-foreground">
                         No tags selected.
                       </span>
-                    )}
+                    ) : null}
                   </div>
                 </div>
                 <div className="space-y-1">
@@ -428,6 +534,7 @@ function StarControl({
                     Project
                   </div>
                   <Select
+                    disabled={projects.length === 0}
                     value={draftProjectId ?? ""}
                     onValueChange={(value) => setDraftProjectId(value || null)}
                   >
@@ -445,8 +552,19 @@ function StarControl({
                       ))}
                     </SelectContent>
                   </Select>
+                  <CatalogStatus name="projects" />
                 </div>
-                <div className="flex justify-end gap-2">
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="mr-auto text-destructive"
+                    aria-label="Remove favorite"
+                    onClick={() => setConfirming(true)}
+                  >
+                    Remove
+                  </Button>
                   <Button
                     type="button"
                     variant="ghost"
@@ -466,21 +584,19 @@ function StarControl({
                   </Button>
                 </div>
               </fieldset>
+              {confirming && (
+                <ConfirmFavoriteRemoval
+                  onOpenChange={open => { if (!removing) setConfirming(open); }}
+                  pending={removing}
+                  onConfirm={() => void removeFavorite()}
+                />
+              )}
             </>
           )}
         </PopoverContent>
       </Popover>
-      {showTagSwatches && displayTags.length > 0 ? (
-        <div
-          className="mt-0.5 flex max-w-12 flex-wrap justify-center gap-0.5"
-          aria-label={`Tags: ${displayTags.map((tag) => tag.name).join(", ")}`}
-        >
-          {displayTags.slice(0, 6).map((tag) => (
-            <span key={tag.id} title={tag.name}>
-              <TagSwatch color={tag.color} className="h-2.5 w-2.5" />
-            </span>
-          ))}
-        </div>
+      {showTagSwatches && userId && favoriteId ? (
+        <TagSwatches userId={userId} favoriteId={favoriteId} />
       ) : null}
     </div>
   );

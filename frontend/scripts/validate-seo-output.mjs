@@ -64,9 +64,9 @@ for (const route of PRERENDER_ROUTES) {
       const count = n => n.toLocaleString("en-US");
       assert(!main.includes('aria-busy="true"'), `Unresolved data on ${route.pathname}.`);
       if (route.pathname === "/agreement-index") {
-        const { agreement_index_summary, sections } = releases[0].stats.row_counts;
+        const { agreement_index_summary } = releases[0].stats.row_counts;
         const totals = main.match(/<dl\b[\s\S]*?<\/dl>/)?.[0] ?? "";
-        assert(totals.includes(count(agreement_index_summary)) && totals.includes(count(sections)),
+        assert(totals.includes(count(agreement_index_summary)) && totals.includes(count(index.summary.sections)),
           "Missing Agreement Index totals.");
         const years = new Set(index.dealTypes.years.map(row => row.year));
         assert(tables.filter(table => rows(table) >= years.size + 1).length >= 2,
@@ -75,7 +75,7 @@ for (const route of PRERENDER_ROUTES) {
       if (route.pathname === "/trends-analyses") {
         const mix = trends.ownership.mix_by_year;
         assert(tables.some(table => rows(table) === mix.length + 1 && mix.every(row =>
-          table.includes(`>${row.year}</td>`) && table.includes(`>${count(row.public_deal_count)}</td>`)
+          table.includes(`>${row.year}</th>`) && table.includes(`>${count(row.public_deal_count)}</td>`)
             && table.includes(`>${count(row.private_deal_count)}</td>`))), "Missing annual target counts.");
       }
       if (route.pathname === "/leaderboards") {
@@ -88,11 +88,14 @@ for (const route of PRERENDER_ROUTES) {
       }
     }
     if (route.pathname === "/") {
-      const total = releases[0].stats.row_counts.agreement_index_summary.toLocaleString("en-US");
-      const yearCount = new Set(index.status.years.map(row => row.year)).size;
+      // The slider counts filings through a year. The Agreement Index above
+      // checks the full published count, which can include undated filings.
+      const dated = index.dealTypes.years.reduce((sum, row) => sum + row.count, 0);
+      const total = dated.toLocaleString("en-US");
+      const yearCount = new Set(index.dealTypes.years.map(row => row.year)).size;
       assert(main.includes(`class="landing-count">${total}<`)
         && !main.includes('aria-busy="true"') && !main.includes("landing-placeholder"),
-        "The homepage must render the published total and chart before JavaScript loads.");
+        "The homepage must render the dated agreement count and chart before JavaScript loads.");
       assert(countMatches(main, /data-selected="/g) === yearCount
         && countMatches(main, /type="range"/g) === 2,
         "Missing filing years or coverage controls on the homepage.");

@@ -7,19 +7,33 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, type ReactElement } from "react";
-import { MemoryRouter, useLocation, type InitialEntry, type Location } from "react-router-dom";
+import {
+  MemoryRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  type InitialEntry,
+  type Location,
+} from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AgreementReader } from "./AgreementReader";
+import type { FavoriteCreateInput } from "@/lib/favorites-api";
+import { keys } from "@/lib/query-keys";
 import type { ReaderIndex } from "@/lib/reader-index";
 
 const mocks = vi.hoisted(() => ({
   user: null as { id: string } | null,
+  noteDrafts: { items: new Map(), listeners: new Set() },
   upsertFavorite: vi.fn(),
   patchFavorite: vi.fn(),
   deleteFavorite: vi.fn(),
   listFavorites: vi.fn(),
   matches: undefined as undefined | { sectionUuids: string[]; hasMore?: boolean },
+  matchStatus: "idle" as "idle" | "loading" | "error",
+  refetchMatches: vi.fn(),
+  redacted: false,
   fetchNextPage: vi.fn(),
   isFetchingNextPage: false,
   useReaderIndex: vi.fn(),
@@ -47,7 +61,7 @@ const AGREEMENT = {
   announce_date: null,
   close_date: null,
   deal_type: null,
-  deal_status: null,
+  deal_status: "cancelled",
   attitude: null,
   purpose: null,
   transaction_consideration: null,
@@ -116,20 +130,20 @@ const NO_SECTIONS: never[] = [];
 
 vi.mock("@/hooks/use-agreement", () => ({
   useAgreementQuery: () => ({
-    agreement: AGREEMENT,
+    agreement: mocks.redacted ? { ...AGREEMENT, is_redacted: true } : AGREEMENT,
     isLoading: false,
     error: null,
     query: { error: null, refetch: () => Promise.resolve() },
   }),
   useAgreementSections: () => ({ sections: NO_SECTIONS, error: null }),
-  useReaderIndex: (...args: unknown[]) => {
-    mocks.useReaderIndex(...args);
-    return INDEX;
-  },
+  useReaderIndex: (...args: unknown[]) => mocks.useReaderIndex(...args),
 }));
 vi.mock("@/components/reader/use-reader-data", () => ({
   useReaderMatches: () => ({
     data: mocks.matches,
+    isLoading: mocks.matchStatus === "loading",
+    isLoadingError: mocks.matchStatus === "error",
+    refetch: mocks.refetchMatches,
     hasNextPage: mocks.matches?.hasMore,
     fetchNextPage: mocks.fetchNextPage,
     isFetchingNextPage: mocks.isFetchingNextPage,
@@ -146,6 +160,7 @@ vi.mock("@/hooks/use-transaction-chart", () => ({ useTransactionChart: () => ({ 
 vi.mock("@/contexts/FavoritesContext", () => ({
   useFavorites: () => ({
     ensureLoaded: () => {}, isStarred: () => false,
+    noteDrafts: mocks.noteDrafts,
     upsertFavorite: mocks.upsertFavorite, deleteFavorite: mocks.deleteFavorite,
   }),
 }));
@@ -177,7 +192,7 @@ function renderReader(entry: InitialEntry, focusSectionUuid?: string, backTo?: s
     </MemoryRouter>
   );
   const result = render(ui(focusSectionUuid));
-  return { ...result, rerenderWithFocus: (focus?: string) => result.rerender(ui(focus)) };
+  return { ...result, client, rerenderWithFocus: (focus?: string) => result.rerender(ui(focus)) };
 }
 
 let scrollTo: ReturnType<typeof vi.fn>;
@@ -192,14 +207,18 @@ async function documentRendered() {
 
 beforeEach(() => {
   mocks.user = null;
+  mocks.noteDrafts.items.clear();
   mocks.upsertFavorite.mockReset();
   mocks.patchFavorite.mockReset();
   mocks.deleteFavorite.mockReset();
   mocks.listFavorites.mockReset().mockResolvedValue([]);
   mocks.matches = undefined;
+  mocks.matchStatus = "idle";
+  mocks.refetchMatches.mockReset();
+  mocks.redacted = false;
   mocks.fetchNextPage.mockReset();
   mocks.isFetchingNextPage = false;
-  mocks.useReaderIndex.mockClear();
+  mocks.useReaderIndex.mockReset().mockReturnValue(INDEX);
   scrollTo = vi.fn();
   window.scrollTo = scrollTo as unknown as typeof window.scrollTo;
   Object.defineProperty(window, "scrollY", { value: 0, configurable: true, writable: true });
@@ -245,9 +264,17 @@ function mockHighlights() {
   return highlights;
 }
 
+function savedExcerpt(input: FavoriteCreateInput) {
+  return {
+    ...input, id: "fav", project_id: "p", project_ids: ["p"], tags: [], created: true,
+    agreement_uuid: null, created_at: null, updated_at: null,
+  };
+}
+
 function storeNewExcerpts() {
   mocks.upsertFavorite.mockImplementation(async input => {
     mocks.listFavorites.mockResolvedValue([{ ...input, id: "fav", agreement_uuid: "A" }]);
+    return savedExcerpt(input);
   });
 }
 
@@ -260,6 +287,149 @@ function measureSavedLine() {
 }
 
 describe("AgreementReader excerpts", () => {
+  it.each([false, true])("restores a caption through the first paragraph across match changes (initial focus=%s)", async focused => {
+    mocks.user = { id: "reader" };
+    const highlights = mockHighlights();
+    measureSavedLine();
+    storeNewExcerpts();
+    const first = renderReader("/agreements/A", focused ? "s53" : undefined);
+    await documentRendered();
+    const section = document.querySelector<HTMLElement>('[data-section-uuid="s53"]')!;
+    const caption = section.querySelector("h3")!.lastChild!.firstChild!;
+    const paragraph = section.querySelector('[data-anchor="s53/0"] span')!.firstChild!;
+    if (focused) {
+      expect(within(section).getByText("Current match")).toBeTruthy();
+      section.querySelector('[data-section-actions] [role="status"]')!.textContent = "Link copied";
+    }
+    fireEvent.pointerDown(section, { button: 0 });
+    const selection = window.getSelection()!;
+    if (focused) selection.setBaseAndExtent(paragraph, 6, caption, 0);
+    else selection.setBaseAndExtent(caption, 0, paragraph, 6);
+    fireEvent.pointerUp(section, { clientX: 200, clientY: 300 });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save excerpt" }));
+    await screen.findByRole("button", { name: "Saved excerpts (1)" });
+    expect(mocks.upsertFavorite.mock.calls[0][0].context.quote).toBe("Access\nAccess");
+    first.unmount();
+
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("max-width"), addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }));
+    const reopened = renderReader({ pathname: "/agreements/A", state: { readerExcerpt: "fav" } }, focused ? undefined : "s53");
+    const checkRange = (name: string) => {
+      const mark = highlights.get(name)?.[0];
+      expect(mark?.startContainer.parentElement?.closest("h3")).toBeTruthy();
+      expect(mark?.endContainer.parentElement?.closest('[data-anchor="s53/0"]')).toBeTruthy();
+      expect(mark?.endOffset).toBe(6);
+    };
+    await waitFor(() => checkRange("reader-excerpt"));
+    checkRange("reader-saved");
+    mocks.matches = { sectionUuids: ["s53", "s52"] };
+    reopened.rerenderWithFocus("s52");
+    await within(document.querySelector<HTMLElement>('[data-section-uuid="s53"]')!).findByText("Matched");
+    await waitFor(() => checkRange("reader-saved"));
+  });
+
+  it("does not restore an old heading word inside the current match announcement", async () => {
+    mocks.user = { id: "reader" };
+    const highlights = mockHighlights();
+    const start = { kind: "section", key: "s53", offset: "§5.3Access".length };
+    mocks.listFavorites.mockResolvedValue([{
+      id: "old", agreement_uuid: "A", context: {
+        section_uuid: "s53", quote: "Current",
+        location: { region: "body", start, end: { ...start, offset: start.offset + "Current".length } },
+      },
+    }]);
+    renderReader("/agreements/A", "s53");
+    await screen.findByRole("button", { name: "Saved excerpts (1)" });
+    const section = document.querySelector<HTMLElement>('[data-section-uuid="s53"]')!;
+    expect(within(section).getByText("Current match")).toBeTruthy();
+    expect(highlights.has("reader-saved")).toBe(false);
+  });
+
+  it("keeps a saved heading word when Find closes and the agreement reopens", async () => {
+    mocks.user = { id: "reader" };
+    const highlights = mockHighlights();
+    measureSavedLine();
+    storeNewExcerpts();
+    const first = renderReader("/agreements/A");
+    await documentRendered();
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    const input = await screen.findByRole("searchbox", { name: "Find in agreement" });
+    fireEvent.change(input, { target: { value: "Access" } });
+    await screen.findByText("1 of 2");
+    const hit = document.querySelector("h3 mark[data-find-hit]")!;
+    const range = document.createRange();
+    range.selectNodeContents(hit);
+    fireEvent.pointerDown(hit, { button: 0 });
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+    fireEvent.pointerUp(hit, { clientX: 200, clientY: 300 });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save excerpt" }));
+    await waitFor(() => expect(mocks.upsertFavorite).toHaveBeenCalledOnce());
+    fireEvent.click(await screen.findByRole("button", { name: "Close find" }));
+    const checkHeading = () => {
+      const mark = highlights.get("reader-saved")?.[0];
+      expect(mark?.toString()).toBe("Access");
+      expect(mark?.startContainer.parentElement?.closest("h3")).toBeTruthy();
+    };
+    await waitFor(checkHeading);
+    first.unmount();
+    renderReader("/agreements/A");
+    await waitFor(checkHeading);
+  });
+
+  it("keeps a note across section jumps, passage jumps and the pin and margin editors", async () => {
+    mocks.user = { id: "reader" };
+    measureSavedLine();
+    const point = { kind: "paragraph", key: "s53/2" };
+    const saved = {
+      id: "fav", item_uuid: "item", agreement_uuid: "A", note: "Old note",
+      context: { section_uuid: "s53", section_title: "Section 5.3 Access", quote: "the", location: {
+        region: "body", start: { ...point, offset: 8 }, end: { ...point, offset: 11 },
+      } },
+    };
+    mocks.listFavorites.mockResolvedValue([saved]);
+    renderReader("/agreements/A");
+    const bookmark = await screen.findByRole("button", { name: "View saved passage" });
+    const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+    fireEvent.click(bookmark);
+    click("Pin to top");
+    fireEvent.keyDown(document, { key: "Escape" });
+    click("View saved excerpt");
+    click("Edit note");
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Keep this draft" } });
+    click("Go to §5.3");
+    click("Saved excerpts (1)");
+    expect(screen.getByRole("textbox")).toHaveProperty("value", "Keep this draft");
+    click(/Go to passage/);
+    fireEvent.click(bookmark);
+    expect(screen.getByRole("textbox")).toHaveProperty("value", "Keep this draft");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(mocks.patchFavorite).not.toHaveBeenCalled();
+    click("View saved excerpt");
+    mocks.patchFavorite.mockResolvedValue({ favorite: { ...saved, note: "Keep this draft" } });
+    click("Save note");
+    expect(await screen.findByText("Keep this draft")).toBeTruthy();
+    expect(mocks.patchFavorite).toHaveBeenCalledExactlyOnceWith("fav", { note: "Keep this draft" });
+  });
+
+  it("opens All excerpts through the router so a note draft stays in the current account", async () => {
+    mocks.user = { id: "reader" };
+    mocks.listFavorites.mockResolvedValue([{
+      id: "fav", item_uuid: "item", agreement_uuid: "A", context: { section_uuid: "s53", quote: "Access text." },
+    }]);
+    renderReader("/agreements/A");
+    fireEvent.click(await screen.findByRole("button", { name: "Saved excerpts (1)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add note" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Draft" } });
+    fireEvent.click(screen.getByRole("link", { name: "All excerpts" }));
+    await waitFor(() => expect(seen.location?.pathname).toBe("/account/excerpts"));
+    expect(mocks.noteDrafts.items.get("fav")?.text).toBe("Draft");
+    expect(mocks.patchFavorite).not.toHaveBeenCalled();
+  });
+
   it("shares saved pins between the margin, Saved and pin strip without writing favorites", async () => {
     mocks.user = { id: "reader" };
     measureSavedLine();
@@ -652,9 +822,170 @@ describe("AgreementReader excerpts", () => {
     expect(mocks.upsertFavorite.mock.calls[0][0].note).toBeNull();
   });
 
+  const accessPoint = { kind: "paragraph", key: "s53/0" };
+  const savedAccess = {
+    id: "existing", item_uuid: "selection", agreement_uuid: "A", note: "Original note",
+    context: { section_uuid: "s53", quote: "Access text.", location: {
+      region: "body", start: { ...accessPoint, offset: 0 }, end: { ...accessPoint, offset: 12 },
+    } },
+  };
+
+  it.each([false, true])("recognizes an existing save after pinning during the first read (typing: %s)", async typing => {
+    mocks.user = { id: "reader" };
+    let finish!: () => void;
+    mocks.listFavorites.mockReturnValue(new Promise(resolve => { finish = () => resolve([savedAccess]); }));
+    renderReader("/agreements/A");
+    await documentRendered();
+    selectReaderText();
+    fireEvent.click(await screen.findByRole("button", { name: "Pin to top" }));
+    if (typing) {
+      fireEvent.click(screen.getByRole("button", { name: "Save pinned excerpt" }));
+      const input = screen.getByRole("textbox");
+      fireEvent.change(input, { target: { value: "New thought" } });
+      fireEvent.keyDown(input, { key: "Enter" });
+      expect(screen.getByRole("button", { name: "Checking saved excerpts…" })).toHaveProperty("disabled", true);
+    }
+    await act(async () => finish());
+    if (!typing) fireEvent.click(await screen.findByRole("button", { name: "View saved excerpt" }));
+    await screen.findByRole("dialog", { name: "Saved excerpt" });
+    expect(screen.queryByRole("button", { name: "Save excerpt" })).toBeNull();
+    expect(mocks.upsertFavorite).not.toHaveBeenCalled();
+    expect(mocks.patchFavorite).not.toHaveBeenCalled();
+    if (typing) {
+      const combined = "Original note\n\nNew thought";
+      expect(screen.getByRole("textbox")).toHaveProperty("value", combined);
+      mocks.patchFavorite.mockResolvedValue({ favorite: { ...savedAccess, note: combined } });
+      fireEvent.click(screen.getByRole("button", { name: "Save note" }));
+      await waitFor(() => expect(mocks.patchFavorite).toHaveBeenCalledExactlyOnceWith("existing", { note: combined }));
+    } else {
+      expect(screen.getByText("Original note")).toBeTruthy();
+    }
+  });
+
+  it("keeps a stale pin separate from a current selection at the same offsets", async () => {
+    mocks.user = { id: "reader" };
+    mocks.listFavorites.mockResolvedValue([{ ...savedAccess, context: { ...savedAccess.context, quote: "Wrong quote." } }]);
+    mocks.upsertFavorite.mockImplementation(savedExcerpt);
+    renderReader("/agreements/A");
+    const saved = await screen.findByRole("button", { name: "Saved excerpts (1)" });
+    fireEvent.click(saved);
+    fireEvent.click(await screen.findByRole("button", { name: "Pin to top" }));
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(document.activeElement).toBe(saved));
+    selectReaderText();
+    fireEvent.click(await screen.findByRole("button", { name: "Pin to top" }));
+    const pins = within(screen.getByRole("region", { name: "Pinned excerpts" }));
+    expect(pins.getByText("Wrong quote.")).toBeTruthy();
+    expect(pins.getByText("Access text.")).toBeTruthy();
+    fireEvent.click(pins.getByRole("button", { name: "Save pinned excerpt" }));
+    expect(screen.getByRole("blockquote").textContent).toBe("Access text.");
+    fireEvent.click(screen.getByRole("button", { name: "Save excerpt" }));
+    const both = await screen.findByRole("button", { name: "Saved excerpts (2)" });
+    const input = mocks.upsertFavorite.mock.calls[0][0];
+    expect(input.item_uuid).not.toBe(savedAccess.item_uuid);
+    expect(input.context).toMatchObject(savedAccess.context);
+    expect(mocks.patchFavorite).not.toHaveBeenCalled();
+    fireEvent.click(both);
+    const list = within(await screen.findByRole("dialog", { name: "Saved in this agreement" }));
+    const stale = within(list.getByText("Wrong quote.").closest("li")!);
+    fireEvent.click(stale.getByRole("button", { name: "Unpin from top" }));
+    expect(pins.queryByText("Wrong quote.")).toBeNull();
+    expect(pins.getByText("Access text.")).toBeTruthy();
+  });
+
+  it("opens the confirmed pin and its note even when the list cannot refresh", async () => {
+    mocks.user = { id: "user1" };
+    mocks.listFavorites.mockResolvedValue([{ id: "other", item_uuid: "old", agreement_uuid: "A", context: { quote: "Other" } }]);
+    mocks.upsertFavorite.mockImplementation(async input => {
+      mocks.listFavorites.mockRejectedValue(new Error("offline"));
+      return savedExcerpt(input);
+    });
+    const { client } = renderReader("/agreements/A");
+    await screen.findByRole("button", { name: "Saved excerpts (1)" });
+    selectReaderText();
+    fireEvent.click(await screen.findByRole("button", { name: "Pin to top" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save pinned excerpt" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Check the filing" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save excerpt" }));
+    await screen.findByRole("button", { name: "Saved excerpts (2)" });
+    const queryKey = [...keys.favorites.excerpts("user1"), "A"];
+    await act(async () => { await client.refetchQueries({ queryKey }); });
+    await screen.findByRole("button", { name: "Couldn’t load saved excerpts" });
+    fireEvent.click(screen.getByRole("button", { name: "View saved excerpt" }));
+    expect(await screen.findByText("Check the filing")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Save excerpt" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Edit note" }));
+    expect(screen.getByRole("textbox")).toHaveProperty("value", "Check the filing");
+    mocks.patchFavorite.mockResolvedValue({ favorite: { note: "Revised" } });
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Revised" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save note" }));
+    await screen.findByText("Revised");
+    expect(mocks.patchFavorite).toHaveBeenCalledExactlyOnceWith("fav", { note: "Revised" });
+    expect(mocks.upsertFavorite).toHaveBeenCalledOnce();
+    expect(client.getQueryData(queryKey)).toMatchObject([
+      { id: "fav", note: "Revised", agreement_uuid: "A" }, { id: "other" },
+    ]);
+    expect(client.getQueryData(keys.favorites.excerpts("user1"))).toBeUndefined();
+  });
+
+  it("keeps saves local while the first list is unavailable and retries without another write", async () => {
+    mocks.user = { id: "user1" };
+    mocks.listFavorites.mockRejectedValue(new Error("offline"));
+    let resume!: () => void;
+    mocks.upsertFavorite.mockImplementation(async input => {
+      mocks.listFavorites.mockReturnValue(new Promise((_resolve, reject) => {
+        resume = () => reject(new Error("offline"));
+      }));
+      return savedExcerpt(input);
+    });
+    const { client } = renderReader("/agreements/A");
+    await screen.findByRole("button", { name: "Couldn’t load saved excerpts" });
+    selectReaderText();
+    fireEvent.click(await screen.findByRole("button", { name: "Pin to top" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save pinned excerpt" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Do not lose this" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save excerpt" }));
+    fireEvent.click(await screen.findByRole("button", { name: "View saved excerpt" }));
+    expect(await screen.findByText("Do not lose this")).toBeTruthy();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    await act(async () => resume());
+    const retry = await screen.findByRole("button", { name: "Retry" });
+    expect(client.getQueryData([...keys.favorites.excerpts("user1"), "A"])).toBeUndefined();
+    mocks.listFavorites.mockResolvedValue([{ ...mocks.upsertFavorite.mock.calls[0][0], id: "fav", agreement_uuid: "A" }]);
+    fireEvent.click(retry);
+    expect(await screen.findByRole("button", { name: "Edit note" })).toBeTruthy();
+    expect(mocks.upsertFavorite).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a late save out of another account’s pins and saved excerpts", async () => {
+    mocks.user = { id: "user1" };
+    let finish!: () => void;
+    mocks.upsertFavorite.mockImplementation(input => new Promise(resolve => {
+      finish = () => resolve(savedExcerpt(input));
+    }));
+    const { client, rerenderWithFocus } = renderReader("/agreements/A");
+    await documentRendered();
+    selectReaderText();
+    fireEvent.click(await screen.findByRole("button", { name: "Pin to top" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save pinned excerpt" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Private note" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save excerpt" }));
+    mocks.user = { id: "user2" };
+    rerenderWithFocus();
+    const queryKey = [...keys.favorites.excerpts("user2"), "A"];
+    await waitFor(() => expect(client.getQueryData(queryKey)).toEqual([]));
+    await act(async () => finish());
+    expect(client.getQueryData(queryKey)).toEqual([]);
+    expect(screen.queryByText("Private note")).toBeNull();
+    expect(screen.queryByRole("button", { name: "View saved excerpt" })).toBeNull();
+    selectReaderText();
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    expect(screen.getByRole("textbox", { name: "Note (optional)" })).toHaveProperty("value", "");
+  });
+
   it("saves from the note with Enter, leaving Shift+Enter and composition to the editor", async () => {
     mocks.user = { id: "user1" };
-    mocks.upsertFavorite.mockResolvedValue({});
+    mocks.upsertFavorite.mockImplementation(savedExcerpt);
     renderReader("/agreements/A");
     await documentRendered();
     selectReaderText();
@@ -677,7 +1008,7 @@ describe("AgreementReader excerpts", () => {
 
   it("keeps the source, note and selection ID when retrying a failed save", async () => {
     mocks.user = { id: "user1" };
-    mocks.upsertFavorite.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({});
+    mocks.upsertFavorite.mockRejectedValueOnce(new Error("offline")).mockImplementation(savedExcerpt);
     renderReader("/agreements/A");
     await documentRendered();
     selectReaderText();
@@ -710,6 +1041,77 @@ describe("AgreementReader excerpts", () => {
 });
 
 describe("AgreementReader definition previews", () => {
+  it.each([false, true])("uses one tab stop, arrow navigation and keyboard dismissal (mobile=%s)", async mobile => {
+    if (mobile) vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("max-width"), addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }));
+    mocks.useReaderIndex.mockReturnValue({
+      ...INDEX,
+      terms: [...INDEX.terms, {
+        id: 2, term: "Buyer", confidence: "high", decls: [{ anchor: { s: "s53", t: 1 }, span: [10, 15] }],
+      }],
+      uses: { ...INDEX.uses, "s53/1": [[10, 15, 2]] },
+    } satisfies ReaderIndex);
+    renderReader("/agreements/A");
+    const first = await screen.findByRole("button", { name: "Company" });
+    const second = screen.getByRole("button", { name: "Buyer" });
+    expect(first.tabIndex).toBe(0);
+    expect(second.tabIndex).toBe(-1);
+    act(() => first.focus());
+    expect(fireEvent.keyDown(first, { key: "ArrowRight", shiftKey: true })).toBe(true);
+    expect(document.activeElement).toBe(first);
+    fireEvent.keyDown(first, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(second);
+    expect(second.tabIndex).toBe(0);
+    expect(first.tabIndex).toBe(-1);
+    if (!mobile) {
+      // The pointer can already be resting on the keyboard target.
+      vi.useFakeTimers();
+      try {
+        fireEvent.pointerOver(second, { pointerType: "mouse" });
+        act(() => { vi.advanceTimersByTime(750); });
+      } finally {
+        vi.useRealTimers();
+      }
+      expect(screen.getByRole("dialog", { name: "Buyer" })).toBeTruthy();
+      expect(document.activeElement).toBe(second);
+    }
+    expect(fireEvent.keyDown(second, { key: "Enter" })).toBe(false);
+    const card = await screen.findByRole("dialog", { name: "Buyer" });
+    expect(within(card).getByRole("button", { name: "Go to definition" })).toBeTruthy();
+    await waitFor(() => expect(card.contains(document.activeElement)).toBe(true));
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await waitFor(() => expect(document.activeElement).toBe(second));
+    fireEvent.keyDown(second, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(first);
+    expect(fireEvent.keyDown(first, { key: " " })).toBe(false);
+    await screen.findByRole("dialog", { name: "Company" });
+  });
+
+  it("keeps term text selectable and restores keyboard access after Find", async () => {
+    mocks.user = { id: "reader" };
+    storeNewExcerpts();
+    renderReader("/agreements/A");
+    const term = await screen.findByRole("button", { name: "Company" });
+    fireEvent.pointerDown(term, { button: 0 });
+    window.getSelection()!.selectAllChildren(term);
+    fireEvent.pointerUp(term, { clientX: 200, clientY: 300 });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save excerpt" }));
+    await screen.findByRole("button", { name: "Saved excerpts (1)" });
+    expect(mocks.upsertFavorite.mock.calls[0][0].context).toMatchObject({
+      quote: "Company",
+      location: { start: { key: "s52/1", offset: 8 }, end: { key: "s52/1", offset: 15 } },
+    });
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    const input = await screen.findByRole("searchbox", { name: "Find in agreement" });
+    fireEvent.change(input, { target: { value: "Company" } });
+    await screen.findByText("1 of 1");
+    expect(document.querySelector("mark[data-find-hit]")?.textContent).toBe("Company");
+    fireEvent.keyDown(input, { key: "Escape" });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Company" }).tabIndex).toBe(0));
+  });
+
   it("ignores passing hovers, waits for a deliberate hover and responds to clicks immediately", async () => {
     renderReader("/agreements/A");
     const term = await screen.findByText("Company");
@@ -739,6 +1141,77 @@ describe("AgreementReader definition previews", () => {
 });
 
 describe("AgreementReader deep links", () => {
+  it("keeps the outline destination in the sign-in link for redacted text", async () => {
+    mocks.redacted = true;
+    const path = "/agreements/A?focusSectionUuid=s53#s5.2(c)";
+    renderReader(path, "s53");
+    await documentRendered();
+    const link = screen.getByRole<HTMLAnchorElement>("link", { name: "Sign in" });
+    expect(link.pathname).toBe("/login");
+    expect(new URL(link.href).searchParams.get("next")).toBe(path);
+  });
+
+  function enterReader({ replace = false, hash = "", focus, excerpt }: {
+    replace?: boolean;
+    hash?: string;
+    focus?: string;
+    excerpt?: string;
+  }) {
+    window.scrollY = 350;
+    render(
+      <MemoryRouter initialEntries={["/search?mode=transactions"]}>
+        <QueryClientProvider client={new QueryClient()}>
+          <main id="main-content" tabIndex={-1}>
+            <Routes>
+              <Route path="/search" element={
+                <Navigate to={`/agreements/A${hash}`} replace={replace} state={{ readerExcerpt: excerpt }} />
+              } />
+              <Route path="/agreements/A" element={<AgreementReader agreementUuid="A" focusSectionUuid={focus} />} />
+            </Routes>
+          </main>
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+  }
+
+  it.each([true, false])("opens an untargeted deal at the top and focuses main (replace=%s)", async (replace) => {
+    enterReader({ replace });
+    await documentRendered();
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 0, left: 0, behavior: "instant" });
+    expect(document.activeElement).toBe(screen.getByRole("main"));
+  });
+
+  it("leaves an untargeted history arrival to the browser", async () => {
+    window.scrollY = 350;
+    renderReader("/agreements/A");
+    await documentRendered();
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it("does not reset scroll while waiting for a saved excerpt", async () => {
+    enterReader({ excerpt: "8" });
+    await documentRendered();
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it("leaves a targeted arrival to the section jump", async () => {
+    enterReader({ focus: "s53" });
+    await documentRendered();
+    await waitFor(() => expect(scrollTops()).toEqual([350 + TOPS.s53 - LANDING_OFFSET]));
+  });
+
+  it.each([
+    { replace: true, focus: "s53" },
+    { replace: false, focus: "s53" },
+    { replace: false, focus: undefined },
+  ])("follows the arrival hash (replace=$replace, focus=$focus)", async ({ replace, focus }) => {
+    enterReader({ replace, hash: "#s5.2(c)", focus });
+    await documentRendered();
+    await waitFor(() => expect(scrollTops()).toContain(350 + TOPS["s52/1"] - LANDING_OFFSET));
+    await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    expect(scrollTops()).toEqual([350 + TOPS["s52/1"] - LANDING_OFFSET]);
+  });
+
   it("does not reserve space for the site navigation when the reader pins at zero", async () => {
     const css = document.createElement("style");
     css.textContent = "header { top: 0px; }";
@@ -839,6 +1312,7 @@ describe("AgreementReader cross-references", () => {
         behavior: "smooth",
       }),
     );
+    expect(scrollTops()).not.toContain(0);
 
     scrollTo.mockClear();
     fireEvent.click(screen.getByRole("button", { name: "Back to Section 1.1" }));
@@ -850,6 +1324,32 @@ describe("AgreementReader cross-references", () => {
 });
 
 describe("AgreementReader match stepping", () => {
+  it.each(["s53", undefined])("retries the first page of matches with focus %s", async (focus) => {
+    mocks.matchStatus = "error";
+    const { rerenderWithFocus } = renderReader("/agreements/A", focus, "/search?standard_id=x");
+    await documentRendered();
+    const strip = screen.getByRole("region", { name: "Search matches in this agreement" });
+    expect(strip.textContent).toContain("Couldn’t load matches");
+    const retry = within(strip).getByRole("button", { name: "Retry loading matches" });
+    retry.focus();
+    fireEvent.click(retry);
+    expect(mocks.refetchMatches).toHaveBeenCalledOnce();
+    expect(mocks.fetchNextPage).not.toHaveBeenCalled();
+
+    mocks.matchStatus = "loading";
+    rerenderWithFocus(focus);
+    expect(strip.textContent).toContain("Loading matches");
+    expect(document.activeElement).toBe(retry);
+    fireEvent.click(retry);
+    expect(mocks.refetchMatches).toHaveBeenCalledOnce();
+
+    mocks.matchStatus = "idle";
+    mocks.matches = { sectionUuids: ["s53", "s1"] };
+    rerenderWithFocus(focus);
+    expect(strip.textContent).toContain(focus ? "2 of 2" : "2 sections");
+    expect(document.activeElement).toBe(within(strip).getByRole("button", { name: "Next matched section" }));
+  });
+
   it("carries a phrase across a live cross-reference before the scoped search finishes", async () => {
     renderReader("/agreements/A", "s1", "/search?q=used+in+Section+5.2+terms");
     await documentRendered();
@@ -998,6 +1498,118 @@ describe("AgreementReader match stepping", () => {
 });
 
 describe("AgreementReader reading tools", () => {
+  it("labels the acquirer of a canceled deal without implying it closed", async () => {
+    renderReader("/agreements/A");
+    await documentRendered();
+    expect(screen.getByText("Cancelled")).toBeTruthy();
+    expect(screen.getByText("Acquirer: Buyer Inc")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1 }).title).toBe("Acme Corp, Acquirer: Buyer Inc");
+    const tooltip = screen.getByTitle("Acquirer: Buyer Inc");
+    expect(within(tooltip).getByText("Acquirer:")).toBeTruthy();
+  });
+
+  async function toggleBodyOnly() {
+    fireEvent.pointerDown(screen.getByRole("button", { name: "More options" }), { button: 0 });
+    fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Show body only" }));
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  }
+
+  it("keeps Contents and Find aligned with the visible document when toggling body only", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("min-width"),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    renderReader("/agreements/A", "s52");
+    await documentRendered();
+    const panel = within(screen.getByRole("complementary", { name: "Contents" }));
+    const front = { name: "Go to section: Front Matter" };
+    expect(panel.getByRole("button", front)).toBeTruthy();
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    const input = await screen.findByRole("searchbox", { name: "Find in agreement" });
+    fireEvent.change(input, { target: { value: "consideration" } });
+    await screen.findByText("1 of 1");
+
+    await toggleBodyOnly();
+    expect(panel.queryByRole("button", front)).toBeNull();
+    expect(panel.queryByRole("button", { name: "Go to section: Body" })).toBeNull();
+    await screen.findByText("No results");
+    const destination = panel.getByRole("button", { name: "Go to section: Section 5.3 Access" });
+    fireEvent.click(destination);
+    expect(destination.getAttribute("aria-current")).toBe("true");
+    expect(scrollTops().at(-1)).toBe(TOPS.s53 - LANDING_OFFSET);
+
+    await toggleBodyOnly();
+    expect(panel.getByRole("button", front)).toBeTruthy();
+    await screen.findByText("1 of 1");
+    fireEvent.click(panel.getByRole("button", { name: "Hide contents" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Contents" }));
+  });
+
+  it.each([375, 820])("browses another article in Contents before jumping at %i px", async (width) => {
+    vi.stubGlobal("innerWidth", width);
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("max-width") && width < 768,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    renderReader("/agreements/A", "s1");
+    await documentRendered();
+    await waitFor(() => expect(scrollTops().at(-1)).toBe(TOPS.s1 - LANDING_OFFSET));
+    const trigger = screen.getByRole("button", { name: "Contents" });
+    const openContents = async () => {
+      fireEvent.click(trigger);
+      return within(await screen.findByRole("dialog", { name: "Contents" }));
+    };
+    const sheet = await openContents();
+    const toggle = sheet.getByRole("button", { name: "Expand ARTICLE V COVENANTS" });
+    toggle.focus();
+    fireEvent.click(toggle);
+    expect(document.activeElement).toBe(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(scrollTops().at(-1)).toBe(TOPS.s1 - LANDING_OFFSET);
+    fireEvent.click(sheet.getByRole("button", { name: "Go to section: Section 5.3 Access" }));
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+    expect(scrollTops().at(-1)).toBe(TOPS.s53 - LANDING_OFFSET);
+
+    const reopened = await openContents();
+    fireEvent.click(reopened.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+    expect(scrollTops().at(-1)).toBe(TOPS.s53 - LANDING_OFFSET);
+  });
+
+  it("exposes section actions without hover on a touch tablet", async () => {
+    vi.stubGlobal("innerWidth", 820);
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(hover: none)",
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    renderReader("/agreements/A");
+    await documentRendered();
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Section 1.1 Definitions" }));
+    expect(await screen.findByRole("button", { name: "Copy text of Section 1.1 Definitions" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copy link to Section 1.1 Definitions" })).toBeTruthy();
+  });
+
+  it("lets mobile readers jump from the body-only Contents sheet", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("max-width"),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    renderReader("/agreements/A", "s52");
+    await documentRendered();
+    await toggleBodyOnly();
+    fireEvent.click(screen.getByRole("button", { name: "Contents" }));
+    const sheet = within(await screen.findByRole("dialog", { name: "Contents" }));
+    expect(sheet.queryByRole("button", { name: "Go to section: Front Matter" })).toBeNull();
+    fireEvent.click(sheet.getByRole("button", { name: "Go to section: Section 5.3 Access" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Contents" })).toBeNull());
+    expect(scrollTops().at(-1)).toBe(TOPS.s53 - LANDING_OFFSET);
+  });
+
   it("keeps the options menu open across preference changes until dismissed", async () => {
     renderReader("/agreements/A");
     await documentRendered();

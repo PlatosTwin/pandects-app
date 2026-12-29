@@ -113,6 +113,9 @@ export function TaxClauseResultsList({
                       itemUuid={result.clause_uuid}
                       context={{
                         agreement_uuid: result.agreement_uuid,
+                        section_uuid: result.section_uuid,
+                        anchor_label: result.anchor_label,
+                        clause_type_label: primary,
                         target: result.target,
                         acquirer: result.acquirer,
                       }}

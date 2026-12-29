@@ -7,6 +7,7 @@ import {
   formatTextValue,
 } from "@/lib/format-utils";
 import { formatIndustry } from "@/lib/naics";
+import { PE_LABELS } from "@/lib/private-equity";
 
 /** Every metadata field, for the Deal details panel. */
 export function dealMetadata(agreement: Agreement): Array<{ label: string; value: string }> {
@@ -32,8 +33,8 @@ export function dealMetadata(agreement: Agreement): Array<{ label: string; value
     { label: "Value", value: formatCompactCurrencyValue(agreement.transaction_price_total) },
     { label: "Target industry", value: formatTextValue(targetIndustryDisplay) },
     { label: "Acquirer industry", value: formatTextValue(acquirerIndustryDisplay) },
-    { label: "Target PE", value: formatBooleanValue(agreement.target_pe) },
-    { label: "Acquirer PE", value: formatBooleanValue(agreement.acquirer_pe) },
+    { label: PE_LABELS.target_pe, value: formatBooleanValue(agreement.target_pe) },
+    { label: PE_LABELS.acquirer_pe, value: formatBooleanValue(agreement.acquirer_pe) },
   ];
 }
 

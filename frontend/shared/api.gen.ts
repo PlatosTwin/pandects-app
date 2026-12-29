@@ -1346,12 +1346,12 @@ export interface components {
             deal_type?: string | null;
             purpose?: string | null;
             /**
-             * @description 1 when PE-backed, 0 when not; null when unknown.
+             * @description A named private equity buyout sponsor holds a majority stake in the target or controls it. Values are 1 for yes, 0 for no, and null for unknown.
              * @enum {integer|null}
              */
             target_pe?: 0 | 1 | null;
             /**
-             * @description 1 when PE-backed, 0 when not; null when unknown.
+             * @description The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Values are 1 for yes, 0 for no, and null for unknown.
              * @enum {integer|null}
              */
             acquirer_pe?: 0 | 1 | null;
@@ -1438,12 +1438,12 @@ export interface components {
             deal_type: string | null;
             purpose: string | null;
             /**
-             * @description 1 when PE-backed, 0 when not; null when unknown.
+             * @description A named private equity buyout sponsor holds a majority stake in the target or controls it. Values are 1 for yes, 0 for no, and null for unknown.
              * @enum {integer|null}
              */
             target_pe: 0 | 1 | null;
             /**
-             * @description 1 when PE-backed, 0 when not; null when unknown.
+             * @description The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Values are 1 for yes, 0 for no, and null for unknown.
              * @enum {integer|null}
              */
             acquirer_pe: 0 | 1 | null;
@@ -1465,9 +1465,9 @@ export interface components {
             /** @description NAICS description of `acquirer_industry`. A code with no catalog entry of its own rolls up to its 2-digit sector; null when the value cannot be resolved. */
             acquirer_industry_label?: string | null;
             agreement_uuid: string;
-            year: number;
-            target: string;
-            acquirer: string;
+            year: number | null;
+            target: string | null;
+            acquirer: string | null;
             filing_date: string | null;
             prob_filing: number | null;
             filing_company_name: string | null;
@@ -1492,12 +1492,12 @@ export interface components {
             deal_type: string | null;
             purpose: string | null;
             /**
-             * @description 1 when PE-backed, 0 when not; null when unknown.
+             * @description A named private equity buyout sponsor holds a majority stake in the target or controls it. Values are 1 for yes, 0 for no, and null for unknown.
              * @enum {integer|null}
              */
             target_pe: 0 | 1 | null;
             /**
-             * @description 1 when PE-backed, 0 when not; null when unknown.
+             * @description The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Values are 1 for yes, 0 for no, and null for unknown.
              * @enum {integer|null}
              */
             acquirer_pe: 0 | 1 | null;
@@ -1722,12 +1722,12 @@ export interface components {
             deal_type: string | null;
             purpose: string | null;
             /**
-             * @description 1 when PE-backed, 0 when not; null when unknown.
+             * @description A named private equity buyout sponsor holds a majority stake in the target or controls it. Values are 1 for yes, 0 for no, and null for unknown.
              * @enum {integer|null}
              */
             target_pe: 0 | 1 | null;
             /**
-             * @description 1 when PE-backed, 0 when not; null when unknown.
+             * @description The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Values are 1 for yes, 0 for no, and null for unknown.
              * @enum {integer|null}
              */
             acquirer_pe: 0 | 1 | null;
@@ -2507,7 +2507,9 @@ export interface operations {
                 attitude?: string[];
                 deal_type?: string[];
                 purpose?: string[];
+                /** @description A named private equity buyout sponsor holds a majority stake in the target or controls it. Both "true" and "false" exclude unknown values. */
                 target_pe?: ("true" | "false")[];
+                /** @description The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Both "true" and "false" exclude unknown values. */
                 acquirer_pe?: ("true" | "false")[];
                 /** @description Additional agreement metadata fields to include in each result under `results[].metadata`. Repeat query key for multiple values. */
                 metadata?: ("filing_date" | "prob_filing" | "filing_company_name" | "filing_company_cik" | "form_type" | "exhibit_type" | "transaction_price_total" | "transaction_price_stock" | "transaction_price_cash" | "transaction_price_assets" | "transaction_price_rollover" | "transaction_price_buyer_owned" | "transaction_consideration" | "target_type" | "acquirer_type" | "target_industry" | "acquirer_industry" | "announce_date" | "close_date" | "deal_status" | "attitude" | "deal_type" | "purpose" | "target_pe" | "acquirer_pe" | "url")[];
@@ -2590,7 +2592,9 @@ export interface operations {
                 attitude?: string[];
                 deal_type?: string[];
                 purpose?: string[];
+                /** @description A named private equity buyout sponsor holds a majority stake in the target or controls it. Both "true" and "false" exclude unknown values. */
                 target_pe?: ("true" | "false")[];
+                /** @description The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Both "true" and "false" exclude unknown values. */
                 acquirer_pe?: ("true" | "false")[];
                 agreement_uuid?: string | null;
                 section_uuid?: string | null;
@@ -2793,7 +2797,9 @@ export interface operations {
                 attitude?: string[];
                 deal_type?: string[];
                 purpose?: string[];
+                /** @description A named private equity buyout sponsor holds a majority stake in the target or controls it. Both "true" and "false" exclude unknown values. */
                 target_pe?: ("true" | "false")[];
+                /** @description The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Both "true" and "false" exclude unknown values. */
                 acquirer_pe?: ("true" | "false")[];
                 agreement_uuid?: string | null;
                 section_uuid?: string | null;
@@ -2861,7 +2867,9 @@ export interface operations {
                 attitude?: string[];
                 deal_type?: string[];
                 purpose?: string[];
+                /** @description A named private equity buyout sponsor holds a majority stake in the target or controls it. Both "true" and "false" exclude unknown values. */
                 target_pe?: ("true" | "false")[];
+                /** @description The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Both "true" and "false" exclude unknown values. */
                 acquirer_pe?: ("true" | "false")[];
                 /** @description Filter to one agreement UUID. */
                 agreement_uuid?: string | null;

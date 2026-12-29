@@ -54,3 +54,25 @@ export function ConfirmDeleteDialog({
     </AlertDialog>
   );
 }
+
+export function ConfirmFavoriteRemoval({
+  excerpt = false,
+  ...actions
+}: {
+  excerpt?: boolean;
+  onOpenChange: (open: boolean) => void;
+  pending: boolean;
+  onConfirm: () => void;
+}) {
+  return (
+    <ConfirmDeleteDialog
+      open
+      title={excerpt ? "Remove this excerpt?" : "Remove this favorite?"}
+      description={excerpt
+        ? "This also removes the passage and its note from Saved excerpts."
+        : "This removes the favorite from all projects and deletes its note and tag assignments."}
+      confirmLabel={excerpt ? "Remove excerpt" : "Remove from favorites"}
+      {...actions}
+    />
+  );
+}

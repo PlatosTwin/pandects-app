@@ -59,10 +59,9 @@ groups:
 
   - name: Search denormalizations
     description: >-
-      Precomputed tables that power section search in the app and API. They
-      duplicate agreement metadata per section so searches can filter without
-      joins; if you are doing your own analysis, prefer joining the source
-      tables directly.
+      These tables power section search in the app and API. To count searchable
+      sections, join `latest_sections_search` to `agreement_index_summary`
+      on `agreement_uuid`. The index alone can include ineligible agreements.
     tables: [latest_sections_search, latest_sections_search_standard_ids]
 
   - name: Counsel
@@ -134,8 +133,8 @@ tables:
       transaction_consideration: Form of consideration paid to target holders.
       target_type: Whether the target is a public or private company.
       acquirer_type: Whether the acquirer is a public or private company.
-      target_industry: Industry label for the target.
-      acquirer_industry: Industry label for the acquirer.
+      target_industry: NAICS industry code for the target.
+      acquirer_industry: NAICS industry code for the acquirer.
       announce_date: Date the deal was publicly announced.
       close_date: Date the deal closed, if it completed.
       deal_status: Deal outcome to date.
@@ -224,8 +223,9 @@ tables:
       filing into structured XML (articles, sections, sub-clauses); re-runs
       produce new versions rather than overwriting. The bulk dump holds only
       each agreement's latest version (`latest = 1`), whether verified or not;
-      superseded versions are not included. Filter on `status = 'verified'`
-      for the current public text of an agreement.
+      superseded versions are not included. To select the text available
+      through the API, join `xml` to `agreement_index_summary` on
+      `agreement_uuid`. XML verification alone does not establish eligibility.
     columns:
       agreement_uuid: Agreement this XML conversion belongs to (composite PK with `version`).
       xml: >-
@@ -458,10 +458,9 @@ tables:
 
   latest_sections_search:
     description: >-
-      Denormalized search index: one row per section of the latest verified
-      XML of each public agreement, with the deal metadata from `agreements`
-      copied onto every row so searches can filter without joins. Metadata
-      columns have the same meaning as their `agreements` counterparts.
+      One row per section when the latest XML is verified, with deal metadata
+      copied from `agreements`. Join to `agreement_index_summary` on
+      `agreement_uuid` to apply the API's agreement eligibility rules.
     columns:
       section_uuid: Primary key; the `sections.section_uuid` this row mirrors.
       agreement_uuid: Agreement the section belongs to.
@@ -571,7 +570,7 @@ tables:
       count_sections: Number of sections across those agreements.
       count_distinct_acquirer: Distinct acquirer names in this bucket.
       count_distinct_target: Distinct target names in this bucket.
-      sum_transaction_value_total: Sum of total transaction values, in USD.
+      sum_transaction_value_total: Sum of reported values in USD. Several agreements can report the same deal value.
       count_verified: Number of verified agreements in this bucket.
 
   agreement_overview_summary:
@@ -585,7 +584,10 @@ tables:
       taxonomy_covered_sections: Number of sections with taxonomy labels.
 
   agreement_index_summary:
-    description: One row per public agreement, powering the agreement browse/index pages.
+    description: >-
+      One row per searchable agreement. The latest XML must be verified.
+      The index excludes invalid agreements and gated agreements that have
+      not passed agreement verification.
     columns:
       agreement_uuid: Primary key; the agreement.
       year: Filing year.
@@ -632,43 +634,47 @@ tables:
       count: Number of agreements at this stage for this year.
 
   agreement_deal_type_summary:
-    description: Deal counts by filing year and transaction structure.
+    description: Agreement counts by filing year and transaction structure.
     columns:
       year: Filing year.
       deal_type: Transaction structure.
       count: Number of agreements.
 
   agreement_target_industry_summary:
-    description: Deal count and total transaction value by filing year and target industry.
+    description: >-
+      Agreement counts and total reported values by filing year and target
+      industry code. The trends API combines codes with the same display
+      label within each year.
     columns:
       year: Filing year.
-      industry: Target industry label.
+      industry: Target NAICS code or Unspecified when missing.
       deal_count: Number of agreements.
-      total_transaction_value: Sum of total transaction values, in USD.
+      total_transaction_value: Sum of reported values in USD. Several agreements can report the same deal value.
 
   agreement_industry_pairing_summary:
     description: >-
-      Deal count and total transaction value for each (target industry,
-      acquirer industry) pairing.
+      Agreement counts and total reported values by target and acquirer
+      industry code. The trends API combines pairs with the same display labels.
     columns:
-      target_industry: Target industry label.
-      acquirer_industry: Acquirer industry label.
+      target_industry: Target NAICS code or Unspecified when missing.
+      acquirer_industry: Acquirer NAICS code or Unspecified when missing.
       deal_count: Number of agreements.
-      total_transaction_value: Sum of total transaction values, in USD.
+      total_transaction_value: Sum of reported values in USD. Several agreements can report the same deal value.
 
   agreement_ownership_mix_summary:
     description: >-
-      Deal count and total transaction value by filing year and target
+      Agreement count and total reported value by filing year and target
       ownership bucket.
     columns:
       year: Filing year.
       target_bucket: Target ownership bucket (public or private).
       deal_count: Number of agreements.
-      total_transaction_value: Sum of total transaction values, in USD.
+      total_transaction_value: Sum of reported values in USD. Several agreements can report the same deal value.
 
   agreement_ownership_deal_size_summary:
     description: >-
-      Transaction-value quartiles by filing year and target ownership bucket.
+      Quartiles of positive reported prices by filing year and target ownership
+      bucket. Counts include agreements without a reported price.
     columns:
       year: Filing year.
       target_bucket: Target ownership bucket (public or private).
@@ -679,7 +685,7 @@ tables:
 
   agreement_buyer_type_matrix_summary:
     description: >-
-      Deal count and median transaction value for each target ownership bucket
+      Agreement count and median positive transaction value for each target ownership bucket
       x buyer type cell.
     columns:
       target_bucket: Target ownership bucket (public or private).
@@ -689,15 +695,15 @@ tables:
 
   agreement_counsel_leaderboard_summary:
     description: >-
-      Counsel league table: deal count and total transaction value per law
-      firm, by side and filing year.
+      Agreement count and total reported value per law firm, by side and filing
+      year. Each firm gets full credit for an agreement it shares with other firms.
     columns:
       side: buy_side or sell_side.
       counsel_key: Normalized firm key (composite PK with `side` and `year`).
       counsel: Display name of the firm.
       year: Filing year.
-      deal_count: Number of deals the firm advised on.
-      total_transaction_value: Sum of total transaction values, in USD.
+      deal_count: Number of agreements the firm advised on.
+      total_transaction_value: Sum of reported values in USD. Several agreements can report the same deal value.
 
 # Documented relationships rendered as refs in the DBML / ER diagram.
 # Format: "child_table.column > parent_table.column" (many-to-one),

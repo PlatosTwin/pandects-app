@@ -13,6 +13,7 @@ from bulk_common import PUBLIC_DEV_BASE, R2_BUCKET_NAME
 
 _DATED_SQL = re.compile(r"public_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.sql\.gz")
 _BASE = f"{PUBLIC_DEV_BASE}/dumps/"
+_PUBLISHED_DUMPS = Path(__file__).resolve().parents[1] / "frontend/scripts/published-dumps.json"
 
 
 def checksum_line(digest: str, filename: str) -> bytes:
@@ -68,9 +69,7 @@ def verify_dated_dump(filename: str, expected: dict[str, Any] | None = None) -> 
     return manifest
 
 
-def verify_public_dumps(
-    client: Any, changelog_json: Path | None = None, snapshot_out: Path | None = None
-) -> None:
+def _dump_inventory(client: Any, *, incoming: str | None = None) -> tuple[dict[str, int], dict[str, str]]:
     # The public API listing can be cached, and several dumps predate the changelog.
     pages = client.get_paginator("list_objects_v2").paginate(Bucket=R2_BUCKET_NAME, Prefix="dumps/")
     sizes = {
@@ -78,6 +77,47 @@ def verify_public_dumps(
         for page in pages for obj in page.get("Contents", [])
         if obj["Key"].startswith("dumps/")
     }
+    # A complete dated release can disappear without leaving a manifest or
+    # checksum in the listing. Protect both the last alias and the inventory
+    # used by the next release, including downloads older than the changelog.
+    published_hashes: dict[str, str] = {}
+    for release in json.loads(_PUBLISHED_DUMPS.read_bytes()):
+        name = release["timestamp"] + ".sql.gz"
+        if not _DATED_SQL.fullmatch(name):
+            raise ValueError(f"Invalid dated dump name in {_PUBLISHED_DUMPS}: {name!r}")
+        if name != incoming and sizes.get(name) != release["size_bytes"]:
+            raise ValueError(
+                f"Missing or resized published download: dumps/{name}. "
+                "Restore it from the original release. See bulk/README.md (Failure recovery)."
+            )
+        published_hashes[name] = release["sha256"]
+    return sizes, published_hashes
+
+
+def preflight_public_dumps(client: Any, incoming: str) -> None:
+    """Stop a new publish if a prior upload left an incomplete dated download."""
+    if not _DATED_SQL.fullmatch(incoming):
+        raise ValueError(f"Invalid dated dump name {incoming!r}")
+    sizes, _ = _dump_inventory(client, incoming=incoming)
+    suffixes = ("", ".sha256", ".manifest.json")
+    dated = {
+        name.removesuffix(".sha256").removesuffix(".manifest.json")
+        for name in sizes if name.endswith((".sql.gz", ".sql.gz.sha256", ".sql.gz.manifest.json"))
+    }
+    # This upload supplies its own three files and replaces the rolling aliases.
+    for name in sorted(dated - {incoming, "latest.sql.gz"}):
+        incomplete = [name + suffix for suffix in suffixes if sizes.get(name + suffix, 0) <= 0]
+        if incomplete:
+            raise ValueError(
+                f"Incomplete prior upload. Missing or empty files in dumps/ include {', '.join(incomplete)}. "
+                "Restore them from the original release before publishing. See bulk/README.md (Failure recovery)."
+            )
+
+
+def verify_public_dumps(
+    client: Any, changelog_json: Path | None = None, snapshot_out: Path | None = None
+) -> None:
+    sizes, published_hashes = _dump_inventory(client)
     changelog = json.loads(_read("changelog.json"))
     if changelog_json is not None and changelog != json.loads(changelog_json.read_bytes()):
         raise ValueError("The public changelog differs from this release")
@@ -94,6 +134,8 @@ def verify_public_dumps(
         manifest = verify_dated_dump(name)
         if manifest["size_bytes"] != sizes[name]:
             raise ValueError(f"R2 size mismatch for {name}")
+        if name in published_hashes and manifest["sha256"] != published_hashes[name]:
+            raise ValueError(f"Manifest differs from the published checksum for {name}")
         manifests[name] = manifest
 
     releases = changelog["releases"]

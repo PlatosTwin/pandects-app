@@ -927,7 +927,8 @@ History: the reader first used the index behind a flag. The flag was on in devel
 - **Every range and anchor is checked before it is used.** Declarations and subsection anchors are checked too: the text at a subsection's anchor has to start like its outline title. Anonymous redaction can shift ordinals in a container that holds a section without a uuid, and a misaligned declaration then shows only where it is defined. A jump whose exact paragraph never renders lands on its section or region.
 - **Range checks in detail.** A cross-reference has to slice to exactly its printed text. A term use has to share all but its last two characters with the term, which covers plurals, possessives and singulars of plural terms. Anything that doesn't line up is dropped. A stale index, or an anonymous document whose ordinals moved, therefore loses underlines rather than drawing them on the wrong words.
 - **Terms.** Terms get a dotted underline. Low-confidence terms are hidden by default (decision 11.7), and the More menu offers Underline / Underline all / Off, remembered per browser.
-  - A 300 ms hover, or a click, opens one shared popover. It shows the definition excerpt, "Go to definition" and the use count.
+  - A 750 ms hover or a click opens one shared popover. It shows the definition excerpt, "Go to definition," and the use count.
+  - Tab reaches one underlined term. The arrow keys move between terms. Enter or Space opens the definition. Escape closes it and returns focus to the term.
   - On phones, a tap opens a bottom sheet.
   - A definition in redacted text shows "Defined in Section 1.1. Sign in to read it" (decision 11.1).
 - **Cross-references.** Resolved and section-fallback references are links, with a preview on hover or keyboard focus.
@@ -947,7 +948,6 @@ History: the reader first used the index behind a flag. The flag was on in devel
 
 **Known gaps:**
 
-- **Keyboard access to terms.** Term underlines are not tab stops, since thousands of them would swamp keyboard navigation. Keyboard users get the cross-reference links and their previews, but not term popovers.
 - **Attachments.** The outline has no attachment nodes until Phase 4 segments back matter, so Contents shows no exhibit level.
 - **Unlinked references.** Disclosure-schedule, external and unresolved references stay plain text.
 

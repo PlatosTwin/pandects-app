@@ -15,6 +15,7 @@ type ApiKeysCardProps = {
   apiKeysPending: boolean;
   setApiKeysPending: Dispatch<SetStateAction<boolean>>;
   reloadAccountData: () => Promise<void>;
+  keysLoaded: boolean;
   accountDataLoading: boolean;
   accountDataBootstrapping: boolean;
   accountWakeLoading: boolean;
@@ -31,6 +32,7 @@ export function ApiKeysCard({
   apiKeysPending,
   setApiKeysPending,
   reloadAccountData,
+  keysLoaded,
   accountDataLoading,
   accountDataBootstrapping,
   accountWakeLoading,
@@ -97,12 +99,16 @@ export function ApiKeysCard({
         </Alert>
       ) : accountDataError ? (
         <Alert className="mt-4" variant="destructive">
-          <AlertTitle as="h3">Account data unavailable</AlertTitle>
-          <AlertDescription>{accountDataError}</AlertDescription>
+          <AlertTitle as="h3">
+            {keysLoaded ? "Couldn’t refresh API keys" : "Account data unavailable"}
+          </AlertTitle>
+          <AlertDescription>
+            {accountDataError}{keysLoaded && " Showing the last known key list."}
+          </AlertDescription>
         </Alert>
       ) : null}
 
-      <div className="mt-4">
+      {(keysLoaded || accountDataBootstrapping) && <div className="mt-4">
         <div className="grid grid-cols-1 gap-4 wrap-anywhere md:hidden">
           {accountDataBootstrapping || accountWakeLoading ? (
             <div
@@ -341,7 +347,7 @@ export function ApiKeysCard({
             </section>
           ) : null}
         </div>
-      </div>
+      </div>}
     </section>
   );
 }

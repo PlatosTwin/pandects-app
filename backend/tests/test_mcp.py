@@ -1593,6 +1593,21 @@ class McpTests(McpFixtureCase):
                     self.assertEqual(error["code"], -32602)
                     self.assertIn(field, error["message"])
 
+    def test_counsel_filters_reject_blank_names_but_allow_empty_lists(self):
+        for tool in ("search_sections", "search_agreements", "list_agreements", "search_tax_clauses"):
+            fields = ["target_counsel", "acquirer_counsel"]
+            if tool in ("search_agreements", "list_agreements"):
+                fields.append("any_counsel")
+            with self.subTest(tool=tool, values=[]):
+                response = self._call_tool(tool, {key: [] for key in fields})
+                self.assertIn("result", response.get_json())
+            for field in fields:
+                for values in ([""], ["  "], ["Example LLP", ""]):
+                    with self.subTest(tool=tool, field=field, values=values):
+                        error = self._call_tool(tool, {field: values}).get_json()["error"]
+                        self.assertEqual(error["code"], -32602)
+                        self.assertIn(field, error["message"])
+
     def test_detail_tools_reject_blank_taxonomy_ids_including_mixed_lists(self):
         for tool, args, field in (
             ("list_agreement_sections", {"agreement_uuid": "a1"}, "standard_id"),
@@ -1747,6 +1762,33 @@ class McpTests(McpFixtureCase):
                     self.assertEqual(body["error"]["code"], -32602)
                     self.assertIn(field, body["error"]["message"])
                     self.assertIn("true, false", body["error"]["message"])
+
+    def test_pe_filters_exclude_unknown_values_in_rest_and_mcp(self):
+        def set_flags(value: int | None) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                for table in ("agreements", "latest_sections_search"):
+                    conn.execute(text(
+                        f"UPDATE {table} SET target_pe = :flag, acquirer_pe = :flag WHERE agreement_uuid = 'a1'"
+                    ), {"flag": value})
+
+        self.addCleanup(set_flags, 0)
+        set_flags(None)
+        for tool, path in (
+            ("search_agreements", "/v1/search/agreements"),
+            ("list_agreements", "/v1/agreements"),
+            ("search_sections", "/v1/sections"),
+            ("search_tax_clauses", "/v1/tax-clauses"),
+        ):
+            base = {"agreement_uuid": "a1"}
+            self.assertTrue(self.client.get(path, query_string=base).get_json()["results"])
+            self.assertTrue(self._call_tool(tool, base).get_json()["result"]["structuredContent"]["results"])
+            for field in ("target_pe", "acquirer_pe"):
+                for value in ("true", "false"):
+                    with self.subTest(tool=tool, field=field, value=value):
+                        rest = self.client.get(path, query_string={**base, field: value})
+                        mcp = self._call_tool(tool, {**base, field: [value]})
+                        self.assertEqual(rest.get_json()["results"], [])
+                        self.assertEqual(mcp.get_json()["result"]["structuredContent"]["results"], [])
 
     def test_unknown_price_bucket_is_an_invalid_argument_on_every_filter_tool(self):
         for tool_name in ("search_sections", "search_agreements", "list_agreements", "search_tax_clauses"):
@@ -2118,6 +2160,64 @@ class McpTests(McpFixtureCase):
                 self.assertEqual(batch["results"][0]["sections"], [])
                 self.assertEqual(batch["results"][1]["matched_section_count"], 1)
 
+    def test_agreement_taxonomy_search_rejects_only_pages_with_unserved_matches(self):
+        # Keep two current sections in a1. Only its superseded section matches 2.1.
+        def set_latest(version: int) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(text(
+                    "UPDATE xml SET latest = :latest WHERE agreement_uuid = 'a1' AND version = 1"
+                ), {"latest": int(version == 1)})
+                if version == 2:
+                    conn.execute(text(
+                        "INSERT INTO xml (agreement_uuid, xml, version, status, latest) "
+                        "VALUES ('a1', '<document/>', 2, 'verified', 1)"
+                    ))
+                else:
+                    conn.execute(text("DELETE FROM xml WHERE agreement_uuid = 'a1' AND version = 2"))
+                conn.execute(text(
+                    "UPDATE sections SET xml_version = :version WHERE agreement_uuid = 'a1' "
+                    "AND section_uuid != '00000000-0000-0000-0000-000000000003'"
+                ), {"version": version})
+
+        self.addCleanup(set_latest, 1)
+        set_latest(2)
+        for tool in ("list_agreements", "search_agreements"):
+            with self.subTest(tool=tool):
+                args = {"standard_id": ["2.1"], "page_size": 1, "sort_by": "year", "sort_dir": "desc"}
+                first = self._call_tool(tool, args).get_json()["result"]["structuredContent"]
+                self.assertEqual([row["agreement_uuid"] for row in first["results"]], ["a2"])
+                self.assertTrue(first["has_next"])
+                next_args = {"cursor": first["next_cursor"]} if tool == "list_agreements" else {"page": first["next_num"]}
+                second = self._call_tool(tool, {**args, **next_args}).get_json()
+                self.assertNotIn("result", second)
+                self.assertEqual(second["error"]["code"], -32004)
+                self.assertEqual(second["error"]["data"]["status_code"], 503)
+                self.assertTrue(second["error"]["data"]["retryable"])
+
+                # A current match is enough when the request accepts either label.
+                mixed = {"agreement_uuid": "a1", "standard_id": ["2.1", "s1"]}
+                current = self._call_tool(tool, mixed).get_json()["result"]["structuredContent"]
+                self.assertEqual(current["results"][0]["section_count"], 2)
+                scoped = {**mixed, "section_uuid": "00000000-0000-0000-0000-000000000003"}
+                self.assertEqual(self._call_tool(tool, scoped).get_json()["error"]["code"], -32004)
+
+    def test_agreement_label_must_match_the_indexed_parent(self):
+        def set_index_parent(parent: str) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(text(
+                    "UPDATE latest_sections_search SET agreement_uuid = :parent "
+                    "WHERE section_uuid = '00000000-0000-0000-0000-000000000001'"
+                ), {"parent": parent})
+
+        self.addCleanup(set_index_parent, "a1")
+        set_index_parent("a2")
+        for tool in ("search_agreements", "list_agreements"):
+            with self.subTest(tool=tool):
+                body = self._call_tool(tool, {"standard_id": ["s1"], "agreement_uuid": "a1"}).get_json()
+                self.assertNotIn("result", body)
+                self.assertEqual(body["error"]["code"], -32004)
+                self.assertTrue(body["error"]["data"]["retryable"])
+
     def test_section_lists_skip_unavailable_agreements(self):
         def update(sql: str) -> None:
             with self.app.app_context(), self.app_module.db.engine.begin() as conn:
@@ -2142,13 +2242,39 @@ class McpTests(McpFixtureCase):
                 self.assertEqual([row["agreement_uuid"] for row in batch["results"]], ["a2"])
                 self.assertEqual(batch["unresolved_agreement_uuids"], ["a1"])
 
-    def test_list_agreement_sections_unknown_agreement_is_not_found(self):
-        """An unknown agreement must not read as an agreement with zero sections.
+    def test_section_lists_resolve_served_agreements_with_no_sections(self):
+        def set_latest(latest: int) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(text("UPDATE xml SET latest = :latest WHERE agreement_uuid = 'a3'"), {"latest": latest})
 
-        Every retrievable agreement has at least one section, so an empty unfiltered
-        listing can only mean a bad UUID. Returning 200 with an empty page asserted an
-        absence that was never measured; get_agreement already 404s for the same UUID.
-        """
+        self.addCleanup(set_latest, 0)
+        set_latest(1)
+        client = McpClientHarness(self, scope="sections:search")
+        client.list_tools()
+        single = client.call_tool("list_agreement_sections", {"agreement_uuid": "a3", "page_size": 1})
+        self.assertEqual(single["results"], [])
+        self.assertEqual(single["total_agreement_sections"], 0)
+        self.assertEqual(single["returned_count"], 0)
+        self.assertEqual(single["total_count"], 0)
+        self.assertEqual(single["total_pages"], 0)
+        self.assertFalse(single["has_next"])
+        self.assertFalse(single["has_prev"])
+
+        batch = client.call_tool("list_agreement_sections_batch", {
+            "agreement_uuids": ["a3", "a4", "a1", "missing"], "standard_id": ["s1"],
+        })
+        self.assertEqual(batch["unresolved_agreement_uuids"], ["a4", "missing"])
+        self.assertEqual(batch["returned_agreement_count"], 2)
+        self.assertEqual(batch["total_section_count"], 1)
+        empty, populated = cast(list[dict[str, object]], batch["results"])
+        self.assertEqual(empty, {
+            "agreement_uuid": "a3", "sections": [], "total_agreement_sections": 0,
+            "section_count": 0, "matched_section_count": 0, "sections_truncated": False,
+        })
+        self.assertEqual(populated["agreement_uuid"], "a1")
+        self.assertEqual(populated["total_agreement_sections"], 3)
+
+    def test_list_agreement_sections_unknown_agreement_is_not_found(self):
         res = self._call_tool("list_agreement_sections", {"agreement_uuid": "nope"})
         self.assertEqual(res.status_code, 200)
         error = res.get_json()["error"]
@@ -2294,13 +2420,17 @@ class McpTests(McpFixtureCase):
         )
         self.addCleanup(
             run,
+            "UPDATE clauses SET xml_version = 1 WHERE agreement_uuid = 'a1' AND module = 'tax'",
             "DELETE FROM latest_sections_search_standard_ids WHERE standard_id = 'ma.old'",
             "DELETE FROM xml WHERE agreement_uuid = 'a1' AND version = 2",
             "UPDATE xml SET latest = 1, status = 'verified' WHERE agreement_uuid = 'a1' AND version = 1",
         )
-        for state in ("superseded", "unverified"):
+        for state in ("superseded", "stale parent section", "unverified"):
+            if state == "stale parent section":
+                run("UPDATE clauses SET xml_version = 2 WHERE agreement_uuid = 'a1' AND module = 'tax'")
             if state == "unverified":
                 run(
+                    "UPDATE clauses SET xml_version = 1 WHERE agreement_uuid = 'a1' AND module = 'tax'",
                     "UPDATE xml SET latest = 0 WHERE agreement_uuid = 'a1' AND version = 2",
                     "UPDATE xml SET latest = 1, status = NULL WHERE agreement_uuid = 'a1' AND version = 1",
                 )
@@ -2393,15 +2523,21 @@ class McpTests(McpFixtureCase):
             "INSERT INTO tax_clause_assignments (clause_uuid, standard_id, is_gold_label) "
             "VALUES ('clause-a1-2', 'tax.nav.reps', 1)",
         )
-        for flag, expected in (({}, 1), ({"include_rep_warranty": False}, 0)):
-            with self.subTest(flag=flag):
-                res = self._call_tool(
-                    "search_tax_clauses",
-                    {"tax_standard_id": ["tax.nav.reps"], **flag},
-                    scope="agreements:read",
-                )
-                payload = res.get_json()["result"]["structuredContent"]
-                self.assertEqual(payload["total_count"], expected)
+        for sid in ("tax.nav.reps", "TAX.NAV.REPS"):
+            for flag, expected in (({}, 1), ({"include_rep_warranty": False}, 0)):
+                with self.subTest(sid=sid, flag=flag):
+                    res = self._call_tool(
+                        "search_tax_clauses",
+                        {"tax_standard_id": [sid], **flag},
+                        scope="agreements:read",
+                    )
+                    payload = res.get_json()["result"]["structuredContent"]
+                    self.assertEqual(payload["total_count"], expected)
+                    self.assertNotIn("unrecognized_tax_standard_ids", payload["interpretation"])
+                    rest = self.app.test_client().get(
+                        "/v1/tax-clauses", query_string={"tax_standard_id": sid, **flag}
+                    )
+                    self.assertEqual(rest.get_json()["total_count"], expected)
 
     def test_suggest_clause_families_names_the_other_taxonomy(self):
         res = self._call_tool("suggest_clause_families", {"concept": "transfer taxes"})
@@ -2488,6 +2624,59 @@ class McpTests(McpFixtureCase):
         section_payload = section_filtered.get_json()["result"]["structuredContent"]
         self.assertEqual(section_payload["total_count"], 1)
         self.assertEqual(section_payload["clauses"][0]["clause_uuid"], "clause-a1-2")
+
+    def test_rest_and_mcp_combine_industry_codes_with_the_same_name(self):
+        from backend.services.taxonomy_service import clear_reference_caches
+
+        def remove_industry_rows() -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(text("DELETE FROM agreement_target_industry_summary WHERE industry IN ('22', '221', '229')"))
+                conn.execute(text("DELETE FROM agreement_industry_pairing_summary WHERE target_industry IN ('22', '221', '229')"))
+                conn.execute(text("DELETE FROM naics_sub_sectors WHERE sub_sector_code = 221"))
+                conn.execute(text("DELETE FROM naics_sectors WHERE sector_code = 22"))
+
+        clear_reference_caches()
+        self.addCleanup(clear_reference_caches)
+        self.addCleanup(remove_industry_rows)
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            conn.execute(text(
+                "INSERT INTO naics_sectors (super_sector, sector_group, sector_desc, sector_code) "
+                "VALUES ('Services', 'Utilities', 'Utilities', 22)"
+            ))
+            conn.execute(text(
+                "INSERT INTO naics_sub_sectors (sub_sector_desc, sub_sector_code, sector_code) "
+                "VALUES ('Utilities', 221, 22)"
+            ))
+            conn.execute(text(
+                "INSERT INTO agreement_target_industry_summary (year, industry, deal_count, total_transaction_value) "
+                "VALUES (2024, '22', 3, 600), (2025, '22', 7, 700.10), (2025, '221', 3, 300.20), "
+                "(2025, '229', 1, 50)"
+            ))
+            conn.execute(text(
+                "INSERT INTO agreement_industry_pairing_summary "
+                "(target_industry, acquirer_industry, deal_count, total_transaction_value) "
+                "VALUES ('22', '22', 4, 400.10), ('221', '221', 3, 300.20), ('22', '111', 6, 900), "
+                "('229', '229', 1, 50)"
+            ))
+
+        rest = self.client.get("/v1/agreement-trends").get_json()["industries"]
+        mcp = self._call_tool("get_agreement_trends", {
+            "sections": ["target_industries", "pairings"], "year_min": 2025,
+        }).get_json()["result"]["structuredContent"]["industries"]
+        annual = [
+            {"year": 2024, "industry": "Utilities", "deal_count": 3, "total_transaction_value": 600},
+            # 229 has no catalog entry in this fixture. Like agreement rows, it uses sector 22.
+            {"year": 2025, "industry": "Utilities", "deal_count": 11, "total_transaction_value": 1050.30},
+        ]
+        self.assertEqual([r for r in rest["target_industries_by_year"] if r["industry"] == "Utilities"], annual)
+        self.assertEqual(mcp["target_industries_by_year"], annual[1:])
+        self.assertEqual(rest["pairings"], mcp["pairings"])
+        self.assertEqual([r for r in rest["pairings"] if r["target_industry"] == "Utilities"], [
+            {"target_industry": "Utilities", "acquirer_industry": "Utilities",
+             "deal_count": 8, "total_transaction_value": 750.30},
+            {"target_industry": "Utilities", "acquirer_industry": "Crop Production",
+             "deal_count": 6, "total_transaction_value": 900},
+        ])
 
     def test_get_agreement_trends_year_filter(self):
         # Default: no window, 2020 fixture row present, no year_filter echoed.
@@ -2693,6 +2882,156 @@ class McpTests(McpFixtureCase):
         self.assertEqual(_extract_monetary_values("$2.5 M in escrow"), ["$2.5 M"])
         self.assertEqual(_extract_monetary_values("$50mm of debt"), ["$50mm"])
         self.assertEqual(_extract_monetary_values("5 million dollars"), ["5 million dollars"])
+
+    def test_monetary_extraction_keeps_currencies_and_scales_before_deduplication(self):
+        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation
+
+        values, truncated = _extract_monetary_values_with_truncation(
+            "C$5 million or US$5 million, plus C$5 million and a $1.25mn fee. "
+            "HK$5m, A$5M, U.S. $300,000, CAD $10.50 and NZ$1.5bn."
+        )
+        self.assertEqual(values, [
+            "C$5 million", "US$5 million", "$1.25mn", "HK$5m", "A$5M",
+            "U.S. $300,000", "CAD $10.50", "NZ$1.5bn",
+        ])
+        self.assertFalse(truncated)
+        # Never report the bare number or just its integer part for an unknown suffix.
+        self.assertEqual(
+            _extract_monetary_values_with_truncation("Pay us $4,000 or $1,234.56xyz."),
+            (["$4,000"], False),
+        )
+
+    def test_monetary_extraction_preserves_decimals_without_a_leading_zero(self):
+        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation
+
+        values, truncated = _extract_monetary_values_with_truncation(
+            "Par value $.01 per share. US $.50 million dollars plus .25 million dollars. "
+            "A fee of $.5mn and a separate $5mn fee."
+        )
+        self.assertEqual(values, ["$.01", "US $.50 million", ".25 million dollars", "$.5mn", "$5mn"])
+        self.assertFalse(truncated)
+
+    def test_monetary_extraction_keeps_grouped_amounts_across_line_breaks(self):
+        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation
+        from backend.services.snippets import extract_text_from_xml
+
+        source = extract_text_from_xml(
+            "<section>Pay $15,\n000,000 and $2\u00a0500\u00a0000.50, plus Cdn.$1.25 million. "
+            "A $500 payment, CDN. $500 and C $500 are separate. "
+            "The cap is 1 000 million dollars.</section>"
+        )
+        values, truncated = _extract_monetary_values_with_truncation(source)
+        self.assertEqual(values, [
+            "$15, 000,000", "$2 500 000.50", "Cdn.$1.25 million",
+            "$500", "CDN. $500", "C $500", "1 000 million dollars",
+        ])
+        self.assertFalse(truncated)
+        self.assertEqual(
+            _extract_monetary_values_with_truncation("$10, 000xyz or $1 500.25xyz."),
+            ([], False),
+        )
+        self.assertEqual(
+            _extract_monetary_values_with_truncation(
+                "$1,000, 500 shares and $5.50, 250 days after closing. In 2020, 5 million dollars."
+            ),
+            (["$1,000", "$5.50", "5 million dollars"], False),
+        )
+
+    def test_monetary_extraction_separates_grouped_quantities_and_dates(self):
+        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation as amounts
+
+        for quantity in (
+            "100,000 shares", "250,000,000 warrants", "125,000.50 units", "120 days",
+            "100 common shares", "150,000 Class A common shares", "200 restricted stock units",
+            "100 Series B preferred shares", "100, 000 common shares", "100 basis points", "120 business days",
+        ):
+            with self.subTest(quantity=quantity):
+                self.assertEqual(amounts(f"A fee of $2,000,000, {quantity} and 200 options."), (["$2,000,000"], False))
+        for date_text in ("In 2020", "As of March 30", "On SEPT. 15", "On May 1", "As of March 30, 2020"):
+            with self.subTest(date=date_text):
+                self.assertEqual(amounts(f"{date_text}, 150 million dollars were due."), (["150 million dollars"], False))
+        self.assertEqual(amounts("On March 30, 1, 500 million dollars."), (["1, 500 million dollars"], False))
+        self.assertEqual(amounts("$1,000, 100 common shares, and $25,000."), (["$1,000", "$25,000"], False))
+        self.assertEqual(amounts("A $1, 000 stock purchase price."), (["$1, 000"], False))
+        self.assertEqual(amounts("Pay $15, 000,000, 100 shares, and $5."), (["$15, 000,000", "$5"], False))
+        self.assertEqual(amounts("Pay $1250 and $2, 345,678.90."), (["$1250", "$2, 345,678.90"], False))
+
+    def test_money_groups_end_before_a_percentage_or_an_independent_quantity(self):
+        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation as amounts
+
+        for other in (
+            "100%", "100.00 %", "100 percent", "100 per cent", "100 percentage points",
+            "150 million shares", "150,000 Parent Shares", "100 XYZ Class A common shares",
+            "150 million Acme Corp. common shares", "120 Company RSUs", "250 shares of Parent",
+            "200 shares", "250 million units", "200 employees", "100 hours",
+        ):
+            with self.subTest(other=other):
+                self.assertEqual(amounts(f"Above $250,000, {other} remain."), (["$250,000"], False))
+        for cash in ("$250,000,100", "$1, 500,000", "$2 500 000", "$1, 250 million"):
+            with self.subTest(cash=cash):
+                self.assertEqual(amounts(f"{cash} in cash and shares."), ([cash], False))
+
+    def test_cash_and_equity_lists_do_not_depend_on_exact_modifier_phrasing(self):
+        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation as amounts
+
+        for cash in ("$50", "$1,000", "CAD $250,000", "$2, 000,000"):
+            for quantity in ("100", "125,000", "150 million"):
+                for unit in (
+                    "newly issued shares of Parent Common Stock", "fully paid and nonassessable shares",
+                    "additional shares", "unvested employee stock options", "shares",
+                    "freely tradable Class B shares", "restricted share units", "performance-based awards",
+                    "Parent Common Stock", "unsecured convertible notes",
+                    "of Parent’s common shares", "Series 1 preferred shares", "Class 2 shares",
+                    "limited partnership interests", "contingent value rights", "other assets",
+                    "preferred interests of an acquired entity", "acres of land",
+                    "in-the-money options", "at‑the‑money options", "cash-settled awards",
+                    "paid-up shares", "cash settled restricted stock units", "“Class A” shares",
+                    '"Series A" shares', "‘Parent’ shares", "in the money options",
+                    "(vested) shares", "(non-voting) Class B shares", "shares as payment",
+                ):
+                    with self.subTest(cash=cash, quantity=quantity, unit=unit):
+                        actual = amounts(f"For each {cash}, {quantity} {unit} are issuable.")
+                        self.assertEqual(actual, ([cash], False))
+
+        self.assertEqual(amounts("Pay $250,000, 180-day notes, and warrants."), (["$250,000"], False))
+        for cash in ("$2, 125,000", "$1,234, 567.89", "$500 100", "$250,000,100"):
+            for continuation in (
+                "as payment for shares", "in cash plus shares", "per 100 units", "for the shares",
+                "to be paid at closing", "payable to Buyer", "shall be deposited", "and warrants",
+                "in the aggregate", "paid in cash", "cash payment", "in the escrow account",
+                "termination fee", "reverse break-up fee", "purchase price", "escrow deposit",
+            ):
+                with self.subTest(cash=cash, continuation=continuation):
+                    self.assertEqual(amounts(f"Pay {cash} {continuation}."), ([cash], False))
+
+    def test_monetary_values_match_across_search_snippets_and_batch_sections(self):
+        section = "00000000-0000-0000-0000-000000000001"
+
+        def update(xml: str) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(text("UPDATE sections SET xml_content=:xml WHERE section_uuid=:id"), {"xml": xml, "id": section})
+
+        self.addCleanup(update, "<section>TEXT</section>")
+        update(
+            "<section>For each $1,000, 100 newly issued shares are issuable. "
+            "Buyer shall deliver $250,000, 100,000 fully paid and nonassessable shares, and $15, 000,000. "
+            "A $2,\n500,000 termination fee, a US$10-million cap, and US$10 per share. "
+            "Pay $500,000, 100,000 (one hundred thousand) shares.</section>"
+        )
+        calls: dict[str, dict[str, object]] = {
+            "get_section_snippet": {"section_uuid": section},
+            "get_section_snippets_batch": {"section_uuids": [section]},
+            "get_sections_batch": {"section_uuids": [section]},
+            "search_sections": {"section_uuid": section, "include_snippet": True},
+        }
+        for tool, args in calls.items():
+            with self.subTest(tool=tool):
+                data = self._call_tool(tool, args).get_json()["result"]["structuredContent"]
+                row = data if tool == "get_section_snippet" else data["results"][0]
+                self.assertEqual(row["monetary_values"], [
+                    "$1,000", "$250,000", "$15, 000,000", "$2, 500,000", "US$10-million", "US$10", "$500,000",
+                ])
+                self.assertFalse(row["monetary_values_truncated"])
 
     def test_search_sections_inline_snippet_avoids_second_round_trip(self):
         res = self._call_tool(
@@ -2976,6 +3315,9 @@ class McpTests(McpFixtureCase):
         self.assertEqual(search_agreements_tool["limits"]["max_page_size"], 100)
         self.assertEqual(search_agreements_tool["access"]["scope_behavior"], "strict_scope_required")
         self.assertTrue(search_agreements_tool["response_examples"])
+        for tool in payload["tools"]:
+            for example in tool["response_examples"]:
+                self.assertTrue(example["description"].startswith("Response excerpt."), tool["name"])
         self.assertIn("agreements:search", search_agreements_tool["required_scopes"])
         self.assertTrue(search_agreements_tool["examples"])
         self.assertTrue(search_agreements_tool["negative_guidance"])
@@ -3375,6 +3717,20 @@ class McpTests(McpFixtureCase):
                 for value in ("cash", "stock", "mixed", "assets", "unknown"):
                     self.assertIn(value, fields["transaction_consideration"]["description"])
 
+    def test_search_tools_distinguish_sponsor_control_from_sponsor_buyers(self):
+        from backend.mcp.tools import _base_tool_specs, _tool_spec_map
+
+        compact = _tool_spec_map()
+        for spec in _base_tool_specs():
+            if spec.name not in ("search_agreements", "list_agreements", "search_sections", "search_tax_clauses"):
+                continue
+            for tool in (spec, compact[spec.name]):
+                with self.subTest(tool=spec.name, compact=tool is not spec):
+                    fields = cast(dict[str, dict[str, str]], tool.input_schema["properties"])
+                    self.assertIn("majority", fields["target_pe"]["description"])
+                    self.assertIn("acquisition vehicle", fields["acquirer_pe"]["description"])
+                    self.assertIn("portfolio", fields["acquirer_pe"]["description"])
+
     def test_tool_input_schemas_fit_codex_compaction_budget(self):
         # Codex re-serializes each MCP input schema into its own JsonSchema type
         # (codex-rs/tools/src/json_schema/types.rs keeps only the keys below) and, when
@@ -3648,18 +4004,24 @@ class McpTests(McpFixtureCase):
         self.addCleanup(_ineligible_section_agreement_uuids.cache_clear)
 
         # A change to an agreement's visibility can precede the next index rebuild.
-        def update_gate(gated: bool, verified: bool) -> None:
+        def update_gate(gated: bool, verified: bool, status: str | None = None) -> None:
             with self.app.app_context(), self.app_module.db.engine.begin() as conn:
                 conn.execute(text(
-                    "UPDATE agreements SET gated = :gated, verified = :verified WHERE agreement_uuid = 'a1'"
-                ), {"gated": gated, "verified": verified})
+                    "UPDATE agreements SET gated = :gated, verified = :verified, status = :status "
+                    "WHERE agreement_uuid = 'a1'"
+                ), {"gated": gated, "verified": verified, "status": status})
 
         self.addCleanup(update_gate, False, True)
         self.enterContext(patch.dict(self.app.config, TTL_CACHE_IN_TESTS=True))
         marker = self.enterContext(patch("backend.services.dumps.fetch_latest_dump_version"))
-        for version, verified, expected in (("a", True, 4), ("a", False, 1), ("b", True, 4)):
-            with self.subTest(verified=verified):
-                update_gate(True, verified)
+        for version, verified, status, expected in (
+            ("a", True, None, 4), ("a", False, None, 1), ("b", True, None, 4),
+            ("c", True, "Invalid", 1), ("d", True, "verified", 4),
+        ):
+            with self.subTest(verified=verified, status=status):
+                update_gate(status is None, verified, status)
+                detail = self.app.test_client().get("/v1/agreements/a1")
+                self.assertEqual(detail.status_code, 200 if expected == 4 else 404)
                 # Simulate expiry of the shorter visibility cache only.
                 if not verified:
                     _ineligible_section_agreement_uuids.cache_clear()
@@ -3673,7 +4035,29 @@ class McpTests(McpFixtureCase):
                 self.assertEqual(summary["agreements"], search["total_agreement_count"])
                 self.assertEqual(summary["pages"], 5)
 
-    def test_search_rejects_indexed_sections_from_an_unserved_xml_version(self):
+    def test_invalid_xml_is_excluded_from_summary_and_search_totals(self):
+        def set_status(status: str) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(text("UPDATE xml SET status = :status WHERE agreement_uuid = 'a1'"), {"status": status})
+
+        self.addCleanup(set_status, "verified")
+        set_status("invalid")
+        summary = self._call_tool("get_agreements_summary", {}).get_json()["result"]["structuredContent"]
+        self.assertEqual(summary["agreements"], 1)
+        self.assertEqual(summary["sections"], 1)
+        for tool in ("search_agreements", "search_sections"):
+            with self.subTest(tool=tool):
+                args: dict[str, object] = {"standard_id": ["2.1"], "page_size": 1}
+                if tool == "search_sections":
+                    args["count_mode"] = "exact"
+                body = self._call_tool(tool, args).get_json()["result"]["structuredContent"]
+                self.assertEqual(body["total_count"], 1)
+                self.assertFalse(body["has_next"])
+                self.assertEqual([row["agreement_uuid"] for row in body["results"]], ["a2"])
+                if tool == "search_sections":
+                    self.assertEqual(body["total_agreement_count"], summary["agreements"])
+
+    def test_search_rejects_indexed_sections_from_a_superseded_xml_version(self):
         def run(*statements: str) -> None:
             with self.app.app_context(), self.app_module.db.engine.begin() as conn:
                 for sql in statements:
@@ -3684,21 +4068,16 @@ class McpTests(McpFixtureCase):
             "DELETE FROM xml WHERE agreement_uuid = 'a1' AND version = 2",
             "UPDATE xml SET latest = 1, status = 'verified' WHERE agreement_uuid = 'a1' AND version = 1",
         )
-        for state in ("pending", "superseded"):
-            with self.subTest(state=state):
-                if state == "pending":
-                    run("UPDATE xml SET status = NULL WHERE agreement_uuid = 'a1'")
-                else:
-                    run(
-                        "UPDATE xml SET latest = 0, status = 'verified' WHERE agreement_uuid = 'a1'",
-                        "INSERT INTO xml (agreement_uuid, xml, version, status, latest) "
-                        "VALUES ('a1', '<document/>', 2, 'verified', 1)",
-                    )
-                response = self._call_tool("search_sections", {"agreement_uuid": "a1"})
-                body = response.get_json()
-                self.assertNotIn("result", body)
-                self.assertEqual(body["error"]["data"]["status_code"], 503)
-                self.assertTrue(body["error"]["data"]["retryable"])
+        run(
+            "UPDATE xml SET latest = 0 WHERE agreement_uuid = 'a1'",
+            "INSERT INTO xml (agreement_uuid, xml, version, status, latest) "
+            "VALUES ('a1', '<document/>', 2, 'verified', 1)",
+        )
+        response = self._call_tool("search_sections", {"agreement_uuid": "a1"})
+        body = response.get_json()
+        self.assertNotIn("result", body)
+        self.assertEqual(body["error"]["data"]["status_code"], 503)
+        self.assertTrue(body["error"]["data"]["retryable"])
 
     def test_monetary_values_report_truncation(self):
         """A capped list that looks complete is the same defect as a silent drop."""
@@ -4056,6 +4435,31 @@ class McpTests(McpFixtureCase):
         payload = res.get_json()["result"]["structuredContent"]
         self.assertTrue(payload["is_redacted"])
         self.assertIn("[REDACTED]", payload["xml"])
+
+    def test_public_article_hit_opens_the_same_text_in_rest_and_scoped_mcp(self):
+        def set_xml(value: str) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(text("UPDATE xml SET xml = :value WHERE agreement_uuid = 'a2'"), {"value": value})
+
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            original = conn.execute(text("SELECT xml FROM xml WHERE agreement_uuid = 'a2'")).scalar_one()
+        self.addCleanup(set_xml, original)
+        focus = "00000000-0000-0000-0000-000000000004"
+        set_xml(
+            f'<document><body><article uuid="{focus}"><text>FOUND</text></article>'
+            '<article uuid="other"><text>UNRELATED</text><section uuid="child">'
+            '<text>OTHER SECTION</text></section></article></body></document>'
+        )
+        args = {"focus_section_uuid": focus, "neighbor_sections": 0}
+        rest = self.app.test_client().get("/v1/agreements/a2", query_string=args).get_json()
+        scoped = self._call_tool(
+            "get_agreement", {"agreement_uuid": "a2", "include_xml": True, **args}, scope="agreements:read"
+        ).get_json()["result"]["structuredContent"]
+        for response in (rest, scoped):
+            self.assertTrue(response["is_redacted"])
+            self.assertIn("FOUND", response["xml"])
+            self.assertNotIn("UNRELATED", response["xml"])
+            self.assertNotIn("OTHER SECTION", response["xml"])
 
     def test_get_agreement_redaction_window_out_of_range_is_invalid_params(self):
         res = self._call_tool(
@@ -4574,6 +4978,7 @@ class McpTests(McpFixtureCase):
         res = self._call_tool("search_agreements", {"any_counsel": ["Wachtell, Lipton, Rosen & Katz"]})
         self.assertEqual(res.status_code, 200)
         payload = res.get_json()["result"]["structuredContent"]
+        self.assertEqual([f["field"] for f in payload["interpretation"]["applied_filters"]], ["any_counsel"])
         by_uuid = {row["agreement_uuid"]: row for row in payload["results"]}
         self.assertEqual(set(by_uuid.keys()), {"a1", "a2"})
         self.assertEqual(by_uuid["a1"]["target_counsel"], ["Wachtell, Lipton, Rosen & Katz"])
@@ -4603,6 +5008,22 @@ class McpTests(McpFixtureCase):
         payload = res.get_json()["result"]["structuredContent"]
         for row in payload["results"]:
             self.assertEqual(set(row.keys()), {"agreement_uuid", "target_counsel"})
+
+    def test_list_agreements_projection_keeps_explicit_xml_with_fulltext_scope(self):
+        args = {"agreement_uuid": "a1", "fields": ["target"], "include_xml": True}
+        denied = self._call_tool("list_agreements", args, scope="agreements:search")
+        self.assertEqual(denied.status_code, 403)
+        self.assertEqual(denied.get_json()["error"]["code"], -32003)
+
+        scope = "agreements:search agreements:read_fulltext"
+        res = self._call_tool("list_agreements", args, scope=scope)
+        row = res.get_json()["result"]["structuredContent"]["results"][0]
+        self.assertEqual(set(row), {"agreement_uuid", "target", "xml"})
+        self.assertIn("<text>HIDE</text>", row["xml"])
+
+        res = self._call_tool("list_agreements", {**args, "include_xml": False}, scope=scope)
+        row = res.get_json()["result"]["structuredContent"]["results"][0]
+        self.assertEqual(set(row), {"agreement_uuid", "target"})
 
     def test_list_agreements_without_fields_keeps_full_row(self):
         res = self._call_tool("list_agreements", {})

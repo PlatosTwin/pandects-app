@@ -11,9 +11,12 @@ interface MatchStripProps {
   index: number;
   total: number;
   hasMore?: boolean;
-  onLoadMore?: () => void;
-  loadingMore?: boolean;
-  loadMoreFailed?: boolean;
+  load?: {
+    firstPage: boolean;
+    pending: boolean;
+    failed: boolean;
+    request: () => void;
+  };
   onPrevious?: () => void;
   onNext?: () => void;
   onDismiss: () => void;
@@ -33,9 +36,7 @@ export function MatchStrip({
   index,
   total,
   hasMore,
-  onLoadMore,
-  loadingMore,
-  loadMoreFailed,
+  load,
   onPrevious,
   onNext,
   onDismiss,
@@ -48,7 +49,9 @@ export function MatchStrip({
   const position = (total > 1 || hasMore) && index >= 0
     ? `${index + 1} of ${total}${hasMore ? "+" : ""}`
     : null;
-  const moreLabel = loadMoreFailed ? "Retry loading more matched sections" : "Load more matched sections";
+  const loadLabel = load?.firstPage
+    ? (load.failed ? "Retry loading matches" : "Loading matches")
+    : (load?.failed ? "Retry loading more matched sections" : "Load more matched sections");
   const stripRef = useRef<HTMLDivElement>(null);
   const restoreFocus = useRef(false);
   // Ref cleanup runs before removal. Only follow a control that still had
@@ -76,18 +79,24 @@ export function MatchStrip({
       )}
     >
       <span className="flex min-w-0 flex-1 items-center gap-1.5 md:gap-1" aria-live="polite" aria-atomic="true" aria-busy={jumping}>
-        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-vermilion" aria-hidden="true" />
-        <span className={cn("shrink-0 font-medium text-primary", hasMore ? "sr-only" : "max-[380px]:sr-only")}>
-          Matched
-        </span>
-        <span className="min-w-0 flex-1 truncate font-medium tabular-nums text-foreground" title={label}>
-          {label}
-        </span>
-        {position ? (
-          <span className={cn("shrink-0 tabular-nums text-muted-foreground", hasMore && "max-[380px]:sr-only")}>
-            · {position}
-          </span>
-        ) : null}
+        {load?.firstPage ? (
+          <span className="truncate">{load.failed ? "Couldn’t load matches" : "Loading matches…"}</span>
+        ) : (
+          <>
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-vermilion" aria-hidden="true" />
+            <span className={cn("shrink-0 font-medium text-primary", hasMore ? "sr-only" : "max-[380px]:sr-only")}>
+              Matched
+            </span>
+            <span className="min-w-0 flex-1 truncate font-medium tabular-nums text-foreground" title={label}>
+              {label}
+            </span>
+            {position ? (
+              <span className={cn("shrink-0 tabular-nums text-muted-foreground", hasMore && "max-[380px]:sr-only")}>
+                · {position}
+              </span>
+            ) : null}
+          </>
+        )}
       </span>
       {total > 1 && onPrevious ? (
         <Button
@@ -115,7 +124,7 @@ export function MatchStrip({
           <ChevronRight aria-hidden="true" />
         </Button>
       ) : null}
-      {onLoadMore ? (
+      {load ? (
         <Button
           ref={watchAction}
           data-match-action=""
@@ -123,15 +132,15 @@ export function MatchStrip({
           variant="ghost"
           size="sm"
           className="h-11 w-14 shrink-0 px-2 aria-disabled:cursor-wait md:h-8"
-          onClick={loadingMore ? undefined : onLoadMore}
-          aria-disabled={loadingMore}
-          aria-busy={loadingMore}
-          aria-label={moreLabel}
-          title={moreLabel}
+          onClick={load.pending ? undefined : load.request}
+          aria-disabled={load.pending}
+          aria-busy={load.pending}
+          aria-label={loadLabel}
+          title={loadLabel}
         >
-          {loadingMore ? (
+          {load.pending ? (
             <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" />
-          ) : loadMoreFailed ? "Retry" : "More"}
+          ) : load.failed ? "Retry" : "More"}
         </Button>
       ) : !canStep && backHref ? (
         <Button

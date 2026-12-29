@@ -27,7 +27,8 @@ export function ReaderBackLink({
       >
         <Link
           to={origin.href}
-          state={origin.kind === "search" ? { fromReader: location.pathname + location.search } : undefined}
+          state={["search", "favorites", "excerpts"].includes(origin.kind)
+            ? { fromReader: location.pathname + location.search } : undefined}
           aria-label={compact ? origin.label : undefined}
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />

@@ -197,8 +197,10 @@ describe("TrendsAnalyses markup", () => {
     const heatmap = within(screen.getByRole("table", { name: /industry pairing heatmap/ }));
     expect(heatmap.getByRole("columnheader", { name: /Target industry/ })).toBeTruthy();
     expect(heatmap.getByRole("columnheader", { name: "Acquirer industry" }).getAttribute("colspan")).toBe("5");
-    expect(screen.getByText(/ranked separately by deal count/i)).toBeTruthy();
-    expect(markupLines(container)).toMatchSnapshot("deal count metrics");
+    expect(screen.getByText(/Each agreement counts separately/)).toBeTruthy();
+    expect(screen.getByText(/ranked separately by agreement count/i)).toBeTruthy();
+    expect(screen.getByText(/Share of agreements by target industry/i)).toBeTruthy();
+    expect(markupLines(container)).toMatchSnapshot("agreement count metrics");
 
     for (const name of ["Value", "Median value"]) {
       for (const radio of screen.getAllByRole("radio", { name })) {
@@ -206,7 +208,51 @@ describe("TrendsAnalyses markup", () => {
       }
     }
     expect(screen.getByText(/ranked separately by total transaction value/i)).toBeTruthy();
+    expect(screen.getByText(/Share of reported value by target industry/i)).toBeTruthy();
     expect(markupLines(container)).toMatchSnapshot("value metrics");
+  });
+
+  it("exposes annual values, missing percentiles and shares as the chart metrics change", async () => {
+    trends.mockReturnValue({ data: trendsData, isLoading: false, error: null });
+    render(<MemoryRouter><TrendsAnalyses /></MemoryRouter>);
+    await screen.findByTestId("percent-line-chart");
+    const charts = [
+      ...screen.getAllByTestId("stacked-share-chart"),
+      screen.getByTestId("median-band-chart"),
+      screen.getByTestId("percent-line-chart"),
+    ];
+    expect(charts).toHaveLength(4);
+    for (const chart of charts) {
+      const { tableId } = JSON.parse(chart.textContent!);
+      const summary = document.getElementById(tableId)!;
+      expect(summary.tagName).toBe("SUMMARY");
+      expect(summary.closest("section")).toBe(chart.closest("section"));
+      fireEvent.click(summary);
+      await within(summary.closest("details")!).findByRole("table");
+    }
+
+    const cells = (caption: RegExp, year: number) => {
+      const table = screen.getByRole("table", { name: caption });
+      const heading = within(table).getByRole("rowheader", { name: String(year) });
+      return within(heading.closest("tr")!).getAllByRole("cell").map(cell =>
+        cell.querySelector(".sr-only")?.textContent ?? cell.textContent,
+      );
+    };
+    expect(cells(/Positive transaction prices in USD/, 2021)).toEqual([
+      "Unavailable", "Unavailable", "$700", "$10", "$20", "Unavailable",
+    ]);
+    expect(cells(/Agreement count and share by target type/, 2020)).toEqual(["12", "28.6%", "30", "71.4%"]);
+    expect(cells(/Agreement count and share by target industry/, 2020)).toEqual([
+      "10 (21.7%)", "2 (4.3%)", "8 (17.4%)", "8 (17.4%)", "6 (13.0%)", "5 (10.9%)", "7 (15.2%)",
+    ]);
+    expect(cells(/industries’ share of agreements/, 2020)).toEqual(["73.9%"]);
+    for (const radio of screen.getAllByRole("radio", { name: "Value" })) fireEvent.click(radio);
+    expect(cells(/USD and share by target type/, 2021)).toEqual(["$0", "0.0%", "$12.3K", "100.0%"]);
+    expect(cells(/USD and share by target industry/, 2021)).toEqual([
+      "$0 (0.0%)", "$50 (33.3%)", "$100 (66.7%)", "$0 (0.0%)", "$0 (0.0%)", "$0 (0.0%)", "$0 (0.0%)",
+    ]);
+    expect(cells(/industries’ share of reported value/, 2020)).toEqual(["94.1%"]);
+    expect(cells(/industries’ share of reported value/, 2022)).toEqual(["0.0%"]);
   });
 
   it("shows a single buyer column with each target on narrow screens", async () => {
@@ -230,5 +276,12 @@ describe("TrendsAnalyses markup", () => {
       expect(table.getAllByRole("columnheader")).toHaveLength(2);
       expect(table.getAllByRole("cell")).toHaveLength(table.getAllByRole("rowheader").length);
     }
+    const summary = screen.getByText("View annual agreement counts by target industry");
+    expect(summary.parentElement?.querySelector("table")).toBeNull();
+    fireEvent.click(summary);
+    const region = await screen.findByRole("region", { name: /Agreement count and share by target industry/ });
+    expect(region.tabIndex).toBe(0);
+    expect(region.classList.contains("overflow-auto")).toBe(true);
+    expect(within(region).getAllByRole("columnheader")).toHaveLength(8);
   });
 });

@@ -1,18 +1,26 @@
 """Maintainer notification emails: new sign-ups and user issue reports.
 
-Both go to ``admin_notification_email()``. Delivery goes through Resend and is
-a logged no-op when ``RESEND_API_KEY`` / ``RESEND_FROM_EMAIL`` are unset.
+Both go to ``admin_notification_email()``. Sign-up notifications are best
+effort. For issue reports the email is the only copy, so check acceptance.
 """
 
 from __future__ import annotations
 
 import os
 from datetime import datetime
+from typing import Any, cast
 
-from backend.core.ids import UUID_RE
+from backend.core.ids import SECTION_ID_RE, UUID_RE
 from backend.auth import email_runtime
 from backend.extensions import db
-from backend.models.main_db import XML, Sections, section_latest_xml_join_condition
+from backend.models.main_db import (
+    XML,
+    Agreements,
+    Sections,
+    agreement_latest_xml_join_condition,
+    section_latest_xml_join_condition,
+)
+from backend.services.filtering import agreement_is_public_eligible_expr
 from backend.services.side_effects import async_task_runner
 
 # Recipient of sign-up and issue-report notifications. Defaults to the
@@ -75,7 +83,7 @@ def send_flag_notification_email(
     message: str | None,
     request_follow_up: bool,
     issue_types: list[str],
-) -> None:
+) -> bool:
     lines = [
         "Pandects issue report",
         "",
@@ -93,7 +101,7 @@ def send_flag_notification_email(
     else:
         lines.extend(["", "Report details: (none provided)"])
     lines.append(f"Request follow-up: {'Yes' if request_follow_up else 'No'}")
-    email_runtime.send_resend_text_email(
+    return email_runtime.send_resend_text_email(
         to_email=admin_notification_email(),
         subject="Pandects: Issue report",
         text="\n".join(lines),
@@ -102,17 +110,20 @@ def send_flag_notification_email(
 
 def is_agreement_section_eligible(agreement_uuid: str, section_uuid: str | None) -> bool:
     """True when an issue report targets a served agreement (and section)."""
-    if not agreement_uuid or not UUID_RE.match(agreement_uuid):
+    if not UUID_RE.fullmatch(agreement_uuid):
         return False
-    if section_uuid is not None and (not section_uuid or not UUID_RE.match(section_uuid)):
+    if section_uuid is not None and not SECTION_ID_RE.fullmatch(section_uuid):
         return False
     q = (
-        db.session.query(Sections.section_uuid)
-        .join(XML, section_latest_xml_join_condition())
-        .filter(Sections.agreement_uuid == agreement_uuid)
+        db.session.query(Agreements.agreement_uuid)
+        .join(XML, agreement_latest_xml_join_condition())
+        .filter(
+            Agreements.agreement_uuid == agreement_uuid,
+            agreement_is_public_eligible_expr(cast(Any, Agreements)),
+        )
     )
     if section_uuid is not None:
-        q = q.filter(Sections.section_uuid == section_uuid)
+        q = q.join(Sections, section_latest_xml_join_condition()).filter(Sections.section_uuid == section_uuid)
     return q.first() is not None
 
 

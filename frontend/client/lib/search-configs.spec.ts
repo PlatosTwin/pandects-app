@@ -1,3 +1,5 @@
+import type { SearchResult } from "@shared/sections";
+import type { TaxClauseSearchResult } from "@shared/tax-clauses";
 import type { TransactionSearchResult } from "@shared/transactions";
 import { describe, expect, it } from "vitest";
 import {
@@ -70,8 +72,20 @@ describe("search API params per mode", () => {
   });
 });
 
-describe("Deals CSV", () => {
-  it.each([123456789, 123123456, 1000000.75, 0, null])("keeps the raw price %s and ISO dates", (amount) => {
+describe("Search CSV", () => {
+  it("protects formula-like filing text in every search mode", () => {
+    const section = SEARCH_CONFIGS.sections.csv.toRow({ section_title: "=1" } as SearchResult);
+    const tax = SEARCH_CONFIGS.tax.csv.toRow({
+      tax_standard_ids: ["tax.returns"],
+      clause_text: " +2",
+    } as TaxClauseSearchResult);
+    const deal = SEARCH_CONFIGS.transactions.csv.toRow({ target: "@name" } as TransactionSearchResult);
+    expect(section.split(",")[4]).toBe(`"'=1"`);
+    expect(tax.split(",")[5]).toBe(`"' +2"`);
+    expect(deal.split(",")[1]).toBe(`"'@name"`);
+  });
+
+  it.each([123456789, 123123456, 1000000.75, -42.5, 0, null])("keeps the raw price %s and ISO dates", (amount) => {
     const row = DEALS_SEARCH_CONFIG.csv.toRow({
       transaction_price_total: amount,
       filing_date: "2026-12-11",

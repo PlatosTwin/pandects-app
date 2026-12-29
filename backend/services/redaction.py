@@ -22,6 +22,23 @@ def _local_name(tag: str) -> str:
     return tag
 
 
+def _focused_body_article(root: ET.Element, focus: str) -> ET.Element | None:
+    # extract_sections_from_xml gives the article's own text a public section
+    # row. A heading with only child sections has no such row.
+    body = root.find(".//body")
+    if body is None:
+        return None
+    for article in body.iter("article"):
+        if article.get("uuid", "").lower() != focus:
+            continue
+        if (article.text or "").strip():
+            return article
+        for child in article:
+            if (child.tail or "").strip() or (child.tag != "section" and any(t.strip() for t in child.itertext())):
+                return article
+    return None
+
+
 def _allowed_section_uuids(
     root: ET.Element, *, focus_section_uuid: str | None, neighbor_sections: int
 ) -> set[str]:
@@ -29,16 +46,18 @@ def _allowed_section_uuids(
     anonymous caller may read."""
     if not neighbor_sections_in_range(neighbor_sections):
         raise ValueError(f"neighborSections must be between 0 and {MAX_NEIGHBOR_SECTIONS}.")
-    ordered_uuids: list[str] = [
-        el.attrib["uuid"]
-        for el in root.iter()
-        if _local_name(el.tag).lower() == "section" and "uuid" in el.attrib
-    ]
     if not focus_section_uuid:
         return set()
     # Hex identifiers accept either case. Keep the original spelling in
     # the window so the XML and reader-index anchors still match.
     focus = focus_section_uuid.lower()
+    # Only the selected article may contribute a preamble to the window.
+    article = _focused_body_article(root, focus)
+    ordered_uuids = [
+        el.attrib["uuid"]
+        for el in root.iter()
+        if (el is article or _local_name(el.tag).lower() == "section") and "uuid" in el.attrib
+    ]
     focus_index = next((i for i, uid in enumerate(ordered_uuids) if uid.lower() == focus), None)
     if focus_index is None:
         return set()
@@ -60,10 +79,6 @@ def redact_agreement_xml(
 
     def _is_article(el: ET.Element) -> bool:
         return _local_name(el.tag).lower() == "article"
-
-    def _section_is_allowed(section: ET.Element) -> bool:
-        node_uuid = section.attrib.get("uuid")
-        return isinstance(node_uuid, str) and node_uuid in allowed
 
     def _redact_section_body(section: ET.Element) -> None:
         section.text = None
@@ -92,7 +107,7 @@ def redact_agreement_xml(
 
     def _walk(el: ET.Element, *, inside_allowed_section: bool) -> None:
         if _is_section(el):
-            keep_contents = inside_allowed_section or _section_is_allowed(el)
+            keep_contents = inside_allowed_section or el.get("uuid") in allowed
             if not keep_contents:
                 _redact_section_body(el)
                 return
@@ -106,8 +121,10 @@ def redact_agreement_xml(
             return
 
         if _is_article(el):
-            if not inside_allowed_section:
+            if el.get("uuid") not in allowed:
                 _redact_article_preamble(el)
+            else:
+                el.tail = None
             for child in list(el):
                 _walk(child, inside_allowed_section=False)
             return
@@ -121,7 +138,7 @@ def redact_agreement_xml(
 
 # Bump when the reader-index redaction rules change, so clients holding an older
 # anonymous payload refetch it instead of revalidating it with a 304.
-READER_INDEX_REDACTION_VERSION = 3
+READER_INDEX_REDACTION_VERSION = 4
 
 
 def _visible_text_anchors(root: ET.Element, allowed: set[str]) -> set[str]:
@@ -133,7 +150,7 @@ def _visible_text_anchors(root: ET.Element, allowed: set[str]) -> set[str]:
     a uuid opens a container, anything else keeps its parent's, and each container
     counts its `<text>` elements in document order. Visibility follows
     `redact_agreement_xml`: a section's body survives only inside an allowed section,
-    an article keeps nothing but its sections, and region text outside articles
+    an article keeps its own text only on a direct hit, and region text outside articles
     stays. Callers keep only anchors found here, so a shape either walk misreads is
     hidden rather than shown."""
     visible: set[str] = set()
@@ -159,7 +176,7 @@ def _visible_text_anchors(root: ET.Element, allowed: set[str]) -> set[str]:
                 # an article's non-section children are removed whole
                 child_mode = "hidden"
             elif name == "article":
-                child_mode = "article"
+                child_mode = "open" if uuid in allowed else "article"
             else:
                 child_mode = "open"
             child_container = uuid if child.tag in ("section", "article") and uuid else container

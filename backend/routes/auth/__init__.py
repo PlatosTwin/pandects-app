@@ -1091,7 +1091,7 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
                 400,
                 description="Agreement or section not found or not eligible for flagging.",
             )
-        deps._send_flag_notification_email(
+        accepted = deps._send_flag_notification_email(
             user_email=user.email,
             submitted_at=deps._utc_now(),
             source=report.source,
@@ -1101,6 +1101,8 @@ def register_auth_routes(app: Flask, *, deps: AuthDeps) -> Blueprint:
             request_follow_up=report.request_follow_up,
             issue_types=report.issue_types,
         )
+        if not accepted:
+            abort(503, description="We couldn’t confirm your report was sent. Please try again.")
         return _no_store_json({"status": "ok"})
 
     app.register_blueprint(auth_blp)

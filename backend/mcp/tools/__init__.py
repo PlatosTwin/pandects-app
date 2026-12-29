@@ -241,6 +241,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
             description=(
                 "Search sections by literal text, clause-family taxonomy node (standard_id), or agreement filters. "
                 "Combine text and taxonomy filters to find specific drafting language. "
+                "Find extra fields in results[].metadata, except transaction_price_total, which stays on the result itself. "
                 "`text_query` supports phrase, all-terms, and any-terms matching. Append `*` only to the end of a word for prefix matching. "
                 f"With `text_query`, the last supported page is {MAX_TEXT_SEARCH_PAGE}. For more results, split the search into "
                 "filing date ranges with filed_after (inclusive) and filed_before (exclusive)."
@@ -278,7 +279,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="search_tax_clauses",
             title="Search tax clauses",
-            description="Search individual tax clauses (clause-level text) across the corpus by tax-clause taxonomy node (tax_standard_id) and the same structured M&A filters as search_sections. This is the corpus-wide entry point for the tax taxonomy: go from a plain-English tax concept to a tax node with suggest_clause_families(taxonomy='tax_clauses') (or browse get_tax_clause_taxonomy), then pass the resulting `tax.*` id here. Returns extracted tax-clause language with agreement context, from labeled agreements only: a missing result does not mean that the clause is absent. Leaves out clauses inside representations & warranties by default, unless tax_standard_id names a tax representation (tax.nav.reps or a type below it); pass include_rep_warranty=true to include them. Use get_agreement_tax_clauses / get_section_tax_clauses when you already have a specific agreement or section UUID.",
+            description="Search individual tax clauses (clause-level text) across the corpus by tax-clause taxonomy node (tax_standard_id) and filters such as year, parties, counsel, and deal type. For dates, pass a list of filing years in year. This tool does not accept date ranges. This is the corpus-wide entry point for the tax taxonomy: go from a plain-English tax concept to a tax node with suggest_clause_families(taxonomy='tax_clauses') (or browse get_tax_clause_taxonomy), then pass the resulting `tax.*` id here. Returns extracted tax-clause language with agreement context, from labeled agreements only: a missing result does not mean that the clause is absent. Leaves out clauses inside representations & warranties by default, unless tax_standard_id names a tax representation (tax.nav.reps or a type below it); pass include_rep_warranty=true to include them. Use get_agreement_tax_clauses / get_section_tax_clauses when you already have a specific agreement or section UUID.",
             input_schema=_schema_input_schema(TaxClausesArgsSchema(), field_overrides=tax_clauses_search_overrides),
             output_schema=_search_tax_clauses_output_schema(),
             examples=(
@@ -333,7 +334,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="list_agreement_sections",
             title="List an agreement's sections",
-            description="List the article and section headings inside a single agreement so you can pick which section to fetch. Defaults to document_order sort, which preserves the original article/section sequence. Call after you have an agreement UUID, before get_section or get_section_snippet. An agreement UUID that is unknown or not retrievable returns not-found rather than an empty page, so an empty result page always means the standard_id filter matched nothing. For multiple agreements at once, use list_agreement_sections_batch.",
+            description="List the article and section headings inside a single agreement so you can pick which section to fetch. Defaults to document_order sort, which preserves the original article/section sequence. Call after you have an agreement UUID, before get_section or get_section_snippet. An unknown or unavailable agreement returns a not-found error. Check total_agreement_sections to distinguish an empty outline from an empty filtered page. For multiple agreements at once, use list_agreement_sections_batch.",
             input_schema=_schema_input_schema(McpListAgreementSectionsArgsSchema(), field_overrides=list_agreement_sections_overrides),
             output_schema=_list_agreement_sections_output_schema(),
             examples=(
@@ -357,7 +358,7 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="list_agreement_sections_batch",
             title="List sections for many agreements",
-            description="List article and section headings for up to 20 agreements in a single call, returning one section list per agreement UUID. Eliminates the need for N sequential list_agreement_sections calls when comparing or exploring multiple agreements. Defaults to document_order sort, and to at most 200 sections per agreement (max_sections_per_agreement). An agreement UUID that is unknown or not retrievable is omitted from results and reported under unresolved_agreement_uuids rather than returned as a zero-section entry.",
+            description="List article and section headings for up to 20 agreements in a single call, returning one section list per agreement UUID. Eliminates the need for N sequential list_agreement_sections calls when comparing or exploring multiple agreements. Defaults to document_order sort, and to at most 200 sections per agreement (max_sections_per_agreement). Unknown or unavailable agreements appear under unresolved_agreement_uuids. A retrievable agreement with no headings has an empty sections list.",
             input_schema=_schema_input_schema(McpBatchAgreementSectionsArgsSchema(), field_overrides=list_agreement_sections_overrides),
             output_schema=_batch_agreement_sections_output_schema(),
             examples=(
@@ -816,7 +817,12 @@ def _base_tool_specs() -> tuple[McpToolSpec, ...]:
         McpToolSpec(
             name="get_agreements_summary",
             title="Corpus size summary",
-            description="Corpus sizing: total agreements, sections, and page counts. `agreements` matches an unfiltered search_agreements total_count (the correct denominator for a coverage percentage) and `sections` matches the index search_sections paginates -- both scoped to what the tools can return. `pages` is the ingestion-wide total (the figure the website shows), NOT retrievable-scoped: there is no served per-page table to scope it by, so do not divide pages by agreements for a per-document average. agreements and sections are smaller than the website ingestion totals, which count records with no retrievable text.",
+            description=(
+                "Count searchable agreements and sections. `agreements` matches an unfiltered search_agreements "
+                "total_count and `sections` counts the index that search_sections uses. "
+                "`pages` covers eligible ingested filings, including those without verified current XML. "
+                "Do not divide pages by agreements for a per-document average."
+            ),
             input_schema=_empty_schema(),
             output_schema=_agreements_summary_output_schema(),
             examples=({"description": "Get top-level corpus counts.", "arguments": {}},),
@@ -967,19 +973,26 @@ def _field_inventory_payload() -> dict[str, object]:
         + [
             {
                 "name": field_name,
-                # Filter param on every structured-filter tool, plus a row-echo field
-                # (canonical firm names by side) on the four tools that return rows.
                 "applies_to_tools": [
                     "search_agreements",
                     "list_agreements",
                     "get_agreement",
                     "get_agreements_batch",
                     "search_sections",
+                    "search_tax_clauses",
                 ],
                 "source_table_or_surface": "agreement_counsel/counsel",
                 "representation": "first_class_agreement_field",
             }
             for field_name in ("target_counsel", "acquirer_counsel")
+        ]
+        + [
+            {
+                "name": "any_counsel",
+                "applies_to_tools": ["search_agreements", "list_agreements"],
+                "source_table_or_surface": "agreement_counsel/counsel",
+                "representation": "first_class_agreement_field",
+            }
         ],
         "section_fields": [
             {
@@ -1261,7 +1274,10 @@ def _server_capabilities_payload(
                 "selection_hint": spec.selection_hint,
                 "negative_guidance": list(spec.negative_guidance),
                 "examples": list(spec.examples),
-                "response_examples": list(spec.response_examples),
+                "response_examples": [
+                    {**example, "description": f"Response excerpt. {example['description']}"}
+                    for example in spec.response_examples
+                ],
                 "access": {
                     "scope_behavior": spec.access_behavior,
                     "redaction": spec.redaction_behavior,

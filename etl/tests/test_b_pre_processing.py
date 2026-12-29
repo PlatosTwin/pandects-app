@@ -19,6 +19,7 @@ from etl.domain.b_pre_processing import (
     ContextProtocol,
     pre_process,
 )
+from etl.utils.sec_fetch import SecRequestRefused
 
 
 class PreProcessingTests(unittest.TestCase):
@@ -836,6 +837,22 @@ class PreProcessingTests(unittest.TestCase):
             text,
             "EX-2.1 3 a2090849zex-2_1.htm EXHIBIT 2.1\n\nExecution Copy",
         )
+
+    def test_pre_process_stops_before_the_next_agreement_after_a_refusal(self) -> None:
+        rows = [AgreementRow(agreement_uuid=str(i), url=f"https://example.com/{i}.htm") for i in range(2)]
+        for status in (403, 429):
+            response = requests.Response()
+            response.status_code = status
+            with (
+                self.subTest(status=status),
+                patch.object(
+                    b_pre_processing, "pull_agreement_content", side_effect=requests.HTTPError(response=response)
+                ) as fetch,
+                self.assertRaises(SecRequestRefused) as caught,
+            ):
+                _ = pre_process(None, rows, classifier_model=Mock(), review_model=Mock())
+            self.assertEqual(caught.exception.status_code, status)
+            fetch.assert_called_once_with(rows[0]["url"])
 
     def test_pre_process_skips_agreement_after_fetch_retries_exhausted(self) -> None:
         class _FakeLogger:

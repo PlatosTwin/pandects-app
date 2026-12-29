@@ -194,7 +194,7 @@
           "items": {
             "type": "string"
           },
-          "description": "public or private (PE-backed buyers: acquirer_pe)."
+          "description": "public or private."
         },
         "target_counsel": {
           "type": "array",
@@ -261,7 +261,7 @@
               "false"
             ]
           },
-          "description": "Target is PE-owned or -backed.",
+          "description": "Buyout sponsor has a majority stake or control.",
           "examples": [
             [
               "true"
@@ -277,7 +277,7 @@
               "false"
             ]
           },
-          "description": "Acquirer is PE-owned or -backed.",
+          "description": "PE sponsor, fund, or acquisition vehicle. Excludes portfolio companies.",
           "examples": [
             [
               "true"
@@ -609,7 +609,7 @@
   {
     "name": "search_sections",
     "title": "Search clause sections",
-    "description": "Search sections by literal text, clause-family taxonomy node (standard_id), or agreement filters. Combine text and taxonomy filters to find specific drafting language. `text_query` supports phrase, all-terms, and any-terms matching. Append `*` only to the end of a word for prefix matching. With `text_query`, the last supported page is 100. For more results, split the search into filing date ranges with filed_after (inclusive) and filed_before (exclusive).\n\nUse for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.\n\nAvoid:\n- Do not use this tool as a source of normalized document-level facts; it returns clause text and metadata attached to matching sections.\n- Do not treat a missing taxonomy hit as proof that an agreement lacks the clause: labels cover part of the agreements. Check with text_query.\n- Do not assume taxonomy hits are always canonical for the user concept; inspect interpretation notes, and the concept_notes section of get_server_capabilities, first.\n- Do not treat literal text search as semantic search: use suggest_clause_families for concepts and text_query for words or phrases that should actually appear in the clause.\n- Do not pass raw boolean-search operators, leading wildcards, or infix wildcards. Choose text_match_mode and use only a trailing * for word-prefix matching.\n- Do not follow this tool with get_section_snippets_batch for sections it just returned; pass include_snippet=true instead and save the round-trip.\n- Do not read page_unique_agreement_count as a corpus-wide figure; it counts distinct agreements on the current page. Request count_mode=exact for the corpus-wide total_agreement_count. If the distinct count times out, this field can be absent even when total_count is exact.",
+    "description": "Search sections by literal text, clause-family taxonomy node (standard_id), or agreement filters. Combine text and taxonomy filters to find specific drafting language. Find extra fields in results[].metadata, except transaction_price_total, which stays on the result itself. `text_query` supports phrase, all-terms, and any-terms matching. Append `*` only to the end of a word for prefix matching. With `text_query`, the last supported page is 100. For more results, split the search into filing date ranges with filed_after (inclusive) and filed_before (exclusive).\n\nUse for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.\n\nAvoid:\n- Do not use this tool as a source of normalized document-level facts; it returns clause text and metadata attached to matching sections.\n- Do not treat a missing taxonomy hit as proof that an agreement lacks the clause: labels cover part of the agreements. Check with text_query.\n- Do not assume taxonomy hits are always canonical for the user concept; inspect interpretation notes, and the concept_notes section of get_server_capabilities, first.\n- Do not treat literal text search as semantic search: use suggest_clause_families for concepts and text_query for words or phrases that should actually appear in the clause.\n- Do not pass raw boolean-search operators, leading wildcards, or infix wildcards. Choose text_match_mode and use only a trailing * for word-prefix matching.\n- Do not follow this tool with get_section_snippets_batch for sections it just returned; pass include_snippet=true instead and save the round-trip.\n- Do not read page_unique_agreement_count as a corpus-wide figure; it counts distinct agreements on the current page. Request count_mode=exact for the corpus-wide total_agreement_count. If the distinct count times out, this field can be absent even when total_count is exact.",
     "annotations": {
       "title": "Search clause sections",
       "readOnlyHint": true,
@@ -789,7 +789,7 @@
           "items": {
             "type": "string"
           },
-          "description": "public or private (PE-backed buyers: acquirer_pe)."
+          "description": "public or private."
         },
         "target_counsel": {
           "type": "array",
@@ -856,7 +856,7 @@
               "false"
             ]
           },
-          "description": "Target is PE-owned or -backed.",
+          "description": "Buyout sponsor has a majority stake or control.",
           "examples": [
             [
               "true"
@@ -872,7 +872,7 @@
               "false"
             ]
           },
-          "description": "Acquirer is PE-owned or -backed.",
+          "description": "PE sponsor, fund, or acquisition vehicle. Excludes portfolio companies.",
           "examples": [
             [
               "true"
@@ -912,7 +912,7 @@
               "url"
             ]
           },
-          "description": "Extra fields under results[].metadata.",
+          "description": "Additional agreement fields.",
           "example": [
             "deal_type",
             "target_industry"
@@ -1357,7 +1357,7 @@
   {
     "name": "search_tax_clauses",
     "title": "Search tax clauses",
-    "description": "Search individual tax clauses (clause-level text) across the corpus by tax-clause taxonomy node (tax_standard_id) and the same structured M&A filters as search_sections. This is the corpus-wide entry point for the tax taxonomy: go from a plain-English tax concept to a tax node with suggest_clause_families(taxonomy='tax_clauses') (or browse get_tax_clause_taxonomy), then pass the resulting `tax.*` id here. Returns extracted tax-clause language with agreement context, from labeled agreements only: a missing result does not mean that the clause is absent. Leaves out clauses inside representations & warranties by default, unless tax_standard_id names a tax representation (tax.nav.reps or a type below it); pass include_rep_warranty=true to include them. Use get_agreement_tax_clauses / get_section_tax_clauses when you already have a specific agreement or section UUID.\n\nUse for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values match no clauses. Check interpretation.unrecognized_tax_standard_ids before drawing conclusions from an empty result.\n\nAvoid:\n- Do not pass a clause-family standard_id (ma.*) here; this tool filters on the tax taxonomy (tax.* ids) via tax_standard_id.\n- Do not use this tool as a source of normalized document-level facts; it returns extracted clause text and agreement metadata.",
+    "description": "Search individual tax clauses (clause-level text) across the corpus by tax-clause taxonomy node (tax_standard_id) and filters such as year, parties, counsel, and deal type. For dates, pass a list of filing years in year. This tool does not accept date ranges. This is the corpus-wide entry point for the tax taxonomy: go from a plain-English tax concept to a tax node with suggest_clause_families(taxonomy='tax_clauses') (or browse get_tax_clause_taxonomy), then pass the resulting `tax.*` id here. Returns extracted tax-clause language with agreement context, from labeled agreements only: a missing result does not mean that the clause is absent. Leaves out clauses inside representations & warranties by default, unless tax_standard_id names a tax representation (tax.nav.reps or a type below it); pass include_rep_warranty=true to include them. Use get_agreement_tax_clauses / get_section_tax_clauses when you already have a specific agreement or section UUID.\n\nUse for corpus-wide tax-clause retrieval by tax taxonomy node; pair with suggest_clause_families(taxonomy='tax_clauses'). Unrecognized tax_standard_id values match no clauses. Check interpretation.unrecognized_tax_standard_ids before drawing conclusions from an empty result.\n\nAvoid:\n- Do not pass a clause-family standard_id (ma.*) here; this tool filters on the tax taxonomy (tax.* ids) via tax_standard_id.\n- Do not use this tool as a source of normalized document-level facts; it returns extracted clause text and agreement metadata.",
     "annotations": {
       "title": "Search tax clauses",
       "readOnlyHint": true,
@@ -1493,7 +1493,7 @@
           "items": {
             "type": "string"
           },
-          "description": "public or private (PE-backed buyers: acquirer_pe)."
+          "description": "public or private."
         },
         "target_counsel": {
           "type": "array",
@@ -1560,7 +1560,7 @@
               "false"
             ]
           },
-          "description": "Target is PE-owned or -backed.",
+          "description": "Buyout sponsor has a majority stake or control.",
           "examples": [
             [
               "true"
@@ -1576,7 +1576,7 @@
               "false"
             ]
           },
-          "description": "Acquirer is PE-owned or -backed.",
+          "description": "PE sponsor, fund, or acquisition vehicle. Excludes portfolio companies.",
           "examples": [
             [
               "true"
@@ -2071,7 +2071,7 @@
           "items": {
             "type": "string"
           },
-          "description": "public or private (PE-backed buyers: acquirer_pe)."
+          "description": "public or private."
         },
         "target_counsel": {
           "type": "array",
@@ -2138,7 +2138,7 @@
               "false"
             ]
           },
-          "description": "Target is PE-owned or -backed.",
+          "description": "Buyout sponsor has a majority stake or control.",
           "examples": [
             [
               "true"
@@ -2154,7 +2154,7 @@
               "false"
             ]
           },
-          "description": "Acquirer is PE-owned or -backed.",
+          "description": "PE sponsor, fund, or acquisition vehicle. Excludes portfolio companies.",
           "examples": [
             [
               "true"
@@ -2448,13 +2448,15 @@
                 "type": [
                   "integer",
                   "null"
-                ]
+                ],
+                "description": "A named private equity buyout sponsor holds a majority stake in the target or controls it. Values are 1 for yes, 0 for no, and null for unknown."
               },
               "acquirer_pe": {
                 "type": [
                   "integer",
                   "null"
-                ]
+                ],
+                "description": "The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Values are 1 for yes, 0 for no, and null for unknown."
               },
               "url": {
                 "type": [
@@ -2573,7 +2575,7 @@
   {
     "name": "list_agreement_sections",
     "title": "List an agreement's sections",
-    "description": "List the article and section headings inside a single agreement so you can pick which section to fetch. Defaults to document_order sort, which preserves the original article/section sequence. Call after you have an agreement UUID, before get_section or get_section_snippet. An agreement UUID that is unknown or not retrievable returns not-found rather than an empty page, so an empty result page always means the standard_id filter matched nothing. For multiple agreements at once, use list_agreement_sections_batch.\n\nUse after identifying one agreement and before calling get_section. Use list_agreement_sections_batch when you have multiple agreement UUIDs.\n\nAvoid:\n- Do not call this tool N times in a loop for N agreements; use list_agreement_sections_batch instead.",
+    "description": "List the article and section headings inside a single agreement so you can pick which section to fetch. Defaults to document_order sort, which preserves the original article/section sequence. Call after you have an agreement UUID, before get_section or get_section_snippet. An unknown or unavailable agreement returns a not-found error. Check total_agreement_sections to distinguish an empty outline from an empty filtered page. For multiple agreements at once, use list_agreement_sections_batch.\n\nUse after identifying one agreement and before calling get_section. Use list_agreement_sections_batch when you have multiple agreement UUIDs.\n\nAvoid:\n- Do not call this tool N times in a loop for N agreements; use list_agreement_sections_batch instead.",
     "annotations": {
       "title": "List an agreement's sections",
       "readOnlyHint": true,
@@ -2766,7 +2768,7 @@
   {
     "name": "list_agreement_sections_batch",
     "title": "List sections for many agreements",
-    "description": "List article and section headings for up to 20 agreements in a single call, returning one section list per agreement UUID. Eliminates the need for N sequential list_agreement_sections calls when comparing or exploring multiple agreements. Defaults to document_order sort, and to at most 200 sections per agreement (max_sections_per_agreement). An agreement UUID that is unknown or not retrievable is omitted from results and reported under unresolved_agreement_uuids rather than returned as a zero-section entry.\n\nUse when you already have multiple agreement UUIDs and need all their section structures at once.\n\nAvoid:\n- Do not use for more than 20 agreements in one call; paginate with multiple batch calls instead.\n- Do not read a missing agreement_uuid as an agreement with no sections: unresolved UUIDs are listed under unresolved_agreement_uuids and dropped from results, so check that block before concluding an absence.\n- Do not assume every matching section came back: sections_truncated marks agreements cut off at max_sections_per_agreement, and matched_section_count gives the pre-cap total.",
+    "description": "List article and section headings for up to 20 agreements in a single call, returning one section list per agreement UUID. Eliminates the need for N sequential list_agreement_sections calls when comparing or exploring multiple agreements. Defaults to document_order sort, and to at most 200 sections per agreement (max_sections_per_agreement). Unknown or unavailable agreements appear under unresolved_agreement_uuids. A retrievable agreement with no headings has an empty sections list.\n\nUse when you already have multiple agreement UUIDs and need all their section structures at once.\n\nAvoid:\n- Do not use for more than 20 agreements in one call; paginate with multiple batch calls instead.\n- Do not read a missing agreement_uuid as an agreement with no sections: unresolved UUIDs are listed under unresolved_agreement_uuids and dropped from results, so check that block before concluding an absence.\n- Do not assume every matching section came back: sections_truncated marks agreements cut off at max_sections_per_agreement, and matched_section_count gives the pre-cap total.",
     "annotations": {
       "title": "List sections for many agreements",
       "readOnlyHint": true,
@@ -3210,13 +3212,15 @@
           "type": [
             "integer",
             "null"
-          ]
+          ],
+          "description": "A named private equity buyout sponsor holds a majority stake in the target or controls it. Values are 1 for yes, 0 for no, and null for unknown."
         },
         "acquirer_pe": {
           "type": [
             "integer",
             "null"
-          ]
+          ],
+          "description": "The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Values are 1 for yes, 0 for no, and null for unknown."
         },
         "url": {
           "type": [
@@ -3484,13 +3488,15 @@
                 "type": [
                   "integer",
                   "null"
-                ]
+                ],
+                "description": "A named private equity buyout sponsor holds a majority stake in the target or controls it. Values are 1 for yes, 0 for no, and null for unknown."
               },
               "acquirer_pe": {
                 "type": [
                   "integer",
                   "null"
-                ]
+                ],
+                "description": "The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Values are 1 for yes, 0 for no, and null for unknown."
               },
               "url": {
                 "type": [
@@ -6025,7 +6031,7 @@
   {
     "name": "get_agreements_summary",
     "title": "Corpus size summary",
-    "description": "Corpus sizing: total agreements, sections, and page counts. `agreements` matches an unfiltered search_agreements total_count (the correct denominator for a coverage percentage) and `sections` matches the index search_sections paginates -- both scoped to what the tools can return. `pages` is the ingestion-wide total (the figure the website shows), NOT retrievable-scoped: there is no served per-page table to scope it by, so do not divide pages by agreements for a per-document average. agreements and sections are smaller than the website ingestion totals, which count records with no retrievable text.\n\nUse for top-level corpus sizing before deeper analysis.",
+    "description": "Count searchable agreements and sections. `agreements` matches an unfiltered search_agreements total_count and `sections` counts the index that search_sections uses. `pages` covers eligible ingested filings, including those without verified current XML. Do not divide pages by agreements for a per-document average.\n\nUse for top-level corpus sizing before deeper analysis.",
     "annotations": {
       "title": "Corpus size summary",
       "readOnlyHint": true,

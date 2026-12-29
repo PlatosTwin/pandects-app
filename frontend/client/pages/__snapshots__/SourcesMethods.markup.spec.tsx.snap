@@ -59,7 +59,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <h2 id="overview-heading" class="scroll-mt-24 text-xl font-[580] tracking-[-0.035em] text-foreground">Overview</h2>
 </div>
 </div>
-<p class="prose-copy">Pandects covers definitive merger and acquisition agreements filed with the SEC. We publish searchable text once we have verified the agreement’s XML. A filing can describe a deal that never closed. Deals without a public agreement fall outside this sample.</p>
+<p class="prose-copy">Pandects covers definitive merger and acquisition agreements filed with the SEC. We publish searchable text once we have verified the agreement’s XML. A filing can describe a deal that never closed. Deals without a public agreement fall outside this sample. Each agreement counts separately in search results, trends, and rankings. Several agreements can cover the same deal and report the same price.</p>
 <dl class="divide-y divide-border border-y border-border">
 <div class="grid gap-2 py-4 sm:grid-cols-[9rem_1fr] sm:gap-6">
 <dt class="font-medium tabular-nums">2000–2020</dt>
@@ -77,7 +77,7 @@ exports[`SourcesMethods markup > renders the same static markup 1`] = `
 <dd class="prose-copy">We screen Exhibits 2 and 10 in selected EDGAR filings directly, with no minimum deal value. This can capture smaller deals and miss agreements filed under other exhibit numbers.</dd>
 </div>
 </dl>
-<p class="prose-copy">Changes in deal counts and prices around 2021 can reflect the change in selection. For an exact breakdown, use <code>agreements.source</code> in the <a class="text-primary underline underline-offset-2" href="/bulk-data" data-discover="true">bulk data</a> to distinguish <code>dma</code> from <code>edgar</code>.</p>
+<p class="prose-copy">Changes in agreement counts and prices around 2021 can reflect the change in selection. For an exact breakdown, use <code>agreements.source</code> in the <a class="text-primary underline underline-offset-2" href="/bulk-data" data-discover="true">bulk data</a> to distinguish <code>dma</code> from <code>edgar</code>.</p>
 <p class="prose-copy">The <a class="text-primary underline underline-offset-2" href="/agreement-index" data-discover="true">Agreement Index</a> shows coverage by filing year and processing status. Record the release version you use. Later releases can add older filings, correct metadata, or change labels. See the <a target="_blank" rel="noopener noreferrer" class="inline-flex items-baseline gap-0.5 text-primary underline underline-offset-2" href="http://localhost:3001/docs/guides/changelog">dataset changelog<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right h-3.5 w-3.5 shrink-0 self-center opacity-70" aria-hidden="true">
 <path d="M7 7h10v10">
 </path>

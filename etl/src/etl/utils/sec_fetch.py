@@ -172,6 +172,17 @@ def sec_fetch_error_for(url: str, exc: Exception) -> SecFetchError | None:
     return None
 
 
+def raise_if_sec_refused(url: str, exc: Exception, *, limiter: "SecRateLimiter | None" = None) -> None:
+    """Stop a best-effort scan on a refusal, even when it skips other failed requests."""
+    error = sec_fetch_error_for(url, exc)
+    if isinstance(error, SecRequestRefused):
+        if limiter is not None:
+            limiter.stop(error)
+        if error is exc:
+            raise error
+        raise error from exc
+
+
 class IndexFiling(TypedDict):
     form_type: str
     company_name: str
@@ -239,6 +250,7 @@ def _fetch_exhibit_content(  # pyright: ignore[reportUnusedFunction]
     *,
     log: _Logger = _MODULE_LOG,
     get: Callable[..., Response] = requests_get,
+    limiter: "SecRateLimiter | None" = None,
 ) -> tuple[str, bool, bool] | None:
     """Fetch exhibit content from URL with retry on transient errors.
 
@@ -251,7 +263,12 @@ def _fetch_exhibit_content(  # pyright: ignore[reportUnusedFunction]
         return None
 
     response = sec_get(
-        get, exhibit_url, log=log, headers={"User-Agent": user_agent}, timeout=timeout
+        get,
+        exhibit_url,
+        log=log,
+        limiter=limiter if limiter is not None else _AGREEMENT_FETCH_LIMITER,
+        headers={"User-Agent": user_agent},
+        timeout=timeout,
     )
     content = response.text
     if suffix in {"htm", "html"}:
@@ -391,7 +408,10 @@ def _parse_form_index(
     text: str, target_forms: frozenset[str]
 ) -> tuple[list[IndexFiling], list[str]]:
     """Parse a form.YYYYMMDD.idx body. Return the target rows and bad-date lines."""
-    _, data = _lines_after_separator(text)
+    head, data = _lines_after_separator(text)
+    header = next((h for h in reversed(head) if "CIK" in h and "Date Filed" in h), None)
+    cik_column = header.index("CIK") if header else 0
+    cik_width = header.index("Date Filed") - cik_column if header else 0
     filings: list[IndexFiling] = []
     bad_dates: list[str] = []
     data_lines = 0
@@ -401,6 +421,14 @@ def _parse_form_index(
             continue
         data_lines += 1
         parts = line.split()
+        # A full company column can run into the CIK, even ending in digits.
+        # The CIK keeps its width immediately before the date as the name grows.
+        if cik_width > 0 and len(parts) >= 4:
+            date_start = line.rindex(parts[-2], 0, line.rindex(parts[-1]))
+            cik_start = date_start - cik_width
+            cik = line[cik_start:date_start].strip()
+            if cik_start >= cik_column and cik.isdigit() and cik != parts[-3]:
+                parts = [*line[:cik_start].split(), cik, *parts[-2:]]
         if len(parts) < 5 or not parts[-3].isdigit():
             continue
         try:
@@ -621,16 +649,15 @@ class DailyIndexListing:
         rate_limit_max_requests: int = 10,
         rate_limit_window_seconds: float = 1.025,
         rate_limited_get: Callable[..., Response] | None = None,
+        limiter: "SecRateLimiter | None" = None,
     ) -> None:
         self._user_agent = user_agent
         self._session: Session | None = None
         if rate_limited_get is None:
             self._session = Session()
-            rate_limited_get = make_rate_limited_get(
-                self._session,
-                context,
-                SecRateLimiter(rate_limit_max_requests, rate_limit_window_seconds),
-            )
+            if limiter is None:
+                limiter = SecRateLimiter(rate_limit_max_requests, rate_limit_window_seconds)
+            rate_limited_get = make_rate_limited_get(self._session, context, limiter)
         self._get = rate_limited_get
         self._dates_by_quarter: dict[str, frozenset[str]] = {}
 
@@ -665,6 +692,10 @@ class DailyIndexListing:
             self._session = None
 
 
+_EXHIBIT_TYPE = re.compile(r"(?:EX|Exhibit)[\s-]*(10|2)(?:\..*)?", re.IGNORECASE)
+_DOCUMENT_TYPE = re.compile(r"^\s*(?:<DOCUMENT>\s*)?<TYPE>\s*([^<]+)", re.IGNORECASE)
+
+
 def check_filing_for_keywords(
     file_relative_path: str,
     user_agent: str,
@@ -691,8 +722,16 @@ def check_filing_for_keywords(
             full_url, headers=headers, stream=True, timeout=10.0
         )
         response.raise_for_status()
-        for line in cast(Iterable[str], response.iter_lines(decode_unicode=True)):
+        for line in cast(Iterable[str | bytes], response.iter_lines(decode_unicode=True)):
+            # Requests leaves lines as bytes when the response omits its encoding.
+            if isinstance(line, bytes):
+                line = line.decode("latin-1")
             if line and (item_pattern.search(line) or desc_pattern.search(line)):
+                return True
+            # The description may be just the agreement title. Use the same
+            # exhibit numbers here as on the filing's HTML index.
+            document_type = _DOCUMENT_TYPE.match(line)
+            if document_type and _EXHIBIT_TYPE.fullmatch(document_type.group(1).strip()):
                 return True
     except Exception as exc:
         error = sec_fetch_error_for(full_url, exc)
@@ -761,18 +800,16 @@ def get_exhibit_links_from_index_page(
     if not document_table:
         return final_links
 
-    type_pattern = re.compile(r"(?i)(EX|Exhibit)[\s\-]*(10|2)(\..*)?$")
-
     for row in document_table.find_all("tr"):
         cols = row.find_all("td")
         if len(cols) < 4:
             continue
 
         doc_type = cols[3].get_text().strip()
-        match = type_pattern.match(doc_type)
+        match = _EXHIBIT_TYPE.fullmatch(doc_type)
         if not match:
             continue
-        exhibit_type = match.group(2)  # "2" or "10"
+        exhibit_type = match.group(1)  # "2" or "10"
 
         link_cell = cols[2]
         link_tag = link_cell.find("a")
@@ -823,12 +860,20 @@ class SecRateLimiter:
         self._sleep = sleep
         self._request_times: deque[float] = deque()
         self._lock = threading.Lock()
+        self._refusal: tuple[str, int] | None = None
+
+    def stop(self, refusal: SecRequestRefused) -> None:
+        """Stop a scan's queued requests, including workers waiting for a rate slot."""
+        with self._lock:
+            self._refusal = (refusal.url, refusal.status_code)
 
     def acquire(self) -> None:
-        if self._max_requests <= 0 or self._window_seconds <= 0:
-            return
         while True:
             with self._lock:
+                if self._refusal is not None:
+                    raise SecRequestRefused(*self._refusal)
+                if self._max_requests <= 0 or self._window_seconds <= 0:
+                    return
                 now = self._clock()
                 while self._request_times and now - self._request_times[0] >= self._window_seconds:
                     _ = self._request_times.popleft()
@@ -864,6 +909,8 @@ def fetch_material_exhibit_links(
     rate_limit_window_seconds: float = 1.025,
     max_workers: int = 4,
     use_keyword_filter: bool = True,
+    *,
+    limiter: SecRateLimiter | None = None,
 ) -> list[ExhibitCandidate]:
     """Fetch exhibit links from filings likely to contain definitive agreements."""
     all_exhibit_candidates: list[ExhibitCandidate] = []
@@ -872,7 +919,8 @@ def fetch_material_exhibit_links(
         f"Generated {len(index_urls)} daily index URLs for {days} days after {start_date}"
     )
 
-    limiter = SecRateLimiter(rate_limit_max_requests, rate_limit_window_seconds)
+    if limiter is None:
+        limiter = SecRateLimiter(rate_limit_max_requests, rate_limit_window_seconds)
     thread_local = threading.local()
     sessions: list[Session] = []
     sessions_lock = threading.Lock()
@@ -918,9 +966,13 @@ def fetch_material_exhibit_links(
                     keyword_start = time.perf_counter()
                     session = get_session()
                     rate_limited_get = make_session_get(session)
-                    is_relevant = check_filing_for_keywords(
-                        file_path, user_agent, context, rate_limited_get
-                    )
+                    try:
+                        is_relevant = check_filing_for_keywords(
+                            file_path, user_agent, context, rate_limited_get
+                        )
+                    except SecRequestRefused as exc:
+                        limiter.stop(exc)
+                        raise
                     keyword_elapsed = time.perf_counter() - keyword_start
                     context.log.info(
                         f"Timing: check_filing_for_keywords {file_path} in {keyword_elapsed:.2f}s"
@@ -957,9 +1009,13 @@ def fetch_material_exhibit_links(
                 exhibit_start = time.perf_counter()
                 session = get_session()
                 rate_limited_get = make_session_get(session)
-                exhibits = get_exhibit_links_from_index_page(
-                    file_path, user_agent, context, rate_limited_get
-                )
+                try:
+                    exhibits = get_exhibit_links_from_index_page(
+                        file_path, user_agent, context, rate_limited_get
+                    )
+                except SecRequestRefused as exc:
+                    limiter.stop(exc)
+                    raise
                 exhibit_elapsed = time.perf_counter() - exhibit_start
                 context.log.info(
                     f"Timing: get_exhibit_links_from_index_page {file_path} in {exhibit_elapsed:.2f}s"

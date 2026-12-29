@@ -8,7 +8,7 @@ from typing_extensions import override
 
 import requests
 
-from etl.utils.sec_fetch import SecRateLimiter
+from etl.utils.sec_fetch import SecRateLimiter, SecRequestRefused
 from etl.tools.backfill_auto_verify_edgar import (
     AgreementCandidate,
     ScanStats,
@@ -45,6 +45,26 @@ def _response(status: int, body: str = "") -> requests.Response:
 
 @patch.dict(os.environ, {"SEC_CONTACT_EMAIL": "sec-test@example.com"})
 class BackfillAutoVerifyEdgarTests(unittest.TestCase):
+    def test_refusal_stops_the_scan_and_queued_fetches(self) -> None:
+        candidates = [AgreementCandidate(str(i), f"https://example.com/{i}.htm") for i in range(25)]
+        for workers in (1, 2):
+            with (
+                self.subTest(workers=workers),
+                patch("etl.tools.backfill_auto_verify_edgar.Session") as session_cls,
+                self.assertRaises(SecRequestRefused),
+            ):
+                session_cls.return_value.get.return_value = _response(403)
+                _ = collect_matching_agreement_uuids(
+                    candidates,
+                    max_workers=workers,
+                    rate_limit_max_requests=0,
+                    rate_limit_window_seconds=0,
+                )
+            # Each worker can already have one request in flight.
+            self.assertGreaterEqual(session_cls.return_value.get.call_count, 1)
+            self.assertLessEqual(session_cls.return_value.get.call_count, workers)
+            session_cls.return_value.close.assert_called()
+
     def test_collect_matching_agreement_uuids_is_case_insensitive(self) -> None:
         candidates = [
             AgreementCandidate("agreement-1", "https://example.com/1.htm"),

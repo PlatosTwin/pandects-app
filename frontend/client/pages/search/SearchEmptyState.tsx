@@ -1,9 +1,10 @@
 import { Link } from "react-router-dom";
 import { ArrowRight, History } from "lucide-react";
+import { indexClauseTypeLabels } from "@/lib/clause-type-index";
 import type { ClauseTypeTree } from "@/lib/clause-types";
 import { buildSearchStateParams, createEmptySearchFilters } from "@/lib/url-params";
 import type { SearchMode, SearchQueryFilters } from "@shared/search";
-import { findClauseTypeIds, MODE_NOUNS, type RecentSearch } from "./search-ui";
+import { MODE_NOUNS, type RecentSearch } from "./search-ui";
 
 export interface StarterQuery {
   key: string;
@@ -27,8 +28,7 @@ interface StarterSpec {
   label: string;
   hint: string;
   mode: SearchMode;
-  /** Clause type found by label in the loaded taxonomy (never a hardcoded id). */
-  clauseLabel?: RegExp;
+  clauseId?: string;
   patch?: Partial<SearchQueryFilters>;
 }
 
@@ -45,14 +45,14 @@ const SECTION_STARTERS: StarterSpec[] = [
     label: "MAE closing condition",
     hint: "Clause type",
     mode: "sections",
-    clauseLabel: /material adverse effect.*condition/i,
+    clauseId: "ma.condition.no_mae",
   },
   {
     key: "termination-fee",
-    label: "Termination fee",
+    label: "Target termination fee",
     hint: "Clause type",
     mode: "sections",
-    clauseLabel: /^(target )?termination fee/i,
+    clauseId: "ma.termination.fee.target",
   },
   {
     key: "reverse-termination-fee",
@@ -66,7 +66,7 @@ const SECTION_STARTERS: StarterSpec[] = [
     label: "Specific performance",
     hint: "Clause type",
     mode: "sections",
-    clauseLabel: /specific performance/i,
+    clauseId: "ma.specific_performance",
   },
   {
     key: "deals-2025",
@@ -77,18 +77,14 @@ const SECTION_STARTERS: StarterSpec[] = [
   },
 ];
 
-const TAX_STARTERS: StarterSpec[] = [
-  { key: "tax-338", label: "Section 338 elections", hint: "Tax clause type", mode: "tax", clauseLabel: /section 338/i },
-  {
-    key: "tax-ppa",
-    label: "Purchase price allocation",
-    hint: "Tax clause type",
-    mode: "tax",
-    clauseLabel: /^purchase price allocation$/i,
-  },
-  { key: "tax-indemnity", label: "Tax indemnity", hint: "Tax clause type", mode: "tax", clauseLabel: /tax indemnity obligation/i },
-  { key: "tax-straddle", label: "Straddle periods", hint: "Tax clause type", mode: "tax", clauseLabel: /straddle period/i },
-  { key: "tax-transfer", label: "Transfer taxes", hint: "Tax clause type", mode: "tax", clauseLabel: /transfer tax/i },
+// Tax groups can share a label with one of their children. A group ID includes
+// clauses assigned to the group itself as well as every child.
+const TAX_STARTERS = [
+  { id: "tax.election.338h10", label: "Sections 338, 336, and similar elections" },
+  { id: "tax.nav.deal.allocation", label: "Purchase price allocation" },
+  { id: "tax.indemnity.obligation", label: "Tax indemnity obligation" },
+  { id: "tax.nav.indemnity.straddle", label: "Straddle period allocation" },
+  { id: "tax.nav.transfer_withholding.transfer", label: "Transfer taxes" },
 ];
 
 /** Starter queries for the mode; ones whose clause type isn't in the taxonomy are left out. */
@@ -97,14 +93,18 @@ export function buildStarterQueries(
   sectionTree: ClauseTypeTree,
   taxTree: ClauseTypeTree,
 ): StarterQuery[] {
-  const specs = mode === "tax" ? TAX_STARTERS : SECTION_STARTERS;
-  const tree = mode === "tax" ? taxTree : sectionTree;
-  return specs.flatMap((spec) => {
+  if (mode === "tax") {
+    const labels = indexClauseTypeLabels(taxTree);
+    return TAX_STARTERS.filter(({ id }) => labels[id]).map(({ id, label }) => ({
+      key: id, label, hint: "Tax clause type", href: hrefFor("tax", { clauseType: [id] }),
+    }));
+  }
+  const labels = indexClauseTypeLabels(sectionTree);
+  return SECTION_STARTERS.flatMap((spec) => {
     let patch = spec.patch ?? {};
-    if (spec.clauseLabel) {
-      const [id] = findClauseTypeIds(tree, spec.clauseLabel);
-      if (!id) return [];
-      patch = { ...patch, clauseType: [id] };
+    if (spec.clauseId) {
+      if (!labels[spec.clauseId]) return [];
+      patch = { ...patch, clauseType: [spec.clauseId] };
     }
     return [{ key: spec.key, label: spec.label, hint: spec.hint, href: hrefFor(spec.mode, patch) }];
   });

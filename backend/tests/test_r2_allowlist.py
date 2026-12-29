@@ -67,6 +67,7 @@ _ORM_DEP_PATTERN = re.compile(
     r"deps\.(" + "|".join(sorted(_ORM_DEP_TO_TABLE.keys(), key=len, reverse=True)) + r")\b"
 )
 _SQL_TABLE_PATTERNS = (
+    re.compile(r"""\bTable\(\s*["']([a-z_]+)["']\s*,"""),
     re.compile(r"\{deps\._schema_prefix\(\)\}([a-z_]+)"),
     re.compile(r"\{schema_prefix\}([a-z_]+)"),
     re.compile(r"TABLE_NAME = '([a-z_]+)'"),

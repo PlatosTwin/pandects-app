@@ -5,10 +5,9 @@
  */
 import type { SearchResult } from "@shared/sections";
 import type { SearchMode, SearchQueryFilters } from "@shared/search";
-import type { ClauseTypeNode, ClauseTypeTree } from "@/lib/clause-types";
 import { AVAILABLE_YEARS, TRANSACTION_PRICE_OPTIONS } from "@/lib/constants";
 import { KEYWORD_SEARCH_SUPPORT } from "@/lib/search-configs";
-import { readLocalStorage, writeLocalStorage } from "@/lib/storage";
+import { readSessionStorage, removeLocalStorage, writeSessionStorage } from "@/lib/storage";
 import { decodeXmlEntities } from "@/lib/text-utils";
 
 // ---------------------------------------------------------------------------
@@ -66,7 +65,8 @@ export function countFieldActive(filters: SearchQueryFilters, field: FacetField)
     return RANGE_FIELDS.has(field) ? 1 : value.length;
   }
   if (typeof value === "string") return value.trim() ? 1 : 0;
-  if (typeof value === "boolean") return value ? 1 : 0;
+  // Explicit inclusion and exclusion both override the tax search default.
+  if (typeof value === "boolean") return 1;
   return 0;
 }
 
@@ -317,38 +317,6 @@ export function groupSectionResults(
 // Taxonomy lookups
 // ---------------------------------------------------------------------------
 
-type TreeValue = ClauseTypeTree[string];
-
-function isNode(value: TreeValue): value is ClauseTypeNode {
-  return typeof value === "object" && value !== null && Object.prototype.hasOwnProperty.call(value, "id");
-}
-
-/**
- * Ids of taxonomy entries whose label matches `pattern`, leaves first. Used
- * to find starter-query clause types by label instead of hardcoding ids.
- */
-export function findClauseTypeIds(tree: ClauseTypeTree, pattern: RegExp): string[] {
-  const leaves: string[] = [];
-  const branches: string[] = [];
-  const visit = (node: ClauseTypeTree) => {
-    for (const [label, value] of Object.entries(node)) {
-      if (typeof value === "string") {
-        if (pattern.test(label)) leaves.push(value);
-        continue;
-      }
-      if (isNode(value)) {
-        const hasChildren = Boolean(value.children && Object.keys(value.children).length > 0);
-        if (pattern.test(label)) (hasChildren ? branches : leaves).push(value.id);
-        if (value.children) visit(value.children);
-        continue;
-      }
-      visit(value);
-    }
-  };
-  visit(tree);
-  return [...leaves, ...branches];
-}
-
 /**
  * What to say about the clause-type filter when a search finds nothing. An id that
  * the loaded tree does not hold comes from a link made before taxonomy 2026.2.
@@ -366,7 +334,7 @@ export function describeEmptyClauseTypeSearch(
 }
 
 // ---------------------------------------------------------------------------
-// Recent searches (per-browser convenience; storage may be unavailable)
+// Recent searches (one account in this tab, or the guest session)
 // ---------------------------------------------------------------------------
 
 export interface RecentSearch {
@@ -376,8 +344,16 @@ export interface RecentSearch {
   mode: SearchMode;
 }
 
-/** v2: entries saved before taxonomy 2026.2 hold clause-type ids that no longer match. */
-export const RECENT_SEARCHES_KEY = "pandects.recentSearches.v2";
+export function clearUnscopedSearches() {
+  // The old entries have no owner. Never import them into a signed-in history.
+  removeLocalStorage("pandects.recentSearches.v1");
+  removeLocalStorage("pandects.recentSearches.v2");
+}
+
+function historyKey(userId: string | null) {
+  return userId === null ? "pandects.recentSearches.guest" : `pandects.recentSearches.user.${userId}`;
+}
+
 export const MAX_RECENT_SEARCHES = 5;
 
 function isRecentSearch(value: unknown): value is RecentSearch {
@@ -390,8 +366,8 @@ function isRecentSearch(value: unknown): value is RecentSearch {
   );
 }
 
-export function loadRecentSearches(): RecentSearch[] {
-  const raw = readLocalStorage(RECENT_SEARCHES_KEY);
+export function loadRecentSearches(userId: string | null): RecentSearch[] {
+  const raw = readSessionStorage(historyKey(userId));
   if (!raw) return [];
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -407,19 +383,21 @@ export function loadRecentSearches(): RecentSearch[] {
  * facet tweaks is one search being refined, not five searches.
  */
 export function saveRecentSearch(
+  userId: string | null,
   entry: RecentSearch,
   { replaceNewest = false }: { replaceNewest?: boolean } = {},
 ): RecentSearch[] {
-  const existing = loadRecentSearches();
+  const existing = loadRecentSearches(userId);
   const rest = (replaceNewest ? existing.slice(1) : existing).filter((item) => item.search !== entry.search);
   const next = [entry, ...rest].slice(0, MAX_RECENT_SEARCHES);
-  writeLocalStorage(RECENT_SEARCHES_KEY, JSON.stringify(next));
+  writeSessionStorage(historyKey(userId), JSON.stringify(next));
   return next;
 }
 
 export const MODE_NOUNS: Record<SearchMode, { one: string; many: string; title: string }> = {
   sections: { one: "section", many: "sections", title: "Sections" },
-  transactions: { one: "deal", many: "deals", title: "Deals" },
+  // The Deals tab lists agreements. Several can cover the same transaction.
+  transactions: { one: "agreement", many: "agreements", title: "Deals" },
   tax: { one: "tax clause", many: "tax clauses", title: "Tax" },
 };
 

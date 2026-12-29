@@ -86,6 +86,7 @@ const REFERENCE_LINKS: readonly NavLinkItem[] = [
   { kind: "external", href: `${DOCS_BASE}/guides/bulk-data-schema`, label: "Data schema" },
   { kind: "internal", to: "/xml-schema", label: "XML Schema" },
   { kind: "external", href: `${GITHUB_URL}/tree/main/examples`, label: "API examples" },
+  { ...SOURCES_METHODS, dividerAfter: true },
 ];
 
 export const NAV_GROUPS: readonly NavGroup[] = [
@@ -93,7 +94,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     id: "data",
     label: "Data",
     pandaTarget: "nav-bulk-data",
-    links: [...ACCESS_LINKS, ...REFERENCE_LINKS, SOURCES_METHODS, CHANGELOG, LICENSE],
+    links: [...ACCESS_LINKS, ...REFERENCE_LINKS, CHANGELOG, LICENSE],
   },
   { id: "explore", label: "Explore", links: EXPLORE_LINKS },
 ];

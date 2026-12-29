@@ -7,6 +7,8 @@ import { ErrorState } from "@/components/StateMessage";
 import { ExcerptActions } from "@/components/favorites/ExcerptActions";
 import { fetchAgreementMetadataBatch, fetchSectionDetailsBatch } from "@/components/favorites/api";
 import { contextString, favoriteHref } from "@/components/favorites/helpers";
+import { useSavedReturn } from "@/components/favorites/use-saved-return";
+import { useFavorites } from "@/contexts/FavoritesContext";
 import { NestedCheckboxFilter } from "@/components/search/NestedCheckboxFilter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -82,14 +84,16 @@ function useExcerptIndex(favorites: Favorite[]) {
   const loading = sectionIds.length > 0 && (sections.isPending || sections.isPlaceholderData);
   const index = useMemo(() => indexExcerpts(favorites, agreements.data ?? {}, sections.data ?? {}, loading),
     [favorites, agreements.data, sections.data, loading]);
-  return { index, loading };
+  return { index, loading, ready: !loading && !agreements.isLoading };
 }
 
 function Collection({ favorites, userId }: { favorites: Favorite[]; userId: string }) {
-  const [search, setSearch] = useState("");
-  const [groupBy, setGroupBy] = useState<GroupBy>("agreement");
-  const [selected, setSelected] = useState<string[]>([]);
-  const { index, loading } = useExcerptIndex(favorites);
+  const { index, loading, ready } = useExcerptIndex(favorites);
+  const { savedReturns } = useFavorites();
+  const { initial, remember, container } = useSavedReturn(savedReturns.excerpts, ready);
+  const [search, setSearch] = useState(initial?.search ?? "");
+  const [groupBy, setGroupBy] = useState<GroupBy>(initial?.groupBy ?? "agreement");
+  const [selected, setSelected] = useState<string[]>(initial?.selected ?? []);
   const active = selected.filter((id) => Object.hasOwn(index.labels, id));
   const { count, repeated, groups } = groupExcerpts(index, groupBy, active, search);
 
@@ -146,7 +150,8 @@ function Collection({ favorites, userId }: { favorites: Favorite[]; userId: stri
           </p>
         )}
         {groups.length ? (
-          <div className="divide-y divide-border border-y border-border">
+          <div ref={container} onClickCapture={event => remember(event, { search, groupBy, selected })}
+            className="divide-y divide-border border-y border-border">
             {groups.map(([key, rows]) => (
               <section key={key} className="min-w-0 py-3.5 wrap-anywhere">
                 <h2 className="text-sm font-medium tracking-normal">
@@ -155,7 +160,7 @@ function Collection({ favorites, userId }: { favorites: Favorite[]; userId: stri
                 </h2>
                 <ol className="mt-1.5 space-y-3">
                   {rows.map((row) => (
-                    <Excerpt key={row.fav.id} row={row} groupBy={groupBy} userId={userId} />
+                    <Excerpt key={row.fav.id} row={row} groupBy={groupBy} group={key} userId={userId} />
                   ))}
                 </ol>
               </section>
@@ -190,13 +195,13 @@ function Parties({ row }: { row: ExcerptRow }) {
   );
 }
 
-function Excerpt({ row, groupBy, userId }: { row: ExcerptRow; groupBy: GroupBy; userId: string }) {
+function Excerpt({ row, groupBy, group, userId }: { row: ExcerptRow; groupBy: GroupBy; group: string; userId: string }) {
   const { fav, title, source, quote, date } = row;
   const heading = splitSearchHeading(title);
   const href = favoriteHref(fav, "/account/excerpts");
   const state = { readerExcerpt: fav.id };
   return (
-    <li className="min-w-0">
+    <li className="min-w-0" data-saved-row={`${fav.id}:${group}`}>
       {groupBy !== "agreement" && <Parties row={row} />}
       <div className="flex items-baseline justify-between gap-2">
         <h3 className="min-w-0 text-base leading-snug font-semibold">

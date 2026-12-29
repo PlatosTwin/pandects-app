@@ -1,14 +1,25 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
-import { AuthContext } from "@/contexts/AuthContext";
+import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
+import { AuthContext, AuthProvider } from "@/contexts/AuthContext";
+import { useAuth } from "@/hooks/use-auth";
+import { ApiError } from "@/lib/api/client";
+import * as authNext from "@/lib/auth-next";
+import AuthZitadelCallback from "./AuthZitadelCallback";
 import Login from "./Login";
+import ResetPassword from "./ResetPassword";
 import Signup from "./Signup";
+import VerifyEmail from "./VerifyEmail";
 
 const api = vi.hoisted(() => ({
+  completeEmailVerification: vi.fn(),
+  completeZitadelWebsiteAuth: vi.fn(),
+  fetchMe: vi.fn(),
   fetchCaptchaSiteKey: vi.fn(),
+  requestPasswordReset: vi.fn(),
   signupWithPassword: vi.fn(),
   finalizeZitadelWebsiteAuth: vi.fn(),
   startZitadelGoogleWebsiteAuth: vi.fn(),
@@ -17,6 +28,8 @@ const api = vi.hoisted(() => ({
 vi.mock("@/lib/auth-api", () => api);
 vi.mock("@/lib/auth-wake", () => ({
   prewarmAuthBackend: vi.fn(),
+  isAuthWakeupError: () => false,
+  shouldHandleAuthWakeupMessage: () => false,
   withAuthWakeRetry: (run: () => unknown) => run(),
 }));
 
@@ -25,19 +38,31 @@ const password = "test-password";
 const user = { id: "u1", email };
 const refresh = vi.fn(async () => undefined);
 
+function ReturnLocation() {
+  const { pathname, search, hash } = useLocation();
+  return <output>{pathname}{search}{hash}</output>;
+}
+
 function renderPage(path: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <AuthContext.Provider value={{
         status: "anonymous", user: null, session_token: null, wakePending: false,
-        refresh, logout: vi.fn(),
+        refresh, retrySession: async () => undefined, logout: vi.fn(),
       }}>
         <MemoryRouter initialEntries={[path]}>
           <Routes>
             <Route path="/signup" element={<Signup />} />
+            <Route path="/verify-email" element={<VerifyEmail />} />
+            <Route path="/auth/zitadel/callback" element={<AuthZitadelCallback />} />
+            <Route path="/account" element={<div>Account overview</div>} />
+            <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/login" element={<Login />} />
             <Route path="/favorites" element={<div>My favorites</div>} />
+            <Route path="/search" element={<ReturnLocation />} />
+            <Route path="/agreements/:agreementUuid" element={<ReturnLocation />} />
+            <Route path="/agreements/:agreementUuid/transaction-structure" element={<ReturnLocation />} />
           </Routes>
         </MemoryRouter>
       </AuthContext.Provider>
@@ -47,7 +72,10 @@ function renderPage(path: string) {
 
 afterEach(() => {
   cleanup();
+  window.history.replaceState(null, "", "/");
+  document.querySelector('script[data-turnstile="true"]')?.remove();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   vi.resetAllMocks();
 });
 
@@ -55,6 +83,214 @@ function fillCredentials() {
   fireEvent.change(screen.getByLabelText("Email"), { target: { value: email } });
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: password } });
 }
+
+it("reaches the protected destination after a dropped session response without resubmitting credentials", async () => {
+  api.fetchMe
+    .mockRejectedValueOnce(new ApiError({ status: 401, message: "Sign in required." }))
+    .mockRejectedValueOnce(new TypeError("Connection dropped"))
+    .mockResolvedValueOnce({ user });
+  api.loginWithPassword.mockResolvedValue({ status: "authenticated", next_path: "/favorites", user });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <AuthProvider>
+        <MemoryRouter initialEntries={["/login?next=%2Faccount"]}>
+          <Routes>
+            <Route path="/login" element={<Login />} />
+            <Route path="/favorites" element={<ProtectedRoute>My favorites</ProtectedRoute>} />
+            <Route path="/account" element={<div>Wrong destination</div>} />
+          </Routes>
+        </MemoryRouter>
+      </AuthProvider>
+    </QueryClientProvider>,
+  );
+  await screen.findByText(/Sign in to Pandects to manage/);
+  fillCredentials();
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Retry session check" }));
+  expect(await screen.findByText("My favorites")).toBeTruthy();
+  expect(api.loginWithPassword).toHaveBeenCalledOnce();
+  expect(api.fetchMe).toHaveBeenCalledTimes(3);
+});
+
+function SessionIdentity() {
+  const { status, user } = useAuth();
+  return <p>{user?.email ?? status}</p>;
+}
+
+it.each(["verify", "leave login", "leave verification"])(
+  "refreshes the cookie owner without overriding navigation during %s",
+  async (flow) => {
+    const verifying = flow !== "leave login";
+    const initial = verifying ? "/verify-email?user_id=u1&code=once" : "/login";
+    if (verifying) api.fetchMe.mockResolvedValueOnce({ user: { id: "previous", email: "old@example.com" } });
+    else api.fetchMe.mockRejectedValueOnce(new ApiError({ status: 401, message: "Sign in" }));
+    api.fetchMe.mockResolvedValueOnce({ user });
+    let complete!: () => void;
+    const action = verifying ? api.completeEmailVerification : api.loginWithPassword;
+    action.mockReturnValueOnce(new Promise(resolve => {
+      complete = () => resolve({ status: "authenticated", next_path: "/favorites", user });
+    }));
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AuthProvider>
+          <MemoryRouter initialEntries={[initial]}>
+            <SessionIdentity />
+            <Link to="/search">Leave</Link>
+            <Routes>
+              <Route path="/login" element={<Login />} />
+              <Route path="/verify-email" element={<VerifyEmail />} />
+              <Route path="*" element={<ReturnLocation />} />
+            </Routes>
+          </MemoryRouter>
+        </AuthProvider>
+      </QueryClientProvider>,
+    );
+    await screen.findByText(verifying ? "old@example.com" : "anonymous");
+    if (!verifying) {
+      fillCredentials();
+      fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    }
+    expect(action).toHaveBeenCalledOnce();
+    if (flow !== "verify") fireEvent.click(screen.getByText("Leave"));
+    else expect(screen.queryByText("/account")).toBeNull();
+    await act(async () => complete());
+    expect(api.fetchMe).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(email)).toBeTruthy();
+    expect(screen.getByText(flow === "verify" ? "/favorites" : "/search")).toBeTruthy();
+  },
+);
+
+it.each(["login", "signup", "verify", "verify-legal", "callback", "callback-legal"])(
+  "rechecks only the session after %s and preserves the server's destination",
+  async (flow) => {
+    const next = "/search?mode=transactions&year=2024#results";
+    const success = { status: "authenticated", next_path: next, user };
+    const legal = { status: "legal_required", next_path: "/account", user };
+    refresh.mockRejectedValueOnce(new TypeError("Network failure"));
+    api.finalizeZitadelWebsiteAuth.mockResolvedValue(success);
+    if (flow.startsWith("callback")) {
+      window.history.replaceState(null, "", "/auth/zitadel/callback?code=single&state=state");
+      api.completeZitadelWebsiteAuth.mockResolvedValue(flow === "callback" ? success : legal);
+      renderPage("/auth/zitadel/callback");
+    } else if (flow.startsWith("verify")) {
+      api.completeEmailVerification.mockResolvedValue(flow === "verify" ? success : legal);
+      renderPage("/verify-email?user_id=u1&code=single");
+    } else {
+      api.fetchCaptchaSiteKey.mockResolvedValue({ enabled: false });
+      api.signupWithPassword.mockResolvedValue(legal);
+      api.loginWithPassword.mockResolvedValue(success);
+      renderPage("/" + flow + "?next=%2Faccount");
+      fillCredentials();
+      const button = screen.getByRole<HTMLButtonElement>("button", { name: flow === "login" ? "Sign in" : "Create account" });
+      await waitFor(() => expect(button.disabled).toBe(false));
+      fireEvent.click(button);
+    }
+    const needsTerms = flow === "signup" || flow.endsWith("-legal");
+    if (needsTerms) {
+      fireEvent.click(await screen.findByRole("checkbox"));
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    }
+    const retry = await screen.findByRole("button", { name: "Retry session check" });
+    expect(screen.getByRole("alert").textContent).toContain("confirm your session");
+    expect(screen.queryByLabelText("Password")).toBeNull();
+    expect(screen.queryByText("Account overview")).toBeNull();
+    fireEvent.click(retry);
+    expect(await screen.findByText(next)).toBeTruthy();
+    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(api.loginWithPassword).toHaveBeenCalledTimes(Number(flow === "login"));
+    expect(api.signupWithPassword).toHaveBeenCalledTimes(Number(flow === "signup"));
+    expect(api.completeEmailVerification).toHaveBeenCalledTimes(Number(flow.startsWith("verify")));
+    expect(api.completeZitadelWebsiteAuth).toHaveBeenCalledTimes(Number(flow.startsWith("callback")));
+    expect(api.finalizeZitadelWebsiteAuth).toHaveBeenCalledTimes(Number(needsTerms));
+  },
+);
+
+it("returns a declined session to a fresh sign-in form with the same destination", async () => {
+  refresh.mockRejectedValueOnce(new ApiError({ status: 401, message: "Sign in required." }));
+  api.loginWithPassword.mockResolvedValue({ status: "authenticated", next_path: "/favorites", user });
+  renderPage("/login?next=%2Ffavorites");
+  fillCredentials();
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  const back = await screen.findByRole("link", { name: "Back to sign in" });
+  expect(back.getAttribute("href")).toBe("/login?next=%2Ffavorites");
+  expect(screen.queryByRole("button", { name: "Retry session check" })).toBeNull();
+  fireEvent.click(back);
+  expect(screen.getByLabelText<HTMLInputElement>("Password").value).toBe("");
+  expect(api.loginWithPassword).toHaveBeenCalledOnce();
+});
+
+it("resumes an MCP authorization only after a successful session check", async () => {
+  const next = "/v1/auth/oauth/authorize?client_id=test&state=request";
+  const redirect = vi.spyOn(authNext, "navigateToNextPath").mockImplementation(() => {});
+  refresh.mockRejectedValueOnce(new Error("Unavailable"));
+  api.completeEmailVerification.mockResolvedValue({ status: "authenticated", next_path: next, user });
+  renderPage("/verify-email?user_id=u1&code=single");
+  const retry = await screen.findByRole("button", { name: "Retry session check" });
+  expect(redirect).not.toHaveBeenCalled();
+  fireEvent.click(retry);
+  await waitFor(() => expect(redirect).toHaveBeenCalledExactlyOnceWith(expect.any(Function), next, { replace: true }));
+  expect(api.completeEmailVerification).toHaveBeenCalledOnce();
+});
+
+it("does not redirect when a session check finishes after leaving the page", async () => {
+  const redirect = vi.spyOn(authNext, "navigateToNextPath").mockImplementation(() => {});
+  let finish!: () => void;
+  refresh.mockReturnValueOnce(new Promise<undefined>(resolve => { finish = () => resolve(undefined); }));
+  api.loginWithPassword.mockResolvedValue({ status: "authenticated", next_path: "/favorites", user });
+  renderPage("/login");
+  fillCredentials();
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  await screen.findByText("Checking your session…");
+  cleanup();
+  await act(async () => finish());
+  expect(redirect).not.toHaveBeenCalled();
+});
+
+it.each([
+  "/search?mode=sections&q=ticking+fee&year=2024&page=2#results",
+  "/agreements/9f45d61f-17b5-5ffb-97b8-ce1287d0a6e9?focusSectionUuid=614a44d6-704f-5106-b6d0-2fc6565fc230&from=%2Fsearch%3Fyear%3D2024#s5.2(c)",
+  "/agreements/e6ef8e96-61a9-57cf-b90f-0f57cf7e7d12/transaction-structure?view=figures#figure-heading",
+])("returns directly to %s after signing in", async (destination) => {
+  api.loginWithPassword.mockImplementation(async ({ next }: { next: string }) => ({
+    status: "authenticated", next_path: next, user,
+  }));
+  renderPage(authNext.buildLoginPathWithNext(destination));
+  fillCredentials();
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  expect(await screen.findByText(destination)).toBeTruthy();
+  expect(api.loginWithPassword).toHaveBeenCalledWith({ email, password, next: destination });
+});
+
+it.each(["leave", "retry"])("does not replay an offline signup on reconnect (%s)", async (action) => {
+  api.fetchCaptchaSiteKey.mockResolvedValue({ enabled: false });
+  api.signupWithPassword.mockRejectedValueOnce(new Error("Check your connection and try again."))
+    .mockResolvedValueOnce({ status: "legal_required", user });
+  renderPage("/signup");
+  fillCredentials();
+  const submit = screen.getByRole("button", { name: "Create account" }) as HTMLButtonElement;
+  await waitFor(() => expect(submit.disabled).toBe(false));
+  const wasOnline = onlineManager.isOnline();
+  try {
+    onlineManager.setOnline(false);
+    fireEvent.click(submit);
+    expect(await screen.findByText("Check your connection and try again.")).toBeTruthy();
+    expect(api.signupWithPassword).toHaveBeenCalledWith(expect.objectContaining({ email, password }));
+    const edited = { email: "other@example.com", password: "different-password" };
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: edited.email } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: edited.password } });
+    if (action === "leave") fireEvent.click(screen.getByRole("link", { name: "Sign in" }));
+    await act(async () => onlineManager.setOnline(true));
+    expect(api.signupWithPassword).toHaveBeenCalledOnce();
+    if (action === "retry") {
+      fireEvent.click(submit);
+      expect(await screen.findByRole("checkbox")).toBeTruthy();
+      expect(api.signupWithPassword).toHaveBeenCalledTimes(2);
+      expect(api.signupWithPassword).toHaveBeenLastCalledWith(expect.objectContaining(edited));
+    }
+  } finally {
+    onlineManager.setOnline(wasOnline);
+  }
+});
 
 it("preserves the destination from sign-in through signup, terms and verification", async () => {
   api.fetchCaptchaSiteKey.mockResolvedValue({ enabled: false });
@@ -89,6 +325,35 @@ it("preserves the destination from sign-in through signup, terms and verificatio
   expect(refresh).toHaveBeenCalledOnce();
 });
 
+it.each([true, false])("returns from a new verification tab after closing signup (terms first %s)", async (termsFirst) => {
+  const next = "/search?mode=deals&year=2024&page=2#results";
+  const pending = { status: "verification_required", next_path: next, user };
+  const legal = { status: "legal_required", next_path: "/account", user };
+  const verified = { status: "authenticated", next_path: next, user };
+  api.fetchCaptchaSiteKey.mockResolvedValue({ enabled: false });
+  api.signupWithPassword.mockResolvedValue(termsFirst ? legal : pending);
+  api.finalizeZitadelWebsiteAuth.mockResolvedValue(termsFirst ? pending : verified);
+  api.completeEmailVerification.mockResolvedValue(termsFirst ? verified : legal);
+  renderPage("/signup?next=" + encodeURIComponent(next));
+  const submit = screen.getByRole("button", { name: "Create account" }) as HTMLButtonElement;
+  await waitFor(() => expect(submit.disabled).toBe(false));
+  fillCredentials();
+  fireEvent.click(submit);
+  async function acceptTerms() {
+    fireEvent.click(await screen.findByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  }
+  if (termsFirst) await acceptTerms();
+  expect(await screen.findByText("Check your email")).toBeTruthy();
+  cleanup();
+  renderPage("/verify-email?user_id=provider-123&code=one-time-code&org_id=test");
+  if (!termsFirst) await acceptTerms();
+  expect(await screen.findByText(next)).toBeTruthy();
+  expect(api.completeEmailVerification).toHaveBeenCalledWith({
+    user_id: "provider-123", code: "one-time-code", next: "/account",
+  });
+});
+
 it("requires a fresh CAPTCHA token after a failed signup", async () => {
   api.fetchCaptchaSiteKey.mockResolvedValue({ enabled: true, site_key: "test" });
   api.signupWithPassword.mockRejectedValueOnce(new Error("Try a different password."));
@@ -105,13 +370,65 @@ it("requires a fresh CAPTCHA token after a failed signup", async () => {
   fireEvent.click(submit);
   expect(await screen.findByText("Try a different password.")).toBeTruthy();
   expect(api.signupWithPassword).toHaveBeenCalledWith(expect.objectContaining({ captcha_token: "token" }));
-  expect(reset).toHaveBeenCalledWith("widget");
+  await waitFor(() => expect(reset).toHaveBeenCalledWith("widget"));
   expect(submit.disabled).toBe(true);
   act(() => options.callback?.("fresh"));
   expect(submit.disabled).toBe(false);
 });
 
+it.each(["/signup", "/reset-password"])("keeps %s blocked until settings load, then retries without losing input", async (path) => {
+  api.fetchCaptchaSiteKey.mockRejectedValueOnce(new Error("Unavailable"))
+    .mockResolvedValueOnce({ enabled: false });
+  renderPage(path);
+  fireEvent.change(screen.getByLabelText("Email"), { target: { value: email } });
+  const button = screen.getByRole("button", {
+    name: path === "/signup" ? "Create account" : "Send reset link",
+  }) as HTMLButtonElement;
+  const retry = await screen.findByRole("button", { name: "Retry CAPTCHA" });
+  expect(button.disabled).toBe(true);
+  fireEvent.submit(button.form!);
+  expect(api.requestPasswordReset).not.toHaveBeenCalled();
+  expect(api.signupWithPassword).not.toHaveBeenCalled();
+  fireEvent.click(retry);
+  await waitFor(() => expect(button.disabled).toBe(false));
+  expect(screen.getByDisplayValue(email)).toBeTruthy();
+  expect(api.fetchCaptchaSiteKey).toHaveBeenCalledTimes(2);
+});
+
+it.each(["error", "load"])("replaces a failed CAPTCHA script after %s and ignores callbacks from a failed widget", async (event) => {
+  api.fetchCaptchaSiteKey.mockResolvedValue({ enabled: true, site_key: "test" });
+  renderPage("/reset-password");
+  fireEvent.change(screen.getByLabelText("Email"), { target: { value: email } });
+  const button = screen.getByRole("button", { name: "Send reset link" }) as HTMLButtonElement;
+  const script = () => document.querySelector<HTMLScriptElement>('script[data-turnstile="true"]');
+  await waitFor(() => expect(script()).toBeTruthy());
+  const first = script()!;
+  fireEvent(first, new Event(event));
+  fireEvent.click(await screen.findByRole("button", { name: "Retry CAPTCHA" }));
+  expect(first.isConnected).toBe(false);
+  expect(button.disabled).toBe(true);
+  const widget = vi.fn(() => "widget");
+  const reset = vi.fn();
+  vi.stubGlobal("turnstile", { render: widget, reset, remove: vi.fn() });
+  fireEvent.load(script()!);
+  await waitFor(() => expect(widget).toHaveBeenCalledOnce());
+  const calls = vi.mocked(window.turnstile!.render).mock.calls;
+  const failed = calls[0][1];
+  act(() => failed["error-callback"]?.());
+  fireEvent.click(screen.getByRole("button", { name: "Retry CAPTCHA" }));
+  await waitFor(() => expect(widget).toHaveBeenCalledTimes(2));
+  act(() => failed.callback?.("stale"));
+  expect(button.disabled).toBe(true);
+  act(() => calls[1][1].callback?.("fresh"));
+  fireEvent.click(button);
+  expect(await screen.findByText("Check your email")).toBeTruthy();
+  expect(api.requestPasswordReset).toHaveBeenCalledWith({ email, captcha_token: "fresh" });
+  await waitFor(() => expect(reset).toHaveBeenCalledWith("widget"));
+  expect(button.disabled).toBe(true);
+});
+
 it("offers Google signup independently of CAPTCHA and rejects off-site return URLs", async () => {
+  vi.stubGlobal("turnstile", { render: vi.fn(() => "widget"), reset: vi.fn(), remove: vi.fn() });
   api.fetchCaptchaSiteKey.mockResolvedValue({ enabled: true, site_key: "test" });
   api.startZitadelGoogleWebsiteAuth.mockRejectedValue(new Error("Google unavailable."));
   renderPage("/signup?next=//other.example.com");

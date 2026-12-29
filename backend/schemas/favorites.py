@@ -1,6 +1,8 @@
 """Schemas for favorites/projects/tags."""
 
-from marshmallow import Schema, fields, validate, validates_schema
+from marshmallow import Schema, ValidationError, fields, validate, validates_schema
+
+from backend.core.ids import SECTION_ID_RE
 
 ITEM_TYPES = ("section", "agreement", "tax_clause", "excerpt")
 MAX_EXCERPT_LENGTH = 20_000
@@ -40,9 +42,14 @@ class ExcerptLocationSchema(Schema):
     end = fields.Nested(ExcerptPointSchema, required=True)
 
 
+def _validate_section_id(value: str) -> None:
+    if not SECTION_ID_RE.fullmatch(value):
+        raise ValidationError("Not a valid section ID.")
+
+
 class ExcerptContextSchema(Schema):
     agreement_uuid = fields.Str(required=True, validate=_UUID)
-    section_uuid = fields.Str(allow_none=True, validate=_UUID)
+    section_uuid = fields.Str(allow_none=True, validate=_validate_section_id)
     location = fields.Nested(ExcerptLocationSchema)
     quote = fields.Str(
         required=True,

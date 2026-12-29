@@ -14,6 +14,7 @@ import { ColorPicker } from "@/components/favorites/ColorPicker";
 import { ConfirmDeleteDialog } from "@/components/favorites/ConfirmDeleteDialog";
 import { TagSwatch } from "@/components/favorites/TagPill";
 import { useFavorites } from "@/contexts/FavoritesContext";
+import { CatalogStatus } from "./CatalogStatus";
 import { useToast } from "@/hooks/use-toast";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { type FavoriteProject, type TagColor } from "@/lib/favorites-api";
@@ -60,17 +61,17 @@ export function ProjectSidebar({
   projects,
   activeProjectId,
   projectCounts,
+  total,
   onSelectProject,
   onProjectCreated,
-  onProjectUpdated,
   onProjectDeleted,
 }: {
   projects: FavoriteProject[];
   activeProjectId: string | null;
   projectCounts: Record<string, number>;
+  total: number;
   onSelectProject: (projectId: string | null) => void;
   onProjectCreated: (project: FavoriteProject) => void;
-  onProjectUpdated: (project: FavoriteProject) => void;
   onProjectDeleted: (projectId: string, reassignProjectId: string) => void;
 }) {
   const { toast } = useToast();
@@ -88,11 +89,6 @@ export function ProjectSidebar({
     project: FavoriteProject;
     target: FavoriteProject;
   } | null>(null);
-
-  const total = Object.values(projectCounts).reduce(
-    (sum, count) => sum + count,
-    0,
-  );
 
   const beginEdit = (project: FavoriteProject) => {
     setEditingId(project.id);
@@ -127,11 +123,10 @@ export function ProjectSidebar({
     if (!name) return;
     setBusy(true);
     try {
-      const updated = await updateProject(project.id, {
+      await updateProject(project.id, {
         name,
         color: draftColor,
       });
-      onProjectUpdated(updated);
       cancelEdit();
     } catch {
       toast({ title: "Couldn't update project", variant: "destructive" });
@@ -181,7 +176,7 @@ export function ProjectSidebar({
             Projects
           </h2>
           <div className="flex items-center gap-1">
-            <Badge variant="secondary">{projects.length}</Badge>
+            {projects.length > 0 && <Badge variant="secondary">{projects.length}</Badge>}
             <CollapsibleTrigger asChild>
               <Button
                 type="button"
@@ -199,6 +194,7 @@ export function ProjectSidebar({
           </div>
         </div>
 
+        <CatalogStatus name="projects" />
         <CollapsibleContent className="mt-3 space-y-3">
           <div className="space-y-1.5">
             <button

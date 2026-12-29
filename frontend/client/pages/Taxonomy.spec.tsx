@@ -35,11 +35,11 @@ import Taxonomy from "./Taxonomy";
 
 const tree: ClauseTypeTree = {
   Corporate: {
-    id: "L1-CORP",
+    id: "l1-corp",
     children: {
       "Capital Structure": {
-        id: "L2-CAP",
-        children: { "Authorized Capital": { id: "L3-AUTH" } },
+        id: "l2-cap",
+        children: { "Authorized Capital": { id: "l3-auth" } },
       },
     },
   },
@@ -74,21 +74,27 @@ function renderPage(
     taxonomyTree: tree,
     isLoading: false,
   },
+  path = "/taxonomy",
 ) {
   useTaxonomyMock.mockReturnValue({ error: null, rawError: null, retry: vi.fn(), ...state });
   useTaxonomyCountsMock.mockReturnValue({
-    counts: { "L1-CORP": 1500, "L2-CAP": 1500, "L3-AUTH": 1234 },
+    counts: { "l1-corp": 1500, "l2-cap": 1500, "l3-auth": 1234 },
     isLoading: false,
     error: null,
   });
   return render(
-    <MemoryRouter initialEntries={["/taxonomy"]}>
+    <MemoryRouter initialEntries={[path]}>
       <Taxonomy />
     </MemoryRouter>,
   );
 }
 
 describe("Taxonomy page", () => {
+  it("resolves a mixed-case taxonomy link to the published node", async () => {
+    renderPage(undefined, "/taxonomy?node=L3-AUTH");
+    expect(await screen.findByRole("region", { name: "Example section" })).toBeTruthy();
+  });
+
   it("opens in tree view rather than tile view", () => {
     renderPage();
 
@@ -152,7 +158,7 @@ describe("Taxonomy page", () => {
     renderPage();
 
     const link = await screen.findByRole("link", { name: "Find Authorized Capital in search" });
-    expect(link.getAttribute("href")).toBe("/search?standard_id=L3-AUTH");
+    expect(link.getAttribute("href")).toBe("/search?standard_id=l3-auth");
     expect(screen.getByLabelText("1,234 sections")).toBeTruthy();
   });
 
@@ -192,8 +198,8 @@ describe("Taxonomy page", () => {
 
   it("reveals ID matches and keeps the filtered tree in tile view", async () => {
     renderPage();
-    fireEvent.change(screen.getByRole("textbox"), { target: { value: "L3-AUTH" } });
-    expect(await screen.findByText("L3-AUTH")).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "l3-auth" } });
+    expect(await screen.findByText("l3-auth")).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: "Tile" }));
     const result = screen.getByRole("button", { name: "View clause: Corporate > Capital Structure > Authorized Capital" });
     fireEvent.click(result);
@@ -213,7 +219,7 @@ describe("Taxonomy page", () => {
     expect(screen.getByText("The authorized capital stock consists of shares.")).toBeTruthy();
     expect(
       screen.getByRole("link", { name: "Open in agreement" }).getAttribute("href"),
-    ).toBe("/agreements/agr-1?from=%2Ftaxonomy%3Fnode%3DL3-AUTH&focusSectionUuid=sec-1");
+    ).toBe("/agreements/agr-1?from=%2Ftaxonomy%3Fnode%3Dl3-auth&focusSectionUuid=sec-1");
   });
 
   it("offers Try again when the taxonomy fails to load", () => {
@@ -236,7 +242,7 @@ describe("Taxonomy page", () => {
     const query = screen.getByRole("textbox", { name: "Find a section class" });
     fireEvent.change(query, { target: { value: "authorized" } });
     const result = await screen.findByRole("button", { name: /View clause: .*Authorized Capital/ });
-    const node = document.getElementById("taxonomy-l3-L3-AUTH")!;
+    const node = document.getElementById("taxonomy-l3-l3-auth")!;
     node.scrollIntoView = vi.fn();
     vi.useFakeTimers();
     try {

@@ -23,8 +23,8 @@ import { useAuth } from "@/hooks/use-auth";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { flagAsInaccurate, type FlagInaccurateSource } from "@/lib/auth-api";
 import { useToast } from "@/hooks/use-toast";
-import { buildAccountPathWithNext } from "@/lib/auth-next";
-import { errorMessage } from "@/lib/api/client";
+import { buildLoginPathWithNext } from "@/lib/auth-next";
+import { errorMessage, isApiError } from "@/lib/api/client";
 
 const ISSUE_OPTIONS = [
   "Incorrect tagging (Article/Section)",
@@ -54,24 +54,26 @@ export function FlagAsInaccurateButton({
   tooltipSide = "bottom",
   label = "Report an issue",
 }: FlagAsInaccurateButtonProps) {
-  const { status } = useAuth();
+  const { status, retrySession } = useAuth();
   const location = useLocation();
   const { toast } = useToast();
   const isMobile = useIsMobile();
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<{ message: string; signIn: boolean } | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [request_follow_up, setRequestFollowUp] = useState(false);
   const [issueSelections, setIssueSelections] = useState<string[]>([]);
   const textareaId = useId();
   const isLoggedIn = status === "authenticated";
-  const signInPath = buildAccountPathWithNext(
+  const signInPath = buildLoginPathWithNext(
     `${location.pathname}${location.search}${location.hash}`,
   );
   const canSubmit = isLoggedIn && issueSelections.length > 0 && !submitting;
   const handleOpenChange = (nextOpen: boolean) => {
     setIsOpen(nextOpen);
     if (!nextOpen) {
+      setSubmitError(null);
       setMessage("");
       setRequestFollowUp(false);
       setIssueSelections([]);
@@ -90,6 +92,7 @@ export function FlagAsInaccurateButton({
     event.preventDefault();
     if (!canSubmit) return;
     setSubmitting(true);
+    setSubmitError(null);
     try {
       await flagAsInaccurate({
         ...payload,
@@ -104,10 +107,9 @@ export function FlagAsInaccurateButton({
       });
       handleOpenChange(false);
     } catch (e) {
-      toast({
-        title: "Could not submit flag",
-        description: errorMessage(e, "Please try again later."),
-        variant: "destructive",
+      setSubmitError({
+        message: errorMessage(e, "We couldn’t submit the report. Please try again later."),
+        signIn: isApiError(e) && e.status === 401,
       });
     } finally {
       setSubmitting(false);
@@ -149,11 +151,13 @@ export function FlagAsInaccurateButton({
           </TooltipContent>
         </Tooltip>
       )}
-      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-1 overflow-y-auto overscroll-contain sm:max-w-xl">
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Report an issue</DialogTitle>
           {status === "loading" ? (
             <DialogDescription role="status">Checking sign-in…</DialogDescription>
+          ) : status === "unavailable" ? (
+            <DialogDescription role="alert">We couldn’t check your session.</DialogDescription>
           ) : isLoggedIn ? (
             <DialogDescription className="sr-only">
               Select one or more issues to report.
@@ -164,6 +168,9 @@ export function FlagAsInaccurateButton({
             </DialogDescription>
           )}
         </DialogHeader>
+        {status === "unavailable" && (
+          <Button onClick={() => void retrySession()}>Retry session check</Button>
+        )}
         {status === "anonymous" && (
           <Button asChild className="justify-self-center sm:justify-self-start">
             <Link to={signInPath}>Sign in to continue</Link>
@@ -190,6 +197,7 @@ export function FlagAsInaccurateButton({
                     <div key={option} className="flex items-center gap-2">
                       <Checkbox
                         id={optionId}
+                        disabled={submitting}
                         checked={isChecked}
                         onCheckedChange={(value) => {
                           setIssueSelections((prev) =>
@@ -219,6 +227,7 @@ export function FlagAsInaccurateButton({
               </Label>
               <Textarea
                 id={textareaId}
+                disabled={submitting}
                 placeholder="Describe the issue..."
                 value={message}
                 onChange={(event) => setMessage(event.target.value)}
@@ -227,6 +236,7 @@ export function FlagAsInaccurateButton({
             <div className="flex items-center gap-2">
               <Checkbox
                 id={`${textareaId}-followup`}
+                disabled={submitting}
                 checked={request_follow_up}
                 onCheckedChange={(value) => setRequestFollowUp(Boolean(value))}
               />
@@ -234,9 +244,19 @@ export function FlagAsInaccurateButton({
                 Request follow-up
               </Label>
             </div>
+            {submitError && (
+              <p role="alert" className="text-sm text-destructive">
+                {submitError.message}
+                {submitError.signIn && (
+                  <> <Link className="underline" to={signInPath} target="_blank" rel="noopener noreferrer">
+                    Sign in again (opens in a new tab)
+                  </Link></>
+                )}
+              </p>
+            )}
             <div className="flex justify-center">
               <Button type="submit" disabled={!canSubmit}>
-                Submit
+                {submitting ? "Submitting…" : submitError ? "Try again" : "Submit"}
               </Button>
             </div>
           </form>

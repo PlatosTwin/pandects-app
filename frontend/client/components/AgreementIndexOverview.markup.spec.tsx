@@ -179,7 +179,8 @@ describe("AgreementIndexOverview markup", () => {
     const pending = { ...queryState(null), isLoading: true, isLoaded: false };
     statusSummary.mockReturnValue(pending);
     dealTypesSummary.mockReturnValue({ ...pending, isLoading: false });
-    const initialDealTypes = { years: [{ year: 2022, deal_type: "merger", count: 4722 }] };
+    // A searchable agreement can still be waiting for sections.
+    const initialDealTypes = { years: [{ year: 2022, deal_type: "merger", count: 4723 }] };
     const props = { initialStatus: statusData, initialDealTypes };
     const { rerender } = render(<AgreementIndexOverview {...props} />);
     await screen.findByTestId("deal-types-chart");

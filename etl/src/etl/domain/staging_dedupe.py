@@ -2,9 +2,10 @@
 """Merge same-batch copies of one agreement before staging. Pure: no I/O."""
 
 import datetime
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import cast
+from itertools import combinations
+from typing import TypeVar, cast
 
 from datasketch import MinHashLSH
 
@@ -20,6 +21,24 @@ from etl.domain.dedupe_signatures import (
     same_edgar_accession,
 )
 from etl.domain.f_xml import get_uuid
+
+_Member = TypeVar("_Member")
+
+
+def first_unconfirmed_pair(
+    group: Sequence[_Member],
+    can_merge: Callable[[_Member, _Member], bool],
+) -> tuple[_Member, _Member] | None:
+    """A chain of confirmed pairs can still join distinct agreements.
+
+    Both staging passes form groups from confirmed pairs. For three or
+    more members, check even the pairs the candidate search did not visit.
+    """
+    if len(group) > 2:
+        for left, right in combinations(group, 2):
+            if not can_merge(left, right):
+                return left, right
+    return None
 
 
 @dataclass
@@ -68,30 +87,30 @@ def _candidate_survivor_input(idx: int, candidate: AgreementCandidateResult) -> 
     )
 
 
-def _should_merge_batch_pair(
+def _batch_pair_action(
     left_idx: int,
     left: AgreementCandidateResult,
     right_idx: int,
     right: AgreementCandidateResult,
-) -> bool:
+) -> DuplicateAction:
     """Decide whether two same-batch candidates are copies of the same agreement.
 
-    Only auto-merges on an exact fingerprint match or a content hit confirmed by
-    cover identity (matching dated-as-of, or an amends-and-restates newer copy).
+    For same-day wrappers, verify the whole agreement inside the larger
+    document. An amendment and restatement has a separate identity check.
     Unconfirmed content hits are left un-merged on purpose: both copies get
     ingested and the corpus-wide reconciliation flags the pair for review
     instead of silently dropping one.
     """
     if left.signature is None or right.signature is None:
-        return False
+        return DuplicateAction.NONE
     same_accession = same_edgar_accession(left.candidate_url, right.candidate_url)
     left_cover = left.cover_identity
     right_cover = right.cover_identity
     if left_cover is None or right_cover is None:
         # Sibling exhibits of one filing are never duplicates, even byte-identical.
-        if same_accession:
-            return False
-        return left.signature.content_fingerprint == right.signature.content_fingerprint
+        if not same_accession and left.signature.content_fingerprint == right.signature.content_fingerprint:
+            return DuplicateAction.AUTO_DEDUPE
+        return DuplicateAction.NONE
     left_key = (left.filing_date, left_idx)
     right_key = (right.filing_date, right_idx)
     if left_key >= right_key:
@@ -101,14 +120,13 @@ def _should_merge_batch_pair(
         newer, older = right, left
         newer_cover_ordered, older_cover_ordered = right_cover, left_cover
     assert newer.signature is not None and older.signature is not None
-    decision = decide_duplicate(
+    return decide_duplicate(
         newer.signature,
         newer_cover_ordered,
         older.signature,
         older_cover_ordered,
         same_accession=same_accession,
-    )
-    return decision.action is DuplicateAction.AUTO_DEDUPE
+    ).action
 
 
 def merge_batch_duplicates(
@@ -118,7 +136,7 @@ def merge_batch_duplicates(
 
     Copies are the same agreement filed by target and acquirer, possibly with
     heavy wrapper or formatting differences. Full-text MinHash LSH at a low
-    index threshold surfaces pairs, and _should_merge_batch_pair decides each
+    index threshold surfaces pairs, and _batch_pair_action decides each
     one. Returns one survivor per group, in the order of each group's first
     candidate.
     """
@@ -141,31 +159,24 @@ def merge_batch_duplicates(
 
     # LSH over FULL-TEXT minhashes at a low threshold: a copy embedded in a
     # larger wrapper can have low Jaccard despite near-total containment, so
-    # the index only surfaces candidates and _should_merge_batch_pair decides.
+    # the index only surfaces candidates and _batch_pair_action decides.
     lsh = MinHashLSH(threshold=LSH_INDEX_THRESHOLD, num_perm=MINHASH_NUM_PERM)
     fingerprint_first_seen: dict[str, int] = {}
+    review_endpoints: set[int] = set()
 
     for idx, candidate in enumerate(ma_candidates):
         if candidate.signature is None:
             continue
-        first_seen_idx = fingerprint_first_seen.get(candidate.signature.content_fingerprint)
-        if first_seen_idx is None:
-            fingerprint_first_seen[candidate.signature.content_fingerprint] = idx
-        elif _should_merge_batch_pair(
-            first_seen_idx, ma_candidates[first_seen_idx], idx, candidate
-        ):
-            # Even exact fingerprints go through the decision gate: sibling
-            # exhibits of one accession must never merge.
-            union(idx, first_seen_idx)
-
-        # Query for similar items before inserting
-        similar_keys = lsh.query(candidate.signature.minhash)
-        for key in similar_keys:
-            other_idx = int(cast(str, key))
-            if _should_merge_batch_pair(
-                other_idx, ma_candidates[other_idx], idx, candidate
-            ):
+        similar = {int(cast(str, key)) for key in lsh.query(candidate.signature.minhash)}
+        first_seen_idx = fingerprint_first_seen.setdefault(candidate.signature.content_fingerprint, idx)
+        if first_seen_idx != idx:
+            similar.add(first_seen_idx)
+        for other_idx in similar:
+            action = _batch_pair_action(other_idx, ma_candidates[other_idx], idx, candidate)
+            if action is DuplicateAction.AUTO_DEDUPE:
                 union(idx, other_idx)
+            elif action is DuplicateAction.REVIEW:
+                review_endpoints.update((idx, other_idx))
         # Insert with index as key
         lsh.insert(str(idx), candidate.signature.minhash)
 
@@ -177,8 +188,20 @@ def merge_batch_duplicates(
             groups[root] = []
         groups[root].append((idx, candidate))
 
-    survivors: list[BatchSurvivor] = []
-    for _, group in groups.items():
+    survivors: dict[int, BatchSurvivor] = {}
+    for root, group in groups.items():
+        # Only one secondary URL can survive. A larger group of different
+        # documents must retain all its signatures for the corpus pass.
+        if (
+            any(idx in review_endpoints for idx, _ in group)
+            or (len(group) > 2 and len({c.signature.content_fingerprint for _, c in group if c.signature}) > 1)
+            or first_unconfirmed_pair(group, lambda a, b: _batch_pair_action(*a, *b) is DuplicateAction.AUTO_DEDUPE)
+        ):
+            # Keep every exhibit for corpus review, in its original batch position.
+            for idx, candidate in group:
+                survivors[idx] = BatchSurvivor(candidate=candidate, duplicate_urls=[], group_size=1)
+            continue
+
         # Stable order: filing_date, then original index (.idx file order)
         group.sort(key=lambda x: (x[1].filing_date, x[0]))
 
@@ -199,8 +222,6 @@ def merge_batch_duplicates(
                 c.candidate_url for _, c in group if c.candidate_url != primary.candidate_url
             ]
 
-        survivors.append(
-            BatchSurvivor(candidate=primary, duplicate_urls=other_urls, group_size=len(group))
-        )
+        survivors[root] = BatchSurvivor(candidate=primary, duplicate_urls=other_urls, group_size=len(group))
 
-    return survivors
+    return [survivors[idx] for idx in sorted(survivors)]

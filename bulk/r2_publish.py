@@ -4,8 +4,8 @@ Subcommands, in the order the push runs them:
 
 - validate-private: check the private restore tables before the dumps and
   write the row count files that go into the restore manifest.
-- upload: upload the dumps, their checksums and both manifests, then move
-  the latest.* pointers.
+- upload: check for incomplete prior uploads, upload the dumps, their
+  checksums and both manifests, then move the latest.* pointers.
 - upload-changelog: upload the rolled changelog and point
   dumps/changelog.json at it.
 - verify-public: check every public download against the bucket listing.
@@ -35,10 +35,11 @@ from bulk_common import (
     SECTION_TEXT_SEARCH_INTEGRITY_SQL,
     ProgressPrinter,
     fulltext_settings_ok,
+    section_search_integrity_failures,
     sha256_file,
 )
 from table_lists import read_row_filters, read_table_list
-from verify_public_dumps import checksum_line, verify_dated_dump, verify_public_dumps
+from verify_public_dumps import checksum_line, preflight_public_dumps, verify_dated_dump, verify_public_dumps
 
 
 def table_names(qualified_csv: str) -> list[str]:
@@ -122,23 +123,10 @@ def check_section_text_search(cursor: Any) -> int:
     coverage = cursor.fetchone()
     if coverage is None:
         raise RuntimeError("Could not validate section_text_search coverage.")
-    failures = {
-        key: int(coverage[key])
-        for key in (
-            "missing_count",
-            "extra_count",
-            "version_mismatch_count",
-            "source_hash_mismatch_count",
-        )
-        if int(coverage[key]) != 0
-    }
-    if int(coverage["source_count"]) != int(coverage["target_count"]):
-        failures["row_count_delta"] = int(coverage["target_count"]) - int(
-            coverage["source_count"]
-        )
+    failures = section_search_integrity_failures(coverage)
     if failures:
         raise RuntimeError(
-            "section_text_search does not exactly cover latest_sections_search: "
+            "Section search indexes failed integrity validation: "
             + json.dumps(failures, sort_keys=True)
         )
     return int(coverage["target_count"])
@@ -302,6 +290,8 @@ def upload(args: argparse.Namespace, client: Any = None) -> None:
         client = make_r2_client()
     private_table_row_counts = json.loads(args.private_counts.read_text())
     restore_table_row_counts = json.loads(args.restore_counts.read_text())
+    dump_path: Path = args.sql_dump
+    preflight_public_dumps(client, dump_path.name)
 
     logical_path: Path = args.logical_archive
     logical_checksum_path: Path = args.logical_checksum
@@ -318,7 +308,6 @@ def upload(args: argparse.Namespace, client: Any = None) -> None:
     )
     print(f"   ✅ Logical backup uploaded: {logical_key}")
 
-    dump_path: Path = args.sql_dump
     checksum_path: Path = args.sql_checksum
     dump_key = f"dumps/{dump_path.name}"
     checksum_key = f"dumps/{checksum_path.name}"

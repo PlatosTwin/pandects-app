@@ -20,10 +20,11 @@ from datetime import datetime
 from typing import Any, cast
 
 from marshmallow import Schema
+from sqlalchemy import func, insert
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from backend.services.filtering import agreement_is_public_eligible_expr
-from backend.models.main_db import year_from_filing_date_value
+from backend.models.main_db import clause_section_join_condition, year_from_filing_date_value
 from backend.core.deps import AccessContextProtocol, UserLikeProtocol
 from backend.services.agreements.metadata import to_float_or_none
 from backend.services.taxonomy_service import standard_id_labels
@@ -71,10 +72,14 @@ def db_session(deps: FavoritesDeps) -> Any:
 def serialize_favorite(
     fav: Any,
     *,
-    agreement_uuid: str | None,
+    location: FavoriteLocation | None,
     tags: list[dict[str, object]] | None = None,
     project_ids: list[str] | None = None,
 ) -> dict[str, object]:
+    agreement_uuid = location.agreement_uuid if location else None
+    context = fav.context
+    if location and location.clause_details:
+        context = {**(context or {}), **location.clause_details}
     # An excerpt's own UUID identifies the selection, not a corpus row.
     if fav.item_type == "excerpt":
         agreement_uuid = fav.context["agreement_uuid"]
@@ -86,7 +91,7 @@ def serialize_favorite(
         "item_uuid": fav.item_uuid,
         "agreement_uuid": agreement_uuid,
         "note": fav.note,
-        "context": fav.context,
+        "context": context,
         "tags": tags or [],
         "created_at": fav.created_at.isoformat() if fav.created_at else None,
         "updated_at": fav.updated_at.isoformat() if fav.updated_at else None,
@@ -167,15 +172,20 @@ def _owned_favorite(deps: FavoritesDeps, *, user_id: str, favorite_id: str) -> A
     return fav
 
 
-def _owned_favorites_exactly(deps: FavoritesDeps, *, user_id: str, favorite_ids: list[str]) -> list[Any]:
+def _update_owned_favorites(
+    deps: FavoritesDeps, *, user_id: str, favorite_ids: list[str], project_id: str | None = None
+) -> list[str]:
+    """Validate the whole batch before writing. Keep only IDs so commit cannot trigger per-row reloads."""
     favorite = cast(Any, deps.Favorite)
-    rows = cast(
-        list[Any],
-        favorite.query.filter(favorite.user_id == user_id, favorite.id.in_(favorite_ids)).all(),
-    )
-    if {row.id for row in rows} != set(favorite_ids):
+    owned = favorite.query.filter(favorite.user_id == user_id, favorite.id.in_(favorite_ids))
+    ids = [row.id for row in owned.with_entities(favorite.id).all()]
+    if set(ids) != set(favorite_ids):
         raise FavoritesError(404, "One or more favorites not found.")
-    return rows
+    updates: dict[str, object] = {"updated_at": deps._utc_now()}
+    if project_id is not None:
+        updates["project_id"] = project_id
+    owned.update(updates, synchronize_session=False)
+    return ids
 
 
 def _owned_tag_ids_exactly(deps: FavoritesDeps, *, user_id: str, tag_ids: list[str]) -> list[str]:
@@ -268,9 +278,32 @@ def _backfill_favorite_project_assignments(deps: FavoritesDeps, *, user_id: str)
         session.add(assignment(favorite_id=favorite_id, project_id=project_id))
 
 
-def resolve_agreement_uuids(
+@dataclass(frozen=True)
+class FavoriteLocation:
+    agreement_uuid: str
+    clause_details: dict[str, object] | None = None
+
+
+def _served_favorite_sections(deps: FavoritesDeps, section_uuids: list[str], *columns: Any) -> Any:
+    """Resolve locations and details against the same sections the reader serves."""
+    sections = cast(Any, deps.Sections)
+    agreements = cast(Any, deps.Agreements)
+    return (
+        db_session(deps)
+        .query(*columns)
+        .select_from(sections)
+        .join(deps.XML, deps._section_latest_xml_join_condition())
+        .join(agreements, agreements.agreement_uuid == sections.agreement_uuid)
+        .filter(
+            sections.section_uuid.in_(section_uuids),
+            agreement_is_public_eligible_expr(agreements),
+        )
+    )
+
+
+def resolve_favorite_locations(
     deps: FavoritesDeps, *, favorites: list[Any]
-) -> dict[tuple[str, str], str]:
+) -> dict[tuple[str, str], FavoriteLocation]:
     section_uuids: list[str] = []
     clause_uuids: list[str] = []
     agreement_uuids: list[str] = []
@@ -284,28 +317,45 @@ def resolve_agreement_uuids(
         elif item_type == "agreement":
             agreement_uuids.append(item_uuid)
 
-    resolved: dict[tuple[str, str], str] = {}
+    resolved: dict[tuple[str, str], FavoriteLocation] = {}
     session = db_session(deps)
     sections = cast(Any, deps.Sections)
     clauses = cast(Any, deps.Clauses)
     if section_uuids:
-        rows = (
-            session.query(sections.section_uuid, sections.agreement_uuid)
-            .filter(sections.section_uuid.in_(section_uuids))
-            .all()
-        )
+        rows = _served_favorite_sections(
+            deps, section_uuids, sections.section_uuid, sections.agreement_uuid
+        ).all()
         for section_uuid, agreement_uuid in rows:
-            resolved[("section", section_uuid)] = agreement_uuid
+            resolved[("section", section_uuid)] = FavoriteLocation(agreement_uuid)
     if clause_uuids:
+        # Older stars stored only the parties. Resolve their exact location
+        # against the current verified document without rewriting saved data.
+        agreements = cast(Any, deps.Agreements)
         rows = (
-            session.query(clauses.clause_uuid, clauses.agreement_uuid)
-            .filter(clauses.clause_uuid.in_(clause_uuids))
+            session.query(
+                clauses.clause_uuid, clauses.agreement_uuid, clauses.section_uuid,
+                sections.section_title, clauses.anchor_label, func.substr(clauses.clause_text, 1, 200),
+            )
+            .select_from(clauses)
+            .join(sections, clause_section_join_condition(clauses, sections))
+            .join(deps.XML, deps._section_latest_xml_join_condition())
+            .join(agreements, agreements.agreement_uuid == clauses.agreement_uuid)
+            .filter(
+                clauses.clause_uuid.in_(clause_uuids),
+                clauses.module == "tax",
+                agreement_is_public_eligible_expr(agreements),
+            )
             .all()
         )
-        for clause_uuid, agreement_uuid in rows:
-            resolved[("tax_clause", clause_uuid)] = agreement_uuid
+        for clause_uuid, agreement_uuid, section_uuid, title, anchor, preview in rows:
+            resolved[("tax_clause", clause_uuid)] = FavoriteLocation(agreement_uuid, {
+                "section_uuid": section_uuid,
+                "section_title": title,
+                "anchor_label": anchor,
+                "clause_text": preview,
+            })
     for agreement_uuid in agreement_uuids:
-        resolved[("agreement", agreement_uuid)] = agreement_uuid
+        resolved[("agreement", agreement_uuid)] = FavoriteLocation(agreement_uuid)
     return resolved
 
 
@@ -313,9 +363,9 @@ def favorite_payloads(deps: FavoritesDeps, favorites: list[Any]) -> list[dict[st
     """Full favorite payloads, enriched best-effort with agreement, tags, and projects."""
     favorite_ids = [fav.id for fav in favorites]
     try:
-        agreement_map = resolve_agreement_uuids(deps, favorites=favorites)
+        locations = resolve_favorite_locations(deps, favorites=favorites)
     except SQLAlchemyError:
-        agreement_map = {}
+        locations = {}
     try:
         tag_map = load_tags_for_favorites(deps, favorite_ids=favorite_ids)
     except SQLAlchemyError:
@@ -327,7 +377,7 @@ def favorite_payloads(deps: FavoritesDeps, favorites: list[Any]) -> list[dict[st
     return [
         serialize_favorite(
             fav,
-            agreement_uuid=agreement_map.get((fav.item_type, fav.item_uuid)),
+            location=locations.get((fav.item_type, fav.item_uuid)),
             tags=tag_map.get(fav.id, []),
             project_ids=project_map.get(fav.id, [fav.project_id]),
         )
@@ -387,29 +437,19 @@ def load_agreement_metadata(
 def load_section_details(
     deps: FavoritesDeps, *, section_uuids: list[str]
 ) -> dict[str, dict[str, object]]:
-    """Batch-load section payloads for section favorites.
-
-    Mirrors GET /v1/sections/<uuid>: serving-schema `sections` joined to the
-    latest verified `xml` version, so favorites pointing at stale or unknown
-    sections resolve to misses rather than partial rows.
-    """
+    """Batch-load the available section payloads for section favorites."""
     if not section_uuids:
         return {}
-    section_cols = cast(Any, deps.Sections).__table__.c
-    rows = (
-        db_session(deps)
-        .query(
-            section_cols["agreement_uuid"],
-            section_cols["section_uuid"],
-            deps._coalesced_section_standard_ids().label("section_standard_ids"),
-            section_cols["xml_content"],
-            section_cols["article_title"],
-            section_cols["section_title"],
-        )
-        .join(deps.XML, deps._section_latest_xml_join_condition())
-        .filter(section_cols["section_uuid"].in_(section_uuids))
-        .all()
-    )
+    sections = cast(Any, deps.Sections)
+    rows = _served_favorite_sections(
+        deps, section_uuids,
+        sections.agreement_uuid,
+        sections.section_uuid,
+        deps._coalesced_section_standard_ids().label("section_standard_ids"),
+        sections.xml_content,
+        sections.article_title,
+        sections.section_title,
+    ).all()
     out: dict[str, dict[str, object]] = {}
     for (
         agreement_uuid,
@@ -689,23 +729,19 @@ def bulk_move_favorites(
     project = _owned_project(deps, user_id=user_id, project_id=project_id)
     if project is None:
         raise FavoritesError(404, "Project not found.")
-    rows = _owned_favorites_exactly(deps, user_id=user_id, favorite_ids=favorite_ids)
-    now = deps._utc_now()
+    project_id = project.id
+    ids = _update_owned_favorites(deps, user_id=user_id, favorite_ids=favorite_ids, project_id=project_id)
     session = db_session(deps)
     assignment_model = cast(Any, deps.FavoriteProjectAssignment)
-    for fav in rows:
-        fav.project_id = project.id
-        fav.updated_at = now
-        session.query(assignment_model).filter_by(favorite_id=fav.id).delete(
-            synchronize_session=False
-        )
-        ensure_favorite_project_assignment(deps, favorite_id=fav.id, project_id=project.id)
+    session.query(assignment_model).filter(assignment_model.favorite_id.in_(ids)).delete(
+        synchronize_session=False
+    )
+    session.execute(
+        insert(assignment_model),
+        [{"favorite_id": favorite_id, "project_id": project_id} for favorite_id in ids],
+    )
     session.commit()
-    return {
-        "project_id": project.id,
-        "favorite_ids": [row.id for row in rows],
-        "moved": len(rows),
-    }
+    return {"project_id": project_id, "favorite_ids": ids, "moved": len(ids)}
 
 
 def bulk_copy_favorites(
@@ -720,20 +756,27 @@ def bulk_copy_favorites(
             project_model.id.in_(project_ids),
         ).all(),
     )
-    if {project.id for project in projects} != set(project_ids):
+    valid_project_ids = {project.id for project in projects}
+    if valid_project_ids != set(project_ids):
         raise FavoritesError(404, "One or more projects not found.")
-    rows = _owned_favorites_exactly(deps, user_id=user_id, favorite_ids=favorite_ids)
+    ids = _update_owned_favorites(deps, user_id=user_id, favorite_ids=favorite_ids)
     session = db_session(deps)
-    for fav in rows:
-        for project_id in project_ids:
-            ensure_favorite_project_assignment(deps, favorite_id=fav.id, project_id=project_id)
-        fav.updated_at = deps._utc_now()
+    assignment = cast(Any, deps.FavoriteProjectAssignment)
+    existing = set(
+        session.query(assignment.favorite_id, assignment.project_id)
+        .filter(assignment.favorite_id.in_(ids), assignment.project_id.in_(valid_project_ids))
+        .all()
+    )
+    missing = [
+        {"favorite_id": favorite_id, "project_id": project_id}
+        for favorite_id in ids
+        for project_id in valid_project_ids
+        if (favorite_id, project_id) not in existing
+    ]
+    if missing:
+        session.execute(insert(assignment), missing)
     session.commit()
-    return {
-        "project_ids": project_ids,
-        "favorite_ids": [row.id for row in rows],
-        "copied": len(rows),
-    }
+    return {"project_ids": project_ids, "favorite_ids": ids, "copied": len(ids)}
 
 
 def bulk_update_favorite_tags(
@@ -745,12 +788,11 @@ def bulk_update_favorite_tags(
     action: str,
 ) -> dict[str, object]:
     """Add (``action == "add"``) or remove ``tag_ids`` on every favorite."""
-    rows = _owned_favorites_exactly(deps, user_id=user_id, favorite_ids=favorite_ids)
     valid_tag_ids = _owned_tag_ids_exactly(deps, user_id=user_id, tag_ids=tag_ids)
+    ids = _update_owned_favorites(deps, user_id=user_id, favorite_ids=favorite_ids)
 
     session = db_session(deps)
     assignment_model = cast(Any, deps.FavoriteTagAssignment)
-    now = deps._utc_now()
     if action == "add":
         existing = {
             (favorite_id, tag_id)
@@ -758,33 +800,31 @@ def bulk_update_favorite_tags(
                 assignment_model.favorite_id,
                 assignment_model.tag_id,
             )
-            .filter(assignment_model.favorite_id.in_(favorite_ids))
+            .filter(assignment_model.favorite_id.in_(ids))
             .filter(assignment_model.tag_id.in_(valid_tag_ids))
             .all()
         }
-        for favorite_id in favorite_ids:
-            for tag_id in valid_tag_ids:
-                if (favorite_id, tag_id) in existing:
-                    continue
-                assignment = assignment_model()
-                assignment.favorite_id = favorite_id
-                assignment.tag_id = tag_id
-                session.add(assignment)
+        missing = [
+            {"favorite_id": favorite_id, "tag_id": tag_id}
+            for favorite_id in ids
+            for tag_id in valid_tag_ids
+            if (favorite_id, tag_id) not in existing
+        ]
+        if missing:
+            session.execute(insert(assignment_model), missing)
     else:
         session.query(assignment_model).filter(
-            assignment_model.favorite_id.in_(favorite_ids),
+            assignment_model.favorite_id.in_(ids),
             assignment_model.tag_id.in_(valid_tag_ids),
         ).delete(synchronize_session=False)
-    for fav in rows:
-        fav.updated_at = now
     session.commit()
-    tag_map = load_tags_for_favorites(deps, favorite_ids=[row.id for row in rows])
+    tag_map = load_tags_for_favorites(deps, favorite_ids=ids)
     return {
         "action": action,
         "tag_ids": valid_tag_ids,
-        "favorite_ids": [row.id for row in rows],
-        "tags_by_favorite": {row.id: tag_map.get(row.id, []) for row in rows},
-        "updated": len(rows),
+        "favorite_ids": ids,
+        "tags_by_favorite": {favorite_id: tag_map.get(favorite_id, []) for favorite_id in ids},
+        "updated": len(ids),
     }
 
 

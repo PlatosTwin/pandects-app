@@ -47,6 +47,7 @@ from etl.utils.pipeline_state_sql import (
     canonical_pre_processing_queue_sql,
     canonical_tagging_queue_sql,
 )
+from etl.utils.sec_fetch import SecRequestRefused
 
 AGENT_JOB_NAME = "agent_cli"  # not a managed job: no logical-run state is read or written
 ALL_ROWS = 10_000_000
@@ -445,6 +446,13 @@ def run_step(
                 done = run_with_lock_retry(
                     lambda chunk=chunk: spec.run(runtime, chunk), log=log, what=f"step {step}"
                 )
+            except SecRequestRefused as exc:
+                log.error("step %s stopped: %s", step, exc)
+                result.aborted = str(exc)
+                result.failed.update({u: str(exc) for u in chunk})
+                for later in chunks[index + 1:]:
+                    result.failed.update({u: f"not run: {exc}" for u in later})
+                break
             except Exception as exc:  # noqa: BLE001 - one bad chunk must not hide the rest
                 log.exception("step %s: chunk of %s failed", step, len(chunk))
                 message = f"{type(exc).__name__}: {exc}"[:500]
