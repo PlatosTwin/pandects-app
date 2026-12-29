@@ -32,8 +32,8 @@ export function DeleteAccountCard({
         Delete account
       </h2>
       <p className="mt-1 text-sm prose-copy">
-        This permanently deletes your account and revokes your API keys.
-        Usage data is retained.
+        Deleting your account ends your sessions and revokes your API keys and MCP access.
+        Pandects retains usage records, projects, favorites, and notes.
       </p>
 
       <div className="mt-4">

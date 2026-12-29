@@ -24,6 +24,18 @@ export function sectionSelector(uuid: string): string {
   return `[data-section-uuid="${CSS.escape(uuid)}"]`;
 }
 
+export interface OutlineJumpOptions {
+  instant?: boolean;
+  onLand?: (destination: Element) => void;
+}
+
+export interface ReaderSource {
+  kind: "xref" | "outline";
+  id: string;
+  top: number;
+  anchor?: string;
+}
+
 interface UseReaderJumpOptions {
   contentRef: RefObject<HTMLElement | null>;
   measureBottom: () => number;
@@ -64,6 +76,33 @@ export function useReaderJump({
     jumpTimerRef.current = null;
     setJumpingUuid(null);
   }, []);
+
+  const restorePosition = useCallback((savedY: number, source?: ReaderSource) => {
+    // Back supersedes even a jump still waiting for a folded target to mount.
+    const seq = ++revealSeqRef.current;
+    finishJump();
+    clearFlash.current?.();
+    const link = source && contentRef.current?.querySelector<HTMLElement>(
+      source.kind === "xref"
+        ? `[data-xref-index="${CSS.escape(source.id)}"]`
+        : `[data-outline-id="${CSS.escape(source.id)}"]`,
+    );
+    // Native history can restore the old offset after popstate. Measure the
+    // expanded document after that restoration and before the next paint.
+    window.requestAnimationFrame(() => {
+      if (seq !== revealSeqRef.current || !contentRef.current) return;
+      // Find replaces inline references with highlighted text in matching paragraphs.
+      const origin = link?.isConnected ? link : source?.anchor
+        ? contentRef.current.querySelector(`[data-anchor="${CSS.escape(source.anchor)}"]`)
+        : null;
+      const rect = origin?.getBoundingClientRect();
+      const top = source && rect?.height
+        ? Math.max(0, window.scrollY + rect.top - source.top)
+        : savedY;
+      window.scrollTo({ top });
+    });
+    return link ?? null;
+  }, [contentRef, finishJump]);
 
   const scrollToElement = useCallback(
     (element: Element, instant: boolean, preferHit = false, range?: Range | null) => {
@@ -123,7 +162,7 @@ export function useReaderJump({
     (
       selector: string,
       container: string,
-      options?: { instant?: boolean; flash?: boolean; preferHit?: boolean; excerpt?: ExcerptLocation; quote?: string },
+      options?: OutlineJumpOptions & { flash?: boolean; preferHit?: boolean; excerpt?: ExcerptLocation; quote?: string },
     ) => {
       // When the exact target never renders (redacted, or outside the
       // body-only view) land on its section or region instead.
@@ -152,11 +191,14 @@ export function useReaderJump({
             return;
           }
           const container = contentRef.current?.querySelector(fallback);
-          if (container) scrollToElement(container, options?.instant ?? false);
-          else finishJump();
+          if (container) {
+            scrollToElement(container, options?.instant ?? false);
+            options?.onLand?.(container);
+          } else finishJump();
           return;
         }
         scrollToElement(element, options?.instant ?? false, options?.preferHit, range);
+        options?.onLand?.(element);
         if (options?.flash) flashElement(element, range);
       };
       attempt(6);
@@ -171,7 +213,7 @@ export function useReaderJump({
   );
 
   const scrollToTextAnchor = useCallback(
-    (key: string, container: string, options?: { instant?: boolean }) =>
+    (key: string, container: string, options?: OutlineJumpOptions) =>
       scrollToTarget(`[data-anchor="${CSS.escape(key)}"]`, container, { ...options, flash: true }),
     [scrollToTarget],
   );
@@ -184,7 +226,7 @@ export function useReaderJump({
 
   /** Jump to an outline node: sections and articles by uuid, subsections by text anchor. */
   const jumpToOutline = useCallback(
-    (id: string, options?: { instant?: boolean }): boolean => {
+    (id: string, options?: OutlineJumpOptions): boolean => {
       const node = overlay?.outlineById.get(id);
       if (!node) return false;
       if (node.anchor.t == null || !overlay?.alignedOutline.has(id)) {
@@ -206,6 +248,7 @@ export function useReaderJump({
     (anchorId: string) => {
       const element = document.getElementById(anchorId);
       if (!element) return;
+      ++revealSeqRef.current;
       notifyJump(anchorId);
       onJump();
       scrollToElement(element, false);
@@ -229,6 +272,7 @@ export function useReaderJump({
     scrollToExcerpt,
     scrollToTextAnchor,
     jumpToOutline,
+    restorePosition,
     scrollToAnchor,
   };
 }

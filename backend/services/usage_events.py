@@ -13,6 +13,7 @@ from collections.abc import Callable
 from typing import Any, Protocol
 
 from flask import Response, request, g
+from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.exc import SQLAlchemyError
 
 __all__ = [
@@ -28,6 +29,7 @@ __all__ = [
     "AccessContextLike",
     "MockAuthUsageLike",
     "build_usage_event",
+    "_increment_daily_usage",
     "_persist_usage_event",
 ]
 
@@ -185,6 +187,28 @@ def build_usage_event(
     )
 
 
+def _increment_daily_usage(db: Any, model: Any, counts: dict[tuple[str, date], int]) -> None:
+    """Serialize all writes for each API key and day until the caller commits.
+
+    Both writers take the daily row first, including on the first request of
+    the day. The same transaction can then safely merge hourly histograms
+    and first-seen IPs. Order keys consistently across overlapping batches.
+    """
+    if not counts:
+        return
+    table = model.__table__
+    dialect = db.session.get_bind(mapper=model).dialect.name
+    insert = sqlite.insert if dialect == "sqlite" else postgresql.insert
+    statement = insert(table).values([
+        {"api_key_id": key, "day": day, "count": count}
+        for (key, day), count in sorted(counts.items())
+    ])
+    _ = db.session.execute(statement.on_conflict_do_update(
+        index_elements=[table.c.api_key_id, table.c.day],
+        set_={"count": table.c.count + statement.excluded.count},
+    ))
+
+
 def _persist_usage_event(
     *,
     event: UsageEvent,
@@ -196,14 +220,9 @@ def _persist_usage_event(
     latency_bucket_bounds: tuple[int, ...],
 ) -> None:
     try:
-        row = ApiUsageDaily.query.filter_by(api_key_id=event.api_key_id, day=event.day).first()
-        if row is None:
-            row = ApiUsageDaily(api_key_id=event.api_key_id, day=event.day, count=1)
-            db.session.add(row)
-        else:
-            row.count = int(row.count) + 1
+        _increment_daily_usage(db, ApiUsageDaily, {(event.api_key_id, event.day): 1})
 
-        hourly = ApiUsageHourly.query.filter_by(
+        hourly = ApiUsageHourly.query.populate_existing().filter_by(
             api_key_id=event.api_key_id,
             hour=event.hour,
             route=event.route,

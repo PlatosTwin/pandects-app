@@ -17,6 +17,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useAuth } from "@/hooks/use-auth";
+import { useDraftOwner } from "@/hooks/use-draft-owner";
 import { useFilterOptions, useFilterOptionSearch } from "@/hooks/use-filter-options";
 import { describeSearchError } from "@/hooks/use-search";
 import { trackEvent } from "@/lib/analytics";
@@ -96,6 +97,7 @@ function readDensity(): ResultsDensity {
 export default function Search() {
   const hydrated = useHydrated();
   const { status: authStatus, user } = useAuth();
+  const draftOwner = useDraftOwner();
   const mobile = useIsMobile();
   const [collapsed, setCollapsed] = useState(false);
   const workspace = useRef<HTMLDivElement>(null);
@@ -118,7 +120,7 @@ export default function Search() {
     const observer = new ResizeObserver(() => setBarHeight(node.offsetHeight));
     observer.observe(node);
     return () => observer.disconnect();
-  }, []);
+  }, [draftOwner]);
 
   const currentUrl = `${location.pathname}${location.search}`;
   const signInHref = useMemo(
@@ -415,6 +417,7 @@ export default function Search() {
     // which stops the sticky query bar, filter rail and results header from sticking.
     <div ref={workspace} className="search-workspace w-full overflow-x-clip" style={style}>
       <SearchQueryBar
+        key={draftOwner}
         ref={barRef}
         mode={mode}
         onModeChange={onModeChange}
@@ -461,7 +464,7 @@ export default function Search() {
       <div className="flex min-h-[calc(100vh-4rem)]">
         {collapsed ? null : hydrated ? (
           <Suspense fallback={<SearchSidebarFallback />}>
-            <SearchSidebar {...sidebarProps} onCollapse={() => setCollapsed(true)} />
+            <SearchSidebar key={draftOwner} {...sidebarProps} onCollapse={() => setCollapsed(true)} />
           </Suspense>
         ) : (
           <SearchSidebarFallback />
@@ -560,7 +563,7 @@ export default function Search() {
             )}
             {hydrated && mobileFiltersOpen ? (
               <Suspense fallback={<SearchSidebarFallback variant="sheet" />}>
-                <SearchSidebar {...sidebarProps} variant="sheet" />
+                <SearchSidebar key={draftOwner} {...sidebarProps} variant="sheet" />
               </Suspense>
             ) : null}
           </div>

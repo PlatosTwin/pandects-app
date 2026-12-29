@@ -329,6 +329,15 @@ describe("recent searches", () => {
     expect(loadRecentSearches(null)).toEqual([]);
   });
 
+  it("strips hidden keywords from old and new Tax links before deduplicating", () => {
+    const entry = { mode: "tax", label: "Tax", search: "mode=tax&include_rep_warranty=false" } as const;
+    const stale = { ...entry, search: entry.search + "&q=private&match=all_terms" };
+    sessionStorage.setItem("pandects.recentSearches.guest", JSON.stringify([stale]));
+    expect(loadRecentSearches(null)).toEqual([entry]);
+    expect(saveRecentSearch(null, stale)).toEqual([entry]);
+    expect(sessionStorage.getItem("pandects.recentSearches.guest")).not.toContain("private");
+  });
+
   it("keeps the newest five, deduplicated, and survives bad storage", () => {
     for (let i = 0; i < 7; i += 1) {
       saveRecentSearch("u1", { search: `q=${i}`, label: `#${i}`, mode: "sections" });

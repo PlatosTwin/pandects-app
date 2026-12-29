@@ -20,10 +20,18 @@ from backend.core.config import SUPPORT_CONTACT_EMAIL
 from backend.core.runtime_utils import urlopen_read_bytes as _urlopen_read_bytes
 
 
+def is_deleted_account_email(email: object) -> bool:
+    return (
+        isinstance(email, str)
+        and email.startswith("deleted+")
+        and email.endswith("@deleted.invalid")
+    )
+
+
 def is_email_like(value: str) -> bool:
     if not value or value.strip() != value:
         return False
-    if any(ch.isspace() for ch in value):
+    if is_deleted_account_email(value) or any(ch.isspace() for ch in value):
         return False
     if value.count("@") != 1:
         return False

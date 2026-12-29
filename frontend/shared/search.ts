@@ -2,6 +2,13 @@ import type { SearchFilters } from "./sections";
 
 export type SearchMode = "sections" | "transactions" | "tax";
 
+/** Only modes that submit keywords may expose them in links or restore them from a URL. */
+export const KEYWORD_SEARCH_SUPPORT: Readonly<Record<SearchMode, boolean>> = {
+  sections: true,
+  transactions: true,
+  tax: false,
+};
+
 const COMMON_SORT_FIELDS = ["year", "target", "acquirer"] as const;
 const DEAL_SORT_FIELDS = [...COMMON_SORT_FIELDS, "value"] as const;
 export type SortField = (typeof DEAL_SORT_FIELDS)[number];

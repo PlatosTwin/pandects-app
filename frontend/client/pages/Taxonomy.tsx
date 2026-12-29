@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useResetDraftOnOwnerChange } from "@/hooks/use-draft-owner";
 import { Link, useSearchParams } from "react-router-dom";
 import { ChevronRight, ListTree, Search, X } from "lucide-react";
 
@@ -92,6 +93,11 @@ export default function Taxonomy() {
   const [shouldRenderTree, setShouldRenderTree] = useState(false);
   const [showIds, setShowIds] = useState(false);
   const [foldedFamilies, setFoldedFamilies] = useState<ReadonlySet<string>>(new Set());
+  useResetDraftOnOwnerChange(() => {
+    setSearchQuery("");
+    setHasActivatedSearch(false);
+    setFoldedFamilies(new Set());
+  });
   const searchField = useRef<HTMLInputElement>(null);
   const setQuery = (value: string) => {
     setHasActivatedSearch(true);

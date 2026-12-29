@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/use-auth";
+import { useResetDraftOnOwnerChange } from "@/hooks/use-draft-owner";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useSearch, type SortDirection, type SearchSnapshot } from "@/hooks/use-search";
 import { useTaxonomy } from "@/hooks/use-taxonomy";
@@ -10,6 +11,7 @@ import type { ClauseTypeTree } from "@/lib/clause-types";
 import { DEFAULT_PAGE_SIZE } from "@/lib/constants";
 import {
   DEALS_SEARCH_CONFIG,
+  KEYWORD_SEARCH_SUPPORT,
   MAX_KEYWORD_SEARCH_PAGE,
   SEARCH_CONFIGS,
   SECTIONS_SEARCH_CONFIG,
@@ -101,6 +103,16 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
   const [editingQuery, setEditingQuery] = useState(false);
   // Navigation and Clear all replace an unsent draft even when both searches have no keyword.
   const [draftRevision, resetDraft] = useReducer((revision: number) => revision + 1, 0);
+  useResetDraftOnOwnerChange(() => {
+    // A new owner can keep the visible search, but switching modes must
+    // never bring back the previous owner's hidden fields.
+    if (!KEYWORD_SEARCH_SUPPORT[mode] && filters.text_query) {
+      hydrateFilters({ text_query: undefined, text_match_mode: undefined });
+    }
+    if (mode !== "tax" && filters.include_rep_warranty !== undefined) {
+      hydrateFilters({ include_rep_warranty: undefined });
+    }
+  });
   const { status, user } = useAuth();
   // A pending session is not a guest. Never show or save its query under another identity.
   const owner = !hydrated || status === "loading" ? undefined : status === "anonymous" ? null : user?.id;
@@ -145,7 +157,7 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
     (
       targetMode: SearchMode,
       nextFilters: SearchQueryFilters,
-      options: { markAsSearched?: boolean; sortBy?: SortField; sortDirection?: SortDirection } = {},
+      options: { source?: "action" | "url"; sortBy?: SortField; sortDirection?: SortDirection } = {},
     ) => {
       const nextSortBy = options.sortBy ?? currentSort;
       const nextDirection = options.sortDirection ?? sortDirection;
@@ -153,9 +165,11 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
       appliedKeyRef.current[targetMode] = applyKeyFor(targetMode, snapshot);
       void searchesRef.current[targetMode].actions.performSearch({
         ...snapshot,
-        markAsSearched: options.markAsSearched ?? false,
+        markAsSearched: options.source !== undefined,
       });
-      if (history && history === recording.current.history && options.markAsSearched && hasAnySearchFilter(nextFilters, targetMode)) {
+      // Back and shared links can replay a different account's query. Run
+      // those searches as usual, but record only this user's actions.
+      if (history && history === recording.current.history && options.source === "action" && hasAnySearchFilter(nextFilters, targetMode)) {
         const params = buildSearchStateParams({
           filters: { ...nextFilters, page: 1 },
           mode: targetMode,
@@ -206,7 +220,7 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
     const shouldSearch =
       nextMode === "transactions" || searchParams.has("page") || hasAnySearchFilter(nextFilters, nextMode);
     if (shouldSearch) {
-      runSearch(nextMode, nextFilters, { markAsSearched: true, ...sort });
+      runSearch(nextMode, nextFilters, { source: "url", ...sort });
     } else {
       appliedKeyRef.current[nextMode] = applyKeyFor(nextMode, { filters: nextFilters, ...sort });
       searchesRef.current[nextMode].actions.clearResults();
@@ -293,7 +307,7 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
         searchesRef.current[mode].actions.clearResults();
         return;
       }
-      applyDraft(mode, filters, { markAsSearched: true });
+      applyDraft(mode, filters, { source: "action" });
     }, LIVE_APPLY_DELAY_MS);
     return () => window.clearTimeout(timer);
   }, [applyKey, mode, filters, runSearch]);
@@ -344,7 +358,7 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
     const key = applyKeyFor(nextMode, { filters: next, ...sort });
     if (searches[nextMode].hasSearched && appliedKeyRef.current[nextMode] !== key) {
       if (nextMode === "transactions" || hasAnySearchFilter(next, nextMode)) {
-        runSearch(nextMode, next, { markAsSearched: true, ...sort });
+        runSearch(nextMode, next, { source: "action", ...sort });
       } else {
         appliedKeyRef.current[nextMode] = key;
         searches[nextMode].actions.clearResults();
@@ -360,7 +374,7 @@ export function useSearchState(sectionTree: ClauseTypeTree, loadingSectionTree: 
       page: 1,
     };
     hydrateFilters(patch);
-    runSearch(mode, { ...filters, ...patch }, { markAsSearched: true });
+    runSearch(mode, { ...filters, ...patch }, { source: "action" });
   };
 
   const showPage = (patch: { page: number; page_size?: number }) => {

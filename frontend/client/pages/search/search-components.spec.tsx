@@ -31,7 +31,7 @@ import { SearchReturn, useSearchReturn } from "./search-return";
 import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
 import { parseAgreementOrigin } from "@/lib/agreement-links";
 import { ClampedText } from "./ResultBits";
-import { keywordHighlightPattern } from "./Highlight";
+import { keywordHighlightPattern, literalTermsPattern } from "./Highlight";
 import type { SearchResult } from "@shared/sections";
 import type { TransactionSearchResult } from "@shared/transactions";
 
@@ -386,6 +386,19 @@ describe("SearchResultsTable (sections)", () => {
       pattern={keywordHighlightPattern("fee")} saved={[{ start: prefix.length - 5, end: prefix.length + 5 }]} />);
     expect(container.querySelector("span")?.textContent).toBe("Buyer");
     expect(container.textContent).toMatch(/^… Buyer pays the fee/);
+  });
+
+  it("starts at a printed ligature and preserves saved offsets after the match", () => {
+    const prefix = "Oﬃce. ".repeat(40);
+    const text = prefix + "Conﬁdential Inﬂuence applies.";
+    const start = text.indexOf("applies");
+    const { container, rerender } = render(<ClampedText text={text}
+      pattern={keywordHighlightPattern("confidential influence")} saved={[{ start, end: start + 7 }]} />);
+    expect(container.textContent).toMatch(/^… Conﬁdential Inﬂuence applies/);
+    expect(container.querySelector("mark")?.textContent).toBe("Conﬁdential Inﬂuence");
+    expect(container.querySelector("span")?.textContent).toBe("applies");
+    rerender(<ClampedText text={text} pattern={literalTermsPattern(["Conﬁdential Inﬂuence"])} />);
+    expect(container.querySelector("mark")?.textContent).toBe("Conﬁdential Inﬂuence");
   });
 
   it("keeps the entire hit near the start on compact rows and restores all text on expansion", () => {

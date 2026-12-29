@@ -141,6 +141,19 @@ it("runs a pending filter change without copying it to another account's history
   expect(loadRecentSearches("second")).toEqual([]);
 });
 
+it.each(["second", null])("keeps an inactive keyword out of Tax history after switching to %s", async (owner) => {
+  session.owner = "first";
+  const { result, rerender } = mountSearch("/search");
+  act(() => result.current.onKeywordSubmit("private phrase", "all_terms"));
+  await waitFor(() => expect(result.current.active.results).toHaveLength(1));
+  act(() => result.current.onModeChange("tax"));
+  session.owner = owner;
+  rerender();
+  act(() => result.current.patchFilters({ year: ["2024"] }));
+  await waitFor(() => expect(loadRecentSearches(owner)).toHaveLength(1));
+  expect(loadRecentSearches(owner)[0]?.search).toBe("year=2024&mode=tax");
+});
+
 it("keeps every clause change in a single picker action", () => {
   const state = renderSearch("/search");
   act(() => {
@@ -385,7 +398,10 @@ it.each(["sections", "tax"] as const)("resets unsupported Value links and mode s
 
 it.each(["", "year=2024&"])("keeps reps and warranties in the recent Tax search link with %s", async (prefix) => {
   const query = prefix + "mode=tax&include_rep_warranty=true";
-  const result = renderSearch("/search?" + query);
+  const result = renderSearch("/search?" + prefix + "mode=tax");
+  await waitFor(() => expect(result.current.mode).toBe("tax"));
+  expect(result.current.recentSearches).toEqual([]);
+  act(() => result.current.patchFilters({ include_rep_warranty: true }));
   await waitFor(() => expect(result.current.recentSearches[0]?.search).toBe(query));
 });
 
