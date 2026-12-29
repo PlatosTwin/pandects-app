@@ -102,6 +102,8 @@ for (const route of PRERENDER_ROUTES) {
       assert(countMatches(main, /data-selected="/g) === yearCount
         && countMatches(main, /type="range"/g) === 2,
         "Missing filing years or coverage controls on the homepage.");
+      assert(main.includes('id="example"') && main.includes("Expenses and Termination Fees")
+        && !main.includes("example-loading"), "Missing prerendered example agreement on the homepage.");
       for (const release of releases.slice(0, 3)) {
         const manifest = `https://bulk.pandects.org/${release.dump_key}.manifest.json`;
         assert(main.includes(`href="${manifest}"`), `Missing ${release.version} manifest on the homepage.`);

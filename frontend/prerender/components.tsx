@@ -1,11 +1,12 @@
 import type { ReactElement } from "react";
 
+import ExampleAgreement from "@/components/landing/ExampleAgreement";
 import About from "@/pages/About";
 import AgreementIndex from "@/pages/AgreementIndex";
 import BulkData from "@/pages/BulkData";
 import DataLicense from "@/pages/DataLicense";
 import Feedback from "@/pages/Feedback";
-import Landing from "@/pages/Landing";
+import { LandingPage } from "@/pages/Landing";
 import Leaderboards from "@/pages/Leaderboards";
 import License from "@/pages/License";
 import PrivacyPolicy from "@/pages/PrivacyPolicy";
@@ -20,7 +21,7 @@ import XmlSchema from "@/pages/XmlSchema";
 
 /** The page each prerendered route renders, keyed by its manifest pathname. */
 export const PRERENDER_COMPONENTS: Record<string, ReactElement> = {
-  "/": <Landing />,
+  "/": <LandingPage example={<ExampleAgreement />} />,
   "/about": <About />,
   "/agreement-index": <AgreementIndex />,
   "/bulk-data": <BulkData />,

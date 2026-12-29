@@ -28,12 +28,12 @@ afterEach(() => {
 });
 
 describe("Daylight homepage", () => {
-  it("puts Deals after the three data links even before data loads", () => {
+  it("puts Deals and the example after the three data links even before data loads", () => {
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
     renderPage();
     const nav = screen.getByRole("navigation", { name: "Get the data" });
     expect(within(nav).getAllByRole("link").map((a) => a.getAttribute("href")))
-      .toEqual([DOCS_MCP_SETUP_URL, DOCS_HOME_URL, "/bulk-data", "/search?mode=transactions"]);
+      .toEqual([DOCS_MCP_SETUP_URL, DOCS_HOME_URL, "/bulk-data", "/search?mode=transactions", "#example"]);
     const deals = within(nav).getByRole("link", { name: /^Browse deals/ });
     expect(deals.getAttribute("target")).toBeNull();
     expect(screen.queryByRole("searchbox")).toBeNull();
@@ -86,6 +86,7 @@ describe("Daylight homepage", () => {
     renderPage();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("1,294");
     expect(screen.getByText("through 2025")).toBeTruthy();
+    const annual = within(screen.getByRole("figure", { name: "Agreements by year" }));
     const ruler = screen.getByRole("slider", { name: "Agreements filed through year" });
     expect(ruler.getAttribute("aria-valuetext")).toBe("2025, 1,294 agreements since 2024");
     const slider = screen.getByRole("slider", { name: "Agreements by year" });
@@ -94,11 +95,23 @@ describe("Daylight homepage", () => {
     expect(ruler.getAttribute("aria-valuetext")).toBe("2024, 1,020 agreements since 2024");
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("1,020 M&A agreements");
     expect(screen.getByText("through 2024")).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toBe("1,020 in 2024");
-    expect(screen.getByRole("status").getAttribute("aria-live")).toBe("off");
+    expect(annual.getByRole("status").textContent).toBe("1,020 in 2024");
+    expect(annual.getByRole("status").getAttribute("aria-live")).toBe("off");
     fireEvent.change(ruler, { target: { value: "1" } });
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("1,294 M&A agreements");
-    expect(screen.getByRole("status").textContent).toBe("274 in 2025");
+    expect(annual.getByRole("status").textContent).toBe("274 in 2025");
+  });
+
+  it("shows the example agreement that the hero links to", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    renderPage();
+    expect(await screen.findByRole("heading", { name: "Example deal: Cisco buys Splunk" })).toBeTruthy();
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    // fireEvent returns false when the handler cancels the browser's own jump.
+    expect(fireEvent.click(screen.getByRole("link", { name: /^See an example deal/ }))).toBe(false);
+    expect(scrollIntoView).toHaveBeenCalledOnce();
+    expect(document.activeElement?.id).toBe("example");
   });
 
   it("keeps the selected filing year through gaps and follows new data at the latest position", async () => {

@@ -147,7 +147,8 @@ omit the hash until a subsequent restore passes verification.
 
 After verification and machine cleanup, the script runs `npm run capture:insights`
 in `frontend/` for the production apps. Use Node.js 24 with npm. No frontend
-dependency install is necessary. With `--keep-scaled`, capture runs while the
+dependency install is necessary. The run also refreshes the figures for the home
+page's example agreement, which takes about 40 seconds. With `--keep-scaled`, capture runs while the
 database remains at the larger size.
 
 `restore_prod.sh` stops before it changes anything unless both of these hold:
