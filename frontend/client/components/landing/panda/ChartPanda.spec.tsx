@@ -23,7 +23,7 @@ function desktop(available: boolean, motion = true) {
 
 async function advance() {
   await act(async () => {
-    vi.advanceTimersToNextFrame();
+    vi.advanceTimersByTime(2500);
     await vi.dynamicImportSettled();
   });
 }
@@ -49,6 +49,62 @@ afterEach(() => {
 });
 
 describe("Homepage panda", () => {
+  it("waits for page load and then an unhurried idle period, even for visit 15", async () => {
+    localStorage.setItem(key, "14");
+    const ready = vi.spyOn(document, "readyState", "get").mockReturnValue("interactive");
+    const idle = vi.fn((_run: () => void) => 7);
+    vi.stubGlobal("requestIdleCallback", idle);
+    vi.stubGlobal("cancelIdleCallback", vi.fn());
+    const view = render(page());
+    await advance();
+    expect(idle).not.toHaveBeenCalled();
+    ready.mockReturnValue("complete");
+    window.dispatchEvent(new Event("load"));
+    expect(idle).toHaveBeenCalledWith(expect.any(Function));
+    await advance();
+    expect(localStorage.getItem(key)).toBe("14");
+    expect(view.container.querySelector("svg")).toBeNull();
+    await act(async () => {
+      idle.mock.calls[0][0]();
+      await vi.dynamicImportSettled();
+    });
+    expect(view.container.querySelector("svg")).toBeTruthy();
+    expect(localStorage.getItem(key)).toBe("15");
+  });
+
+  it("cancels a pending idle request on navigation and ignores a late callback", async () => {
+    const idle = vi.fn((_run: () => void) => 11);
+    const cancel = vi.fn();
+    vi.stubGlobal("requestIdleCallback", idle);
+    vi.stubGlobal("cancelIdleCallback", cancel);
+    const view = render(<ChartPanda ready />);
+    expect(idle).toHaveBeenCalledTimes(1);
+    view.unmount();
+    expect(cancel).toHaveBeenCalledWith(11);
+    idle.mock.calls[0][0]();
+    await advance();
+    expect(localStorage.getItem(key)).toBeNull();
+  });
+
+  it("waits in background tabs and cancels the fallback timer if hidden again", async () => {
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    render(page());
+    await advance();
+    expect(localStorage.getItem(key)).toBeNull();
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event("visibilitychange"));
+    vi.advanceTimersByTime(2499);
+    expect(localStorage.getItem(key)).toBeNull();
+    hidden.mockReturnValue(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    await advance();
+    expect(localStorage.getItem(key)).toBeNull();
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event("visibilitychange"));
+    await advance();
+    expect(localStorage.getItem(key)).toBe("1");
+  });
+
   it.each([0.14, 1 / 7])("draws once on the first visit (%s), then plays on 15 and 30", async (draw) => {
     const random = vi.spyOn(Math, "random").mockReturnValue(draw);
     const plays = [];
