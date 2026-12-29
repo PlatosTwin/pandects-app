@@ -243,6 +243,23 @@ class CompileBooleanTextQueryTests(unittest.TestCase):
 class TextMatchSnippetTests(unittest.TestCase):
     """Text search snippets for agreement previews and MCP section results."""
 
+    def test_index_normalization_preserves_original_excerpt_and_match_offsets(self) -> None:
+        from backend.services.snippets import text_match_patterns, text_match_snippet
+
+        for query, original in (
+            ("confidential information", "Conﬁdential Information"),
+            ("ARTICLE VIII", "Article Ⅷ"),
+            ("strasse", "Straße"),
+        ):
+            with self.subTest(query=query):
+                snippet, matches = text_match_snippet(
+                    "ﬂood " * 150 + original + " terms " * 40,
+                    patterns=text_match_patterns(query, "phrase"),
+                    max_chars=120,
+                )
+                self.assertEqual(matches, [original])
+                self.assertIn(original, snippet)
+
     def test_leading_snippet_decodes_entities_before_truncation(self) -> None:
         from backend.services.snippets import strip_xml_snippet
 

@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -218,6 +218,10 @@ function renderAgreementTableOfContents(
   );
 }
 
+// Even sections without hits stay open. Notify their toggles without
+// re-rendering the entire memoized document on each keystroke.
+const FindActive = createContext(false);
+
 function CollapseToggle({
   collapsed,
   onToggle,
@@ -225,12 +229,15 @@ function CollapseToggle({
   collapsed: boolean;
   onToggle: () => void;
 }) {
+  const finding = useContext(FindActive);
   return (
     <button
       type="button"
+      disabled={finding}
+      title={finding ? "Clear Find to collapse sections" : undefined}
       onClick={onToggle}
       data-collapse-toggle="true"
-      className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-md p-0.5 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:min-h-0 sm:min-w-0"
+      className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-md p-0.5 text-muted-foreground transition-colors enabled:hover:text-foreground disabled:opacity-50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:min-h-0 sm:min-w-0"
       aria-expanded={!collapsed}
       aria-label={collapsed ? "Expand section" : "Collapse section"}
     >
@@ -809,7 +816,9 @@ export function XMLRenderer({
 
   return (
     <div className={cn("xml-renderer min-w-0 max-w-full", className)}>
-      {renderNodeList(parsedXML, 0, undefined, shared)}
+      <FindActive.Provider value={!!findPatterns}>
+        {renderNodeList(parsedXML, 0, undefined, shared)}
+      </FindActive.Provider>
     </div>
   );
 }

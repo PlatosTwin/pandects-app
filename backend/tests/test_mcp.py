@@ -3075,6 +3075,9 @@ class McpTests(McpFixtureCase):
         from backend.mcp.tools.shared import _extract_monetary_values_with_truncation as amounts
 
         for text_value, expected in (
+            ("A fee of $1, 500,000 representing 5% of the price", ["$1, 500,000"]),
+            ("$3, 125,000 constituting approximately 2.5 percent of the value", ["$3, 125,000"]),
+            ("$1,000, 500 shares representing 5% of the company", ["$1,000"]),
             ("Pay $10, 500,000 immediately", ["$10, 500,000"]),
             ("Pay $3, 125,000 promptly after closing.", ["$3, 125,000"]),
             ("$3, 125,000 immediately payable", ["$3, 125,000"]),

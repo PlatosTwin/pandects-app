@@ -62,11 +62,11 @@ Look in `results` for `agreement_uuid`, `section_uuid`, `section_title`, `snippe
 
 Read the transaction price from `results[].transaction_price_total`. Even if you request this field in `metadata`, the tool returns it only once, directly on the result.
 
-To find sandbagging language, try `{"text_query":"sandbag*","text_match_mode":"all_terms","year_min":2020}`. Leave out `standard_id` to include sections without taxonomy labels.
+To find sandbagging language, try `{"text_query":"sandbag*","text_match_mode":"all_terms","year_min":2020,"include_snippet":true}`. Leave out `standard_id` to include sections without taxonomy labels.
 
 With `text_query`, page 100 is the last page you can request. For larger searches, split the results by filing date. For example, `"filed_after": "2024-01-01"` and `"filed_before": "2024-04-01"` cover January through March. The first date is inclusive and the second is exclusive.
 
-- **Wording.** Choose `phrase`, `all_terms`, or `any_terms`. A trailing asterisk matches a word prefix, as in `sandbag*`. By default, `search_sections` centers each excerpt on a match and returns the source wording in `matched_terms`. For example, `sandbag*` can return `sandbagging`. Set `snippet_focus_terms` to center excerpts on other terms without changing which sections match.
+- **Wording.** Choose `phrase`, `all_terms`, or `any_terms`. A trailing asterisk matches a word prefix, as in `sandbag*`. Set `include_snippet` to `true` for excerpts centered on a match. The `matched_terms` field preserves the source wording, even when a printed ligature matches two letters. For example, `sandbag*` can return `sandbagging`. Set `snippet_focus_terms` to center excerpts on other terms without changing which sections match.
 - **Apostrophes.** Straight and curly apostrophes match as written. In `all_terms` and `any_terms`, each word needs an indexed part. Use `phrase` with another indexed word for short contractions such as `it's`.
 - **Concepts.** Use `suggest_clause_families` to map a description to candidate IDs and `get_clause_taxonomy` to inspect the hierarchy. Check `coverage` and each match’s `fit` before passing a `standard_id` array to a search. Taxonomy filters only find labeled records. Check `interpretation.unrecognized_standard_ids` if an old query stops working. An unrecognized ID stays in the filter. If none of the supplied IDs match, the search returns no rows.
 - **Context.** Browse headings with `list_agreement_sections` or `list_agreement_sections_batch`. Both lists use the same current XML as section retrieval and break ties by section UUID. A `standard_id` filter matches the labels on those sections, even if the search index is still updating. Fetch one complete section with `get_section` or several with `get_sections_batch`. Check `sections_truncated` for outlines and `xml_truncated` for section text.
@@ -79,6 +79,7 @@ The section tools and search excerpts use the same rules for amounts. A comma an
 
 | Section text | Extracted amounts |
 | --- | --- |
+| `$1, 500,000 representing 5% of the price` | `$1, 500,000` |
 | `$15, 000,000` | `$15, 000,000` |
 | `$2, 500,000 termination fee` | `$2, 500,000` |
 | `$10, 500,000 immediately` | `$10, 500,000` |

@@ -48,6 +48,20 @@ function currentHitText(container: HTMLElement) {
 }
 
 describe("find in agreement", () => {
+  it("keeps the saved collapse state while Find holds every section open", async () => {
+    render(<Harness />);
+    const input = screen.getByRole("searchbox");
+    const toggles = screen.getAllByRole<HTMLButtonElement>("button", { name: "Collapse section" });
+    fireEvent.click(toggles[1]);
+    fireEvent.change(input, { target: { value: "claims" } });
+    await screen.findByText("1 of 1");
+    expect(toggles.every(button => button.disabled && button.getAttribute("aria-expanded") === "true")).toBe(true);
+    fireEvent.click(toggles[0]);
+    fireEvent.change(input, { target: { value: "" } });
+    expect(toggles.every(button => !button.disabled)).toBe(true);
+    expect(toggles.map(button => button.getAttribute("aria-expanded"))).toEqual(["true", "false", "true", "true"]);
+  });
+
   it.each([false, true])("counts a phrase across filing pages once and keeps both fragments active (mobile %s)", async (mobile) => {
     window.scrollTo = vi.fn();
     const xml = '<document><body><section uuid="s1" title="1.1 Fee">' +

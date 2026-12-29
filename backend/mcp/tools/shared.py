@@ -699,6 +699,8 @@ _MONEY_CONTINUATION = rf"""
         | and | or | but | if | when | unless | which | that | each | per(?!\s+cent\b)
         | is | are | was | were | has | have | shall | will | may | must | would | can
         | cash(?!\s+settled\b) | value | paid(?!\s+up\b) | payable | received | due | deposited
+        | (?:representing|constituting|equall?ing)
+          (?=\s+(?:approximately\s+)?\d+(?:\.\d+)?\s*(?:%|percent\b))
         | {_PAYMENT_TIMING}
         # Keep a wrapped amount before "reverse break-up fee", but don't
         # read across a preposition in a separate quantity like "shares as payment".

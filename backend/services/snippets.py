@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from html import unescape
 
 from backend.core.text_search import parse_text_search_terms
@@ -102,6 +103,27 @@ def text_match_patterns(text_query: str, match_mode: str) -> list[re.Pattern[str
     ]
 
 
+def _indexed_excerpt(text: str) -> tuple[str, list[int] | None]:
+    """Match the index's compatibility forms but keep offsets into the source."""
+    if text.isascii():
+        return text, None
+    indexed = unicodedata.normalize("NFKC", text).casefold()
+    if len(indexed) == len(text):
+        return indexed, None
+
+    # A single source character such as ﬁ can occupy two index positions.
+    # Only allocate a position map for sections that need it.
+    offsets: list[int] = []
+    for index, char in enumerate(text):
+        length = 1 if char.isascii() else len(unicodedata.normalize("NFKC", char).casefold())
+        offsets.extend([index] * length)
+    if len(offsets) != len(indexed):
+        # Compatibility composition can also span multiple characters.
+        # Never apply offsets to a string of a different length.
+        return text, None
+    return indexed, offsets
+
+
 def text_match_snippet(
     text_content: str, *, patterns: list[re.Pattern[str]], max_chars: int
 ) -> tuple[str, list[str]]:
@@ -110,20 +132,24 @@ def text_match_snippet(
     ``matched_terms`` holds the distinct spans as they appear in the text (for example
     ``"Termination Fee"``), so a client can highlight them without re-tokenizing.
     """
-    cleaned_text = _WHITESPACE_RE.sub(" ", text_content).strip()
+    cleaned_text = unicodedata.normalize("NFC", _WHITESPACE_RE.sub(" ", text_content).strip())
     if cleaned_text == "":
         return "", []
+    indexed, offsets = _indexed_excerpt(cleaned_text)
     best_index: int | None = None
     matched_terms: list[str] = []
     for pattern in patterns:
-        found = pattern.search(cleaned_text)
+        found = pattern.search(indexed)
         if found is None:
             continue
-        span = found.group(0)
+        start, end = found.span()
+        if offsets is not None:
+            start, end = offsets[start], offsets[end - 1] + 1
+        span = cleaned_text[start:end]
         if span not in matched_terms:
             matched_terms.append(span)
-        if best_index is None or found.start() < best_index:
-            best_index = found.start()
+        if best_index is None or start < best_index:
+            best_index = start
     return _snippet_window(cleaned_text, best_index, max_chars), matched_terms
 
 
