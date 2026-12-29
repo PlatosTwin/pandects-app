@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import { AuthContext, AuthProvider } from "@/contexts/AuthContext";
+import { useAuth } from "@/hooks/use-auth";
 import { ApiError } from "@/lib/api/client";
 import * as authNext from "@/lib/auth-next";
 import AuthZitadelCallback from "./AuthZitadelCallback";
@@ -110,6 +111,54 @@ it("reaches the protected destination after a dropped session response without r
   expect(api.loginWithPassword).toHaveBeenCalledOnce();
   expect(api.fetchMe).toHaveBeenCalledTimes(3);
 });
+
+function SessionIdentity() {
+  const { status, user } = useAuth();
+  return <p>{user?.email ?? status}</p>;
+}
+
+it.each(["verify", "leave login", "leave verification"])(
+  "refreshes the cookie owner without overriding navigation during %s",
+  async (flow) => {
+    const verifying = flow !== "leave login";
+    const initial = verifying ? "/verify-email?user_id=u1&code=once" : "/login";
+    if (verifying) api.fetchMe.mockResolvedValueOnce({ user: { id: "previous", email: "old@example.com" } });
+    else api.fetchMe.mockRejectedValueOnce(new ApiError({ status: 401, message: "Sign in" }));
+    api.fetchMe.mockResolvedValueOnce({ user });
+    let complete!: () => void;
+    const action = verifying ? api.completeEmailVerification : api.loginWithPassword;
+    action.mockReturnValueOnce(new Promise(resolve => {
+      complete = () => resolve({ status: "authenticated", next_path: "/favorites", user });
+    }));
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AuthProvider>
+          <MemoryRouter initialEntries={[initial]}>
+            <SessionIdentity />
+            <Link to="/search">Leave</Link>
+            <Routes>
+              <Route path="/login" element={<Login />} />
+              <Route path="/verify-email" element={<VerifyEmail />} />
+              <Route path="*" element={<ReturnLocation />} />
+            </Routes>
+          </MemoryRouter>
+        </AuthProvider>
+      </QueryClientProvider>,
+    );
+    await screen.findByText(verifying ? "old@example.com" : "anonymous");
+    if (!verifying) {
+      fillCredentials();
+      fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    }
+    expect(action).toHaveBeenCalledOnce();
+    if (flow !== "verify") fireEvent.click(screen.getByText("Leave"));
+    else expect(screen.queryByText("/account")).toBeNull();
+    await act(async () => complete());
+    expect(api.fetchMe).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(email)).toBeTruthy();
+    expect(screen.getByText(flow === "verify" ? "/favorites" : "/search")).toBeTruthy();
+  },
+);
 
 it.each(["login", "signup", "verify", "verify-legal", "callback", "callback-legal"])(
   "rechecks only the session after %s and preserves the server's destination",

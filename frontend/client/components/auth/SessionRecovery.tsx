@@ -25,7 +25,7 @@ export function useFinishSession() {
   }, []);
 
   const verify = useCallback(async (nextPath: string) => {
-    setCheck({ nextPath, phase: "checking" });
+    if (active.current) setCheck({ nextPath, phase: "checking" });
     try {
       await refresh();
     } catch (error) {
@@ -37,8 +37,10 @@ export function useFinishSession() {
   }, [navigate, refresh]);
 
   const finishSession = useCallback((payload: { next_path: string; session_token?: string }) => {
-    if (!active.current) return;
+    // A cookie response changes the session even after SPA navigation.
+    // Reconcile the account, but never redirect a user who left the form.
     if (authSessionTransport() === "bearer") {
+      if (!active.current) return;
       if (!payload.session_token) throw new Error("Missing session token.");
       setSessionToken(payload.session_token);
     }

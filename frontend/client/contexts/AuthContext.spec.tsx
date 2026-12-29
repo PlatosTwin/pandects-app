@@ -46,7 +46,7 @@ it("keeps an unavailable session distinct from a guest and reports failed sign-i
   api.fetchMe.mockRejectedValueOnce(offline);
   await act(async () => { await expect(result.current.refresh()).rejects.toBe(offline); });
   expect(result.current.status).toBe("unavailable");
-  expect(localStorage.getItem(sessionKey)).toBeNull();
+  expect(localStorage.getItem(sessionKey)).toMatch(/^login:/);
   const expired = new ApiError({status: 401, message: "Expired"});
   api.fetchMe.mockRejectedValueOnce(expired);
   await act(async () => { await expect(result.current.refresh()).rejects.toBe(expired); });

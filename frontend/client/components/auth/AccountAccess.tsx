@@ -60,7 +60,7 @@ export function AccountAccess({ signup }: { signup: boolean }) {
 }
 
 function AccessForm({ signup }: { signup: boolean }) {
-  const { status } = useAuth();
+  const { status, user } = useAuth();
   const { finishSession, recovery } = useFinishSession();
   const navigate = useNavigate();
   const location = useLocation();
@@ -108,15 +108,17 @@ function AccessForm({ signup }: { signup: boolean }) {
     };
   }, []);
 
+  const useExistingSession = status === "authenticated" && !submitting &&
+    (state.kind === "form" || state.email === user?.email);
   useEffect(() => {
-    if (recovery || status !== "authenticated" || !nextPathRequiresDocumentNavigation(nextPath)) {
+    if (recovery || !useExistingSession || !nextPathRequiresDocumentNavigation(nextPath)) {
       return;
     }
     navigateToNextPath(navigate, nextPath, { replace: true });
-  }, [navigate, nextPath, recovery, status]);
+  }, [navigate, nextPath, recovery, useExistingSession]);
 
   if (recovery) return recovery;
-  if (status === "authenticated") {
+  if (useExistingSession) {
     if (nextPathRequiresDocumentNavigation(nextPath)) {
       return null;
     }

@@ -29,6 +29,9 @@ export default function VerifyEmail() {
   );
   const userId = params.get("user_id") ?? params.get("userID") ?? "";
   const code = params.get("code") ?? "";
+  // An existing cookie can belong to a different account. A complete
+  // verification link must finish its own exchange before we redirect.
+  const useExistingSession = status === "authenticated" && !(userId && code);
 
   const [state, setState] = useState<VerifyState>({ kind: "loading" });
   const [error, setError] = useState<string | null>(null);
@@ -40,11 +43,11 @@ export default function VerifyEmail() {
   const finishSessionAfterExchange = useEffectEvent(finishSession);
 
   useEffect(() => {
-    if (recovery || status !== "authenticated" || !nextPathRequiresDocumentNavigation(nextPath)) {
+    if (recovery || !useExistingSession || !nextPathRequiresDocumentNavigation(nextPath)) {
       return;
     }
     navigateToNextPath(navigate, nextPath, { replace: true });
-  }, [recovery, navigate, nextPath, status]);
+  }, [recovery, navigate, nextPath, useExistingSession]);
 
   useEffect(() => {
     // The verification code is single-use; guard against StrictMode's
@@ -98,7 +101,7 @@ export default function VerifyEmail() {
   };
 
   if (recovery) return recovery;
-  if (status === "authenticated") {
+  if (useExistingSession) {
     if (nextPathRequiresDocumentNavigation(nextPath)) {
       return null;
     }

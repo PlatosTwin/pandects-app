@@ -128,12 +128,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [transport]);
 
   const refresh = useCallback(async () => {
+    // The login response has already set the cookie, even if our check fails.
+    notifyTabs("login");
     try {
       await load((update) => update(), true);
     } finally {
       resetAccessQueries();
     }
-    notifyTabs("login");
   }, [load, notifyTabs, resetAccessQueries]);
 
   // Background checks keep the current account mounted. A loading state here
