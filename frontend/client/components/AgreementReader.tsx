@@ -24,7 +24,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import { FindBar } from "@/components/reader/FindBar";
+import { FindPanel } from "@/components/reader/FindPanel";
 import { MatchStrip } from "@/components/reader/MatchStrip";
 import { ReaderContents } from "@/components/reader/ReaderContents";
 import { ReaderExcerpts } from "@/components/reader/ReaderExcerpts";
@@ -243,6 +243,7 @@ export function AgreementReader({
     find,
     openFind,
     closeFind,
+    findPanelRef,
     findInputRef,
     findButtonRef,
   } = useReaderFind({
@@ -401,12 +402,14 @@ export function AgreementReader({
       }
     />
   );
-  const findBar = (
-    <FindBar
-      ref={findInputRef}
+  const findPanel = (
+    <FindPanel
+      id="reader-find"
+      panelRef={findPanelRef}
+      inputRef={findInputRef}
       onClose={closeFind}
       find={find}
-      className={isDesktopContents && find.terms.length === 1 ? "reader-find-single" : "flex-1"}
+      className="reader-find-floating"
     />
   );
 
@@ -424,10 +427,9 @@ export function AgreementReader({
         acquirerName={acquirerName}
         showAcquirer={showAcquirer}
         findOpen={findOpen}
-        multipleTerms={find.terms.length > 1}
-        findBar={findBar}
+        findPanel={findPanel}
         findButtonRef={findButtonRef}
-        onOpenFind={openFind}
+        onToggleFind={findOpen ? closeFind : openFind}
         contentsOpen={contentsOpen}
         contentsButtonRef={contentsButtonRef}
         showContentsPanel={showContentsPanel}

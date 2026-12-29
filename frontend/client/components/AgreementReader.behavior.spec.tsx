@@ -1773,24 +1773,53 @@ describe("AgreementReader find shortcut", () => {
     expect(scrollTo).toHaveBeenCalledOnce();
   });
 
-  it("keeps the heading but takes covered controls out of mobile Find", async () => {
-    vi.stubGlobal("matchMedia", (query: string) => ({
+  it("scrolls a match out from behind the find panel, but not one beside it", async () => {
+    vi.stubGlobal("innerHeight", 900);
+    renderReader("/agreements/A");
+    await documentRendered();
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    const input = await screen.findByRole("searchbox", { name: "Find in agreement" });
+    const panel = screen.getByRole("search", { name: "Find in agreement" });
+    panel.getBoundingClientRect = () => new DOMRect(1000, 130, 380, 200);
+    fireEvent.change(input, { target: { value: "Notice" } });
+    await screen.findByText("1 of 2");
+    const marks = document.querySelectorAll("mark[data-find-hit]");
+    marks[0].getBoundingClientRect = () => new DOMRect(500, 250, 40, 20);
+    marks[1].getBoundingClientRect = () => new DOMRect(1100, 250, 40, 20);
+    vi.stubGlobal("scrollY", 1000);
+    scrollTo.mockClear();
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(scrollTo).toHaveBeenCalledOnce();
+    expect(1250 - scrollTops()[0]).toBeGreaterThan(330);
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(scrollTo).toHaveBeenCalledOnce();
+  });
+
+  it.each([false, true])("keeps the whole header while Find is open, and toggles from its button (mobile %s)", async (mobile) => {
+    if (mobile) vi.stubGlobal("matchMedia", (query: string) => ({
       matches: query.includes("max-width"),
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
     }));
     renderReader("/agreements/A");
     await documentRendered();
-    fireEvent.click(screen.getByRole("button", { name: "Find in agreement" }));
+    const row = screen.getByRole("heading", { level: 1 }).closest("header")!.firstElementChild!;
+    const closed = row.textContent;
+    const controls = row.querySelectorAll("a, button").length;
+    const toggle = screen.getByRole("button", { name: /^Find/ });
+    fireEvent.click(toggle);
     await screen.findByRole("searchbox", { name: "Find in agreement" });
-    expect(screen.getByRole("heading", { level: 1 }).id).toBe("agreement-reader-title");
-    expect(screen.queryByRole("button", { name: "More options" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Close find" }));
-    expect(screen.getByRole("button", { name: "More options" })).toBeTruthy();
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Find in agreement" })));
+    expect(row.textContent).toBe(closed);
+    expect(row.querySelectorAll("a, button")).toHaveLength(controls);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(toggle);
+    expect(screen.queryByRole("search", { name: "Find in agreement" })).toBeNull();
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    await waitFor(() => expect(document.activeElement).toBe(toggle));
   });
 
-  it("opens and focuses the find bar on Cmd+F or Ctrl+F", async () => {
+  it("opens and focuses the find panel on Cmd+F or Ctrl+F", async () => {
     renderReader("/agreements/A");
     await documentRendered();
     expect(screen.queryByRole("searchbox", { name: "Find in agreement" })).toBeNull();

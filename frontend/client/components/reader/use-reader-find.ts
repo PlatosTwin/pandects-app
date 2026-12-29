@@ -13,13 +13,14 @@ interface UseReaderFindOptions {
 }
 
 /**
- * The reader's find bar: open state, terms, the search over the rendered
+ * The reader's find panel: open state, terms, the search over the rendered
  * text, and focus moves between the Find button and the input. Cmd+F (Ctrl+F
  * elsewhere) opens it; a second press while the input has focus falls
  * through to the browser's own find.
  */
 export function useReaderFind({ containerRef, topOffset, matchDockRef, contentKey }: UseReaderFindOptions) {
   const [findOpen, setFindOpen] = useState(false);
+  const findPanelRef = useRef<HTMLDivElement>(null);
   const findInputRef = useRef<HTMLInputElement>(null);
   const findButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -27,6 +28,7 @@ export function useReaderFind({ containerRef, topOffset, matchDockRef, contentKe
     containerRef,
     topOffset,
     matchDockRef,
+    panelRef: findPanelRef,
     contentKey,
   });
 
@@ -67,6 +69,7 @@ export function useReaderFind({ containerRef, topOffset, matchDockRef, contentKe
     find,
     openFind,
     closeFind,
+    findPanelRef,
     findInputRef,
     findButtonRef,
   };

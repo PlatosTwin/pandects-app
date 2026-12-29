@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { RefObject } from "react";
-import { prefersReducedMotion, readerViewport } from "@/lib/scroll";
+import { readerViewport } from "@/lib/scroll";
 import { expandLigatures } from "@/lib/normalized-matches";
 import {
   FIND_CONTINUATION_ATTR,
@@ -19,6 +19,8 @@ interface UseFindInDocumentOptions {
   /** Viewport px covered by sticky chrome; hits are scrolled below it. */
   topOffset: number;
   matchDockRef?: RefObject<HTMLElement | null>;
+  /** Floats over the text; a hit behind it is scrolled clear. */
+  panelRef?: RefObject<HTMLElement | null>;
   /** Identity of the rendered document; a change re-attaches the observer. */
   contentKey?: unknown;
   debounceMs?: number;
@@ -35,17 +37,18 @@ function isDuplicate(term: FindTerm, terms: FindTerm[]) {
   return !!query && terms.some((other) => other.id !== term.id && normalize(other.query) === query);
 }
 
-function scrollHitIntoView(element: HTMLElement, topOffset: number, bottomOffset: number) {
+function scrollHitIntoView(element: HTMLElement, topOffset: number, bottomOffset: number, panel?: HTMLElement | null) {
   const rect = element.getBoundingClientRect();
-  const { top, bottom } = readerViewport(topOffset, bottomOffset);
+  const cover = panel?.getBoundingClientRect();
+  const beside = !cover || rect.right <= cover.left || rect.left >= cover.right;
+  const { top, bottom } = readerViewport(beside ? topOffset : Math.max(topOffset, cover.bottom), bottomOffset);
   const visible = rect.top >= top + 8 && rect.bottom <= bottom - 8;
   if (visible) return;
   // Put the hit a third of the way down the area below the sticky chrome.
   const target = window.scrollY + rect.top - top - Math.max(0, bottom - top) / 3;
-  window.scrollTo({
-    top: Math.max(0, target),
-    behavior: prefersReducedMotion() ? "auto" : "smooth",
-  });
+  // Jump, as browsers do. During a smooth scroll the next match can look
+  // visible on its way past, and a second Enter would leave it off screen.
+  window.scrollTo({ top: Math.max(0, target), behavior: "instant" });
 }
 
 /** The input edits one term. The other terms stay highlighted while typing. */
@@ -53,6 +56,7 @@ export function useFindInDocument({
   containerRef,
   topOffset,
   matchDockRef,
+  panelRef,
   contentKey,
   debounceMs = DEBOUNCE_MS,
 }: UseFindInDocumentOptions) {
@@ -149,8 +153,8 @@ export function useFindInDocument({
         ? old
         : { key, count: hits.length, index },
     );
-    if (scroll && hit) scrollHitIntoView(hit, topOffsetRef.current, matchDockRef?.current?.offsetHeight ?? 0);
-  }, [key, matchDockRef]);
+    if (scroll && hit) scrollHitIntoView(hit, topOffsetRef.current, matchDockRef?.current?.offsetHeight ?? 0, panelRef?.current);
+  }, [key, matchDockRef, panelRef]);
 
   // Count the selected term in the rendered document. Observe expansion,
   // body-only view changes and term changes that reuse existing mark nodes.

@@ -231,6 +231,12 @@ names and copying. Use a short vermilion rule for the current match and
 the same warm `search-hit` highlight in previews and agreement text.
 While Find is active, show only its highlights.
 
+Find opens in a panel under the reader's header and leaves the header as it
+is, so the back link never reads as a way out of Find. Give each term its own
+row and make the selected row the search field. Label **Add term** and
+**Close** in words. Jump to a match without smooth scrolling, and keep it clear
+of the panel.
+
 ## Elevation and motion
 
 Depth comes from one scale shared with the docs in `branding/surfaces.css`.
