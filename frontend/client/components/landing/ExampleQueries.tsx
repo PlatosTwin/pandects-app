@@ -10,7 +10,7 @@ import { trackEvent } from "@/lib/analytics";
 import { exampleCounts, exampleHref, exampleMatches } from "@/lib/example-agreement";
 
 const PROMPT =
-  "Use Pandects to find the five largest agreements filed in 2023 that have a target termination fee. Give me the parties, the price, and the section with the fee.";
+  "Use Pandects to find the five largest agreements filed in 2023 that have a target termination fee. Give me the parties, the price, and a link to the section.";
 
 const CURL = String.raw`curl -G https://api.pandects.org/v1/search/agreements \
   -d standard_id=ma.termination.fee.target \
