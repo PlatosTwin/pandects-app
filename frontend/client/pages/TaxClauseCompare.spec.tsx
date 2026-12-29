@@ -98,7 +98,21 @@ it("keeps remaining clauses visible when the filtered type and shared phrase dis
   expect(screen.getByRole("button", { name: "Show all 2 clauses to compare" })).toBeTruthy();
   fireEvent.click(screen.getAllByRole("button", { name: "Remove from compare" })[0]);
   expect(screen.getByText("Buyer files returns.")).toBeTruthy();
+  expect(document.activeElement).toBe(type);
   expect(loadCompareClauses(router.state.location.state.taxComparison).map((item) => item.id)).toEqual(["C"]);
+});
+
+it("returns focus to the tax filter when Show all disappears", async () => {
+  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
+  showComparison([clause("A", "transfer"), clause("B", "returns")]);
+  const type = screen.getByRole("combobox", { name: "Filter by tax type" });
+  fireEvent.keyDown(type, { key: "ArrowDown" });
+  fireEvent.click(await screen.findByRole("option", { name: "transfer" }));
+  const showAll = screen.getByRole("button", { name: "Show all 2 clauses to compare" });
+  showAll.focus();
+  fireEvent.click(showAll);
+  expect(screen.getAllByRole("button", { name: "Remove from compare" })).toHaveLength(2);
+  expect(document.activeElement).toBe(type);
 });
 
 it("restores the clauses, agreement links and filters for each trip from tax search", async () => {
