@@ -246,16 +246,28 @@ bulk/.venv/bin/python3 bulk/r2_publish.py verify-public
   the error, run only `npm --prefix frontend run capture:insights` from the
   release checkout. Do not repeat the upload or database restore.
 
-- Push fails **before pointer promotion**. Check the dated files if uploads
-  already started. Fix the cause and rerun the script.
+- Push fails **before pointer promotion**. Before uploading anything, the
+  publisher checks that each earlier dated SQL download, checksum, and manifest
+  exists and has a nonzero size. If the check reports an incomplete upload,
+  find the original session folder for that timestamp. Restore the missing
+  or empty files under `dumps/` from that release. Check the SQL against its
+  original checksum and manifest. If you cannot establish which files belong
+  to that release, stop and investigate. A new push uses a new timestamp
+  and cannot repair an older download. After repairing the older download,
+  rerun the push.
+  If the interrupted upload is still the release you intend to promote,
+  you can instead resume step 3 with the original timestamp and artifacts.
+  That step rewrites all three files for its timestamp and moves the
+  pointers. Continue with the changelog and verification steps below.
 - Push fails **while it updates the `latest.*` pointers** (end of step 3):
   every dated artifact is already uploaded. The script promotes the pointers
   in this order and prints each step:
   `logical_backups/latest.tar.gz`, `logical_backups/latest.tar.gz.sha256`,
   `logical_backups/latest.json`, `dumps/latest.sql.gz`,
-  `dumps/latest.sql.gz.sha256`, then `dumps/latest.json`. The backend reads
-  `dumps/latest.json`, so the public dump version changes only at the last
-  copy. Finish the remaining pointers by hand from the keys in the log
+  `dumps/latest.sql.gz.sha256`, then `dumps/latest.json`. The last copy
+  updates the download manifest. The API release hash changes separately
+  after a verified restore. Finish the remaining pointers by hand from
+  the keys in the log
   (`logical_backups/` pointers private, `dumps/` pointers public-read).
   For `dumps/latest.sql.gz.sha256` write the same digest as the dated
   checksum, two spaces, `latest.sql.gz` and a newline. Then

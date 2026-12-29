@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/select";
 import { BulkTagActions } from "@/components/favorites/BulkTagActions";
 import { FavoriteRow } from "@/components/favorites/FavoriteRow";
+import { useSavedReturn } from "@/components/favorites/use-saved-return";
 import { FilterBar } from "@/components/favorites/FilterBar";
 import { ProjectSidebar } from "@/components/favorites/ProjectSidebar";
 import { TagsManager } from "@/components/favorites/TagsManager";
@@ -74,10 +75,8 @@ function AccountFavorites() {
     projects,
     ensureProjectsLoaded,
     setFavoriteTagsCache,
+    savedReturns,
   } = useFavorites();
-  const [filter, setFilter] = useState<Filter>("all");
-  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
-  const [filters, setFilters] = useState<FavoriteFilters>(EMPTY_FILTERS);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkProjectId, setBulkProjectId] = useState("");
   const [bulkCopyProjectId, setBulkCopyProjectId] = useState("");
@@ -153,8 +152,6 @@ function AccountFavorites() {
     staleTime: 5 * 60 * 1000,
   });
   const agreementByUuid = agreementQuery.data ?? EMPTY_AGREEMENTS;
-  const incompleteFilter = hasActiveFilters({ ...filters, tagIds: [] })
-    && agreementUuids.some(id => agreementByUuid[id] == null);
 
   // Same batching for section details: one request per 500 section favorites.
   // While the query is in flight, lookups are undefined (= loading); after it
@@ -166,13 +163,22 @@ function AccountFavorites() {
     }
     return Array.from(unique).sort();
   }, [favorites]);
-  const { data: sectionByUuid = EMPTY_SECTIONS } = useQuery({
+  const { data: sectionByUuid = EMPTY_SECTIONS, isLoading: loadingSections } = useQuery({
     queryKey: keys.favorites.sectionDetails(sectionUuids),
     queryFn: () => fetchSectionDetailsBatch(sectionUuids),
     placeholderData: keepPreviousData,
     enabled: status === "authenticated" && !!user && sectionUuids.length > 0,
     staleTime: 5 * 60 * 1000,
   });
+
+  const { initial, remember, container } = useSavedReturn(
+    savedReturns.favorites, favoritesQuery.isSuccess && !agreementQuery.isLoading && !loadingSections,
+  );
+  const [filter, setFilter] = useState<Filter>(initial?.filter ?? "all");
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(initial?.activeProjectId ?? null);
+  const [filters, setFilters] = useState<FavoriteFilters>(initial?.filters ?? EMPTY_FILTERS);
+  const incompleteFilter = hasActiveFilters({ ...filters, tagIds: [] })
+    && agreementUuids.some(id => agreementByUuid[id] == null);
 
   const counts = useMemo(() => {
     const c: Record<Filter, number> = {
@@ -646,6 +652,8 @@ function AccountFavorites() {
               {/* Shared panel for all four filter tabs; the triggers point
                   their aria-controls here (there are no per-tab panels). */}
               <div
+                ref={container}
+                onClickCapture={event => remember(event, { filter, activeProjectId, filters })}
                 id="favorites-items-panel"
                 role="tabpanel"
                 aria-label="Saved items"

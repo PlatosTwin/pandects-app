@@ -2,7 +2,7 @@
 import { createElement } from "react";
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Favorite } from "@/lib/favorites-api";
@@ -36,6 +36,8 @@ vi.mock("@/components/favorites/api", () => ({
 import * as favoritesApi from "@/lib/favorites-api";
 import { fetchAgreementMetadataBatch } from "@/components/favorites/api";
 import { StarButton } from "@/components/StarButton";
+import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
+import { parseAgreementOrigin } from "@/lib/agreement-links";
 import { FavoritesProvider } from "@/contexts/FavoritesContext";
 import FavoritesPage from "./Favorites";
 
@@ -117,6 +119,48 @@ afterEach(() => {
 });
 
 describe("Favorites page", () => {
+  it("returns to the same project, type, filters and row after opening an agreement", async () => {
+    const a = { agreement_uuid: "a", year: 2021, acquirer: "Buyer", target: "Acme", transaction_price_total: null };
+    vi.mocked(fetchAgreementMetadataBatch).mockResolvedValueOnce({ a });
+    api.listFavorites.mockResolvedValue([
+      fav({ id: "1", agreement_uuid: "a", project_id: "p2" }),
+      fav({ id: "2", agreement_uuid: "a", project_id: "p2", item_type: "agreement" }),
+      fav({ id: "3", agreement_uuid: "a", project_id: "p1" }),
+    ]);
+    api.listFavoriteProjects.mockResolvedValueOnce(["Personal", "Work"].map((name, i) => ({
+      id: `p${i + 1}`, name, color: "blue", sort_order: i, is_default: !i, created_at: null,
+    })));
+    const scrollBy = vi.spyOn(window, "scrollBy").mockImplementation(() => {});
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={["/favorites"]}>
+          <FavoritesProvider>
+            <Routes>
+              <Route path="/favorites" element={<FavoritesPage />} />
+              <Route path="/agreements/:id" element={<ReaderBackLink origin={parseAgreementOrigin("/favorites")} compact={false} />} />
+            </Routes>
+          </FavoritesProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await screen.findByText("3 of 3 shown");
+    fireEvent.click(await screen.findByText("Work"));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Sections (2)" }), { button: 0 });
+    fireEvent.click(screen.getByLabelText("Open filters"));
+    fireEvent.change(screen.getByLabelText("Target filter"), { target: { value: "Acme" } });
+    fireEvent.keyDown(screen.getByLabelText("Target filter"), { key: "Escape" });
+    await screen.findByText("1 of 3 shown");
+    const link = screen.getByRole("link", { name: "Open" });
+    vi.spyOn(link, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 200, 80, 30));
+    fireEvent.click(link);
+    fireEvent.click(await screen.findByRole("link", { name: "Back to Favorites" }));
+    await screen.findByText("1 of 3 shown");
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("link", { name: "Open" })));
+    expect(scrollBy).toHaveBeenCalledWith(expect.objectContaining({ top: -200 }));
+    fireEvent.click(screen.getByLabelText("Open filters"));
+    expect(screen.getByLabelText("Target filter")).toHaveProperty("value", "Acme");
+  });
+
   it("retries projects and tags separately without losing the selection or claiming the lists are empty", async () => {
     const work = { id: "p1", name: "Work", color: "blue", sort_order: 0, is_default: true, created_at: null } as const;
     api.listFavorites.mockResolvedValue([fav({})]);

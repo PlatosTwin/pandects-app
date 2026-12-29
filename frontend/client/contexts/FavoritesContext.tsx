@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useQuery, useQueryClient, type QueryKey, type UseQueryResult } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
+import type { SavedReturns } from "@/components/favorites/use-saved-return";
 import { isApiError } from "@/lib/api/client";
 import { IS_SERVER_RENDER } from "@/lib/query-client";
 import { updateFavoriteList } from "@/lib/update-favorite-list";
@@ -60,6 +61,7 @@ function useCatalogState({ status, fetchStatus, refetch }: UseQueryResult) {
 }
 
 interface FavoritesContextValue {
+  savedReturns: SavedReturns;
   noteDrafts: NoteDraftStore;
   isStarred: (itemType: FavoriteItemType, itemUuid: string) => boolean;
   favoriteIdFor: (
@@ -132,6 +134,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   });
   const requests = useMemo(() => ({
     userId,
+    savedReturns: { favorites: new Map(), excerpts: new Map() },
     noteDrafts: { items: new Map<string, NoteDraft>(), listeners: new Set<() => void>() },
     pending: new Map<FavoriteItemType, string[]>(),
     section: new Set<string>(),
@@ -422,6 +425,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<FavoritesContextValue>(
     () => ({
+      savedReturns: requests.savedReturns,
       noteDrafts: requests.noteDrafts,
       isStarred,
       favoriteIdFor,

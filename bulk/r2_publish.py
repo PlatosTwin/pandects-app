@@ -4,8 +4,8 @@ Subcommands, in the order the push runs them:
 
 - validate-private: check the private restore tables before the dumps and
   write the row count files that go into the restore manifest.
-- upload: upload the dumps, their checksums and both manifests, then move
-  the latest.* pointers.
+- upload: check for incomplete prior uploads, upload the dumps, their
+  checksums and both manifests, then move the latest.* pointers.
 - upload-changelog: upload the rolled changelog and point
   dumps/changelog.json at it.
 - verify-public: check every public download against the bucket listing.
@@ -39,7 +39,7 @@ from bulk_common import (
     sha256_file,
 )
 from table_lists import read_row_filters, read_table_list
-from verify_public_dumps import checksum_line, verify_dated_dump, verify_public_dumps
+from verify_public_dumps import checksum_line, preflight_public_dumps, verify_dated_dump, verify_public_dumps
 
 
 def table_names(qualified_csv: str) -> list[str]:
@@ -290,6 +290,8 @@ def upload(args: argparse.Namespace, client: Any = None) -> None:
         client = make_r2_client()
     private_table_row_counts = json.loads(args.private_counts.read_text())
     restore_table_row_counts = json.loads(args.restore_counts.read_text())
+    dump_path: Path = args.sql_dump
+    preflight_public_dumps(client, dump_path.name)
 
     logical_path: Path = args.logical_archive
     logical_checksum_path: Path = args.logical_checksum
@@ -306,7 +308,6 @@ def upload(args: argparse.Namespace, client: Any = None) -> None:
     )
     print(f"   ✅ Logical backup uploaded: {logical_key}")
 
-    dump_path: Path = args.sql_dump
     checksum_path: Path = args.sql_checksum
     dump_key = f"dumps/{dump_path.name}"
     checksum_key = f"dumps/{checksum_path.name}"

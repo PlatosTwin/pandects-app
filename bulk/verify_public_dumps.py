@@ -68,16 +68,40 @@ def verify_dated_dump(filename: str, expected: dict[str, Any] | None = None) -> 
     return manifest
 
 
-def verify_public_dumps(
-    client: Any, changelog_json: Path | None = None, snapshot_out: Path | None = None
-) -> None:
+def _dump_sizes(client: Any) -> dict[str, int]:
     # The public API listing can be cached, and several dumps predate the changelog.
     pages = client.get_paginator("list_objects_v2").paginate(Bucket=R2_BUCKET_NAME, Prefix="dumps/")
-    sizes = {
+    return {
         obj["Key"].removeprefix("dumps/"): obj["Size"]
         for page in pages for obj in page.get("Contents", [])
         if obj["Key"].startswith("dumps/")
     }
+
+
+def preflight_public_dumps(client: Any, incoming: str) -> None:
+    """Stop a new publish if a prior upload left an incomplete dated download."""
+    if not _DATED_SQL.fullmatch(incoming):
+        raise ValueError(f"Invalid dated dump name {incoming!r}")
+    sizes = _dump_sizes(client)
+    suffixes = ("", ".sha256", ".manifest.json")
+    dated = {
+        name.removesuffix(".sha256").removesuffix(".manifest.json")
+        for name in sizes if name.endswith((".sql.gz", ".sql.gz.sha256", ".sql.gz.manifest.json"))
+    }
+    # This upload supplies its own three files and replaces the rolling aliases.
+    for name in sorted(dated - {incoming, "latest.sql.gz"}):
+        incomplete = [name + suffix for suffix in suffixes if sizes.get(name + suffix, 0) <= 0]
+        if incomplete:
+            raise ValueError(
+                f"Incomplete prior upload. Missing or empty files in dumps/ include {', '.join(incomplete)}. "
+                "Restore them from the original release before publishing. See bulk/README.md (Failure recovery)."
+            )
+
+
+def verify_public_dumps(
+    client: Any, changelog_json: Path | None = None, snapshot_out: Path | None = None
+) -> None:
+    sizes = _dump_sizes(client)
     changelog = json.loads(_read("changelog.json"))
     if changelog_json is not None and changelog != json.loads(changelog_json.read_bytes()):
         raise ValueError("The public changelog differs from this release")

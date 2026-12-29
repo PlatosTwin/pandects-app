@@ -211,6 +211,16 @@ class _FakeR2Client:
         self.calls: list[tuple[Any, ...]] = []
         self.files: dict[str, bytes] = {}
 
+    def get_paginator(self, operation_name: str) -> Mock:
+        assert operation_name == "list_objects_v2"
+        paginator = Mock()
+        # One object per page so checks must read the entire listing.
+        paginator.paginate.return_value = [
+            {"Contents": [{"Key": key, "Size": len(body)}]}
+            for key, body in self.files.items() if key.startswith("dumps/")
+        ]
+        return paginator
+
     def upload_file(
         self,
         Filename: str,
@@ -372,6 +382,52 @@ class UploadTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "HTTP 403"):
                     r2_publish.upload(args, client=client)
             self.assertFalse(any("/latest." in key for key in client.files))
+
+    def test_incomplete_prior_upload_blocks_new_publish_before_any_write(self) -> None:
+        with TemporaryDirectory() as tmpdir, patch("sys.stdout"):
+            args = _write_artifacts(Path(tmpdir), private=True)
+            older = "dumps/public_2025-12-14_15-00-00.sql.gz"
+            for parts in (("",), ("", ".sha256"), ("", ".manifest.json"), (".sha256", ".manifest.json")):
+                with self.subTest(parts=parts):
+                    client = _FakeR2Client()
+                    client.files = {"dumps/latest.json": b"prior", "logical_backups/latest.json": b"prior"}
+                    client.files.update({older + part: b"partial" for part in parts})
+                    before = client.files.copy()
+                    with patch.object(checks, "_read", side_effect=client.read_public):
+                        with self.assertRaisesRegex(ValueError, "Incomplete prior upload.*public_2025"):
+                            r2_publish.upload(args, client=client)
+                    self.assertEqual(client.files, before)
+                    self.assertEqual(client.calls, [])
+
+    def test_empty_prior_file_blocks_new_publish(self) -> None:
+        with TemporaryDirectory() as tmpdir, patch("sys.stdout"):
+            args = _write_artifacts(Path(tmpdir), private=True)
+            older = "dumps/public_2025-12-14_15-00-00.sql.gz"
+            keys = [older + part for part in ("", ".sha256", ".manifest.json")]
+            for empty in keys:
+                with self.subTest(empty=empty):
+                    client = _FakeR2Client()
+                    client.files = {key: b"" if key == empty else b"prior" for key in keys}
+                    with patch.object(checks, "_read", side_effect=client.read_public):
+                        with self.assertRaisesRegex(ValueError, "Incomplete prior upload") as error:
+                            r2_publish.upload(args, client=client)
+                    self.assertIn(empty.removeprefix("dumps/"), str(error.exception))
+                    self.assertEqual(client.calls, [])
+
+    def test_retry_repairs_pending_timestamp_and_preserves_complete_prior_downloads(self) -> None:
+        with TemporaryDirectory() as tmpdir, patch("sys.stdout"):
+            args = _write_artifacts(Path(tmpdir), private=True)
+            client = _FakeR2Client()
+            older = "dumps/public_2025-12-14_15-00-00.sql.gz"
+            prior = {older + part: b"prior" for part in ("", ".sha256", ".manifest.json")}
+            client.files.update(prior)
+            client.files["dumps/" + args.sql_dump.name] = args.sql_dump.read_bytes()
+            client.files["dumps/latest.sql.gz.sha256"] = b"interrupted pointer update"
+            with patch.object(checks, "_read", side_effect=client.read_public):
+                r2_publish.upload(args, client=client)
+            self.assertEqual({key: client.files[key] for key in prior}, prior)
+            self.assertEqual(json.loads(client.files["dumps/latest.json"])["filename"], args.sql_dump.name)
+            self.assertIn("dumps/" + args.sql_dump.name + ".sha256", client.files)
 
     def test_path_in_checksum_never_reaches_public_bucket(self) -> None:
         with TemporaryDirectory() as tmpdir, patch("sys.stdout"):

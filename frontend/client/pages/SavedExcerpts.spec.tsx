@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fetchAgreementMetadataBatch, fetchSectionDetailsBatch } from "@/components/favorites/api";
 import { FavoritesProvider } from "@/contexts/FavoritesContext";
+import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
+import { parseAgreementOrigin } from "@/lib/agreement-links";
 import { useSavedExcerpts } from "@/hooks/use-saved-excerpts";
 import * as api from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
@@ -74,6 +76,71 @@ afterEach(() => {
 });
 
 describe("Saved excerpts", () => {
+  it.each(["Back to Saved excerpts", "Browser Back", "Switch accounts"])(
+    "returns from a passage to the same private view only for its owner (%s)", async (action) => {
+      function Reader() {
+        const location = useLocation();
+        const navigate = useNavigate();
+        const origin = parseAgreementOrigin(new URLSearchParams(location.search).get("from"));
+        return <>
+          <ReaderBackLink origin={origin} compact />
+          <button onClick={() => navigate(-1)}>Browser Back</button>
+        </>;
+      }
+      vi.mocked(fetchSectionDetailsBatch).mockResolvedValue({
+        s1: {
+          section_uuid: "s1", agreement_uuid: "a1", section_title: "Survival", article_title: null, xml: null,
+          section_standard_id: ["s", "r"], standard_id_labels: { s: "Survival", r: "Remedies" },
+        },
+      });
+      const client = new QueryClient();
+      const page = () => (
+        <QueryClientProvider client={client}>
+          <MemoryRouter initialEntries={["/account/excerpts"]}>
+            <FavoritesProvider>
+              <Routes>
+                <Route path="/account/excerpts" element={<SavedExcerpts />} />
+                <Route path="/agreements/:id" element={<Reader />} />
+              </Routes>
+            </FavoritesProvider>
+          </MemoryRouter>
+        </QueryClientProvider>
+      );
+      const scrollBy = vi.fn();
+      vi.stubGlobal("scrollBy", scrollBy);
+      const { rerender } = render(page());
+      const group = await screen.findByRole("radio", { name: "By clause type" });
+      await waitFor(() => expect(group).toHaveProperty("disabled", false));
+      fireEvent.click(group);
+      fireEvent.click(screen.getByRole("button", { name: "Filter by clause type" }));
+      fireEvent.click(screen.getByRole("checkbox", { name: "Remedies" }));
+      fireEvent.click(screen.getByRole("button", { name: "Done (1)" }));
+      fireEvent.change(screen.getByRole("searchbox"), { target: { value: "dates" } });
+      const link = screen.getByRole("link", { name: "Open passage" });
+      expect(link.getAttribute("href")).toBe("/agreements/a1?from=%2Faccount%2Fexcerpts&focusSectionUuid=s1");
+      vi.spyOn(link, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 175, 80, 25));
+      fireEvent.click(link);
+      const back = await screen.findByRole("link", { name: "Back to Saved excerpts" });
+      expect(back.getAttribute("href")).toBe("/account/excerpts");
+      if (action === "Switch accounts") {
+        auth.id = "another-reader";
+        rerender(page());
+      }
+      fireEvent.click(action === "Browser Back" ? screen.getByText(action) : back);
+      const search = await screen.findByRole("searchbox");
+      if (action === "Switch accounts") {
+        expect(search).toHaveProperty("value", "");
+        expect(screen.getByRole("radio", { name: "By agreement" }).getAttribute("aria-checked")).toBe("true");
+        return;
+      }
+      expect(search).toHaveProperty("value", "dates");
+      expect(screen.getByRole("radio", { name: "By clause type" }).getAttribute("aria-checked")).toBe("true");
+      expect(screen.getAllByRole("heading", { level: 2 }).map(el => el.textContent)).toEqual(["Remedies"]);
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("link", { name: "Open passage" })));
+      expect(scrollBy).toHaveBeenCalledWith(expect.objectContaining({ top: -175 }));
+    },
+  );
+
   it("groups by agreement, date and every assigned type without inflating the saved count", async () => {
     vi.mocked(api.listFavorites).mockResolvedValueOnce([
       { ...excerpt, context: { ...excerpt.context, section_title: "Section 9.5 Survival" } },

@@ -187,6 +187,7 @@ export function FavoriteRow({
   return (
     <div
       ref={setNodeRef}
+      data-saved-row={fav.id}
       style={style}
       className={cn(
         "relative transition-colors [contain-intrinsic-size:auto_10rem] [content-visibility:auto]",
