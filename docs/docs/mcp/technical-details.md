@@ -94,6 +94,8 @@ The section tools and search excerpts use the same rules for amounts. A comma an
 | `March 30, 150 million dollars` | `150 million dollars` |
 | `$1,000, 100 newly issued shares` | `$1,000` |
 | `$250,000, 100,000 of Parent’s common shares` | `$250,000` |
+| `$3,000,000, 100,000 each of Class A and Class B shares` | `$3,000,000` |
+| `$500,000, 100,000 8.5% Series A preferred shares` | `$500,000` |
 | `above $250,000, 100 percent` | `$250,000` |
 
 See the [worked covenant comparison](./examples/research-examples.mdx) for a taxonomy search with source checks.

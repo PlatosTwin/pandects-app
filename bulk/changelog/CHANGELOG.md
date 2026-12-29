@@ -169,7 +169,7 @@ the MCP surface. Machine-readable version:
 
 - **MCP:** Section excerpts preserve printed ligatures and handle more amounts split across pages.
 
-  REST and MCP center excerpts on normalized matches while preserving the source spelling. Excerpt limits include ellipses. MCP recognizes a dollar amount split before a percentage explanation, such as "$1, 500,000 representing 5% of the price", an adjustment, or an individual limit. Check amounts against the original section.
+  REST and MCP center excerpts on normalized matches while preserving the source spelling. Excerpt limits include ellipses. MCP recognizes a dollar amount split before a percentage explanation, such as "$1, 500,000 representing 5% of the price", an adjustment, or an individual limit. It separates cash from security counts followed by a coupon rate or "each of" in a share list. Check amounts against the original section.
 
 - **MCP:** Deleting a Pandects account ends its MCP access.
 

@@ -3104,6 +3104,9 @@ class McpTests(McpFixtureCase):
             ("$2, 000, 150 million dollars", ["$2, 000", "150 million dollars"]),
             ("Pay $1, 250 million dollars.", ["$1, 250 million"]),
             ("Pay $500,000, 100,000 $0.01 par value shares and warrants.", ["$500,000", "$0.01"]),
+            ("Pay $500,000, 100,000 8.5% Series A preferred shares.", ["$500,000"]),
+            ("Pay $1,000, 125,000 5 percent convertible notes.", ["$1,000"]),
+            ("The $1, 250,000,000 6.875% Senior Notes due 2028", ["$1, 250,000,000"]),
             ("Pay $1,\n500,000 together with accrued interest.", ["$1,\n500,000"]),
             ("Pay $2, 125,000 solely in cash.", ["$2, 125,000"]),
             ("Pay $2, 125,000 exclusively by wire.", ["$2, 125,000"]),
@@ -3125,6 +3128,7 @@ class McpTests(McpFixtureCase):
                     "of Parent’s common shares", "Series 1 preferred shares", "Class 2 shares",
                     "limited partnership interests", "contingent value rights", "other assets",
                     "preferred interests of an acquired entity", "acres of land",
+                    "each of Class A and Class B shares", "each of the following securities",
                     "in-the-money options", "at‑the‑money options", "cash-settled awards",
                     "paid-up shares", "cash settled restricted stock units", "“Class A” shares",
                     "directly held shares", "within-the-money options", "within the money options",
@@ -3150,6 +3154,10 @@ class McpTests(McpFixtureCase):
                 "subject to adjustment", "without interest", "net of expenses", "of the consideration",
                 "multiplied by two", "divided by the exchange ratio", "adjusted for working capital",
                 "of cash", "worth of Parent Shares", "of indebtedness", "reduced by the escrow",
+                "each", "either individually or in the aggregate", "both individually and in the aggregate",
+                "outstanding as of Closing", "held by the escrow agent", "adjusted pursuant to Article 2",
+                "except as provided in Article IV", "set forth in Section 7", "otherwise payable to Company",
+                "regardless of the timing", "aggregate amount",
             ):
                 with self.subTest(cash=cash, continuation=continuation):
                     self.assertEqual(amounts(f"Pay {cash} {continuation}."), ([cash], False))
@@ -3169,7 +3177,9 @@ class McpTests(McpFixtureCase):
             "Pay $500,000, 100,000 (one hundred thousand) shares. "
             "Pay $10,\n500,000 immediately. Deposit $2,000,000, 150 million dollars in escrow. "
             "Pay $3,\n500,000 within ten days, then $1,\n250,000 directly to Parent. "
-            "A deposit of $500,000, 200 thousand US dollars.</section>"
+            "A deposit of $500,000, 200 thousand US dollars. "
+            "Pay $3,000,000, 100,000 each of Class A and Class B shares. "
+            "Do not exceed $1,<page>7</page>500,000 either individually or in the aggregate.</section>"
         )
         calls: dict[str, dict[str, object]] = {
             "get_section_snippet": {"section_uuid": section},
@@ -3185,6 +3195,7 @@ class McpTests(McpFixtureCase):
                     "$1,000", "$250,000", "$15, 000,000", "$2, 500,000", "US$10-million", "US$10", "$500,000",
                     "$10, 500,000", "$2,000,000", "150 million dollars",
                     "$3, 500,000", "$1, 250,000", "200 thousand US dollars",
+                    "$3,000,000", "$1, 500,000",
                 ])
                 self.assertFalse(row["monetary_values_truncated"])
 

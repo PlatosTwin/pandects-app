@@ -574,7 +574,8 @@ unreleased:
     source spelling. Excerpt limits include ellipses. MCP recognizes a dollar
     amount split before a percentage explanation, such as "$1, 500,000
     representing 5% of the price", an adjustment, or an individual limit.
-    Check amounts against the original section.
+    It separates cash from security counts followed by a coupon rate or
+    "each of" in a share list. Check amounts against the original section.
 - type: mcp
   severity: notable
   summary: 'Deleting a Pandects account ends its MCP access.'
