@@ -11,12 +11,12 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-44 changes: 2 breaking, 25 notable, 17 minor.
+45 changes: 2 breaking, 26 notable, 17 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Data | – | 1 | – | 1 |
-| API | 1 | 12 | 6 | 19 |
+| API | 1 | 13 | 6 | 20 |
 | MCP | 1 | 11 | 6 | 18 |
 | Docs | – | – | 3 | 3 |
 | Pipeline | – | 1 | 2 | 3 |
@@ -35,7 +35,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (25)
+### Notable (26)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -92,6 +92,10 @@ the MCP surface. Machine-readable version:
 - **API:** REST and MCP searches normalize taxonomy IDs to lowercase.
 
   Mixed-case IDs now select the same descendants and tax representations as the IDs from the taxonomy. MCP recognizes them in its search notes.
+
+- **API:** Industry charts combine codes that share a label.
+
+  REST and MCP now add the agreement counts and transaction values for each industry name within a year or an industry pairing. For example, codes 22 and 221 both contribute to Utilities.
 
 - **MCP:** MCP search_tax_clauses returns tax representations without a flag when tax_standard_id names them.
 
@@ -163,7 +167,7 @@ the MCP surface. Machine-readable version:
 
   GET /v1/tax-clauses, tax taxonomy counts, and MCP search_tax_clauses exclude clauses whose parent section belongs to another agreement or XML version, or is missing.
 
-- **API:** A section label must refer to both the section and its agreement to match in search.
+- **API:** Section search and its exact totals require each label to match both the section and its agreement.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 

@@ -55,6 +55,7 @@ import {
   type FavoriteTag,
 } from "@/lib/favorites-api";
 import { IS_SERVER_RENDER } from "@/lib/query-client";
+import { updateFavoriteList } from "@/lib/update-favorite-list";
 import { keys } from "@/lib/query-keys";
 
 const EMPTY_AGREEMENTS: Record<string, AgreementMetadata | null> = {};
@@ -72,7 +73,6 @@ function AccountFavorites() {
   const {
     projects,
     ensureProjectsLoaded,
-    reloadProjects,
     setFavoriteTagsCache,
   } = useFavorites();
   const [filter, setFilter] = useState<Filter>("all");
@@ -119,9 +119,7 @@ function AccountFavorites() {
       return normalized;
     },
     enabled: signedIn && !IS_SERVER_RENDER,
-    // Load fresh on every visit, as the page always has: nothing is kept
-    // after the page closes. Edits below write into this cache, so a
-    // background refetch is not needed.
+    // Refresh on visits and reconnects. Drop the list when the page closes.
     staleTime: 0,
     gcTime: 0,
     retry: false,
@@ -131,7 +129,7 @@ function AccountFavorites() {
   const loading = favoritesQuery.isPending;
   const setFavorites = useCallback(
     (update: (prev: Favorite[]) => Favorite[]) =>
-      queryClient.setQueryData<Favorite[]>(listKey, (prev) => (prev ? update(prev) : prev)),
+      updateFavoriteList(queryClient, listKey, update),
     [queryClient, listKey],
   );
 
@@ -406,11 +404,7 @@ function AccountFavorites() {
     void handleProjectAction("move", [favoriteId], projectId);
   };
   const handleProjectCreated = (project: FavoriteProject) => {
-    void reloadProjects();
     setActiveProjectId(project.id);
-  };
-  const handleProjectUpdated = (_project: FavoriteProject) => {
-    void reloadProjects();
   };
   const handleProjectDeleted = (
     projectId: string,
@@ -439,7 +433,6 @@ function AccountFavorites() {
     if (activeProjectId === projectId) {
       setActiveProjectId(reassignProjectId);
     }
-    void reloadProjects();
   };
 
   return (
@@ -459,7 +452,6 @@ function AccountFavorites() {
             total={counts.all}
             onSelectProject={setActiveProjectId}
             onProjectCreated={handleProjectCreated}
-            onProjectUpdated={handleProjectUpdated}
             onProjectDeleted={handleProjectDeleted}
           />
         }

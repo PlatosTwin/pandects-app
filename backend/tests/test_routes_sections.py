@@ -262,20 +262,44 @@ class SectionRoutesTests(MainRoutesTestCase):
         self.assertTrue(any("gated" in s for s in first))
         self.assertFalse(any("gated" in s for s in second), "\n".join(second))
 
-    def test_clause_only_section_count_reads_only_the_mapping(self):
-        # Counting through latest_sections_search visits every one of its rows (a
-        # correlated EXISTS per row, or a scan against a materialized IN list).
+    def test_clause_only_count_starts_from_labels_and_checks_section_ownership(self):
         self.test_search_by_standard_id_matches_multi_label_sections()
         body, statements = self._capture_statements(
-            "/v1/sections?standard_id=s1&standard_id=multi&page=1&page_size=1"
+            "/v1/sections?standard_id=s1&standard_id=multi&count_mode=exact&page=1&page_size=1"
         )
         counts = [s for s in statements if "count(" in s.lower()]
-        self.assertTrue(counts)
+        self.assertEqual(len(counts), 2, statements)
         for statement in counts:
-            self.assertRegex(statement, r"FROM (\w+\.)?latest_sections_search_standard_ids ")
-            self.assertNotIn("latest_sections_search.", statement)
+            self.assertRegex(statement, r"FROM (\w+\.)?latest_sections_search_standard_ids JOIN (\w+\.)?latest_sections_search ")
+            for key in ("section_uuid", "agreement_uuid"):
+                self.assertRegex(statement, rf"latest_sections_search\.{key} = (\w+\.)?latest_sections_search_standard_ids\.{key}")
         self.assertEqual(body["total_count"], 2)
         self.assertTrue(body["has_next"])
+
+    def test_clause_only_counts_exclude_orphaned_and_misassigned_labels_across_pages(self):
+        self.test_search_by_standard_id_matches_multi_label_sections()
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            conn.execute(text(
+                "INSERT INTO latest_sections_search (agreement_uuid, section_uuid) VALUES ('a1', 'wrong-owner')"
+            ))
+            conn.execute(text(
+                "INSERT INTO latest_sections_search_standard_ids (standard_id, section_uuid, agreement_uuid) "
+                "VALUES ('s1', 'wrong-owner', 'a3'), ('s1', 'missing', 'a3')"
+            ))
+
+        path = "/v1/sections?standard_id=s1&standard_id=multi&standard_id=other&page_size=1"
+        for mode in ("auto", "exact"):
+            for page in (1, 2, 3):
+                with self.subTest(mode=mode, page=page):
+                    response = self.client.get(f"{path}&count_mode={mode}&page={page}")
+                    self.assertEqual(response.status_code, 200, response.get_json())
+                    body = response.get_json()
+                    self.assertEqual(body["total_count"], 2)
+                    self.assertFalse(body["total_count_is_approximate"])
+                    self.assertEqual(body["has_next"], page == 1)
+                    self.assertEqual(len(body["results"]), int(page <= 2))
+                    if mode == "exact":
+                        self.assertEqual(body["total_agreement_count"], 2)
 
     def test_clause_only_section_count_is_distinct_and_exact_mode_counts_agreements(self):
         self.test_search_by_standard_id_matches_multi_label_sections()

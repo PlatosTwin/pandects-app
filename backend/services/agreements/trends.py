@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
+from dataclasses import dataclass
+from decimal import Decimal
+
 from sqlalchemy import text
+from sqlalchemy.engine import RowMapping
 
 from backend.core.deps import AgreementsDeps
 from backend.services.agreements.metadata import to_float_or_none
@@ -125,6 +130,21 @@ def ownership_trends(deps: AgreementsDeps) -> dict[str, list[dict[str, object]]]
     }
 
 
+@dataclass
+class _IndustryTotals:
+    """A sector and a subsector can share a name. Both contribute to one chart entry."""
+
+    count: int = 0
+    value: Decimal = Decimal(0)
+
+    def add(self, row: RowMapping) -> None:
+        self.count += to_int(row["deal_count"])
+        self.value += Decimal(str(row["total_transaction_value"]))
+
+    def payload(self) -> dict[str, int | float]:
+        return {"deal_count": self.count, "total_transaction_value": float(self.value)}
+
+
 def target_industries_by_year(
     deps: AgreementsDeps, *, label_by_code: dict[str, str]
 ) -> list[dict[str, object]]:
@@ -137,14 +157,13 @@ def target_industries_by_year(
             """
         )
     ).mappings().all()
+    totals: dict[tuple[int, str], _IndustryTotals] = defaultdict(_IndustryTotals)
+    for row in rows:
+        industry = normalize_industry_label(row["industry"], label_by_code=label_by_code)
+        totals[to_int(row["year"]), industry].add(row)
     return [
-        {
-            "year": to_int(row.get("year")),
-            "industry": normalize_industry_label(row.get("industry"), label_by_code=label_by_code),
-            "deal_count": to_int(row.get("deal_count")),
-            "total_transaction_value": to_float_or_none(row.get("total_transaction_value")) or 0.0,
-        }
-        for row in rows
+        {"year": year, "industry": industry, **total.payload()}
+        for (year, industry), total in totals.items()
     ]
 
 
@@ -156,22 +175,19 @@ def industry_pairings(
             f"""
             SELECT target_industry, acquirer_industry, deal_count, total_transaction_value
             FROM {deps._schema_prefix()}agreement_industry_pairing_summary
-            ORDER BY deal_count DESC, total_transaction_value DESC, target_industry ASC, acquirer_industry ASC
+            ORDER BY target_industry ASC, acquirer_industry ASC
             """
         )
     ).mappings().all()
+    totals: dict[tuple[str, str], _IndustryTotals] = defaultdict(_IndustryTotals)
+    for row in rows:
+        target = normalize_industry_label(row["target_industry"], label_by_code=label_by_code)
+        acquirer = normalize_industry_label(row["acquirer_industry"], label_by_code=label_by_code)
+        totals[target, acquirer].add(row)
+    ranked = sorted(totals.items(), key=lambda item: (item[1].count, item[1].value), reverse=True)
     return [
-        {
-            "target_industry": normalize_industry_label(
-                row.get("target_industry"), label_by_code=label_by_code
-            ),
-            "acquirer_industry": normalize_industry_label(
-                row.get("acquirer_industry"), label_by_code=label_by_code
-            ),
-            "deal_count": to_int(row.get("deal_count")),
-            "total_transaction_value": to_float_or_none(row.get("total_transaction_value")) or 0.0,
-        }
-        for row in rows
+        {"target_industry": target, "acquirer_industry": acquirer, **total.payload()}
+        for (target, acquirer), total in ranked
     ]
 
 

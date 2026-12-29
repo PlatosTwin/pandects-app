@@ -106,20 +106,22 @@ def _clause_only_count_query(
     ineligible_uuids: tuple[str, ...],
     column: str = "section_uuid",
 ) -> Any:
-    """Distinct sections (or ``column="agreement_uuid"``: their agreements) tagged with
-    any of the ids, read from the mapping alone.
-
-    When a clause type is the only filter, the matching sections are exactly the
-    mapping's rows for those ids (the mapping is built from latest_sections_search,
-    as /v1/taxonomy/counts also relies on). Counting through latest_sections_search
-    instead visits all 1.1M of its rows: a correlated EXISTS probe per row read
-    3.3M InnoDB pages, and a materialized IN took 8s for a broad clause type, where
-    this reads a few thousand index pages.
-    """
+    """Count distinct sections or agreements whose labels match the page query."""
     mapping = deps.LatestSectionsSearchStandardId
-    query = deps.db.session.query(getattr(mapping, column)).filter(
-        mapping.standard_id.in_(expanded_standard_ids)
+    latest = deps.LatestSectionsSearch
+    query = (
+        deps.db.session.query(getattr(mapping, column))
+        .join(
+            latest,
+            (latest.section_uuid == mapping.section_uuid)
+            & (latest.agreement_uuid == mapping.agreement_uuid),
+        )
+        .filter(mapping.standard_id.in_(expanded_standard_ids))
     )
+    # InnoDB stores the section primary key in the agreement index. It covers
+    # both join keys and avoids a wide search-table row read per label.
+    if any(idx.name == "idx_lss_agreement" for idx in latest.__table__.indexes):
+        query = query.with_hint(latest, "FORCE INDEX (idx_lss_agreement)", dialect_name="mysql")
     if ineligible_uuids:
         query = query.filter(mapping.agreement_uuid.notin_(list(ineligible_uuids)))
     return query.distinct()

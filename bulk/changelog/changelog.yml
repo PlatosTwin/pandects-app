@@ -340,7 +340,14 @@ unreleased:
     also specifies how to supply filing years.
 - type: api
   severity: minor
-  summary: 'A section label must refer to both the section and its agreement to match in search.'
+  summary: 'Section search and its exact totals require each label to match both the section and its agreement.'
+- type: api
+  severity: notable
+  summary: 'Industry charts combine codes that share a label.'
+  details: >
+    REST and MCP now add the agreement counts and transaction values for
+    each industry name within a year or an industry pairing. For example,
+    codes 22 and 221 both contribute to Utilities.
 
 releases:
 - version: '2026-12-26'

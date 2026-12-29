@@ -63,7 +63,6 @@ export function ProjectSidebar({
   total,
   onSelectProject,
   onProjectCreated,
-  onProjectUpdated,
   onProjectDeleted,
 }: {
   projects: FavoriteProject[];
@@ -72,7 +71,6 @@ export function ProjectSidebar({
   total: number;
   onSelectProject: (projectId: string | null) => void;
   onProjectCreated: (project: FavoriteProject) => void;
-  onProjectUpdated: (project: FavoriteProject) => void;
   onProjectDeleted: (projectId: string, reassignProjectId: string) => void;
 }) {
   const { toast } = useToast();
@@ -124,11 +122,10 @@ export function ProjectSidebar({
     if (!name) return;
     setBusy(true);
     try {
-      const updated = await updateProject(project.id, {
+      await updateProject(project.id, {
         name,
         color: draftColor,
       });
-      onProjectUpdated(updated);
       cancelEdit();
     } catch {
       toast({ title: "Couldn't update project", variant: "destructive" });

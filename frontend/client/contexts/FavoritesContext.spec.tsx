@@ -287,16 +287,16 @@ describe("FavoritesContext star flow", () => {
     api.listFavoriteProjects.mockResolvedValue([{
       id: "p", name: "Private", color: "blue", is_default: false, sort_order: 1, created_at: null,
     }]);
-    await act(async () => { await result.current.reloadProjects(); });
+    act(() => result.current.ensureProjectsLoaded());
     await waitFor(() => expect(result.current.projects).toHaveLength(1));
-    let pending!: Promise<void>;
-    act(() => { pending = result.current.reloadTags(); });
+    act(() => result.current.ensureTagsLoaded());
+    await waitFor(() => expect(api.listTags).toHaveBeenCalledTimes(1));
     mockUseAuth.mockReturnValue({ user: { id: "user-2" } });
     rerender();
     expect(result.current.projects).toEqual([]);
     await act(async () => {
       finish([makeTag()]);
-      await pending;
+      await Promise.resolve();
     });
     api.listTags.mockResolvedValue([]);
     act(() => result.current.ensureTagsLoaded());
@@ -349,6 +349,55 @@ describe("FavoritesContext star flow", () => {
 });
 
 describe("FavoritesContext catalogs", () => {
+  it("keeps project and tag changes when a stale refresh finishes last", async () => {
+    const project = {
+      id: "p", name: "Old", color: "blue", is_default: false, sort_order: 1, created_at: null,
+    } satisfies favoritesApi.FavoriteProject;
+    const client = new QueryClient();
+    api.listFavoriteProjects.mockResolvedValue([project]);
+    api.listTags.mockResolvedValue([makeTag()]);
+    const { result } = renderHook(() => useFavorites(), { wrapper: createWrapper(client) });
+    act(() => {
+      result.current.ensureProjectsLoaded();
+      result.current.ensureTagsLoaded();
+    });
+    await waitFor(() => expect(result.current.projects).toHaveLength(1));
+    await waitFor(() => expect(result.current.tags).toHaveLength(1));
+    let finish!: () => void;
+    const delayed = new Promise<void>((resolve) => { finish = resolve; });
+    api.listFavoriteProjects.mockReturnValueOnce(delayed.then(() => [project]));
+    api.listTags.mockReturnValueOnce(delayed.then(() => [makeTag()]));
+    const refresh = client.refetchQueries({ queryKey: keys.favorites.all });
+    expect(client.isFetching()).toBe(2);
+    api.patchProject.mockResolvedValue({ ...project, name: "New" });
+    api.deleteTag.mockResolvedValue(undefined);
+    await act(async () => {
+      await result.current.updateProject("p", { name: "New" });
+      await result.current.removeTag("tag-1");
+      finish();
+      await refresh;
+    });
+    expect(client.getQueryData(keys.favorites.projects("user-1"))).toEqual([{ ...project, name: "New" }]);
+    expect(client.getQueryData(keys.favorites.tags("user-1"))).toEqual([]);
+  });
+
+  it("retains the rest of the catalog when a tag is created during initial loading", async () => {
+    const existing = makeTag();
+    const created = { ...makeTag({ id: "b", name: "beta" }), created_at: null };
+    let finish!: (tags: FavoriteTag[]) => void;
+    api.listTags.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }))
+      .mockResolvedValue([existing, created]);
+    api.createTag.mockResolvedValue({ tag: created, created: true });
+    const { result } = renderHook(() => useFavorites(), { wrapper: createWrapper() });
+    act(() => result.current.ensureTagsLoaded());
+    await waitFor(() => expect(api.listTags).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      await result.current.createTag("beta", "slate");
+      finish([existing]);
+    });
+    await waitFor(() => expect(result.current.tags).toEqual([existing, created]));
+  });
+
   it("createTag inserts into the sorted tag catalog; removeTag also strips per-favorite caches", async () => {
     api.listTags.mockResolvedValue([makeTag({ id: "tag-b", name: "beta" })]);
     api.upsertFavorite.mockResolvedValue({

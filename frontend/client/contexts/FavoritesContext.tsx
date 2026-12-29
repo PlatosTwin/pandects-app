@@ -13,6 +13,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { isApiError } from "@/lib/api/client";
 import { IS_SERVER_RENDER } from "@/lib/query-client";
+import { updateFavoriteList } from "@/lib/update-favorite-list";
 import { favoriteKeys } from "@/lib/favorites-query-keys";
 import {
   createProject as apiCreateProject,
@@ -73,7 +74,6 @@ interface FavoritesContextValue {
   // Project catalog
   projects: FavoriteProject[];
   ensureProjectsLoaded: () => void;
-  reloadProjects: () => Promise<FavoriteProject[]>;
   createProject: (name: string, color: TagColor) => Promise<FavoriteProject>;
   updateProject: (
     id: string,
@@ -86,7 +86,6 @@ interface FavoritesContextValue {
   // Tag catalog
   tags: FavoriteTag[];
   ensureTagsLoaded: () => void;
-  reloadTags: () => Promise<void>;
   createTag: (name: string, color: TagColor) => Promise<FavoriteTag>;
   updateTag: (
     id: string,
@@ -317,20 +316,13 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     setProjectsEnabled(true);
   }, [userId]);
 
-  const reloadProjects = useCallback(async () => {
-    if (!userId) return [];
-    setProjectsEnabled(true);
-    const fresh = sortProjects(await apiListFavoriteProjects());
-    queryClient.setQueryData<FavoriteProject[]>(favoriteKeys.projects(userId), fresh);
-    return fresh;
-  }, [userId, queryClient]);
-
   const createProject = useCallback(
     async (name: string, color: TagColor) => {
       const project = await apiCreateProject({ name, color });
-      queryClient.setQueryData<FavoriteProject[]>(
+      updateFavoriteList<FavoriteProject>(
+        queryClient,
         favoriteKeys.projects(userId),
-        (prev) => sortProjects([...(prev ?? []), project]),
+        (prev) => sortProjects([...prev.filter((p) => p.id !== project.id), project]),
       );
       return project;
     },
@@ -343,11 +335,12 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
       patch: { name?: string; color?: TagColor; sort_order?: number },
     ) => {
       const updated = await apiPatchProject(id, patch);
-      queryClient.setQueryData<FavoriteProject[]>(
+      updateFavoriteList<FavoriteProject>(
+        queryClient,
         favoriteKeys.projects(userId),
         (prev) =>
           sortProjects(
-            (prev ?? []).map((p) => (p.id === updated.id ? updated : p)),
+            prev.map((p) => (p.id === updated.id ? updated : p)),
           ),
       );
       return updated;
@@ -358,9 +351,10 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   const removeProject = useCallback(
     async (id: string, reassignProjectId?: string) => {
       const result = await apiDeleteProject(id, reassignProjectId);
-      queryClient.setQueryData<FavoriteProject[]>(
+      updateFavoriteList<FavoriteProject>(
+        queryClient,
         favoriteKeys.projects(userId),
-        (prev) => (prev ?? []).filter((p) => p.id !== id),
+        (prev) => prev.filter((p) => p.id !== id),
       );
       return {
         reassigned_to_project_id: result.reassigned_to_project_id,
@@ -376,22 +370,10 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     setTagsEnabled(true);
   }, [userId]);
 
-  const reloadTags = useCallback(async () => {
-    if (!userId) return;
-    setTagsEnabled(true);
-    try {
-      const fresh = sortTags(await apiListTags());
-      queryClient.setQueryData<FavoriteTag[]>(favoriteKeys.tags(userId), fresh);
-    } catch {
-      // Soft-fail; consumers can retry by calling reloadTags.
-    }
-  }, [userId, queryClient]);
-
   const createTag = useCallback(
     async (name: string, color: TagColor) => {
       const { tag } = await apiCreateTag({ name, color });
-      queryClient.setQueryData<FavoriteTag[]>(favoriteKeys.tags(userId), (prev) => {
-        const list = prev ?? [];
+      updateFavoriteList<FavoriteTag>(queryClient, favoriteKeys.tags(userId), (list) => {
         if (list.some((t) => t.id === tag.id)) return list;
         return sortTags([...list, tag]);
       });
@@ -404,9 +386,9 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     async (id: string, patch: { name?: string; color?: TagColor }) => {
       const updated = await apiPatchTag(id, patch);
       if (activeRequests.current !== requests) return updated;
-      queryClient.setQueryData<FavoriteTag[]>(favoriteKeys.tags(userId), (prev) =>
+      updateFavoriteList<FavoriteTag>(queryClient, favoriteKeys.tags(userId), (prev) =>
         sortTags(
-          (prev ?? []).map((t) => (t.id === updated.id ? updated : t)),
+          prev.map((t) => (t.id === updated.id ? updated : t)),
         ),
       );
       setFavoriteTagsMap((prev) => {
@@ -427,8 +409,8 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     async (id: string) => {
       await apiDeleteTag(id);
       if (activeRequests.current !== requests) return;
-      queryClient.setQueryData<FavoriteTag[]>(favoriteKeys.tags(userId), (prev) =>
-        (prev ?? []).filter((t) => t.id !== id),
+      updateFavoriteList<FavoriteTag>(queryClient, favoriteKeys.tags(userId), (prev) =>
+        prev.filter((t) => t.id !== id),
       );
       setFavoriteTagsMap((prev) => {
         const next: Record<string, FavoriteTag[]> = {};
@@ -482,13 +464,11 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
       patchFavorite,
       projects,
       ensureProjectsLoaded,
-      reloadProjects,
       createProject,
       updateProject,
       removeProject,
       tags,
       ensureTagsLoaded,
-      reloadTags,
       createTag,
       updateTag,
       removeTag,
@@ -508,13 +488,11 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
       patchFavorite,
       projects,
       ensureProjectsLoaded,
-      reloadProjects,
       createProject,
       updateProject,
       removeProject,
       tags,
       ensureTagsLoaded,
-      reloadTags,
       createTag,
       updateTag,
       removeTag,

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { createElement } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,6 +20,7 @@ vi.mock("@/lib/favorites-api", async (importOriginal) => ({
   bulkCopyFavorites: vi.fn(),
   bulkUpdateFavoriteTags: vi.fn(),
   patchFavorite: vi.fn(),
+  patchTag: vi.fn(),
   deleteFavorite: vi.fn(),
   favoritesExists: vi.fn(),
   getFavoriteTags: vi.fn(async () => []),
@@ -39,6 +40,15 @@ import { FavoritesProvider } from "@/contexts/FavoritesContext";
 import FavoritesPage from "./Favorites";
 
 const api = vi.mocked(favoritesApi);
+
+async function delayReconnect(rows: Favorite[]) {
+  let finish!: () => void;
+  api.listFavorites.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(rows); }));
+  onlineManager.setOnline(false);
+  onlineManager.setOnline(true);
+  await waitFor(() => expect(api.listFavorites).toHaveBeenCalledTimes(2));
+  return () => act(async () => finish());
+}
 
 function fav(overrides: Partial<Favorite>): Favorite {
   return {
@@ -140,8 +150,9 @@ describe("Favorites page", () => {
     expect(await screen.findByText("1 of 1 shown")).toBeTruthy();
   });
 
-  it.each(["Move", "Copy"])("%s splits a large selection and updates every project assignment", async (action) => {
-    api.listFavorites.mockResolvedValue(["a", "b", "c"].map(id => fav({ id, item_uuid: id })));
+  it.each(["Move", "Copy"])("%s keeps each batch's assignments after a late reconnect refresh", async (action) => {
+    const original = ["a", "b", "c"].map(id => fav({ id, item_uuid: id }));
+    api.listFavorites.mockResolvedValue(original);
     api.listFavoriteProjects.mockResolvedValueOnce([
       { id: "p2", name: "Work", color: "blue", sort_order: 0, is_default: false, created_at: null },
     ]);
@@ -156,8 +167,10 @@ describe("Favorites page", () => {
     Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
     fireEvent.keyDown(screen.getByLabelText(`${action} selected favorites to project`), { key: "ArrowDown" });
     fireEvent.click(await screen.findByRole("option", { name: "Work" }));
+    const finishRefresh = await delayReconnect(original);
     fireEvent.click(screen.getByRole("button", { name: action }));
     await waitFor(() => expect(screen.queryByText("3 selected")).toBeNull());
+    await finishRefresh();
     const move = action === "Move";
     const request = move ? api.bulkMoveFavorites : api.bulkCopyFavorites;
     const destination = move ? "p2" : ["p2"];
@@ -169,7 +182,8 @@ describe("Favorites page", () => {
   it("keeps successful tag batches and retries only the remaining selection", async () => {
     const tag = { id: "t", name: "Review", color: "amber" } as const;
     api.listTags.mockResolvedValueOnce([tag]);
-    api.listFavorites.mockResolvedValue(["a", "b", "c"].map(id => fav({ id, item_uuid: id })));
+    const original = ["a", "b", "c"].map(id => fav({ id, item_uuid: id }));
+    api.listFavorites.mockResolvedValue(original);
     const response = (ids: string[]) => ({
       favorite_ids: ids, action: "add", tag_ids: ["t"], updated: ids.length,
       tags_by_favorite: Object.fromEntries(ids.map(id => [id, [tag]])),
@@ -180,8 +194,10 @@ describe("Favorites page", () => {
     fireEvent.click(screen.getByLabelText("Select all visible favorites"));
     fireEvent.click(screen.getByText("Apply/remove tags"));
     fireEvent.click(await screen.findByRole("button", { name: "Review" }));
+    const finishRefresh = await delayReconnect(original);
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
     expect(await screen.findByText("1 selected")).toBeTruthy();
+    await finishRefresh();
     expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({
       description: "Updated 2 of 3 favorites. Retry the remaining selection.",
     }));
@@ -192,6 +208,26 @@ describe("Favorites page", () => {
     expect(api.bulkUpdateFavoriteTags.mock.calls).toEqual([
       [["a", "b"], ["t"], "add"], [["c"], ["t"], "add"], [["c"], ["t"], "add"],
     ]);
+  });
+
+  it("loads current rows when a tag is renamed before the initial list arrives", async () => {
+    const original = { id: "t", name: "Review", color: "amber" } as const;
+    const updated = { ...original, name: "Reviewed" };
+    api.listTags.mockResolvedValueOnce([original]);
+    api.patchTag.mockResolvedValueOnce(updated);
+    let finish!: () => void;
+    api.listFavorites
+      .mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve([fav({ tags: [original] })]); }))
+      .mockResolvedValueOnce([fav({ tags: [updated] })]);
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Open tag manager" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Edit tag Review" }));
+    const input = screen.getByLabelText("Tag name for Review");
+    fireEvent.change(input, { target: { value: updated.name } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await screen.findByRole("button", { name: "Edit tag Reviewed" });
+    await act(async () => finish());
+    expect(await screen.findByLabelText("Remove tag Reviewed")).toBeTruthy();
   });
 
   it("starts with the new account's entire list and clears private filters after a switch", async () => {

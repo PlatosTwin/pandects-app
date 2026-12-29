@@ -100,6 +100,8 @@ For a verified release, Pandects reuses section totals and lists of industry cod
 
 The page and agreement counts cover different populations. Dividing them would give a misleading average. The [Agreement Index](https://pandects.org/agreement-index) distinguishes searchable and ingested agreements. Use `get_agreement_trends` for aggregate analysis.
 
+`get_agreement_trends` groups industries by name. For example, NAICS codes 22 and 221 both appear as Utilities. Their agreement counts and reported values add together within each year and each target and acquirer pairing.
+
 ## Authentication
 
 MCP uses browser OAuth. [Sign in through your client](./setup.md) and let it manage the bearer token. Pandects REST API keys are separate. Full agreement XML requires `agreements:read_fulltext`. Check `xml_included` and `is_redacted` when requesting XML.

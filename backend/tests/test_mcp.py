@@ -2581,6 +2581,56 @@ class McpTests(McpFixtureCase):
         self.assertEqual(section_payload["total_count"], 1)
         self.assertEqual(section_payload["clauses"][0]["clause_uuid"], "clause-a1-2")
 
+    def test_rest_and_mcp_combine_industry_codes_with_the_same_name(self):
+        from backend.services.taxonomy_service import clear_reference_caches
+
+        def remove_industry_rows() -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(text("DELETE FROM agreement_target_industry_summary WHERE industry IN ('22', '221')"))
+                conn.execute(text("DELETE FROM agreement_industry_pairing_summary WHERE target_industry IN ('22', '221')"))
+                conn.execute(text("DELETE FROM naics_sub_sectors WHERE sub_sector_code = 221"))
+                conn.execute(text("DELETE FROM naics_sectors WHERE sector_code = 22"))
+
+        clear_reference_caches()
+        self.addCleanup(clear_reference_caches)
+        self.addCleanup(remove_industry_rows)
+        with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+            conn.execute(text(
+                "INSERT INTO naics_sectors (super_sector, sector_group, sector_desc, sector_code) "
+                "VALUES ('Services', 'Utilities', 'Utilities', 22)"
+            ))
+            conn.execute(text(
+                "INSERT INTO naics_sub_sectors (sub_sector_desc, sub_sector_code, sector_code) "
+                "VALUES ('Utilities', 221, 22)"
+            ))
+            conn.execute(text(
+                "INSERT INTO agreement_target_industry_summary (year, industry, deal_count, total_transaction_value) "
+                "VALUES (2024, '22', 3, 600), (2025, '22', 7, 700.10), (2025, '221', 3, 300.20)"
+            ))
+            conn.execute(text(
+                "INSERT INTO agreement_industry_pairing_summary "
+                "(target_industry, acquirer_industry, deal_count, total_transaction_value) "
+                "VALUES ('22', '22', 4, 400.10), ('221', '221', 3, 300.20), ('22', '111', 6, 900)"
+            ))
+
+        rest = self.client.get("/v1/agreement-trends").get_json()["industries"]
+        mcp = self._call_tool("get_agreement_trends", {
+            "sections": ["target_industries", "pairings"], "year_min": 2025,
+        }).get_json()["result"]["structuredContent"]["industries"]
+        annual = [
+            {"year": 2024, "industry": "Utilities", "deal_count": 3, "total_transaction_value": 600},
+            {"year": 2025, "industry": "Utilities", "deal_count": 10, "total_transaction_value": 1000.30},
+        ]
+        self.assertEqual([r for r in rest["target_industries_by_year"] if r["industry"] == "Utilities"], annual)
+        self.assertEqual(mcp["target_industries_by_year"], annual[1:])
+        self.assertEqual(rest["pairings"], mcp["pairings"])
+        self.assertEqual([r for r in rest["pairings"] if r["target_industry"] == "Utilities"], [
+            {"target_industry": "Utilities", "acquirer_industry": "Utilities",
+             "deal_count": 7, "total_transaction_value": 700.30},
+            {"target_industry": "Utilities", "acquirer_industry": "Crop Production",
+             "deal_count": 6, "total_transaction_value": 900},
+        ])
+
     def test_get_agreement_trends_year_filter(self):
         # Default: no window, 2020 fixture row present, no year_filter echoed.
         default = self._call_tool("get_agreement_trends", {"sections": ["ownership"]})
