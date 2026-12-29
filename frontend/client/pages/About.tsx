@@ -16,7 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAgreementSummary } from "@/hooks/use-agreement-summary";
 import { published } from "@/lib/published-release";
 import { formatCount, formatDateValue } from "@/lib/format-utils";
-import { AboutBamboo } from "./AboutBamboo";
+import { AboutBamboo } from "./LazyAboutBamboo";
 
 const ssrnUrl = "https://papers.ssrn.com/sol3/papers.cfm?abstract_id=6653778";
 const pandectsBibtex = String.raw`@article{Bogdanov2026Pandects,

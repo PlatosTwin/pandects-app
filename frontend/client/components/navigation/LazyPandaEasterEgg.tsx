@@ -1,36 +1,29 @@
-import type { RefObject } from "react";
-import { useEffect, useState } from "react";
-import { scheduleWhenBrowserIdle } from "@/lib/idle";
+import { startTransition, useEffect, useState, type ReactNode, type RefObject } from "react";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { afterPageLoad } from "@/lib/after-page-load";
 
-type LazyPandaProps = {
-  containerRef: RefObject<HTMLElement | null>;
-};
-
-type PandaComponent = React.ComponentType<LazyPandaProps>;
-
-export function LazyPandaEasterEgg({ containerRef }: LazyPandaProps) {
-  const [Component, setComponent] = useState<PandaComponent | null>(null);
+export function LazyPandaEasterEgg({ containerRef }: { containerRef: RefObject<HTMLElement | null> }) {
+  const [shortcut, setShortcut] = useState<ReactNode>(null);
+  const motion = useMediaQuery("(prefers-reduced-motion: no-preference)");
 
   useEffect(() => {
-    if (import.meta.env.VITE_DISABLE_PANDA_EASTER_EGG === "1") return;
+    if (import.meta.env.VITE_DISABLE_PANDA_EASTER_EGG === "1" || !motion) return;
     let cancelled = false;
-
-    const load = () => {
-      void import("@/components/navigation/PandaEasterEgg").then((mod) => {
-        if (!cancelled) {
-          setComponent(() => mod.default);
-        }
-      });
-    };
-
-    const cancelLoad = scheduleWhenBrowserIdle(load, 3000, 2500);
-
+    const cancel = afterPageLoad(() => {
+      if (cancelled) return;
+      cancel();
+      void import("./PandaShortcut")
+        .then((mod) => {
+          if (!cancelled) startTransition(() => setShortcut(<mod.default containerRef={containerRef} />));
+        })
+        .catch(() => {});
+    });
     return () => {
       cancelled = true;
-      cancelLoad();
+      cancel();
+      setShortcut(null);
     };
-  }, []);
+  }, [containerRef, motion]);
 
-  if (!Component) return null;
-  return <Component containerRef={containerRef} />;
+  return motion ? shortcut : null;
 }
