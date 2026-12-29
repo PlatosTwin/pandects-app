@@ -129,6 +129,9 @@ def current_access_context() -> AccessContext:
 def require_user() -> tuple[AuthUser, AccessContext]:
     ctx = current_access_context()
     if not ctx.user_id or ctx.tier == "api_key":
+        # Clients discard their session on 401. A failed lookup cannot confirm sign-out.
+        if auth_lookup_failed():
+            abort(503, description="Auth backend is unavailable right now.")
         abort(401, description="Sign in required.")
     if auth_is_mocked():
         mock_user = _mock_auth.get_user(ctx.user_id)

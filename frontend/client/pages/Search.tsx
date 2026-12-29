@@ -96,6 +96,13 @@ function readDensity(): ResultsDensity {
 export default function Search() {
   const hydrated = useHydrated();
   const { status: authStatus, user } = useAuth();
+  // Replace unsent keyword and filter inputs only on a confirmed owner change.
+  // Keep the committed URL search mounted so it cannot enter the next user's history.
+  const owner = authStatus === "anonymous" ? null : user?.id;
+  const [editors, setEditors] = useState({ owner, key: 0 });
+  if (owner !== undefined && owner !== editors.owner) {
+    setEditors({ owner, key: editors.owner === undefined ? editors.key : editors.key + 1 });
+  }
   const mobile = useIsMobile();
   const [collapsed, setCollapsed] = useState(false);
   const workspace = useRef<HTMLDivElement>(null);
@@ -118,7 +125,7 @@ export default function Search() {
     const observer = new ResizeObserver(() => setBarHeight(node.offsetHeight));
     observer.observe(node);
     return () => observer.disconnect();
-  }, []);
+  }, [editors.key]);
 
   const currentUrl = `${location.pathname}${location.search}`;
   const signInHref = useMemo(
@@ -415,6 +422,7 @@ export default function Search() {
     // which stops the sticky query bar, filter rail and results header from sticking.
     <div ref={workspace} className="search-workspace w-full overflow-x-clip" style={style}>
       <SearchQueryBar
+        key={editors.key}
         ref={barRef}
         mode={mode}
         onModeChange={onModeChange}
@@ -461,7 +469,7 @@ export default function Search() {
       <div className="flex min-h-[calc(100vh-4rem)]">
         {collapsed ? null : hydrated ? (
           <Suspense fallback={<SearchSidebarFallback />}>
-            <SearchSidebar {...sidebarProps} onCollapse={() => setCollapsed(true)} />
+            <SearchSidebar key={editors.key} {...sidebarProps} onCollapse={() => setCollapsed(true)} />
           </Suspense>
         ) : (
           <SearchSidebarFallback />
@@ -560,7 +568,7 @@ export default function Search() {
             )}
             {hydrated && mobileFiltersOpen ? (
               <Suspense fallback={<SearchSidebarFallback variant="sheet" />}>
-                <SearchSidebar {...sidebarProps} variant="sheet" />
+                <SearchSidebar key={editors.key} {...sidebarProps} variant="sheet" />
               </Suspense>
             ) : null}
           </div>

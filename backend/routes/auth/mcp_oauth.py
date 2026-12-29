@@ -24,7 +24,7 @@ from urllib.parse import urlencode, urlparse, urlunparse
 from flask import Blueprint, abort, current_app, jsonify, make_response, redirect, request
 from sqlalchemy import and_, or_, update
 from sqlalchemy.exc import SQLAlchemyError
-from werkzeug.exceptions import HTTPException
+from werkzeug.exceptions import Forbidden, Unauthorized
 
 from backend.auth.access import is_verified_account
 from backend.auth.mcp_oauth_runtime import (
@@ -386,7 +386,7 @@ window.location.replace({json.dumps(login_url)});
         try:
             user, _ctx = deps._require_verified_user()
             return user
-        except HTTPException:
+        except (Unauthorized, Forbidden):
             return None
 
     @auth_blp.get("/oauth/.well-known/openid-configuration")

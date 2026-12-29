@@ -12,6 +12,8 @@ import { ApiError } from "@/lib/api/client";
 import { keys } from "@/lib/query-keys";
 import { useSearchState } from "@/pages/search/use-search-state";
 import { loadRecentSearches } from "@/pages/search/search-ui";
+import Search from "@/pages/Search";
+import { FavoritesProvider } from "@/contexts/FavoritesContext";
 import { AuthProvider } from "./AuthContext";
 
 const api = vi.hoisted(() => ({ fetchMe: vi.fn(), logoutSession: vi.fn() }));
@@ -306,4 +308,46 @@ it.each(["sign out", "delete account"])("refreshes the agreement and index after
     expect(result.current.text).toBe("preview");
     expect(result.current.index).toMatchObject({ redacted: true });
   });
+});
+
+it.each([
+  { next: "u1", committed: "" },
+  { next: "u2", committed: "" },
+  { next: "anonymous", committed: "" },
+  { next: "u2", committed: "merger" },
+])("keeps an unsent keyword only for its owner after switching to $next with query '$committed'", async ({ next, committed }) => {
+  api.fetchMe.mockResolvedValueOnce({ user });
+  if (next !== "anonymous") {
+    api.fetchMe.mockRejectedValueOnce(new TypeError("offline")).mockResolvedValueOnce({ user: { ...user, id: next } });
+  }
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+    results: [], access: { tier: "user" }, page: 1, page_size: 25, total_count: 0, total_pages: 0,
+  })));
+  vi.stubGlobal("scrollTo", vi.fn());
+  function Identity() {
+    const auth = useAuth();
+    return <output>{auth.user?.id ?? auth.status}</output>;
+  }
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <AuthProvider>
+        <FavoritesProvider>
+          <MemoryRouter initialEntries={[committed ? `/search?q=${committed}` : "/search"]}>
+            <Identity />
+            <Search />
+          </MemoryRouter>
+        </FavoritesProvider>
+      </AuthProvider>
+    </QueryClientProvider>,
+  );
+  await screen.findByText("u1");
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "private acquisition" } });
+  await act(async () => changeTab(next === "anonymous" ? "logout" : "login"));
+  if (next !== "anonymous") {
+    await screen.findByRole("button", { name: "Try again" });
+    await act(async () => { window.dispatchEvent(new Event("online")); });
+  }
+  await screen.findByText(next);
+  expect(loadRecentSearches(next === "anonymous" ? null : next)).toEqual([]);
+  expect(screen.getByRole<HTMLInputElement>("searchbox").value).toBe(next === "u1" ? "private acquisition" : committed);
 });

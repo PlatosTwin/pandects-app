@@ -16,6 +16,7 @@ from urllib.parse import parse_qs, urlparse
 from unittest.mock import patch
 from typing import cast
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 
 from backend.tests.support.app_case import AuthDbTestCase, MainDbTestCase
 from backend.tests.support.assertions import assert_error
@@ -286,6 +287,29 @@ class AuthFlowTests(AuthDbTestCase):
 
         res = client.get("/v1/auth/me")
         assert_error(self, res, 401, "unauthorized")
+
+    def test_session_lookup_failure_is_retryable_on_private_auth_routes(self):
+        email = "session-retry@example.com"
+        self._create_local_user(email=email)
+        for transport in ("cookie", "bearer"):
+            os.environ["AUTH_SESSION_TRANSPORT"] = transport
+            client = self.app.test_client()
+            invalid = self.app.test_client()
+            headers: dict[str, str] = {}
+            invalid_headers: dict[str, str] = {}
+            if transport == "cookie":
+                self._set_cookie_session(client, email=email)
+                invalid.set_cookie("pdcts_session", "expired")
+            else:
+                headers["Authorization"] = f"Bearer {self._issue_bearer_session(email=email)}"
+                invalid_headers["Authorization"] = "Bearer expired"
+            for path in ("/v1/auth/me", "/v1/auth/api-keys"):
+                with self.subTest(transport=transport, path=path):
+                    outage = OperationalError("SELECT auth_sessions", {}, Exception("connection dropped"))
+                    with patch("backend.auth.session_runtime.session_token_hash", side_effect=outage):
+                        assert_error(self, client.get(path, headers=headers), 503, "service_unavailable")
+                    self.assertEqual(client.get(path, headers=headers).status_code, 200)
+                    assert_error(self, invalid.get(path, headers=invalid_headers), 401, "unauthorized")
 
     def test_logout_revokes_bearer_session(self):
         os.environ["AUTH_SESSION_TRANSPORT"] = "bearer"
@@ -3192,6 +3216,17 @@ class AuthFlowTests(AuthDbTestCase):
         )
         self.assertEqual(token.status_code, 200)
         return client, user_id, client_id, authorize_url, token.get_json()
+
+    def test_oauth_authorize_does_not_redirect_to_login_on_session_lookup_failure(self):
+        client, _, _, authorize_url, _ = self._issue_mcp_token_pair()
+        outage = OperationalError("SELECT auth_sessions", {}, Exception("connection dropped"))
+        with patch("backend.auth.session_runtime.session_token_hash", side_effect=outage):
+            assert_error(self, client.get(authorize_url), 503, "service_unavailable")
+        retry = client.get(authorize_url)
+        self.assertEqual(retry.status_code, 302)
+        callback = urlparse(retry.headers["Location"])
+        self.assertEqual(callback.netloc, "codex.example.com")
+        self.assertIn("code", parse_qs(callback.query))
 
     def test_oauth_token_exchange_includes_refresh_token(self):
         *_, token_json = self._issue_mcp_token_pair()
