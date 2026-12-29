@@ -206,7 +206,7 @@
   h2 { margin-bottom: 12px; font-size: clamp(20px, 1.8vw, 24px); }
   .data-access { min-height: 76px; }
   .data-access[data-state="active"] {
-    z-index: 1;
+    z-index: 2;
     &::before { opacity: 1; }
     svg:first-of-type { color: hsl(var(--vermilion)); }
   }
@@ -216,6 +216,7 @@
   }
   /* Only the chosen way is raised. A second card on hover would touch it. */
   .data-access[data-state="inactive"] {
+    border-color: hsl(var(--border));
     &::before { display: none; }
     &:not(:hover) svg:last-of-type { opacity: .35; }
   }
@@ -260,7 +261,7 @@
 
 /* Forced colors drop the backgrounds that mark a choice. */
 @media (forced-colors: active) {
-  .example-topics button[aria-pressed="true"], .example-queries .data-access[data-state="active"] { outline: 1px solid; outline-offset: -1px; }
+  .example-topics button[aria-pressed="true"], .example-queries .data-access[data-state="active"]:not(:focus-visible)::before { outline: 1px solid; outline-offset: -1px; }
 }
 
 @media (max-width: 1000px) {
